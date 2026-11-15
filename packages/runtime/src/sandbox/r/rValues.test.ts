@@ -1,7 +1,7 @@
 import {describe, expect, test} from 'vite-plus/test';
 
 import {readTransportPick} from '#/sandbox/pickTransport.ts';
-import {readRValue, writeRInputs, writeRLiteral} from '#/sandbox/r/rValues.ts';
+import {computeRSharedType, readRValue, writeRInputs, writeRLiteral} from '#/sandbox/r/rValues.ts';
 import type {RJsNode, RPickCache} from '#/sandbox/r/rValues.ts';
 import {
   attachTableColumns,
@@ -60,6 +60,41 @@ describe('writeRInputs', () => {
       'structure(list(structure(list("typescript", structure(list(structure(list(structure(list(structure(list(structure(list(1), names = c("d"))), names = c("c"))), names = c("b"))), names = c("a"))), names = c("x")), structure(list(), names = character(0))), names = c("language", "values", "leftBehind"))), names = c("cell.given"))'
     );
   });
+});
+
+test('R shared types retain empty and all-null columns, factor levels and list-column shapes', () => {
+  const frame = (values: readonly unknown[]) =>
+    tag({
+      t: 'table',
+      count: values.length,
+      names: ['body name', 'mass', 'kind', 'detail'],
+      columns: [
+        {t: 'chr', v: values},
+        {t: 'num', v: values},
+        {t: 'factor', v: values, levels: ['small', 'big']},
+        {t: 'array', values: values.map(() => ({t: 'object', names: ['n'], values: [{t: 'num', v: [3]}]}))}
+      ]
+    });
+  expect(computeRSharedType(frame([]))).toBe(
+    '{"body name":string;"mass":number;"kind":"small"|"big";"detail":unknown}[]'
+  );
+  expect(computeRSharedType(frame([null]))).toBe(
+    '{"body name":string|null;"mass":number|null;"kind":"small"|"big"|null;"detail":{"n":number}}[]'
+  );
+  expect(computeRSharedType(tag({t: 'factor', v: ['small', 'big'], levels: ['small', 'big']}))).toBe(
+    '("small"|"big")[]'
+  );
+});
+
+test('R row types omit a list column when one native-only member prevents it from crossing', () => {
+  const frame = tag({
+    t: 'table',
+    count: 2,
+    names: ['models'],
+    columns: [{t: 'array', values: [{t: 'r'}, {t: 'num', v: [3]}]}]
+  });
+  expect(readRValue(frame)).toEqual({value: [{}, {}]});
+  expect(computeRSharedType(frame)).toBe('Record<string,never>[]');
 });
 
 describe('readRValue', () => {

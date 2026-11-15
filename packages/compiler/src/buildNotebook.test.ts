@@ -106,6 +106,53 @@ describe.shuffle('buildNotebook', () => {
     tools = await loadCompileTools({fetch: createFakeFetch(ESM_SH_RESPONSES)});
   });
 
+  it('checks R data-frame readers against retained columns after reopening the notebook', async () => {
+    const notebook = readFencedNotebook([
+      "```r {#planets}\n#' @export\nrows <- data.frame(name = c('Mars', 'Venus'), mass = c(0.107, 0.815))\n```",
+      "```ts {#reader}\nimport {rows} from 'cell:planets';\nconst names: readonly string[] = rows.map(row => row.name);\nconst masses: readonly string[] = rows.map(row => row.mass);\n```"
+    ]);
+    const before = await buildNotebook(tools, notebook, resolveNode);
+    expect(before.problems.some(problem => problem.message.includes('unknown'))).toBe(true);
+    const retained = {
+      ...notebook,
+      cells: notebook.cells.map(cell => {
+        if (cell.language !== 'r') {
+          return cell;
+        }
+        return {...cell, shares: [{name: 'rows', type: '{"name":string;"mass":number}[]'}]};
+      })
+    };
+    const reopened = readNotebookFile(writeNotebookFile(retained)).notebook;
+    if (reopened === undefined) {
+      throw new Error('The retained R declaration did not reopen.');
+    }
+    const after = await buildNotebook(tools, reopened, resolveNode);
+    expect(after.problems).toMatchObject([{cell: 'reader', code: 'ts2322'}]);
+    expect(after.problems[0].message).toContain('number[]');
+    expect(listStoppedCells(after.problems)).toEqual(new Set(['reader']));
+  });
+
+  it('rechecks Python imports when an R run supplies vector types without changing the source', async () => {
+    const notebook = readFencedNotebook([
+      "```r {#scores}\n#' @export\nscores <- c(1.5, 2.5)\n```",
+      '```python {#reader}\nfrom cell.scores import scores\nlabel: str = scores\n```'
+    ]);
+    const before = await buildNotebook(tools, notebook, resolveNode);
+    expect(before.problems).toEqual([]);
+    const typed = {
+      ...notebook,
+      cells: notebook.cells.map(cell => {
+        if (cell.language !== 'r') {
+          return cell;
+        }
+        return {...cell, shares: [{name: 'scores', type: '(number)[]'}]};
+      })
+    };
+    const after = await buildNotebook(tools, typed, resolveNode);
+    expect(after.problems).toMatchObject([{cell: 'reader', severity: 'error'}]);
+    expect(after.problems[0].message).toContain('list[float]');
+  });
+
   it("words an R read of an unshared name as the run does, leaving out a TypeScript function R can't read", async () => {
     const read = readNotebookFile(
       [

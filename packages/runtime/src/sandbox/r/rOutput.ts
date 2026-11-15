@@ -2,10 +2,11 @@
  * What webR gives back from a cell's run, read into the lane's terms.
  */
 
+import type {SharedName} from '@typerionlabs/format';
 import * as v from 'valibot';
 
 import {describeOversizedFigure} from '#/sandbox/figures.ts';
-import {readMembers, readRValue} from '#/sandbox/r/rValues.ts';
+import {computeRSharedType, readMembers, readRValue} from '#/sandbox/r/rValues.ts';
 import type {RFileReturnContext, RJsNode, RPickCache} from '#/sandbox/r/rValues.ts';
 import {restoreTableColumns} from '#/sandbox/tableColumns.ts';
 import type {TableRow} from '#/sandbox/tables.ts';
@@ -73,6 +74,7 @@ export function readRunOutcome(
   | {
       readonly exports: Readonly<Record<string, unknown>>;
       readonly code: Readonly<Record<string, string>>;
+      readonly rShares: readonly SharedName[];
     }
   | {
       readonly error: string;
@@ -108,8 +110,10 @@ export function readRunOutcome(
   const classes = readMembers(members.get('classes') ?? {type: 'null'});
   const exports: Record<string, unknown> = Object.create(null);
   const code: Record<string, string> = Object.create(null);
+  const shared = readMembers(members.get('shared') ?? {type: 'null'});
+  const rShares = Array.from(shared, ([name, value]) => ({name, type: computeRSharedType(value)}));
   const picks: RPickCache = new Map();
-  for (const [name, value] of readMembers(members.get('shared') ?? {type: 'null'})) {
+  for (const [name, value] of shared) {
     const read = readRValue(value, 0, files, picks);
     if (read === undefined) {
       code[name] = readClass(classes.get(name));
@@ -121,7 +125,7 @@ export function readRunOutcome(
   if ('oversized' in shown) {
     return {error: shown.oversized, fileControls, valueControls};
   }
-  return {exports, code, fileControls, valueControls, ...shown};
+  return {exports, code, rShares, fileControls, valueControls, ...shown};
 }
 
 /** @sideEffect Restores the child worker's captured chart backing and column metadata. */

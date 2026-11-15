@@ -358,9 +358,8 @@ async function recheckPythonWithStubs(
 }
 
 /**
- * The stub of each TypeScript module a Python cell imports, a cell or a notebook whose exports cell is
- * TypeScript, by the path the cell imports it as. Each reads from the declarations of the program the
- * last check left, and a type one reads from another module comes from that module's.
+ * The Python stub of each imported TypeScript declaration, including an R cell's retained types.
+ * Types read from another module follow that module's declarations in the last checked program.
  * @sideEffect Queries the TypeScript session the last check left.
  */
 function readPythonTypeScriptStubs(
@@ -375,7 +374,8 @@ function readPythonTypeScriptStubs(
   }
   const pathBySpecifier = new Map([
     ...layout.cells.map(cell => [`${CELL_PREFIX}${cell.name}`, cell.path] as const),
-    ...[...layout.specifierByPath].map(([path, specifier]) => [specifier, path] as const)
+    ...[...layout.specifierByPath].map(([path, specifier]) => [specifier, path] as const),
+    ...layout.sharedModules.map(module => [`${CELL_PREFIX}${module.cell}`, module.path] as const)
   ]);
   return readCompilers(tools).askTypeScript(
     openFiles => openFiles,
@@ -385,7 +385,8 @@ function readPythonTypeScriptStubs(
         if (path === undefined) {
           return undefined;
         }
-        return session.declarations([path]).get(computeDeclarationPath(path));
+        const shared = layout.sharedModules.find(module => module.path === path && module.language === 'r');
+        return shared?.text ?? session.declarations([path]).get(computeDeclarationPath(path));
       };
       return new Map(
         modules.flatMap(({specifier, path}) => {
@@ -401,16 +402,18 @@ function readPythonTypeScriptStubs(
 }
 
 /**
- * The TypeScript modules Python cells import, each once, by specifier and the path a cell imports it
- * as: a cell the program checks, such as a TypeScript, SQL or data cell, and a notebook whose exports
- * cell is TypeScript.
+ * Imported cells represented in TypeScript, including retained R declarations, and notebooks whose
+ * exports cell is TypeScript. Each keeps the path its Python reader imports.
  */
 function listPythonTypeScriptImports(
   cells: readonly Cell[],
   layout: NotebookProgram,
   acquired: NotebookImportAcquisition
 ): readonly {readonly specifier: string; readonly path: string}[] {
-  const programCells = new Set(layout.cells.map(cell => cell.name));
+  const programCells = new Set([
+    ...layout.cells.map(cell => cell.name),
+    ...layout.sharedModules.filter(module => module.language === 'r').map(module => module.cell)
+  ]);
   const modules = new Map<string, string>();
   for (const cell of cells) {
     if (cell.language !== 'py') {

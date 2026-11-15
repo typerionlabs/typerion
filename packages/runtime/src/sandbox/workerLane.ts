@@ -4,6 +4,7 @@
  * one at a time, in the order the runtime sends them.
  */
 
+import type {SharedName} from '@typerionlabs/format';
 import type {PythonPackageEnvironment} from '@typerionlabs/python';
 import * as v from 'valibot';
 
@@ -33,6 +34,7 @@ import {
   installedPackagesSchema,
   missingPackageSchema,
   rAnswerSchema,
+  rSharesSchema,
   rQuestionSchema
 } from '#/schemas/messages.ts';
 import type {MissingPackage, PackageEcosystem, PackagePin, RAnswer, RQuestion} from '#/schemas/messages.ts';
@@ -104,6 +106,7 @@ export type LaneResult = (
       readonly exports: Readonly<Record<string, unknown>>;
       /** Each shared name that stays the lane's code, such as a function, by its type there. */
       readonly code: Readonly<Record<string, string>>;
+      rShares?: readonly SharedName[];
     }
   | {readonly kind: 'failed'; readonly error: string; readonly package?: MissingPackage}
 ) & {
@@ -448,8 +451,11 @@ export function createWorkerLane<
           );
         }
       },
-      finished: ({id, exports, code, display, table, fileControls, valueControls}) => {
+      finished: ({id, exports, code, rShares, display, table, fileControls, valueControls}) => {
         const result: Extract<LaneResult, {readonly kind: 'finished'}> = {kind: 'finished', exports, code};
+        if (rShares !== undefined) {
+          result.rShares = rShares;
+        }
         if (fileControls !== undefined) {
           result.fileControls = fileControls;
         }
@@ -905,6 +911,7 @@ function createReplySchema(sharedNamePattern: RegExp) {
         id: idSchema,
         exports: createSharedRecordSchema(sharedNameSchema, v.unknown()),
         code: createSharedRecordSchema(sharedNameSchema, v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH))),
+        rShares: v.optional(rSharesSchema),
         display: v.optional(figureValueSchema),
         table: v.optional(nativeTableSchema),
         fileControls: v.optional(nativeFileControlsSchema),

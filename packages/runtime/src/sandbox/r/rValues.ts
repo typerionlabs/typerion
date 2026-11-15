@@ -495,6 +495,131 @@ export function readMembers(node: RJsNode): ReadonlyMap<string, RJsNode> {
   return new Map(names.map((name, index) => [name, (node.values?.[index] ?? {type: 'null'}) as RJsNode]));
 }
 
+/** The checked TypeScript shape of an R export, retaining empty vectors' and factors' native types. */
+export function computeRSharedType(node: RJsNode): string {
+  return readRType(node, 'value', 0) ?? 'R';
+}
+
+function readRType(node: RJsNode, shape: 'value' | 'column', depth: number): string | undefined {
+  if (depth > MAX_DEPTH) {
+    return undefined;
+  }
+  const fields = readMembers(node);
+  const kind = readText(fields.get('t'));
+  switch (kind) {
+    case 'null':
+      return 'null';
+    case 'file':
+      return 'File';
+    case 'pick':
+      return 'unknown';
+    case 'table':
+      return readRTableType(fields, depth);
+    case 'named':
+      return readRNamedType(fields, depth);
+    case 'object':
+      return readRObjectType(fields, depth);
+    case 'array':
+      return readRArrayType(fields, shape, depth);
+    default:
+      return readRVectorType(fields, kind, shape);
+  }
+}
+
+function readRTableType(fields: ReadonlyMap<string, RJsNode>, depth: number): string {
+  const names = readStrings(fields.get('names'));
+  const entries = (fields.get('columns')?.values ?? []).flatMap((column, index) => {
+    const type = readRType(column as RJsNode, 'column', depth + 1);
+    const name = names[index];
+    if (type === undefined || name === undefined) {
+      return [];
+    }
+    return [[name, type] as const];
+  });
+  return `${writeRObjectType(entries)}[]`;
+}
+
+function readRNamedType(fields: ReadonlyMap<string, RJsNode>, depth: number): string | undefined {
+  const type = readRType(fields.get('value') ?? {type: 'null'}, 'column', depth + 1);
+  if (type === undefined) {
+    return undefined;
+  }
+  return writeRObjectType(readStrings(fields.get('names')).map(name => [name, type]));
+}
+
+function readRObjectType(fields: ReadonlyMap<string, RJsNode>, depth: number): string {
+  const names = readStrings(fields.get('names'));
+  const entries = (fields.get('values')?.values ?? []).flatMap((value, index) => {
+    const type = readRType(value as RJsNode, 'value', depth + 1);
+    const name = names[index];
+    if (type === undefined || name === undefined) {
+      return [];
+    }
+    return [[name, type] as const];
+  });
+  return writeRObjectType(entries);
+}
+
+function readRArrayType(
+  fields: ReadonlyMap<string, RJsNode>,
+  shape: 'value' | 'column',
+  depth: number
+): string | undefined {
+  const types = (fields.get('values')?.values ?? []).map(value =>
+    readRType(value as RJsNode, 'value', depth + 1)
+  );
+  if (shape === 'column' && types.some(type => type === undefined)) {
+    return undefined;
+  }
+  const unique = [...new Set(types.filter(type => type !== undefined))];
+  const union = unique.length === 0 ? 'unknown' : unique.join('|');
+  return shape === 'column' ? union : `(${union})[]`;
+}
+
+function readRVectorType(
+  fields: ReadonlyMap<string, RJsNode>,
+  kind: string | undefined,
+  shape: 'value' | 'column'
+): string | undefined {
+  const scalar = computeRScalarType(kind, fields);
+  if (scalar === undefined) {
+    return undefined;
+  }
+  const values = fields.get('v')?.values ?? [];
+  const type = values.includes(null) ? `${scalar}|null` : scalar;
+  return shape === 'column' || values.length === 1 ? type : `(${type})[]`;
+}
+
+function computeRScalarType(
+  kind: string | undefined,
+  fields: ReadonlyMap<string, RJsNode>
+): string | undefined {
+  switch (kind) {
+    case 'num':
+      return 'number';
+    case 'lgl':
+      return 'boolean';
+    case 'chr':
+      return 'string';
+    case 'date':
+    case 'time':
+      return 'Date';
+    case 'factor': {
+      const levels = readStrings(fields.get('levels'));
+      return levels.length === 0 ? 'string' : levels.map(level => JSON.stringify(level)).join('|');
+    }
+    default:
+      return undefined;
+  }
+}
+
+function writeRObjectType(entries: readonly (readonly [string, string])[]): string {
+  if (entries.length === 0) {
+    return 'Record<string,never>';
+  }
+  return `{${entries.map(([name, type]) => `${JSON.stringify(name)}:${type}`).join(';')}}`;
+}
+
 /** A vector: one value when it holds one and `shape` is `scalar`, else an array. */
 function readVector(
   members: ReadonlyMap<string, RJsNode>,

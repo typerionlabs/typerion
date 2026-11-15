@@ -865,6 +865,14 @@ sources.
 The exact source pin and the reproducible-refresh follow-up are recorded in
 [`packages/compiler/src/vendor/ty/SOURCE`](packages/compiler/src/vendor/ty/SOURCE).
 
+## R shared types
+
+An R cell's successful run infers the types of its `#' @export` values. TypeScript and Python readers
+check against those types, including data-frame columns, empty and all-null columns, and factor levels.
+The editor saves these declarations in the R fence's `shares` attribute, so reopening the draft keeps
+the same types. Before the first run, readers have no inferred R types. A result from an older source
+or runtime never replaces the current draft's declarations.
+
 ## Package pins
 
 Package versions live in the notebook file's `.lock` fence. The local editor offers Download, but no

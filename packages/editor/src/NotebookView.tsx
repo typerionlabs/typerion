@@ -65,7 +65,7 @@ import type {RunAdmission, RunPlan, RunTargets} from '#/runPlan.ts';
 import {askToStop, holdForErrors, readPlannedSignatures} from '#/runStates.ts';
 import type {RunSources} from '#/runStates.ts';
 import {moveRunCellName, removeRunCell, useRunValue} from '#/runStore.ts';
-import type {RunStore} from '#/runStore.ts';
+import type {RunStore, RuntimeReport} from '#/runStore.ts';
 import {RuntimeLoadProvider} from '#/runtimeLoadContext.tsx';
 import {useSavedInstall} from '#/savedInstall.ts';
 import {SourcesEditor} from '#/SourcesEditor.tsx';
@@ -85,6 +85,7 @@ import type {CellEntry, CheckedCell, CheckSummary} from '#/state/cells.ts';
 import {selectCheck} from '#/state/check.ts';
 import type {CheckState} from '#/state/check.ts';
 import {
+  cellFieldsChanged,
   cellSourceSet,
   dataCellChanged,
   listShapeCells,
@@ -430,13 +431,8 @@ export function NotebookView({
     return composeNotebook(notebook, owned, sourcesRef.current);
   };
 
-  // Successive notebook pages share one Redux row namespace.
-  const readCurrentRows = (): readonly CellRow[] | undefined => {
-    const state = store.getState();
-    return checkingRef.current.isOpen && selectShape(state, notebookId) !== undefined
-      ? selectRows(state)
-      : undefined;
-  };
+  const readCurrentRows = (): readonly CellRow[] | undefined =>
+    readOpenRows(store.getState(), notebookId, checkingRef.current);
 
   const checkNow = (): NotebookCheck => {
     const checking = checkingRef.current;
@@ -737,6 +733,8 @@ export function NotebookView({
     setMode,
     onAdmissionChange: next => changeRuntimePresentation(checkingRef.current, runtimeRef.current, next)
   });
+  useRSharedTypes({runs, frameKey, readNotebook, readRows: readCurrentRows, dispatch, noteCellsChange});
+
   const {titleRef, focusTitle} = useTitleFocus(mode, presentation.onModeChange, checkingRef);
   const pageActions = useNotebookActions(readNotebook, () => void runNotebook(undefined, 'press'), runs);
 
@@ -903,27 +901,18 @@ export function NotebookView({
       current.preloadPython();
     }
   };
-  const cellContent =
-    article === undefined ? (
-      <RuntimeLoadProvider runs={runs}>
-        <CellList
-          rows={rows}
-          preview={preview}
-          listRef={listRef}
-          authoring={authoring}
-          renderCell={renderCell}
-        />
-      </RuntimeLoadProvider>
-    ) : (
-      <NotebookArticle
-        cells={article.cells}
-        text={article.text}
-        problems={article.problems}
-        runtime={readerRuntime}
-        listRef={listRef}
-        pythonPrestart={{imports: article.imports, onPreload: preloadDraftPython}}
-      />
-    );
+  const cellContent = (
+    <NotebookContent
+      article={article}
+      runs={runs}
+      editor={{rows, preview, listRef, authoring, renderCell}}
+      reader={{
+        runtime: readerRuntime,
+        listRef,
+        pythonPrestart: {imports: article?.imports, onPreload: preloadDraftPython}
+      }}
+    />
+  );
   const sourcesEditor = (
     <NotebookSourcesEditor
       mode={mode}
@@ -991,6 +980,29 @@ export function NotebookView({
         readRestore={readRestore}
       />
     </div>
+  );
+}
+
+function NotebookContent({
+  article,
+  runs,
+  editor,
+  reader
+}: {
+  readonly article: ArticleSnapshot | undefined;
+  readonly runs: RunStore;
+  readonly editor: ComponentProps<typeof CellList>;
+  readonly reader: Omit<ComponentProps<typeof NotebookArticle>, 'cells' | 'text' | 'problems'>;
+}) {
+  if (article === undefined) {
+    return (
+      <RuntimeLoadProvider runs={runs}>
+        <CellList {...editor} />
+      </RuntimeLoadProvider>
+    );
+  }
+  return (
+    <NotebookArticle cells={article.cells} text={article.text} problems={article.problems} {...reader} />
   );
 }
 
@@ -1239,6 +1251,46 @@ const checkLine = cva({
 /*
  * Helpers.
  */
+
+function readOpenRows(
+  state: EditorState,
+  notebookId: string,
+  checking: NotebookChecking
+): readonly CellRow[] | undefined {
+  if (!checking.isOpen || selectShape(state, notebookId) === undefined) {
+    return undefined;
+  }
+  return selectRows(state);
+}
+
+/** @sideEffect Saves current R declarations and schedules their readers' next check. */
+function useRSharedTypes(page: {
+  readonly runs: RunStore;
+  readonly frameKey: number;
+  readonly readNotebook: () => Notebook;
+  readonly readRows: () => readonly CellRow[] | undefined;
+  readonly dispatch: EditorDispatch;
+  readonly noteCellsChange: () => void;
+}): void {
+  const keepRShares = useEffectEvent(({message, runtimeKey}: RuntimeReport): void => {
+    if (message.type !== 'cell-finished' || message.rShares === undefined || runtimeKey !== page.frameKey) {
+      return;
+    }
+    const row = page.readRows()?.find(candidate => candidate.cell.name === message.name);
+    const cell = page.readNotebook().cells.find(candidate => candidate.name === message.name);
+    if (
+      row === undefined ||
+      cell?.language !== 'r' ||
+      cell.source !== message.rShares.source ||
+      JSON.stringify(cell.shares) === JSON.stringify(message.rShares.shares)
+    ) {
+      return;
+    }
+    page.dispatch(cellFieldsChanged({id: row.id, cell: {...cell, shares: message.rShares.shares}}));
+    page.noteCellsChange();
+  });
+  useEffect(() => page.runs.subscribeRuntimeMessages(keepRShares), [page.runs]);
+}
 
 /** @sideEffect Opens the notebook's shape, checks and prepared prose together in the store. */
 function publishNotebookOpening(

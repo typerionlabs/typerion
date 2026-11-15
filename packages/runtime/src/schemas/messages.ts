@@ -29,7 +29,13 @@ import {
   figureValueSchema
 } from '#/schemas/displays.ts';
 import {MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
-import {exportsSchema, legendEntriesSchema, logEntriesSchema, textSchema} from '#/schemas/outputValues.ts';
+import {
+  MAX_EXPORTS,
+  exportsSchema,
+  legendEntriesSchema,
+  logEntriesSchema,
+  textSchema
+} from '#/schemas/outputValues.ts';
 import type {legendEntrySchema, LOG_LEVELS} from '#/schemas/outputValues.ts';
 import {
   MAX_TABLE_COLUMNS,
@@ -154,6 +160,17 @@ const revisionSchema = runIdSchema;
 const errorSchema = v.pipe(v.string(), v.maxLength(MAX_ERROR_LENGTH));
 
 const frameThemeSchema = v.picklist(FRAME_THEMES);
+
+export const rSharesSchema = v.pipe(
+  v.custom<readonly unknown[]>(value => Array.isArray(value) && value.length <= MAX_EXPORTS),
+  v.array(
+    v.strictObject({
+      name: v.pipe(v.string(), v.nonEmpty(), v.maxLength(MAX_TEXT_LENGTH)),
+      type: v.pipe(v.string(), v.nonEmpty(), v.maxLength(MAX_TEXT_LENGTH))
+    })
+  ),
+  v.readonly()
+);
 
 /**
  * Every type a result column declares, listed here since the runtime's config loads this file in Node,
@@ -624,6 +641,12 @@ export const runtimeMessageSchema = v.variant('type', [
     name: textSchema,
     durationMs: v.number(),
     exports: exportsSchema,
+    rShares: v.optional(
+      v.strictObject({
+        source: v.pipe(v.string(), v.maxLength(MAX_CELL_TEXT_LENGTH)),
+        shares: rSharesSchema
+      })
+    ),
     controls: controlDescriptorsSchema,
     /** The acknowledged recovery checkpoint, including author/export identity and kept clock time. */
     controlState: v.optional(controlSnapshotsSchema),

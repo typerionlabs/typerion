@@ -34,7 +34,14 @@ describe('readRunOutcome', () => {
           classes: list({total: strings('numeric'), fit: strings('lm')})
         })
       )
-    ).toEqual({exports: {total: 2}, code: {fit: 'lm'}});
+    ).toEqual({
+      exports: {total: 2},
+      code: {fit: 'lm'},
+      rShares: [
+        {name: 'total', type: 'number'},
+        {name: 'fit', type: 'R'}
+      ]
+    });
   });
 
   test('reads a Plotly figure and retains its native chart rows', () => {

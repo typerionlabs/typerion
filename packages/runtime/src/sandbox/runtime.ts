@@ -2461,7 +2461,13 @@ function publishLaneCell(
     result.chart === undefined ? computeNativeFigure(result.display, controlState.controls) : result.display;
   const display = computeNativeDisplay(figure, table);
   const finished = computeFinished(
-    {runId, name, exports, controls: controlState.controls},
+    {
+      runId,
+      name,
+      exports,
+      controls: controlState.controls,
+      rShares: computeRShareReport(step, result.rShares)
+    },
     display,
     controlState.controlState
   );
@@ -2476,6 +2482,13 @@ function publishLaneCell(
   lanes[language].cellsInWorker.add(name);
   postToHost({...finished, durationMs});
   watchNativeValues(name, cellRun, result.valueControls);
+}
+
+function computeRShareReport(step: LaneStep, shares: FinishedLaneResult['rShares']) {
+  if (step.language !== 'r' || shares === undefined) {
+    return undefined;
+  }
+  return {source: step.source, shares};
 }
 
 /**
