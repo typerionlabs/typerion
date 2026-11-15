@@ -1266,6 +1266,90 @@ attached <- require(name, character.only = TRUE, quietly = TRUE)`
 
 describe('R charts, with webR live from its CDN', () => {
   test(
+    'ggplot boxes publish their five drawn statistics instead of refusing backing data',
+    async () => {
+      const {runtime, results} = await runShared([
+        {
+          name: 'boxes',
+          language: 'r',
+          source: `library(ggplot2)
+data <- data.frame(Kind = rep(c("clear", "cloudy"), each = 10), High = c(1:9, 100, 11:19, 200))
+typerion::chart(ggplot(data, aes(Kind, High)) + geom_boxplot() + labs(x = "Kind", y = "High (°C)"))`
+        }
+      ]);
+      const display = readSvgDisplay(results, 'boxes');
+      const marks = readMarks(display);
+      expect(marks.map(mark => mark.lines)).toEqual([
+        [
+          'Kind: clear',
+          'Max of High (°C): 9',
+          'Q3 of High (°C): 7.8',
+          'Median of High (°C): 5.5',
+          'Q1 of High (°C): 3.2',
+          'Min of High (°C): 1'
+        ],
+        [
+          'Kind: cloudy',
+          'Max of High (°C): 19',
+          'Q3 of High (°C): 17.8',
+          'Median of High (°C): 15.5',
+          'Q1 of High (°C): 13.2',
+          'Min of High (°C): 11'
+        ]
+      ]);
+      expect(await queryChartTable(runtime, 'boxes')).toMatchObject({
+        rows: [
+          ['clear', '9', '7.75', '5.5', '3.25', '1'],
+          ['cloudy', '19', '17.75', '15.5', '13.25', '11']
+        ]
+      });
+      for (const mark of marks) {
+        if (mark.box === undefined) {
+          throw new Error('The box summary lost its drawn rectangle.');
+        }
+        expect(mark.x).toBeGreaterThan(mark.box[0]);
+        expect(mark.x).toBeLessThan(mark.box[2]);
+        expect(mark.y).toBeGreaterThan(mark.box[1]);
+        expect(mark.y).toBeLessThan(mark.box[3]);
+      }
+    },
+    WEBR_PACKAGES_TIMEOUT_MS
+  );
+
+  test(
+    'ggplot violins publish one native span per group and panel rather than density samples',
+    async () => {
+      const {runtime, results} = await runShared([
+        {
+          name: 'violins',
+          language: 'r',
+          source: `library(ggplot2)
+data <- data.frame(Kind = rep(c("clear", "cloudy"), each = 9, times = 2),
+  High = c(1:9, 11:19, 101:109, 111:119), Season = rep(c("cold", "warm"), each = 18))
+typerion::chart(ggplot(data, aes(Kind, High)) + geom_violin(width = 0.6) +
+  facet_wrap(~Season, scales = "free_y") + labs(x = "Kind", y = "High (°C)"))`
+        }
+      ]);
+      const display = readSvgDisplay(results, 'violins');
+      expect(readMarks(display).map(mark => mark.lines)).toEqual([
+        ['Kind: clear', 'High (°C): 1 – 9', 'Season: cold'],
+        ['Kind: cloudy', 'High (°C): 11 – 19', 'Season: cold'],
+        ['Kind: clear', 'High (°C): 101 – 109', 'Season: warm'],
+        ['Kind: cloudy', 'High (°C): 111 – 119', 'Season: warm']
+      ]);
+      expect(await queryChartTable(runtime, 'violins')).toMatchObject({
+        rows: [
+          ['clear', '1 – 9', 'cold'],
+          ['cloudy', '11 – 19', 'cold'],
+          ['clear', '101 – 109', 'warm'],
+          ['cloudy', '111 – 119', 'warm']
+        ]
+      });
+    },
+    WEBR_PACKAGES_TIMEOUT_MS
+  );
+
+  test(
     'draw a base and a lattice plot as SVG whose words are text, named by their titles',
     async () => {
       const {results} = await runShared([

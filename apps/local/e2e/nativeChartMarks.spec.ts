@@ -134,3 +134,57 @@ for (const name of ['vega', 'plot', 'matplotlib', 'plotly-python', 'ggplot', 'pl
     });
   });
 }
+
+for (const geometry of ['boxplot', 'violin']) {
+  test(`ggplot ${geometry} speaks group summaries and shows one data row per group`, async ({page}) => {
+    test.setTimeout(NATIVE_TEST_MS);
+    const name = `ggplot-${geometry}`;
+    const notebook = `---
+typerion: 1
+title: Group summaries
+---
+
+\`\`\`r {#${name}}
+library(ggplot2)
+data <- data.frame(Kind = rep(c("clear", "cloudy"), each = 9), High = c(1:9, 11:19))
+typerion::chart(ggplot(data, aes(Kind, High)) + geom_${geometry}() +
+  labs(x = "Kind", y = "High (°C)"))
+\`\`\`
+
+${PLOTLY_LOCK}
+`;
+    await openNotebookText(page, 'group-summaries.typerion.md', notebook);
+    await page.getByRole('button', {name: `Run cell ${name}`, exact: true}).click();
+    const output = page.getByRole('region', {name: `Output of cell ${name}`});
+    const chart = page.frameLocator(`iframe[title="Figure of cell ${name}"]`).locator('[data-display]');
+    await output.locator('figure').scrollIntoViewIfNeeded({timeout: FIRST_RUN_MS});
+    await expect(chart).toHaveAttribute('tabindex', '0', {timeout: FIRST_RUN_MS});
+    await chart.focus();
+    await page.keyboard.press('Home');
+    const first =
+      geometry === 'boxplot'
+        ? 'Kind: clear, Max of High (°C): 9, Q3 of High (°C): 7, Median of High (°C): 5, Q1 of High (°C): 3, Min of High (°C): 1.'
+        : 'Kind: clear, High (°C): 1 – 9.';
+    const last =
+      geometry === 'boxplot'
+        ? 'Kind: cloudy, Max of High (°C): 19, Q3 of High (°C): 17, Median of High (°C): 15, Q1 of High (°C): 13, Min of High (°C): 11.'
+        : 'Kind: cloudy, High (°C): 11 – 19.';
+    await expect(chart.locator('[data-hover-said]')).toHaveText(`${first} 1 of 2.`);
+    await page.keyboard.press('ArrowRight');
+    await expect(chart.locator('[data-hover-said]')).toHaveText(`${last} 2 of 2.`);
+    await page.keyboard.press('Home');
+    await expect(chart.locator('[data-hover-said]')).toHaveText(`${first} 1 of 2.`);
+    await page.keyboard.press('End');
+    await expect(chart.locator('[data-hover-said]')).toHaveText(`${last} 2 of 2.`);
+
+    await output.getByRole('button', {name: 'Show data', exact: true}).click();
+    const table = output.getByRole('group', {name: `Table of cell ${name}`});
+    await expect(table.getByRole('row')).toHaveCount(3);
+    await expect(table.getByRole('row').filter({hasText: 'clear'}).getByRole('cell')).toHaveText(
+      geometry === 'boxplot' ? ['clear', '9', '7', '5', '3', '1'] : ['clear', '1 – 9']
+    );
+    await expect(table.getByRole('row').filter({hasText: 'cloudy'}).getByRole('cell')).toHaveText(
+      geometry === 'boxplot' ? ['cloudy', '19', '17', '15', '13', '11'] : ['cloudy', '11 – 19']
+    );
+  });
+}

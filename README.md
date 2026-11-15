@@ -642,6 +642,11 @@ points or bars. **Show data** keeps all projected rows, including real dates and
 A detail-limit refusal does not discard those rows. Unsupported native geometry still draws,
 with an explanation when its details or backing data cannot be read.
 
+ggplot2 boxes expose one summary row per group: Max, Q3, Median, Q1 and Min of the value axis.
+Max and Min are the drawn whisker ends, excluding outliers. Violins expose one span per group,
+not the density samples along their outlines. Keyboard details and **Show data** use these same
+summaries, with facet columns kept for each panel.
+
 Bind a reader's axis choice with `pick = "x"`, `"y"` or `"xy"`:
 
 ```r
