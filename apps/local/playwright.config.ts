@@ -59,6 +59,7 @@ export default defineConfig({
         'nativeChartPicks.spec.ts',
         'plotlyPicks.spec.ts',
         'runScheduling.spec.ts',
+        'barOverflow.spec.ts',
         'largeTable.spec.ts',
         'narrowing.spec.ts',
         'nativePackages.spec.ts',
