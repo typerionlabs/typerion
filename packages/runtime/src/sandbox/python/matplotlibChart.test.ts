@@ -99,6 +99,50 @@ afterEach(() => {
 
 describe('Matplotlib figures through the public Python runtime', () => {
   test(
+    'Altair y picks preserve category order and native membership',
+    async () => {
+      const runtime = startRuntime();
+      await runAndWait(runtime, [
+        {
+          name: 'groups',
+          language: 'python',
+          source: `import altair as alt
+from typerion.view import chart
+rows = [{'kind': 'A', 'value': 3}, {'kind': 'B', 'value': 7}]
+picked = chart(alt.Chart(alt.Data(values=rows)).mark_bar().encode(
+    x='value:Q', y=alt.Y('kind:N', sort=['B', 'A']),
+), pick='y')
+__all__ = ['picked']`
+        },
+        {
+          name: 'reader',
+          language: 'python',
+          source: `from cell.groups import picked
+summary = [picked.categories, picked.contains(['A', 'B']), picked.is_picked]
+__all__ = ['summary']`
+        }
+      ]);
+      expect(readExport(readFinished(runtime, 'reader'), 'reader', 'summary')).toBe(
+        '[["B", "A"], [true, true], false]'
+      );
+      const control = readFinished(runtime, 'groups').controls.find(control => control.kind === 'chartPick');
+      if (control?.kind !== 'chartPick') {
+        throw new Error('The Altair categories have no pick binding.');
+      }
+      const boundary = runtime.messages.length;
+      const moved = runtime.waitFor(
+        message => runtime.messages.indexOf(message) >= boundary && readCellResult(message)?.name === 'reader'
+      );
+      runtime.host.setControl('groups', control.id, {
+        bindingId: control.bindingId,
+        pick: [{kind: 'categories', categories: ['B']}]
+      });
+      expect(readExport(await moved, 'reader', 'summary')).toBe('[["B"], [false, true], true]');
+    },
+    PYODIDE_PACKAGES_TEST_TIMEOUT_MS
+  );
+
+  test(
     'Altair x picks resolve native dates before readers run and retain their predicates',
     async () => {
       const runtime = startRuntime();

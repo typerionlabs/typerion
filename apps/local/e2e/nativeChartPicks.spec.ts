@@ -146,6 +146,32 @@ typerion::chart(ggplot(data.frame(group = rep(c("A", "B"), each = 15), value = r
  * Tests.
  */
 
+test('Altair y categories pick horizontal bars and clear', async ({page}) => {
+  test.setTimeout(LOAD_MS);
+  const frame = await runChart(page, {
+    name: 'altair-y',
+    language: 'python',
+    source: `import altair as alt
+from typerion.view import chart
+rows = [{'kind': 'A', 'value': 3}, {'kind': 'B', 'value': 7}]
+picked = chart(alt.Chart(alt.Data(values=rows)).mark_bar().encode(
+    x='value:Q', y=alt.Y('kind:N', sort=['B', 'A']),
+), pick='y', label='Picked')`
+  });
+  const checked = page
+    .getByRole('group', {name: 'Picked', exact: true})
+    .getByRole('checkbox', {checked: true});
+  const marks = frame.locator('.mark-rect.role-mark path');
+  await marks.first().click();
+  await expect(checked).toHaveCount(1);
+  await expect(checked).toHaveAccessibleName('A');
+  await marks.last().click({modifiers: ['Shift']});
+  await expect(checked).toHaveCount(2);
+  await frame.locator('[data-display]').focus();
+  await page.keyboard.press('Escape');
+  await expect(checked).toHaveCount(0);
+});
+
 for (const geometry of ['scatter', 'donut'] as const) {
   test(`ggplot ${geometry} point picks rerun a native reader and clear`, async ({page}, info) => {
     test.setTimeout(LOAD_MS);

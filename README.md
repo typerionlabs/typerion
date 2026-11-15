@@ -664,7 +664,7 @@ Python's `chart(figure, alt=...)` also accepts a native Altair chart. It draws t
 Vega-Lite specification through the existing renderer, preserving authored configuration. Explicit
 `alt` becomes its description. Inline values and named datasets back Show data with their real rows.
 Use Altair's `.interactive()` for its own zoom. `zoom=True` remains Matplotlib-only.
-Use `pick='x'` for number or date ranges, whole histogram bins, or categories on the x axis.
+Use `pick='x'` or `pick='y'` for number or date ranges, whole histogram bins, or categories on that axis.
 Its native pick exposes `is_picked`, `range`, `categories` and `contains(values)`.
 Vega resolves the actual scale before the cell publishes its pick to readers.
 Use `chart(figure, pick='point')` for one original row or `pick='points'` for several.
