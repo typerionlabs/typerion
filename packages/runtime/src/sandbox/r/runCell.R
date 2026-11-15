@@ -1922,6 +1922,59 @@
     function() ggplot2::theme_set(previous)
   }
 
+  # ggplotly's private build omits ggplot2's theme-aware defaults. Resolve them while the scales and
+  # geom expressions still distinguish defaults from authored colors, including an identical RGB.
+  prepare_ggplotly <- function(plot) {
+    restore <- use_ggplot_theme()
+    on.exit(restore())
+    theme <- ggplot2::complete_theme(plot$theme)
+    built <- ggplot2::ggplot_build(plot)
+    plot <- built$plot
+    plot$theme <- theme
+    plot$layers <- lapply(plot$layers, function(layer) {
+      defaults <- layer$geom$use_defaults(NULL, theme = theme)
+      aes <- layer$geom$default_aes
+      for (field in intersect(c("colour", "fill"), names(defaults))) {
+        aes[[field]] <- defaults[[field]]
+      }
+      geom <- ggplot2::ggproto(NULL, layer$geom, default_aes = aes)
+      ggplot2::ggproto(NULL, layer, geom = geom)
+    })
+    plot
+  }
+
+  # `map_color` still has the source palette and the evaluated color values, before they become RGB.
+  prepare_plotly_colors <- function(traces, stroke) {
+    if (length(traces) == 0) return(traces)
+    field <- if (stroke) "strokes" else "colors"
+    if (!is.null(traces[[1]][[field]]) || (stroke && !is.null(traces[[1]]$colors))) return(traces)
+    values <- unlist(lapply(traces, function(trace) {
+      if (stroke && !is.null(trace$stroke)) return(trace$stroke)
+      if (!is.null(trace$color)) return(trace$color)
+      trace$z
+    }))
+    if (is.null(values)) return(traces)
+    if (is.numeric(values)) {
+      traces[[1]][[field]] <- sequential_colors
+    } else {
+      count <- length(unique(values))
+      colors <- rep_len(category_colors, count)
+      traces[[1]][[field]] <- function(x) colors[round(x * (count - 1)) + 1L]
+    }
+    traces
+  }
+
+  install_plotly_theme <- function(...) {
+    suppressMessages(trace("gg2list",
+      tracer = quote(p <- .typerion$prepare_ggplotly(p)),
+      print = FALSE, where = asNamespace("plotly")))
+    suppressMessages(trace("map_color",
+      tracer = quote(traces <- .typerion$prepare_plotly_colors(traces, stroke)),
+      print = FALSE, where = asNamespace("plotly")))
+  }
+  setHook(packageEvent("plotly", "onLoad"), install_plotly_theme)
+  if (isNamespaceLoaded("plotly")) install_plotly_theme()
+
   # lattice's look on the page: a mark that groups nothing in the first category color, groups in the
   # category colors, and a level plot's regions along the sequential scale. lattice keeps a theme for each
   # kind of device from the first plot it draws there, which takes this as its default unless the author

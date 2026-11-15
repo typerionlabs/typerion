@@ -356,6 +356,53 @@ test('native Python and R Plotly figures paint under display CSP and retain thei
   await expect(flowTable.getByRole('row').nth(2).getByRole('cell')).toHaveText(['Middle', 'End', '7']);
 });
 
+test('R Plotly defaults use the page palette without changing authored colors or opacity', async ({page}) => {
+  test.setTimeout(3 * LOAD_MS);
+  const cells = [
+    ['r-default', 'ggplotly(ggplot(data, aes(x, y, colour = kind)) + geom_point())'],
+    [
+      'r-author',
+      'ggplotly(ggplot(data, aes(x, y, colour = kind)) + geom_point(alpha = 0.4) + scale_colour_manual(values = c("#F8766D", "#00BFC4")))'
+    ],
+    ['r-plotly', 'plot_ly(data, x = ~x, y = ~y, color = ~kind, type = "scatter", mode = "markers")']
+  ] as const;
+  const source = cells
+    .map(
+      ([name, figure]) => `\`\`\`r {#${name}}
+library(plotly)
+library(ggplot2)
+data <- data.frame(x = c(1, 2), y = c(3, 4), kind = c("A", "B"))
+typerion::chart(${figure})
+\`\`\`
+`
+    )
+    .join('\n');
+  await openNotebookText(
+    page,
+    'r-plotly-colors.typerion.md',
+    NOTEBOOK.replace('```toml {.lock}', `${source}\n\`\`\`toml {.lock}`)
+  );
+  for (const [name] of cells) {
+    await runCell(page, name);
+    const output = page.frameLocator(`iframe[title="Figure of cell ${name}"]`).locator('[data-display]');
+    await expect(output.locator('.scatterlayer path.point')).toHaveCount(2, {timeout: LOAD_MS});
+    await expect(output.locator('.scatterlayer path.point').first()).toBeVisible();
+    const colors = await output.evaluate(readFigureColors);
+    expect(colors.traces).toEqual(name === 'r-author' ? ['#f8766d', '#00bfc4'] : colors.page);
+    if (name === 'r-author') {
+      for (const point of await output.locator('.scatterlayer path.point').all()) {
+        await expect(point).toHaveCSS('opacity', '0.4');
+      }
+    }
+  }
+  await page.emulateMedia({colorScheme: 'dark'});
+  for (const name of ['r-default', 'r-plotly']) {
+    const output = page.frameLocator(`iframe[title="Figure of cell ${name}"]`).locator('[data-display]');
+    const colors = await output.evaluate(readFigureColors);
+    expect(colors.traces).toEqual(colors.page);
+  }
+});
+
 /*
  * Helpers.
  */
