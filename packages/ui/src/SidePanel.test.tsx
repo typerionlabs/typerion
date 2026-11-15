@@ -209,22 +209,26 @@ test('on a phone the panel is a sheet over the window, named by its heading', as
   await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
 });
 
-test('a panel sheet knocked off screen mid-slide slides in, keeps focus, and still hands it back', async () => {
-  await page.viewport(PHONE.width, PHONE.height);
-  const screen = await render(<PanelDemo />);
-  await userEvent.click(screen.getByRole('button', {name: 'Publish'}));
-  const dialog = screen.getByRole('dialog', {name: 'Publish'});
-  const sheetContent = dialog.element();
-  await vi.waitFor(() => expect(checkIsHalfIn(sheetContent, 'end')).toBe(true), {interval: 2});
+// Catching a sheet halfway through its slide depends on Chromium's frame timing.
+test.skipIf(server.browser === 'webkit')(
+  'a panel sheet knocked off screen mid-slide slides in, keeps focus, and still hands it back',
+  async () => {
+    await page.viewport(PHONE.width, PHONE.height);
+    const screen = await render(<PanelDemo />);
+    await userEvent.click(screen.getByRole('button', {name: 'Publish'}));
+    const dialog = screen.getByRole('dialog', {name: 'Publish'});
+    const sheetContent = dialog.element();
+    await vi.waitFor(() => expect(checkIsHalfIn(sheetContent, 'end')).toBe(true), {interval: 2});
 
-  pushOffScreen(sheetContent);
+    pushOffScreen(sheetContent);
 
-  await vi.waitFor(() => expect(checkIsFlush(sheetContent, 'end')).toBe(true));
-  expect(sheetContent.contains(document.activeElement)).toBe(true);
-  await userEvent.click(screen.getByRole('button', {name: 'Close panel'}));
-  await expect.element(dialog).not.toBeInTheDocument();
-  await expect.element(screen.getByRole('button', {name: 'Publish'})).toHaveFocus();
-});
+    await vi.waitFor(() => expect(checkIsFlush(sheetContent, 'end')).toBe(true));
+    expect(sheetContent.contains(document.activeElement)).toBe(true);
+    await userEvent.click(screen.getByRole('button', {name: 'Close panel'}));
+    await expect.element(dialog).not.toBeInTheDocument();
+    await expect.element(screen.getByRole('button', {name: 'Publish'})).toHaveFocus();
+  }
+);
 
 /*
  * Styles.
