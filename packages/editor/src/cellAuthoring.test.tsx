@@ -12,6 +12,7 @@ import {createCellAuthoring} from '#/cellAuthoring.ts';
 import {DraftPage} from '#/DraftPage.tsx';
 import {SAVE_DELAY_MS} from '#/draftSaver.ts';
 import {createMemoryHost} from '#/host.fixture.ts';
+import {pressRunAll} from '#/runtimePage.fixture.tsx';
 import {SANDBOX_PORT} from '#/sandbox.fixture.ts';
 import {notebookLaidOut, selectRows} from '#/state/notebook.ts';
 import {createEditorStore} from '#/state/store.ts';
@@ -59,6 +60,34 @@ mars,2
 \`\`\`
 `;
 
+const STARTERS_TEXT = `---
+typerion: 1
+title: 'Starters'
+summary: ''
+---
+
+<!-- cell intro -->
+Planets and their moons.
+
+\`\`\`ts {#bad}
+export const bad: number = (() => {
+  throw new Error('No reading came in.');
+})();
+\`\`\`
+
+\`\`\`ts {#clean}
+export const rows = [{name: 'Mars', moons: 2}];
+\`\`\`
+
+<!-- cell outro -->
+More to come.
+`;
+
+const STARTER_KINDS = ['Text', 'Data', 'TypeScript', 'Python', 'R', 'SQL'] as const;
+
+/** The first Python and R runs load their interpreters. */
+const NATIVE_STARTER_TIMEOUT_MS = 180_000;
+
 const ORIGINAL_SOURCE = 'export const original = 42;';
 
 const LARGE_CELL_NAME = 'cell-9007199254740992';
@@ -70,6 +99,58 @@ const FINAL_CELL_NAME = `cell-${'9'.repeat(CELL_NAME_LIMIT - 'cell-'.length)}`;
 /*
  * Tests.
  */
+
+test.each(['clean', 'bad', 'intro'] as const)(
+  'every new cell kind opens without error after %s, and code runs, including blank SQL and R',
+  async anchor => {
+    const {host, screen} = await openPage(STARTERS_TEXT);
+    await pressRunAll();
+    await expect
+      .poll(() => screen.getByRole('article', {name: 'Cell bad'}).element().textContent, {
+        timeout: CHECKER_TIMEOUT_MS
+      })
+      .toContain('Error: No reading came in.');
+    await expect
+      .poll(() => screen.getByRole('article', {name: 'Cell clean'}).element().textContent, {
+        timeout: CHECKER_TIMEOUT_MS
+      })
+      .toContain('Mars');
+
+    for (const [index, kind] of STARTER_KINDS.entries()) {
+      const name = `cell-${index + 1}`;
+      screen
+        .getByRole('button', {name: `Add a cell after ${anchor}`})
+        .element()
+        .focus();
+      await userEvent.keyboard('{Enter}');
+      await userEvent.click(screen.getByRole('menuitem', {name: kind, exact: true}));
+      const cell = screen.getByRole('article', {name: `Cell ${name}`, exact: true});
+      await expect.element(cell).toBeVisible();
+      const saved = await waitForSave(host, notebook => notebook.cells.some(entry => entry.name === name));
+      if (kind === 'R' || kind === 'SQL') {
+        expect(saved.cells.find(entry => entry.name === name)?.source).toBe('');
+      }
+      await expect
+        .element(screen.getByText('No type errors', {exact: true}), {timeout: CHECKER_TIMEOUT_MS})
+        .toBeVisible();
+      expect(cell.element().querySelector('.cm-lintRange-error')).toBeNull();
+
+      if (kind === 'Text' || kind === 'Data') {
+        continue;
+      }
+      const run = screen.getByRole('button', {name: `Run cell ${name}`, exact: true});
+      await expect.element(run, {timeout: CHECKER_TIMEOUT_MS}).toBeEnabled();
+      await userEvent.click(run);
+      await expect
+        .poll(() => cell.element().querySelector('header')?.textContent, {
+          timeout: NATIVE_STARTER_TIMEOUT_MS
+        })
+        .toMatch(/Ran in \d+ ms/);
+      expect(cell.element().textContent).not.toContain('Skipped because');
+    }
+  },
+  NATIVE_STARTER_TIMEOUT_MS
+);
 
 test(
   'a cell added under the last imports what it shares, checks clean, takes the focus, and is saved',
