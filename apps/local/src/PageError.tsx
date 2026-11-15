@@ -1,9 +1,16 @@
 import type {ErrorComponentProps} from '@tanstack/react-router';
 import {AppShell, PageFrame, PageHeading} from '@typerionlabs/editor/app';
 import {checkIsLeaving, subscribeLeaving} from '@typerionlabs/editor/leaving-page';
-import {useSyncExternalStore} from 'react';
+import {useEffect, useSyncExternalStore} from 'react';
 
 import {css} from '#styled-system/css/index.js';
+
+/*
+ * Constants.
+ */
+
+const MODULE_IMPORT_FAILURE =
+  /^(?:Failed to fetch dynamically imported module|error loading dynamically imported module|Importing a module script failed)/;
 
 /*
  * Components.
@@ -16,6 +23,11 @@ import {css} from '#styled-system/css/index.js';
  */
 export function PageError({error}: ErrorComponentProps) {
   const isLeaving = useSyncExternalStore(subscribeLeaving, checkIsLeaving, checkIsNotLeaving);
+  useEffect(() => {
+    if (!isLeaving) {
+      reloadMissingRoute(error);
+    }
+  }, [error, isLeaving]);
   if (isLeaving) {
     return null;
   }
@@ -38,6 +50,26 @@ const note = css({fontSize: 'note', color: 'text.muted'});
 /*
  * Helpers.
  */
+
+/**
+ * Shares TanStack's one-reload guard for imports a route loader makes, not just its lazy component.
+ * @sideEffect Records the failed module in session storage and reloads the page.
+ */
+function reloadMissingRoute(error: unknown): void {
+  if (!(error instanceof Error) || !MODULE_IMPORT_FAILURE.test(error.message)) {
+    return;
+  }
+  const key = `tanstack_router_reload:${error.message}`;
+  try {
+    if (window.sessionStorage.getItem(key) !== null) {
+      return;
+    }
+    window.sessionStorage.setItem(key, '1');
+  } catch {
+    return;
+  }
+  window.location.reload();
+}
 
 /** The server draws a page that is never being left. */
 function checkIsNotLeaving(): boolean {

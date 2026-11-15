@@ -78,6 +78,9 @@ const SCROLL_STEPS = 20;
 const SCROLL_STEP_PX = 700;
 const SCROLL_PAUSE_MS = 100;
 
+const ROUTE_CHUNK_PATTERN = /\/assets\/.*\.js$/;
+const RELOAD_KEY_PREFIX = 'tanstack_router_reload';
+
 /*
  * Tests.
  */
@@ -265,6 +268,42 @@ test('maximum-count: PoC 500 TypeScript cells scroll without filtered layout shi
       );
     }
   }
+});
+
+test('an unloaded route chunk removed by a deploy reloads the opening page exactly once', async ({page}) => {
+  const documents = {paths: [] as readonly string[]};
+  const missingChunks = new Set<string>();
+  page.on('request', request => {
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
+      documents.paths = [...documents.paths, new URL(request.url()).pathname];
+    }
+  });
+  await page.goto('/');
+  await expect(page.getByRole('main').getByRole('button', {name: 'New notebook'})).toBeEnabled();
+  const card = page.getByRole('main').getByRole('link').first();
+  const href = await card.getAttribute('href');
+  if (href === null) {
+    throw new Error('The library card has no destination.');
+  }
+  const destination = new URL(href, page.url()).pathname;
+  await page.route(ROUTE_CHUNK_PATTERN, async route => {
+    missingChunks.add(route.request().url());
+    await route.fulfill({status: 404, body: ''});
+  });
+  await card.click();
+
+  await expect.poll(() => documents.paths).toEqual(['/', destination]);
+  await expect
+    .poll(() =>
+      page
+        .evaluate(
+          prefix => Object.keys(sessionStorage).filter(key => key.startsWith(prefix)),
+          RELOAD_KEY_PREFIX
+        )
+        .catch(() => undefined)
+    )
+    .toHaveLength(1);
+  expect(missingChunks.size).toBeGreaterThan(0);
 });
 
 /*

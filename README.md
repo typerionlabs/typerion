@@ -1158,6 +1158,10 @@ over the new page.
 An early phone drawer stays visible until the native drawer finishes entering, including when React
 replays hydration effects.
 
+The local app reloads once when a deploy removes a module a route or its loader needs. Loader failures
+share TanStack's session guard with lazy components. A failed guard or an already-spent reload leaves
+the page error visible. Loads cancelled while leaving never pull the reader back.
+
 `LibraryPage.captureCopyTarget` optionally captures a `LibraryCopyTarget` synchronously for each
 **Edit a copy** action, before its lazy parser loads. The target supplies only a creation store and
 `navigateToCopy(id)`. Omitting it pins the current host store, edit path and navigation for that copy.
