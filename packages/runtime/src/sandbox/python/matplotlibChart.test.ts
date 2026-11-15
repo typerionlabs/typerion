@@ -99,6 +99,60 @@ afterEach(() => {
 
 describe('Matplotlib figures through the public Python runtime', () => {
   test(
+    'Altair x picks resolve native dates before readers run and retain their predicates',
+    async () => {
+      const runtime = startRuntime();
+      await runAndWait(runtime, [
+        {
+          name: 'days',
+          language: 'python',
+          source: `import altair as alt
+from typerion.view import chart
+rows = [{'day': '2025-01-01', 'v': 3}, {'day': '2025-01-02', 'v': 7}, {'day': '2025-01-03', 'v': 5}]
+picked = chart(alt.Chart(alt.Data(values=rows)).mark_line().encode(x='day:T', y='v:Q'), pick='x')
+__all__ = ['picked']`
+        },
+        {
+          name: 'reader',
+          language: 'python',
+          source: `from datetime import date
+from cell.days import picked
+summary = [str(end) for end in picked.range] + [picked.is_picked, picked.contains([date(2025, 1, 1), date(2025, 1, 3)])]
+__all__ = ['summary']`
+        },
+        {
+          name: 'missing',
+          language: 'python',
+          source: `import altair as alt
+from typerion.view import chart
+chart(alt.Chart(alt.Data(values=[{'v': 3}])).mark_point().encode(y='v:Q'), pick='x')`
+        }
+      ]);
+      expect(readExport(readFinished(runtime, 'reader'), 'reader', 'summary')).toBe(
+        '["2025-01-01", "2025-01-03", false, [true, true]]'
+      );
+      expect(runtime.messages.findLast(message => readCellResult(message)?.name === 'missing')).toMatchObject(
+        {
+          type: 'cell-failed',
+          error: expect.stringContaining('x')
+        }
+      );
+      const control = readFinished(runtime, 'days').controls.find(control => control.kind === 'chartPick');
+      if (control?.kind !== 'chartPick') {
+        throw new Error('The Altair dates have no pick binding.');
+      }
+      const expected = '["2025-01-02", "2025-01-03", true, [false, true]]';
+      const moved = runtime.waitFor(message => readExport(message, 'reader', 'summary') === expected);
+      runtime.host.setControl('days', control.id, {
+        bindingId: control.bindingId,
+        pick: [{kind: 'range', range: [Date.UTC(2025, 0, 2), Date.UTC(2025, 0, 3)]}]
+      });
+      await moved;
+    },
+    PYODIDE_PACKAGES_TEST_TIMEOUT_MS
+  );
+
+  test(
     'page cycles theme default Matplotlib lines while authored cycles survive',
     async () => {
       const runtime = startRuntime();

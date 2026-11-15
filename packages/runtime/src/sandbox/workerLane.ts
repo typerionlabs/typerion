@@ -10,6 +10,7 @@ import * as v from 'valibot';
 
 import {readControlSignal} from '#/sandbox/controls.ts';
 import type {NamedDataFile, NamedDataFiles} from '#/sandbox/dataFiles.ts';
+import {computeVegaAxes, readKnownVegaAxes} from '#/sandbox/display/vegaAxes.ts';
 import {readNativeChart} from '#/sandbox/nativeChart.ts';
 import type {NativeChart} from '#/sandbox/nativeChart.ts';
 import {collectPickReferences, restorePickReply} from '#/sandbox/pickTransport.ts';
@@ -24,7 +25,7 @@ import {nativeFileControlsSchema, nativeValueControlsSchema} from '#/schemas/con
 import type {ControlSnapshot, NativeFileControl, NativeValueControl} from '#/schemas/controls.ts';
 import {chartIdSchema, chartLimitsSchema, chartRedrawSchema, figureValueSchema} from '#/schemas/displays.ts';
 import type {ChartLimits, ChartRedraw, FigureValue} from '#/schemas/displays.ts';
-import {MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
+import {FIGURE_CAPS, MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
 import {
   LOG_LEVELS,
   MAX_ERROR_LENGTH,
@@ -324,6 +325,7 @@ export function createWorkerLane<
   const queuedByCell = new Map<string, {count: number; isRetired: boolean}>();
   const redraws = config.chartRedraw === 'supported' ? new Map<number, PendingRedraw>() : undefined;
   const pending = new Map<number, PendingRun>();
+  const scaleReads = new Set<AbortController>();
   const questions =
     config.rQuestions === 'supported' ? new Map<number, (answer: RAnswer | undefined) => void>() : undefined;
   const answerQuestion = (id: number, answer: RAnswer | undefined): void => {
@@ -357,6 +359,10 @@ export function createWorkerLane<
     }
     state.worker = undefined;
     state.hasPostedBody = false;
+    for (const reading of scaleReads) {
+      reading.abort(new Error('The native chart owner ended.'));
+    }
+    scaleReads.clear();
     if (config.disposal === 'terminate') {
       stopped.terminate();
     } else {
@@ -476,6 +482,33 @@ export function createWorkerLane<
       },
       'chart-redrawn': ({id, redraw, error}) => answerRedraw(id, redraw, error),
       'r-answered': ({id, answer}) => answerQuestion(id, answer),
+      'chart-axes': ({id, specJson, channels, port}) => {
+        if (!pending.has(id)) {
+          port.close();
+          return;
+        }
+        const reading = new AbortController();
+        scaleReads.add(reading);
+        void (async () => {
+          try {
+            const axes =
+              readKnownVegaAxes(specJson, channels) ??
+              (await computeVegaAxes(specJson, channels, reading.signal));
+            if (state.worker === worker && pending.has(id)) {
+              port.postMessage({axes});
+            }
+          } catch (error) {
+            if (state.worker === worker && pending.has(id)) {
+              port.postMessage({
+                error: (error instanceof Error ? error.message : String(error)).slice(0, MAX_ERROR_LENGTH)
+              });
+            }
+          } finally {
+            scaleReads.delete(reading);
+            port.close();
+          }
+        })();
+      },
       failed: ({
         id,
         error,
@@ -932,6 +965,13 @@ function createReplySchema(sharedNamePattern: RegExp) {
     }),
     /** No `answer` while busy, before any run, or when R couldn't answer. */
     v.strictObject({type: v.literal('r-answered'), id: idSchema, answer: v.optional(rAnswerSchema)}),
+    v.strictObject({
+      type: v.literal('chart-axes'),
+      id: idSchema,
+      specJson: v.pipe(v.string(), v.maxLength(FIGURE_CAPS['vega-lite'].length)),
+      channels: v.pipe(v.array(v.picklist(['x', 'y', 'color'])), v.minLength(1), v.maxLength(2)),
+      port: v.instance(MessagePort)
+    }),
     /** `isFatal` when the language can't go on, so the Worker must end. */
     v.strictObject({
       type: v.literal('failed'),

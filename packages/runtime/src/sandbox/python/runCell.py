@@ -313,6 +313,13 @@ class _ChartPick:
         elif kind == 'points':
             self.rows = data['rows']
 
+    def _resolve(self, data):
+        """@sideEffect Publishes resolved scales without replacing aliased native picks."""
+        self._data = data
+        if data['kind'] == 'xy':
+            self.x._resolve(data['x'])
+            self.y._resolve(data['y'])
+
     @property
     def is_picked(self):
         kind = self._data['kind']
@@ -890,6 +897,9 @@ async def run_cell(cell_name, module_path, source, inputs, live_paths, generatio
         _relink_data(folder)
         os.chdir(folder)
         await eval_code_async(source, globals=namespace, filename=_CELL_FILE_PREFIX + cell_name, return_mode='none')
+        if owner['pending_pick'] is not None:
+            prepared = await controls.prepareChart()
+            owner['pending_pick']._resolve(prepared.to_py())
         result = _shared_of(namespace, module_path)
         result['fileControls'] = file_state['records']
         if owner['display'] is not None:

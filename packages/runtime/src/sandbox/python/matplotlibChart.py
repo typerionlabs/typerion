@@ -116,6 +116,7 @@ def begin_chart(cell_name, generation, chart_id):
         'is_active': True,
         'display': None,
         'face_kind': None,
+        'pending_pick': None,
         'limits': previous['limits'] if previous is not None else None,
     }
     return owner, _chart_owner.set(owner)
@@ -169,12 +170,12 @@ def chart(figure, *, alt=None, zoom=False, pick=None, label=None):
         raise TypeError("chart's zoom must be True or False.")
     allowed_picks = ('x', 'y', 'xy', 'point', 'points') if is_plotly else ('x', 'y', 'xy', 'color')
     if is_altair:
-        allowed_picks = ('point', 'points')
+        allowed_picks = ('x', 'point', 'points')
     if pick is not None and pick not in allowed_picks:
         if is_plotly:
             raise ValueError("A Plotly pick must be 'x', 'y', 'xy', 'point' or 'points'.")
         if is_altair:
-            raise ValueError("An Altair pick must be 'point' or 'points'.")
+            raise ValueError("An Altair pick must be 'x', 'point' or 'points'.")
         raise ValueError("A Matplotlib pick must be 'x', 'y', 'xy' or 'color'.")
     if label is not None and not isinstance(label, str):
         raise TypeError("A pick's label must be a string.")
@@ -188,6 +189,16 @@ def chart(figure, *, alt=None, zoom=False, pick=None, label=None):
             spec['description'] = alt
         display = {'kind': 'vega-lite', 'specJson': _chart_json.dumps(spec, allow_nan=False)}
         if pick is not None:
+            if pick == 'x':
+                start = _value_control('chartPick', {
+                    'pick': pick, 'label': label, 'specJson': display['specJson'],
+                })
+                picked = _new_pick(start)
+                owner['pending_pick'] = picked
+                _attach_chart_rows(owner, spec, display, _altair_rows)
+                owner['display'] = display
+                owner['face_kind'] = 'chart'
+                return picked
             rows = _altair_rows(spec)
             if not rows:
                 raise ValueError('An Altair point pick needs inline data rows.')

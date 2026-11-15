@@ -23,6 +23,18 @@ from typerion.view import chart
 `;
 const HISTOGRAMS = [
   {
+    name: 'altair',
+    language: 'python',
+    source: `import altair as alt
+from typerion.view import chart
+rows = [{'v': (i * 37) % 100} for i in range(200)]
+picked = chart(alt.Chart(alt.Data(values=rows)).mark_bar().encode(
+    x=alt.X('v:Q', bin=True), y='count()',
+), pick='x', label='Picked')`,
+    step: 10,
+    offset: 0
+  },
+  {
     name: 'matplotlib',
     language: 'python',
     source: `${MATPLOTLIB}
@@ -88,6 +100,16 @@ export const picked = chart({
 ];
 
 const CATEGORY_CHARTS: readonly NativeChart[] = [
+  {
+    name: 'altair',
+    language: 'python',
+    source: `import altair as alt
+from typerion.view import chart
+rows = [{'group': 'A', 'value': 3}, {'group': 'B', 'value': 5}]
+picked = chart(alt.Chart(alt.Data(values=rows)).mark_bar().encode(
+    x='group:N', y='value:Q',
+), pick='x', label='Picked')`
+  },
   {
     name: 'matplotlib',
     language: 'python',

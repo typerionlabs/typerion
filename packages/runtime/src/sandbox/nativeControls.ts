@@ -9,7 +9,7 @@ import type {ResultColumn} from '@typerionlabs/format';
 import * as v from 'valibot';
 
 import {formatWallClock} from '#/lib/calendar.ts';
-import {createChartPick} from '#/sandbox/chartSelection.ts';
+import {createChartPick, readChartPickOptions} from '#/sandbox/chartSelection.ts';
 import {createControls} from '#/sandbox/controls.ts';
 import type {ControlPlacer, ControlRecord} from '#/sandbox/controls.ts';
 import {listKeptStarts, makeControl} from '#/sandbox/controlSession.ts';
@@ -19,9 +19,10 @@ import {makeNativeChartPick} from '#/sandbox/nativeChartPick.ts';
 import {readPickData} from '#/sandbox/pickValue.ts';
 import type {PickData} from '#/sandbox/pickValue.ts';
 import {untrack} from '#/sandbox/signals.ts';
-import {chartPickValueSchema} from '#/schemas/chartPicks.ts';
+import {chartPickAxesSchema, chartPickValueSchema} from '#/schemas/chartPicks.ts';
 import type {ChartPickAxis, ChartPickPart} from '#/schemas/chartPicks.ts';
 import type {ControlSnapshot, NativeValueControl} from '#/schemas/controls.ts';
+import {FIGURE_CAPS} from '#/schemas/limits.ts';
 
 /*
  * Types.
@@ -68,15 +69,50 @@ export type NativeControls = {
   readonly calls: () => readonly NativeValueControl[];
   /** The one captured native chart. Figure and backing stay out of the control call list. */
   readonly readChart: () => Pick<NativeChart, 'display' | 'table'> | undefined;
+  /** @sideEffect Resolves a native chart's scales before its picks leave the language lane. */
+  readonly prepareChart: () => Promise<PickData | undefined>;
 };
 
+type DiscoverAxes = (
+  specJson: string,
+  channels: readonly ('x' | 'y' | 'color')[]
+) => Promise<readonly ChartPickAxis[]>;
+
+/*
+ * Constants.
+ */
+
+const knownNativeAxes = new Map<string, readonly ChartPickAxis[]>();
+const KNOWN_NATIVE_AXES_LIMIT = 32;
+
 /** One run's controls, from the controls the cell kept from its last run. */
-export function createNativeControls(kept: readonly ControlSnapshot[]): NativeControls {
-  const calls: NativeValueControl[] = [];
+export function createNativeControls(
+  kept: readonly ControlSnapshot[],
+  discoverAxes?: (
+    specJson: string,
+    channels: readonly ('x' | 'y' | 'color')[]
+  ) => Promise<readonly ChartPickAxis[]>
+): NativeControls {
+  const calls: {items: readonly NativeValueControl[]} = {items: []};
+  const pending: {id?: number; isPrepared: boolean; prepare?: () => Promise<PickData>} = {isPrepared: false};
   let chart: NativeChart | undefined;
   return {
     make: (kind, id, nth, options) => {
       const placement = createNativePlacement(kept, id, nth);
+      if (kind === 'chartPick' && typeof options.specJson === 'string') {
+        if (pending.prepare !== undefined || discoverAxes === undefined) {
+          throw new Error('This native body cannot prepare another Vega-Lite pick.');
+        }
+        const prepared = prepareVegaPick(kept, id, nth, options, discoverAxes);
+        calls.items = [...calls.items, prepared.call];
+        pending.id = id;
+        pending.prepare = async () => {
+          const value = await prepared.prepare();
+          pending.isPrepared = true;
+          return value;
+        };
+        return {kind, value: prepared.initial};
+      }
       if (kind === 'chartPick' && 'figure' in options) {
         if (chart !== undefined) {
           throw new Error('A native body binds one chart. Put another chart in its own cell.');
@@ -92,7 +128,7 @@ export function createNativeControls(kept: readonly ControlSnapshot[]): NativeCo
         try {
           const start = readChartStart(placement.read(), captured.columns);
           chart = captured;
-          calls.push(captured.call);
+          calls.items = [...calls.items, captured.call];
           return start;
         } finally {
           binding.dispose();
@@ -104,11 +140,12 @@ export function createNativeControls(kept: readonly ControlSnapshot[]): NativeCo
         makeControl(createControls(placement.placer), kind, options);
       }
       const record = placement.read();
-      calls.push({kind, id, options});
+      calls.items = [...calls.items, {kind, id, options}];
       return readStart(record, options);
     },
-    calls: () => calls,
-    readChart: () => (chart === undefined ? undefined : {display: chart.display, table: chart.table})
+    calls: () => calls.items.filter(call => pending.isPrepared || call.id !== pending.id),
+    readChart: () => (chart === undefined ? undefined : {display: chart.display, table: chart.table}),
+    prepareChart: async () => pending.prepare?.()
   };
 }
 
@@ -168,4 +205,64 @@ function readStart(record: ControlRecord, options: Readonly<Record<string, unkno
   // A day crosses as its wire text, the same as the host shows it. Every other value is plain data.
   const isDay = record.kind === 'date' || record.kind === 'dateRange';
   return {kind: record.kind, value: isDay ? record.keep() : untrack(() => record.handle.get())};
+}
+
+/** @sideEffect Retains native intent while Vega discovers the chart's scales on the runtime thread. */
+function prepareVegaPick(
+  kept: readonly ControlSnapshot[],
+  id: number,
+  nth: number,
+  options: Readonly<Record<string, unknown>>,
+  discoverAxes: DiscoverAxes
+) {
+  const {specJson, ...given} = options;
+  if (typeof specJson !== 'string' || specJson.length > FIGURE_CAPS['vega-lite'].length) {
+    throw new RangeError('This Vega-Lite chart exceeds the figure limit.');
+  }
+  const intent = readChartPickOptions(given);
+  if (intent.pick === 'point' || intent.pick === 'points') {
+    throw new TypeError('A native Vega-Lite axis pick takes x, y, xy or color.');
+  }
+  const channels = intent.pick === 'xy' ? (['x', 'y'] as const) : [intent.pick];
+  const key = `${channels.join(',')}\0${specJson}`;
+  const axes: {value: readonly ChartPickAxis[] | undefined} = {value: knownNativeAxes.get(key)};
+  const readValue = (): PickData => {
+    const current = createNativePlacement(kept, id, nth);
+    const binding = createChartPick({
+      placer: current.placer,
+      bindingId: 'native-start',
+      source: {kind: 'read', axes: axes.value, rows: []},
+      options: intent,
+      isCurrent: () => true
+    });
+    try {
+      return readPickData(untrack(() => binding.value.get()))!;
+    } finally {
+      binding.dispose();
+    }
+  };
+  return {
+    initial: readValue(),
+    call: {
+      kind: 'chartPick',
+      id,
+      get options() {
+        return {...intent, axes: axes.value};
+      }
+    } satisfies NativeValueControl,
+    prepare: async (): Promise<PickData> => {
+      if (axes.value === undefined) {
+        const parsed = v.safeParse(chartPickAxesSchema, await discoverAxes(specJson, channels));
+        if (!parsed.success) {
+          throw new TypeError('The runtime returned unreadable Vega-Lite axes.');
+        }
+        axes.value = parsed.output;
+      }
+      knownNativeAxes.set(key, axes.value);
+      if (knownNativeAxes.size > KNOWN_NATIVE_AXES_LIMIT) {
+        knownNativeAxes.delete(knownNativeAxes.keys().next().value!);
+      }
+      return readValue();
+    }
+  };
 }

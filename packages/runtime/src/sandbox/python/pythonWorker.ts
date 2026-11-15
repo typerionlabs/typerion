@@ -7,6 +7,7 @@ import {loadPyodide} from '@typerionlabs/python/pyodide';
 import type {Pyodide} from '@typerionlabs/python/pyodide';
 import chartRegularFont from '@typerionlabs/ui/fonts/typerion-sans-latin-400.woff?url';
 import chartSemiboldFont from '@typerionlabs/ui/fonts/typerion-sans-latin-600.woff?url';
+import * as v from 'valibot';
 
 import {describeOversizedFigure} from '#/sandbox/figures.ts';
 import {createLaneDataFiles, describeLaneFailure} from '#/sandbox/laneDataFiles.ts';
@@ -38,6 +39,8 @@ import type {
   LaneRunRequest,
   NativeTable
 } from '#/sandbox/workerLane.ts';
+import {chartPickAxesSchema} from '#/schemas/chartPicks.ts';
+import type {ChartPickAxis} from '#/schemas/chartPicks.ts';
 import type {NativeFileControl, NativeValueControl} from '#/schemas/controls.ts';
 import type {ChartRedraw, FigureValue} from '#/schemas/displays.ts';
 import {
@@ -319,7 +322,9 @@ function readRedrawReply(id: number, result: PyProxy | undefined | null): LaneRe
 async function runInPython(python: Pyodide, request: LaneRunRequest): Promise<RunOutcome> {
   const run = python.globals.get('run_cell') as RunCell;
   const scope = createNativeTableScope(request.tablePicks);
-  const controls = createNativeControls(request.valueStarts ?? []);
+  const controls = createNativeControls(request.valueStarts ?? [], (specJson, channels) =>
+    requestVegaAxes(request.id, specJson, channels)
+  );
   const arguments_: {inputs?: PyProxy; livePaths?: PyProxy; fileControls?: PyProxy} = {};
   try {
     // Pyodide converts these known dict/list inputs into owned container proxies.
@@ -356,6 +361,45 @@ async function runInPython(python: Pyodide, request: LaneRunRequest): Promise<Ru
     arguments_.livePaths?.destroy();
     arguments_.fileControls?.destroy();
   }
+}
+
+/** @sideEffect Reads Vega's actual scales on the runtime thread without blocking Python's Worker. */
+function requestVegaAxes(
+  id: number,
+  specJson: string,
+  channels: readonly ('x' | 'y' | 'color')[]
+): Promise<readonly ChartPickAxis[]> {
+  const {port1, port2} = new MessageChannel();
+  return new Promise((resolve, reject) => {
+    port1.onmessage = (event: MessageEvent<unknown>) => {
+      port1.close();
+      const parsed = v.safeParse(
+        v.union([v.strictObject({axes: chartPickAxesSchema}), v.strictObject({error: v.string()})]),
+        event.data
+      );
+      if (!parsed.success) {
+        reject(new Error('The runtime returned unreadable Vega-Lite axes.'));
+      } else if ('error' in parsed.output) {
+        reject(new Error(parsed.output.error));
+      } else {
+        resolve(parsed.output.axes);
+      }
+    };
+    port1.onmessageerror = () => {
+      port1.close();
+      reject(new Error('The runtime could not send the Vega-Lite axes.'));
+    };
+    self.postMessage(
+      prepareTableClone({
+        type: 'chart-axes',
+        id,
+        specJson,
+        channels: [...channels],
+        port: port2
+      } satisfies LaneReply),
+      {transfer: [port2]}
+    );
+  });
 }
 
 /** @sideEffect Creates the interpreter's copy of the notebook's files on its first run. */
