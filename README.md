@@ -444,6 +444,10 @@ Call `checker.check(notebook, {imports: 'update'})`, or pass the same import opt
 must already pin their own notebook imports and npm versions. They never borrow the root's npm pins
 or resolve a new Python package closure.
 
+If a provider returns a snapshot already on the active import path, the compiler refuses it with
+`notebook-import-cycle` and names the cycle by its authored addresses, excluding the path into it.
+Importing a different, older snapshot of an ancestor remains valid.
+
 One captured graph cannot use conflicting PyPI or CRAN versions: Python and R each share one
 interpreter. The compiler refuses the graph and names both notebooks and versions. npm module
 specifiers retain each imported notebook's own version.

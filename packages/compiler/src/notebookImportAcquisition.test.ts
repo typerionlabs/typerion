@@ -279,7 +279,7 @@ describe('acquireNotebookImports', () => {
   );
 
   it.each(['itself', 'a notebook that imports it'] as const)(
-    'refuses a notebook that pins %s, even from a provider that closes the loop',
+    'names the authored cycle when a provider returns the active snapshot of %s',
     async through => {
       const right = await publishImportNotebook(source(`import '${LEFT}';`, {[LEFT]: UNPUBLISHED}));
       const left = await publishImportNotebook(computeLoopSource(through, right));
@@ -298,12 +298,47 @@ describe('acquireNotebookImports', () => {
         selectImportedNotebook
       );
 
-      expect(result.failures.get(LEFT)?.code).toBe('notebook-hash-mismatch');
+      const cycle = through === 'itself' ? [LEFT, LEFT] : [LEFT, RIGHT, LEFT];
+      expect(result.failures.get(LEFT)).toEqual({
+        code: 'notebook-import-cycle',
+        message: `These notebooks import each other in a cycle: ${cycle.join(' → ')}.`
+      });
       expect(result.nodes).toEqual([]);
       const requests = through === 'itself' ? 2 : 3;
       expect(resolve).toHaveBeenCalledTimes(requests);
     }
   );
+
+  it('names a three-notebook cycle past the entry notebook without capturing a partial graph', async () => {
+    const shared = await publishImportNotebook(source(`import '${LEFT}';`, {[LEFT]: UNPUBLISHED}));
+    const right = await publishImportNotebook(source(`import '${SHARED}';`, {[SHARED]: shared.sha256}));
+    const left = await publishImportNotebook(source(`import '${RIGHT}';`, {[RIGHT]: right.sha256}));
+    const entry = await publishImportNotebook(source(`import '${LEFT}';`, {[LEFT]: left.sha256}));
+    const root = readImportNotebook(source(`import '${MIDDLE}';`));
+    const snapshots = new Map([
+      [MIDDLE, entry],
+      [LEFT, left],
+      [RIGHT, right],
+      [SHARED, shared]
+    ]);
+    const result = await acquireNotebookImports(
+      root,
+      await readFixtureNotebookImports(root),
+      async specifier => {
+        const snapshot = snapshots.get(specifier);
+        return snapshot === undefined ? {kind: 'missing'} : {kind: 'notebook', snapshot};
+      },
+      readFixtureNotebookImports,
+      selectImportedNotebook
+    );
+
+    expect(result.failures.get(MIDDLE)).toEqual({
+      code: 'notebook-import-cycle',
+      message: `These notebooks import each other in a cycle: ${LEFT} → ${RIGHT} → ${SHARED} → ${LEFT}.`
+    });
+    expect(result.nodes).toEqual([]);
+    expect(result.imports.size).toBe(0);
+  });
 
   it('reads a notebook that imports an earlier copy of its importer, each copy apart', async () => {
     const earlier = await publishImportNotebook(source('export const value = 1;'));

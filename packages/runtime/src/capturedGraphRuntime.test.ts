@@ -83,6 +83,56 @@ describe('captured notebook imports', () => {
     expect(starts.filter(name => entries.includes(name))).toEqual([]);
   });
 
+  test.each(['chain', 'fan-in'] as const)('runs a %s of published notebook owners', async shape => {
+    const runtime = startRuntime();
+    const count = shape === 'chain' ? 30 : 20;
+    const address = (index: number) => `typerion:stress/node-${index}`;
+    const module = (index: number) => `typerion:_/${'d'.repeat(64)}/stress/node-${index}/exports`;
+    const entry = (index: number) => `typerion:_/${'d'.repeat(64)}/stress/node-${index}/_exports`;
+    const indices = Array.from({length: count}, (_, index) => index + 1);
+    const roots = shape === 'chain' ? [1] : indices;
+    const dependencies: RunDependencies = {
+      imports: Object.fromEntries(roots.map(index => [address(index), entry(index)])),
+      importsByCell: {reader: roots.map(address)},
+      modules: indices.flatMap(index => {
+        const children = shape === 'chain' && index < count ? [index + 1] : [];
+        const leafValue = shape === 'chain' ? 1 : index;
+        const javascript =
+          children.length === 0
+            ? `export const value = ${leafValue};`
+            : `import {value as child} from '${entry(index + 1)}'; export const value = child + 1;`;
+        return [
+          {specifier: module(index), javascript, imports: children.map(entry)},
+          {
+            specifier: entry(index),
+            javascript: `export * from '${module(index)}';`,
+            imports: [module(index)]
+          }
+        ];
+      }),
+      notebooks: indices.toReversed().map(index => ({
+        specifier: address(index),
+        sha256: 'd'.repeat(64),
+        entryModule: entry(index),
+        cells: [{module: module(index), cell: {name: 'exports'}}],
+        imports: shape === 'chain' && index < count ? {[address(index + 1)]: entry(index + 1)} : {},
+        moduleUrlByPackage: {}
+      }))
+    };
+    const javascript =
+      roots.map(index => `import {value as v${index}} from '${address(index)}';`).join('\n') +
+      `\nexport const total = ${roots.map(index => `v${index}`).join(' + ')};`;
+    const runId = runtime.host.run([{name: 'reader', javascript}], new Map(), {dependencies});
+    await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
+
+    expect(
+      runtime.messages.filter(message => message.type === 'cell-failed' || message.type === 'cell-skipped')
+    ).toEqual([]);
+    expect(runtime.messages.flatMap(message => readExport(message, 'reader', 'total') ?? [])).toEqual([
+      shape === 'chain' ? '30' : '210'
+    ]);
+  });
+
   test.each([
     {
       reads: 'a Python cell beside it',

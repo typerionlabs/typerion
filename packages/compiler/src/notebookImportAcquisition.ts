@@ -176,12 +176,21 @@ export async function acquireNotebookImports(
     specifier: string,
     pin: string | undefined,
     importer: string | undefined,
-    snapshot: PublishedNotebookSnapshot
+    snapshot: PublishedNotebookSnapshot,
+    path: Parameters<typeof acquire>[3]
   ): Promise<string | NotebookImportFailure> {
     const hash = await hashSnapshot(snapshot);
     if (hash !== snapshot.sha256) {
       const unread = {kind: 'unverified', notebook: specifier, why: 'hash-mismatch'} as const;
       return failUnread('notebook-hash-mismatch', unread, importer);
+    }
+    const cycleStart = path.findIndex(owner => owner.specifier === specifier && owner.hash === hash);
+    if (cycleStart !== -1) {
+      const cycle = [...path.slice(cycleStart).map(owner => owner.specifier), specifier];
+      return {
+        code: 'notebook-import-cycle',
+        message: `These notebooks import each other in a cycle: ${cycle.join(' → ')}.`
+      };
     }
     if (pin !== undefined && hash !== pin) {
       const unread = {kind: 'unverified', notebook: specifier, why: 'pin-mismatch'} as const;
@@ -195,7 +204,7 @@ export async function acquireNotebookImports(
     specifier: string,
     pin: string | undefined,
     scope: 'root' | 'published',
-    path: readonly {readonly key: string; readonly specifier: string; readonly hash: string}[],
+    path: readonly {readonly specifier: string; readonly hash: string}[],
     knownPin: string | undefined = pin
   ): Promise<AcquisitionResult> {
     const importer = path.at(-1)?.specifier;
@@ -211,17 +220,11 @@ export async function acquireNotebookImports(
       return resolution;
     }
     const snapshot = resolution;
-    const hash = await verifySnapshot(specifier, pin, importer, snapshot);
+    const hash = await verifySnapshot(specifier, pin, importer, snapshot, path);
     if (typeof hash !== 'string') {
       return {failure: hash};
     }
     const key = JSON.stringify([specifier, hash]);
-    // A published notebook pins each import by its snapshot's hash, which covers that snapshot's own
-    // pins, and every hash is checked above, so a snapshot can't reach itself short of a SHA-256
-    // collision. The guard only keeps a broken resolver from looping.
-    if (path.some(owner => owner.key === key)) {
-      throw new Error(`The import graph reached ${specifier}@${hash} from itself.`);
-    }
     const cached = acquired.get(key);
     if (cached !== undefined) {
       return {dependency: {kind: 'notebook', node: cached}};
@@ -232,7 +235,7 @@ export async function acquireNotebookImports(
       return {failure: failUnread('notebook-source-invalid', unread, importer)};
     }
     const {selection} = preparation.prepared;
-    const dependencies = await readDependencies(specifier, selection, [...path, {key, specifier, hash}]);
+    const dependencies = await readDependencies(specifier, selection, [...path, {specifier, hash}]);
     if (!(dependencies instanceof Map)) {
       return {failure: dependencies};
     }
@@ -258,23 +261,8 @@ export async function acquireNotebookImports(
     const dependencies = new Map<string, AcquiredNotebookDependency>();
     for (const child of listSpecifiers(selection.imports)) {
       const result = await acquire(child, selection.notebook.lock.imports?.[child], 'published', path);
-      if (result.failure?.removed !== undefined) {
-        const {removed} = result.failure;
-        return {
-          code: REMOVED_CODE,
-          message: `${specifier} imports ${removed}, which is no longer available. ${REMOVED_REMEDY}`,
-          removed
-        };
-      }
-      if (result.failure?.unread !== undefined) {
-        const {code, unread} = result.failure;
-        return {code, message: describeUnreadNotebook(unread, specifier), unread};
-      }
       if (result.failure !== undefined) {
-        return {
-          code: result.failure.code,
-          message: `While loading ${specifier}: ${result.failure.message}`
-        };
+        return readImportFailure(specifier, result.failure);
       }
       if (result.dependency !== undefined) {
         dependencies.set(child, result.dependency);
@@ -327,6 +315,25 @@ export async function acquireNotebookImports(
 /*
  * Helpers.
  */
+
+function readImportFailure(specifier: string, failure: NotebookImportFailure): NotebookImportFailure {
+  if (failure.removed !== undefined) {
+    const {removed} = failure;
+    return {
+      code: REMOVED_CODE,
+      message: `${specifier} imports ${removed}, which is no longer available. ${REMOVED_REMEDY}`,
+      removed
+    };
+  }
+  if (failure.unread !== undefined) {
+    const {code, unread} = failure;
+    return {code, message: describeUnreadNotebook(unread, specifier), unread};
+  }
+  if (failure.code === 'notebook-import-cycle') {
+    return failure;
+  }
+  return {code: failure.code, message: `While loading ${specifier}: ${failure.message}`};
+}
 
 /**
  * A notebook the resolver doesn't have. One that was removed fails wherever it's imported. One never
