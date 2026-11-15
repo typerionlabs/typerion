@@ -147,7 +147,7 @@ const NATIVE_POINTS = [
     library: 'lattice',
     geometry: 'scatter',
     imports: '',
-    kinds: ['point'],
+    kinds: ['point', 'points'],
     plot: 'lattice::xyplot(Value ~ seq_along(Kind), data = data, xlab = "Kind", ylab = "Value", pch = 16)'
   },
   {

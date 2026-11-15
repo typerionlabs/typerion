@@ -70,7 +70,7 @@ const NATIVE_POINT_CASES = [
     library: 'lattice',
     name: 'scatter',
     imports: '',
-    kinds: ['point'],
+    kinds: ['point', 'points'],
     plot: 'lattice::xyplot(Value ~ Kind, data.frame(Kind = 1:3, Value = c(3, 7, 5)), xlab = "Kind", ylab = "Value")',
     pointSummary:
       'paste(picked$is_picked, picked$row$Value, picked$x, paste(picked$contains(c(1, 2, 3)), collapse = ","))',
