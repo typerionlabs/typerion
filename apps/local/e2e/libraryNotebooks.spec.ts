@@ -52,6 +52,16 @@ for (const fileName of (await readdir(NOTEBOOKS)).filter(name => NOTEBOOK_FILE.t
         mimeType: 'text/markdown',
         buffer: await readFile(new URL(fileName, NOTEBOOKS))
       });
+    if (fileName === 'files.typerion.md') {
+      await page
+        .getByRole('article', {name: 'Cell words', exact: true})
+        .locator('input[type="file"]')
+        .setInputFiles({
+          name: 'notes.txt',
+          mimeType: 'text/plain',
+          buffer: Buffer.from('Rain rain sunshine')
+        });
+    }
 
     // A draft runs as it opens. A page with no cells yet has settled nothing.
     const unsettled = await expect

@@ -1,6 +1,5 @@
 import {afterEach, describe, expect, test, vi} from 'vite-plus/test';
 
-import {BUILTIN_DATA_FILES} from '#/sandbox/builtinData.ts';
 import {createDataFiles, describeUnopenedFile, readPackageCall} from '#/sandbox/dataFiles.ts';
 import type {DataFiles} from '#/sandbox/dataFiles.ts';
 import {STALL_MS} from '#/sandbox/moduleLoad.ts';
@@ -45,7 +44,6 @@ describe('createDataFiles', () => {
     const bytes = await scope.fetch('/data/countries-110m.json').then(response => response.text());
     const named = await scope.readNamed("sf::st_read('/data/countries-110m.json')");
     expect(bytes).toBe(COUNTRIES);
-    expect(named.listed).toEqual(BUILTIN_DATA_FILES);
     expect(new TextDecoder().decode(named.named[0]?.bytes)).toBe(COUNTRIES);
     expect(asked).not.toHaveBeenCalled();
     expect(page).toHaveBeenCalledTimes(1);

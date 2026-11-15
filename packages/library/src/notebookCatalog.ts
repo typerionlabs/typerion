@@ -70,6 +70,15 @@ const NOTEBOOKS: readonly (LibraryNode & {
   },
   {
     kind: 'notebook',
+    ...CATALOG_ADDRESSES.files,
+    section: 'cells',
+    title: 'Files',
+    summary: "A reader's own file, read in the browser by each language's own tools.",
+    load: () => import('#/notebooks/files.typerion.md?raw'),
+    build: () => import('#/builds/files.build.json?raw')
+  },
+  {
+    kind: 'notebook',
     ...CATALOG_ADDRESSES.packages,
     section: 'packages',
     title: 'JavaScript packages',

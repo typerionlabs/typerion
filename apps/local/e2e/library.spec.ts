@@ -61,6 +61,28 @@ test('every view in every library article runs and draws', async ({page}) => {
   expect(drawn.length).toBeGreaterThan(0);
 });
 
+test('the files article reads its samples and a reader’s own text', async ({page}) => {
+  await gotoHydrated(page, '/examples/files');
+  for (const name of ['ts-csv', 'py-csv', 'r-csv']) {
+    const cell = page.getByRole('listitem', {name: `Cell ${name}`, exact: true});
+    await cell.scrollIntoViewIfNeeded();
+    await expect(cell.getByRole('cell', {name: 'Jan', exact: true})).toBeVisible({timeout: DRAW_MS});
+  }
+  const palette = page.getByRole('listitem', {name: 'Cell palette', exact: true});
+  await palette.scrollIntoViewIfNeeded();
+  await expect(palette.getByRole('slider', {name: 'Colors', exact: true})).toHaveValue('6', {
+    timeout: DRAW_MS
+  });
+  const words = page.getByRole('listitem', {name: 'Cell words', exact: true});
+  await words.scrollIntoViewIfNeeded();
+  await words
+    .locator('input[type="file"]')
+    .setInputFiles({name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('Rain rain sunshine')});
+  const count = page.getByRole('listitem', {name: 'Cell word-count', exact: true});
+  await count.scrollIntoViewIfNeeded();
+  await expect(count).toHaveText('Words in it: 3.', {timeout: DRAW_MS});
+});
+
 test('a front-page card opens its article, and Edit a copy opens a draft of it', async ({page, isMobile}) => {
   await gotoHydrated(page, '/');
   await page.getByRole('main').getByRole('link', {name: STARS_TITLE}).click();

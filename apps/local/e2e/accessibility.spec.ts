@@ -45,6 +45,7 @@ const LIBRARY_PATHS = [
   '/examples/diagrams',
   '/examples/python-packages',
   '/examples/maps',
+  '/examples/files',
   '/math/constants'
 ] as const;
 

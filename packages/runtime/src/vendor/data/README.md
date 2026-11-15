@@ -16,3 +16,12 @@ The sandbox serves this built-in file at `/data/countries-110m.json`. TypeScript
 and Altair load its `countries` feature, and Python and R can open its path. A notebook's locked file
 at the same path takes precedence in cell code. Display frames can read only the built-in asset, not
 notebook files. Plotly's own basemap at `cdn.plot.ly/un/world_110m.json` remains blocked.
+
+## `cat.webp`
+
+An original photograph by Gregory Linscheid, redistributed unchanged with the photographer's
+permission. The files notebook uses it until a reader chooses a photo of their own.
+
+The sandbox serves it at `/data/cat.webp`. The file is 83,108 bytes, with SHA-256
+`276e35d28b7225524cbbfeee6d7fbe713e50dc4eb14c91fcd1aa8b85ef710e55`.
+
