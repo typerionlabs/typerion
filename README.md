@@ -864,6 +864,17 @@ sources.
 The exact source pin and the reproducible-refresh follow-up are recorded in
 [`packages/compiler/src/vendor/ty/SOURCE`](packages/compiler/src/vendor/ty/SOURCE).
 
+## Package pins
+
+Package versions live in the notebook file's `.lock` fence. The local editor offers Download, but no
+lock editor, unused-package list or version chooser. Change a version in the file and reopen it to
+check that applied version in its cells' diagnostics. Core has no candidate-version preflight before
+the lock changes.
+
+`BuildResult.unimportedPins` reports unused PyPI roots to API consumers, but core renders no notice
+for it. An unused pin has no importing cell at which to place a diagnostic. Unused pins stay in the
+lock until the author removes them.
+
 ## Python packages
 
 Pin distribution names and exact versions explicitly in a notebook's `.lock` fence:
