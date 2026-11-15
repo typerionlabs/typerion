@@ -13,6 +13,7 @@ const STARS_TITLE = 'The colors of stars';
 
 /** Words from the article's first paragraph, which only its prepared text holds. */
 const STARS_OPENING = 'On a clear winter night, look at Orion.';
+const EDITED_TITLE = 'My own stars';
 
 /** How long a library article's server preparation may take the first time, compile tools included. */
 const PREPARE_MS = 60_000;
@@ -76,6 +77,40 @@ test('a front-page card opens its article, and Edit a copy opens a draft of it',
 
   await expect(page).toHaveURL(/\/drafts\/[^/]+\/edit$/);
   await expect(page.getByRole('textbox', {name: 'Title'})).toHaveValue(`Copy of ${STARS_TITLE}`);
+});
+
+test('an edited copy keeps its edit through a reload, and the article and a second copy stay as they were', async ({
+  page,
+  isMobile
+}) => {
+  const editACopy = async (): Promise<string> => {
+    await gotoHydrated(page, STARS_PATH);
+    await expect(page.getByText(STARS_OPENING)).toBeVisible({timeout: PREPARE_MS});
+    // A phone's page bar folds its actions into one menu.
+    if (isMobile) {
+      await page.getByRole('button', {name: 'More actions'}).click();
+      await page.getByRole('menuitem', {name: 'Edit a copy'}).click();
+    } else {
+      await page.getByRole('button', {name: 'Edit a copy'}).click();
+    }
+    await expect(page).toHaveURL(/\/drafts\/[^/]+\/edit$/);
+    return page.url();
+  };
+  const title = page.getByRole('textbox', {name: 'Title'});
+
+  const firstCopy = await editACopy();
+  await expect(title).toHaveValue(`Copy of ${STARS_TITLE}`);
+  await title.fill(EDITED_TITLE);
+  await expect(page.getByText('Saved', {exact: true})).toBeVisible();
+  await page.reload();
+  await expect(title).toHaveValue(EDITED_TITLE);
+
+  const secondCopy = await editACopy();
+  expect(secondCopy).not.toBe(firstCopy);
+  await expect(title).toHaveValue(`Copy of ${STARS_TITLE}`);
+
+  await gotoHydrated(page, firstCopy);
+  await expect(title).toHaveValue(EDITED_TITLE);
 });
 
 test('a constants set shows its values and the sources they rest on', async ({page}) => {
