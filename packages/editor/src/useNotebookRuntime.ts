@@ -35,6 +35,17 @@ import type {RunningSession} from '#/useRunningRecord.ts';
 type ScreenPlace = 'on-screen' | 'off-screen';
 type CellSurface = 'shown' | 'omitted';
 
+type PendingRuntime = {
+  readonly promise: Promise<RuntimeHost | undefined>;
+  readonly resolve: (runtime: RuntimeHost | undefined) => void;
+};
+
+type RuntimeRestart = {
+  readonly frameKey: number;
+  readonly restartRuntime: () => Promise<RuntimeHost | undefined>;
+  readonly restartingRef: RefObject<PendingRuntime | undefined>;
+};
+
 /*
  * Constants.
  */
@@ -75,11 +86,13 @@ export function useNotebookRuntime(
   const frameRef = useRef<HTMLIFrameElement>(null);
   const listRef = useRef<HTMLOListElement>(null);
   const runtimeRef = useRef<RuntimeHost | undefined>(undefined);
-  const {frameKey, restartRuntime, restartingRef} = useRuntimeRestart();
+  const restart = useRuntimeRestart();
+  const {frameKey, restartRuntime, restartingRef} = restart;
   // Read as a string, so a host that rebuilds its object each render doesn't restart the runtime.
   const packageStoreR = packageStores?.r;
   const runningRecord = useRunningRecord();
   const {runs} = runningRecord;
+  const {recoveryKey, loseFrame, recoverPackage} = useFrameLoss(runtimeRef, runningRecord, restart);
   // A table asks again only when its inputs change, including after the runtime is replaced.
   const [queryTable] = useState(
     () =>
@@ -98,9 +111,9 @@ export function useNotebookRuntime(
         pinningPage.pin(pinningPage, message.name, message.packages);
       }
       runs.receive(message, runtimeKey, retainedRunIds);
+      recoverPackage(message, runtimeKey);
     }
   );
-  const {recoveryKey, loseFrame} = useFrameLoss(runtimeRef, runningRecord, restartRuntime);
   const hearFrameLost = useEffectEvent(loseFrame);
   // The cells on screen. Every cell counts as on screen until the observer first says otherwise.
   const [cellsOnScreen, setCellsOnScreen] = useState<ReadonlySet<string> | undefined>(undefined);
@@ -193,15 +206,9 @@ export function useNotebookRuntime(
  */
 
 /** @sideEffect Replaces frames and settles pending restarts on connection or unmount. */
-function useRuntimeRestart() {
+function useRuntimeRestart(): RuntimeRestart {
   const [frameKey, setFrameKey] = useState(0);
-  const restartingRef = useRef<
-    | {
-        readonly promise: Promise<RuntimeHost | undefined>;
-        readonly resolve: (runtime: RuntimeHost | undefined) => void;
-      }
-    | undefined
-  >(undefined);
+  const restartingRef = useRef<PendingRuntime | undefined>(undefined);
   useEffect(
     () => () => {
       restartingRef.current?.resolve(undefined);
@@ -232,23 +239,41 @@ function useRuntimeRestart() {
   };
 }
 
-/** @sideEffect Holds lost bodies and replaces their frame before admitting recovery work. */
+/** @sideEffect Replaces lost or failed frames before admitting recovery work. */
 function useFrameLoss(
   runtimeRef: RefObject<RuntimeHost | undefined>,
   record: RunningSession,
-  restartRuntime: () => Promise<RuntimeHost | undefined>
-): {readonly recoveryKey: number; readonly loseFrame: (names: readonly string[]) => void} {
+  restart: RuntimeRestart
+): {
+  readonly recoveryKey: number;
+  readonly loseFrame: (names: readonly string[]) => void;
+  readonly recoverPackage: (message: RuntimeMessage, runtimeKey: number) => void;
+} {
   const [recoveryKey, setRecoveryKey] = useState(0);
+  const packageRetryFrame = useRef<number | undefined>(undefined);
   const loseFrame = (names: readonly string[]): void => {
     record.holdLostCells(names);
     runtimeRef.current?.dispose();
-    void restartRuntime().then(runtime => {
+    void restart.restartRuntime().then(runtime => {
       if (runtime !== undefined && runtimeRef.current === runtime) {
         setRecoveryKey(current => current + 1);
       }
     });
   };
-  return {recoveryKey, loseFrame};
+  const recoverPackage = (message: RuntimeMessage, runtimeKey: number): void => {
+    if (
+      runtimeKey === restart.frameKey &&
+      restart.restartingRef.current === undefined &&
+      message.type === 'cell-failed' &&
+      message.cause === 'package-load' &&
+      packageRetryFrame.current !== runtimeKey
+    ) {
+      // The replacement gets one attempt. A manual retry starts a new pair of attempts.
+      packageRetryFrame.current = runtimeKey + 1;
+      loseFrame([]);
+    }
+  };
+  return {recoveryKey, loseFrame, recoverPackage};
 }
 
 /** @sideEffect Ticks a playing clock only while its cell can be seen. */

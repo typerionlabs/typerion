@@ -1092,7 +1092,12 @@ readers, without restarting unrelated bodies. In Preview, saved updates wait for
 Presentation-only changes keep existing output. Changes only to saved package and resolved pins
 recheck without running cells. A requested package-dependent run uses the updated pins.
 
-Retry runtime creates fresh sandbox frames, restoring the latest controls and table picks.
+A module or pinned chart-script load failure gets one automatic attempt in a fresh runtime.
+A second failure keeps the error and offers Retry runtime. A manual retry starts a new pair of attempts.
+Fresh runtimes restore the latest controls and table picks.
+
+A module graph that stops arriving for 30 seconds counts as a load failure. The watch ends when
+the cell body begins, so a cell's own `await` can wait longer without replacing the runtime.
 
 ## Retired view output
 
