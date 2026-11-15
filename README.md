@@ -182,6 +182,7 @@ other notebook address stays the compiler's named error.
 Its table selection and chart legend picks drive the cells below them.
 `examples/sql-cells` queries planetary missions, joins another cell's array, chains query results and
 filters them with controls and a chart pick.
+`examples/diagrams` draws Mermaid and Graphviz diagrams, with labels that follow a table of the planets.
 `examples/python-packages` compares packages from Pyodide's distribution and PyPI, using pandas,
 humanize and PyYAML to summarize a year of weather.
 `examples/maps` draws country populations in Vega-Lite, Altair and ggplot2. Its SQL query combines

@@ -42,6 +42,7 @@ const LIBRARY_PATHS = [
   '/examples/text-cells',
   '/examples/data-cells',
   '/examples/sql-cells',
+  '/examples/diagrams',
   '/examples/python-packages',
   '/examples/maps',
   '/math/constants'

@@ -61,6 +61,15 @@ const NOTEBOOKS: readonly (LibraryNode & {
   },
   {
     kind: 'notebook',
+    ...CATALOG_ADDRESSES.diagrams,
+    section: 'cells',
+    title: 'Diagrams',
+    summary: 'Everything a diagram can show, in Mermaid and Graphviz, with an example of each.',
+    load: () => import('#/notebooks/diagrams.typerion.md?raw'),
+    build: () => import('#/builds/diagrams.build.json?raw')
+  },
+  {
+    kind: 'notebook',
     ...CATALOG_ADDRESSES.packages,
     section: 'packages',
     title: 'JavaScript packages',
