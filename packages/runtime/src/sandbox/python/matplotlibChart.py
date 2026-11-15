@@ -167,11 +167,11 @@ def chart(figure, *, alt=None, zoom=False, pick=None, label=None):
         raise TypeError("chart's alt must be a string.")
     if not isinstance(zoom, bool):
         raise TypeError("chart's zoom must be True or False.")
-    allowed_picks = ('x', 'y', 'xy', 'point', 'points') if is_plotly else ('x', 'y', 'xy')
+    allowed_picks = ('x', 'y', 'xy', 'point', 'points') if is_plotly else ('x', 'y', 'xy', 'color')
     if pick is not None and pick not in allowed_picks:
         if is_plotly:
             raise ValueError("A Plotly pick must be 'x', 'y', 'xy', 'point' or 'points'.")
-        raise ValueError("This native axis pick must be 'x', 'y' or 'xy'.")
+        raise ValueError("A Matplotlib pick must be 'x', 'y', 'xy' or 'color'.")
     if label is not None and not isinstance(label, str):
         raise TypeError("A pick's label must be a string.")
     if pick is None and label is not None:
@@ -633,6 +633,12 @@ def _matplotlib_range_map(figure, channels):
     points = _POINTS_PER_INCH / figure.dpi
     height = figure.get_figheight() * _POINTS_PER_INCH
     mapping = {'box': _matplotlib_plot_box(primary, points, height)}
+    if channels == ('color',):
+        legend = _matplotlib_legend(figure, primary)
+        mapping['legend'] = {
+            'categories': legend['categories'], 'colors': legend['colors'], 'extent': 'box'
+        }
+        return mapping, [legend]
     descriptions = []
     for channel in channels:
         mapping[channel], description = _matplotlib_range_axis(primary, channel, points, height)
@@ -648,6 +654,42 @@ def _matplotlib_range_map(figure, channels):
     if panels:
         mapping['panels'] = panels
     return mapping, descriptions
+
+
+def _matplotlib_legend(figure, axis):
+    """The drawn legend owns its order and labels, including an author's explicit handles."""
+    from matplotlib.colors import to_hex
+    legend = axis.get_legend()
+    if legend is None and figure.legends:
+        legend = figure.legends[0]
+    if legend is None:
+        handles, labels = axis.get_legend_handles_labels()
+        title = 'Series'
+    else:
+        handles = legend.legend_handles
+        labels = [text.get_text() for text in legend.get_texts()]
+        title = legend.get_title().get_text() or 'Series'
+    if not labels:
+        raise ValueError("pick='color' needs named series. Give each one a label, as plot(x, y, label='Rain') does, or use pick='x' or 'y'.")
+    return {
+        'channel': 'color', 'kind': 'category', 'title': title, 'categories': list(labels),
+        'isOrdered': False, 'colors': [to_hex(_matplotlib_legend_color(handle)) for handle in handles]
+    }
+
+
+def _matplotlib_legend_color(handle):
+    if hasattr(handle, 'get_color') and not hasattr(handle, 'get_offsets'):
+        return handle.get_color()
+    if hasattr(handle, 'patches') and handle.patches:
+        return handle.patches[0].get_facecolor()
+    for name in ('get_facecolor', 'get_edgecolor'):
+        if not hasattr(handle, name):
+            continue
+        color = getattr(handle, name)()
+        if not len(color):
+            continue
+        return color[0] if getattr(color, 'ndim', 1) > 1 else color
+    raise ValueError("This legend's color cannot be read. Use pick='x' or 'y', or chart(figure) without pick.")
 
 
 def _matplotlib_plot_box(axis, points, height):

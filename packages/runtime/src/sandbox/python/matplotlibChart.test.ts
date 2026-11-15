@@ -97,6 +97,64 @@ afterEach(() => {
 });
 
 describe('Matplotlib figures through the public Python runtime', () => {
+  test.each([
+    {kind: 'plot', method: 'plot', paint: 'color'},
+    {kind: 'bar', method: 'bar', paint: 'color'},
+    {kind: 'scatter', method: 'scatter', paint: 'color'},
+    {kind: 'scatter-edge', method: 'scatter', paint: "facecolors='none', edgecolors"}
+  ])(
+    'legend picks retain drawn order through native changes and redraws: $kind',
+    async ({kind, method, paint}) => {
+      const runtime = startRuntime();
+      await runAndWait(runtime, [
+        {
+          name: kind,
+          language: 'python',
+          source: `from matplotlib.figure import Figure
+from typerion.view import chart
+figure = Figure()
+axis = figure.subplots()
+axis.${method}([1, 2], [3, 4], label='A', ${paint}='red')
+axis.${method}([1, 2], [5, 6], label='B', ${paint}='blue')
+handles, labels = axis.get_legend_handles_labels()
+axis.legend(handles[::-1], labels[::-1], title='Weather')
+picked = chart(figure, pick='color', zoom=True)
+summary = [list(picked.categories), picked.contains('A'), picked.contains('B')]
+__all__ = ['summary']`
+        }
+      ]);
+      const finished = readFinished(runtime, kind);
+      expect(readExport(finished, kind, 'summary')).toBe('[["B", "A"], true, true]');
+      const figure = readSvgFigure(runtime, kind);
+      expect(figure.pickMap?.legend).toMatchObject({
+        categories: ['B', 'A'],
+        colors: ['#0000ff', '#ff0000']
+      });
+      const control = finished.controls.find(control => control.kind === 'chartPick');
+      if (control?.kind !== 'chartPick' || figure.chartId === undefined) {
+        throw new Error('The legend has no bound pick or retained figure.');
+      }
+      const moved = runtime.waitFor(
+        message =>
+          message.type === 'cell-finished' &&
+          message.name === kind &&
+          readExport(message, kind, 'summary') === '[["B"], false, true]'
+      );
+      runtime.host.setControl(kind, control.id, {
+        bindingId: control.bindingId,
+        pick: [{kind: 'categories', categories: ['B']}]
+      });
+      await moved;
+      const current = readSvgFigure(runtime, kind);
+      if (current.chartId === undefined) {
+        throw new Error('The current legend did not retain its figure.');
+      }
+      const redraw = await runtime.host.redrawChart(kind, current.chartId, {x: [1, 2]});
+      expect(redraw?.pickMap?.legend?.categories).toEqual(['B', 'A']);
+    },
+    PYODIDE_TEST_TIMEOUT_MS
+  );
+
   test(
     'native picks preserve categories, dates and reversed log axes and refuse unsupported picks',
     async () => {
@@ -141,8 +199,7 @@ __all__ = ['ends']`
             `figure = Figure()
 figure.add_subplot(projection='3d')
 chart(figure, pick='xy')`
-        },
-        {name: 'wrong', language: 'python', source: imports + `chart(Figure(), pick='color')`}
+        }
       ]);
       expect(readExport(readFinished(runtime, 'categories'), 'categories', 'categories')).toBe(
         '["early", "late"]'
@@ -159,7 +216,6 @@ chart(figure, pick='xy')`
       expect(figure.pickMap.y.scale).toBe('log');
       expect(figure.pickMap.y.range[0]).toBeLessThan(figure.pickMap.y.range[1]);
       expect(readError(runtime, 'refused')).toContain('rectilinear 2D');
-      expect(readError(runtime, 'wrong')).toContain("'x', 'y' or 'xy'");
     },
     PYODIDE_TEST_TIMEOUT_MS
   );

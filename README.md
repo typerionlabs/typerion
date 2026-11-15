@@ -579,11 +579,13 @@ Matplotlib `Figure`. A cell shows one figure. Ordinary `__all__` exports keep th
 identity, and drawing a figure does not require `__all__`.
 
 Bind a reader's axis choice with `picked = chart(figure, pick='x', label='Picked')`.
-The supported modes are `x`, `y` and `xy`. Omit `pick` to draw without a selection.
+The supported modes are `x`, `y`, `xy` and `color`. Omit `pick` to draw without a selection.
 The label defaults to a direct assignment's name. Picks expose `is_picked`, `range`,
 `categories` and `contains(value)`. An `xy` pick has `x`, `y` and `contains(x, y)`.
 Until a reader picks, numeric and date ranges cover the plotted values and category picks include
 every category. A reader's move reruns the Python cell with the updated native pick.
+Use `pick='color'` for named series. Native legend entries and the category controls share the
+same pick, in the drawn legend's order. Lines, scatter points and bar groups retain their own colors.
 
 Histogram drags take whole bins. A drag in any panel with matching picked scales draws the pick in
 every matching panel. Number, date, categorical and reversed logarithmic axes retain their units.

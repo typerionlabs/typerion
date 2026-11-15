@@ -432,7 +432,7 @@ describe('native Python diagnostics', () => {
     const cells = [
       pythonCell(
         'figure',
-        'from typerion.view import chart\nchart(object(), alt="Yields", zoom=True)\nchart(object(), pick="x", label="Picked").contains(2)\nchart(object(), pick="xy").x.contains(2)\nchart(object(), zoom="yes")\nfrom typerion import chart as old\n'
+        'from typerion.view import chart\nchart(object(), alt="Yields", zoom=True)\nchart(object(), pick="x", label="Picked").contains(2)\nchart(object(), pick="color", label="Weather").contains("wet")\nchart(object(), pick="xy").x.contains(2)\nchart(object(), zoom="yes")\nfrom typerion import chart as old\n'
       )
     ];
     expect(

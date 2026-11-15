@@ -123,6 +123,35 @@ typerion::chart(ggplot(data.frame(group = rep(c("A", "B"), each = 15), value = r
  * Tests.
  */
 
+test('Matplotlib legend entries replace, add and clear the native series pick', async ({page}) => {
+  test.setTimeout(LOAD_MS);
+  const frame = await runChart(page, {
+    name: 'legend',
+    language: 'python',
+    source: `${MATPLOTLIB}
+figure, axes = plt.subplots()
+axes.plot([1, 2], [3, 4], label='A')
+axes.plot([1, 2], [5, 6], label='B')
+handles, labels = axes.get_legend_handles_labels()
+axes.legend(handles[::-1], labels[::-1], title='Weather')
+picked = chart(figure, pick='color', label='Picked')`
+  });
+  await expect(
+    page.getByRole('article', {name: 'Cell legend', exact: true}).getByRole('list', {name: 'Type errors'})
+  ).toHaveCount(0);
+  const checked = page
+    .getByRole('group', {name: 'Picked', exact: true})
+    .getByRole('checkbox', {checked: true});
+  await frame.getByText('B', {exact: true}).click();
+  await expect(checked).toHaveCount(1);
+  await expect(checked).toHaveAccessibleName('B');
+  await frame.getByText('A', {exact: true}).click({modifiers: ['Shift']});
+  await expect(checked).toHaveCount(2);
+  await frame.locator('[data-display]').focus();
+  await page.keyboard.press('Escape');
+  await expect(checked).toHaveCount(0);
+});
+
 test('a histogram drag takes whole native bins', async ({page}) => {
   test.setTimeout(3 * LOAD_MS);
   for (const chart of HISTOGRAMS) {

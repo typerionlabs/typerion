@@ -170,13 +170,13 @@ def chart(figure: object, *, alt: str | None = None, zoom: bool = False, pick: N
     alt names the chart for a screen reader. zoom=True retains rectilinear 2D Matplotlib axes.
     Altair uses .interactive() and Plotly uses its own zoom controls."""
 @overload
-def chart(figure: object, *, pick: Literal['x', 'y'], label: str | None = None,
+def chart(figure: object, *, pick: Literal['x', 'y', 'color'], label: str | None = None,
           alt: str | None = None, zoom: bool = False) -> _AxisPick:
-    """Binds a Matplotlib axis pick. Histograms take whole bins and shared panels pick together."""
+    """Binds native axes or named Matplotlib series. Histograms take whole bins."""
 @overload
 def chart(figure: object, *, pick: Literal['xy'], label: str | None = None,
           alt: str | None = None, zoom: bool = False) -> _XYchartPick:
-    """Binds both Matplotlib axes. Each native value changes when its cell runs again."""
+    """Binds both native axes. Each native value changes when its cell runs again."""
 @overload
 def chart(figure: object, *, alt: str | None = None, zoom: bool = False,
           pick: Literal['point'], label: str | None = None) -> PointPick:
