@@ -85,7 +85,7 @@ const titleSlot = css({
   // weight leaves the status less than a layout unit, a sixty-fourth of a pixel, while the title has
   // room to give.
   flexShrink: 1000000,
-  // The least text the title keeps, with its ⌄, the button's padding and edges: about six letters, as a
+  // The least text the title keeps, with its ⌄, the button's padding and edges: about seven letters, as a
   // settled status gives way whole before the title goes under them.
   minWidth:
     'calc(token(sizes.titleMin) + token(spacing.row.gap) + token(sizes.icon) + 2 * token(spacing.control.inline) + 2 * token(borderWidths.control))',

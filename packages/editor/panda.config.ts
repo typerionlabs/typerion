@@ -207,11 +207,11 @@ export default defineConfig({
           renameRefusal: {value: '{sizes.64}'},
           // About six letters of a cell's name, which it keeps before its status gives way.
           cellNameMin: {value: '{sizes.12}'},
-          // About six letters of a draft's title in the page bar, which it keeps, ending in an ellipsis,
+          // About seven letters of a draft's title in the page bar, which it keeps, ending in an ellipsis,
           // before its save status folds, so a reader still knows which notebook the bar is about. Once
           // the status has folded and the bar is narrower still, it keeps `folded`: a letter and its
           // ellipsis.
-          titleMin: {DEFAULT: {value: '{sizes.14}'}, folded: {value: '{sizes.8}'}},
+          titleMin: {DEFAULT: {value: '{sizes.16}'}, folded: {value: '{sizes.8}'}},
           // A folded failure's room, "Not saved" and its ⓘ, which the title leaves it on the narrowest bar.
           saveStatusShort: {value: '{sizes.22}'},
           // Past a failure's sentence, so a sentence that fits leaves room, and the title's last share of
