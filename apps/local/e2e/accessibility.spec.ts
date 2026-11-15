@@ -30,8 +30,18 @@ const EDIT_PATH = /\/drafts\/[a-z2-7]+\/edit$/;
 
 const COLOR_SCHEMES = ['light', 'dark'] as const;
 
-/** A library article, and a constants set, which each page of the library is one of. */
-const LIBRARY_PATHS = ['/examples/stars', '/math/constants'] as const;
+/** Every library article, with the controls, views and charts they hold between them, and a constants set. */
+const LIBRARY_PATHS = [
+  '/examples/stars',
+  '/examples/orbits',
+  '/examples/sailing',
+  '/examples/phyllotaxis',
+  '/examples/frameworks',
+  '/examples/graphics',
+  '/examples/packages',
+  '/examples/text-cells',
+  '/math/constants'
+] as const;
 
 /** A library article's first visit prepares it on the server, compile tools included. */
 const PREPARE_MS = 60_000;
@@ -54,7 +64,7 @@ for (const colorScheme of COLOR_SCHEMES) {
     expect(await readViolations(page)).toEqual([]);
   });
 
-  test(`in ${colorScheme}, a library article and a constants set pass axe`, async ({page}) => {
+  test(`in ${colorScheme}, every library article and a constants set pass axe`, async ({page}) => {
     test.setTimeout(PREPARE_MS * LIBRARY_PATHS.length);
     await page.emulateMedia({colorScheme});
     for (const path of LIBRARY_PATHS) {
