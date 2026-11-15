@@ -16,6 +16,7 @@ type NativeChart = {readonly name: string; readonly language: 'python' | 'r' | '
 const LOAD_MS = 240_000;
 const DRAW_MS = 30_000;
 const DRAG = {from: 0.62, to: 0.82};
+const VIOLIN_MARK_MIN_HEIGHT = 80;
 const VALUES_R = 'data.frame(v = (0:199 * 37) %% 100, g = rep(c("a", "b"), 100))';
 const MATPLOTLIB = `import matplotlib.pyplot as plt
 from typerion.view import chart
@@ -122,6 +123,63 @@ typerion::chart(ggplot(data.frame(group = rep(c("A", "B"), each = 15), value = r
 /*
  * Tests.
  */
+
+test('ggplot violin colors pick marks, legend entries and crossed groups', async ({page}) => {
+  test.setTimeout(LOAD_MS);
+  const frame = await runChart(page, {
+    name: 'violin',
+    language: 'r',
+    source: `library(ggplot2)
+data <- data.frame(Kind = rep(c("clear", "cloudy"), each = 15), Value = rep(1:15, 2))
+plot <- ggplot(data, aes(Kind, Value, fill = Kind)) + geom_violin() +
+  scale_fill_manual(values = c(clear = "red", cloudy = "blue"), name = "Weather")
+picked <- typerion::chart(plot, pick = "color", label = "Kinds")`
+  });
+  const checked = page
+    .getByRole('group', {name: 'Kinds', exact: true})
+    .getByRole('checkbox', {checked: true});
+  const paths = frame.locator('svg path');
+  const [clear, cloudy] = await paths.evaluateAll(
+    (elements, height) =>
+      ['rgb(255, 0, 0)', 'rgb(0, 0, 255)'].map(color =>
+        elements.findIndex(
+          element =>
+            getComputedStyle(element).fill === color && element.getBoundingClientRect().height > height
+        )
+      ),
+    VIOLIN_MARK_MIN_HEIGHT
+  );
+  if (clear === undefined || cloudy === undefined || clear < 0 || cloudy < 0) {
+    throw new Error('The two native violin fills did not draw.');
+  }
+  await paths.nth(clear).click();
+  await expect(checked).toHaveCount(1);
+  await expect(checked).toHaveAccessibleName('clear');
+  await frame.getByText('cloudy', {exact: true}).last().click();
+  await expect(checked).toHaveCount(1);
+  await expect(checked).toHaveAccessibleName('cloudy');
+  await frame
+    .getByText('clear', {exact: true})
+    .last()
+    .click({modifiers: ['Shift']});
+  await expect(checked).toHaveCount(2);
+  const surface = frame.locator('[data-display]');
+  await surface.focus();
+  await page.keyboard.press('Escape');
+  await expect(checked).toHaveCount(0);
+  await surface.scrollIntoViewIfNeeded();
+  const first = await paths.nth(clear).boundingBox();
+  const last = await paths.nth(cloudy).boundingBox();
+  if (first === null || last === null) {
+    throw new Error('The native violins have no bounds.');
+  }
+  const y = first.y + first.height / 2;
+  await page.mouse.move(first.x + first.width / 2, y);
+  await page.mouse.down();
+  await page.mouse.move(last.x + last.width / 2, y, {steps: 8});
+  await page.mouse.up();
+  await expect(checked).toHaveCount(2);
+});
 
 test('Matplotlib legend entries replace, add and clear the native series pick', async ({page}) => {
   test.setTimeout(LOAD_MS);

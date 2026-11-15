@@ -1242,6 +1242,38 @@
     paste0(chars[cumsum(lengths) <= cap], collapse = "")
   }
 
+  native_legend_map <- function(value, read) {
+    if (!inherits(value, "ggplot")) {
+      stop("pick = 'color' reads a ggplot2 legend. Use ggplot2, or pick = 'x' or 'y' for this chart.", call. = FALSE)
+    }
+    for (aesthetic in c("colour", "fill")) {
+      scale <- read$built$plot$scales$get_scales(aesthetic)
+      if (is.null(scale) || !scale$is_discrete()) {
+        next
+      }
+      breaks <- scale$get_breaks()
+      if (!length(breaks)) {
+        next
+      }
+      categories <- unname(as.list(as.character(breaks)))
+      colors <- unname(as.list(grDevices::rgb(t(grDevices::col2rgb(scale$map(breaks))), maxColorValue = 255)))
+      title <- label_text(scale$name)
+      if (is.null(title)) {
+        title <- label_text(read$built$plot$labels[[aesthetic]])
+      }
+      if (is.null(title)) {
+        title <- aesthetic
+      }
+      map <- native_range_map(read, character(), NULL)$map
+      # A distribution spans the plot's height, so crossing its x band selects the group.
+      is_across <- any(vapply(value$layers, function(layer) inherits(layer$geom, c("GeomViolin", "GeomBoxplot")), logical(1)))
+      map$legend <- list(categories = categories, colors = colors, extent = if (is_across) "across" else "box")
+      return(list(map = map, axes = list(list(channel = "color", kind = "category", title = title,
+        categories = categories, isOrdered = FALSE, colors = colors))))
+    }
+    stop("pick = 'color' needs named groups. Map a column with aes(fill = group) or aes(colour = group), or use pick = 'x' or 'y'.", call. = FALSE)
+  }
+
   native_chart_drawn <- function(value, recorded, capture, height, channels = character()) {
     refusal <- "This chart's marks and data cannot be read for this plot."
     if (inherits(value, "recordedplot")) return(list(error = refusal))
@@ -1257,7 +1289,7 @@
     }
     result <- native_chart_data(read, points, refusal)
     if (length(channels)) {
-      range <- native_range_map(read, channels, points)
+      range <- if (identical(channels, "color")) native_legend_map(value, read) else native_range_map(read, channels, points)
       result$pickMap <- range$map
       result$axes <- range$axes
     }
@@ -1382,8 +1414,8 @@
     if (!is.null(alt) && !(is.character(alt) && length(alt) == 1 && !is.na(alt))) {
       stop(paste0(chart_name, "'s alt must be one string, such as alt = \"Rainfall by month\"."), call. = FALSE)
     }
-    if (!is.null(pick) && !(is.character(pick) && length(pick) == 1 && !is.na(pick) && pick %in% c("x", "y", "xy", "point", "points"))) {
-      stop("pick takes NULL, 'x', 'y', 'xy', 'point' or 'points'.", call. = FALSE)
+    if (!is.null(pick) && !(is.character(pick) && length(pick) == 1 && !is.na(pick) && pick %in% c("x", "y", "xy", "color", "point", "points"))) {
+      stop("pick takes NULL, 'x', 'y', 'xy', 'color', 'point' or 'points'.", call. = FALSE)
     }
     if (!is.null(label) && !(is.character(label) && length(label) == 1 && !is.na(label))) {
       stop("A pick's label must be a string.", call. = FALSE)
@@ -1437,6 +1469,9 @@
       })
     })
     if (inherits(value, "plotly")) {
+      if (identical(pick, "color")) {
+        stop("A Plotly pick must be 'x', 'y', 'xy', 'point' or 'points'. Use a ggplot2 chart for 'color'.", call. = FALSE)
+      }
       if (is.null(pick)) {
         shown$chart <- plotly_figure(value, alt)
         return(invisible(NULL))
@@ -1481,7 +1516,7 @@
         category_keys = keys))
     }
     if (!is.null(pick) && pick %in% c("point", "points")) {
-      stop("A native axis pick must be 'x', 'y' or 'xy'. Use a Plotly chart for 'point' or 'points'.", call. = FALSE)
+      stop("A native pick must be 'x', 'y', 'xy' or, for ggplot2, 'color'. Use a Plotly chart for 'point' or 'points'.", call. = FALSE)
     }
     if (is.null(recorded[[1]])) {
       stop(paste0(chart_name, " takes a plot: draw one, as ", chart_name, "(plot(x, y)) does, or pass a ggplot."), call. = FALSE)

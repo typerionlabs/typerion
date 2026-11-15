@@ -654,6 +654,10 @@ Omit `pick` to draw only. `label` defaults to a direct assignment's name. The re
 `$is_picked`, `$range`, `$categories` and `$contains(values)`. An xy pick exposes `$x` and `$y`, and
 `$contains(x, y)` checks both axes. Date ranges retain their R date or time class.
 
+For ggplot2's discrete colour or fill groups, use `pick = "color"`. Native legend entries, mark
+clicks and category controls share the same choice. A drag across violins selects every group
+it crosses. Base R and lattice keep axis picks and explain how to use ggplot2 for a color pick.
+
 ggplot2 histograms select whole bins. ggplot2 facets and lattice panels share a choice when their
 picked axes match the first panel's scales, even when an unpicked axis differs. The range controls
 below the chart bind keyboard changes to the same native pick. Without `pick`, keyboard detail

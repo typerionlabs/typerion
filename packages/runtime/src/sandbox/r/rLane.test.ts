@@ -92,6 +92,63 @@ const files: {locks: Readonly<Record<LockName, Readonly<Record<string, string>>>
 // Each test downloads webR from its CDN, or reads it from the browser's cache, so these need the network.
 describe('R cells, with webR live from its CDN', () => {
   test(
+    'ggplot violin color picks preserve legend order, native predicates and clear refusals',
+    async () => {
+      const {runtime, results} = await runShared([
+        {
+          name: 'violin',
+          language: 'r',
+          source: `library(ggplot2)
+data <- data.frame(Kind = rep(c("clear", "cloudy"), each = 15), Value = rep(1:15, 2))
+plot <- ggplot(data, aes(Kind, Value, fill = Kind)) + geom_violin() +
+  scale_fill_manual(values = c(clear = "red", cloudy = "blue"), breaks = c("cloudy", "clear"), name = "Weather")
+picked <- typerion::chart(plot, pick = "color", label = "Kinds")
+#' @export
+summary <- paste(paste(picked$categories, collapse = ","), picked$contains("clear"), picked$contains("cloudy"))`
+        },
+        {
+          name: 'unnamed',
+          language: 'r',
+          source: `library(ggplot2)
+typerion::chart(ggplot(data.frame(x = 1:3, y = 1:3), aes(x, y)) + geom_point(), pick = "color")`
+        },
+        {
+          name: 'base-color',
+          language: 'r',
+          source: 'typerion::chart(plot(1:3), pick = "color")'
+        }
+      ]);
+      const display = readSvgDisplay(results, 'violin');
+      expect(display.pickMap?.legend).toEqual({
+        categories: ['cloudy', 'clear'],
+        colors: ['#0000FF', '#FF0000'],
+        extent: 'across'
+      });
+      expect(readExports(results[0])).toContainEqual(['summary', '"cloudy,clear TRUE TRUE"']);
+      expect(results.filter(result => result.type === 'cell-failed').map(result => result.name)).toEqual([
+        'unnamed',
+        'base-color'
+      ]);
+      if (display.pick === undefined) {
+        throw new Error('The violin has no bound color pick.');
+      }
+      const binding = display.pick;
+      const moved = runtime.waitFor(
+        message =>
+          message.type === 'cell-finished' &&
+          message.name === 'violin' &&
+          readExport(message, 'violin', 'summary') === '"clear TRUE FALSE"'
+      );
+      runtime.host.setControl('violin', binding.controlId, {
+        bindingId: binding.bindingId,
+        pick: [{kind: 'categories', categories: ['clear']}]
+      });
+      await moved;
+    },
+    WEBR_PACKAGES_TIMEOUT_MS
+  );
+
+  test(
     'Plotly date range picks keep native dates through reader changes',
     async () => {
       const {runtime, results} = await runShared([
