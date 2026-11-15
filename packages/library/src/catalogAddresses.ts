@@ -7,6 +7,7 @@ export const CATALOG_ADDRESSES = Object.freeze({
   files: Object.freeze({workspace: 'examples', name: 'files'}),
   packages: Object.freeze({workspace: 'examples', name: 'packages'}),
   pythonPackages: Object.freeze({workspace: 'examples', name: 'python-packages'}),
+  rPackages: Object.freeze({workspace: 'examples', name: 'r-packages'}),
   maps: Object.freeze({workspace: 'examples', name: 'maps'}),
   stars: Object.freeze({workspace: 'examples', name: 'stars'}),
   orbits: Object.freeze({workspace: 'examples', name: 'orbits'}),

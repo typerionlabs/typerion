@@ -97,6 +97,15 @@ const NOTEBOOKS: readonly (LibraryNode & {
   },
   {
     kind: 'notebook',
+    ...CATALOG_ADDRESSES.rPackages,
+    section: 'packages',
+    title: 'R packages',
+    summary: "Three kinds of R package a cell can load from webR's build of CRAN, from small to missing.",
+    load: () => import('#/notebooks/r-packages.typerion.md?raw'),
+    build: () => import('#/builds/r-packages.build.json?raw')
+  },
+  {
+    kind: 'notebook',
     ...CATALOG_ADDRESSES.maps,
     section: 'chart-types',
     title: 'Maps',

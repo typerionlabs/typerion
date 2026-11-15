@@ -185,6 +185,7 @@ filters them with controls and a chart pick.
 `examples/diagrams` draws Mermaid and Graphviz diagrams, with labels that follow a table of the planets.
 `examples/python-packages` compares packages from Pyodide's distribution and PyPI, using pandas,
 humanize and PyYAML to summarize a year of weather.
+`examples/r-packages` loads lubridate and dplyr, then shows why Arrow cannot run in webR.
 `examples/files` reads a reader's CSV in TypeScript, Python and R, counts words in a chosen text, and
 extracts a photo's colors. The bundled sample photo is used until the reader chooses their own.
 `examples/maps` draws country populations in Vega-Lite, Altair and ggplot2. Its SQL query combines

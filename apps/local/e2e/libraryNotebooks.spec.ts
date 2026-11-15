@@ -1,7 +1,7 @@
 /*
- * Every library notebook, opened as a draft in the local app, runs each cell that has a Run button to
- * "Ran in". A failure on a request is the network's, not the notebook's: run it once more, and say
- * which host failed with what status when landing. Never count such a rerun as a pass for a cell that
+ * Every library notebook runs each cell to "Ran in", except the R packages example's deliberate Arrow
+ * error. A failure on a request is the network's, not the notebook's: run it once more, and say which
+ * host failed with what status when landing. Never count such a rerun as a pass for a cell that
  * failed on its own.
  */
 
@@ -81,7 +81,16 @@ for (const fileName of (await readdir(NOTEBOOKS)).filter(name => NOTEBOOK_FILE.t
     if (unsettled !== undefined) {
       throw unsettled;
     }
-    const unfinished = (await readStatuses(page)).filter(cell => !cell.status.startsWith('Ran in'));
+    const statuses = await readStatuses(page);
+    if (fileName === 'r-packages.typerion.md') {
+      expect(statuses.find(cell => cell.name === 'columns')?.status).toBe('Failed');
+      expect(await readError(page, 'columns')).toContain('arrow');
+    }
+    const unfinished = statuses.filter(
+      cell =>
+        !cell.status.startsWith('Ran in') &&
+        !(fileName === 'r-packages.typerion.md' && cell.name === 'columns')
+    );
     const reasons = await Promise.all(
       unfinished.map(async cell => `${cell.name}: ${cell.status}. ${await readError(page, cell.name)}`)
     );

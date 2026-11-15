@@ -83,6 +83,25 @@ test('the files article reads its samples and a reader’s own text', async ({pa
   await expect(count).toHaveText('Words in it: 3.', {timeout: DRAW_MS});
 });
 
+test('the R packages article runs supported packages and shows its deliberate Arrow error', async ({
+  page
+}) => {
+  await gotoHydrated(page, '/examples/r-packages');
+  for (const [name, result] of [
+    ['weekdays', 'Mon'],
+    ['kinds', 'clear']
+  ]) {
+    const cell = page.getByRole('listitem', {name: `Cell ${name}`, exact: true});
+    await cell.scrollIntoViewIfNeeded();
+    await expect(cell.getByRole('list', {name: 'Console output'})).toContainText(result, {
+      timeout: DRAW_MS
+    });
+  }
+  const columns = page.getByRole('listitem', {name: 'Cell columns', exact: true});
+  await columns.scrollIntoViewIfNeeded();
+  await expect(columns.getByRole('alert')).toContainText('arrow', {timeout: DRAW_MS});
+});
+
 test('a front-page card opens its article, and Edit a copy opens a draft of it', async ({page, isMobile}) => {
   await gotoHydrated(page, '/');
   await page.getByRole('main').getByRole('link', {name: STARS_TITLE}).click();
