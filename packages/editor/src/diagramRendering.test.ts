@@ -135,6 +135,42 @@ describe('real diagram drawing', () => {
     expect(svg.querySelectorAll('.node')).toHaveLength(2);
   });
 
+  it('fills live Mermaid labels on both ends of a link, and on a node a link continues from', async () => {
+    const source =
+      '```mermaid\nflowchart LR\nall["${all} planets"] --> ringed["${ringed} with rings"]\nringed -.-> gas["${gas} gas giants"]\n```';
+    const template = await renderTextTemplate(source);
+    const [diagram] = listTemplateDiagrams(template, {
+      expressions: template.expressions,
+      values: ['8', '4', '2']
+    });
+    if (diagram === undefined) {
+      throw new Error('The Mermaid fence must produce a diagram.');
+    }
+    const drawing = await drawDiagram(diagram, 'light');
+    if (!('svg' in drawing)) {
+      throw new Error(drawing.problem);
+    }
+    const svg = new DOMParser().parseFromString(drawing.svg, 'image/svg+xml');
+    const labels = [...svg.querySelectorAll('text')].map(node => node.textContent);
+    expect(labels).toEqual(expect.arrayContaining(['8 planets', '4 with rings', '2 gas giants']));
+    expect(svg.querySelectorAll('.node')).toHaveLength(3);
+  });
+
+  it.each(['A -->|"${value}"| B', 'A -- "${value}" --> B', 'A --> "${value}"', 'A --${value}> B["Finish"]'])(
+    'refuses a live Mermaid value on or inside a link: %s',
+    async body => {
+      const template = await renderTextTemplate(`\`\`\`mermaid\nflowchart TB\n${body}\n\`\`\``);
+      const [diagram] = listTemplateDiagrams(template, {
+        expressions: template.expressions,
+        values: ['Live']
+      });
+      if (diagram === undefined) {
+        throw new Error('The Mermaid fence must produce a diagram.');
+      }
+      expect(await drawDiagram(diagram, 'light')).toEqual({problem: expect.any(String)});
+    }
+  );
+
   it.each(['" ] --> injected["', '<b>changed</b>', '$$x^2$$', 'ﬂ°34¶ß', 'line\nbreak'])(
     'refuses live Mermaid label text that cannot stay literal: %s',
     async value => {

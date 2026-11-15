@@ -27,7 +27,7 @@ type DotContext = {
   htmlEnd: '-->' | ']]>' | '?>' | undefined;
 };
 type MermaidContext = {
-  phase: 'start' | 'name' | 'open-label' | 'quoted-label' | 'blocked-quote' | 'comment' | 'other';
+  phase: 'start' | 'name' | 'link' | 'open-label' | 'quoted-label' | 'blocked-quote' | 'comment' | 'other';
   isPlain: boolean;
   hasValue: boolean;
 };
@@ -48,8 +48,10 @@ const DOT_HTML_OPAQUE = [
 ] as const;
 const MERMAID_FLOWCHART_HEADER = /^\s*(?:flowchart|graph)\b/u;
 const MERMAID_MARKUP_CHARACTER = /[<>&`#%ﬂ¶\\]/u;
+/** A link with no text of its own, such as `-->`, `---`, `-.->` or `==>`. */
+const MERMAID_PLAIN_LINK = /(?:-{2,}|={2,}|-\.+-)>?/uy;
 const MERMAID_VALUE_PROBLEM =
-  'Live Mermaid values work in plain quoted flowchart node labels declared on their own lines.';
+  'Live Mermaid values work in plain quoted flowchart node labels, as in name["${…}"].';
 
 /*
  * Helpers.
@@ -683,23 +685,55 @@ function readMermaidCode(context: MermaidContext, source: string, index: number)
   return readMermaidNode(context, source, index);
 }
 
-/** @sideEffect Tracks a standalone rectangular node label in `context`. */
+/** @sideEffect Tracks a rectangular node label, at a line's start or after a plain link, in `context`. */
 function readMermaidNode(context: MermaidContext, source: string, index: number): number {
   const character = source.charAt(index);
-  if (context.phase === 'start' && DIAGRAM_NAME_CHARACTER.test(character)) {
+  if ((context.phase === 'start' || context.phase === 'link') && DIAGRAM_NAME_CHARACTER.test(character)) {
     const end = readDiagramNameEnd(source, index);
     context.phase = 'name';
     return end;
   }
-  if (context.phase === 'name' && character === '[') {
-    context.phase = 'open-label';
-  } else if (context.phase === 'open-label' && character === '"') {
-    context.phase = 'quoted-label';
+  const linkEnd = readMermaidLinkEnd(context.phase, source, index);
+  if (linkEnd !== undefined) {
+    context.phase = 'link';
+    return linkEnd;
+  }
+  context.phase = computeMermaidLabelPhase(context.phase, character);
+  if (context.phase === 'quoted-label') {
     context.isPlain = true;
-  } else {
-    context.phase = character === '"' ? 'blocked-quote' : 'other';
   }
   return index + 1;
+}
+
+/** The phase after one character that neither names a node nor links two. */
+function computeMermaidLabelPhase(
+  phase: MermaidContext['phase'],
+  character: string
+): MermaidContext['phase'] {
+  if (phase === 'name' && character === '[') {
+    return 'open-label';
+  }
+  if (phase === 'open-label' && character === '"') {
+    return 'quoted-label';
+  }
+  return character === '"' ? 'blocked-quote' : 'other';
+}
+
+/**
+ * Where a plain link that follows a node ends, if one starts at `from`.
+ *
+ * @sideEffect Moves `MERMAID_PLAIN_LINK`'s `lastIndex`.
+ */
+function readMermaidLinkEnd(
+  phase: MermaidContext['phase'],
+  source: string,
+  from: number
+): number | undefined {
+  if (phase !== 'name' && phase !== 'other') {
+    return undefined;
+  }
+  MERMAID_PLAIN_LINK.lastIndex = from;
+  return MERMAID_PLAIN_LINK.test(source) ? MERMAID_PLAIN_LINK.lastIndex : undefined;
 }
 
 function readDiagramNameEnd(source: string, from: number): number {
