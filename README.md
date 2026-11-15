@@ -723,7 +723,7 @@ ggplot2, lattice and base R accept `pick = "point"` for one drawn mark. A point 
 `$is_picked`, `$row`, `$x` and `$contains(values)`, retaining native dates.
 Polar bars pick their slices instead of axes.
 A donut with one data row per slice keeps the complete row, and its fill category names `$x`.
-Use `pick = "points"` for several marks in ggplot2 and lattice. Its `$rows` data frame retains
+Use `pick = "points"` for several marks in any of these libraries. Its `$rows` data frame retains
 native types and chart order, including complete source rows for a donut with one row per slice.
 
 For ggplot2's discrete colour or fill groups, use `pick = "color"`. Native legend entries, mark

@@ -147,7 +147,7 @@ const NATIVE_POINTS = [
     library: 'base',
     geometry: 'scatter',
     imports: '',
-    kinds: ['point'],
+    kinds: ['point', 'points'],
     plot: 'plot(seq_along(data$Kind), data$Value, xlab = "Kind", ylab = "Value", pch = 16)'
   },
   {

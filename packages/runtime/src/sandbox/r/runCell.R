@@ -1661,9 +1661,6 @@
       return(native_point_pick(chart, kept, pick))
     }
     is_point_pick <- !is.null(pick) && pick %in% c("point", "points")
-    if (is_point_pick && (!inherits(value, "ggplot") && !inherits(value, "trellis") && identical(pick, "points"))) {
-      stop("Use ggplot2 or lattice for point sets, or pick = 'point', 'x', 'y' or 'xy' for this chart.", call. = FALSE)
-    }
     if (is.null(recorded[[1]])) {
       stop(paste0(chart_name, " takes a plot: draw one, as ", chart_name, "(plot(x, y)) does, or pass a ggplot."), call. = FALSE)
     }

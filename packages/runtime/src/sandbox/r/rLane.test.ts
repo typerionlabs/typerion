@@ -70,7 +70,7 @@ const NATIVE_POINT_CASES = [
     library: 'base',
     name: 'scatter',
     imports: '',
-    kinds: ['point'],
+    kinds: ['point', 'points'],
     plot: 'plot(1:3, c(3, 7, 5), xlab = "Kind", ylab = "Value", pch = 16)',
     pointSummary:
       'paste(picked$is_picked, picked$row$Value, picked$x, paste(picked$contains(c(1, 2, 3)), collapse = ","))',
