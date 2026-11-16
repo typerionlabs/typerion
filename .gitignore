@@ -30,3 +30,6 @@ dist
 
 # Panda CSS codegen
 styled-system
+
+# Vitest browser mode writes a failed test's screenshot beside its file.
+__screenshots__/
