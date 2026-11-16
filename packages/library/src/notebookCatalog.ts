@@ -106,6 +106,15 @@ const NOTEBOOKS: readonly (LibraryNode & {
   },
   {
     kind: 'notebook',
+    ...CATALOG_ADDRESSES.overTimeAndSpread,
+    section: 'chart-types',
+    title: 'Over time and spread',
+    summary: 'Lines, calendars, histograms, violins, scatters, contours and hexbins, in every language.',
+    load: () => import('#/notebooks/over-time-and-spread.typerion.md?raw'),
+    build: () => import('#/builds/over-time-and-spread.build.json?raw')
+  },
+  {
+    kind: 'notebook',
     ...CATALOG_ADDRESSES.partsAndFlows,
     section: 'chart-types',
     title: 'Parts and flows',
