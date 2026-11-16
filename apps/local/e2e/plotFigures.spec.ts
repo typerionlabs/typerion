@@ -175,7 +175,10 @@ test("a Plot figure shows its marks' details in the page's colors, and picks alo
   await runCell(page, 'kinds-reader');
   const picks = page.getByRole('table').filter({hasText: 'picked'});
   await expect(picks.getByRole('cell')).toHaveText(['none'], {timeout: RERUN_MS});
-  await kinds.locator('g[aria-label="bar"] rect').nth(1).click();
+  // The pointer comes to rest on the bar first, for the same reason a drag hovers before it presses.
+  const bar = kinds.locator('g[aria-label="bar"] rect').nth(1);
+  await bar.hover();
+  await bar.click();
   await expect(picks.getByRole('cell')).toHaveText(['wet'], {timeout: RERUN_MS});
 
   await runCell(page, 'contours');
@@ -250,24 +253,30 @@ function figureOf(page: Page, name: string): FrameLocator {
  * @sideEffect Picks on the chart.
  */
 async function dragAround(page: Page, figure: FrameLocator, count: number): Promise<void> {
-  await page.locator('iframe[title="Figure of cell dots"]').scrollIntoViewIfNeeded();
-  const marks = await figure
-    .locator('g[aria-label="dot"] circle')
-    .evaluateAll(
-      (circles, taken) =>
-        circles.slice(0, taken).map(circle => circle.getBoundingClientRect().toJSON() as DOMRect),
-      count
-    );
-  const frame = await page.locator('iframe[title="Figure of cell dots"]').boundingBox();
-  if (frame === null || marks.length < count) {
+  const display = figure.locator('[data-display]');
+  const marks = await figure.locator('g[aria-label="dot"] circle').evaluateAll((circles, taken) => {
+    const corner = circles[0]?.closest('[data-display]')?.getBoundingClientRect();
+    return circles.slice(0, taken).map(circle => {
+      const box = circle.getBoundingClientRect();
+      return {
+        left: box.left - (corner?.left ?? 0),
+        top: box.top - (corner?.top ?? 0),
+        right: box.right - (corner?.left ?? 0),
+        bottom: box.bottom - (corner?.top ?? 0)
+      };
+    });
+  }, count);
+  if (marks.length < count) {
     throw new Error('The dots have no marks to drag around.');
   }
   const left = Math.min(...marks.map(mark => mark.left));
   const top = Math.min(...marks.map(mark => mark.top));
   const right = Math.max(...marks.map(mark => mark.right));
   const bottom = Math.max(...marks.map(mark => mark.bottom));
-  await page.mouse.move(frame.x + left - 6, frame.y + top - 6);
+  // A hover finds the chart where it has come to rest. A press at page coordinates read just after a
+  // scroll can land on the frame's element in the page, which the chart never hears.
+  await display.hover({position: {x: left - 6, y: top - 6}});
   await page.mouse.down();
-  await page.mouse.move(frame.x + right + 6, frame.y + bottom + 6, {steps: 8});
+  await display.hover({position: {x: right + 6, y: bottom + 6}});
   await page.mouse.up();
 }
