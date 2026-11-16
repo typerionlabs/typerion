@@ -54,6 +54,7 @@ const LIBRARY_PATHS = [
   '/examples/typescript-imports',
   '/examples/charts',
   '/examples/r-imports',
+  '/examples/python-imports',
   '/math/constants'
 ] as const;
 

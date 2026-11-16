@@ -54,6 +54,7 @@ describe('library notebooks', () => {
     ]);
     expect(LIBRARY_NODES.map(node => `${node.section} ${node.kind} ${node.workspace}/${node.name}`)).toEqual([
       'start notebook examples/typescript-imports',
+      'start notebook examples/python-imports',
       'start notebook examples/r-imports',
       'cells notebook examples/text-cells',
       'cells notebook examples/data-cells',

@@ -1,6 +1,7 @@
 /** Shared identities keep the light address list and the loaded catalogue in step. */
 export const CATALOG_ADDRESSES = Object.freeze({
   typescriptImports: Object.freeze({workspace: 'examples', name: 'typescript-imports'}),
+  pythonImports: Object.freeze({workspace: 'examples', name: 'python-imports'}),
   rImports: Object.freeze({workspace: 'examples', name: 'r-imports'}),
   textCells: Object.freeze({workspace: 'examples', name: 'text-cells'}),
   dataCells: Object.freeze({workspace: 'examples', name: 'data-cells'}),

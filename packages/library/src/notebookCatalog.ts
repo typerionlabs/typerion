@@ -43,6 +43,15 @@ const NOTEBOOKS: readonly (LibraryNode & {
   },
   {
     kind: 'notebook',
+    ...CATALOG_ADDRESSES.pythonImports,
+    section: 'start',
+    title: 'Python imports',
+    summary: 'Every module a Python cell can import, with an example of each.',
+    load: () => import('#/notebooks/python-imports.typerion.md?raw'),
+    build: () => import('#/builds/python-imports.build.json?raw')
+  },
+  {
+    kind: 'notebook',
     ...CATALOG_ADDRESSES.rImports,
     section: 'start',
     title: 'R imports',

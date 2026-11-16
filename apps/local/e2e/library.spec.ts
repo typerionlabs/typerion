@@ -176,6 +176,28 @@ test('the TypeScript imports article reads the Python library data when reached'
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
+test('the Python imports article carries Python values, a PyPI package and two notebooks when reached', async ({
+  page
+}) => {
+  const cells = ['gauge', 'week', 'units', 'busiest', 'rigel', 'earth-warm'];
+  test.setTimeout(PREPARE_MS + DRAW_MS * (cells.length + 2));
+  await gotoHydrated(page, '/examples/python-imports');
+  for (const name of cells) {
+    await page.getByRole('listitem', {name: `Cell ${name}`, exact: true}).scrollIntoViewIfNeeded();
+  }
+  const text = page.getByRole('listitem', {name: 'Cell text', exact: true});
+  await text.scrollIntoViewIfNeeded();
+  await expect(text).toContainText('the slider is at 40%', {timeout: DRAW_MS * 3});
+  await expect(text).toContainText(/share of a 2 L bottle is 3\.4 cup/u, {timeout: DRAW_MS * 3});
+  const rigel = page.getByRole('listitem', {name: 'Cell rigel', exact: true});
+  await rigel.scrollIntoViewIfNeeded();
+  await expect(rigel).toContainText(/Rigel measures [\d,]+ K\./u, {timeout: DRAW_MS * 3});
+  const warm = page.getByRole('listitem', {name: 'Cell earth-warm', exact: true});
+  await warm.scrollIntoViewIfNeeded();
+  await expect(warm.getByRole('cell', {name: 'Sirius', exact: true})).toBeVisible({timeout: DRAW_MS * 3});
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
 test('the R imports article carries R values into TypeScript, a chart and text when reached', async ({
   page
 }) => {
