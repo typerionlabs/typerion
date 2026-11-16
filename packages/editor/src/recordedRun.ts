@@ -3,7 +3,7 @@
  * recorded cell as the run that recorded it left it. A live result replaces a cell's the moment it runs.
  */
 
-import {reviveRecordedControls, reviveRecordedDisplay} from '@typerionlabs/runtime/recording';
+import {reviveRecordedControls, reviveRecordedDisplay} from '@typerionlabs/runtime';
 import type {RecordedCellSnapshot, RecordedViewSnapshot} from '@typerionlabs/runtime/recording';
 
 import {IDLE_RUN, NO_RUN} from '#/runStates.ts';

@@ -15,7 +15,12 @@ export {MAX_DATA_FILE_BYTES} from '#/schemas/limits.ts';
 export {listenForFrameHeight} from '#/frameHeight.ts';
 export {computeFrameUrl, computeViewFrameName, FRAME_SANDBOX, listenForFrameShortcuts} from '#/frames.ts';
 export type {ControlDescriptor, ControlSnapshot, ControlValue} from '#/schemas/controls.ts';
-export {checkIsControlValue, describeFileChoice, describeReaderFileRefusal} from '#/schemas/controls.ts';
+export {
+  checkIsControlValue,
+  describeFileChoice,
+  describeReaderFileRefusal,
+  reviveRecordedControls
+} from '#/schemas/controls.ts';
 export type {ChartPickAxis, ChartPickPart, ChartCategory} from '#/schemas/chartPicks.ts';
 export {computeBinWidth, computeSnappedBinRange, formatAxisValue, formatPick} from '#/lib/chartPick.ts';
 export type {ReaderImports, RunDependencies} from '#/schemas/capturedGraph.ts';
@@ -26,6 +31,7 @@ export type {
   DisplayValue,
   FigureValue
 } from '#/schemas/displays.ts';
+export {reviveRecordedDisplay} from '#/schemas/displays.ts';
 export type {TableMatch, TablePage, TableQuery} from '#/schemas/tables.ts';
 export type {
   FrameTheme,

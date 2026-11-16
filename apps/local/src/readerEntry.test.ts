@@ -47,6 +47,8 @@ const SERVER_MODULES: readonly RegExp[] = [
   /\/packages\/editor\/src\/schemas\//,
   /\/node_modules\/(?:\.bun\/[^/]+\/node_modules\/)?(?:yaml|smol-toml)\//
 ];
+/** What takes a record of a page, and what reads one from storage, which no reader's page does itself. */
+const RECORDER_MODULES = /\/packages\/runtime\/src\/recording(?:Capture|Codec)\.ts$/;
 const ARTICLE_ENTRY = fileURLToPath(new URL('../../../packages/editor/src/LibraryPage.tsx', import.meta.url));
 /** The library's own page, which a published notebook's reader never shows. */
 const LIBRARY_PAGE = /\/packages\/editor\/src\/LibraryPage\.tsx$/;
@@ -73,6 +75,17 @@ test.each(['standalone', 'paired'] as const)(
         SERVER_MODULES.some(pattern => pattern.test(moduleId))
     );
     expect(forbidden).toEqual([]);
+  },
+  BUILD_TIMEOUT_MS
+);
+
+test(
+  "a reader's first load carries no recorder, which only a page being recorded loads",
+  async () => {
+    const entry = fileURLToPath(import.meta.resolve('@typerionlabs/editor/reader'));
+    const chunks = await buildReaderChunks(entry, 'standalone');
+    const modules = readReaderModules(chunks, entry, 'firstLoad');
+    expect([...modules].filter(moduleId => RECORDER_MODULES.test(moduleId))).toEqual([]);
   },
   BUILD_TIMEOUT_MS
 );
