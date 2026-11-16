@@ -1,6 +1,6 @@
-import {expect, test} from 'vite-plus/test';
+import {expect, test, vi} from 'vite-plus/test';
 
-import {fitFrameSizing} from '#/record/recordPage.ts';
+import {fitFrameSizing, sweepWidths} from '#/record/recordPage.ts';
 import type {FrameSizing} from '#/record/recordPage.ts';
 
 /*
@@ -45,6 +45,31 @@ test('a frame that steps more often than a record keeps is fitted loosely, withi
 
   expect(sizing?.length).toBeLessThanOrEqual(16);
   expect(sizing?.at(-1)).toEqual({fromWidth: 1000, height: 280, slope: 0});
+});
+
+test('a step steeper than a record keeps is held to its limit, and the next piece starts after it', () => {
+  const sizing = fitFrameSizing([
+    {width: 200, height: 120},
+    {width: 204, height: 120},
+    {width: 208, height: 78},
+    {width: 212, height: 78}
+  ]);
+
+  expect(sizing?.every(piece => Math.abs(piece.slope) <= 10)).toBe(true);
+  expect(readHeight(sizing, 204)).toBe(120);
+  expect(readHeight(sizing, 208)).toBe(78);
+});
+
+test('a sweep measures a straight frame a few dozen times, and finds a line break to within 4 px', async () => {
+  const straight = vi.fn(async (width: number) => 24 + width * 0.5);
+  expect(await sweepWidths(straight)).toHaveLength(51);
+  expect(new Set(straight.mock.calls.map(([width]) => width)).size).toBe(straight.mock.calls.length);
+
+  const samples = await sweepWidths(async width => (width < 430 ? 120 : 80));
+  const before = samples.findLast(sample => sample.height === 120);
+  const after = samples.find(sample => sample.height === 80);
+  expect([before?.width, after?.width]).toEqual([428, 432]);
+  expect(samples.length).toBeLessThan(70);
 });
 
 test('no samples fit nothing, and one holds its height', () => {

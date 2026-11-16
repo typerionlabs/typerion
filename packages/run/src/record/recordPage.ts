@@ -37,12 +37,16 @@ const MIN_WIDTH = 200;
 const MAX_WIDTH = 1000;
 const WIDTH_STEP = 4;
 
+/** The sweep's first pass. A stretch that isn't straight is measured again, down to `WIDTH_STEP`. */
+const COARSE_STEP = 32;
+
 /** How long a frame has to appear once its cell is on screen. */
 const FRAME_LOAD_MS = 30_000;
 
 /** A frame's height counts once it has held for this many animation frames, or this long has passed. */
-const STILL_FRAMES = 3;
+const STILL_FRAMES = 2;
 const SETTLE_LONGEST_MS = 2000;
+const FRAME_WAIT_MS = 100;
 
 /** Each kind of frame by the start of its title, which ends with its cell's name. */
 const FRAME_TITLES: Readonly<Record<FrameKind, string>> = {
@@ -55,6 +59,9 @@ const FIT_TOLERANCE = 0.25;
 
 /** The most pieces a record keeps for one frame. A fit with more is fitted again, more loosely. */
 const MAX_PIECES = 16;
+
+/** The steepest piece a record keeps, in pixels of height per pixel of width. */
+const MAX_SLOPE = 10;
 
 const HEIGHT_DIGITS = 3;
 const SLOPE_DIGITS = 5;
@@ -135,6 +142,27 @@ export function fitFrameSizing(samples: readonly SizeSample[]): FrameSizing | un
   return [...pieces, hold];
 }
 
+/**
+ * A frame's heights across the widths a column takes, in order of width, each width measured once. A
+ * coarse pass comes first, and only a stretch that isn't straight is measured again, down to 4 px, so a
+ * chart takes a few dozen measurements and wrapping text as many as its line breaks need.
+ * @sideEffect Measures through `measure`.
+ */
+export async function sweepWidths(measure: (width: number) => Promise<number>): Promise<SizeSample[]> {
+  const heights = new Map<number, number>();
+  const measureOnce = async (width: number): Promise<number> => {
+    const known = heights.get(width) ?? (await measure(width));
+    heights.set(width, known);
+    return known;
+  };
+  for (let width = MIN_WIDTH; width < MAX_WIDTH; width += COARSE_STEP) {
+    await refine(measureOnce, width, Math.min(width + COARSE_STEP, MAX_WIDTH));
+  }
+  return [...heights]
+    .map(([width, height]) => ({width, height}))
+    .toSorted((first, second) => first.width - second.width);
+}
+
 /** @sideEffect Scrolls to each cell and sweeps the width of each frame it finds. */
 async function measureFrames(page: Page): Promise<ReadonlyMap<string, RecordedCellSizing>> {
   const sizingByCell = new Map<string, RecordedCellSizing>();
@@ -143,6 +171,7 @@ async function measureFrames(page: Page): Promise<ReadonlyMap<string, RecordedCe
     await cell.scrollIntoViewIfNeeded();
   }
   for (const kind of ['view', 'display'] as const) {
+    // One at a time: a browser draws a frame only while it is on screen, and a sweep scrolls to its own.
     for (const element of await page.locator(`iframe[title^="${FRAME_TITLES[kind]}"]`).all()) {
       const title = await element.getAttribute('title');
       const cellName = title?.slice(FRAME_TITLES[kind].length);
@@ -168,12 +197,14 @@ async function measureFrame(element: Locator): Promise<FrameSizing | undefined> 
   await frame.evaluate(() => document.fonts.ready.then(() => undefined));
   const samples: SizeSample[] = [];
   try {
-    for (let width = MIN_WIDTH; width <= MAX_WIDTH; width += WIDTH_STEP) {
-      await element.evaluate((iframe, pixels) => {
-        (iframe as HTMLIFrameElement).style.width = `${pixels}px`;
-      }, width);
-      samples.push({width, height: await readSettledHeight(frame)});
-    }
+    samples.push(
+      ...(await sweepWidths(async width => {
+        await element.evaluate((iframe, pixels) => {
+          (iframe as HTMLIFrameElement).style.width = `${pixels}px`;
+        }, width);
+        return readSettledHeight(frame);
+      }))
+    );
   } finally {
     await element.evaluate(iframe => {
       (iframe as HTMLIFrameElement).style.removeProperty('width');
@@ -183,26 +214,49 @@ async function measureFrame(element: Locator): Promise<FrameSizing | undefined> 
 }
 
 /**
+ * Measures between two widths until the heights there are known to `WIDTH_STEP`: a stretch whose middle
+ * lies on the line between its ends is straight and needs no more, and one that doesn't is split.
+ * @sideEffect Measures through `measure`.
+ */
+async function refine(measure: (width: number) => Promise<number>, low: number, high: number): Promise<void> {
+  const [lowHeight, highHeight] = [await measure(low), await measure(high)];
+  if (high - low <= WIDTH_STEP) {
+    return;
+  }
+  const middle = low + Math.floor((high - low) / 2 / WIDTH_STEP) * WIDTH_STEP;
+  const expected = lowHeight + ((highHeight - lowHeight) * (middle - low)) / (high - low);
+  if (Math.abs((await measure(middle)) - expected) <= FIT_TOLERANCE) {
+    return;
+  }
+  await refine(measure, low, middle);
+  await refine(measure, middle, high);
+}
+
+/**
  * A frame's content height once it has held still, unrounded, so the fit sees the line its layout
  * follows. The page rounds up as the frame's own report does.
  */
 function readSettledHeight(frame: Frame): Promise<number> {
   return frame.evaluate(
-    async ({stillFrames, longestMs}) => {
+    async ({stillFrames, longestMs, frameMs}) => {
       const read = (): number => document.documentElement.getBoundingClientRect().height;
       const started = performance.now();
       // `let` for the height the frame last held, and how many frames it has held it.
       let last = read();
       let still = 0;
       while (still < stillFrames && performance.now() - started < longestMs) {
-        await new Promise(resolve => requestAnimationFrame(resolve));
+        // A frame the browser has stopped drawing never gets its animation frame, so a timer ends the wait.
+        await new Promise(resolve => {
+          requestAnimationFrame(resolve);
+          setTimeout(resolve, frameMs);
+        });
         const height = read();
         still = height === last ? still + 1 : 0;
         last = height;
       }
       return last;
     },
-    {stillFrames: STILL_FRAMES, longestMs: SETTLE_LONGEST_MS}
+    {stillFrames: STILL_FRAMES, longestMs: SETTLE_LONGEST_MS, frameMs: FRAME_WAIT_MS}
   );
 }
 
@@ -220,7 +274,7 @@ function fitPieces(samples: readonly SizeSample[], tolerance: number): FrameSizi
     pieces.push({
       fromWidth: from.width,
       height: roundTo(from.height, HEIGHT_DIGITS),
-      slope: roundTo((to.height - from.height) / (to.width - from.width), SLOPE_DIGITS)
+      slope: clampSlope(roundTo((to.height - from.height) / (to.width - from.width), SLOPE_DIGITS))
     });
     start = end;
   }
@@ -242,6 +296,15 @@ function checkIsStraight(
     .every(
       sample => Math.abs(from.height + slope * (sample.width - from.width) - sample.height) <= tolerance
     );
+}
+
+/**
+ * A slope within what a record keeps. Where a line breaks, a frame's height steps by a whole line between
+ * two widths, steeper than any record's piece. The next piece starts at the height after the step, so
+ * only the few pixels between those two widths read a little off.
+ */
+function clampSlope(slope: number): number {
+  return Math.min(Math.max(slope, -MAX_SLOPE), MAX_SLOPE);
 }
 
 function roundTo(value: number, digits: number): number {
