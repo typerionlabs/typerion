@@ -1,4 +1,4 @@
-import {globSync, readFileSync} from 'node:fs';
+import {globSync, readFileSync, statSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 
 import {expect, test} from 'vitest';
@@ -20,8 +20,11 @@ const TOUCH_SWITCH = 'setTouchEmulationEnabled';
  */
 
 test('no suite switches a page to touch partway, since a touch suite runs in a browser that starts as one', () => {
-  const switching = globSync(SUITE_SOURCES, {cwd: REPO_ROOT}).filter(path =>
-    readFileSync(`${REPO_ROOT}${path}`, 'utf8').includes(TOUCH_SWITCH)
+  // A failed browser test leaves a folder of screenshots named for its file, which is no source.
+  const switching = globSync(SUITE_SOURCES, {cwd: REPO_ROOT}).filter(
+    path =>
+      statSync(`${REPO_ROOT}${path}`).isFile() &&
+      readFileSync(`${REPO_ROOT}${path}`, 'utf8').includes(TOUCH_SWITCH)
   );
 
   expect(switching).toEqual([]);
