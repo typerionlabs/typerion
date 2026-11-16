@@ -480,7 +480,7 @@ specifiers retain each imported notebook's own version.
 
 Python exports use the checked types found with TypeScript import stubs. The compiler propagates
 those types through later language crossings, and editor queries reuse the latest checked types.
-When a Python type has no clean TypeScript form, the cell's retained run type remains the fallback.
+Exports without a representable checked type remain `unknown`.
 
 ## Published definition positions
 
