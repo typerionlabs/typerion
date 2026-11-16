@@ -1,7 +1,7 @@
 import type {RecordedCellSnapshot} from '@typerionlabs/runtime/recording';
-import {expect, test} from 'vitest';
+import {expect, test, vi} from 'vitest';
 
-import {computeRecordedRun} from '#/recordedRun.ts';
+import {readRecordedRun} from '#/recordedRun.ts';
 
 /*
  * Constants.
@@ -35,9 +35,9 @@ test('a recorded cell starts as its run left it, its prose values beside the exp
     omitted: []
   } as const;
 
-  const run = computeRecordedRun(record, new Map([['tally', {expressions: ['cell.sky.count']}]]));
+  const run = readRecordedRun(record, new Map([['tally', {expressions: ['cell.sky.count']}]]));
 
-  expect(run.cells.get('tally')).toMatchObject({
+  expect(run?.cells.get('tally')).toMatchObject({
     status: 'finished',
     exports: finished.exports,
     logs: SHOWN.logs,
@@ -46,6 +46,28 @@ test('a recorded cell starts as its run left it, its prose values beside the exp
     display: {kind: 'table', rows: [['Mars']]}
   });
   // Values with no expressions to answer would fill the wrong places, so they show nowhere.
-  expect(run.cells.get('broken')).toMatchObject({status: 'failed', error: 'No sky.', text: undefined});
-  expect(run.load).toBe('loading');
+  expect(run?.cells.get('broken')).toMatchObject({status: 'failed', error: 'No sky.', text: undefined});
+  expect(run?.load).toBe('loading');
+});
+
+test("a record whose controls can't be drawn leaves the page to run live, and says why", () => {
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const unreadable = {
+    ...SHOWN,
+    status: 'finished',
+    exports: [],
+    controls: [{kind: 'slider', id: 0}],
+    display: undefined
+  } as unknown as RecordedCellSnapshot;
+  const record = {
+    version: 2,
+    notebookHash: '',
+    frameCssHash: '',
+    cells: new Map([['sky', unreadable]]),
+    omitted: []
+  } as const;
+
+  expect(readRecordedRun(record, new Map())).toBeUndefined();
+  expect(logged).toHaveBeenCalledOnce();
+  logged.mockRestore();
 });

@@ -342,13 +342,26 @@ describe('recorded controls', () => {
       value: [{kind: 'points', points: [{series: 0, index: 1}]}],
       rowCount: 2
     };
-    const live = [SLIDER, file, chart];
+    // An option with no icon, which JSON leaves out of the record.
+    const choice: ControlDescriptor = {
+      kind: 'choice',
+      id: 3,
+      label: 'Planet',
+      options: [
+        {value: 'mars', label: 'Mars', icon: undefined},
+        {value: 'venus', label: 'Venus', icon: undefined}
+      ],
+      value: 'mars'
+    };
+    const live = [SLIDER, file, chart, choice];
     const stored = v.parse(
       recordedControlDescriptorsSchema,
       JSON.parse(JSON.stringify(computeRecordedControls(live)))
     );
 
-    const [slider, revivedFile, revivedChart] = reviveRecordedControls(stored);
+    const [slider, revivedFile, revivedChart, revivedChoice] = reviveRecordedControls(stored);
+
+    expect(revivedChoice).toEqual(choice);
 
     expect(slider).toEqual(SLIDER);
     expect(revivedFile).toEqual({...file, key: 'typerion-recorded', revision: 0});

@@ -14,10 +14,30 @@ import type {CellRun, NotebookRun, RunSources} from '#/runStates.ts';
  */
 
 /**
- * The run a reader starts from when it holds `record`. `sources` names each text cell's expressions,
- * which its recorded values fill in order. The record must be this exact source's: its caller checks.
+ * The run a reader starts from when it holds `record`, or `undefined` with no record, or with one it
+ * can't draw: the page then runs live, as an unrecorded page does, rather than failing to show.
+ * @sideEffect Logs why a record couldn't be drawn.
  */
-export function computeRecordedRun(record: RecordedViewSnapshot, sources: RunSources): NotebookRun {
+export function readRecordedRun(
+  record: RecordedViewSnapshot | undefined,
+  sources: RunSources
+): NotebookRun | undefined {
+  if (record === undefined) {
+    return undefined;
+  }
+  try {
+    return computeRecordedRun(record, sources);
+  } catch (error) {
+    console.error("This page's record can't be drawn, so its cells run live.", error);
+    return undefined;
+  }
+}
+
+/**
+ * `sources` names each text cell's expressions, which its recorded values fill in order. The record
+ * must be this exact source's: its caller checks.
+ */
+function computeRecordedRun(record: RecordedViewSnapshot, sources: RunSources): NotebookRun {
   const cells = new Map<string, CellRun>();
   for (const [cellName, snapshot] of record.cells) {
     cells.set(cellName, computeRecordedCell(snapshot, sources.get(cellName)));

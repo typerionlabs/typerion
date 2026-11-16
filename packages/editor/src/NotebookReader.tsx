@@ -10,7 +10,7 @@ import {PageHeading} from '#/PageHeading.tsx';
 import {NEWER_PAGE, READER_PAGE_VERSION, UNREADABLE_PAGE} from '#/readerPage.ts';
 import {openReaderRecording} from '#/readerRecording.ts';
 import {restoreReaderState, runReaderProgram} from '#/readerSession.ts';
-import {computeRecordedRun} from '#/recordedRun.ts';
+import {readRecordedRun} from '#/recordedRun.ts';
 import {holdFrozenRuns} from '#/runHolds.ts';
 import {holdForErrors} from '#/runStates.ts';
 import type {RunSources} from '#/runStates.ts';
@@ -142,9 +142,7 @@ function ReaderSession({
 }) {
   useEffect(watchControlAnchors, []);
   const lookups = readReaderLookups(source);
-  const [recordedRun] = useState(() =>
-    record === undefined ? undefined : computeRecordedRun(record, lookups.sources)
-  );
+  const [recordedRun] = useState(() => readRecordedRun(record, lookups.sources));
   const session = useNotebookRuntime(
     sandboxOrigin,
     separation,

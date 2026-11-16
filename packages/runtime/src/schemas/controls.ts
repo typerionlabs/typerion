@@ -583,9 +583,23 @@ export function reviveRecordedControls(
   return controls.map(control => {
     const kind = controlDescriptorSchema.options.find(option => option.entries.kind.literal === control.kind);
     const recorded: Readonly<Record<string, unknown>> = control;
-    const fields = Object.fromEntries(Object.keys(kind?.entries ?? {}).map(key => [key, recorded[key]]));
+    const fields = Object.fromEntries(
+      Object.keys(kind?.entries ?? {}).map(key => [key, reviveRecordedField(recorded[key])])
+    );
     return v.parse(controlDescriptorSchema, {...fields, ...RECORDED_IDENTITY[control.kind]});
   });
+}
+
+/**
+ * A recorded field as its live schema reads it. A record leaves out an option's absent icon, and a live
+ * option names every field it has.
+ */
+function reviveRecordedField(field: unknown): unknown {
+  const options = v.safeParse(recordedOptionsSchema, field);
+  if (!options.success) {
+    return field;
+  }
+  return options.output.map(option => ({value: option.value, label: option.label, icon: option.icon}));
 }
 
 /**
