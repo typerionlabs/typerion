@@ -122,8 +122,8 @@ _Data = TypeVar('_Data')
 
 class _AxisPick:
     is_picked: bool
-    range: tuple[float | _dt.date | _dt.datetime, float | _dt.date | _dt.datetime] | None
-    categories: list[str | float] | None
+    range: tuple[Any, Any] | None
+    categories: list[Any] | None
     def contains(self, value: Any) -> Any: ...
 
 class _XYchartPick:
@@ -192,6 +192,7 @@ def svg(markup: str) -> None:
 /** `typerion.input`'s controls, as the runtime's take them. */
 const INPUT_STUB = `"""Controls the notebook renders beside the cell. Each returns where its control stands."""
 import datetime as _dt
+from collections.abc import Sequence
 from typing import Literal, overload
 
 _Day = _dt.date | str
@@ -229,9 +230,9 @@ def datetime(*, value: _dt.datetime | str, tz: str | None = None,
     """A time on the clock, to the minute, read in tz or the reader's own zone, as an aware datetime."""
 def color(*, value: str, label: str | None = None) -> str:
     """A color as lowercase hex, such as '#4682b4'."""
-def choice(*, options: list[_Option], value: str, label: str | None = None) -> str:
+def choice(*, options: Sequence[_Option], value: str, label: str | None = None) -> str:
     """One of options."""
-def multiselect(*, options: list[_Option], value: list[str], label: str | None = None) -> list[str]:
+def multiselect(*, options: Sequence[_Option], value: Sequence[str], label: str | None = None) -> list[str]:
     """Any of options."""
 def toggle(*, value: bool, label: str | None = None) -> bool:
     """On or off."""
