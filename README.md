@@ -783,6 +783,9 @@ Use `pick='x'`, `'y'` or `'xy'` in Python, or `pick = "x"`, `"y"` or `"xy"` in R
 axis selection. Both languages expose the same ranges, categories and `contains` predicate as
 native SVG charts. Date ranges keep native dates, and histogram drags take whole bins.
 Escape clears the focused chart's selection. On a phone, hold before dragging to brush.
+Python also accepts `pick='color'` to select named traces with the category controls. The native pick
+exposes `categories`, `is_picked` and `contains(values)`. Until a reader picks, it includes every named
+series in trace order. Give each trace a name, or use Plotly Express's `color` argument.
 Use `chart(figure, pick='point', label='Place')` in Python or
 `typerion::chart(widget, pick = "points", label = "Places")` in R to read selected marks.
 `point` returns one row and its x value. `points` returns selected rows in original input order,

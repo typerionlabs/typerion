@@ -168,12 +168,12 @@ def chart(figure, *, alt=None, zoom=False, pick=None, label=None):
         raise TypeError("chart's alt must be a string.")
     if not isinstance(zoom, bool):
         raise TypeError("chart's zoom must be True or False.")
-    allowed_picks = ('x', 'y', 'xy', 'point', 'points') if is_plotly else ('x', 'y', 'xy', 'color')
+    allowed_picks = ('x', 'y', 'xy', 'color', 'point', 'points') if is_plotly else ('x', 'y', 'xy', 'color')
     if is_altair:
         allowed_picks = ('x', 'y', 'xy', 'color', 'point', 'points')
     if pick is not None and pick not in allowed_picks:
         if is_plotly:
-            raise ValueError("A Plotly pick must be 'x', 'y', 'xy', 'point' or 'points'.")
+            raise ValueError("A Plotly pick must be 'x', 'y', 'xy', 'color', 'point' or 'points'.")
         if is_altair:
             raise ValueError("An Altair pick must be 'x', 'y', 'xy', 'color', 'point' or 'points'.")
         raise ValueError("A Matplotlib pick must be 'x', 'y', 'xy' or 'color'.")
@@ -226,7 +226,7 @@ def chart(figure, *, alt=None, zoom=False, pick=None, label=None):
             owner['display'] = display
             owner['face_kind'] = 'chart'
             return
-        if pick in ('x', 'y', 'xy'):
+        if pick in ('x', 'y', 'xy', 'color'):
             start = _value_control('chartPick', {
                 'pick': pick, 'label': label, 'plotly': display['figureJson'],
             })

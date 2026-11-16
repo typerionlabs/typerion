@@ -1020,6 +1020,25 @@ __all__ = ['selection']`
 __all__ = ['selection']`
         },
         {
+          name: 'picked-color',
+          language: 'python',
+          packages,
+          source:
+            imports +
+            `picked = chart(go.Figure([
+    go.Scatter(x=[1, 2], y=[3, 4], name='B'),
+    go.Scatter(x=[1, 2], y=[5, 6], name='A'),
+]), pick='color')
+__all__ = ['picked']`
+        },
+        {
+          name: 'color-reader',
+          language: 'python',
+          source: `from cell.picked_color import picked
+summary = [picked.categories, picked.contains(['A', 'B']), picked.is_picked]
+__all__ = ['summary']`
+        },
+        {
           name: 'pick-consumer',
           language: 'python',
           source: `from cell.picked_point import selection as point
@@ -1065,6 +1084,7 @@ __all__ = ['initial']`
         'rgb(37,37,37)',
         'rgb(0,0,0)'
       ]);
+      await expectPlotlyColorPick(runtime);
       await expectPlotlyBacking(runtime);
       const ranged = readFinished(runtime, 'picked-range');
       expect(readExport(ranged, 'picked-range', 'ends')).toBe('[0, 99]');
@@ -2206,5 +2226,29 @@ async function expectPlotlyBacking(runtime: Runtime): Promise<void> {
       rows,
       rowCount: 2
     });
+  }
+}
+
+/** @sideEffect Changes the legend pick and waits for its native reader. */
+async function expectPlotlyColorPick(runtime: Runtime): Promise<void> {
+  const colorControl = readFinished(runtime, 'picked-color').controls.find(
+    control => control.kind === 'chartPick'
+  );
+  if (colorControl?.kind !== 'chartPick') {
+    throw new Error('The Plotly legend has no pick binding.');
+  }
+  const initialColor = '[["B", "A"], [true, true], false]';
+  expect(readExport(readFinished(runtime, 'color-reader'), 'color-reader', 'summary')).toBe(initialColor);
+  for (const [pick, expected] of [
+    [[{kind: 'categories', categories: ['B']}], '[["B"], [false, true], true]'],
+    [[{kind: 'all'}], initialColor]
+  ] as const) {
+    const boundary = runtime.messages.length;
+    const moved = runtime.waitFor(
+      message =>
+        runtime.messages.indexOf(message) >= boundary && readCellResult(message)?.name === 'color-reader'
+    );
+    runtime.host.setControl('picked-color', colorControl.id, {bindingId: colorControl.bindingId, pick});
+    expect(readExport(await moved, 'color-reader', 'summary')).toBe(expected);
   }
 }

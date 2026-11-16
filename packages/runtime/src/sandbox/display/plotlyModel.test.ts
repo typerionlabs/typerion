@@ -57,6 +57,17 @@ describe('Plotly figure model', () => {
     expect(() => computePlotlyAxes([{type: 'pie', values: [1]}], {}, ['x'])).toThrow(TypeError);
   });
 
+  test('color picks read distinct named series in trace order and refuse unnamed figures', () => {
+    expect(
+      computePlotlyAxes([{name: 'B'}, {name: 'A'}, {name: 'B'}, {}], {legend: {title: {text: 'Kind'}}}, [
+        'color'
+      ])
+    ).toEqual([
+      {channel: 'color', kind: 'category', title: 'Kind', categories: ['B', 'A'], isOrdered: false}
+    ]);
+    expect(() => computePlotlyAxes([{x: [1], y: [2]}], {}, ['color'])).toThrow('needs named Plotly series');
+  });
+
   test('wraps at the available paper width while preserving authored title and margin options', () => {
     const title = {
       text: 'alpha beta',

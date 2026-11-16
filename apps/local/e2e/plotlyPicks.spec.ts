@@ -138,6 +138,47 @@ test.beforeEach(({page}) => {
   page.setDefaultTimeout(RERUN_MS);
 });
 
+test('Python Plotly color picks rerun native membership and clear', async ({page}) => {
+  test.setTimeout(2 * LOAD_MS);
+  await openNotebookText(
+    page,
+    'plotly-color.typerion.md',
+    `---
+typerion: 1
+title: Plotly color
+---
+
+\`\`\`python {#groups}
+from typerion.view import chart
+import pandas as pd
+import plotly.express as px
+rows = [{'kind': 'A', 'x': 1, 'y': 3}, {'kind': 'B', 'x': 2, 'y': 7}]
+picked = chart(px.scatter(pd.DataFrame(rows), x='x', y='y', color='kind', category_orders={'kind': ['B', 'A']}),
+               pick='color', label='Kinds')
+__all__ = ['picked']
+\`\`\`
+
+\`\`\`python {#reader}
+from cell.groups import picked
+from typerion.view import table
+table([{'color result': str(picked.categories) + ':' + str(picked.contains(['A', 'B']))}])
+\`\`\`
+
+${PLOTLY_LOCK}`
+  );
+  await run(page, 'reader');
+  const readout = result(page, 'color result');
+  await expect(readout).toHaveText("['B', 'A']:[True, True]", {timeout: LOAD_MS});
+  await page.locator('iframe[title="Figure of cell groups"]').scrollIntoViewIfNeeded();
+  await expect(figure(page, 'groups').locator('.scatterlayer .point')).toHaveCount(2, {timeout: LOAD_MS});
+  const kinds = page.getByRole('group', {name: 'Kinds', exact: true});
+  await kinds.getByRole('checkbox', {name: 'B', exact: true}).click();
+  await expect(readout).toHaveText("['B']:[False, True]", {timeout: RERUN_MS});
+  await figure(page, 'groups').locator('[data-display]').focus();
+  await page.keyboard.press('Escape');
+  await expect(readout).toHaveText("['B', 'A']:[True, True]", {timeout: RERUN_MS});
+});
+
 test('a multi-trace lasso retains dates, queryable rows and fresh-body ownership', async ({page}) => {
   test.setTimeout(2 * LOAD_MS);
   await openNotebookText(page, 'plotly-picks.typerion.md', NOTEBOOK);

@@ -249,55 +249,88 @@ export function readDate(value: string): number {
   return Date.parse(`${written.replace(' ', 'T')}${time}Z`);
 }
 
-/** Reads native flat axes before a language returns its first pick. */
+/** Reads native axes and named series before a language returns its first pick. */
 export function computePlotlyAxes(
   traces: readonly Readonly<Record<string, unknown>>[],
   layout: PlotlyLayout,
   channels: readonly unknown[]
 ): readonly ChartPickAxis[] {
   const authored = readAuthoredLayout(layout);
-  return channels.map(channel => {
-    if (channel !== 'x' && channel !== 'y') {
-      throw new TypeError("A Plotly axis pick must be 'x', 'y' or 'xy'. Use 'point' or 'points' for marks.");
+  return channels.map(channel =>
+    channel === 'color'
+      ? computePlotlySeriesAxis(traces, authored)
+      : computePlotlyAxis(traces, authored, channel)
+  );
+}
+
+function computePlotlyAxis(
+  traces: readonly Readonly<Record<string, unknown>>[],
+  layout: PlotlyLayout,
+  channel: unknown
+): ChartPickAxis {
+  if (channel !== 'x' && channel !== 'y') {
+    throw new TypeError(
+      "A Plotly axis pick must be 'x', 'y', 'xy' or 'color'. Use 'point' or 'points' for marks."
+    );
+  }
+  const axis = readRecord(layout[`${channel}axis`]);
+  const values = traces.flatMap(trace => {
+    const traceType = typeof trace.type === 'string' ? trace.type : 'scatter';
+    if (!FLAT_TRACES.has(traceType) || (trace[`${channel}axis`] ?? channel) !== channel) {
+      return [];
     }
-    const axis = readRecord(authored[`${channel}axis`]);
-    const values = traces.flatMap(trace => {
-      const traceType = typeof trace.type === 'string' ? trace.type : 'scatter';
-      if (!FLAT_TRACES.has(traceType) || (trace[`${channel}axis`] ?? channel) !== channel) {
-        return [];
-      }
-      return Array.from(decodeValues(trace[channel])).filter(
-        (value): value is number | string =>
-          (typeof value === 'number' && Number.isFinite(value)) || typeof value === 'string'
-      );
-    });
-    if (values.length === 0) {
-      throw new TypeError(`This Plotly chart has no ${channel} axis values. Use chart without pick.`);
-    }
-    const title = readAxisTitle(axis) ?? channel;
-    const kind = computePickAxisKind(axis.type, values);
-    if (kind === 'category') {
-      const categories =
-        axis.categoryorder === 'array' && Array.isArray(axis.categoryarray)
-          ? axis.categoryarray
-          : [...new Set(values)];
-      return {channel, kind, title, categories, isOrdered: false};
-    }
-    const numbers = values.map(value => {
-      if (kind === 'time' && typeof value === 'string') {
-        return readDate(value);
-      }
-      return Number(value);
-    });
-    const extent = computeExtent(numbers);
-    if (kind === 'time') {
-      const isDays = values.every(value =>
-        typeof value === 'number' ? value % DAY_MS === 0 : value.length === DAY_LENGTH
-      );
-      return {channel, kind, title, extent, isDays};
-    }
-    return {channel, kind, title, extent};
+    return Array.from(decodeValues(trace[channel])).filter(
+      (value): value is number | string =>
+        (typeof value === 'number' && Number.isFinite(value)) || typeof value === 'string'
+    );
   });
+  if (values.length === 0) {
+    throw new TypeError(`This Plotly chart has no ${channel} axis values. Use chart without pick.`);
+  }
+  const title = readAxisTitle(axis) ?? channel;
+  const kind = computePickAxisKind(axis.type, values);
+  if (kind === 'category') {
+    const categories =
+      axis.categoryorder === 'array' && Array.isArray(axis.categoryarray)
+        ? axis.categoryarray
+        : [...new Set(values)];
+    return {channel, kind, title, categories, isOrdered: false};
+  }
+  const numbers = values.map(value => {
+    if (kind === 'time' && typeof value === 'string') {
+      return readDate(value);
+    }
+    return Number(value);
+  });
+  const extent = computeExtent(numbers);
+  if (kind === 'time') {
+    const isDays = values.every(value =>
+      typeof value === 'number' ? value % DAY_MS === 0 : value.length === DAY_LENGTH
+    );
+    return {channel, kind, title, extent, isDays};
+  }
+  return {channel, kind, title, extent};
+}
+
+function computePlotlySeriesAxis(
+  traces: readonly Readonly<Record<string, unknown>>[],
+  layout: PlotlyLayout
+): ChartPickAxis {
+  const categories = [
+    ...new Set(
+      traces.flatMap(trace => (typeof trace.name === 'string' && trace.name !== '' ? [trace.name] : []))
+    )
+  ];
+  if (categories.length === 0) {
+    throw new TypeError("pick='color' needs named Plotly series. Give each trace a name.");
+  }
+  return {
+    channel: 'color',
+    kind: 'category',
+    title: readAxisTitle(readRecord(layout.legend)) ?? 'Series',
+    categories,
+    isOrdered: false
+  };
 }
 
 function computePickAxisKind(
