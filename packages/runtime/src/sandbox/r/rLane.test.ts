@@ -130,6 +130,62 @@ afterAll(() => {
   }
 });
 
+test(
+  'R reads constants beside an owned TypeScript input',
+  async () => {
+    const runtime = startRuntime();
+    const sha256 = 'a'.repeat(64);
+    const nativeModule = `typerion:_/${sha256}/examples/ratios/ratio`;
+    const cells: readonly RunCell[] = [
+      {
+        name: 'constants',
+        javascript: "import {ratio} from 'typerion:examples/ratios';\nexport const result = ratio;"
+      }
+    ];
+    const runId = runtime.host.run(cells, undefined, {
+      dependencies: {
+        imports: {'typerion:examples/ratios': 'entry'},
+        importsByCell: {constants: ['typerion:examples/ratios']},
+        modules: [
+          {specifier: 'math', javascript: 'export const PHI = 1.618033988749895;', imports: []},
+          {specifier: 'source', javascript: 'export const base = 2;', imports: []},
+          {
+            specifier: 'entry',
+            javascript: `export {ratio} from '${nativeModule}';`,
+            imports: [nativeModule]
+          }
+        ],
+        notebooks: [
+          {
+            specifier: 'typerion:examples/ratios',
+            sha256,
+            entryModule: 'entry',
+            cells: [
+              {module: 'source', cell: {name: 'source'}},
+              {
+                module: nativeModule,
+                cell: {name: 'ratio'},
+                language: 'r',
+                source: "#' @export\nratio <- typerion.math.constants::PHI + cell.source::base",
+                imports: ['cell:source', 'typerion:math/constants']
+              }
+            ],
+            imports: {'typerion:math/constants': 'math'},
+            moduleUrlByPackage: {}
+          }
+        ]
+      }
+    });
+    await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
+    const result = runtime.messages.find(message => readCellResult(message)?.name === 'constants');
+    expect(
+      result && readExport(result, 'constants', 'result'),
+      JSON.stringify(runtime.messages.filter(message => message.type === 'cell-failed'))
+    ).toBe('3.618033988749895');
+  },
+  WEBR_TEST_TIMEOUT_MS
+);
+
 /** One runtime for the suite, whose R starts once, as a notebook's does, so the tests hold one R. */
 const shared: {runtime: Runtime | undefined; withFiles: Runtime | undefined} = {
   runtime: undefined,

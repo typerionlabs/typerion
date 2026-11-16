@@ -2836,11 +2836,7 @@ async function readNativeModuleExports(step: LaneStep): Promise<Readonly<Record<
 }
 
 function checkIsCapturedValueModule(graph: CapturedGraph, target: string | undefined): target is string {
-  return (
-    target !== undefined &&
-    graph.modules.has(target) &&
-    !graph.dependencies.notebooks.some(notebook => notebook.entryModule === target)
-  );
+  return target !== undefined && graph.modules.has(target) && !graph.contextByModule.has(target);
 }
 
 /**

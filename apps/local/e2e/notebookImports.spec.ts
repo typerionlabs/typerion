@@ -49,7 +49,7 @@ scaled <- 3
 
 const CONSTANTS_NOTEBOOK = `---
 typerion: 1
-title: Constants in Python
+title: Constants in Python and R
 ---
 
 \`\`\`python {#constants}
@@ -58,6 +58,11 @@ from typerion.physics.constants import STEFAN_BOLTZMANN_CONSTANT
 au = ASTRONOMICAL_UNIT
 sigma = STEFAN_BOLTZMANN_CONSTANT
 __all__ = ['au', 'sigma']
+\`\`\`
+
+\`\`\`r {#ratio}
+#' @export
+phi <- typerion.math.constants::PHI
 \`\`\`
 `;
 
@@ -86,7 +91,7 @@ test('a draft that imports examples/stars runs its Python and R cells beside the
   await page.screenshot({path: testInfo.outputPath('ran.png'), fullPage: true});
 });
 
-test('Python reads the library astronomy and physics constants', async ({page}, testInfo) => {
+test('Python and R read the library astronomy, physics and math constants', async ({page}, testInfo) => {
   test.setTimeout(NATIVE_TEST_MS);
   await gotoHydrated(page, '/');
   await page
@@ -99,6 +104,7 @@ test('Python reads the library astronomy and physics constants', async ({page}, 
     });
   await expect(readExports(page, 'constants')).toContainText('149597870700', {timeout: NATIVE_RUN_MS});
   await expect(readExports(page, 'constants')).toContainText('5.670374419e-8');
+  await expect(readExports(page, 'ratio')).toContainText('1.618033988749895', {timeout: NATIVE_RUN_MS});
   await page.screenshot({path: testInfo.outputPath('constants.png'), fullPage: true});
 });
 
