@@ -29,6 +29,9 @@ const CONTENT_TYPES: Readonly<Record<string, string>> = {
   '.txt': 'text/plain; charset=utf-8'
 };
 
+/** The pages a cell's view and figure load in. */
+const FRAME_PAGE_PATHS = ['/view.html', '/display.html'] as const;
+
 /*
  * Helpers.
  */
@@ -49,6 +52,21 @@ export function readSandboxFile(
     return undefined;
   }
   return {content: readFileSync(filePath), contentType};
+}
+
+/**
+ * The text a record's frame hash is taken from: the view and figure pages as built. They name each
+ * script and stylesheet by its content, so the text changes whenever what a frame draws with does.
+ * @throws When the pages aren't built.
+ */
+export function readFramePagesText(root: string = SANDBOX_DIR): string {
+  return FRAME_PAGE_PATHS.map(pathname => {
+    const page = readSandboxFile(pathname, root);
+    if (page === undefined) {
+      throw new Error(`The sandbox build has no ${pathname}. Build the runtime's pages first.`);
+    }
+    return page.content.toString('utf8');
+  }).join('\n');
 }
 
 /**

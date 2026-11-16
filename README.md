@@ -531,6 +531,15 @@ their values have run or can cross languages.
    SHA-256-addressed JSON assets. `readRecordedView(manifest, identity, readAsset)` validates the
    expected hashes and complete cell partition before loading any figure.
 
+A reader page records itself for a recorder that drives it. `preparePageRecording(page)` from
+`@typerionlabs/run/record` marks a Playwright page before it navigates, and `recordPage(page, {runTimeoutMs})`
+waits for the page's cells, sweeps each view and figure frame from 200 to 1,000 px wide, and answers
+the manifest and its assets. The page takes part only when its `NotebookReader` has a
+`recordingIdentity`: it then runs every cell at once and keeps each cell's first result. A reader
+given that record as `record` shows it before its runtime exists, each frame's box at its recorded
+height. `readFramePagesText()` from `@typerionlabs/runtime/pages` is the text a host hashes for
+`frameCssHash`.
+
 `computeTextSha256` from `@typerionlabs/format/hash` computes the lowercase SHA-256 of exact UTF-8
 asset or build text, including line endings. It does not replace the separate source and CSS hashes.
 

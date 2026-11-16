@@ -131,8 +131,15 @@ export function ArticleReading({
       </Notice>
     );
   }
+  const {source, recording} = reading;
+  const cellNames = new Set(source.page.cells.map(cell => cell.name));
   return (
-    <NotebookReader source={reading.source} sandboxOrigin={sandboxOrigin} headingPlacement="readingColumn" />
+    <NotebookReader
+      source={source}
+      sandboxOrigin={sandboxOrigin}
+      headingPlacement="readingColumn"
+      recordingIdentity={recording === undefined ? undefined : {...recording, cellNames}}
+    />
   );
 }
 

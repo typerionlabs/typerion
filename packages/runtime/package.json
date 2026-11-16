@@ -8,6 +8,7 @@
   },
   "exports": {
     ".": "./src/index.ts",
+    "./page-recorder": "./src/pageRecorder.ts",
     "./pages": "./src/pages.ts",
     "./r-packages": "./src/rPackages.ts",
     "./recording": "./src/recording.ts",

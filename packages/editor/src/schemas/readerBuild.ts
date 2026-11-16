@@ -7,6 +7,7 @@ import {readNotebookFile} from '@typerionlabs/format';
 import type {Notebook} from '@typerionlabs/format';
 import {sourceRecordSchema} from '@typerionlabs/format/schemas';
 import type {RunCell} from '@typerionlabs/runtime';
+import type {RecordedViewIdentity} from '@typerionlabs/runtime/recording';
 import {readerImportsSchema, runCellsSchema} from '@typerionlabs/runtime/schemas';
 import * as v from 'valibot';
 
@@ -19,7 +20,15 @@ import type {NotebookReaderSource} from '#/types/reader.ts';
 
 /** What reading a stored build gives: the build, or why it can't be shown, in a reader's words. */
 export type ReaderBuildReading =
-  | {readonly kind: 'read'; readonly source: NotebookReaderSource}
+  | {
+      readonly kind: 'read';
+      readonly source: NotebookReaderSource;
+      /**
+       * The hashes a record of this build's page is filed under, of its source and of the frames'
+       * styles, from a host that can record it.
+       */
+      readonly recording?: Pick<RecordedViewIdentity, 'notebookHash' | 'frameCssHash'>;
+    }
   | {readonly kind: 'newer'; readonly message: string}
   | {readonly kind: 'malformed'; readonly message: string};
 

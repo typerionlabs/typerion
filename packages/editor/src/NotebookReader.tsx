@@ -1,5 +1,5 @@
 import type {RuntimeHost, SandboxSeparation} from '@typerionlabs/runtime';
-import type {RecordedViewSnapshot} from '@typerionlabs/runtime/recording';
+import type {RecordedViewIdentity, RecordedViewSnapshot} from '@typerionlabs/runtime/recording';
 import {Notice, useIsHydrated} from '@typerionlabs/ui';
 import {useEffect, useEffectEvent, useRef, useState} from 'react';
 
@@ -8,6 +8,7 @@ import {checkIsPageReloadSpent, claimPageReload} from '#/lib/pageReload.ts';
 import {NotebookArticle} from '#/NotebookArticle.tsx';
 import {PageHeading} from '#/PageHeading.tsx';
 import {NEWER_PAGE, READER_PAGE_VERSION, UNREADABLE_PAGE} from '#/readerPage.ts';
+import {openReaderRecording} from '#/readerRecording.ts';
 import {restoreReaderState, runReaderProgram} from '#/readerSession.ts';
 import {computeRecordedRun} from '#/recordedRun.ts';
 import {holdFrozenRuns} from '#/runHolds.ts';
@@ -77,7 +78,8 @@ export function NotebookReader({
   headingPlacement,
   separation = 'host',
   browser = WINDOW_BROWSER,
-  record
+  record,
+  recordingIdentity
 }: {
   readonly source: NotebookReaderSource;
   readonly sandboxOrigin: string;
@@ -89,6 +91,11 @@ export function NotebookReader({
    * Its caller has checked it against the source.
    */
   readonly record?: RecordedViewSnapshot;
+  /**
+   * What a record of this page is a record of: the hashes of its source and of the frames' styles, and
+   * its cells' names. With it, a page a recorder drives records its own first render.
+   */
+  readonly recordingIdentity?: RecordedViewIdentity;
 }) {
   const [session, setSession] = useState(() => ({source, sandboxOrigin, separation, revision: 0}));
   if (
@@ -113,6 +120,7 @@ export function NotebookReader({
       headingPlacement={headingPlacement}
       separation={separation}
       record={record}
+      recordingIdentity={recordingIdentity}
     />
   );
 }
@@ -122,13 +130,15 @@ function ReaderSession({
   sandboxOrigin,
   headingPlacement,
   separation,
-  record
+  record,
+  recordingIdentity
 }: {
   readonly source: NotebookReaderSource;
   readonly sandboxOrigin: string;
   readonly headingPlacement: HeadingPlacement;
   readonly separation: SandboxSeparation;
   readonly record: RecordedViewSnapshot | undefined;
+  readonly recordingIdentity: RecordedViewIdentity | undefined;
 }) {
   useEffect(watchControlAnchors, []);
   const lookups = readReaderLookups(source);
@@ -163,11 +173,14 @@ function ReaderSession({
   const cells = source.page.cells.map(cell => ({id: cell.name, cell}));
 
   /** @sideEffect Admits the complete build and associates its exact prose expressions with the run. */
-  const runProgram = async (admission: 'near' | 'all'): Promise<void> => {
+  const runProgram = async (asked: 'near' | 'all'): Promise<void> => {
     const runtime = runtimeRef.current;
     if (runtime === undefined) {
       throw new Error('The notebook runtime is unavailable.');
     }
+    // A recording is of every cell, so a recorded page runs them all without waiting to be reached.
+    const recording = await openReaderRecording(recordingIdentity);
+    const admission = recording === undefined ? asked : 'all';
     await session.runningRecord.prepareRun(admission === 'all' ? 'every cell' : 'automatic');
     if (runtime !== runtimeRef.current) {
       return;
@@ -200,6 +213,7 @@ function ReaderSession({
     if (nextRunId === undefined) {
       return;
     }
+    recording?.begin(runs, nextRunId);
     runs.update(current => holdForErrors(current, plan.waitingOnByCell));
     const names = new Set(plan.executed);
     admitted.current = {runtime, names};

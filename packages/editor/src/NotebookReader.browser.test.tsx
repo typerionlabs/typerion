@@ -4,6 +4,9 @@ import {createNotebookChecker} from '@typerionlabs/compiler/browser';
 import {computePublishedNotebookHash, readNotebookFile} from '@typerionlabs/format';
 import type {PublishedNotebookSnapshot} from '@typerionlabs/format';
 import {RUNTIME_LOAD_MS} from '@typerionlabs/runtime';
+import {PAGE_RECORDER} from '@typerionlabs/runtime/page-recorder';
+import type {PageRecorder} from '@typerionlabs/runtime/page-recorder';
+import {readRecordedView} from '@typerionlabs/runtime/recording';
 import type {RecordedCellSnapshot, RecordedViewSnapshot} from '@typerionlabs/runtime/recording';
 import {expect, onTestFinished, test} from 'vitest';
 import {render} from 'vitest-browser-react';
@@ -681,6 +684,61 @@ test(
     );
     await expect.element(live.getByText('The sky holds 42 stars.'), {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
     await expect.element(live.getByRole('cell', {name: 'Vega', exact: true})).not.toBeInTheDocument();
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'a reader a recorder drives runs every cell and hands back a record that reads without a runtime',
+  async () => {
+    const source = await prepare(
+      [
+        '```ts {#stars}\nexport const count = 42;\n```',
+        LONG_PROSE,
+        '<!-- cell tally -->\nThe sky holds ${cell.stars.count} stars.'
+      ].join('\n\n')
+    );
+    const identity = {
+      notebookHash: 'a'.repeat(64),
+      frameCssHash: 'b'.repeat(64),
+      cellNames: new Set(source.page.cells.map(cell => cell.name))
+    };
+    const recorder: PageRecorder = {};
+    Object.assign(window, {[PAGE_RECORDER]: recorder});
+    onTestFinished(() => {
+      Reflect.deleteProperty(window, PAGE_RECORDER);
+    });
+
+    const recorded = await render(
+      <NotebookReader
+        source={source}
+        sandboxOrigin={SANDBOX_ORIGIN}
+        headingPlacement="pageEdge"
+        recordingIdentity={identity}
+      />
+    );
+    await expect.poll(() => recorder.ran !== undefined, {timeout: LOAD_TIMEOUT_MS}).toBe(true);
+    await recorder.ran;
+    const finished = await recorder.finish?.([]);
+    if (finished === undefined) {
+      throw new Error('The reader gave its recorder nothing to finish.');
+    }
+    await recorded.unmount();
+    Reflect.deleteProperty(window, PAGE_RECORDER);
+
+    const assets = new Map(finished.assets);
+    const record = await readRecordedView(finished.manifest, identity, async hash => assets.get(hash));
+    // The tally sits a long article below the fold, where a reader alone would not have run it yet.
+    expect([...record.cells.keys()]).toEqual(['stars', 'tally']);
+    const screen = await render(
+      <NotebookReader
+        source={source}
+        sandboxOrigin={SILENT_SANDBOX_ORIGIN}
+        headingPlacement="pageEdge"
+        record={record}
+      />
+    );
+    await expect.element(screen.getByText('The sky holds 42 stars.')).toBeInTheDocument();
   },
   TEST_TIMEOUT_MS
 );

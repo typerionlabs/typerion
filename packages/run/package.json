@@ -21,6 +21,9 @@
   "imports": {
     "#/*": "./src/*"
   },
+  "exports": {
+    "./record": "./src/record/recordPage.ts"
+  },
   "scripts": {
     "build": "vp run bundle",
     "test": "vp run suites",

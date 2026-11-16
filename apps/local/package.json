@@ -41,6 +41,7 @@
     "@pandacss/vite": "2.5.0",
     "@playwright/test": "1.65.0",
     "@rolldown/plugin-babel": "0.3.1",
+    "@typerionlabs/run": "workspace:*",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.0",

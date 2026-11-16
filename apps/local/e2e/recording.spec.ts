@@ -1,0 +1,77 @@
+/*
+ * A recorder drives a library page as a host's recorder would: the page runs every cell, and the record
+ * that comes back holds each cell's first result and each frame's height at any width.
+ */
+
+import {expect, test} from '@playwright/test';
+import type {Page} from '@playwright/test';
+import {preparePageRecording, recordPage} from '@typerionlabs/run/record';
+
+/*
+ * Types.
+ */
+
+type Sizing = readonly {readonly fromWidth: number; readonly height: number; readonly slope: number}[];
+
+/*
+ * Constants.
+ */
+
+/** The stars' cells run in TypeScript alone, so the time is its three views' sweeps. */
+const RUN_MS = 60_000;
+const RECORD_MS = 240_000;
+
+/** A frame rounds its height up to a whole pixel, and a fit passes within a quarter pixel. */
+const HEIGHT_SLACK_PX = 1;
+
+/*
+ * Tests.
+ */
+
+test('a recorded library page answers every cell’s first result and each view’s height at its width', async ({
+  page,
+  browserName,
+  isMobile
+}) => {
+  test.skip(browserName !== 'chromium' || isMobile, 'A recorder is one desktop Chromium.');
+  test.setTimeout(RUN_MS + RECORD_MS);
+  await preparePageRecording(page);
+  await page.goto('/examples/stars');
+
+  const {manifest, assets} = await recordPage(page, {runTimeoutMs: RUN_MS});
+
+  const cells = new Map(manifest.cells);
+  expect(cells.get('compared')).toMatchObject({status: 'finished', display: {kind: 'table'}});
+  expect([...cells.values()].filter(cell => cell.status !== 'finished')).toEqual([]);
+  expect(assets).toEqual([]);
+  for (const name of ['glow', 'diagram', 'sky']) {
+    const sizing = cells.get(name)?.sizing?.view;
+    const frame = await readFrameBox(page, `View of cell ${name}`);
+    expect(Math.abs(readHeight(sizing, frame.width) - frame.height), name).toBeLessThanOrEqual(
+      HEIGHT_SLACK_PX
+    );
+  }
+});
+
+/*
+ * Helpers.
+ */
+
+async function readFrameBox(page: Page, title: string): Promise<{width: number; height: number}> {
+  const frame = page.locator(`iframe[title="${title}"]`);
+  await frame.scrollIntoViewIfNeeded();
+  const box = await frame.boundingBox();
+  if (box === null) {
+    throw new Error(`${title} has no box.`);
+  }
+  return box;
+}
+
+/** A sizing's height at `width`, rounded up to a whole pixel as the page's styles round it. */
+function readHeight(sizing: Sizing | undefined, width: number): number {
+  const piece = sizing?.findLast((candidate, index) => index === 0 || candidate.fromWidth <= width);
+  if (piece === undefined) {
+    throw new Error('The cell recorded no sizing.');
+  }
+  return Math.ceil(piece.height + piece.slope * (width - piece.fromWidth));
+}

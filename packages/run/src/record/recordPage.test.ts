@@ -1,7 +1,7 @@
 import {expect, test} from 'vite-plus/test';
 
-import {fitFrameSizing} from '#/record/frameSizing.ts';
-import type {FrameSizing} from '#/record/frameSizing.ts';
+import {fitFrameSizing} from '#/record/recordPage.ts';
+import type {FrameSizing} from '#/record/recordPage.ts';
 
 /*
  * Tests.
