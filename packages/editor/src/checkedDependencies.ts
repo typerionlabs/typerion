@@ -1,8 +1,17 @@
-import type {CheckOutcome} from '@typerionlabs/compiler/browser';
-import type {Lock, LockTables} from '@typerionlabs/format';
+import type {CompileProblem} from '@typerionlabs/compiler';
+import type {CheckOutcome, NotebookChecker} from '@typerionlabs/compiler/browser';
+import type {Lock, LockTables, Notebook} from '@typerionlabs/format';
 
 import {dependenciesChecked} from '#/state/dependencies.ts';
 import type {EditorDispatch} from '#/state/store.ts';
+
+/*
+ * Types.
+ */
+
+export type PackagePreview =
+  | {readonly kind: 'unavailable'; readonly message: string}
+  | {readonly kind: 'checked'; readonly notebook: Notebook; readonly brokenCells: readonly string[]};
 
 /*
  * Helpers.
@@ -44,4 +53,76 @@ export function computeCheckedLockUpdates(
     })
   );
   return {packages, resolved: lockUpdates?.resolved ?? {}};
+}
+
+/**
+ * Checks both versions without publishing either result to the editor.
+ * @sideEffect Requests checks on the isolated `checker`.
+ */
+export async function previewPackageVersion(
+  checker: Pick<NotebookChecker, 'check'>,
+  notebook: Notebook,
+  source: 'npm' | 'pypi',
+  name: string,
+  version: string
+): Promise<PackagePreview> {
+  const candidate: Notebook = {
+    ...notebook,
+    lock: {
+      ...notebook.lock,
+      packages: {
+        ...notebook.lock.packages,
+        [source]: {...notebook.lock.packages[source], [name]: {version, sha256: undefined}}
+      }
+    }
+  };
+  const before = await checker.check(notebook);
+  if (before.kind !== 'checked') {
+    return {kind: 'unavailable', message: `Could not check the current notebook. ${before.message}`};
+  }
+  const after = await checker.check(candidate);
+  if (after.kind !== 'checked') {
+    return {kind: 'unavailable', message: `Could not check ${name} ${version}. ${after.message}`};
+  }
+  if (after.result.packageFailures.length > 0) {
+    return {kind: 'unavailable', message: after.result.packageFailures.map(entry => entry.reason).join(' ')};
+  }
+  if (after.result.built === undefined) {
+    return {
+      kind: 'unavailable',
+      message: 'The notebook could not be built, so this version could not be checked.'
+    };
+  }
+  const errorsBefore = new Set(
+    before.result.problems.filter(problem => problem.severity === 'error').map(computeProblemKey)
+  );
+  const gained = after.result.problems.filter(
+    problem => problem.severity === 'error' && !errorsBefore.has(computeProblemKey(problem))
+  );
+  if (gained.some(problem => problem.kind === 'notebook')) {
+    return {kind: 'unavailable', message: gained.map(problem => problem.message).join(' ')};
+  }
+  const updates = computeCheckedLockUpdates(candidate.lock, after);
+  const lock =
+    updates === undefined
+      ? candidate.lock
+      : {
+          ...candidate.lock,
+          packages: {...candidate.lock.packages, ...updates.packages},
+          resolved: {...candidate.lock.resolved, ...updates.resolved}
+        };
+  return {
+    kind: 'checked',
+    notebook: {...candidate, lock},
+    brokenCells: [...new Set(gained.flatMap(problem => (problem.kind === 'cell' ? [problem.cell] : [])))]
+  };
+}
+
+function computeProblemKey(problem: CompileProblem): string {
+  return JSON.stringify([
+    problem.kind === 'cell' ? problem.cell : undefined,
+    problem.code,
+    problem.message,
+    problem.kind === 'cell' ? problem.range : undefined
+  ]);
 }

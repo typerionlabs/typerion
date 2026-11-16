@@ -61,6 +61,35 @@ test('lists an unresolved package with its reason and failure count', async ({pa
   await expect(row.getByRole('button', {name: /^Remove/})).toHaveCount(0);
 });
 
+test('checks candidate versions without changing the pin until Use, including after Cancel and reload', async ({
+  page
+}) => {
+  await routePackages(page);
+  await openNotebookText(page, 'versions.typerion.md', NOTEBOOK);
+  await rewriteSource(page, `import {format} from '${PACKAGE}';\nexport const value = format('x');`);
+  await openDependencies(page, /^Dependencies/);
+  const row = readPanel(page).getByRole('listitem').filter({hasText: PACKAGE});
+  const pinned = row.getByRole('button', {name: `${PACKAGE}, pinned to ${VERSION}. Change version`});
+  await pinned.click();
+  const chooser = row.getByRole('group', {name: `Version of ${PACKAGE}`});
+  await chooser.getByLabel('Version', {exact: true}).selectOption('2.0.0');
+  await expect(chooser).toContainText('Breaks forecast-client', {timeout: CHECK_MS});
+  await expect(pinned).toBeVisible();
+  await chooser.getByRole('button', {name: 'Cancel', exact: true}).click();
+  await expect(pinned).toBeFocused();
+  await pinned.click();
+  await chooser.getByLabel('Version', {exact: true}).selectOption('3.0.0');
+  await expect(chooser).toContainText('No cell gains an error.', {timeout: CHECK_MS});
+  await expect(pinned).toBeVisible();
+  await chooser.getByRole('button', {name: 'Use 3.0.0', exact: true}).click();
+  await expect(row.getByRole('button', {name: `${PACKAGE}, pinned to 3.0.0. Change version`})).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
+  await page.reload();
+  await openDependencies(page, /^Dependencies/);
+  await expect(row.getByRole('button', {name: `${PACKAGE}, pinned to 3.0.0. Change version`})).toBeVisible();
+});
+
 /*
  * Helpers.
  */
@@ -118,6 +147,12 @@ async function rewriteSource(page: Page, source: string): Promise<void> {
 
 /** @sideEffect Answers all package requests locally, including the runtime module. */
 async function routePackages(page: Page): Promise<void> {
+  await page.route('https://data.jsdelivr.com/v1/packages/npm/**', route =>
+    route.fulfill({
+      json: {versions: [{version: VERSION}, {version: '3.0.0'}, {version: '2.0.0'}]},
+      headers: {'access-control-allow-origin': '*'}
+    })
+  );
   await page.route('https://esm.sh/**', async route => {
     const url = new URL(route.request().url());
     if (url.pathname.includes('no-such-package-for-typerion')) {
@@ -125,19 +160,20 @@ async function routePackages(page: Page): Promise<void> {
       return;
     }
     const headers = {'access-control-allow-origin': '*', 'access-control-expose-headers': '*'};
+    const version = /d3-format@([^/]+)/.exec(url.pathname)?.[1] ?? VERSION;
     if (route.request().method() === 'HEAD') {
       await route.fulfill({
         status: 200,
         headers: {
           ...headers,
-          'x-esm-path': `/${PACKAGE}@${VERSION}/es2022/${PACKAGE}.mjs`,
-          'x-typescript-types': `https://esm.sh/${PACKAGE}@${VERSION}/index.d.ts`
+          'x-esm-path': `/${PACKAGE}@${version}/es2022/${PACKAGE}.mjs`,
+          'x-typescript-types': `https://esm.sh/${PACKAGE}@${version}/index.d.ts`
         }
       });
       return;
     }
     const body = url.pathname.endsWith('.d.ts')
-      ? 'export declare function format(value: string): string;'
+      ? `export declare function format(value: ${version === '2.0.0' ? 'number' : 'string'}): string;`
       : 'export function format(value) { return value; }';
     await route.fulfill({status: 200, contentType: 'text/javascript', headers, body});
   });

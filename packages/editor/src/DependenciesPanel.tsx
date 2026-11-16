@@ -6,6 +6,8 @@ import type {Dependencies, PackageRow} from '#/dependencyRows.ts';
 import {selectDependencies} from '#/state/dependencies.ts';
 import {useEditorSelector} from '#/state/store.ts';
 import type {DraftActionApi} from '#/types/draftActions.ts';
+import {VersionChooser} from '#/VersionChooser.tsx';
+import type {VersionChooserProps} from '#/VersionChooser.tsx';
 import {css} from '#styled-system/css/index.js';
 
 /*
@@ -86,21 +88,12 @@ export function DependenciesPanel({
               {rows.length === 0 && <p className={meta}>Nothing imported yet.</p>}
               <ul className={packageList} aria-label={`${section.title} packages`}>
                 {rows.map(row => (
-                  <li key={`${row.source}:${row.name}:${row.from ?? ''}`} className={packageItem}>
-                    <div className={packageHeading}>
-                      <code>{row.name}</code>
-                      <span>{row.version}</span>
-                    </div>
-                    <p className={meta}>
-                      {SOURCE_LABELS[row.source]} · {describeUse(row)}
-                    </p>
-                    {row.failure !== undefined && <p className={failure}>{row.failure}</p>}
-                    {row.isUnused && (
-                      <Button size="sm" aria-label={`Remove ${row.name}`} onPress={() => remove(row)}>
-                        Remove
-                      </Button>
-                    )}
-                  </li>
+                  <PackageItem
+                    key={`${row.source}:${row.name}:${row.from ?? ''}`}
+                    row={row}
+                    api={api}
+                    onRemove={() => remove(row)}
+                  />
                 ))}
               </ul>
             </section>
@@ -124,6 +117,61 @@ export function DependenciesPanel({
         )}
       </div>
     </SidePanel>
+  );
+}
+
+function PackageItem({
+  row,
+  api,
+  onRemove
+}: {
+  readonly row: PackageRow;
+  readonly api: DraftActionApi;
+  readonly onRemove: () => void;
+}) {
+  const [isChoosing, setIsChoosing] = useState(false);
+  const versionRef = useRef<HTMLButtonElement>(null);
+  const choice = readVersionChoice(row);
+  return (
+    <li className={packageItem}>
+      <div className={packageHeading}>
+        <code>{row.name}</code>
+        {choice !== undefined ? (
+          <Button
+            ref={versionRef}
+            size="sm"
+            aria-expanded={isChoosing}
+            aria-label={`${row.name}, pinned to ${row.version}. Change version`}
+            onPress={() => setIsChoosing(!isChoosing)}
+          >
+            {row.version}
+          </Button>
+        ) : (
+          <span>{row.version}</span>
+        )}
+      </div>
+      <p className={meta}>
+        {SOURCE_LABELS[row.source]} · {describeUse(row)}
+      </p>
+      {row.failure !== undefined && <p className={failure}>{row.failure}</p>}
+      {row.isUnused && (
+        <Button size="sm" aria-label={`Remove ${row.name}`} onPress={onRemove}>
+          Remove
+        </Button>
+      )}
+      {isChoosing && choice !== undefined && (
+        <VersionChooser
+          key={row.version}
+          api={api}
+          {...choice}
+          name={row.name}
+          onDone={() => {
+            setIsChoosing(false);
+            versionRef.current?.focus();
+          }}
+        />
+      )}
+    </li>
   );
 }
 
@@ -184,4 +232,14 @@ function describeUse(row: PackageRow): string {
     return 'Resolved dependency';
   }
   return 'Waiting for a check';
+}
+
+function readVersionChoice(row: PackageRow): Pick<VersionChooserProps, 'source' | 'pinned'> | undefined {
+  if (row.origin !== 'authored' || row.version === undefined) {
+    return undefined;
+  }
+  if (row.source !== 'npm' && row.source !== 'pypi') {
+    return undefined;
+  }
+  return {source: row.source, pinned: row.version};
 }

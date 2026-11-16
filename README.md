@@ -949,8 +949,10 @@ each package's version, source and importing cells. The button counts unused pin
 Unused authored pins offer **Remove**. Included, resolved and imported-notebook packages are read-only.
 The panel shares the editor's side-panel space with host panels, and closes with Escape.
 
-To choose another version or add a pin by hand, edit the lock in the downloaded file and reopen it.
-Core has no candidate-version preflight before the lock changes.
+Press an authored npm or PyPI version to choose another stable release. An isolated checker compares
+it with the current notebook before **Use &lt;version&gt;** changes the pin. Cancel keeps the old version.
+A changed notebook requires a new preview. CRAN and included Python versions are fixed by the runtime.
+To add a pin by hand, edit the lock in the downloaded file and reopen it.
 
 `BuildResult.dependencies` optionally describes package importers, included Python packages and imported
 notebooks. `BuildResult.unimportedPins` carries unused pins by ecosystem and normalized package name.

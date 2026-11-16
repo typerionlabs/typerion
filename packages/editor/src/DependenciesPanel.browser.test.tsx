@@ -77,6 +77,43 @@ test('the core and host panels open one at a time and keep the active opener', a
   await expect.element(screen.getByRole('heading', {name: 'Dependencies', exact: true})).toHaveFocus();
 });
 
+test('Cancel restores version focus and a preview cannot overwrite edits made after its check', async () => {
+  const fetchFile = globalThis.fetch;
+  vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = input instanceof Request ? input.url : String(input);
+    if (url.includes('data.jsdelivr.com')) {
+      return Promise.resolve(Response.json({versions: [{version: '1.2.0'}, {version: '1.1.0'}]}));
+    }
+    return fetchFile(input, init);
+  });
+  onTestFinished(() => {
+    vi.unstubAllGlobals();
+  });
+  const {screen, host} = await openPanelDraft('core');
+  await screen.getByRole('button', {name: 'Dependencies, 1 unused'}).click();
+  const pinned = screen.getByRole('button', {name: 'idle, pinned to 1.2.0. Change version'});
+  await pinned.click();
+  const chooser = screen.getByRole('group', {name: 'Version of idle'});
+  await userEvent.selectOptions(chooser.getByRole('combobox', {name: 'Version'}), '1.1.0');
+  await expect.element(chooser.getByText('No cell gains an error.'), {timeout: CHECK_MS}).toBeVisible();
+  await chooser.getByRole('button', {name: 'Cancel', exact: true}).click();
+  await expect.element(pinned).toHaveFocus();
+  await pinned.click();
+  await userEvent.selectOptions(chooser.getByRole('combobox', {name: 'Version'}), '1.1.0');
+  await expect.element(chooser.getByText('No cell gains an error.'), {timeout: CHECK_MS}).toBeVisible();
+  await screen.getByRole('textbox', {name: 'Title'}).fill('Changed after preview');
+  await chooser.getByRole('button', {name: 'Use 1.1.0'}).click();
+  await expect.element(chooser.getByRole('alert')).toBeVisible();
+  await vi.waitFor(
+    async () => {
+      const text = (await host.store.readSaved(ID))?.text;
+      expect(text).toContain('Changed after preview');
+      expect(text).toContain('idle = "1.2.0"');
+    },
+    {timeout: CHECK_MS}
+  );
+});
+
 /*
  * Helpers.
  */
