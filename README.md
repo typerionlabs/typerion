@@ -635,6 +635,7 @@ Until a reader picks, numeric and date ranges cover the plotted values and categ
 every category. A reader's move reruns the Python cell with the updated native pick.
 Use `pick='color'` for named series. Native legend entries and the category controls share the
 same pick, in the drawn legend's order. Lines, scatter points and bar groups retain their own colors.
+A Python cell that imports the pick reads the same categories and membership after selection and clear.
 
 Histogram drags take whole bins. A drag in any panel with matching picked scales draws the pick in
 every matching panel. Number, date, categorical and reversed logarithmic axes retain their units.

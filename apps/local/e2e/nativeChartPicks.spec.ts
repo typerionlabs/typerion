@@ -426,6 +426,42 @@ picked <- typerion::chart(plot, pick = "color", label = "Kinds")`
   await expect(checked).toHaveCount(2);
 });
 
+test('Matplotlib scatter color picks rerun a native reader and clear', async ({page}) => {
+  test.setTimeout(LOAD_MS);
+  await openNotebookText(
+    page,
+    'matplotlib-color.typerion.md',
+    `---\ntyperion: 1\ntitle: Matplotlib color\n---\n
+\`\`\`python {#groups}
+${MATPLOTLIB}
+figure, axes = plt.subplots()
+axes.scatter([1, 2], [3, 4], label='A')
+axes.scatter([1, 2], [5, 6], label='B')
+handles, labels = axes.get_legend_handles_labels()
+axes.legend(handles[::-1], labels[::-1], title='Kind')
+picked = chart(figure, pick='color', label='Picked')
+__all__ = ['picked']
+\`\`\`
+
+\`\`\`python {#reader}
+from cell.groups import picked
+from typerion.view import table
+table([{'total': (3 if picked.contains('A') else 0) + (7 if picked.contains('B') else 0)}])
+\`\`\`
+`
+  );
+  await page.getByRole('button', {name: 'Run cell reader', exact: true}).click();
+  const total = page.getByRole('table').filter({hasText: 'total'}).getByRole('cell');
+  await expect(total).toHaveText('10', {timeout: LOAD_MS});
+  await page.locator('iframe[title="Figure of cell groups"]').scrollIntoViewIfNeeded();
+  const frame = page.frameLocator('iframe[title="Figure of cell groups"]');
+  await frame.getByText('B', {exact: true}).click();
+  await expect(total).toHaveText('7', {timeout: DRAW_MS});
+  await frame.locator('[data-display]').focus();
+  await page.keyboard.press('Escape');
+  await expect(total).toHaveText('10', {timeout: DRAW_MS});
+});
+
 test('Matplotlib legend entries replace, add and clear the native series pick', async ({page}) => {
   test.setTimeout(LOAD_MS);
   const frame = await runChart(page, {
