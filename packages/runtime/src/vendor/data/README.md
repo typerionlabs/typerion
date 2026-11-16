@@ -25,3 +25,20 @@ permission. The files notebook uses it until a reader chooses a photo of their o
 The sandbox serves it at `/data/cat.webp`. The file is 83,108 bytes, with SHA-256
 `276e35d28b7225524cbbfeee6d7fbe713e50dc4eb14c91fcd1aa8b85ef710e55`.
 
+## `exoplanets.csv`
+
+The 6,451 confirmed planets in the NASA Exoplanet Archive's Planetary Systems Composite Parameters
+table ([doi:10.26133/NEA13](https://doi.org/10.26133/NEA13)), retrieved 26 October 2026. The original
+example's CSV is redistributed unchanged. It omits `pl_eqt` and rounds numbers to five significant
+figures. `st_lum` is log10 of the star's luminosity in solar units. An empty field has no value.
+
+The archive's [published-use guidance](https://exoplanetarchive.ipac.caltech.edu/docs/acknowledge.html)
+requests this acknowledgement and a citation of Christiansen et al. (2025), The Planetary Science
+Journal 6, 186, [doi:10.3847/psj/ade3c2](https://doi.org/10.3847/psj/ade3c2):
+
+> This research has made use of the NASA Exoplanet Archive, which is operated by the California
+> Institute of Technology, under contract with the National Aeronautics and Space Administration under
+> the Exoplanet Exploration Program.
+
+The sandbox serves it at `/data/exoplanets.csv`. The file is 594,465 bytes, with SHA-256
+`dd4cf9905c3615a25fb56564f2051310ef40584dc5bcf124619dff0c473e3279`.

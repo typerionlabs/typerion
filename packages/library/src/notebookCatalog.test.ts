@@ -68,6 +68,7 @@ describe('library notebooks', () => {
       'articles notebook examples/orbits',
       'articles notebook examples/sailing',
       'articles notebook examples/phyllotaxis',
+      'articles notebook examples/exoplanets',
       'web notebook examples/frameworks',
       'web notebook examples/graphics',
       'libraries constants math/constants',

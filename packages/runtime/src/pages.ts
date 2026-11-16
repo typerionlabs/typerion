@@ -19,6 +19,7 @@ export const SANDBOX_DIR = fileURLToPath(new URL('../dist/sandbox/', import.meta
 
 /** The build's file types. Anything else under it is not served. */
 const CONTENT_TYPES: Readonly<Record<string, string>> = {
+  '.csv': 'text/csv; charset=utf-8',
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8',

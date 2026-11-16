@@ -179,6 +179,15 @@ const NOTEBOOKS: readonly (LibraryNode & {
   },
   {
     kind: 'notebook',
+    ...CATALOG_ADDRESSES.exoplanets,
+    section: 'articles',
+    title: 'Exoplanets',
+    summary: 'The planets of other stars, read with Polars and DuckDB, and where water could be liquid.',
+    load: () => import('#/notebooks/exoplanets.typerion.md?raw'),
+    build: () => import('#/builds/exoplanets.build.json?raw')
+  },
+  {
+    kind: 'notebook',
     ...CATALOG_ADDRESSES.frameworks,
     section: 'web',
     title: 'Web UI frameworks',

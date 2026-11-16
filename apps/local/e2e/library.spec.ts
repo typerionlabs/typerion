@@ -86,6 +86,37 @@ for (const {name: notebookName, title} of [
   });
 }
 
+test('the exoplanets article runs its catalogue, charts and habitable-zone calculation', async ({
+  page
+}, testInfo) => {
+  test.setTimeout(PREPARE_MS + DRAW_MS * 5);
+  await gotoHydrated(page, '/examples/exoplanets');
+  const catalogue = page.getByRole('listitem', {name: 'Cell catalogue', exact: true});
+  await catalogue.scrollIntoViewIfNeeded();
+  await expect(catalogue.getByRole('cell', {name: '55 Cnc b', exact: true})).toBeVisible({
+    timeout: DRAW_MS
+  });
+  for (const name of ['discoveries', 'sizes']) {
+    const cell = page.getByRole('listitem', {name: `Cell ${name}`, exact: true});
+    await cell.scrollIntoViewIfNeeded();
+    await expect(
+      cell.frameLocator(`iframe[title="Figure of cell ${name}"]`).locator('[data-display] svg').first()
+    ).toBeVisible({timeout: DRAW_MS});
+    await expect(cell.getByRole('alert')).toHaveCount(0);
+  }
+  const band = page.getByRole('listitem', {name: 'Cell band', exact: true});
+  await band.scrollIntoViewIfNeeded();
+  await expect(band).toContainText('0.47', {timeout: DRAW_MS});
+  await expect(band).toContainText('0.87');
+  const explorer = page.getByRole('listitem', {name: 'Cell explorer', exact: true});
+  await explorer.scrollIntoViewIfNeeded();
+  await expect(explorer.frameLocator('iframe[title="View of cell explorer"]').locator('canvas')).toBeVisible({
+    timeout: DRAW_MS
+  });
+  await expect(explorer).toContainText('7 planets round', {timeout: DRAW_MS});
+  await page.screenshot({path: testInfo.outputPath('exoplanets.png'), fullPage: true});
+});
+
 test('the files article reads its samples and a reader’s own text', async ({page}) => {
   await gotoHydrated(page, '/examples/files');
   for (const name of ['ts-csv', 'py-csv', 'r-csv']) {

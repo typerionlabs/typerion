@@ -36,6 +36,7 @@ const LIBRARY_PATHS = [
   '/examples/orbits',
   '/examples/sailing',
   '/examples/phyllotaxis',
+  '/examples/exoplanets',
   '/examples/frameworks',
   '/examples/graphics',
   '/examples/packages',

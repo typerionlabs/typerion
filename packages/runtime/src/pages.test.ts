@@ -42,6 +42,12 @@ describe('readSandboxFile under a given root', () => {
     expect(topology.objects.countries.geometries).toHaveLength(177);
   });
 
+  it('serves built-in CSV data as CSV', () => {
+    const file = readSandboxFile('/data/exoplanets.csv');
+    expect(file?.contentType).toBe('text/csv; charset=utf-8');
+    expect(file?.content.toString('utf8').split('\n')[0]).toContain('pl_name,hostname,discoverymethod');
+  });
+
   it('reads nothing outside the root through `..`', () => {
     expect(readSandboxFile('/../outside.html', ROOT)).toBeUndefined();
   });
