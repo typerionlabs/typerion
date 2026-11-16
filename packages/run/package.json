@@ -22,6 +22,7 @@
     "#/*": "./src/*"
   },
   "exports": {
+    "./card": "./src/record/pageCard.ts",
     "./record": "./src/record/recordPage.ts"
   },
   "scripts": {
