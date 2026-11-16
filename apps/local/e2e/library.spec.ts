@@ -195,6 +195,27 @@ test("an article's old editor address moves to it for good, and an address the l
   expect(missing.status()).toBe(404);
 });
 
+for (const name of ['chart-types', 'more-chart-types']) {
+  test(`the old ${name} address moves permanently to the weather article and draws`, async ({
+    page,
+    request
+  }) => {
+    const oldPath = `/examples/${name}`;
+    const destination = '/examples/over-time-and-spread';
+    const moved = await request.get(oldPath, {maxRedirects: 0});
+    expect(moved.status()).toBe(301);
+    expect(new URL(moved.headers().location ?? '', 'http://app').pathname).toBe(destination);
+    await gotoHydrated(page, oldPath);
+    await expect(page).toHaveURL(destination);
+    await expect(page.getByRole('heading', {name: 'Over time and spread', exact: true})).toBeVisible();
+    const cell = page.getByRole('listitem', {name: 'Cell line-vega', exact: true});
+    await cell.scrollIntoViewIfNeeded();
+    await expect(
+      cell.frameLocator('iframe[title="Figure of cell line-vega"]').locator('[data-display] svg')
+    ).toBeVisible({timeout: DRAW_MS});
+  });
+}
+
 test('the sweep swings the drawn angle, and a keyboard or touch slider move stops it', async ({
   page,
   isMobile

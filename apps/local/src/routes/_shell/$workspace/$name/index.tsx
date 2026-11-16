@@ -1,8 +1,18 @@
-import {createFileRoute, notFound} from '@tanstack/react-router';
+import {createFileRoute, notFound, redirect} from '@tanstack/react-router';
 import {LibraryPage} from '@typerionlabs/editor/app';
 import {computePageTitle} from '@typerionlabs/editor/page-title';
 
 import {PAGE_NOT_FOUND_TITLE, PageNotFound} from '#/PageNotFound.tsx';
+
+/*
+ * Constants.
+ */
+
+const MOVED_CHART_NAMES: Readonly<Record<string, true>> = {
+  'chart-types': true,
+  'more-chart-types': true
+};
+const MOVED_STATUS = 301;
 
 /*
  * Components.
@@ -14,6 +24,15 @@ import {PAGE_NOT_FOUND_TITLE, PageNotFound} from '#/PageNotFound.tsx';
  * ships with every page's first load.
  */
 export const Route = createFileRoute('/_shell/$workspace/$name/')({
+  beforeLoad: ({params}) => {
+    if (params.workspace === 'examples' && MOVED_CHART_NAMES[params.name] === true) {
+      throw redirect({
+        to: '/$workspace/$name',
+        params: {workspace: 'examples', name: 'over-time-and-spread'},
+        statusCode: MOVED_STATUS
+      });
+    }
+  },
   loader: async ({params}) => {
     const {readLibraryArticle} = await import('#/lib/libraryArticleRpc.ts');
     const answer = await readLibraryArticle({workspace: params.workspace, name: params.name});
