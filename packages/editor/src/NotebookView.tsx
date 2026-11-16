@@ -29,6 +29,7 @@ import type {CellProblem} from '#/cellProblems.ts';
 import {computeFigure, computeViewFrame, readFigure} from '#/cellRuntimeView.tsx';
 import {describeErrors} from '#/cellStatus.ts';
 import {CellView} from '#/CellView.tsx';
+import {computeCheckedLockUpdates, keepCheckedDependencies} from '#/checkedDependencies.ts';
 import {appendEmptySource, computeNewSourceKey} from '#/citationCompletion.ts';
 import {DataCellBody} from '#/DataCellBody.tsx';
 import type {PickOutcome} from '#/DataTable.tsx';
@@ -85,6 +86,7 @@ import {
 import type {CellEntry, CheckedCell, CheckSummary} from '#/state/cells.ts';
 import {selectCheck} from '#/state/check.ts';
 import type {CheckState} from '#/state/check.ts';
+import {dependenciesChecked} from '#/state/dependencies.ts';
 import {
   cellFieldsChanged,
   cellSourceSet,
@@ -112,7 +114,7 @@ import type {PreparedTextTemplate, TextMarks} from '#/textTemplate.ts';
 import type {NotebookMode, PageAction, PageFrameProps} from '#/types/chrome.ts';
 import type {DataGridActions} from '#/types/dataGrid.ts';
 import type {DraftNotebookAccess, NotebookRestore} from '#/types/draftActions.ts';
-import type {EditorHost, NotebookStore} from '#/types/host.ts';
+import type {NotebookStore} from '#/types/host.ts';
 import type {CellLanguageService} from '#/types/language.ts';
 import type {ArticleCell, ArticleProblems, ArticleText, ReaderRuntime} from '#/types/reader.ts';
 import type {CellEditorLinks, CitationSources} from '#/types/source.ts';
@@ -424,7 +426,7 @@ export function NotebookView({
     onPickRows,
     onMatchRows
   } = runtimeSession;
-  const draft = useDraftObservation(host.slots);
+  const draft = useDraftObservation();
 
   const readNotebook = (): Notebook => {
     const shape = selectShape(store.getState(), notebookId);
@@ -464,7 +466,10 @@ export function NotebookView({
             valueExports: listValueExports(outcome)
           })
         );
-        const updates = outcome.kind === 'checked' ? outcome.result.lockUpdates : undefined;
+        if (checking.editCount === checked.editCount) {
+          keepCheckedDependencies(dispatch, outcome);
+        }
+        const updates = computeCheckedLockUpdates(snapshot.lock, outcome);
         if (updates !== undefined && checking.editCount === checked.editCount) {
           dispatch(packageLockUpdated(updates));
           onEdit(readNotebook);
@@ -479,6 +484,7 @@ export function NotebookView({
     const checking = checkingRef.current;
     presentation.noteEdit();
     checking.editCount += 1;
+    dispatch(dependenciesChecked(undefined));
     draft?.edit(checking.editCount);
     window.clearTimeout(checking.timer);
     checking.timer = window.setTimeout(() => void checkNow(), CHECK_DELAY_MS);
@@ -1007,13 +1013,8 @@ function NotebookContent({
   );
 }
 
-function NotebookFrame(props: NotebookFrameProps & {readonly draft: DraftObserver | undefined}) {
+function NotebookFrame(props: NotebookFrameProps & {readonly draft: DraftObserver}) {
   const {draft} = props;
-  // A host with no draft slot gets no access, so typing never re-renders its frame for readiness it
-  // doesn't show. A newer version it follows rebuilds, since only the access applies one in place.
-  if (draft === undefined) {
-    return props.renderFrame(props.frame);
-  }
   return (
     <DraftFrame
       frame={props.frame}
@@ -1413,15 +1414,8 @@ function focusMountedTitle(field: HTMLTextAreaElement | null): void {
   field.focus();
 }
 
-function useDraftObservation(slots: EditorHost['slots']): DraftObserver | undefined {
+function useDraftObservation(): DraftObserver {
   const [observation, setObservation] = useState<DraftObservation>(INITIAL_DRAFT_OBSERVATION);
-  if (
-    slots?.draftAction === undefined &&
-    slots?.draftPanel === undefined &&
-    slots?.notebookMenuActions === undefined
-  ) {
-    return undefined;
-  }
   return {
     observation,
     edit: revision => setObservation(current => ({...current, revision})),

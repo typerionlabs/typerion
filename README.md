@@ -937,10 +937,13 @@ or runtime never replaces the current draft's declarations.
 
 ## Package pins
 
-Package versions live in the notebook file's `.lock` fence. The local editor offers Download, but no
-lock editor, unused-package list or version chooser. Change a version in the file and reopen it to
-check that applied version in its cells' diagnostics. Core has no candidate-version preflight before
-the lock changes.
+Package versions live in the notebook file's `.lock` fence. Every draft offers **Dependencies**, with
+each package's version, source and importing cells. The button counts unused pins and failed packages.
+Unused authored pins offer **Remove**. Included, resolved and imported-notebook packages are read-only.
+The panel shares the editor's side-panel space with host panels, and closes with Escape.
+
+To choose another version or add a pin by hand, edit the lock in the downloaded file and reopen it.
+Core has no candidate-version preflight before the lock changes.
 
 `BuildResult.dependencies` optionally describes package importers, included Python packages and imported
 notebooks. `BuildResult.unimportedPins` carries unused pins by ecosystem and normalized package name.

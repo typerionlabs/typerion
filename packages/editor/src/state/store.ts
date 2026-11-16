@@ -5,6 +5,7 @@ import {createAppStore} from '#/state/app.ts';
 import type {AppState, AppStore} from '#/state/app.ts';
 import {cellsSlice} from '#/state/cells.ts';
 import {checkSlice} from '#/state/check.ts';
+import {dependenciesSlice} from '#/state/dependencies.ts';
 import {draftSlice} from '#/state/draft.ts';
 import {notebookSlice} from '#/state/notebook.ts';
 import {textSlice} from '#/state/text.ts';
@@ -12,6 +13,7 @@ import {textSlice} from '#/state/text.ts';
 export type EditorState = AppState &
   WithSlice<typeof cellsSlice> &
   WithSlice<typeof checkSlice> &
+  WithSlice<typeof dependenciesSlice> &
   WithSlice<typeof draftSlice> &
   WithSlice<typeof notebookSlice> &
   WithSlice<typeof textSlice>;
@@ -24,6 +26,7 @@ export function injectEditorStore(store: AppStore): EditorStore {
   const reducer = store.reducer
     .inject(cellsSlice)
     .inject(checkSlice)
+    .inject(dependenciesSlice)
     .inject(draftSlice)
     .inject(notebookSlice)
     .inject(textSlice);

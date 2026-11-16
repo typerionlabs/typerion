@@ -48,6 +48,7 @@ const WEBKIT_SUITES = [
   'src/PageHeading.test.tsx',
   'src/CellView.test.tsx',
   'src/DraftPage.browser.test.tsx',
+  'src/DependenciesPanel.browser.test.tsx',
   'src/NotebookView.test.tsx',
   'src/EditorPlaceProvider.browser.test.tsx',
   // Native intersections admit source and reader rows before either engine scrolls them into view.
@@ -67,6 +68,8 @@ const NODE_SUITES = [
   'src/dotWorkerClient.test.ts',
   'src/draftFollow.test.ts',
   'src/draftReadiness.test.ts',
+  'src/dependencyRows.test.ts',
+  'src/checkedDependencies.test.ts',
   'src/draftReplacement.test.ts',
   'src/draftSaver.test.ts',
   'src/host.fixture.test.ts',

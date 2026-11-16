@@ -1,0 +1,187 @@
+import {announce, Button, SidePanel} from '@typerionlabs/ui';
+import {useRef, useState} from 'react';
+
+import {computePackageRows} from '#/dependencyRows.ts';
+import type {Dependencies, PackageRow} from '#/dependencyRows.ts';
+import {selectDependencies} from '#/state/dependencies.ts';
+import {useEditorSelector} from '#/state/store.ts';
+import type {DraftActionApi} from '#/types/draftActions.ts';
+import {css} from '#styled-system/css/index.js';
+
+/*
+ * Constants.
+ */
+
+const EMPTY_LOCK = {packages: {}, resolved: {}};
+const SOURCE_LABELS = {
+  npm: 'npm',
+  pypi: 'PyPI',
+  cran: 'CRAN, built for webR',
+  python: "Comes with Typerion's Python"
+};
+const SECTIONS = [
+  {title: 'TypeScript', sources: ['npm']},
+  {title: 'Python', sources: ['pypi', 'python']},
+  {title: 'R', sources: ['cran']}
+] as const;
+
+/*
+ * Components.
+ */
+
+/** Every host's authoring surface for the notebook's pinned packages. */
+export function DependenciesPanel({
+  api,
+  isOpen,
+  onClose,
+  dependencies
+}: {
+  readonly api: DraftActionApi;
+  readonly isOpen: boolean;
+  readonly onClose: () => void;
+  readonly dependencies: Dependencies;
+}) {
+  const [problem, setProblem] = useState<string | undefined>();
+  const contentRef = useRef<HTMLDivElement>(null);
+  const remove = (row: PackageRow): void => {
+    try {
+      const notebook = api.readNotebook();
+      if (row.source === 'python' || !row.isUnused) {
+        throw new Error('Only an unused authored pin can be removed.');
+      }
+      const packages = Object.fromEntries(
+        Object.entries(notebook.lock.packages[row.source] ?? {}).filter(([name]) => name !== row.name)
+      );
+      const next = {
+        ...notebook,
+        lock: {...notebook.lock, packages: {...notebook.lock.packages, [row.source]: packages}}
+      };
+      if (api.applySaved(next) !== 'applied') {
+        throw new Error("This notebook couldn't take the changed pin. Reopen it and try again.");
+      }
+      setProblem(undefined);
+      contentRef.current?.closest('section, [role="dialog"]')?.querySelector<HTMLElement>('h2')?.focus();
+      announce(`Removed ${row.name}.`);
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : String(error));
+    }
+  };
+  return (
+    <SidePanel title="Dependencies" isOpen={isOpen} onClose={onClose}>
+      <div ref={contentRef} className={panelContent}>
+        <p className={meta}>Each package stays pinned until you change or remove it.</p>
+        {problem !== undefined && (
+          <p role="alert" className={failure}>
+            {problem}
+          </p>
+        )}
+        {SECTIONS.map(section => {
+          const rows = dependencies.rows.filter(row => section.sources.some(source => source === row.source));
+          if (rows.length === 0 && section.title !== 'TypeScript') {
+            return undefined;
+          }
+          return (
+            <section key={section.title} className={panelContent}>
+              <h3 className={sectionHeading}>{section.title}</h3>
+              {rows.length === 0 && <p className={meta}>Nothing imported yet.</p>}
+              <ul className={packageList} aria-label={`${section.title} packages`}>
+                {rows.map(row => (
+                  <li key={`${row.source}:${row.name}:${row.from ?? ''}`} className={packageItem}>
+                    <div className={packageHeading}>
+                      <code>{row.name}</code>
+                      <span>{row.version}</span>
+                    </div>
+                    <p className={meta}>
+                      {SOURCE_LABELS[row.source]} · {describeUse(row)}
+                    </p>
+                    {row.failure !== undefined && <p className={failure}>{row.failure}</p>}
+                    {row.isUnused && (
+                      <Button size="sm" aria-label={`Remove ${row.name}`} onPress={() => remove(row)}>
+                        Remove
+                      </Button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          );
+        })}
+        {dependencies.nodes.length > 0 && (
+          <section className={panelContent}>
+            <h3 className={sectionHeading}>Notebooks and constants</h3>
+            <ul className={packageList} aria-label="Notebooks and constants">
+              {dependencies.nodes.map(row => (
+                <li key={row.specifier} className={packageItem}>
+                  <code>{row.specifier}</code>
+                  <p className={meta}>
+                    {row.kind ?? 'Not found'} · Used in {row.cellNames.join(', ')}
+                  </p>
+                  {row.failure !== undefined && <p className={failure}>{row.failure}</p>}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </div>
+    </SidePanel>
+  );
+}
+
+/*
+ * Styles.
+ */
+
+const panelContent = css({display: 'flex', flexDirection: 'column', gap: 'sidePanel.gap'});
+const packageList = css({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 'sidePanel',
+  listStyle: 'none'
+});
+const packageItem = css({
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'flex-start',
+  gap: 'field.gap',
+  overflowWrap: 'anywhere'
+});
+const packageHeading = css({display: 'flex', flexWrap: 'wrap', gap: 'control.gap', fontSize: 'note'});
+const sectionHeading = css({fontSize: 'note', fontWeight: 'sectionHeading'});
+const meta = css({fontSize: 'hint', color: 'text.muted'});
+const failure = css({fontSize: 'hint', color: 'danger'});
+
+/*
+ * Helpers.
+ */
+
+/** The button and panel share one observation of the last build, without reading live cell text. */
+export function useDependencies(): Dependencies {
+  const lock = useEditorSelector(state => state.notebook.lock) ?? EMPTY_LOCK;
+  const check = useEditorSelector(selectDependencies);
+  const rows = computePackageRows(lock, check);
+  const nodes = check?.dependencies?.nodes ?? [];
+  const unused = rows.filter(row => row.isUnused).length;
+  const failed =
+    rows.filter(row => row.failure !== undefined).length +
+    nodes.filter(row => row.failure !== undefined).length;
+  const attention = [unused === 0 ? '' : `${unused} unused`, failed === 0 ? '' : `${failed} failed`].filter(
+    text => text !== ''
+  );
+  return {rows, nodes, label: ['Dependencies', ...attention].join(', ')};
+}
+
+function describeUse(row: PackageRow): string {
+  if (row.from !== undefined) {
+    return `from ${row.from}`;
+  }
+  if (row.cellNames !== undefined && row.cellNames.length > 0) {
+    return `Used in ${row.cellNames.join(', ')}`;
+  }
+  if (row.isUnused) {
+    return 'Not imported by any cell';
+  }
+  if (row.origin === 'resolved') {
+    return 'Resolved dependency';
+  }
+  return 'Waiting for a check';
+}

@@ -1,7 +1,7 @@
 import type {Lock, LockEntry, Notebook} from '@typerionlabs/format';
 import {quoteAuthorText} from '@typerionlabs/format/author-text';
+import {listRPackages} from '@typerionlabs/format/cells';
 import type {RuntimeMessage} from '@typerionlabs/runtime';
-import {listRPackages} from '@typerionlabs/runtime/r-packages';
 import {cranPinsSchema} from '@typerionlabs/runtime/schemas';
 import * as v from 'valibot';
 

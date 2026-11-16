@@ -1,0 +1,123 @@
+import '#/index.css';
+import {QueryClient} from '@tanstack/react-query';
+import {SidePanel} from '@typerionlabs/ui';
+import {expect, onTestFinished, test, vi} from 'vitest';
+import {render} from 'vitest-browser-react';
+import {userEvent} from 'vitest/browser';
+
+import {AppProvider} from '#/AppProvider.tsx';
+import {AppShell} from '#/AppShell.tsx';
+import {DraftPage} from '#/DraftPage.tsx';
+import {createMemoryHost} from '#/host.fixture.ts';
+import type {DraftPanelProps} from '#/types/draftActions.ts';
+import {resizeViewport} from '#/viewport.fixture.ts';
+
+/*
+ * Constants.
+ */
+
+const ID = 'dependencies';
+const TEXT = `---
+typerion: 1
+title: Package pins
+---
+
+\`\`\`ts {#answer}
+export const answer = 42;
+\`\`\`
+
+\`\`\`toml {.lock}
+[npm]
+idle = "1.2.0"
+\`\`\`
+`;
+const CHECK_MS = 30_000;
+
+/*
+ * Tests.
+ */
+
+test('a host without slots gets the panel, Escape returns focus, and only Remove changes its saved pin', async () => {
+  const {screen, host} = await openPanelDraft('core');
+  const button = screen.getByRole('button', {name: 'Dependencies, 1 unused'});
+  await expect.element(button, {timeout: CHECK_MS}).toBeVisible();
+  await button.click();
+  const panel = screen.getByRole('region', {name: 'Dependencies', exact: true});
+  await expect.element(panel.getByRole('heading', {name: 'Dependencies', exact: true})).toHaveFocus();
+  await expect.element(panel.getByText('Not imported by any cell', {exact: false})).toBeVisible();
+  expect((await host.store.readSaved(ID))?.text).toContain('idle = "1.2.0"');
+  await userEvent.keyboard('{Escape}');
+  await expect.element(panel).not.toBeInTheDocument();
+  await expect.element(button).toHaveFocus();
+  await button.click();
+  await panel.getByRole('button', {name: 'Remove idle'}).click();
+  await expect.element(panel.getByRole('listitem')).not.toBeInTheDocument();
+  await expect.element(panel.getByRole('heading', {name: 'Dependencies', exact: true})).toHaveFocus();
+  await vi.waitFor(async () => expect((await host.store.readSaved(ID))?.text).not.toContain('idle ='), {
+    timeout: CHECK_MS
+  });
+  await userEvent.keyboard('{Escape}');
+  await expect.element(screen.getByRole('button', {name: 'Dependencies', exact: true})).toHaveFocus();
+});
+
+test('the core and host panels open one at a time and keep the active opener', async () => {
+  const {screen} = await openPanelDraft('host');
+  const button = screen.getByRole('button', {name: /^Dependencies/});
+  await button.click();
+  await expect.element(screen.getByRole('region', {name: 'Dependencies', exact: true})).toBeVisible();
+  const tools = screen.getByRole('button', {name: 'Tools', exact: true});
+  await tools.click();
+  await expect
+    .element(screen.getByRole('region', {name: 'Dependencies', exact: true}))
+    .not.toBeInTheDocument();
+  await expect.element(screen.getByRole('heading', {name: 'Notebook tools'})).toHaveFocus();
+  await userEvent.keyboard('{Escape}');
+  await expect.element(tools).toHaveFocus();
+  await button.click();
+  await expect.element(screen.getByRole('heading', {name: 'Dependencies', exact: true})).toHaveFocus();
+});
+
+/*
+ * Helpers.
+ */
+
+/** @sideEffect Renders the real draft with an unused pin that needs no registry access. */
+async function openPanelDraft(mode: 'core' | 'host') {
+  await resizeViewport(1700);
+  const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1', notebooks: {[ID]: TEXT}});
+  const slots =
+    mode === 'core'
+      ? undefined
+      : {
+          draftAction: (_api: DraftPanelProps['api'], open: () => void) => ({
+            id: 'tools',
+            label: 'Tools',
+            onAction: open
+          }),
+          draftPanel: ToolsPanel
+        };
+  const host = {...base, slots};
+  host.navigate(host.paths.edit(ID));
+  const queryClient = new QueryClient();
+  const screen = await render(
+    <AppProvider host={host} queryClient={queryClient}>
+      <AppShell currentId={ID}>
+        <DraftPage id={ID} />
+      </AppShell>
+    </AppProvider>
+  );
+  onTestFinished(async () => {
+    await screen.unmount();
+    queryClient.clear();
+  });
+  await expect.element(screen.getByRole('textbox', {name: 'Title'})).toBeVisible();
+  return {screen, host};
+}
+
+function ToolsPanel({isOpen, onClose}: DraftPanelProps) {
+  return (
+    <SidePanel title="Notebook tools" isOpen={isOpen} onClose={onClose}>
+      <p>Tools</p>
+    </SidePanel>
+  );
+}

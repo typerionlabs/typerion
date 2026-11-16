@@ -255,7 +255,7 @@ describe.shuffle('buildNotebook', () => {
     const listed = await buildNotebook(fresh, {...idle, lock: pinned.lock}, resolveNode);
     const unchecked = await buildNotebook(fresh, {...stopped, lock: pinned.lock}, resolveNode);
 
-    expect(listed.unimportedPins).toEqual({pypi: ['milo-typed']});
+    expect(listed.unimportedPins).toEqual({npm: [], cran: [], pypi: ['milo-typed']});
     expect(unchecked.problems).not.toEqual([]);
     expect(unchecked.unimportedPins).toBeUndefined();
   });
@@ -284,9 +284,9 @@ describe.shuffle('buildNotebook', () => {
     const listed = await buildNotebook(fresh, {...noPython, lock: pinned.lock}, resolveNode);
     const stopped = await buildNotebook(refused, pinned, resolveNode);
 
-    expect(listed.unimportedPins).toEqual({pypi: ['milo-typed']});
+    expect(listed.unimportedPins).toEqual({npm: [], cran: [], pypi: ['milo-typed']});
     expect(stopped.packageFailures).not.toEqual([]);
-    expect(stopped.unimportedPins).toBeUndefined();
+    expect(stopped.unimportedPins).toEqual({npm: [], cran: []});
   });
 
   it('PyPI: removes a resolved closure after its final authored root is removed', async () => {
@@ -1651,6 +1651,11 @@ describe('buildNotebook implicit packages', () => {
       {ecosystem: 'npm', name: 'no-such-package-typerion-zz', reason: expect.stringContaining('npm')}
     ]);
     expect(result.built).toBeUndefined();
+    expect(result.dependencies?.packages).toContainEqual({
+      source: 'npm',
+      name: 'no-such-package-typerion-zz',
+      cellNames: ['cell-1']
+    });
   });
 
   it.each([

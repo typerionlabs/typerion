@@ -14,6 +14,8 @@ export {checkIsNodeSpecifier} from '#/cells/nodeSpecifier.ts';
 export {findPythonExportName, listPythonExports} from '#/cells/pythonCells.ts';
 export {findShareDefinition} from '#/cells/shareDefinitions.ts';
 export {listRExportPositions, listRExports, R_ONLY, readRNameAt, SHARE_HINTS} from '#/cells/rCells.ts';
+export {checkIsRProvidedPackage, listRPackages, listRPackageUses} from '#/cells/rPackages.ts';
+export type {RPackageUse} from '#/cells/rPackages.ts';
 export {
   blankSqlStringsAndComments,
   computeSqlTableName,

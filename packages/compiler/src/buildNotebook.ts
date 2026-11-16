@@ -17,6 +17,7 @@ import {normalizePythonPackageName} from '@typerionlabs/python/names';
 import {readCompilers} from '#/compileTools.ts';
 import type {CompileTools} from '#/compileTools.ts';
 import {readDefinitionPositions} from '#/definitionPositions.ts';
+import {computeDependencyUsage, computeUnimportedPins} from '#/dependencyUsage.ts';
 import {readEmittedModule} from '#/emittedJavaScript.ts';
 import type {EmittedModule} from '#/emittedJavaScript.ts';
 import {
@@ -257,13 +258,13 @@ export async function buildNotebook(
     ...checked,
     ...describeUnreadModules(layout.cells, modules, checked)
   ]);
+  const dependencyUsage = computeDependencyUsage(notebook, imports, pythonPackages, acquired);
   const packageResults = {
     lockAdditions: computeLockAdditions(notebook.lock, packages, acquisition),
     packageFailures: [...listPackageFailures(packages, acquisition), ...pythonPackages.packageFailures],
     lockUpdates: computePythonLockUpdates(notebook, pythonPackages),
-    ...(pythonPackages.unimportedRoots === undefined
-      ? {}
-      : {unimportedPins: {pypi: pythonPackages.unimportedRoots}}),
+    dependencies: dependencyUsage,
+    unimportedPins: computeUnimportedPins(notebook, dependencyUsage, pythonPackages),
     ...(notebook.lock.imports === undefined && acquired.nodes.length === 0 ? {} : {importPins: acquired.pins})
   };
   if (checkStopsBuild(problems, packageResults.packageFailures.length + failures.size)) {

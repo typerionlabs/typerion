@@ -93,6 +93,12 @@ export type PythonPackageCheck = {
   readonly closureSha256: string | undefined;
   readonly lockAdditions: LockTables;
   readonly packageFailures: readonly PackageFailure[];
+  /** Imported packages supplied by the interpreter without authored pins. */
+  readonly included?: readonly {
+    readonly name: string;
+    readonly version: string;
+    readonly imports: readonly string[];
+  }[];
   readonly problems: readonly SourceProblem[];
 };
 

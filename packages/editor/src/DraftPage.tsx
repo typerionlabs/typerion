@@ -8,6 +8,7 @@ import type {ReactNode, RefObject} from 'react';
 import {flushSync} from 'react-dom';
 
 import {useApp} from '#/AppProvider.tsx';
+import {DependenciesPanel, useDependencies} from '#/DependenciesPanel.tsx';
 import {DraftConflict} from '#/DraftConflict.tsx';
 import {createDraftFollow} from '#/draftFollow.ts';
 import type {DraftFollow, FollowOutcome} from '#/draftFollow.ts';
@@ -632,7 +633,8 @@ function DraftFrame({
   const {host} = useEditor();
   const {drafts} = useApp();
   const connection = useRef<ReturnType<typeof drafts.connectAccess> | undefined>(undefined);
-  const [isPanelOpen, setIsPanelOpen] = useState(false);
+  const [open, setOpen] = useState<'dependencies' | 'host' | undefined>();
+  const dependencies = useDependencies();
   useLayoutEffect(() => {
     const owned = drafts.connectAccess(store, api.notebookId);
     connection.current = owned;
@@ -650,17 +652,34 @@ function DraftFrame({
     if (Panel === undefined) {
       throw new Error('This draft has no panel to open.');
     }
-    setIsPanelOpen(true);
+    setOpen('host');
   };
   const closePanel = (): void => {
-    setIsPanelOpen(false);
+    setOpen(undefined);
   };
   const action = host.slots?.draftAction?.(api, openPanel);
-  const beside =
-    Panel === undefined ? undefined : (
-      <Panel api={api} isOpen={isPanelOpen} onOpen={openPanel} onClose={closePanel} />
-    );
-  return <PageFrame {...frame} primary={action ?? frame.primary} beside={beside} />;
+  const beside = (
+    <>
+      <DependenciesPanel
+        api={api}
+        isOpen={open === 'dependencies'}
+        onClose={closePanel}
+        dependencies={dependencies}
+      />
+      {Panel !== undefined && (
+        <Panel api={api} isOpen={open === 'host'} onOpen={openPanel} onClose={closePanel} />
+      )}
+    </>
+  );
+  const actions = [
+    ...(frame.actions ?? []),
+    {
+      id: 'dependencies',
+      label: dependencies.label,
+      onAction: () => setOpen(open === 'dependencies' ? undefined : 'dependencies')
+    }
+  ];
+  return <PageFrame {...frame} actions={actions} primary={action ?? frame.primary} beside={beside} />;
 }
 
 /*

@@ -89,7 +89,7 @@ export function createPythonPackageTools(
           ? listPythonImports(cell.source).map(entry => ({...entry, cell: cell.name}))
           : []
       )
-      .filter(entry => !isBuiltin(entry.module));
+      .filter(entry => !checkIsPythonBuiltinModule(entry.module));
     if (imports.length === 0) {
       return emptyCheck(listRootNames(notebook));
     }
@@ -133,7 +133,7 @@ export function createPythonPackageTools(
     const modules = imported.filter(module => !refusedModules.has(module));
     if (roots.size === 0) {
       await checkModules(undefined, roots, modules, discovered);
-      return emptyCheck([]);
+      return readIncluded(modules);
     }
     const environment =
       discovered.size === 0 && pinned !== undefined
@@ -141,6 +141,18 @@ export function createPythonPackageTools(
         : await readFoundEnvironment(roots, resolved, discovered);
     await checkModules(environment, roots, modules, discovered);
     return finish(environment, roots, modules);
+  }
+
+  /** @sideEffect Reads the already verified interpreter catalog for its imported package versions. */
+  async function readIncluded(modules: readonly string[]): Promise<PythonPackageCheck> {
+    if (modules.length === 0) {
+      return emptyCheck([]);
+    }
+    const catalog = await readCatalog(modules[0] ?? 'Python packages');
+    const included = [...catalog.packages.values()].filter(entry =>
+      entry.imports.some(module => modules.includes(module.split('.')[0] ?? module))
+    );
+    return {...emptyCheck([]), included};
   }
 
   /**
@@ -362,6 +374,15 @@ export function createPythonPackageTools(
   };
 }
 
+/*
+ * Helpers.
+ */
+
+/** Python's own modules and the interpreter bridge never resolve through PyPI. */
+export function checkIsPythonBuiltinModule(module: string): boolean {
+  return BUILTIN_MODULES.has(module) || STANDARD_PYTHON_MODULES.has(module);
+}
+
 /** A failure placed at each import of the package it names, or at every import when it names none. */
 function describeFailure(
   imports: readonly (PythonImport & {readonly cell: string})[],
@@ -550,7 +571,7 @@ function appendSdkProviders(
 
 /** @sideEffect Records import roots without shadowing runtime-provided modules. */
 function recordProvider(providers: Map<string, string>, module: string, packageName: string): void {
-  if (!isBuiltin(module)) {
+  if (!checkIsPythonBuiltinModule(module)) {
     providers.set(module, packageName);
   }
 }
@@ -789,10 +810,6 @@ function samePin(left: LockEntry, right: LockEntry | undefined): boolean {
     left.version === right.version &&
     left.sha256.toLowerCase() === right.sha256.toLowerCase()
   );
-}
-
-function isBuiltin(module: string): boolean {
-  return BUILTIN_MODULES.has(module) || STANDARD_PYTHON_MODULES.has(module);
 }
 
 function tables(entries: readonly (readonly [string, LockEntry])[]): LockTables {

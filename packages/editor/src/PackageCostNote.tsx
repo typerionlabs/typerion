@@ -3,7 +3,7 @@
  * when that is a lot.
  */
 
-import {listRPackages} from '@typerionlabs/runtime/r-packages';
+import {listRPackages} from '@typerionlabs/format/cells';
 import {formatFileSize} from '@typerionlabs/ui/fileSize';
 
 import type {PackageCost} from '#/runStates.ts';

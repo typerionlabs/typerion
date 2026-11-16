@@ -1238,7 +1238,9 @@ test('a page whose effects React closes and reopens, as strict mode does, still 
   await typeAtEnd('Source of cell other', ' // typed');
 
   await expect
-    .poll(() => checkBarShows(screen, 'Couldn’t save. Storage is down.'), {timeout: SAVE_DELAY_MS * 4})
+    .poll(() => screen.container.querySelector('[data-save-state="failed"]')?.checkVisibility(), {
+      timeout: SAVE_DELAY_MS * 4
+    })
     .toBe(true);
 });
 

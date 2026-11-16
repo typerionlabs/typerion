@@ -5,10 +5,11 @@
  */
 
 import type {Lock} from '@typerionlabs/format';
+import {listRPackageUses} from '@typerionlabs/format/cells';
+import type {RPackageUse} from '@typerionlabs/format/cells';
 import {MAX_CHECKED_R_PACKAGES} from '@typerionlabs/runtime';
 import type {RPackageCheck, RuntimeHost} from '@typerionlabs/runtime';
-import {describeMissing, listRPackageUses} from '@typerionlabs/runtime/r-packages';
-import type {RPackageUse} from '@typerionlabs/runtime/r-packages';
+import {describeMissing} from '@typerionlabs/runtime/r-packages';
 import type {RefObject} from 'react';
 import {useState} from 'react';
 

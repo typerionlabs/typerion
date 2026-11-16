@@ -3,5 +3,4 @@
  * run's words for one webR can't provide.
  */
 
-export {describeMissing, listRPackages, listRPackageUses} from '#/sandbox/r/rPackages.ts';
-export type {RPackageUse} from '#/sandbox/r/rPackages.ts';
+export {describeMissing} from '#/sandbox/r/rPackages.ts';

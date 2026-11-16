@@ -1,0 +1,130 @@
+import type {Notebook} from '@typerionlabs/format';
+import {checkIsNodeSpecifier, listRPackages} from '@typerionlabs/format/cells';
+import type {PythonPackageEnvironment} from '@typerionlabs/python';
+import {listPythonImports} from '@typerionlabs/python/imports';
+import {normalizePythonPackageName} from '@typerionlabs/python/names';
+
+import {listPackageSpecifiers} from '#/npmPackages.ts';
+import {checkIsPythonBuiltinModule} from '#/pythonPackages.ts';
+import {parsePackageSpecifier} from '#/typeAcquisition.ts';
+import type {BuildResult} from '#/types/compile.ts';
+import type {
+  AcquiredNotebookDependency,
+  NotebookImportAcquisition,
+  NotebookSourceImport
+} from '#/types/notebookImports.ts';
+import type {PythonPackageCheck} from '#/types/python.ts';
+
+/*
+ * Types.
+ */
+
+type DependencyUsage = NonNullable<BuildResult['dependencies']>;
+type PackageUse = DependencyUsage['packages'][number];
+
+/*
+ * Constants.
+ */
+
+const EMPTY_PYTHON_ENVIRONMENT: PythonPackageEnvironment = {wheels: [], pyodide: [], modules: []};
+
+/*
+ * Helpers.
+ */
+
+/** Package ownership comes from the checked environment, never an editor's source scan. */
+export function computeDependencyUsage(
+  notebook: Notebook,
+  imports: readonly NotebookSourceImport[],
+  python: PythonPackageCheck,
+  acquired: NotebookImportAcquisition
+): NonNullable<BuildResult['dependencies']> {
+  const npm: PackageUse[] = imports.flatMap(entry =>
+    listPackageSpecifiers([entry.specifier]).map(specifier => ({
+      source: 'npm',
+      name: parsePackageSpecifier(specifier).name,
+      cellNames: [entry.cell]
+    }))
+  );
+  const native = notebook.cells.flatMap((cell): readonly PackageUse[] => {
+    if (cell.language === 'r') {
+      return listRPackages(cell.source).map(name => ({source: 'cran', name, cellNames: [cell.name]}));
+    }
+    if (cell.language !== 'py') {
+      return [];
+    }
+    return listPythonImports(cell.source).flatMap(({module}): readonly PackageUse[] => {
+      if (checkIsPythonBuiltinModule(module)) {
+        return [];
+      }
+      return [computePythonPackageUse(module, cell.name, python)];
+    });
+  });
+  const brought = acquired.nodes.flatMap(({notebook: dependency, specifier}) =>
+    (['npm', 'pypi', 'cran'] as const).flatMap(source =>
+      Object.entries(dependency.lock.packages[source] ?? {}).map(([name, pin]): PackageUse => ({
+        source,
+        name,
+        cellNames: [],
+        version: pin.version,
+        from: specifier
+      }))
+    )
+  );
+  const nodes = [
+    ...new Set([
+      ...imports.filter(entry => checkIsNodeSpecifier(entry.specifier)).map(entry => entry.specifier),
+      ...Object.keys(notebook.lock.imports ?? {})
+    ])
+  ].map(specifier => ({
+    specifier,
+    cellNames: [...new Set(imports.filter(entry => entry.specifier === specifier).map(entry => entry.cell))],
+    kind: readNodeKind(acquired.imports.get(specifier)),
+    failure: acquired.failures.get(specifier)?.message
+  }));
+  return {packages: [...npm, ...native, ...brought], nodes};
+}
+
+/** Pins stay authored even after all their importers have gone. */
+export function computeUnimportedPins(
+  notebook: Notebook,
+  usage: NonNullable<BuildResult['dependencies']>,
+  python: PythonPackageCheck
+): NonNullable<BuildResult['unimportedPins']> {
+  const unused = (source: 'npm' | 'cran'): readonly string[] => {
+    const used = new Set(
+      usage.packages
+        .filter(entry => entry.source === source && entry.from === undefined)
+        .map(entry => entry.name)
+    );
+    return Object.keys(notebook.lock.packages[source] ?? {}).filter(name => !used.has(name));
+  };
+  const pins = {npm: unused('npm'), cran: unused('cran')};
+  if (python.unimportedRoots === undefined) {
+    return pins;
+  }
+  return {...pins, pypi: python.unimportedRoots};
+}
+
+function readNodeKind(
+  dependency: AcquiredNotebookDependency | undefined
+): DependencyUsage['nodes'][number]['kind'] {
+  if (dependency === undefined) {
+    return undefined;
+  }
+  return dependency.kind === 'module' ? 'constants' : 'notebook';
+}
+
+function computePythonPackageUse(module: string, cellName: string, python: PythonPackageCheck): PackageUse {
+  const environment = python.environment ?? EMPTY_PYTHON_ENVIRONMENT;
+  const included = (python.included ?? []).find(entry =>
+    entry.imports.some(name => name.split('.')[0] === module)
+  );
+  const provider = environment.modules.find(entry => entry.module === module)?.packageName;
+  const name = provider ?? included?.name ?? normalizePythonPackageName(module);
+  const builtin = environment.pyodide.find(entry => entry.name === name) ?? included;
+  if (builtin !== undefined) {
+    return {source: 'python', name, cellNames: [cellName], version: builtin.version};
+  }
+  return {source: 'pypi', name, cellNames: [cellName]};
+}
