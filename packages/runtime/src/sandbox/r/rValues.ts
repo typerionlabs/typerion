@@ -9,7 +9,7 @@
 import type {ResultColumn, ResultColumnType} from '@typerionlabs/format';
 
 import {makeTransportPick, readTransportPick} from '#/sandbox/pickTransport.ts';
-import {PICK_PREFLIGHT_WORK_LIMIT} from '#/sandbox/pickValue.ts';
+import {describePickType, PICK_PREFLIGHT_WORK_LIMIT} from '#/sandbox/pickValue.ts';
 import type {PickData} from '#/sandbox/pickValue.ts';
 import {readReaderFileKey} from '#/sandbox/readerFiles.ts';
 import type {
@@ -512,7 +512,7 @@ function readRType(node: RJsNode, shape: 'value' | 'column', depth: number): str
     case 'file':
       return 'File';
     case 'pick':
-      return 'unknown';
+      return describeRPickType(node, depth);
     case 'table':
       return readRTableType(fields, depth);
     case 'named':
@@ -523,6 +523,17 @@ function readRType(node: RJsNode, shape: 'value' | 'column', depth: number): str
       return readRArrayType(fields, shape, depth);
     default:
       return readRVectorType(fields, kind, shape);
+  }
+}
+
+/** A pick's type from the axis it holds, or `unknown` for a pick of marks or one that doesn't decode. */
+function describeRPickType(node: RJsNode, depth: number): string {
+  try {
+    const decoded = readRValue(node, depth);
+    const data = decoded === undefined ? undefined : readTransportPick(decoded.value);
+    return (data === undefined ? undefined : describePickType(data)) ?? 'unknown';
+  } catch {
+    return 'unknown';
   }
 }
 

@@ -58,6 +58,9 @@ export const PICK_PREFLIGHT_WORK_LIMIT = FIGURE_CAPS['vega-lite'].length * 8;
 
 const pickData = new WeakMap<object, PickData>();
 
+/** Where a notebook's TypeScript finds the pick types. */
+const VIEW_MODULE = "import('typerion:view')";
+
 /*
  * Helpers.
  */
@@ -193,6 +196,18 @@ function assertAxisCalendar(axis: ChartPickAxis | undefined, part: ChartPickPart
 function chargeWork(budget: {remaining: number}, work: number): boolean {
   budget.remaining -= work;
   return budget.remaining >= 0;
+}
+
+/**
+ * The TypeScript type a pick along an axis reads as, such as `Pick<Date>`, from the axis it was made
+ * along. An axis names its kind whether or not a reader has picked, so a pick never changes its reader's
+ * types. A pick of marks has none here: its rows' columns are the author's to say.
+ */
+export function describePickType(data: PickData): string | undefined {
+  if (data.kind === 'xy') {
+    return `${VIEW_MODULE}.PickXY<${describeAxisValueType(data.x)}, ${describeAxisValueType(data.y)}>`;
+  }
+  return data.kind === 'axis' ? `${VIEW_MODULE}.Pick<${describeAxisValueType(data)}>` : undefined;
 }
 
 export function revivePickData(data: PickData) {
@@ -425,4 +440,20 @@ function assertCalendarTime(value: number): void {
   if (!parsed.success) {
     throw new RangeError(parsed.issues[0].message);
   }
+}
+
+/** The type of one value along an axis: its kind's, or its categories' own when it has them. */
+function describeAxisValueType({axis, part}: AxisData): string {
+  if (axis?.kind === 'time') {
+    return 'Date';
+  }
+  if (axis?.kind === 'number' || part.kind === 'range') {
+    return 'number';
+  }
+  const categories = axis?.kind === 'category' ? axis.categories : readPartCategories(part);
+  return typeof categories[0] === 'number' ? 'number' : 'string';
+}
+
+function readPartCategories(part: ChartPickPart): readonly ChartCategory[] {
+  return part.kind === 'categories' ? part.categories : [];
 }

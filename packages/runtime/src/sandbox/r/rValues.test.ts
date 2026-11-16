@@ -97,6 +97,48 @@ test('R row types omit a list column when one native-only member prevents it fro
   expect(computeRSharedType(frame)).toBe('Record<string,never>[]');
 });
 
+test.each([
+  ['a range with no axis', {t: 'null'}, {kind: ['range'], range: [2, 5]}, 'Pick<number>'],
+  [
+    'a category axis of words, before any pick',
+    {
+      t: 'object',
+      names: ['kind', 'channel', 'title', 'categories', 'isOrdered'],
+      values: [
+        {t: 'chr', v: ['category']},
+        {t: 'chr', v: ['color']},
+        {t: 'chr', v: ['Kind']},
+        {t: 'chr', v: ['rain', 'sun']},
+        {t: 'lgl', v: [false]}
+      ]
+    },
+    {kind: ['all']},
+    'Pick<string>'
+  ]
+])('a shared pick along %s is typed by what it holds, picked or not', (_name, axis, part, type) => {
+  const partNode =
+    'range' in part
+      ? {
+          t: 'object',
+          names: ['kind', 'range'],
+          values: [
+            {t: 'chr', v: part.kind},
+            {t: 'num', v: part.range}
+          ]
+        }
+      : {t: 'object', names: ['kind'], values: [{t: 'chr', v: part.kind}]};
+  const node = tag({
+    t: 'pick',
+    id: 1,
+    data: {t: 'object', names: ['kind', 'axis', 'part'], values: [{t: 'chr', v: ['axis']}, axis, partNode]}
+  });
+  expect(computeRSharedType(node)).toBe(`import('typerion:view').${type}`);
+});
+
+test('a shared pick whose data is no pick keeps the type no reader can misuse', () => {
+  expect(computeRSharedType(tag({t: 'pick', id: 1, data: {t: 'chr', v: ['not a pick']}}))).toBe('unknown');
+});
+
 describe('readRValue', () => {
   test('decodes an aliased native pick only through its checked tagged data', () => {
     const node = tag({
