@@ -4,9 +4,9 @@ import {createNotebookChecker} from '@typerionlabs/compiler/browser';
 import {computePublishedNotebookHash, readNotebookFile} from '@typerionlabs/format';
 import type {PublishedNotebookSnapshot} from '@typerionlabs/format';
 import {RUNTIME_LOAD_MS} from '@typerionlabs/runtime';
-import {expect, test} from 'vitest';
+import {expect, onTestFinished, test} from 'vitest';
 import {render} from 'vitest-browser-react';
-import {page, userEvent} from 'vitest/browser';
+import {commands, page, userEvent} from 'vitest/browser';
 
 import {claimPageReload} from '#/lib/pageReload.ts';
 import {NotebookReader} from '#/NotebookReader.tsx';
@@ -171,6 +171,51 @@ test(
     screen.getByRole('slider', {name: 'Amount'}).element().scrollIntoView({block: 'center'});
     await nudgeAmount(1);
     await expectProse('Observed 103, source starts 0.');
+  },
+  TEST_TIMEOUT_MS
+);
+
+test.each(['python', 'r'] as const)(
+  'a slow reader holds an imported %s notebook while independent controls run, then starts its caller',
+  async language => {
+    Object.defineProperty(navigator, 'connection', {
+      value: {effectiveType: '3g', saveData: false},
+      configurable: true
+    });
+    onTestFinished(() => {
+      Reflect.deleteProperty(navigator, 'connection');
+    });
+    const native = await publish(
+      language === 'python'
+        ? '```python {#native}\nanswer = 42\n__all__ = ["answer"]\n```'
+        : "```r {#native}\n#' @export\nanswer <- 42\n```"
+    );
+    const source = await prepare(
+      [
+        withTotal(sliderCell(2, 7)),
+        '<!-- cell distance -->\n\n' + LONG_PROSE,
+        '```ts {#caller}\n' +
+          "import {answer} from 'typerion:lab/native';\n" +
+          'export const result = Number(answer) + 1;\n```'
+      ].join('\n\n'),
+      async () => ({kind: 'notebook', snapshot: native})
+    );
+    await commands.watchPythonPrestart(['pyodide.mjs', 'webr.mjs']);
+    onTestFinished(() => commands.stopPythonPrestart());
+    const screen = await render(
+      <NotebookReader source={source} sandboxOrigin={SANDBOX_ORIGIN} headingPlacement="pageEdge" />
+    );
+    await expectProse('Total 14.');
+    await nudgeAmount(1);
+    await expectProse('Total 21.');
+    expect(await commands.readPythonPrestart()).toEqual([]);
+    expect(readValue('caller', 'result')).toBeUndefined();
+
+    screen.getByRole('listitem', {name: 'Cell caller', exact: true}).element().scrollIntoView();
+    await waitForValue('caller', 'result', '43');
+    expect(await commands.readPythonPrestart()).toContainEqual(
+      expect.stringContaining(language === 'python' ? 'pyodide.mjs' : 'webr.mjs')
+    );
   },
   TEST_TIMEOUT_MS
 );

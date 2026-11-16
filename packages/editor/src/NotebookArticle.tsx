@@ -62,7 +62,12 @@ export function NotebookArticle({
     reached: new Set<string>()
   });
   const reachCell = useEffectEvent(runtime.onReachCell);
-  usePythonPrestart(root, cells, pythonPrestart?.imports, pythonPrestart?.onPreload);
+  usePythonPrestart(
+    root,
+    cells,
+    pythonPrestart?.imports,
+    runtime.runId === undefined ? undefined : pythonPrestart?.onPreload
+  );
 
   useEffect(() => {
     const article = root.current;

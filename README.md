@@ -1005,6 +1005,12 @@ readiness and discards queued requests when their manifest or host retires. Pack
 an interpreter that has never posted a body and has no queued body. Used interpreters still reset when
 the admitted wheel environment changes.
 
+Library articles and Preview preload Python after page load and idle, once a cell that needs it is
+within three screen heights. The margin follows viewport resizing. Only a reported `4g` connection
+without data saving permits this speculative download. Slow or unknown connections wait until reached
+output needs Python, and R never preloads. Core readers run reached output live rather than showing a
+recorded first render. Draft editors run the whole notebook on opening, regardless of connection speed.
+
 Compiler source admission is limited to 8,000,000 expanded bytes per file, 32,000,000 per wheel,
 5,000 archive entries per wheel and 64,000,000 expanded source bytes per acquisition. Entries are
 checked before inflation. These source limits are not a browser or process memory cap.

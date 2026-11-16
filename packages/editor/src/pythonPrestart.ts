@@ -12,8 +12,8 @@ import type {ArticleCell} from '#/types/reader.ts';
  * Constants.
  */
 
-/** How near the screen a cell that needs Python starts Python loading: within three screens. */
-const PYTHON_AHEAD_MARGIN = '300% 0px';
+/** Root-margin percentages measure width, so use the reader's screen height instead. */
+const PYTHON_AHEAD_SCREENS = 3;
 
 /** At most this long to wait for an idle moment before starting Python anyway. */
 const IDLE_TIMEOUT_MS = 3000;
@@ -70,23 +70,39 @@ export function watchPythonCells(
   if (view === null || names.size === 0 || !('requestIdleCallback' in view)) {
     return () => undefined;
   }
-  const handles: {idle: number | undefined} = {idle: undefined};
-  const observer = new IntersectionObserver(
-    entries => {
-      if (entries.some(entry => entry.isIntersecting)) {
-        observer.disconnect();
-        handles.idle ??= view.requestIdleCallback(preload, {timeout: IDLE_TIMEOUT_MS});
-      }
-    },
-    {root: article.ownerDocument, rootMargin: PYTHON_AHEAD_MARGIN}
-  );
-  for (const section of article.querySelectorAll<HTMLElement>('[data-reader-section]')) {
-    if (names.has(section.getAttribute('data-cell') ?? '')) {
-      observer.observe(section);
+  const handles: {idle: number | undefined; observer: IntersectionObserver | undefined} = {
+    idle: undefined,
+    observer: undefined
+  };
+  const watch = (): void => {
+    handles.observer?.disconnect();
+    if (handles.idle !== undefined) {
+      return;
     }
-  }
+    const observer = new IntersectionObserver(
+      entries => {
+        if (entries.some(entry => entry.isIntersecting)) {
+          observer.disconnect();
+          handles.idle ??= view.requestIdleCallback(preload, {timeout: IDLE_TIMEOUT_MS});
+        }
+      },
+      {
+        root: article.ownerDocument,
+        rootMargin: `${article.ownerDocument.documentElement.clientHeight * PYTHON_AHEAD_SCREENS}px 0px`
+      }
+    );
+    handles.observer = observer;
+    for (const section of article.querySelectorAll<HTMLElement>('[data-reader-section]')) {
+      if (names.has(section.getAttribute('data-cell') ?? '')) {
+        observer.observe(section);
+      }
+    }
+  };
+  watch();
+  view.addEventListener('resize', watch);
   return () => {
-    observer.disconnect();
+    view.removeEventListener('resize', watch);
+    handles.observer?.disconnect();
     if (handles.idle !== undefined) {
       view.cancelIdleCallback(handles.idle);
     }

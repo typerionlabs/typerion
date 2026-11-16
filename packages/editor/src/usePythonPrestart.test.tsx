@@ -3,7 +3,7 @@ import type {ReaderImports, RunCell, RuntimeMessage} from '@typerionlabs/runtime
 import {useRef} from 'react';
 import {afterEach, expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
-import {commands} from 'vitest/browser';
+import {commands, page} from 'vitest/browser';
 
 import {createDeferred} from '#/async.fixture.ts';
 import type {PythonPrestartScope} from '#/runtimePage.fixture.tsx';
@@ -194,6 +194,20 @@ test('a Python section outside the three-screen margin waits until it nears', as
   expect(onPreload).not.toHaveBeenCalled();
 
   await screen.rerender(<Article cells={PYTHON_CELLS} onPreload={onPreload} />);
+  await settleWatch();
+  await expect.poll(() => onPreload.mock.calls.length).toBe(1);
+});
+
+test('three screens measures height on a wide viewport and follows a resize', async () => {
+  setConnection(FAST);
+  await page.viewport(1280, 400);
+  onTestFinished(() => page.viewport(800, 600));
+  const onPreload = vi.fn();
+  await render(<Article cells={PYTHON_CELLS} onPreload={onPreload} distance="fourScreens" />);
+  await settleWatch();
+  expect(onPreload).not.toHaveBeenCalled();
+
+  await page.viewport(1280, 800);
   await settleWatch();
   await expect.poll(() => onPreload.mock.calls.length).toBe(1);
 });
@@ -394,13 +408,14 @@ function Article({
   cells: readonly ArticleCell[];
   imports?: ReaderImports;
   onPreload: () => void;
-  distance?: 'near' | 'far';
+  distance?: 'near' | 'far' | 'fourScreens';
 }) {
   const root = useRef<HTMLElement>(null);
+  const heights = {near: 0, far: '1000vh', fourScreens: '2000px'};
   usePythonPrestart(root, cells, imports, onPreload);
   return (
     <article ref={root}>
-      <div style={{height: distance === 'far' ? '1000vh' : 0}} />
+      <div style={{height: heights[distance]}} />
       {cells.map(({id, cell: {name}}) => (
         <section key={id} data-reader-section data-reader-id={id} data-cell={name}>
           {name}

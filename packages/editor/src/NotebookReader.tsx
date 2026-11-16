@@ -219,6 +219,10 @@ function ReaderSession({
         problems={lookups.problems}
         runtime={runtime}
         listRef={listRef}
+        pythonPrestart={{
+          imports: source.program.imports,
+          onPreload: () => admitted.current?.runtime.preloadPython()
+        }}
       />
       <iframe key={frameKey} ref={frameRef} title="Notebook runtime" hidden />
     </div>
