@@ -24,6 +24,13 @@ import {
 import {chartDataSchema, recordedChartDataSchema, tableDisplaySchema} from '#/schemas/tables.ts';
 
 /*
+ * Constants.
+ */
+
+/** Below every table a run counts, which start at zero. */
+const RECORDED_TABLE_ID = -1;
+
+/*
  * Schemas.
  */
 
@@ -328,6 +335,18 @@ export function checkHasChartRedrawMap(binding: FigureValue['pick'], redraw: Cha
     }
   }
   return true;
+}
+
+/**
+ * A recorded display as a page draws it before its cell runs. Its table takes an identity no run
+ * issues, so a page of rows asked of it then is never mistaken for a live table's.
+ */
+export function reviveRecordedDisplay(display: RecordedDisplayValue): DisplayValue {
+  if (display.kind === 'table') {
+    return {...display, tableId: RECORDED_TABLE_ID};
+  }
+  const data = display.data === undefined ? undefined : {...display.data, tableId: RECORDED_TABLE_ID};
+  return {...display, data};
 }
 
 /** Preserves display data without granting retained runtime operations. */

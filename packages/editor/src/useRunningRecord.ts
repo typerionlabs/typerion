@@ -3,6 +3,7 @@ import {useEffect, useRef, useState} from 'react';
 import {createRunningRecord} from '#/runningRecord.ts';
 import type {RunningRecord} from '#/runningRecord.ts';
 import {holdUnfinishedCells} from '#/runStates.ts';
+import type {NotebookRun} from '#/runStates.ts';
 import {createRunStore} from '#/runStore.ts';
 import type {RunStore} from '#/runStore.ts';
 
@@ -28,8 +29,8 @@ type RecordOpening = {
  * reactive runs, own the running stamps rather than queued requests.
  * @sideEffect Owns the running record, runtime subscription and departure listener.
  */
-export function useRunningRecord(): RunningSession {
-  const [runs] = useState(createRunStore);
+export function useRunningRecord(initialRun?: NotebookRun): RunningSession {
+  const [runs] = useState(() => createRunStore(initialRun));
   const opening = useRef<RecordOpening | undefined>(undefined);
   useEffect(() => {
     const record = createRunningRecord(window.location.pathname, readStorage(), navigator.locks);

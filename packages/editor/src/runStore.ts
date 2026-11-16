@@ -38,8 +38,9 @@ export type RunStore = {
  * Helpers.
  */
 
-export function createRunStore(): RunStore {
-  const state = {run: NO_RUN};
+/** A store of `initial`, such as what a recorded reader shows before its runtime exists. */
+export function createRunStore(initial: NotebookRun = NO_RUN): RunStore {
+  const state = {run: initial};
   const listeners = new Set<() => void>();
   const reportListeners = new Set<(report: RuntimeReport) => void>();
   const update: RunStore['update'] = change => {

@@ -1,4 +1,5 @@
 import type {RuntimeHost, SandboxSeparation} from '@typerionlabs/runtime';
+import type {RecordedViewSnapshot} from '@typerionlabs/runtime/recording';
 import {Notice, useIsHydrated} from '@typerionlabs/ui';
 import {useEffect, useEffectEvent, useRef, useState} from 'react';
 
@@ -8,6 +9,7 @@ import {NotebookArticle} from '#/NotebookArticle.tsx';
 import {PageHeading} from '#/PageHeading.tsx';
 import {NEWER_PAGE, READER_PAGE_VERSION, UNREADABLE_PAGE} from '#/readerPage.ts';
 import {restoreReaderState, runReaderProgram} from '#/readerSession.ts';
+import {computeRecordedRun} from '#/recordedRun.ts';
 import {holdFrozenRuns} from '#/runHolds.ts';
 import {holdForErrors} from '#/runStates.ts';
 import type {RunSources} from '#/runStates.ts';
@@ -74,13 +76,19 @@ export function NotebookReader({
   sandboxOrigin,
   headingPlacement,
   separation = 'host',
-  browser = WINDOW_BROWSER
+  browser = WINDOW_BROWSER,
+  record
 }: {
   readonly source: NotebookReaderSource;
   readonly sandboxOrigin: string;
   readonly headingPlacement: HeadingPlacement;
   readonly separation?: SandboxSeparation;
   readonly browser?: ReaderBrowser;
+  /**
+   * The recorded first render of this exact source, which each cell shows until its own run reports.
+   * Its caller has checked it against the source.
+   */
+  readonly record?: RecordedViewSnapshot;
 }) {
   const [session, setSession] = useState(() => ({source, sandboxOrigin, separation, revision: 0}));
   if (
@@ -104,6 +112,7 @@ export function NotebookReader({
       sandboxOrigin={sandboxOrigin}
       headingPlacement={headingPlacement}
       separation={separation}
+      record={record}
     />
   );
 }
@@ -112,15 +121,29 @@ function ReaderSession({
   source,
   sandboxOrigin,
   headingPlacement,
-  separation
+  separation,
+  record
 }: {
   readonly source: NotebookReaderSource;
   readonly sandboxOrigin: string;
   readonly headingPlacement: HeadingPlacement;
   readonly separation: SandboxSeparation;
+  readonly record: RecordedViewSnapshot | undefined;
 }) {
   useEffect(watchControlAnchors, []);
-  const session = useNotebookRuntime(sandboxOrigin, separation, 'read');
+  const lookups = readReaderLookups(source);
+  const [recordedRun] = useState(() =>
+    record === undefined ? undefined : computeRecordedRun(record, lookups.sources)
+  );
+  const session = useNotebookRuntime(
+    sandboxOrigin,
+    separation,
+    'read',
+    undefined,
+    undefined,
+    undefined,
+    recordedRun
+  );
   const {
     runs,
     runtimeRef,
@@ -138,7 +161,6 @@ function ReaderSession({
   const admitted = useRef<ReaderAdmission | undefined>(undefined);
   const [runId, setRunId] = useState<number | undefined>(undefined);
   const cells = source.page.cells.map(cell => ({id: cell.name, cell}));
-  const lookups = readReaderLookups(source);
 
   /** @sideEffect Admits the complete build and associates its exact prose expressions with the run. */
   const runProgram = async (admission: 'near' | 'all'): Promise<void> => {

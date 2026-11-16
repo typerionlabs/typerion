@@ -177,6 +177,35 @@ test(
   PREPARE_TIMEOUT_MS
 );
 
+test(
+  "the server paint of a recorded reader holds its recorded prose values, so they're read before JavaScript",
+  async () => {
+    const html = renderToString(
+      <NotebookReader
+        source={await readBuild(RECORDS_TEXT)}
+        sandboxOrigin="https://reader.example.test"
+        headingPlacement="pageEdge"
+        record={{
+          version: 2,
+          notebookHash: '',
+          frameCssHash: '',
+          cells: new Map([
+            [
+              'constructor',
+              {status: 'finished', logs: [], omittedLogs: 0, exports: [], controls: [], text: ['500']}
+            ]
+          ]),
+          omitted: []
+        }}
+      />
+    );
+
+    expect(html).toMatch(/claim at[^<]*(<[^>]+>)*500/u);
+    expect(typeof window).toBe('undefined');
+  },
+  PREPARE_TIMEOUT_MS
+);
+
 /*
  * Helpers.
  */

@@ -512,6 +512,12 @@ export const controlSnapshotsSchema = v.pipe(
   v.readonly()
 );
 
+/** The identities a recorded control lost, as ones no run issues. */
+const RECORDED_IDENTITY: Readonly<Partial<Record<string, object>>> = {
+  file: {key: 'typerion-recorded', revision: 0},
+  chartPick: {bindingId: 'typerion-recorded'}
+};
+
 /*
  * Inferred types.
  */
@@ -563,6 +569,22 @@ export function computeRecordedControls(
       count: control.count,
       value: control.value
     };
+  });
+}
+
+/**
+ * Recorded controls as a page draws them before their cell runs: every field their kind has, and for
+ * a file input or a chart pick an identity no run issues, so what a reader does to one before then
+ * matches no live control.
+ */
+export function reviveRecordedControls(
+  controls: readonly RecordedControlDescriptor[]
+): readonly ControlDescriptor[] {
+  return controls.map(control => {
+    const kind = controlDescriptorSchema.options.find(option => option.entries.kind.literal === control.kind);
+    const recorded: Readonly<Record<string, unknown>> = control;
+    const fields = Object.fromEntries(Object.keys(kind?.entries ?? {}).map(key => [key, recorded[key]]));
+    return v.parse(controlDescriptorSchema, {...fields, ...RECORDED_IDENTITY[control.kind]});
   });
 }
 

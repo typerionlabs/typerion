@@ -4,6 +4,7 @@ import {createNotebookChecker} from '@typerionlabs/compiler/browser';
 import {computePublishedNotebookHash, readNotebookFile} from '@typerionlabs/format';
 import type {PublishedNotebookSnapshot} from '@typerionlabs/format';
 import {RUNTIME_LOAD_MS} from '@typerionlabs/runtime';
+import type {RecordedCellSnapshot, RecordedViewSnapshot} from '@typerionlabs/runtime/recording';
 import {expect, onTestFinished, test} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {commands, page, userEvent} from 'vitest/browser';
@@ -36,6 +37,15 @@ const NEAR_SCREEN_GAP_PX = 200;
 const PAGE_ADDRESS = 'https://milo.example/notebooks/stars';
 const PAGE_CELL = '```ts {#a}\nexport const a = 1;\n```';
 const WIDE_SCREEN = {width: 1280, height: 900};
+
+/** A cell that finished and showed nothing, for a test to add what it recorded. */
+const RECORDED_CELL = {
+  status: 'finished',
+  logs: [],
+  omittedLogs: 0,
+  exports: [],
+  controls: []
+} as const satisfies RecordedCellSnapshot;
 
 const PHONE_SCREEN = {width: 320, height: 640};
 
@@ -605,6 +615,57 @@ test(
   RUNTIME_LOAD_MS * 2
 );
 
+test(
+  'a recorded reader shows its first render with no runtime, and each live result replaces its own',
+  async () => {
+    const source = await prepare(
+      [
+        '```ts {#stars}\nexport const count = 42;\n```',
+        '<!-- cell tally -->\nThe sky holds ${cell.stars.count} stars.'
+      ].join('\n\n')
+    );
+    const record = recordOf(
+      [
+        'stars',
+        {
+          ...RECORDED_CELL,
+          display: {
+            kind: 'table',
+            columns: [{name: 'star', align: 'start'}],
+            rows: [['Vega']],
+            rowCount: 1
+          }
+        }
+      ],
+      ['tally', {...RECORDED_CELL, text: ['41']}]
+    );
+
+    const silent = await render(
+      <NotebookReader
+        source={source}
+        sandboxOrigin={SILENT_SANDBOX_ORIGIN}
+        headingPlacement="pageEdge"
+        record={record}
+      />
+    );
+    await expect.element(silent.getByText('The sky holds 41 stars.')).toBeVisible();
+    await expect.element(silent.getByRole('cell', {name: 'Vega', exact: true})).toBeVisible();
+    await silent.unmount();
+
+    const live = await render(
+      <NotebookReader
+        source={source}
+        sandboxOrigin={SANDBOX_ORIGIN}
+        headingPlacement="pageEdge"
+        record={record}
+      />
+    );
+    await expect.element(live.getByText('The sky holds 42 stars.'), {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
+    await expect.element(live.getByRole('cell', {name: 'Vega', exact: true})).not.toBeInTheDocument();
+  },
+  TEST_TIMEOUT_MS
+);
+
 /*
  * Helpers.
  */
@@ -723,4 +784,8 @@ function createStorage(behavior: 'keeping' | 'refusing' = 'keeping'): Storage {
     setItem: (key, value) => (behavior === 'refusing' ? refuse() : void items.set(key, value)),
     removeItem: key => void items.delete(key)
   };
+}
+
+function recordOf(...cells: readonly (readonly [string, RecordedCellSnapshot])[]): RecordedViewSnapshot {
+  return {version: 2, notebookHash: '', frameCssHash: '', cells: new Map(cells), omitted: []};
 }

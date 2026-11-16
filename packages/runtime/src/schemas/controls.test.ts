@@ -4,6 +4,7 @@ import {describe, expect, test} from 'vite-plus/test';
 import {
   checkIsControlValue,
   computeRecordedControls,
+  reviveRecordedControls,
   describeReaderFileRefusal,
   controlDescriptorsSchema,
   controlSnapshotsSchema,
@@ -319,6 +320,39 @@ describe('recorded controls', () => {
     expect(v.safeParse(recordedControlDescriptorsSchema, JSON.parse(JSON.stringify(projected))).success).toBe(
       true
     );
+  });
+
+  test('revives stored controls as a page draws them, without their run identities', () => {
+    const file: ControlDescriptor = {
+      kind: 'file',
+      id: 7,
+      label: 'Notes',
+      accept: ['.txt'],
+      count: 'one',
+      key: 'live-choice-secret',
+      revision: 12,
+      value: []
+    };
+    const chart: ControlDescriptor = {
+      kind: 'chartPick',
+      id: 2,
+      label: undefined,
+      bindingId: 'live-chart',
+      axes: [{kind: 'points', channel: 'points', title: 'Rows'}],
+      value: [{kind: 'points', points: [{series: 0, index: 1}]}],
+      rowCount: 2
+    };
+    const live = [SLIDER, file, chart];
+    const stored = v.parse(
+      recordedControlDescriptorsSchema,
+      JSON.parse(JSON.stringify(computeRecordedControls(live)))
+    );
+
+    const [slider, revivedFile, revivedChart] = reviveRecordedControls(stored);
+
+    expect(slider).toEqual(SLIDER);
+    expect(revivedFile).toEqual({...file, key: 'typerion-recorded', revision: 0});
+    expect(revivedChart).toEqual({...chart, bindingId: 'typerion-recorded'});
   });
 
   test('bounds recorded accept lists without narrowing the live file API', () => {

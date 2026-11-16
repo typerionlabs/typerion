@@ -1,0 +1,51 @@
+import type {RecordedCellSnapshot} from '@typerionlabs/runtime/recording';
+import {expect, test} from 'vitest';
+
+import {computeRecordedRun} from '#/recordedRun.ts';
+
+/*
+ * Constants.
+ */
+
+const SHOWN = {logs: [{level: 'log', text: 'three planets'}], omittedLogs: 0} as const;
+
+/*
+ * Tests.
+ */
+
+test('a recorded cell starts as its run left it, its prose values beside the expressions they answer', () => {
+  const finished: RecordedCellSnapshot = {
+    ...SHOWN,
+    status: 'finished',
+    exports: [{name: 'count', preview: '3'}],
+    controls: [],
+    display: {kind: 'table', columns: [{name: 'planet', align: 'start'}], rows: [['Mars']], rowCount: 1},
+    text: ['3'],
+    caption: 'Counted today.'
+  };
+  const failed: RecordedCellSnapshot = {...SHOWN, status: 'failed', error: 'No sky.', text: ['lost']};
+  const record = {
+    version: 2,
+    notebookHash: '',
+    frameCssHash: '',
+    cells: new Map<string, RecordedCellSnapshot>([
+      ['tally', finished],
+      ['broken', failed]
+    ]),
+    omitted: []
+  } as const;
+
+  const run = computeRecordedRun(record, new Map([['tally', {expressions: ['cell.sky.count']}]]));
+
+  expect(run.cells.get('tally')).toMatchObject({
+    status: 'finished',
+    exports: finished.exports,
+    logs: SHOWN.logs,
+    caption: 'Counted today.',
+    text: {expressions: ['cell.sky.count'], values: ['3']},
+    display: {kind: 'table', rows: [['Mars']]}
+  });
+  // Values with no expressions to answer would fill the wrong places, so they show nowhere.
+  expect(run.cells.get('broken')).toMatchObject({status: 'failed', error: 'No sky.', text: undefined});
+  expect(run.load).toBe('loading');
+});

@@ -21,6 +21,7 @@ import {readFrameTheme, subscribeToFrameTheme} from '#/lib/colorScheme.ts';
 import type {PinningPage} from '#/lib/pinInstalledPackages.ts';
 import {changeReaderControl, matchRows, pickRows} from '#/readerSession.ts';
 import {applyRuntimeLoad, askToStop, NO_RUN} from '#/runStates.ts';
+import type {NotebookRun} from '#/runStates.ts';
 import {useRunValue} from '#/runStore.ts';
 import type {RunStore} from '#/runStore.ts';
 import type {NotebookMode} from '#/types/chrome.ts';
@@ -57,6 +58,7 @@ const PUBLISHED_PAGE_READS_NO_FILES = "A published page can't read a notebook's 
  * Starts the runtime once the returned `frameRef` and `listRef` are on the page, and stops it with them.
  * `readDataFile` reads one of the notebook's files from its store, and a page without one refuses them.
  * `pinningPage` is the page whose lock pins what each R cell's run installed, with its pinner.
+ * `initialRun` is what the page shows before the runtime reports, such as a reader's recorded first render.
  * @sideEffect Starts and stops the runtime, observes the list's cells, and ticks playing clocks.
  */
 export function useNotebookRuntime(
@@ -65,7 +67,8 @@ export function useNotebookRuntime(
   presentation: NotebookMode,
   packageStores?: PackageStores,
   readDataFile?: (sha256: string) => Promise<FileAnswer>,
-  pinningPage?: PinningPage
+  pinningPage?: PinningPage,
+  initialRun?: NotebookRun
 ): {
   readonly runs: RunStore;
   readonly runningRecord: RunningSession;
@@ -90,7 +93,7 @@ export function useNotebookRuntime(
   const {frameKey, restartRuntime, restartingRef} = restart;
   // Read as a string, so a host that rebuilds its object each render doesn't restart the runtime.
   const packageStoreR = packageStores?.r;
-  const runningRecord = useRunningRecord();
+  const runningRecord = useRunningRecord(initialRun);
   const {runs} = runningRecord;
   const {recoveryKey, loseFrame, recoverPackage} = useFrameLoss(runtimeRef, runningRecord, restart);
   // A table asks again only when its inputs change, including after the runtime is replaced.
