@@ -44,6 +44,7 @@ export function computeViewFrame(
       controls={controls}
       completedRevision={run.completedRevision}
       placeholder={shown}
+      sizing={run.sizing?.view}
     />
   );
 }
@@ -91,6 +92,7 @@ export function computeFigure(
       cellName={cellName}
       sandboxOrigin={sandboxOrigin}
       figure={figure}
+      sizing={run.sizing?.display}
       control={chartControl}
       onQuery={tables.onQueryTable}
       onControlChange={tables.onControlChange}

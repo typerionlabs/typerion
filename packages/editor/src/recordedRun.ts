@@ -35,7 +35,8 @@ function computeRecordedCell(snapshot: RecordedCellSnapshot, textSource: CellRun
     text: computeRecordedText(snapshot, textSource),
     legend: snapshot.legend ?? IDLE_RUN.legend,
     caption: snapshot.caption,
-    readout: snapshot.readout
+    readout: snapshot.readout,
+    sizing: snapshot.sizing
   };
   if (snapshot.status === 'finished') {
     return {

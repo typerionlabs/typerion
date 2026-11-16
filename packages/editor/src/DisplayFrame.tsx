@@ -28,6 +28,8 @@ import type {CSSProperties, ReactEventHandler, ReactNode, RefObject} from 'react
 import {readFrameTheme, subscribeToFrameTheme} from '#/lib/colorScheme.ts';
 import {HELD_OUTPUT, heldOutputStyles} from '#/lib/controlAnchors.ts';
 import {createNearScreenObserver} from '#/lib/nearScreen.ts';
+import {RecordedHeight} from '#/RecordedHeight.tsx';
+import type {FrameSizing} from '#/RecordedHeight.tsx';
 import {useReservedHeight} from '#/useReservedHeight.ts';
 import {css} from '#styled-system/css/index.js';
 
@@ -99,6 +101,7 @@ export function DisplayFrame({
   cellName,
   sandboxOrigin,
   display,
+  sizing,
   picking,
   onRedrawChart,
   renderFoot
@@ -106,6 +109,8 @@ export function DisplayFrame({
   cellName: string;
   sandboxOrigin: string;
   display: FigureValue;
+  /** The frame's recorded height against its width, which its box holds until the frame reports. */
+  sizing?: FrameSizing | undefined;
   picking:
     | {
         readonly control: Extract<ControlDescriptor, {readonly kind: 'chartPick'}>;
@@ -160,24 +165,9 @@ export function DisplayFrame({
   }, [frame, isLoaded, sandboxOrigin, display, theme, generation, redrawReport, cellName, onRedrawChart]);
   useChartPicks({frame, sandboxOrigin, generation, isLoaded, picking});
 
-  if (undrawn === display) {
-    return (
-      <div className={problem} role="alert">
-        <p>The chart couldn’t be drawn.</p>
-      </div>
-    );
-  }
-  if (load === 'failed') {
-    return (
-      <div className={problem} role="alert">
-        <p>The chart’s library couldn’t load.</p>
-        <p>
-          <Button size="sm" onPress={retry}>
-            Retry
-          </Button>
-        </p>
-      </div>
-    );
+  const failure = readFailure(undrawn === display, load);
+  if (failure !== undefined) {
+    return <NotDrawn failure={failure} onRetry={retry} />;
   }
   return (
     <>
@@ -187,6 +177,7 @@ export function DisplayFrame({
           frameDocument={frameDocument}
           frameKey={`${sandboxOrigin}:${generation}`}
           height={height}
+          sizing={sizing}
           isNear={isNear}
         />
       </figure>
@@ -195,17 +186,40 @@ export function DisplayFrame({
   );
 }
 
+/** Why the figure isn't there. A library that didn't load gets Retry, and a failed draw fails again. */
+function NotDrawn({failure, onRetry}: {failure: 'draw' | 'load'; onRetry: () => void}) {
+  if (failure === 'draw') {
+    return (
+      <div className={problem} role="alert">
+        <p>The chart couldn’t be drawn.</p>
+      </div>
+    );
+  }
+  return (
+    <div className={problem} role="alert">
+      <p>The chart’s library couldn’t load.</p>
+      <p>
+        <Button size="sm" onPress={onRetry}>
+          Retry
+        </Button>
+      </p>
+    </div>
+  );
+}
+
 function FrameContent({
   cellName,
   frameDocument,
   frameKey,
   height,
+  sizing,
   isNear
 }: {
   cellName: string;
   frameDocument: ReturnType<typeof useFrameDocument>;
   frameKey: string;
   height: number | undefined;
+  sizing: FrameSizing | undefined;
   isNear: boolean;
 }) {
   const {frameUrl, mountFrame, acknowledgeLoad} = frameDocument;
@@ -229,6 +243,7 @@ function FrameContent({
           Loading the figure…
         </p>
       )}
+      <RecordedHeight sizingKey={`${cellName}:display`} sizing={sizing} reportedHeight={height} />
     </>
   );
 }
@@ -631,4 +646,11 @@ function useDisplayFailure({
       reloadFrame();
     }
   };
+}
+
+function readFailure(isUndrawn: boolean, load: string): 'draw' | 'load' | undefined {
+  if (isUndrawn) {
+    return 'draw';
+  }
+  return load === 'failed' ? 'load' : undefined;
 }

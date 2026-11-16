@@ -621,7 +621,8 @@ test(
     const source = await prepare(
       [
         '```ts {#stars}\nexport const count = 42;\n```',
-        '<!-- cell tally -->\nThe sky holds ${cell.stars.count} stars.'
+        '<!-- cell tally -->\nThe sky holds ${cell.stars.count} stars.',
+        '```ts {#chart}\nexport const drawn = 1;\n```'
       ].join('\n\n')
     );
     const record = recordOf(
@@ -637,7 +638,20 @@ test(
           }
         }
       ],
-      ['tally', {...RECORDED_CELL, text: ['41']}]
+      ['tally', {...RECORDED_CELL, text: ['41']}],
+      [
+        'chart',
+        {
+          ...RECORDED_CELL,
+          display: {kind: 'svg', markup: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 1"/>'},
+          sizing: {
+            display: [
+              {fromWidth: 0, height: 100, slope: 0},
+              {fromWidth: 200, height: 100, slope: 0.5}
+            ]
+          }
+        }
+      ]
     );
 
     const silent = await render(
@@ -650,6 +664,11 @@ test(
     );
     await expect.element(silent.getByText('The sky holds 41 stars.')).toBeVisible();
     await expect.element(silent.getByRole('cell', {name: 'Vega', exact: true})).toBeVisible();
+    // The figure's box holds its recorded height for its own width before any frame reports one.
+    const figure = silent.getByText('Loading the figure…').element().closest('figure');
+    const box = figure?.getBoundingClientRect();
+    expect(box?.width).toBeGreaterThan(200);
+    expect(box?.height).toBe(Math.ceil(100 + 0.5 * ((box?.width ?? 0) - 200)));
     await silent.unmount();
 
     const live = await render(

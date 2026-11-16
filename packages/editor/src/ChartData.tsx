@@ -23,6 +23,7 @@ import {DataTable} from '#/DataTable.tsx';
 import type {PickOutcome, TableDisplay} from '#/DataTable.tsx';
 import {DisplayFrame} from '#/DisplayFrame.tsx';
 import type {ChartZoom} from '#/DisplayFrame.tsx';
+import type {FrameSizing} from '#/RecordedHeight.tsx';
 import type {TablePicks} from '#/runStates.ts';
 import {css} from '#styled-system/css/index.js';
 
@@ -58,6 +59,7 @@ export function ChartData({
   cellName,
   sandboxOrigin,
   figure,
+  sizing,
   control,
   onQuery,
   onControlChange,
@@ -66,6 +68,7 @@ export function ChartData({
   cellName: string;
   sandboxOrigin: string;
   figure: FigureValue;
+  sizing?: FrameSizing | undefined;
   control: Extract<ControlDescriptor, {kind: 'chartPick'}> | undefined;
   onQuery: (cellName: string, query: TableQuery) => Promise<TablePage | undefined>;
   onControlChange: (controlId: number, value: ControlValue) => void;
@@ -101,6 +104,7 @@ export function ChartData({
         cellName={cellName}
         sandboxOrigin={sandboxOrigin}
         display={figure}
+        sizing={sizing}
         picking={picking}
         onRedrawChart={onRedrawChart}
         renderFoot={zoom => {

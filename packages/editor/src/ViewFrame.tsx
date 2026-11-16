@@ -12,6 +12,8 @@ import type {ComponentProps, CSSProperties, ReactNode} from 'react';
 
 import {readFrameTheme} from '#/lib/colorScheme.ts';
 import {HELD_OUTPUT, heldOutputStyles} from '#/lib/controlAnchors.ts';
+import {RecordedHeight} from '#/RecordedHeight.tsx';
+import type {FrameSizing} from '#/RecordedHeight.tsx';
 import type {PageText} from '#/runStates.ts';
 import {useReservedHeight} from '#/useReservedHeight.ts';
 import {ViewReadout} from '#/ViewReadout.tsx';
@@ -67,7 +69,8 @@ export function ViewFrame({
   pageText,
   controls,
   completedRevision,
-  placeholder
+  placeholder,
+  sizing
 }: {
   cellName: string;
   sandboxOrigin: string;
@@ -80,6 +83,8 @@ export function ViewFrame({
   /** The cell's controls, under its readout and above its caption, as a figure's controls sit. */
   controls: ReactNode;
   completedRevision: number;
+  /** The frame's recorded height against its width, which its box holds until the frame reports. */
+  sizing?: FrameSizing | undefined;
 }) {
   const [surfaces, setSurfaces] = useState<Surfaces>(() => ({
     live: {key: 0, cellName, height: undefined, pageText},
@@ -133,6 +138,11 @@ export function ViewFrame({
             sandboxOrigin={sandboxOrigin}
             placeholder={placeholder}
             onHeight={reportHeight}
+          />
+          <RecordedHeight
+            sizingKey={`${cellName}:view`}
+            sizing={sizing}
+            reportedHeight={surfaces.live.height}
           />
         </div>
         {legend.length > 0 && (

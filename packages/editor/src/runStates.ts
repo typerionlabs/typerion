@@ -15,6 +15,7 @@ import {
   type RuntimeMessage,
   type TableMatch
 } from '@typerionlabs/runtime';
+import type {RecordedCellSizing} from '@typerionlabs/runtime/recording';
 import {MAX_LOG_ENTRIES} from '@typerionlabs/runtime/schemas';
 
 import {applyControlValue} from '#/controlValues.ts';
@@ -69,6 +70,8 @@ export type CellRun = {
   readonly caption: string | undefined;
   /** The figure the cell's last run shows, which stays up while the cell runs again. */
   readonly display: DisplayValue | undefined;
+  /** A reader's recorded height of the cell's frames against their width, which each holds until it draws. */
+  readonly sizing: RecordedCellSizing | undefined;
   /**
    * What the cell's first run downloaded for its packages, which stays through every later run, since
    * a run that installs nothing reports nothing.
@@ -152,6 +155,7 @@ export const IDLE_RUN: CellRun = {
   readout: undefined,
   caption: undefined,
   display: undefined,
+  sizing: undefined,
   packageCost: undefined,
   picks: {rowIds: [], revision: 0, dropped: 0},
   stop: 'none',
