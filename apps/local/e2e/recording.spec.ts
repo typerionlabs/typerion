@@ -41,9 +41,14 @@ test('a recorded library page answers every cellâ€™s first result and each viewâ
   const {manifest, assets} = await recordPage(page, {runTimeoutMs: RUN_MS});
 
   const cells = new Map(manifest.cells);
-  expect(cells.get('compared')).toMatchObject({status: 'finished', display: {kind: 'table'}});
+  const compared = cells.get('compared');
+  expect(compared).toMatchObject({status: 'finished', display: {kind: 'table', whole: expect.any(String)}});
   expect([...cells.values()].filter(cell => cell.status !== 'finished')).toEqual([]);
-  expect(assets).toEqual([]);
+  // Each table is kept whole, as the only files the record names.
+  const wholes = [...cells.values()].flatMap(cell =>
+    cell.status === 'finished' && cell.display?.kind === 'table' ? [cell.display.whole] : []
+  );
+  expect(assets.map(([hash]) => hash).toSorted()).toEqual([...new Set(wholes)].toSorted());
   for (const name of ['glow', 'diagram', 'sky']) {
     const sizing = cells.get(name)?.sizing?.view;
     const frame = await readFrameBox(page, `View of cell ${name}`);

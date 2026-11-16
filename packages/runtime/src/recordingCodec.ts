@@ -21,6 +21,7 @@ import type {
   RecordedViewSnapshot,
   SerializedRecordedView
 } from '#/schemas/recording.ts';
+import {MAX_RECORDED_TABLE_LENGTH} from '#/schemas/tables.ts';
 
 /*
  * Types.
@@ -66,6 +67,8 @@ const MAX_PLOTLY_DRAWING_LENGTH =
     dataError: ''
   }).length;
 
+const NO_TABLES: ReadonlyMap<string, string> = new Map();
+
 /** Bounds the whole recorded figure asset, including its data, before hashing or parsing it. */
 export const MAX_FIGURE_ASSET_LENGTH = Math.max(
   FIGURE_CAPS.svg.length * MAX_JSON_ESCAPE_LENGTH +
@@ -76,13 +79,27 @@ export const MAX_FIGURE_ASSET_LENGTH = Math.max(
   MAX_PLOTLY_DRAWING_LENGTH
 );
 
-/** Stores actual figures separately. A table remains only its observed first page. */
-export async function serializeRecordedView(snapshot: RecordedViewSnapshot): Promise<{
+/**
+ * Stores actual figures separately. A table keeps its observed first page, and its whole table too when
+ * `tables` holds that cell's recorded JSON text, as a file a reader fetches on its first query.
+ */
+export async function serializeRecordedView(
+  snapshot: RecordedViewSnapshot,
+  tables: ReadonlyMap<string, string> = NO_TABLES
+): Promise<{
   readonly manifest: SerializedRecordedView;
   readonly assets: ReadonlyMap<string, string>;
 }> {
   const assets = new Map<string, string>();
   const hashes = new Map<string, Promise<string>>();
+  /** @sideEffect Adds `json` to the record's files once, by its hash. */
+  const keepAsset = async (json: string): Promise<string> => {
+    const hashPromise = hashes.get(json) ?? computeTextSha256(json);
+    hashes.set(json, hashPromise);
+    const hash = await hashPromise;
+    assets.set(hash, json);
+    return hash;
+  };
   const cells = await Promise.all(
     Array.from(snapshot.cells, async ([name, value]): Promise<SerializedRecordedView['cells'][number]> => {
       const parsed = v.safeParse(recordedCellSnapshotSchema, value, {abortEarly: true});
@@ -94,8 +111,18 @@ export async function serializeRecordedView(snapshot: RecordedViewSnapshot): Pro
         return [name, cell];
       }
       const display = cell.display;
-      if (display === undefined || display.kind === 'table') {
+      if (display === undefined) {
         return [name, {...cell, display}];
+      }
+      if (display.kind === 'table') {
+        const table = tables.get(name);
+        if (table === undefined) {
+          return [name, {...cell, display}];
+        }
+        if (table.length > MAX_RECORDED_TABLE_LENGTH) {
+          throw new Error(`Recorded table for cell ${JSON.stringify(name)} is longer than a record keeps.`);
+        }
+        return [name, {...cell, display: {...display, whole: await keepAsset(table)}}];
       }
       const json = JSON.stringify(display);
       if (json.length > MAX_FIGURE_ASSET_LENGTH) {
@@ -103,10 +130,7 @@ export async function serializeRecordedView(snapshot: RecordedViewSnapshot): Pro
           `Recorded figure for cell ${JSON.stringify(name)} exceeds the figure JSON length limit.`
         );
       }
-      const hashPromise = hashes.get(json) ?? computeTextSha256(json);
-      hashes.set(json, hashPromise);
-      const hash = await hashPromise;
-      assets.set(hash, json);
+      const hash = await keepAsset(json);
       return [name, {...cell, display: {kind: 'figure', hash}}];
     })
   );
@@ -123,7 +147,8 @@ export async function serializeRecordedView(snapshot: RecordedViewSnapshot): Pro
 }
 
 /**
- * Refuses a stale or incomplete view before reading any figure assets.
+ * Refuses a stale or incomplete view before reading any figure assets. A table keeps the hash of its
+ * whole table, whose file a reader fetches only when it first queries the table.
  * @sideEffect Reads content-addressed JSON through the caller's storage callback.
  */
 export async function readRecordedView(

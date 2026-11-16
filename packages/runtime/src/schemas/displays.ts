@@ -28,11 +28,16 @@ import {chartDataSchema, recordedChartDataSchema, tableDisplaySchema} from '#/sc
  */
 
 /** Below every table a run counts, which start at zero. */
-const RECORDED_TABLE_ID = -1;
+export const RECORDED_TABLE_ID = -1;
+
+const SHA_256_HEX_PATTERN = /^[0-9a-f]{64}$/;
 
 /*
  * Schemas.
  */
+
+/** A recorded file's name: the SHA-256 of its text, as 64 lowercase hex digits. */
+export const recordedHashSchema = v.pipe(v.string(), v.regex(SHA_256_HEX_PATTERN));
 
 const finiteNumberSchema = v.pipe(v.number(), v.finite());
 
@@ -269,10 +274,19 @@ export const recordedFigureValueSchema = v.variant('kind', [
   })
 ]);
 
-/** A recorded image or first table page carries no live chart or table-query identity. */
+/**
+ * A recorded table: its first page, with no live table-query identity, and the hash of the whole table's
+ * file when the record kept it.
+ */
+export const recordedTableDisplaySchema = v.strictObject({
+  ...v.omit(tableDisplaySchema, ['tableId']).entries,
+  whole: v.optional(recordedHashSchema)
+});
+
+/** A recorded image or table carries no live chart or table-query identity. */
 export const recordedDisplayValueSchema = v.variant('kind', [
   ...recordedFigureValueSchema.options,
-  v.omit(tableDisplaySchema, ['tableId'])
+  recordedTableDisplaySchema
 ]);
 
 /** Why a display frame drew nothing: its chart library didn't load, or it threw drawing the figure. */
@@ -343,7 +357,8 @@ export function checkHasChartRedrawMap(binding: FigureValue['pick'], redraw: Cha
  */
 export function reviveRecordedDisplay(display: RecordedDisplayValue): DisplayValue {
   if (display.kind === 'table') {
-    return {...display, tableId: RECORDED_TABLE_ID};
+    const {whole: _whole, ...table} = display;
+    return {...table, tableId: RECORDED_TABLE_ID};
   }
   const data = display.data === undefined ? undefined : {...display.data, tableId: RECORDED_TABLE_ID};
   return {...display, data};

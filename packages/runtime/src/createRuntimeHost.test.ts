@@ -1,3 +1,4 @@
+import {computeTextSha256} from '@typerionlabs/format/hash';
 import {PYODIDE_CORE_FILES, PYODIDE_URL} from '@typerionlabs/python/distribution';
 import {computeSha256} from '@typerionlabs/python/hash';
 import * as v from 'valibot';
@@ -19,6 +20,8 @@ import type {FileAnswer, RuntimeLoad} from '#/createRuntimeHost.ts';
 import {listenForFrameHeight} from '#/frameHeight.ts';
 import {computeFrameUrl, computeViewFrameName, FRAME_SANDBOX} from '#/frames.ts';
 import {prepareCapturedGraph} from '#/lib/capturedGraph.ts';
+import {readRecordedTable} from '#/lib/recordedTable.ts';
+import {queryTableData} from '#/lib/tableQuery.ts';
 import {
   disposers,
   readCellResult,
@@ -35,6 +38,7 @@ import {LOOP_STOPPED_MESSAGE} from '#/sandbox/loopCheck.ts';
 import {PACKAGE_INDEX_URL} from '#/sandbox/r/rPackages.ts';
 import {describeUnreadUrl} from '#/sandbox/urlReads.ts';
 import type {RunDependencies} from '#/schemas/capturedGraph.ts';
+import {RECORDED_TABLE_ID} from '#/schemas/displays.ts';
 import {MAX_FRAME_HEIGHT} from '#/schemas/limits.ts';
 import {
   EXPORT_PREVIEW_MS,
@@ -43,7 +47,7 @@ import {
   runtimeEnvelopeSchema
 } from '#/schemas/messages.ts';
 import type {FrameTheme, RunCell, RuntimeMessage} from '#/schemas/messages.ts';
-import type {TableQuery} from '#/schemas/tables.ts';
+import type {TablePage, TableQuery} from '#/schemas/tables.ts';
 import {CHART_FONT_FACES, CHART_FONT_FAMILY} from '#/theme.ts';
 
 /*
@@ -53,6 +57,9 @@ import {CHART_FONT_FACES, CHART_FONT_FAMILY} from '#/theme.ts';
 const REFUSING_SANDBOX_ORIGIN = inject('refusingSandboxOrigin');
 
 const REFUSAL_WAIT_MS = 1000;
+
+/** Rows of a hundred characters each, past what a record keeps of a table. */
+const HUGE_TABLE_ROWS = 30_000;
 
 /** Longer than the loop check's budget, which a loop runs through before it's stopped. */
 const LOOP_TEST_TIMEOUT_MS = 20_000;
@@ -463,7 +470,7 @@ describe('createRunTracker', () => {
 
 describe('createTableQueries', () => {
   test('takes one answer per question, and none for a question never asked', async () => {
-    const queries = createTableQueries();
+    const queries = createTableQueries<TablePage>();
     const first = queries.ask('table');
     const page = {rows: [], rowCount: 0, tableId: 1};
 
@@ -473,21 +480,21 @@ describe('createTableQueries', () => {
     const second = queries.ask('table');
     queries.letGoAll();
 
-    expect([await first.page, await second.page]).toEqual([page, undefined]);
+    expect([await first.answer, await second.answer]).toEqual([page, undefined]);
   });
 
   test('lets the oldest question go unanswered past fifty waiting', async () => {
-    const queries = createTableQueries();
+    const queries = createTableQueries<TablePage>();
     const [oldest, next] = Array.from({length: 51}, () => queries.ask('table'));
     const page = {rows: [], rowCount: 0, tableId: 0};
 
     queries.answer(next?.requestId ?? -1, page);
 
-    expect([await oldest?.page, await next?.page]).toEqual([undefined, page]);
+    expect([await oldest?.answer, await next?.answer]).toEqual([undefined, page]);
   });
 
   test('releases dropped cells only, and refuses their late table pages', async () => {
-    const queries = createTableQueries();
+    const queries = createTableQueries<TablePage>();
     const gone = queries.ask('gone');
     const kept = queries.ask('kept');
     const page = {rows: [], rowCount: 0, tableId: 0};
@@ -496,7 +503,7 @@ describe('createTableQueries', () => {
     queries.answer(gone.requestId, page);
     queries.answer(kept.requestId, page);
 
-    expect([await gone.page, await kept.page]).toEqual([undefined, page]);
+    expect([await gone.answer, await kept.answer]).toEqual([undefined, page]);
   });
 });
 
@@ -4444,6 +4451,42 @@ export const seconds = time.get();`
         pageSize: 1
       })
     ).toBeUndefined();
+  });
+
+  test('exports a whole table as a record keeps it, and none past the cap or for a cell with no table', async () => {
+    const runtime = startRuntime();
+    await runFixture(runtime, 'tables');
+    const query = {
+      search: 'planet',
+      filters: [{column: 'moons', kind: 'range' as const, min: 3}],
+      sorting: [{column: 'name', isDescending: true}],
+      pageIndex: 0,
+      pageSize: 5
+    };
+
+    const json = await runtime.host.exportTable('planets');
+    if (json === undefined) {
+      throw new Error('The planets table should export.');
+    }
+    const recorded = await readRecordedTable(await computeTextSha256(json), json);
+    expect(queryTableData(recorded, query)).toEqual({
+      ...(await runtime.host.queryTable('planets', query)),
+      tableId: RECORDED_TABLE_ID
+    });
+    expect(await runtime.host.exportTable('reader')).toBeUndefined();
+
+    await runAndWait(runtime, [
+      {
+        name: 'huge',
+        javascript: `import {table} from 'typerion:view';
+table(Array.from({length: ${HUGE_TABLE_ROWS}}, () => ({text: 'x'.repeat(100)})));`
+      }
+    ]);
+    const huge = runtime.messages.find(
+      message => message.type === 'cell-finished' && message.name === 'huge'
+    );
+    expect(huge?.type === 'cell-finished' && huge.display).toMatchObject({rowCount: HUGE_TABLE_ROWS});
+    expect(await runtime.host.exportTable('huge')).toBeUndefined();
   });
 
   test('picks made before the runtime is ready count, and a later pick runs the cells that read it', async () => {

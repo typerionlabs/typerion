@@ -71,6 +71,7 @@ type AnswerEvent = Extract<
       | 'pong'
       | 'chart-redrawn'
       | 'table-page'
+      | 'table-exported'
       | 'sql-checked'
       | 'r-packages-checked'
       | 'r-answered';
@@ -147,6 +148,11 @@ export type RuntimeHost = {
    * names its table, so a page of a run before the cell's last display is told apart.
    */
   readonly queryTable: (cellName: string, query: TableQuery) => Promise<TablePage | undefined>;
+  /**
+   * A cell's whole table as recorded JSON text, for a record to keep, or `undefined` as for
+   * `queryTable`, and for a table longer than a record keeps.
+   */
+  readonly exportTable: (cellName: string) => Promise<string | undefined>;
   /**
    * What DuckDB finds of a query against empty tables of the columns each of `tables` declares,
    * without running it. `unchecked` when it isn't one the runtime checks, a newer check replaced it,
@@ -411,7 +417,8 @@ export function createRuntimeHost(
       }
     }
   };
-  const queries = createTableQueries();
+  const queries = createTableQueries<TablePage>();
+  const tableExports = createTableQueries<string>();
   const sqlChecks = createLatestCheck(UNCHECKED_SQL);
   const rPackageChecks = createLatestCheck(UNCHECKED_R_PACKAGES);
   const rQuestions = createLatestCheck<RAnswer | undefined>(undefined);
@@ -478,7 +485,15 @@ export function createRuntimeHost(
   const checkIsExpected = (
     message: Exclude<
       RuntimeMessage,
-      {readonly type: 'pong' | 'table-page' | 'sql-checked' | 'r-packages-checked' | 'r-answered'}
+      {
+        readonly type:
+          | 'pong'
+          | 'table-page'
+          | 'table-exported'
+          | 'sql-checked'
+          | 'r-packages-checked'
+          | 'r-answered';
+      }
     >
   ): boolean => {
     if (message.type === 'ready') {
@@ -618,6 +633,10 @@ export function createRuntimeHost(
     }
     if (message.type === 'table-page') {
       queries.answer(message.requestId, message.page);
+      return true;
+    }
+    if (message.type === 'table-exported') {
+      tableExports.answer(message.requestId, message.json);
       return true;
     }
     if (message.type === 'sql-checked') {
@@ -947,6 +966,7 @@ export function createRuntimeHost(
       prunePrivateCells(dropped, retainedGraphs);
       runs.dropCells(dropped);
       queries.dropCells(dropped);
+      tableExports.dropCells(dropped);
       chartQueries.dropCells(dropped);
       for (const name of dropped) {
         state.manifest?.names.delete(name);
@@ -983,9 +1003,23 @@ export function createRuntimeHost(
       if (!state.isReady || !isAskable) {
         return Promise.resolve(undefined);
       }
-      const {requestId, page} = queries.ask(cellName);
+      const {requestId, answer} = queries.ask(cellName);
       send({channel: RUNTIME_CHANNEL, type: 'query-table', requestId, cellName, query});
-      return page;
+      return answer;
+    },
+    exportTable: cellName => {
+      const isAskable = v.is(hostMessageSchema, {
+        channel: RUNTIME_CHANNEL,
+        type: 'export-table',
+        requestId: 0,
+        cellName
+      });
+      if (!state.isReady || !isAskable) {
+        return Promise.resolve(undefined);
+      }
+      const {requestId, answer} = tableExports.ask(cellName);
+      send({channel: RUNTIME_CHANNEL, type: 'export-table', requestId, cellName});
+      return answer;
     },
     checkSql: (source, tables) => {
       const isAskable = v.is(hostMessageSchema, {
@@ -1071,6 +1105,7 @@ export function createRuntimeHost(
       dataFiles.dispose();
       window.removeEventListener('message', handleMessage);
       queries.letGoAll();
+      tableExports.letGoAll();
       sqlChecks.letGo();
       rPackageChecks.letGo();
       rQuestions.letGo();
@@ -1702,15 +1737,15 @@ export function createLatestCheck<Answer>(unchecked: Answer): {
 }
 
 /**
- * The table questions waiting for their page. Cell code can answer as the runtime, so an answer counts
- * only for a question still waiting, and once.
+ * The table questions waiting for their answer, such as a page. Cell code can answer as the runtime, so
+ * an answer counts only for a question still waiting, and once.
  */
-export function createTableQueries(): {
+export function createTableQueries<Answer>(): {
   readonly ask: (cellName: string) => {
     readonly requestId: number;
-    readonly page: Promise<TablePage | undefined>;
+    readonly answer: Promise<Answer | undefined>;
   };
-  readonly answer: (requestId: number, page: TablePage | undefined) => void;
+  readonly answer: (requestId: number, answer: Answer | undefined) => void;
   readonly dropCells: (names: ReadonlySet<string>) => void;
   readonly letGoAll: () => void;
 } {
@@ -1718,26 +1753,26 @@ export function createTableQueries(): {
     number,
     {
       readonly cellName: string;
-      readonly resolve: (page: TablePage | undefined) => void;
+      readonly resolve: (answer: Answer | undefined) => void;
     }
   >();
   const next = {requestId: 0};
-  const answer = (requestId: number, page: TablePage | undefined): void => {
-    waiting.get(requestId)?.resolve(page);
+  const answer = (requestId: number, given: Answer | undefined): void => {
+    waiting.get(requestId)?.resolve(given);
     waiting.delete(requestId);
   };
   return {
     ask: cellName => {
       const requestId = next.requestId;
       next.requestId += 1;
-      const page = new Promise<TablePage | undefined>(resolve => {
+      const asked = new Promise<Answer | undefined>(resolve => {
         waiting.set(requestId, {cellName, resolve});
       });
       // Questions go in by id, so the map's first key is the oldest.
       for (const oldest of [...waiting.keys()].slice(0, Math.max(0, waiting.size - MAX_PENDING_QUERIES))) {
         answer(oldest, undefined);
       }
-      return {requestId, page};
+      return {requestId, answer: asked};
     },
     answer,
     dropCells: names => {

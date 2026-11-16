@@ -31,7 +31,7 @@ export type {
   DisplayValue,
   FigureValue
 } from '#/schemas/displays.ts';
-export {reviveRecordedDisplay} from '#/schemas/displays.ts';
+export {RECORDED_TABLE_ID, reviveRecordedDisplay} from '#/schemas/displays.ts';
 export type {TableMatch, TablePage, TableQuery} from '#/schemas/tables.ts';
 export type {
   FrameTheme,

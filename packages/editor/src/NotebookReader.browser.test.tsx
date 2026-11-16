@@ -693,7 +693,7 @@ test(
   async () => {
     const source = await prepare(
       [
-        '```ts {#stars}\nexport const count = 42;\n```',
+        "```ts {#stars}\nimport {table} from 'typerion:view';\nexport const count = 42;\ntable([{star: 'Vega'}]);\n```",
         LONG_PROSE,
         '<!-- cell tally -->\nThe sky holds ${cell.stars.count} stars.'
       ].join('\n\n')
@@ -730,6 +730,13 @@ test(
     const record = await readRecordedView(finished.manifest, identity, async hash => assets.get(hash));
     // The tally sits a long article below the fold, where a reader alone would not have run it yet.
     expect([...record.cells.keys()]).toEqual(['stars', 'tally']);
+    // The table is kept whole, as a file the record names, for a reader to query before it runs.
+    const stars = record.cells.get('stars');
+    const whole =
+      stars?.status === 'finished' && stars.display?.kind === 'table' ? stars.display.whole : undefined;
+    expect(assets.get(whole ?? '')).toBe(
+      '{"rowCount":1,"columns":[{"name":"star","align":"start","texts":["Vega"]}]}'
+    );
     const screen = await render(
       <NotebookReader
         source={source}

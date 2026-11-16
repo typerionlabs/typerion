@@ -1,7 +1,11 @@
 import * as v from 'valibot';
 
 import {recordedControlDescriptorsSchema} from '#/schemas/controls.ts';
-import {recordedDisplayValueSchema} from '#/schemas/displays.ts';
+import {
+  recordedDisplayValueSchema,
+  recordedHashSchema,
+  recordedTableDisplaySchema
+} from '#/schemas/displays.ts';
 import {MAX_FRAME_HEIGHT} from '#/schemas/limits.ts';
 import {cellTextValuesSchema, MAX_ERROR_LENGTH, pageTextSchema} from '#/schemas/messages.ts';
 import {
@@ -11,7 +15,6 @@ import {
   MAX_LOG_ENTRIES,
   textSchema
 } from '#/schemas/outputValues.ts';
-import {tableDisplaySchema} from '#/schemas/tables.ts';
 
 /*
  * Types.
@@ -47,13 +50,9 @@ const MAX_SIZING_PIECES = 16;
 /** The most a frame's height changes per pixel of width, as a figure that keeps its shape tall does. */
 const MAX_SIZING_SLOPE = 10;
 
-const SHA_256_HEX_PATTERN = /^[0-9a-f]{64}$/;
-
 /*
  * Schemas.
  */
-
-export const recordedHashSchema = v.pipe(v.string(), v.regex(SHA_256_HEX_PATTERN));
 
 const countSchema = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
 
@@ -108,7 +107,7 @@ export const recordedCellSnapshotSchema = createCellSchema(recordedDisplayValueS
 
 const serializedDisplaySchema = v.variant('kind', [
   v.strictObject({kind: v.literal('figure'), hash: recordedHashSchema}),
-  v.omit(tableDisplaySchema, ['tableId'])
+  recordedTableDisplaySchema
 ]);
 
 const serializedCellSchema = createCellSchema(serializedDisplaySchema);

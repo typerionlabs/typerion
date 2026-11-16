@@ -7,7 +7,7 @@
 
 import {PAGE_RECORDER} from '@typerionlabs/runtime/page-recorder';
 import type {PageRecorder} from '@typerionlabs/runtime/page-recorder';
-import type {RecordedViewIdentity} from '@typerionlabs/runtime/recording';
+import type {RecordedViewIdentity, RecordedViewSnapshot} from '@typerionlabs/runtime/recording';
 
 import type {RunStore} from '#/runStore.ts';
 
@@ -16,8 +16,15 @@ import type {RunStore} from '#/runStore.ts';
  */
 
 export type ReaderRecording = {
-  /** @sideEffect Starts keeping the run's reports, and gives the recorder its half. */
-  readonly begin: (runs: RunStore, runId: number) => void;
+  /**
+   * `exportTable` asks the runtime for each table the record keeps whole.
+   * @sideEffect Starts keeping the run's reports, and gives the recorder its half.
+   */
+  readonly begin: (
+    runs: RunStore,
+    runId: number,
+    exportTable: (cellName: string) => Promise<string | undefined>
+  ) => void;
 };
 
 /*
@@ -39,7 +46,7 @@ export async function openReaderRecording(
   const {createFirstRenderCapture, serializeRecordedView} = await import('@typerionlabs/runtime/recording');
   const open: {stop: (() => void) | undefined} = {stop: undefined};
   return {
-    begin: (runs, runId) => {
+    begin: (runs, runId, exportTable) => {
       // A runtime that restarts runs again, and the newest run is the one a recorder gets.
       open.stop?.();
       const capture = createFirstRenderCapture({runId, identity});
@@ -60,9 +67,31 @@ export async function openReaderRecording(
       recorder.finish = async sizing => {
         stop();
         open.stop = undefined;
-        const {manifest, assets} = await serializeRecordedView(capture.finish(new Map(sizing)));
+        const snapshot = capture.finish(new Map(sizing));
+        const tables = await exportTables(snapshot, exportTable);
+        const {manifest, assets} = await serializeRecordedView(snapshot, tables);
         return {manifest, assets: [...assets]};
       };
     }
   };
+}
+
+/**
+ * Each finished table's whole table, by cell, as the runtime exports it. A table it doesn't export,
+ * such as one longer than a record keeps, is recorded without it.
+ * @sideEffect Asks the runtime for each table.
+ */
+async function exportTables(
+  snapshot: RecordedViewSnapshot,
+  exportTable: Parameters<ReaderRecording['begin']>[2]
+): Promise<ReadonlyMap<string, string>> {
+  const tableCells = [...snapshot.cells].flatMap(([cellName, cell]) =>
+    cell.status === 'finished' && cell.display?.kind === 'table' ? [cellName] : []
+  );
+  const exported = await Promise.all(
+    tableCells.map(async cellName => [cellName, await exportTable(cellName)] as const)
+  );
+  return new Map(
+    exported.flatMap(([cellName, json]) => (json === undefined ? [] : [[cellName, json] as const]))
+  );
 }

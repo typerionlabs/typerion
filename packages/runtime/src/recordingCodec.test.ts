@@ -3,7 +3,7 @@ import {describe, expect, test, vi} from 'vite-plus/test';
 import {MAX_FIGURE_ASSET_LENGTH, readRecordedView, serializeRecordedView} from '#/recordingCodec.ts';
 import {FIGURE_CAPS} from '#/schemas/limits.ts';
 import type {RecordedCellSnapshot, RecordedViewIdentity, RecordedViewSnapshot} from '#/schemas/recording.ts';
-import {MAX_CELL_TEXT_LENGTH, MAX_TABLE_COLUMNS} from '#/schemas/tables.ts';
+import {MAX_CELL_TEXT_LENGTH, MAX_RECORDED_TABLE_LENGTH, MAX_TABLE_COLUMNS} from '#/schemas/tables.ts';
 
 /*
  * Constants.
@@ -145,6 +145,25 @@ describe('recorded view JSON transport', () => {
     });
   });
 
+  test('keeps a whole table as a file named on its display, which reading the record never fetches', async () => {
+    const whole = JSON.stringify({rowCount: 0, columns: []});
+    const tables = new Map([['\u0000', whole]]);
+    const {manifest, assets} = await serializeRecordedView(SNAPSHOT, tables);
+    const loader = vi.fn(async (hash: string) => assets.get(hash));
+    const restored = await readRecordedView(JSON.parse(JSON.stringify(manifest)), IDENTITY, loader);
+    const hash = await hashText(whole);
+
+    expect(assets.get(hash)).toBe(whole);
+    expect(restored.cells.get('\u0000')).toEqual({...TABLE, display: {...TABLE.display, whole: hash}});
+    expect(loader).not.toHaveBeenCalledWith(hash);
+  });
+
+  test('refuses a whole table longer than a record keeps', async () => {
+    const tables = new Map([['\u0000', 'x'.repeat(MAX_RECORDED_TABLE_LENGTH + 1)]]);
+
+    await expect(serializeRecordedView(SNAPSHOT, tables)).rejects.toThrow(/longer than a record keeps/);
+  });
+
   test('preserves an empty notebook without asset lookups', async () => {
     const identity = {...IDENTITY, cellNames: new Set<string>()};
     const {manifest} = await serializeRecordedView({...SNAPSHOT, cells: new Map(), omitted: []});
@@ -185,16 +204,18 @@ describe('stored recorded views', () => {
   const STORED_VERSION_2 = `{"version":2,"notebookHash":"${'a'.repeat(64)}","frameCssHash":"${'b'.repeat(64)}",
 "cells":[["view",{"status":"finished","logs":[],"omittedLogs":0,"exports":[],"controls":[],"caption":"A view",
 "sizing":{"view":[{"fromWidth":0,"height":120,"slope":0.5},{"fromWidth":640,"height":440,"slope":0}]}}],
-["broken",{"status":"failed","logs":[{"level":"error","text":"No answer."}],"omittedLogs":0,"error":"No answer."}]],
+["broken",{"status":"failed","logs":[{"level":"error","text":"No answer."}],"omittedLogs":0,"error":"No answer."}],
+["planets",{"status":"finished","logs":[],"omittedLogs":0,"exports":[],"controls":[],
+"display":{"kind":"table","columns":[{"name":"name","align":"start"}],"rows":[["Mars"]],"rowCount":1}}]],
 "omitted":["later"]}`;
 
-  test('a version 2 manifest as stored keeps reading, sizing pieces and all', async () => {
+  test('a version 2 manifest as stored keeps reading, sizing pieces and tables without whole files', async () => {
     const view = await readRecordedView(
       JSON.parse(STORED_VERSION_2),
       {
         notebookHash: NOTEBOOK_HASH,
         frameCssHash: FRAME_CSS_HASH,
-        cellNames: new Set(['view', 'broken', 'later'])
+        cellNames: new Set(['view', 'broken', 'planets', 'later'])
       },
       async () => undefined
     );
@@ -207,6 +228,7 @@ describe('stored recorded views', () => {
       ]
     });
     expect(view.cells.get('broken')).toMatchObject({status: 'failed', error: 'No answer.'});
+    expect(view.cells.get('planets')).toMatchObject({display: {kind: 'table', rows: [['Mars']]}});
     expect(view.omitted).toEqual(['later']);
   });
 });

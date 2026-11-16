@@ -1,7 +1,8 @@
 /*
  * A cell's table as it crosses between the runtime and the host: its columns, a page of rows as text,
  * what a reader asks it to show, and what they pick. The whole table stays with the cell, so each
- * message holds one page, within caps a forged one can't pass.
+ * message holds one page, within caps a forged one can't pass. A record may keep a whole table too, as
+ * a file of its own.
  */
 
 import * as v from 'valibot';
@@ -40,6 +41,15 @@ export const MAX_ROW_ID_LENGTH = 1000;
 export const MAX_ROW_IDS_LENGTH = 1_000_000;
 
 export const SELECT_MODES = ['one', 'many'] as const;
+
+/**
+ * The most JSON text a recorded whole table holds. A record keeps each table up to this, so a reader
+ * answers from it before the cell runs, and leaves a bigger one to its runtime.
+ */
+export const MAX_RECORDED_TABLE_LENGTH = 2_000_000;
+
+/** The numbers JSON can't carry, written as their names. */
+export const NON_FINITE_NUMBERS = ['Infinity', '-Infinity', 'NaN'] as const;
 
 /*
  * Schemas.
@@ -120,6 +130,38 @@ export const recordedChartDataSchema = v.omit(tableDisplaySchema, [
   'pageRowIds',
   'tableId'
 ]);
+
+/** A recorded number: a finite one as itself, any other as its name, and a missing one as `null`. */
+const recordedNumberSchema = v.nullable(
+  v.union([v.pipe(v.number(), v.finite()), v.picklist(NON_FINITE_NUMBERS)])
+);
+
+/**
+ * A recorded column: its every cell's whole text, `null` where a value is missing, and each cell's
+ * number where any has one.
+ */
+const recordedColumnSchema = v.strictObject({
+  ...tableColumnSchema.entries,
+  texts: computeCappedList(v.nullable(v.string()), MAX_RECORDED_TABLE_LENGTH),
+  numbers: v.optional(computeCappedList(recordedNumberSchema, MAX_RECORDED_TABLE_LENGTH))
+});
+
+/** A whole table as a record keeps it, column by column, so search, filters and sorting read it all. */
+export const recordedTableSchema = v.pipe(
+  v.strictObject({
+    rowCount: v.pipe(rowCountSchema, v.maxValue(MAX_RECORDED_TABLE_LENGTH)),
+    columns: computeCappedList(recordedColumnSchema, MAX_TABLE_COLUMNS)
+  }),
+  v.check(
+    table =>
+      table.columns.every(
+        column =>
+          column.texts.length === table.rowCount &&
+          (column.numbers === undefined || column.numbers.length === table.rowCount)
+      ),
+    'Each recorded column holds one cell per row.'
+  )
+);
 
 const columnFilterSchema = v.variant('kind', [
   v.strictObject({column: textSchema, kind: v.literal('text'), contains: textSchema}),

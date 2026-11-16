@@ -11,6 +11,8 @@ import {NEWER_PAGE, READER_PAGE_VERSION, UNREADABLE_PAGE} from '#/readerPage.ts'
 import {openReaderRecording} from '#/readerRecording.ts';
 import {restoreReaderState, runReaderProgram} from '#/readerSession.ts';
 import {readRecordedRun} from '#/recordedRun.ts';
+import {createRecordedTableQuery} from '#/recordedTables.ts';
+import type {ReadRecordedTable} from '#/recordedTables.ts';
 import {holdFrozenRuns} from '#/runHolds.ts';
 import {holdForErrors} from '#/runStates.ts';
 import type {RunSources} from '#/runStates.ts';
@@ -79,7 +81,8 @@ export function NotebookReader({
   separation = 'host',
   browser = WINDOW_BROWSER,
   record,
-  recordingIdentity
+  recordingIdentity,
+  readRecordedTable
 }: {
   readonly source: NotebookReaderSource;
   readonly sandboxOrigin: string;
@@ -96,6 +99,11 @@ export function NotebookReader({
    * its cells' names. With it, a page a recorder drives records its own first render.
    */
   readonly recordingIdentity?: RecordedViewIdentity;
+  /**
+   * Reads a record's whole-table file by its hash, from wherever the host keeps the record. With it, a
+   * reader searches, sorts, filters and pages a recorded table before its cell runs.
+   */
+  readonly readRecordedTable?: ReadRecordedTable;
 }) {
   const [session, setSession] = useState(() => ({source, sandboxOrigin, separation, revision: 0}));
   if (
@@ -121,6 +129,7 @@ export function NotebookReader({
       separation={separation}
       record={record}
       recordingIdentity={recordingIdentity}
+      readRecordedTable={readRecordedTable}
     />
   );
 }
@@ -131,7 +140,8 @@ function ReaderSession({
   headingPlacement,
   separation,
   record,
-  recordingIdentity
+  recordingIdentity,
+  readRecordedTable
 }: {
   readonly source: NotebookReaderSource;
   readonly sandboxOrigin: string;
@@ -139,6 +149,7 @@ function ReaderSession({
   readonly separation: SandboxSeparation;
   readonly record: RecordedViewSnapshot | undefined;
   readonly recordingIdentity: RecordedViewIdentity | undefined;
+  readonly readRecordedTable: ReadRecordedTable | undefined;
 }) {
   useEffect(watchControlAnchors, []);
   const lookups = readReaderLookups(source);
@@ -166,6 +177,15 @@ function ReaderSession({
     onPickRows,
     onMatchRows
   } = session;
+  // Made once, as the recorded run is, since a session's record never changes.
+  const [queryRecordedTable] = useState(() =>
+    createRecordedTableQuery({
+      record,
+      readRecordedTable,
+      readDisplay: cellName => runs.read().cells.get(cellName)?.display,
+      queryRuntime: queryTable
+    })
+  );
   const admitted = useRef<ReaderAdmission | undefined>(undefined);
   const [runId, setRunId] = useState<number | undefined>(undefined);
   const cells = source.page.cells.map(cell => ({id: cell.name, cell}));
@@ -211,7 +231,7 @@ function ReaderSession({
     if (nextRunId === undefined) {
       return;
     }
-    recording?.begin(runs, nextRunId);
+    recording?.begin(runs, nextRunId, cellName => runtime.exportTable(cellName));
     runs.update(current => holdForErrors(current, plan.waitingOnByCell));
     const names = new Set(plan.executed);
     admitted.current = {runtime, names};
@@ -236,7 +256,7 @@ function ReaderSession({
     onRunCell: () => void runProgram('all'),
     onStopCell,
     onControlChange,
-    onQueryTable: queryTable,
+    onQueryTable: queryRecordedTable,
     onRedrawChart: redrawChart,
     onPickRows,
     onMatchRows,

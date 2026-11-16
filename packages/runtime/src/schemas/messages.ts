@@ -38,6 +38,7 @@ import {
 } from '#/schemas/outputValues.ts';
 import type {legendEntrySchema, LOG_LEVELS} from '#/schemas/outputValues.ts';
 import {
+  MAX_RECORDED_TABLE_LENGTH,
   MAX_TABLE_COLUMNS,
   rowIdsSchema,
   tableMatchSchema,
@@ -499,6 +500,13 @@ export const hostMessageSchema = v.variant('type', [
     cellName: textSchema,
     query: tableQuerySchema
   }),
+  /** Asks for a cell's whole table as a record keeps it, answered by `table-exported`. */
+  v.strictObject({
+    channel: channelSchema,
+    type: v.literal('export-table'),
+    requestId: requestIdSchema,
+    cellName: textSchema
+  }),
   /**
    * Asks DuckDB whether a query binds against empty tables of the columns each declares, without
    * running it, answered by `sql-checked`.
@@ -752,6 +760,13 @@ export const runtimeMessageSchema = v.variant('type', [
     type: v.literal('table-page'),
     requestId: requestIdSchema,
     page: v.optional(tablePageSchema)
+  }),
+  /** A cell's whole table as recorded JSON text, or none for a cell that shows none or one too big. */
+  v.strictObject({
+    channel: channelSchema,
+    type: v.literal('table-exported'),
+    requestId: requestIdSchema,
+    json: v.optional(v.pipe(v.string(), v.maxLength(MAX_RECORDED_TABLE_LENGTH)))
   }),
   /** What DuckDB found of a checked query. */
   v.strictObject({

@@ -19,6 +19,7 @@ import {checkOwnsViewFrame, readFrameTheme} from '#/frames.ts';
 import {prepareCapturedGraph, retainCapturedGraph} from '#/lib/capturedGraph.ts';
 import type {CapturedGraph, CapturedModuleContext} from '#/lib/capturedGraph.ts';
 import {checkPickMetadataBudget} from '#/lib/chartPickAdmission.ts';
+import {computeRecordedTableJson} from '#/lib/recordedTable.ts';
 import {queryTableData} from '#/lib/tableQuery.ts';
 import {BUILT_IN_EXPORTS, createBuiltInModules} from '#/sandbox/builtInModules.ts';
 import {createCapturedModules} from '#/sandbox/capturedModules.ts';
@@ -369,6 +370,7 @@ const HOST_MESSAGE_HANDLERS: {
   'set-theme': message => setTheme(message.theme),
   'set-control': message => moveControl(message),
   'query-table': message => answerTableQuery(message),
+  'export-table': message => answerTableExport(message),
   'check-sql': message => void answerSqlCheck(message),
   'check-r-packages': message => void answerRPackageCheck(message),
   'ask-r': message => void answerRQuestion(message),
@@ -1059,6 +1061,13 @@ async function answerRQuestion(message: Extract<HostMessage, {readonly type: 'as
 function answerTableQuery(message: Extract<HostMessage, {readonly type: 'query-table'}>): void {
   const page = readRequestedTablePage(message.cellName, message.query);
   postToHost({type: 'table-page', requestId: message.requestId, page});
+}
+
+/** @sideEffect Answers with the cell's current table, as a query of it would read it. */
+function answerTableExport(message: Extract<HostMessage, {readonly type: 'export-table'}>): void {
+  const table = readQueryableTable(runByCell.get(message.cellName));
+  const json = table === undefined ? undefined : computeRecordedTableJson(table);
+  postToHost({type: 'table-exported', requestId: message.requestId, json});
 }
 
 function readRequestedTablePage(cellName: string, query: TableQuery): TablePage | undefined {

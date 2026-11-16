@@ -87,6 +87,7 @@ const NODE_SUITES = [
   'src/runStates.test.ts',
   'src/RecordedHeight.test.ts',
   'src/recordedRun.test.ts',
+  'src/recordedTables.test.ts',
   'src/runStore.test.ts',
   'src/cellStatus.test.ts',
   'src/runtimeDependencies.test.ts',
