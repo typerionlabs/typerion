@@ -177,6 +177,8 @@ controls and prose, with exact precision for catalog values.
 The library also holds notebooks another notebook imports by address. The first is
 `typerion:examples/stars`. The local app and both CLIs resolve only these catalogued addresses, so any
 other notebook address stays the compiler's named error.
+Python and R cells in imported notebooks can read core's built-in data. They do not inherit the
+importing notebook's private data files or locked overrides of built-in files.
 
 `examples/data-cells` shows a typed table of the eight planets, read by TypeScript, Python, R and SQL.
 Its table selection and chart legend picks drive the cells below them.

@@ -108,6 +108,28 @@ test('Python and R read the library astronomy, physics and math constants', asyn
   await page.screenshot({path: testInfo.outputPath('constants.png'), fullPage: true});
 });
 
+test('a TypeScript import runs a Python library notebook with its bundled data', async ({page}) => {
+  test.setTimeout(NATIVE_TEST_MS);
+  await gotoHydrated(page, '/');
+  await page
+    .getByRole('main')
+    .getByLabel('Open…', {exact: true})
+    .setInputFiles({
+      name: 'imported-planets.typerion.md',
+      mimeType: 'text/markdown',
+      buffer: Buffer.from(`---
+typerion: 1
+---
+
+\`\`\`ts {#planets}
+import {systems} from 'typerion:examples/exoplanets';
+export const trappist = systems.find(system => system.host === 'TRAPPIST-1')?.planets.length;
+\`\`\`
+`)
+    });
+  await expect(readExports(page, 'planets')).toContainText('7', {timeout: NATIVE_RUN_MS});
+});
+
 /*
  * Helpers.
  */

@@ -2840,9 +2840,8 @@ function checkIsCapturedValueModule(graph: CapturedGraph, target: string | undef
 }
 
 /**
- * The folder a Python or R cell runs in, and the files it reads there: the root notebook's, each read
- * as its cell names it, or none for an imported notebook's cell, whose files the run's lock doesn't
- * list.
+ * The folder a native cell runs in and the files it can read. An imported notebook admits built-ins
+ * without inheriting the root notebook's private files or overrides.
  * @sideEffect Asks the host for each named file not yet loaded.
  */
 async function readLaneNotebookFiles(
@@ -2851,10 +2850,13 @@ async function readLaneNotebookFiles(
 ): Promise<LaneNotebookFiles> {
   const specifier = step.captured?.graph.ownerByCell.get(step.name);
   if (specifier === undefined) {
-    return {folder: NOTEBOOK_FOLDER, ...(await execution.files.readNamed(step.source))};
+    return {folder: NOTEBOOK_FOLDER, ...(await execution.files.readNamed(step.source, 'notebook'))};
   }
   const address = specifier.replace(SPECIFIER_SCHEME_END, '/');
-  return {folder: `${IMPORTED_NOTEBOOKS_FOLDER}/${address}`, listed: {}, named: []};
+  return {
+    folder: `${IMPORTED_NOTEBOOKS_FOLDER}/${address}`,
+    ...(await execution.files.readNamed(step.source, 'builtin'))
+  };
 }
 
 /**

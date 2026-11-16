@@ -43,7 +43,7 @@ describe('createDataFiles', () => {
     const files = createDataFiles(asked, page);
     const scope = files.setRun(0, {});
     const bytes = await scope.fetch('/data/countries-110m.json').then(response => response.text());
-    const named = await scope.readNamed("sf::st_read('/data/countries-110m.json')");
+    const named = await scope.readNamed("sf::st_read('/data/countries-110m.json')", 'notebook');
     expect(bytes).toBe(COUNTRIES);
     expect(named.listed).toEqual({
       'data/countries-110m.json': BUILTIN_DATA_FILES['data/countries-110m.json']
@@ -57,6 +57,24 @@ describe('createDataFiles', () => {
       COUNTRIES
     );
     await expect(guarded.fetch('/data/private.json')).rejects.toThrow('no file');
+  });
+
+  test('an imported native scope reads built-ins without root overrides or private files', async () => {
+    const page = vi.fn<typeof fetch>(() => Promise.resolve(new Response(COUNTRIES)));
+    const asked = vi.fn();
+    const files = createDataFiles(asked, page);
+    const scope = files.setRun(0, {'data/countries-110m.json': STARS_SHA, ...FILES});
+    const named = await scope.readNamed(
+      "open('/data/countries-110m.json'); open('data/stars.csv')",
+      'builtin'
+    );
+    expect(named.listed).toEqual({
+      'data/countries-110m.json': BUILTIN_DATA_FILES['data/countries-110m.json']
+    });
+    expect(named.named.map(file => [file.path, new TextDecoder().decode(file.bytes)])).toEqual([
+      ['data/countries-110m.json', COUNTRIES]
+    ]);
+    expect(asked).not.toHaveBeenCalled();
   });
 
   test('a locked country file takes precedence over the built-in, including the package guard', async () => {
@@ -163,7 +181,7 @@ describe('createDataFiles', () => {
       "A package can't read `data/moons.csv` itself"
     );
     expect(old.listPaths()).toEqual(['data/stars.csv']);
-    const oldNamed = old.readNamed("open('data/stars.csv'); open('data/moons.csv')");
+    const oldNamed = old.readNamed("open('data/stars.csv'); open('data/moons.csv')", 'notebook');
     const newRead = latest.read('data/stars.csv');
     expect(asked.map(request => [request.runId, request.path])).toEqual([
       [0, 'data/stars.csv'],
@@ -228,7 +246,8 @@ describe('createDataFiles', () => {
     const scope = files.setRun(0, FILES);
 
     const read = await scope.readNamed(
-      "a = open('./data/stars.csv')\nb = open(\"data/stars.csv\")\nc = open('/data/stars.csv')\nd = open('data/moons.csv')\ne = read.csv('/data/planets.csv')\n"
+      "a = open('./data/stars.csv')\nb = open(\"data/stars.csv\")\nc = open('/data/stars.csv')\nd = open('data/moons.csv')\ne = read.csv('/data/planets.csv')\n",
+      'notebook'
     );
 
     expect(read.listed).toEqual(FILES);
@@ -237,12 +256,12 @@ describe('createDataFiles', () => {
       ['data/planets.csv', STARS_TEXT]
     ]);
     expect(asked.map(request => request.path)).toEqual(['data/stars.csv', 'data/planets.csv']);
-    await expect(scope.readNamed("read.csv('data/Planets.csv')")).rejects.toThrow(
+    await expect(scope.readNamed("read.csv('data/Planets.csv')", 'notebook')).rejects.toThrow(
       new Error(
         "This cell reads `data/Planets.csv`, but the notebook's file is `data/planets.csv`. Write the path as `data/planets.csv`."
       )
     );
-    await expect(scope.readNamed("read.csv('/data/Planets.csv')")).rejects.toThrow(
+    await expect(scope.readNamed("read.csv('/data/Planets.csv')", 'notebook')).rejects.toThrow(
       new Error(
         "This cell reads `/data/Planets.csv`, but the notebook's file is `data/planets.csv`. Write the path as `data/planets.csv`."
       )

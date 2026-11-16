@@ -69,12 +69,12 @@ export type DataFileScope = DataFileReader & {
    */
   readonly warm: (source: string) => string | undefined;
   /**
-   * Reads each listed file the source names as a literal, once however it spells it, for a language
-   * that runs elsewhere and can only open what it was sent.
+   * Reads literal paths for a native lane. Imported notebooks admit built-ins alone, so an import
+   * cannot read the root notebook's private files or replace bundled data with a root override.
    * @throws With the sentence for a literal that matches a listed path only ignoring case, or for a
    * file that can't be had.
    */
-  readonly readNamed: (source: string) => Promise<NamedDataFiles>;
+  readonly readNamed: (source: string, ownership: 'notebook' | 'builtin') => Promise<NamedDataFiles>;
   /**
    * A cell's own `fetch`: a request for a path inside `data/`, as a string, a `URL` or a `Request`,
    * reads the notebook's file, and every other request goes to the page's `fetch` as it came.
@@ -101,6 +101,8 @@ export type DataFiles = {
 
 /** The root notebook's own files. An imported notebook's will have an owner of their own. */
 const ROOT_OWNER = 'root';
+
+const NO_FILES: Readonly<Record<string, string>> = {};
 
 /** A path a cell writes as a quoted literal, with or without a leading `./` or `/`. */
 const DATA_LITERAL = /(['"`])((?:\.\/|\/)?data\/[A-Za-z0-9._/-]+)\1/g;
@@ -151,11 +153,15 @@ export function createDataFiles(
     });
   const createScope = (runId: number, files: Readonly<Record<string, string>>): DataFileScope => {
     const listPaths = (): readonly string[] => Object.keys(files);
-    const read = (written: string): Promise<Uint8Array<ArrayBuffer>> => {
+    const read = (
+      written: string,
+      ownership: 'notebook' | 'builtin' = 'notebook'
+    ): Promise<Uint8Array<ArrayBuffer>> => {
+      const listed = ownership === 'notebook' ? files : NO_FILES;
       const path = normalizeDataPath(written);
-      const isBuiltin = !Object.hasOwn(files, path) && Object.hasOwn(BUILTIN_DATA_FILES, path);
-      const sha256 = isBuiltin ? BUILTIN_DATA_FILES[path] : files[path];
-      if (sha256 === undefined || (!isBuiltin && !Object.hasOwn(files, path))) {
+      const isBuiltin = !Object.hasOwn(listed, path) && Object.hasOwn(BUILTIN_DATA_FILES, path);
+      const sha256 = isBuiltin ? BUILTIN_DATA_FILES[path] : listed[path];
+      if (sha256 === undefined || (!isBuiltin && !Object.hasOwn(listed, path))) {
         return Promise.reject(new Error(describeMissingFile(written, path, listPaths())));
       }
       const key = computeCacheKey(ROOT_OWNER, path, sha256);
@@ -184,17 +190,18 @@ export function createDataFiles(
         }
         return miscased;
       },
-      readNamed: async source => {
-        const available = {...BUILTIN_DATA_FILES, ...files};
+      readNamed: async (source, ownership) => {
+        const listed = ownership === 'notebook' ? files : NO_FILES;
+        const available = {...BUILTIN_DATA_FILES, ...listed};
         const {named, miscased} = scanDataLiterals(source, available);
         if (miscased !== undefined) {
           throw new Error(miscased);
         }
         return {
           listed: Object.fromEntries(
-            named.map(path => [path, available[path]]).concat(Object.entries(files))
+            named.map(path => [path, available[path]]).concat(Object.entries(listed))
           ),
-          named: await Promise.all(named.map(async path => ({path, bytes: await read(path)})))
+          named: await Promise.all(named.map(async path => ({path, bytes: await read(path, ownership)})))
         };
       },
       fetch: (input, init) => {
