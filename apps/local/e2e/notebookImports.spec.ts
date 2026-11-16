@@ -47,6 +47,20 @@ scaled <- 3
 \`\`\`
 `;
 
+const CONSTANTS_NOTEBOOK = `---
+typerion: 1
+title: Constants in Python
+---
+
+\`\`\`python {#constants}
+from typerion.astronomy.constants import ASTRONOMICAL_UNIT
+from typerion.physics.constants import STEFAN_BOLTZMANN_CONSTANT
+au = ASTRONOMICAL_UNIT
+sigma = STEFAN_BOLTZMANN_CONSTANT
+__all__ = ['au', 'sigma']
+\`\`\`
+`;
+
 /*
  * Tests.
  */
@@ -70,6 +84,22 @@ test('a draft that imports examples/stars runs its Python and R cells beside the
   await expect(readExports(page, 'catalog')).toContainText('true', {timeout: NATIVE_RUN_MS});
   await expect(readExports(page, 'plot')).toContainText('3', {timeout: NATIVE_RUN_MS});
   await page.screenshot({path: testInfo.outputPath('ran.png'), fullPage: true});
+});
+
+test('Python reads the library astronomy and physics constants', async ({page}, testInfo) => {
+  test.setTimeout(NATIVE_TEST_MS);
+  await gotoHydrated(page, '/');
+  await page
+    .getByRole('main')
+    .getByLabel('Open…', {exact: true})
+    .setInputFiles({
+      name: 'native-constants.typerion.md',
+      mimeType: 'text/markdown',
+      buffer: Buffer.from(CONSTANTS_NOTEBOOK)
+    });
+  await expect(readExports(page, 'constants')).toContainText('149597870700', {timeout: NATIVE_RUN_MS});
+  await expect(readExports(page, 'constants')).toContainText('5.670374419e-8');
+  await page.screenshot({path: testInfo.outputPath('constants.png'), fullPage: true});
 });
 
 /*

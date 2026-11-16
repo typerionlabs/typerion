@@ -73,6 +73,55 @@ afterEach(() => {
 // Each test downloads Pyodide from jsDelivr, so these need the network.
 describe('Python cells, with Pyodide live from its CDN', () => {
   test(
+    'reads captured constants by exported name',
+    async () => {
+      const runtime = startRuntime();
+      const cells: readonly RunCell[] = [
+        {
+          name: 'constants',
+          language: 'python',
+          source: [
+            'from typerion.astronomy.constants import ASTRONOMICAL_UNIT',
+            'from typerion.physics.constants import STEFAN_BOLTZMANN_CONSTANT',
+            'au = ASTRONOMICAL_UNIT',
+            'sigma = STEFAN_BOLTZMANN_CONSTANT',
+            "__all__ = ['au', 'sigma']"
+          ].join('\n')
+        }
+      ];
+      const runId = runtime.host.run(cells, undefined, {
+        dependencies: {
+          imports: {
+            'typerion:astronomy/constants': 'astronomy',
+            'typerion:physics/constants': 'physics'
+          },
+          importsByCell: {
+            constants: ['typerion:astronomy/constants', 'typerion:physics/constants']
+          },
+          modules: [
+            {
+              specifier: 'astronomy',
+              javascript: 'export const ASTRONOMICAL_UNIT = 149597870700;',
+              imports: []
+            },
+            {
+              specifier: 'physics',
+              javascript: 'export const STEFAN_BOLTZMANN_CONSTANT = 5.670374419e-8;',
+              imports: []
+            }
+          ],
+          notebooks: []
+        }
+      });
+      await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
+      const result = runtime.messages.find(message => readCellResult(message)?.name === 'constants');
+      expect(result && readExport(result, 'constants', 'au')).toBe('149597870700');
+      expect(result && readExport(result, 'constants', 'sigma')).toBe('5.670374419e-8');
+    },
+    PYODIDE_TEST_TIMEOUT_MS
+  );
+
+  test(
     'read a public URL with urllib, requests, pandas and pyfetch',
     async () => {
       const runtime = startRuntime();

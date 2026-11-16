@@ -2757,14 +2757,19 @@ function readUnseenDependency(
 async function readInputsAndRun(step: LaneStep, cellRun: CellRun): Promise<LaneResult> {
   const info = LANE_LANGUAGES[step.language];
   const {lane, cellsInWorker} = lanes[step.language];
-  cellRun.beginBody();
   try {
+    const modules = await readNativeModuleExports(step);
+    assertCurrentNativeRun(step.name, cellRun);
+    cellRun.beginBody();
     const imported = (step.cellImports ?? []).flatMap(cellName => {
       const shared = exportsByCell.get(cellName);
       return shared === undefined ? [] : [{cellName, path: computeInputPath(step, cellName), shared}];
     });
     const inputs = readProducedInputs(
-      readLaneInputs(Object.fromEntries(imported.map(({path, shared}) => [path, shared])), info.name),
+      readLaneInputs(
+        {...modules, ...Object.fromEntries(imported.map(({path, shared}) => [path, shared]))},
+        info.name
+      ),
       imported,
       step.language
     );
@@ -2773,9 +2778,7 @@ async function readInputsAndRun(step: LaneStep, cellRun: CellRun): Promise<LaneR
     cellRun.nativeFileStarts = cellRun.controls.nativeStarts();
     const files = prepareReaderFileInputs(inputs, cellRun.nativeFileStarts, step.language);
     const notebookFiles = await readLaneNotebookFiles(step, cellRun.execution);
-    if (!checkIsCurrentNativeRun(step.name, cellRun)) {
-      throw new Error(`cell:${step.name}'s run was retired before its native body could start.`);
-    }
+    assertCurrentNativeRun(step.name, cellRun);
     return await lane.run({
       cellName: step.name,
       modulePath: computeLaneModulePath(step.language, step.name),
@@ -2804,6 +2807,40 @@ async function readInputsAndRun(step: LaneStep, cellRun: CellRun): Promise<LaneR
     cellRun.endBody();
     return {kind: 'failed', error: describeError(error)};
   }
+}
+
+function assertCurrentNativeRun(cellName: string, cellRun: CellRun): void {
+  if (!checkIsCurrentNativeRun(cellName, cellRun)) {
+    throw new Error(`cell:${cellName}'s run was retired before its native body could start.`);
+  }
+}
+
+/** @sideEffect Evaluates captured non-notebook imports through the run's shared module cache. */
+async function readNativeModuleExports(step: LaneStep): Promise<Readonly<Record<string, SharedExports>>> {
+  const shared: Record<string, SharedExports> = Object.create(null);
+  if (step.captured === undefined) {
+    return shared;
+  }
+  const {graph, modules} = step.captured;
+  for (const specifier of listNativeImports(step.source, step.language)) {
+    const target = step.context.moduleByImport.get(specifier);
+    if (!checkIsCapturedValueModule(graph, target)) {
+      continue;
+    }
+    const url = modules.readModuleUrl(target);
+    // Captured modules receive blob URLs only when this run loads them.
+    const values: Readonly<Record<string, unknown>> = await import(/* @vite-ignore */ url);
+    shared[computeNativeNotebookPath(specifier)] = {language: 'typescript', values, code: {}};
+  }
+  return shared;
+}
+
+function checkIsCapturedValueModule(graph: CapturedGraph, target: string | undefined): target is string {
+  return (
+    target !== undefined &&
+    graph.modules.has(target) &&
+    !graph.dependencies.notebooks.some(notebook => notebook.entryModule === target)
+  );
 }
 
 /**

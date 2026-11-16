@@ -855,6 +855,11 @@ its captured npm URLs, including React's version. SDK aliases bind to the actual
 controls, effects and view. Forwarding and constants modules share native module instances without
 becoming cells or emitting body events.
 
+Python imports a constants set at its dotted path, such as
+`from typerion.astronomy.constants import ASTRONOMICAL_UNIT`. Its captured JavaScript module evaluates
+once, and its named exports cross into Python through the same value model as another cell's values.
+Rebinding an imported name leaves the constants set unchanged.
+
 Holds and explicit starts name root cells. Shared private prerequisites run once when an admitted
 root needs them and remain owned while any remaining root, including a held root, needs them.
 Dropping the last consumer releases their modules. The runtime uses the captured publication graph
