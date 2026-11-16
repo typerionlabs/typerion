@@ -60,7 +60,7 @@ import {computePythonModulePath, describeOutOfMemory} from '#/sandbox/python/pyt
 import {createPythonLane} from '#/sandbox/python/pythonLane.ts';
 import {computeRNamespace, describeROutOfMemory} from '#/sandbox/r/rCells.ts';
 import {createRLane} from '#/sandbox/r/rLane.ts';
-import {createRPackageChecker, readPackageNamesInWorker} from '#/sandbox/r/rPackageIndex.ts';
+import {createRPackageChecker, readPackageIndexInWorker} from '#/sandbox/r/rPackageIndex.ts';
 import {computeReactModuleSource, REACT_MODULE_SPECIFIER} from '#/sandbox/reactModule.ts';
 import {prepareReaderFileInputs} from '#/sandbox/readerFiles.ts';
 import {createRunScheduler} from '#/sandbox/runScheduler.ts';
@@ -432,7 +432,7 @@ const runByCell = new Map<string, CellRun>();
 /** The SQL check waiting or running, which a newer one drops before it starts. */
 const sqlCheck: {controller: AbortController | undefined} = {controller: undefined};
 
-const checkRPackages = createRPackageChecker(readPackageNamesInWorker);
+const checkRPackages = createRPackageChecker(readPackageIndexInWorker);
 
 const generationByCell = new Map<string, number>();
 

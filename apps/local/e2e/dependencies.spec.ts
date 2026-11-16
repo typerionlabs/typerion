@@ -1,3 +1,5 @@
+import {gzipSync} from 'node:zlib';
+
 import {expect, test} from '@playwright/test';
 import type {Locator, Page} from '@playwright/test';
 
@@ -88,6 +90,73 @@ test('checks candidate versions without changing the pin until Use, including af
   await page.reload();
   await openDependencies(page, /^Dependencies/);
   await expect(row.getByRole('button', {name: `${PACKAGE}, pinned to 3.0.0. Change version`})).toBeVisible();
+});
+
+test('pins a TypeScript package before any import, and the later import keeps the chosen version', async ({
+  page
+}) => {
+  await routePackages(page);
+  await openNotebookText(page, 'manual.typerion.md', NOTEBOOK);
+  await openDependencies(page, 'Dependencies');
+  const panel = readPanel(page);
+  await panel.getByRole('button', {name: 'Add a TypeScript package'}).click();
+  const form = panel.getByRole('form', {name: 'Add a package'});
+  await form.getByLabel('Name', {exact: true}).fill(PACKAGE);
+  await form.getByRole('button', {name: 'Find', exact: true}).click();
+  await form.getByLabel('Version', {exact: true}).selectOption('3.0.0');
+  const row = panel.getByRole('listitem').filter({hasText: PACKAGE});
+  await expect(row).toHaveCount(0);
+  await form.getByRole('button', {name: `Pin ${PACKAGE}`}).click();
+  await expect(row).toContainText('Not imported by any cell');
+  await expect(row.getByRole('button', {name: `${PACKAGE}, pinned to 3.0.0. Change version`})).toBeVisible();
+  await page.keyboard.press('Escape');
+  await rewriteSource(page, `import {format} from '${PACKAGE}';\nexport const value = format('x');`);
+  await expectDependenciesName(page, 'Dependencies');
+  await openDependencies(page, 'Dependencies');
+  await expect(row).toContainText('Used in forecast-client', {timeout: CHECK_MS});
+  await expect(row.getByRole('button', {name: `${PACKAGE}, pinned to 3.0.0. Change version`})).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
+  await page.reload();
+  await openDependencies(page, 'Dependencies');
+  await expect(row.getByRole('button', {name: `${PACKAGE}, pinned to 3.0.0. Change version`})).toBeVisible();
+});
+
+test('finds the webR build of an R package without starting R and refuses a built-in or missing package', async ({
+  page
+}) => {
+  await page.route('https://repo.r-wasm.org/**/PACKAGES.gz', route =>
+    route.fulfill({
+      body: gzipSync('Package: glue\nVersion: 1.8.1\n'),
+      headers: {'access-control-allow-origin': '*'},
+      contentType: 'application/gzip'
+    })
+  );
+  await openNotebookText(page, 'r-manual.typerion.md', NOTEBOOK);
+  await openDependencies(page, 'Dependencies');
+  const panel = readPanel(page);
+  const add = panel.getByRole('button', {name: 'Add an R package'});
+  await add.click();
+  const form = panel.getByRole('form', {name: 'Add a package'});
+  await form.getByLabel('Name', {exact: true}).fill('stats');
+  await form.getByRole('button', {name: 'Find', exact: true}).click();
+  await expect(form.getByRole('alert')).toBeVisible();
+  await expect(form.getByRole('button', {name: /^Pin /})).toHaveCount(0);
+  await form.getByLabel('Name', {exact: true}).fill('noSuchPackage');
+  await form.getByRole('button', {name: 'Find', exact: true}).click();
+  await expect(form.getByRole('alert')).toBeVisible();
+  await form.getByLabel('Name', {exact: true}).fill('glue');
+  await form.getByRole('button', {name: 'Find', exact: true}).click();
+  await form.getByRole('button', {name: 'Pin glue'}).click();
+  const row = panel.getByRole('listitem').filter({hasText: 'glue'});
+  await expect(row).toContainText('1.8.1');
+  await expect(row).toContainText('Not imported by any cell');
+  await expect(add).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
+  await page.reload();
+  await openDependencies(page, 'Dependencies, 1 unused');
+  await expect(row).toContainText('1.8.1');
 });
 
 /*

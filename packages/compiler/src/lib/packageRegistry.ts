@@ -1,3 +1,5 @@
+import {readPyodideDistribution} from '@typerionlabs/python/distribution';
+import {normalizePythonPackageName} from '@typerionlabs/python/names';
 import ky from 'ky';
 import * as v from 'valibot';
 
@@ -7,6 +9,8 @@ import * as v from 'valibot';
 
 const REQUEST_MS = 30_000;
 const STABLE_VERSION = /^\d+(\.\d+)*$/;
+const NPM_NAME = /^(?:@[A-Za-z0-9._-]+\/)?[A-Za-z0-9._-]+$/;
+const PYPI_NAME = /^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$/;
 
 /*
  * Schemas.
@@ -18,6 +22,34 @@ const pypiListingSchema = v.object({releases: v.record(v.string(), v.array(v.unk
 /*
  * Helpers.
  */
+
+/**
+ * Normalizes a package identity and refuses runtime-owned Python packages before offering a pin.
+ * @sideEffect Requests registry metadata and, for Python, its verified bundled catalog.
+ */
+export async function findPackageVersions(
+  source: 'npm' | 'pypi',
+  input: string,
+  fetchFile: typeof fetch = fetch
+): Promise<{readonly name: string; readonly versions: readonly string[]}> {
+  const name = source === 'pypi' ? normalizePythonPackageName(input.trim()) : input.trim();
+  const pattern = source === 'npm' ? NPM_NAME : PYPI_NAME;
+  if (!pattern.test(name) || name === '.' || name === '..') {
+    throw new Error('Enter a package name, without a version or import path.');
+  }
+  if (source === 'pypi') {
+    const distribution = await readPyodideDistribution(fetchFile);
+    for (const included of distribution.packages.values()) {
+      if (normalizePythonPackageName(included.name) !== name) {
+        continue;
+      }
+      throw new Error(
+        `${included.name} ${included.version} comes with Typerion's Python, so its version changes only with Python.`
+      );
+    }
+  }
+  return {name, versions: await listPackageVersions(source, name, fetchFile)};
+}
 
 /** @sideEffect Requests stable releases from jsDelivr or PyPI without retries. */
 export async function listPackageVersions(

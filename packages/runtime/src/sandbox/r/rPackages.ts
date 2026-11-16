@@ -88,20 +88,16 @@ export async function gunzip(bytes: ArrayBuffer): Promise<Uint8Array> {
 }
 
 /**
- * The name of each package the repository's index holds.
+ * Each package and version the repository serves.
  * @sideEffect Downloads the index.
  * @throws When it doesn't arrive whole.
  */
-export async function fetchPackageNames(
-  fetchFile: typeof fetch,
-  signal: AbortSignal
-): Promise<ReadonlySet<string>> {
+export async function fetchPackageIndex(fetchFile: typeof fetch, signal: AbortSignal): Promise<PackageIndex> {
   const response = await fetchFile(PACKAGE_INDEX_URL, {signal});
   if (!response.ok) {
     throw new Error(`webR's repository answered ${response.status}.`);
   }
-  const index = readPackageIndex(new TextDecoder().decode(await gunzip(await response.arrayBuffer())));
-  return new Set(index.keys());
+  return readPackageIndex(new TextDecoder().decode(await gunzip(await response.arrayBuffer())));
 }
 
 /** Why a package can't run, in R's words, naming the package that needs it when a cell doesn't use it. */

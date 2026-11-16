@@ -952,7 +952,10 @@ The panel shares the editor's side-panel space with host panels, and closes with
 Press an authored npm or PyPI version to choose another stable release. An isolated checker compares
 it with the current notebook before **Use &lt;version&gt;** changes the pin. Cancel keeps the old version.
 A changed notebook requires a new preview. CRAN and included Python versions are fixed by the runtime.
-To add a pin by hand, edit the lock in the downloaded file and reopen it.
+Use **Add** under TypeScript, Python or R to find a package and choose **Pin &lt;name&gt;** before any
+cell imports it. Find and Cancel never edit the lock. Existing pins must use the version chooser.
+Python names use their normalized distribution identity, and bundled packages cannot be added as PyPI
+pins. R offers the one version in webR's catalog, read in a worker without starting R.
 
 `BuildResult.dependencies` optionally describes package importers, included Python packages and imported
 notebooks. `BuildResult.unimportedPins` carries unused pins by ecosystem and normalized package name.

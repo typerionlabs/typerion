@@ -1,6 +1,6 @@
 import type {CompileProblem} from '@typerionlabs/compiler';
 import type {CheckOutcome, NotebookChecker} from '@typerionlabs/compiler/browser';
-import type {Lock, LockTables, Notebook} from '@typerionlabs/format';
+import type {Lock, LockEcosystem, LockTables, Notebook} from '@typerionlabs/format';
 
 import {dependenciesChecked} from '#/state/dependencies.ts';
 import type {EditorDispatch} from '#/state/store.ts';
@@ -16,6 +16,30 @@ export type PackagePreview =
 /*
  * Helpers.
  */
+
+/** Adds an authored pin without replacing an existing one, including alternate PyPI spellings. */
+export function computeAddedPackagePin(
+  notebook: Notebook,
+  source: LockEcosystem,
+  name: string,
+  version: string
+): Notebook {
+  const normalize = (value: string): string =>
+    source === 'pypi' ? value.toLowerCase().replace(/[-_.]+/g, '-') : value;
+  if (Object.keys(notebook.lock.packages[source] ?? {}).some(key => normalize(key) === normalize(name))) {
+    throw new Error(`${name} is already pinned. Change its version instead.`);
+  }
+  return {
+    ...notebook,
+    lock: {
+      ...notebook.lock,
+      packages: {
+        ...notebook.lock.packages,
+        [source]: {...notebook.lock.packages[source], [name]: {version, sha256: undefined}}
+      }
+    }
+  };
+}
 
 /** @sideEffect Publishes only plain dependency metadata, never the build's runtime values. */
 export function keepCheckedDependencies(dispatch: EditorDispatch, outcome: CheckOutcome): void {

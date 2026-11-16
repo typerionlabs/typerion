@@ -4,7 +4,11 @@ import {readNotebookFile} from '@typerionlabs/format';
 import type {Lock} from '@typerionlabs/format';
 import {expect, test, vi} from 'vitest';
 
-import {computeCheckedLockUpdates, previewPackageVersion} from '#/checkedDependencies.ts';
+import {
+  computeAddedPackagePin,
+  computeCheckedLockUpdates,
+  previewPackageVersion
+} from '#/checkedDependencies.ts';
 
 /*
  * Tests.
@@ -102,6 +106,46 @@ test('an unanswered baseline stops before checking a candidate', async () => {
     message: 'Could not check the current notebook. The checker stopped.'
   });
   expect(check).toHaveBeenCalledTimes(1);
+});
+
+test.each(['npm', 'pypi', 'cran'] as const)(
+  'adds only the requested %s pin while keeping the current notebook and resolved entries',
+  source => {
+    const original = readVersionNotebook();
+    const notebook = {
+      ...original,
+      title: 'Changed during lookup',
+      lock: {
+        ...original.lock,
+        resolved: {
+          cran: {child: {version: '1.0.0', sha256: undefined}}
+        }
+      }
+    };
+    const next = computeAddedPackagePin(notebook, source, 'new-package', '2.0.0');
+    expect(next.lock.packages[source]?.['new-package']).toEqual({version: '2.0.0', sha256: undefined});
+    expect(next.lock.resolved).toEqual(notebook.lock.resolved);
+    expect(next.title).toBe('Changed during lookup');
+    expect(notebook.lock.packages[source]?.['new-package']).toBeUndefined();
+  }
+);
+
+test('a late Find result cannot overwrite a pin with another spelling of the same PyPI identity', () => {
+  const original = readVersionNotebook();
+  const notebook = {
+    ...original,
+    lock: {
+      ...original.lock,
+      packages: {
+        ...original.lock.packages,
+        pypi: {'My_Project.Name': {version: '1.0.0', sha256: undefined}}
+      }
+    }
+  };
+  expect(() => computeAddedPackagePin(notebook, 'pypi', 'my-project-name', '2.0.0')).toThrow(
+    'already pinned'
+  );
+  expect(notebook.lock.packages.pypi['My_Project.Name']?.version).toBe('1.0.0');
 });
 
 /*

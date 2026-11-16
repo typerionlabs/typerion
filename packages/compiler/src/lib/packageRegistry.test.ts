@@ -1,6 +1,12 @@
 import {expect, test, vi} from 'vitest';
 
-import {listPackageVersions} from '#/lib/packageRegistry.ts';
+import {findPackageVersions, listPackageVersions} from '#/lib/packageRegistry.ts';
+
+vi.mock('@typerionlabs/python/distribution', () => ({
+  readPyodideDistribution: async () => ({
+    packages: new Map([['numpy', {name: 'numpy', version: '2.4.0'}]])
+  })
+}));
 
 /*
  * Tests.
@@ -42,3 +48,22 @@ test.each([
   await expect(listPackageVersions('npm', 'example', fetchFile)).rejects.toThrow(reason);
   expect(fetchFile).toHaveBeenCalledTimes(1);
 });
+
+test('normalizes a Python distribution name before looking up versions', async () => {
+  const fetchFile = vi.fn<typeof fetch>(async () => Response.json({releases: {'1.0.0': [{}]}}));
+  await expect(findPackageVersions('pypi', ' My_Project.Name ', fetchFile)).resolves.toEqual({
+    name: 'my-project-name',
+    versions: ['1.0.0']
+  });
+});
+
+test('refuses a package supplied by the pinned Python distribution', async () => {
+  await expect(findPackageVersions('pypi', 'NumPy')).rejects.toThrow('comes with Typerion');
+});
+
+test.each(['example@1.0.0', 'example/subpath', '', '../example'])(
+  'refuses an npm import path rather than a package: %s',
+  async name => {
+    await expect(findPackageVersions('npm', name)).rejects.toThrow('Enter a package name');
+  }
+);

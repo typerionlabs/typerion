@@ -5,7 +5,7 @@ import type {DependencyResolver} from '#/types/compile.ts';
 
 export type {LanguageOutcome, NotebookChecker, QuestionOptions, TriggeredOptions} from '#/checkerClient.ts';
 export type {CheckOutcome} from '#/types/checker.ts';
-export {listPackageVersions} from '#/lib/packageRegistry.ts';
+export {findPackageVersions, listPackageVersions} from '#/lib/packageRegistry.ts';
 
 /*
  * Types.

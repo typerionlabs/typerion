@@ -114,6 +114,54 @@ test('Cancel restores version focus and a preview cannot overwrite edits made af
   );
 });
 
+test('Find and Cancel leave the lock alone, Pin preserves newer edits, and an existing pin cannot be overwritten', async () => {
+  const fetchFile = globalThis.fetch;
+  vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = input instanceof Request ? input.url : String(input);
+    if (url.includes('data.jsdelivr.com')) {
+      return Promise.resolve(Response.json({versions: [{version: '2.0.0'}, {version: '1.0.0'}]}));
+    }
+    return fetchFile(input, init);
+  });
+  onTestFinished(() => {
+    vi.unstubAllGlobals();
+  });
+  const {screen, host} = await openPanelDraft('core');
+  await screen.getByRole('button', {name: 'Dependencies, 1 unused'}).click();
+  const add = screen.getByRole('button', {name: 'Add a TypeScript package'});
+  await add.click();
+  const form = screen.getByRole('form', {name: 'Add a package'});
+  await expect.element(form.getByRole('textbox', {name: 'Name'})).toHaveFocus();
+  await form.getByRole('textbox', {name: 'Name'}).fill('fresh');
+  await form.getByRole('button', {name: 'Find', exact: true}).click();
+  await expect.element(form.getByRole('button', {name: 'Pin fresh'})).toBeVisible();
+  expect((await host.store.readSaved(ID))?.text).not.toContain('fresh =');
+  await form.getByRole('button', {name: 'Cancel', exact: true}).click();
+  await expect.element(add).toHaveFocus();
+  await add.click();
+  await form.getByRole('textbox', {name: 'Name'}).fill('fresh');
+  await form.getByRole('button', {name: 'Find', exact: true}).click();
+  await userEvent.selectOptions(form.getByRole('combobox', {name: 'Version'}), '1.0.0');
+  await screen.getByRole('textbox', {name: 'Title'}).fill('Changed during lookup');
+  await form.getByRole('button', {name: 'Pin fresh'}).click();
+  await expect.element(add).toHaveFocus();
+  await vi.waitFor(
+    async () => {
+      const text = (await host.store.readSaved(ID))?.text;
+      expect(text).toContain('Changed during lookup');
+      expect(text).toContain('fresh = "1.0.0"');
+      expect(text).toContain('idle = "1.2.0"');
+    },
+    {timeout: CHECK_MS}
+  );
+  await add.click();
+  await form.getByRole('textbox', {name: 'Name'}).fill('fresh');
+  await form.getByRole('button', {name: 'Find', exact: true}).click();
+  await form.getByRole('button', {name: 'Pin fresh'}).click();
+  await expect.element(form.getByRole('alert')).toBeVisible();
+  expect((await host.store.readSaved(ID))?.text).toContain('fresh = "1.0.0"');
+});
+
 /*
  * Helpers.
  */

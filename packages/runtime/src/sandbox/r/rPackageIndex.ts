@@ -1,9 +1,8 @@
 /*
- * Which R packages webR's build of CRAN lacks, read from its index in a Worker of the sandbox page, so
- * an author learns it before R runs, and R never starts to answer. The index is read from the address
- * a run reads it from, in the same frame, so the run's own read is the browser's cache hit.
+ * webR's package catalog, read off-thread for dependency lookup and pre-run checks without starting R.
  */
 
+import {CRAN_PACKAGE_NAME_PATTERN, CRAN_PACKAGE_VERSION_PATTERN} from '@typerionlabs/format/cran-packages';
 import * as v from 'valibot';
 
 import type {RuntimeMessage} from '#/schemas/messages.ts';
@@ -32,7 +31,13 @@ const UNCHECKED: RPackageCheck = {outcome: 'unchecked'};
  */
 
 const indexReplySchema = v.variant('outcome', [
-  v.strictObject({outcome: v.literal('read'), names: v.set(v.string())}),
+  v.strictObject({
+    outcome: v.literal('read'),
+    packages: v.map(
+      v.pipe(v.string(), v.regex(CRAN_PACKAGE_NAME_PATTERN)),
+      v.pipe(v.string(), v.regex(CRAN_PACKAGE_VERSION_PATTERN))
+    )
+  }),
   v.strictObject({outcome: v.literal('failed'), reason: v.string()})
 ]);
 
@@ -46,10 +51,13 @@ const indexReplySchema = v.variant('outcome', [
  * @sideEffect Reads the index on first need.
  */
 export function createRPackageChecker(
-  readNames: () => Promise<ReadonlySet<string>>,
+  readIndex: () => Promise<ReadonlyMap<string, string>>,
   now: () => number = Date.now
 ): (names: readonly string[]) => Promise<RPackageCheck> {
-  const state: {index: Promise<ReadonlySet<string> | undefined> | undefined; failedAt: number | undefined} = {
+  const state: {
+    index: Promise<ReadonlyMap<string, string> | undefined> | undefined;
+    failedAt: number | undefined;
+  } = {
     index: undefined,
     failedAt: undefined
   };
@@ -58,11 +66,11 @@ export function createRPackageChecker(
     state.failedAt = now();
     return undefined;
   };
-  const readIndex = (): Promise<ReadonlySet<string> | undefined> => {
+  const readCurrentIndex = (): Promise<ReadonlyMap<string, string> | undefined> => {
     if (state.failedAt !== undefined && now() - state.failedAt < RETRY_AFTER_MS) {
       return Promise.resolve(undefined);
     }
-    state.index ??= readNames().then(
+    state.index ??= readIndex().then(
       // An index of no packages at all is a broken one, which would call every package missing.
       index => (index.size === 0 ? forget() : index),
       forget
@@ -70,7 +78,7 @@ export function createRPackageChecker(
     return state.index;
   };
   return async names => {
-    const index = await readIndex();
+    const index = await readCurrentIndex();
     if (index === undefined) {
       return UNCHECKED;
     }
@@ -79,11 +87,11 @@ export function createRPackageChecker(
 }
 
 /**
- * The index's names, read by a Worker started for this one read and ended once it answers.
+ * The package versions, read by a Worker started for this one read and ended once it answers.
  * @sideEffect Starts a Worker, which downloads the index.
  * @throws When the Worker can't read it.
  */
-export async function readPackageNamesInWorker(): Promise<ReadonlySet<string>> {
+export async function readPackageIndexInWorker(): Promise<ReadonlyMap<string, string>> {
   const worker = new Worker(new URL('./rPackageIndexWorker.ts', import.meta.url), {type: 'module'});
   try {
     return await new Promise((resolve, reject) => {
@@ -97,7 +105,7 @@ export async function readPackageNamesInWorker(): Promise<ReadonlySet<string>> {
           reject(new Error(parsed.output.reason));
           return;
         }
-        resolve(parsed.output.names);
+        resolve(parsed.output.packages);
       });
       worker.addEventListener('error', () => reject(new Error("The index's Worker failed to start.")));
       worker.addEventListener('messageerror', () =>

@@ -1,7 +1,7 @@
 import {describe, expect, test, vi} from 'vite-plus/test';
 
 import {
-  fetchPackageNames,
+  fetchPackageIndex,
   listArchiveNames,
   readDescription,
   PACKAGE_INDEX_URL,
@@ -55,21 +55,26 @@ describe('listArchiveNames', () => {
   });
 });
 
-describe('fetchPackageNames', () => {
-  test("reads the names of webR's gzipped index from the run's own address", async () => {
+describe('fetchPackageIndex', () => {
+  test("reads package versions from webR's gzipped index at the run's own address", async () => {
     const signal = new AbortController().signal;
     const fetchFile = vi.fn<typeof fetch>(
       async () => new Response(await gzip('Package: glue\nVersion: 1.8.1\n\nPackage: dplyr\nVersion: 1.1.4'))
     );
 
-    expect(await fetchPackageNames(fetchFile, signal)).toEqual(new Set(['glue', 'dplyr']));
+    expect(await fetchPackageIndex(fetchFile, signal)).toEqual(
+      new Map([
+        ['glue', '1.8.1'],
+        ['dplyr', '1.1.4']
+      ])
+    );
     expect(fetchFile).toHaveBeenCalledWith(PACKAGE_INDEX_URL, {signal});
   });
 
   test('throws, naming the status, when the repository refuses', async () => {
     const fetchFile = vi.fn<typeof fetch>(async () => new Response('', {status: 503}));
 
-    await expect(fetchPackageNames(fetchFile, new AbortController().signal)).rejects.toThrow('503');
+    await expect(fetchPackageIndex(fetchFile, new AbortController().signal)).rejects.toThrow('503');
   });
 });
 

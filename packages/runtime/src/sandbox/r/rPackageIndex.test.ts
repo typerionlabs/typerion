@@ -6,7 +6,10 @@ import {createRPackageChecker} from '#/sandbox/r/rPackageIndex.ts';
  * Constants.
  */
 
-const NAMES: ReadonlySet<string> = new Set(['glue', 'dplyr']);
+const NAMES: ReadonlyMap<string, string> = new Map([
+  ['glue', '1.8.1'],
+  ['dplyr', '1.1.4']
+]);
 
 /*
  * Tests.
@@ -25,9 +28,9 @@ describe('createRPackageChecker', () => {
   test('answers unchecked while the index cannot be read, and reads again only after a while', async () => {
     const clock = {now: 0};
     const readNames = vi
-      .fn<() => Promise<ReadonlySet<string>>>()
+      .fn<() => Promise<ReadonlyMap<string, string>>>()
       .mockRejectedValueOnce(new Error("webR's repository answered 503."))
-      .mockResolvedValueOnce(new Set())
+      .mockResolvedValueOnce(new Map())
       .mockResolvedValue(NAMES);
     const check = createRPackageChecker(readNames, () => clock.now);
 

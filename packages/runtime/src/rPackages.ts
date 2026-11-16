@@ -1,6 +1,6 @@
 /*
- * What a host may read of an R cell's packages before it runs: the names a cell uses, where, and the
- * run's words for one webR can't provide.
+ * Package metadata and failures for authoring, without starting R.
  */
 
 export {describeMissing} from '#/sandbox/r/rPackages.ts';
+export {readPackageIndexInWorker} from '#/sandbox/r/rPackageIndex.ts';

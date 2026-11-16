@@ -1,9 +1,9 @@
 /*
  * Reads webR's index of packages off the sandbox page's thread, since inflating and parsing it holds a
- * thread longer than a frame. It posts the names once, and the page then ends it.
+ * thread longer than a frame. It posts the index once, and the caller then ends it.
  */
 
-import {fetchPackageNames} from '#/sandbox/r/rPackages.ts';
+import {fetchPackageIndex} from '#/sandbox/r/rPackages.ts';
 
 /*
  * Constants.
@@ -16,7 +16,7 @@ const INDEX_TIMEOUT_MS = 30_000;
  * Script.
  */
 
-void fetchPackageNames(fetch, AbortSignal.timeout(INDEX_TIMEOUT_MS)).then(
-  names => self.postMessage({outcome: 'read', names}),
+void fetchPackageIndex(fetch, AbortSignal.timeout(INDEX_TIMEOUT_MS)).then(
+  packages => self.postMessage({outcome: 'read', packages}),
   (error: unknown) => self.postMessage({outcome: 'failed', reason: String(error)})
 );

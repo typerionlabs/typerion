@@ -1,6 +1,7 @@
 import {announce, Button, SidePanel} from '@typerionlabs/ui';
 import {useRef, useState} from 'react';
 
+import {AddPackageForm} from '#/AddPackageForm.tsx';
 import {computePackageRows} from '#/dependencyRows.ts';
 import type {Dependencies, PackageRow} from '#/dependencyRows.ts';
 import {selectDependencies} from '#/state/dependencies.ts';
@@ -22,9 +23,9 @@ const SOURCE_LABELS = {
   python: "Comes with Typerion's Python"
 };
 const SECTIONS = [
-  {title: 'TypeScript', sources: ['npm']},
-  {title: 'Python', sources: ['pypi', 'python']},
-  {title: 'R', sources: ['cran']}
+  {title: 'TypeScript', source: 'npm', sources: ['npm']},
+  {title: 'Python', source: 'pypi', sources: ['pypi', 'python']},
+  {title: 'R', source: 'cran', sources: ['cran']}
 ] as const;
 
 /*
@@ -77,28 +78,15 @@ export function DependenciesPanel({
             {problem}
           </p>
         )}
-        {SECTIONS.map(section => {
-          const rows = dependencies.rows.filter(row => section.sources.some(source => source === row.source));
-          if (rows.length === 0 && section.title !== 'TypeScript') {
-            return undefined;
-          }
-          return (
-            <section key={section.title} className={panelContent}>
-              <h3 className={sectionHeading}>{section.title}</h3>
-              {rows.length === 0 && <p className={meta}>Nothing imported yet.</p>}
-              <ul className={packageList} aria-label={`${section.title} packages`}>
-                {rows.map(row => (
-                  <PackageItem
-                    key={`${row.source}:${row.name}:${row.from ?? ''}`}
-                    row={row}
-                    api={api}
-                    onRemove={() => remove(row)}
-                  />
-                ))}
-              </ul>
-            </section>
-          );
-        })}
+        {SECTIONS.map(section => (
+          <PackageSection
+            key={section.source}
+            section={section}
+            api={api}
+            rows={dependencies.rows.filter(row => section.sources.some(source => source === row.source))}
+            onRemove={remove}
+          />
+        ))}
         {dependencies.nodes.length > 0 && (
           <section className={panelContent}>
             <h3 className={sectionHeading}>Notebooks and constants</h3>
@@ -117,6 +105,58 @@ export function DependenciesPanel({
         )}
       </div>
     </SidePanel>
+  );
+}
+
+function PackageSection({
+  section,
+  api,
+  rows,
+  onRemove
+}: {
+  readonly section: (typeof SECTIONS)[number];
+  readonly api: DraftActionApi;
+  readonly rows: readonly PackageRow[];
+  readonly onRemove: (row: PackageRow) => void;
+}) {
+  const [isAdding, setIsAdding] = useState(false);
+  const addRef = useRef<HTMLButtonElement>(null);
+  return (
+    <section className={panelContent}>
+      <div className={packageHeading}>
+        <h3 className={sectionHeading}>{section.title}</h3>
+        <Button
+          ref={addRef}
+          size="sm"
+          aria-label={section.source === 'cran' ? 'Add an R package' : `Add a ${section.title} package`}
+          aria-expanded={isAdding}
+          onPress={() => setIsAdding(!isAdding)}
+        >
+          Add
+        </Button>
+      </div>
+      {isAdding && (
+        <AddPackageForm
+          api={api}
+          source={section.source}
+          onDone={() => {
+            setIsAdding(false);
+            addRef.current?.focus();
+          }}
+        />
+      )}
+      {rows.length === 0 && <p className={meta}>Nothing imported yet.</p>}
+      <ul className={packageList} aria-label={`${section.title} packages`}>
+        {rows.map(row => (
+          <PackageItem
+            key={`${row.source}:${row.name}:${row.from ?? ''}`}
+            row={row}
+            api={api}
+            onRemove={() => onRemove(row)}
+          />
+        ))}
+      </ul>
+    </section>
   );
 }
 
