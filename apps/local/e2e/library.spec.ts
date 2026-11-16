@@ -63,25 +63,28 @@ test('every view in every library article runs and draws', async ({page}) => {
   expect(drawn.length).toBeGreaterThan(0);
 });
 
-test('the over-time-and-spread article runs and draws every chart as the reader reaches it', async ({
-  page
-}) => {
-  const source = await readFile(
-    new URL('../../../packages/library/src/notebooks/over-time-and-spread.typerion.md', import.meta.url),
-    'utf8'
-  );
-  const charts = [...source.matchAll(/^```(?:ts|python|r) \{#([\w-]+)/gm)];
-  test.setTimeout(charts.length * DRAW_MS);
-  await gotoHydrated(page, '/examples/over-time-and-spread');
-  await expect(page.getByRole('heading', {name: 'Over time and spread', exact: true})).toBeVisible();
-  for (const [, name] of charts) {
-    const cell = page.getByRole('listitem', {name: `Cell ${name}`, exact: true});
-    await cell.scrollIntoViewIfNeeded();
-    const frame = cell.frameLocator(`iframe[title="Figure of cell ${name}"]`);
-    await expect(frame.locator('[data-display] svg').first()).toBeVisible({timeout: DRAW_MS});
-    await expect(cell.getByRole('alert')).toHaveCount(0);
-  }
-});
+for (const {name: notebookName, title} of [
+  {name: 'over-time-and-spread', title: 'Over time and spread'},
+  {name: 'comparing', title: 'Comparing'}
+]) {
+  test(`the ${notebookName} article runs and draws every chart as the reader reaches it`, async ({page}) => {
+    const source = await readFile(
+      new URL(`../../../packages/library/src/notebooks/${notebookName}.typerion.md`, import.meta.url),
+      'utf8'
+    );
+    const charts = [...source.matchAll(/^```(?:ts|python|r) \{#([\w-]+)/gm)];
+    test.setTimeout(charts.length * DRAW_MS);
+    await gotoHydrated(page, `/examples/${notebookName}`);
+    await expect(page.getByRole('heading', {name: title, exact: true})).toBeVisible();
+    for (const [, name] of charts) {
+      const cell = page.getByRole('listitem', {name: `Cell ${name}`, exact: true});
+      await cell.scrollIntoViewIfNeeded();
+      const frame = cell.frameLocator(`iframe[title="Figure of cell ${name}"]`);
+      await expect(frame.locator('[data-display] svg').first()).toBeVisible({timeout: DRAW_MS});
+      await expect(cell.getByRole('alert')).toHaveCount(0);
+    }
+  });
+}
 
 test('the files article reads its samples and a reader’s own text', async ({page}) => {
   await gotoHydrated(page, '/examples/files');

@@ -49,6 +49,7 @@ const LIBRARY_PATHS = [
   '/examples/r-packages',
   '/examples/parts-and-flows',
   '/examples/over-time-and-spread',
+  '/examples/comparing',
   '/math/constants'
 ] as const;
 

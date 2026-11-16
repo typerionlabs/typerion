@@ -61,6 +61,7 @@ describe('library notebooks', () => {
       'packages notebook examples/python-packages',
       'packages notebook examples/r-packages',
       'chart-types notebook examples/over-time-and-spread',
+      'chart-types notebook examples/comparing',
       'chart-types notebook examples/parts-and-flows',
       'chart-types notebook examples/maps',
       'articles notebook examples/stars',

@@ -9,6 +9,7 @@ export const CATALOG_ADDRESSES = Object.freeze({
   pythonPackages: Object.freeze({workspace: 'examples', name: 'python-packages'}),
   rPackages: Object.freeze({workspace: 'examples', name: 'r-packages'}),
   overTimeAndSpread: Object.freeze({workspace: 'examples', name: 'over-time-and-spread'}),
+  comparing: Object.freeze({workspace: 'examples', name: 'comparing'}),
   partsAndFlows: Object.freeze({workspace: 'examples', name: 'parts-and-flows'}),
   maps: Object.freeze({workspace: 'examples', name: 'maps'}),
   stars: Object.freeze({workspace: 'examples', name: 'stars'}),

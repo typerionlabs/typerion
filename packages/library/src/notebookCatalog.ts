@@ -115,6 +115,15 @@ const NOTEBOOKS: readonly (LibraryNode & {
   },
   {
     kind: 'notebook',
+    ...CATALOG_ADDRESSES.comparing,
+    section: 'chart-types',
+    title: 'Comparing',
+    summary: 'Bars, small multiples, and ranked and diverging bars, in every language.',
+    load: () => import('#/notebooks/comparing.typerion.md?raw'),
+    build: () => import('#/builds/comparing.build.json?raw')
+  },
+  {
+    kind: 'notebook',
     ...CATALOG_ADDRESSES.partsAndFlows,
     section: 'chart-types',
     title: 'Parts and flows',
