@@ -12,7 +12,8 @@ export const INDEX_SECTIONS: readonly IndexSection[] = [
       {
         href: '/examples/charts',
         title: 'Charts',
-        summary: 'A chart as an input, picked from the same way in every chart library and language.'
+        summary: 'A chart as an input, picked from the same way in every chart library and language.',
+        preview: {light: computePreview('#f3f4f8', '#2f6fb3'), dark: computePreview('#0c0e14', '#6ba6e0')}
       },
       {
         href: '/examples/typescript-imports',
@@ -39,3 +40,13 @@ export const INDEX_SECTIONS: readonly IndexSection[] = [
   },
   {heading: 'Web', cards: []}
 ];
+
+/*
+ * Helpers.
+ */
+
+/** A stand-in preview: a card-shaped picture of one bar, on `surface`, in `ink`. */
+function computePreview(surface: string, ink: string): string {
+  const drawing = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630"><rect width="1200" height="630" fill="${surface}"/><rect x="200" y="240" width="800" height="150" fill="${ink}"/></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(drawing)}`;
+}

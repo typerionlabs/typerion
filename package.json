@@ -9,6 +9,7 @@
   "type": "module",
   "scripts": {
     "builds:write": "vp run --no-cache --filter @typerionlabs/library-builds builds:write",
+    "cards:write": "vp run --no-cache --filter @typerionlabs/library-builds cards:write",
     "check": "bun run typecheck && vp check",
     "comment-fmt:check": "comment-fmt --check",
     "dev": "bun tools/repo/src/dev.ts",

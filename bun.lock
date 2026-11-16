@@ -257,6 +257,8 @@
         "@typerionlabs/editor": "workspace:*",
         "@typerionlabs/format": "workspace:*",
         "@typerionlabs/library": "workspace:*",
+        "@typerionlabs/run": "workspace:*",
+        "playwright-core": "1.65.0",
         "vite-plus": "1.5.1",
       },
     },

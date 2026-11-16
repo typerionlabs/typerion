@@ -6,19 +6,20 @@ import {defineConfig} from 'vite-plus';
  */
 
 /** The writer runs in Node, with the compiler's native files beside it, as the check CLI does. */
-export default defineConfig({
+export default defineConfig(({mode}) => ({
   build: {
-    ssr: 'src/write.ts',
+    // The card writer drives a browser and compiles nothing, so it builds alone, beside the build writer.
+    ssr: mode === 'cards' ? 'src/cards.ts' : 'src/write.ts',
     outDir: 'dist',
-    emptyOutDir: true,
+    emptyOutDir: mode !== 'cards',
     target: 'node22',
-    rollupOptions: {output: {entryFileNames: 'write.js'}}
+    rollupOptions: {output: {entryFileNames: mode === 'cards' ? 'cards.js' : 'write.js'}}
   },
-  ssr: {noExternal: true},
+  ssr: {noExternal: true, external: ['playwright-core']},
   plugins: [copyNativeCompilers()],
   test: {
     include: ['src/**/*.test.ts'],
     environment: 'node',
     testTimeout: 60_000
   }
-});
+}));

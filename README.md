@@ -1358,19 +1358,20 @@ with its configured sandboxes on the next port. `preview` serves existing builds
 runtime and app first when using it directly. The ordinary dev-mode `e2e` run skips this built-only
 budget case. A skip is not budget coverage.
 
-| Script                | What it does                                                                                                                                                            |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `builds:write`        | Writes each library notebook's reader build into `packages/library`, with the network. Rerun it after a library notebook, its lock, the compiler or the reader changes. |
-| `check`               | Runs every workspace's uncached typecheck, then checks formatting and lint with Vite+.                                                                                  |
-| `comment-fmt:check`   | Checks that comments are wrapped and formatted.                                                                                                                         |
-| `dev`                 | Builds the styles and the runtime's sandbox pages, then runs the local app and rebuilds the styles as they change.                                                      |
-| `dev:tailscale`       | Runs `dev`, and also serves the local app on this machine's tailnet, over HTTPS where Tailscale issues certificates.                                                    |
-| `e2e`                 | Builds `ui`'s and the editor's styles, then runs the local app's Playwright specs on its own dev server.                                                                |
-| `fallow:audit`        | Finds dead code, unused exports and dependencies, and dupes.                                                                                                            |
-| `prepare`             | Installs the Git hooks, then generates each workspace's Panda code in dependency order.                                                                                 |
-| `storybook`           | Serves the `ui` and editor Storybooks, composed into one at `127.0.0.1:6008`.                                                                                           |
-| `storybook:tailscale` | Runs `storybook`, and also serves every Storybook on this machine's tailnet.                                                                                            |
-| `test`                | Runs every workspace's `test` script, uncached.                                                                                                                         |
-| `test-assets`         | Downloads each language engine's pinned files, checked against their hashes, into `TYPERION_TEST_ASSETS` or `~/.cache/typerion-test-assets`.                            |
-| `tsrs:build`          | Rebuilds the compiler's vendored tsrs from its pinned release and patch. `--check` compares instead.                                                                    |
-| `typecheck`           | Runs every workspace's `typecheck` script, uncached.                                                                                                                    |
+| Script                | What it does                                                                                                                                                                                |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `builds:write`        | Writes each library notebook's reader build into `packages/library`, with the network. Rerun it after a library notebook, its lock, the compiler or the reader changes.                     |
+| `cards:write`         | Shoots each library notebook's preview card, in each theme, into `packages/library`, from the served app `TYPERION_CARDS_ORIGIN` names. Rerun it after a notebook's opening figure changes. |
+| `check`               | Runs every workspace's uncached typecheck, then checks formatting and lint with Vite+.                                                                                                      |
+| `comment-fmt:check`   | Checks that comments are wrapped and formatted.                                                                                                                                             |
+| `dev`                 | Builds the styles and the runtime's sandbox pages, then runs the local app and rebuilds the styles as they change.                                                                          |
+| `dev:tailscale`       | Runs `dev`, and also serves the local app on this machine's tailnet, over HTTPS where Tailscale issues certificates.                                                                        |
+| `e2e`                 | Builds `ui`'s and the editor's styles, then runs the local app's Playwright specs on its own dev server.                                                                                    |
+| `fallow:audit`        | Finds dead code, unused exports and dependencies, and dupes.                                                                                                                                |
+| `prepare`             | Installs the Git hooks, then generates each workspace's Panda code in dependency order.                                                                                                     |
+| `storybook`           | Serves the `ui` and editor Storybooks, composed into one at `127.0.0.1:6008`.                                                                                                               |
+| `storybook:tailscale` | Runs `storybook`, and also serves every Storybook on this machine's tailnet.                                                                                                                |
+| `test`                | Runs every workspace's `test` script, uncached.                                                                                                                                             |
+| `test-assets`         | Downloads each language engine's pinned files, checked against their hashes, into `TYPERION_TEST_ASSETS` or `~/.cache/typerion-test-assets`.                                                |
+| `tsrs:build`          | Rebuilds the compiler's vendored tsrs from its pinned release and patch. `--check` compares instead.                                                                                        |
+| `typecheck`           | Runs every workspace's `typecheck` script, uncached.                                                                                                                                        |

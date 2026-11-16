@@ -43,12 +43,26 @@ test("each library node is a card at its own address, under its section's headin
   );
 
   expect(sections).toEqual([
-    {heading: 'Articles', cards: [{href: '/examples/stars', title: 'Stars', summary: 'Heat.'}]},
+    {
+      heading: 'Articles',
+      cards: [
+        {
+          href: '/examples/stars',
+          title: 'Stars',
+          summary: 'Heat.',
+          // A notebook's card shows its preview, shot in each theme.
+          preview: {
+            light: expect.stringMatching(/\/cards\/examples\/stars\.light\.webp$/),
+            dark: expect.stringMatching(/\/cards\/examples\/stars\.dark\.webp$/)
+          }
+        }
+      ]
+    },
     {
       heading: 'Libraries',
       cards: [
-        {href: '/math/constants', title: 'Math', summary: 'Pi.'},
-        {href: '/physics/constants', title: 'Physics', summary: 'c.'}
+        {href: '/math/constants', title: 'Math', summary: 'Pi.', preview: undefined},
+        {href: '/physics/constants', title: 'Physics', summary: 'c.', preview: undefined}
       ]
     }
   ]);

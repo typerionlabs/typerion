@@ -7,6 +7,7 @@
   },
   "scripts": {
     "builds:write": "vp build && node dist/write.js",
+    "cards:write": "vp build --mode cards && node dist/cards.js",
     "test": "vp test",
     "typecheck": "tsc --noEmit"
   },
@@ -15,6 +16,8 @@
     "@typerionlabs/editor": "workspace:*",
     "@typerionlabs/format": "workspace:*",
     "@typerionlabs/library": "workspace:*",
+    "@typerionlabs/run": "workspace:*",
+    "playwright-core": "1.65.0",
     "vite-plus": "1.5.1"
   }
 }

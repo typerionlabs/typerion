@@ -1,3 +1,5 @@
+import {existsSync, readFileSync} from 'node:fs';
+
 import {readReaderBuild} from '@typerionlabs/editor/schemas';
 import {LIBRARY_NODES} from '@typerionlabs/library';
 import {readLibraryBuild} from '@typerionlabs/library/builds';
@@ -24,5 +26,21 @@ test.each(LIBRARY_NODES.filter(node => node.kind === 'notebook'))(
     }
     const reading = readReaderBuild(build.stored, build.text);
     expect(reading.kind, `${workspace}/${name}'s build is out of date. ${REWRITE}`).toBe('read');
+  }
+);
+
+test.each(LIBRARY_NODES.filter(node => node.kind === 'notebook'))(
+  "the library's $workspace/$name has a preview card in each theme, as the picture it claims to be",
+  ({workspace, name}) => {
+    for (const theme of ['light', 'dark']) {
+      const card = new URL(
+        `../../../packages/library/src/cards/${workspace}/${name}.${theme}.webp`,
+        import.meta.url
+      );
+      const reshoot = `${workspace}/${name} has no ${theme} card. Run \`bun run cards:write\` against a served app.`;
+      expect(existsSync(card), reshoot).toBe(true);
+      // A WebP file opens with `RIFF`, its size, then `WEBP`.
+      expect(readFileSync(card).subarray(8, 12).toString('latin1')).toBe('WEBP');
+    }
   }
 );
