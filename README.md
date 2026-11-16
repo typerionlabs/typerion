@@ -180,6 +180,8 @@ other notebook address stays the compiler's named error.
 Python and R cells in imported notebooks can read core's built-in data. They do not inherit the
 importing notebook's private data files or locked overrides of built-in files.
 
+`examples/typescript-imports` follows controls, signals, views, tables and charts, then imports a
+TypeScript function and a Python notebook's planetary systems.
 `examples/data-cells` shows a typed table of the eight planets, read by TypeScript, Python, R and SQL.
 Its table selection and chart legend picks drive the cells below them.
 `examples/sql-cells` queries planetary missions, joins another cell's array, chains query results and

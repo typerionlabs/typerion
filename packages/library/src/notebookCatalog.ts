@@ -34,6 +34,15 @@ const NOTEBOOKS: readonly (LibraryNode & {
 })[] = [
   {
     kind: 'notebook',
+    ...CATALOG_ADDRESSES.typescriptImports,
+    section: 'start',
+    title: 'TypeScript imports',
+    summary: 'Every module a TypeScript cell can import, with an example of each.',
+    load: () => import('#/notebooks/typescript-imports.typerion.md?raw'),
+    build: () => import('#/builds/typescript-imports.build.json?raw')
+  },
+  {
+    kind: 'notebook',
     ...CATALOG_ADDRESSES.textCells,
     section: 'cells',
     title: 'Text cells',

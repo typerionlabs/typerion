@@ -44,6 +44,7 @@ const STARS_CELLS = [
 describe('library notebooks', () => {
   it('lists what it holds in front-page order, and only the sections that hold something', () => {
     expect(LIBRARY_SECTIONS).toEqual([
+      {section: 'start', heading: 'Start here'},
       {section: 'cells', heading: 'Cells'},
       {section: 'packages', heading: 'Packages'},
       {section: 'chart-types', heading: 'Chart types'},
@@ -52,6 +53,7 @@ describe('library notebooks', () => {
       {section: 'libraries', heading: 'Libraries'}
     ]);
     expect(LIBRARY_NODES.map(node => `${node.section} ${node.kind} ${node.workspace}/${node.name}`)).toEqual([
+      'start notebook examples/typescript-imports',
       'cells notebook examples/text-cells',
       'cells notebook examples/data-cells',
       'cells notebook examples/sql-cells',

@@ -117,6 +117,17 @@ test('the exoplanets article runs its catalogue, charts and habitable-zone calcu
   await page.screenshot({path: testInfo.outputPath('exoplanets.png'), fullPage: true});
 });
 
+test('the TypeScript imports article reads the Python library data when reached', async ({page}) => {
+  test.setTimeout(PREPARE_MS + DRAW_MS * 3);
+  await gotoHydrated(page, '/examples/typescript-imports');
+  const systems = page.getByRole('listitem', {name: 'Cell planet-systems', exact: true});
+  await systems.scrollIntoViewIfNeeded();
+  await expect(systems.getByRole('cell', {name: 'TRAPPIST-1', exact: true})).toBeVisible({
+    timeout: DRAW_MS * 3
+  });
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
 test('the files article reads its samples and a reader’s own text', async ({page}) => {
   await gotoHydrated(page, '/examples/files');
   for (const name of ['ts-csv', 'py-csv', 'r-csv']) {
