@@ -43,6 +43,15 @@ const NOTEBOOKS: readonly (LibraryNode & {
   },
   {
     kind: 'notebook',
+    ...CATALOG_ADDRESSES.rImports,
+    section: 'start',
+    title: 'R imports',
+    summary: 'Everything an R cell can read and show, with an example of each.',
+    load: () => import('#/notebooks/r-imports.typerion.md?raw'),
+    build: () => import('#/builds/r-imports.build.json?raw')
+  },
+  {
+    kind: 'notebook',
     ...CATALOG_ADDRESSES.textCells,
     section: 'cells',
     title: 'Text cells',

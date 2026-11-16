@@ -176,6 +176,32 @@ test('the TypeScript imports article reads the Python library data when reached'
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
+test('the R imports article carries R values into TypeScript, a chart and text when reached', async ({
+  page
+}) => {
+  const cells = ['gauge', 'week', 'table', 'bottle', 'model', 'predicted', 'busiest', 'trend'];
+  test.setTimeout(PREPARE_MS + DRAW_MS * (cells.length + 2));
+  await gotoHydrated(page, '/examples/r-imports');
+  for (const name of cells) {
+    await page.getByRole('listitem', {name: `Cell ${name}`, exact: true}).scrollIntoViewIfNeeded();
+  }
+  const trend = page.getByRole('listitem', {name: 'Cell trend', exact: true});
+  const figure = trend.locator('iframe[title="Figure of cell trend"]');
+  await expect(figure).toBeAttached({timeout: DRAW_MS * 3});
+  await figure.scrollIntoViewIfNeeded();
+  await expect(
+    figure.contentFrame().locator('[data-display] svg, [data-display] canvas').first()
+  ).toBeVisible({
+    timeout: DRAW_MS
+  });
+  const text = page.getByRole('listitem', {name: 'Cell text', exact: true});
+  await text.scrollIntoViewIfNeeded();
+  await expect(text).toContainText('the slider is at 40%', {timeout: DRAW_MS * 3});
+  await expect(text).toContainText(/share of a 2 L bottle is\s+3\.4 cups/u, {timeout: DRAW_MS * 3});
+  await expect(text).toContainText(/added 3\.93 feet/u);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
 test('the files article reads its samples and a reader’s own text', async ({page}) => {
   await gotoHydrated(page, '/examples/files');
   for (const name of ['ts-csv', 'py-csv', 'r-csv']) {

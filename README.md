@@ -182,6 +182,8 @@ importing notebook's private data files or locked overrides of built-in files.
 
 `examples/typescript-imports` follows controls, signals, views, tables and charts, then imports a
 TypeScript function and a Python notebook's planetary systems.
+`examples/r-imports` follows one amount through every control, table, chart pick and file an R cell
+can read, then a fitted model that only R cells share.
 `examples/data-cells` shows a typed table of the eight planets, read by TypeScript, Python, R and SQL.
 Its table selection and chart legend picks drive the cells below them.
 `examples/sql-cells` queries planetary missions, joins another cell's array, chains query results and
