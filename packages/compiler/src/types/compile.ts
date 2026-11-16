@@ -135,12 +135,27 @@ export type BuildResult = {
   /** Complete ecosystem replacements. An empty table removes its ecosystem. */
   readonly lockUpdates?: {readonly packages: LockTables; readonly resolved: LockTables};
   readonly packageFailures: readonly PackageFailure[];
+  /** Source-derived dependency use, absent when the build stopped before package analysis. */
+  readonly dependencies?: {
+    readonly packages: readonly {
+      readonly source: LockEcosystem | 'python';
+      readonly name: string;
+      readonly cellNames: readonly string[];
+      readonly version?: string;
+      readonly from?: string;
+    }[];
+    readonly nodes: readonly {
+      readonly specifier: string;
+      readonly cellNames: readonly string[];
+      readonly kind: 'notebook' | 'constants' | undefined;
+      readonly failure: string | undefined;
+    }[];
+  };
   /**
-   * The pinned packages no cell imports, by ecosystem and normalized name. They stay pinned until the
-   * author removes them, and a run installs none of them. Absent in exactly two cases: the build
-   * stopped before it checked the notebook's packages, or that check stopped on a failure.
+   * Pinned packages no cell imports, by ecosystem and normalized name. A missing ecosystem means its
+   * check stopped before it could establish ownership. Pins stay until the author removes them.
    */
-  readonly unimportedPins?: {readonly pypi: readonly string[]};
+  readonly unimportedPins?: Readonly<Partial<Record<LockEcosystem, readonly string[]>>>;
   /** Complete direct notebook pins. An empty record removes pins for imports no longer authored. */
   readonly importPins?: Readonly<Record<string, string>>;
 };

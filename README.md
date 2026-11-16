@@ -942,9 +942,10 @@ lock editor, unused-package list or version chooser. Change a version in the fil
 check that applied version in its cells' diagnostics. Core has no candidate-version preflight before
 the lock changes.
 
-`BuildResult.unimportedPins` reports unused PyPI roots to API consumers, but core renders no notice
-for it. An unused pin has no importing cell at which to place a diagnostic. Unused pins stay in the
-lock until the author removes them.
+`BuildResult.dependencies` optionally describes package importers, included Python packages and imported
+notebooks. `BuildResult.unimportedPins` carries unused pins by ecosystem and normalized package name.
+A missing ecosystem means its check could not establish ownership. Unused pins stay in the lock until
+the author removes them.
 
 ## Python packages
 
