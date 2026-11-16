@@ -1,5 +1,5 @@
 import {expect, test} from '@playwright/test';
-import type {Page} from '@playwright/test';
+import type {Locator, Page} from '@playwright/test';
 
 import {openNotebookText} from './page.fixture.ts';
 
@@ -21,30 +21,30 @@ test('pins an imported package, flags it once unused, and removes it only by han
   await routePackages(page);
   await openNotebookText(page, 'dependencies.typerion.md', NOTEBOOK);
   await rewriteSource(page, `import {format} from '${PACKAGE}';\nexport const value = format('x');`);
-  const button = page.getByRole('button', {name: /^Dependencies/});
-  await button.click();
-  const panel = page.getByRole('region', {name: 'Dependencies', exact: true});
+  await openDependencies(page, /^Dependencies/);
+  const panel = readPanel(page);
   const row = panel.getByRole('listitem').filter({hasText: PACKAGE});
   await expect(row).toContainText(VERSION, {timeout: CHECK_MS});
   await expect(row).toContainText('npm · Used in forecast-client');
   await page.keyboard.press('Escape');
   await expect(panel).toHaveCount(0);
-  await expect(button).toBeFocused();
+  await expect(readOpener(page)).toBeFocused();
   await rewriteSource(page, SOURCE);
-  await expect(button).toHaveAccessibleName('Dependencies, 1 unused', {timeout: CHECK_MS});
-  await button.click();
+  await expectDependenciesName(page, 'Dependencies, 1 unused');
+  await openDependencies(page, 'Dependencies, 1 unused');
   await expect(row).toContainText('Not imported by any cell');
   await page.keyboard.press('Escape');
   await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
   await page.reload();
-  await expect(button).toHaveAccessibleName('Dependencies, 1 unused', {timeout: CHECK_MS});
-  await button.click();
+  await expectDependenciesName(page, 'Dependencies, 1 unused');
+  await openDependencies(page, 'Dependencies, 1 unused');
   await row.getByRole('button', {name: `Remove ${PACKAGE}`}).click();
   await expect(row).toHaveCount(0);
-  await expect(button).toHaveAccessibleName('Dependencies');
+  await page.keyboard.press('Escape');
+  await expectDependenciesName(page, 'Dependencies');
   await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
   await page.reload();
-  await button.click();
+  await openDependencies(page, 'Dependencies');
   await expect(panel.getByRole('listitem')).toHaveCount(0);
 });
 
@@ -52,10 +52,9 @@ test('lists an unresolved package with its reason and failure count', async ({pa
   await routePackages(page);
   await openNotebookText(page, 'missing.typerion.md', NOTEBOOK);
   await rewriteSource(page, `${SOURCE}\nimport 'no-such-package-for-typerion';`);
-  const button = page.getByRole('button', {name: 'Dependencies, 1 failed', exact: true});
-  await expect(button).toBeVisible({timeout: CHECK_MS});
-  await button.click();
-  const row = page.getByRole('region', {name: 'Dependencies', exact: true}).getByRole('listitem');
+  await expectDependenciesName(page, 'Dependencies, 1 failed');
+  await openDependencies(page, 'Dependencies, 1 failed');
+  const row = readPanel(page).getByRole('listitem');
   await expect(row).toContainText('no-such-package-for-typerion');
   await expect(row).toContainText('Used in forecast-client');
   await expect(row).toContainText("npm has no package for 'no-such-package-for-typerion'.");
@@ -65,6 +64,49 @@ test('lists an unresolved package with its reason and failure count', async ({pa
 /*
  * Helpers.
  */
+
+/** The panel beside the page, which a narrow screen shows as a sheet over it. */
+function readPanel(page: Page): Locator {
+  return page
+    .getByRole('region', {name: 'Dependencies', exact: true})
+    .or(page.getByRole('dialog', {name: 'Dependencies', exact: true}));
+}
+
+function checkIsPhone(): boolean {
+  return test.info().project.use.isMobile === true;
+}
+
+/** What a reader presses to reach Dependencies: its own button, or a phone's one menu of actions. */
+function readOpener(page: Page): Locator {
+  return checkIsPhone()
+    ? page.getByRole('button', {name: 'More actions', exact: true})
+    : page.getByRole('button', {name: /^Dependencies/});
+}
+
+/** @sideEffect Opens the panel from the control named `name`, through a phone's menu when folded. */
+async function openDependencies(page: Page, name: string | RegExp): Promise<void> {
+  if (!checkIsPhone()) {
+    await page.getByRole('button', {name, exact: true}).click();
+    return;
+  }
+  await readOpener(page).click();
+  await page.getByRole('menuitem', {name, exact: true}).click();
+}
+
+/** @sideEffect Waits for the control to be named `name`, opening and closing a phone's menu to read it. */
+async function expectDependenciesName(page: Page, name: string): Promise<void> {
+  if (!checkIsPhone()) {
+    await expect(readOpener(page)).toHaveAccessibleName(name, {timeout: CHECK_MS});
+    return;
+  }
+  await expect(async () => {
+    await readOpener(page).click();
+    const item = page.getByRole('menuitem', {name, exact: true});
+    const isNamed = await item.isVisible();
+    await page.keyboard.press('Escape');
+    expect(isNamed).toBe(true);
+  }).toPass({timeout: CHECK_MS});
+}
 
 /** @sideEffect Replaces the cell through CodeMirror's real input path. */
 async function rewriteSource(page: Page, source: string): Promise<void> {
