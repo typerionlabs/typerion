@@ -99,6 +99,52 @@ afterEach(() => {
 
 describe('Matplotlib figures through the public Python runtime', () => {
   test(
+    'Altair color picks preserve legend order and rerun native membership through clear',
+    async () => {
+      const runtime = startRuntime();
+      await runAndWait(runtime, [
+        {
+          name: 'groups',
+          language: 'python',
+          source: `import altair as alt
+from typerion.view import chart
+rows = [{'kind': 'A', 'value': 3}, {'kind': 'B', 'value': 7}]
+picked = chart(alt.Chart(alt.Data(values=rows)).mark_bar().encode(
+    x='kind:N', y='value:Q', color=alt.Color('kind:N', sort=['B', 'A']),
+), pick='color')
+__all__ = ['picked']`
+        },
+        {
+          name: 'reader',
+          language: 'python',
+          source: `from cell.groups import picked
+summary = [picked.categories, picked.contains(['A', 'B']), picked.is_picked]
+__all__ = ['summary']`
+        }
+      ]);
+      const initial = '[["B", "A"], [true, true], false]';
+      expect(readExport(readFinished(runtime, 'reader'), 'reader', 'summary')).toBe(initial);
+      const control = readFinished(runtime, 'groups').controls.find(control => control.kind === 'chartPick');
+      if (control?.kind !== 'chartPick') {
+        throw new Error('The Altair legend has no pick binding.');
+      }
+      for (const [pick, expected] of [
+        [[{kind: 'categories', categories: ['B']}], '[["B"], [false, true], true]'],
+        [[{kind: 'all'}], initial]
+      ] as const) {
+        const boundary = runtime.messages.length;
+        const moved = runtime.waitFor(
+          message =>
+            runtime.messages.indexOf(message) >= boundary && readCellResult(message)?.name === 'reader'
+        );
+        runtime.host.setControl('groups', control.id, {bindingId: control.bindingId, pick});
+        expect(readExport(await moved, 'reader', 'summary')).toBe(expected);
+      }
+    },
+    PYODIDE_PACKAGES_TEST_TIMEOUT_MS
+  );
+
+  test(
     'Altair xy picks resolve aliased axes and combine native predicates',
     async () => {
       const runtime = startRuntime();

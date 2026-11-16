@@ -225,6 +225,55 @@ table([{'count': sum(picked.contains([1, 5, 9], [1, 5, 9]))}])
   await expect(count).toHaveText('3', {timeout: DRAW_MS});
 });
 
+test('Altair color legend picks rerun a native reader and clear', async ({page}) => {
+  test.setTimeout(LOAD_MS);
+  await openNotebookText(
+    page,
+    'altair-color.typerion.md',
+    `---\ntyperion: 1\ntitle: Altair color\n---\n
+\`\`\`python {#groups}
+import altair as alt
+from typerion.view import chart
+rows = [{'kind': 'A', 'value': 3}, {'kind': 'B', 'value': 7}]
+picked = chart(alt.Chart(alt.Data(values=rows)).mark_bar().encode(
+    x='kind:N', y='value:Q', color=alt.Color('kind:N', sort=['B', 'A']),
+).properties(width=300, height=180), pick='color', label='Picked')
+__all__ = ['picked']
+\`\`\`
+
+\`\`\`python {#reader}
+from cell.groups import picked
+from typerion.view import table
+table([{'total': (3 if picked.contains('A') else 0) + (7 if picked.contains('B') else 0)}])
+\`\`\`
+`
+  );
+  await page.getByRole('button', {name: 'Run cell reader', exact: true}).click();
+  const frame = page.frameLocator('iframe[title="Figure of cell groups"]');
+  const surface = frame.locator('[data-display]');
+  await expect(surface).toHaveAttribute('data-picking', '', {timeout: LOAD_MS});
+  const total = page.getByRole('table').filter({hasText: 'total'}).getByRole('cell');
+  await expect(total).toHaveText('10', {timeout: LOAD_MS});
+  await surface.scrollIntoViewIfNeeded();
+  const symbol = frame.locator('.role-legend-symbol > *').first();
+  await expect(symbol).toBeVisible();
+  const box = await symbol.boundingBox();
+  if (box === null) {
+    throw new Error('The first Altair legend symbol has no bounds.');
+  }
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  const checked = page
+    .getByRole('group', {name: 'Picked', exact: true})
+    .getByRole('checkbox', {checked: true});
+  await expect(checked).toHaveCount(1);
+  await expect(checked).toHaveAccessibleName('B');
+  await expect(total).toHaveText('7', {timeout: DRAW_MS});
+  await surface.focus();
+  await page.keyboard.press('Escape');
+  await expect(checked).toHaveCount(0);
+  await expect(total).toHaveText('10', {timeout: DRAW_MS});
+});
+
 test('Altair y categories pick horizontal bars and clear', async ({page}) => {
   test.setTimeout(LOAD_MS);
   const frame = await runChart(page, {
