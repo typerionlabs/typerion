@@ -12,9 +12,9 @@ cell's log. See `cells-and-values`.
   control. See `inputs`.
 - `typerion.view`: what a cell shows. A cell shows one face: a second `table`, `chart` or `svg` in the
   same cell is an error, so give each its own cell.
-  - `chart(figure, alt=…, zoom=…)` draws a Matplotlib figure, in the page's theme. `alt` names it for a
-    screen reader, or its titles do, and `zoom=True` lets a reader zoom and pan it. An Altair or Plotly
-    chart can't draw yet, and a reader can't pick from a Python chart yet. See `charts`.
+  - `chart(figure, alt=…, zoom=…, pick=…, label=…)` draws a Matplotlib, Altair or Plotly chart in the
+    page's theme. `alt` names it for a screen reader, or its titles do. `pick` makes the chart an input,
+    and `zoom=True` lets a reader zoom and pan a Matplotlib figure. See `charts`.
   - `table(frame, select=…, key=…)` shows a data frame or a list of dicts, and with `select`, `'one'`
     or `'many'`, returns the picks, as a frame of the same columns for a frame.
   - `svg(markup)` shows an SVG figure. `data-ink` on an element colors it from the theme.

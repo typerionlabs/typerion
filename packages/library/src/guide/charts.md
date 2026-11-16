@@ -13,9 +13,8 @@ the marks, the scales and the order.
 - **TypeScript: Observable Plot.** Import `@observablehq/plot` and pass its figure to
   `chart(Plot.plot(…), {pick})`. The page adds its colors, hover and tap details, keyboard navigation
   and **Show data**.
-- **Python: Matplotlib.** `chart(figure, alt=…, zoom=…)` from `typerion.view`, drawn in the page's
-  theme. `alt` names it for a screen reader, or its titles do. Altair and Plotly can't draw from Python
-  yet.
+- **Python: Matplotlib, Altair and Plotly.** `chart(figure, alt=…, pick=…, label=…)` from
+  `typerion.view`, drawn in the page's theme. `alt` names it for a screen reader, or its titles do.
 - **R:** base, lattice and ggplot2. `typerion::chart(plot, alt = …, width = …, height = …)`.
 
 For anything else, such as a 3D scene, draw with any npm package in a TypeScript view, fed by any
@@ -35,8 +34,9 @@ In TypeScript, with `pick`, a reader's pick is the chart's value, in the data's 
 - An axis or legend with nothing picked means everything, and `.isPicked` is false. A mark pick with
   nothing picked holds no rows.
 
-`label` names the pick, as a control's label does: `chart(spec, {pick: 'x', label: 'Days'})`. A chart
-in Python can't be picked from yet.
+`label` names the pick, as a control's label does: `chart(spec, {pick: 'x', label: 'Days'})`.
+In Python, use keyword options: `chart(figure, pick='x', label='Days')`. A Python pick uses
+`is_picked` instead of `isPicked`.
 
 Observable Plot supports `x`, `y`, `xy` and `points`. Its `point` and `color` picks are refused.
 
