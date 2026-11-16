@@ -192,6 +192,8 @@ humanize and PyYAML to summarize a year of weather.
 `examples/r-packages` loads lubridate and dplyr, then shows why Arrow cannot run in webR.
 `examples/files` reads a reader's CSV in TypeScript, Python and R, counts words in a chosen text, and
 extracts a photo's colors. The bundled sample photo is used until the reader chooses their own.
+`examples/charts` shares picks across chart libraries, TypeScript, Python, R and SQL, with zoom, pan
+and Python-fed 3D graphics.
 `examples/over-time-and-spread` draws a year of weather as lines, calendars, histograms, violins,
 scatters, contours and hexbins across TypeScript, Python and R.
 The old `examples/chart-types` and `examples/more-chart-types` addresses redirect there permanently.

@@ -86,6 +86,54 @@ for (const {name: notebookName, title} of [
   });
 }
 
+test('the charts article draws each library and its Python-fed 3D scene when reached', async ({
+  page
+}, testInfo) => {
+  const charts = [
+    'vega',
+    'altair',
+    'matplotlib',
+    'base',
+    'lattice',
+    'ggplot',
+    'kinds',
+    'series-vega',
+    'series-matplotlib',
+    'series-plotly',
+    'series-ggplot',
+    'rain',
+    'months',
+    'warm',
+    'scatter',
+    'interactive',
+    'zoom-matplotlib',
+    'lasso',
+    'scatter-3d',
+    'ggplotly'
+  ];
+  test.setTimeout(charts.length * DRAW_MS);
+  await gotoHydrated(page, '/examples/charts');
+  await expect(page.getByRole('heading', {name: 'Charts', exact: true})).toBeVisible();
+  for (const name of charts) {
+    const cell = page.getByRole('listitem', {name: `Cell ${name}`, exact: true});
+    await cell.scrollIntoViewIfNeeded();
+    const figure = cell.locator(`iframe[title="Figure of cell ${name}"]`);
+    await expect(figure).toBeAttached({timeout: DRAW_MS});
+    await figure.scrollIntoViewIfNeeded();
+    await expect(
+      figure.contentFrame().locator('[data-display] svg, [data-display] canvas').first()
+    ).toBeVisible({timeout: DRAW_MS});
+    await expect(cell.getByRole('alert')).toHaveCount(0);
+  }
+  const scene = page.getByRole('listitem', {name: 'Cell scene', exact: true});
+  await scene.scrollIntoViewIfNeeded();
+  const view = scene.locator('iframe[title="View of cell scene"]');
+  await view.scrollIntoViewIfNeeded();
+  await expect(view.contentFrame().locator('canvas')).toBeVisible({timeout: DRAW_MS});
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await page.screenshot({path: testInfo.outputPath('charts-scene.png')});
+});
+
 test('the exoplanets article runs its catalogue, charts and habitable-zone calculation', async ({
   page
 }, testInfo) => {

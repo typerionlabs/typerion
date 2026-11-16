@@ -97,6 +97,9 @@ for (const fileName of (await readdir(NOTEBOOKS)).filter(name => NOTEBOOK_FILE.t
     const network = reasons.filter(reason => NETWORK_FAILURE.test(reason));
     expect(network.length === 0 ? [] : [...network, ...failedRequests], NETWORK_MESSAGE).toEqual([]);
     expect(reasons).toEqual([]);
+    if (fileName === 'charts.typerion.md') {
+      await expect(page.getByRole('status').filter({hasText: /^No type errors$/})).toBeVisible();
+    }
   });
 }
 

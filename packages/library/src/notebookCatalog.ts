@@ -88,6 +88,15 @@ const NOTEBOOKS: readonly (LibraryNode & {
   },
   {
     kind: 'notebook',
+    ...CATALOG_ADDRESSES.charts,
+    section: 'cells',
+    title: 'Charts',
+    summary: 'One pick across chart libraries and languages, with zoom, pan and 3D.',
+    load: () => import('#/notebooks/charts.typerion.md?raw'),
+    build: () => import('#/builds/charts.build.json?raw')
+  },
+  {
+    kind: 'notebook',
     ...CATALOG_ADDRESSES.packages,
     section: 'packages',
     title: 'JavaScript packages',

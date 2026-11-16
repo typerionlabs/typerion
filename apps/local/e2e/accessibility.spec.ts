@@ -52,6 +52,7 @@ const LIBRARY_PATHS = [
   '/examples/over-time-and-spread',
   '/examples/comparing',
   '/examples/typescript-imports',
+  '/examples/charts',
   '/math/constants'
 ] as const;
 
