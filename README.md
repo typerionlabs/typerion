@@ -628,7 +628,7 @@ identity, and drawing a figure does not require `__all__`.
 Default series use the page's category palette. An authored `axes.prop_cycle` keeps its own colors.
 
 Bind a reader's axis choice with `picked = chart(figure, pick='x', label='Picked')`.
-The supported modes are `x`, `y`, `xy` and `color`. Omit `pick` to draw without a selection.
+The supported modes are `x`, `y`, `xy`, `color` and `point`. Omit `pick` to draw without a selection.
 The label defaults to a direct assignment's name. Picks expose `is_picked`, `range`,
 `categories` and `contains(value)`. An `xy` pick has `x`, `y` and `contains(x, y)`.
 Until a reader picks, numeric and date ranges cover the plotted values and category picks include
@@ -636,6 +636,10 @@ every category. A reader's move reruns the Python cell with the updated native p
 Use `pick='color'` for named series. Native legend entries and the category controls share the
 same pick, in the drawn legend's order. Lines, scatter points and bar groups retain their own colors.
 A Python cell that imports the pick reads the same categories and membership after selection and clear.
+Use `pick='point'` to read one mark's `row` and native `x` value. Categories stay strings, dates stay
+Python dates, and clearing returns `None` for both. Marks retain their backing-row positions even
+outside the current axis limits or after a zoom redraw. Unsupported geometry refuses point picking
+instead of returning a different row.
 
 Histogram drags take whole bins. A drag in any panel with matching picked scales draws the pick in
 every matching panel. Number, date, categorical and reversed logarithmic axes retain their units.

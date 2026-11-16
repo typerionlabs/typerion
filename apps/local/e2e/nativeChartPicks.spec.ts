@@ -426,6 +426,47 @@ picked <- typerion::chart(plot, pick = "color", label = "Kinds")`
   await expect(checked).toHaveCount(2);
 });
 
+test('Matplotlib point picks expose categorical rows to a native reader and clear', async ({page}) => {
+  test.setTimeout(LOAD_MS);
+  await openNotebookText(
+    page,
+    'matplotlib-point.typerion.md',
+    `---\ntyperion: 1\ntitle: Matplotlib point\n---\n
+\`\`\`python {#months}
+${MATPLOTLIB}
+figure, axes = plt.subplots()
+axes.bar(['Jan', 'Feb', 'Mar'], [3, 7, 5])
+axes.set_xlabel('Month')
+axes.set_ylabel('Rain')
+picked = chart(figure, pick='point')
+__all__ = ['picked']
+\`\`\`
+
+\`\`\`python {#reader}
+from cell.months import picked
+from typerion.view import table
+row = picked.row
+value = str(picked.x) + ':' + str(row['Rain']) if row is not None else 'empty'
+table([{'point result': value}])
+\`\`\`
+`
+  );
+  await page.getByRole('button', {name: 'Run cell reader', exact: true}).click();
+  const value = page.getByRole('table').filter({hasText: 'point result'}).getByRole('cell');
+  await expect(value).toHaveText('empty', {timeout: LOAD_MS});
+  await page.locator('iframe[title="Figure of cell months"]').scrollIntoViewIfNeeded();
+  const surface = page.frameLocator('iframe[title="Figure of cell months"]').locator('[data-display]');
+  await expect(surface).toHaveAttribute('data-point-picking', '', {timeout: LOAD_MS});
+  await surface.focus();
+  await page.keyboard.press('Home');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(value).toHaveText('Feb:7.0', {timeout: DRAW_MS});
+  await surface.focus();
+  await page.keyboard.press('Escape');
+  await expect(value).toHaveText('empty', {timeout: DRAW_MS});
+});
+
 test('Matplotlib scatter color picks rerun a native reader and clear', async ({page}) => {
   test.setTimeout(LOAD_MS);
   await openNotebookText(

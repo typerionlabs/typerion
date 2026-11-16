@@ -168,7 +168,7 @@ def chart(figure, *, alt=None, zoom=False, pick=None, label=None):
         raise TypeError("chart's alt must be a string.")
     if not isinstance(zoom, bool):
         raise TypeError("chart's zoom must be True or False.")
-    allowed_picks = ('x', 'y', 'xy', 'color', 'point', 'points') if is_plotly else ('x', 'y', 'xy', 'color')
+    allowed_picks = ('x', 'y', 'xy', 'color', 'point', 'points') if is_plotly else ('x', 'y', 'xy', 'color', 'point')
     if is_altair:
         allowed_picks = ('x', 'y', 'xy', 'color', 'point', 'points')
     if pick is not None and pick not in allowed_picks:
@@ -176,7 +176,7 @@ def chart(figure, *, alt=None, zoom=False, pick=None, label=None):
             raise ValueError("A Plotly pick must be 'x', 'y', 'xy', 'color', 'point' or 'points'.")
         if is_altair:
             raise ValueError("An Altair pick must be 'x', 'y', 'xy', 'color', 'point' or 'points'.")
-        raise ValueError("A Matplotlib pick must be 'x', 'y', 'xy' or 'color'.")
+        raise ValueError("A Matplotlib pick must be 'x', 'y', 'xy', 'color' or 'point'.")
     if label is not None and not isinstance(label, str):
         raise TypeError("A pick's label must be a string.")
     if pick is None and label is not None:
@@ -246,13 +246,14 @@ def chart(figure, *, alt=None, zoom=False, pick=None, label=None):
     axes = figure.get_axes()
     if zoom and any(axis.name != 'rectilinear' for axis in axes):
         raise ValueError('Only rectilinear 2D Matplotlib axes can zoom. Use chart(figure) for this figure.')
-    range_state = None if pick is None else {'channels': ('x', 'y') if pick == 'xy' else (pick,)}
+    range_state = None if pick in (None, 'point') else {'channels': ('x', 'y') if pick == 'xy' else (pick,)}
     kept = None
     if zoom:
         if not axes:
             raise ValueError('This Matplotlib figure has no plot to zoom.')
         home = {'x': tuple(axes[0].get_xlim()), 'y': tuple(axes[0].get_ylim())}
-        kept = {'figure': figure, 'alt': alt, 'home': home, 'limits': None, 'chart_id': owner['chart_id']}
+        kept = {'figure': figure, 'alt': alt, 'home': home, 'limits': None,
+                'chart_id': owner['chart_id'], 'pick': pick}
         available = _zoom_axes(figure)
         if not available:
             raise ValueError('This Matplotlib figure has no continuous axis to zoom. Use chart(figure) instead.')
@@ -264,7 +265,23 @@ def chart(figure, *, alt=None, zoom=False, pick=None, label=None):
             })
     if kept is not None and range_state is not None:
         kept['range_state'] = range_state
-    display, projection = _draw_matplotlib(figure, alt, kept, range_state=range_state)
+    display, projection = _draw_matplotlib(figure, alt, kept, range_state=range_state, pick=pick)
+    if pick == 'point':
+        if isinstance(projection, Exception):
+            raise projection
+        if not projection or len(display.get('marks', [])) != len(projection):
+            raise ValueError("A Matplotlib point pick needs one readable mark per row. Use chart(figure) without pick.")
+        rows = projection
+        field = axes[0].get_xlabel() or 'x'
+        converted = to_js(_for_js(rows, set()), create_pyproxies=False, dict_converter=js.Object.fromEntries)
+        start = _value_control('chartPick', {
+            'pick': pick, 'label': label, 'figure': display, 'rows': converted,
+            'source': {'kind': 'svg', 'rowCount': len(rows), 'xField': field},
+        })
+        if kept is not None:
+            _chart_figures[owner['key']] = kept
+        owner['face_kind'] = 'chart'
+        return _native_point_result(rows, [{'rowCount': len(rows), 'xField': field}], start, pick)
     def read_projected_rows(_figure):
         if isinstance(projection, Exception):
             raise projection
@@ -325,7 +342,7 @@ def redraw_chart(cell_name, generation, chart_id, limits=None):
     try:
         _apply_limits(kept, limits)
         result, _ = _draw_matplotlib(figure, kept['alt'], kept,
-                                     range_state=kept.get('range_state'))
+                                     range_state=kept.get('range_state'), pick=kept.get('pick'))
         return result
     except BaseException as error:
         kept['limits'] = previous_limits
@@ -839,7 +856,7 @@ def _matplotlib_bins(axis, channel):
     return [float(spans[0][0])] + [float(end) for _start, end in spans]
 
 
-def _matplotlib_projection(figure, include_marks=False, clipped=False):
+def _matplotlib_projection(figure, include_marks=False, clipped=False, value_mode='display'):
     axes = figure.get_axes()
     if not axes:
         return [], {'marks': []}
@@ -855,7 +872,7 @@ def _matplotlib_projection(figure, include_marks=False, clipped=False):
         raise _ChartDataRefused("This chart's data can't be shown: its plotted geometry isn't supported.")
 
     titles = (ax.get_xlabel() or 'x', ax.get_ylabel() or 'y')
-    readers = (_matplotlib_values(ax.xaxis), _matplotlib_values(ax.yaxis))
+    readers = (_matplotlib_values(ax.xaxis, value_mode), _matplotlib_values(ax.yaxis, value_mode))
     drawn = []
     for line in ax.get_lines():
         series = _matplotlib_series(line.get_label())
@@ -918,6 +935,8 @@ def _hover_digits(values):
 
 
 def _hover_word(value, places):
+    if isinstance(value, _chart_datetime.date):
+        value = value.isoformat()
     if isinstance(value, str) and len(value) == 10 and value[4] == '-' and value[7] == '-':
         try:
             return _chart_datetime.date.fromisoformat(value).strftime('%b %d, %Y')
@@ -1065,7 +1084,7 @@ def _matplotlib_level_word(value, places):
     return str(int(rounded)) if rounded.is_integer() else repr(rounded)
 
 
-def _matplotlib_values(side):
+def _matplotlib_values(side, value_mode='display'):
     mapping = getattr(side.get_units(), '_mapping', None)
     if mapping:
         names = {position: name for name, position in mapping.items()}
@@ -1073,12 +1092,16 @@ def _matplotlib_values(side):
     converter = side.get_converter() if hasattr(side, 'get_converter') else side.converter
     if converter is not None and 'Date' in type(converter).__name__:
         import matplotlib.dates as mdates
+        if value_mode == 'native':
+            return lambda value: (mdates.num2date(value).date() if float(value).is_integer()
+                                  else mdates.num2date(value))
         return lambda value: (mdates.num2date(value).date().isoformat() if float(value).is_integer()
                               else mdates.num2date(value).isoformat(timespec='minutes'))
     formatter = side.get_major_formatter()
     if type(formatter).__name__ == 'TimeSeries_DateFormatter':
         import pandas as pd
-        return lambda value: _matplotlib_stamp_word(pd.Period(ordinal=round(value), freq=formatter.freq).to_timestamp())
+        return lambda value: _matplotlib_stamp_word(
+            pd.Period(ordinal=round(value), freq=formatter.freq).to_timestamp(), value_mode)
     if type(side.get_major_locator()).__name__ == 'FixedLocator':
         words = {round(float(at), 6): label.get_text()
                  for at, label in zip(side.get_majorticklocs(), side.get_ticklabels())}
@@ -1095,7 +1118,9 @@ def _matplotlib_is_number_word(word):
     return True
 
 
-def _matplotlib_stamp_word(stamp):
+def _matplotlib_stamp_word(stamp, value_mode='display'):
+    if value_mode == 'native':
+        return stamp.date() if stamp == stamp.normalize() else stamp.to_pydatetime()
     if stamp == stamp.normalize():
         return stamp.date().isoformat()
     return stamp.isoformat(timespec='minutes')
@@ -1221,7 +1246,7 @@ def _theme_svg_font(value):
     return ''.join(parts)
 
 
-def _draw_matplotlib(figure, alt, kept, *, range_state=None):
+def _draw_matplotlib(figure, alt, kept, *, range_state=None, pick=None):
     """@sideEffect Resolve the figure's current layout through Matplotlib's SVG renderer."""
     import matplotlib
 
@@ -1234,7 +1259,8 @@ def _draw_matplotlib(figure, alt, kept, *, range_state=None):
             geometry['zoom'] = _zoom_map(kept)
         try:
             geometry['rows'], geometry['marks'] = _matplotlib_projection(
-                figure, include_marks=True, clipped=True)
+                figure, include_marks=True, clipped=pick != 'point',
+                value_mode='native' if pick == 'point' else 'display')
         except Exception as error:
             geometry['rows'] = error
             geometry['marks'] = {

@@ -396,6 +396,87 @@ __all__ = ['summary']`
     PYODIDE_TEST_TIMEOUT_MS
   );
 
+  test.each([
+    {kind: 'bar', plot: "axes.bar(['A', 'B', 'C'], [3, 5, 7])", expected: 'B', value: "'B'"},
+    {
+      kind: 'date',
+      plot: 'axes.plot([date(2025, 1, day) for day in [1, 2, 3]], [3, 5, 7])',
+      expected: '2025-01-02',
+      value: 'date(2025, 1, 2)'
+    },
+    {
+      kind: 'instant',
+      plot: 'axes.plot([datetime(2025, 1, day, 12, 34, 56, 123000, tzinfo=timezone.utc) for day in [1, 2, 3]], [3, 5, 7])',
+      expected: '2025-01-02 12:34:56.123000+00:00',
+      value: 'datetime(2025, 1, 2, 12, 34, 56, 123000, tzinfo=timezone.utc)'
+    },
+    {
+      kind: 'clipped',
+      plot: 'axes.scatter([-10, 1, 20], [3, 5, 7])\naxes.set_xlim(0, 2)',
+      expected: '1.0',
+      value: '1'
+    }
+  ])(
+    'Matplotlib point picks rerun native readers without losing row identity: $kind',
+    async ({kind, plot, expected, value}) => {
+      const runtime = startRuntime();
+      await runAndWait(runtime, [
+        {
+          name: 'figure',
+          language: 'python',
+          source: `from datetime import date, datetime, timezone
+from matplotlib.figure import Figure
+from typerion.view import chart
+figure = Figure()
+axes = figure.subplots()
+${plot}
+picked = chart(figure, pick='point', zoom=${kind === 'clipped' ? 'True' : 'False'})
+__all__ = ['picked']`
+        },
+        {
+          name: 'reader',
+          language: 'python',
+          source: `from datetime import date, datetime, timezone
+from cell.figure import picked
+if picked.is_picked and '${kind}' in ('date', 'instant'):
+    assert isinstance(picked.x, date)
+    assert isinstance(picked.row['x'], date)
+summary = [picked.is_picked, str(picked.x), picked.row['y'] if picked.is_picked else None, picked.contains(${value})]
+__all__ = ['summary']`
+        }
+      ]);
+      const figure = readSvgFigure(runtime, 'figure');
+      expect(figure.marks).toHaveLength(3);
+      for (const [pick, summary] of [
+        [[{kind: 'point', point: {series: 0, index: 1}}], `[true, "${expected}", 5, true]`],
+        [[{kind: 'all'}], '[false, "None", null, false]']
+      ] as const) {
+        const control = readFinished(runtime, 'figure').controls.find(
+          control => control.kind === 'chartPick'
+        );
+        if (control?.kind !== 'chartPick') {
+          throw new Error('The Matplotlib point chart has no pick binding.');
+        }
+        const boundary = runtime.messages.length;
+        const moved = runtime.waitFor(
+          message =>
+            runtime.messages.indexOf(message) >= boundary && readCellResult(message)?.name === 'reader'
+        );
+        runtime.host.setControl('figure', control.id, {bindingId: control.bindingId, pick});
+        expect(readExport(await moved, 'reader', 'summary')).toBe(summary);
+      }
+      if (kind === 'clipped') {
+        const current = readSvgFigure(runtime, 'figure');
+        if (current.chartId === undefined) {
+          throw new Error('The point chart did not retain its zoomable figure.');
+        }
+        const redrawn = await runtime.host.redrawChart('figure', current.chartId, {x: [0, 1.5]});
+        expect(redrawn?.marks).toHaveLength(3);
+      }
+    },
+    PYODIDE_TEST_TIMEOUT_MS
+  );
+
   test(
     'native picks preserve categories, dates and reversed log axes and refuse unsupported picks',
     async () => {
