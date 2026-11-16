@@ -3,7 +3,7 @@ import type {TransactionSpec} from '@codemirror/state';
 import {EditorView} from '@codemirror/view';
 import {QueryClient} from '@tanstack/react-query';
 import {readNotebookFile, writeNotebookFile} from '@typerionlabs/format';
-import type {Notebook} from '@typerionlabs/format';
+import type {Cell, Notebook} from '@typerionlabs/format';
 import {Button, Sheet, SidePanel} from '@typerionlabs/ui';
 import {StrictMode, useEffect, useEffectEvent, useState} from 'react';
 import {expect, onTestFinished, test, vi} from 'vitest';
@@ -41,6 +41,17 @@ const SANDBOX_ORIGIN = 'http://sandbox.localhost:1';
 /** Longer than TanStack Query's first retry delay, a second. */
 const RETRY_WAIT_MS = 3000;
 const REPLACEMENT_TITLE = 'Replaced notebook';
+
+/** The cell an agent adds to a followed notebook. */
+const AGENT_CELL = {
+  name: 'added',
+  source: 'export const added = 1;',
+  language: 'ts',
+  read: undefined,
+  classes: [],
+  attributes: [],
+  shell: undefined
+} as const satisfies Cell;
 const PHONE_WIDTH = 420;
 /** The narrowest phone the bar is laid out for. */
 const SMALLEST_WIDTH = 320;
@@ -779,6 +790,27 @@ test('a clean editor follows a version an agent saved, and saves over that versi
   await userEvent.click(title);
   await userEvent.keyboard('{End} again');
   await expect.poll(() => save.mock.lastCall?.[2], {timeout: SAVE_DELAY_MS * 4}).toBe(followed);
+  await agentTab.remove(id);
+});
+
+test('a followed version’s changed cells say who changed them, and the rest say nothing', async () => {
+  const {id, agentTab, store, announce, saveAsAgent} = await createFollowedNotebook();
+  const screen = await render(
+    <Page
+      host={{...createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN}), store}}
+      queryClient={new QueryClient()}
+      id={id}
+    />
+  );
+  await expect.element(screen.getByRole('textbox', {name: 'Title'})).toBeVisible();
+  const followed = await saveAsAgent(REPLACEMENT_TITLE, notebook => ({
+    ...notebook,
+    cells: [...notebook.cells, AGENT_CELL]
+  }));
+  announce({notebookId: id, version: followed, by: {name: 'Milo’s agent'}});
+  const added = screen.getByRole('article', {name: `Cell ${AGENT_CELL.name}`});
+  await expect.element(added.getByTitle('Changed by Milo’s agent')).toBeVisible();
+  expect(screen.getByTitle(/^Changed by/).elements()).toHaveLength(1);
   await agentTab.remove(id);
 });
 
@@ -2159,7 +2191,10 @@ async function createFollowedNotebook() {
       listener(change);
     }
   };
-  const saveAsAgent = async (title: string): Promise<string> => {
+  const saveAsAgent = async (
+    title: string,
+    change: (notebook: Notebook) => Notebook = notebook => notebook
+  ): Promise<string> => {
     const latest = await agentTab.readSaved(id);
     if (latest === undefined) {
       throw new Error('The notebook is missing.');
@@ -2168,7 +2203,7 @@ async function createFollowedNotebook() {
     if (notebook === undefined) {
       throw new Error('The notebook does not read.');
     }
-    const answer = await agentTab.save(id, writeNotebookFile({...notebook, title}), latest.version);
+    const answer = await agentTab.save(id, writeNotebookFile(change({...notebook, title})), latest.version);
     if (answer.kind !== 'saved') {
       throw new Error(`The agent's save was refused: ${answer.kind}.`);
     }

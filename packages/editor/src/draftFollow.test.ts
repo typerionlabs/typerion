@@ -1,6 +1,6 @@
 import {afterEach, beforeEach, expect, test, vi} from 'vitest';
 
-import {createDraftFollow, FOLLOW_QUIET_MS} from '#/draftFollow.ts';
+import {computeFollowAuthor, createDraftFollow, FOLLOW_QUIET_MS} from '#/draftFollow.ts';
 import type {FollowOutcome} from '#/draftFollow.ts';
 import type {NotebookChange} from '#/types/host.ts';
 
@@ -30,6 +30,19 @@ test('a change by someone else follows once the notices have gone quiet', async 
   expect(draft.followed).toEqual([]);
   await vi.advanceTimersByTimeAsync(1);
   expect(draft.followed).toEqual(['v2']);
+});
+
+test('a follow is handed the newest notice, with the author that came with it', async () => {
+  const draft = createDraft();
+  draft.follow.hear(change('v2'));
+  draft.follow.hear(change('v3', {name: 'Another agent'}));
+  await vi.advanceTimersByTimeAsync(FOLLOW_QUIET_MS);
+  expect(draft.handed).toEqual([change('v3', {name: 'Another agent'})]);
+});
+
+test('a follow credits the notice’s author only when it read the version the notice named', () => {
+  expect(computeFollowAuthor(change('v2'), 'v2')).toEqual(BY_AGENT);
+  expect(computeFollowAuthor(change('v2'), 'v3')).toBeUndefined();
 });
 
 test('the person’s own change, another notebook’s, or the version shown, follows nothing', async () => {
@@ -174,8 +187,8 @@ test('a closed editor follows nothing and stops listening for the tab', async ()
  * Helpers.
  */
 
-function change(version: string): NotebookChange {
-  return {notebookId: NOTEBOOK_ID, version, by: BY_AGENT};
+function change(version: string, by: NotebookChange['by'] = BY_AGENT): NotebookChange {
+  return {notebookId: NOTEBOOK_ID, version, by};
 }
 
 /**
@@ -198,6 +211,7 @@ function createDraft(
     isOpen: options.isOpen ?? true
   };
   const followed: string[] = [];
+  const handed: NotebookChange[] = [];
   const attempts = {count: 0, givesWay: false};
   const listeners = new Set<() => void>();
   const finishing: ((version: string) => void)[] = [];
@@ -212,9 +226,10 @@ function createDraft(
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    follow: () =>
+    follow: heard =>
       new Promise<FollowOutcome>(resolve => {
         attempts.count += 1;
+        handed.push(heard);
         // A field opened while the follow reads holds a draft, which the follow gives way to.
         if (attempts.givesWay) {
           attempts.givesWay = false;
@@ -231,26 +246,13 @@ function createDraft(
           finishing.push(install);
           return;
         }
-        install(heardVersion());
+        install(heard.version);
       })
   });
-  const heardByTest: string[] = [];
-  const hear = follow.hear;
-  const recordingFollow = {
-    ...follow,
-    hear: (heard: NotebookChange | undefined) => {
-      if (heard !== undefined) {
-        heardByTest.push(heard.version);
-      }
-      hear(heard);
-    }
-  };
-  function heardVersion(): string {
-    return heardByTest.at(-1) ?? shown.version;
-  }
   return {
-    follow: recordingFollow,
+    follow,
     followed,
+    handed,
     finishFollow: (version: string) => finishing.shift()?.(version),
     settle: () => {
       shown.isSettled = true;

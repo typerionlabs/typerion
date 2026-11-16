@@ -61,7 +61,8 @@ function readEntries(
         runBlock: undefined,
         checked: {problems: [], source},
         valueExports: undefined,
-        installedSource: installed[name]
+        installedSource: installed[name],
+        changeMark: undefined
       }
     ])
   );

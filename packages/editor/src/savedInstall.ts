@@ -12,6 +12,8 @@ import type {RefObject} from 'react';
 import type {NotebookAuthoring} from '#/cellAuthoring.ts';
 import {ADD_CELL_ROW_SELECTOR} from '#/CellList.tsx';
 import {CELL_NAME_BUTTON_SELECTOR} from '#/CellNameEditor.tsx';
+import {useChangeMarker} from '#/changeMarks.ts';
+import type {ChangeMarker} from '#/changeMarks.ts';
 import type {EditorRegistry} from '#/editorRegistry.ts';
 import {cellSourceInstalled} from '#/state/cells.ts';
 import {
@@ -27,6 +29,7 @@ import type {CellRow} from '#/state/notebook.ts';
 import type {EditorDispatch} from '#/state/store.ts';
 import type {NotebookMode} from '#/types/chrome.ts';
 import type {DraftNotebookAccess, NotebookRestore} from '#/types/draftActions.ts';
+import type {ChangeAuthor} from '#/types/host.ts';
 import type {CellSourceView} from '#/types/source.ts';
 
 /*
@@ -87,6 +90,8 @@ type InstallPlan = {
   readonly replaced: readonly {readonly row: CellRow; readonly source: string}[];
   readonly added: readonly Cell[];
   readonly renewed: readonly string[];
+  /** Every cell whose source or fields the install changes, or that it adds, in the saved order. */
+  readonly changed: readonly string[];
   /** The saved order, or `undefined` when the rows will already be in it. */
   readonly order: readonly string[] | undefined;
   /** The notebook's own fields that changed, and its Sources text when that changed. */
@@ -127,15 +132,17 @@ export function useSavedInstall(
   restore: NotebookRestore | undefined
 ): Pick<DraftNotebookAccess, 'applySaved' | 'readRestore'> {
   useRestore(page, restore);
-  return createSavedInstall(page);
+  const marker = useChangeMarker(page.dispatch);
+  return createSavedInstall(page, marker);
 }
 
-/** @sideEffect The returned install edits the open notebook. */
+/** @sideEffect The returned install edits the open notebook, and marks what it changed through `marker`. */
 export function createSavedInstall(
-  page: InstallPage
+  page: InstallPage,
+  marker: ChangeMarker
 ): Pick<DraftNotebookAccess, 'applySaved' | 'readRestore'> {
   return {
-    applySaved: saved => applySaved(page, saved),
+    applySaved: (saved, by) => applySaved(page, saved, {marker, by}),
     readRestore: () => readRestore(page)
   };
 }
@@ -194,8 +201,15 @@ function checkCanInstall(live: Notebook, saved: Notebook): boolean {
   return writeStable(readFixedAtOpening(live)) === writeStable(readFixedAtOpening(saved));
 }
 
-/** @sideEffect Applies `saved` to the open notebook as one batch, unless it answers `rebuild`. */
-function applySaved(page: InstallPage, saved: Notebook): 'applied' | 'rebuild' {
+/**
+ * @sideEffect Applies `saved` to the open notebook as one batch, unless it answers `rebuild`, and with
+ * `credit.by`, marks the cells it changed.
+ */
+function applySaved(
+  page: InstallPage,
+  saved: Notebook,
+  credit: {readonly marker: ChangeMarker; readonly by: ChangeAuthor | undefined}
+): 'applied' | 'rebuild' {
   const rows = page.readRows();
   if (rows === undefined) {
     return 'rebuild';
@@ -206,6 +220,9 @@ function applySaved(page: InstallPage, saved: Notebook): 'applied' | 'rebuild' {
     return 'rebuild';
   }
   commitInstall(page, plan);
+  if (credit.by !== undefined) {
+    credit.marker.mark(plan.changed, credit.by);
+  }
   return 'applied';
 }
 
@@ -230,6 +247,11 @@ function planInstall(
   const orderAfterAdding = [...kept.map(row => row.cell.name), ...changes.added.map(cell => cell.name)];
   const isInOrder = orderAfterAdding.every((name, index) => name === order[index]);
   const fields = changes.refielded.flatMap(cell => planFields(byName.get(cell.name), cell));
+  const changed = new Set([
+    ...changes.replaced.keys(),
+    ...changes.refielded.map(cell => cell.name),
+    ...changes.added.map(cell => cell.name)
+  ]);
   const renewed = new Set([
     ...changes.replaced.keys(),
     ...changes.added.map(cell => cell.name),
@@ -246,6 +268,7 @@ function planInstall(
     }),
     added: changes.added,
     renewed: Array.from(renewed),
+    changed: order.filter(name => changed.has(name)),
     order: isInOrder ? undefined : order,
     notebook: planNotebookFields(live, saved, changes.removed),
     focus: planFocus(live.cells, savedNames, changes.removed, focused)

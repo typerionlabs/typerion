@@ -28,7 +28,15 @@ export type CellEntry = {
    * this source isn't the person's edit, so nothing they didn't do starts a download on its account.
    */
   readonly installedSource: string | undefined;
+  /** Who changed the cell in a version saved elsewhere, for a short while after it was installed. */
+  readonly changeMark: ChangeMark | undefined;
 };
+
+/**
+ * One install's credit to whoever saved it. `name` is the name it gave, if any. `id` tells installs apart,
+ * so an older install's expiry leaves a newer mark on the same cell.
+ */
+export type ChangeMark = {readonly name: string | undefined; readonly id: number};
 
 /** A cell's problems in the source a check read. Plain arrays, as the store keeps its state. */
 export type CheckedCell = {problems: CellProblem[]; source: string};
@@ -50,7 +58,8 @@ const FRESH_ENTRY = {
   runBlock: undefined,
   checked: undefined,
   valueExports: undefined,
-  installedSource: undefined
+  installedSource: undefined,
+  changeMark: undefined
 } as const;
 
 const initialState = {
@@ -95,6 +104,26 @@ export const cellsSlice = createSlice({
       if (cell !== undefined) {
         cell.installedSource = action.payload.source;
         cell.isEditedSinceRun = true;
+      }
+    },
+    /** A newer saved version changed `names`, which say who saved it, over any mark they held. */
+    cellsMarked: (
+      state,
+      action: PayloadAction<{readonly names: readonly string[]; readonly mark: ChangeMark}>
+    ) => {
+      for (const name of action.payload.names) {
+        const cell = state.entities[name];
+        if (cell !== undefined) {
+          cell.changeMark = action.payload.mark;
+        }
+      }
+    },
+    /** Mark `id` has shown long enough. Only the cells it still marks lose it. */
+    changeMarkExpired: (state, action: PayloadAction<number>) => {
+      for (const cell of Object.values(state.entities)) {
+        if (cell.changeMark?.id === action.payload) {
+          cell.changeMark = undefined;
+        }
       }
     },
     /**
@@ -166,7 +195,15 @@ export const cellsSlice = createSlice({
   }
 });
 
-export const {notebookOpened, cellEdited, cellSourceInstalled, runStarted, runBlocked} = cellsSlice.actions;
+export const {
+  notebookOpened,
+  cellEdited,
+  cellSourceInstalled,
+  cellsMarked,
+  changeMarkExpired,
+  runStarted,
+  runBlocked
+} = cellsSlice.actions;
 
 export const {selectCell, selectRunNotice} = cellsSlice.selectors;
 

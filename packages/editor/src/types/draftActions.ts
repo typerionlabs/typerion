@@ -3,7 +3,7 @@ import type {Notebook} from '@typerionlabs/format';
 import type {ComponentType} from 'react';
 
 import type {NotebookMode, PageAction} from '#/types/chrome.ts';
-import type {NotebookStore} from '#/types/host.ts';
+import type {ChangeAuthor, NotebookStore} from '#/types/host.ts';
 
 /**
  * Its `errorCount` counts the compiler's errors alone, not what the editor's own checks find. `crashed`
@@ -42,9 +42,10 @@ export type DraftNotebookAccess = {
   readonly focusTitle: () => void;
   /**
    * Applies a newer saved version in place, or answers `rebuild` for a change the open notebook can't take:
-   * its import pins, the lock's kept fields or `[data]` table, or unknown front matter.
+   * its import pins, the lock's kept fields or `[data]` table, or unknown front matter. With `by`, the
+   * cells it changes say who saved it, for a short while.
    */
-  readonly applySaved: (notebook: Notebook) => 'applied' | 'rebuild';
+  readonly applySaved: (notebook: Notebook, by?: ChangeAuthor) => 'applied' | 'rebuild';
   /**
    * The person's place now: the scroll, the focused cell and its selection, and the mode. Reading it
    * changes nothing.

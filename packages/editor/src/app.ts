@@ -19,6 +19,7 @@ export type {
   DraftIdentity,
   EditorHost,
   LibraryCopyTarget,
+  NotebookChange,
   NotebookGroup,
   RemoveAnswer
 } from '#/types/host.ts';

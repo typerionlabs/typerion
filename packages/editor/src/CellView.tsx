@@ -13,6 +13,7 @@ import type {CellProblem} from '#/cellProblems.ts';
 import {ConsoleLogList, useIsLongRunning} from '#/cellRuntimeView.tsx';
 import {computeCellStatus} from '#/cellStatus.ts';
 import type {CellStatus} from '#/cellStatus.ts';
+import {computeChangeMarkName} from '#/changeMarks.ts';
 import {useCellAnchor} from '#/lib/cellAnchor.ts';
 import {HELD_OUTPUT, heldOutputStyles} from '#/lib/controlAnchors.ts';
 import {HEADER_WORD} from '#/lib/headerText.ts';
@@ -21,6 +22,7 @@ import {OutputBoundary} from '#/OutputBoundary.tsx';
 import {PackageCostNote} from '#/PackageCostNote.tsx';
 import type {CellRun, PackageCost} from '#/runStates.ts';
 import {useRuntimeLoad} from '#/runtimeLoadContext.tsx';
+import type {ChangeMark} from '#/state/cells.ts';
 import {createStatusSettler} from '#/statusSettler.ts';
 import type {StatusPhase} from '#/statusSettler.ts';
 import {TextProse} from '#/TextProse.tsx';
@@ -64,6 +66,8 @@ export function CellView(props: {
   readonly run: CellRun;
   /** Why the last press of Run in this cell did nothing. */
   readonly runBlock: string | undefined;
+  /** Who just changed the cell in a version saved elsewhere, until the mark expires. */
+  readonly changeMark?: ChangeMark | undefined;
   /** The line the cell shows in place of its error while an empty file input holds it. */
   readonly fileWait?: string | undefined;
   readonly edits: 'edited' | 'unedited';
@@ -106,6 +110,7 @@ export function CellView(props: {
     onRevealProblem,
     dataActions,
     authoring,
+    changeMark,
     onStop,
     onControlChange
   } = props;
@@ -117,6 +122,7 @@ export function CellView(props: {
         status={computeCellStatus(problems, run, edits)}
         run={run}
         authoring={authoring}
+        changeMark={changeMark}
         notebookExports={notebookExports}
         dataActions={dataActions}
         onRun={links.onRun}
@@ -246,6 +252,7 @@ function TextCellView(
         status={computeCellStatus(problems, run, edits)}
         run={run}
         authoring={authoring}
+        changeMark={props.changeMark}
         notebookExports={undefined}
         dataActions={undefined}
         onRun={links.onRun}
@@ -356,6 +363,7 @@ function CellHeader({
   status,
   run,
   authoring,
+  changeMark,
   notebookExports,
   dataActions,
   onRun,
@@ -367,6 +375,7 @@ function CellHeader({
   status: CellStatus;
   run: CellRun;
   authoring: CellAuthoring;
+  changeMark: ChangeMark | undefined;
   notebookExports: readonly string[] | undefined;
   dataActions: DataGridActions | undefined;
   onRun: () => void;
@@ -385,6 +394,7 @@ function CellHeader({
     <header className={cellHeader} data-status-kind={shownStatus.shortKind}>
       <CellHeading cellName={cellName} language={language} authoring={authoring} />
       {renderExportsMarker(notebookExports)}
+      <ChangeMarkText mark={changeMark} />
       <StatusText status={shownStatus} />
       {/* The menu sits before Run, so Run keeps the far end, where a hand finds it. */}
       <CellMenu
@@ -460,6 +470,24 @@ function StatusText({status}: {status: CellStatus}) {
       <span className={statusShort} aria-hidden>
         <StatusParts parts={splitShortStatus(status)} />
       </span>
+    </span>
+  );
+}
+
+/**
+ * Who changed the cell elsewhere. A full header cuts the name short, so the status and Run keep their
+ * room, and its title names it in full. A phone drops "Changed", so it reads "By Milo".
+ */
+function ChangeMarkText({mark}: {mark: ChangeMark | undefined}) {
+  if (mark === undefined) {
+    return undefined;
+  }
+  const name = computeChangeMarkName(mark.name);
+  return (
+    <span className={changeMarkText} title={`Changed by ${name}`} data-change-mark>
+      <span className={changeMarkChanged}>Changed </span>
+      <span className={changeMarkBy}>by </span>
+      <span className={changeMarkName}>{name}</span>
     </span>
   );
 }
@@ -655,6 +683,10 @@ const cellStatus = cva({
     flex: '1 1 0',
     minWidth: 'none',
     '[data-status-kind=word] > &': {minWidth: 'contentMax'},
+    // A change mark takes the free room in front of the status, so the two sit together at the end. A
+    // phone has room for one, so the mark shows the newer news for its while and the status stays for
+    // screen readers.
+    '[data-change-mark] ~ &': {flex: '0 1 auto', narrowDown: {srOnly: true}},
     fontSize: 'status',
     // Every digit as wide as the next, so "Ran in 3 ms" after "8 ms" draws the same width.
     fontVariantNumeric: 'tabular-nums',
@@ -669,6 +701,30 @@ const cellStatus = cva({
       error: {color: 'danger'}
     }
   }
+});
+
+const changeMarkText = css({
+  display: 'flex',
+  marginInlineStart: 'auto',
+  alignItems: 'center',
+  flex: '0 1 auto',
+  minWidth: 'none',
+  fontSize: 'status',
+  color: 'accent',
+  whiteSpace: 'nowrap'
+});
+
+/** The words around the name, which never shrink. */
+const changeMarkWord = {...HEADER_WORD, flex: 'none', whiteSpace: 'pre'} as const;
+
+const changeMarkChanged = css(changeMarkWord, {narrowDown: {display: 'none'}});
+
+const changeMarkBy = css(changeMarkWord, {narrowDown: {textTransform: 'capitalize'}});
+
+const changeMarkName = css(HEADER_WORD, {
+  minWidth: 'none',
+  overflow: 'hidden',
+  textOverflow: 'ellipsis'
 });
 
 /** On a phone, a square around its icon, as the ⋯ beside it is, and a finger's width on touch. */

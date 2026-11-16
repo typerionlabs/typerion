@@ -6,7 +6,7 @@
  */
 
 import {SAVE_DELAY_MS} from '#/draftSaver.ts';
-import type {NotebookChange} from '#/types/host.ts';
+import type {ChangeAuthor, NotebookChange} from '#/types/host.ts';
 
 /*
  * Types.
@@ -56,10 +56,11 @@ export function createDraftFollow(options: {
   readonly checkIsVisible: () => boolean;
   /** Calls `listener` when the tab becomes visible. Returns how to stop. */
   readonly listenForVisible: (listener: () => void) => () => void;
-  readonly follow: () => Promise<FollowOutcome>;
+  /** Re-reads and installs the newest version, given the notice of the newest one heard. */
+  readonly follow: (heard: NotebookChange) => Promise<FollowOutcome>;
 }): DraftFollow {
   const state: {
-    heard: string | undefined;
+    heard: NotebookChange | undefined;
     timer: ReturnType<typeof setTimeout> | undefined;
     following: Promise<void> | undefined;
     isWaitingToBeSeen: boolean;
@@ -88,7 +89,7 @@ export function createDraftFollow(options: {
     if (change.notebookId !== options.notebookId || change.version === options.readVersion()) {
       return;
     }
-    state.heard = change.version;
+    state.heard = change;
     // A follow under way re-reads once more when it ends, which its own end schedules.
     if (state.following === undefined) {
       wait();
@@ -127,7 +128,7 @@ export function createDraftFollow(options: {
     if (state.following !== undefined) {
       return;
     }
-    if (state.isStopped || state.heard === undefined || state.heard === options.readVersion()) {
+    if (state.isStopped || state.heard === undefined || state.heard.version === options.readVersion()) {
       return;
     }
     if (!options.checkIsOpen()) {
@@ -150,7 +151,7 @@ export function createDraftFollow(options: {
     }
     const heard = state.heard;
     state.following = options
-      .follow()
+      .follow(heard)
       // A follow that fails leaves the editor as it was, and its next save meets the conflict.
       .catch((): FollowOutcome => 'followed')
       .then(outcome => {
@@ -160,9 +161,21 @@ export function createDraftFollow(options: {
         }
         // A version that gave way waits again, as an editor not yet settled does, so it installs once the
         // field is closed.
-        if (outcome === 'gave-way' || (state.heard !== undefined && state.heard !== heard)) {
+        if (outcome === 'gave-way' || (state.heard !== undefined && state.heard.version !== heard.version)) {
           wait();
         }
       });
   }
+}
+
+/*
+ * Helpers.
+ */
+
+/**
+ * Who to credit for the version a follow read: the author of the notice heard, only when the read found
+ * that very version. A later one says nothing of who saved it.
+ */
+export function computeFollowAuthor(heard: NotebookChange, readVersion: string): ChangeAuthor | undefined {
+  return heard.version === readVersion ? heard.by : undefined;
 }

@@ -70,8 +70,11 @@ export type NotebookChange = {
    * Who made the change, for one the person's own editors didn't make, such as an agent's. `name` is
    * the name it gave, or `undefined` when it gave none. Left out for the person's own changes.
    */
-  readonly by?: {readonly name: string | undefined};
+  readonly by?: ChangeAuthor;
 };
+
+/** Who saved a change from outside the person's own editors, by the name it gave, if any. */
+export type ChangeAuthor = {readonly name: string | undefined};
 
 /**
  * Where notebooks live. A version is opaque: only the store compares one with another.

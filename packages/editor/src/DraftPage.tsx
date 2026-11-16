@@ -10,7 +10,7 @@ import {flushSync} from 'react-dom';
 import {useApp} from '#/AppProvider.tsx';
 import {DependenciesPanel, useDependencies} from '#/DependenciesPanel.tsx';
 import {DraftConflict} from '#/DraftConflict.tsx';
-import {createDraftFollow} from '#/draftFollow.ts';
+import {computeFollowAuthor, createDraftFollow} from '#/draftFollow.ts';
 import type {DraftFollow, FollowOutcome} from '#/draftFollow.ts';
 import {createDraftReplacement} from '#/draftReplacement.ts';
 import {computeOpeningState, createDraftSaver, INACTIVE_DRAFT} from '#/draftSaver.ts';
@@ -36,7 +36,7 @@ import {useEditorDispatch, useEditorSelector} from '#/state/store.ts';
 import {retryUnlessRefused} from '#/storeRefusal.ts';
 import type {PageFrameProps} from '#/types/chrome.ts';
 import type {DraftActionApi, DraftNotebookAccess, NotebookRestore} from '#/types/draftActions.ts';
-import type {NotebookOpening, NotebookStore} from '#/types/host.ts';
+import type {ChangeAuthor, NotebookChange, NotebookOpening, NotebookStore} from '#/types/host.ts';
 import type {ArticleText} from '#/types/reader.ts';
 import {NOTEBOOK_DOWNLOAD_ACTION_ID} from '#/useNotebookDownload.tsx';
 import {css} from '#styled-system/css/index.js';
@@ -50,7 +50,7 @@ type FollowingEditor = {
   readonly readVersion: () => string;
   readonly checkIsSettled: () => boolean;
   readonly checkHasUnsavedText: () => boolean;
-  readonly follow: () => Promise<FollowOutcome>;
+  readonly follow: (heard: NotebookChange) => Promise<FollowOutcome>;
 };
 
 /**
@@ -80,6 +80,8 @@ type DraftInstaller = {
 };
 
 type DraftFollowWork = {
+  /** The newest notice heard, whose author the install credits when it reads that very version. */
+  readonly heard: NotebookChange;
   readonly saver: DraftSaver & {readonly checkIsCurrent: () => boolean};
   readonly store: NotebookStore;
   readonly notebookId: string;
@@ -259,7 +261,7 @@ function DraftSession({
       checkHasUnsavedText: () => shown.editor?.checkHasUnsavedText() === true,
       checkIsVisible: () => document.visibilityState === 'visible',
       listenForVisible,
-      follow: async () => (await shown.editor?.follow()) ?? 'followed'
+      follow: async heard => (await shown.editor?.follow(heard)) ?? 'followed'
     });
     shown.follow = follow;
     const unsubscribe = store.subscribe(change => follow.hear(change));
@@ -445,8 +447,9 @@ function DraftNotebook({
       readVersion: saver.readVersion,
       checkIsSettled: saver.checkIsSettled,
       checkHasUnsavedText: saver.checkHasUnsavedText,
-      follow: () =>
+      follow: heard =>
         followSavedVersion({
+          heard,
           saver,
           store: saver.store,
           notebookId: saver.notebookId,
@@ -946,6 +949,7 @@ async function followSavedVersion(work: DraftFollowWork): Promise<FollowOutcome>
  * @sideEffect Suspends the saver while it reads and installs.
  */
 async function installInPlace({
+  heard,
   saver,
   store,
   notebookId,
@@ -974,7 +978,12 @@ async function installInPlace({
     if (access === undefined) {
       return 'rebuild';
     }
-    const applied = applyOrRebuild(installer, access, notebook, stop);
+    const applied = applyOrRebuild(
+      installer,
+      access,
+      {notebook, by: computeFollowAuthor(heard, saved.version)},
+      stop
+    );
     if (applied !== 'applied') {
       return applied;
     }
@@ -1016,19 +1025,20 @@ async function readNewerVersion(
 }
 
 /**
- * Applies `notebook` in place, or answers `rebuild`. An install that throws partway leaves the notebook
- * half changed, so it stops the editor before anything can yield, and only a rebuild from the saved
- * version puts it right. It reads the person's place first, since the stop moves focus to the alert.
+ * Applies `saved.notebook` in place, crediting `saved.by`, or answers `rebuild`. An install that throws
+ * partway leaves the notebook half changed, so it stops the editor before anything can yield, and only a
+ * rebuild from the saved version puts it right. It reads the person's place first, since the stop moves
+ * focus to the alert.
  * @sideEffect Edits the open notebook, and stops the editor when that fails.
  */
 function applyOrRebuild(
   installer: DraftInstaller,
   access: DraftNotebookAccess,
-  notebook: Notebook,
+  saved: {readonly notebook: Notebook; readonly by: ChangeAuthor | undefined},
   stop: () => void
 ): 'applied' | 'rebuild' | FailedInstall {
   try {
-    return installer.apply(() => access.applySaved(notebook));
+    return installer.apply(() => access.applySaved(saved.notebook, saved.by));
   } catch (error) {
     console.error(
       'A newer saved version could not be installed in place, so the notebook reopens on it.',

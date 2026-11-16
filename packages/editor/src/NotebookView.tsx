@@ -311,6 +311,7 @@ const NO_ADMITTED_CELLS: readonly RunCell[] = [];
 const UNCHECKED_CELL = {
   checked: undefined,
   runBlock: undefined,
+  changeMark: undefined,
   isEditedSinceRun: false,
   valueExports: undefined
 } as const;
@@ -1163,6 +1164,7 @@ function NotebookCell({
       onRevealProblem={onRevealProblem}
       run={run}
       runBlock={cell.runBlock}
+      changeMark={cell.changeMark}
       fileWait={fileWait}
       edits={readCellEdits(cell.isEditedSinceRun)}
       notebookExports={notebookExports}

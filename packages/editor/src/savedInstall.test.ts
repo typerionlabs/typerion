@@ -2,6 +2,7 @@ import type {Cell, CellLanguage, Notebook} from '@typerionlabs/format';
 import {expect, test, vi} from 'vitest';
 
 import type {NotebookAuthoring} from '#/cellAuthoring.ts';
+import {createChangeMarker} from '#/changeMarks.ts';
 import {createEditorRegistry} from '#/editorRegistry.ts';
 import {createSavedInstall} from '#/savedInstall.ts';
 import {cellSourceInstalled} from '#/state/cells.ts';
@@ -173,21 +174,24 @@ function createPage(notebook: Notebook, store: 'open' | 'closed' = 'open') {
   const setSource = vi.fn();
   const noteCellsChange = vi.fn();
   const readRows = (): readonly CellRow[] => rows;
-  const install = createSavedInstall({
-    notebook,
-    readNotebook: () => notebook,
-    readRows: () => (store === 'open' ? rows : undefined),
-    dispatch,
-    editors: createEditorRegistry(),
-    authoring: () => authoring,
-    setSource,
-    readSourcesView: () => undefined,
-    noteCellsChange,
-    onRenewed: vi.fn(),
-    listRef: {current: null},
-    mode: 'edit',
-    changeMode: vi.fn()
-  });
+  const install = createSavedInstall(
+    {
+      notebook,
+      readNotebook: () => notebook,
+      readRows: () => (store === 'open' ? rows : undefined),
+      dispatch,
+      editors: createEditorRegistry(),
+      authoring: () => authoring,
+      setSource,
+      readSourcesView: () => undefined,
+      noteCellsChange,
+      onRenewed: vi.fn(),
+      listRef: {current: null},
+      mode: 'edit',
+      changeMode: vi.fn()
+    },
+    createChangeMarker(dispatch)
+  );
   return {install, authoring, dispatch, setSource, noteCellsChange, readRows};
 }
 
