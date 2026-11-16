@@ -89,6 +89,20 @@ import type {
 import type {PythonPackageCheck, TypeScriptStubs} from '#/types/python.ts';
 
 /*
+ * Types.
+ */
+
+type CrossLanguageCheck = {
+  readonly imported: PreparedNotebookImports;
+  readonly acquired: NotebookImportAcquisition;
+  readonly pythonPackages: PythonPackageCheck;
+  readonly notebookSources: ReadonlyMap<string, string>;
+  readonly acquisition: TypeAcquisition;
+  readonly written: readonly string[];
+  readonly codeProbes: CodeImportProbes | undefined;
+};
+
+/*
  * Constants.
  */
 
@@ -172,29 +186,21 @@ export async function buildNotebook(
     pythonPackages.sources,
     notebookSources
   );
-  const layout = computeNotebookProgram(notebook.cells, dependencies, pythonTypes);
+  const initialLayout = computeNotebookProgram(notebook.cells, dependencies, pythonTypes);
   const written = listPackageSpecifiers([
     ...imports.map(({specifier}) => specifier),
     ...imported.packageSpecifiers
   ]);
   const acquisition = readCompilers(tools).readTypeAcquisition(readLockedVersions(notebook.lock), written);
   const codeProbes = computeCodeImportProbes(notebook.cells, acquired);
-  const programFiles =
-    codeProbes === undefined ? layout.files : new Map([...layout.files, [codeProbes.path, codeProbes.text]]);
-  const typeScript = await checkWithPackages(tools, programFiles, acquisition, written, imported.moduleTypes);
-  const codeImports = describeCodeImports(codeProbes, typeScript.diagnostics);
-  const typeScriptStubs = readPythonTypeScriptStubs(tools, notebook.cells, layout, acquired);
-  // The TypeScript program keeps the Python types of the check without stubs, so a Python share
-  // derived from a TypeScript value stays `unknown` in TypeScript. Only Python's own problems take
-  // the stubs, and a notebook whose Python imports no TypeScript checks Python once.
-  const pythonProblems = await recheckPythonWithStubs(
+  const {layout, typeScript, pythonProblems} = await checkCrossLanguageProgram(
     tools,
     notebook,
-    pythonPackages.sources,
-    notebookSources,
-    typeScriptStubs,
-    uncheckedPythonProblems
+    initialLayout,
+    uncheckedPythonProblems,
+    {imported, acquired, pythonPackages, notebookSources, acquisition, written, codeProbes}
   );
+  const codeImports = describeCodeImports(codeProbes, typeScript.diagnostics);
   const {diagnostics} = codeImports;
   const {emitted} = typeScript;
   const modules = new Map(
@@ -338,24 +344,62 @@ function checkStopsBuild(problems: readonly CompileProblem[], loadFailureCount: 
 }
 
 /**
- * Python's problems with TypeScript's stubs, checked as questions then read them, or `unstubbed`, the
- * problems of the check without them, when there are none.
- * @sideEffect Async: runs the Python checker.
+ * Refines declarations across the ordered language boundaries until both checkers agree.
+ * @sideEffect Async: checks TypeScript and Python and updates their cached query programs.
  */
-async function recheckPythonWithStubs(
+async function checkCrossLanguageProgram(
   tools: CompileTools,
   notebook: Notebook,
-  packageSources: ReadonlyMap<string, string>,
-  notebookSources: ReadonlyMap<string, string>,
-  typeScriptStubs: TypeScriptStubs,
-  unstubbed: readonly SourceProblem[]
-): Promise<readonly SourceProblem[]> {
-  if (typeScriptStubs.size === 0) {
-    return unstubbed;
+  initialLayout: NotebookProgram,
+  uncheckedPythonProblems: readonly SourceProblem[],
+  context: CrossLanguageCheck
+) {
+  const {imported, acquired, pythonPackages, notebookSources, acquisition, written, codeProbes} = context;
+  // `let` because each language crossing can refine the next round's declarations.
+  let layout = initialLayout;
+  // `let` because the convergence loop replaces the checked program and its Python diagnostics.
+  let typeScript = await checkWithPackages(
+    tools,
+    codeProbes === undefined ? layout.files : new Map([...layout.files, [codeProbes.path, codeProbes.text]]),
+    acquisition,
+    written,
+    imported.moduleTypes
+  );
+  let pythonProblems = uncheckedPythonProblems;
+  // Each round advances at least one crossing in the ordered cell graph.
+  for (let round = 0; round < notebook.cells.length; round += 1) {
+    const typeScriptStubs = readPythonTypeScriptStubs(tools, notebook.cells, layout, acquired);
+    if (typeScriptStubs.size === 0) {
+      break;
+    }
+    const checkedPythonTypes = await readCompilers(tools).checkPython(
+      notebook,
+      pythonPackages.sources,
+      notebookSources,
+      typeScriptStubs
+    );
+    pythonProblems = await readCompilers(tools).readPythonProblems(
+      notebook,
+      pythonPackages.sources,
+      notebookSources,
+      typeScriptStubs
+    );
+    const checkedLayout = computeNotebookProgram(notebook.cells, imported.dependencies, checkedPythonTypes);
+    if ([...checkedLayout.files].every(([path, text]) => layout.files.get(path) === text)) {
+      break;
+    }
+    layout = checkedLayout;
+    typeScript = await checkWithPackages(
+      tools,
+      codeProbes === undefined
+        ? layout.files
+        : new Map([...layout.files, [codeProbes.path, codeProbes.text]]),
+      acquisition,
+      written,
+      imported.moduleTypes
+    );
   }
-  const {checkPython, readPythonProblems} = readCompilers(tools);
-  await checkPython(notebook, packageSources, notebookSources, typeScriptStubs);
-  return readPythonProblems(notebook, packageSources, notebookSources, typeScriptStubs);
+  return {layout, typeScript, pythonProblems};
 }
 
 /**

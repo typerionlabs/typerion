@@ -478,6 +478,10 @@ One captured graph cannot use conflicting PyPI or CRAN versions: Python and R ea
 interpreter. The compiler refuses the graph and names both notebooks and versions. npm module
 specifiers retain each imported notebook's own version.
 
+Python exports use the checked types found with TypeScript import stubs. The compiler propagates
+those types through later language crossings, and editor queries reuse the latest checked types.
+When a Python type has no clean TypeScript form, the cell's retained run type remains the fallback.
+
 ## Published definition positions
 
 A successful `buildNotebook` result includes `built.definitionPositionsByCell`: a map from raw cell

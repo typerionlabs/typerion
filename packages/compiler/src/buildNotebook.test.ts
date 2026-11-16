@@ -1822,6 +1822,29 @@ describe('buildNotebook across builds', () => {
     expect(result.built).toBeDefined();
   });
 
+  it('propagates rechecked Python exports through later language crossings and cached questions', async () => {
+    const tools = await loadCompileTools({fetch: createFakeFetch(ESM_SH_RESPONSES)});
+    const notebook = readFencedNotebook([
+      '```csv {#days}\nhigh\n12.5\n```',
+      '```py {#cloud}\nfrom cell.days import rows\npoints = [{"high": row["high"]} for row in rows]\n__all__ = ["points"]\n```',
+      "```ts {#peak}\nimport {points} from 'cell:cloud';\nexport const high = points[0]!.high;\n```",
+      '```py {#scaled}\nfrom cell.peak import high\ndoubled = high * 2\n__all__ = ["doubled"]\n```',
+      "```ts {#reader}\nimport {doubled} from 'cell:scaled';\nexport const good: number = doubled;\nexport const bad: string = doubled;\n```"
+    ]);
+
+    const result = await buildNotebook(tools, notebook, resolveNode);
+    expect(result.problems).toMatchObject([{cell: 'reader', code: 'ts2322'}]);
+    const reader = notebook.cells.find(cell => cell.name === 'reader')!;
+    expect(
+      answerLanguageQuestion(tools, {
+        feature: 'hover',
+        notebook,
+        cell: reader.name,
+        offset: reader.source.lastIndexOf('doubled') + 1
+      })
+    ).toMatchObject({feature: 'hover', value: {markdown: expect.stringContaining('number')}});
+  });
+
   it('checks Python once when no Python cell imports TypeScript', async () => {
     const {tools, check} = await loadCountedCompileTools();
     const notebook = readFencedNotebook([

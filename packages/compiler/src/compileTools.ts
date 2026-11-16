@@ -63,10 +63,7 @@ export type CompileTools = {
       notebook: Notebook,
       packageSources?: ReadonlyMap<string, string>
     ) => Promise<PythonDefinitions>;
-    /**
-     * A synchronous question can reuse only the current draft and Python lock's inferred types, as a
-     * check without TypeScript's stubs found them.
-     */
+    /** A synchronous question reuses the latest checked types for the current draft and Python lock. */
     readonly readPythonTypes: (notebook: Notebook) => PythonSharedTypes | undefined;
     /** Uses checked package sources for the current lock, without acquiring packages for a question. */
     readonly askPython: (question: LanguageQuestion) => Promise<LanguageAnswer>;
@@ -209,10 +206,7 @@ export function createCompileTools(
   const readPythonTypes = (notebook: Notebook): PythonSharedTypes | undefined => {
     const lockKey = computePythonLockKey(notebook);
     return pythonState.snapshots.find(
-      snapshot =>
-        snapshot.lockKey === lockKey &&
-        snapshot.typeScriptStubs.size === 0 &&
-        checkSamePythonDraft(snapshot.cells, notebook.cells)
+      snapshot => snapshot.lockKey === lockKey && checkSamePythonDraft(snapshot.cells, notebook.cells)
     )?.types;
   };
   const readPythonChecker = async (): Promise<PythonChecker> => {
