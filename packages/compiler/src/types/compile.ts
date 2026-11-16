@@ -143,6 +143,14 @@ export type BuildResult = {
       readonly cellNames: readonly string[];
       readonly version?: string;
       readonly from?: string;
+      /** A direct import's location, valid only for this checked cell source. */
+      readonly at?:
+        | {
+            readonly cell: string;
+            readonly source: string;
+            readonly span: CellSpan;
+          }
+        | undefined;
     }[];
     readonly nodes: readonly {
       readonly specifier: string;

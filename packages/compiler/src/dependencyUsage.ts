@@ -6,7 +6,7 @@ import {normalizePythonPackageName} from '@typerionlabs/python/names';
 
 import {listPackageSpecifiers} from '#/npmPackages.ts';
 import {checkIsPythonBuiltinModule} from '#/pythonPackages.ts';
-import {parsePackageSpecifier} from '#/typeAcquisition.ts';
+import {checkIsPackageSpecifier, parsePackageSpecifier} from '#/typeAcquisition.ts';
 import type {BuildResult} from '#/types/compile.ts';
 import type {
   AcquiredNotebookDependency,
@@ -43,7 +43,8 @@ export function computeDependencyUsage(
     listPackageSpecifiers([entry.specifier]).map(specifier => ({
       source: 'npm',
       name: parsePackageSpecifier(specifier).name,
-      cellNames: [entry.cell]
+      cellNames: [entry.cell],
+      at: computeImportLocation(entry)
     }))
   );
   const native = notebook.cells.flatMap((cell): readonly PackageUse[] => {
@@ -53,11 +54,16 @@ export function computeDependencyUsage(
     if (cell.language !== 'py') {
       return [];
     }
-    return listPythonImports(cell.source).flatMap(({module}): readonly PackageUse[] => {
+    return listPythonImports(cell.source).flatMap(({module, from, to}): readonly PackageUse[] => {
       if (checkIsPythonBuiltinModule(module)) {
         return [];
       }
-      return [computePythonPackageUse(module, cell.name, python)];
+      return [
+        {
+          ...computePythonPackageUse(module, cell.name, python),
+          at: {cell: cell.name, source: cell.source, span: {from, to}}
+        }
+      ];
     });
   });
   const brought = acquired.nodes.flatMap(({notebook: dependency, specifier}) =>
@@ -104,6 +110,13 @@ export function computeUnimportedPins(
     return pins;
   }
   return {...pins, pypi: python.unimportedRoots};
+}
+
+function computeImportLocation(entry: NotebookSourceImport): PackageUse['at'] {
+  if (entry.span === undefined || !checkIsPackageSpecifier(entry.specifier)) {
+    return undefined;
+  }
+  return {cell: entry.cell, source: entry.source, span: entry.span};
 }
 
 function readNodeKind(

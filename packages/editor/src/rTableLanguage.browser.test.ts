@@ -25,6 +25,8 @@ test('the mounted R editor replaces a closed mode string, follows arguments and 
   const language = createNotebookLanguage(checker, searchNoNodes);
   language.attach({
     readNotebook: () => notebook,
+    readPackageHover: () => undefined,
+    openPackage: () => undefined,
     readCellName: cellId => cellId,
     editCell: () => undefined,
     reveal: () => undefined,

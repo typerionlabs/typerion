@@ -266,6 +266,8 @@ function setUp(answers: {
       ...NOTEBOOK,
       cells: NOTEBOOK.cells.map(cell => ({...cell, source: sources.get(cell.name) ?? cell.source}))
     }),
+    readPackageHover: () => undefined,
+    openPackage: () => undefined,
     editCell: (cellName, edits) => calls.edits.push([cellName, edits]),
     reveal: (cellName, span) => calls.reveals.push([cellName, span]),
     readCellName: cellId => cellId,

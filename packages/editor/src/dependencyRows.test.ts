@@ -1,7 +1,7 @@
 import type {Lock} from '@typerionlabs/format';
 import {describe, expect, test} from 'vitest';
 
-import {computePackageRows} from '#/dependencyRows.ts';
+import {computePackageRows, readPackageHover} from '#/dependencyRows.ts';
 import type {DependencyCheck} from '#/dependencyRows.ts';
 
 /*
@@ -91,5 +91,43 @@ describe('computePackageRows', () => {
       isUnused: false
     });
     expect(rows.find(row => row.name === 'glue')).toMatchObject({cellNames: ['labels'], isUnused: false});
+  });
+});
+
+describe('readPackageHover', () => {
+  const source = 'import sklearn';
+  const span = {from: source.indexOf('sklearn'), to: source.length};
+  const check: DependencyCheck = {
+    packageFailures: [],
+    dependencies: {
+      nodes: [],
+      packages: [
+        {
+          source: 'pypi',
+          name: 'scikit-learn',
+          cellNames: ['fit'],
+          at: {cell: 'fit', source, span}
+        }
+      ]
+    }
+  };
+
+  test('shows the current authored spelling and version at a checked distribution import', () => {
+    expect(readPackageHover(LOCK, check, 'fit', source, span.from)).toEqual({
+      ...span,
+      markdown: 'Scikit_Learn 1.2.0, pinned',
+      pinned: {source: 'pypi', name: 'Scikit_Learn', version: '1.2.0'}
+    });
+    const changed = {packages: {pypi: {Scikit_Learn: {...PIN, version: '2.0.0'}}}};
+    expect(readPackageHover(changed, check, 'fit', source, span.to - 1)?.pinned?.version).toBe('2.0.0');
+  });
+
+  test('rejects stale source, another cell, positions outside the import, and removed pins', () => {
+    expect(readPackageHover(LOCK, check, 'fit', `${source} `, span.from)).toBeUndefined();
+    expect(readPackageHover(LOCK, check, 'other', source, span.from)).toBeUndefined();
+    expect(readPackageHover(LOCK, check, 'fit', source, span.from - 1)).toBeUndefined();
+    expect(readPackageHover(LOCK, check, 'fit', source, span.to)).toBeUndefined();
+    expect(readPackageHover({packages: {}}, check, 'fit', source, span.from)).toBeUndefined();
+    expect(readPackageHover(LOCK, undefined, 'fit', source, span.from)).toBeUndefined();
   });
 });

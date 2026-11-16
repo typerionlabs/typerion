@@ -44,6 +44,7 @@ export default defineConfig({
         'mapPicks.spec.ts',
         'layoutStability.spec.ts',
         'heroGeometry.spec.ts',
+        'dependencies.spec.ts',
         'editorPlace.spec.ts'
       ],
       use: {...devices['Desktop Safari']}

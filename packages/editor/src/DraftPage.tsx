@@ -30,6 +30,7 @@ import {PageFrame} from '#/PageFrame.tsx';
 import {PageHeading} from '#/PageHeading.tsx';
 import {prepareArticleText} from '#/readerPreparation.ts';
 import {SaveStatus, useSaveAnnouncement} from '#/SaveStatus.tsx';
+import {draftPanelChanged, selectDraftPanel} from '#/state/dependencies.ts';
 import {saveStateChanged, selectSaveState, sessionClosed} from '#/state/draft.ts';
 import {useEditorDispatch, useEditorSelector} from '#/state/store.ts';
 import {retryUnlessRefused} from '#/storeRefusal.ts';
@@ -633,7 +634,8 @@ function DraftFrame({
   const {host} = useEditor();
   const {drafts} = useApp();
   const connection = useRef<ReturnType<typeof drafts.connectAccess> | undefined>(undefined);
-  const [open, setOpen] = useState<'dependencies' | 'host' | undefined>();
+  const open = useEditorSelector(selectDraftPanel);
+  const dispatch = useEditorDispatch();
   const dependencies = useDependencies();
   useLayoutEffect(() => {
     const owned = drafts.connectAccess(store, api.notebookId);
@@ -649,13 +651,20 @@ function DraftFrame({
   useLayoutEffect(() => installer.connect(api), [api, installer]);
   const Panel = host.slots?.draftPanel;
   const openPanel = (): void => {
+    // A host's asynchronous answer can arrive after this draft has retired.
+    if (connection.current === undefined) {
+      return;
+    }
     if (Panel === undefined) {
       throw new Error('This draft has no panel to open.');
     }
-    setOpen('host');
+    dispatch(draftPanelChanged('host'));
   };
   const closePanel = (): void => {
-    setOpen(undefined);
+    if (connection.current === undefined) {
+      return;
+    }
+    dispatch(draftPanelChanged(undefined));
   };
   const action = host.slots?.draftAction?.(api, openPanel);
   const beside = (
@@ -676,7 +685,10 @@ function DraftFrame({
     {
       id: 'dependencies',
       label: dependencies.label,
-      onAction: () => setOpen(open === 'dependencies' ? undefined : 'dependencies')
+      onAction: () => {
+        const next = open === 'dependencies' ? undefined : 'dependencies';
+        dispatch(draftPanelChanged(next));
+      }
     }
   ];
   return <PageFrame {...frame} actions={actions} primary={action ?? frame.primary} beside={beside} />;

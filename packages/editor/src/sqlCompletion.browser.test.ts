@@ -43,6 +43,8 @@ test('the mounted SQL editor opens, narrows and accepts static notebook completi
   const service = language.forCell('query');
   language.attach({
     readNotebook: () => current.notebook,
+    readPackageHover: () => undefined,
+    openPackage: () => undefined,
     readCellName: id => id,
     editCell: () => undefined,
     reveal: () => undefined,

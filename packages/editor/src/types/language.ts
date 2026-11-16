@@ -16,6 +16,11 @@ import type {
 /** The authored source grammar controls completion edits and documentation. */
 export type CompletionSourceMode = 'typescript' | 'python' | 'r' | 'markdown';
 
+export type PackageSelection = {readonly source: 'npm' | 'pypi'; readonly name: string};
+
+export type PackageHover = CellHover & {
+  readonly pinned?: PackageSelection & {readonly version: string};
+};
 export type SqlCompletionOption = {
   readonly label: string;
   readonly type: string;
@@ -35,7 +40,9 @@ export type SqlCompletions = {
  * are UTF-16 offsets into `source`, the cell's text as its editor held it when it asked.
  */
 export type CellLanguageService = {
-  readonly hover: (source: string, offset: number) => Promise<CellHover | undefined>;
+  readonly hover: (source: string, offset: number) => Promise<PackageHover | undefined>;
+  /** Available when the page can open its dependency version chooser. */
+  readonly openPackage?: (selection: PackageSelection) => void;
   readonly complete: (
     source: string,
     offset: number,

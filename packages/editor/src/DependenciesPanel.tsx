@@ -4,8 +4,8 @@ import {useRef, useState} from 'react';
 import {AddPackageForm} from '#/AddPackageForm.tsx';
 import {computePackageRows} from '#/dependencyRows.ts';
 import type {Dependencies, PackageRow} from '#/dependencyRows.ts';
-import {selectDependencies} from '#/state/dependencies.ts';
-import {useEditorSelector} from '#/state/store.ts';
+import {packageVersionChosen, selectDependencies, selectPackageChoice} from '#/state/dependencies.ts';
+import {useEditorDispatch, useEditorSelector} from '#/state/store.ts';
 import type {DraftActionApi} from '#/types/draftActions.ts';
 import {VersionChooser} from '#/VersionChooser.tsx';
 import type {VersionChooserProps} from '#/VersionChooser.tsx';
@@ -169,7 +169,9 @@ function PackageItem({
   readonly api: DraftActionApi;
   readonly onRemove: () => void;
 }) {
-  const [isChoosing, setIsChoosing] = useState(false);
+  const choosing = useEditorSelector(selectPackageChoice);
+  const dispatch = useEditorDispatch();
+  const isChoosing = choosing?.source === row.source && choosing.name === row.name;
   const versionRef = useRef<HTMLButtonElement>(null);
   const choice = readVersionChoice(row);
   return (
@@ -182,7 +184,13 @@ function PackageItem({
             size="sm"
             aria-expanded={isChoosing}
             aria-label={`${row.name}, pinned to ${row.version}. Change version`}
-            onPress={() => setIsChoosing(!isChoosing)}
+            onPress={() => {
+              if (isChoosing) {
+                dispatch(packageVersionChosen(undefined));
+                return;
+              }
+              dispatch(packageVersionChosen({source: choice.source, name: row.name}));
+            }}
           >
             {row.version}
           </Button>
@@ -206,7 +214,7 @@ function PackageItem({
           {...choice}
           name={row.name}
           onDone={() => {
-            setIsChoosing(false);
+            dispatch(packageVersionChosen(undefined));
             versionRef.current?.focus();
           }}
         />

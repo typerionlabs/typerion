@@ -213,6 +213,8 @@ pair(11, 22);
     const registry = createEditorRegistry();
     language.attach({
       readNotebook: () => notebook,
+      readPackageHover: () => undefined,
+      openPackage: () => undefined,
       readCellName: id => id,
       editCell: (name, edits) => registry.find(name)?.applyEdits(edits),
       reveal: (name, span) => {
@@ -353,6 +355,8 @@ export const copied = count;
     const registry = createEditorRegistry();
     const layout = {hasOrigin: true};
     language.attach({
+      readPackageHover: () => undefined,
+      openPackage: () => undefined,
       readNotebook: () =>
         layout.hasOrigin ? notebook : {...notebook, cells: notebook.cells.filter(cell => cell !== origin)},
       readCellName: cellId => (cellId === origin.name && !layout.hasOrigin ? undefined : cellId),

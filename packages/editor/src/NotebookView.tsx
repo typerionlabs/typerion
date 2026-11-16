@@ -33,6 +33,7 @@ import {computeCheckedLockUpdates, keepCheckedDependencies} from '#/checkedDepen
 import {appendEmptySource, computeNewSourceKey} from '#/citationCompletion.ts';
 import {DataCellBody} from '#/DataCellBody.tsx';
 import type {PickOutcome} from '#/DataTable.tsx';
+import {readPackageHover} from '#/dependencyRows.ts';
 import {deriveDraftReadiness, INITIAL_DRAFT_OBSERVATION} from '#/draftReadiness.ts';
 import type {DraftObservation} from '#/draftReadiness.ts';
 import {useEditor} from '#/EditorProvider.tsx';
@@ -86,7 +87,7 @@ import {
 import type {CellEntry, CheckedCell, CheckSummary} from '#/state/cells.ts';
 import {selectCheck} from '#/state/check.ts';
 import type {CheckState} from '#/state/check.ts';
-import {dependenciesChecked} from '#/state/dependencies.ts';
+import {dependenciesChecked, packageVersionChosen, selectDependencies} from '#/state/dependencies.ts';
 import {
   cellFieldsChanged,
   cellSourceSet,
@@ -553,6 +554,12 @@ export function NotebookView({
 
   const languagePage: LanguagePage = {
     readNotebook,
+    readPackageHover: (cell, source, offset) => {
+      const state = store.getState();
+      const lock = state.notebook.lock ?? opening.notebook.lock;
+      return readPackageHover(lock, selectDependencies(state), cell, source, offset);
+    },
+    openPackage: selection => dispatch(packageVersionChosen(selection)),
     editCell,
     reveal: revealCell,
     readCellName,

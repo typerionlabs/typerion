@@ -1,6 +1,8 @@
 import type {BuildResult} from '@typerionlabs/compiler';
 import type {Lock, LockEcosystem, LockTables} from '@typerionlabs/format';
 
+import type {PackageHover} from '#/types/language.ts';
+
 /*
  * Types.
  */
@@ -127,6 +129,42 @@ export function computePackageRows(
   return [...unique.values()].toSorted(
     (left, right) => left.name.localeCompare(right.name) || left.source.localeCompare(right.source)
   );
+}
+
+/** Uses only checked import locations and the current authored pin, never a source scan. */
+export function readPackageHover(
+  lock: Pick<Lock, 'packages'>,
+  check: DependencyCheck | undefined,
+  cell: string,
+  source: string,
+  offset: number
+): PackageHover | undefined {
+  for (const use of check?.dependencies?.packages ?? []) {
+    const {at} = use;
+    if (
+      (use.source !== 'npm' && use.source !== 'pypi') ||
+      at === undefined ||
+      at.cell !== cell ||
+      at.source !== source ||
+      offset < at.span.from ||
+      offset >= at.span.to
+    ) {
+      continue;
+    }
+    const pinned = Object.entries(lock.packages[use.source] ?? {}).find(
+      ([name]) => normalizeName(use.source, name) === normalizeName(use.source, use.name)
+    );
+    if (pinned === undefined) {
+      return undefined;
+    }
+    const [name, pin] = pinned;
+    return {
+      ...at.span,
+      markdown: `${name} ${pin.version}, pinned`,
+      pinned: {source: use.source, name, version: pin.version}
+    };
+  }
+  return undefined;
 }
 
 /** Names match the compiler's normalized PyPI ownership, while npm and CRAN stay case-sensitive. */

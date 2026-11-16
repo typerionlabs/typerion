@@ -40,7 +40,7 @@ describe('dependency usage', () => {
     }
     const imports = [{cell: 'client', source: '', specifier: '@scope/pkg/subpath', span: undefined}];
     const usage = computeDependencyUsage(read.notebook, imports, PYTHON, ACQUIRED);
-    expect(usage.packages).toEqual([
+    expect(usage.packages).toMatchObject([
       {source: 'npm', name: '@scope/pkg', cellNames: ['client']},
       {source: 'pypi', name: 'scikit-learn', cellNames: ['fit']},
       {source: 'python', name: 'numpy', version: '2.3.0', cellNames: ['fit']},
@@ -55,5 +55,32 @@ describe('dependency usage', () => {
       npm: ['idle'],
       cran: ['unused']
     });
+  });
+
+  test('retains exact import locations for scoped npm subpaths and Python distribution providers', () => {
+    const source = 'import sklearn\nfrom sklearn.metrics import score';
+    const read = readNotebookFile(`---\ntyperion: 1\n---\n\n\`\`\`py {#fit}\n${source}\n\`\`\`\n`);
+    if (read.notebook === undefined) {
+      throw new Error('The import location fixture must read.');
+    }
+    const client = 'import {value} from "@scope/pkg/subpath";';
+    const span = {from: client.indexOf('"'), to: client.lastIndexOf('"') + 1};
+    const usage = computeDependencyUsage(
+      read.notebook,
+      [{cell: 'client', source: client, specifier: '@scope/pkg/subpath', span}],
+      PYTHON,
+      ACQUIRED
+    );
+    expect(
+      usage.packages.map(use => ({
+        name: use.name,
+        cell: use.at?.cell,
+        text: use.at?.source.slice(use.at.span.from, use.at.span.to)
+      }))
+    ).toEqual([
+      {name: '@scope/pkg', cell: 'client', text: '"@scope/pkg/subpath"'},
+      {name: 'scikit-learn', cell: 'fit', text: 'sklearn'},
+      {name: 'scikit-learn', cell: 'fit', text: 'sklearn'}
+    ]);
   });
 });

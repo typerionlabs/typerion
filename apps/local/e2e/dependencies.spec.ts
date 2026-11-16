@@ -159,6 +159,38 @@ test('finds the webR build of an R package without starting R and refuses a buil
   await expect(row).toContainText('1.8.1');
 });
 
+test('shows the pinned version in an import hover and opens that package chooser without changing it', async ({
+  page
+}) => {
+  await routePackages(page);
+  await openNotebookText(page, 'hover.typerion.md', NOTEBOOK);
+  await rewriteSource(page, `import {format} from '${PACKAGE}';\nexport const value = format('x');`);
+  await openDependencies(page, /^Dependencies/);
+  const panel = readPanel(page);
+  const pinned = panel.getByRole('button', {name: `${PACKAGE}, pinned to ${VERSION}. Change version`});
+  await expect(pinned).toBeVisible({timeout: CHECK_MS});
+  await page.keyboard.press('Escape');
+  const literal = page.locator('.cm-content .cm-line').getByText(`'${PACKAGE}'`, {exact: true});
+  if (checkIsPhone()) {
+    await literal.dblclick();
+  } else {
+    await literal.hover();
+  }
+  const docs = page.getByRole('region', {name: 'Documentation', exact: true});
+  await expect(docs).toContainText(`${PACKAGE} ${VERSION}, pinned`);
+  await docs.getByRole('button', {name: 'Change version…', exact: true}).click();
+  const chooser = panel.getByRole('group', {name: `Version of ${PACKAGE}`});
+  await expect(chooser).toBeVisible();
+  await expect(pinned).toBeVisible();
+  await chooser.getByRole('button', {name: 'Cancel', exact: true}).click();
+  await expect(pinned).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.cm-content[aria-label="Source of cell forecast-client"]')).toBeFocused();
+  await openDependencies(page, /^Dependencies/);
+  await expect(pinned).toBeVisible();
+  await expect(chooser).toHaveCount(0);
+});
+
 /*
  * Helpers.
  */

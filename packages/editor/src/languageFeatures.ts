@@ -15,7 +15,7 @@ import type {EditorState, Extension} from '@codemirror/state';
 import {closeHoverTooltips, EditorView, hoverTooltip, ViewPlugin} from '@codemirror/view';
 import type {Tooltip} from '@codemirror/view';
 import type {Highlighter} from '@lezer/highlight';
-import type {CellCompletion, CellEdit, CellHover, ResolvedCompletion} from '@typerionlabs/compiler';
+import type {CellCompletion, CellEdit, ResolvedCompletion} from '@typerionlabs/compiler';
 import {listTextExpressionSpans} from '@typerionlabs/format/cells';
 import {readMediaQuery} from '@typerionlabs/ui';
 
@@ -32,6 +32,7 @@ import {defineTooltipField} from '#/tooltipField.ts';
 import type {
   Announce,
   CellLanguageService,
+  PackageHover,
   CompletionSourceMode,
   ImportableSpecifier
 } from '#/types/language.ts';
@@ -71,7 +72,7 @@ const HOVER_WARM_MS = 300;
 const hoverWarmth = {closedAt: Number.NEGATIVE_INFINITY};
 
 /** Sets or clears the hover shown at the cursor. */
-const setCursorHover = StateEffect.define<CellHover | undefined>();
+const setCursorHover = StateEffect.define<PackageHover | undefined>();
 
 const viewLifetime = ViewPlugin.define(() => ({
   isActive: true,
@@ -179,6 +180,10 @@ export function languageHover(service: CellLanguageService, highlighter: Highlig
         above: true,
         create: () => {
           const dom = renderLanguageDocs(hover.markdown, highlighter, LANGUAGE_DOCS_CLASS);
+          appendPackageAction(dom, hover, service, () => {
+            view.dispatch({effects: closeHoverTooltips});
+            view.focus();
+          });
           dismissDocsOnEscape(dom, () => {
             view.dispatch({effects: closeHoverTooltips});
             view.focus();
@@ -208,7 +213,7 @@ export function cursorHover(
   announce: Announce,
   actions: SymbolActions
 ): Extension {
-  const field = defineTooltipField<CellHover>({
+  const field = defineTooltipField<PackageHover>({
     set: setCursorHover,
     carry: (open, transaction) =>
       transaction.docChanged || transaction.selection !== undefined ? undefined : open,
@@ -512,7 +517,7 @@ function computeOption(
  * @sideEffect Creates DOM elements.
  */
 function renderCursorHover(
-  hover: CellHover,
+  hover: PackageHover,
   view: EditorView,
   {
     service,
@@ -536,6 +541,14 @@ function renderCursorHover(
     close();
     view.focus();
   });
+  if (
+    appendPackageAction(root, hover, service, () => {
+      close();
+      view.focus();
+    })
+  ) {
+    return root;
+  }
   if (actionMode === 'docs-only') {
     return root;
   }
@@ -561,6 +574,30 @@ function renderCursorHover(
   }
   root.append(actions);
   return root;
+}
+
+/** @sideEffect Adds the pin's author action to pointer and cursor documentation. */
+function appendPackageAction(
+  root: HTMLElement,
+  hover: PackageHover,
+  service: CellLanguageService,
+  close: () => void
+): boolean {
+  const {pinned} = hover;
+  const open = service.openPackage;
+  if (pinned === undefined || open === undefined) {
+    return false;
+  }
+  const actions = document.createElement('div');
+  actions.className = 'cm-typerion-docs-actions';
+  actions.append(
+    renderAction('Change version…', () => {
+      close();
+      open(pinned);
+    })
+  );
+  root.append(actions);
+  return true;
 }
 
 /** @sideEffect Shows the definition at `offset`, or says why there's none. */

@@ -1651,11 +1651,13 @@ describe('buildNotebook implicit packages', () => {
       {ecosystem: 'npm', name: 'no-such-package-typerion-zz', reason: expect.stringContaining('npm')}
     ]);
     expect(result.built).toBeUndefined();
-    expect(result.dependencies?.packages).toContainEqual({
-      source: 'npm',
-      name: 'no-such-package-typerion-zz',
-      cellNames: ['cell-1']
-    });
+    expect(result.dependencies?.packages).toMatchObject([
+      {
+        source: 'npm',
+        name: 'no-such-package-typerion-zz',
+        cellNames: ['cell-1']
+      }
+    ]);
   });
 
   it.each([

@@ -26,6 +26,8 @@ import {
 } from '#/rTableLanguage.ts';
 import type {
   CellLanguageService,
+  PackageHover,
+  PackageSelection,
   ImportableSpecifier,
   SymbolReference,
   SymbolReferences
@@ -39,6 +41,8 @@ import type {
 export type LanguagePage = {
   /** The notebook with each cell's latest text. */
   readonly readNotebook: () => Notebook;
+  readonly readPackageHover: (cell: string, source: string, offset: number) => PackageHover | undefined;
+  readonly openPackage: (selection: PackageSelection) => void;
   /** Applies `edits`, made against the cell's current text, to the cell. */
   readonly editCell: (cellName: string, edits: readonly CellEdit[]) => void;
   /** Shows `span` of the cell in its editor. */
@@ -190,6 +194,10 @@ export function createNotebookLanguage(
     };
     return {
       hover: async (source, offset) => {
+        const pinned = readPage().readPackageHover(readName(), source, offset);
+        if (pinned !== undefined) {
+          return pinned;
+        }
         if (checkIsRCell()) {
           return readRTableHover(source, offset) ?? (await askRHover(source, offset));
         }
@@ -197,6 +205,7 @@ export function createNotebookLanguage(
         const outcome = await checker.hover(ask(readName(), source, offset), {signal});
         return outcome.kind === 'answered' ? outcome.value : undefined;
       },
+      openPackage: selection => readPage().openPackage(selection),
       complete: async (source, offset, triggerCharacter) => {
         if (checkIsRCell()) {
           return (
@@ -350,7 +359,7 @@ export function computeSymbolReferences(
  * Where a cell of another language writes a name it shares: its assignment, or its `def` or `class`. The
  * cell's start when its text names none, as a name an R cell shares through a list may.
  */
-export function computeShareDefinition(source: string, name: string | undefined): CellSpan {
+function computeShareDefinition(source: string, name: string | undefined): CellSpan {
   return (name === undefined ? undefined : findShareDefinition(source, name)) ?? {from: 0, to: 0};
 }
 
