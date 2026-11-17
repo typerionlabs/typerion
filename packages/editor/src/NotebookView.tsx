@@ -1357,7 +1357,9 @@ function readCellLanguageService(row: CellRow, forCell: (cellId: string) => Cell
 
 /**
  * Focuses a notebook's first cell as its editor arrives, once, when this page just started the
- * notebook. The author's own press or key before then wins, as for any focus waiting on an editor.
+ * notebook. The author's own press or key before then wins, as for any focus waiting on an editor, and
+ * so does a field they reached another way, such as by a screen reader or dictation, so what they type
+ * there stays there.
  * @sideEffect Forgets the notebook's freshness and asks the editors for the focus.
  */
 function focusFreshNotebook(
@@ -1379,7 +1381,7 @@ function focusFreshNotebook(
     return;
   }
   forgetFreshNotebook(notebookStore, notebookId);
-  editors.focusOnLoad(first.name);
+  editors.focusOnLoad(first.name, () => checkIsAuthorInput(document.activeElement));
 }
 
 /** @sideEffect Owns the mounted notebook's admission and focus listeners. */
@@ -2186,9 +2188,13 @@ function checkIsOpeningCurrent(owner: NotebookChecking, openings: number): boole
 /** @sideEffect Commits the active author field before capturing its draft. */
 function blurAuthorInput(): void {
   const active = document.activeElement;
-  if (active instanceof HTMLElement && (active.matches('input, textarea') || active.isContentEditable)) {
+  if (checkIsAuthorInput(active)) {
     active.blur();
   }
+}
+
+function checkIsAuthorInput(element: Element | null): element is HTMLElement {
+  return element instanceof HTMLElement && (element.matches('input, textarea') || element.isContentEditable);
 }
 
 /** @sideEffect Prepares and admits one exact draft, then commits only its still-current opening. */

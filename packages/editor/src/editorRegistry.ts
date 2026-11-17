@@ -14,8 +14,11 @@ export type EditorRegistry = {
   /** Shows `span` in the cell's editor, now or once it loads. Returns whether it waits. */
   readonly reveal: (cellName: string, span: CellSpan) => 'shown' | 'waiting';
   readonly subscribeToReveals: (cellName: string, listener: () => void) => () => void;
-  /** Gives the cell's editor the focus once it loads, as a new cell's does. */
-  readonly focusOnLoad: (cellName: string) => void;
+  /**
+   * Gives the cell's editor the focus once it loads, as a new cell's does. When the editor arrives,
+   * `checkIsElsewhere` can keep the focus where the author has since put it.
+   */
+  readonly focusOnLoad: (cellName: string, checkIsElsewhere?: () => boolean) => void;
   /**
    * Puts back a selection and the focus in the cell's editor once it loads, without scrolling, so a
    * rebuilt page holds the reader where they were. A person's gesture before then drops it.
@@ -46,8 +49,9 @@ export function createEditorRegistry(): EditorRegistry {
   const registrations = new Map<string, Set<RevealRegistration>>();
   const waiting: {
     focus: FocusTarget | undefined;
+    checkIsElsewhere: (() => boolean) | undefined;
     restore: {cellName: string; selection: CellSpan} | undefined;
-  } = {focus: undefined, restore: undefined};
+  } = {focus: undefined, checkIsElsewhere: undefined, restore: undefined};
 
   /** @sideEffect Selects quietly, then focuses, which scrolls nothing. */
   function restore(view: CellSourceView, selection: CellSpan): void {
@@ -56,13 +60,20 @@ export function createEditorRegistry(): EditorRegistry {
     view.focus();
   }
 
+  /** @sideEffect Replaces whatever focus waited before. */
+  function awaitFocus(target: FocusTarget | undefined, checkIsElsewhere?: () => boolean): void {
+    waiting.focus = target;
+    waiting.checkIsElsewhere = checkIsElsewhere;
+  }
+
   /** @sideEffect Consumes only this target's pending focus. */
   function takeFocus(target: FocusTarget): 'focus' | 'select' {
     if (waiting.focus !== target) {
       return 'select';
     }
-    waiting.focus = undefined;
-    return 'focus';
+    const isElsewhere = waiting.checkIsElsewhere?.() === true;
+    awaitFocus(undefined);
+    return isElsewhere ? 'select' : 'focus';
   }
 
   /** @sideEffect Wakes every surface waiting for this cell's editor. */
@@ -113,7 +124,7 @@ export function createEditorRegistry(): EditorRegistry {
       };
     },
     reveal: (cellName, span) => {
-      waiting.focus = cellName;
+      awaitFocus(cellName);
       const view = views.get(cellName);
       if (view !== undefined) {
         view.reveal(span, takeFocus(cellName));
@@ -123,12 +134,13 @@ export function createEditorRegistry(): EditorRegistry {
       notify(cellName);
       return 'waiting';
     },
-    focusOnLoad: cellName => {
-      waiting.focus = cellName;
+    focusOnLoad: (cellName, checkIsElsewhere) => {
+      awaitFocus(cellName, checkIsElsewhere);
       const view = views.get(cellName);
       if (view !== undefined) {
-        takeFocus(cellName);
-        view.focus();
+        if (takeFocus(cellName) === 'focus') {
+          view.focus();
+        }
         return;
       }
       notify(cellName);
@@ -143,11 +155,11 @@ export function createEditorRegistry(): EditorRegistry {
       notify(cellName);
     },
     claimFocus: owner => {
-      waiting.focus = owner;
+      awaitFocus(owner);
     },
     consumeFocus: takeFocus,
     cancelPendingFocus: () => {
-      waiting.focus = undefined;
+      awaitFocus(undefined);
       waiting.restore = undefined;
     },
     rename: (from, to) => {

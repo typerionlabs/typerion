@@ -28,6 +28,7 @@ const STORAGE_FULL = "This browser's storage is full.";
 const DESKTOP = {width: 1280, height: 900};
 const PHONE = {width: 390, height: 844};
 const FIRST_EDITOR = '.cm-content[aria-label="Source of cell cell-1"]';
+const TITLE_FIELD = 'textarea[aria-label="Title"]';
 
 /*
  * Tests.
@@ -272,6 +273,36 @@ test("a new notebook's first cell takes the focus, and an opened notebook's does
     expect(editor).not.toBe(openedEditor);
     expect(document.activeElement).toBe(editor);
   });
+});
+
+test("a new notebook's title keeps the focus it took before the first cell's editor arrived", async () => {
+  await prepareSidebar();
+  const store = createBrowserStore();
+  const opened = await store.create();
+  const host: EditorHost = {...createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'}), store};
+  host.navigate(host.paths.edit(opened.id));
+  const screen = await render(<DraftRoute host={host} />);
+  const openedEditor = await waitForFirstEditor();
+  const openedTitle = document.querySelector(TITLE_FIELD);
+  // A screen reader or a script focuses a field without the press or key that would cancel the wait.
+  const focusNewTitle = new MutationObserver(() => {
+    const newTitle = document.querySelector<HTMLElement>(TITLE_FIELD);
+    if (newTitle !== null && newTitle !== openedTitle) {
+      focusNewTitle.disconnect();
+      newTitle.focus();
+    }
+  });
+  focusNewTitle.observe(document.body, {childList: true, subtree: true});
+  onTestFinished(() => focusNewTitle.disconnect());
+
+  await screen.getByRole('button', {name: 'New notebook'}).first().click();
+
+  await vi.waitFor(() => {
+    const editor = document.querySelector(FIRST_EDITOR);
+    expect(editor).not.toBeNull();
+    expect(editor).not.toBe(openedEditor);
+  });
+  expect(document.activeElement).toBe(document.querySelector(TITLE_FIELD));
 });
 
 test('a pending deletion cannot navigate away from a notebook opened afterwards', async () => {

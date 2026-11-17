@@ -117,6 +117,18 @@ test('an attachment consumes its focus intent before dispatch can request anothe
   expect(next.focus).toHaveBeenCalledOnce();
 });
 
+test('a focus waiting for its editor yields to a field the author reached meanwhile', () => {
+  const registry = createEditorRegistry();
+  const view = createView();
+  const author = {isElsewhere: false};
+  registry.focusOnLoad('first', () => author.isElsewhere);
+
+  author.isElsewhere = true;
+  registry.attach('first', view);
+
+  expect(view.focus).not.toHaveBeenCalled();
+});
+
 test('a restore waits for its editor, then selects quietly and focuses, which scrolls nothing', () => {
   const registry = createEditorRegistry();
   const view = createView();
