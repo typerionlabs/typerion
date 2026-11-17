@@ -215,7 +215,10 @@ answer <- if (is.null(picked)) "none" else paste(picked$name, nrow(picked), sep 
           ],
           ['typerion::table(data.frame(id = "a"), key = "id")', /key needs select/],
           ['typerion::table(list(id = "a"))', /data.frame/],
-          ['typerion::table(data.frame(id = "a")); typerion::table(data.frame(id = "b"))', /only one table/]
+          [
+            'typerion::table(data.frame(id = "a")); typerion::table(data.frame(id = "b"))',
+            /already shows a table.*the second table in its own cell/
+          ]
         ] as const) {
           const since = runtime.messages.length;
           await runAndWait(runtime, [{name: 'refused', language: 'r', source}]);

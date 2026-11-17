@@ -175,7 +175,7 @@ report = text => {
         message => message.type === 'cell-failed' && message.name === 'panel'
       );
       expect(failure?.type === 'cell-failed' && failure.error).toMatch(
-        /`react-dom`.*couldn't load from esm\.sh/
+        /`react-dom@[^`]+` couldn't load from esm\.sh/
       );
       expect(runtime.messages.some(message => hasLog(message, 'React mounted'))).toBe(false);
     },

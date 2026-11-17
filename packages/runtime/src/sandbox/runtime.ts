@@ -4362,10 +4362,9 @@ function readFailedPackagePins(error: TypeError, step: TypeScriptStep, execution
 
 function listImportedPackagePins(step: TypeScriptStep, execution: ExecutionAuthority) {
   const urls = step.captured === undefined ? execution.moduleUrlByPackage : step.context.moduleUrlByPackage;
-  return listCellPackages(step.javascript).flatMap(name => {
-    const pin = readNpmPackagePin(urls.get(name) ?? '');
-    return pin === undefined ? [] : [pin];
-  });
+  // An implicit package such as `react-dom` is pinned only under a subpath key, so match by pinned name.
+  const pins = [...urls.values()].flatMap(url => readNpmPackagePin(url) ?? []);
+  return listCellPackages(step.javascript).flatMap(name => pins.find(pin => pin.name === name) ?? []);
 }
 
 /** Cut to the cap a message holds, so a cell's huge error still reaches the host. */
