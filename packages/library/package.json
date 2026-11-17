@@ -11,6 +11,7 @@
     "./addresses": "./src/addresses.ts",
     "./builds": "./src/builds.ts",
     "./guide": "./src/guide/guide.ts",
+    "./recorded-figures": "./src/recordedFigures.ts",
     "./recorded-tables": "./src/recordedTables.ts",
     "./records": "./src/records.ts",
     "./schemas": "./src/schemas/constants.ts"

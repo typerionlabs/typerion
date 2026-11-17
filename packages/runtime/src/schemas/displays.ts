@@ -283,6 +283,17 @@ export const recordedTableDisplaySchema = v.strictObject({
   whole: v.optional(recordedHashSchema)
 });
 
+/**
+ * A recorded figure whose drawing a page loads apart, by the hash of its figure file. It keeps the data
+ * the page shows under the drawing, so all around the drawing holds its place before the drawing comes.
+ */
+export const deferredRecordedFigureSchema = v.strictObject({
+  kind: v.literal('figure'),
+  hash: recordedHashSchema,
+  data: v.optional(recordedChartDataSchema),
+  dataError: v.optional(v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH)))
+});
+
 /** A recorded image or table carries no live chart or table-query identity. */
 export const recordedDisplayValueSchema = v.variant('kind', [
   ...recordedFigureValueSchema.options,
@@ -314,6 +325,11 @@ export type DisplayValue = v.InferOutput<typeof displayValueSchema>;
 export type RecordedDisplayValue = v.InferOutput<typeof recordedDisplayValueSchema>;
 
 export type RecordedFigureValue = v.InferOutput<typeof recordedFigureValueSchema>;
+
+export type DeferredRecordedFigure = v.InferOutput<typeof deferredRecordedFigureSchema>;
+
+/** A deferred recorded figure as a page shows it: its data under the identity no run issues. */
+export type DeferredFigure = Omit<DeferredRecordedFigure, 'data'> & {readonly data: FigureValue['data']};
 
 /**
  * A library that failed to load stays failed in the frame's document, so only a fresh frame loads it
@@ -355,7 +371,14 @@ export function checkHasChartRedrawMap(binding: FigureValue['pick'], redraw: Cha
  * A recorded display as a page draws it before its cell runs. Its table takes an identity no run
  * issues, so a page of rows asked of it then is never mistaken for a live table's.
  */
-export function reviveRecordedDisplay(display: RecordedDisplayValue): DisplayValue {
+export function reviveRecordedDisplay(display: RecordedFigureValue): FigureValue;
+export function reviveRecordedDisplay(display: RecordedDisplayValue): DisplayValue;
+export function reviveRecordedDisplay(
+  display: RecordedDisplayValue | DeferredRecordedFigure
+): DisplayValue | DeferredFigure;
+export function reviveRecordedDisplay(
+  display: RecordedDisplayValue | DeferredRecordedFigure
+): DisplayValue | DeferredFigure {
   if (display.kind === 'table') {
     const {whole: _whole, ...table} = display;
     return {...table, tableId: RECORDED_TABLE_ID};

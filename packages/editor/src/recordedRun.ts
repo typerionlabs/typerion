@@ -15,17 +15,20 @@ import type {CellRun, NotebookRun, RunSources} from '#/runStates.ts';
 
 /**
  * The run a reader starts from when it holds `record`, or `undefined` with no record, or with one it
- * can't draw: the page then runs live, as an unrecorded page does, rather than failing to show.
+ * can't draw: the page then runs live, as an unrecorded page does, rather than failing to show. A
+ * record that defers its figures needs a host whose `figureFiles` are `readable`.
  * @sideEffect Logs why a record couldn't be drawn.
  */
 export function readRecordedRun(
   record: RecordedViewSnapshot | undefined,
-  sources: RunSources
+  sources: RunSources,
+  figureFiles: 'readable' | 'unreadable'
 ): NotebookRun | undefined {
   if (record === undefined) {
     return undefined;
   }
   try {
+    checkCanDrawFigures(record, figureFiles);
     return computeRecordedRun(record, sources);
   } catch (error) {
     console.error("This page's record can't be drawn, so its cells run live.", error);
@@ -86,4 +89,15 @@ function computeRecordedText(
     return undefined;
   }
   return {expressions: textSource.expressions, values: snapshot.text};
+}
+
+function checkCanDrawFigures(record: RecordedViewSnapshot, figureFiles: 'readable' | 'unreadable'): void {
+  if (figureFiles === 'readable') {
+    return;
+  }
+  for (const cell of record.cells.values()) {
+    if (cell.status === 'finished' && cell.display?.kind === 'figure') {
+      throw new Error('The record defers its figures, and its host reads no figure files.');
+    }
+  }
 }

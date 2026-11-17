@@ -10,6 +10,8 @@ import {PageHeading} from '#/PageHeading.tsx';
 import {NEWER_PAGE, READER_PAGE_VERSION, UNREADABLE_PAGE} from '#/readerPage.ts';
 import {openReaderRecording} from '#/readerRecording.ts';
 import {restoreReaderState, runReaderProgram} from '#/readerSession.ts';
+import {createRecordedFigureLoader} from '#/recordedFigures.ts';
+import type {ReadRecordedFigure} from '#/recordedFigures.ts';
 import {readRecordedRun} from '#/recordedRun.ts';
 import {createRecordedTableQuery} from '#/recordedTables.ts';
 import type {ReadRecordedTable} from '#/recordedTables.ts';
@@ -83,6 +85,7 @@ export function NotebookReader({
   record,
   recordingIdentity,
   readRecordedTable,
+  readRecordedFigure,
   runtimeFilesOrigin
 }: {
   readonly source: NotebookReaderSource;
@@ -105,6 +108,11 @@ export function NotebookReader({
    * reader searches, sorts, filters and pages a recorded table before its cell runs.
    */
   readonly readRecordedTable?: ReadRecordedTable;
+  /**
+   * Reads a record's figure file by its hash, from wherever the host keeps the record. A record that
+   * defers its figures needs it: each figure's drawing then loads as its frame nears the screen.
+   */
+  readonly readRecordedFigure?: ReadRecordedFigure;
   /**
    * The one origin that serves the runtimes' pinned files to every notebook, when the host has one. A
    * reader's Python and R then start from it, or from their own kept copy, before any CDN.
@@ -136,6 +144,7 @@ export function NotebookReader({
       record={record}
       recordingIdentity={recordingIdentity}
       readRecordedTable={readRecordedTable}
+      readRecordedFigure={readRecordedFigure}
       runtimeFilesOrigin={runtimeFilesOrigin}
     />
   );
@@ -149,6 +158,7 @@ function ReaderSession({
   record,
   recordingIdentity,
   readRecordedTable,
+  readRecordedFigure,
   runtimeFilesOrigin
 }: {
   readonly source: NotebookReaderSource;
@@ -158,11 +168,13 @@ function ReaderSession({
   readonly record: RecordedViewSnapshot | undefined;
   readonly recordingIdentity: RecordedViewIdentity | undefined;
   readonly readRecordedTable: ReadRecordedTable | undefined;
+  readonly readRecordedFigure: ReadRecordedFigure | undefined;
   readonly runtimeFilesOrigin: string | undefined;
 }) {
   useEffect(watchControlAnchors, []);
   const lookups = readReaderLookups(source);
-  const [recordedRun] = useState(() => readRecordedRun(record, lookups.sources));
+  const figureFiles = readRecordedFigure === undefined ? 'unreadable' : 'readable';
+  const [recordedRun] = useState(() => readRecordedRun(record, lookups.sources, figureFiles));
   const session = useNotebookRuntime(
     sandboxOrigin,
     separation,
@@ -188,6 +200,9 @@ function ReaderSession({
     onMatchRows
   } = session;
   // Made once, as the recorded run is, since a session's record never changes.
+  const [loadRecordedFigure] = useState(() =>
+    readRecordedFigure === undefined ? undefined : createRecordedFigureLoader(readRecordedFigure)
+  );
   const [queryRecordedTable] = useState(() =>
     createRecordedTableQuery({
       record,
@@ -270,7 +285,8 @@ function ReaderSession({
     onRedrawChart: redrawChart,
     onPickRows,
     onMatchRows,
-    onRetry: () => void restartRuntime()
+    onRetry: () => void restartRuntime(),
+    onLoadFigure: loadRecordedFigure
   };
   return (
     <div className={readerColumn}>

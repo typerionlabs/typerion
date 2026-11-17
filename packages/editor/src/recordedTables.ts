@@ -5,10 +5,10 @@
  */
 
 import {RECORDED_TABLE_ID} from '@typerionlabs/runtime';
-import type {DisplayValue} from '@typerionlabs/runtime';
 import type {queryTableData, TableData} from '@typerionlabs/runtime/recorded-tables';
 import type {RecordedViewSnapshot} from '@typerionlabs/runtime/recording';
 
+import type {CellRun} from '#/runStates.ts';
 import type {ReaderRuntime} from '#/types/reader.ts';
 
 /*
@@ -31,7 +31,7 @@ type LoadedTable = {
 export function createRecordedTableQuery(options: {
   readonly record: RecordedViewSnapshot | undefined;
   readonly readRecordedTable: ReadRecordedTable | undefined;
-  readonly readDisplay: (cellName: string) => DisplayValue | undefined;
+  readonly readDisplay: (cellName: string) => CellRun['display'];
   readonly queryRuntime: ReaderRuntime['onQueryTable'];
 }): ReaderRuntime['onQueryTable'] {
   const {record, readRecordedTable, readDisplay, queryRuntime} = options;
@@ -70,7 +70,7 @@ function readWholeHash(record: RecordedViewSnapshot | undefined, cellName: strin
 }
 
 /** A live result replaces the recorded table, whose identity no run issues. */
-function checkShowsRecordedTable(display: DisplayValue | undefined): boolean {
+function checkShowsRecordedTable(display: CellRun['display']): boolean {
   return display?.kind === 'table' && display.tableId === RECORDED_TABLE_ID;
 }
 

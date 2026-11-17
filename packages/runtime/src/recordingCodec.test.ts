@@ -1,6 +1,7 @@
 import {describe, expect, test, vi} from 'vite-plus/test';
 
-import {MAX_FIGURE_ASSET_LENGTH, readRecordedView, serializeRecordedView} from '#/recordingCodec.ts';
+import {MAX_FIGURE_ASSET_LENGTH} from '#/lib/recordedFigure.ts';
+import {readRecordedView, serializeRecordedView} from '#/recordingCodec.ts';
 import {FIGURE_CAPS} from '#/schemas/limits.ts';
 import type {RecordedCellSnapshot, RecordedViewIdentity, RecordedViewSnapshot} from '#/schemas/recording.ts';
 import {MAX_CELL_TEXT_LENGTH, MAX_RECORDED_TABLE_LENGTH, MAX_TABLE_COLUMNS} from '#/schemas/tables.ts';
@@ -156,6 +157,32 @@ describe('recorded view JSON transport', () => {
     expect(assets.get(hash)).toBe(whole);
     expect(restored.cells.get('\u0000')).toEqual({...TABLE, display: {...TABLE.display, whole: hash}});
     expect(loader).not.toHaveBeenCalledWith(hash);
+  });
+
+  test('leaves each figure by hash with its data, for a page to load its drawing apart', async () => {
+    const data = {columns: [{name: 'x', align: 'end' as const}], rows: [['1']], rowCount: 1};
+    const charted: RecordedCellSnapshot = {...FINISHED, display: {kind: 'svg', markup: SVG, data}};
+    const snapshot = {...SNAPSHOT, cells: new Map([...SNAPSHOT.cells, ['toString', charted]])};
+    const {manifest, assets} = await serializeRecordedView(snapshot);
+    const loader = vi.fn(async (hash: string) => assets.get(hash));
+
+    const restored = await readRecordedView(manifest, IDENTITY, loader, 'by-hash');
+
+    const hash = await hashText(JSON.stringify({kind: 'svg', markup: SVG, data}));
+    expect(restored.cells.get('toString')).toEqual({...charted, display: {kind: 'figure', hash, data}});
+    expect(restored.cells.get('__proto__')).toMatchObject({display: {kind: 'figure', dataError: undefined}});
+    expect(restored.cells.get('\u0000')).toEqual(TABLE);
+    await expect(
+      readRecordedView(manifest, IDENTITY, async () => '{"kind":"svg","markup":""}', 'by-hash')
+    ).rejects.toThrow(/SHA-256 mismatch/);
+  });
+
+  test('refuses to record a figure left by hash, which has no drawing to keep', async () => {
+    const deferred: RecordedCellSnapshot = {...FINISHED, display: {kind: 'figure', hash: 'c'.repeat(64)}};
+
+    await expect(
+      serializeRecordedView({...SNAPSHOT, cells: new Map([['figure', deferred]]), omitted: []})
+    ).rejects.toThrow(/figure by hash/);
   });
 
   test('refuses a whole table longer than a record keeps', async () => {

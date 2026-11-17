@@ -691,6 +691,46 @@ test(
 );
 
 test(
+  'a recorded reader shows a deferred figure’s box and data before its drawing, which it reads from its host',
+  async () => {
+    const source = await prepare('```ts {#chart}\nexport const drawn = 1;\n```');
+    const hash = 'c'.repeat(64);
+    const record = recordOf([
+      'chart',
+      {
+        ...RECORDED_CELL,
+        display: {
+          kind: 'figure',
+          hash,
+          data: {columns: [{name: 'x', align: 'end'}], rows: [['1']], rowCount: 1}
+        },
+        sizing: {display: [{fromWidth: 0, height: 120, slope: 0}]}
+      }
+    ]);
+    const files: string[] = [];
+
+    const screen = await render(
+      <NotebookReader
+        source={source}
+        sandboxOrigin={SILENT_SANDBOX_ORIGIN}
+        headingPlacement="pageEdge"
+        record={record}
+        readRecordedFigure={async file => {
+          files.push(file);
+          return undefined;
+        }}
+      />
+    );
+
+    await expect.element(screen.getByRole('button', {name: 'Show data'})).toBeVisible();
+    const figure = screen.getByText('Loading the figure…').element().closest('figure');
+    expect(figure?.getBoundingClientRect().height).toBe(120);
+    await expect.poll(() => files).toEqual([hash]);
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
   'a reader a recorder drives runs every cell and hands back a record that reads without a runtime',
   async () => {
     const source = await prepare(

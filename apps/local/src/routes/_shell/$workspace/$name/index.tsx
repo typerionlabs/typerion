@@ -57,6 +57,7 @@ function LibraryRoute() {
       article={article}
       sandboxOrigin={sandboxOrigin}
       readRecordedTable={hash => readRecordedTable(workspace, name, hash)}
+      readRecordedFigure={hash => readRecordedFigure(workspace, name, hash)}
     />
   );
 }
@@ -73,4 +74,18 @@ function LibraryRoute() {
 async function readRecordedTable(workspace: string, name: string, hash: string): Promise<string | undefined> {
   const {readLibraryRecordedTable} = await import('@typerionlabs/library/recorded-tables');
   return readLibraryRecordedTable(workspace, name, hash);
+}
+
+/**
+ * A figure the article's record names, loaded with the library's record files as its frame nears the
+ * screen.
+ * @sideEffect Loads the figure's file.
+ */
+async function readRecordedFigure(
+  workspace: string,
+  name: string,
+  hash: string
+): Promise<string | undefined> {
+  const {readLibraryRecordedFigure} = await import('@typerionlabs/library/recorded-figures');
+  return readLibraryRecordedFigure(workspace, name, hash);
 }

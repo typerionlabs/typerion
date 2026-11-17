@@ -1,6 +1,6 @@
 import type {
   ControlValue,
-  DisplayValue,
+  DeferredFigure,
   FigureValue,
   RuntimeHost,
   TableMatch,
@@ -13,6 +13,7 @@ import type {ReactNode} from 'react';
 import {ChartData} from '#/ChartData.tsx';
 import {DataTable} from '#/DataTable.tsx';
 import type {PickOutcome} from '#/DataTable.tsx';
+import type {LoadRecordedFigure} from '#/recordedFigures.ts';
 import type {CellRun} from '#/runStates.ts';
 import type {ReaderCell} from '#/types/reader.ts';
 import {ViewFrame} from '#/ViewFrame.tsx';
@@ -54,13 +55,14 @@ export function computeFigure(
   cellName: string,
   run: CellRun,
   sandboxOrigin: string,
-  figure: FigureValue | undefined,
+  figure: FigureValue | DeferredFigure | undefined,
   tables: {
     readonly onQueryTable: (cellName: string, query: TableQuery) => Promise<TablePage | undefined>;
     readonly onRedrawChart: RuntimeHost['redrawChart'];
     readonly onPickRows: (rowIds: readonly string[]) => PickOutcome;
     readonly onMatchRows: (match: TableMatch) => PickOutcome;
     readonly onControlChange: (controlId: number, value: ControlValue) => void;
+    readonly onLoadFigure?: LoadRecordedFigure | undefined;
   }
 ): ReactNode {
   if (run.display?.kind === 'table') {
@@ -78,7 +80,8 @@ export function computeFigure(
   if (figure === undefined) {
     return undefined;
   }
-  const binding = figure.pick;
+  // A deferred figure carries no pick, as no recorded figure does.
+  const binding = figure.kind === 'figure' ? undefined : figure.pick;
   const control = run.controls.find(
     candidate =>
       binding !== undefined &&
@@ -97,12 +100,13 @@ export function computeFigure(
       onQuery={tables.onQueryTable}
       onControlChange={tables.onControlChange}
       onRedrawChart={tables.onRedrawChart}
+      onLoadFigure={tables.onLoadFigure}
     />
   );
 }
 
 /** The figure a display frame draws, or `undefined` for none, or for a table, which no frame draws. */
-export function readFigure(display: DisplayValue | undefined): FigureValue | undefined {
+export function readFigure(display: CellRun['display']): FigureValue | DeferredFigure | undefined {
   return display === undefined || display.kind === 'table' ? undefined : display;
 }
 

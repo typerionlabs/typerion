@@ -29,6 +29,7 @@ export type {ReaderImports, RunDependencies} from '#/schemas/capturedGraph.ts';
 export type {
   ChartLimits,
   ChartRedraw,
+  DeferredFigure,
   DisplayFailure,
   DisplayValue,
   FigureValue

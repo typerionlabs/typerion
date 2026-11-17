@@ -35,7 +35,7 @@ test('a recorded cell starts as its run left it, its prose values beside the exp
     omitted: []
   } as const;
 
-  const run = readRecordedRun(record, new Map([['tally', {expressions: ['cell.sky.count']}]]));
+  const run = readRecordedRun(record, new Map([['tally', {expressions: ['cell.sky.count']}]]), 'unreadable');
 
   expect(run?.cells.get('tally')).toMatchObject({
     status: 'finished',
@@ -67,7 +67,34 @@ test("a record whose controls can't be drawn leaves the page to run live, and sa
     omitted: []
   } as const;
 
-  expect(readRecordedRun(record, new Map())).toBeUndefined();
+  expect(readRecordedRun(record, new Map(), 'unreadable')).toBeUndefined();
   expect(logged).toHaveBeenCalledOnce();
+  logged.mockRestore();
+});
+
+test('a record that defers its figures runs live on a page whose host reads no figure files', () => {
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const deferred: RecordedCellSnapshot = {
+    ...SHOWN,
+    status: 'finished',
+    exports: [],
+    controls: [],
+    display: {kind: 'figure', hash: 'c'.repeat(64), data: {columns: [], rows: [], rowCount: 0}}
+  };
+  const record = {
+    version: 2,
+    notebookHash: '',
+    frameCssHash: '',
+    cells: new Map([['chart', deferred]]),
+    omitted: []
+  } as const;
+
+  expect(readRecordedRun(record, new Map(), 'unreadable')).toBeUndefined();
+  expect(logged).toHaveBeenCalledOnce();
+  expect(readRecordedRun(record, new Map(), 'readable')?.cells.get('chart')?.display).toEqual({
+    kind: 'figure',
+    hash: 'c'.repeat(64),
+    data: {columns: [], rows: [], rowCount: 0, tableId: -1}
+  });
   logged.mockRestore();
 });

@@ -3,6 +3,7 @@ import type {
   ChartPickPart,
   ControlDescriptor,
   ControlValue,
+  DeferredFigure,
   FigureValue,
   RuntimeHost,
   TablePage,
@@ -23,6 +24,7 @@ import {DataTable} from '#/DataTable.tsx';
 import type {PickOutcome, TableDisplay} from '#/DataTable.tsx';
 import {DisplayFrame} from '#/DisplayFrame.tsx';
 import type {ChartZoom} from '#/DisplayFrame.tsx';
+import type {LoadRecordedFigure} from '#/recordedFigures.ts';
 import type {FrameSizing} from '#/RecordedHeight.tsx';
 import type {TablePicks} from '#/runStates.ts';
 import {css} from '#styled-system/css/index.js';
@@ -63,16 +65,19 @@ export function ChartData({
   control,
   onQuery,
   onControlChange,
-  onRedrawChart
+  onRedrawChart,
+  onLoadFigure
 }: {
   cellName: string;
   sandboxOrigin: string;
-  figure: FigureValue;
+  /** The figure, or a recorded one deferred, whose data shows here while its drawing loads. */
+  figure: FigureValue | DeferredFigure;
   sizing?: FrameSizing | undefined;
   control: Extract<ControlDescriptor, {kind: 'chartPick'}> | undefined;
   onQuery: (cellName: string, query: TableQuery) => Promise<TablePage | undefined>;
   onControlChange: (controlId: number, value: ControlValue) => void;
   onRedrawChart?: RuntimeHost['redrawChart'];
+  onLoadFigure?: LoadRecordedFigure | undefined;
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const [announcement, setAnnouncement] = useState('');
@@ -107,6 +112,7 @@ export function ChartData({
         sizing={sizing}
         picking={picking}
         onRedrawChart={onRedrawChart}
+        onLoadFigure={onLoadFigure}
         renderFoot={zoom => {
           if (!hasDetails && !zoom.isZoomed) {
             return undefined;
@@ -176,7 +182,7 @@ function ChartDataTable({
   onQuery
 }: {
   cellName: string;
-  figure: FigureValue;
+  figure: FigureValue | DeferredFigure;
   pick: ChartTablePick;
   onQuery: (cellName: string, query: TableQuery) => Promise<TablePage | undefined>;
 }) {

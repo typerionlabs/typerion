@@ -1,15 +1,8 @@
 import {computeTextSha256} from '@typerionlabs/format/hash';
 import * as v from 'valibot';
 
-import {recordedFigureValueSchema} from '#/schemas/displays.ts';
-import type {RecordedFigureValue} from '#/schemas/displays.ts';
-import {
-  FIGURE_CAPS,
-  MAX_CHART_MARKS,
-  MAX_MARK_LINES,
-  MAX_MARKS_TEXT_LENGTH,
-  MAX_TEXT_LENGTH
-} from '#/schemas/limits.ts';
+import {MAX_FIGURE_ASSET_LENGTH, readRecordedFigure} from '#/lib/recordedFigure.ts';
+import type {DeferredRecordedFigure, RecordedFigureValue} from '#/schemas/displays.ts';
 import {
   RECORDED_VIEW_VERSION,
   recordedCellSnapshotSchema,
@@ -33,51 +26,7 @@ type ReadAsset = (hash: string) => Promise<string | undefined>;
  * Constants.
  */
 
-// A UTF-16 code unit needs at most six JSON characters, including a lone surrogate's escape.
-const MAX_JSON_ESCAPE_LENGTH = 6;
-
-/** The longest a finite number's JSON is. */
-const LONGEST_NUMBER = -2.2250738585072014e-308;
-
-/** The longest JSON one mark takes, past its lines' text, and the comma after it. */
-const MAX_MARK_FRAME_LENGTH =
-  JSON.stringify({
-    x: LONGEST_NUMBER,
-    y: LONGEST_NUMBER,
-    lines: Array.from({length: MAX_MARK_LINES}, () => ''),
-    box: [LONGEST_NUMBER, LONGEST_NUMBER, LONGEST_NUMBER, LONGEST_NUMBER]
-  }).length + 1;
-
-const MAX_MARKS_LENGTH =
-  JSON.stringify({marks: []}).length +
-  MAX_CHART_MARKS * MAX_MARK_FRAME_LENGTH +
-  MAX_MARKS_TEXT_LENGTH * MAX_JSON_ESCAPE_LENGTH;
-
-// Version, alt text, ink, grid and the data error can each hold bounded text.
-const MAX_PLOTLY_TEXT_FIELDS = 5;
-
-const MAX_PLOTLY_DRAWING_LENGTH =
-  (FIGURE_CAPS.plotly.length + MAX_PLOTLY_TEXT_FIELDS * MAX_TEXT_LENGTH) * MAX_JSON_ESCAPE_LENGTH +
-  JSON.stringify({
-    kind: 'plotly',
-    figureJson: '',
-    plotlyVersion: '',
-    alt: '',
-    inkColors: {ink: '', grid: ''},
-    dataError: ''
-  }).length;
-
 const NO_TABLES: ReadonlyMap<string, string> = new Map();
-
-/** Bounds the whole recorded figure asset, including its data, before hashing or parsing it. */
-export const MAX_FIGURE_ASSET_LENGTH = Math.max(
-  FIGURE_CAPS.svg.length * MAX_JSON_ESCAPE_LENGTH +
-    JSON.stringify({kind: 'svg', markup: ''}).length +
-    MAX_MARKS_LENGTH,
-  FIGURE_CAPS['vega-lite'].length * MAX_JSON_ESCAPE_LENGTH +
-    JSON.stringify({kind: 'vega-lite', specJson: ''}).length,
-  MAX_PLOTLY_DRAWING_LENGTH
-);
 
 /**
  * Stores actual figures separately. A table keeps its observed first page, and its whole table too when
@@ -124,6 +73,11 @@ export async function serializeRecordedView(
         }
         return [name, {...cell, display: {...display, whole: await keepAsset(table)}}];
       }
+      if (display.kind === 'figure') {
+        throw new Error(
+          `Recorded cell ${JSON.stringify(name)} holds a figure by hash, with no drawing to keep.`
+        );
+      }
       const json = JSON.stringify(display);
       if (json.length > MAX_FIGURE_ASSET_LENGTH) {
         throw new Error(
@@ -148,20 +102,24 @@ export async function serializeRecordedView(
 
 /**
  * Refuses a stale or incomplete view before reading any figure assets. A table keeps the hash of its
- * whole table, whose file a reader fetches only when it first queries the table.
+ * whole table, whose file a reader fetches only when it first queries the table. `figures` holds each
+ * figure `inline`, drawing and all, or leaves it `by-hash` with only the data shown around it, for the
+ * page to load its drawing as the figure nears the screen. Every figure file is read and checked either
+ * way.
  * @sideEffect Reads content-addressed JSON through the caller's storage callback.
  */
 export async function readRecordedView(
   manifest: unknown,
   identity: RecordedViewIdentity,
-  readAsset: (hash: string) => Promise<string | undefined>
+  readAsset: (hash: string) => Promise<string | undefined>,
+  figures: 'inline' | 'by-hash' = 'inline'
 ): Promise<RecordedViewSnapshot> {
   checkManifestPartition(manifest, identity);
   const parsed = v.safeParse(serializedRecordedViewSchema, manifest, {abortEarly: true});
   if (!parsed.success) {
     throw new Error(`Invalid recorded view: ${parsed.issues[0].message}`);
   }
-  const figures = new Map<string, Promise<RecordedFigureValue>>();
+  const assets = new Map<string, Promise<RecordedFigureValue>>();
   const cells = await Promise.all(
     parsed.output.cells.map(async ([name, cell]): Promise<readonly [string, RecordedCellSnapshot]> => {
       if (cell.status !== 'finished') {
@@ -171,9 +129,9 @@ export async function readRecordedView(
       if (display === undefined || display.kind === 'table') {
         return [name, {...cell, display}];
       }
-      const figure = figures.get(display.hash) ?? readFigureAsset(display.hash, readAsset);
-      figures.set(display.hash, figure);
-      return [name, {...cell, display: await figure}];
+      const figure = assets.get(display.hash) ?? readFigureAsset(display.hash, readAsset);
+      assets.set(display.hash, figure);
+      return [name, {...cell, display: computeShownFigure(display.hash, await figure, figures)}];
     })
   );
   return {
@@ -254,24 +212,16 @@ async function readFigureAsset(hash: string, readAsset: ReadAsset): Promise<Reco
   if (json === undefined) {
     throw new Error(`Missing recorded figure asset ${hash}.`);
   }
-  if (typeof json !== 'string' || json.length > MAX_FIGURE_ASSET_LENGTH) {
-    throw new Error(`Recorded figure asset ${hash} exceeds the figure JSON length limit.`);
-  }
-  if ((await computeTextSha256(json)) !== hash) {
-    throw new Error(`Recorded figure asset ${hash} has a SHA-256 mismatch.`);
-  }
-  const value: unknown = parseFigureJson(json, hash);
-  const parsed = v.safeParse(recordedFigureValueSchema, value, {abortEarly: true});
-  if (!parsed.success) {
-    throw new Error(`Invalid recorded figure asset ${hash}: ${parsed.issues[0].message}`);
-  }
-  return parsed.output;
+  return readRecordedFigure(hash, json);
 }
 
-function parseFigureJson(json: string, hash: string): unknown {
-  try {
-    return JSON.parse(json);
-  } catch {
-    throw new Error(`Invalid JSON in recorded figure asset ${hash}.`);
+function computeShownFigure(
+  hash: string,
+  figure: RecordedFigureValue,
+  figures: 'inline' | 'by-hash'
+): RecordedFigureValue | DeferredRecordedFigure {
+  if (figures === 'inline') {
+    return figure;
   }
+  return {kind: 'figure', hash, data: figure.data, dataError: figure.dataError};
 }

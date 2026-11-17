@@ -141,7 +141,8 @@ function ReadOutput({
     onRedrawChart: runtime.onRedrawChart,
     onPickRows: rowIds => runtime.onPickRows(cell.name, rowIds),
     onMatchRows: match => runtime.onMatchRows(cell.name, match),
-    onControlChange: (controlId, value) => runtime.onControlChange(cell.name, controlId, value)
+    onControlChange: (controlId, value) => runtime.onControlChange(cell.name, controlId, value),
+    onLoadFigure: runtime.onLoadFigure
   });
   const cellControls =
     run.controls.length === 0 ? undefined : (

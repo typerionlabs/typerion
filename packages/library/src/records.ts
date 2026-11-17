@@ -1,10 +1,12 @@
 /*
  * The recorded first render of each library notebook, as `tools/library-builds` wrote it: a manifest per
- * article and its figures. Each file loads alone, so an article reads only its own record. Its whole
- * tables load apart, in `recordedTables.ts`. The library holds them as stored. Read a record with
- * `readRecordedView` against the identity of the page that shows it, which refuses a record of other
- * source or other frames.
+ * article and its figures. Each file loads alone, so an article reads only its own record. Its figures
+ * and whole tables also load apart, in `recordedFigures.ts` and `recordedTables.ts`. The library holds
+ * them as stored. Read a record with `readRecordedView` against the identity of the page that shows it,
+ * which refuses a record of other source or other frames.
  */
+
+import {readLibraryRecordedFigure} from '#/recordedFigures.ts';
 
 /*
  * Types.
@@ -18,11 +20,6 @@ type LoadText = () => Promise<string>;
 
 // Paths relative to this file, which is how a glob names what it finds.
 const MANIFESTS: Readonly<Record<string, LoadText>> = import.meta.glob<string>('./records/*/*.record.json', {
-  query: '?raw',
-  import: 'default'
-});
-
-const FIGURES: Readonly<Record<string, LoadText>> = import.meta.glob<string>('./records/*/*/figures/*.json', {
   query: '?raw',
   import: 'default'
 });
@@ -53,7 +50,7 @@ export async function readLibraryRecord(
   }
   return {
     stored: JSON.parse(text) as unknown,
-    readFigure: hash => readFile(FIGURES, `./records/${workspace}/${name}/figures/${hash}.json`)
+    readFigure: hash => readLibraryRecordedFigure(workspace, name, hash)
   };
 }
 

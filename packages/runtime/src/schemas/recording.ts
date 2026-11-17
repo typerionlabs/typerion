@@ -2,6 +2,7 @@ import * as v from 'valibot';
 
 import {recordedControlDescriptorsSchema} from '#/schemas/controls.ts';
 import {
+  deferredRecordedFigureSchema,
   recordedDisplayValueSchema,
   recordedHashSchema,
   recordedTableDisplaySchema
@@ -103,7 +104,10 @@ const commonCellEntries = {
   sizing: v.optional(recordedCellSizingSchema)
 } as const;
 
-export const recordedCellSnapshotSchema = createCellSchema(recordedDisplayValueSchema);
+/** A read record may leave a figure's drawing in its file, for its page to load apart. */
+export const recordedCellSnapshotSchema = createCellSchema(
+  v.variant('kind', [...recordedDisplayValueSchema.options, deferredRecordedFigureSchema])
+);
 
 const serializedDisplaySchema = v.variant('kind', [
   v.strictObject({kind: v.literal('figure'), hash: recordedHashSchema}),

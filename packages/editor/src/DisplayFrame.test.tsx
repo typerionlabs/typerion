@@ -82,6 +82,19 @@ const VALID_REPLACEMENT: Runtime.FigureValue = {
   })
 };
 
+/** A deferred recorded figure, by a hash no file need match, since its loader answers in its place. */
+const DEFERRED: Runtime.DeferredFigure = {kind: 'figure', hash: 'c'.repeat(64), data: undefined};
+
+const RECORDED_HEIGHT = 150;
+
+const RECORDED_SIZING = [{fromWidth: 0, height: RECORDED_HEIGHT, slope: 0}] as const;
+
+const LIVE_FIGURE: Runtime.FigureValue = {
+  kind: 'svg',
+  markup:
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text y="50">Live figure</text></svg>'
+};
+
 const ZOOM_REPORT = {channel: 'typerion-runtime', type: 'chart-zoom', isZoomed: true} as const;
 
 const ZOOM_FIGURE: Runtime.ChartRedraw = {
@@ -261,6 +274,82 @@ test('an off-screen figure reserves its height without a frame until its box nea
   expect(frame.element()).toBe(drawn);
 });
 
+test('a deferred figure holds its recorded box and loads its drawing only as the box nears the screen', async () => {
+  onTestFinished(() => window.scrollTo(0, 0));
+  const drawing = createDeferred<Runtime.FigureValue | undefined>();
+  const load = vi.fn(() => drawing.promise);
+  const screen = await render(
+    <div style={{paddingTop: OFF_SCREEN_PX, paddingBottom: OFF_SCREEN_PX}}>
+      <DisplayFrame
+        cellName="recorded"
+        sandboxOrigin={`http://runnable.localhost:${SANDBOX_PORT}`}
+        display={DEFERRED}
+        sizing={RECORDED_SIZING}
+        picking={undefined}
+        onLoadFigure={load}
+        renderFoot={() => undefined}
+      />
+    </div>
+  );
+  const figure = screen.container.querySelector('figure')!;
+  await settleViewport();
+  expect(load).not.toHaveBeenCalled();
+  expect(figure.getBoundingClientRect().height).toBe(RECORDED_HEIGHT);
+
+  window.scrollTo(0, figure.getBoundingClientRect().top + window.scrollY - window.innerHeight / 2);
+  await vi.waitFor(() => expect(load).toHaveBeenCalledWith(DEFERRED.hash));
+  await expect.element(screen.getByText('Loading the figure…')).toBeInTheDocument();
+  expect(figure.getBoundingClientRect().height).toBe(RECORDED_HEIGHT);
+  drawing.resolve(VALID_REPLACEMENT);
+
+  const frame = screen.getByTitle('Figure of cell recorded');
+  await expect
+    .poll(() => commands.readViewFrame(frame.selector), {timeout: LOAD_TIMEOUT_MS})
+    .toMatchObject({vegaRectCount: 2});
+});
+
+test('a deferred figure whose drawing can’t be had keeps its box and loading line', async () => {
+  const screen = await render(
+    <DisplayFrame
+      cellName="unloaded"
+      sandboxOrigin={`http://runnable.localhost:${SANDBOX_PORT}`}
+      display={DEFERRED}
+      sizing={RECORDED_SIZING}
+      picking={undefined}
+      onLoadFigure={async () => undefined}
+      renderFoot={() => undefined}
+    />
+  );
+  const frame = screen.getByTitle('Figure of cell unloaded');
+  await expect.element(frame).toBeInTheDocument();
+  await expect
+    .poll(() => commands.readViewFrame(frame.selector), {timeout: LOAD_TIMEOUT_MS})
+    .toMatchObject({bodyText: ''});
+  await settleViewport();
+
+  await expect.element(screen.getByText('Loading the figure…')).toBeVisible();
+  expect(screen.container.querySelector('figure')?.getBoundingClientRect().height).toBe(RECORDED_HEIGHT);
+});
+
+test('a live figure in a deferred one’s place wins, and its drawing arriving late never shows', async () => {
+  const drawing = createDeferred<Runtime.FigureValue | undefined>();
+  const screen = await render(<DeferredThenLive load={() => drawing.promise} />);
+  const frame = screen.getByTitle('Figure of cell raced');
+  await expect.element(frame).toBeInTheDocument();
+
+  await userEvent.click(screen.getByRole('button', {name: 'Show the live figure'}));
+  await expect
+    .poll(() => commands.readViewFrame(frame.selector), {timeout: LOAD_TIMEOUT_MS})
+    .toMatchObject({bodyText: expect.stringContaining('Live figure')});
+  drawing.resolve({...LIVE_FIGURE, markup: LIVE_FIGURE.markup.replace('Live figure', 'Recorded figure')});
+  await drawing.promise;
+  await settleViewport();
+
+  expect(await commands.readViewFrame(frame.selector)).toMatchObject({
+    bodyText: expect.stringContaining('Live figure')
+  });
+});
+
 test.each(['before', 'after'] as const)(
   'focus %s a figure arrives admits it even when earlier output pushes its box off screen',
   async timing => {
@@ -380,6 +469,24 @@ function LateCellFigure({focusTiming}: {focusTiming: 'before' | 'after'}) {
         </div>
       )}
     </section>
+  );
+}
+
+function DeferredThenLive({load}: {load: () => Promise<Runtime.FigureValue | undefined>}) {
+  const [display, setDisplay] = useState<Runtime.FigureValue | Runtime.DeferredFigure>(DEFERRED);
+  return (
+    <>
+      <Button onPress={() => setDisplay(LIVE_FIGURE)}>Show the live figure</Button>
+      <DisplayFrame
+        cellName="raced"
+        sandboxOrigin={`http://runnable.localhost:${SANDBOX_PORT}`}
+        display={display}
+        sizing={RECORDED_SIZING}
+        picking={undefined}
+        onLoadFigure={load}
+        renderFoot={() => undefined}
+      />
+    </>
   );
 }
 

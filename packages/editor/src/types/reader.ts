@@ -12,6 +12,7 @@ import type {
 
 import type {PickOutcome} from '#/DataTable.tsx';
 import type {NotebookText} from '#/notebookText.ts';
+import type {LoadRecordedFigure} from '#/recordedFigures.ts';
 import type {RunStore} from '#/runStore.ts';
 import type {PreparedTextTemplate, TextMarks, TextSlot} from '#/textTemplate.ts';
 
@@ -155,6 +156,8 @@ export type ReaderRuntime = {
   readonly onPickRows: (cellName: string, rowIds: readonly string[]) => PickOutcome;
   readonly onMatchRows: (cellName: string, match: TableMatch) => PickOutcome;
   readonly onRetry: () => void;
+  /** Loads the drawing of a figure the page's record deferred, from a reader that holds such a record. */
+  readonly onLoadFigure?: LoadRecordedFigure;
 };
 
 export type ArticleProblems = ReadonlyMap<string, readonly ReaderProblem[]>;

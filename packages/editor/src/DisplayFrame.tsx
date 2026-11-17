@@ -17,6 +17,7 @@ import type {
   ChartRedraw,
   ControlDescriptor,
   ControlValue,
+  DeferredFigure,
   FigureValue,
   FrameTheme,
   RuntimeHost
@@ -28,6 +29,7 @@ import type {CSSProperties, ReactEventHandler, ReactNode, RefObject} from 'react
 import {readFrameTheme, subscribeToFrameTheme} from '#/lib/colorScheme.ts';
 import {HELD_OUTPUT, heldOutputStyles} from '#/lib/controlAnchors.ts';
 import {createNearScreenObserver} from '#/lib/nearScreen.ts';
+import type {LoadRecordedFigure} from '#/recordedFigures.ts';
 import {RecordedHeight} from '#/RecordedHeight.tsx';
 import type {FrameSizing} from '#/RecordedHeight.tsx';
 import {useReservedHeight} from '#/useReservedHeight.ts';
@@ -95,7 +97,8 @@ const RELOAD_DELAY_MS = 1500;
  * code never enter the page. The figure is posted in once the frame loads, and again as it or the page's
  * theme changes, and the frame follows the height it reports. A chart library that fails to load gets one
  * fresh frame, then the reader's Retry. A figure its library throws drawing says so, since drawing it
- * again would throw again.
+ * again would throw again. A deferred recorded figure's drawing loads as its frame nears the screen,
+ * while its box holds its recorded height.
  */
 export function DisplayFrame({
   cellName,
@@ -104,11 +107,12 @@ export function DisplayFrame({
   sizing,
   picking,
   onRedrawChart,
+  onLoadFigure,
   renderFoot
 }: {
   cellName: string;
   sandboxOrigin: string;
-  display: FigureValue;
+  display: FigureValue | DeferredFigure;
   /** The frame's recorded height against its width, which its box holds until the frame reports. */
   sizing?: FrameSizing | undefined;
   picking:
@@ -118,6 +122,8 @@ export function DisplayFrame({
       }
     | undefined;
   onRedrawChart?: RuntimeHost['redrawChart'];
+  /** Loads a deferred figure's drawing, which a frame showing one needs. */
+  onLoadFigure?: LoadRecordedFigure | undefined;
   renderFoot: (zoom: ChartZoom) => ReactNode;
 }) {
   const frameDocument = useFrameDocument(sandboxOrigin);
@@ -126,46 +132,38 @@ export function DisplayFrame({
   // A chart's height follows its width alone, so the editor and a reader share one remembered height.
   const figureRef = useReservedHeight({kind: 'display', mode: 'read', cellName}, RESERVED_HEIGHT, height);
   const isNear = useNearScreenFrame(figureRef);
-  const [theme, setTheme] = useState<FrameTheme | undefined>(undefined);
+  const drawing = useDrawing(display, isNear, onLoadFigure);
   const redrawReport = useChartRedraw({
     frame,
     sandboxOrigin,
     generation,
     isLoaded,
     cellName,
-    display,
+    display: drawing,
     onRedrawChart
   });
-  const zoom = useChartZoom({frame, sandboxOrigin, generation, display});
-  const {load, undrawn, retry} = useDisplayFailure({
+  const zoom = useChartZoom({frame, sandboxOrigin, generation, display: drawing});
+  const {load, isUndrawn, retry} = useDisplayFailure({
     frame,
     sandboxOrigin,
     generation,
-    display,
+    display: drawing,
     reloadFrame
   });
 
-  useEffect(() => subscribeToFrameTheme(setTheme), []);
-
-  useEffect(() => {
-    if (isLoaded && frame !== null) {
-      // A chart's data is the page's to show under it, so the frame gets the drawing alone.
-      const currentFigure = computeRedrawnFigure(
-        display,
-        redrawReport.current,
-        frame,
-        sandboxOrigin,
-        generation,
-        cellName,
-        onRedrawChart
-      );
-      const {data: _data, dataError: _dataError, ...figure} = currentFigure;
-      showDisplay(frame, sandboxOrigin, figure, theme ?? readFrameTheme());
-    }
-  }, [frame, isLoaded, sandboxOrigin, display, theme, generation, redrawReport, cellName, onRedrawChart]);
+  useShownDrawing({
+    frame,
+    isLoaded,
+    sandboxOrigin,
+    generation,
+    cellName,
+    drawing,
+    redrawReport,
+    onRedrawChart
+  });
   useChartPicks({frame, sandboxOrigin, generation, isLoaded, picking});
 
-  const failure = readFailure(undrawn === display, load);
+  const failure = readFailure(isUndrawn, load);
   if (failure !== undefined) {
     return <NotDrawn failure={failure} onRetry={retry} />;
   }
@@ -324,6 +322,83 @@ function useNearScreenFrame(boxRef: RefObject<HTMLElement | null>): boolean {
   return isNear;
 }
 
+/**
+ * The drawing to post: the figure itself, or a deferred one's once it loads, which waits for its frame
+ * to near the screen. A live figure in its place wins at once, so a late load never shows over it.
+ * @sideEffect Loads a deferred figure's drawing.
+ */
+function useDrawing(
+  display: FigureValue | DeferredFigure,
+  isNear: boolean,
+  onLoadFigure: LoadRecordedFigure | undefined
+): FigureValue | undefined {
+  const [loaded, setLoaded] = useState<{readonly hash: string; readonly figure: FigureValue} | undefined>();
+  const hash = display.kind === 'figure' ? display.hash : undefined;
+  if (hash !== undefined && onLoadFigure === undefined) {
+    throw new Error('A deferred recorded figure needs a way to load its drawing.');
+  }
+  useEffect(() => {
+    if (hash === undefined || !isNear || onLoadFigure === undefined) {
+      return undefined;
+    }
+    // Cleared when the figure changes or the frame leaves, so a stale answer is dropped.
+    const request = {isCurrent: true};
+    void onLoadFigure(hash).then(figure => {
+      if (request.isCurrent && figure !== undefined) {
+        setLoaded({hash, figure});
+      }
+    });
+    return () => {
+      request.isCurrent = false;
+    };
+  }, [hash, isNear, onLoadFigure]);
+  if (display.kind !== 'figure') {
+    return display;
+  }
+  return loaded?.hash === display.hash ? loaded.figure : undefined;
+}
+
+/** @sideEffect Posts the drawing into the loaded frame, and again as it, its redraw or the theme changes. */
+function useShownDrawing({
+  frame,
+  isLoaded,
+  sandboxOrigin,
+  generation,
+  cellName,
+  drawing,
+  redrawReport,
+  onRedrawChart
+}: {
+  readonly frame: HTMLIFrameElement | null;
+  readonly isLoaded: boolean;
+  readonly sandboxOrigin: string;
+  readonly generation: number;
+  readonly cellName: string;
+  readonly drawing: FigureValue | undefined;
+  readonly redrawReport: RefObject<RedrawReport | undefined>;
+  readonly onRedrawChart: RuntimeHost['redrawChart'] | undefined;
+}): void {
+  const [theme, setTheme] = useState<FrameTheme | undefined>(undefined);
+  useEffect(() => subscribeToFrameTheme(setTheme), []);
+  useEffect(() => {
+    if (!isLoaded || frame === null || drawing === undefined) {
+      return;
+    }
+    // A chart's data is the page's to show under it, so the frame gets the drawing alone.
+    const currentFigure = computeRedrawnFigure(
+      drawing,
+      redrawReport.current,
+      frame,
+      sandboxOrigin,
+      generation,
+      cellName,
+      onRedrawChart
+    );
+    const {data: _data, dataError: _dataError, ...figure} = currentFigure;
+    showDisplay(frame, sandboxOrigin, figure, theme ?? readFrameTheme());
+  }, [frame, isLoaded, sandboxOrigin, drawing, theme, generation, redrawReport, cellName, onRedrawChart]);
+}
+
 /** @sideEffect Follows the mounted figure's size, shortcuts and pointer exits. */
 function useDisplayHeight({
   frame,
@@ -371,14 +446,14 @@ function useChartRedraw({
   readonly generation: number;
   readonly isLoaded: boolean;
   readonly cellName: string;
-  readonly display: FigureValue;
+  readonly display: FigureValue | undefined;
   readonly onRedrawChart: RuntimeHost['redrawChart'] | undefined;
 }): RefObject<RedrawReport | undefined> {
   const report = useRef<RedrawReport | undefined>(undefined);
-  const chartId = display.kind === 'svg' && display.zoom !== undefined ? display.chartId : undefined;
+  const chartId = display?.kind === 'svg' && display.zoom !== undefined ? display.chartId : undefined;
   // Read as each request arrives, so a rerun's new figure retires the requests its old one sent.
   const readFigure = useEffectEvent(() =>
-    display.kind === 'svg' && display.zoom !== undefined ? display : undefined
+    display?.kind === 'svg' && display.zoom !== undefined ? display : undefined
   );
   useEffect(() => {
     if (!isLoaded || frame === null || chartId === undefined) {
@@ -456,10 +531,10 @@ function useChartZoom({
   readonly frame: HTMLIFrameElement | null;
   readonly sandboxOrigin: string;
   readonly generation: number;
-  readonly display: FigureValue;
+  readonly display: FigureValue | undefined;
 }): ChartZoom {
   const [zoomed, setZoomed] = useState<ZoomReport | undefined>();
-  const chartId = display.kind === 'svg' ? display.chartId : undefined;
+  const chartId = display?.kind === 'svg' ? display.chartId : undefined;
   const receiveZoom = useEffectEvent((owner: HTMLIFrameElement, isZoomed: boolean) => {
     setZoomed({frame: owner, chartId, sandboxOrigin, generation, isZoomed});
   });
@@ -607,7 +682,7 @@ function useDisplayFailure({
   readonly frame: HTMLIFrameElement | null;
   readonly sandboxOrigin: string;
   readonly generation: number;
-  readonly display: FigureValue;
+  readonly display: FigureValue | undefined;
   readonly reloadFrame: () => void;
 }) {
   const [load, setLoad] = useState<LibraryLoad>('loading');
@@ -640,7 +715,8 @@ function useDisplayFailure({
   }, [frame, sandboxOrigin, generation, display, load]);
   return {
     load,
-    undrawn,
+    // A drawing still loading has failed nothing.
+    isUndrawn: display !== undefined && undrawn === display,
     retry: () => {
       setLoad('retried');
       reloadFrame();

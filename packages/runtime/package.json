@@ -11,6 +11,7 @@
     "./page-recorder": "./src/pageRecorder.ts",
     "./pages": "./src/pages.ts",
     "./r-packages": "./src/rPackages.ts",
+    "./recorded-figures": "./src/recordedFigures.ts",
     "./recorded-tables": "./src/recordedTables.ts",
     "./recording": "./src/recording.ts",
     "./runtime-files": "./src/runtimeFilesServing.ts",
