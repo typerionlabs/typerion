@@ -12,6 +12,7 @@ const RERUN_MS = 60_000;
 const MAPS = [
   {
     language: 'ts',
+    isRedrawnByPick: false,
     first: 'United States of America',
     source: `import {chart} from 'typerion:view';
 const topology = await (await fetch('/data/countries-110m.json')).json() as {objects: {countries: {geometries: {properties: {name: string}}[]}}};
@@ -29,6 +30,7 @@ table([{countries: picked.get().rows.map(row => row.country).join(',') || 'empty
   },
   {
     language: 'python',
+    isRedrawnByPick: true,
     first: 'United States of America',
     source: `import json
 import altair as alt
@@ -49,6 +51,7 @@ table([{'countries': ','.join(str(row['country']) for row in picked.rows) or 'em
   },
   {
     language: 'r',
+    isRedrawnByPick: true,
     first: 'Mexico',
     source: `library(ggplot2)
 shapes <- sf::st_read('/data/countries-110m.json', layer = 'countries', crs = 4326, quiet = TRUE)
@@ -78,41 +81,48 @@ for (const map of MAPS) {
       `---\ntyperion: 1\ntitle: Countries\n---\n\n\`\`\`${map.language} {#world}\n${map.source}\n\`\`\`\n\n\`\`\`${map.language} {#reader}\n${map.reader}\n\`\`\`\n`
     );
     await page.getByRole('button', {name: 'Run cell reader', exact: true}).click();
-    const frame = page.frameLocator('iframe[title="Figure of cell world"]');
+    const frameElement = page.locator('iframe[title="Figure of cell world"]');
+    const frame = frameElement.contentFrame();
     const chart = frame.locator('[data-display]');
     await expect(chart).toHaveAttribute('tabindex', '0', {timeout: LOAD_MS});
     const result = page.getByRole('table').filter({hasText: 'countries'}).getByRole('cell');
     await expect(result).toHaveText('empty', {timeout: LOAD_MS});
-    const world = page.getByRole('article', {name: 'Cell world', exact: true});
-    const finished = world.getByRole('status', {name: /^Ran in/});
+    // A Python or R chart's cell runs again for each pick, and the new run draws its chart afresh. The
+    // chart takes the next key or click once that drawing shows the pick, since the old run refuses it.
+    const pick = async (gesture: () => Promise<void>, pickedCount: number): Promise<void> => {
+      await chart
+        .locator('svg')
+        .first()
+        .evaluate(svg => svg.setAttribute('data-drawn-before-pick', ''));
+      await gesture();
+      if (map.isRedrawnByPick) {
+        await expect(chart.locator('svg[data-drawn-before-pick]')).toHaveCount(0, {timeout: RERUN_MS});
+      }
+      await expect(chart.locator('[data-mark-picked]')).toHaveCount(pickedCount, {timeout: RERUN_MS});
+      await expect(chart).toHaveAttribute('data-point-picking', '');
+    };
     await chart.focus();
     await page.keyboard.press('Home');
     await expect(chart.locator('[data-hover-said]')).toContainText('1 of 177');
-    await page.keyboard.press('Enter');
+    await pick(() => page.keyboard.press('Enter'), 1);
     await expect(result).toHaveText(map.first, {timeout: RERUN_MS});
-    await expect(finished).toBeVisible({timeout: RERUN_MS});
     const country = chart.locator('[data-mark-picked]');
-    await expect(country).toHaveCount(1, {timeout: RERUN_MS});
     const pathIndex = await country.evaluate(shape =>
       Array.from(shape.closest('[data-display]')?.querySelectorAll('svg path') ?? []).indexOf(shape)
     );
     const shape = chart.locator('svg path').nth(pathIndex);
-    const inside = await readInsideCountry(country);
-    await chart.click({position: inside});
+    const inside = await readInsideCountry(frameElement, country);
+    await pick(() => chart.click({position: inside}), 0);
     await expect(result).toHaveText('empty', {timeout: RERUN_MS});
-    await expect(finished).toBeVisible({timeout: RERUN_MS});
-    await chart.click({position: await readInsideCountry(shape)});
+    const again = await readInsideCountry(frameElement, shape);
+    await pick(() => chart.click({position: again}), 1);
     await expect(result).toHaveText(map.first, {timeout: RERUN_MS});
-    await expect(finished).toBeVisible({timeout: RERUN_MS});
     await page.screenshot({path: info.outputPath(`${map.language}-country.png`)});
     await chart.focus();
     await page.keyboard.press('Home');
     await page.keyboard.press('ArrowRight');
-    await page.keyboard.press('Enter');
-    await expect(page.getByRole('button', {name: 'Show 2 picked', exact: true})).toBeVisible({
-      timeout: RERUN_MS
-    });
-    await expect(finished).toBeVisible({timeout: RERUN_MS});
+    await pick(() => page.keyboard.press('Enter'), 2);
+    await expect(page.getByRole('button', {name: 'Show 2 picked', exact: true})).toBeVisible();
     await chart.focus();
     await page.keyboard.press('Escape');
     await expect(result).toHaveText('empty', {timeout: RERUN_MS});
@@ -123,9 +133,13 @@ for (const map of MAPS) {
  * Helpers.
  */
 
-/** @sideEffect Hit-tests a country's painted shape, including countries that cross the dateline. */
-async function readInsideCountry(country: Locator): Promise<{x: number; y: number}> {
-  await country.scrollIntoViewIfNeeded();
+/**
+ * A point inside a country's painted shape, including a country that crosses the dateline.
+ * @sideEffect Scrolls the chart's frame to the middle of the page.
+ */
+async function readInsideCountry(frameElement: Locator, country: Locator): Promise<{x: number; y: number}> {
+  // Centered, since a country scrolled only just into view can sit under the page's sticky bar.
+  await frameElement.evaluate(element => element.scrollIntoView({block: 'center'}));
   return country.evaluate(shape => {
     const root = shape.closest('[data-display]');
     if (root === null) {
