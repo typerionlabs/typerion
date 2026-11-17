@@ -16,7 +16,7 @@ import type {LaneEvents, RLane} from '#/sandbox/workerLane.ts';
 const SHARED_NAME_PATTERN = /^[^`\p{Cc}]+$/u;
 
 /** @sideEffect The lane starts its Worker on its first run. */
-export function createRLane(events: LaneEvents): RLane {
+export function createRLane(events: LaneEvents, openRuntimeFilesPort?: () => MessagePort | undefined): RLane {
   return createWorkerLane(
     {
       startWorker: () => new Worker(new URL('./rWorker.ts', import.meta.url), {type: 'module'}),
@@ -24,7 +24,8 @@ export function createRLane(events: LaneEvents): RLane {
       languageName: 'R',
       sharedNamePattern: SHARED_NAME_PATTERN,
       packageEcosystem: 'cran',
-      rQuestions: 'supported'
+      rQuestions: 'supported',
+      openRuntimeFilesPort
     },
     events
   );

@@ -17,6 +17,12 @@ export type {SandboxConfig} from '#/sandboxConfig.ts';
 /** Where `build` writes the pages, their scripts and the chart font, each at the path it is served at. */
 export const SANDBOX_DIR = fileURLToPath(new URL('../dist/sandbox/', import.meta.url));
 
+/**
+ * Where `build` writes the shared runtime files origin's page and its script, apart from the sandbox
+ * pages, so it never ships on a notebook's origin.
+ */
+export const RUNTIME_FILES_DIR = fileURLToPath(new URL('../dist/runtime-files/', import.meta.url));
+
 /** The build's file types. Anything else under it is not served. */
 const CONTENT_TYPES: Readonly<Record<string, string>> = {
   '.csv': 'text/csv; charset=utf-8',

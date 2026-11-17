@@ -13,11 +13,23 @@ import type {
   LaneDisposeRequest,
   LanePreloadRequest,
   LaneReply,
+  LaneRuntimeFilesRequest,
   LaneRQuestion,
   LaneRunRequest
 } from '#/sandbox/workerLane.ts';
 import {MAX_ERROR_LENGTH} from '#/schemas/messages.ts';
 import type {RAnswer} from '#/schemas/messages.ts';
+
+/*
+ * Types.
+ */
+
+type LaneDropRequest = {
+  readonly type: 'drop-cell';
+  readonly cellName: string;
+  readonly modulePath: string;
+  readonly generation: number;
+};
 
 /** @sideEffect Answers ordered lane work, with disposal allowed to interrupt a parked interpreter. */
 export function answerLaneRuns(
@@ -63,6 +75,65 @@ export function answerLaneRuns(
       postLaneReply({type: 'r-answered', id: parsed.output.id, answer});
     }
   };
+  /** Runs, redraws and drops wait their turn, one at a time, in the order they came. */
+  const queueWork = (request: LaneRunRequest | LaneChartRequest | LaneDropRequest): void => {
+    work.queued += 1;
+    work.tail = work.tail
+      .then(async () => {
+        if (work.isDisposed) {
+          return;
+        }
+        if ('type' in request && request.type === 'redraw-chart') {
+          await answerRedraw(request);
+          return;
+        }
+        if ('type' in request) {
+          await dropCell(request);
+          return;
+        }
+        registerPickReferences(request.pickReferences ?? []);
+        const reply = await runCell(request);
+        if (!work.isDisposed) {
+          postLaneReply(reply);
+        }
+      })
+      .catch(reportFailure)
+      .finally(() => {
+        work.queued -= 1;
+      });
+  };
+  /** Disposal, questions and preloads skip the queue, since none may wait behind a run. */
+  const answerTypedRequest = (
+    request:
+      | LaneDisposeRequest
+      | LaneChartRequest
+      | LaneRQuestion
+      | LanePreloadRequest
+      | LaneRuntimeFilesRequest
+      | LaneDropRequest
+  ): void => {
+    switch (request.type) {
+      case 'dispose':
+        work.isDisposed = true;
+        try {
+          lifetime?.abort();
+        } finally {
+          self.close();
+        }
+        return;
+      case 'ask-r':
+        answerQuestion(request).catch(reportFailure);
+        return;
+      case 'preload':
+        startEnginePreload(preload);
+        return;
+      // The Worker's runtime files take this port on a listener of their own.
+      case 'runtime-files':
+        return;
+      default:
+        queueWork(request);
+    }
+  };
   self.addEventListener(
     'message',
     (
@@ -74,12 +145,8 @@ export function answerLaneRuns(
             | LaneChartRequest
             | LaneRQuestion
             | LanePreloadRequest
-            | {
-                readonly type: 'drop-cell';
-                readonly cellName: string;
-                readonly modulePath: string;
-                readonly generation: number;
-              };
+            | LaneRuntimeFilesRequest
+            | LaneDropRequest;
         }
       >
     ) => {
@@ -90,47 +157,11 @@ export function answerLaneRuns(
         const transport = event.data;
         restoreTableColumns(transport);
         const request = transport.value;
-        if ('type' in request && request.type === 'dispose') {
-          work.isDisposed = true;
-          try {
-            lifetime?.abort();
-          } finally {
-            self.close();
-          }
+        if ('type' in request) {
+          answerTypedRequest(request);
           return;
         }
-        if ('type' in request && request.type === 'ask-r') {
-          answerQuestion(request).catch(reportFailure);
-          return;
-        }
-        if ('type' in request && request.type === 'preload') {
-          startEnginePreload(preload);
-          return;
-        }
-        work.queued += 1;
-        work.tail = work.tail
-          .then(async () => {
-            if (work.isDisposed) {
-              return;
-            }
-            if ('type' in request && request.type === 'redraw-chart') {
-              await answerRedraw(request);
-              return;
-            }
-            if ('type' in request) {
-              await dropCell(request);
-              return;
-            }
-            registerPickReferences(request.pickReferences ?? []);
-            const reply = await runCell(request);
-            if (!work.isDisposed) {
-              postLaneReply(reply);
-            }
-          })
-          .catch(reportFailure)
-          .finally(() => {
-            work.queued -= 1;
-          });
+        queueWork(request);
       } catch (error) {
         reportFailure(error);
       }

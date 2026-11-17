@@ -11,8 +11,21 @@ import {
 } from '@typerionlabs/library';
 import {parsePackageStores} from '@typerionlabs/runtime/schemas';
 import {createElement} from 'react';
+import * as v from 'valibot';
 
 import {computeSandboxOrigin} from '#/lib/origins.ts';
+
+/*
+ * Schemas.
+ */
+
+const originSchema = v.pipe(
+  v.string(),
+  v.check(
+    text => URL.parse(text)?.origin === text,
+    'It must be an origin, such as http://runtime.localhost:5392.'
+  )
+);
 
 /*
  * Helpers.
@@ -39,6 +52,7 @@ export function createLocalHost(navigate: EditorHost['navigate']): EditorHost {
     // The app keeps no cookies, so a sandbox at another port of its tailnet name reaches nothing of it.
     sandboxSeparation: 'port',
     packageStores: readPackageStores(),
+    runtimeFilesOrigin: readRuntimeFilesOrigin(),
     resolve: createLibraryResolver(),
     searchImportableNodes: async query => searchLibraryNodes(LIBRARY_NODES, query),
     slots: {
@@ -59,6 +73,23 @@ function readPackageStores(): EditorHost['packageStores'] {
     return undefined;
   }
   return parsePackageStores({r: address}, 'VITE_R_PACKAGE_STORE');
+}
+
+/**
+ * The shared runtime files origin from `VITE_RUNTIME_FILES_ORIGIN`, or none when it is unset or empty,
+ * so every notebook reads Python and R from their CDNs.
+ * @throws When it isn't an origin, naming the variable.
+ */
+function readRuntimeFilesOrigin(): string | undefined {
+  const origin = import.meta.env.VITE_RUNTIME_FILES_ORIGIN;
+  if (origin === undefined || origin === '') {
+    return undefined;
+  }
+  const parsed = v.safeParse(originSchema, origin);
+  if (!parsed.success) {
+    throw new Error(`VITE_RUNTIME_FILES_ORIGIN can't be used: ${parsed.issues[0].message}`);
+  }
+  return parsed.output;
 }
 
 function usePathname(): string {

@@ -13,6 +13,7 @@
     "./r-packages": "./src/rPackages.ts",
     "./recorded-tables": "./src/recordedTables.ts",
     "./recording": "./src/recording.ts",
+    "./runtime-files": "./src/runtimeFilesServing.ts",
     "./sandbox-config": "./src/sandboxConfig.ts",
     "./schemas": "./src/schemas/messages.ts",
     "./theme": "./src/theme.ts"

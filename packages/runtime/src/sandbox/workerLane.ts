@@ -100,6 +100,12 @@ export type LaneDisposeRequest = {readonly type: 'dispose'};
 /** A private request to prepare the Python engine without running a cell. */
 export type LanePreloadRequest = {readonly type: 'preload'};
 
+/**
+ * The port a Worker asks for its runtime's pinned files on, sent before any other request, and only when
+ * the frame reads them from the shared runtime files origin.
+ */
+export type LaneRuntimeFilesRequest = {readonly type: 'runtime-files'; readonly port: MessagePort};
+
 export type LaneResult = (
   | {
       readonly kind: 'finished';
@@ -300,6 +306,8 @@ export function createWorkerLane<
     readonly packageEcosystem: PackageEcosystem | undefined;
     readonly chartRedraw?: 'supported';
     readonly rQuestions?: 'supported';
+    /** A port to ask for runtime files on, for each Worker the lane starts, or undefined for none. */
+    readonly openRuntimeFilesPort?: () => MessagePort | undefined;
   }
 >(config: Config, events: LaneEvents): LaneFor<Config> {
   const replySchema = createReplySchema(config.sharedNamePattern);
@@ -573,6 +581,11 @@ export function createWorkerLane<
     }
     const started = config.startWorker();
     state.worker = started;
+    const runtimeFilesPort = config.openRuntimeFilesPort?.();
+    if (runtimeFilesPort !== undefined) {
+      const request: LaneRuntimeFilesRequest = {type: 'runtime-files', port: runtimeFilesPort};
+      started.postMessage(prepareTableClone(request), [runtimeFilesPort]);
+    }
     // An error nothing in the Worker caught, or a Worker that never started, answers nothing, which
     // would leave its cell running for good.
     started.addEventListener('error', event => {

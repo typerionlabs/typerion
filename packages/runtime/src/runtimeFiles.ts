@@ -9,7 +9,7 @@ import {PYODIDE_CORE_FILES, PYODIDE_URL, PYODIDE_VERSION} from '@typerionlabs/py
 import {computeSha256} from '@typerionlabs/python/hash';
 
 import type {PinnedFile} from '#/sandbox/pinnedFiles.ts';
-import {WEBR_HASHES, WEBR_URL, WEBR_VERSION} from '#/sandbox/r/webR.ts';
+import {WEBR_HASHES, WEBR_URL, WEBR_VERSION} from '#/sandbox/r/webRCoreFiles.ts';
 
 /*
  * Types.

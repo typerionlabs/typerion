@@ -68,6 +68,12 @@ export const PARENT_ORIGIN_PARAM = 'parent';
 /** Sets the first-frame theme, since no message can arrive before it. */
 export const THEME_PARAM = 'theme';
 
+/**
+ * Says the runtime frame may ask the host for its runtime files, since a frame that may not must never
+ * wait on the question. Absent means every file comes from its CDN.
+ */
+export const RUNTIME_FILES_PARAM = 'runtime-files';
+
 /** Only the resolved theme is sent. Contrast and forced colors are the device's, so each frame reads them. */
 export const FRAME_THEMES = ['light', 'dark'] as const;
 
@@ -598,6 +604,15 @@ export const hostMessageSchema = v.variant('type', [
       v.strictObject({outcome: v.literal('unlisted')}),
       v.strictObject({outcome: v.literal('too-large')})
     ])
+  }),
+  /**
+   * The answer to `request-runtime-files`: a port to the shared runtime files origin, transferred, or
+   * none when the host has none to give, so the runtime reads every file from its CDN.
+   */
+  v.strictObject({
+    channel: channelSchema,
+    type: v.literal('runtime-files'),
+    port: v.optional(v.instance(MessagePort))
   })
 ]);
 
@@ -855,6 +870,20 @@ const readDataFileMessageSchema = v.strictObject({
   path: textSchema
 });
 
+/** Asks the host for a port to the shared runtime files origin, once, as Python or R first starts. */
+const requestRuntimeFilesMessageSchema = v.strictObject({
+  channel: channelSchema,
+  type: v.literal('request-runtime-files')
+});
+
+/** A runtime file that came from its CDN because the shared origin failed to give it, and why. */
+const runtimeFileFallbackMessageSchema = v.strictObject({
+  channel: channelSchema,
+  type: v.literal('runtime-file-fallback'),
+  key: textSchema,
+  reason: errorSchema
+});
+
 /** A completion carries scheduler ownership privately, never as a recorded semantic event. */
 const runCompletionSchema = v.strictObject({
   currentRunId: v.optional(runIdSchema),
@@ -874,7 +903,13 @@ const runCompletionSchema = v.strictObject({
 export const runtimeEnvelopeSchema = v.pipe(
   v.strictObject({
     channel: channelSchema,
-    event: v.union([runtimeMessageSchema, chartRedrawnMessageSchema, readDataFileMessageSchema]),
+    event: v.union([
+      runtimeMessageSchema,
+      chartRedrawnMessageSchema,
+      readDataFileMessageSchema,
+      requestRuntimeFilesMessageSchema,
+      runtimeFileFallbackMessageSchema
+    ]),
     generation: v.optional(runIdSchema),
     completion: v.optional(runCompletionSchema)
   }),

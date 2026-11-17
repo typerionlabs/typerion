@@ -402,7 +402,9 @@ export function NotebookView({
       readNotebook: () => readNotebook(),
       onEdit,
       checkIsOpen: () => checkingRef.current.isOpen
-    }
+    },
+    undefined,
+    host.runtimeFilesOrigin
   );
   const {hero, rows, text, queryProblems, packageProblems, references, preview, openingId, sourceNavigation} =
     useNotebookDocument(

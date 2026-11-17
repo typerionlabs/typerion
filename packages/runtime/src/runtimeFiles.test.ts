@@ -3,7 +3,7 @@ import {describe, expect, test} from 'vite-plus/test';
 
 import {OTHER_BYTES, PINNED_BYTES, TEST_FILE, copyBytes} from '#/runtimeFiles.fixture.ts';
 import {checkHasPinnedHash, findRuntimeFile, RUNTIME_FILES} from '#/runtimeFiles.ts';
-import {WEBR_HASHES, WEBR_URL, WEBR_VERSION} from '#/sandbox/r/webR.ts';
+import {WEBR_HASHES, WEBR_URL, WEBR_VERSION} from '#/sandbox/r/webRCoreFiles.ts';
 
 /*
  * Tests.

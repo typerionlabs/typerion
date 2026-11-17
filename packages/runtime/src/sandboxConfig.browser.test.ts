@@ -36,6 +36,12 @@ describe('computeSandboxPolicy', () => {
     expect(policy).not.toMatch(/img-src[^;]*(https?:|\*)/);
   });
 
+  test('lets the runtime files page read its own origin alone, framed only by the app', () => {
+    expect(computeSandboxPolicy('/runtime-files.html', {appOrigins: APP_ORIGINS})).toBe(
+      `default-src 'none'; script-src 'self'; connect-src 'self'; frame-ancestors ${APP_ORIGINS.join(' ')}`
+    );
+  });
+
   test('refuses a config with no app origin, which would let any site frame the page', () => {
     expect(() => computeSandboxPolicy('/runtime.html', {appOrigins: []})).toThrow(
       "The sandbox config isn't valid"

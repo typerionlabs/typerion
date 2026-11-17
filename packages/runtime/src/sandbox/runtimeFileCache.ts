@@ -12,20 +12,20 @@ import type {PinnedFile} from '#/sandbox/pinnedFiles.ts';
  * Types.
  */
 
-export type RuntimeFileCache = {
+export type RuntimeFileCache<File extends PinnedFile> = {
   /** The file's bytes, which match its pin. Throws for a file not in the cache's list. */
-  readonly read: (file: PinnedFile) => Promise<ArrayBuffer>;
+  readonly read: (file: File) => Promise<ArrayBuffer>;
 };
 
-export type CacheOptions = {
+export type CacheOptions<File extends PinnedFile> = {
   /** Undefined where the browser gives this context no Cache Storage, which then caches nothing. */
   readonly caches: CacheStorage | undefined;
   /** This notebook's origin, under which each entry is named. */
   readonly origin: string;
   /** Every runtime file of the current releases, so entries no release lists any more are dropped. */
-  readonly files: readonly PinnedFile[];
+  readonly files: readonly File[];
   /** A file's bytes from the frame, which asks the shared origin or else reads the CDN. */
-  readonly ask: (file: PinnedFile) => Promise<ArrayBuffer>;
+  readonly ask: (file: File) => Promise<ArrayBuffer>;
 };
 
 /*
@@ -40,13 +40,15 @@ const ENTRY_PATH = '/typerion-runtime/';
  * Reads each file from this notebook's cache, or else from the frame, keeping what the frame gives.
  * @sideEffect Opens the cache and deletes its entries for files no release lists any more.
  */
-export function createRuntimeFileCache(options: CacheOptions): RuntimeFileCache {
+export function createRuntimeFileCache<File extends PinnedFile>(
+  options: CacheOptions<File>
+): RuntimeFileCache<File> {
   const {origin, files, ask} = options;
   const listed = new Set(files.map(file => computeEntryUrl(origin, file)));
   const opening = openCache(options.caches, listed);
 
   /** The frame's bytes, checked, since the channel they come over isn't this Worker's alone. */
-  async function askFrame(file: PinnedFile): Promise<ArrayBuffer> {
+  async function askFrame(file: File): Promise<ArrayBuffer> {
     const bytes = await ask(file);
     if (!(await checkHasPinnedHash(bytes, file))) {
       throw new Error(`${file.url} from the frame doesn't match its pinned hash.`);

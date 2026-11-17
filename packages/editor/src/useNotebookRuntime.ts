@@ -3,7 +3,7 @@
  * while a playing clock can be seen.
  */
 
-import {createRuntimeHost} from '@typerionlabs/runtime';
+import {createRuntimeHost, createRuntimeFilesPortOpener} from '@typerionlabs/runtime';
 import type {
   FileAnswer,
   PackageStores,
@@ -68,7 +68,8 @@ export function useNotebookRuntime(
   packageStores?: PackageStores,
   readDataFile?: (sha256: string) => Promise<FileAnswer>,
   pinningPage?: PinningPage,
-  initialRun?: NotebookRun
+  initialRun?: NotebookRun,
+  runtimeFilesOrigin?: string
 ): {
   readonly runs: RunStore;
   readonly runningRecord: RunningSession;
@@ -136,7 +137,8 @@ export function useNotebookRuntime(
         packageStores: packageStoreR === undefined ? undefined : {r: packageStoreR},
         readDataFile: sha256 => readStoredFile(sha256),
         onLoadChange: load => runs.update(current => applyRuntimeLoad(current, load)),
-        onFrameLost: names => hearFrameLost(names)
+        onFrameLost: names => hearFrameLost(names),
+        openRuntimeFilesPort: computeRuntimeFilesPortOpener(runtimeFilesOrigin)
       }
     );
     runtimeRef.current = runtime;
@@ -155,7 +157,7 @@ export function useNotebookRuntime(
       }));
       runtimeRef.current = undefined;
     };
-  }, [sandboxOrigin, separation, packageStoreR, runs, frameKey, restartingRef]);
+  }, [sandboxOrigin, separation, packageStoreR, runtimeFilesOrigin, runs, frameKey, restartingRef]);
 
   // Each presentation owns a different list. The runtime frame and live modules stay in place.
   useEffect(() => {
@@ -317,6 +319,13 @@ function useRuntimeChartRedraw(runtimeRef: RefObject<RuntimeHost | undefined>): 
 }
 
 /** @param _sha256 The pin of a file no store holds here. */
+/** @throws When `origin` isn't an origin, naming it, so a host's malformed setting fails at once. */
+function computeRuntimeFilesPortOpener(
+  origin: string | undefined
+): (() => Promise<MessagePort | undefined>) | undefined {
+  return origin === undefined ? undefined : createRuntimeFilesPortOpener(origin);
+}
+
 function refuseFiles(_sha256: string): Promise<FileAnswer> {
   return Promise.resolve({kind: 'refused', message: PUBLISHED_PAGE_READS_NO_FILES});
 }

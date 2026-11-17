@@ -215,6 +215,11 @@ export type EditorHost = {
    * lacks one. Each is a base address. Absent means the language's own source only.
    */
   readonly packageStores?: PackageStores;
+  /**
+   * The origin that serves Python's and R's pinned files to every notebook, so a browser that keys its
+   * cache by site downloads each once. Absent, each notebook reads them from their CDNs.
+   */
+  readonly runtimeFilesOrigin?: string;
   /** Finds what a `typerion:` import brings, for the checker. */
   readonly resolve: DependencyResolver;
   /**

@@ -6,7 +6,12 @@
 
 import * as v from 'valibot';
 
-import {DISPLAY_PAGE_PATH, MESSAGED_PAGE_PATHS, RUNTIME_PAGE_PATH} from '#/frames.ts';
+import {
+  DISPLAY_PAGE_PATH,
+  MESSAGED_PAGE_PATHS,
+  RUNTIME_FILES_PAGE_PATH,
+  RUNTIME_PAGE_PATH
+} from '#/frames.ts';
 import {PACKAGE_ORIGIN, PARENT_ORIGIN_PARAM} from '#/schemas/messages.ts';
 
 /*
@@ -58,6 +63,12 @@ const DISPLAY_PAGE_POLICY = [
   "base-uri 'none'",
   "form-action 'none'"
 ].join('; ');
+
+/**
+ * The shared runtime files origin's page runs only Typerion's code, which reads files of its own origin
+ * and nothing else.
+ */
+const RUNTIME_FILES_PAGE_POLICY = "default-src 'none'; script-src 'self'; connect-src 'self'";
 
 /** The tag as a built page holds it, empty until its server fills it. */
 const UNFILLED_TAG = new RegExp(`<meta name="${CONFIG_META_NAME}" content=""\\s*/?>`, 'g');
@@ -144,6 +155,9 @@ export function readParentOrigin(page: Document, pageUrl: string): string {
 function readPagePolicy(pathname: string): string {
   if (pathname === DISPLAY_PAGE_PATH) {
     return DISPLAY_PAGE_POLICY;
+  }
+  if (pathname === RUNTIME_FILES_PAGE_PATH) {
+    return RUNTIME_FILES_PAGE_POLICY;
   }
   return pathname === RUNTIME_PAGE_PATH ? RUNTIME_PAGE_POLICY : CELL_PAGE_POLICY;
 }

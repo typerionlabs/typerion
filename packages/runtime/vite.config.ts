@@ -9,7 +9,7 @@ import type {Plugin, Rolldown} from 'vite-plus';
 import {playwright} from 'vite-plus/test/browser-playwright';
 import type {BrowserCommandContext} from 'vite-plus/test/node';
 
-import {SANDBOX_DIR} from '#/pages.ts';
+import {RUNTIME_FILES_DIR, SANDBOX_DIR} from '#/pages.ts';
 import {createSandboxPublisher} from '#/sandboxPublisher.ts';
 import {CHART_FONT_FACES} from '#/theme.ts';
 
@@ -22,6 +22,9 @@ const TEST_PAGE_PORT = readRuntimeTestPort(process.env);
 const PACKAGE_ROOT = fileURLToPath(new URL('./', import.meta.url));
 
 const SANDBOX_ROOT = fileURLToPath(new URL('./src/sandbox/', import.meta.url));
+
+/** The shared runtime files origin's page, built apart so it never ships on a notebook's origin. */
+const RUNTIME_FILES_ROOT = fileURLToPath(new URL('./src/runtimeFilesPage/', import.meta.url));
 
 /** Suites that run in Node rather than a browser. */
 const NODE_SUITES = [
@@ -50,7 +53,8 @@ const NODE_SUITES = [
   'src/runtimeFilesPage.test.ts',
   'src/sandbox/runtimeFileReader.test.ts',
   'src/sandbox/runtimeFilesOpener.test.ts',
-  'src/sandbox/runtimeFileCache.test.ts'
+  'src/sandbox/runtimeFileCache.test.ts',
+  'src/sandbox/workerRuntimeFiles.test.ts'
 ];
 
 /** Each page a sandbox serves, by the name its built file takes. */
@@ -103,6 +107,7 @@ export default defineConfig({
     copyChartFont(),
     copyClassicScripts(),
     buildRTableBridge(),
+    buildRuntimeFilesPage(),
     copySqlLicense(),
     createSandboxPublisher()
   ],
@@ -296,6 +301,32 @@ function readLicenceAsset(
     throw new Error('R table bridge requires the generated dependency licence');
   }
   return file;
+}
+
+/** Writes the runtime files page into `RUNTIME_FILES_DIR`, beside the sandbox pages but never among them. */
+function buildRuntimeFilesPage(): Plugin {
+  return {
+    name: 'build-runtime-files-page',
+    apply: 'build',
+    applyToEnvironment(environment) {
+      return environment.name === 'client' && !environment.config.isWorker;
+    },
+    async closeBundle() {
+      await build({
+        configFile: false,
+        root: RUNTIME_FILES_ROOT,
+        publicDir: false,
+        logLevel: 'warn',
+        build: {
+          outDir: RUNTIME_FILES_DIR,
+          emptyOutDir: true,
+          assetsInlineLimit: 0,
+          license: {fileName: DEPENDENCIES_LICENCE},
+          rollupOptions: {input: {'runtime-files': `${RUNTIME_FILES_ROOT}runtime-files.html`}}
+        }
+      });
+    }
+  };
 }
 
 function copySqlLicense(): Plugin {

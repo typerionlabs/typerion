@@ -14,7 +14,10 @@ import type {ChartLane, LaneEvents} from '#/sandbox/workerLane.ts';
 const IDENTIFIER_PATTERN = /^[\p{ID_Start}_][\p{ID_Continue}]*$/u;
 
 /** @sideEffect The lane starts its Worker on its first run. */
-export function createPythonLane(events: LaneEvents): ChartLane {
+export function createPythonLane(
+  events: LaneEvents,
+  openRuntimeFilesPort?: () => MessagePort | undefined
+): ChartLane {
   return createWorkerLane(
     {
       startWorker: () => new Worker(new URL('./pythonWorker.ts', import.meta.url), {type: 'module'}),
@@ -22,7 +25,8 @@ export function createPythonLane(events: LaneEvents): ChartLane {
       languageName: 'Python',
       sharedNamePattern: IDENTIFIER_PATTERN,
       packageEcosystem: undefined,
-      chartRedraw: 'supported'
+      chartRedraw: 'supported',
+      openRuntimeFilesPort
     },
     events
   );

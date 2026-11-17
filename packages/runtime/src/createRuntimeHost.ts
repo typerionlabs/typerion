@@ -372,6 +372,12 @@ export function createRuntimeHost(
     readonly onLoadChange?: (load: RuntimeLoad) => void;
     /** Executing frame-thread cells lost with a ready runtime, never worker-lane cells. */
     readonly onFrameLost?: (names: readonly string[]) => void;
+    /**
+     * A port to the shared runtime files origin for this notebook's runtime, or undefined when that
+     * origin can't be reached. Absent, the runtime reads every Python and R file from its CDN and never
+     * asks.
+     */
+    readonly openRuntimeFilesPort?: () => Promise<MessagePort | undefined>;
   }
 ): RuntimeHost {
   checkSandboxOrigin(sandboxOrigin, window.location.origin, options.separation ?? 'host');
@@ -694,6 +700,16 @@ export function createRuntimeHost(
       void dataFiles.serve(message);
       return;
     }
+    if (message.type === 'request-runtime-files') {
+      void answerRuntimeFiles(frame, sandboxOrigin, options.openRuntimeFilesPort);
+      return;
+    }
+    if (message.type === 'runtime-file-fallback') {
+      console.warn(
+        `${message.key} came from its CDN, since the runtime files origin failed: ${message.reason}`
+      );
+      return;
+    }
     if (!takeAnswer(message)) {
       receiveEvent(message, envelope.completion);
     }
@@ -854,7 +870,8 @@ export function createRuntimeHost(
   frame.setAttribute('sandbox', FRAME_SANDBOX);
   frame.src = computeFrameUrl('runtime', sandboxOrigin, {
     appOrigin: window.location.origin,
-    theme: options.theme
+    theme: options.theme,
+    runtimeFiles: options.openRuntimeFilesPort === undefined ? 'cdn' : 'shared'
   });
 
   return {
@@ -1399,6 +1416,31 @@ function readRuntimeMessage(
 }
 
 /** Run results use run membership. Other cell output keeps its producer's incarnation. */
+/**
+ * Answers the runtime's one request for runtime files: a port when the host has one, else none, so the
+ * runtime never waits on an answer that won't come.
+ * @sideEffect Opens a port through `openPort`, and posts it to the frame.
+ */
+async function answerRuntimeFiles(
+  frame: HTMLIFrameElement,
+  sandboxOrigin: string,
+  openPort: (() => Promise<MessagePort | undefined>) | undefined
+): Promise<void> {
+  const port = await openPort?.();
+  const answer = computeRuntimeFilesAnswer(port);
+  const transfer = port === undefined ? [] : [port];
+  frame.contentWindow?.postMessage(answer, {targetOrigin: sandboxOrigin, transfer});
+}
+
+function computeRuntimeFilesAnswer(
+  port: MessagePort | undefined
+): Extract<HostMessage, {readonly type: 'runtime-files'}> {
+  if (port === undefined) {
+    return {channel: RUNTIME_CHANNEL, type: 'runtime-files'};
+  }
+  return {channel: RUNTIME_CHANNEL, type: 'runtime-files', port};
+}
+
 function checkIsRetiredCellMessage(
   {event, generation}: v.InferOutput<typeof runtimeEnvelopeSchema>,
   generationByCell: ReadonlyMap<string, number>

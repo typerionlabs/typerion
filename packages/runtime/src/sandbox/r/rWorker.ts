@@ -28,6 +28,7 @@ import type {
   LaneRQuestion,
   LaneRunRequest
 } from '#/sandbox/workerLane.ts';
+import {receiveRuntimeFiles} from '#/sandbox/workerRuntimeFiles.ts';
 import type {ControlSnapshot, NativeFileControl, NativeValueControl} from '#/schemas/controls.ts';
 import {
   FIGURE_CAPS,
@@ -85,6 +86,8 @@ const loaded: {
   dataFiles: ReturnType<typeof createLaneDataFiles> | undefined;
 } = {r: undefined, files: undefined, dataFiles: undefined};
 const lifetime = new AbortController();
+
+const runtimeFiles = receiveRuntimeFiles();
 
 answerLaneRuns(runCell, dropCell, lifetime, undefined, askR);
 
@@ -267,7 +270,7 @@ async function prepareRun(webR: WebR, request: LaneRunRequest): Promise<LaneRepl
  * @sideEffect Loads webR on first use, and R's helpers into it.
  */
 function readWebR(): Promise<WebR> {
-  loaded.r ??= loadWebR(reportCrash, lifetime.signal).then(
+  loaded.r ??= loadWebR(reportCrash, lifetime.signal, runtimeFiles.readPinnedFile).then(
     async webR => {
       lifetime.signal.throwIfAborted();
       await webR.evalRVoid(RUN_CELL);

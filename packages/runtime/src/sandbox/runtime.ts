@@ -15,7 +15,7 @@ import {describePackageFailure} from '@typerionlabs/format/package-failure';
 import type {PythonPackageEnvironment} from '@typerionlabs/python';
 import * as v from 'valibot';
 
-import {checkOwnsViewFrame, readFrameTheme} from '#/frames.ts';
+import {checkOwnsViewFrame, readFrameTheme, readRuntimeFileSource} from '#/frames.ts';
 import {prepareCapturedGraph, retainCapturedGraph} from '#/lib/capturedGraph.ts';
 import type {CapturedGraph, CapturedModuleContext} from '#/lib/capturedGraph.ts';
 import {checkPickMetadataBudget} from '#/lib/chartPickAdmission.ts';
@@ -57,6 +57,7 @@ import {
 } from '#/sandbox/moduleLoad.ts';
 import {createPackageGlobals} from '#/sandbox/packageGlobals.ts';
 import {createStyleMirror} from '#/sandbox/packageStyles.ts';
+import {fetchPinnedFile} from '#/sandbox/pinnedFiles.ts';
 import {computePythonModulePath, describeOutOfMemory} from '#/sandbox/python/pythonCells.ts';
 import {createPythonLane} from '#/sandbox/python/pythonLane.ts';
 import {computeRNamespace, describeROutOfMemory} from '#/sandbox/r/rCells.ts';
@@ -66,6 +67,8 @@ import {computeReactModuleSource, REACT_MODULE_SPECIFIER} from '#/sandbox/reactM
 import {prepareReaderFileInputs} from '#/sandbox/readerFiles.ts';
 import {createRunScheduler} from '#/sandbox/runScheduler.ts';
 import type {StepOutcome} from '#/sandbox/runScheduler.ts';
+import {createRuntimeFilesOpener} from '#/sandbox/runtimeFilesOpener.ts';
+import type {RuntimeFilesOpener} from '#/sandbox/runtimeFilesOpener.ts';
 import {
   beginTracking,
   checkIsSignal,
@@ -385,20 +388,21 @@ const HOST_MESSAGE_HANDLERS: {
     ),
   'stop-cell': message => stopLaneCell(message.cellName),
   'drop-cells': message => dropCells(message.names),
-  'data-file': message => dataFiles.answer(message)
+  'data-file': message => dataFiles.answer(message),
+  'runtime-files': message => runtimeFiles?.receive(message.port)
 };
 
 const LANE_LANGUAGES = {
   python: {
     name: 'Python',
-    start: createPythonLane,
+    start: events => createPythonLane(events, openWorkerRuntimeFiles),
     computeModulePath: computePythonModulePath,
     listCellImports: listPythonCellImports,
     describeOutOfMemory
   },
   r: {
     name: 'R',
-    start: createRLane,
+    start: events => createRLane(events, openWorkerRuntimeFiles),
     computeModulePath: computeRNamespace,
     listCellImports: listRCellImports,
     describeOutOfMemory: describeROutOfMemory
@@ -603,6 +607,9 @@ const dataFiles = createDataFiles(request => {
   window.parent.postMessage({channel: RUNTIME_CHANNEL, event}, parentOrigin);
 }, window.fetch.bind(window));
 
+/** Python's and R's pinned files, through the shared runtime files origin when the host has one. */
+const runtimeFiles = createSharedRuntimeFiles();
+
 installLoopCheck();
 dataFiles.guardFetch(window);
 Object.defineProperty(globalThis, RUNTIME_BRIDGE_KEY, {
@@ -695,6 +702,50 @@ function checkIsCellResult(
 ): message is Extract<RuntimeMessageBody, {readonly type: 'cell-finished' | 'cell-failed' | 'cell-skipped'}> {
   return (
     message.type === 'cell-finished' || message.type === 'cell-failed' || message.type === 'cell-skipped'
+  );
+}
+
+/**
+ * The opener of the shared runtime files origin, or undefined when the host has none, so a Worker reads
+ * every file from its CDN and the host is never asked.
+ */
+function createSharedRuntimeFiles(): RuntimeFilesOpener | undefined {
+  if (readRuntimeFileSource(window.location.href) !== 'shared') {
+    return undefined;
+  }
+  return createRuntimeFilesOpener({
+    request: () => postEventToHost({type: 'request-runtime-files'}),
+    fetchUpstream: fetchPinnedFile,
+    onFallback: (key, reason) =>
+      postEventToHost({type: 'runtime-file-fallback', key, reason: reason.slice(0, MAX_ERROR_LENGTH)})
+  });
+}
+
+/**
+ * A port a new Worker reads its runtime files on, which the frame answers, or undefined without the
+ * shared origin.
+ */
+function openWorkerRuntimeFiles(): MessagePort | undefined {
+  if (runtimeFiles === undefined) {
+    return undefined;
+  }
+  const channel = new MessageChannel();
+  runtimeFiles.serve(channel.port1);
+  return channel.port2;
+}
+
+/**
+ * Posts a request or notice that belongs to no cell and no run.
+ * @sideEffect Posts to the parent window.
+ */
+function postEventToHost(
+  body:
+    | {readonly type: 'request-runtime-files'}
+    | {readonly type: 'runtime-file-fallback'; readonly key: string; readonly reason: string}
+): void {
+  window.parent.postMessage(
+    {channel: RUNTIME_CHANNEL, event: {...body, channel: RUNTIME_CHANNEL}},
+    parentOrigin
   );
 }
 

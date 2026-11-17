@@ -129,6 +129,50 @@ self.addEventListener('message', event => {
  */
 
 describe('createWorkerLane', () => {
+  test('hands a new Worker its runtime files port before its first run, and a lane without one nothing', async () => {
+    const startLane = (openRuntimeFilesPort: (() => MessagePort) | undefined) => {
+      const worker = {postMessage: vi.fn(), addEventListener: vi.fn(), terminate: vi.fn()};
+      const lane = createWorkerLane(
+        {
+          startWorker: () => worker as unknown as Worker,
+          disposal: 'terminate',
+          languageName: 'Test',
+          sharedNamePattern: /^\w+$/,
+          packageEcosystem: undefined,
+          openRuntimeFilesPort
+        },
+        {onLog: () => undefined, onPackages: () => undefined, onEnd: () => undefined}
+      );
+      void lane.run({
+        cellName: 'reader',
+        generation: 0,
+        modulePath: 'cell.reader',
+        source: '',
+        inputs: {},
+        livePaths: [],
+        rInputOrigins: [],
+        notebookFiles: NO_NOTEBOOK_FILES,
+        pins: {}
+      });
+      return worker;
+    };
+    const {port1, port2} = new MessageChannel();
+    const withPort = startLane(() => port1);
+    const withoutPort = startLane(undefined);
+    await vi.waitFor(() => expect(withoutPort.postMessage).toHaveBeenCalled());
+    await vi.waitFor(() => expect(withPort.postMessage).toHaveBeenCalledTimes(2));
+
+    expect(withPort.postMessage.mock.calls[0]).toEqual([
+      {value: {type: 'runtime-files', port: port1}, columns: new Map()},
+      [port1]
+    ]);
+    expect(withoutPort.postMessage.mock.calls.map(([transport]) => transport.value.type)).toEqual([
+      undefined
+    ]);
+    port1.close();
+    port2.close();
+  });
+
   test('takes packages only from a lane that installs them, for the run its Worker is answering', async () => {
     const reported: unknown[] = [];
     const startLane = (packageEcosystem: 'cran' | undefined) =>

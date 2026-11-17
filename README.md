@@ -93,6 +93,28 @@ off, it gets plain HTTP, and `dev:tailscale` says how to turn them on.
 On this machine, each notebook runs on its own sandbox origin, `<id>.localhost:5381`. The tailnet has
 one name, so all notebooks there share the sandbox origin at port 5381 on it.
 
+## Shared runtime files
+
+Browsers key their HTTP cache by site, so a notebook on a sandbox origin of its own would download
+Pyodide and webR again. `EditorHost.runtimeFilesOrigin` names one origin that serves their pinned data
+files to every notebook. Absent, every file comes from its CDN as before, with no extra frame,
+message or wait. The local app reads it from `VITE_RUNTIME_FILES_ORIGIN`.
+
+A host turns it on by serving, on that origin:
+
+- `RUNTIME_FILES_PAGE_PATH` from `RUNTIME_FILES_DIR`, both exported by
+  `@typerionlabs/runtime/runtime-files`, with its config tag filled by `fillSandboxConfig` and the
+  `Content-Security-Policy` that `computeSandboxPolicy` gives for its path, naming the app origins.
+- The page's built script beside it, from the same folder.
+- Each of `RUNTIME_FILES` at its `servedPath`, such as `/webr/0.6.0/R.wasm`, downloaded from its `url`
+  and checked with `checkHasPinnedHash`. Each path names one release, so it can be served with
+  `Cache-Control: public, max-age=31536000, immutable`.
+
+The app frames the page, hidden, only when a notebook first starts Python or R, and hands each
+notebook's runtime a port to it. Both ends check each file's hash, and each runtime Worker keeps its
+own copy in Cache Storage. A page that fails to load, or a file it can't give, sends the runtime to
+the file's CDN, with a warning in the console.
+
 ## Storybook
 
 `bun run storybook` serves one Storybook at `http://127.0.0.1:6008` that shows the `ui` and editor
@@ -1360,6 +1382,13 @@ The local workspace also provides `e2e:built` and `preview`. Run
 with its configured sandboxes on the next port. `preview` serves existing builds, so build the
 runtime and app first when using it directly. The ordinary dev-mode `e2e` run skips this built-only
 budget case. A skip is not budget coverage.
+
+`e2e:runtime-files` runs the shared runtime files spec on its own dev server, with
+`VITE_RUNTIME_FILES_ORIGIN` set to `runtime.localhost` at the port after the sandboxes'. The local
+app serves that origin itself whenever the variable names one under `localhost`, downloading each
+pinned Python and R file once into `apps/local/dist/runtime-files-cache`, checked against its pin.
+`e2e:runtime-files:timing` runs the same spec's `@timing` cases alone: each compares three revisits
+with the shared origin served against three with it blocked. The ordinary `e2e` run skips both.
 
 | Script                | What it does                                                                                                                                                                                |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

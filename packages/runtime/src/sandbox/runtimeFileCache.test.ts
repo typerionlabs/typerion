@@ -86,6 +86,7 @@ describe('createRuntimeFileCache', () => {
     const ask = vi.fn(async () => copyBytes(PINNED_BYTES));
     const cache = createRuntimeFileCache({caches: createCaches().caches, origin: ORIGIN, files: FILES, ask});
     const other = {
+      ...TEST_FILE,
       url: 'https://cdn.example/other.wasm',
       sha256: 'o+rV7trV34IxjFFoXbwcFHo20f+FhPyC3msI0L9jp5U='
     };

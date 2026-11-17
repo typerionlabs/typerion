@@ -12,6 +12,8 @@
     "dev": "vp run typerion#local-dev-server",
     "e2e": "playwright test",
     "e2e:built": "playwright test --config playwright.built.config.ts",
+    "e2e:runtime-files": "playwright test --config playwright.runtimeFiles.config.ts --grep-invert @timing",
+    "e2e:runtime-files:timing": "playwright test --config playwright.runtimeFiles.config.ts --grep @timing",
     "prebuild": "bun run --filter @typerionlabs/ui codegen && bun run --filter @typerionlabs/editor codegen && panda codegen",
     "predev": "panda codegen",
     "preview": "vp preview",

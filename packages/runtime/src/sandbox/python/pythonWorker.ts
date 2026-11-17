@@ -39,6 +39,7 @@ import type {
   LaneRunRequest,
   NativeTable
 } from '#/sandbox/workerLane.ts';
+import {receiveRuntimeFiles} from '#/sandbox/workerRuntimeFiles.ts';
 import {chartPickAxesSchema} from '#/schemas/chartPicks.ts';
 import type {ChartPickAxis} from '#/schemas/chartPicks.ts';
 import type {NativeFileControl, NativeValueControl} from '#/schemas/controls.ts';
@@ -136,6 +137,8 @@ const running: {cellName: string | undefined; generation: number | undefined} = 
 const printedByGeneration = new Map<number, Printed>();
 
 const flush = {isQueued: false};
+
+const runtimeFiles = receiveRuntimeFiles();
 
 answerLaneRuns(runCell, dropCell, undefined, redrawChart, undefined, readPython);
 // An error a cell's callback or task threw after its code returned is the cell's to read, not the
@@ -443,7 +446,7 @@ function forgetCell(python: Pyodide, request: LaneRunRequest): void {
  * @sideEffect Loads Pyodide on first use, and sends what cells print to the runtime.
  */
 function readPython(): Promise<Pyodide> {
-  loaded.python ??= loadPyodide().then(
+  loaded.python ??= loadPyodide(runtimeFiles.fetchFile).then(
     python => {
       // Python's own printing goes to the cell whose code printed. Only what Pyodide writes itself
       // comes here, which belongs to the cell running.

@@ -58,12 +58,55 @@ test('schema-checked pong answers keep the admitted frame alive without reaching
   }
 });
 
+test('a host with no runtime files origin never tells its runtime to ask for one', () => {
+  const runtime = createHost();
+  try {
+    expect(new URL(runtime.frame.src).searchParams.has('runtime-files')).toBe(false);
+  } finally {
+    runtime.host.dispose();
+  }
+});
+
+test("a host with a runtime files origin answers its runtime's request with a port, transferred", async () => {
+  const {port1, port2} = new MessageChannel();
+  const openRuntimeFilesPort = vi.fn(async () => port1);
+  const runtime = createHost({openRuntimeFilesPort});
+  try {
+    expect(new URL(runtime.frame.src).searchParams.get('runtime-files')).toBe('shared');
+    runtime.post({type: 'request-runtime-files'});
+    await vi.waitFor(() => expect(runtime.contentWindow.postMessage).toHaveBeenCalled());
+    expect(runtime.contentWindow.postMessage).toHaveBeenCalledWith(
+      {channel: RUNTIME_CHANNEL, type: 'runtime-files', port: port1},
+      {targetOrigin: SANDBOX_ORIGIN, transfer: [port1]}
+    );
+    expect(openRuntimeFilesPort).toHaveBeenCalledTimes(1);
+  } finally {
+    runtime.host.dispose();
+    port1.close();
+    port2.close();
+  }
+});
+
+test('a host warns when a runtime file came from its CDN, naming the file and why', () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const runtime = createHost({openRuntimeFilesPort: async () => undefined});
+  try {
+    runtime.post({type: 'runtime-file-fallback', key: 'webr/R.wasm', reason: 'no answer within 2000 ms'});
+    expect(warn).toHaveBeenCalledWith(
+      'webr/R.wasm came from its CDN, since the runtime files origin failed: no answer within 2000 ms'
+    );
+  } finally {
+    runtime.host.dispose();
+    warn.mockRestore();
+  }
+});
+
 /*
  * Helpers.
  */
 
 /** @sideEffect Listens to synthetic frame messages through the real host boundary. */
-function createHost() {
+function createHost(options: {readonly openRuntimeFilesPort?: () => Promise<MessagePort | undefined>} = {}) {
   const contentWindow = {postMessage: vi.fn()};
   const frame = {contentWindow, setAttribute: vi.fn(), src: ''} as unknown as HTMLIFrameElement;
   const lost = vi.fn();
@@ -72,7 +115,8 @@ function createHost() {
   const host = createRuntimeHost(frame, SANDBOX_ORIGIN, receive, {
     theme: 'light',
     readDataFile: async () => ({kind: 'refused', message: 'No stored files.'}),
-    onFrameLost: lost
+    onFrameLost: lost,
+    ...options
   });
   const listener = subscribe.mock.calls.find(([type]) => type === 'message')?.[1];
   subscribe.mockRestore();
@@ -81,6 +125,8 @@ function createHost() {
   }
   return {
     host,
+    frame,
+    contentWindow,
     lost,
     receive,
     post: (message: object) => {

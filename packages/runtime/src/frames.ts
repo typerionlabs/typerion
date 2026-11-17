@@ -13,6 +13,7 @@ import {
   FRAME_THEMES,
   frameShortcutMessageSchema,
   PARENT_ORIGIN_PARAM,
+  RUNTIME_FILES_PARAM,
   THEME_PARAM
 } from '#/schemas/messages.ts';
 import type {FrameTheme, RunCell} from '#/schemas/messages.ts';
@@ -22,6 +23,9 @@ import type {FrameTheme, RunCell} from '#/schemas/messages.ts';
  */
 
 export type FrameKind = 'runtime' | 'view' | 'display';
+
+/** Where a runtime frame's Python and R files come from: their CDNs, or the shared runtime files origin. */
+export type RuntimeFileSource = 'cdn' | 'shared';
 
 /*
  * Constants.
@@ -43,6 +47,12 @@ export const DISPLAY_PAGE_PATH = PAGE_PATH_BY_KIND.display;
 
 export const RUNTIME_PAGE_PATH = PAGE_PATH_BY_KIND.runtime;
 
+/**
+ * The shared runtime files origin's page, which is built apart from the sandbox pages, so it never
+ * ships on a notebook's origin.
+ */
+export const RUNTIME_FILES_PAGE_PATH = '/runtime-files.html';
+
 /** The pages that take messages from the app, and so check whom they take them from. */
 export const MESSAGED_PAGE_PATHS: readonly string[] = [RUNTIME_PAGE_PATH, DISPLAY_PAGE_PATH];
 
@@ -60,16 +70,27 @@ export function checkOwnsViewFrame(cell: RunCell): boolean {
 export function computeFrameUrl(
   kind: FrameKind,
   sandboxOrigin: string,
-  options: {readonly appOrigin: string; readonly theme: FrameTheme}
+  options: {
+    readonly appOrigin: string;
+    readonly theme: FrameTheme;
+    readonly runtimeFiles?: RuntimeFileSource;
+  }
 ): string {
   const url = new URL(PAGE_PATH_BY_KIND[kind], sandboxOrigin);
   url.searchParams.set(PARENT_ORIGIN_PARAM, options.appOrigin);
   url.searchParams.set(THEME_PARAM, options.theme);
+  if (options.runtimeFiles === 'shared') {
+    url.searchParams.set(RUNTIME_FILES_PARAM, options.runtimeFiles);
+  }
   return url.href;
 }
 
 export function computeViewFrameName(cellName: string): string {
   return `${VIEW_FRAME_NAME_PREFIX}${cellName}`;
+}
+
+export function readRuntimeFileSource(pageUrl: string): RuntimeFileSource {
+  return new URL(pageUrl).searchParams.get(RUNTIME_FILES_PARAM) === 'shared' ? 'shared' : 'cdn';
 }
 
 export function readFrameTheme(pageUrl: string): FrameTheme | undefined {

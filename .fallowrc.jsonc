@@ -22,6 +22,8 @@
     "packages/runtime/src/sandbox/view.html",
     "packages/runtime/src/sandbox/display.html",
     "packages/runtime/src/sandbox/r/rTableBridge.ts",
+    // The shared runtime files origin's page, which its build bundles apart from the sandbox pages.
+    "packages/runtime/src/runtimeFilesPage/runtime-files.html",
     // The run's host page, which its build bundles for the browser.
     "packages/run/src/host/host.ts"
   ]

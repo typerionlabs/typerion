@@ -714,3 +714,30 @@ describe('cell-package-cost messages', () => {
     }
   });
 });
+
+describe('runtime files messages', () => {
+  test('a runtime asks for runtime files and reports a fallback outside any cell or run', () => {
+    const request = {channel: RUNTIME_CHANNEL, type: 'request-runtime-files'};
+    const fallback = {
+      channel: RUNTIME_CHANNEL,
+      type: 'runtime-file-fallback',
+      key: 'webr/R.wasm',
+      reason: 'HTTP 404'
+    };
+
+    expect(v.is(runtimeEnvelopeSchema, {channel: RUNTIME_CHANNEL, event: request})).toBe(true);
+    expect(v.is(runtimeEnvelopeSchema, {channel: RUNTIME_CHANNEL, event: fallback})).toBe(true);
+    expect(v.is(runtimeEnvelopeSchema, {channel: RUNTIME_CHANNEL, event: {...fallback, key: 7}})).toBe(false);
+  });
+
+  test("the host's answer carries a port or none, and nothing else in its place", () => {
+    const {port1, port2} = new MessageChannel();
+    const answer = {channel: RUNTIME_CHANNEL, type: 'runtime-files'};
+
+    expect(v.is(hostMessageSchema, answer)).toBe(true);
+    expect(v.is(hostMessageSchema, {...answer, port: port1})).toBe(true);
+    expect(v.is(hostMessageSchema, {...answer, port: 'http://runtime.example'})).toBe(false);
+    port1.close();
+    port2.close();
+  });
+});

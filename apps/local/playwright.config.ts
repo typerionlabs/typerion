@@ -9,7 +9,9 @@ import {readE2ePort} from '@typerionlabs/config/testPorts';
  * Apart from the dev server's own port by default, so a spec runs beside it. Its sandboxes take the next
  * port. `TYPERION_E2E_PORT` moves both, so sessions can run specs at once.
  */
-const E2E_PORT = readE2ePort(process.env);
+export const E2E_PORT = readE2ePort(process.env);
+
+export const BASE_URL = `http://127.0.0.1:${E2E_PORT}`;
 
 /**
  * Chromium itself rather than its headless shell, which keeps every frame in the page's process, as no
@@ -17,8 +19,14 @@ const E2E_PORT = readE2ePort(process.env);
  */
 const CHROMIUM = {...devices['Desktop Chrome'], channel: 'chromium'};
 
+/** Desktop Chromium, which every config runs its own specs on. */
+export const DESKTOP = {name: 'desktop', use: CHROMIUM};
+
 /** Latency budgets use the built app, never the dev server's dependency warming. */
 export const BUILT_APP_SPEC = '**/largeNotebook.spec.ts';
+
+/** Runs only with the shared runtime files origin set, on a config of its own. */
+export const RUNTIME_FILES_SPEC = '**/runtimeFiles.spec.ts';
 
 /*
  * Config.
@@ -30,9 +38,9 @@ export default defineConfig({
   globalSetup: './e2e/globalSetup.ts',
   // Each browser's first check loads the checker's WebAssembly.
   timeout: 90_000,
-  use: {baseURL: `http://127.0.0.1:${E2E_PORT}`, trace: 'retain-on-failure'},
+  use: {baseURL: BASE_URL, trace: 'retain-on-failure'},
   projects: [
-    {name: 'desktop', testIgnore: ['**/*.touch.spec.ts', BUILT_APP_SPEC], use: CHROMIUM},
+    {...DESKTOP, testIgnore: ['**/*.touch.spec.ts', BUILT_APP_SPEC, RUNTIME_FILES_SPEC]},
     {
       name: 'webkit',
       testMatch: [
@@ -68,14 +76,15 @@ export default defineConfig({
         'nativePackages.spec.ts',
         'nativePackageLoad.spec.ts',
         'runaway.spec.ts',
-        BUILT_APP_SPEC
+        BUILT_APP_SPEC,
+        RUNTIME_FILES_SPEC
       ],
       use: {...CHROMIUM, viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true}
     }
   ],
   webServer: {
     command: `bun run dev --port ${E2E_PORT}`,
-    url: `http://127.0.0.1:${E2E_PORT}/`,
+    url: `${BASE_URL}/`,
     reuseExistingServer: false,
     // Shows a dependency Vite optimizes mid-run, which reloads the page under a spec.
     stdout: 'pipe',

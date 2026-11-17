@@ -1,6 +1,6 @@
 import {describe, expect, test} from 'vite-plus/test';
 
-import {checkOwnsViewFrame, computeFrameUrl, readFrameTheme} from '#/frames.ts';
+import {checkOwnsViewFrame, computeFrameUrl, readFrameTheme, readRuntimeFileSource} from '#/frames.ts';
 
 /*
  * Tests.
@@ -28,5 +28,24 @@ describe('readFrameTheme', () => {
 
   test.each(['', '?theme=sepia', '?theme=dark%3B%20color%3A%20red'])('reads no theme from "%s"', search => {
     expect(readFrameTheme(`http://sandbox.localhost:5174/view.html${search}`)).toBeUndefined();
+  });
+});
+
+describe('readRuntimeFileSource', () => {
+  test('reads the shared origin only from a runtime frame URL that names it, and the CDNs otherwise', () => {
+    const options = {appOrigin: 'http://127.0.0.1:5173', theme: 'light'} as const;
+    const shared = computeFrameUrl('runtime', 'http://sandbox.localhost:5174', {
+      ...options,
+      runtimeFiles: 'shared'
+    });
+    const cdn = computeFrameUrl('runtime', 'http://sandbox.localhost:5174', {
+      ...options,
+      runtimeFiles: 'cdn'
+    });
+
+    expect(readRuntimeFileSource(shared)).toBe('shared');
+    expect(readRuntimeFileSource(cdn)).toBe('cdn');
+    expect(new URL(cdn).searchParams.has('runtime-files')).toBe(false);
+    expect(readRuntimeFileSource(`${cdn}&runtime-files=other`)).toBe('cdn');
   });
 });
