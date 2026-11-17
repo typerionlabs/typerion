@@ -1,14 +1,15 @@
 /*
  * A library article opens with every frame at its final height, from the record the library keeps of
- * its first render. This checks the record against the frames themselves, and the page against layout
- * shift as it loads and as a reader scrolls through it. The record is made in desktop Chromium, so it
- * runs there and at a phone's width.
+ * its first render. This checks every record's heights against the frames themselves, which is what
+ * catches a record measured with older frames whose heights no longer hold. It also checks the page
+ * against layout shift as it loads and as a reader scrolls through it. The record is made in desktop
+ * Chromium, so it runs there and at a phone's width.
  */
 
-import {readFileSync} from 'node:fs';
+import {readdirSync, readFileSync} from 'node:fs';
 
 import {expect, test} from '@playwright/test';
-import type {Page} from '@playwright/test';
+import type {Locator, Page} from '@playwright/test';
 
 import {waitForHydration} from './page.fixture.ts';
 
@@ -35,8 +36,7 @@ type ShiftWindow = Window & {layoutShifts?: Shift[]};
 
 const RECORDS = new URL('../../../packages/library/src/records/', import.meta.url);
 
-/** Articles of each kind of frame: a canvas, views beside math, views of SVG, and figures from Python. */
-const ARTICLES = ['examples/phyllotaxis', 'examples/orbits', 'examples/stars', 'examples/charts'] as const;
+const RECORD_SUFFIX = '.record.json';
 
 /** Articles a reader loads and scrolls through, from text alone to a page of charts. */
 const STEADY_ARTICLES = [
@@ -49,11 +49,17 @@ const STEADY_ARTICLES = [
 /** Each frame's title by the kind of frame its record sizes. */
 const FRAME_TITLES = {view: 'View of cell ', display: 'Figure of cell '} as const;
 
+/** Every article whose record sizes a frame, since a change to the frames can move any of them. */
+const ARTICLES = listSizedArticles();
+
 /** A frame rounds its height up to a whole pixel, and a fit passes within a quarter pixel. */
 const HEIGHT_SLACK_PX = 1;
 
 /** How long one frame may take to run and draw, its language's runtime loading included. */
 const DRAW_MS = 120_000;
+
+/** How long a frame that has reported may take to report its drawn height. */
+const REPORT_MS = 10_000;
 
 /** How long an article's first server preparation may take, compile tools included. */
 const PREPARE_MS = 60_000;
@@ -81,7 +87,6 @@ for (const article of ARTICLES) {
     request
   }) => {
     const frames = readRecordedFrames(article);
-    expect(frames.length, `${article} records no frame's height`).toBeGreaterThan(0);
     test.setTimeout(PREPARE_MS + frames.length * DRAW_MS);
 
     // The server's paint holds each frame's box before any script runs.
@@ -94,9 +99,13 @@ for (const article of ARTICLES) {
 
     await page.goto(`/${article}`);
     await waitForHydration(page);
-    for (const {cellName, title, sizing} of frames) {
-      // A figure's frame loads only once its cell nears the screen.
-      await page.getByRole('listitem', {name: `Cell ${cellName}`, exact: true}).scrollIntoViewIfNeeded();
+    for (const {title, sizingKey, sizing} of frames) {
+      // A figure's frame loads only once its own box nears the screen, which in a cell of many controls
+      // sits far below the cell's top. The recorded box stands in for a frame that hasn't reported yet.
+      await page
+        .locator(`iframe[title="${title}"], [data-recorded-height="${sizingKey}"]`)
+        .first()
+        .scrollIntoViewIfNeeded();
       const frame = page.locator(`iframe[title="${title}"]`);
       await frame.scrollIntoViewIfNeeded({timeout: DRAW_MS});
       await expect
@@ -105,14 +114,10 @@ for (const article of ARTICLES) {
           message: `${title} never reported its height`
         })
         .toBe(true);
-      const box = await frame.boundingBox();
-      if (box === null) {
-        throw new Error(`${title} has no box.`);
-      }
-      expect(
-        Math.abs(readHeight(sizing, box.width) - box.height),
-        `${title} at ${box.width}px`
-      ).toBeLessThanOrEqual(HEIGHT_SLACK_PX);
+      // A view that loads a package reports again once it has drawn, so its last report is its height.
+      await expect
+        .poll(() => readHeightDifference(frame, sizing), {timeout: REPORT_MS, message: `${title}'s height`})
+        .toBeLessThanOrEqual(HEIGHT_SLACK_PX);
     }
   });
 }
@@ -157,9 +162,25 @@ for (const article of STEADY_ARTICLES) {
  * Helpers.
  */
 
+/**
+ * Each article the library keeps a record of, as `<workspace>/<name>`, whose record sizes a frame.
+ * @throws When none does, as when the records move, so the spec never passes by checking nothing.
+ */
+function listSizedArticles(): readonly string[] {
+  const articles = readdirSync(RECORDS, {recursive: true, encoding: 'utf8'})
+    .filter(path => path.endsWith(RECORD_SUFFIX))
+    .map(path => path.slice(0, -RECORD_SUFFIX.length))
+    .filter(article => readRecordedFrames(article).length > 0)
+    .toSorted((left, right) => left.localeCompare(right));
+  if (articles.length === 0) {
+    throw new Error(`No record under ${RECORDS.pathname} sizes a frame.`);
+  }
+  return articles;
+}
+
 /** Each frame the article's record sizes, by its title, in the record's order. */
 function readRecordedFrames(article: string): readonly RecordedFrame[] {
-  const manifest = JSON.parse(readFileSync(new URL(`${article}.record.json`, RECORDS), 'utf8')) as {
+  const manifest = JSON.parse(readFileSync(new URL(`${article}${RECORD_SUFFIX}`, RECORDS), 'utf8')) as {
     readonly cells: readonly (readonly [
       string,
       {readonly sizing?: {readonly view?: Sizing; readonly display?: Sizing}}
@@ -176,6 +197,15 @@ function readRecordedFrames(article: string): readonly RecordedFrame[] {
       ];
     })
   );
+}
+
+/** How far the frame's height sits from its recorded height at its own width, in CSS pixels. */
+async function readHeightDifference(frame: Locator, sizing: Sizing): Promise<number> {
+  const box = await frame.boundingBox();
+  if (box === null) {
+    throw new Error('The frame has no box.');
+  }
+  return Math.abs(readHeight(sizing, box.width) - box.height);
 }
 
 /** A sizing's height at `width`, rounded up to a whole pixel as the page's styles round it. */

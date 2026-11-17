@@ -21,7 +21,10 @@ import {
  * Types.
  */
 
-/** The caller associates these observations with this exact fresh runtime's source and styles. */
+/**
+ * What a page records against and reads a record against: its notebook's source, the frames it draws
+ * with, and its cells' names.
+ */
 export type RecordedViewIdentity = {
   readonly notebookHash: string;
   readonly frameCssHash: string;
@@ -34,6 +37,18 @@ export type RecordedViewSnapshot = {
   readonly frameCssHash: string;
   readonly cells: ReadonlyMap<string, RecordedCellSnapshot>;
   readonly omitted: readonly string[];
+};
+
+/** A record a page can show, beside how its frame heights stand. */
+export type RecordedViewReading = {
+  readonly snapshot: RecordedViewSnapshot;
+  /**
+   * Whether the record's frame heights were measured with the frames the page now draws with, or with
+   * `other` frames, older or newer. Only those heights depend on the frames, and a near height still
+   * holds a frame's place better than none, so a page shows the record either way. `other` tells its
+   * owner to record the page again when convenient.
+   */
+  readonly frames: 'current' | 'other';
 };
 
 /*

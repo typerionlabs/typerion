@@ -23,7 +23,7 @@ export const libraryArticles = createLibraryArticles({prepare: readBuiltArticle}
 
 /**
  * The build the library keeps for `<workspace>/<name>`, as core reads it against the notebook's text,
- * with its record when the library keeps one of this exact page.
+ * with its record when the library keeps one of this page's source.
  * @throws When the library holds no build for it, which its test stops before it ships.
  */
 async function readBuiltArticle(workspace: string, name: string): Promise<ReaderBuildReading> {
@@ -42,9 +42,10 @@ async function readBuiltArticle(workspace: string, name: string): Promise<Reader
 }
 
 /**
- * The record the library keeps for `<workspace>/<name>`, when it is of this exact page. Its figures are
- * left by hash, with the data each shows under it, so the page loads each drawing apart. A stale one is
- * left out, so the article runs as it would with none, and the library's test stops it before it ships.
+ * The record the library keeps for `<workspace>/<name>`, when it is of this page's source. One measured
+ * with other frames still serves, its heights the nearest the library has. Its figures are left by hash,
+ * with the data each shows under it, so the page loads each drawing apart. A stale one is left out, so
+ * the article runs as it would with none, and the library's test stops it before it ships.
  * @sideEffect Loads the record and its figures, and warns of one it can't use.
  */
 async function readArticleRecord(
@@ -57,7 +58,7 @@ async function readArticleRecord(
     return undefined;
   }
   try {
-    const snapshot = await readRecordedView(stored.stored, identity, stored.readFigure, 'by-hash');
+    const {snapshot} = await readRecordedView(stored.stored, identity, stored.readFigure, 'by-hash');
     return {...snapshot, cells: [...snapshot.cells]};
   } catch (error) {
     console.warn(

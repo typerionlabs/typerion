@@ -3,7 +3,7 @@
  * article and its figures. Each file loads alone, so an article reads only its own record. Its figures
  * and whole tables also load apart, in `recordedFigures.ts` and `recordedTables.ts`. The library holds
  * them as stored. Read a record with `readRecordedView` against the identity of the page that shows it,
- * which refuses a record of other source or other frames.
+ * which refuses a record of other source and says when one was measured with other frames.
  */
 
 import {readLibraryRecordedFigure} from '#/recordedFigures.ts';

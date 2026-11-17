@@ -12,6 +12,7 @@ import {MAX_CELL_TEXT_LENGTH, MAX_RECORDED_TABLE_LENGTH, MAX_TABLE_COLUMNS} from
 
 const NOTEBOOK_HASH = 'a'.repeat(64);
 const FRAME_CSS_HASH = 'b'.repeat(64);
+const OTHER_FRAME_CSS_HASH = 'c'.repeat(64);
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg"><text>图 😀\n"</text></svg>';
 const VEGA_SPEC = JSON.stringify({
   data: {values: [{x: 1, y: 2}]},
@@ -123,7 +124,7 @@ describe('recorded view JSON transport', () => {
     const {manifest, assets} = await serializeRecordedView(SNAPSHOT);
     const wire: unknown = JSON.parse(JSON.stringify(manifest));
     const loader = vi.fn(async (hash: string) => assets.get(hash));
-    const restored = await readRecordedView(wire, IDENTITY, loader);
+    const {snapshot: restored} = await readRecordedView(wire, IDENTITY, loader);
 
     expect(restored).toEqual(SNAPSHOT);
     expect([...restored.cells.keys()]).toEqual([...SNAPSHOT.cells.keys()]);
@@ -151,7 +152,11 @@ describe('recorded view JSON transport', () => {
     const tables = new Map([['\u0000', whole]]);
     const {manifest, assets} = await serializeRecordedView(SNAPSHOT, tables);
     const loader = vi.fn(async (hash: string) => assets.get(hash));
-    const restored = await readRecordedView(JSON.parse(JSON.stringify(manifest)), IDENTITY, loader);
+    const {snapshot: restored} = await readRecordedView(
+      JSON.parse(JSON.stringify(manifest)),
+      IDENTITY,
+      loader
+    );
     const hash = await hashText(whole);
 
     expect(assets.get(hash)).toBe(whole);
@@ -166,7 +171,7 @@ describe('recorded view JSON transport', () => {
     const {manifest, assets} = await serializeRecordedView(snapshot);
     const loader = vi.fn(async (hash: string) => assets.get(hash));
 
-    const restored = await readRecordedView(manifest, IDENTITY, loader, 'by-hash');
+    const {snapshot: restored} = await readRecordedView(manifest, IDENTITY, loader, 'by-hash');
 
     const hash = await hashText(JSON.stringify({kind: 'svg', markup: SVG, data}));
     expect(restored.cells.get('toString')).toEqual({...charted, display: {kind: 'figure', hash, data}});
@@ -195,7 +200,8 @@ describe('recorded view JSON transport', () => {
     const identity = {...IDENTITY, cellNames: new Set<string>()};
     const {manifest} = await serializeRecordedView({...SNAPSHOT, cells: new Map(), omitted: []});
     const loader = vi.fn(async () => undefined);
-    expect(await readRecordedView(JSON.parse(JSON.stringify(manifest)), identity, loader)).toEqual({
+    const {snapshot} = await readRecordedView(JSON.parse(JSON.stringify(manifest)), identity, loader);
+    expect(snapshot).toEqual({
       ...SNAPSHOT,
       cells: new Map(),
       omitted: []
@@ -237,7 +243,7 @@ describe('stored recorded views', () => {
 "omitted":["later"]}`;
 
   test('a version 2 manifest as stored keeps reading, sizing pieces and tables without whole files', async () => {
-    const view = await readRecordedView(
+    const {snapshot: view} = await readRecordedView(
       JSON.parse(STORED_VERSION_2),
       {
         notebookHash: NOTEBOOK_HASH,
@@ -280,7 +286,7 @@ describe('stored recorded figures', () => {
   ])('an SVG figure stored %s keeps reading', async (_name, json, marks) => {
     const hash = await hashText(json);
 
-    const view = await readRecordedView(baseManifest(hash), singleIdentity(), async () => json);
+    const {snapshot: view} = await readRecordedView(baseManifest(hash), singleIdentity(), async () => json);
     const cell = view.cells.get('figure');
 
     expect(cell?.status === 'finished' && cell.display).toMatchObject({kind: 'svg'});
@@ -288,21 +294,57 @@ describe('stored recorded figures', () => {
   });
 });
 
-describe('recorded manifest boundary', () => {
+describe('the frames a record was measured with', () => {
   test.each([
-    {version: 0},
-    {version: 1},
-    {version: 3},
-    {version: '2'},
-    {notebookHash: 'c'.repeat(64)},
-    {frameCssHash: 'c'.repeat(64)}
-  ])('refuses unsupported/stale headers before lookup: %j', async patch => {
+    ['the same frames', FRAME_CSS_HASH, 'current'],
+    ['other frames', OTHER_FRAME_CSS_HASH, 'other']
+  ] as const)(
+    'a record measured with %s keeps every value and height, and says so',
+    async (_name, frameCssHash, frames) => {
+      const {manifest, assets} = await serializeRecordedView(SNAPSHOT);
+
+      const reading = await readRecordedView(
+        JSON.parse(JSON.stringify(manifest)),
+        {...IDENTITY, frameCssHash},
+        async hash => assets.get(hash)
+      );
+
+      expect(reading).toEqual({snapshot: SNAPSHOT, frames});
+    }
+  );
+
+  test.each([
+    ['of other source', {notebookHash: 'c'.repeat(64)}, /identity/],
+    ['of another version', {version: 3}, /version/],
+    ['with a cell its page lacks', {cells: [['unknown', unreadableBody()]], omitted: []}, /name/]
+  ])('a record %s is refused whatever its frames', async (_name, patch, message) => {
     const loader = vi.fn(async () => undefined);
-    await expect(readRecordedView({...baseManifest(), ...patch}, singleIdentity(), loader)).rejects.toThrow(
-      /version|identity/
-    );
+    const identity = {...singleIdentity(), frameCssHash: OTHER_FRAME_CSS_HASH};
+
+    await expect(readRecordedView({...baseManifest(), ...patch}, identity, loader)).rejects.toThrow(message);
     expect(loader).not.toHaveBeenCalled();
   });
+
+  test('a record of other frames with a tampered figure is refused', async () => {
+    const identity = {...singleIdentity(), frameCssHash: OTHER_FRAME_CSS_HASH};
+
+    await expect(
+      readRecordedView(baseManifest(), identity, async () => '{"kind":"svg","markup":"different"}')
+    ).rejects.toThrow(/SHA-256 mismatch/);
+  });
+});
+
+describe('recorded manifest boundary', () => {
+  test.each([{version: 0}, {version: 1}, {version: 3}, {version: '2'}, {notebookHash: 'c'.repeat(64)}])(
+    'refuses unsupported/stale headers before lookup: %j',
+    async patch => {
+      const loader = vi.fn(async () => undefined);
+      await expect(readRecordedView({...baseManifest(), ...patch}, singleIdentity(), loader)).rejects.toThrow(
+        /version|identity/
+      );
+      expect(loader).not.toHaveBeenCalled();
+    }
+  );
 
   test.each([
     {
@@ -464,7 +506,7 @@ describe('recorded figure assets', () => {
     const markup = '\u0000'.repeat(FIGURE_CAPS.svg.length);
     const json = JSON.stringify({kind: 'svg', markup});
     const hash = await hashText(json);
-    const result = await readRecordedView(baseManifest(hash), singleIdentity(), async () => json);
+    const {snapshot: result} = await readRecordedView(baseManifest(hash), singleIdentity(), async () => json);
     const cell = result.cells.get('figure');
     expect(cell?.status === 'finished' && cell.display).toEqual({kind: 'svg', markup});
   });
@@ -517,7 +559,9 @@ describe('recorded figure assets', () => {
     const [hash, json] = [...assets][0];
     expect(json.length).toBe(MAX_FIGURE_ASSET_LENGTH);
     expect(hash).toBe(await hashText(json));
-    const restored = await readRecordedView(manifest, singleIdentity(), async key => assets.get(key));
+    const {snapshot: restored} = await readRecordedView(manifest, singleIdentity(), async key =>
+      assets.get(key)
+    );
     expect(restored).toEqual(snapshot);
 
     const digest = vi.spyOn(crypto.subtle, 'digest');

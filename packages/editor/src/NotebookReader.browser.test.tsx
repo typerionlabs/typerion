@@ -731,7 +731,7 @@ test(
 );
 
 test(
-  'a reader a recorder drives runs every cell and hands back a record that reads without a runtime',
+  'a reader a recorder drives runs every cell and hands back a record that reads without a runtime, on other frames too',
   async () => {
     const source = await prepare(
       [
@@ -769,7 +769,13 @@ test(
     Reflect.deleteProperty(window, PAGE_RECORDER);
 
     const assets = new Map(finished.assets);
-    const record = await readRecordedView(finished.manifest, identity, async hash => assets.get(hash));
+    // Read as after a deploy that changed the frames, which leaves the record's values standing.
+    const {snapshot: record, frames} = await readRecordedView(
+      finished.manifest,
+      {...identity, frameCssHash: 'c'.repeat(64)},
+      async hash => assets.get(hash)
+    );
+    expect(frames).toBe('other');
     // The tally sits a long article below the fold, where a reader alone would not have run it yet.
     expect([...record.cells.keys()]).toEqual(['stars', 'tally']);
     // The table is kept whole, as a file the record names, for a reader to query before it runs.

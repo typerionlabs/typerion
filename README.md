@@ -551,7 +551,13 @@ their values have run or can cross languages.
 4. Persist the `manifest` and `assets` returned by `serializeRecordedView(snapshot)`. The version-2
    JSON manifest uses entry arrays for maps. SVG, Vega-Lite and Plotly figures become separate
    SHA-256-addressed JSON assets. `readRecordedView(manifest, identity, readAsset)` validates the
-   expected hashes and complete cell partition before loading any figure.
+   source hash and complete cell partition before loading any figure, and answers
+   `{snapshot, frames}`. `frames` is `'current'` when the record's frame heights were measured with
+   the frames `identity.frameCssHash` names, and `'other'` otherwise. Only those heights depend on
+   the frames, so a record of other frames still reads, values, figures, tables and heights alike: a
+   frame that draws at another height takes its own once it reports, and the page moves by the
+   difference alone. A host that keeps records reads `frames` to record a page again when convenient,
+   such as in the background on its next read.
 
 A reader page records itself for a recorder that drives it. `preparePageRecording(page)` from
 `@typerionlabs/run/record` marks a Playwright page before it navigates, and `recordPage(page, {runTimeoutMs})`
@@ -594,11 +600,16 @@ app into `packages/library/src/records/<workspace>/`: `<name>.record.json` is th
 `readLibraryRecord(workspace, name)` from `@typerionlabs/library/records` answers the stored manifest
 and a reader of its figures, which a host reads with `readRecordedView` against the identity
 `computeReaderBuildRecording(source, text, framePagesText)` from `@typerionlabs/editor/schemas`
-computes. A stale record throws there, and the article runs unrecorded. A host gives the reading
+computes. A record of other source throws there, and the article runs unrecorded. One measured with
+other frames reads, with its heights. A host gives the reading
 `recording` and `record`, with the record's cells as entries, and passes `LibraryPage` a
 `readRecordedTable` that loads a table with `readLibraryRecordedTable` from
 `@typerionlabs/library/recorded-tables`, which loads that table's file alone. `tools/library-builds`'
-test fails when a record is missing or of other source or frames.
+test fails when a record is missing, of other source, or misses a file. A record measured with other
+frames passes there with a warning that names it. `apps/local/e2e/recordedSizing.spec.ts`, in the full
+e2e run, checks every recorded frame height against the live frame within a pixel, and fails once a
+change to the frames moves one. Run `records:write` then, or whenever the warning is convenient to
+clear.
 
 ## Vega-Lite chart picks
 
@@ -1402,21 +1413,21 @@ it serves what the cache holds and the app reads the rest from the CDNs.
 the shared origin served, three with it blocked and three with it unset, on a second dev server three
 ports above the first, and holds served to the unset path's budget. The ordinary `e2e` run skips both.
 
-| Script                | What it does                                                                                                                                                                                                                          |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `builds:write`        | Writes each library notebook's reader build into `packages/library`, with the network. Rerun it after a library notebook, its lock, the compiler or the reader changes.                                                               |
-| `cards:write`         | Shoots each library notebook's preview card, in each theme, into `packages/library`, from the served app `TYPERION_CARDS_ORIGIN` names. Rerun it after a notebook's opening figure changes.                                           |
-| `check`               | Runs every workspace's uncached typecheck, then checks formatting and lint with Vite+.                                                                                                                                                |
-| `comment-fmt:check`   | Checks that comments are wrapped and formatted.                                                                                                                                                                                       |
-| `dev`                 | Builds the styles and the runtime's sandbox pages, then runs the local app and rebuilds the styles as they change.                                                                                                                    |
-| `dev:tailscale`       | Runs `dev`, and also serves the local app on this machine's tailnet, over HTTPS where Tailscale issues certificates.                                                                                                                  |
-| `e2e`                 | Builds `ui`'s and the editor's styles, then runs the local app's Playwright specs on its own dev server.                                                                                                                              |
-| `fallow:audit`        | Finds dead code, unused exports and dependencies, and dupes.                                                                                                                                                                          |
-| `prepare`             | Installs the Git hooks, then generates each workspace's Panda code in dependency order.                                                                                                                                               |
-| `records:write`       | Records each library notebook's first render, with its figures and whole tables, into `packages/library`, from the served app `TYPERION_RECORDS_ORIGIN` names. Rerun it after a library notebook or the runtime's frame pages change. |
-| `storybook`           | Serves the `ui` and editor Storybooks, composed into one at `127.0.0.1:6008`.                                                                                                                                                         |
-| `storybook:tailscale` | Runs `storybook`, and also serves every Storybook on this machine's tailnet.                                                                                                                                                          |
-| `test`                | Runs every workspace's `test` script, uncached.                                                                                                                                                                                       |
-| `test-assets`         | Downloads each language engine's pinned files, checked against their hashes, into `TYPERION_TEST_ASSETS` or `~/.cache/typerion-test-assets`.                                                                                          |
-| `tsrs:build`          | Rebuilds the compiler's vendored tsrs from its pinned release and patch. `--check` compares instead.                                                                                                                                  |
-| `typecheck`           | Runs every workspace's `typecheck` script, uncached.                                                                                                                                                                                  |
+| Script                | What it does                                                                                                                                                                                                                                                                                                                                                        |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `builds:write`        | Writes each library notebook's reader build into `packages/library`, with the network. Rerun it after a library notebook, its lock, the compiler or the reader changes.                                                                                                                                                                                             |
+| `cards:write`         | Shoots each library notebook's preview card, in each theme, into `packages/library`, from the served app `TYPERION_CARDS_ORIGIN` names. Rerun it after a notebook's opening figure changes.                                                                                                                                                                         |
+| `check`               | Runs every workspace's uncached typecheck, then checks formatting and lint with Vite+.                                                                                                                                                                                                                                                                              |
+| `comment-fmt:check`   | Checks that comments are wrapped and formatted.                                                                                                                                                                                                                                                                                                                     |
+| `dev`                 | Builds the styles and the runtime's sandbox pages, then runs the local app and rebuilds the styles as they change.                                                                                                                                                                                                                                                  |
+| `dev:tailscale`       | Runs `dev`, and also serves the local app on this machine's tailnet, over HTTPS where Tailscale issues certificates.                                                                                                                                                                                                                                                |
+| `e2e`                 | Builds `ui`'s and the editor's styles, then runs the local app's Playwright specs on its own dev server.                                                                                                                                                                                                                                                            |
+| `fallow:audit`        | Finds dead code, unused exports and dependencies, and dupes.                                                                                                                                                                                                                                                                                                        |
+| `prepare`             | Installs the Git hooks, then generates each workspace's Panda code in dependency order.                                                                                                                                                                                                                                                                             |
+| `records:write`       | Records each library notebook's first render, with its figures and whole tables, into `packages/library`, from the served app `TYPERION_RECORDS_ORIGIN` names. Rerun it after a library notebook changes, which its check fails on, or when the frames have changed: `recordedSizing.spec.ts` fails once a recorded height drifts, and the check warns before that. |
+| `storybook`           | Serves the `ui` and editor Storybooks, composed into one at `127.0.0.1:6008`.                                                                                                                                                                                                                                                                                       |
+| `storybook:tailscale` | Runs `storybook`, and also serves every Storybook on this machine's tailnet.                                                                                                                                                                                                                                                                                        |
+| `test`                | Runs every workspace's `test` script, uncached.                                                                                                                                                                                                                                                                                                                     |
+| `test-assets`         | Downloads each language engine's pinned files, checked against their hashes, into `TYPERION_TEST_ASSETS` or `~/.cache/typerion-test-assets`.                                                                                                                                                                                                                        |
+| `tsrs:build`          | Rebuilds the compiler's vendored tsrs from its pinned release and patch. `--check` compares instead.                                                                                                                                                                                                                                                                |
+| `typecheck`           | Runs every workspace's `typecheck` script, uncached.                                                                                                                                                                                                                                                                                                                |

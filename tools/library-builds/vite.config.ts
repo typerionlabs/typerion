@@ -37,6 +37,8 @@ export default defineConfig(({mode}) => {
     test: {
       include: ['src/**/*.test.ts'],
       environment: 'node',
+      // A record measured with other frames passes with a warning, which must show on every run.
+      silent: false,
       testTimeout: 60_000
     }
   };

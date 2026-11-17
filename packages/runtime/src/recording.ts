@@ -7,6 +7,7 @@ export type {
   RecordedCellSizing,
   RecordedCellSnapshot,
   RecordedViewIdentity,
+  RecordedViewReading,
   RecordedViewSnapshot,
   SerializedRecordedView
 } from '#/schemas/recording.ts';

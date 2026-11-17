@@ -11,6 +11,7 @@ import {
 import type {
   RecordedCellSnapshot,
   RecordedViewIdentity,
+  RecordedViewReading,
   RecordedViewSnapshot,
   SerializedRecordedView
 } from '#/schemas/recording.ts';
@@ -101,11 +102,11 @@ export async function serializeRecordedView(
 }
 
 /**
- * Refuses a stale or incomplete view before reading any figure assets. A table keeps the hash of its
- * whole table, whose file a reader fetches only when it first queries the table. `figures` holds each
- * figure `inline`, drawing and all, or leaves it `by-hash` with only the data shown around it, for the
- * page to load its drawing as the figure nears the screen. Every figure file is read and checked either
- * way.
+ * Refuses a view of other source, or an incomplete one, before reading any figure assets. A view
+ * measured with other frames reads, and says so. A table keeps the hash of its whole table, whose file a
+ * reader fetches only when it first queries the table. `figures` holds each figure `inline`, drawing and
+ * all, or leaves it `by-hash` with only the data shown around it, for the page to load its drawing as
+ * the figure nears the screen. Every figure file is read and checked either way.
  * @sideEffect Reads content-addressed JSON through the caller's storage callback.
  */
 export async function readRecordedView(
@@ -113,7 +114,7 @@ export async function readRecordedView(
   identity: RecordedViewIdentity,
   readAsset: (hash: string) => Promise<string | undefined>,
   figures: 'inline' | 'by-hash' = 'inline'
-): Promise<RecordedViewSnapshot> {
+): Promise<RecordedViewReading> {
   checkManifestPartition(manifest, identity);
   const parsed = v.safeParse(serializedRecordedViewSchema, manifest, {abortEarly: true});
   if (!parsed.success) {
@@ -134,12 +135,10 @@ export async function readRecordedView(
       return [name, {...cell, display: computeShownFigure(display.hash, await figure, figures)}];
     })
   );
+  const {version, notebookHash, frameCssHash, omitted} = parsed.output;
   return {
-    version: parsed.output.version,
-    notebookHash: parsed.output.notebookHash,
-    frameCssHash: parsed.output.frameCssHash,
-    cells: new Map(cells),
-    omitted: parsed.output.omitted
+    snapshot: {version, notebookHash, frameCssHash, cells: new Map(cells), omitted},
+    frames: frameCssHash === identity.frameCssHash ? 'current' : 'other'
   };
 }
 
@@ -172,9 +171,6 @@ function checkManifestIdentity(manifest: object, identity: RecordedViewIdentity)
   }
   if (!('notebookHash' in manifest) || manifest.notebookHash !== identity.notebookHash) {
     throw new Error('Stale recorded view notebook identity.');
-  }
-  if (!('frameCssHash' in manifest) || manifest.frameCssHash !== identity.frameCssHash) {
-    throw new Error('Stale recorded view frame CSS identity.');
   }
 }
 
