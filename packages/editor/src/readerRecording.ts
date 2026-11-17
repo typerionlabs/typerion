@@ -64,13 +64,14 @@ export async function openReaderRecording(
         stop();
         capture.dispose();
       };
+      recorder.leaveOutRunning = capture.leaveOutRunning;
       recorder.finish = async sizing => {
         stop();
         open.stop = undefined;
         const snapshot = capture.finish(new Map(sizing));
         const tables = await exportTables(snapshot, exportTable);
         const {manifest, assets} = await serializeRecordedView(snapshot, tables);
-        return {manifest, assets: [...assets]};
+        return {manifest, assets: [...assets], stuck: snapshot.stuck};
       };
     }
   };

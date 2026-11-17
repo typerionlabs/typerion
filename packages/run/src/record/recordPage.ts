@@ -1,7 +1,8 @@
 /*
  * Records a reader page's first render from outside it, in a browser page the caller opened. The page
  * runs every cell and keeps each cell's first result itself. This waits for that run, measures every
- * view and figure frame's height across the widths a column takes, and takes the record back out. It
+ * view and figure frame's height across the widths a column takes, and takes the record back out. A cell
+ * that never finishes leaves out only itself and the cells waiting on it, which its readers run live. It
  * writes nothing: the caller stores what it answers. One file with no imports of its own package, so a
  * test runner's plain Node loads it as it is.
  */
@@ -16,7 +17,10 @@ import type {Frame, Locator, Page} from 'playwright-core';
  */
 
 export type RecordOptions = {
-  /** How long the page's cells have to finish their first run. */
+  /**
+   * How long the page's cells have to finish their first run. A cell still running then, and each cell
+   * waiting on it, is left out of the record, and the page's record names it as stuck.
+   */
   readonly runTimeoutMs: number;
 };
 
@@ -84,8 +88,20 @@ export async function preparePageRecording(page: Page): Promise<void> {
 }
 
 /**
- * The record of the reader `page` shows, once its cells have run.
- * @throws When the page shows no reader that records, or its run outlasts `runTimeoutMs`.
+ * Leaves out of `page`'s record every cell running now, and each cell its failure holds back. Call it
+ * when refusing a request the page's cells made, before answering it, so a reader's own run decides
+ * what they see rather than a recorded failure their browser wouldn't meet.
+ * @sideEffect Marks the running cells in the page's recording.
+ */
+export async function leaveOutRunningCells(page: Page): Promise<void> {
+  await page.evaluate(name => {
+    (window as unknown as RecorderWindow)[name]?.leaveOutRunning?.();
+  }, PAGE_RECORDER);
+}
+
+/**
+ * The record of the reader `page` shows, once its cells have run or `runTimeoutMs` has passed.
+ * @throws When the page shows no reader that records, or no cell finished by `runTimeoutMs`.
  * @sideEffect Scrolls the page and resizes its frames while it measures them.
  */
 export async function recordPage(page: Page, options: RecordOptions): Promise<RecordedPage> {
@@ -96,13 +112,11 @@ export async function recordPage(page: Page, options: RecordOptions): Promise<Re
     .catch(() => {
       throw new Error('The page never began recording: it shows no reader that knows what it records.');
     });
-  const isRun = await Promise.race([
-    page.evaluate(name => (window as unknown as RecorderWindow)[name]?.ran?.then(() => true), PAGE_RECORDER),
-    new Promise<false>(resolve => setTimeout(() => resolve(false), options.runTimeoutMs))
+  // Past the timeout the page records what finished, and leaves the rest for its readers to run.
+  await Promise.race([
+    page.evaluate(name => (window as unknown as RecorderWindow)[name]?.ran, PAGE_RECORDER),
+    new Promise<void>(resolve => setTimeout(resolve, options.runTimeoutMs))
   ]);
-  if (isRun !== true) {
-    throw new Error(`The page's cells were still running after ${options.runTimeoutMs} ms.`);
-  }
   const sizing = await measureFrames(page);
   return page.evaluate(
     ([name, entries]) => {

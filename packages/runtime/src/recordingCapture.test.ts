@@ -238,6 +238,47 @@ describe('createFirstRenderCapture', () => {
     expect(snapshot.omitted).toEqual(['running', 'held']);
   });
 
+  test('names a cell that started and never ended as stuck, apart from one that never started', () => {
+    const capture = createCapture(['done', 'spin', 'waits']);
+    send(capture, finished('done'));
+    send(capture, {type: 'cell-started', runId: RUN_ID, name: 'spin'});
+
+    const snapshot = capture.finish();
+    expect(Array.from(snapshot.cells.keys())).toEqual(['done']);
+    expect(snapshot.omitted).toEqual(['spin', 'waits']);
+    expect(snapshot.stuck).toEqual(['spin']);
+  });
+
+  test('leaves out each cell running when asked, and every cell skipped behind one', () => {
+    const capture = createCapture(['before', 'fetch', 'beside', 'skipped', 'behind', 'after']);
+    send(capture, finished('before'));
+    send(capture, {type: 'cell-started', runId: RUN_ID, name: 'fetch'});
+    send(capture, {type: 'cell-started', runId: RUN_ID, name: 'beside'});
+    capture.leaveOutRunning();
+    send(capture, {type: 'cell-failed', runId: RUN_ID, name: 'fetch', durationMs: 1, error: 'Refused.'});
+    send(capture, finished('beside'));
+    send(capture, {type: 'cell-skipped', runId: RUN_ID, name: 'skipped', blockedBy: 'fetch'});
+    send(capture, {type: 'cell-skipped', runId: RUN_ID, name: 'behind', blockedBy: 'skipped'});
+    send(capture, {type: 'cell-started', runId: RUN_ID, name: 'after'});
+    send(capture, finished('after'));
+
+    const snapshot = capture.finish();
+    expect(Array.from(snapshot.cells.keys())).toEqual(['before', 'after']);
+    expect(snapshot.omitted).toEqual(['fetch', 'beside', 'skipped', 'behind']);
+    expect(snapshot.stuck).toEqual([]);
+  });
+
+  test('drops sizing measured for a cell it leaves out', () => {
+    const capture = createCapture(['done', 'spin']);
+    send(capture, finished('done'));
+    send(capture, {type: 'cell-started', runId: RUN_ID, name: 'spin'});
+    const sizing = {view: [{fromWidth: 0, height: 20, slope: 0}]};
+
+    const snapshot = capture.finish(new Map([['spin', sizing]]));
+    expect(snapshot.omitted).toEqual(['spin']);
+    expect(snapshot.cells.has('spin')).toBe(false);
+  });
+
   test('accepts an empty manifest but closes clearly when a nonempty capture has no terminals', () => {
     expect(createCapture([]).finish()).toMatchObject({version: 2, omitted: []});
     expect(createCapture([]).finish().cells.size).toBe(0);
@@ -485,7 +526,6 @@ describe('createFirstRenderCapture', () => {
 
   test.each([
     ['unknown name', 'unknown', {view: [{fromWidth: 0, height: 20, slope: 0}]}],
-    ['unfinished name', 'pending', {view: [{fromWidth: 0, height: 20, slope: 0}]}],
     ['missing display', 'done', {display: [{fromWidth: 0, height: 20, slope: 0}]}],
     ['empty sizing', 'done', {}],
     ['no pieces', 'done', {view: []}],

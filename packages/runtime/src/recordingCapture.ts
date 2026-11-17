@@ -24,11 +24,20 @@ import type {
 export type FirstRenderCapture = {
   /** @sideEffect Retains the selected run's first terminal observations. */
   readonly observe: (message: RuntimeMessage) => void;
+  /**
+   * Leaves out of the record every cell running now, and each cell its failure holds back, so a reader's
+   * own run decides what they see.
+   * @sideEffect Marks the running cells.
+   */
+  readonly leaveOutRunning: () => void;
   /** @sideEffect Closes capture and releases working state. */
-  readonly finish: (sizingByCell?: ReadonlyMap<string, RecordedCellSizing>) => RecordedViewSnapshot;
+  readonly finish: (sizingByCell?: ReadonlyMap<string, RecordedCellSizing>) => CapturedView;
   /** @sideEffect Retires this capture and releases retained observations. */
   readonly dispose: () => void;
 };
+
+/** A capture's record, and the cells it left out that started and never finished, in notebook order. */
+export type CapturedView = RecordedViewSnapshot & {readonly stuck: readonly string[]};
 
 type LogEntry = Extract<RuntimeMessage, {type: 'cell-log'}>['entries'][number];
 
@@ -76,6 +85,7 @@ export function createFirstRenderCapture({
     }
   };
   const cells = new Map<string, WorkingCell | RecordedCellSnapshot>();
+  const leftOut = new Set<string>();
 
   /** @sideEffect Closes capture and releases retained observations. */
   function dispose(): void {
@@ -83,6 +93,7 @@ export function createFirstRenderCapture({
     state.source = undefined;
     expectedNames.clear();
     cells.clear();
+    leftOut.clear();
   }
 
   /** @sideEffect Retains the selected run's first terminal observations. */
@@ -93,22 +104,34 @@ export function createFirstRenderCapture({
     captureCellMessage(cells, message);
   }
 
+  /** @sideEffect Marks each cell that has started and not yet ended. */
+  function leaveOutRunning(): void {
+    if (state.closed) {
+      return;
+    }
+    for (const [name, cell] of cells) {
+      if (!('status' in cell)) {
+        leftOut.add(name);
+      }
+    }
+  }
+
   /** @sideEffect Closes capture and releases working state, including on failure. */
-  function finish(sizingByCell?: ReadonlyMap<string, RecordedCellSizing>): RecordedViewSnapshot {
+  function finish(sizingByCell?: ReadonlyMap<string, RecordedCellSizing>): CapturedView {
     if (state.closed || state.source === undefined) {
       throw new Error('First-render capture is already closed.');
     }
     state.closed = true;
     try {
-      const snapshot = computeCapturedSnapshot(expectedNames, cells, state.source);
-      applyMeasuredSizing(snapshot.cells, sizingByCell);
+      const snapshot = computeCapturedSnapshot(expectedNames, cells, leftOut, state.source);
+      applyMeasuredSizing(snapshot, sizingByCell);
       return snapshot;
     } finally {
       dispose();
     }
   }
 
-  return {observe, finish, dispose};
+  return {observe, leaveOutRunning, finish, dispose};
 }
 
 /*
@@ -172,19 +195,28 @@ function captureCellProgress(cell: WorkingCell, message: CellMessage): void {
   }
 }
 
+/**
+ * A cell with no first terminal is left out, and is stuck when it started. So is a cell left out while
+ * it ran, and every cell skipped behind one, though neither is stuck.
+ */
 function computeCapturedSnapshot(
   expectedNames: ReadonlySet<string>,
   cells: ReadonlyMap<string, WorkingCell | RecordedCellSnapshot>,
+  leftOut: ReadonlySet<string>,
   source: Pick<RecordedViewIdentity, 'notebookHash' | 'frameCssHash'>
 ) {
   const observed = new Map<string, RecordedCellSnapshot>();
   const omitted: string[] = [];
+  const stuck: string[] = [];
   for (const name of expectedNames) {
     const cell = cells.get(name);
-    if (cell !== undefined && 'status' in cell) {
+    if (cell !== undefined && 'status' in cell && !checkIsLeftOut(cells, leftOut, name, new Set())) {
       observed.set(name, cell);
-    } else {
-      omitted.push(name);
+      continue;
+    }
+    omitted.push(name);
+    if (cell !== undefined && !('status' in cell)) {
+      stuck.push(name);
     }
   }
   if (expectedNames.size > 0 && observed.size === 0) {
@@ -194,20 +226,47 @@ function computeCapturedSnapshot(
     version: RECORDED_VIEW_VERSION,
     ...source,
     cells: observed,
-    omitted
-  } satisfies RecordedViewSnapshot;
+    omitted,
+    stuck
+  } satisfies CapturedView;
 }
 
-/** @sideEffect Attaches validated measurements only to captured terminal cells and displays. */
+/** Whether `name` was left out while it ran, or was skipped behind a cell that was, at any depth. */
+function checkIsLeftOut(
+  cells: ReadonlyMap<string, WorkingCell | RecordedCellSnapshot>,
+  leftOut: ReadonlySet<string>,
+  name: string,
+  visited: Set<string>
+): boolean {
+  if (leftOut.has(name)) {
+    return true;
+  }
+  const cell = cells.get(name);
+  if (cell === undefined || !('status' in cell) || cell.status !== 'skipped' || visited.has(name)) {
+    return false;
+  }
+  visited.add(name);
+  return checkIsLeftOut(cells, leftOut, cell.blockedBy, visited);
+}
+
+/**
+ * Attaches validated measurements only to captured terminal cells and displays. A left out cell runs
+ * live for its reader, who sizes its frames then, so a frame measured while it ran is dropped.
+ * @sideEffect Replaces each measured cell in `snapshot`.
+ */
 function applyMeasuredSizing(
-  observed: Map<string, RecordedCellSnapshot>,
+  snapshot: {readonly cells: Map<string, RecordedCellSnapshot>; readonly omitted: readonly string[]},
   sizingByCell: ReadonlyMap<string, RecordedCellSizing> | undefined
 ): void {
   if (sizingByCell === undefined) {
     return;
   }
+  const observed = snapshot.cells;
   for (const [name, sizing] of sizingByCell) {
     const cell = observed.get(name);
+    if (cell === undefined && snapshot.omitted.includes(name)) {
+      continue;
+    }
     if (cell === undefined) {
       throw new Error(`Sizing for ${JSON.stringify(name)} has no terminal cell in this capture.`);
     }

@@ -1,11 +1,48 @@
-import {expect, test, vi} from 'vite-plus/test';
+import {PAGE_RECORDER} from '@typerionlabs/runtime/page-recorder';
+import {chromium} from 'playwright-core';
+import {expect, onTestFinished, test, vi} from 'vite-plus/test';
 
-import {fitFrameSizing, sweepWidths} from '#/record/recordPage.ts';
+import {fitFrameSizing, leaveOutRunningCells, recordPage, sweepWidths} from '#/record/recordPage.ts';
 import type {FrameSizing} from '#/record/recordPage.ts';
+
+/*
+ * Constants.
+ */
+
+/** Short, so a run that never ends passes its timeout at once. */
+const RUN_TIMEOUT_MS = 200;
 
 /*
  * Tests.
  */
+
+test('a run still going at its timeout is recorded as it stands, and passes on which cells were stuck', async () => {
+  const browser = await chromium.launch({headless: true});
+  onTestFinished(() => browser.close());
+  const page = await browser.newPage();
+  // A page whose run never ends, which answers what it was asked once it is finished.
+  await page.evaluate(name => {
+    const asked = {leftOut: 0};
+    Object.assign(window, {
+      [name]: {
+        ran: new Promise(() => undefined),
+        leaveOutRunning: () => {
+          asked.leftOut += 1;
+        },
+        finish: async (sizing: unknown) => ({
+          manifest: {sizing, leftOut: asked.leftOut},
+          assets: [],
+          stuck: ['spin']
+        })
+      }
+    });
+  }, PAGE_RECORDER);
+
+  await leaveOutRunningCells(page);
+  const record = await recordPage(page, {runTimeoutMs: RUN_TIMEOUT_MS});
+
+  expect(record).toEqual({manifest: {sizing: [], leftOut: 1}, assets: [], stuck: ['spin']});
+});
 
 test('a canvas that scales until its cap fits as two pieces and a hold, exact at every width', () => {
   // 12 px of padding each side, a 640 by 520 drawing, and a 480 px cap on the canvas.

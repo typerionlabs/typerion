@@ -8,6 +8,8 @@ import {PAGE_RECORDER} from '@typerionlabs/runtime/page-recorder';
 import type {PageRecorder} from '@typerionlabs/runtime/page-recorder';
 import {readRecordedView} from '@typerionlabs/runtime/recording';
 import type {RecordedCellSnapshot, RecordedViewSnapshot} from '@typerionlabs/runtime/recording';
+import {runtimeEnvelopeSchema} from '@typerionlabs/runtime/schemas';
+import * as v from 'valibot';
 import {expect, onTestFinished, test} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {commands, page, userEvent} from 'vitest/browser';
@@ -750,6 +752,51 @@ test(
   TEST_TIMEOUT_MS
 );
 
+test(
+  'a recorded reader whose cell never finishes hands back what finished, naming the stuck cell',
+  async () => {
+    const source = await prepare(
+      [
+        '```ts {#done}\nexport const count = 42;\n```',
+        '```ts {#spin}\nexport const value: number = await new Promise(() => {});\n```',
+        "```ts {#waits}\nimport {value} from 'cell:spin';\nexport const doubled = value * 2;\n```"
+      ].join('\n\n')
+    );
+    const identity = {
+      notebookHash: 'a'.repeat(64),
+      frameCssHash: 'b'.repeat(64),
+      cellNames: new Set(source.page.cells.map(cell => cell.name))
+    };
+    const recorder: PageRecorder = {};
+    Object.assign(window, {[PAGE_RECORDER]: recorder});
+    onTestFinished(() => {
+      Reflect.deleteProperty(window, PAGE_RECORDER);
+    });
+
+    const spinStarted = waitForStart('spin');
+
+    await render(
+      <NotebookReader
+        source={source}
+        sandboxOrigin={SANDBOX_ORIGIN}
+        headingPlacement="pageEdge"
+        recordingIdentity={identity}
+      />
+    );
+    await waitForValue('done', 'count', '42');
+    await spinStarted;
+    const finished = await recorder.finish?.([]);
+    if (finished === undefined) {
+      throw new Error('The reader gave its recorder nothing to finish.');
+    }
+
+    expect(finished.stuck).toEqual(['spin']);
+    expect(finished.manifest.omitted).toEqual(['spin', 'waits']);
+    expect(finished.manifest.cells.map(([name]) => name)).toEqual(['done']);
+  },
+  TEST_TIMEOUT_MS
+);
+
 /*
  * Helpers.
  */
@@ -828,6 +875,24 @@ function withTotal(cell: string): string {
 
 async function expectProse(text: string): Promise<void> {
   await expect.element(page.getByText(text, {exact: true}), {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
+}
+
+/**
+ * Settles once the runtime reports `cellName` started, after every listener on the window has heard it.
+ * @sideEffect Listens to the window's messages until then.
+ */
+function waitForStart(cellName: string): Promise<void> {
+  return new Promise(resolve => {
+    const hear = (event: MessageEvent<unknown>): void => {
+      const parsed = v.safeParse(runtimeEnvelopeSchema, event.data);
+      const heard = parsed.success ? parsed.output.event : undefined;
+      if (heard?.type === 'cell-started' && heard.name === cellName) {
+        window.removeEventListener('message', hear);
+        setTimeout(resolve);
+      }
+    };
+    window.addEventListener('message', hear);
+  });
 }
 
 async function waitForValue(cellName: string, exportName: string, value: string): Promise<void> {
