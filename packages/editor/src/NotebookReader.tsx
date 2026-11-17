@@ -82,7 +82,8 @@ export function NotebookReader({
   browser = WINDOW_BROWSER,
   record,
   recordingIdentity,
-  readRecordedTable
+  readRecordedTable,
+  runtimeFilesOrigin
 }: {
   readonly source: NotebookReaderSource;
   readonly sandboxOrigin: string;
@@ -104,6 +105,11 @@ export function NotebookReader({
    * reader searches, sorts, filters and pages a recorded table before its cell runs.
    */
   readonly readRecordedTable?: ReadRecordedTable;
+  /**
+   * The one origin that serves the runtimes' pinned files to every notebook, when the host has one. A
+   * reader's Python and R then start from it, or from their own kept copy, before any CDN.
+   */
+  readonly runtimeFilesOrigin?: string;
 }) {
   const [session, setSession] = useState(() => ({source, sandboxOrigin, separation, revision: 0}));
   if (
@@ -130,6 +136,7 @@ export function NotebookReader({
       record={record}
       recordingIdentity={recordingIdentity}
       readRecordedTable={readRecordedTable}
+      runtimeFilesOrigin={runtimeFilesOrigin}
     />
   );
 }
@@ -141,7 +148,8 @@ function ReaderSession({
   separation,
   record,
   recordingIdentity,
-  readRecordedTable
+  readRecordedTable,
+  runtimeFilesOrigin
 }: {
   readonly source: NotebookReaderSource;
   readonly sandboxOrigin: string;
@@ -150,6 +158,7 @@ function ReaderSession({
   readonly record: RecordedViewSnapshot | undefined;
   readonly recordingIdentity: RecordedViewIdentity | undefined;
   readonly readRecordedTable: ReadRecordedTable | undefined;
+  readonly runtimeFilesOrigin: string | undefined;
 }) {
   useEffect(watchControlAnchors, []);
   const lookups = readReaderLookups(source);
@@ -161,7 +170,8 @@ function ReaderSession({
     undefined,
     undefined,
     undefined,
-    recordedRun
+    recordedRun,
+    runtimeFilesOrigin
   );
   const {
     runs,
