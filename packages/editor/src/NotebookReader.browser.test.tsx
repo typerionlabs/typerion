@@ -693,6 +693,8 @@ test(
 test(
   'a recorded reader shows a deferred figure’s box and data before its drawing, which it reads from its host',
   async () => {
+    // A height an earlier frame drew at for this cell would hold the box past its recorded one.
+    localStorage.clear();
     const source = await prepare('```ts {#chart}\nexport const drawn = 1;\n```');
     const hash = 'c'.repeat(64);
     const record = recordOf([
