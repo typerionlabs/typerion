@@ -4,6 +4,8 @@
  * has them. A cell name holds no underscore, so each namespace names one cell.
  */
 
+import {computeOutOfMemorySentence} from '#/sandbox/outOfMemory.ts';
+
 /*
  * Constants.
  */
@@ -14,9 +16,8 @@ const CELL_PREFIX = 'cell.';
 const OUT_OF_MEMORY_PATTERN =
   /cannot allocate vector of (?:size|length)|vector memory (?:exhausted|limit reached)|vector size specified is too large/;
 
-/** The most a desktop browser gave R, measured on 2026-11-03. A phone gives less, so "at most". */
-const OUT_OF_MEMORY_SENTENCE =
-  'R ran out of memory: a browser gives it 2 GB at most. Work on less data at once.';
+/** The most a desktop browser gave R, measured on 2026-11-03. */
+const OUT_OF_MEMORY_SENTENCE = computeOutOfMemorySentence('R', 2, 'Work on less data at once.');
 
 /*
  * Helpers.

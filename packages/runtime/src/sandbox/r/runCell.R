@@ -651,16 +651,24 @@
     webr::eval_js(table_bootstrap, await = FALSE)
   }
 
+  is_select_mode <- function(select) {
+    is.character(select) && length(select) == 1L && !is.na(select) && select %in% c("one", "many")
+  }
+
+  # A value as R prints it, so a refusal names what the author typed.
+  given_text <- function(value) paste(deparse(value), collapse = " ")
+
   table_input <- function(data, select = NULL, key = NULL) {
     if (!isTRUE(reader$active)) {
       stop("table must be called while its cell body is running.", call. = FALSE)
     }
     refuse_face("table")
-    if (!is.null(select) && (!is.character(select) || length(select) != 1L || is.na(select))) {
-      stop("select takes NULL, 'one', or 'many'.", call. = FALSE)
+    # A key names the rows a reader picks, so it needs select too.
+    if ((!is.null(select) || !is.null(key)) && !is_select_mode(select)) {
+      stop(sprintf("select takes \"one\" or \"many\", not %s.", given_text(select)), call. = FALSE)
     }
     if (!is.null(key) && (!is.character(key) || length(key) != 1L || is.na(key))) {
-      stop("key names a column as a string, or NULL.", call. = FALSE)
+      stop(sprintf("key names a column, as a string, not %s.", given_text(key)), call. = FALSE)
     }
     table_bridge$data <- to_js(data)
     table_bridge$options <- to_js(list(select = select, key = key))

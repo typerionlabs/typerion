@@ -41,6 +41,9 @@ _SHARE_HINTS = {
 # The most of a bad `__all__` an error repeats.
 _MAX_SHOWN = 200
 
+# Expressions that may do something, so a cell may end in one on purpose.
+_ACTING_NODES = (ast.Call, ast.Await, ast.NamedExpr, ast.Yield, ast.YieldFrom)
+
 # The cell whose code is running, which every task it starts inherits, so its printing stays its own.
 _running_cell = contextvars.ContextVar('typerion_running_cell', default=None)
 _running_generation = contextvars.ContextVar('typerion_running_generation', default=None)
@@ -902,6 +905,9 @@ async def run_cell(cell_name, module_path, source, inputs, live_paths, generatio
             owner['pending_pick']._resolve(prepared.to_py())
         result = _shared_of(namespace, module_path)
         result['fileControls'] = file_state['records']
+        unshown = _unshown_value(source)
+        if unshown is not None:
+            _printer[0](cell_name, generation, 'warn', unshown)
         if owner['display'] is not None:
             result['display'] = owner['display']
         outcome = 'finished'
@@ -938,6 +944,25 @@ async def run_cell(cell_name, module_path, source, inputs, live_paths, generatio
         if module_path not in _cell_objects:
             _table_columns_by_cell.pop(module_path, None)
         _schema_owner.reset(schema_token)
+
+
+def _unshown_value(source):
+    # A cell that ends in a bare value, such as `df`, shows nothing, where other notebooks would show
+    # it. A call, an await or a `:=` may be doing something, so it is left alone, and so are `...`
+    # and a string, which stand for a placeholder or a note.
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return None
+    last = tree.body[-1] if tree.body else None
+    if not isinstance(last, ast.Expr):
+        return None
+    value = last.value
+    if isinstance(value, ast.Constant) and (value.value is Ellipsis or isinstance(value.value, str)):
+        return None
+    if any(isinstance(node, _ACTING_NODES) for node in ast.walk(value)):
+        return None
+    return f"Line {last.lineno}: this value isn't shown. Pass it to table(…) or chart(…), or remove it."
 
 
 def _patch_http():

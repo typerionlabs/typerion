@@ -204,26 +204,35 @@ answer <- if (is.null(picked)) "none" else paste(picked$name, nrow(picked), sep 
         for (const [source, message] of [
           [
             'typerion::table(data.frame(id = c("a", "a")), select = "many", key = "id")',
-            /unique|same|duplicate/i
+            'Rows 1 and 2 have the same id, "a". A key names one row, so each row needs its own.'
           ],
-          ['typerion::table(data.frame(id = "a"), select = "many", key = "missing")', /missing|column/i],
-          ['typerion::table(data.frame(id = "a"), select = "several")', /select takes NULL/],
-          ['typerion::table(data.frame(id = "a"), select = NA_character_)', /select takes NULL/],
+          [
+            'typerion::table(data.frame(id = "a"), select = "many", key = "missing")',
+            'key "missing" is not a column of this table. Its columns are id.'
+          ],
+          [
+            'typerion::table(data.frame(id = "a"), select = "several")',
+            'select takes "one" or "many", not "several".'
+          ],
+          [
+            'typerion::table(data.frame(id = "a"), select = NA_character_)',
+            'select takes "one" or "many", not NA_character_.'
+          ],
           [
             'typerion::table(data.frame(id = "a"), select = "many", key = NA_character_)',
-            /key names a column/
+            'key names a column, as a string, not NA_character_.'
           ],
-          ['typerion::table(data.frame(id = "a"), key = "id")', /key needs select/],
-          ['typerion::table(list(id = "a"))', /data.frame/],
+          ['typerion::table(data.frame(id = "a"), key = "id")', 'select takes "one" or "many", not NULL.'],
+          ['typerion::table(list(id = "a"))', 'table takes a data frame.'],
           [
             'typerion::table(data.frame(id = "a")); typerion::table(data.frame(id = "b"))',
-            /already shows a table.*the second table in its own cell/
+            'This cell already shows a table. Put the second table in its own cell.'
           ]
         ] as const) {
           const since = runtime.messages.length;
           await runAndWait(runtime, [{name: 'refused', language: 'r', source}]);
           const result = runtime.messages.slice(since).find(event => event.type === 'cell-failed');
-          expect(result).toMatchObject({type: 'cell-failed', error: expect.stringMatching(message)});
+          expect(result).toMatchObject({type: 'cell-failed', error: expect.stringContaining(message)});
           expect(await runtime.host.queryTable('refused', QUERY)).toBeUndefined();
         }
         await runAndWait(runtime, [

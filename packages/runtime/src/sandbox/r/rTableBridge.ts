@@ -67,15 +67,13 @@ const ownerSchema = v.strictObject({
   generation: ownerIdSchema,
   modulePath: v.string()
 });
+/** R refuses a wrong `select` or `key` in the author's own terms before the options cross. */
 const optionsSchema = v.pipe(
   v.strictObject({
-    select: v.nullable(v.picklist(['one', 'many'], "select takes NULL, 'one', or 'many'.")),
-    key: v.nullable(v.string('key names a column as a string, or NULL.'))
+    select: v.nullable(v.picklist(['one', 'many'])),
+    key: v.nullable(v.string())
   }),
-  v.check(
-    options => options.select !== null || options.key === null,
-    "A table key needs select = 'one' or 'many'."
-  )
+  v.check(options => options.select !== null || options.key === null, 'A key needs a select.')
 );
 const picksSchema = v.strictObject({
   picked: v.union([
@@ -282,7 +280,7 @@ function showTable(body: Body, bridge: RWorkerEnvironment): readonly number[] {
 function readFrame(bridge: RWorkerEnvironment): unknown {
   const data = bridge.get('data').toJs();
   if (readMembers(data).get('t')?.values?.[0] !== 'table') {
-    throw new TypeError('table takes an R data.frame, not a list or an array.');
+    throw new TypeError('table takes a data frame.');
   }
   return readDecoded(data, 'data');
 }
@@ -293,7 +291,7 @@ function readOptions(bridge: RWorkerEnvironment): {
 } {
   const parsed = v.safeParse(optionsSchema, readDecoded(bridge.get('options').toJs(), 'options'));
   if (!parsed.success) {
-    throw new TypeError(parsed.issues[0].message);
+    throw new TypeError(`This R table bridge cannot read its options: ${parsed.issues[0].message}`);
   }
   return {select: parsed.output.select ?? undefined, key: parsed.output.key ?? undefined};
 }

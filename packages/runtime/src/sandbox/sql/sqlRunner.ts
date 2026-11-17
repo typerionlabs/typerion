@@ -11,6 +11,7 @@ import * as v from 'valibot';
 
 import {checkIsDataPath, normalizeDataPath} from '#/sandbox/dataFiles.ts';
 import type {DataFileReader} from '#/sandbox/dataFiles.ts';
+import {computeOutOfMemorySentence} from '#/sandbox/outOfMemory.ts';
 import {readTransportPick} from '#/sandbox/pickTransport.ts';
 import {checkIsSignal} from '#/sandbox/signals.ts';
 import {loadSqlDatabase} from '#/sandbox/sql/duckdb.ts';
@@ -111,6 +112,19 @@ const SPELLINGS_PER_PATH = 2;
 
 /** A notebook with no files still looks once, so a `data/` path it names fails as an unlisted file. */
 const MIN_REGISTER_ROUNDS = 1;
+
+/** How DuckDB says it ran out of memory, before and after its error type is cut from the front. */
+const OUT_OF_MEMORY_PATTERN = /Out of Memory Error|failed to allocate data of size|malloc of size \d+ failed/;
+
+/**
+ * DuckDB set its own limit at 3 GB in a desktop browser, measured on 2026-11-03. Its own words list
+ * settings a notebook can't change, so the sentence replaces them.
+ */
+const OUT_OF_MEMORY_SENTENCE = computeOutOfMemorySentence(
+  'SQL',
+  3,
+  'Narrow the query, such as with a where or a limit.'
+);
 
 /*
  * Schemas.
@@ -215,7 +229,7 @@ export function createSqlRunner(): SqlRunner {
           })
         ]);
       }).catch((error: unknown) => {
-        throw new Error(cleanSqlError(error));
+        throw new Error(describeSqlError(error));
       });
     },
     check: (source, tables, signal) =>
@@ -874,6 +888,11 @@ function untilAborted<Value>(operation: Promise<Value>, signals: readonly AbortS
       }
     });
   });
+}
+
+function describeSqlError(error: unknown): string {
+  const cleaned = cleanSqlError(error);
+  return OUT_OF_MEMORY_PATTERN.test(cleaned) ? OUT_OF_MEMORY_SENTENCE : cleaned;
 }
 
 function cleanSqlError(error: unknown): string {

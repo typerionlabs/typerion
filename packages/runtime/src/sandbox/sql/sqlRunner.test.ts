@@ -17,6 +17,13 @@ import {RUNTIME_CHANNEL} from '#/schemas/messages.ts';
  */
 
 const SQL_TIMEOUT_MS = 90_000;
+
+/** A query a browser can't hold, which a test stands in for with this word, since a real one takes 3 GB. */
+const HEAVY_MARKER = 'heavy-query';
+
+/** What DuckDB 1.32.0 says when an allocation fails. */
+const DUCKDB_OUT_OF_MEMORY =
+  "Out of Memory Error: failed to allocate data of size 2.0 GiB (1.9 GiB/3.1 GiB used)\nPossible solutions:\n* Reducing the number of threads (SET threads=X)\n* Disabling insertion-order preservation (SET preserve_insertion_order=false)\n* Increasing the memory limit (SET memory_limit='4GB')";
 const runners: SqlRunner[] = [];
 
 /*
@@ -33,6 +40,30 @@ afterEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe('SQL with the checked DuckDB engine', () => {
+  test(
+    "says SQL ran out of memory in place of DuckDB's settings, and keeps its other errors",
+    async () => {
+      const runner = start();
+      const signal = new AbortController().signal;
+      const send = vi.spyOn(AsyncDuckDBConnection.prototype, 'send');
+      send.mockRestore();
+      vi.spyOn(AsyncDuckDBConnection.prototype, 'send').mockImplementation(function (
+        this: AsyncDuckDBConnection,
+        source: string
+      ) {
+        if (source.includes(HEAVY_MARKER)) {
+          return Promise.reject(new Error(DUCKDB_OUT_OF_MEMORY));
+        }
+        return send.call(this, source);
+      });
+      await expect(runner.run(`select '${HEAVY_MARKER}' as heavy`, {}, {}, signal)).rejects.toThrow(
+        /^SQL ran out of memory: a browser gives it 3 GB at most\. Narrow the query, such as with a where or a limit\.$/
+      );
+      await expect(runner.run('select * from cell.absent', {}, {}, signal)).rejects.toThrow('has no data');
+    },
+    SQL_TIMEOUT_MS
+  );
+
   test(
     'queries typed rows and bound values, preserves result values, and recovers after bad SQL',
     async () => {

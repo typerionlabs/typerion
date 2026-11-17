@@ -4,6 +4,8 @@
  * underscore, so each module names one cell.
  */
 
+import {computeOutOfMemorySentence} from '#/sandbox/outOfMemory.ts';
+
 /*
  * Constants.
  */
@@ -13,9 +15,8 @@ const CELL_PACKAGE = 'cell';
 /** How Python says it ran out of memory: a bare `MemoryError`, which names no limit and no remedy. */
 const OUT_OF_MEMORY_PATTERN = /^MemoryError\b/m;
 
-/** The most a desktop browser gave Python, measured on 2026-11-03. A phone gives less, so "at most". */
-const OUT_OF_MEMORY_SENTENCE =
-  'Python ran out of memory: a browser gives it 4 GB at most. Work on less data at once.';
+/** The most a desktop browser gave Python, measured on 2026-11-03. */
+const OUT_OF_MEMORY_SENTENCE = computeOutOfMemorySentence('Python', 4, 'Work on less data at once.');
 
 /*
  * Helpers.

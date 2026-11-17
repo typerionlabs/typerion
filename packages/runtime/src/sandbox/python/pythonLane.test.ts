@@ -911,6 +911,30 @@ __all__ = ['control_rejected', 'view_rejected', 'current_value', 'kept_value']
     },
     PYODIDE_TEST_TIMEOUT_MS
   );
+
+  test(
+    'say a cell that ends in a bare value does not show it, and leave a call, a note or a placeholder alone',
+    async () => {
+      const runtime = startRuntime();
+      await runAndWait(runtime, [
+        {name: 'bare', language: 'python', source: 'rows = [1, 2]\n# The rows.\nrows\n__all__ = []\nrows'},
+        {name: 'printed', language: 'python', source: 'rows = [1, 2]\nprint(len(rows))'},
+        {name: 'noted', language: 'python', source: "rows = [1, 2]\n'The rows.'"},
+        {name: 'placeholder', language: 'python', source: 'rows = [1, 2]\n...'},
+        {name: 'assigned', language: 'python', source: 'rows = [1, 2]'}
+      ]);
+
+      const warned = runtime.messages.flatMap(message =>
+        message.type === 'cell-log'
+          ? message.entries.filter(entry => entry.level === 'warn').map(entry => [message.name, entry.text])
+          : []
+      );
+      expect(warned).toEqual([
+        ['bare', "Line 5: this value isn't shown. Pass it to table(…) or chart(…), or remove it."]
+      ]);
+    },
+    PYODIDE_TEST_TIMEOUT_MS
+  );
 });
 
 describe('a pyfetch with no answer', () => {
