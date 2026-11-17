@@ -8,6 +8,7 @@ import type {DatePickerProps, DateRangePickerProps} from '#/DatePicker.tsx';
 import {renderOnServer} from '#/hydration.fixture.tsx';
 import {expectOverlayFeedback} from '#/overlayFeedback.fixture.ts';
 import {readTouchReach} from '#/pointer.fixture.ts';
+import {findSmallTargets} from '#/targetSize.fixture.ts';
 
 /*
  * Constants.
@@ -17,6 +18,14 @@ const LAUNCH: DatePickerProps = {
   label: 'Launch',
   value: '2026-10-26',
   defaultValue: '2026-10-26',
+  onChange: () => undefined
+};
+
+const LIFT_OFF: DatePickerProps = {
+  label: 'Lift-off',
+  granularity: 'minute',
+  value: '2026-10-29T09:00',
+  defaultValue: '2026-10-29T09:00',
   onChange: () => undefined
 };
 
@@ -31,6 +40,8 @@ const WEEK: DateRangePickerProps = {
 const SMALL_FACE_PX = 28;
 const DAY_PX = 36;
 const TOUCH_TARGET_PX = 44;
+/** A phone's width, where the fields stack and their digit groups sit closest. */
+const PHONE_LINE_PX = 320;
 
 /*
  * Tests.
@@ -96,4 +107,17 @@ test('a calendar button keeps its feedback after a finger opens the picker', asy
     pointer: 'touch',
     treatment: 'hover'
   });
+});
+
+test('on a touch screen every digit group is a target of at least 24 px or clear of its neighbours', async () => {
+  const screen = await render(
+    <div style={{width: PHONE_LINE_PX}}>
+      <DatePicker {...LAUNCH} />
+      <DatePicker {...LIFT_OFF} />
+      <DateRangePicker {...WEEK} />
+    </div>
+  );
+  await expect.element(screen.getByRole('spinbutton').first()).toBeInTheDocument();
+
+  expect(await findSmallTargets(screen.container)).toEqual([]);
 });

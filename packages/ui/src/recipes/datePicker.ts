@@ -126,12 +126,16 @@ export const datePickerRecipe = defineSlotRecipe({
     },
     // Each part is its own box in the row, which would drop the space a separator such as ', ' ends in.
     input: {display: 'inline-flex', whiteSpace: 'pre'},
+    // Each digit group is a target, so it keeps WCAG 2.5.8's minimum on any pointer, however short its text.
     segment: {
+      minWidth: 'pointerTarget',
+      minHeight: 'pointerTarget',
+      textAlign: 'center',
       paddingInline: 'pickerField.segment',
       borderRadius: 'dateSegment',
       outline: 'none',
       caretColor: 'transparent',
-      '&[data-type="literal"]': {paddingInline: '0'},
+      '&[data-type="literal"]': {minWidth: '0', minHeight: '0', paddingInline: '0'},
       '&[data-placeholder]': {color: 'text.muted'},
       _focus: {color: 'onAccent', backgroundColor: 'accent', _highContrast: {forcedColorAdjust: 'none'}}
     },

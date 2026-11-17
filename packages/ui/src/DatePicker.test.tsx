@@ -9,6 +9,7 @@ import type {DatePickerProps, DateRangePickerProps} from '#/DatePicker.tsx';
 import {queryServerElement, renderOnServer} from '#/hydration.fixture.tsx';
 import {LOCALE_PENDING_ATTRIBUTE} from '#/localeMark.ts';
 import {expectOverlayFeedback} from '#/overlayFeedback.fixture.ts';
+import {findSmallTargets} from '#/targetSize.fixture.ts';
 
 /*
  * Constants.
@@ -41,6 +42,8 @@ const WIDE_LINE_PX = 640;
 const NARROW_LINE_PX = 240;
 /** The actual control-line width inside a 320px Preview, after its two page gutters. */
 const CELL_LINE_PX = 264;
+/** A phone's width, where the fields stack and their digit groups sit closest. */
+const PHONE_LINE_PX = 320;
 
 /** Past the pause after typing that sends a typed date. */
 const TYPING_SETTLED_MS = 400;
@@ -417,6 +420,19 @@ test('faint calendar days stay inert under a native pointer and keys use their o
     await userEvent.keyboard('{Escape}');
     await expect.element(dialog).not.toBeInTheDocument();
   }
+});
+
+test('every digit group of a date, a date and time and a range is a target of at least 24 px or clear of its neighbours', async () => {
+  const screen = await render(
+    <div style={{width: PHONE_LINE_PX}}>
+      <DatePicker {...LAUNCH} />
+      <DatePicker {...LIFT_OFF} />
+      <DateRangePicker {...WEEK} />
+    </div>
+  );
+  await expect.element(screen.getByRole('spinbutton').first()).toBeInTheDocument();
+
+  expect(await findSmallTargets(screen.container)).toEqual([]);
 });
 
 /*
