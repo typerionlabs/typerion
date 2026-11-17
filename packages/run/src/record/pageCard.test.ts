@@ -1,6 +1,41 @@
-import {expect, test} from 'vite-plus/test';
+import {chromium} from 'playwright-core';
+import type {Page} from 'playwright-core';
+import {expect, onTestFinished, test} from 'vite-plus/test';
 
-import {readPaintedColor} from '#/record/pageCard.ts';
+import {readPaintedColor, shootPageCard} from '#/record/pageCard.ts';
+import type {Rgb} from '#/record/previewFraming.ts';
+
+/*
+ * Types.
+ */
+
+type Paint = 'red' | 'blue' | 'green' | 'orange' | 'purple' | 'teal' | 'pink';
+
+/*
+ * Constants.
+ */
+
+/** Each part of a fixture paints its own color, so a card's pixels say which part was shot. */
+const PAINTS: Readonly<Record<Paint, Rgb>> = {
+  red: {red: 220, green: 20, blue: 20},
+  blue: {red: 20, green: 40, blue: 220},
+  green: {red: 20, green: 180, blue: 60},
+  orange: {red: 240, green: 150, blue: 20},
+  purple: {red: 140, green: 30, blue: 180},
+  teal: {red: 20, green: 160, blue: 170},
+  pink: {red: 240, green: 120, blue: 200}
+};
+
+/** Far more pixels than a scaled edge's blend, so a color counts only where a part was drawn. */
+const SHOWN_PIXELS = 500;
+
+/** How far a pixel may drift from its paint, as encoding and scaling move it. */
+const PAINT_TOLERANCE = 10;
+
+const TWO_FIGURES = [
+  cellItem('first', frame('View of cell first', 'red')),
+  cellItem('second', frame('Figure of cell second', 'blue'))
+].join('');
 
 /*
  * Tests.
@@ -12,3 +47,171 @@ test('a card takes the color a background paints, and looks past one that paints
   expect(readPaintedColor('rgba(0, 0, 0, 0)')).toBeUndefined();
   expect(readPaintedColor('transparent')).toBeUndefined();
 });
+
+test('a preview cell that is not the first figure is the one shot', async () => {
+  const page = await openPage(TWO_FIGURES);
+
+  const shown = await readShownPaints(page, {previewCell: 'second'});
+
+  expect(shown).toContain('blue');
+  expect(shown).not.toContain('red');
+});
+
+test('a preview cell the page does not show gives way to the first figure', async () => {
+  const page = await openPage(TWO_FIGURES);
+
+  const shown = await readShownPaints(page, {previewCell: 'missing'});
+
+  expect(shown).toContain('red');
+  expect(shown).not.toContain('blue');
+});
+
+test('a preview text cell is shot whole, formula and words together', async () => {
+  const page = await openPage(
+    [
+      cellItem('chart', frame('View of cell chart', 'red')),
+      cellItem(
+        'intro',
+        `<div data-text-prose="" style="${block('orange', 160)}"><div class="katex-display" style="${block('purple', 80)}"></div></div>`
+      )
+    ].join('')
+  );
+
+  const shown = await readShownPaints(page, {previewCell: 'intro'});
+
+  expect(shown).toEqual(expect.arrayContaining(['orange', 'purple']));
+  expect(shown).not.toContain('red');
+});
+
+test('a preview data cell is its table, without the search beside it', async () => {
+  const page = await openPage(
+    [
+      cellItem('chart', frame('View of cell chart', 'red')),
+      cellItem(
+        'planets',
+        `<div role="group" aria-label="Table of cell planets">
+          <input aria-label="Search Table of cell planets" style="${block('blue', 60)}" />
+          <table><tbody><tr><td style="${block('green', 120)}"></td></tr></tbody></table>
+        </div>`
+      )
+    ].join('')
+  );
+
+  const shown = await readShownPaints(page, {previewCell: 'planets'});
+
+  expect(shown).toContain('green');
+  expect(shown).not.toContain('blue');
+  expect(shown).not.toContain('red');
+});
+
+test('with no figure, the first code cell that printed opens the card, ahead of an earlier text cell', async () => {
+  const page = await openPage(
+    [
+      cellItem('intro', `<div data-text-prose="" style="${block('orange', 160)}"></div>`),
+      cellItem('quiet', `<pre aria-label="TypeScript source" style="${block('purple', 80)}"></pre>`),
+      cellItem(
+        'count',
+        `<pre aria-label="TypeScript source" style="${block('teal', 80)}"></pre>
+        <ol aria-label="Console output"><li>3</li></ol>`
+      )
+    ].join('')
+  );
+
+  const shown = await readShownPaints(page, {});
+
+  expect(shown).toContain('teal');
+  expect(shown).not.toContain('orange');
+  expect(shown).not.toContain('purple');
+});
+
+test('with no figure and no code that printed, the card is the title and summary', async () => {
+  const page = await openPage(
+    cellItem('intro', `<div data-text-prose="" style="${block('orange', 160)}"></div>`)
+  );
+
+  const shown = await readShownPaints(page, {});
+
+  expect(shown).toContain('pink');
+  expect(shown).not.toContain('orange');
+});
+
+/*
+ * Helpers.
+ */
+
+/**
+ * A reader page of `cells` under a title.
+ * @sideEffect Launches a browser, closed when the test finishes.
+ */
+async function openPage(cells: string): Promise<Page> {
+  const browser = await chromium.launch({headless: true});
+  onTestFinished(() => browser.close());
+  const page = await (await browser.newContext()).newPage();
+  await page.setContent(
+    `<body style="margin:0;background:white">
+      <header style="${block('pink', 120)}"><h1>Planets</h1><p>A summary.</p></header>
+      <article><ol aria-label="Notebook cells">${cells}</ol></article>
+    </body>`
+  );
+  return page;
+}
+
+/** The paints `page`'s card shows. */
+async function readShownPaints(page: Page, options: {readonly previewCell?: string}): Promise<Paint[]> {
+  const card = await shootPageCard(page, options);
+  if (card === undefined) {
+    throw new Error('The page gave no card.');
+  }
+  const counts = await page.evaluate(countPaints, {
+    png: card.png,
+    paints: PAINTS,
+    tolerance: PAINT_TOLERANCE
+  });
+  return Object.entries(counts)
+    .filter(([, count]) => count >= SHOWN_PIXELS)
+    .map(([paint]) => paint as Paint);
+}
+
+function cellItem(cellName: string, body: string): string {
+  return `<li data-cell="${cellName}" data-reader-section="" aria-label="Cell ${cellName}">${body}</li>`;
+}
+
+function frame(title: string, paint: Paint): string {
+  return `<iframe title="${title}" style="border:0;width:300px;height:150px;display:block" srcdoc="<body style='margin:0;background:${toCss(paint)}'></body>"></iframe>`;
+}
+
+function block(paint: Paint, height: number): string {
+  return `display:block;width:400px;height:${height}px;margin:0;border:0;padding:0;background:${toCss(paint)}`;
+}
+
+function toCss(paint: Paint): string {
+  const {red, green, blue} = PAINTS[paint];
+  return `rgb(${red}, ${green}, ${blue})`;
+}
+
+/** Runs in the page: how many of the card's pixels each paint covers. */
+async function countPaints(options: {
+  png: string;
+  paints: Record<string, {red: number; green: number; blue: number}>;
+  tolerance: number;
+}): Promise<Record<string, number>> {
+  const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${options.png}`)).blob());
+  const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+  const context = canvas.getContext('2d')!;
+  context.drawImage(bitmap, 0, 0);
+  const {data} = context.getImageData(0, 0, bitmap.width, bitmap.height);
+  const entries = Object.entries(options.paints);
+  const counts = Object.fromEntries(entries.map(([name]) => [name, 0]));
+  for (let index = 0; index < data.length; index += 4) {
+    const match = entries.find(
+      ([, paint]) =>
+        Math.abs(data[index]! - paint.red) <= options.tolerance &&
+        Math.abs(data[index + 1]! - paint.green) <= options.tolerance &&
+        Math.abs(data[index + 2]! - paint.blue) <= options.tolerance
+    );
+    if (match !== undefined) {
+      counts[match[0]] = (counts[match[0]] ?? 0) + 1;
+    }
+  }
+  return counts;
+}

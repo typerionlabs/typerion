@@ -1,14 +1,14 @@
 /*
- * A published page's preview card: its opening figure, as the page draws it, set on a 1200 by 630 card
- * of the figure's own surface. The image work happens in the recorder's browser, on a canvas, so the
- * image carries no image library: the figure is shot, its pixels read to find the drawing, and the
- * card drawn and encoded there.
+ * A published page's preview card: its preview cell or opening figure, as the page draws it, set on a
+ * 1200 by 630 card of the figure's own surface. The image work happens in the recorder's browser, on a
+ * canvas, so the image carries no image library: the figure is shot, its pixels read to find the
+ * drawing, and the card drawn and encoded there.
  */
 
 import type {Locator, Page} from 'playwright-core';
 
 import {computeCardBox, computeCardFrame} from '#/record/previewFraming.ts';
-import type {Rgb} from '#/record/previewFraming.ts';
+import type {FrameAnchor, Rgb} from '#/record/previewFraming.ts';
 
 /*
  * Types.
@@ -16,6 +16,14 @@ import type {Rgb} from '#/record/previewFraming.ts';
 
 /** A card as it leaves the recorder, each image as base64. */
 export type PageCard = {readonly png: string; readonly webp: string};
+
+/** What a page's card may be told about its notebook. */
+export type PageCardOptions = {
+  /** The cell the notebook's front matter names as its `preview`. */
+  readonly previewCell?: string;
+};
+
+type Opening = {readonly figure: Locator; readonly anchor: FrameAnchor};
 
 /*
  * Constants.
@@ -36,6 +44,21 @@ const MAX_UPSCALE = 2;
 /** The frames a page's figures draw in, in the order a card prefers them. */
 const FIGURE_FRAMES = 'iframe[title^="View of cell "], iframe[title^="Figure of cell "]';
 
+/** A formula set on its own line, or a diagram, which a page draws in place rather than in a frame. */
+const IN_PAGE_FIGURES = '.katex-display, .diagram svg';
+
+/** The cells a reader page shows, as code, output or both. */
+const SHOWN_CELLS = 'li[data-reader-section]';
+
+/** A cell's Markdown, which marks it a text cell. */
+const TEXT_PROSE = '[data-text-prose]';
+
+/** A cell that shows its code with what it printed or exported. */
+const CODE_WITH_OUTPUT = `${SHOWN_CELLS}:has(pre[aria-label$=" source"]):has(ol[aria-label="Console output"] li, dl[aria-label^="Values of cell "])`;
+
+/** The page's title and summary. */
+const PAGE_HEADING = 'header:has(> h1)';
+
 const WHITE: Rgb = {red: 255, green: 255, blue: 255};
 
 /*
@@ -43,11 +66,15 @@ const WHITE: Rgb = {red: 255, green: 255, blue: 255};
  */
 
 /**
- * The card of the page `page` shows, or `undefined` for a page with no cell to open with.
+ * The card of the page `page` shows, or `undefined` for a page with nothing to open with. A preview
+ * cell the page doesn't show gives way to the card the page would have without one.
  * @sideEffect Scrolls the page, and opens and closes a page of its own to draw on.
  */
-export async function shootPageCard(page: Page): Promise<PageCard | undefined> {
-  const opening = await findOpening(page);
+export async function shootPageCard(
+  page: Page,
+  options: PageCardOptions = {}
+): Promise<PageCard | undefined> {
+  const opening = (await findPreviewCell(page, options.previewCell)) ?? (await findOpening(page));
   if (opening === undefined) {
     return undefined;
   }
@@ -80,18 +107,56 @@ export async function shootPageCard(page: Page): Promise<PageCard | undefined> {
 }
 
 /**
- * What the card shows: the page's first figure, whole, or with no figure its first cell, which keeps
- * its full width and is cut at the card's foot when it runs long.
+ * The preview cell's part a card shows, or `undefined` when the page doesn't show the cell. A text cell
+ * is its words with any formula or diagram in them, so it is taken whole. A data cell is its table,
+ * without the search and paging around it. Any other cell is its figure, or whole with none.
  */
-async function findOpening(
-  page: Page
-): Promise<{readonly figure: Locator; readonly anchor: 'whole' | 'top'} | undefined> {
-  const frame = page.locator(FIGURE_FRAMES).first();
-  if ((await frame.count()) > 0) {
-    return {figure: frame, anchor: 'whole'};
+async function findPreviewCell(page: Page, cellName: string | undefined): Promise<Opening | undefined> {
+  if (cellName === undefined) {
+    return undefined;
   }
-  const cell = page.getByRole('listitem').first();
-  return (await cell.count()) > 0 ? {figure: cell, anchor: 'top'} : undefined;
+  const cell = page
+    .locator(SHOWN_CELLS)
+    .and(page.getByRole('listitem', {name: `Cell ${cellName}`, exact: true}))
+    .first();
+  if ((await cell.count()) === 0) {
+    return undefined;
+  }
+  const whole: Opening = {figure: cell, anchor: 'top'};
+  if ((await cell.locator(TEXT_PROSE).count()) > 0) {
+    return whole;
+  }
+  const parts = [
+    cell.locator(FIGURE_FRAMES),
+    cell.getByRole('group', {name: `Table of cell ${cellName}`, exact: true}).locator('table'),
+    cell.locator(IN_PAGE_FIGURES)
+  ];
+  for (const part of parts) {
+    if ((await part.count()) > 0) {
+      return {figure: part.first(), anchor: 'whole'};
+    }
+  }
+  return whole;
+}
+
+/**
+ * What the card opens with when no preview cell is shown: the page's first figure, whole, or with none
+ * its first cell of code with what it printed or exported, which keeps its full width and is cut at the
+ * card's foot when it runs long, or else the page's title and summary.
+ */
+async function findOpening(page: Page): Promise<Opening | undefined> {
+  const candidates: readonly Opening[] = [
+    {figure: page.locator(FIGURE_FRAMES), anchor: 'whole'},
+    {figure: page.locator(`${SHOWN_CELLS} :is(${IN_PAGE_FIGURES})`), anchor: 'whole'},
+    {figure: page.locator(CODE_WITH_OUTPUT), anchor: 'top'},
+    {figure: page.locator(PAGE_HEADING), anchor: 'whole'}
+  ];
+  for (const candidate of candidates) {
+    if ((await candidate.figure.count()) > 0) {
+      return {figure: candidate.figure.first(), anchor: candidate.anchor};
+    }
+  }
+  return undefined;
 }
 
 /** The color behind the figure: the nearest painted background above its frame, or white. */

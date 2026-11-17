@@ -540,9 +540,12 @@ given that record as `record` shows it before its runtime exists, each frame's b
 height. `readFramePagesText()` from `@typerionlabs/runtime/pages` is the text a host hashes for
 `frameCssHash`.
 
-`shootPageCard(page)` from `@typerionlabs/run/card` shoots a page's preview card: its first view or
-figure, or with none its first cell, set on a 1200 by 630 card of the page's own surface color, as a
-PNG and a WebP in base64. It draws on a canvas in the page's own browser, so it needs no image library.
+`shootPageCard(page, {previewCell})` from `@typerionlabs/run/card` shoots a page's preview card, set
+on a 1200 by 630 card of the page's own surface color, as a PNG and a WebP in base64. A `previewCell`
+the page shows is the card: a text cell whole, a data cell's table without its search and paging, any
+other cell its figure, or whole with none. Without one, or when the page doesn't show it, the card is
+the page's first figure, or its first code cell that printed or exported something, or its title and
+summary. It draws on a canvas in the page's own browser, so it needs no image library.
 
 `computeTextSha256` from `@typerionlabs/format/hash` computes the lowercase SHA-256 of exact UTF-8
 asset or build text, including line endings. It does not replace the separate source and CSS hashes.
