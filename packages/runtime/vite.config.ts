@@ -45,7 +45,12 @@ const NODE_SUITES = [
   'src/sandbox/nativeControls.test.ts',
   'src/sandbox/r/runCell.test.ts',
   'src/sandbox/r/rSvgCanvas.test.ts',
-  'src/sandbox/r/rAnswers.test.ts'
+  'src/sandbox/r/rAnswers.test.ts',
+  'src/runtimeFiles.test.ts',
+  'src/runtimeFilesPage.test.ts',
+  'src/sandbox/runtimeFileReader.test.ts',
+  'src/sandbox/runtimeFilesOpener.test.ts',
+  'src/sandbox/runtimeFileCache.test.ts'
 ];
 
 /** Each page a sandbox serves, by the name its built file takes. */

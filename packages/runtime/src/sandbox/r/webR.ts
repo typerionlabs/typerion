@@ -63,16 +63,18 @@ type CoreFile = keyof typeof WEBR_HASHES;
  */
 
 /** One webR release, which fixes R's version and the version of every package R ships with. */
-const WEBR_URL = 'https://webr.r-wasm.org/v0.6.0/';
+export const WEBR_VERSION = '0.6.0';
+
+export const WEBR_URL = `https://webr.r-wasm.org/v${WEBR_VERSION}/`;
 
 /**
  * The SHA-256 of each file webR loads as it starts, in base64, by its path under `WEBR_URL`. To move to
- * a new release, change `WEBR_URL`, download each file from it, and pin
+ * a new release, change `WEBR_VERSION`, download each file from `WEBR_URL`, and pin
  * `openssl dgst -sha256 -binary <file> | base64`. The CDN sends `R.wasm` gzipped, so its hash is of the
  * file a browser decodes. Check too that the new release's Worker still loads these files, by these
  * names, and pin the files it reads later in `WEBR_LAZY_HASHES`.
  */
-const WEBR_HASHES = {
+export const WEBR_HASHES = {
   'webr.mjs': 'TATTJA3mzT5/WeCBdWFo+qhWb4qLlyUUAHcJOYFcNEo=',
   'webr-worker.js': 'xkKC9eFbUe9HPiZUggMxP4aCCMiYiyx738IsVzDeQYs=',
   'R.js': 'FirbUpER1zmzfvG5+Inrevvk+zKI+KWBZs1tCwT9c3Y=',
