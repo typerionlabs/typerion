@@ -662,7 +662,11 @@ test('a held run names every cell at fault, and says errors once one is not a ty
     {cells: ['d'], lastRunSignatureByCell: new Map()}
   );
 
-  expect(plan).toMatchObject({kind: 'blocked', reason: 'Fix the errors in cells a, b first.'});
+  expect(plan).toMatchObject({
+    kind: 'blocked',
+    reason: 'Fix the errors in cells a, b first.',
+    countReason: 'Fix errors in 2 cells to run'
+  });
 });
 
 test('an all-held data draft stays blocked while carrying a complete zero-body admission', () => {
@@ -685,6 +689,7 @@ test('an all-held data draft stays blocked while carrying a complete zero-body a
   expect(plan).toMatchObject({
     kind: 'blocked',
     reason: 'Fix the values that don’t fit in cell data first.',
+    countReason: 'Fix values that don’t fit in 1 cell to run',
     cause: {kind: 'type-errors', cellNames: ['data']},
     admission: {
       executed: [],
@@ -717,6 +722,7 @@ test('an import from below refuses admission even when an independent body could
   expect(plan).toMatchObject({
     kind: 'blocked',
     reason: 'Cells can only import cells above them. Check cell reader.',
+    countReason: '1 cell imports a cell below',
     cause: {kind: 'import-order', cellNames: ['reader']}
   });
   if (plan.kind === 'blocked') {

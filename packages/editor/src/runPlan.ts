@@ -45,6 +45,8 @@ export type RunPlan =
   | {
       readonly kind: 'blocked';
       readonly reason: string;
+      /** The reason by how many cells are at fault, as the line above the cells says it for Run all. */
+      readonly countReason?: string;
       /** Errors that leave nothing to run, or a cell that imports one below it, and the cells at fault. */
       readonly cause?: {
         readonly kind: 'type-errors' | 'import-order';
@@ -103,7 +105,7 @@ export function planRun(
   const upward = listUpwardImports(notebook, problems);
   if (upward.length > 0) {
     const cause = {kind: 'import-order', cellNames: upward} as const;
-    return {kind: 'blocked', reason: describeRunBlock(cause, problems, notebook), cause};
+    return {kind: 'blocked', ...describeRunBlock(cause, problems, notebook), cause};
   }
   return computeCheckedRun({built, problems, notebook, imports, targets});
 }
@@ -129,19 +131,28 @@ export function listCellsEditedSince(
 }
 
 /**
- * Why a run is held, naming the cells at fault as their headers name them. A data cell's errors are
- * values that don't fit its columns, so the notice names them so.
+ * Why a run is held, naming the cells at fault as their headers name them, and by their count. A data
+ * cell's errors are values that don't fit its columns, so the notice names them so.
  */
 function describeRunBlock(
   cause: RunBlockCause,
   problems: readonly CompileProblem[],
   notebook: Notebook
-): string {
-  const cellList = `${cause.cellNames.length === 1 ? 'cell' : 'cells'} ${cause.cellNames.join(', ')}`;
+): {readonly reason: string; readonly countReason: string} {
+  const count = cause.cellNames.length;
+  const cellList = `${count === 1 ? 'cell' : 'cells'} ${cause.cellNames.join(', ')}`;
+  const cellCount = count === 1 ? '1 cell' : `${count} cells`;
   if (cause.kind === 'import-order') {
-    return `Cells can only import cells above them. Check ${cellList}.`;
+    return {
+      reason: `Cells can only import cells above them. Check ${cellList}.`,
+      countReason: `${cellCount} ${count === 1 ? 'imports' : 'import'} a cell below`
+    };
   }
-  return `Fix the ${computeBlockingProblem(cause.cellNames, problems, notebook)} in ${cellList} first.`;
+  const problem = computeBlockingProblem(cause.cellNames, problems, notebook);
+  return {
+    reason: `Fix the ${problem} in ${cellList} first.`,
+    countReason: `Fix ${problem} in ${cellCount} to run`
+  };
 }
 
 function computeBlockingProblem(
@@ -204,7 +215,7 @@ function computeCheckedRun({
   if (captured?.kind === 'refused') {
     if (selection.kind === 'blocked') {
       const cause = {kind: 'type-errors', cellNames: selection.cellNames} as const;
-      return {kind: 'blocked', reason: describeRunBlock(cause, problems, notebook), cause};
+      return {kind: 'blocked', ...describeRunBlock(cause, problems, notebook), cause};
     }
     return {kind: 'blocked', reason: captured.reason};
   }
@@ -216,7 +227,7 @@ function computeCheckedRun({
   };
   if (selection.kind === 'blocked') {
     const cause = {kind: 'type-errors', cellNames: selection.cellNames} as const;
-    return {kind: 'blocked', reason: describeRunBlock(cause, problems, notebook), cause, admission: plan};
+    return {kind: 'blocked', ...describeRunBlock(cause, problems, notebook), cause, admission: plan};
   }
   return {kind: 'run', ...plan};
 }

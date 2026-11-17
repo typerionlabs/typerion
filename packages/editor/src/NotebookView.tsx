@@ -258,6 +258,7 @@ type NotebookCellProps = {
   readSource: () => string;
   onDataChange: (source: string, settings: DataSettings) => void;
   onRevealProblem: (problem: CellProblem) => void;
+  onRevealCellError: (cellName: string) => void;
   runs: RunStore;
   /** The sandbox the cell's view and figure frames load from. */
   sandboxOrigin: string;
@@ -307,6 +308,8 @@ const DATA_EDIT_RUN_DEBOUNCE_MS = 300;
 const NO_AUTOMATIC_TARGETS: readonly string[] = [];
 
 const NO_PROBLEMS: readonly CellProblem[] = [];
+/** Where a cell with no error left to show takes the focus. */
+const CELL_START: CellSpan = {from: 0, to: 0};
 const NO_RUN_SOURCES: RunSources = new Map();
 const NO_ADMITTED_NAMES: ReadonlySet<string> = new Set();
 const NO_ADMITTED_CELLS: readonly RunCell[] = [];
@@ -519,6 +522,15 @@ export function NotebookView({
     }
   };
 
+  /** @sideEffect Focuses the cell's first error, or its start once it has none left. */
+  const revealCellError = (cellName: string): void => {
+    const shownRows = rows.filter(candidate => candidate.cell.name === cellName);
+    const added = {text, queryProblems, packageProblems};
+    const [firstError] = readShownErrors(shownRows, store.getState().cells.entities, added);
+    const span = firstError === undefined ? CELL_START : {from: firstError.from, to: firstError.to};
+    revealCell(cellName, span);
+  };
+
   const handleSourceChange = (cellName: string, source: string): void => {
     const checking = checkingRef.current;
     sourcesRef.current.set(cellName, source);
@@ -634,8 +646,8 @@ export function NotebookView({
   const startCheckedRun: StartCheckedRun = (checked, plan, sources, request, pressedReason) => {
     const checking = checkingRef.current;
     const runtime = runtimeRef.current;
-    const reason = computeBlockedReason(plan, runtime);
     const active = checking.running ?? request;
+    const reason = computeBlockedReason(plan, runtime, readNoticeForm(active));
     retainDataHeldTargets(checking, checked.notebook, plan, active);
     const admitted = readRunAdmission(plan);
     const admission =
@@ -843,6 +855,7 @@ export function NotebookView({
         });
       }}
       onRevealProblem={problem => revealCell(cell.name, {from: problem.from, to: problem.to})}
+      onRevealCellError={revealCellError}
       readSource={() => sourcesRef.current.get(cell.name) ?? cell.source}
       runs={runs}
       sandboxOrigin={sandboxOrigin}
@@ -1133,6 +1146,7 @@ function NotebookCell({
   readSource,
   onDataChange,
   onRevealProblem,
+  onRevealCellError,
   runs,
   sandboxOrigin,
   runtimeKey,
@@ -1169,6 +1183,7 @@ function NotebookCell({
       problems={problems}
       dataActions={dataActions}
       onRevealProblem={onRevealProblem}
+      onRevealCellError={onRevealCellError}
       run={run}
       runBlock={cell.runBlock}
       changeMark={cell.changeMark}
@@ -1469,7 +1484,7 @@ function useDraftObservation(): DraftObserver {
         // A host can act on a checker that never answered no differently from one that failed.
         check: summary.kind === 'unanswered' ? {kind: 'crashed' as const, message: summary.message} : summary,
         names: plan.kind === 'run' ? plan.executed : [],
-        blockedReason: computeBlockedReason(plan, runtime)
+        blockedReason: computeBlockedReason(plan, runtime, 'names')
       };
       setObservation(current => ({...current, settled}));
     },
@@ -1847,9 +1862,22 @@ function useNotebookDocument(
 }
 
 /** Why a run can't start, or `undefined` when it can. */
-function computeBlockedReason(plan: RunPlan, runtime: RuntimeHost | undefined): string | undefined {
+/** A run of every cell says why it can't go by count, and a run of one cell names the cells to fix. */
+function readNoticeForm(request: RunRequest): 'count' | 'names' {
+  return request.pressedIn === undefined ? 'count' : 'names';
+}
+
+/**
+ * Why a run can't go, by count for a run of every cell, whose notice is the one line above the cells,
+ * and by name for a run of one cell, which says which to fix.
+ */
+function computeBlockedReason(
+  plan: RunPlan,
+  runtime: RuntimeHost | undefined,
+  form: 'count' | 'names'
+): string | undefined {
   if (plan.kind === 'blocked') {
-    return plan.reason;
+    return form === 'count' ? (plan.countReason ?? plan.reason) : plan.reason;
   }
   return runtime === undefined
     ? 'The notebook’s runtime has stopped. Reload the page to start it.'

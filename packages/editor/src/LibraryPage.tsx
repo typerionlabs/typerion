@@ -1,11 +1,12 @@
 import type {SourceRecord} from '@typerionlabs/format/references';
 import type {RecordedViewSnapshot} from '@typerionlabs/runtime/recording';
-import {Notice, renameGlyph} from '@typerionlabs/ui';
+import {downloadGlyph, Notice, renameGlyph, useIsHydrated} from '@typerionlabs/ui';
 import {useState} from 'react';
 
 import {useApp} from '#/AppProvider.tsx';
 import {ConstantsArticle} from '#/ConstantsArticle.tsx';
 import type {ConstantEntry} from '#/ConstantsArticle.tsx';
+import {downloadNotebookText} from '#/lib/notebookDownload.ts';
 import {NotebookReader} from '#/NotebookReader.tsx';
 import {PageFrame} from '#/PageFrame.tsx';
 import {PageHeading} from '#/PageHeading.tsx';
@@ -104,7 +105,19 @@ function NotebookPage({
   readonly readRecordedFigure: ReadRecordedFigure | undefined;
 }) {
   const {host} = useApp();
+  const isHydrated = useIsHydrated();
   const [copying, setCopying] = useState<{isPending: boolean; problem?: string}>({isPending: false});
+  // The article's file as published, which a reader can keep or open elsewhere without a copy.
+  const download = (): void => {
+    try {
+      downloadNotebookText(article.text, article.title);
+    } catch (error) {
+      setCopying({
+        isPending: false,
+        problem: `Couldn’t download this notebook. ${error instanceof Error ? error.message : String(error)}`
+      });
+    }
+  };
   const editCopy = async (): Promise<void> => {
     setCopying({isPending: true});
     try {
@@ -127,7 +140,8 @@ function NotebookPage({
       glyph: renameGlyph,
       isPending: copying.isPending,
       onAction: () => void editCopy()
-    }
+    },
+    {id: 'download', label: 'Download', glyph: downloadGlyph, isDisabled: !isHydrated, onAction: download}
   ];
   return (
     <PageFrame title={article.title} actions={actions}>

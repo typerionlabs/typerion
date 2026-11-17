@@ -91,6 +91,8 @@ export function CellView(props: {
   /** What the cell's first run downloaded for its packages, shown to its author only. */
   readonly packageCost?: PackageCost | undefined;
   readonly onRevealProblem?: (problem: CellProblem) => void;
+  /** Shows another cell's first error, where a press of "Waiting on" that cell goes. */
+  readonly onRevealCellError?: (cellName: string) => void;
   readonly dataActions?: DataGridActions | undefined;
   readonly authoring: CellAuthoring;
   readonly marks?: TextMarks;
@@ -125,12 +127,14 @@ export function CellView(props: {
     onStop,
     onControlChange
   } = props;
+  const status = computeCellStatus(problems, run, edits, sourceCell.language);
   return (
     <article {...anchor} className={cell} aria-label={`Cell ${sourceCell.name}`}>
       <CellHeader
         cellName={sourceCell.name}
         language={sourceCell.language}
-        status={computeCellStatus(problems, run, edits)}
+        status={status}
+        onStatusPress={computeStatusPress(status, props)}
         run={run}
         authoring={authoring}
         changeMark={changeMark}
@@ -255,12 +259,14 @@ function TextCellView(
     );
   const prose = renderTextProse(props, isEditing ? 'editing' : 'article');
   const runOutput = renderTextRunOutput(props, controls);
+  const textStatus = computeCellStatus(problems, run, edits, 'md');
   return (
     <article {...props.anchor} className={cell} aria-label={`Cell ${cellName}`}>
       <CellHeader
         cellName={cellName}
         language="md"
-        status={computeCellStatus(problems, run, edits)}
+        status={textStatus}
+        onStatusPress={computeStatusPress(textStatus, props)}
         run={run}
         authoring={authoring}
         changeMark={props.changeMark}
@@ -372,6 +378,7 @@ function CellHeader({
   cellName,
   language,
   status,
+  onStatusPress,
   run,
   authoring,
   changeMark,
@@ -384,6 +391,8 @@ function CellHeader({
   cellName: string;
   language: CellLanguage;
   status: CellStatus;
+  /** What a press of the status does, when it names something to fix. */
+  onStatusPress: (() => void) | undefined;
   run: CellRun;
   authoring: CellAuthoring;
   changeMark: ChangeMark | undefined;
@@ -394,20 +403,14 @@ function CellHeader({
   textAction?: ReactNode;
 }) {
   const isStoppable = useIsLongRunning(run) && STOPPABLE_LANGUAGES.has(language);
-  // Run is a React handler, so it waits for hydration rather than doing nothing before it.
-  const isHydrated = useIsHydrated();
   const shownStatus = useSettledStatus(isStoppable ? STILL_RUNNING_STATUS : status, run.status);
-  const runAction =
-    language === 'data'
-      ? undefined
-      : (textAction ?? <RunButton cellName={cellName} isHydrated={isHydrated} onRun={onRun} />);
   return (
     <header className={cellHeader} data-status-kind={shownStatus.shortKind}>
       <CellHeading cellName={cellName} language={language} authoring={authoring} />
       {renderExportsMarker(notebookExports)}
       <HiddenInReadMark readParts={authoring.actions.readParts} />
       <ChangeMarkText mark={changeMark} />
-      <StatusText status={shownStatus} />
+      <StatusText status={shownStatus} press={{forText: status.text, onPress: onStatusPress}} />
       {/* The menu sits before Run, so Run keeps the far end, where a hand finds it. */}
       <CellMenu
         cellName={cellName}
@@ -420,9 +423,29 @@ function CellHeader({
           Stop
         </Button>
       )}
-      {runAction}
+      <RunAction cellName={cellName} language={language} textAction={textAction} onRun={onRun} />
     </header>
   );
+}
+
+/** A code cell's Run, or a text cell's own action. A data cell runs as it is edited, so it has none. */
+function RunAction({
+  cellName,
+  language,
+  textAction,
+  onRun
+}: {
+  cellName: string;
+  language: CellLanguage;
+  textAction: ReactNode | undefined;
+  onRun: () => void;
+}) {
+  // Run is a React handler, so it waits for hydration rather than doing nothing before it.
+  const isHydrated = useIsHydrated();
+  if (language === 'data') {
+    return undefined;
+  }
+  return textAction ?? <RunButton cellName={cellName} isHydrated={isHydrated} onRun={onRun} />;
 }
 
 /**
@@ -471,17 +494,37 @@ function RunButton({
 
 /**
  * The run status, drawn in a short form on a phone so the name keeps its room beside Run. Each form is
- * whole or gone: a timing drops its unit, then its number, and a word holds its width.
+ * whole or gone: a timing drops its unit, then its number, and a word holds its width. A status that
+ * names something to fix is a button that goes there, named by its whole words.
  */
-function StatusText({status}: {status: CellStatus}) {
-  return (
-    <span className={cellStatus({tone: status.tone})} role="status" title={status.text}>
+function StatusText({
+  status,
+  press
+}: {
+  status: CellStatus;
+  /** The press of the status it is for, which a settling status still showing an earlier one lacks. */
+  press: {readonly forText: string; readonly onPress: (() => void) | undefined};
+}) {
+  const onPress = press.forText === status.text ? press.onPress : undefined;
+  const forms = (
+    <>
       <span className={statusFull}>
         <StatusParts parts={[status.text]} />
       </span>
       <span className={statusShort} aria-hidden>
         <StatusParts parts={splitShortStatus(status)} />
       </span>
+    </>
+  );
+  return (
+    <span className={cellStatus({tone: status.tone})} role="status" title={status.text}>
+      {onPress === undefined ? (
+        forms
+      ) : (
+        <Button variant="text" className={statusButton} onPress={onPress}>
+          {forms}
+        </Button>
+      )}
     </span>
   );
 }
@@ -804,6 +847,9 @@ const statusFull = css({...statusLine, '@cellHeader/fullLabelsDown': {srOnly: tr
 
 const statusShort = css({display: 'none', '@cellHeader/fullLabelsDown': statusLine});
 
+/** As wide as the status, so its words end where a plain status's would. */
+const statusButton = css({display: 'block', width: 'fill', textAlign: 'end'});
+
 /** Clips the editor to the cell's rounded corners. The header stays unclipped for its popovers. */
 const cellBody = css({
   display: 'grid',
@@ -990,6 +1036,23 @@ function computeStatusPhase(tone: CellStatus['tone'], runStatus: CellRun['status
     return 'busy';
   }
   return runStatus === 'finished' && tone !== 'error' ? 'finished' : 'other';
+}
+
+/** The status's press: to the cell's own first error, or to the first error of the cell it waits on. */
+function computeStatusPress(status: CellStatus, props: CellViewProps): (() => void) | undefined {
+  const {problems, run, onRevealProblem, onRevealCellError} = props;
+  if (status.goesTo === 'first error') {
+    const firstError = problems.find(problem => problem.severity === 'error');
+    if (firstError === undefined || onRevealProblem === undefined) {
+      return undefined;
+    }
+    return () => onRevealProblem(firstError);
+  }
+  const waitingOn = run.waitingOn;
+  if (status.goesTo === 'waited-on cell' && waitingOn !== undefined && onRevealCellError !== undefined) {
+    return () => onRevealCellError(waitingOn);
+  }
+  return undefined;
 }
 
 /** A timing's number and its unit, which drops first, or a word whole. */

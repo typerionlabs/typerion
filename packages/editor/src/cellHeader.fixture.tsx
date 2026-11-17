@@ -39,12 +39,13 @@ export async function holdViewport(size: {width: number; height: number}): Promi
 
 /**
  * A cell's header, long-named unless said, at the narrowest a phone's page lays it out, with its
- * exports badge.
+ * exports badge. Given `onRevealCellError`, a status that waits on a cell goes to it.
  */
 export async function renderPhoneHeader(
   run: CellRun,
   name: string = LONG_CELL_NAME,
-  load: RuntimeLoad = 'ready'
+  load: RuntimeLoad = 'ready',
+  onRevealCellError?: (cellName: string) => void
 ) {
   const cell = {name, language: 'ts' as const, source: 'export const a = 1;'};
   const screen = await render(
@@ -57,6 +58,7 @@ export async function renderPhoneHeader(
             renderSource={() => undefined}
             links={IDLE_LINKS}
             problems={[]}
+            onRevealCellError={onRevealCellError}
             run={run}
             runBlock={undefined}
             edits="unedited"

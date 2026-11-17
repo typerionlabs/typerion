@@ -992,7 +992,7 @@ test(
 
     await replaceSource('renamed', "export const broken: number = 'not a number';");
     await pressRunAll();
-    await expect.element(page.getByText('Fix the type errors in cell renamed first.')).toBeVisible();
+    await expect.element(page.getByText('Fix type errors in 1 cell to run')).toBeVisible();
     expect(readExport('renamed', 'seen')).toBe('7');
     await replaceSource('renamed', SLIDER_SOURCE);
     await pressRunAll();
@@ -1610,6 +1610,16 @@ test(
     await expect.element(readStatus('reader')).toHaveAttribute('title', 'Waiting on source');
     await expect.element(readStatus('source')).toHaveAttribute('title', '1 type error');
     expect(readExport('reader', 'twice')).toBe('2');
+    // The wait goes to the error it waits on, in the code of the cell it names.
+    await page
+      .getByRole('article', {name: 'Cell reader'})
+      .getByRole('button', {name: 'Waiting on source'})
+      .click();
+    await vi.waitFor(() => {
+      const view = readEditorView('source');
+      expect(view.hasFocus).toBe(true);
+      expect(view.state.sliceDoc(view.state.selection.main.from, view.state.selection.main.to)).toBe('base');
+    });
 
     await replaceSource('source', 'export const base = 5;');
     await pressRunAll();
@@ -1773,6 +1783,18 @@ export const apart = 3;
     await waitForExport('apart', 'apart', '3');
     await expect.element(readStatus('count')).toHaveAttribute('title', 'Waiting on stars');
     expect(readExport('count', 'total')).toBeUndefined();
+
+    // Each status goes to the value that doesn't fit, from the cell held back and from its own header.
+    const stars = page.getByRole('article', {name: 'Cell stars'});
+    const misfit = stars.getByRole('gridcell', {name: 'heavy', exact: true});
+    await page
+      .getByRole('article', {name: 'Cell count'})
+      .getByRole('button', {name: 'Waiting on stars'})
+      .click();
+    await expect.element(misfit).toHaveFocus();
+    (document.activeElement as HTMLElement | null)?.blur();
+    await stars.getByRole('button', {name: '1 value doesn’t fit'}).click();
+    await expect.element(misfit).toHaveFocus();
   },
   TEST_TIMEOUT_MS
 );

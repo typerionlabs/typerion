@@ -1,3 +1,5 @@
+import type {CellLanguage} from '@typerionlabs/format';
+
 import type {CellProblem} from '#/cellProblems.ts';
 import type {CellRun} from '#/runStates.ts';
 
@@ -14,6 +16,8 @@ export type CellStatus = {
   readonly shortText: string;
   readonly shortKind: 'timing' | 'word';
   readonly tone: 'muted' | 'busy' | 'ok' | 'error';
+  /** Where a press of a status that names something to fix goes: its first error, or the cell it waits on. */
+  readonly goesTo?: 'first error' | 'waited-on cell';
 };
 
 /*
@@ -27,19 +31,21 @@ export type CellStatus = {
 export function computeCellStatus(
   problems: readonly CellProblem[],
   run: CellRun,
-  edits: 'edited' | 'unedited'
+  edits: 'edited' | 'unedited',
+  language: CellLanguage
 ): CellStatus {
   const errors = problems.filter(problem => problem.severity === 'error');
   if (errors.length > 0) {
-    return {
-      text: describeErrors(errors),
-      shortText: errors.length === 1 ? '1 error' : `${errors.length} errors`,
-      shortKind: 'word',
-      tone: 'error'
-    };
+    return computeErrorStatus(errors, language);
   }
   if (run.waitingOn !== undefined) {
-    return {text: `Waiting on ${run.waitingOn}`, shortText: 'Held', shortKind: 'word', tone: 'muted'};
+    return {
+      text: `Waiting on ${run.waitingOn}`,
+      shortText: 'Held',
+      shortKind: 'word',
+      tone: 'muted',
+      goesTo: 'waited-on cell'
+    };
   }
   if (
     (run.status === 'failed' || run.status === 'skipped') &&
@@ -80,4 +86,23 @@ export function computeCellStatus(
 export function describeErrors(errors: readonly CellProblem[]): string {
   const noun = errors.every(problem => problem.isTypeError) ? 'type error' : 'error';
   return errors.length === 1 ? `1 ${noun}` : `${errors.length} ${noun}s`;
+}
+
+/** A data cell's errors are its values that don't fit, so its header names them so and goes to the first. */
+function computeErrorStatus(errors: readonly CellProblem[], language: CellLanguage): CellStatus {
+  if (language === 'data') {
+    return {
+      text: errors.length === 1 ? '1 value doesn’t fit' : `${errors.length} values don’t fit`,
+      shortText: `${errors.length} to fix`,
+      shortKind: 'word',
+      tone: 'error',
+      goesTo: 'first error'
+    };
+  }
+  return {
+    text: describeErrors(errors),
+    shortText: errors.length === 1 ? '1 error' : `${errors.length} errors`,
+    shortKind: 'word',
+    tone: 'error'
+  };
 }

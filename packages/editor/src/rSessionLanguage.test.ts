@@ -76,6 +76,17 @@ describe('computeRHover', () => {
 
     expect(hover?.markdown).toBe('```r\nrnorm(n, mean = 0, sd = 1)\n# The *Normal* Distribution\n```');
   });
+
+  it("titles the typerion package's own functions, which have no help pages, and no other name", () => {
+    const parameters = [{name: 'value', default: undefined}];
+    const titleOf = (name: string): string | undefined =>
+      computeRHover({name, from: 0, to: name.length}, {kind: 'hover', parameters})?.markdown.split('\n# ')[1];
+
+    expect(titleOf('typerion::date')).toContain('picks from a calendar');
+    expect(titleOf('typerion::datetime')).toContain('POSIXct in its zone');
+    expect(titleOf('date')).toBeUndefined();
+    expect(titleOf('glue::glue')).toBeUndefined();
+  });
 });
 
 describe('computeRCompletions', () => {

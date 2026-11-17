@@ -1,13 +1,17 @@
 import '#/index.css';
 import {configureStore, createAction} from '@reduxjs/toolkit';
 import {readNotebookFile} from '@typerionlabs/format';
-import {expect, onTestFinished, test} from 'vitest';
+import {expect, onTestFinished, test, vi} from 'vitest';
+import {page, userEvent} from 'vitest/browser';
 
 import {createDeferred} from '#/async.fixture.ts';
 import {createBrowserStore} from '#/createBrowserStore.ts';
 import {createMemoryHost} from '#/host.fixture.ts';
+import {downloadNotebookText} from '#/lib/notebookDownload.ts';
 import {COPY_TEXT, pressEditCopy, renderCopyPage, SANDBOX_ORIGIN} from '#/libraryCopy.fixture.tsx';
 import type {EditorHost, LibraryCopyTarget} from '#/types/host.ts';
+
+vi.mock('#/lib/notebookDownload.ts', () => ({downloadNotebookText: vi.fn()}));
 
 /*
  * Constants.
@@ -119,4 +123,23 @@ test('a refused captured creation preserves the existing notebook and navigates 
   expect(await browser.readSaved(occupied.id)).toMatchObject({savedText: original?.savedText});
   await expect.element(screen.getByLabelText('First destination')).toHaveTextContent('/');
   await expect.element(screen.getByLabelText('Next destination')).toHaveTextContent('/');
+});
+
+test('Download saves the article as published, named for its title, with no copy made', async () => {
+  const host = createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN});
+  await renderCopyPage(host, undefined, {first: host, next: host});
+  const kept = await host.store.list();
+
+  const direct = page.getByRole('button', {name: 'Download', exact: true});
+  if (direct.query() === null) {
+    await userEvent.click(page.getByRole('button', {name: 'More actions', exact: true}));
+    await userEvent.click(page.getByRole('menuitem', {name: 'Download', exact: true}));
+  } else {
+    await userEvent.click(direct);
+  }
+
+  await vi.waitFor(() =>
+    expect(downloadNotebookText).toHaveBeenCalledExactlyOnceWith(COPY_TEXT, 'Capture boundary article')
+  );
+  expect(await host.store.list()).toEqual(kept);
 });

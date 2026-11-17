@@ -31,6 +31,7 @@ import {drawSelection, EditorView, keymap, lineNumbers, tooltips} from '@codemir
 import {tags} from '@lezer/highlight';
 import type {CellLanguage} from '@typerionlabs/format';
 
+import {completeBibtex} from '#/bibtexCompletion.ts';
 import type {CellProblem} from '#/cellProblems.ts';
 import {citationCompletionSource} from '#/citationCompletion.ts';
 import {EDITOR_KEYBOARD_HINT_ID} from '#/EditorKeyboardHint.tsx';
@@ -342,6 +343,9 @@ function computeLanguageFeatures(
 ): Extension {
   const citationSources =
     language === 'md' && citations !== undefined ? [citationCompletionSource(citations)] : [];
+  if (language === 'bibtex') {
+    return autocompletion({defaultKeymap: false, override: [completeBibtex]});
+  }
   if (service === undefined) {
     return citationSources.length === 0
       ? []

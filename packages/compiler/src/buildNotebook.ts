@@ -14,6 +14,7 @@ import {CELL_NAME_PATTERN} from '@typerionlabs/format/schemas';
 import type {PythonNamedPin} from '@typerionlabs/python';
 import {normalizePythonPackageName} from '@typerionlabs/python/names';
 
+import {computeSecondFaceProblems} from '#/cellFaces.ts';
 import {readCompilers} from '#/compileTools.ts';
 import type {CompileTools} from '#/compileTools.ts';
 import {readDefinitionPositions} from '#/definitionPositions.ts';
@@ -239,6 +240,7 @@ export async function buildNotebook(
     ...visibility.cells,
     ...computeOrderProblems(notebook.cells, layout.cells, modules),
     ...computeEmittedProblems(layout.cells, modules),
+    ...computeSecondFaceProblems(notebook.cells),
     ...computeSqlProblems(notebook.cells, modules),
     ...computeImplicitPackageProblems(layout.cells, modules, acquisition),
     ...computePackageWarnings(notebook.cells, packages, acquisition),

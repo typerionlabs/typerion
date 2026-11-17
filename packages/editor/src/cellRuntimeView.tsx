@@ -21,6 +21,9 @@ import {css, cva} from '#styled-system/css/index.js';
 
 const STILL_RUNNING_MS = 10_000;
 
+/** The copy's own locale, so a count reads the same on the server and in every reader's browser. */
+const COUNT_LOCALE = 'en-US';
+
 /** A view cell's frame, drawn with the controls it's given in its figure, or none for any other cell. */
 export function computeViewFrame(
   cell: ReaderCell,
@@ -115,7 +118,7 @@ export function ConsoleLogList({run}: {readonly run: CellRun}) {
     <ol className={logList} tabIndex={0} aria-label="Console output">
       {run.omittedLogs > 0 && (
         <li className={logLine({level: 'info'})}>
-          … {run.omittedLogs} earlier {run.omittedLogs === 1 ? 'line' : 'lines'}
+          … {run.omittedLogs.toLocaleString(COUNT_LOCALE)} earlier {run.omittedLogs === 1 ? 'line' : 'lines'}
         </li>
       )}
       {run.logs.map((entry, index) => (

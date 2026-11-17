@@ -14,7 +14,7 @@ const meta = {
   component: Button,
   args: {children: 'Save', variant: 'secondary', size: 'md', isDisabled: false},
   argTypes: {
-    variant: {control: 'inline-radio', options: ['primary', 'secondary', 'quiet', 'insert', 'chip']},
+    variant: {control: 'inline-radio', options: ['primary', 'secondary', 'quiet', 'insert', 'chip', 'text']},
     size: {control: 'inline-radio', options: ['md', 'sm']}
   },
   parameters: {controls: {include: ['children', 'variant', 'size', 'isDisabled']}}
@@ -38,6 +38,7 @@ export const Looks: Story = {
       <Button variant="chip" size="sm">
         No exports
       </Button>
+      <Button variant="text">Waiting on stars</Button>
       <Button variant="primary" size="sm">
         Run
       </Button>

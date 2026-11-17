@@ -3,7 +3,7 @@ import {QueryClient} from '@tanstack/react-query';
 import {SidePanel} from '@typerionlabs/ui';
 import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
-import {userEvent} from 'vitest/browser';
+import {page, userEvent} from 'vitest/browser';
 
 import {AppProvider} from '#/AppProvider.tsx';
 import {AppShell} from '#/AppShell.tsx';
@@ -32,6 +32,9 @@ idle = "1.2.0"
 \`\`\`
 `;
 const CHECK_MS = 30_000;
+
+/** A phone's width, where a panel is a sheet and the notebooks are a drawer. */
+const NARROW_PX = 390;
 
 /*
  * Tests.
@@ -75,6 +78,25 @@ test('the core and host panels open one at a time and keep the active opener', a
   await expect.element(tools).toHaveFocus();
   await button.click();
   await expect.element(screen.getByRole('heading', {name: 'Dependencies', exact: true})).toHaveFocus();
+});
+
+test('on a narrow window the notebooks drawer closes the panel’s sheet, so the two never stack', async () => {
+  const {screen} = await openPanelDraft('core');
+  await resizeViewport(NARROW_PX);
+  const direct = page.getByRole('button', {name: /^Dependencies/});
+  if (direct.query() === null) {
+    await userEvent.click(page.getByRole('button', {name: 'More actions', exact: true}));
+    await userEvent.click(page.getByRole('menuitem', {name: /^Dependencies/}));
+  } else {
+    await userEvent.click(direct);
+  }
+  const sheet = screen.getByRole('dialog', {name: 'Dependencies'});
+  await expect.element(sheet).toBeVisible();
+
+  await userEvent.keyboard('{ControlOrMeta>}b{/ControlOrMeta}');
+
+  await expect.element(screen.getByRole('dialog', {name: 'Your notebooks'})).toBeVisible();
+  await expect.element(sheet).not.toBeInTheDocument();
 });
 
 test('Cancel restores version focus and a preview cannot overwrite edits made after its check', async () => {

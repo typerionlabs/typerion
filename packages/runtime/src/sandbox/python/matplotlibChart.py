@@ -18,6 +18,8 @@ _UNIX_EPOCH = _chart_datetime.datetime(1970, 1, 1, tzinfo=_chart_datetime.timezo
 _POINTS_PER_INCH = 72
 _MARK_EDGE_MARGIN = 0.5
 _BIN_EDGE_RELATIVE_TOLERANCE = 1e-9
+# Marks Vega-Lite draws with no x or y axis, by what an Altair chart of them picks instead.
+_AXISLESS_MARKS = {'arc': 'slices', 'geoshape': 'shapes'}
 # Sentinel inks become theme-aware legend paint after Matplotlib writes its SVG.
 _LEGEND_FACE = '#fffffe'
 _LEGEND_EDGE = '#000001'
@@ -185,6 +187,8 @@ def chart(figure, *, alt=None, zoom=False, pick=None, label=None):
         if zoom:
             raise ValueError('zoom=True is for Matplotlib figures. An Altair chart zooms with .interactive().')
         spec = figure.to_dict()
+        if pick in ('x', 'y', 'xy'):
+            _refuse_axisless_altair_pick(spec, pick)
         if alt is not None:
             spec['description'] = alt
         display = {'kind': 'vega-lite', 'specJson': _chart_json.dumps(spec, allow_nan=False)}
@@ -495,6 +499,20 @@ def _attach_chart_rows(owner, figure, display, read_rows=None):
         if error.js_error.name != 'RangeError':
             raise
         display['dataError'] = str(error.js_error.message)
+
+
+def _refuse_axisless_altair_pick(spec, pick):
+    """Refuse an axis pick on a pie or a map in Python's spelling, before the chart draws."""
+    layers = spec.get('layer') if isinstance(spec.get('layer'), list) else []
+    mark = next((node.get('mark') for node in [spec, *layers] if isinstance(node, dict) and 'mark' in node), None)
+    mark_type = mark.get('type') if isinstance(mark, dict) else mark
+    marks = _AXISLESS_MARKS.get(mark_type)
+    if marks is None:
+        return
+    raise ValueError(
+        f"An Altair {mark_type} chart has no {pick[0]} axis to pick along. "
+        f"It picks its {marks}: pick='point' for one, or pick='points' for several."
+    )
 
 
 def _altair_rows(spec):

@@ -102,7 +102,7 @@ test(
     await pressRunAll();
     await expect
       .poll(() => document.body.textContent, {timeout: FIRST_RUN_TIMEOUT_MS})
-      .toContain('Fix the type errors in cell config first.');
+      .toContain('Fix type errors in 1 cell to run');
   },
   TEST_TIMEOUT_MS
 );

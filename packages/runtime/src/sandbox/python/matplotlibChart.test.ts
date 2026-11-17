@@ -937,6 +937,13 @@ chart(figure.configure_axis(labelFontSize=17))`
           source:
             imports +
             `chart(alt.Chart(alt.Data(values=rows)).mark_bar().encode(x='day:N', y='rain:Q'), zoom=True)`
+        },
+        {
+          name: 'altairPieAxisRefused',
+          language: 'python',
+          source:
+            imports +
+            `chart(alt.Chart(alt.Data(values=rows)).mark_arc().encode(theta='rain:Q', color='day:N'), pick='x')`
         }
       ]);
       for (const [name, description] of [
@@ -960,6 +967,15 @@ chart(figure.configure_axis(labelFontSize=17))`
       expect(
         runtime.messages.findLast(message => readCellResult(message)?.name === 'altairZoomRefused')
       ).toMatchObject({type: 'cell-failed', name: 'altairZoomRefused'});
+      // A pie has no axis, so its refusal says what it picks, spelled as Python writes the option.
+      expect(
+        runtime.messages.findLast(message => readCellResult(message)?.name === 'altairPieAxisRefused')
+      ).toMatchObject({
+        type: 'cell-failed',
+        error: expect.stringContaining(
+          "An Altair arc chart has no x axis to pick along. It picks its slices: pick='point' for one, or pick='points' for several."
+        )
+      });
     },
     PYODIDE_PACKAGES_TEST_TIMEOUT_MS
   );

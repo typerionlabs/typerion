@@ -2,8 +2,8 @@ import {useQuery} from '@tanstack/react-query';
 import {readNotebookFile, writeNotebookFile} from '@typerionlabs/format';
 import type {Notebook} from '@typerionlabs/format';
 import {parseBibtex} from '@typerionlabs/format/references';
-import {Button, ButtonLink, Notice} from '@typerionlabs/ui';
-import {useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState} from 'react';
+import {Button, ButtonLink, Notice, useIsSidePanelSheet} from '@typerionlabs/ui';
+import {useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState} from 'react';
 import type {ReactNode, RefObject} from 'react';
 import {flushSync} from 'react-dom';
 
@@ -30,6 +30,7 @@ import {PageFrame} from '#/PageFrame.tsx';
 import {PageHeading} from '#/PageHeading.tsx';
 import {prepareArticleText} from '#/readerPreparation.ts';
 import {SaveStatus, useSaveAnnouncement} from '#/SaveStatus.tsx';
+import {ShellContext} from '#/shellContext.ts';
 import {draftPanelChanged, selectDraftPanel} from '#/state/dependencies.ts';
 import {saveStateChanged, selectSaveState, sessionClosed} from '#/state/draft.ts';
 import {useEditorDispatch, useEditorSelector} from '#/state/store.ts';
@@ -669,6 +670,7 @@ function DraftFrame({
     }
     dispatch(draftPanelChanged(undefined));
   };
+  useSheetClosedByDrawer(open !== undefined, closePanel);
   const action = host.slots?.draftAction?.(api, openPanel);
   const beside = (
     <>
@@ -1099,4 +1101,24 @@ async function readSavedVersion(store: NotebookStore, id: string): Promise<{read
     throw new Error('The saved notebook is no longer available.');
   }
   return {version: saved.version};
+}
+
+/**
+ * The notebooks drawer and a panel's sheet each cover the window, so opening the drawer closes the
+ * sheet, and the two never stack.
+ * @sideEffect Calls `close` as the drawer opens over an open sheet.
+ */
+function useSheetClosedByDrawer(isPanelOpen: boolean, close: () => void): void {
+  const isDrawerOpen = useContext(ShellContext)?.isDrawerOpen === true;
+  const isSheet = useIsSidePanelSheet();
+  const closeUnderDrawer = useEffectEvent(() => {
+    if (isSheet && isPanelOpen) {
+      close();
+    }
+  });
+  useEffect(() => {
+    if (isDrawerOpen) {
+      closeUnderDrawer();
+    }
+  }, [isDrawerOpen]);
 }

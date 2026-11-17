@@ -55,7 +55,9 @@ const DISCLOSURE_ACTIVE = '&:is([aria-expanded="true"], [data-set])';
  * `primary` is the one main action in its area, `secondary` is the default, and `quiet` is text alone.
  * `insert` adds something at its place, such as a cell: muted with a dashed edge on the page's own
  * background, so it reads as a place to add rather than an action of the page. `chip` is a chip that
- * opens something, drawn as the chip recipe draws a plain one.
+ * opens something, drawn as the chip recipe draws a plain one. `text` is words that act within a line of
+ * other words, such as a status that goes to what it names: in the line's own type and color, with a
+ * dotted underline that turns solid while active.
  * `inline` is an icon button beside text, such as a heading's ⓘ: muted with no tint box, it turns to
  * its filled face in the text's full color while active.
  */
@@ -131,6 +133,7 @@ export const buttonRecipe = defineRecipe({
       },
       // Its look is a compound below, since it overrides what every size sets.
       chip: {},
+      text: {},
       inline: {
         color: 'text.muted',
         backgroundColor: 'transparent',
@@ -259,6 +262,28 @@ export const buttonRecipe = defineRecipe({
       css: {color: 'onAccent', backgroundColor: 'danger', ...DISABLED_FILL}
     },
     {variant: 'quiet', tone: 'danger', css: {borderColor: 'transparent'}},
+    {
+      variant: 'text',
+      // The line's own box and type at any size, so pressable words take no more room than plain ones.
+      css: {
+        minHeight: '0',
+        paddingBlock: '0',
+        paddingInline: '0',
+        borderWidth: '0',
+        borderRadius: 'row',
+        backgroundColor: 'transparent',
+        font: 'inherit',
+        color: 'inherit',
+        textDecorationLine: 'underline',
+        textDecorationStyle: 'dotted',
+        textUnderlineOffset: '{spacing.underlineOffset}',
+        _hover: {bgImage: 'none', textDecorationStyle: 'solid'},
+        _pressed: {bgImage: 'none', textDecorationStyle: 'solid'},
+        _focusVisible: {textDecorationStyle: 'solid'},
+        // Words keep their size on a touch screen and reach a finger's size past it.
+        _pointerCoarse: {minHeight: '0', '&::after': TOUCH_REACH}
+      }
+    },
     {
       variant: 'chip',
       // The chip recipe's box and type, at any size, with no edge until forced colors needs one.

@@ -4,7 +4,7 @@ import {expect, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {userEvent} from 'vitest/browser';
 
-import {computeFigure, computeViewFrame} from '#/cellRuntimeView.tsx';
+import {computeFigure, computeViewFrame, ConsoleLogList} from '#/cellRuntimeView.tsx';
 import {IDLE_RUN} from '#/runStates.ts';
 import type {CellRun} from '#/runStates.ts';
 import {SANDBOX_PORT} from '#/sandbox.fixture.ts';
@@ -35,6 +35,13 @@ test("an SVG chart backed by its plotted values offers its data, as a Vega chart
   );
   await userEvent.click(screen.getByRole('button', {name: 'Show data'}));
   await expect.element(screen.getByRole('cell', {name: '3'})).toBeVisible();
+});
+
+test('a console past its cap counts the lines it left out in groups of thousands', async () => {
+  const screen = await render(
+    <ConsoleLogList run={{...IDLE_RUN, logs: [{level: 'log', text: 'last'}], omittedLogs: 99_501}} />
+  );
+  await expect.element(screen.getByRole('listitem').first()).toHaveTextContent('… 99,501 earlier lines');
 });
 
 test('a lost view stops claiming to load while its body is held idle', async () => {

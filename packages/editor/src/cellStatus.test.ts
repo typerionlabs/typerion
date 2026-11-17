@@ -21,22 +21,22 @@ test('a type error outranks the last run, which no longer reflects the code', ()
     isTypeError: true
   };
 
-  expect(computeCellStatus([problem], finished, 'unedited')).toMatchObject({
+  expect(computeCellStatus([problem], finished, 'unedited', 'ts')).toMatchObject({
     text: '1 type error',
     tone: 'error'
   });
-  expect(computeCellStatus([], finished, 'edited')).toMatchObject({text: 'Ran in 3 ms, edited since'});
+  expect(computeCellStatus([], finished, 'edited', 'ts')).toMatchObject({text: 'Ran in 3 ms, edited since'});
 });
 
 test('a run the reader stopped says how long it ran, not that it failed', () => {
   const stopped = {...IDLE_RUN, status: 'failed' as const, durationMs: 12_400, stop: 'stopped' as const};
   const failed = {...stopped, stop: 'none' as const};
 
-  expect(computeCellStatus([], stopped, 'unedited')).toMatchObject({
+  expect(computeCellStatus([], stopped, 'unedited', 'ts')).toMatchObject({
     text: 'Stopped after 12 s.',
     tone: 'error'
   });
-  expect(computeCellStatus([], failed, 'unedited')).toMatchObject({text: 'Failed'});
+  expect(computeCellStatus([], failed, 'unedited', 'ts')).toMatchObject({text: 'Failed'});
 });
 
 test('the header says type errors only when a type checker found every one', () => {
@@ -44,30 +44,50 @@ test('the header says type errors only when a type checker found every one', () 
   const typeError = readError('type checker');
   const missingPackage = readError('package check');
 
-  expect(computeCellStatus([typeError, typeError], finished, 'unedited')).toMatchObject({
+  expect(computeCellStatus([typeError, typeError], finished, 'unedited', 'ts')).toMatchObject({
     text: '2 type errors',
     shortText: '2 errors'
   });
-  expect(computeCellStatus([missingPackage], finished, 'unedited')).toMatchObject({
+  expect(computeCellStatus([missingPackage], finished, 'unedited', 'ts')).toMatchObject({
     text: '1 error',
     shortText: '1 error'
   });
-  expect(computeCellStatus([typeError, typeError, missingPackage], finished, 'unedited')).toMatchObject({
-    text: '3 errors'
-  });
+  expect(computeCellStatus([typeError, typeError, missingPackage], finished, 'unedited', 'ts')).toMatchObject(
+    {
+      text: '3 errors'
+    }
+  );
 });
 
 test('a cell kept out of a run for an error above waits on that cell, muted, though its own error outranks the wait', () => {
   const held = {...IDLE_RUN, status: 'finished' as const, durationMs: 3, waitingOn: 'stars'};
 
-  expect(computeCellStatus([], held, 'unedited')).toEqual({
+  expect(computeCellStatus([], held, 'unedited', 'ts')).toEqual({
     text: 'Waiting on stars',
     shortText: 'Held',
     shortKind: 'word',
-    tone: 'muted'
+    tone: 'muted',
+    goesTo: 'waited-on cell'
   });
-  expect(computeCellStatus([readError('type checker')], held, 'unedited')).toMatchObject({
+  expect(computeCellStatus([readError('type checker')], held, 'unedited', 'ts')).toMatchObject({
     text: '1 type error'
+  });
+});
+
+test('a data cell names its errors as values that don’t fit, and goes to the first', () => {
+  const finished = {...IDLE_RUN, status: 'finished' as const, durationMs: 3};
+  const misfit = readError('package check');
+
+  expect(computeCellStatus([misfit], finished, 'unedited', 'data')).toEqual({
+    text: '1 value doesn’t fit',
+    shortText: '1 to fix',
+    shortKind: 'word',
+    tone: 'error',
+    goesTo: 'first error'
+  });
+  expect(computeCellStatus([misfit, misfit], finished, 'unedited', 'data')).toMatchObject({
+    text: '2 values don’t fit',
+    shortText: '2 to fix'
   });
 });
 

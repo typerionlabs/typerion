@@ -34,6 +34,34 @@ const NAMED_ARGUMENT_PATTERN = /^\s*([A-Za-z.][\w.]*)\s*=(?!=)/;
 /** How each bracket changes the depth a walk back from the cursor is at: a closer opens a level. */
 const DEPTH_CHANGES: Readonly<Record<string, number>> = {')': 1, ']': 1, '}': 1, '(': -1, '[': -1, '{': -1};
 
+/** One of the `typerion` package's functions, written `typerion::chart`. */
+const TYPERION_FUNCTION_PATTERN = /^typerion:::?(\w+)$/;
+
+/**
+ * What each of the `typerion` package's functions does, as a help page's title would say it. The
+ * package is written for webR at run time, with no help pages of its own, so a hover reads these.
+ */
+const TYPERION_TITLES: Readonly<Record<string, string>> = {
+  table:
+    'Shows a data frame as a table a reader can search, sort and page. With select = "many" or "one", the reader picks rows too, and it returns a data frame of the picked rows, or NULL for "one" before a pick. key names the column that tells rows apart.',
+  chart:
+    'Shows the plot drawn inside it, base graphics, a ggplot or a Plotly widget from plot_ly or ggplotly, as a figure in the page’s theme, named for a screen reader by alt or its title.',
+  svg: 'Shows the markup of an SVG document, starting with <svg>, as a figure.',
+  slider:
+    'A number the reader sets with a slider, or types. A pair for value draws two thumbs and returns a pair.',
+  number: 'A number the reader types, for a value with no sensible range.',
+  text: 'Text the reader types, on one line, or on as many as lines asks for.',
+  date: 'A day the reader types or picks from a calendar, at midnight UTC, as a data cell’s dates are. A pair for value picks a range and returns a pair, start then end.',
+  datetime:
+    'A date and time the reader types or picks, to the minute, as a POSIXct in its zone: tz, or the reader’s own without one, so 9:00 is nine in the morning wherever they are.',
+  color: 'A color the reader picks, as lowercase hex, "#4682b4", which a chart or a style takes as it is.',
+  choice: 'One of a few named options, picked from chips or a menu.',
+  multiselect: 'Any number of a few named options, each turned on or off by itself.',
+  toggle: 'On or off, flipped with a switch.',
+  button: 'How many times the reader has pressed the button, from 0. Each press runs the cell again.',
+  play: 'Seconds on a clock, with play and restart buttons. The cell runs again as it plays.'
+};
+
 /** A line R printed that reads as a code fence, which would end the block it shows in. */
 const FENCE_LINE_PATTERN = /^```/gm;
 
@@ -107,7 +135,8 @@ export function computeRHover(
   if (answer.parameters !== undefined) {
     const call = {name: span.name, argumentIndex: 0, argumentName: undefined};
     const label = computeRSignatureHelp(call, answer.parameters).signatures[0]?.label ?? span.name;
-    const title = answer.title === undefined ? '' : `\n# ${answer.title}`;
+    const helpTitle = answer.title ?? readTyperionTitle(span.name);
+    const title = helpTitle === undefined ? '' : `\n# ${helpTitle}`;
     return {from: span.from, to: span.to, markdown: fencePlainText(`${label}${title}`, 'r')};
   }
   if (answer.summary === undefined) {
@@ -145,6 +174,12 @@ export function computeRCompletions(
       };
     })
   };
+}
+
+/** The title of one of the `typerion` package's functions, or `undefined` for any other name. */
+function readTyperionTitle(name: string): string | undefined {
+  const functionName = TYPERION_FUNCTION_PATTERN.exec(name)?.[1];
+  return functionName === undefined ? undefined : TYPERION_TITLES[functionName];
 }
 
 /** `text` in a code block, which shows it as typed, with any line that reads as a fence kept inside. */
