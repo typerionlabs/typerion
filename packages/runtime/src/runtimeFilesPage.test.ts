@@ -4,6 +4,7 @@ import {OTHER_BYTES, PINNED_BYTES, copyBytes} from '#/runtimeFiles.fixture.ts';
 import type * as RuntimeFiles from '#/runtimeFiles.ts';
 import {RUNTIME_FILES_PORT_MESSAGE, RUNTIME_FILES_READY_MESSAGE} from '#/runtimeFiles.ts';
 import {startRuntimeFilesPage} from '#/runtimeFilesPage.ts';
+import {STALL_MS} from '#/sandbox/moduleLoad.ts';
 import type {RuntimeFileAnswer} from '#/schemas/runtimeFiles.ts';
 
 vi.mock('#/runtimeFiles.ts', async importOriginal => {
@@ -31,12 +32,20 @@ type Page = {
 
 const APP_ORIGIN = 'https://typerion.example';
 
+const ports: MessagePort[] = [];
+
+/** The page's own bound on requests waiting at once. */
+const MAX_WAITING_REQUESTS = 64;
+
 /*
  * Tests.
  */
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  for (const port of ports.splice(0)) {
+    port.close();
+  }
 });
 
 describe('startRuntimeFilesPage', () => {
@@ -61,32 +70,128 @@ describe('startRuntimeFilesPage', () => {
     }
   });
 
-  test('acknowledges a request at once, then answers its checked bytes from its own origin, sent with no credentials', async () => {
+  test('greets each port it takes, then acknowledges a request at once and answers its checked bytes', async () => {
     const readFile = stubOwnFiles(async () => new Response(copyBytes(PINNED_BYTES)));
-    const answers = await ask({id: 7, key: 'webr/R.wasm'});
+    const port = await openPort(startPage());
+    const answers = await askOn(port, {id: 7, key: 'webr/R.wasm'});
     expect(answers[0]).toEqual({id: 7, accepted: true});
-    expect(new Uint8Array((answers[1] as {bytes: ArrayBuffer}).bytes)).toEqual(PINNED_BYTES);
-    expect(readFile).toHaveBeenCalledWith('/webr/0.6.0/R.wasm', {credentials: 'omit'});
+    expect(new Uint8Array((answers.at(-1) as {bytes: ArrayBuffer}).bytes)).toEqual(PINNED_BYTES);
+    expect(readFile).toHaveBeenCalledWith(
+      '/webr/0.6.0/R.wasm',
+      expect.objectContaining({credentials: 'omit'})
+    );
   });
 
   test('refuses a key no release lists, without reading anything', async () => {
     const readFile = stubOwnFiles(async () => new Response(copyBytes(PINNED_BYTES)));
-    const answers = await ask({id: 7, key: 'webr/../../secret'});
-    expect(answers[1]).toEqual({id: 7, error: "webr/../../secret isn't a runtime file this origin serves."});
+    const answers = await askOn(await openPort(startPage()), {id: 7, key: 'webr/../../secret'});
+    expect(answers.at(-1)).toEqual({
+      id: 7,
+      error: "webr/../../secret isn't a runtime file this origin serves."
+    });
     expect(readFile).not.toHaveBeenCalled();
   });
 
   test("refuses bytes that aren't the pinned ones, and a failed read", async () => {
     stubOwnFiles(async () => new Response(copyBytes(OTHER_BYTES)));
-    expect((await ask({id: 7, key: 'webr/R.wasm'}))[1]).toEqual({
+    const port = await openPort(startPage());
+    expect((await askOn(port, {id: 7, key: 'webr/R.wasm'})).at(-1)).toMatchObject({
       id: 7,
-      error: "webr/R.wasm on this origin doesn't match its pinned hash."
+      error: expect.stringContaining("isn't the file Typerion pinned")
     });
     stubOwnFiles(async () => new Response('', {status: 404}));
-    expect((await ask({id: 7, key: 'webr/R.wasm'}))[1]).toEqual({
-      id: 7,
-      error: "webr/R.wasm couldn't be read: Error: HTTP 404"
+    expect((await askOn(port, {id: 8, key: 'webr/R.wasm'})).at(-1)).toMatchObject({
+      id: 8,
+      error: expect.stringContaining('404')
     });
+  });
+
+  test('reports progress while bytes arrive, before it answers', async () => {
+    stubOwnFiles(async () => new Response(streamParts([PINNED_BYTES.slice(0, 4), PINNED_BYTES.slice(4)])));
+    const answers = await askOn(await openPort(startPage()), {id: 7, key: 'webr/R.wasm'});
+    expect(answers.map(answer => Object.keys(answer).at(-1))).toEqual(['accepted', 'progress', 'bytes']);
+  });
+
+  test('fails a read whose bytes stop arriving, so the frame hears why rather than waiting', async () => {
+    vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+    try {
+      // A body that never arrives, which fails once its request is aborted, as a browser's does.
+      vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+        const signal = init.signal as AbortSignal;
+        const body = new ReadableStream({
+          start: controller => signal.addEventListener('abort', () => controller.error(signal.reason))
+        });
+        return new Response(body);
+      });
+      const port = await openPort(startPage());
+      const answer = {last: undefined as RuntimeFileAnswer | undefined};
+      void askOn(port, {id: 7, key: 'webr/R.wasm'}).then(answers => {
+        answer.last = answers.at(-1);
+      });
+      // The request crosses a port, which no fake timer moves, before the page's watch starts.
+      while (answer.last === undefined) {
+        await new Promise(resolve => setImmediate(resolve));
+        await vi.advanceTimersByTimeAsync(STALL_MS);
+      }
+      expect(answer.last).toMatchObject({id: 7, error: expect.stringContaining('nothing arrived')});
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('shares one read of a file among every port that asks for it at once', async () => {
+    const readFile = stubOwnFiles(async () => new Response(copyBytes(PINNED_BYTES)));
+    const page = startPage();
+    const [first, second] = await Promise.all([openPort(page), openPort(page)]);
+    const answers = await Promise.all([
+      askOn(first, {id: 1, key: 'webr/R.wasm'}),
+      askOn(second, {id: 1, key: 'webr/R.wasm'})
+    ]);
+    for (const answer of answers) {
+      expect(new Uint8Array((answer.at(-1) as {bytes: ArrayBuffer}).bytes)).toEqual(PINNED_BYTES);
+    }
+    expect(readFile).toHaveBeenCalledTimes(1);
+  });
+
+  test('refuses a request past its overall bound while others wait, however many frames ask', async () => {
+    const release = {open: (): void => undefined};
+    stubOwnFiles(
+      () =>
+        new Promise<Response>(resolve => {
+          release.open = () => resolve(new Response(copyBytes(PINNED_BYTES)));
+        })
+    );
+    const page = startPage();
+    const framePorts = await Promise.all(
+      Array.from({length: MAX_WAITING_REQUESTS + 1}, () => openPort(page))
+    );
+    const waiting = framePorts.slice(1).map(port => askOn(port, {id: 1, key: 'webr/R.wasm'}));
+    // Every waiting request reaches the page before the one past the bound.
+    await new Promise(resolve => setTimeout(resolve, 50));
+    const refused = await askOn(framePorts[0] as MessagePort, {id: 1, key: 'webr/R.wasm'});
+    expect(refused).toEqual([
+      {id: 1, error: 'This page is answering too many requests to take webr/R.wasm.'}
+    ]);
+    release.open();
+    for (const answers of await Promise.all(waiting)) {
+      expect(answers.at(-1)).toHaveProperty('bytes');
+    }
+  });
+
+  test('refuses a second request for a file a port is already waiting on', async () => {
+    const release = {open: (): void => undefined};
+    stubOwnFiles(
+      () =>
+        new Promise<Response>(resolve => {
+          release.open = () => resolve(new Response(copyBytes(PINNED_BYTES)));
+        })
+    );
+    const port = await openPort(startPage());
+    const first = askOn(port, {id: 1, key: 'webr/R.wasm'});
+    const second = await askOn(port, {id: 2, key: 'webr/R.wasm'});
+    expect(second).toEqual([{id: 2, error: 'webr/R.wasm is already being read for this frame.'}]);
+    release.open();
+    expect((await first).at(-1)).toHaveProperty('bytes');
   });
 });
 
@@ -115,36 +220,68 @@ function startPage(): Page {
   };
 }
 
-function stubOwnFiles(answer: () => Promise<Response>) {
+function stubOwnFiles(answer: (url: string, init?: RequestInit) => Promise<Response>) {
   const readFile = vi.fn(answer);
   vi.stubGlobal('fetch', readFile);
   return readFile;
 }
 
-/** Both answers to one request on a port the app handed the page. */
-async function ask(request: object): Promise<RuntimeFileAnswer[]> {
-  const page = startPage();
+/** A port the app handed the page, once the page has greeted it. */
+async function openPort(page: Page): Promise<MessagePort> {
   const channel = new MessageChannel();
+  const greeting = new Promise<void>(resolve => {
+    const onGreeting = (event: MessageEvent): void => {
+      if (event.data === RUNTIME_FILES_READY_MESSAGE) {
+        channel.port2.removeEventListener('message', onGreeting);
+        resolve();
+      }
+    };
+    channel.port2.addEventListener('message', onGreeting);
+  });
+  channel.port2.start();
   page.send({
     source: page.parent,
     origin: APP_ORIGIN,
     data: RUNTIME_FILES_PORT_MESSAGE,
     ports: [channel.port1]
   });
+  await greeting;
+  ports.push(channel.port1, channel.port2);
+  return channel.port2;
+}
+
+/** Every answer to one request, through its last, which holds its bytes or why there are none. */
+function askOn(
+  port: MessagePort,
+  request: {readonly id: number; readonly key: string}
+): Promise<RuntimeFileAnswer[]> {
   const answers: RuntimeFileAnswer[] = [];
-  await new Promise<void>(resolve => {
-    channel.port2.addEventListener('message', event => {
-      answers.push(event.data as RuntimeFileAnswer);
-      if (answers.length === 2) {
-        resolve();
+  return new Promise(resolve => {
+    const onAnswer = (event: MessageEvent<RuntimeFileAnswer>): void => {
+      if (event.data.id !== request.id) {
+        return;
       }
-    });
-    channel.port2.start();
-    channel.port2.postMessage(request);
+      answers.push(event.data);
+      if ('bytes' in event.data || 'error' in event.data) {
+        port.removeEventListener('message', onAnswer);
+        resolve(answers);
+      }
+    };
+    port.addEventListener('message', onAnswer);
+    port.postMessage(request);
   });
-  channel.port1.close();
-  channel.port2.close();
-  return answers;
+}
+
+/** A body that arrives in `parts`, as a network delivers a large file. */
+function streamParts(parts: readonly Uint8Array[]): ReadableStream<Uint8Array> {
+  return new ReadableStream({
+    start: controller => {
+      for (const part of parts) {
+        controller.enqueue(part);
+      }
+      controller.close();
+    }
+  });
 }
 
 /** The first answer on the channel, or undefined when none arrives within a short wait. */

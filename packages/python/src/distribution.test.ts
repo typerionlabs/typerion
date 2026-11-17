@@ -1,6 +1,6 @@
-import {describe, expect, test} from 'vitest';
+import {describe, expect, test, vi} from 'vitest';
 
-import {PYODIDE_CORE_FILES, readPyodideDistribution, readPyodideFile} from '#/distribution.ts';
+import {PYODIDE_CORE_FILES, PYODIDE_URL, readPyodideDistribution, readPyodideFile} from '#/distribution.ts';
 
 /*
  * Constants.
@@ -19,6 +19,18 @@ const UNPINNED_WASM = new Uint8Array([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 
 test('rejects valid Wasm bytes that do not match the interpreter pin', async () => {
   const fetchFile: typeof fetch = async () => new Response(UNPINNED_WASM);
   await expect(readPyodideFile('wasm', fetchFile)).rejects.toThrow(Error);
+});
+
+test("takes a checked reader's bytes for each artifact, asking it by URL and pin, and fetches nothing", async () => {
+  const fetchFile = vi.fn<typeof fetch>();
+  const readCheckedFile = vi.fn(async () => UNPINNED_WASM.slice().buffer);
+  const bytes = await readPyodideFile('wasm', fetchFile, readCheckedFile);
+  expect(new Uint8Array(bytes)).toEqual(UNPINNED_WASM);
+  expect(readCheckedFile).toHaveBeenCalledWith({
+    url: `${PYODIDE_URL}${PYODIDE_CORE_FILES.wasm.name}`,
+    sha256: PYODIDE_CORE_FILES.wasm.sha256
+  });
+  expect(fetchFile).not.toHaveBeenCalled();
 });
 
 describe.runIf(IS_CDN_CHECKED)('the pinned CDN, live', () => {

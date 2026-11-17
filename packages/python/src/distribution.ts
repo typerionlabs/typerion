@@ -4,6 +4,16 @@ import {computeSha256} from '#/hash.ts';
 import type {PythonBuiltinPackage, PythonDistribution} from '#/types/packages.ts';
 
 /*
+ * Types.
+ */
+
+/** A pinned file's bytes, which the reader has checked against `sha256` in this realm. */
+export type CheckedFileReader = (file: {
+  readonly url: string;
+  readonly sha256: string;
+}) => Promise<ArrayBuffer>;
+
+/*
  * Constants.
  */
 
@@ -32,15 +42,23 @@ const PACKAGE_SCHEMA = v.object({
 const ENTRIES_SCHEMA = v.array(v.strictTuple([v.string(), PACKAGE_SCHEMA]));
 const LOCK_SCHEMA = v.object({packages: v.custom<Record<string, unknown>>(checkIsRecord)});
 
-const distributions = new WeakMap<typeof fetch, Promise<PythonDistribution>>();
+const distributions = new WeakMap<object, Promise<PythonDistribution>>();
 
-/** @sideEffect Fetches and verifies one pinned interpreter artifact. */
+/**
+ * One pinned interpreter artifact, fetched and verified, or read through `readCheckedFile`, which
+ * verifies the bytes in this realm itself, so they are hashed once.
+ * @sideEffect Fetches or reads the artifact.
+ */
 export async function readPyodideFile(
   name: keyof typeof PYODIDE_CORE_FILES,
-  fetchFile: typeof fetch
+  fetchFile: typeof fetch,
+  readCheckedFile?: CheckedFileReader
 ): Promise<ArrayBuffer> {
   const file = PYODIDE_CORE_FILES[name];
   const url = `${PYODIDE_URL}${file.name}`;
+  if (readCheckedFile !== undefined) {
+    return readCheckedFile({url, sha256: file.sha256});
+  }
   const response = await fetchFile(url).catch((cause: unknown) => {
     throw new Error(`${url} didn't load: ${String(cause)}`, {cause});
   });
@@ -59,18 +77,22 @@ export async function readPyodideFile(
  * Metadata verification never imports or initializes the interpreter.
  * @sideEffect Fetches the pinned catalog.
  */
-export function readPyodideDistribution(fetchFile: typeof fetch): Promise<PythonDistribution> {
-  let pending = distributions.get(fetchFile);
+export function readPyodideDistribution(
+  fetchFile: typeof fetch,
+  readCheckedFile?: CheckedFileReader
+): Promise<PythonDistribution> {
+  const source = readCheckedFile ?? fetchFile;
+  let pending = distributions.get(source);
   if (pending !== undefined) {
     return pending;
   }
-  pending = readDistribution(fetchFile).catch((error: unknown) => {
-    if (distributions.get(fetchFile) === pending) {
-      distributions.delete(fetchFile);
+  pending = readDistribution(fetchFile, readCheckedFile).catch((error: unknown) => {
+    if (distributions.get(source) === pending) {
+      distributions.delete(source);
     }
     throw error;
   });
-  distributions.set(fetchFile, pending);
+  distributions.set(source, pending);
   return pending;
 }
 
@@ -79,8 +101,11 @@ export function readPyodideDistribution(fetchFile: typeof fetch): Promise<Python
  */
 
 /** @sideEffect Downloads the catalog and verifies its schema after its digest. */
-async function readDistribution(fetchFile: typeof fetch): Promise<PythonDistribution> {
-  const bytes = await readPyodideFile('lock', fetchFile);
+async function readDistribution(
+  fetchFile: typeof fetch,
+  readCheckedFile: CheckedFileReader | undefined
+): Promise<PythonDistribution> {
+  const bytes = await readPyodideFile('lock', fetchFile, readCheckedFile);
   const lock: unknown = JSON.parse(new TextDecoder().decode(bytes));
   const parsed = v.safeParse(LOCK_SCHEMA, lock);
   if (!parsed.success) {

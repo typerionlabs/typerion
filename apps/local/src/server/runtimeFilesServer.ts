@@ -11,6 +11,8 @@ import type {IncomingMessage, Server, ServerResponse} from 'node:http';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
+import {computeTailnetOrigin} from '@typerionlabs/config/tailnet';
+import type {Tailnet} from '@typerionlabs/config/tailnet';
 import {computeSandboxPolicy, fillSandboxConfig, readSandboxFile} from '@typerionlabs/runtime/pages';
 import type {SandboxConfig} from '@typerionlabs/runtime/pages';
 import {
@@ -37,8 +39,12 @@ type ServedFile = {
  * Constants.
  */
 
-/** Gitignored with the rest of the build, so no runtime's bytes are ever committed. */
-const CACHE_DIR = fileURLToPath(new URL('../../dist/runtime-files-cache/', import.meta.url));
+/**
+ * Gitignored, so no runtime's bytes are ever committed, and outside `dist`, which a build empties.
+ */
+const CACHE_DIR = fileURLToPath(
+  new URL('../../node_modules/.cache/typerion-runtime-files/', import.meta.url)
+);
 
 const LOCAL_HOSTNAME_SUFFIX = '.localhost';
 
@@ -68,13 +74,25 @@ export function readLocalRuntimeFilesPort(origin: string | undefined): number | 
 }
 
 /**
- * Serves the runtime files origin `origin` for the app at `appPort`, once every file is in the cache.
- * @sideEffect Downloads each file the cache lacks, and listens on `127.0.0.1` and `[::1]` at its port.
- * @throws When a download doesn't match its pin, the page isn't built, or the port is taken.
+ * Serves the runtime files origin `origin` for the app at `appPort`, and at `tailnet`'s name when one is
+ * configured, the same parents the sandbox pages take. It listens at once and serves each pinned file
+ * as it reaches the cache, so a start with no network still serves the page, and the app reads what
+ * is missing from its CDN. `downloads` settles once every file is in or has failed, each failure warned.
+ * @sideEffect Listens on `127.0.0.1` and `[::1]` at the origin's port, and downloads each file the
+ * cache lacks.
+ * @throws When the page isn't built, or the port is taken.
  */
-export async function startRuntimeFilesServer(appPort: number, origin: string): Promise<readonly Server[]> {
+export async function startRuntimeFilesServer(
+  appPort: number,
+  origin: string,
+  options: {readonly tailnet?: Tailnet; readonly cacheDir?: string} = {}
+): Promise<{readonly servers: readonly Server[]; readonly downloads: Promise<void>}> {
   const {host, port} = new URL(origin);
-  const files = await serveRuntimeFiles({appOrigins: [computeAppOrigin(appPort)]});
+  const appOrigins = [computeAppOrigin(appPort)];
+  if (options.tailnet !== undefined) {
+    appOrigins.push(computeTailnetOrigin(options.tailnet, appPort));
+  }
+  const files = new Map<string, ServedFile>([[RUNTIME_FILES_PAGE_PATH, readPage({appOrigins})]]);
   const handler = (request: IncomingMessage, response: ServerResponse): void => {
     if (request.headers.host !== host) {
       response.writeHead(MISDIRECTED).end();
@@ -91,37 +109,49 @@ export async function startRuntimeFilesServer(appPort: number, origin: string): 
   const server = createServer(handler);
   await listen(server, Number(port), APP_HOSTNAME, PURPOSE);
   const ipv6 = await listenIpv6(handler, Number(port), PURPOSE);
-  return ipv6 === undefined ? [server] : [server, ipv6];
+  const downloads = fillPinnedFiles(files, options.cacheDir ?? CACHE_DIR);
+  return {servers: ipv6 === undefined ? [server] : [server, ipv6], downloads};
 }
 
 /**
- * The page, filled, and every pinned file, by the path each is served at.
- * @sideEffect Downloads each file the cache lacks.
- * @throws When the page isn't built, or a download doesn't match its pin.
+ * The page, its tag filled to take `config`'s app origins, with its policy.
+ * @throws When the page isn't built.
  */
-async function serveRuntimeFiles(config: SandboxConfig): Promise<ReadonlyMap<string, ServedFile>> {
+function readPage(config: SandboxConfig): ServedFile {
   const page = readSandboxFile(RUNTIME_FILES_PAGE_PATH, RUNTIME_FILES_DIR);
   if (page === undefined) {
     throw new Error(
       `The runtime files page isn't built at ${RUNTIME_FILES_DIR}. Run \`bun run --filter @typerionlabs/runtime build\`.`
     );
   }
-  const pinned = await Promise.all(
-    RUNTIME_FILES.map(async file => {
-      const content = await readCachedFile(file);
-      const headers = {'Content-Type': 'application/octet-stream', 'Cache-Control': IMMUTABLE};
-      return [file.servedPath, {content, headers}] satisfies [string, ServedFile];
-    })
-  );
-  const pageHeaders = {
+  const headers = {
     'Content-Type': page.contentType,
     'Content-Security-Policy': computeSandboxPolicy(RUNTIME_FILES_PAGE_PATH, config)
   };
-  const filledPage = fillSandboxConfig(page.content.toString('utf8'), config);
-  return new Map<string, ServedFile>([
-    ...pinned,
-    [RUNTIME_FILES_PAGE_PATH, {content: filledPage, headers: pageHeaders}]
-  ]);
+  return {content: fillSandboxConfig(page.content.toString('utf8'), config), headers};
+}
+
+/**
+ * Adds each pinned file to `files` as it reaches the cache. A file that can't is warned about and left
+ * out, so the page answers that it has none.
+ * @sideEffect Downloads each file the cache lacks, writes `files`, and warns of each failure.
+ */
+async function fillPinnedFiles(files: Map<string, ServedFile>, cacheDir: string): Promise<void> {
+  await Promise.all(
+    RUNTIME_FILES.map(async file => {
+      try {
+        const content = await readCachedFile(file, cacheDir);
+        files.set(file.servedPath, {
+          content,
+          headers: {'Content-Type': 'application/octet-stream', 'Cache-Control': IMMUTABLE}
+        });
+      } catch (error) {
+        console.warn(
+          `The runtime files origin can't serve ${file.key}, so it loads from its CDN: ${String(error)}`
+        );
+      }
+    })
+  );
 }
 
 /** A built script or license beside the page. Its name holds its content's hash, so it never changes. */
@@ -138,8 +168,8 @@ function readBuiltFile(pathname: string): ServedFile | undefined {
  * @sideEffect Reads the cache, and downloads and writes a file it lacks or holds with other bytes.
  * @throws When the download doesn't match its pin.
  */
-async function readCachedFile(file: RuntimeFile): Promise<Buffer> {
-  const path = join(CACHE_DIR, file.servedPath);
+async function readCachedFile(file: RuntimeFile, cacheDir: string): Promise<Buffer> {
+  const path = join(cacheDir, file.servedPath);
   const cached = await readFile(path).catch(() => undefined);
   if (cached !== undefined && (await checkHasPinnedHash(toArrayBuffer(cached), file))) {
     return cached;

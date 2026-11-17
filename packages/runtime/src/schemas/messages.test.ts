@@ -1,5 +1,5 @@
 import * as v from 'valibot';
-import {describe, expect, test} from 'vite-plus/test';
+import {describe, expect, test, vi} from 'vite-plus/test';
 
 import {MAX_CHART_MARKS, MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
 import {
@@ -739,5 +739,23 @@ describe('runtime files messages', () => {
     expect(v.is(hostMessageSchema, {...answer, port: 'http://runtime.example'})).toBe(false);
     port1.close();
     port2.close();
+  });
+});
+
+describe('messages in a runtime with no MessagePort', () => {
+  test('load, and take no port, where a server has no MessagePort of its own', async () => {
+    const ownPort = globalThis.MessagePort;
+    Reflect.deleteProperty(globalThis, 'MessagePort');
+    vi.resetModules();
+    try {
+      const messages = await import('#/schemas/messages.ts');
+      const answer = {channel: messages.RUNTIME_CHANNEL, type: 'runtime-files'};
+
+      expect(v.is(messages.hostMessageSchema, answer)).toBe(true);
+      expect(v.is(messages.hostMessageSchema, {...answer, port: {}})).toBe(false);
+    } finally {
+      globalThis.MessagePort = ownPort;
+      vi.resetModules();
+    }
   });
 });

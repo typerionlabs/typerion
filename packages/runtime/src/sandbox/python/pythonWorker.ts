@@ -446,7 +446,7 @@ function forgetCell(python: Pyodide, request: LaneRunRequest): void {
  * @sideEffect Loads Pyodide on first use, and sends what cells print to the runtime.
  */
 function readPython(): Promise<Pyodide> {
-  loaded.python ??= loadPyodide(runtimeFiles.fetchFile).then(
+  loaded.python ??= loadPyodide(fetch, runtimeFiles.readCheckedFile()).then(
     python => {
       // Python's own printing goes to the cell whose code printed. Only what Pyodide writes itself
       // comes here, which belongs to the cell running.

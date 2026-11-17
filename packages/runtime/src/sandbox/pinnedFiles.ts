@@ -14,6 +14,13 @@ import {STALL_MS} from '#/sandbox/moduleLoad.ts';
 /** A file at an exact version, with the SHA-256 its bytes must have, in base64. */
 export type PinnedFile = {readonly url: string; readonly sha256: string};
 
+export type FetchOptions = {
+  /** Sent with the request, such as `omit` for a public file of the fetching page's own origin. */
+  readonly credentials?: RequestCredentials;
+  /** Told how many bytes have arrived each time more do. */
+  readonly onProgress?: (receivedBytes: number) => void;
+};
+
 /**
  * Fetches the file, and fails it as a lost load once none of its bytes has arrived for `STALL_MS`,
  * since a request whose connection was lost can wait forever. A slow line keeps delivering bytes, so
@@ -21,16 +28,17 @@ export type PinnedFile = {readonly url: string; readonly sha256: string};
  * @sideEffect Fetches the file, and aborts the request on a stall.
  * @throws When the file doesn't arrive, stops arriving or doesn't match its hash, naming the file.
  */
-export async function fetchPinnedFile(file: PinnedFile): Promise<ArrayBuffer> {
+export async function fetchPinnedFile(file: PinnedFile, options: FetchOptions = {}): Promise<ArrayBuffer> {
   const stall = watchForStall();
   try {
-    const response = await fetch(file.url, {signal: stall.signal}).catch((error: unknown) => {
+    const init: RequestInit = {signal: stall.signal, credentials: options.credentials};
+    const response = await fetch(file.url, init).catch((error: unknown) => {
       throw new Error(`${file.url} didn't load: ${describeLoadError(error, stall)}`);
     });
     if (!response.ok) {
       throw new Error(`${file.url} didn't load: the CDN answered ${response.status}.`);
     }
-    const bytes = await readBody(response, stall).catch((error: unknown) => {
+    const bytes = await readBody(response, stall, options.onProgress).catch((error: unknown) => {
       throw new Error(`${file.url} didn't load: ${describeLoadError(error, stall)}`);
     });
     await checkPinnedHash(bytes, file);
@@ -74,19 +82,26 @@ function watchForStall(): {
 }
 
 /**
- * The body's bytes, restarting the stall watch as each part arrives.
+ * The body's bytes, restarting the stall watch and telling `onProgress` as each part arrives.
  * @sideEffect Reads the response's body.
  */
-async function readBody(response: Response, stall: {readonly restart: () => void}): Promise<ArrayBuffer> {
+async function readBody(
+  response: Response,
+  stall: {readonly restart: () => void},
+  onProgress: FetchOptions['onProgress']
+): Promise<ArrayBuffer> {
   stall.restart();
   if (response.body === null) {
     return response.arrayBuffer();
   }
   const reader = response.body.getReader();
   const parts: Uint8Array<ArrayBuffer>[] = [];
+  const received = {bytes: 0};
   for (let part = await reader.read(); !part.done; part = await reader.read()) {
     stall.restart();
     parts.push(new Uint8Array(part.value));
+    received.bytes += part.value.byteLength;
+    onProgress?.(received.bytes);
   }
   return new Blob(parts).arrayBuffer();
 }

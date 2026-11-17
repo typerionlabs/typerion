@@ -12,7 +12,13 @@ import {chromium, expect, test} from '@playwright/test';
 import type {BrowserContext, Page} from '@playwright/test';
 
 import {openNotebookText} from './page.fixture.ts';
-import {RUNTIME_FILES_HOST, RUNTIME_FILES_ORIGIN} from './runtimeFiles.fixture.ts';
+import {RUNTIME_FILES_HOST, RUNTIME_FILES_ORIGIN, UNSET_APP_URL} from './runtimeFiles.fixture.ts';
+
+/*
+ * Types.
+ */
+
+type SharedOrigin = 'served' | 'blocked' | 'unset';
 
 /*
  * Constants.
@@ -36,9 +42,11 @@ const RAN = /^Ran in/;
 const RUN_TIMEOUT_MS = 90_000;
 
 /**
- * How much slower a revisit with the shared origin served may start than one with it blocked. The
- * blocked baseline pays for an error page in the hidden frame, then its grace, so this checks that the
- * shared origin never starts a revisit slower than having none.
+ * How much slower a revisit with the shared origin served may start than one with it blocked, and than
+ * one with no origin set. Served and blocked, a revisit reads every file from the notebook's own Cache
+ * Storage and never opens the hidden frame, so the first checks the two stay level. With no origin, a
+ * revisit reads the CDNs' files from the browser's HTTP cache as every notebook does today, so the
+ * second checks the feature costs a revisit no more than that.
  */
 const REVISIT_BUDGET_MS = {python: 100, r: 50} as const;
 
@@ -65,7 +73,7 @@ test('a second notebook gets Python and R from the shared origin, downloading ne
     const downloaded = recordDownloads(context);
     await runNotebook(page, 'second.typerion.md', PYTHON_NOTEBOOK);
     await runNotebook(page, 'second-r.typerion.md', R_NOTEBOOK);
-    expect(downloaded.filter(url => LISTED_FILE.test(url))).toEqual([]);
+    expect((await downloaded.read()).filter(url => LISTED_FILE.test(url))).toEqual([]);
   } finally {
     await context.close();
   }
@@ -113,11 +121,15 @@ for (const [language, text] of [
     `${LANGUAGE_NAMES[language]} on a revisit with the shared origin starts within budget of one without`,
     {tag: '@timing'},
     async ({baseURL}) => {
-      test.setTimeout(4 * (REVISITS + 1) * RUN_TIMEOUT_MS);
+      test.setTimeout(6 * (REVISITS + 1) * RUN_TIMEOUT_MS);
       const blocked = await timeRevisits(baseURL, text, 'blocked');
       const served = await timeRevisits(baseURL, text, 'served');
-      console.log(`${LANGUAGE_NAMES[language]} revisit: blocked ${blocked} ms, served ${served} ms`);
+      const unset = await timeRevisits(UNSET_APP_URL, text, 'unset');
+      console.log(
+        `${LANGUAGE_NAMES[language]} revisit: blocked ${blocked} ms, served ${served} ms, unset ${unset} ms`
+      );
       expect(served).toBeLessThanOrEqual(blocked + REVISIT_BUDGET_MS[language]);
+      expect(served).toBeLessThanOrEqual(unset + REVISIT_BUDGET_MS[language]);
     }
   );
 }
@@ -131,10 +143,7 @@ for (const [language, text] of [
  * the shared origin's host doesn't resolve, as a blocked one wouldn't, with no request interception to
  * slow everything else.
  */
-function launchSplitCache(
-  baseURL: string | undefined,
-  sharedOrigin: 'served' | 'blocked'
-): Promise<BrowserContext> {
+function launchSplitCache(baseURL: string | undefined, sharedOrigin: SharedOrigin): Promise<BrowserContext> {
   const unresolved =
     sharedOrigin === 'blocked' ? ['--host-resolver-rules=MAP runtime.localhost ~NOTFOUND'] : [];
   return chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'runtime-files-')), {
@@ -158,26 +167,33 @@ async function expectRan(page: Page): Promise<void> {
   });
 }
 
-/** Every URL the context downloads from here on, leaving out what its cache answered. */
-function recordDownloads(context: BrowserContext): string[] {
-  const urls: string[] = [];
-  context.on('requestfinished', async request => {
-    const sizes = await request.sizes().catch(() => undefined);
-    if (sizes !== undefined && sizes.responseBodySize > 0) {
-      urls.push(request.url());
-    }
+/**
+ * Every URL the context downloads from here on, leaving out what its cache answered, once each finished
+ * request's sizes have been read.
+ */
+function recordDownloads(context: BrowserContext): {readonly read: () => Promise<readonly string[]>} {
+  const sizing: Promise<string | undefined>[] = [];
+  context.on('requestfinished', request => {
+    sizing.push(
+      request
+        .sizes()
+        .then(sizes => (sizes.responseBodySize > 0 ? request.url() : undefined))
+        .catch(() => undefined)
+    );
   });
-  return urls;
+  return {
+    read: async () => (await Promise.all(sizing)).filter(url => url !== undefined)
+  };
 }
 
 /**
  * The mean time, in a fresh browser, for a notebook's cell to run on a revisit, after a first visit
- * fills the caches: with the shared origin served, or blocked.
+ * fills the caches: with the shared origin served, blocked, or unset on an app that has none.
  */
 async function timeRevisits(
   baseURL: string | undefined,
   text: string,
-  sharedOrigin: 'served' | 'blocked'
+  sharedOrigin: SharedOrigin
 ): Promise<number> {
   const context = await launchSplitCache(baseURL, sharedOrigin);
   try {

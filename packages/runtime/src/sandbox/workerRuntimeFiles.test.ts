@@ -15,10 +15,7 @@ vi.mock('#/runtimeFiles.ts', async importOriginal => {
  * Types.
  */
 
-type Scope = Parameters<typeof receiveRuntimeFiles>[0] & {
-  readonly send: (data: unknown) => void;
-  readonly network: ReturnType<typeof vi.fn>;
-};
+type Scope = Parameters<typeof receiveRuntimeFiles>[0] & {readonly send: (data: unknown) => void};
 
 /*
  * Constants.
@@ -26,7 +23,7 @@ type Scope = Parameters<typeof receiveRuntimeFiles>[0] & {
 
 const ORIGIN = 'https://abc.sandbox.example';
 
-const OTHER_URL = 'https://webr.cdn.example/v0.6.0/R.js';
+const OTHER_FILE = {url: 'https://webr.cdn.example/v0.6.0/R.js', sha256: TEST_FILE.sha256};
 
 const channels: MessageChannel[] = [];
 
@@ -43,15 +40,12 @@ afterEach(() => {
 });
 
 describe('receiveRuntimeFiles', () => {
-  test('without a port, fetches every file as before, with no cache and no frame', async () => {
-    const scope = createScope();
-    const runtimeFiles = receiveRuntimeFiles(scope);
-    await runtimeFiles.fetchFile(TEST_FILE.url);
-    expect(scope.network).toHaveBeenCalledWith(TEST_FILE.url, undefined);
-    const pinnedFetch = vi.fn(async () => new Response(copyBytes(PINNED_BYTES)));
-    vi.stubGlobal('fetch', pinnedFetch);
+  test('without a port, fetches every file from its CDN and leaves a loader to check its own', async () => {
+    const runtimeFiles = receiveRuntimeFiles(createScope());
+    const network = stubNetwork();
     expect(new Uint8Array(await runtimeFiles.readPinnedFile(TEST_FILE))).toEqual(PINNED_BYTES);
-    expect(pinnedFetch).toHaveBeenCalledWith(TEST_FILE.url, expect.anything());
+    expect(network).toHaveBeenCalledWith(TEST_FILE.url, expect.anything());
+    expect(runtimeFiles.readCheckedFile()).toBeUndefined();
   });
 
   test("with the frame's port, reads a listed file through the frame by its key, and others as before", async () => {
@@ -59,13 +53,14 @@ describe('receiveRuntimeFiles', () => {
     const runtimeFiles = receiveRuntimeFiles(scope);
     const asked: RuntimeFileRequest[] = [];
     scope.send({value: {type: 'runtime-files', port: createFrame(asked)}});
+    const network = stubNetwork();
 
-    const response = await runtimeFiles.fetchFile(TEST_FILE.url);
-    expect(new Uint8Array(await response.arrayBuffer())).toEqual(PINNED_BYTES);
-    expect(new Uint8Array(await runtimeFiles.readPinnedFile(TEST_FILE))).toEqual(PINNED_BYTES);
-    await runtimeFiles.fetchFile(OTHER_URL);
-    expect(asked.map(request => request.key)).toEqual(['webr/R.wasm', 'webr/R.wasm']);
-    expect(scope.network.mock.calls).toEqual([[OTHER_URL, undefined]]);
+    const readChecked = runtimeFiles.readCheckedFile();
+    expect(readChecked).toBeDefined();
+    expect(new Uint8Array(await readChecked!(TEST_FILE))).toEqual(PINNED_BYTES);
+    await runtimeFiles.readPinnedFile(OTHER_FILE);
+    expect(asked.map(request => request.key)).toEqual(['webr/R.wasm']);
+    expect(network.mock.calls.map(([url]) => url)).toEqual([OTHER_FILE.url]);
   });
 
   test("fails a listed file with the frame's reason when the frame has none", async () => {
@@ -75,6 +70,7 @@ describe('receiveRuntimeFiles', () => {
     channels.push(channel);
     channel.port2.addEventListener('message', event => {
       const {id} = event.data as RuntimeFileRequest;
+      channel.port2.postMessage({id, progress: 10});
       channel.port2.postMessage({id, error: 'https://webr.cdn.example/v0.6.0/R.wasm answered 503.'});
     });
     channel.port2.start();
@@ -87,17 +83,21 @@ describe('receiveRuntimeFiles', () => {
  * Helpers.
  */
 
-/** A Worker's global scope with no Cache Storage, whose own `fetch` is the network. */
+/** A Worker's global scope with no Cache Storage. */
 function createScope(): Scope {
   const target = new EventTarget();
-  const network = vi.fn(async () => new Response('from the network'));
   return {
     addEventListener: target.addEventListener.bind(target) as Scope['addEventListener'],
     location: {origin: ORIGIN} as Location,
-    fetch: network as unknown as typeof fetch,
-    send: data => target.dispatchEvent(new MessageEvent('message', {data})),
-    network
+    send: data => target.dispatchEvent(new MessageEvent('message', {data}))
   };
+}
+
+/** The CDN, answering every URL with the pinned bytes. */
+function stubNetwork() {
+  const network = vi.fn(async (_url: string, _init?: RequestInit) => new Response(copyBytes(PINNED_BYTES)));
+  vi.stubGlobal('fetch', network);
+  return network;
 }
 
 /** A frame answering each request on its port with the pinned bytes, noting each. */

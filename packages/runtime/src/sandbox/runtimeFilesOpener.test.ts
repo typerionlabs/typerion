@@ -61,6 +61,21 @@ describe('createRuntimeFilesOpener', () => {
     expect(onFallback).not.toHaveBeenCalled();
   });
 
+  test('closes a port the app sends after the wait, so the shared page frees it', async () => {
+    vi.useFakeTimers();
+    const opener = createRuntimeFilesOpener({request: () => {}, fetchUpstream: vi.fn(), onFallback: vi.fn()});
+    const waiting = opener.open();
+    await vi.advanceTimersByTimeAsync(ANSWER_TIMEOUT_MS);
+    await waiting;
+    vi.useRealTimers();
+    const late = new MessageChannel();
+    const closed = new Promise(resolve => late.port2.addEventListener('close', resolve));
+    late.port2.start();
+    opener.receive(late.port1);
+    await closed;
+    late.port2.close();
+  });
+
   test("gives up on the app's answer only after the app has given up on the page, so it always hears one", () => {
     expect(RUNTIME_FILES_LOAD_TIMEOUT_MS).toBeLessThan(ANSWER_TIMEOUT_MS);
   });

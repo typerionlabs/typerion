@@ -17,10 +17,12 @@ export const runtimeFileRequestSchema = v.strictObject({id: requestIdSchema, key
 
 /**
  * `accepted` as soon as the page takes a request, so a frame can tell a slow download from a page that
- * never answers, then the bytes, transferred, or why there are none.
+ * never answers, then `progress` as bytes arrive, so it can tell a slow download from one that stopped,
+ * then the bytes, transferred, or why there are none.
  */
 export const runtimeFileAnswerSchema = v.union([
   v.strictObject({id: requestIdSchema, accepted: v.literal(true)}),
+  v.strictObject({id: requestIdSchema, progress: v.pipe(v.number(), v.safeInteger(), v.minValue(0))}),
   v.strictObject({id: requestIdSchema, bytes: v.instance(ArrayBuffer)}),
   v.strictObject({id: requestIdSchema, error: v.string()})
 ]);

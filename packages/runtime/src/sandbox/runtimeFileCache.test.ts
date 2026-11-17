@@ -82,6 +82,35 @@ describe('createRuntimeFileCache', () => {
     expect(new Uint8Array(await full.read(TEST_FILE))).toEqual(PINNED_BYTES);
   });
 
+  test('counts a cache that fails to read as a miss, and asks the frame', async () => {
+    const {caches} = createCaches('room', 'failing');
+    const ask = vi.fn(async () => copyBytes(PINNED_BYTES));
+    const cache = createRuntimeFileCache({caches, origin: ORIGIN, files: FILES, ask});
+    expect(new Uint8Array(await cache.read(TEST_FILE))).toEqual(PINNED_BYTES);
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
+
+  test('asks the frame once for a file two runtimes miss at once', async () => {
+    const {caches} = createCaches();
+    const ask = vi.fn(async () => copyBytes(PINNED_BYTES));
+    const cache = createRuntimeFileCache({caches, origin: ORIGIN, files: FILES, ask});
+    const [first, second] = await Promise.all([cache.read(TEST_FILE), cache.read(TEST_FILE)]);
+    expect(new Uint8Array(first)).toEqual(PINNED_BYTES);
+    expect(new Uint8Array(second)).toEqual(PINNED_BYTES);
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
+
+  test('gives the frame its bytes back without waiting for the cache to keep them', async () => {
+    const {caches} = createCaches('stalled');
+    const cache = createRuntimeFileCache({
+      caches,
+      origin: ORIGIN,
+      files: FILES,
+      ask: async () => copyBytes(PINNED_BYTES)
+    });
+    expect(new Uint8Array(await cache.read(TEST_FILE))).toEqual(PINNED_BYTES);
+  });
+
   test('refuses a file no release lists, asking the frame nothing', async () => {
     const ask = vi.fn(async () => copyBytes(PINNED_BYTES));
     const cache = createRuntimeFileCache({caches: createCaches().caches, origin: ORIGIN, files: FILES, ask});
@@ -102,13 +131,24 @@ describe('createRuntimeFileCache', () => {
  */
 
 /** A Cache Storage of one cache kept in a map, enough for the module under test. */
-function createCaches(storage: 'room' | 'full' = 'room'): FakeCaches {
+function createCaches(
+  storage: 'room' | 'full' | 'stalled' = 'room',
+  reads: 'working' | 'failing' = 'working'
+): FakeCaches {
   const entries = new Map<string, Response>();
   const cache = {
-    match: async (key: string) => entries.get(key)?.clone(),
+    match: async (key: string) => {
+      if (reads === 'failing') {
+        throw new DOMException('The cache could not be read.', 'UnknownError');
+      }
+      return entries.get(key)?.clone();
+    },
     put: async (key: string, response: Response) => {
       if (storage === 'full') {
         throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+      }
+      if (storage === 'stalled') {
+        return new Promise<void>(() => undefined);
       }
       entries.set(key, response);
     },

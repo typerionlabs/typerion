@@ -26,7 +26,7 @@ const WORKSPACE_IMPORT_PATTERN = /^@typerionlabs\//;
 /**
  * The local app's dev and built-preview servers: under `127.0.0.1`, and `tailnet`'s name when one is
  * configured, with `localhost` and `[::1]` sent to `127.0.0.1`, and sandboxes on the next port. When
- * `VITE_RUNTIME_FILES_ORIGIN` names an origin under `localhost`, they serve it too. Each
+ * `VITE_RUNTIME_FILES_ORIGIN` names an origin under `localhost`, the dev server serves it too. Each
  * companion starts before the app listens, so a taken port fails startup before Vite prints its URL.
  * Closing either Vite lifecycle releases the listeners before another start takes their ports.
  * @sideEffect The returned plugin starts and stops servers with Vite's.
@@ -56,7 +56,7 @@ export function localServers(tailnet: Tailnet | undefined): Plugin {
         )) as typeof RuntimeFilesServerModule;
         const sandboxes = await startBesideApp(appPort, tailnet, startSandboxServer);
         const origin = server.config.env.VITE_RUNTIME_FILES_ORIGIN;
-        running = [...sandboxes, ...(await startRuntimeFiles(appPort, origin, runtimeFiles))];
+        running = [...sandboxes, ...(await startRuntimeFiles(appPort, origin, tailnet, runtimeFiles))];
         return listenApp(...args);
       };
       installAppHostRouting(server, appPort, tailnet?.hostname);
@@ -87,12 +87,14 @@ async function startBesideApp(
 async function startRuntimeFiles(
   appPort: number,
   origin: string | undefined,
+  tailnet: Tailnet | undefined,
   module: typeof RuntimeFilesServerModule
 ): Promise<readonly Server[]> {
   if (origin === undefined || module.readLocalRuntimeFilesPort(origin) === undefined) {
     return [];
   }
-  return module.startRuntimeFilesServer(appPort, origin);
+  const {servers} = await module.startRuntimeFilesServer(appPort, origin, {tailnet});
+  return servers;
 }
 
 /** @sideEffect Keeps both Vite lifecycles behind the same app-origin boundary. */

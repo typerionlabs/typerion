@@ -70,6 +70,9 @@ export const RUNTIME_FILES: readonly RuntimeFile[] = RELEASES.flatMap(release =>
     }))
 );
 
+/** How often, at most, the page tells a frame that more of a file has arrived. */
+export const RUNTIME_FILE_PROGRESS_MS = 1_000;
+
 /** What the app posts the shared origin's page, with the port a sandbox frame asks on. */
 export const RUNTIME_FILES_PORT_MESSAGE = 'typerion-runtime-files-port';
 

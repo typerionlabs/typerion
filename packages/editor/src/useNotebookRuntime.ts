@@ -318,7 +318,6 @@ function useRuntimeChartRedraw(runtimeRef: RefObject<RuntimeHost | undefined>): 
   return redrawChart;
 }
 
-/** @param _sha256 The pin of a file no store holds here. */
 /** @throws When `origin` isn't an origin, naming it, so a host's malformed setting fails at once. */
 function computeRuntimeFilesPortOpener(
   origin: string | undefined
@@ -326,6 +325,7 @@ function computeRuntimeFilesPortOpener(
   return origin === undefined ? undefined : createRuntimeFilesPortOpener(origin);
 }
 
+/** @param _sha256 The pin of a file no store holds here. */
 function refuseFiles(_sha256: string): Promise<FileAnswer> {
   return Promise.resolve({kind: 'refused', message: PUBLISHED_PAGE_READS_NO_FILES});
 }

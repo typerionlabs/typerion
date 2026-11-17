@@ -13,7 +13,10 @@ import type {PinnedFile} from '#/sandbox/pinnedFiles.ts';
  */
 
 export type RuntimeFileCache<File extends PinnedFile> = {
-  /** The file's bytes, which match its pin. Throws for a file not in the cache's list. */
+  /**
+   * The file's bytes, which match its pin, shared by every read of it at once, so a caller must not
+   * transfer them. Throws for a file not in the cache's list.
+   */
   readonly read: (file: File) => Promise<ArrayBuffer>;
 };
 
@@ -46,6 +49,7 @@ export function createRuntimeFileCache<File extends PinnedFile>(
   const {origin, files, ask} = options;
   const listed = new Set(files.map(file => computeEntryUrl(origin, file)));
   const opening = openCache(options.caches, listed);
+  const readsByEntry = new Map<string, Promise<ArrayBuffer>>();
 
   /** The frame's bytes, checked, since the channel they come over isn't this Worker's alone. */
   async function askFrame(file: File): Promise<ArrayBuffer> {
@@ -56,20 +60,32 @@ export function createRuntimeFileCache<File extends PinnedFile>(
     return bytes;
   }
 
+  /** @sideEffect Reads the cache, or asks the frame and keeps its bytes in the background. */
+  async function readFile(file: File, entryUrl: string): Promise<ArrayBuffer> {
+    const cache = await opening;
+    const cached = await readEntry(cache, entryUrl, file);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const bytes = await askFrame(file);
+    storeEntry(cache, entryUrl, bytes);
+    return bytes;
+  }
+
   return {
-    read: async file => {
+    read: file => {
       const entryUrl = computeEntryUrl(origin, file);
       if (!listed.has(entryUrl)) {
-        throw new Error(`${file.url} isn't a pinned runtime file.`);
+        return Promise.reject(new Error(`${file.url} isn't a pinned runtime file.`));
       }
-      const cache = await opening;
-      const cached = await readEntry(cache, entryUrl, file);
-      if (cached !== undefined) {
-        return cached;
+      // Python and R may start at once and ask for the same file, which one read answers.
+      const known = readsByEntry.get(entryUrl);
+      if (known !== undefined) {
+        return known;
       }
-      const bytes = await askFrame(file);
-      await storeEntry(cache, entryUrl, bytes);
-      return bytes;
+      const reading = readFile(file, entryUrl).finally(() => readsByEntry.delete(entryUrl));
+      readsByEntry.set(entryUrl, reading);
+      return reading;
     }
   };
 }
@@ -101,7 +117,7 @@ async function openCache(
 
 /**
  * The entry's bytes when they match the pin, or undefined for none, which the frame's bytes then
- * replace.
+ * replace. A cache that fails to read counts as having none.
  * @sideEffect Reads the cache.
  */
 async function readEntry(
@@ -109,24 +125,26 @@ async function readEntry(
   entryUrl: string,
   file: PinnedFile
 ): Promise<ArrayBuffer | undefined> {
-  const hit = await cache?.match(entryUrl);
-  if (hit === undefined) {
+  try {
+    const hit = await cache?.match(entryUrl);
+    if (hit === undefined) {
+      return undefined;
+    }
+    const bytes = await hit.arrayBuffer();
+    return (await checkHasPinnedHash(bytes, file)) ? bytes : undefined;
+  } catch {
     return undefined;
   }
-  const bytes = await hit.arrayBuffer();
-  return (await checkHasPinnedHash(bytes, file)) ? bytes : undefined;
 }
 
 /**
- * Keeps a copy of `bytes`. A full cache, as in a private window, still leaves the file usable.
+ * Keeps a copy of `bytes` once the start no longer waits on it. The response copies them as it is
+ * made, so the caller's bytes stay its own. A full cache, as in a private window, still leaves the
+ * file usable.
  * @sideEffect Writes the cache.
  */
-async function storeEntry(cache: Cache | undefined, entryUrl: string, bytes: ArrayBuffer): Promise<void> {
-  try {
-    await cache?.put(entryUrl, new Response(bytes.slice(0)));
-  } catch {
-    // The file is served from the frame's bytes alone.
-  }
+function storeEntry(cache: Cache | undefined, entryUrl: string, bytes: ArrayBuffer): void {
+  cache?.put(entryUrl, new Response(bytes)).catch(() => undefined);
 }
 
 /** Named by the file's hash, so a new release never reads an old one's bytes. */

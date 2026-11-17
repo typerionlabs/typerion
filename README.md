@@ -1385,10 +1385,13 @@ budget case. A skip is not budget coverage.
 
 `e2e:runtime-files` runs the shared runtime files spec on its own dev server, with
 `VITE_RUNTIME_FILES_ORIGIN` set to `runtime.localhost` at the port after the sandboxes'. The local
-app serves that origin itself whenever the variable names one under `localhost`, downloading each
-pinned Python and R file once into `apps/local/dist/runtime-files-cache`, checked against its pin.
-`e2e:runtime-files:timing` runs the same spec's `@timing` cases alone: each compares three revisits
-with the shared origin served against three with it blocked. The ordinary `e2e` run skips both.
+dev server serves that origin itself whenever the variable names one under `localhost`. It starts at
+once and downloads each pinned Python and R file in the background into
+`apps/local/node_modules/.cache/typerion-runtime-files`, checked against its pin, so with no network
+it serves what the cache holds and the app reads the rest from the CDNs.
+`e2e:runtime-files:timing` runs the same spec's `@timing` cases alone. Each times three revisits with
+the shared origin served, three with it blocked and three with it unset, on a second dev server three
+ports above the first, and holds served to the unset path's budget. The ordinary `e2e` run skips both.
 
 | Script                | What it does                                                                                                                                                                                |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

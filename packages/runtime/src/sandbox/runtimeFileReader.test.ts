@@ -132,6 +132,68 @@ describe('createRuntimeFileReader', () => {
     expect(onFallback).not.toHaveBeenCalled();
   });
 
+  test('falls back to the CDN and stops asking when the page goes quiet after acknowledging', async () => {
+    const asked = vi.fn();
+    const port = createPage(request => {
+      asked(request);
+      return [{id: request.id, accepted: true}];
+    });
+    const onFallback = vi.fn();
+    const reader = createRuntimeFileReader({
+      port,
+      fetchUpstream: async () => copyBytes(PINNED_BYTES),
+      onFallback,
+      answerStallMs: 100
+    });
+    expect(new Uint8Array(await reader.read('webr/R.wasm'))).toEqual(PINNED_BYTES);
+    await reader.read('webr/R.wasm');
+    expect(onFallback.mock.calls).toEqual([['webr/R.wasm', 'it stopped answering for 100 ms']]);
+    expect(asked).toHaveBeenCalledTimes(1);
+  });
+
+  test('keeps waiting past the quiet window while the page reports progress', async () => {
+    const channel = new MessageChannel();
+    channels.push(channel);
+    channel.port2.addEventListener('message', event => {
+      const {id} = event.data as RuntimeFileRequest;
+      channel.port2.postMessage({id, accepted: true});
+      for (const delay of [60, 120, 180]) {
+        setTimeout(() => channel.port2.postMessage({id, progress: delay}), delay);
+      }
+      setTimeout(() => channel.port2.postMessage({id, bytes: copyBytes(PINNED_BYTES)}), 240);
+    });
+    channel.port2.start();
+    const fetchUpstream = vi.fn(async () => copyBytes(PINNED_BYTES));
+    const reader = createRuntimeFileReader({
+      port: channel.port1,
+      fetchUpstream,
+      onFallback: vi.fn(),
+      // Each gap between the page's messages is under it, and the whole read is over it.
+      answerStallMs: 100
+    });
+    expect(new Uint8Array(await reader.read('webr/R.wasm'))).toEqual(PINNED_BYTES);
+    expect(fetchUpstream).not.toHaveBeenCalled();
+  });
+
+  test('falls back to the CDN at once when the page closes its port mid-file', async () => {
+    const channel = new MessageChannel();
+    channels.push(channel);
+    channel.port2.addEventListener('message', event => {
+      channel.port2.postMessage({id: (event.data as RuntimeFileRequest).id, accepted: true});
+      setTimeout(() => channel.port2.close(), 10);
+    });
+    channel.port2.start();
+    const onFallback = vi.fn();
+    const reader = createRuntimeFileReader({
+      port: channel.port1,
+      fetchUpstream: async () => copyBytes(PINNED_BYTES),
+      onFallback,
+      answerStallMs: 60_000
+    });
+    expect(new Uint8Array(await reader.read('webr/R.wasm'))).toEqual(PINNED_BYTES);
+    expect(onFallback.mock.calls).toEqual([['webr/R.wasm', 'its port closed']]);
+  });
+
   test('pairs each answer with its own request when several are in flight', async () => {
     const channel = new MessageChannel();
     channels.push(channel);

@@ -4,6 +4,7 @@
  * which asks the shared origin or reads the CDN. Without a port, every file comes from its CDN.
  */
 
+import type {CheckedFileReader} from '@typerionlabs/python/distribution';
 import * as v from 'valibot';
 
 import {RUNTIME_FILES} from '#/runtimeFiles.ts';
@@ -20,13 +21,16 @@ import type {RuntimeFileRequest} from '#/schemas/runtimeFiles.ts';
  */
 
 export type WorkerRuntimeFiles = {
-  /** A pinned file's checked bytes. */
+  /** A pinned file's bytes, checked in this Worker. */
   readonly readPinnedFile: (file: PinnedFile) => Promise<ArrayBuffer>;
-  /** `fetch`, answering a listed file's URL with its checked bytes. */
-  readonly fetchFile: typeof fetch;
+  /**
+   * `readPinnedFile` once the frame has handed over its port, for a loader that would otherwise hash
+   * the same bytes again, or undefined before, so the loader fetches and checks as it always has.
+   */
+  readonly readCheckedFile: () => CheckedFileReader | undefined;
 };
 
-export type WorkerScope = Pick<typeof globalThis, 'addEventListener' | 'location' | 'fetch'> & {
+export type WorkerScope = Pick<typeof globalThis, 'addEventListener' | 'location'> & {
   readonly caches?: CacheStorage;
 };
 
@@ -70,15 +74,12 @@ export function receiveRuntimeFiles(scope: WorkerScope = self): WorkerRuntimeFil
     return file === undefined ? undefined : state.cache?.read(file);
   };
 
+  const readPinnedFile = (file: PinnedFile): Promise<ArrayBuffer> =>
+    readListed(file.url) ?? fetchPinnedFile(file);
+
   return {
-    readPinnedFile: file => readListed(file.url) ?? fetchPinnedFile(file),
-    fetchFile: async (input, init) => {
-      const bytes = readListed(computeRequestUrl(input));
-      if (bytes === undefined) {
-        return scope.fetch(input, init);
-      }
-      return new Response(await bytes);
-    }
+    readPinnedFile,
+    readCheckedFile: () => (state.cache === undefined ? undefined : readPinnedFile)
   };
 }
 
@@ -101,7 +102,7 @@ function createFrameAsk(port: MessagePort): (file: RuntimeFile) => Promise<Array
     }
     const answer = parsed.output;
     const waiting = pending.get(answer.id);
-    if (waiting === undefined || 'accepted' in answer) {
+    if (waiting === undefined || 'accepted' in answer || 'progress' in answer) {
       return;
     }
     pending.delete(answer.id);
@@ -119,11 +120,4 @@ function createFrameAsk(port: MessagePort): (file: RuntimeFile) => Promise<Array
       pending.set(id, {resolve, reject});
       port.postMessage({id, key: file.key} satisfies RuntimeFileRequest);
     });
-}
-
-function computeRequestUrl(input: string | Request | URL): string {
-  if (input instanceof Request) {
-    return input.url;
-  }
-  return input instanceof URL ? input.href : input;
 }

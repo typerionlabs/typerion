@@ -6,8 +6,9 @@
 
 import * as v from 'valibot';
 
-import {checkHasPinnedHash, findRuntimeFile} from '#/runtimeFiles.ts';
+import {checkHasPinnedHash, findRuntimeFile, RUNTIME_FILE_PROGRESS_MS} from '#/runtimeFiles.ts';
 import type {RuntimeFile} from '#/runtimeFiles.ts';
+import {STALL_MS} from '#/sandbox/moduleLoad.ts';
 import {checkPinnedHash} from '#/sandbox/pinnedFiles.ts';
 import {answerIdSchema, runtimeFileAnswerSchema} from '#/schemas/runtimeFiles.ts';
 import type {RuntimeFileAnswer, RuntimeFileRequest} from '#/schemas/runtimeFiles.ts';
@@ -30,6 +31,8 @@ export type ReaderOptions = {
   readonly onFallback: (key: string, reason: string) => void;
   /** How long a request waits for the page to acknowledge it. */
   readonly ackTimeoutMs?: number;
+  /** How long an acknowledged request waits for its next sign of life. */
+  readonly answerStallMs?: number;
 };
 
 /** The page's checked bytes, or why the file must come from its CDN. */
@@ -37,7 +40,10 @@ type PageResult =
   | {readonly kind: 'bytes'; readonly bytes: ArrayBuffer}
   | {readonly kind: 'failed'; readonly reason: string};
 
-type PageAnswer = Exclude<RuntimeFileAnswer, {readonly accepted: true}>;
+type PageAnswer = Exclude<RuntimeFileAnswer, {readonly accepted: true} | {readonly progress: number}>;
+
+/** What reaches a waiting request: one of its answers, a malformed one, or the port's close. */
+type PageEvent = RuntimeFileAnswer | 'malformed' | 'closed';
 
 /*
  * Constants.
@@ -45,17 +51,25 @@ type PageAnswer = Exclude<RuntimeFileAnswer, {readonly accepted: true}>;
 
 /**
  * The page acknowledges a request as soon as it takes it, so one that hasn't within this has stopped,
- * and the file comes from its CDN rather than holding up R or Python's start. Once acknowledged, a
- * request waits for its bytes however long a slow connection takes.
+ * and the file comes from its CDN rather than holding up R or Python's start.
  */
 const ACK_TIMEOUT_MS = 2_000;
 
+/**
+ * Once acknowledged, a request waits as long as bytes keep arriving, however slow the connection. Unlike
+ * the original, which then waited with no timer at all, a page that crashes, or a port that closes
+ * mid-file, would otherwise hold Python or R's start forever. The page reports progress at least every
+ * `RUNTIME_FILE_PROGRESS_MS` while bytes arrive, and fails its own fetch after `STALL_MS` without any,
+ * so only a page that has stopped answering misses this.
+ */
+const ANSWER_STALL_MS = STALL_MS + 5 * RUNTIME_FILE_PROGRESS_MS;
+
 /** @sideEffect Listens on `options.port`. */
 export function createRuntimeFileReader(options: ReaderOptions): RuntimeFileReader {
-  const {port, ackTimeoutMs = ACK_TIMEOUT_MS} = options;
-  const pending = new Map<number, (answer: RuntimeFileAnswer | undefined) => void>();
-  // After one missed acknowledgement every file goes straight to its CDN, rather than each waiting out
-  // a timeout of its own.
+  const {port, ackTimeoutMs = ACK_TIMEOUT_MS, answerStallMs = ANSWER_STALL_MS} = options;
+  const pending = new Map<number, (event: PageEvent) => void>();
+  // After one missed deadline every file goes straight to its CDN, rather than each waiting out a
+  // timeout of its own.
   const state = {nextId: 0, isPageDown: false};
   port?.addEventListener('message', (event: MessageEvent<unknown>) => {
     const parsed = v.safeParse(runtimeFileAnswerSchema, event.data);
@@ -65,32 +79,51 @@ export function createRuntimeFileReader(options: ReaderOptions): RuntimeFileRead
     }
     const named = v.safeParse(answerIdSchema, event.data);
     if (named.success) {
-      pending.get(named.output.id)?.(undefined);
+      pending.get(named.output.id)?.('malformed');
+    }
+  });
+  // Where the browser says so, a page that crashed or closed its end ends every request at once.
+  port?.addEventListener('close', () => {
+    state.isPageDown = true;
+    for (const hear of pending.values()) {
+      hear('closed');
     }
   });
   port?.start();
 
   /**
-   * The page's bytes or error, or a failure when it doesn't acknowledge the request in time. A late
-   * answer after that finds no request waiting, and is dropped.
-   * @sideEffect Posts on `pagePort`, and sets a timer until the acknowledgement.
+   * The page's bytes or error, or a failure when it doesn't acknowledge the request in time, or stops
+   * answering after it has. A late answer after that finds no request waiting, and is dropped.
+   * @sideEffect Posts on `pagePort`, and keeps a timer until the request ends.
    */
   function askPage(pagePort: MessagePort, key: string): Promise<PageResult> {
     const id = state.nextId;
     state.nextId += 1;
     return new Promise(resolve => {
-      const timer = setTimeout(() => {
+      const watch: {timer: ReturnType<typeof setTimeout> | undefined} = {timer: undefined};
+      const finish = (result: PageResult): void => {
+        clearTimeout(watch.timer);
         pending.delete(id);
-        state.isPageDown = true;
-        resolve({kind: 'failed', reason: `no answer within ${ackTimeoutMs} ms`});
-      }, ackTimeoutMs);
-      pending.set(id, answer => {
-        clearTimeout(timer);
-        if (answer !== undefined && 'accepted' in answer) {
+        resolve(result);
+      };
+      const waitUpTo = (ms: number, reason: string): void => {
+        clearTimeout(watch.timer);
+        watch.timer = setTimeout(() => {
+          state.isPageDown = true;
+          finish({kind: 'failed', reason});
+        }, ms);
+      };
+      waitUpTo(ackTimeoutMs, `no answer within ${ackTimeoutMs} ms`);
+      pending.set(id, event => {
+        if (event === 'closed') {
+          finish({kind: 'failed', reason: 'its port closed'});
           return;
         }
-        pending.delete(id);
-        resolve(readPageResult(answer));
+        if (event !== 'malformed' && ('accepted' in event || 'progress' in event)) {
+          waitUpTo(answerStallMs, `it stopped answering for ${answerStallMs} ms`);
+          return;
+        }
+        finish(readPageResult(event === 'malformed' ? undefined : event));
       });
       pagePort.postMessage({id, key} satisfies RuntimeFileRequest);
     });

@@ -1,4 +1,5 @@
 import {PYODIDE_URL, readPyodideDistribution, readPyodideFile} from '#/distribution.ts';
+import type {CheckedFileReader} from '#/distribution.ts';
 import type {Pyodide} from '#/types/pyodide.ts';
 
 export type {Pyodide} from '#/types/pyodide.ts';
@@ -18,16 +19,20 @@ type PyodideModule = {
 const WASM_URL = `${PYODIDE_URL}pyodide.asm.wasm`;
 
 /**
- * Every interpreter artifact and its package catalog is checked before any downloaded code runs.
+ * Every interpreter artifact and its package catalog is checked before any downloaded code runs, by
+ * this module, or by `readCheckedFile` when given.
  * @sideEffect Downloads and instantiates Python, temporarily serving its checked Wasm through fetch.
  */
-export async function loadPyodide(fetchFile: typeof fetch = fetch): Promise<Pyodide> {
+export async function loadPyodide(
+  fetchFile: typeof fetch = fetch,
+  readCheckedFile?: CheckedFileReader
+): Promise<Pyodide> {
   const [loader, module, wasm, stdlib, distribution] = await Promise.all([
-    readPyodideFile('loader', fetchFile),
-    readPyodideFile('module', fetchFile),
-    readPyodideFile('wasm', fetchFile),
-    readPyodideFile('stdlib', fetchFile),
-    readPyodideDistribution(fetchFile)
+    readPyodideFile('loader', fetchFile, readCheckedFile),
+    readPyodideFile('module', fetchFile, readCheckedFile),
+    readPyodideFile('wasm', fetchFile, readCheckedFile),
+    readPyodideFile('stdlib', fetchFile, readCheckedFile),
+    readPyodideDistribution(fetchFile, readCheckedFile)
   ]);
   const loaderUrl = createBlobUrl(loader, 'text/javascript');
   const moduleUrl = createBlobUrl(module, 'text/javascript');

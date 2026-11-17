@@ -77,8 +77,13 @@ export function createRuntimeFilesOpener(options: OpenerOptions): RuntimeFilesOp
 
   return {
     open,
+    // A port that comes after the wait, or a second one, would hold the shared page open for nothing.
     receive: port => {
-      waiting.answer?.(port);
+      if (waiting.answer === undefined) {
+        port?.close();
+        return;
+      }
+      waiting.answer(port);
     },
     serve: port => serveWorker(port, open)
   };

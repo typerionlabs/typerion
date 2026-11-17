@@ -87,6 +87,47 @@ test("a host with a runtime files origin answers its runtime's request with a po
   }
 });
 
+test('a host opens one port for its runtime, and answers a later request, which notebook code can send, with none', async () => {
+  const {port1, port2} = new MessageChannel();
+  const openRuntimeFilesPort = vi.fn(async () => port1);
+  const runtime = createHost({openRuntimeFilesPort});
+  try {
+    runtime.post({type: 'request-runtime-files'});
+    runtime.post({type: 'request-runtime-files'});
+    await vi.waitFor(() => expect(runtime.contentWindow.postMessage).toHaveBeenCalledTimes(2));
+    expect(openRuntimeFilesPort).toHaveBeenCalledTimes(1);
+    expect(runtime.contentWindow.postMessage).toHaveBeenCalledWith(
+      {channel: RUNTIME_CHANNEL, type: 'runtime-files'},
+      {targetOrigin: SANDBOX_ORIGIN, transfer: []}
+    );
+  } finally {
+    runtime.host.dispose();
+    port1.close();
+    port2.close();
+  }
+});
+
+test('a host disposed while its port opens closes the port instead of sending it', async () => {
+  const {port1, port2} = new MessageChannel();
+  const opening = {resolve: (_port: MessagePort): void => undefined};
+  const runtime = createHost({
+    openRuntimeFilesPort: () =>
+      new Promise(resolve => {
+        opening.resolve = resolve;
+      })
+  });
+  const close = vi.spyOn(port1, 'close');
+  runtime.post({type: 'request-runtime-files'});
+  runtime.host.dispose();
+  opening.resolve(port1);
+  await vi.waitFor(() => expect(close).toHaveBeenCalled());
+  expect(runtime.contentWindow.postMessage).not.toHaveBeenCalledWith(
+    expect.objectContaining({type: 'runtime-files'}),
+    expect.anything()
+  );
+  port2.close();
+});
+
 test('a host warns when a runtime file came from its CDN, naming the file and why', () => {
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
   const runtime = createHost({openRuntimeFilesPort: async () => undefined});

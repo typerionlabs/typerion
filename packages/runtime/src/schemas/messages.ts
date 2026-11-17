@@ -612,7 +612,7 @@ export const hostMessageSchema = v.variant('type', [
   v.strictObject({
     channel: channelSchema,
     type: v.literal('runtime-files'),
-    port: v.optional(v.instance(MessagePort))
+    port: v.optional(v.custom<MessagePort>(checkIsMessagePort, 'A port must be a MessagePort.'))
   })
 ]);
 
@@ -1098,6 +1098,15 @@ function isBaseAddress(value: string): boolean {
     return false;
   }
   return url.protocol === 'https:' || (url.protocol === 'http:' && LOOPBACK_HOSTS.has(url.hostname));
+}
+
+/**
+ * Read when a message is checked rather than as this module loads, since a server that imports it may
+ * have no `MessagePort` of its own.
+ */
+function checkIsMessagePort(value: unknown): boolean {
+  const PortClass: typeof MessagePort | undefined = globalThis.MessagePort;
+  return PortClass !== undefined && value instanceof PortClass;
 }
 
 /** Invalid optional diagnostics must not discard a native cell's error or file declarations. */

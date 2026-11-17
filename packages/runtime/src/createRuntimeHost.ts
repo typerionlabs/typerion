@@ -393,6 +393,7 @@ export function createRuntimeHost(
     /** What the runtime is painting now, so an unchanged theme isn't sent again. */
     shownTheme: FrameTheme;
     theme: FrameTheme;
+    hasOpenedRuntimeFiles: boolean;
   } = {
     isReady: false,
     isDisposed: false,
@@ -402,7 +403,8 @@ export function createRuntimeHost(
     waiting: [],
     second: {startedAt: 0, count: 0},
     shownTheme: options.theme,
-    theme: options.theme
+    theme: options.theme,
+    hasOpenedRuntimeFiles: false
   };
   const load = watchRuntimeLoad(options.onLoadChange);
   const runs = createRunTracker();
@@ -701,7 +703,10 @@ export function createRuntimeHost(
       return;
     }
     if (message.type === 'request-runtime-files') {
-      void answerRuntimeFiles(frame, sandboxOrigin, options.openRuntimeFilesPort);
+      // Notebook code shares the runtime's origin and can ask too, so only the first ask gets a port.
+      const openPort = state.hasOpenedRuntimeFiles ? undefined : options.openRuntimeFilesPort;
+      state.hasOpenedRuntimeFiles = true;
+      void answerRuntimeFiles(frame, sandboxOrigin, openPort, () => state.isDisposed);
       return;
     }
     if (message.type === 'runtime-file-fallback') {
@@ -1415,18 +1420,22 @@ function readRuntimeMessage(
   return undefined;
 }
 
-/** Run results use run membership. Other cell output keeps its producer's incarnation. */
 /**
- * Answers the runtime's one request for runtime files: a port when the host has one, else none, so the
- * runtime never waits on an answer that won't come.
- * @sideEffect Opens a port through `openPort`, and posts it to the frame.
+ * Answers a request for runtime files: a port when the host has one, else none, so the runtime never
+ * waits on an answer that won't come. A host disposed meanwhile closes the port instead.
+ * @sideEffect Opens a port through `openPort`, and posts it to the frame or closes it.
  */
 async function answerRuntimeFiles(
   frame: HTMLIFrameElement,
   sandboxOrigin: string,
-  openPort: (() => Promise<MessagePort | undefined>) | undefined
+  openPort: (() => Promise<MessagePort | undefined>) | undefined,
+  checkIsDisposed: () => boolean
 ): Promise<void> {
   const port = await openPort?.();
+  if (checkIsDisposed()) {
+    port?.close();
+    return;
+  }
   const answer = computeRuntimeFilesAnswer(port);
   const transfer = port === undefined ? [] : [port];
   frame.contentWindow?.postMessage(answer, {targetOrigin: sandboxOrigin, transfer});
@@ -1441,6 +1450,7 @@ function computeRuntimeFilesAnswer(
   return {channel: RUNTIME_CHANNEL, type: 'runtime-files', port};
 }
 
+/** Run results use run membership. Other cell output keeps its producer's incarnation. */
 function checkIsRetiredCellMessage(
   {event, generation}: v.InferOutput<typeof runtimeEnvelopeSchema>,
   generationByCell: ReadonlyMap<string, number>
