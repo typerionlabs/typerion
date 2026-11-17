@@ -491,9 +491,12 @@ test(
     await userEvent.keyboard('{Escape}');
 
     await waitForText(table, /name has “p2”/);
-    expect(
-      runtime.queries.map(query => query.filters[0]?.kind === 'text' && query.filters[0].contains)
-    ).toEqual(['p2']);
+    // The marker shows as the ask changes, and the query goes out just after.
+    await vi.waitFor(() =>
+      expect(
+        runtime.queries.map(query => query.filters[0]?.kind === 'text' && query.filters[0].contains)
+      ).toEqual(['p2'])
+    );
     await userEvent.click(screen.getByRole('button', {name: 'Remove the filter on name'}));
     await waitForText(table, /^(?!.*name has).*Rows 1–10 of 23\./);
   },
