@@ -90,6 +90,8 @@ export default defineConfig({
       'packages/library/src/notebooks/**',
       // A library build is written by `builds:write`, and reformatting it would churn every write.
       'packages/library/src/builds/**',
+      // A library record is written by `records:write`, and its figures and tables are named by their hash.
+      'packages/library/src/records/**',
       VENDORED
     ]
   },

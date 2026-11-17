@@ -1,0 +1,604 @@
+{
+  "version": 2,
+  "notebookHash": "8b1e785545976f46077cef57d8997c2acb0e0a0226ca39210ed77581a29ce8a8",
+  "frameCssHash": "b329afec740ae0630585a28b61317620bc5c47dfd0a55febfcd4f45337db05e7",
+  "cells": [
+    [
+      "vectors",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "add",
+            "preview": "[Function add]"
+          },
+          {
+            "name": "angleBetween",
+            "preview": "[Function angleBetween]"
+          },
+          {
+            "name": "dot",
+            "preview": "[Function dot]"
+          },
+          {
+            "name": "fromHeading",
+            "preview": "[Function fromHeading]"
+          },
+          {
+            "name": "length",
+            "preview": "[Function length]"
+          },
+          {
+            "name": "perpendicular",
+            "preview": "[Function perpendicular]"
+          },
+          {
+            "name": "scale",
+            "preview": "[Function scale]"
+          },
+          {
+            "name": "subtract",
+            "preview": "[Function subtract]"
+          },
+          {
+            "name": "unit",
+            "preview": "[Function unit]"
+          }
+        ],
+        "controls": []
+      }
+    ],
+    [
+      "forces",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "CURVE",
+            "preview": "[{headingDegrees: 0, heading: [Object], speed: -1.827439976315568, velocity: [Object], apparentWind: [Object], feltAngl…"
+          },
+          {
+            "name": "HULL_DRAG",
+            "preview": "1"
+          },
+          {
+            "name": "LUFF_DEGREES",
+            "preview": "20"
+          },
+          {
+            "name": "TRUE_WIND",
+            "preview": "{x: 0, y: -10}"
+          },
+          {
+            "name": "WIND_SPEED",
+            "preview": "10"
+          },
+          {
+            "name": "best",
+            "preview": "{headingDegrees: 50, heading: {x: 0.766044443118978, y: 0.6427876096865394}, speed: 4.602882375820057, velocity: {x: 3.…"
+          },
+          {
+            "name": "computeAt",
+            "preview": "[Function computeAt]"
+          },
+          {
+            "name": "computeHullDrag",
+            "preview": "[Function computeHullDrag]"
+          },
+          {
+            "name": "computeSailing",
+            "preview": "[Function computeSailing]"
+          },
+          {
+            "name": "computeShare",
+            "preview": "[Function computeShare]"
+          }
+        ],
+        "controls": []
+      }
+    ],
+    [
+      "drawing",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "CLOTH_CLEARANCE",
+            "preview": "7"
+          },
+          {
+            "name": "EMPTY_PARTICLES",
+            "preview": "{points: [], rowAt: -Infinity}"
+          },
+          {
+            "name": "EMPTY_TRAIL",
+            "preview": "{points: []}"
+          },
+          {
+            "name": "INK",
+            "preview": "{wind: \"grey\", water: \"blue\", push: \"orange\", forward: \"green\", sideways: \"red\", keel: \"violet\"}"
+          },
+          {
+            "name": "LABEL_FONT",
+            "preview": "\"26px system-ui, sans-serif\""
+          },
+          {
+            "name": "WIND_DRIFT_SECONDS",
+            "preview": "2.5"
+          },
+          {
+            "name": "advanceParticles",
+            "preview": "[Function advanceParticles]"
+          },
+          {
+            "name": "buildStreamlines",
+            "preview": "[Function buildStreamlines]"
+          },
+          {
+            "name": "computeBow",
+            "preview": "[Function computeBow]"
+          },
+          {
+            "name": "computeHullFoil",
+            "preview": "[Function computeHullFoil]"
+          },
+          {
+            "name": "computeMiddle",
+            "preview": "[Function computeMiddle]"
+          },
+          {
+            "name": "computeSailCentre",
+            "preview": "[Function computeSailCentre]"
+          },
+          {
+            "name": "drawArrow",
+            "preview": "[Function drawArrow]"
+          },
+          {
+            "name": "drawBoat",
+            "preview": "[Function drawBoat]"
+          },
+          {
+            "name": "drawParticles",
+            "preview": "[Function drawParticles]"
+          },
+          {
+            "name": "drawStreamlines",
+            "preview": "[Function drawStreamlines]"
+          },
+          {
+            "name": "drawWake",
+            "preview": "[Function drawWake]"
+          },
+          {
+            "name": "drawWater",
+            "preview": "[Function drawWater]"
+          },
+          {
+            "name": "drawWind",
+            "preview": "[Function drawWind]"
+          },
+          {
+            "name": "extendTrail",
+            "preview": "[Function extendTrail]"
+          },
+          {
+            "name": "toCanvas",
+            "preview": "[Function toCanvas]"
+          },
+          {
+            "name": "toFollowingCanvas",
+            "preview": "[Function toFollowingCanvas]"
+          },
+          {
+            "name": "toHeadingDegrees",
+            "preview": "[Function toHeadingDegrees]"
+          },
+          {
+            "name": "wrap",
+            "preview": "[Function wrap]"
+          }
+        ],
+        "controls": []
+      }
+    ],
+    [
+      "wing",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "legend": [
+          {
+            "ink": "grey",
+            "label": "the wind"
+          },
+          {
+            "ink": "blue",
+            "label": "the water"
+          },
+          {
+            "ink": "orange",
+            "label": "push on the sail"
+          }
+        ],
+        "caption": "Drag the slider to point the bow. The arrows are the wind and the dots the water. The sail turns the wind aside, and the push it gets back is across the wind, nowhere near the bow.",
+        "readout": "the wind's push on the sail points 73° off the bow",
+        "sizing": {
+          "view": [
+            {
+              "fromWidth": 200,
+              "height": 167,
+              "slope": 0.8125
+            },
+            {
+              "fromWidth": 504,
+              "height": 414,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 414,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "heading",
+            "preview": "signal 45"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "slider",
+            "id": 0,
+            "label": "Heading off the wind",
+            "min": 0,
+            "max": 180,
+            "step": 1,
+            "value": 45,
+            "defaultValue": 45,
+            "unit": "deg",
+            "scale": "linear",
+            "isReversed": false
+          },
+          {
+            "kind": "play",
+            "id": 1,
+            "label": "sailing",
+            "isPlaying": true
+          }
+        ]
+      }
+    ],
+    [
+      "keel",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "legend": [
+          {
+            "ink": "red",
+            "label": "the air presses the sail"
+          },
+          {
+            "ink": "violet",
+            "label": "the water presses the keel"
+          },
+          {
+            "ink": "green",
+            "label": "the net push"
+          },
+          {
+            "ink": "blue",
+            "label": "the water, as the hull meets it"
+          }
+        ],
+        "caption": "The push on the sail, split across the boat and along it. Across, the air presses the sail and the water presses the keel back as hard, and they cancel. Along, nothing cancels, so the net push drives the bow.",
+        "readout": "net push: 29% of the sail's push",
+        "sizing": {
+          "view": [
+            {
+              "fromWidth": 200,
+              "height": 167,
+              "slope": 0.8125
+            },
+            {
+              "fromWidth": 504,
+              "height": 414,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 414,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "heading",
+            "preview": "signal 45"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "slider",
+            "id": 0,
+            "label": "Heading off the wind",
+            "min": 0,
+            "max": 180,
+            "step": 1,
+            "value": 45,
+            "defaultValue": 45,
+            "unit": "deg",
+            "scale": "linear",
+            "isReversed": false
+          },
+          {
+            "kind": "play",
+            "id": 1,
+            "label": "sailing",
+            "isPlaying": true
+          }
+        ]
+      }
+    ],
+    [
+      "keel-numbers",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "keelSentence",
+            "preview": "\"At 45° off the wind the sliver is enough: the boat gathers way until the water's drag on the hull has grown to match i…"
+          }
+        ],
+        "controls": []
+      }
+    ],
+    [
+      "the-keel-says-no",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "text": [
+          "At 45° off the wind the sliver is enough: the boat gathers way until the water's drag on the hull has grown to match it."
+        ],
+        "status": "finished",
+        "exports": [],
+        "controls": []
+      }
+    ],
+    [
+      "beating",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "caption": "A zigzag to the harbor at the tack angle on the slider. The faint line is the whole course, and the solid line the part sailed so far.",
+        "readout": "0 s",
+        "sizing": {
+          "view": [
+            {
+              "fromWidth": 200,
+              "height": 216.5,
+              "slope": 1.09375
+            },
+            {
+              "fromWidth": 444,
+              "height": 483.375,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 483.375,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "clock",
+            "preview": "signal 0"
+          },
+          {
+            "name": "computeArrivalSeconds",
+            "preview": "[Function computeArrivalSeconds]"
+          },
+          {
+            "name": "tack",
+            "preview": "signal 50"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "slider",
+            "id": 0,
+            "label": "Tack angle",
+            "min": 0,
+            "max": 90,
+            "step": 1,
+            "value": 50,
+            "defaultValue": 50,
+            "unit": "deg",
+            "scale": "linear",
+            "isReversed": false
+          },
+          {
+            "kind": "play",
+            "id": 1,
+            "label": "voyage",
+            "isPlaying": false
+          }
+        ]
+      }
+    ],
+    [
+      "polar",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "caption": "Ground gained toward the harbor at every heading off the wind. The large dot follows the tack slider, the small one marks the best angle.",
+        "sizing": {
+          "view": [
+            {
+              "fromWidth": 200,
+              "height": 134,
+              "slope": 0.625
+            },
+            {
+              "fromWidth": 504,
+              "height": 324,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 324,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [],
+        "controls": []
+      }
+    ],
+    [
+      "course-numbers",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "courseSentence",
+            "preview": "\"At 50° the harbor is 17 seconds away, sooner than at any other angle.\""
+          }
+        ],
+        "controls": []
+      }
+    ],
+    [
+      "the-best-angle",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "text": [
+          "At 50° the harbor is 17 seconds away, sooner than at any other angle."
+        ],
+        "status": "finished",
+        "exports": [],
+        "controls": []
+      }
+    ],
+    [
+      "helm",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "legend": [
+          {
+            "ink": "grey",
+            "label": "the wind"
+          },
+          {
+            "ink": "blue",
+            "label": "the water"
+          },
+          {
+            "ink": "orange",
+            "label": "push on the sail"
+          }
+        ],
+        "caption": "The whole thing. The boat tacks itself to the harbor, straight upwind, the push on its sail never once pointing there. Drag on the water to take the helm, and hand it back when you have seen enough.",
+        "readout": "beating upwind, gaining ground",
+        "sizing": {
+          "view": [
+            {
+              "fromWidth": 200,
+              "height": 216.5,
+              "slope": 1.09375
+            },
+            {
+              "fromWidth": 504,
+              "height": 549,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 549,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "heading",
+            "preview": "signal 50"
+          },
+          {
+            "name": "helm",
+            "preview": "signal \"autopilot\""
+          }
+        ],
+        "controls": [
+          {
+            "kind": "slider",
+            "id": 0,
+            "label": "Heading",
+            "min": -180,
+            "max": 180,
+            "step": 1,
+            "value": 50,
+            "defaultValue": 50,
+            "unit": "deg",
+            "scale": "linear",
+            "isReversed": false
+          },
+          {
+            "kind": "choice",
+            "id": 1,
+            "label": "Helm",
+            "options": [
+              {
+                "value": "autopilot",
+                "label": "Autopilot"
+              },
+              {
+                "value": "you",
+                "label": "You"
+              }
+            ],
+            "value": "autopilot"
+          },
+          {
+            "kind": "play",
+            "id": 2,
+            "label": "voyage",
+            "isPlaying": true
+          }
+        ]
+      }
+    ]
+  ],
+  "omitted": [
+    "intro",
+    "a-sail-is-a-wing",
+    "the-squeeze",
+    "getting-there",
+    "take-the-helm",
+    "two-wings"
+  ]
+}

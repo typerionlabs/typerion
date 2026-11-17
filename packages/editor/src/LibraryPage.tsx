@@ -1,4 +1,5 @@
 import type {SourceRecord} from '@typerionlabs/format/references';
+import type {RecordedViewSnapshot} from '@typerionlabs/runtime/recording';
 import {Notice, renameGlyph} from '@typerionlabs/ui';
 import {useState} from 'react';
 
@@ -8,7 +9,8 @@ import type {ConstantEntry} from '#/ConstantsArticle.tsx';
 import {NotebookReader} from '#/NotebookReader.tsx';
 import {PageFrame} from '#/PageFrame.tsx';
 import {PageHeading} from '#/PageHeading.tsx';
-import type {ReaderBuildReading} from '#/schemas/readerBuild.ts';
+import type {ReadRecordedTable} from '#/recordedTables.ts';
+import type {ReaderBuildReading, ReaderBuildRecord} from '#/schemas/readerBuild.ts';
 import type {EditorHost, LibraryCopyTarget} from '#/types/host.ts';
 import {css} from '#styled-system/css/index.js';
 
@@ -48,17 +50,28 @@ export type LibraryPageArticle =
 export function LibraryPage({
   article,
   sandboxOrigin,
-  captureCopyTarget
+  captureCopyTarget,
+  readRecordedTable
 }: {
   readonly article: LibraryPageArticle;
   /** The sandbox the article's cells run in. */
   readonly sandboxOrigin: string;
   /** Captures the copy's store and destination synchronously when the reader chooses Edit a copy. */
   readonly captureCopyTarget?: () => LibraryCopyTarget;
+  /**
+   * Reads a whole table the article's record names, by its hash. With it, a reader queries a recorded
+   * table before its cell runs.
+   */
+  readonly readRecordedTable?: ReadRecordedTable;
 }) {
   if (article.kind === 'notebook') {
     return (
-      <NotebookPage article={article} sandboxOrigin={sandboxOrigin} captureCopyTarget={captureCopyTarget} />
+      <NotebookPage
+        article={article}
+        sandboxOrigin={sandboxOrigin}
+        captureCopyTarget={captureCopyTarget}
+        readRecordedTable={readRecordedTable}
+      />
     );
   }
   return (
@@ -72,11 +85,13 @@ export function LibraryPage({
 function NotebookPage({
   article,
   sandboxOrigin,
-  captureCopyTarget
+  captureCopyTarget,
+  readRecordedTable
 }: {
   readonly article: Extract<LibraryPageArticle, {kind: 'notebook'}>;
   readonly sandboxOrigin: string;
   readonly captureCopyTarget: (() => LibraryCopyTarget) | undefined;
+  readonly readRecordedTable: ReadRecordedTable | undefined;
 }) {
   const {host} = useApp();
   const [copying, setCopying] = useState<{isPending: boolean; problem?: string}>({isPending: false});
@@ -111,18 +126,27 @@ function NotebookPage({
           {copying.problem}
         </p>
       )}
-      <ArticleReading reading={article.reading} sandboxOrigin={sandboxOrigin} />
+      <ArticleReading
+        reading={article.reading}
+        sandboxOrigin={sandboxOrigin}
+        readRecordedTable={readRecordedTable}
+      />
     </PageFrame>
   );
 }
 
-/** A library notebook's build as the reader draws it, or, for one core can't read, core's own reason. */
+/**
+ * A library notebook's build as the reader draws it, from its record when it has one, or, for one core
+ * can't read, core's own reason.
+ */
 export function ArticleReading({
   reading,
-  sandboxOrigin
+  sandboxOrigin,
+  readRecordedTable
 }: {
   readonly reading: ReaderBuildReading;
   readonly sandboxOrigin: string;
+  readonly readRecordedTable?: ReadRecordedTable;
 }) {
   if (reading.kind !== 'read') {
     return (
@@ -131,7 +155,7 @@ export function ArticleReading({
       </Notice>
     );
   }
-  const {source, recording} = reading;
+  const {source, recording, record} = reading;
   const cellNames = new Set(source.page.cells.map(cell => cell.name));
   return (
     <NotebookReader
@@ -139,6 +163,8 @@ export function ArticleReading({
       sandboxOrigin={sandboxOrigin}
       headingPlacement="readingColumn"
       recordingIdentity={recording === undefined ? undefined : {...recording, cellNames}}
+      record={readRecord(record)}
+      readRecordedTable={readRecordedTable}
     />
   );
 }
@@ -152,6 +178,14 @@ const problem = css({fontSize: 'note', color: 'danger'});
 /*
  * Helpers.
  */
+
+/** A record as its host handed it over, with its cells looked up by name as a reader does. */
+function readRecord(record: ReaderBuildRecord | undefined): RecordedViewSnapshot | undefined {
+  if (record === undefined) {
+    return undefined;
+  }
+  return {...record, cells: new Map(record.cells)};
+}
 
 /** Pins the store and routing functions before asynchronous copy preparation. */
 function captureHostCopyTarget({store, navigate, paths: {edit}}: EditorHost): LibraryCopyTarget {

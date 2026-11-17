@@ -1,0 +1,835 @@
+{
+  "version": 2,
+  "notebookHash": "378f8104b7acfc4cb9157108f21994f045631151f57651a18b7f0960a888da83",
+  "frameCssHash": "b329afec740ae0630585a28b61317620bc5c47dfd0a55febfcd4f45337db05e7",
+  "cells": [
+    [
+      "gauge",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 200,
+              "slope": 1
+            },
+            {
+              "fromWidth": 264,
+              "height": 264,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 264,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "amount",
+            "preview": "40"
+          },
+          {
+            "name": "is_filled",
+            "preview": "true"
+          },
+          {
+            "name": "ink",
+            "preview": "\"blue\""
+          }
+        ],
+        "controls": [
+          {
+            "kind": "slider",
+            "id": 0,
+            "label": "amount",
+            "min": 0,
+            "max": 100,
+            "step": 1,
+            "value": 40,
+            "defaultValue": 40,
+            "unit": "%",
+            "scale": "linear",
+            "isReversed": false
+          },
+          {
+            "kind": "toggle",
+            "id": 1,
+            "label": "Fill the gauge",
+            "value": true
+          },
+          {
+            "kind": "choice",
+            "id": 2,
+            "label": "ink",
+            "options": [
+              {
+                "value": "blue",
+                "label": "blue"
+              },
+              {
+                "value": "orange",
+                "label": "orange"
+              },
+              {
+                "value": "green",
+                "label": "green"
+              },
+              {
+                "value": "red",
+                "label": "red"
+              },
+              {
+                "value": "violet",
+                "label": "violet"
+              }
+            ],
+            "value": "blue"
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "d35f99d36673e248afde3e1fcc3df99339a7891e4283e2a6d6bb5a26989fda22"
+        }
+      }
+    ],
+    [
+      "clock",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 144,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 144,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [],
+        "controls": [
+          {
+            "kind": "play",
+            "id": 0,
+            "label": "seconds",
+            "isPlaying": false
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "b48382228c95f70842a43ba1532aadaf945357838329b4b1e2826405990a3796"
+        }
+      }
+    ],
+    [
+      "dice",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 144,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 144,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [],
+        "controls": [
+          {
+            "kind": "button",
+            "id": 0,
+            "label": "Roll the die",
+            "value": 0
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "463d52235d6148df041bae7d984c7b9ce6e062a2e4d662dab1a665315528315f"
+        }
+      }
+    ],
+    [
+      "week",
+      {
+        "logs": [
+          {
+            "level": "log",
+            "text": "φ is 1.618034"
+          }
+        ],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "today",
+            "preview": "\"Wednesday\""
+          },
+          {
+            "name": "week",
+            "preview": "[{day: \"Monday\", amount: 15}, {day: \"Tuesday\", amount: 25}, {day: \"Wednesday\", amount: 40}, {day: \"Thursday\", amount: 2…"
+          },
+          {
+            "name": "headline",
+            "preview": "\"40% filled\""
+          }
+        ],
+        "controls": [
+          {
+            "kind": "choice",
+            "id": 0,
+            "label": "Today",
+            "options": [
+              {
+                "value": "Monday",
+                "label": "Monday"
+              },
+              {
+                "value": "Tuesday",
+                "label": "Tuesday"
+              },
+              {
+                "value": "Wednesday",
+                "label": "Wednesday"
+              },
+              {
+                "value": "Thursday",
+                "label": "Thursday"
+              },
+              {
+                "value": "Friday",
+                "label": "Friday"
+              },
+              {
+                "value": "Saturday",
+                "label": "Saturday"
+              },
+              {
+                "value": "Sunday",
+                "label": "Sunday"
+              }
+            ],
+            "value": "Wednesday"
+          },
+          {
+            "kind": "multiselect",
+            "id": 1,
+            "label": "Rest days",
+            "options": [
+              {
+                "value": "Monday",
+                "label": "Monday"
+              },
+              {
+                "value": "Tuesday",
+                "label": "Tuesday"
+              },
+              {
+                "value": "Wednesday",
+                "label": "Wednesday"
+              },
+              {
+                "value": "Thursday",
+                "label": "Thursday"
+              },
+              {
+                "value": "Friday",
+                "label": "Friday"
+              },
+              {
+                "value": "Saturday",
+                "label": "Saturday"
+              },
+              {
+                "value": "Sunday",
+                "label": "Sunday"
+              }
+            ],
+            "value": [
+              "Saturday",
+              "Sunday"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      "entry",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 137.141,
+              "slope": 0.64286
+            },
+            {
+              "fromWidth": 696,
+              "height": 456,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 456,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "band",
+            "preview": "[20, 60]"
+          },
+          {
+            "name": "goal",
+            "preview": "20"
+          },
+          {
+            "name": "title",
+            "preview": "\"The week\""
+          },
+          {
+            "name": "notes",
+            "preview": "\"\""
+          },
+          {
+            "name": "start",
+            "preview": "2026-10-26T00:00:00.000Z"
+          },
+          {
+            "name": "away",
+            "preview": "[2026-10-27T00:00:00.000Z, 2026-10-28T00:00:00.000Z]"
+          },
+          {
+            "name": "reminder",
+            "preview": "2026-10-29T16:00:00.000Z"
+          },
+          {
+            "name": "bar_color",
+            "preview": "\"#4682b4\""
+          },
+          {
+            "name": "day_pick",
+            "preview": "{isPicked: false, range: undefined, categories: [\"Mon 26\", \"Tue 27\", \"Wed 28\", \"Thu 29\", \"Fri 30\", \"Sat 31\", \"Sun 1\"], …"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "range",
+            "id": 0,
+            "label": "Amount band",
+            "min": 0,
+            "max": 100,
+            "step": 1,
+            "value": [
+              20,
+              60
+            ],
+            "defaultValue": [
+              20,
+              60
+            ],
+            "unit": "%",
+            "scale": "linear",
+            "isReversed": false
+          },
+          {
+            "kind": "number",
+            "id": 1,
+            "label": "Daily goal",
+            "min": 0,
+            "value": 20,
+            "defaultValue": 20,
+            "unit": "%"
+          },
+          {
+            "kind": "text",
+            "id": 2,
+            "label": "Title",
+            "value": "The week",
+            "defaultValue": "The week",
+            "lines": 1,
+            "placeholder": "Name the week"
+          },
+          {
+            "kind": "text",
+            "id": 3,
+            "label": "Notes",
+            "value": "",
+            "defaultValue": "",
+            "lines": 3,
+            "placeholder": "A caption for the chart"
+          },
+          {
+            "kind": "date",
+            "id": 4,
+            "label": "Week of",
+            "value": "2026-10-26",
+            "defaultValue": "2026-10-26"
+          },
+          {
+            "kind": "dateRange",
+            "id": 5,
+            "label": "Away",
+            "value": [
+              "2026-10-27",
+              "2026-10-28"
+            ],
+            "defaultValue": [
+              "2026-10-27",
+              "2026-10-28"
+            ]
+          },
+          {
+            "kind": "datetime",
+            "id": 6,
+            "label": "Reminder",
+            "value": "2026-10-29T09:00",
+            "defaultValue": "2026-10-29T09:00"
+          },
+          {
+            "kind": "color",
+            "id": 7,
+            "label": "Bar color",
+            "value": "#4682b4",
+            "defaultValue": "#4682b4"
+          },
+          {
+            "kind": "chartPick",
+            "id": 8,
+            "label": "Days",
+            "axes": [
+              {
+                "kind": "category",
+                "channel": "x",
+                "title": "Days",
+                "categories": [
+                  "Mon 26",
+                  "Tue 27",
+                  "Wed 28",
+                  "Thu 29",
+                  "Fri 30",
+                  "Sat 31",
+                  "Sun 1"
+                ],
+                "isOrdered": false
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "b1ea610ee1747e57332ba765f2c7f9e4a04ca3c944872af0f42c0b9bac87d208"
+        }
+      }
+    ],
+    [
+      "running",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 137.141,
+              "slope": 0.64286
+            },
+            {
+              "fromWidth": 696,
+              "height": 456,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 456,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "span",
+            "preview": "{isPicked: false, range: [2026-10-26T00:00:00.000Z, 2026-11-01T00:00:00.000Z], categories: undefined, contains: [Functi…"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "span",
+            "axes": [
+              {
+                "kind": "time",
+                "channel": "x",
+                "title": "span",
+                "extent": [
+                  1792972800000,
+                  1793491200000
+                ],
+                "isDays": true
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "36cf04a9dabd0f3bd749441164775cddadcae536412b6b1811c00bd4c607b563"
+        }
+      }
+    ],
+    [
+      "upload",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "lines",
+            "preview": "0"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "file",
+            "id": 0,
+            "label": "upload",
+            "accept": [
+              ".txt",
+              ".csv",
+              ".md"
+            ],
+            "count": "one",
+            "value": []
+          }
+        ]
+      }
+    ],
+    [
+      "upload-lines",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "text": [
+          "0"
+        ],
+        "status": "finished",
+        "exports": [],
+        "controls": []
+      }
+    ],
+    [
+      "table",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "frame",
+            "preview": "[{day: \"Monday\", amount: 15, share: 0.15}, {day: \"Tuesday\", amount: 25, share: 0.25}, {day: \"Wednesday\", amount: 40, sh…"
+          },
+          {
+            "name": "picked",
+            "preview": "[]"
+          }
+        ],
+        "controls": [],
+        "display": {
+          "kind": "table",
+          "columns": [
+            {
+              "name": "day",
+              "align": "start"
+            },
+            {
+              "name": "amount",
+              "align": "end"
+            },
+            {
+              "name": "share",
+              "align": "end"
+            }
+          ],
+          "rows": [
+            [
+              "Monday",
+              "15",
+              "0.15"
+            ],
+            [
+              "Tuesday",
+              "25",
+              "0.25"
+            ],
+            [
+              "Wednesday",
+              "40",
+              "0.4"
+            ],
+            [
+              "Thursday",
+              "25",
+              "0.25"
+            ],
+            [
+              "Friday",
+              "15",
+              "0.15"
+            ],
+            [
+              "Saturday",
+              "0",
+              "0"
+            ],
+            [
+              "Sunday",
+              "0",
+              "0"
+            ]
+          ],
+          "rowCount": 7,
+          "selection": {
+            "mode": "many",
+            "key": "day"
+          },
+          "pageRowIds": [
+            "Monday",
+            "Tuesday",
+            "Wednesday",
+            "Thursday",
+            "Friday",
+            "Saturday",
+            "Sunday"
+          ],
+          "whole": "4f049549ed49cfb5a0830d7b3829f74d42532280693923679ff99cc7161d6ba5"
+        }
+      }
+    ],
+    [
+      "picks",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "picked_days",
+            "preview": "[]"
+          },
+          {
+            "name": "picked_amount",
+            "preview": "0"
+          },
+          {
+            "name": "chart_days",
+            "preview": "[\"Mon 26\", \"Tue 27\", \"Wed 28\", \"Thu 29\", \"Fri 30\", \"Sat 31\", \"Sun 1\"]"
+          },
+          {
+            "name": "span_days",
+            "preview": "[\"2026-10-26\", \"2026-11-01\"]"
+          }
+        ],
+        "controls": []
+      }
+    ],
+    [
+      "bottle",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "volume",
+            "preview": "\"3.4 cups\""
+          }
+        ],
+        "controls": []
+      }
+    ],
+    [
+      "model",
+      {
+        "logs": [
+          {
+            "level": "log",
+            "text": "             2.5 % 97.5 %"
+          },
+          {
+            "level": "log",
+            "text": "(Intercept) -31.17  -3.99"
+          },
+          {
+            "level": "log",
+            "text": "speed         3.10   4.77"
+          }
+        ],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "slope",
+            "preview": "3.93"
+          },
+          {
+            "name": "fit",
+            "preview": "R lm"
+          }
+        ],
+        "controls": []
+      }
+    ],
+    [
+      "predicted",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [],
+        "controls": [],
+        "display": {
+          "kind": "table",
+          "columns": [
+            {
+              "name": "speed",
+              "align": "end"
+            },
+            {
+              "name": "fit",
+              "align": "end"
+            },
+            {
+              "name": "lwr",
+              "align": "end"
+            },
+            {
+              "name": "upr",
+              "align": "end"
+            }
+          ],
+          "rows": [
+            [
+              "10",
+              "21.7",
+              "15.5",
+              "28"
+            ],
+            [
+              "20",
+              "61.1",
+              "55.2",
+              "66.9"
+            ],
+            [
+              "30",
+              "100.4",
+              "87.4",
+              "113.4"
+            ]
+          ],
+          "rowCount": 3,
+          "whole": "64dca20a3c8b9c44fb9bd00ceb7c14a24e108792c422f031c78a0b629b172cf1"
+        }
+      }
+    ],
+    [
+      "busiest",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "busiest",
+            "preview": "{day: \"Wednesday\", amount: 40}"
+          }
+        ],
+        "controls": []
+      }
+    ],
+    [
+      "trend",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 359,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 359,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [],
+        "controls": [],
+        "display": {
+          "kind": "figure",
+          "hash": "d231429a99b383facb42116ff32ec00f7a37a435a712740149df447402a3a3d9"
+        }
+      }
+    ],
+    [
+      "text",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "text": [
+          "40",
+          "Wednesday",
+          "40% filled",
+          "Wednesday",
+          "3.4 cups",
+          "3.93"
+        ],
+        "status": "finished",
+        "exports": [],
+        "controls": []
+      }
+    ]
+  ],
+  "omitted": [
+    "intro",
+    "rules"
+  ]
+}

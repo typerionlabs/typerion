@@ -1,0 +1,1 @@
+{"rowCount":4,"columns":[{"name":"kind","align":"start","texts":["wet","cloudy","clear","snow"]},{"name":"days","align":"end","texts":["165","161","25","14"],"numbers":[165,161,25,14]},{"name":"rain","align":"end","texts":["985","0","0","51.1"],"numbers":[985,0,0,51.1]}]}

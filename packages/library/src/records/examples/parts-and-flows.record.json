@@ -1,0 +1,1367 @@
+{
+  "version": 2,
+  "notebookHash": "ebe9ca0599014eb39cf070fd8e2cbf359086c40d9e15f254101235349de6a0ba",
+  "frameCssHash": "b329afec740ae0630585a28b61317620bc5c47dfd0a55febfcd4f45337db05e7",
+  "cells": [
+    [
+      "days",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "byDay",
+            "preview": "{\"2025-01-01\": {day: \"2025-01-01\", high: 7.2, rain: 1.4, kind: \"wet\"}, \"2025-01-02\": {day: \"2025-01-02\", high: 7.1, rai…"
+          },
+          {
+            "name": "byKey",
+            "preview": "{\"2025-01-01\": {day: \"2025-01-01\", high: 7.2, rain: 1.4, kind: \"wet\"}, \"2025-01-02\": {day: \"2025-01-02\", high: 7.1, rai…"
+          },
+          {
+            "name": "rows",
+            "preview": "[{day: \"2025-01-01\", high: 7.2, rain: 1.4, kind: \"wet\"}, {day: \"2025-01-02\", high: 7.1, rain: 2.4, kind: \"wet\"}, {day: …"
+          }
+        ],
+        "controls": [],
+        "display": {
+          "kind": "table",
+          "columns": [
+            {
+              "name": "day",
+              "align": "start"
+            },
+            {
+              "name": "high",
+              "align": "end"
+            },
+            {
+              "name": "rain",
+              "align": "end"
+            },
+            {
+              "name": "kind",
+              "align": "start"
+            }
+          ],
+          "rows": [
+            [
+              "2025-01-01",
+              "7.2",
+              "1.4",
+              "wet"
+            ],
+            [
+              "2025-01-02",
+              "7.1",
+              "2.4",
+              "wet"
+            ],
+            [
+              "2025-01-03",
+              "7.5",
+              "12.1",
+              "wet"
+            ],
+            [
+              "2025-01-04",
+              "8.2",
+              "7.9",
+              "wet"
+            ],
+            [
+              "2025-01-05",
+              "9.8",
+              "1.4",
+              "wet"
+            ],
+            [
+              "2025-01-06",
+              "8.5",
+              "0",
+              "cloudy"
+            ],
+            [
+              "2025-01-07",
+              "6.4",
+              "0.1",
+              "wet"
+            ],
+            [
+              "2025-01-08",
+              "9.5",
+              "2.1",
+              "wet"
+            ],
+            [
+              "2025-01-09",
+              "8.6",
+              "0",
+              "cloudy"
+            ],
+            [
+              "2025-01-10",
+              "10",
+              "7.2",
+              "wet"
+            ]
+          ],
+          "rowCount": 365,
+          "whole": "ce3a700992361e3219667417fef2c51de1178ade08598540841328c9b5731e55"
+        }
+      }
+    ],
+    [
+      "slices-vega",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 300,
+              "slope": 0
+            },
+            {
+              "fromWidth": 516,
+              "height": 300,
+              "slope": -10
+            },
+            {
+              "fromWidth": 520,
+              "height": 250,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 250,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "vegaSlices",
+            "preview": "signal {isPicked: false, rows: []}"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Kinds, Vega-Lite",
+            "axes": [
+              {
+                "kind": "points",
+                "channel": "points",
+                "title": "Kinds, Vega-Lite"
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ],
+            "rowCount": 4
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "1c60458b213e4e859185b5679c58631f3657c2bbeabf14c625fc5a81fb805077"
+        }
+      }
+    ],
+    [
+      "slices-altair",
+      {
+        "logs": [
+          {
+            "level": "log",
+            "text": "Loading Jinja2, MarkupSafe, altair, attrs, jsonschema, jsonschema_specifications, micropip, narwhals, packaging, pyrsistent, referencing, rpds-py, six, typing-extensions"
+          },
+          {
+            "level": "log",
+            "text": "Loaded Jinja2, MarkupSafe, altair, attrs, jsonschema, jsonschema_specifications, micropip, narwhals, packaging, pyrsistent, referencing, rpds-py, six, typing-extensions"
+          }
+        ],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 300,
+              "slope": 0
+            },
+            {
+              "fromWidth": 516,
+              "height": 300,
+              "slope": -10
+            },
+            {
+              "fromWidth": 520,
+              "height": 250,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 250,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "altair_slices",
+            "preview": "{isPicked: false, rows: []}"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Kinds, Altair",
+            "axes": [
+              {
+                "kind": "points",
+                "channel": "points",
+                "title": "Kinds, Altair"
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ],
+            "rowCount": 4
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "e2636b2d060a481c4650941f13e0d95648b301c406dae619e1edc95616a382f4"
+        }
+      }
+    ],
+    [
+      "slices-ggplot",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 94.531,
+              "slope": 0.4008
+            },
+            {
+              "fromWidth": 696,
+              "height": 293.328,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 293.328,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "ggplot_slices",
+            "preview": "{isPicked: false, rows: []}"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Kinds, ggplot2",
+            "axes": [
+              {
+                "kind": "points",
+                "channel": "points",
+                "title": "Kinds, ggplot2"
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ],
+            "rowCount": 4
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "e7d011ca23067fe809630eaef2369e91b50fb2d6b243567ce7993f2b7d5a057e"
+        }
+      }
+    ],
+    [
+      "picked-kinds",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "rows",
+            "preview": "[]"
+          }
+        ],
+        "controls": [],
+        "display": {
+          "kind": "table",
+          "columns": [
+            {
+              "name": "kind",
+              "align": "start"
+            },
+            {
+              "name": "days",
+              "align": "end"
+            },
+            {
+              "name": "average_high",
+              "align": "end"
+            }
+          ],
+          "rows": [],
+          "rowCount": 0,
+          "whole": "3278aaacbec9a0131ce52dfff8a2184e7027d5f0b7b16970dbe4abc66ea15041"
+        }
+      }
+    ],
+    [
+      "waffle-plot",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 84.5,
+              "slope": 0.34375
+            },
+            {
+              "fromWidth": 664,
+              "height": 244,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 244,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "plotWaffle",
+            "preview": "signal {isPicked: false, rows: []}"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Kinds, Plot",
+            "axes": [
+              {
+                "kind": "points",
+                "channel": "points",
+                "title": "Kinds, Plot"
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ],
+            "rowCount": 4
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "bca256f2ba9176554ce67f7c977efaecfded1f5fed4c684cded6ad05a4a473fe"
+        }
+      }
+    ],
+    [
+      "treemap-plotly",
+      {
+        "logs": [
+          {
+            "level": "log",
+            "text": "micropip already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "narwhals already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "packaging already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "six already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "Loading numpy, pandas, pyodide-http, python-dateutil, pytz"
+          },
+          {
+            "level": "log",
+            "text": "Loaded numpy, pandas, pyodide-http, python-dateutil, pytz"
+          }
+        ],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 321,
+              "slope": 0
+            },
+            {
+              "fromWidth": 304,
+              "height": 321,
+              "slope": -4.25
+            },
+            {
+              "fromWidth": 308,
+              "height": 304,
+              "slope": 0
+            },
+            {
+              "fromWidth": 456,
+              "height": 304,
+              "slope": 0.07031
+            },
+            {
+              "fromWidth": 460,
+              "height": 304.281,
+              "slope": 0.64287
+            },
+            {
+              "fromWidth": 724,
+              "height": 474,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 474,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [],
+        "controls": [],
+        "display": {
+          "kind": "figure",
+          "hash": "74a2e717c7f2c50c5bf2f850c74fc868d7f383d51a0b1b0435f3d8e18d5b74e2"
+        }
+      }
+    ],
+    [
+      "treemap-r",
+      {
+        "logs": [
+          {
+            "level": "info",
+            "text": ""
+          },
+          {
+            "level": "info",
+            "text": "Attaching package: ‘plotly’"
+          },
+          {
+            "level": "info",
+            "text": ""
+          },
+          {
+            "level": "info",
+            "text": "The following object is masked from ‘package:ggplot2’:"
+          },
+          {
+            "level": "info",
+            "text": ""
+          },
+          {
+            "level": "info",
+            "text": "    last_plot"
+          },
+          {
+            "level": "info",
+            "text": ""
+          },
+          {
+            "level": "info",
+            "text": "The following object is masked from ‘package:stats’:"
+          },
+          {
+            "level": "info",
+            "text": ""
+          },
+          {
+            "level": "info",
+            "text": "    filter"
+          },
+          {
+            "level": "info",
+            "text": ""
+          },
+          {
+            "level": "info",
+            "text": "The following object is masked from ‘package:graphics’:"
+          },
+          {
+            "level": "info",
+            "text": ""
+          },
+          {
+            "level": "info",
+            "text": "    layout"
+          },
+          {
+            "level": "info",
+            "text": ""
+          }
+        ],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 321,
+              "slope": 0
+            },
+            {
+              "fromWidth": 304,
+              "height": 321,
+              "slope": -4.25
+            },
+            {
+              "fromWidth": 308,
+              "height": 304,
+              "slope": 0
+            },
+            {
+              "fromWidth": 456,
+              "height": 304,
+              "slope": 0.07031
+            },
+            {
+              "fromWidth": 460,
+              "height": 304.281,
+              "slope": 0.64287
+            },
+            {
+              "fromWidth": 724,
+              "height": 474,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 474,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [],
+        "controls": [],
+        "display": {
+          "kind": "figure",
+          "hash": "be2705c81b32a2c55f47664bf553a9ef0229ec95d84959a923f5700231cc7221"
+        }
+      }
+    ],
+    [
+      "sunburst-plotly",
+      {
+        "logs": [
+          {
+            "level": "log",
+            "text": "micropip already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "narwhals already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "packaging already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "pandas already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "pyodide-http already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "No new packages to load"
+          }
+        ],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 321,
+              "slope": 0
+            },
+            {
+              "fromWidth": 304,
+              "height": 321,
+              "slope": -4.25
+            },
+            {
+              "fromWidth": 308,
+              "height": 304,
+              "slope": 0
+            },
+            {
+              "fromWidth": 456,
+              "height": 304,
+              "slope": 0.07031
+            },
+            {
+              "fromWidth": 460,
+              "height": 304.281,
+              "slope": 0.64287
+            },
+            {
+              "fromWidth": 724,
+              "height": 474,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 474,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [],
+        "controls": [],
+        "display": {
+          "kind": "figure",
+          "hash": "e07f3702b0cec07d088402281559e538cb1bbbfa1596b44a5ffc9977f15c303a"
+        }
+      }
+    ],
+    [
+      "sunburst-r",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 321,
+              "slope": 0
+            },
+            {
+              "fromWidth": 304,
+              "height": 321,
+              "slope": -4.25
+            },
+            {
+              "fromWidth": 308,
+              "height": 304,
+              "slope": 0
+            },
+            {
+              "fromWidth": 456,
+              "height": 304,
+              "slope": 0.07031
+            },
+            {
+              "fromWidth": 460,
+              "height": 304.281,
+              "slope": 0.64287
+            },
+            {
+              "fromWidth": 724,
+              "height": 474,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 474,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [],
+        "controls": [],
+        "display": {
+          "kind": "figure",
+          "hash": "5bedbc98b7e4db77c4f87084734f853b58d2227bbcfc7cbaa976f78a707e554a"
+        }
+      }
+    ],
+    [
+      "waterfall-vega",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 312,
+              "slope": 0
+            },
+            {
+              "fromWidth": 516,
+              "height": 312,
+              "slope": -10
+            },
+            {
+              "fromWidth": 520,
+              "height": 254,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 254,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "vegaWaterfall",
+            "preview": "signal {isPicked: false, range: undefined, categories: [\"Jan\", \"Feb\", \"Mar\", \"Apr\", \"May\", \"Jun\", \"Jul\", \"Aug\", \"Sep\", \"Oct\", …"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Months, Vega-Lite",
+            "axes": [
+              {
+                "kind": "category",
+                "channel": "x",
+                "title": "Months, Vega-Lite",
+                "categories": [
+                  "Jan",
+                  "Feb",
+                  "Mar",
+                  "Apr",
+                  "May",
+                  "Jun",
+                  "Jul",
+                  "Aug",
+                  "Sep",
+                  "Oct",
+                  "Nov",
+                  "Dec"
+                ],
+                "isOrdered": true
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "191a635190194912e541bf75a2beec705b475298abcb46fbe31ef10c813facec"
+        }
+      }
+    ],
+    [
+      "waterfall-plotly",
+      {
+        "logs": [
+          {
+            "level": "log",
+            "text": "micropip already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "narwhals already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "packaging already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "No new packages to load"
+          }
+        ],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 304,
+              "slope": 0
+            },
+            {
+              "fromWidth": 456,
+              "height": 304,
+              "slope": 0.07031
+            },
+            {
+              "fromWidth": 460,
+              "height": 304.281,
+              "slope": 0.64287
+            },
+            {
+              "fromWidth": 724,
+              "height": 474,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 474,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "plotly_waterfall",
+            "preview": "{isPicked: false, range: undefined, categories: [\"Jan\", \"Feb\", \"Mar\", \"Apr\", \"May\", \"Jun\", \"Jul\", \"Aug\", \"Sep\", \"Oct\", …"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Months, Plotly",
+            "axes": [
+              {
+                "kind": "category",
+                "channel": "x",
+                "title": "Months, Plotly",
+                "categories": [
+                  "Jan",
+                  "Feb",
+                  "Mar",
+                  "Apr",
+                  "May",
+                  "Jun",
+                  "Jul",
+                  "Aug",
+                  "Sep",
+                  "Oct",
+                  "Nov",
+                  "Dec"
+                ],
+                "isOrdered": false
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "9df38373c32186a752a8fc1c980040e7a95c4a4042ccbf6420a68fd49a8e2052"
+        }
+      }
+    ],
+    [
+      "waterfall-ggplot",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 175.141,
+              "slope": 0.64284
+            },
+            {
+              "fromWidth": 348,
+              "height": 270.281,
+              "slope": -3.10937
+            },
+            {
+              "fromWidth": 352,
+              "height": 257.844,
+              "slope": 0.6429
+            },
+            {
+              "fromWidth": 696,
+              "height": 479,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 479,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Months, ggplot2",
+            "axes": [
+              {
+                "kind": "category",
+                "channel": "x",
+                "title": "Months, ggplot2",
+                "categories": [
+                  "Jan",
+                  "Feb",
+                  "Mar",
+                  "Apr",
+                  "May",
+                  "Jun",
+                  "Jul",
+                  "Aug",
+                  "Sep",
+                  "Oct",
+                  "Nov",
+                  "Dec"
+                ],
+                "isOrdered": false
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "866e0dfa16b912efb9135afe1bb7b818c3f06435dfe9bb3f71f79ea4af05de3a"
+        }
+      }
+    ],
+    [
+      "tree-plot",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 112,
+              "slope": 0.5
+            },
+            {
+              "fromWidth": 664,
+              "height": 344,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 344,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "plotTree",
+            "preview": "signal {isPicked: false, rows: []}"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Nodes, Plot",
+            "axes": [
+              {
+                "kind": "points",
+                "channel": "points",
+                "title": "Nodes, Plot"
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ],
+            "rowCount": 19
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "ade8f2de477d09bd65c30ea07b2d15f0e2c56e107b9db3a91770d792809fb7de"
+        }
+      }
+    ],
+    [
+      "funnel-vega",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 210,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 210,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "vegaFunnel",
+            "preview": "signal {isPicked: false, range: undefined, categories: [\"Every day\", \"Dry\", \"Dry, above 15 °C\", \"Dry, above 15 °C, clear\"], co…"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Steps, Vega-Lite",
+            "axes": [
+              {
+                "kind": "category",
+                "channel": "y",
+                "title": "Steps, Vega-Lite",
+                "categories": [
+                  "Every day",
+                  "Dry",
+                  "Dry, above 15 °C",
+                  "Dry, above 15 °C, clear"
+                ],
+                "isOrdered": false
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "18ebc8c17ca9c311750e4b8af0025b50b2e7a5d48268ff3199de23b8e0c3a32e"
+        }
+      }
+    ],
+    [
+      "funnel-plotly",
+      {
+        "logs": [
+          {
+            "level": "log",
+            "text": "micropip already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "narwhals already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "packaging already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "pandas already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "pyodide-http already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "No new packages to load"
+          }
+        ],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 304,
+              "slope": 0
+            },
+            {
+              "fromWidth": 456,
+              "height": 304,
+              "slope": 0.07031
+            },
+            {
+              "fromWidth": 460,
+              "height": 304.281,
+              "slope": 0.64287
+            },
+            {
+              "fromWidth": 724,
+              "height": 474,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 474,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "plotly_funnel",
+            "preview": "{isPicked: false, range: undefined, categories: [\"Every day\", \"Dry\", \"Dry, above 15 °C\", \"Dry, above 15 °C, clear\"], co…"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Steps, Plotly",
+            "axes": [
+              {
+                "kind": "category",
+                "channel": "y",
+                "title": "Steps, Plotly",
+                "categories": [
+                  "Every day",
+                  "Dry",
+                  "Dry, above 15 °C",
+                  "Dry, above 15 °C, clear"
+                ],
+                "isOrdered": false
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "d8f1b2e6f1c84c6e39bed62745387d094dfe6c97a170e0dc2fc768731afe1e3d"
+        }
+      }
+    ],
+    [
+      "funnel-ggplot",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 175.141,
+              "slope": 0.64284
+            },
+            {
+              "fromWidth": 348,
+              "height": 270.281,
+              "slope": -3.10937
+            },
+            {
+              "fromWidth": 352,
+              "height": 257.844,
+              "slope": 0.6429
+            },
+            {
+              "fromWidth": 696,
+              "height": 479,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 479,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Steps, ggplot2",
+            "axes": [
+              {
+                "kind": "category",
+                "channel": "y",
+                "title": "Steps, ggplot2",
+                "categories": [
+                  "Dry, above 15 °C, clear",
+                  "Dry, above 15 °C",
+                  "Dry",
+                  "Every day"
+                ],
+                "isOrdered": false
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "58d9d5d57466b0ec1bdc3332ca76bc780ec49fa0df5292f86f94a0feb1cf5fc5"
+        }
+      }
+    ],
+    [
+      "sankey-plotly",
+      {
+        "logs": [
+          {
+            "level": "log",
+            "text": "micropip already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "narwhals already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "packaging already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "No new packages to load"
+          }
+        ],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 304,
+              "slope": 0
+            },
+            {
+              "fromWidth": 456,
+              "height": 304,
+              "slope": 0.07031
+            },
+            {
+              "fromWidth": 460,
+              "height": 304.281,
+              "slope": 0.64287
+            },
+            {
+              "fromWidth": 724,
+              "height": 474,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 474,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [],
+        "controls": [],
+        "display": {
+          "kind": "figure",
+          "hash": "b68fb9ddf87181ca798a2fd0c690463d05741b4fd02ea35d439084b0d86f26cb"
+        }
+      }
+    ],
+    [
+      "sankey-r",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 304,
+              "slope": 0
+            },
+            {
+              "fromWidth": 456,
+              "height": 304,
+              "slope": 0.07031
+            },
+            {
+              "fromWidth": 460,
+              "height": 304.281,
+              "slope": 0.64287
+            },
+            {
+              "fromWidth": 724,
+              "height": 474,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 474,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [],
+        "controls": [],
+        "display": {
+          "kind": "figure",
+          "hash": "535b375484a68a94f5b0c93b401cef138ffdb84ba9cf1b837e1a4dbc2d13eb1d"
+        }
+      }
+    ]
+  ],
+  "omitted": [
+    "intro",
+    "part-to-whole",
+    "pies",
+    "waffles",
+    "treemaps",
+    "sunbursts",
+    "waterfalls",
+    "trees",
+    "flow",
+    "funnels",
+    "sankeys"
+  ]
+}

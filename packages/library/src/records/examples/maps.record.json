@@ -1,0 +1,351 @@
+{
+  "version": 2,
+  "notebookHash": "9d953c1daf588ebf23a01e01fe62ce1bc52bbc4bd6e9511535901913fdaefef8",
+  "frameCssHash": "b329afec740ae0630585a28b61317620bc5c47dfd0a55febfcd4f45337db05e7",
+  "cells": [
+    [
+      "countries",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "byCountry",
+            "preview": "{Afghanistan: {country: \"Afghanistan\", continent: \"Asia\", population: 38041754}, Albania: {country: \"Albania\", continen…"
+          },
+          {
+            "name": "byKey",
+            "preview": "{Afghanistan: {country: \"Afghanistan\", continent: \"Asia\", population: 38041754}, Albania: {country: \"Albania\", continen…"
+          },
+          {
+            "name": "rows",
+            "preview": "[{country: \"Afghanistan\", continent: \"Asia\", population: 38041754}, {country: \"Albania\", continent: \"Europe\", populatio…"
+          }
+        ],
+        "controls": [],
+        "display": {
+          "kind": "table",
+          "columns": [
+            {
+              "name": "country",
+              "align": "start"
+            },
+            {
+              "name": "continent",
+              "align": "start"
+            },
+            {
+              "name": "population",
+              "align": "end"
+            }
+          ],
+          "rows": [
+            [
+              "Afghanistan",
+              "Asia",
+              "38041754"
+            ],
+            [
+              "Albania",
+              "Europe",
+              "2854191"
+            ],
+            [
+              "Algeria",
+              "Africa",
+              "43053054"
+            ],
+            [
+              "Angola",
+              "Africa",
+              "31825295"
+            ],
+            [
+              "Antarctica",
+              "Antarctica",
+              "4490"
+            ],
+            [
+              "Argentina",
+              "South America",
+              "44938712"
+            ],
+            [
+              "Armenia",
+              "Asia",
+              "2957731"
+            ],
+            [
+              "Australia",
+              "Oceania",
+              "25364307"
+            ],
+            [
+              "Austria",
+              "Europe",
+              "8877067"
+            ],
+            [
+              "Azerbaijan",
+              "Asia",
+              "10023318"
+            ]
+          ],
+          "rowCount": 177,
+          "whole": "3215fa3fc7d704407b5a5b0558b40043506cd0227dc40a7d033dfeedc712e5cc"
+        }
+      }
+    ],
+    [
+      "world-vega",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 136.109,
+              "slope": 0.61437
+            },
+            {
+              "fromWidth": 516,
+              "height": 330.25,
+              "slope": -10
+            },
+            {
+              "fromWidth": 520,
+              "height": 253.516,
+              "slope": 0.45463
+            },
+            {
+              "fromWidth": 696,
+              "height": 333.531,
+              "slope": 0.0293
+            },
+            {
+              "fromWidth": 712,
+              "height": 334,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 334,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "vegaCountries",
+            "preview": "signal {isPicked: false, rows: []}"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Countries, Vega-Lite",
+            "axes": [
+              {
+                "kind": "points",
+                "channel": "points",
+                "title": "Countries, Vega-Lite"
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ],
+            "rowCount": 177
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "378da58bae3f209f4d2aa371179fd48051553ae78119a24166c5e56066cca36b"
+        }
+      }
+    ],
+    [
+      "world-altair",
+      {
+        "logs": [
+          {
+            "level": "log",
+            "text": "Loading Jinja2, MarkupSafe, altair, attrs, jsonschema, jsonschema_specifications, narwhals, packaging, pyrsistent, referencing, rpds-py, six, typing-extensions"
+          },
+          {
+            "level": "log",
+            "text": "Loaded Jinja2, MarkupSafe, altair, attrs, jsonschema, jsonschema_specifications, narwhals, packaging, pyrsistent, referencing, rpds-py, six, typing-extensions"
+          }
+        ],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 136.109,
+              "slope": 0.61437
+            },
+            {
+              "fromWidth": 516,
+              "height": 330.25,
+              "slope": -10
+            },
+            {
+              "fromWidth": 520,
+              "height": 253.516,
+              "slope": 0.45463
+            },
+            {
+              "fromWidth": 696,
+              "height": 333.531,
+              "slope": 0.0293
+            },
+            {
+              "fromWidth": 712,
+              "height": 334,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 334,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "altair_countries",
+            "preview": "{isPicked: false, rows: []}"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Countries, Altair",
+            "axes": [
+              {
+                "kind": "points",
+                "channel": "points",
+                "title": "Countries, Altair"
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ],
+            "rowCount": 177
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "5d16472f2eba4009ec0f43b84e84812c12678f20b559d3c4c3aaf33757f657cb"
+        }
+      }
+    ],
+    [
+      "world-ggplot",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 109.547,
+              "slope": 0.48611
+            },
+            {
+              "fromWidth": 696,
+              "height": 350.656,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 350.656,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "ggplot_countries",
+            "preview": "{isPicked: false, rows: []}"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Countries, ggplot2",
+            "axes": [
+              {
+                "kind": "points",
+                "channel": "points",
+                "title": "Countries, ggplot2"
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ],
+            "rowCount": 177
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "649214ceb6ae8f3eed63553ac3d2f75e097b56bc0cacb731e40d242d0f8215a8"
+        }
+      }
+    ],
+    [
+      "picked-countries",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "rows",
+            "preview": "[]"
+          }
+        ],
+        "controls": [],
+        "display": {
+          "kind": "table",
+          "columns": [
+            {
+              "name": "country",
+              "align": "start"
+            },
+            {
+              "name": "continent",
+              "align": "start"
+            },
+            {
+              "name": "population",
+              "align": "end"
+            }
+          ],
+          "rows": [],
+          "rowCount": 0,
+          "whole": "58a6d83971962e0f7fd336f115117d49d2b87ddc0ad9a7ee3c6512d197eab87d"
+        }
+      }
+    ]
+  ],
+  "omitted": [
+    "intro",
+    "spatial",
+    "maps"
+  ]
+}

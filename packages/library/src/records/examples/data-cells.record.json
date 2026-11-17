@@ -1,0 +1,488 @@
+{
+  "version": 2,
+  "notebookHash": "8dc5b6371dbed64ecbab9b36eb622a415fe4e8e15ea5e2b6e9d21e065e88426d",
+  "frameCssHash": "b329afec740ae0630585a28b61317620bc5c47dfd0a55febfcd4f45337db05e7",
+  "cells": [
+    [
+      "planets",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "byKey",
+            "preview": "{Mercury: {name: \"Mercury\", kind: \"rocky\", moons: 0, rings: false, discovered: undefined}, Venus: {name: \"Venus\", kind:…"
+          },
+          {
+            "name": "byName",
+            "preview": "{Mercury: {name: \"Mercury\", kind: \"rocky\", moons: 0, rings: false, discovered: undefined}, Venus: {name: \"Venus\", kind:…"
+          },
+          {
+            "name": "rows",
+            "preview": "[{name: \"Mercury\", kind: \"rocky\", moons: 0, rings: false, discovered: undefined}, {name: \"Venus\", kind: \"rocky\", moons:…"
+          }
+        ],
+        "controls": [],
+        "display": {
+          "kind": "table",
+          "columns": [
+            {
+              "name": "name",
+              "align": "start"
+            },
+            {
+              "name": "kind",
+              "align": "start"
+            },
+            {
+              "name": "moons",
+              "align": "end"
+            },
+            {
+              "name": "rings",
+              "align": "start"
+            },
+            {
+              "name": "discovered",
+              "align": "start"
+            }
+          ],
+          "rows": [
+            [
+              "Mercury",
+              "rocky",
+              "0",
+              "false",
+              ""
+            ],
+            [
+              "Venus",
+              "rocky",
+              "0",
+              "false",
+              ""
+            ],
+            [
+              "Earth",
+              "rocky",
+              "1",
+              "false",
+              ""
+            ],
+            [
+              "Mars",
+              "rocky",
+              "2",
+              "false",
+              ""
+            ],
+            [
+              "Jupiter",
+              "gas giant",
+              "115",
+              "true",
+              ""
+            ],
+            [
+              "Saturn",
+              "gas giant",
+              "293",
+              "true",
+              ""
+            ],
+            [
+              "Uranus",
+              "ice giant",
+              "29",
+              "true",
+              "1781-03-13"
+            ],
+            [
+              "Neptune",
+              "ice giant",
+              "16",
+              "true",
+              "1846-09-23"
+            ]
+          ],
+          "rowCount": 8,
+          "whole": "af21747ebf397ffee1b333e56adffc1bedc003afa8f32c38683629b2b2532628"
+        }
+      }
+    ],
+    [
+      "picker",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "picked",
+            "preview": "signal []"
+          }
+        ],
+        "controls": [],
+        "display": {
+          "kind": "table",
+          "columns": [
+            {
+              "name": "name",
+              "align": "start"
+            },
+            {
+              "name": "kind",
+              "align": "start"
+            },
+            {
+              "name": "moons",
+              "align": "end"
+            },
+            {
+              "name": "rings",
+              "align": "start"
+            },
+            {
+              "name": "discovered",
+              "align": "start"
+            }
+          ],
+          "rows": [
+            [
+              "Mercury",
+              "rocky",
+              "0",
+              "false",
+              ""
+            ],
+            [
+              "Venus",
+              "rocky",
+              "0",
+              "false",
+              ""
+            ],
+            [
+              "Earth",
+              "rocky",
+              "1",
+              "false",
+              ""
+            ],
+            [
+              "Mars",
+              "rocky",
+              "2",
+              "false",
+              ""
+            ],
+            [
+              "Jupiter",
+              "gas giant",
+              "115",
+              "true",
+              ""
+            ],
+            [
+              "Saturn",
+              "gas giant",
+              "293",
+              "true",
+              ""
+            ],
+            [
+              "Uranus",
+              "ice giant",
+              "29",
+              "true",
+              "1781-03-13"
+            ],
+            [
+              "Neptune",
+              "ice giant",
+              "16",
+              "true",
+              "1846-09-23"
+            ]
+          ],
+          "rowCount": 8,
+          "selection": {
+            "mode": "many",
+            "key": "name"
+          },
+          "pageRowIds": [
+            "Mercury",
+            "Venus",
+            "Earth",
+            "Mars",
+            "Jupiter",
+            "Saturn",
+            "Uranus",
+            "Neptune"
+          ],
+          "whole": "af21747ebf397ffee1b333e56adffc1bedc003afa8f32c38683629b2b2532628"
+        }
+      }
+    ],
+    [
+      "lookups",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "ringed",
+            "preview": "[\"Jupiter\", \"Saturn\", \"Uranus\", \"Neptune\"]"
+          },
+          {
+            "name": "saturnKind",
+            "preview": "\"gas giant\""
+          },
+          {
+            "name": "saturnMoons",
+            "preview": "293"
+          }
+        ],
+        "controls": []
+      }
+    ],
+    [
+      "moons",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 289,
+              "slope": 0
+            },
+            {
+              "fromWidth": 208,
+              "height": 289,
+              "slope": -3.25
+            },
+            {
+              "fromWidth": 212,
+              "height": 276,
+              "slope": 0
+            },
+            {
+              "fromWidth": 516,
+              "height": 276,
+              "slope": -10
+            },
+            {
+              "fromWidth": 520,
+              "height": 234,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 234,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "kinds",
+            "preview": "signal {isPicked: false, range: undefined, categories: [\"gas giant\", \"ice giant\", \"rocky\"], contains: [Function n]}"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Kinds",
+            "axes": [
+              {
+                "kind": "category",
+                "channel": "color",
+                "title": "Kinds",
+                "categories": [
+                  "gas giant",
+                  "ice giant",
+                  "rocky"
+                ],
+                "isOrdered": false,
+                "colors": [
+                  "#4c78a8",
+                  "#f58518",
+                  "#e45756"
+                ]
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "85e588a482a9a88234a21e2cb4fbd753377def6a5dd5e7e1f21aef00b1f3dfe0"
+        }
+      }
+    ],
+    [
+      "kind-moons",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "moonsOfKinds",
+            "preview": "456"
+          },
+          {
+            "name": "pickedKinds",
+            "preview": "[\"gas giant\", \"ice giant\", \"rocky\"]"
+          }
+        ],
+        "controls": []
+      }
+    ],
+    [
+      "giants",
+      {
+        "logs": [
+          {
+            "level": "log",
+            "text": "The gas giants have 408 known moons between them."
+          },
+          {
+            "level": "log",
+            "text": "Uranus was discovered in 1781."
+          }
+        ],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "gas_giant_moons",
+            "preview": "408"
+          }
+        ],
+        "controls": []
+      }
+    ],
+    [
+      "ringed",
+      {
+        "logs": [
+          {
+            "level": "log",
+            "text": "4 planets have rings, with 453 known moons between them."
+          }
+        ],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [],
+        "controls": [],
+        "display": {
+          "kind": "table",
+          "columns": [
+            {
+              "name": "kind",
+              "align": "start"
+            },
+            {
+              "name": "moons",
+              "align": "end"
+            }
+          ],
+          "rows": [
+            [
+              "gas giant",
+              "408"
+            ],
+            [
+              "ice giant",
+              "45"
+            ],
+            [
+              "rocky",
+              "3"
+            ]
+          ],
+          "rowCount": 3,
+          "whole": "8e4e93feaecfd6eb97a9c57a503abb05b9c4fa7bb81d180e8a769fa61f7dd32e"
+        }
+      }
+    ],
+    [
+      "by-kind",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "rows",
+            "preview": "[{kind: \"gas giant\", planets: 2, moons: 408, ringed: 2}, {kind: \"ice giant\", planets: 2, moons: 45, ringed: 2}, {kind: …"
+          }
+        ],
+        "controls": [],
+        "display": {
+          "kind": "table",
+          "columns": [
+            {
+              "name": "kind",
+              "align": "start"
+            },
+            {
+              "name": "planets",
+              "align": "end"
+            },
+            {
+              "name": "moons",
+              "align": "end"
+            },
+            {
+              "name": "ringed",
+              "align": "end"
+            }
+          ],
+          "rows": [
+            [
+              "gas giant",
+              "2",
+              "408",
+              "2"
+            ],
+            [
+              "ice giant",
+              "2",
+              "45",
+              "2"
+            ],
+            [
+              "rocky",
+              "4",
+              "3",
+              "0"
+            ]
+          ],
+          "rowCount": 3,
+          "whole": "ee31aec9b88d459ec9c41cae2ad59b62ff0102ebf5d8863068a7ad3e3fb4a148"
+        }
+      }
+    ]
+  ],
+  "omitted": [
+    "intro",
+    "reading",
+    "following",
+    "python",
+    "r",
+    "sql",
+    "filling"
+  ]
+}

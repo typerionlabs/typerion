@@ -1,0 +1,215 @@
+{
+  "version": 2,
+  "notebookHash": "03b2dea31f91d43138099652be753d53a11700e452aa70c3fb933a315f393ee4",
+  "frameCssHash": "b329afec740ae0630585a28b61317620bc5c47dfd0a55febfcd4f45337db05e7",
+  "cells": [
+    [
+      "days",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "byDay",
+            "preview": "{\"2025-01-01\": {day: \"2025-01-01\", high: 7.2, rain: 1.4, kind: \"wet\"}, \"2025-01-02\": {day: \"2025-01-02\", high: 7.1, rai…"
+          },
+          {
+            "name": "byKey",
+            "preview": "{\"2025-01-01\": {day: \"2025-01-01\", high: 7.2, rain: 1.4, kind: \"wet\"}, \"2025-01-02\": {day: \"2025-01-02\", high: 7.1, rai…"
+          },
+          {
+            "name": "rows",
+            "preview": "[{day: \"2025-01-01\", high: 7.2, rain: 1.4, kind: \"wet\"}, {day: \"2025-01-02\", high: 7.1, rain: 2.4, kind: \"wet\"}, {day: …"
+          }
+        ],
+        "controls": [],
+        "display": {
+          "kind": "table",
+          "columns": [
+            {
+              "name": "day",
+              "align": "start"
+            },
+            {
+              "name": "high",
+              "align": "end"
+            },
+            {
+              "name": "rain",
+              "align": "end"
+            },
+            {
+              "name": "kind",
+              "align": "start"
+            }
+          ],
+          "rows": [
+            [
+              "2025-01-01",
+              "7.2",
+              "1.4",
+              "wet"
+            ],
+            [
+              "2025-01-02",
+              "7.1",
+              "2.4",
+              "wet"
+            ],
+            [
+              "2025-01-03",
+              "7.5",
+              "12.1",
+              "wet"
+            ],
+            [
+              "2025-01-04",
+              "8.2",
+              "7.9",
+              "wet"
+            ],
+            [
+              "2025-01-05",
+              "9.8",
+              "1.4",
+              "wet"
+            ],
+            [
+              "2025-01-06",
+              "8.5",
+              "0",
+              "cloudy"
+            ],
+            [
+              "2025-01-07",
+              "6.4",
+              "0.1",
+              "wet"
+            ],
+            [
+              "2025-01-08",
+              "9.5",
+              "2.1",
+              "wet"
+            ],
+            [
+              "2025-01-09",
+              "8.6",
+              "0",
+              "cloudy"
+            ],
+            [
+              "2025-01-10",
+              "10",
+              "7.2",
+              "wet"
+            ]
+          ],
+          "rowCount": 365,
+          "whole": "ce3a700992361e3219667417fef2c51de1178ade08598540841328c9b5731e55"
+        }
+      }
+    ],
+    [
+      "months",
+      {
+        "logs": [
+          {
+            "level": "log",
+            "text": "Loading micropip, numpy, pandas, pyodide-http, python-dateutil, pytz, six"
+          },
+          {
+            "level": "log",
+            "text": "Loaded micropip, numpy, pandas, pyodide-http, python-dateutil, pytz, six"
+          }
+        ],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "wettest",
+            "preview": "{December: 232.2, November: 161.9, March: 143}"
+          }
+        ],
+        "controls": []
+      }
+    ],
+    [
+      "spell",
+      {
+        "logs": [
+          {
+            "level": "log",
+            "text": "micropip already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "No new packages to load"
+          }
+        ],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "dry_spell",
+            "preview": "\"13 days\""
+          }
+        ],
+        "controls": []
+      }
+    ],
+    [
+      "summary",
+      {
+        "logs": [
+          {
+            "level": "log",
+            "text": "micropip already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "Loading pyyaml"
+          },
+          {
+            "level": "log",
+            "text": "Loaded pyyaml"
+          },
+          {
+            "level": "log",
+            "text": "wettest months:"
+          },
+          {
+            "level": "log",
+            "text": "  December: 232.2"
+          },
+          {
+            "level": "log",
+            "text": "  November: 161.9"
+          },
+          {
+            "level": "log",
+            "text": "  March: 143.0"
+          },
+          {
+            "level": "log",
+            "text": "longest dry spell: 13 days"
+          },
+          {
+            "level": "log",
+            "text": ""
+          }
+        ],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [],
+        "controls": []
+      }
+    ]
+  ],
+  "omitted": [
+    "intro",
+    "torch",
+    "rules"
+  ]
+}

@@ -1,21 +1,19 @@
 /*
- * The app's library articles, each read from the build the library keeps for it.
+ * The app's library articles, each read from the build and the record the library keeps for it.
  */
 
-import {readReaderBuild} from '@typerionlabs/editor/schemas';
-import type {ReaderBuildReading} from '@typerionlabs/editor/schemas';
-import {readNotebookFile} from '@typerionlabs/format';
-import {computeRecordedFrameCssHash, computeRecordedSourceHash} from '@typerionlabs/format/recording';
+import {computeReaderBuildRecording, readReaderBuild} from '@typerionlabs/editor/schemas';
+import type {ReaderBuildReading, ReaderBuildRecord} from '@typerionlabs/editor/schemas';
 import {createLibraryArticles} from '@typerionlabs/library';
 import {readLibraryBuild} from '@typerionlabs/library/builds';
+import {readLibraryRecord} from '@typerionlabs/library/records';
 import {readFramePagesText} from '@typerionlabs/runtime/pages';
+import {readRecordedView} from '@typerionlabs/runtime/recording';
+import type {RecordedViewIdentity} from '@typerionlabs/runtime/recording';
 
 /*
  * Constants.
  */
-
-/** The name a record's source hash files a build's captured imports under. */
-const BUILD_IMPORTS = 'typerion:build-imports';
 
 export const libraryArticles = createLibraryArticles({prepare: readBuiltArticle});
 
@@ -24,7 +22,8 @@ export const libraryArticles = createLibraryArticles({prepare: readBuiltArticle}
  */
 
 /**
- * The build the library keeps for `<workspace>/<name>`, as core reads it against the notebook's text.
+ * The build the library keeps for `<workspace>/<name>`, as core reads it against the notebook's text,
+ * with its record when the library keeps one of this exact page.
  * @throws When the library holds no build for it, which its test stops before it ships.
  */
 async function readBuiltArticle(workspace: string, name: string): Promise<ReaderBuildReading> {
@@ -33,15 +32,38 @@ async function readBuiltArticle(workspace: string, name: string): Promise<Reader
     throw new Error(`The library holds no build for ${workspace}/${name}.`);
   }
   const reading = readReaderBuild(build.stored, build.text);
-  const notebook = readNotebookFile(build.text).notebook;
-  if (reading.kind !== 'read' || notebook === undefined) {
+  if (reading.kind !== 'read') {
     return reading;
   }
-  // The build's captured imports stand for the notebooks it imports: they change when any of them does.
-  const imports = new Map([[BUILD_IMPORTS, JSON.stringify(reading.source.program.imports ?? null)]]);
-  const [notebookHash, frameCssHash] = await Promise.all([
-    computeRecordedSourceHash(notebook, imports),
-    computeRecordedFrameCssHash(readFramePagesText())
-  ]);
-  return {...reading, recording: {notebookHash, frameCssHash}};
+  const recording = await computeReaderBuildRecording(reading.source, build.text, readFramePagesText());
+  const cellNames = new Set(reading.source.page.cells.map(cell => cell.name));
+  const record = await readArticleRecord(workspace, name, {...recording, cellNames});
+  return {...reading, recording, record};
+}
+
+/**
+ * The record the library keeps for `<workspace>/<name>`, with its figures, when it is of this exact
+ * page. A stale one is left out, so the article runs as it would with none, and the library's test
+ * stops it before it ships.
+ * @sideEffect Loads the record and its figures, and warns of one it can't use.
+ */
+async function readArticleRecord(
+  workspace: string,
+  name: string,
+  identity: RecordedViewIdentity
+): Promise<ReaderBuildRecord | undefined> {
+  const stored = await readLibraryRecord(workspace, name);
+  if (stored === undefined) {
+    return undefined;
+  }
+  try {
+    const snapshot = await readRecordedView(stored.stored, identity, stored.readFigure);
+    return {...snapshot, cells: [...snapshot.cells]};
+  } catch (error) {
+    console.warn(
+      `The library's record of ${workspace}/${name} doesn't fit its page, so it runs unrecorded.`,
+      error
+    );
+    return undefined;
+  }
 }

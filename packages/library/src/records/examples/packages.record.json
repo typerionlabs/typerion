@@ -1,0 +1,133 @@
+{
+  "version": 2,
+  "notebookHash": "5307aa809bc8be63cd3748b96ae4a55eff2f4153fce9561e43190f3b74162ac7",
+  "frameCssHash": "b329afec740ae0630585a28b61317620bc5c47dfd0a55febfcd4f45337db05e7",
+  "cells": [
+    [
+      "cube",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "caption": "A cube drawn by three, with its arcball controls. Drag to turn it.",
+        "sizing": {
+          "view": [
+            {
+              "fromWidth": 200,
+              "height": 123,
+              "slope": 0.5625
+            },
+            {
+              "fromWidth": 1000,
+              "height": 573,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [],
+        "controls": []
+      }
+    ],
+    [
+      "axis",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "caption": "A logarithmic axis from d3, one tick label for each decade.",
+        "sizing": {
+          "view": [
+            {
+              "fromWidth": 200,
+              "height": 68,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 68,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "decades",
+            "preview": "signal 3"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "slider",
+            "id": 0,
+            "label": "Decades",
+            "min": 1,
+            "max": 6,
+            "step": 1,
+            "value": 3,
+            "defaultValue": 3,
+            "scale": "linear",
+            "isReversed": false
+          }
+        ]
+      }
+    ],
+    [
+      "badge",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "view": [
+            {
+              "fromWidth": 200,
+              "height": 58.781,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 58.781,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [],
+        "controls": []
+      }
+    ],
+    [
+      "digest",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "digest",
+            "preview": "\"a976398fd9b1ed87c1a1b5a6642a7016ad7934b47fa8ac76a6d8ef93bf844492\""
+          }
+        ],
+        "controls": []
+      }
+    ],
+    [
+      "sound",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "coin",
+            "preview": "h {oldParams: true, wave_type: 1, p_env_attack: 0, p_env_sustain: 0.056562783616817894, p_env_punch: 0.389714105541754,…"
+          }
+        ],
+        "controls": []
+      }
+    ]
+  ],
+  "omitted": [
+    "intro",
+    "rules"
+  ]
+}

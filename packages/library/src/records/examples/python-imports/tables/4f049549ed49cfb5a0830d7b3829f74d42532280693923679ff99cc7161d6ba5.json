@@ -1,0 +1,1 @@
+{"rowCount":7,"columns":[{"name":"day","align":"start","texts":["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"]},{"name":"amount","align":"end","texts":["15","25","40","25","15","0","0"],"numbers":[15,25,40,25,15,0,0]},{"name":"share","align":"end","texts":["0.15","0.25","0.4","0.25","0.15","0","0"],"numbers":[0.15,0.25,0.4,0.25,0.15,0,0]}]}

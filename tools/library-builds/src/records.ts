@@ -1,0 +1,130 @@
+/*
+ * Records each library notebook's first render into the library, so an article's first paint holds its
+ * cells' values, controls and every frame's height before anything runs. Run it by hand against a served
+ * app, with the network, whenever a library notebook or the runtime's frame pages change, with
+ * `TYPERION_RECORDS_ORIGIN` naming the app, such as
+ * `TYPERION_RECORDS_ORIGIN=http://localhost:5390 bun run records:write`. Names after it, such as
+ * `stars`, record only those notebooks. The served app's own runtime build decides each record's
+ * identity, so serve the build the records ship with.
+ */
+
+import {mkdirSync, rmSync, writeFileSync} from 'node:fs';
+
+import {LIBRARY_NODES} from '@typerionlabs/library';
+import {preparePageRecording, recordPage} from '@typerionlabs/run/record';
+import type {RecordedPage} from '@typerionlabs/runtime/page-recorder';
+import {chromium} from 'playwright-core';
+import type {Browser} from 'playwright-core';
+
+/*
+ * Constants.
+ */
+
+const RECORDS = new URL('../../../packages/library/src/records/', import.meta.url);
+
+/** The record's frames are measured across every width, so the window is only where the cells run. */
+const VIEWPORT = {width: 1280, height: 900};
+
+/** A notebook's cells may wait on Python or R, which load from the network. */
+const RUN_MS = 240_000;
+
+/** A whole table's hash, as a manifest's JSON names it. */
+const WHOLE_TABLE = /"whole":"([0-9a-f]{64})"/gu;
+
+/** The notebooks named on the command line, or none for every notebook. */
+const ONLY_NAMES: readonly string[] = process.argv.slice(2);
+
+/*
+ * Script.
+ */
+
+const origin = process.env.TYPERION_RECORDS_ORIGIN;
+if (origin === undefined || URL.parse(origin) === null) {
+  throw new Error(
+    '`TYPERION_RECORDS_ORIGIN` must be the origin of a served app, such as http://localhost:5390.'
+  );
+}
+const notebooks = LIBRARY_NODES.filter(
+  node => node.kind === 'notebook' && (ONLY_NAMES.length === 0 || ONLY_NAMES.includes(node.name))
+);
+const unknown = ONLY_NAMES.filter(name => !notebooks.some(node => node.name === name));
+if (unknown.length > 0) {
+  throw new Error(`The library holds no notebook named ${unknown.join(', ')}.`);
+}
+const browser = await chromium.launch({headless: true});
+const failures: string[] = [];
+try {
+  // One notebook that can't be recorded leaves its old record, and the others are still written.
+  for (const node of notebooks) {
+    const failure = await recordNotebook(browser, node.workspace, node.name).catch((error: unknown) =>
+      error instanceof Error ? error.message : String(error)
+    );
+    if (failure !== undefined) {
+      failures.push(failure);
+      console.error(failure);
+    }
+  }
+} finally {
+  await browser.close();
+}
+if (failures.length > 0) {
+  throw new Error(`${failures.length} notebooks weren't recorded:\n${failures.join('\n')}`);
+}
+
+/*
+ * Helpers.
+ */
+
+/**
+ * Records the notebook at `<workspace>/<name>` in a fresh page, and writes its record.
+ * @throws When a cell never finishes, since a record missing a cell would draw it late, under a shift.
+ * @sideEffect Opens a page in `browser`, and writes the record.
+ */
+async function recordNotebook(browser: Browser, workspace: string, name: string): Promise<undefined> {
+  const label = `${workspace}/${name}`;
+  const context = await browser.newContext({viewport: VIEWPORT});
+  try {
+    const page = await context.newPage();
+    await preparePageRecording(page);
+    await page.goto(new URL(`/${label}`, origin).href);
+    const record = await recordPage(page, {runTimeoutMs: RUN_MS});
+    if (record.stuck.length > 0) {
+      throw new Error(`${label}'s cells ${record.stuck.join(', ')} never finished.`);
+    }
+    writeRecord(label, record);
+    console.log(`Wrote ${label}'s record, with ${record.assets.length} files.`);
+    return undefined;
+  } catch (error) {
+    throw new Error(`${label} wasn't recorded: ${error instanceof Error ? error.message : String(error)}`, {
+      cause: error
+    });
+  } finally {
+    await context.close();
+  }
+}
+
+/**
+ * Writes the record's manifest into the library, and each file it names in a folder of its own, by
+ * kind: a figure is read with the article, and a whole table only on its first query.
+ * @sideEffect Replaces the notebook's record and its files.
+ */
+function writeRecord(address: string, {manifest, assets}: RecordedPage): void {
+  const files = new URL(`${address}/`, RECORDS);
+  rmSync(files, {recursive: true, force: true});
+  const tables = listWholeTables(manifest);
+  for (const [hash, json] of assets) {
+    const kind = tables.has(hash) ? 'tables' : 'figures';
+    mkdirSync(new URL(`${kind}/`, files), {recursive: true});
+    writeFileSync(new URL(`${kind}/${hash}.json`, files), json);
+  }
+  mkdirSync(new URL('./', new URL(address, RECORDS)), {recursive: true});
+  writeFileSync(new URL(`${address}.record.json`, RECORDS), `${JSON.stringify(manifest, undefined, 2)}\n`);
+}
+
+/**
+ * The hashes of the whole tables `manifest` names. Each is the value of a `whole` key, and a key inside a
+ * cell's own text is escaped in the manifest's JSON, so it never reads as one.
+ */
+function listWholeTables(manifest: RecordedPage['manifest']): ReadonlySet<string> {
+  return new Set(Array.from(JSON.stringify(manifest).matchAll(WHOLE_TABLE), match => match[1]!));
+}

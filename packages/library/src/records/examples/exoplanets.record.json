@@ -1,0 +1,688 @@
+{
+  "version": 2,
+  "notebookHash": "7f89dc04c9052439243183a4253353cca978bc6131b10964615e1b6b0e373c11",
+  "frameCssHash": "b329afec740ae0630585a28b61317620bc5c47dfd0a55febfcd4f45337db05e7",
+  "cells": [
+    [
+      "catalogue",
+      {
+        "logs": [
+          {
+            "level": "log",
+            "text": "Loading polars"
+          },
+          {
+            "level": "log",
+            "text": "Loaded polars"
+          }
+        ],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "planets",
+            "preview": "[{pl_name: \"55 Cnc b\", hostname: \"55 Cnc\", discoverymethod: \"Radial Velocity\", disc_year: 1996, pl_orbper: 14.652, pl_o…"
+          },
+          {
+            "name": "planet_count",
+            "preview": "6451"
+          },
+          {
+            "name": "first_year",
+            "preview": "1992"
+          }
+        ],
+        "controls": [],
+        "display": {
+          "kind": "table",
+          "columns": [
+            {
+              "name": "planet",
+              "align": "start"
+            },
+            {
+              "name": "star",
+              "align": "start"
+            },
+            {
+              "name": "method",
+              "align": "start"
+            },
+            {
+              "name": "year",
+              "align": "end"
+            },
+            {
+              "name": "radius_earths",
+              "align": "end"
+            },
+            {
+              "name": "mass_earths",
+              "align": "end"
+            },
+            {
+              "name": "distance_pc",
+              "align": "end"
+            }
+          ],
+          "rows": [
+            [
+              "55 Cnc b",
+              "55 Cnc",
+              "Radial Velocity",
+              "1996",
+              "13.9",
+              "263.98",
+              "12.585"
+            ],
+            [
+              "55 Cnc c",
+              "55 Cnc",
+              "Radial Velocity",
+              "2004",
+              "8.51",
+              "54.474",
+              "12.585"
+            ],
+            [
+              "55 Cnc d",
+              "55 Cnc",
+              "Radial Velocity",
+              "2002",
+              "13",
+              "1232.5",
+              "12.585"
+            ],
+            [
+              "55 Cnc e",
+              "55 Cnc",
+              "Radial Velocity",
+              "2004",
+              "1.875",
+              "7.99",
+              "12.585"
+            ],
+            [
+              "55 Cnc f",
+              "55 Cnc",
+              "Radial Velocity",
+              "2007",
+              "7.59",
+              "44.812",
+              "12.585"
+            ],
+            [
+              "GJ 1214 b",
+              "GJ 1214",
+              "Transit",
+              "2009",
+              "2.733",
+              "8.41",
+              "14.643"
+            ],
+            [
+              "GJ 436 b",
+              "GJ 436",
+              "Radial Velocity",
+              "2004",
+              "4.17",
+              "22.1",
+              "9.7532"
+            ],
+            [
+              "HAT-P-12 b",
+              "HAT-P-12",
+              "Transit",
+              "2009",
+              "10.749",
+              "67.059",
+              "142.75"
+            ],
+            [
+              "HAT-P-13 b",
+              "HAT-P-13",
+              "Transit",
+              "2009",
+              "14.258",
+              "270.46",
+              "246.81"
+            ],
+            [
+              "HAT-P-13 c",
+              "HAT-P-13",
+              "Radial Velocity",
+              "2009",
+              "12.3",
+              "4538.4",
+              "246.81"
+            ]
+          ],
+          "rowCount": 6451,
+          "whole": "39a6c2f3015521e50b2e7b66be4174ff452159c5881a87c0383afa4f615b1d3a"
+        }
+      }
+    ],
+    [
+      "count",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "text": [
+          "6451",
+          "1992"
+        ],
+        "status": "finished",
+        "exports": [],
+        "controls": []
+      }
+    ],
+    [
+      "by-year",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "rows",
+            "preview": "[{year: 1992, method: \"Pulsar Timing\", found: 2}, {year: 1994, method: \"Pulsar Timing\", found: 1}, {year: 1995, method:…"
+          }
+        ],
+        "controls": [],
+        "display": {
+          "kind": "table",
+          "columns": [
+            {
+              "name": "year",
+              "align": "end"
+            },
+            {
+              "name": "method",
+              "align": "start"
+            },
+            {
+              "name": "found",
+              "align": "end"
+            }
+          ],
+          "rows": [
+            [
+              "1992",
+              "Pulsar Timing",
+              "2"
+            ],
+            [
+              "1994",
+              "Pulsar Timing",
+              "1"
+            ],
+            [
+              "1995",
+              "Radial Velocity",
+              "1"
+            ],
+            [
+              "1996",
+              "Radial Velocity",
+              "6"
+            ],
+            [
+              "1997",
+              "Radial Velocity",
+              "1"
+            ],
+            [
+              "1998",
+              "Radial Velocity",
+              "6"
+            ],
+            [
+              "1999",
+              "Radial Velocity",
+              "13"
+            ],
+            [
+              "2000",
+              "Radial Velocity",
+              "16"
+            ],
+            [
+              "2001",
+              "Radial Velocity",
+              "12"
+            ],
+            [
+              "2002",
+              "Radial Velocity",
+              "28"
+            ]
+          ],
+          "rowCount": 141,
+          "whole": "1e11ba7a49052962f046259fb3a83a3c7c06b49d505318223c4a5a18ed3c6581"
+        }
+      }
+    ],
+    [
+      "discoveries",
+      {
+        "logs": [
+          {
+            "level": "log",
+            "text": "polars already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "Loading Jinja2, MarkupSafe, altair, attrs, jsonschema, jsonschema_specifications, narwhals, packaging, pyrsistent, referencing, rpds-py, six, typing-extensions"
+          },
+          {
+            "level": "log",
+            "text": "Loaded Jinja2, MarkupSafe, altair, attrs, jsonschema, jsonschema_specifications, narwhals, packaging, pyrsistent, referencing, rpds-py, six, typing-extensions"
+          }
+        ],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 566,
+              "slope": 0
+            },
+            {
+              "fromWidth": 388,
+              "height": 566,
+              "slope": -10
+            },
+            {
+              "fromWidth": 392,
+              "height": 501,
+              "slope": 0
+            },
+            {
+              "fromWidth": 516,
+              "height": 501,
+              "slope": -10
+            },
+            {
+              "fromWidth": 520,
+              "height": 391,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 391,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "years",
+            "preview": "{isPicked: false, range: undefined, categories: [1992, 1994, 1995, 1996, 1997, 1998, 1999, 2000, 2001, 2002, 2003, 2004…"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Years",
+            "axes": [
+              {
+                "kind": "category",
+                "channel": "x",
+                "title": "Years",
+                "categories": [
+                  1992,
+                  1994,
+                  1995,
+                  1996,
+                  1997,
+                  1998,
+                  1999,
+                  2000,
+                  2001,
+                  2002,
+                  2003,
+                  2004,
+                  2005,
+                  2006,
+                  2007,
+                  2008,
+                  2009,
+                  2010,
+                  2011,
+                  2012,
+                  2013,
+                  2014,
+                  2015,
+                  2016,
+                  2017,
+                  2018,
+                  2019,
+                  2020,
+                  2021,
+                  2022,
+                  2023,
+                  2024,
+                  2025,
+                  2026
+                ],
+                "isOrdered": true
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "45e808ac7ef31f8c0a268c0b2e369571bed56b2cbcf57e49133a5c324a0155ac"
+        }
+      }
+    ],
+    [
+      "sizes",
+      {
+        "logs": [
+          {
+            "level": "log",
+            "text": "altair already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "polars already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "No new packages to load"
+          }
+        ],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 391,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 391,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [],
+        "controls": [
+          {
+            "kind": "choice",
+            "id": 0,
+            "label": "Found by",
+            "options": [
+              {
+                "value": "Transit",
+                "label": "Transit"
+              },
+              {
+                "value": "Radial Velocity",
+                "label": "Radial Velocity"
+              }
+            ],
+            "value": "Transit"
+          },
+          {
+            "kind": "slider",
+            "id": 1,
+            "label": "Stars up to",
+            "min": 2500,
+            "max": 7000,
+            "step": 100,
+            "value": 4000,
+            "defaultValue": 4000,
+            "unit": "K",
+            "scale": "linear",
+            "isReversed": false
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "36acaff170f7b09f9721b55b5c7d493e858022f310ea0c6a3eea381a983448bf"
+        }
+      }
+    ],
+    [
+      "zone",
+      {
+        "logs": [
+          {
+            "level": "log",
+            "text": "polars already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "No new packages to load"
+          }
+        ],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "systems",
+            "preview": "[{host: \"KOI-351\", kelvin: 6080, inner_au: 0.6341133326553863, outer_au: 1.1833994601592732, planets: [Array(8)]}, {hos…"
+          },
+          {
+            "name": "sun_inner_au",
+            "preview": "0.47"
+          },
+          {
+            "name": "sun_outer_au",
+            "preview": "0.87"
+          },
+          {
+            "name": "warm_distance_au",
+            "preview": "Python function"
+          }
+        ],
+        "controls": []
+      }
+    ],
+    [
+      "band",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "text": [
+          "0.47",
+          "0.87"
+        ],
+        "status": "finished",
+        "exports": [],
+        "controls": []
+      }
+    ],
+    [
+      "explorer",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "legend": [
+          {
+            "ink": "green",
+            "label": "where water could be liquid"
+          },
+          {
+            "ink": "blue",
+            "label": "the planets, sized by radius"
+          },
+          {
+            "ink": "grey",
+            "label": "the Earth’s distance from the Sun"
+          }
+        ],
+        "caption": "A star’s planets by their distance from it, on a log scale, and the band this simple estimate gives water.",
+        "readout": "7 planets round a 2566 K star, 2 in the band",
+        "sizing": {
+          "view": [
+            {
+              "fromWidth": 200,
+              "height": 106.5,
+              "slope": 0.46875
+            },
+            {
+              "fromWidth": 664,
+              "height": 324,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 324,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "host",
+            "preview": "signal \"TRAPPIST-1\""
+          }
+        ],
+        "controls": [
+          {
+            "kind": "choice",
+            "id": 0,
+            "label": "Star",
+            "options": [
+              {
+                "value": "KOI-351",
+                "label": "KOI-351"
+              },
+              {
+                "value": "TRAPPIST-1",
+                "label": "TRAPPIST-1"
+              },
+              {
+                "value": "HD 10180",
+                "label": "HD 10180"
+              },
+              {
+                "value": "HD 110067",
+                "label": "HD 110067"
+              },
+              {
+                "value": "HD 191939",
+                "label": "HD 191939"
+              },
+              {
+                "value": "HD 219134",
+                "label": "HD 219134"
+              },
+              {
+                "value": "HD 34445",
+                "label": "HD 34445"
+              },
+              {
+                "value": "K2-138",
+                "label": "K2-138"
+              },
+              {
+                "value": "Kepler-11",
+                "label": "Kepler-11"
+              },
+              {
+                "value": "Kepler-20",
+                "label": "Kepler-20"
+              },
+              {
+                "value": "TOI-1136",
+                "label": "TOI-1136"
+              },
+              {
+                "value": "TOI-178",
+                "label": "TOI-178"
+              },
+              {
+                "value": "55 Cnc",
+                "label": "55 Cnc"
+              },
+              {
+                "value": "GJ 667 C",
+                "label": "GJ 667 C"
+              },
+              {
+                "value": "HD 108236",
+                "label": "HD 108236"
+              },
+              {
+                "value": "HD 134606",
+                "label": "HD 134606"
+              },
+              {
+                "value": "HD 23472",
+                "label": "HD 23472"
+              },
+              {
+                "value": "HD 40307",
+                "label": "HD 40307"
+              },
+              {
+                "value": "HIP 41378",
+                "label": "HIP 41378"
+              },
+              {
+                "value": "Kepler-102",
+                "label": "Kepler-102"
+              },
+              {
+                "value": "Kepler-122",
+                "label": "Kepler-122"
+              },
+              {
+                "value": "Kepler-150",
+                "label": "Kepler-150"
+              },
+              {
+                "value": "Kepler-154",
+                "label": "Kepler-154"
+              },
+              {
+                "value": "Kepler-169",
+                "label": "Kepler-169"
+              }
+            ],
+            "value": "TRAPPIST-1"
+          }
+        ]
+      }
+    ],
+    [
+      "exports",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "systems",
+            "preview": "[{host: \"KOI-351\", kelvin: 6080, inner_au: 0.6341133326553863, outer_au: 1.1833994601592732, planets: [Array(8)]}, {hos…"
+          },
+          {
+            "name": "warm_distance_au",
+            "preview": "Python function"
+          }
+        ],
+        "controls": []
+      }
+    ]
+  ],
+  "omitted": [
+    "intro",
+    "transits",
+    "water",
+    "outro"
+  ]
+}

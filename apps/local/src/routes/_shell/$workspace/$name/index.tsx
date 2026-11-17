@@ -51,5 +51,26 @@ export const Route = createFileRoute('/_shell/$workspace/$name/')({
 
 function LibraryRoute() {
   const {article, sandboxOrigin} = Route.useLoaderData();
-  return <LibraryPage article={article} sandboxOrigin={sandboxOrigin} />;
+  const {workspace, name} = Route.useParams();
+  return (
+    <LibraryPage
+      article={article}
+      sandboxOrigin={sandboxOrigin}
+      readRecordedTable={hash => readRecordedTable(workspace, name, hash)}
+    />
+  );
+}
+
+/*
+ * Helpers.
+ */
+
+/**
+ * A whole table the article's record names, loaded with the library's record files only on a reader's
+ * first query of it.
+ * @sideEffect Loads the table's file.
+ */
+async function readRecordedTable(workspace: string, name: string, hash: string): Promise<string | undefined> {
+  const {readLibraryRecordedTable} = await import('@typerionlabs/library/recorded-tables');
+  return readLibraryRecordedTable(workspace, name, hash);
 }

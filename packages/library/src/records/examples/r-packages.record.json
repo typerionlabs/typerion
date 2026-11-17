@@ -1,0 +1,258 @@
+{
+  "version": 2,
+  "notebookHash": "e64496d2bd36b217f25c8b2b23809de6b458a6ff1b66475ae5fdf1b8391147d5",
+  "frameCssHash": "b329afec740ae0630585a28b61317620bc5c47dfd0a55febfcd4f45337db05e7",
+  "cells": [
+    [
+      "days",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "byDay",
+            "preview": "{\"2025-01-01\": {day: \"2025-01-01\", high: 7.2, rain: 1.4, kind: \"wet\"}, \"2025-01-02\": {day: \"2025-01-02\", high: 7.1, rai…"
+          },
+          {
+            "name": "byKey",
+            "preview": "{\"2025-01-01\": {day: \"2025-01-01\", high: 7.2, rain: 1.4, kind: \"wet\"}, \"2025-01-02\": {day: \"2025-01-02\", high: 7.1, rai…"
+          },
+          {
+            "name": "rows",
+            "preview": "[{day: \"2025-01-01\", high: 7.2, rain: 1.4, kind: \"wet\"}, {day: \"2025-01-02\", high: 7.1, rain: 2.4, kind: \"wet\"}, {day: …"
+          }
+        ],
+        "controls": [],
+        "display": {
+          "kind": "table",
+          "columns": [
+            {
+              "name": "day",
+              "align": "start"
+            },
+            {
+              "name": "high",
+              "align": "end"
+            },
+            {
+              "name": "rain",
+              "align": "end"
+            },
+            {
+              "name": "kind",
+              "align": "start"
+            }
+          ],
+          "rows": [
+            [
+              "2025-01-01",
+              "7.2",
+              "1.4",
+              "wet"
+            ],
+            [
+              "2025-01-02",
+              "7.1",
+              "2.4",
+              "wet"
+            ],
+            [
+              "2025-01-03",
+              "7.5",
+              "12.1",
+              "wet"
+            ],
+            [
+              "2025-01-04",
+              "8.2",
+              "7.9",
+              "wet"
+            ],
+            [
+              "2025-01-05",
+              "9.8",
+              "1.4",
+              "wet"
+            ],
+            [
+              "2025-01-06",
+              "8.5",
+              "0",
+              "cloudy"
+            ],
+            [
+              "2025-01-07",
+              "6.4",
+              "0.1",
+              "wet"
+            ],
+            [
+              "2025-01-08",
+              "9.5",
+              "2.1",
+              "wet"
+            ],
+            [
+              "2025-01-09",
+              "8.6",
+              "0",
+              "cloudy"
+            ],
+            [
+              "2025-01-10",
+              "10",
+              "7.2",
+              "wet"
+            ]
+          ],
+          "rowCount": 365,
+          "whole": "ce3a700992361e3219667417fef2c51de1178ade08598540841328c9b5731e55"
+        }
+      }
+    ],
+    [
+      "weekdays",
+      {
+        "logs": [
+          {
+            "level": "info",
+            "text": ""
+          },
+          {
+            "level": "info",
+            "text": "Attaching package: ‘lubridate’"
+          },
+          {
+            "level": "info",
+            "text": ""
+          },
+          {
+            "level": "info",
+            "text": "The following objects are masked from ‘package:base’:"
+          },
+          {
+            "level": "info",
+            "text": ""
+          },
+          {
+            "level": "info",
+            "text": "    date, intersect, setdiff, union"
+          },
+          {
+            "level": "info",
+            "text": ""
+          },
+          {
+            "level": "log",
+            "text": "Mon Tue Wed Thu Fri Sat Sun "
+          },
+          {
+            "level": "log",
+            "text": "2.9 2.3 2.5 3.1 3.7 2.4 3.0 "
+          }
+        ],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [],
+        "controls": []
+      }
+    ],
+    [
+      "kinds",
+      {
+        "logs": [
+          {
+            "level": "info",
+            "text": ""
+          },
+          {
+            "level": "info",
+            "text": "Attaching package: ‘dplyr’"
+          },
+          {
+            "level": "info",
+            "text": ""
+          },
+          {
+            "level": "info",
+            "text": "The following objects are masked from ‘package:stats’:"
+          },
+          {
+            "level": "info",
+            "text": ""
+          },
+          {
+            "level": "info",
+            "text": "    filter, lag"
+          },
+          {
+            "level": "info",
+            "text": ""
+          },
+          {
+            "level": "info",
+            "text": "The following objects are masked from ‘package:base’:"
+          },
+          {
+            "level": "info",
+            "text": ""
+          },
+          {
+            "level": "info",
+            "text": "    intersect, setdiff, setequal, union"
+          },
+          {
+            "level": "info",
+            "text": ""
+          },
+          {
+            "level": "log",
+            "text": "# A tibble: 4 × 3"
+          },
+          {
+            "level": "log",
+            "text": "  kind    days average_high"
+          },
+          {
+            "level": "log",
+            "text": "  <chr>  <int>        <dbl>"
+          },
+          {
+            "level": "log",
+            "text": "1 wet      165         13.4"
+          },
+          {
+            "level": "log",
+            "text": "2 cloudy   161         18.4"
+          },
+          {
+            "level": "log",
+            "text": "3 clear     25         23  "
+          },
+          {
+            "level": "log",
+            "text": "4 snow      14          5.2"
+          }
+        ],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [],
+        "controls": []
+      }
+    ],
+    [
+      "columns",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "failed",
+        "error": "Package `arrow` couldn't load from webR's build of CRAN. Ask the author to pin an available, browser-compatible package or version in the notebook's lock."
+      }
+    ]
+  ],
+  "omitted": [
+    "intro",
+    "rules"
+  ]
+}

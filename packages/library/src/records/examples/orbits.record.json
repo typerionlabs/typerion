@@ -1,0 +1,298 @@
+{
+  "version": 2,
+  "notebookHash": "72ec6b4a647e10549e5bb7e38c9d1f82d8b310d7ac69e128070860ac1dc125aa",
+  "frameCssHash": "b329afec740ae0630585a28b61317620bc5c47dfd0a55febfcd4f45337db05e7",
+  "cells": [
+    [
+      "kepler",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "computePeriodYears",
+            "preview": "[Function computePeriodYears]"
+          },
+          {
+            "name": "computeSpeedRatio",
+            "preview": "[Function computeSpeedRatio]"
+          },
+          {
+            "name": "placeInOrbit",
+            "preview": "[Function placeInOrbit]"
+          },
+          {
+            "name": "solveEccentricAnomaly",
+            "preview": "[Function solveEccentricAnomaly]"
+          }
+        ],
+        "controls": []
+      }
+    ],
+    [
+      "orbit",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "legend": [
+          {
+            "ink": "orange",
+            "label": "the Sun"
+          },
+          {
+            "ink": "blue",
+            "label": "the planet, and every other twelfth of its year"
+          },
+          {
+            "ink": "grey",
+            "label": "its orbit"
+          }
+        ],
+        "caption": "One orbit, cut into twelve equal times. The shaded slices change shape as the orbit stretches, never area.",
+        "readout": "closest to the Sun it moves 4.00 times as fast as when farthest",
+        "sizing": {
+          "view": [
+            {
+              "fromWidth": 200,
+              "height": 156,
+              "slope": 0.75
+            },
+            {
+              "fromWidth": 584,
+              "height": 444,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 444,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "eccentricity",
+            "preview": "signal 0.6"
+          },
+          {
+            "name": "time",
+            "preview": "signal 0"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "slider",
+            "id": 0,
+            "label": "Eccentricity",
+            "min": 0,
+            "max": 0.9,
+            "step": 0.01,
+            "value": 0.6,
+            "defaultValue": 0.6,
+            "scale": "linear",
+            "isReversed": false
+          },
+          {
+            "kind": "play",
+            "id": 1,
+            "label": "orbit",
+            "isPlaying": true
+          }
+        ]
+      }
+    ],
+    [
+      "speed-ratio",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "text": [
+          "0.6"
+        ],
+        "status": "finished",
+        "exports": [],
+        "controls": []
+      }
+    ],
+    [
+      "planets",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "computeMeasuredYears",
+            "preview": "[Function computeMeasuredYears]"
+          },
+          {
+            "name": "planets",
+            "preview": "[{name: \"Mercury\", semiMajorAxisAu: 0.38709927, eccentricity: 0.20563593, inclination: 7.00497902, meanLongitude: 252.2…"
+          }
+        ],
+        "controls": []
+      }
+    ],
+    [
+      "periods",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "legend": [
+          {
+            "ink": "blue",
+            "label": "the planets, as JPL measures them"
+          },
+          {
+            "ink": "grey",
+            "label": "Kepler’s third law, from the Sun’s mass alone"
+          },
+          {
+            "ink": "orange",
+            "label": "the distance the slider picks"
+          }
+        ],
+        "caption": "Each planet’s year against its distance from the Sun, on log scales, beside the line the third law draws.",
+        "readout": "a planet 1.00 au from the Sun goes round in 1.00 years",
+        "sizing": {
+          "view": [
+            {
+              "fromWidth": 200,
+              "height": 156,
+              "slope": 0.75
+            },
+            {
+              "fromWidth": 584,
+              "height": 444,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 444,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "distance",
+            "preview": "signal 1"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "slider",
+            "id": 0,
+            "label": "Distance from the Sun",
+            "min": 0.3,
+            "max": 40,
+            "step": 0.01,
+            "value": 1,
+            "defaultValue": 1,
+            "unit": "au",
+            "scale": "log",
+            "isReversed": false
+          }
+        ]
+      }
+    ],
+    [
+      "system",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "legend": [
+          {
+            "ink": "orange",
+            "label": "the Sun"
+          },
+          {
+            "ink": "blue",
+            "label": "each planet, and its year so far"
+          },
+          {
+            "ink": "grey",
+            "label": "their orbits"
+          }
+        ],
+        "caption": "The planets on their real, tilted orbits since 1846, when Neptune was found. Each trail is a planet’s current year. Drag to turn the view.",
+        "readout": "the planets in Jan 1846",
+        "sizing": {
+          "view": [
+            {
+              "fromWidth": 200,
+              "height": 123,
+              "slope": 0.5625
+            },
+            {
+              "fromWidth": 1000,
+              "height": 573,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "shownSets",
+            "preview": "signal [\"inner\"]"
+          },
+          {
+            "name": "speed",
+            "preview": "signal 0.125"
+          },
+          {
+            "name": "time",
+            "preview": "signal 0"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "multiselect",
+            "id": 0,
+            "label": "Planets",
+            "options": [
+              {
+                "value": "inner",
+                "label": "Inner"
+              },
+              {
+                "value": "outer",
+                "label": "Outer"
+              }
+            ],
+            "value": [
+              "inner"
+            ]
+          },
+          {
+            "kind": "slider",
+            "id": 1,
+            "label": "Years per second",
+            "min": 0.05,
+            "max": 20,
+            "value": 0.125,
+            "defaultValue": 0.125,
+            "scale": "log",
+            "isReversed": false
+          },
+          {
+            "kind": "play",
+            "id": 2,
+            "label": "time",
+            "isPlaying": true
+          }
+        ]
+      }
+    ]
+  ],
+  "omitted": [
+    "intro",
+    "equal-areas",
+    "third-law",
+    "outro"
+  ]
+}

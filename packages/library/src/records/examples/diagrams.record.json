@@ -1,0 +1,181 @@
+{
+  "version": 2,
+  "notebookHash": "75c37cacfbcd2877f87f5161540eb78517b13b58ca212fb7c68eb6a752fbce68",
+  "frameCssHash": "b329afec740ae0630585a28b61317620bc5c47dfd0a55febfcd4f45337db05e7",
+  "cells": [
+    [
+      "planets",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "byKey",
+            "preview": "{Mercury: {name: \"Mercury\", kind: \"rocky\", rings: false, moons: 0}, Venus: {name: \"Venus\", kind: \"rocky\", rings: false,…"
+          },
+          {
+            "name": "byName",
+            "preview": "{Mercury: {name: \"Mercury\", kind: \"rocky\", rings: false, moons: 0}, Venus: {name: \"Venus\", kind: \"rocky\", rings: false,…"
+          },
+          {
+            "name": "rows",
+            "preview": "[{name: \"Mercury\", kind: \"rocky\", rings: false, moons: 0}, {name: \"Venus\", kind: \"rocky\", rings: false, moons: 0}, {nam…"
+          }
+        ],
+        "controls": [],
+        "display": {
+          "kind": "table",
+          "columns": [
+            {
+              "name": "name",
+              "align": "start"
+            },
+            {
+              "name": "kind",
+              "align": "start"
+            },
+            {
+              "name": "rings",
+              "align": "start"
+            },
+            {
+              "name": "moons",
+              "align": "end"
+            }
+          ],
+          "rows": [
+            [
+              "Mercury",
+              "rocky",
+              "false",
+              "0"
+            ],
+            [
+              "Venus",
+              "rocky",
+              "false",
+              "0"
+            ],
+            [
+              "Earth",
+              "rocky",
+              "false",
+              "1"
+            ],
+            [
+              "Mars",
+              "rocky",
+              "false",
+              "2"
+            ],
+            [
+              "Jupiter",
+              "gas giant",
+              "true",
+              "115"
+            ],
+            [
+              "Saturn",
+              "gas giant",
+              "true",
+              "293"
+            ],
+            [
+              "Uranus",
+              "ice giant",
+              "true",
+              "29"
+            ],
+            [
+              "Neptune",
+              "ice giant",
+              "true",
+              "16"
+            ]
+          ],
+          "rowCount": 8,
+          "whole": "99dbfe2b7dbc3c04bfcb4b533f5e2b316a3894a25d7b466e1a642d4b460296eb"
+        }
+      }
+    ],
+    [
+      "counts",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "gasGiants",
+            "preview": "2"
+          },
+          {
+            "name": "iceGiants",
+            "preview": "2"
+          },
+          {
+            "name": "moons",
+            "preview": "{Mercury: \"0 moons\", Venus: \"0 moons\", Earth: \"1 moon\", Mars: \"2 moons\", Jupiter: \"115 moons\", Saturn: \"293 moons\", Ura…"
+          },
+          {
+            "name": "planets",
+            "preview": "8"
+          },
+          {
+            "name": "withRings",
+            "preview": "4"
+          }
+        ],
+        "controls": []
+      }
+    ],
+    [
+      "pipeline",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "text": [
+          "8",
+          "4",
+          "2",
+          "2"
+        ],
+        "status": "finished",
+        "exports": [],
+        "controls": []
+      }
+    ],
+    [
+      "moons",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "text": [
+          "0 moons",
+          "0 moons",
+          "1 moon",
+          "2 moons",
+          "115 moons",
+          "293 moons",
+          "29 moons",
+          "16 moons"
+        ],
+        "status": "finished",
+        "exports": [],
+        "controls": []
+      }
+    ]
+  ],
+  "omitted": [
+    "intro",
+    "sequence",
+    "opening",
+    "opening-notes",
+    "live",
+    "dense",
+    "divisors",
+    "moons-intro",
+    "choosing"
+  ]
+}

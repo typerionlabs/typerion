@@ -1,0 +1,628 @@
+{
+  "version": 2,
+  "notebookHash": "8c3beb49f59a6f809b6e5b6c2ca95ba20c9693e4cbb0dcfd9d69ed4a1e5584d7",
+  "frameCssHash": "b329afec740ae0630585a28b61317620bc5c47dfd0a55febfcd4f45337db05e7",
+  "cells": [
+    [
+      "missions",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "byKey",
+            "preview": "{\"Mariner 2\": {mission: \"Mariner 2\", target: \"Venus\", kind: \"flyby\", launched: 1962-08-27T00:00:00.000Z}, \"Mariner 4\": …"
+          },
+          {
+            "name": "byMission",
+            "preview": "{\"Mariner 2\": {mission: \"Mariner 2\", target: \"Venus\", kind: \"flyby\", launched: 1962-08-27T00:00:00.000Z}, \"Mariner 4\": …"
+          },
+          {
+            "name": "rows",
+            "preview": "[{mission: \"Mariner 2\", target: \"Venus\", kind: \"flyby\", launched: 1962-08-27T00:00:00.000Z}, {mission: \"Mariner 4\", tar…"
+          }
+        ],
+        "controls": [],
+        "display": {
+          "kind": "table",
+          "columns": [
+            {
+              "name": "mission",
+              "align": "start"
+            },
+            {
+              "name": "target",
+              "align": "start"
+            },
+            {
+              "name": "kind",
+              "align": "start"
+            },
+            {
+              "name": "launched",
+              "align": "start"
+            }
+          ],
+          "rows": [
+            [
+              "Mariner 2",
+              "Venus",
+              "flyby",
+              "1962-08-27"
+            ],
+            [
+              "Mariner 4",
+              "Mars",
+              "flyby",
+              "1964-11-28"
+            ],
+            [
+              "Venera 7",
+              "Venus",
+              "lander",
+              "1970-08-17"
+            ],
+            [
+              "Mariner 10",
+              "Mercury",
+              "flyby",
+              "1973-11-03"
+            ],
+            [
+              "Viking 1",
+              "Mars",
+              "lander",
+              "1975-08-20"
+            ],
+            [
+              "Voyager 2",
+              "Neptune",
+              "flyby",
+              "1977-08-20"
+            ],
+            [
+              "Magellan",
+              "Venus",
+              "orbiter",
+              "1989-05-04"
+            ],
+            [
+              "Galileo",
+              "Jupiter",
+              "orbiter",
+              "1989-10-18"
+            ],
+            [
+              "Cassini",
+              "Saturn",
+              "orbiter",
+              "1997-10-15"
+            ],
+            [
+              "MESSENGER",
+              "Mercury",
+              "orbiter",
+              "2004-08-03"
+            ]
+          ],
+          "rowCount": 13,
+          "whole": "f523fc71547388bde45ac9f9b48c18a2d3eebf977c7471d47b70121573a72790"
+        }
+      }
+    ],
+    [
+      "by-target",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "rows",
+            "preview": "[{target: \"Mars\", missions: 4, first: 1964-11-28T00:00:00.000Z}, {target: \"Venus\", missions: 3, first: 1962-08-27T00:00…"
+          }
+        ],
+        "controls": [],
+        "display": {
+          "kind": "table",
+          "columns": [
+            {
+              "name": "target",
+              "align": "start"
+            },
+            {
+              "name": "missions",
+              "align": "end"
+            },
+            {
+              "name": "first",
+              "align": "start"
+            }
+          ],
+          "rows": [
+            [
+              "Mars",
+              "4",
+              "1964-11-28"
+            ],
+            [
+              "Venus",
+              "3",
+              "1962-08-27"
+            ],
+            [
+              "Jupiter",
+              "2",
+              "1989-10-18"
+            ],
+            [
+              "Mercury",
+              "2",
+              "1973-11-03"
+            ],
+            [
+              "Neptune",
+              "1",
+              "1977-08-20"
+            ],
+            [
+              "Saturn",
+              "1",
+              "1997-10-15"
+            ]
+          ],
+          "rowCount": 6,
+          "whole": "884844d1bf583c01f15f47efc4b8aa24f624104e067715195b1c975fd4d3c763"
+        }
+      }
+    ],
+    [
+      "per-planet",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 194,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 194,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "planets",
+            "preview": "signal {isPicked: false, range: undefined, categories: [\"Mars\", \"Venus\", \"Jupiter\", \"Mercury\", \"Neptune\", \"Saturn\"], contains:…"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Planets",
+            "axes": [
+              {
+                "kind": "category",
+                "channel": "y",
+                "title": "Planets",
+                "categories": [
+                  "Mars",
+                  "Venus",
+                  "Jupiter",
+                  "Mercury",
+                  "Neptune",
+                  "Saturn"
+                ],
+                "isOrdered": false
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "266e52a606b45d1b6cd0641b6cccf7b73c10b8069b28ab4b80ea1b84c962e6d9"
+        }
+      }
+    ],
+    [
+      "to-picked",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "rows",
+            "preview": "[{mission: \"Mariner 2\", target: \"Venus\", launched: 1962-08-27T00:00:00.000Z}, {mission: \"Mariner 4\", target: \"Mars\", la…"
+          }
+        ],
+        "controls": [],
+        "display": {
+          "kind": "table",
+          "columns": [
+            {
+              "name": "mission",
+              "align": "start"
+            },
+            {
+              "name": "target",
+              "align": "start"
+            },
+            {
+              "name": "launched",
+              "align": "start"
+            }
+          ],
+          "rows": [
+            [
+              "Mariner 2",
+              "Venus",
+              "1962-08-27"
+            ],
+            [
+              "Mariner 4",
+              "Mars",
+              "1964-11-28"
+            ],
+            [
+              "Venera 7",
+              "Venus",
+              "1970-08-17"
+            ],
+            [
+              "Mariner 10",
+              "Mercury",
+              "1973-11-03"
+            ],
+            [
+              "Viking 1",
+              "Mars",
+              "1975-08-20"
+            ],
+            [
+              "Voyager 2",
+              "Neptune",
+              "1977-08-20"
+            ],
+            [
+              "Magellan",
+              "Venus",
+              "1989-05-04"
+            ],
+            [
+              "Galileo",
+              "Jupiter",
+              "1989-10-18"
+            ],
+            [
+              "Cassini",
+              "Saturn",
+              "1997-10-15"
+            ],
+            [
+              "MESSENGER",
+              "Mercury",
+              "2004-08-03"
+            ]
+          ],
+          "rowCount": 13,
+          "whole": "757f3fc16ed31dfec538c293bcb27dedd968982fc55acb8b3063dd3573b0a099"
+        }
+      }
+    ],
+    [
+      "planets",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "distances",
+            "preview": "[{planet: \"Mercury\", au: 0.39}, {planet: \"Venus\", au: 0.72}, {planet: \"Mars\", au: 1.52}, {planet: \"Jupiter\", au: 5.2}, …"
+          }
+        ],
+        "controls": []
+      }
+    ],
+    [
+      "farthest",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "rows",
+            "preview": "[{mission: \"Voyager 2\", target: \"Neptune\", au: 30.07}, {mission: \"Cassini\", target: \"Saturn\", au: 9.58}, {mission: \"Gal…"
+          }
+        ],
+        "controls": [],
+        "display": {
+          "kind": "table",
+          "columns": [
+            {
+              "name": "mission",
+              "align": "start"
+            },
+            {
+              "name": "target",
+              "align": "start"
+            },
+            {
+              "name": "au",
+              "align": "end"
+            }
+          ],
+          "rows": [
+            [
+              "Voyager 2",
+              "Neptune",
+              "30.07"
+            ],
+            [
+              "Cassini",
+              "Saturn",
+              "9.58"
+            ],
+            [
+              "Galileo",
+              "Jupiter",
+              "5.2"
+            ],
+            [
+              "Juno",
+              "Jupiter",
+              "5.2"
+            ],
+            [
+              "Viking 1",
+              "Mars",
+              "1.52"
+            ]
+          ],
+          "rowCount": 5,
+          "whole": "049b0fd9eef0ce2d2c60bc7a60cd6defc96689a2bdb89d5340361bc8979e57c9"
+        }
+      }
+    ],
+    [
+      "revisited",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "rows",
+            "preview": "[{target: \"Mars\", missions: 4}, {target: \"Venus\", missions: 3}, {target: \"Jupiter\", missions: 2}, {target: \"Mercury\", m…"
+          }
+        ],
+        "controls": [],
+        "display": {
+          "kind": "table",
+          "columns": [
+            {
+              "name": "target",
+              "align": "start"
+            },
+            {
+              "name": "missions",
+              "align": "end"
+            }
+          ],
+          "rows": [
+            [
+              "Mars",
+              "4"
+            ],
+            [
+              "Venus",
+              "3"
+            ],
+            [
+              "Jupiter",
+              "2"
+            ],
+            [
+              "Mercury",
+              "2"
+            ]
+          ],
+          "rowCount": 4,
+          "whole": "95c970f2124b744509dfa31acf6c5b1ce411add3dbcb830857bda7ff0765035c"
+        }
+      }
+    ],
+    [
+      "controls",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "kinds",
+            "preview": "signal [\"orbiter\", \"rover\"]"
+          },
+          {
+            "name": "since",
+            "preview": "signal 1970"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "slider",
+            "id": 0,
+            "label": "Launched since",
+            "min": 1960,
+            "max": 2020,
+            "step": 5,
+            "value": 1970,
+            "defaultValue": 1970,
+            "scale": "linear",
+            "isReversed": false
+          },
+          {
+            "kind": "multiselect",
+            "id": 1,
+            "label": "Kinds",
+            "options": [
+              {
+                "value": "flyby",
+                "label": "flyby"
+              },
+              {
+                "value": "lander",
+                "label": "lander"
+              },
+              {
+                "value": "orbiter",
+                "label": "orbiter"
+              },
+              {
+                "value": "rover",
+                "label": "rover"
+              }
+            ],
+            "value": [
+              "orbiter",
+              "rover"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      "chosen",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "rows",
+            "preview": "[{mission: \"Magellan\", kind: \"orbiter\", launched: 1989-05-04T00:00:00.000Z}, {mission: \"Galileo\", kind: \"orbiter\", laun…"
+          }
+        ],
+        "controls": [],
+        "display": {
+          "kind": "table",
+          "columns": [
+            {
+              "name": "mission",
+              "align": "start"
+            },
+            {
+              "name": "kind",
+              "align": "start"
+            },
+            {
+              "name": "launched",
+              "align": "start"
+            }
+          ],
+          "rows": [
+            [
+              "Magellan",
+              "orbiter",
+              "1989-05-04"
+            ],
+            [
+              "Galileo",
+              "orbiter",
+              "1989-10-18"
+            ],
+            [
+              "Cassini",
+              "orbiter",
+              "1997-10-15"
+            ],
+            [
+              "MESSENGER",
+              "orbiter",
+              "2004-08-03"
+            ],
+            [
+              "Juno",
+              "orbiter",
+              "2011-08-05"
+            ],
+            [
+              "Curiosity",
+              "rover",
+              "2011-11-26"
+            ],
+            [
+              "Perseverance",
+              "rover",
+              "2020-07-30"
+            ]
+          ],
+          "rowCount": 7,
+          "whole": "52df75de78e9e3b0311ce51f532c29cd23ceb50780db671bdc551e52c4631abc"
+        }
+      }
+    ],
+    [
+      "busiest",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "busiest",
+            "preview": "\"Mars, with 4 missions\""
+          },
+          {
+            "name": "earliest",
+            "preview": "\"Venus\""
+          }
+        ],
+        "controls": []
+      }
+    ],
+    [
+      "in-python",
+      {
+        "logs": [
+          {
+            "level": "log",
+            "text": "13 missions to 6 planets."
+          }
+        ],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "total",
+            "preview": "13"
+          }
+        ],
+        "controls": []
+      }
+    ]
+  ],
+  "omitted": [
+    "intro",
+    "asking",
+    "joining",
+    "chaining",
+    "values",
+    "reading"
+  ]
+}

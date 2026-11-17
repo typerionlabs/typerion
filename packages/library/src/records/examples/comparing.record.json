@@ -1,0 +1,1233 @@
+{
+  "version": 2,
+  "notebookHash": "d7f20c52ca9c19176e2bd64f8030331c619dbbb3ea9aadd98c580b4f671ec06e",
+  "frameCssHash": "b329afec740ae0630585a28b61317620bc5c47dfd0a55febfcd4f45337db05e7",
+  "cells": [
+    [
+      "days",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "byDay",
+            "preview": "{\"2025-01-01\": {day: \"2025-01-01\", high: 7.2, rain: 1.4, kind: \"wet\"}, \"2025-01-02\": {day: \"2025-01-02\", high: 7.1, rai…"
+          },
+          {
+            "name": "byKey",
+            "preview": "{\"2025-01-01\": {day: \"2025-01-01\", high: 7.2, rain: 1.4, kind: \"wet\"}, \"2025-01-02\": {day: \"2025-01-02\", high: 7.1, rai…"
+          },
+          {
+            "name": "rows",
+            "preview": "[{day: \"2025-01-01\", high: 7.2, rain: 1.4, kind: \"wet\"}, {day: \"2025-01-02\", high: 7.1, rain: 2.4, kind: \"wet\"}, {day: …"
+          }
+        ],
+        "controls": [],
+        "display": {
+          "kind": "table",
+          "columns": [
+            {
+              "name": "day",
+              "align": "start"
+            },
+            {
+              "name": "high",
+              "align": "end"
+            },
+            {
+              "name": "rain",
+              "align": "end"
+            },
+            {
+              "name": "kind",
+              "align": "start"
+            }
+          ],
+          "rows": [
+            [
+              "2025-01-01",
+              "7.2",
+              "1.4",
+              "wet"
+            ],
+            [
+              "2025-01-02",
+              "7.1",
+              "2.4",
+              "wet"
+            ],
+            [
+              "2025-01-03",
+              "7.5",
+              "12.1",
+              "wet"
+            ],
+            [
+              "2025-01-04",
+              "8.2",
+              "7.9",
+              "wet"
+            ],
+            [
+              "2025-01-05",
+              "9.8",
+              "1.4",
+              "wet"
+            ],
+            [
+              "2025-01-06",
+              "8.5",
+              "0",
+              "cloudy"
+            ],
+            [
+              "2025-01-07",
+              "6.4",
+              "0.1",
+              "wet"
+            ],
+            [
+              "2025-01-08",
+              "9.5",
+              "2.1",
+              "wet"
+            ],
+            [
+              "2025-01-09",
+              "8.6",
+              "0",
+              "cloudy"
+            ],
+            [
+              "2025-01-10",
+              "10",
+              "7.2",
+              "wet"
+            ]
+          ],
+          "rowCount": 365,
+          "whole": "ce3a700992361e3219667417fef2c51de1178ade08598540841328c9b5731e55"
+        }
+      }
+    ],
+    [
+      "bars-vega",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 234,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 234,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "vegaBars",
+            "preview": "signal {isPicked: false, range: undefined, categories: [\"clear\", \"cloudy\", \"wet\", \"snow\"], contains: [Function n]}"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Kinds, Vega-Lite",
+            "axes": [
+              {
+                "kind": "category",
+                "channel": "x",
+                "title": "Kinds, Vega-Lite",
+                "categories": [
+                  "clear",
+                  "cloudy",
+                  "wet",
+                  "snow"
+                ],
+                "isOrdered": false
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "43ea0cc4e4ea306ca6164d6f1cdb8278fcd2150ef4a822c00352c69e77fd1685"
+        }
+      }
+    ],
+    [
+      "bars-ggplot",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 137.141,
+              "slope": 0.64286
+            },
+            {
+              "fromWidth": 696,
+              "height": 456,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 456,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Kinds, ggplot2",
+            "axes": [
+              {
+                "kind": "category",
+                "channel": "x",
+                "title": "Kinds, ggplot2",
+                "categories": [
+                  "clear",
+                  "cloudy",
+                  "wet",
+                  "snow"
+                ],
+                "isOrdered": false
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "d1448786c542bd3a52fe02394510a9c4c7c39145751834e8f495eba6fdae1d93"
+        }
+      }
+    ],
+    [
+      "legend-altair",
+      {
+        "logs": [
+          {
+            "level": "log",
+            "text": "Loading Jinja2, MarkupSafe, altair, attrs, jsonschema, jsonschema_specifications, micropip, narwhals, packaging, pyrsistent, referencing, rpds-py, six, typing-extensions"
+          },
+          {
+            "level": "log",
+            "text": "Loaded Jinja2, MarkupSafe, altair, attrs, jsonschema, jsonschema_specifications, micropip, narwhals, packaging, pyrsistent, referencing, rpds-py, six, typing-extensions"
+          }
+        ],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 292,
+              "slope": 0
+            },
+            {
+              "fromWidth": 516,
+              "height": 292,
+              "slope": -10
+            },
+            {
+              "fromWidth": 520,
+              "height": 234,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 234,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "altair_legend",
+            "preview": "{isPicked: false, range: undefined, categories: [\"clear\", \"cloudy\", \"snow\", \"wet\"], contains: [Function n]}"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Kinds, Altair legend",
+            "axes": [
+              {
+                "kind": "category",
+                "channel": "color",
+                "title": "Kinds, Altair legend",
+                "categories": [
+                  "clear",
+                  "cloudy",
+                  "snow",
+                  "wet"
+                ],
+                "isOrdered": false,
+                "colors": [
+                  "#4c78a8",
+                  "#f58518",
+                  "#e45756",
+                  "#72b7b2"
+                ]
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "1eaca64a623803675ee0e0dae0407204af887fc9f81b076d9ec98ebea25c8348"
+        }
+      }
+    ],
+    [
+      "kinds-matplotlib",
+      {
+        "logs": [
+          {
+            "level": "log",
+            "text": "six already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "packaging already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "micropip already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "narwhals already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "Loading Pillow, contourpy, cycler, fonttools, kiwisolver, matplotlib, numpy, pyparsing, python-dateutil, pytz"
+          },
+          {
+            "level": "log",
+            "text": "Loaded Pillow, contourpy, cycler, fonttools, kiwisolver, matplotlib, numpy, pyparsing, python-dateutil, pytz"
+          }
+        ],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 84.328,
+              "slope": 0.34287
+            },
+            {
+              "fromWidth": 696,
+              "height": 254.391,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 254.391,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "matplotlib_kinds",
+            "preview": "{isPicked: false, range: undefined, categories: [\"clear\", \"cloudy\", \"wet\", \"snow\"], contains: [Function n]}"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Kinds, Matplotlib",
+            "axes": [
+              {
+                "kind": "category",
+                "channel": "x",
+                "title": "Kinds, Matplotlib",
+                "categories": [
+                  "clear",
+                  "cloudy",
+                  "wet",
+                  "snow"
+                ],
+                "isOrdered": false
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "57c8160004871869d6dc14a1640c8264042b5862b9cedd9d64b1391fea1a42fd"
+        }
+      }
+    ],
+    [
+      "kinds-plotly",
+      {
+        "logs": [
+          {
+            "level": "log",
+            "text": "micropip already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "narwhals already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "packaging already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "numpy already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "python-dateutil already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "pytz already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "Loading pandas, pyodide-http"
+          },
+          {
+            "level": "log",
+            "text": "Loaded pandas, pyodide-http"
+          }
+        ],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 321,
+              "slope": 0
+            },
+            {
+              "fromWidth": 228,
+              "height": 321,
+              "slope": -4.25
+            },
+            {
+              "fromWidth": 232,
+              "height": 304,
+              "slope": 0
+            },
+            {
+              "fromWidth": 456,
+              "height": 304,
+              "slope": 0.07031
+            },
+            {
+              "fromWidth": 460,
+              "height": 304.281,
+              "slope": 0.64287
+            },
+            {
+              "fromWidth": 724,
+              "height": 474,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 474,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "plotly_kinds",
+            "preview": "{isPicked: false, range: undefined, categories: [\"clear\", \"cloudy\", \"wet\", \"snow\"], contains: [Function n]}"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Kinds, Plotly",
+            "axes": [
+              {
+                "kind": "category",
+                "channel": "x",
+                "title": "Kinds, Plotly",
+                "categories": [
+                  "clear",
+                  "cloudy",
+                  "wet",
+                  "snow"
+                ],
+                "isOrdered": false
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "a07f45ddec7564172291a1e05aa9a972204e244a968386ad4f83752b6402e5ea"
+        }
+      }
+    ],
+    [
+      "kinds-lattice",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 84.406,
+              "slope": 0.34325
+            },
+            {
+              "fromWidth": 696,
+              "height": 254.656,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 254.656,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Kinds, lattice",
+            "axes": [
+              {
+                "kind": "category",
+                "channel": "x",
+                "title": "Kinds, lattice",
+                "categories": [
+                  "clear",
+                  "cloudy",
+                  "wet",
+                  "snow"
+                ],
+                "isOrdered": false
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "906786b5641e6882266dc1e268646c4dd2e84c4c6cc904f34b08abc314f7ed79"
+        }
+      }
+    ],
+    [
+      "panels-vega",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 124.328,
+              "slope": 0.5473
+            },
+            {
+              "fromWidth": 604,
+              "height": 345.438,
+              "slope": 0.14063
+            },
+            {
+              "fromWidth": 608,
+              "height": 346,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 346,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "vegaPanels",
+            "preview": "signal {isPicked: false, range: [2025-01-01T00:00:00.000Z, 2025-12-31T00:00:00.000Z], categories: undefined, contains: [Functi…"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Days, Vega-Lite",
+            "axes": [
+              {
+                "kind": "time",
+                "channel": "x",
+                "title": "Days, Vega-Lite",
+                "extent": [
+                  1735689600000,
+                  1767139200000
+                ],
+                "isDays": true
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "db00f612231f662a9a8d86f3461e37651df5a40e2d725a53748037b29e1ec962"
+        }
+      }
+    ],
+    [
+      "panels-altair",
+      {
+        "logs": [
+          {
+            "level": "log",
+            "text": "altair already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "micropip already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "narwhals already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "packaging already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "No new packages to load"
+          }
+        ],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 124.328,
+              "slope": 0.5473
+            },
+            {
+              "fromWidth": 604,
+              "height": 345.438,
+              "slope": 0.14063
+            },
+            {
+              "fromWidth": 608,
+              "height": 346,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 346,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "altair_panels",
+            "preview": "{isPicked: false, range: [2025-01-01T00:00:00.000Z, 2025-12-31T00:00:00.000Z], categories: undefined, contains: [Functi…"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Days, Altair",
+            "axes": [
+              {
+                "kind": "time",
+                "channel": "x",
+                "title": "Days, Altair",
+                "extent": [
+                  1735689600000,
+                  1767139200000
+                ],
+                "isDays": true
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "78081af25661f586266ae1038cb495d85893e668fef42cb2a261cc52860a4a45"
+        }
+      }
+    ],
+    [
+      "panels-ggplot",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 109.547,
+              "slope": 0.48611
+            },
+            {
+              "fromWidth": 696,
+              "height": 350.656,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 350.656,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Days, ggplot2",
+            "axes": [
+              {
+                "kind": "time",
+                "channel": "x",
+                "title": "Days, ggplot2",
+                "extent": [
+                  1735689600000,
+                  1767139200000
+                ],
+                "isDays": true
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "b7a4dc0316f0be49b4a97006451201d92b1cb5948a873418b8496619d1c09188"
+        }
+      }
+    ],
+    [
+      "ranked-vega",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 294,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 294,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "vegaRanked",
+            "preview": "signal {isPicked: false, range: undefined, categories: [\"Dec\", \"Nov\", \"Mar\", \"Feb\", \"Oct\", \"Apr\", \"Jan\", \"May\", \"Aug\", \"Sep\", …"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Months, Vega-Lite",
+            "axes": [
+              {
+                "kind": "category",
+                "channel": "y",
+                "title": "Months, Vega-Lite",
+                "categories": [
+                  "Dec",
+                  "Nov",
+                  "Mar",
+                  "Feb",
+                  "Oct",
+                  "Apr",
+                  "Jan",
+                  "May",
+                  "Aug",
+                  "Sep",
+                  "Jun",
+                  "Jul"
+                ],
+                "isOrdered": false
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "c9a54d010a041d996886a37d1a27f8cba2d3fe2ed39947e43577da8b8806e842"
+        }
+      }
+    ],
+    [
+      "ranked-altair",
+      {
+        "logs": [
+          {
+            "level": "log",
+            "text": "altair already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "micropip already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "narwhals already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "packaging already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "No new packages to load"
+          }
+        ],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 294,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 294,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "altair_ranked",
+            "preview": "{isPicked: false, range: undefined, categories: [\"Dec\", \"Nov\", \"Mar\", \"Feb\", \"Oct\", \"Apr\", \"Jan\", \"May\", \"Aug\", \"Sep\", …"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Months, Altair",
+            "axes": [
+              {
+                "kind": "category",
+                "channel": "y",
+                "title": "Months, Altair",
+                "categories": [
+                  "Dec",
+                  "Nov",
+                  "Mar",
+                  "Feb",
+                  "Oct",
+                  "Apr",
+                  "Jan",
+                  "May",
+                  "Aug",
+                  "Sep",
+                  "Jun",
+                  "Jul"
+                ],
+                "isOrdered": false
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "7f42287ff6100ebd8682af19196710042797d987eb24273abddf3c88208f31d3"
+        }
+      }
+    ],
+    [
+      "ranked-ggplot",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 137.141,
+              "slope": 0.64286
+            },
+            {
+              "fromWidth": 696,
+              "height": 456,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 456,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Months, ggplot2",
+            "axes": [
+              {
+                "kind": "category",
+                "channel": "y",
+                "title": "Months, ggplot2",
+                "categories": [
+                  "Jul",
+                  "Jun",
+                  "Sep",
+                  "Aug",
+                  "May",
+                  "Jan",
+                  "Apr",
+                  "Oct",
+                  "Feb",
+                  "Mar",
+                  "Nov",
+                  "Dec"
+                ],
+                "isOrdered": false
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "bc58c29f7b9565ab61fcd32d0cd5e48a33171f34002e7ecde2ba15d0f86cc830"
+        }
+      }
+    ],
+    [
+      "diverging-vega",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 254,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 254,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "vegaDiverging",
+            "preview": "signal {isPicked: false, range: undefined, categories: [\"Jan\", \"Feb\", \"Mar\", \"Apr\", \"May\", \"Jun\", \"Jul\", \"Aug\", \"Sep\", \"Oct\", …"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Months, Vega-Lite",
+            "axes": [
+              {
+                "kind": "category",
+                "channel": "x",
+                "title": "Months, Vega-Lite",
+                "categories": [
+                  "Jan",
+                  "Feb",
+                  "Mar",
+                  "Apr",
+                  "May",
+                  "Jun",
+                  "Jul",
+                  "Aug",
+                  "Sep",
+                  "Oct",
+                  "Nov",
+                  "Dec"
+                ],
+                "isOrdered": true
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "4ff536ea72012537aa366239cffaa3446bd35d3930c7dc486172014ac82570e7"
+        }
+      }
+    ],
+    [
+      "diverging-altair",
+      {
+        "logs": [
+          {
+            "level": "log",
+            "text": "altair already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "micropip already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "narwhals already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "packaging already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "No new packages to load"
+          }
+        ],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 254,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 254,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "altair_diverging",
+            "preview": "{isPicked: false, range: undefined, categories: [\"Jan\", \"Feb\", \"Mar\", \"Apr\", \"May\", \"Jun\", \"Jul\", \"Aug\", \"Sep\", \"Oct\", …"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Months, Altair",
+            "axes": [
+              {
+                "kind": "category",
+                "channel": "x",
+                "title": "Months, Altair",
+                "categories": [
+                  "Jan",
+                  "Feb",
+                  "Mar",
+                  "Apr",
+                  "May",
+                  "Jun",
+                  "Jul",
+                  "Aug",
+                  "Sep",
+                  "Oct",
+                  "Nov",
+                  "Dec"
+                ],
+                "isOrdered": true
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "c30a09aff531c9e07f6262a5bc7662c33225da397fd3453a5febb0a20e3c3389"
+        }
+      }
+    ],
+    [
+      "diverging-ggplot",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 137.141,
+              "slope": 0.64286
+            },
+            {
+              "fromWidth": 696,
+              "height": 456,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 456,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Months, ggplot2",
+            "axes": [
+              {
+                "kind": "category",
+                "channel": "x",
+                "title": "Months, ggplot2",
+                "categories": [
+                  "Jan",
+                  "Feb",
+                  "Mar",
+                  "Apr",
+                  "May",
+                  "Jun",
+                  "Jul",
+                  "Aug",
+                  "Sep",
+                  "Oct",
+                  "Nov",
+                  "Dec"
+                ],
+                "isOrdered": false
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "0d905a29e986c55418a56e238eedc5cd25e0f244fc4d1d76af618808e7968dd4"
+        }
+      }
+    ]
+  ],
+  "omitted": [
+    "intro",
+    "magnitude",
+    "bars",
+    "multiples",
+    "ranking",
+    "ranked",
+    "deviation",
+    "diverging"
+  ]
+}

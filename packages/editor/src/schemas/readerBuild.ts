@@ -5,9 +5,14 @@
 
 import {readNotebookFile} from '@typerionlabs/format';
 import type {Notebook} from '@typerionlabs/format';
+import {computeRecordedFrameCssHash, computeRecordedSourceHash} from '@typerionlabs/format/recording';
 import {sourceRecordSchema} from '@typerionlabs/format/schemas';
 import type {RunCell} from '@typerionlabs/runtime';
-import type {RecordedViewIdentity} from '@typerionlabs/runtime/recording';
+import type {
+  RecordedCellSnapshot,
+  RecordedViewIdentity,
+  RecordedViewSnapshot
+} from '@typerionlabs/runtime/recording';
 import {readerImportsSchema, runCellsSchema} from '@typerionlabs/runtime/schemas';
 import * as v from 'valibot';
 
@@ -28,9 +33,19 @@ export type ReaderBuildReading =
        * styles, from a host that can record it.
        */
       readonly recording?: Pick<RecordedViewIdentity, 'notebookHash' | 'frameCssHash'>;
+      /** The page's recorded first render, which its host has read against `recording`. */
+      readonly record?: ReaderBuildRecord;
     }
   | {readonly kind: 'newer'; readonly message: string}
   | {readonly kind: 'malformed'; readonly message: string};
+
+/**
+ * A record as a host's server hands it to its page, read and checked: its cells as entries, since a
+ * page's serializer carries plain values.
+ */
+export type ReaderBuildRecord = Omit<RecordedViewSnapshot, 'cells'> & {
+  readonly cells: readonly (readonly [string, RecordedCellSnapshot])[];
+};
 
 /** A build as it's stored: the notebook as its file text, and the prepared parts, already plain JSON. */
 export type StoredReaderBuild = {
@@ -57,6 +72,9 @@ const RUN_LANGUAGES: Readonly<Partial<Record<Notebook['cells'][number]['language
   r: 'r',
   sql: 'sql'
 };
+
+/** The name a record's source hash files a build's captured imports under. */
+const BUILD_IMPORTS = 'typerion:build-imports';
 
 const NEWER: ReaderBuildReading = {kind: 'newer', message: NEWER_PAGE};
 
@@ -210,6 +228,29 @@ export function readReaderBuild(stored: unknown, expectedText: string): ReaderBu
     return MALFORMED;
   }
   return {kind: 'read', source: {page: readReaderPage(notebook), ...parts}};
+}
+
+/**
+ * The hashes a record of a read build's page is filed under: of its notebook, whose file text is
+ * `notebookText`, and of the frames' pages as `framePagesText` holds them. The build's captured imports
+ * stand for the notebooks it imports, since they change when any of them does.
+ * @throws When `notebookText` isn't a notebook file, which a read build's text always is.
+ */
+export async function computeReaderBuildRecording(
+  source: NotebookReaderSource,
+  notebookText: string,
+  framePagesText: string
+): Promise<Pick<RecordedViewIdentity, 'notebookHash' | 'frameCssHash'>> {
+  const notebook = readNotebookFile(notebookText).notebook;
+  if (notebook === undefined) {
+    throw new Error("A read build's text isn't a notebook file.");
+  }
+  const imports = new Map([[BUILD_IMPORTS, JSON.stringify(source.program.imports ?? null)]]);
+  const [notebookHash, frameCssHash] = await Promise.all([
+    computeRecordedSourceHash(notebook, imports),
+    computeRecordedFrameCssHash(framePagesText)
+  ]);
+  return {notebookHash, frameCssHash};
 }
 
 /**

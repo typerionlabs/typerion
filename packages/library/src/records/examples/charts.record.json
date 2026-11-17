@@ -1,0 +1,1937 @@
+{
+  "version": 2,
+  "notebookHash": "2f9dbc682a6e3fe2e3442224f180b29a3a56007210ee0101fd77c98e5c093209",
+  "frameCssHash": "b329afec740ae0630585a28b61317620bc5c47dfd0a55febfcd4f45337db05e7",
+  "cells": [
+    [
+      "days",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "byDay",
+            "preview": "{\"2025-01-01\": {day: \"2025-01-01\", high: 7.2, rain: 1.4, kind: \"wet\"}, \"2025-01-02\": {day: \"2025-01-02\", high: 7.1, rai…"
+          },
+          {
+            "name": "byKey",
+            "preview": "{\"2025-01-01\": {day: \"2025-01-01\", high: 7.2, rain: 1.4, kind: \"wet\"}, \"2025-01-02\": {day: \"2025-01-02\", high: 7.1, rai…"
+          },
+          {
+            "name": "rows",
+            "preview": "[{day: \"2025-01-01\", high: 7.2, rain: 1.4, kind: \"wet\"}, {day: \"2025-01-02\", high: 7.1, rain: 2.4, kind: \"wet\"}, {day: …"
+          }
+        ],
+        "controls": [],
+        "display": {
+          "kind": "table",
+          "columns": [
+            {
+              "name": "day",
+              "align": "start"
+            },
+            {
+              "name": "high",
+              "align": "end"
+            },
+            {
+              "name": "rain",
+              "align": "end"
+            },
+            {
+              "name": "kind",
+              "align": "start"
+            }
+          ],
+          "rows": [
+            [
+              "2025-01-01",
+              "7.2",
+              "1.4",
+              "wet"
+            ],
+            [
+              "2025-01-02",
+              "7.1",
+              "2.4",
+              "wet"
+            ],
+            [
+              "2025-01-03",
+              "7.5",
+              "12.1",
+              "wet"
+            ],
+            [
+              "2025-01-04",
+              "8.2",
+              "7.9",
+              "wet"
+            ],
+            [
+              "2025-01-05",
+              "9.8",
+              "1.4",
+              "wet"
+            ],
+            [
+              "2025-01-06",
+              "8.5",
+              "0",
+              "cloudy"
+            ],
+            [
+              "2025-01-07",
+              "6.4",
+              "0.1",
+              "wet"
+            ],
+            [
+              "2025-01-08",
+              "9.5",
+              "2.1",
+              "wet"
+            ],
+            [
+              "2025-01-09",
+              "8.6",
+              "0",
+              "cloudy"
+            ],
+            [
+              "2025-01-10",
+              "10",
+              "7.2",
+              "wet"
+            ]
+          ],
+          "rowCount": 365,
+          "whole": "ce3a700992361e3219667417fef2c51de1178ade08598540841328c9b5731e55"
+        }
+      }
+    ],
+    [
+      "vega",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 234,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 234,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "vegaDays",
+            "preview": "signal {isPicked: false, range: [2025-01-01T00:00:00.000Z, 2025-12-31T00:00:00.000Z], categories: undefined, contains: [Functi…"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Days, Vega-Lite",
+            "axes": [
+              {
+                "kind": "time",
+                "channel": "x",
+                "title": "Days, Vega-Lite",
+                "extent": [
+                  1735689600000,
+                  1767139200000
+                ],
+                "isDays": true
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "07d07ccc5e92aa94be6f4f6fab8dd62c42c0bbded9e130557c763ce73570d1dc"
+        }
+      }
+    ],
+    [
+      "altair",
+      {
+        "logs": [
+          {
+            "level": "log",
+            "text": "Loading Jinja2, MarkupSafe, altair, attrs, jsonschema, jsonschema_specifications, micropip, narwhals, packaging, pyrsistent, referencing, rpds-py, six, typing-extensions"
+          },
+          {
+            "level": "log",
+            "text": "Loaded Jinja2, MarkupSafe, altair, attrs, jsonschema, jsonschema_specifications, micropip, narwhals, packaging, pyrsistent, referencing, rpds-py, six, typing-extensions"
+          }
+        ],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 234,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 234,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "altair_days",
+            "preview": "{isPicked: false, range: [2025-01-01T00:00:00.000Z, 2025-12-31T00:00:00.000Z], categories: undefined, contains: [Functi…"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Days, Altair",
+            "axes": [
+              {
+                "kind": "time",
+                "channel": "x",
+                "title": "Days, Altair",
+                "extent": [
+                  1735689600000,
+                  1767139200000
+                ],
+                "isDays": true
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "4b751158f54728569bcdf9c29d6f94594d787fec45de4df59a7f9e9d646ceb82"
+        }
+      }
+    ],
+    [
+      "matplotlib",
+      {
+        "logs": [
+          {
+            "level": "log",
+            "text": "six already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "packaging already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "micropip already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "narwhals already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "Loading Pillow, contourpy, cycler, fonttools, kiwisolver, matplotlib, numpy, pyparsing, python-dateutil, pytz"
+          },
+          {
+            "level": "log",
+            "text": "Loaded Pillow, contourpy, cycler, fonttools, kiwisolver, matplotlib, numpy, pyparsing, python-dateutil, pytz"
+          }
+        ],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 79.313,
+              "slope": 0.31426
+            },
+            {
+              "fromWidth": 696,
+              "height": 235.188,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 235.188,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "matplotlib_days",
+            "preview": "{isPicked: false, range: [2025-01-01T00:00:00.000Z, 2025-12-31T00:00:00.000Z], categories: undefined, contains: [Functi…"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Days, Matplotlib",
+            "axes": [
+              {
+                "kind": "time",
+                "channel": "x",
+                "title": "Days, Matplotlib",
+                "extent": [
+                  1735689600000,
+                  1767139200000
+                ],
+                "isDays": true
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "5b8251e7985e9830cb09fd165af599e6aa8ef5ed56cdc911cf2c8d7644eac82c"
+        }
+      }
+    ],
+    [
+      "base",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 79.172,
+              "slope": 0.31348
+            },
+            {
+              "fromWidth": 696,
+              "height": 234.656,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 234.656,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Days, base R",
+            "axes": [
+              {
+                "kind": "time",
+                "channel": "x",
+                "title": "Days, base R",
+                "extent": [
+                  1735689600000,
+                  1767139200000
+                ],
+                "isDays": true
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "2a930e46cf3798688052ef81f88a45ddb15aa915acc44a0a40b52c183b55396f"
+        }
+      }
+    ],
+    [
+      "lattice",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 79.172,
+              "slope": 0.31348
+            },
+            {
+              "fromWidth": 696,
+              "height": 234.656,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 234.656,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Days, lattice",
+            "axes": [
+              {
+                "kind": "time",
+                "channel": "x",
+                "title": "Days, lattice",
+                "extent": [
+                  1735689600000,
+                  1767139200000
+                ],
+                "isDays": true
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "977e471a0909031950e50507095e849a1b1109295d84611a62c976ab9fbb78c4"
+        }
+      }
+    ],
+    [
+      "ggplot",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 79.172,
+              "slope": 0.31348
+            },
+            {
+              "fromWidth": 696,
+              "height": 234.656,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 234.656,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "ggplot_days",
+            "preview": "{isPicked: false, range: [2025-01-01T00:00:00.000Z, 2025-12-31T00:00:00.000Z], categories: undefined, contains: [Functi…"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Days, ggplot2",
+            "axes": [
+              {
+                "kind": "time",
+                "channel": "x",
+                "title": "Days, ggplot2",
+                "extent": [
+                  1735689600000,
+                  1767139200000
+                ],
+                "isDays": true
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "b548147e6d5858fc009f1c6c0ea3005bc706ac42321e1da016e5e640e95cbf86"
+        }
+      }
+    ],
+    [
+      "warmest",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "pickedDays",
+            "preview": "365"
+          },
+          {
+            "name": "warmest",
+            "preview": "{day: \"2025-07-16\", high: 33.2, rain: 0, kind: \"clear\"}"
+          }
+        ],
+        "controls": []
+      }
+    ],
+    [
+      "between",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "rows",
+            "preview": "[{kind: \"wet\", days: 165, rain: 985}, {kind: \"cloudy\", days: 161, rain: 0}, {kind: \"clear\", days: 25, rain: 0}, {kind: …"
+          }
+        ],
+        "controls": [],
+        "display": {
+          "kind": "table",
+          "columns": [
+            {
+              "name": "kind",
+              "align": "start"
+            },
+            {
+              "name": "days",
+              "align": "end"
+            },
+            {
+              "name": "rain",
+              "align": "end"
+            }
+          ],
+          "rows": [
+            [
+              "wet",
+              "165",
+              "985"
+            ],
+            [
+              "cloudy",
+              "161",
+              "0"
+            ],
+            [
+              "clear",
+              "25",
+              "0"
+            ],
+            [
+              "snow",
+              "14",
+              "51.1"
+            ]
+          ],
+          "rowCount": 4,
+          "whole": "f0e2a0fd29dcae3c851d7e11139cb228f237505f607e58713d0360bf670bf27d"
+        }
+      }
+    ],
+    [
+      "kinds",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 214,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 214,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "kindPick",
+            "preview": "signal {isPicked: false, range: undefined, categories: [\"clear\", \"cloudy\", \"wet\", \"snow\"], contains: [Function n]}"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Kinds",
+            "axes": [
+              {
+                "kind": "category",
+                "channel": "x",
+                "title": "Kinds",
+                "categories": [
+                  "clear",
+                  "cloudy",
+                  "wet",
+                  "snow"
+                ],
+                "isOrdered": false
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "52c293e236a68bb55155f9b3e4682f01ed00c06743b4232c6500c9feac62a1cf"
+        }
+      }
+    ],
+    [
+      "kind-days",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [],
+        "controls": [],
+        "display": {
+          "kind": "table",
+          "columns": [
+            {
+              "name": "day",
+              "align": "start"
+            },
+            {
+              "name": "high",
+              "align": "end"
+            },
+            {
+              "name": "rain",
+              "align": "end"
+            },
+            {
+              "name": "kind",
+              "align": "start"
+            }
+          ],
+          "rows": [
+            [
+              "2025-01-01",
+              "7.2",
+              "1.4",
+              "wet"
+            ],
+            [
+              "2025-01-02",
+              "7.1",
+              "2.4",
+              "wet"
+            ],
+            [
+              "2025-01-03",
+              "7.5",
+              "12.1",
+              "wet"
+            ],
+            [
+              "2025-01-04",
+              "8.2",
+              "7.9",
+              "wet"
+            ],
+            [
+              "2025-01-05",
+              "9.8",
+              "1.4",
+              "wet"
+            ],
+            [
+              "2025-01-06",
+              "8.5",
+              "0",
+              "cloudy"
+            ],
+            [
+              "2025-01-07",
+              "6.4",
+              "0.1",
+              "wet"
+            ],
+            [
+              "2025-01-08",
+              "9.5",
+              "2.1",
+              "wet"
+            ],
+            [
+              "2025-01-09",
+              "8.6",
+              "0",
+              "cloudy"
+            ],
+            [
+              "2025-01-10",
+              "10",
+              "7.2",
+              "wet"
+            ]
+          ],
+          "rowCount": 365,
+          "whole": "ce3a700992361e3219667417fef2c51de1178ade08598540841328c9b5731e55"
+        }
+      }
+    ],
+    [
+      "series-vega",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 320,
+              "slope": 0
+            },
+            {
+              "fromWidth": 516,
+              "height": 320,
+              "slope": -10
+            },
+            {
+              "fromWidth": 520,
+              "height": 254,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 254,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "vegaSeries",
+            "preview": "signal {isPicked: false, range: undefined, categories: [\"clear\", \"cloudy\", \"wet\", \"snow\"], contains: [Function n]}"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Kinds, Vega-Lite",
+            "axes": [
+              {
+                "kind": "category",
+                "channel": "color",
+                "title": "Kinds, Vega-Lite",
+                "categories": [
+                  "clear",
+                  "cloudy",
+                  "wet",
+                  "snow"
+                ],
+                "isOrdered": false,
+                "colors": [
+                  "#4c78a8",
+                  "#f58518",
+                  "#e45756",
+                  "#72b7b2"
+                ]
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "f7e1932700ebdae78331b93c1be1f98cd20579feda09e93eff03ab32130550fa"
+        }
+      }
+    ],
+    [
+      "series-matplotlib",
+      {
+        "logs": [
+          {
+            "level": "log",
+            "text": "matplotlib already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "micropip already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "narwhals already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "packaging already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "No new packages to load"
+          }
+        ],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 89.359,
+              "slope": 0.37144
+            },
+            {
+              "fromWidth": 696,
+              "height": 273.594,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 273.594,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "matplotlib_series",
+            "preview": "{isPicked: false, range: undefined, categories: [\"clear\", \"cloudy\", \"wet\", \"snow\"], contains: [Function n]}"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Kinds, Matplotlib",
+            "axes": [
+              {
+                "kind": "category",
+                "channel": "color",
+                "title": "Kinds, Matplotlib",
+                "categories": [
+                  "clear",
+                  "cloudy",
+                  "wet",
+                  "snow"
+                ],
+                "isOrdered": false,
+                "colors": [
+                  "#4c78a8",
+                  "#f58518",
+                  "#e45756",
+                  "#72b7b2"
+                ]
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "fc2237fa83fe714a9bf26a59b2edc332b427d840ecc48feb262c93febd876bc3"
+        }
+      }
+    ],
+    [
+      "series-plotly",
+      {
+        "logs": [
+          {
+            "level": "log",
+            "text": "micropip already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "narwhals already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "packaging already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "numpy already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "python-dateutil already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "pytz already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "Loading pandas, pyodide-http"
+          },
+          {
+            "level": "log",
+            "text": "Loaded pandas, pyodide-http"
+          }
+        ],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 382,
+              "slope": -1.1875
+            },
+            {
+              "fromWidth": 232,
+              "height": 344,
+              "slope": -4.25
+            },
+            {
+              "fromWidth": 236,
+              "height": 327,
+              "slope": 0
+            },
+            {
+              "fromWidth": 368,
+              "height": 327,
+              "slope": -1.5
+            },
+            {
+              "fromWidth": 372,
+              "height": 321,
+              "slope": 0
+            },
+            {
+              "fromWidth": 392,
+              "height": 321,
+              "slope": -4.25
+            },
+            {
+              "fromWidth": 396,
+              "height": 304,
+              "slope": 0
+            },
+            {
+              "fromWidth": 456,
+              "height": 304,
+              "slope": 0.07031
+            },
+            {
+              "fromWidth": 460,
+              "height": 304.281,
+              "slope": 0.64287
+            },
+            {
+              "fromWidth": 724,
+              "height": 474,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 474,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "plotly_series",
+            "preview": "{isPicked: false, range: undefined, categories: [\"clear\", \"cloudy\", \"wet\", \"snow\"], contains: [Function n]}"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Kinds, Plotly",
+            "axes": [
+              {
+                "kind": "category",
+                "channel": "color",
+                "title": "Kinds, Plotly",
+                "categories": [
+                  "clear",
+                  "cloudy",
+                  "wet",
+                  "snow"
+                ],
+                "isOrdered": false
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "c7b5ebbde2d3b1a3d4e895f2c8c89c06a9621da4aea1493f900ef3172c751cc8"
+        }
+      }
+    ],
+    [
+      "series-ggplot",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 89.297,
+              "slope": 0.37103
+            },
+            {
+              "fromWidth": 696,
+              "height": 273.328,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 273.328,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "ggplot_series",
+            "preview": "{isPicked: false, range: undefined, categories: [\"clear\", \"cloudy\", \"wet\", \"snow\"], contains: [Function n]}"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Kinds, ggplot2",
+            "axes": [
+              {
+                "kind": "category",
+                "channel": "color",
+                "title": "Kinds, ggplot2",
+                "categories": [
+                  "clear",
+                  "cloudy",
+                  "wet",
+                  "snow"
+                ],
+                "isOrdered": false,
+                "colors": [
+                  "#4C78A8",
+                  "#F58518",
+                  "#E45756",
+                  "#72B7B2"
+                ]
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "ed21abf12c5929995d7fb536c9cb2f4237f3babea8b47ca13211959852c98d3a"
+        }
+      }
+    ],
+    [
+      "picked-series",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "rows",
+            "preview": "[{kind: \"wet\", days: 165, rain: 985}, {kind: \"cloudy\", days: 161, rain: 0}, {kind: \"clear\", days: 25, rain: 0}, {kind: …"
+          }
+        ],
+        "controls": [],
+        "display": {
+          "kind": "table",
+          "columns": [
+            {
+              "name": "kind",
+              "align": "start"
+            },
+            {
+              "name": "days",
+              "align": "end"
+            },
+            {
+              "name": "rain",
+              "align": "end"
+            }
+          ],
+          "rows": [
+            [
+              "wet",
+              "165",
+              "985"
+            ],
+            [
+              "cloudy",
+              "161",
+              "0"
+            ],
+            [
+              "clear",
+              "25",
+              "0"
+            ],
+            [
+              "snow",
+              "14",
+              "51.1"
+            ]
+          ],
+          "rowCount": 4,
+          "whole": "f0e2a0fd29dcae3c851d7e11139cb228f237505f607e58713d0360bf670bf27d"
+        }
+      }
+    ],
+    [
+      "rain",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 214,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 214,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "rainyDay",
+            "preview": "signal {isPicked: false, row: undefined, x: undefined, contains: [Function contains]}"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Day, Vega-Lite",
+            "axes": [
+              {
+                "kind": "point",
+                "channel": "point",
+                "title": "Day, Vega-Lite"
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ],
+            "rowCount": 365
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "f7c370eba9e3ecdcbcc57e595695301ed6aa3740a60f70dd9c0e02d2e0adee40"
+        }
+      }
+    ],
+    [
+      "rainy",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "picked",
+            "preview": "\"No day picked\""
+          }
+        ],
+        "controls": []
+      }
+    ],
+    [
+      "months",
+      {
+        "logs": [
+          {
+            "level": "log",
+            "text": "matplotlib already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "micropip already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "narwhals already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "packaging already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "No new packages to load"
+          }
+        ],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 79.313,
+              "slope": 0.31426
+            },
+            {
+              "fromWidth": 696,
+              "height": 235.188,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 235.188,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "month_pick",
+            "preview": "{isPicked: false, row: undefined, x: undefined, contains: [Function contains]}"
+          },
+          {
+            "name": "picked_month",
+            "preview": "null"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Month, Matplotlib",
+            "axes": [
+              {
+                "kind": "point",
+                "channel": "point",
+                "title": "Month, Matplotlib"
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ],
+            "rowCount": 12
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "fdf0d534b1593441559a4f368bbeac2ba24cbdb110d67cc8c608828f1d26ba3b"
+        }
+      }
+    ],
+    [
+      "warm",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 79.172,
+              "slope": 0.31348
+            },
+            {
+              "fromWidth": 696,
+              "height": 234.656,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 234.656,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "warm_month",
+            "preview": "{isPicked: false, row: undefined, x: undefined, contains: [Function contains]}"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Month, ggplot2",
+            "axes": [
+              {
+                "kind": "point",
+                "channel": "point",
+                "title": "Month, ggplot2"
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ],
+            "rowCount": 12
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "806925134a06c91020e567b22bdf91bc566a4418c487b95189651febf744ddca"
+        }
+      }
+    ],
+    [
+      "that-month",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "rows",
+            "preview": "[]"
+          }
+        ],
+        "controls": [],
+        "display": {
+          "kind": "table",
+          "columns": [
+            {
+              "name": "kind",
+              "align": "start"
+            },
+            {
+              "name": "days",
+              "align": "end"
+            }
+          ],
+          "rows": [],
+          "rowCount": 0,
+          "whole": "19c046d6967212305c3e1091d468e1739fde5b005908ce1bf136d2b991149ad8"
+        }
+      }
+    ],
+    [
+      "scatter",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 274,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 274,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [],
+        "controls": [],
+        "display": {
+          "kind": "figure",
+          "hash": "8efbb309c9c900db8b045dcedfc9b2feefe8cc52f12bca379dc4579748e86168"
+        }
+      }
+    ],
+    [
+      "interactive",
+      {
+        "logs": [
+          {
+            "level": "log",
+            "text": "altair already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "micropip already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "narwhals already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "packaging already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "No new packages to load"
+          }
+        ],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 274,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 274,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [],
+        "controls": [],
+        "display": {
+          "kind": "figure",
+          "hash": "0fe14e7af0a5865c3ea9f89ef832f3f13813dd5e882e1ce89f41e6fc782a9193"
+        }
+      }
+    ],
+    [
+      "zoom-matplotlib",
+      {
+        "logs": [
+          {
+            "level": "log",
+            "text": "matplotlib already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "micropip already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "narwhals already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "packaging already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "No new packages to load"
+          }
+        ],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 94.391,
+              "slope": 0.40001
+            },
+            {
+              "fromWidth": 696,
+              "height": 292.797,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 292.797,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [],
+        "controls": [],
+        "display": {
+          "kind": "figure",
+          "hash": "57e85b4c08656edc5fda5745a36a3a566e15e5d8e1e51bc4a20e17cd0715b0f7"
+        }
+      }
+    ],
+    [
+      "cloud",
+      {
+        "logs": [
+          {
+            "level": "log",
+            "text": "micropip already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "narwhals already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "packaging already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "No new packages to load"
+          }
+        ],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "points",
+            "preview": "[{x: -1, y: -0.6403785488958991, z: -0.9111111111111111}, {x: -0.9945054945054945, y: -0.6466876971608833, z: -0.847619…"
+          }
+        ],
+        "controls": []
+      }
+    ],
+    [
+      "scene",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "caption": "three.js, fed by a Python cell: each day of 2025, its day along, its high up and its rain across.",
+        "sizing": {
+          "view": [
+            {
+              "fromWidth": 200,
+              "height": 123,
+              "slope": 0.5625
+            },
+            {
+              "fromWidth": 1000,
+              "height": 573,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "turn",
+            "preview": "signal 30"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "slider",
+            "id": 0,
+            "label": "Turn",
+            "min": 0,
+            "max": 360,
+            "step": 1,
+            "value": 30,
+            "defaultValue": 30,
+            "unit": "°",
+            "scale": "linear",
+            "isReversed": false
+          }
+        ]
+      }
+    ],
+    [
+      "lasso",
+      {
+        "logs": [
+          {
+            "level": "log",
+            "text": "micropip already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "narwhals already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "packaging already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "pandas already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "pyodide-http already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "No new packages to load"
+          }
+        ],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 348,
+              "slope": 0
+            },
+            {
+              "fromWidth": 216,
+              "height": 348,
+              "slope": -9.5
+            },
+            {
+              "fromWidth": 220,
+              "height": 310,
+              "slope": 0
+            },
+            {
+              "fromWidth": 368,
+              "height": 310,
+              "slope": -1.5
+            },
+            {
+              "fromWidth": 372,
+              "height": 304,
+              "slope": 0
+            },
+            {
+              "fromWidth": 456,
+              "height": 304,
+              "slope": 0.07031
+            },
+            {
+              "fromWidth": 460,
+              "height": 304.281,
+              "slope": 0.64287
+            },
+            {
+              "fromWidth": 724,
+              "height": 474,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 474,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "lassoed_days",
+            "preview": "[]"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Days, Plotly",
+            "axes": [
+              {
+                "kind": "points",
+                "channel": "points",
+                "title": "Days, Plotly"
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ],
+            "rowCount": 365
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "e8b615f3fdd9be94dd3d1d2041e2af406f287cb845765df53b6066874a0cb2a5"
+        }
+      }
+    ],
+    [
+      "lassoed",
+      {
+        "logs": [
+          {
+            "level": "log",
+            "text": "micropip already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "narwhals already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "packaging already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "No new packages to load"
+          }
+        ],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [],
+        "controls": [],
+        "display": {
+          "kind": "table",
+          "columns": [],
+          "rows": [],
+          "rowCount": 0,
+          "whole": "ab4b40f15e462a6c1b56db63faa292dcc04270ec7e6f149fb1d0a257bd64ad77"
+        }
+      }
+    ],
+    [
+      "scatter-3d",
+      {
+        "logs": [
+          {
+            "level": "log",
+            "text": "micropip already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "narwhals already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "packaging already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "No new packages to load"
+          }
+        ],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 304,
+              "slope": 0
+            },
+            {
+              "fromWidth": 332,
+              "height": 304,
+              "slope": 0.19922
+            },
+            {
+              "fromWidth": 336,
+              "height": 304.797,
+              "slope": 0.90002
+            },
+            {
+              "fromWidth": 524,
+              "height": 474,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 474,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [],
+        "controls": [],
+        "display": {
+          "kind": "figure",
+          "hash": "384ad1b7c164bc7a461d57b638578fd44eefd1e645ecfd8bd5b729db6629125c"
+        }
+      }
+    ],
+    [
+      "ggplotly",
+      {
+        "logs": [
+          {
+            "level": "info",
+            "text": ""
+          },
+          {
+            "level": "info",
+            "text": "Attaching package: ‘plotly’"
+          },
+          {
+            "level": "info",
+            "text": ""
+          },
+          {
+            "level": "info",
+            "text": "The following object is masked from ‘package:ggplot2’:"
+          },
+          {
+            "level": "info",
+            "text": ""
+          },
+          {
+            "level": "info",
+            "text": "    last_plot"
+          },
+          {
+            "level": "info",
+            "text": ""
+          },
+          {
+            "level": "info",
+            "text": "The following object is masked from ‘package:stats’:"
+          },
+          {
+            "level": "info",
+            "text": ""
+          },
+          {
+            "level": "info",
+            "text": "    filter"
+          },
+          {
+            "level": "info",
+            "text": ""
+          },
+          {
+            "level": "info",
+            "text": "The following object is masked from ‘package:graphics’:"
+          },
+          {
+            "level": "info",
+            "text": ""
+          },
+          {
+            "level": "info",
+            "text": "    layout"
+          },
+          {
+            "level": "info",
+            "text": ""
+          }
+        ],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 304,
+              "slope": 0
+            },
+            {
+              "fromWidth": 456,
+              "height": 304,
+              "slope": 0.07031
+            },
+            {
+              "fromWidth": 460,
+              "height": 304.281,
+              "slope": 0.64287
+            },
+            {
+              "fromWidth": 724,
+              "height": 474,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 474,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Days, ggplotly",
+            "axes": [
+              {
+                "kind": "time",
+                "channel": "x",
+                "title": "Days, ggplotly",
+                "extent": [
+                  1735689600000,
+                  1767139200000
+                ],
+                "isDays": true
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "b9ac5714dac79f346b6c069f90478ecf9cedb95452a3338898fba53fda15a2b2"
+        }
+      }
+    ]
+  ],
+  "omitted": [
+    "intro",
+    "libraries",
+    "across",
+    "categories",
+    "series",
+    "one-day",
+    "zooming",
+    "way-out",
+    "plotly",
+    "plotly-r"
+  ]
+}

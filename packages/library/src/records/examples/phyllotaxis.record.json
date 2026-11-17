@@ -1,0 +1,204 @@
+{
+  "version": 2,
+  "notebookHash": "fb732ae4132614a13727e88c0e605f277b9eb500951b1b520fa4657972d9ec80",
+  "frameCssHash": "b329afec740ae0630585a28b61317620bc5c47dfd0a55febfcd4f45337db05e7",
+  "cells": [
+    [
+      "seeds",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "computeSeeds",
+            "preview": "[Function computeSeeds]"
+          },
+          {
+            "name": "drawSeeds",
+            "preview": "[Function drawSeeds]"
+          }
+        ],
+        "controls": []
+      }
+    ],
+    [
+      "spiral",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "readout": "137.508°",
+        "sizing": {
+          "view": [
+            {
+              "fromWidth": 200,
+              "height": 200,
+              "slope": 1
+            },
+            {
+              "fromWidth": 504,
+              "height": 504,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 504,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "angle",
+            "preview": "signal 137.508"
+          },
+          {
+            "name": "count",
+            "preview": "signal 600"
+          },
+          {
+            "name": "sweep",
+            "preview": "signal 0"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "slider",
+            "id": 0,
+            "label": "Angle between seeds",
+            "min": 120,
+            "max": 150,
+            "step": 0.001,
+            "value": 137.508,
+            "defaultValue": 137.508,
+            "unit": "deg",
+            "scale": "linear",
+            "isReversed": false
+          },
+          {
+            "kind": "slider",
+            "id": 1,
+            "label": "Seeds",
+            "min": 50,
+            "max": 2000,
+            "step": 10,
+            "value": 600,
+            "defaultValue": 600,
+            "scale": "linear",
+            "isReversed": false
+          },
+          {
+            "kind": "play",
+            "id": 2,
+            "label": "sweep",
+            "isPlaying": false
+          }
+        ]
+      }
+    ],
+    [
+      "stats",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "goldenDegrees",
+            "preview": "137.50776405003785"
+          },
+          {
+            "name": "offset",
+            "preview": "0.00023594996216047548"
+          },
+          {
+            "name": "offsetText",
+            "preview": "\"exactly there\""
+          },
+          {
+            "name": "phi",
+            "preview": "1.618033988749895"
+          },
+          {
+            "name": "turnFraction",
+            "preview": "0.3819666666666667"
+          }
+        ],
+        "controls": []
+      }
+    ],
+    [
+      "what-you-see",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "text": [
+          "138",
+          "0.3820",
+          "137.508",
+          "exactly there"
+        ],
+        "status": "finished",
+        "exports": [],
+        "controls": []
+      }
+    ],
+    [
+      "comparison",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "COMPARISON_ANGLES",
+            "preview": "[{degrees: 120, caption: \"120°, a third of a turn\"}, {degrees: 135, caption: \"135°, three eighths\"}, {degrees: 137.508,…"
+          }
+        ],
+        "controls": []
+      }
+    ],
+    [
+      "why-golden",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "text": [
+          "1.618034"
+        ],
+        "status": "finished",
+        "exports": [],
+        "controls": []
+      }
+    ],
+    [
+      "arms",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "view": [
+            {
+              "fromWidth": 200,
+              "height": 97.328,
+              "slope": 0.41666
+            },
+            {
+              "fromWidth": 1000,
+              "height": 430.656,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [],
+        "controls": []
+      }
+    ]
+  ],
+  "omitted": [
+    "intro",
+    "what-the-angle-does"
+  ]
+}

@@ -1,0 +1,475 @@
+{
+  "version": 2,
+  "notebookHash": "b03403ee738b0e86647fd7b54ecfeffccf6f91ebccce40c397a9bc3e74ba7e9d",
+  "frameCssHash": "b329afec740ae0630585a28b61317620bc5c47dfd0a55febfcd4f45337db05e7",
+  "cells": [
+    [
+      "light",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "VISIBLE_FROM",
+            "preview": "380"
+          },
+          {
+            "name": "VISIBLE_TO",
+            "preview": "750"
+          },
+          {
+            "name": "computeGlow",
+            "preview": "[Function computeGlow]"
+          },
+          {
+            "name": "computeGlowColor",
+            "preview": "[Function computeGlowColor]"
+          },
+          {
+            "name": "computePeak",
+            "preview": "[Function computePeak]"
+          },
+          {
+            "name": "computeWavelengthColor",
+            "preview": "[Function computeWavelengthColor]"
+          },
+          {
+            "name": "nameBand",
+            "preview": "[Function nameBand]"
+          }
+        ],
+        "controls": []
+      }
+    ],
+    [
+      "glow",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "legend": [
+          {
+            "ink": "orange",
+            "label": "the glow at each wavelength"
+          },
+          {
+            "ink": "grey",
+            "label": "where it is brightest"
+          }
+        ],
+        "caption": "A black body's glow across the spectrum, the band an eye sees in color, and the color it looks.",
+        "readout": "brightest at 502 nm, in the green",
+        "sizing": {
+          "view": [
+            {
+              "fromWidth": 200,
+              "height": 134,
+              "slope": 0.625
+            },
+            {
+              "fromWidth": 584,
+              "height": 374,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 374,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "peak",
+            "preview": "signal 502"
+          },
+          {
+            "name": "temperature",
+            "preview": "signal 5772"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "slider",
+            "id": 0,
+            "label": "Temperature",
+            "min": 2000,
+            "max": 30000,
+            "step": 1,
+            "value": 5772,
+            "defaultValue": 5772,
+            "unit": "K",
+            "scale": "log",
+            "isReversed": false
+          }
+        ]
+      }
+    ],
+    [
+      "peak",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "text": [
+          "5772",
+          "502"
+        ],
+        "status": "finished",
+        "exports": [],
+        "controls": []
+      }
+    ],
+    [
+      "bright-stars",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "rows",
+            "preview": "[{rightAscensionHours: 6.7525, declinationDegrees: -16.716, apparentMagnitude: -1.44, absoluteMagnitude: 1.45, colorInd…"
+          }
+        ],
+        "controls": [],
+        "display": {
+          "kind": "table",
+          "columns": [
+            {
+              "name": "rightAscensionHours",
+              "align": "end"
+            },
+            {
+              "name": "declinationDegrees",
+              "align": "end"
+            },
+            {
+              "name": "apparentMagnitude",
+              "align": "end"
+            },
+            {
+              "name": "absoluteMagnitude",
+              "align": "end"
+            },
+            {
+              "name": "colorIndexBV",
+              "align": "end"
+            },
+            {
+              "name": "name",
+              "align": "start"
+            }
+          ],
+          "rows": [
+            [
+              "6.7525",
+              "-16.716",
+              "-1.44",
+              "1.45",
+              "0.009",
+              "Sirius"
+            ],
+            [
+              "6.3992",
+              "-52.696",
+              "-0.62",
+              "-5.5",
+              "0.164",
+              "Canopus"
+            ],
+            [
+              "14.261",
+              "19.182",
+              "-0.05",
+              "-0.31",
+              "1.239",
+              "Arcturus"
+            ],
+            [
+              "14.6608",
+              "-60.834",
+              "-0.01",
+              "4.38",
+              "0.71",
+              "Rigil Kentaurus"
+            ],
+            [
+              "18.6156",
+              "38.784",
+              "0.03",
+              "0.6",
+              "-0.001",
+              "Vega"
+            ],
+            [
+              "5.2782",
+              "45.998",
+              "0.08",
+              "-0.51",
+              "0.795",
+              "Capella"
+            ],
+            [
+              "5.2423",
+              "-8.202",
+              "0.18",
+              "-6.93",
+              "-0.03",
+              "Rigel"
+            ],
+            [
+              "7.655",
+              "5.225",
+              "0.4",
+              "2.67",
+              "0.432",
+              "Procyon"
+            ],
+            [
+              "1.6286",
+              "-57.237",
+              "0.45",
+              "-2.71",
+              "-0.158",
+              "Achernar"
+            ],
+            [
+              "5.9195",
+              "7.407",
+              "0.45",
+              "-5.47",
+              "1.5",
+              "Betelgeuse"
+            ]
+          ],
+          "rowCount": 1601,
+          "whole": "707f18f3b1fd5f701947a23d82b61f2db20bd7cf8ea68afc2ddcc6422c53c343"
+        }
+      }
+    ],
+    [
+      "catalog",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "computeKelvin",
+            "preview": "[Function computeKelvin]"
+          },
+          {
+            "name": "stars",
+            "preview": "[{rightAscensionHours: 6.7525, declinationDegrees: -16.716, apparentMagnitude: -1.44, absoluteMagnitude: 1.45, kelvin: …"
+          }
+        ],
+        "controls": []
+      }
+    ],
+    [
+      "measured",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "byKey",
+            "preview": "{Betelgeuse: {name: \"Betelgeuse\", kelvin: 3600}, Rigel: {name: \"Rigel\", kelvin: 12100}}"
+          },
+          {
+            "name": "byName",
+            "preview": "{Betelgeuse: {name: \"Betelgeuse\", kelvin: 3600}, Rigel: {name: \"Rigel\", kelvin: 12100}}"
+          },
+          {
+            "name": "rows",
+            "preview": "[{name: \"Betelgeuse\", kelvin: 3600}, {name: \"Rigel\", kelvin: 12100}]"
+          }
+        ],
+        "controls": [],
+        "display": {
+          "kind": "table",
+          "columns": [
+            {
+              "name": "name",
+              "align": "start"
+            },
+            {
+              "name": "kelvin",
+              "align": "end"
+            }
+          ],
+          "rows": [
+            [
+              "Betelgeuse",
+              "3600"
+            ],
+            [
+              "Rigel",
+              "12100"
+            ]
+          ],
+          "rowCount": 2,
+          "whole": "8205ed2413e11f592442480725b91ea8fee57e9a33a8ae0f6723f1669b2f713d"
+        }
+      }
+    ],
+    [
+      "compared",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [],
+        "controls": [],
+        "display": {
+          "kind": "table",
+          "columns": [
+            {
+              "name": "star",
+              "align": "start"
+            },
+            {
+              "name": "by color",
+              "align": "end"
+            },
+            {
+              "name": "measured",
+              "align": "end"
+            }
+          ],
+          "rows": [
+            [
+              "Betelgeuse",
+              "3794",
+              "3600"
+            ],
+            [
+              "Rigel",
+              "10516",
+              "12100"
+            ]
+          ],
+          "rowCount": 2,
+          "whole": "8e33909bd35cd73efa4878661121cb465c7573d17be0b45e23e1f36137f77a2c"
+        }
+      }
+    ],
+    [
+      "diagram",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "caption": "Stars brighter than magnitude 5, by temperature and by how bright each would look from 10 parsecs, each in the color its temperature gives it, with the band of temperatures the slider picks out. Data: the HYG database, CC BY-SA 4.0.",
+        "readout": "33 stars from 5,570 to 6,030 K\nthe brightest, Wezen, outshines the dimmest 48,000 times over",
+        "sizing": {
+          "view": [
+            {
+              "fromWidth": 200,
+              "height": 178,
+              "slope": 0.875
+            },
+            {
+              "fromWidth": 584,
+              "height": 514,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 514,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "band",
+            "preview": "signal 5800"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "slider",
+            "id": 0,
+            "label": "Temperature",
+            "min": 2450,
+            "max": 16150,
+            "step": 50,
+            "value": 5800,
+            "defaultValue": 5800,
+            "unit": "K",
+            "scale": "log",
+            "isReversed": true
+          }
+        ]
+      }
+    ],
+    [
+      "sky",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "caption": "The same stars where they are in the sky, in the colors their temperatures give them, with Orion drawn in. Drag to look around.",
+        "sizing": {
+          "view": [
+            {
+              "fromWidth": 200,
+              "height": 123,
+              "slope": 0.5625
+            },
+            {
+              "fromWidth": 1000,
+              "height": 573,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [],
+        "controls": [
+          {
+            "kind": "button",
+            "id": 0,
+            "label": "Back to Orion",
+            "value": 0
+          }
+        ]
+      }
+    ],
+    [
+      "exports",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "computeGlowColor",
+            "preview": "[Function computeGlowColor]"
+          },
+          {
+            "name": "measuredByName",
+            "preview": "{Betelgeuse: {name: \"Betelgeuse\", kelvin: 3600}, Rigel: {name: \"Rigel\", kelvin: 12100}}"
+          },
+          {
+            "name": "stars",
+            "preview": "[{rightAscensionHours: 6.7525, declinationDegrees: -16.716, apparentMagnitude: -1.44, absoluteMagnitude: 1.45, kelvin: …"
+          },
+          {
+            "name": "temperatureSlider",
+            "preview": "[Function temperatureSlider]"
+          }
+        ],
+        "controls": []
+      }
+    ]
+  ],
+  "omitted": [
+    "intro",
+    "why-white",
+    "same-color",
+    "outro"
+  ]
+}

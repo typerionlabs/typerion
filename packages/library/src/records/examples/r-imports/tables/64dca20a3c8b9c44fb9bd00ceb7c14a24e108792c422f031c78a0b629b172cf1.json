@@ -1,0 +1,1 @@
+{"rowCount":3,"columns":[{"name":"speed","align":"end","texts":["10","20","30"],"numbers":[10,20,30]},{"name":"fit","align":"end","texts":["21.7","61.1","100.4"],"numbers":[21.7,61.1,100.4]},{"name":"lwr","align":"end","texts":["15.5","55.2","87.4"],"numbers":[15.5,55.2,87.4]},{"name":"upr","align":"end","texts":["28","66.9","113.4"],"numbers":[28,66.9,113.4]}]}

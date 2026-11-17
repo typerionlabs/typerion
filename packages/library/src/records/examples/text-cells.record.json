@@ -1,0 +1,73 @@
+{
+  "version": 2,
+  "notebookHash": "60e1a5dd733a855f79d4b413a4e18889447d15e5ff246715fa96e4ee4a1b6691",
+  "frameCssHash": "b329afec740ae0630585a28b61317620bc5c47dfd0a55febfcd4f45337db05e7",
+  "cells": [
+    [
+      "circle",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "area",
+            "preview": "signal 28.3"
+          },
+          {
+            "name": "radius",
+            "preview": "signal 3"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "slider",
+            "id": 0,
+            "label": "Radius",
+            "min": 1,
+            "max": 10,
+            "step": 0.5,
+            "value": 3,
+            "defaultValue": 3,
+            "unit": "cm",
+            "scale": "linear",
+            "isReversed": false
+          }
+        ]
+      }
+    ],
+    [
+      "values",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "text": [
+          "3",
+          "28.3"
+        ],
+        "status": "finished",
+        "exports": [],
+        "controls": []
+      }
+    ],
+    [
+      "formulas",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "text": [
+          "3",
+          "28.3"
+        ],
+        "status": "finished",
+        "exports": [],
+        "controls": []
+      }
+    ]
+  ],
+  "omitted": [
+    "intro",
+    "markdown",
+    "sources"
+  ]
+}

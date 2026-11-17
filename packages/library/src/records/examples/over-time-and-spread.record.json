@@ -1,0 +1,2308 @@
+{
+  "version": 2,
+  "notebookHash": "b04632248315da5e9ce3300ac64af178ad6660248c2620c22aa5bca67c3da2d0",
+  "frameCssHash": "b329afec740ae0630585a28b61317620bc5c47dfd0a55febfcd4f45337db05e7",
+  "cells": [
+    [
+      "days",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "byDay",
+            "preview": "{\"2025-01-01\": {day: \"2025-01-01\", high: 7.2, rain: 1.4, kind: \"wet\"}, \"2025-01-02\": {day: \"2025-01-02\", high: 7.1, rai…"
+          },
+          {
+            "name": "byKey",
+            "preview": "{\"2025-01-01\": {day: \"2025-01-01\", high: 7.2, rain: 1.4, kind: \"wet\"}, \"2025-01-02\": {day: \"2025-01-02\", high: 7.1, rai…"
+          },
+          {
+            "name": "rows",
+            "preview": "[{day: \"2025-01-01\", high: 7.2, rain: 1.4, kind: \"wet\"}, {day: \"2025-01-02\", high: 7.1, rain: 2.4, kind: \"wet\"}, {day: …"
+          }
+        ],
+        "controls": [],
+        "display": {
+          "kind": "table",
+          "columns": [
+            {
+              "name": "day",
+              "align": "start"
+            },
+            {
+              "name": "high",
+              "align": "end"
+            },
+            {
+              "name": "rain",
+              "align": "end"
+            },
+            {
+              "name": "kind",
+              "align": "start"
+            }
+          ],
+          "rows": [
+            [
+              "2025-01-01",
+              "7.2",
+              "1.4",
+              "wet"
+            ],
+            [
+              "2025-01-02",
+              "7.1",
+              "2.4",
+              "wet"
+            ],
+            [
+              "2025-01-03",
+              "7.5",
+              "12.1",
+              "wet"
+            ],
+            [
+              "2025-01-04",
+              "8.2",
+              "7.9",
+              "wet"
+            ],
+            [
+              "2025-01-05",
+              "9.8",
+              "1.4",
+              "wet"
+            ],
+            [
+              "2025-01-06",
+              "8.5",
+              "0",
+              "cloudy"
+            ],
+            [
+              "2025-01-07",
+              "6.4",
+              "0.1",
+              "wet"
+            ],
+            [
+              "2025-01-08",
+              "9.5",
+              "2.1",
+              "wet"
+            ],
+            [
+              "2025-01-09",
+              "8.6",
+              "0",
+              "cloudy"
+            ],
+            [
+              "2025-01-10",
+              "10",
+              "7.2",
+              "wet"
+            ]
+          ],
+          "rowCount": 365,
+          "whole": "ce3a700992361e3219667417fef2c51de1178ade08598540841328c9b5731e55"
+        }
+      }
+    ],
+    [
+      "line-vega",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 234,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 234,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "vegaLine",
+            "preview": "signal {isPicked: false, range: [2025-01-01T00:00:00.000Z, 2025-12-31T00:00:00.000Z], categories: undefined, contains: [Functi…"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Days, Vega-Lite",
+            "axes": [
+              {
+                "kind": "time",
+                "channel": "x",
+                "title": "Days, Vega-Lite",
+                "extent": [
+                  1735689600000,
+                  1767139200000
+                ],
+                "isDays": true
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "07d07ccc5e92aa94be6f4f6fab8dd62c42c0bbded9e130557c763ce73570d1dc"
+        }
+      }
+    ],
+    [
+      "line-altair",
+      {
+        "logs": [
+          {
+            "level": "log",
+            "text": "Loading Jinja2, MarkupSafe, altair, attrs, jsonschema, jsonschema_specifications, narwhals, packaging, pyrsistent, referencing, rpds-py, six, typing-extensions"
+          },
+          {
+            "level": "log",
+            "text": "Loaded Jinja2, MarkupSafe, altair, attrs, jsonschema, jsonschema_specifications, narwhals, packaging, pyrsistent, referencing, rpds-py, six, typing-extensions"
+          }
+        ],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 234,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 234,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "altair_line",
+            "preview": "{isPicked: false, range: [2025-01-01T00:00:00.000Z, 2025-12-31T00:00:00.000Z], categories: undefined, contains: [Functi…"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Days, Altair",
+            "axes": [
+              {
+                "kind": "time",
+                "channel": "x",
+                "title": "Days, Altair",
+                "extent": [
+                  1735689600000,
+                  1767139200000
+                ],
+                "isDays": true
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "4b751158f54728569bcdf9c29d6f94594d787fec45de4df59a7f9e9d646ceb82"
+        }
+      }
+    ],
+    [
+      "line-ggplot",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 137.141,
+              "slope": 0.64286
+            },
+            {
+              "fromWidth": 696,
+              "height": 456,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 456,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Days, ggplot2",
+            "axes": [
+              {
+                "kind": "time",
+                "channel": "x",
+                "title": "Days, ggplot2",
+                "extent": [
+                  1735689600000,
+                  1767139200000
+                ],
+                "isDays": true
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "d62b2a3f9008d4be3da4740f33972af2f5326ccdeaa1fe2725dc098645cbe3db"
+        }
+      }
+    ],
+    [
+      "rain-vega",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 234,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 234,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "vegaRain",
+            "preview": "signal {isPicked: false, range: [2025-01-01T00:00:00.000Z, 2025-12-31T00:00:00.000Z], categories: undefined, contains: [Functi…"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Days, Vega-Lite",
+            "axes": [
+              {
+                "kind": "time",
+                "channel": "x",
+                "title": "Days, Vega-Lite",
+                "extent": [
+                  1735689600000,
+                  1767139200000
+                ],
+                "isDays": true
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "2a7f7737a005e7811ccfe76cf028c405b19372aa7551864a06bbdae3f146fb71"
+        }
+      }
+    ],
+    [
+      "rain-altair",
+      {
+        "logs": [
+          {
+            "level": "log",
+            "text": "altair already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "No new packages to load"
+          }
+        ],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 234,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 234,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "altair_rain",
+            "preview": "{isPicked: false, range: [2025-01-01T00:00:00.000Z, 2025-12-31T00:00:00.000Z], categories: undefined, contains: [Functi…"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Days, Altair",
+            "axes": [
+              {
+                "kind": "time",
+                "channel": "x",
+                "title": "Days, Altair",
+                "extent": [
+                  1735689600000,
+                  1767139200000
+                ],
+                "isDays": true
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "8600a6233624a2fa1ae028a8b4f2b9acccf9dbdbe7d9bde4dab352a0315de7c7"
+        }
+      }
+    ],
+    [
+      "rain-ggplot",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 137.141,
+              "slope": 0.64286
+            },
+            {
+              "fromWidth": 696,
+              "height": 456,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 456,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Days, ggplot2",
+            "axes": [
+              {
+                "kind": "time",
+                "channel": "x",
+                "title": "Days, ggplot2",
+                "extent": [
+                  1735689600000,
+                  1767139200000
+                ],
+                "isDays": true
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "dee5a876929d553b379dd2d4ae8754d8d2a4333a284817c6ff2d8860d961f051"
+        }
+      }
+    ],
+    [
+      "calendar-vega",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 376,
+              "slope": 0
+            },
+            {
+              "fromWidth": 516,
+              "height": 376,
+              "slope": -10
+            },
+            {
+              "fromWidth": 520,
+              "height": 314,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 314,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "vegaCalendar",
+            "preview": "signal {isPicked: false, rows: []}"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Days, Vega-Lite",
+            "axes": [
+              {
+                "kind": "points",
+                "channel": "points",
+                "title": "Days, Vega-Lite"
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ],
+            "rowCount": 365
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "e0b58ad9197970bc60fbd78a3643314ccd87087a1d5c7b6945aac79655d2abcd"
+        }
+      }
+    ],
+    [
+      "calendar-altair",
+      {
+        "logs": [
+          {
+            "level": "log",
+            "text": "altair already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "No new packages to load"
+          }
+        ],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 376,
+              "slope": 0
+            },
+            {
+              "fromWidth": 516,
+              "height": 376,
+              "slope": -10
+            },
+            {
+              "fromWidth": 520,
+              "height": 314,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 314,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "altair_calendar",
+            "preview": "{isPicked: false, rows: []}"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Days, Altair",
+            "axes": [
+              {
+                "kind": "points",
+                "channel": "points",
+                "title": "Days, Altair"
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ],
+            "rowCount": 365
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "0e72c01351eccea4ae1248bf17b5304edecab498fe9221ec88d3f44afa893cb7"
+        }
+      }
+    ],
+    [
+      "calendar-ggplot",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 81.953,
+              "slope": 0.32939
+            },
+            {
+              "fromWidth": 696,
+              "height": 245.328,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 245.328,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Days, ggplot2",
+            "axes": [
+              {
+                "kind": "points",
+                "channel": "points",
+                "title": "Days, ggplot2"
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ],
+            "rowCount": 365
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "53d5363bea4fa3457d952ff6355e97eadee9fcdcc94d7d7365fd65c9bd0bb56c"
+        }
+      }
+    ],
+    [
+      "highs-vega",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 234,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 234,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "vegaHighs",
+            "preview": "signal {isPicked: false, range: [0, 34], categories: undefined, contains: [Function n]}"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Highs, Vega-Lite",
+            "axes": [
+              {
+                "kind": "number",
+                "channel": "x",
+                "title": "Highs, Vega-Lite",
+                "extent": [
+                  0,
+                  34
+                ],
+                "bins": {
+                  "edges": [
+                    0,
+                    2,
+                    4,
+                    6,
+                    8,
+                    10,
+                    12,
+                    14,
+                    16,
+                    18,
+                    20,
+                    22,
+                    24,
+                    26,
+                    28,
+                    30,
+                    32,
+                    34
+                  ],
+                  "closed": "start"
+                }
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "9b6b9dcfe0d905288543f2d9e8c8a9c1e15b8d825ee117ab4315d6a1140c8a48"
+        }
+      }
+    ],
+    [
+      "highs-altair",
+      {
+        "logs": [
+          {
+            "level": "log",
+            "text": "altair already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "No new packages to load"
+          }
+        ],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 234,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 234,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "altair_highs",
+            "preview": "{isPicked: false, range: [0, 34], categories: undefined, contains: [Function n]}"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Highs, Altair",
+            "axes": [
+              {
+                "kind": "number",
+                "channel": "x",
+                "title": "Highs, Altair",
+                "extent": [
+                  0,
+                  34
+                ],
+                "bins": {
+                  "edges": [
+                    0,
+                    2,
+                    4,
+                    6,
+                    8,
+                    10,
+                    12,
+                    14,
+                    16,
+                    18,
+                    20,
+                    22,
+                    24,
+                    26,
+                    28,
+                    30,
+                    32,
+                    34
+                  ],
+                  "closed": "start"
+                }
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "67f62105fbebf81f11de6a10e3a5a2cd35039bbb1e15eb1d00951068f223a355"
+        }
+      }
+    ],
+    [
+      "highs-ggplot",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 84.406,
+              "slope": 0.34325
+            },
+            {
+              "fromWidth": 696,
+              "height": 254.656,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 254.656,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Highs, ggplot2",
+            "axes": [
+              {
+                "kind": "number",
+                "channel": "x",
+                "title": "Highs, ggplot2",
+                "extent": [
+                  0,
+                  34
+                ],
+                "bins": {
+                  "edges": [
+                    0,
+                    2,
+                    4,
+                    6,
+                    8,
+                    10,
+                    12,
+                    14,
+                    16,
+                    18,
+                    20,
+                    22,
+                    24,
+                    26,
+                    28,
+                    30,
+                    32,
+                    34
+                  ],
+                  "closed": "start"
+                }
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "1533ff3db9628e68eac1b5588448a23a2995bf8a9bcca0d397d1628607cd7cfc"
+        }
+      }
+    ],
+    [
+      "kinds-vega",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 254,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 254,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "vegaKinds",
+            "preview": "signal {isPicked: false, range: undefined, categories: [\"clear\", \"cloudy\", \"snow\", \"wet\"], contains: [Function n]}"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Kinds, Vega-Lite",
+            "axes": [
+              {
+                "kind": "category",
+                "channel": "x",
+                "title": "Kinds, Vega-Lite",
+                "categories": [
+                  "clear",
+                  "cloudy",
+                  "snow",
+                  "wet"
+                ],
+                "isOrdered": false
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "7609f48e9df82c038d489809a60bb8fb301cdf7f26ec30bc8f654632e4e5c8a6"
+        }
+      }
+    ],
+    [
+      "kinds-altair",
+      {
+        "logs": [
+          {
+            "level": "log",
+            "text": "altair already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "No new packages to load"
+          }
+        ],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 254,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 254,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "altair_kinds",
+            "preview": "{isPicked: false, range: undefined, categories: [\"clear\", \"cloudy\", \"snow\", \"wet\"], contains: [Function n]}"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Kinds, Altair",
+            "axes": [
+              {
+                "kind": "category",
+                "channel": "x",
+                "title": "Kinds, Altair",
+                "categories": [
+                  "clear",
+                  "cloudy",
+                  "snow",
+                  "wet"
+                ],
+                "isOrdered": false
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "64ca04fd812f4bd961a8a6a10eb0172473c552dc5598d6acabe0d0942782d4ff"
+        }
+      }
+    ],
+    [
+      "kinds-ggplot",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 69.391,
+              "slope": 0.25794
+            },
+            {
+              "fromWidth": 696,
+              "height": 197.328,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 197.328,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Kinds, ggplot2",
+            "axes": [
+              {
+                "kind": "category",
+                "channel": "x",
+                "title": "Kinds, ggplot2",
+                "categories": [
+                  "clear",
+                  "cloudy",
+                  "snow",
+                  "wet"
+                ],
+                "isOrdered": false
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "a0536a753a06c5e344b189d97811c121ee2db97656f80532b4b17309c4f65f48"
+        }
+      }
+    ],
+    [
+      "violins-vega",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 144.75,
+              "slope": 0.66347
+            },
+            {
+              "fromWidth": 436,
+              "height": 301.328,
+              "slope": 0.16797
+            },
+            {
+              "fromWidth": 440,
+              "height": 302,
+              "slope": 0
+            },
+            {
+              "fromWidth": 516,
+              "height": 302,
+              "slope": -10
+            },
+            {
+              "fromWidth": 520,
+              "height": 244,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 244,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "vegaViolins",
+            "preview": "signal {isPicked: false, range: undefined, categories: [\"clear\", \"cloudy\", \"snow\", \"wet\"], contains: [Function n]}"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Kinds, Vega-Lite",
+            "axes": [
+              {
+                "kind": "category",
+                "channel": "color",
+                "title": "Kinds, Vega-Lite",
+                "categories": [
+                  "clear",
+                  "cloudy",
+                  "snow",
+                  "wet"
+                ],
+                "isOrdered": false,
+                "colors": [
+                  "#4c78a8",
+                  "#f58518",
+                  "#e45756",
+                  "#72b7b2"
+                ]
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "13b7eadd2d7edb08a62bd7c8cface04b0d8cfc72f83444dc33bdae917457db45"
+        }
+      }
+    ],
+    [
+      "violins-altair",
+      {
+        "logs": [
+          {
+            "level": "log",
+            "text": "altair already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "No new packages to load"
+          }
+        ],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 144.75,
+              "slope": 0.66347
+            },
+            {
+              "fromWidth": 436,
+              "height": 301.328,
+              "slope": 0.16797
+            },
+            {
+              "fromWidth": 440,
+              "height": 302,
+              "slope": 0
+            },
+            {
+              "fromWidth": 516,
+              "height": 302,
+              "slope": -10
+            },
+            {
+              "fromWidth": 520,
+              "height": 244,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 244,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "altair_violins",
+            "preview": "{isPicked: false, range: undefined, categories: [\"clear\", \"cloudy\", \"snow\", \"wet\"], contains: [Function n]}"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Kinds, Altair",
+            "axes": [
+              {
+                "kind": "category",
+                "channel": "color",
+                "title": "Kinds, Altair",
+                "categories": [
+                  "clear",
+                  "cloudy",
+                  "snow",
+                  "wet"
+                ],
+                "isOrdered": false,
+                "colors": [
+                  "#4c78a8",
+                  "#f58518",
+                  "#e45756",
+                  "#72b7b2"
+                ]
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "46b353a3a01328aec889f80da11c5af2c487bd297505fd819f550304218838e9"
+        }
+      }
+    ],
+    [
+      "violins-ggplot",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 137.141,
+              "slope": 0.64286
+            },
+            {
+              "fromWidth": 696,
+              "height": 456,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 456,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Kinds, ggplot2",
+            "axes": [
+              {
+                "kind": "category",
+                "channel": "color",
+                "title": "Kinds, ggplot2",
+                "categories": [
+                  "clear",
+                  "cloudy",
+                  "snow",
+                  "wet"
+                ],
+                "isOrdered": false,
+                "colors": [
+                  "#4C78A8",
+                  "#F58518",
+                  "#E45756",
+                  "#72B7B2"
+                ]
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "a9fb897f7d9710cc58afc6e6c3f4e8de1054511e6cacf5baddf710b032e08eb9"
+        }
+      }
+    ],
+    [
+      "density-vega",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 234,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 234,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "vegaDensity",
+            "preview": "signal {isPicked: false, range: [0, 35], categories: undefined, contains: [Function n]}"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Highs, Vega-Lite",
+            "axes": [
+              {
+                "kind": "number",
+                "channel": "x",
+                "title": "Highs, Vega-Lite",
+                "extent": [
+                  0,
+                  35
+                ]
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "063fe3169c8a4c05f7ebfad5013d1f3682e607f3512bcff613238df982fa4040"
+        }
+      }
+    ],
+    [
+      "density-altair",
+      {
+        "logs": [
+          {
+            "level": "log",
+            "text": "altair already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "No new packages to load"
+          }
+        ],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 234,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 234,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "altair_density",
+            "preview": "{isPicked: false, range: [0, 35], categories: undefined, contains: [Function n]}"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Highs, Altair",
+            "axes": [
+              {
+                "kind": "number",
+                "channel": "x",
+                "title": "Highs, Altair",
+                "extent": [
+                  0,
+                  35
+                ]
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "e056f78d85308096fed8b307582decc4c4188ce26abae73151b7b7227cefee82"
+        }
+      }
+    ],
+    [
+      "density-ggplot",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 137.141,
+              "slope": 0.64286
+            },
+            {
+              "fromWidth": 696,
+              "height": 456,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 456,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Highs, ggplot2",
+            "axes": [
+              {
+                "kind": "number",
+                "channel": "x",
+                "title": "Highs, ggplot2",
+                "extent": [
+                  1.5,
+                  33.2
+                ]
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "9943b72fca6d557098ead25283d4aeb10957264ca51c0f2e7e72d67015c227bd"
+        }
+      }
+    ],
+    [
+      "scatter-vega",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 254,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 254,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "vegaScatter",
+            "preview": "signal {isPicked: false, x: {isPicked: false, range: [Array(2)], categories: undefined, contains: [Function n]}, y: {isPicked:…"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Days, Vega-Lite",
+            "axes": [
+              {
+                "kind": "number",
+                "channel": "x",
+                "title": "High (°C)",
+                "extent": [
+                  0,
+                  35
+                ]
+              },
+              {
+                "kind": "number",
+                "channel": "y",
+                "title": "Rain (mm)",
+                "extent": [
+                  0,
+                  35
+                ]
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              },
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "7e47466dc23121717c6ad9e92611bc01995893ae5d5b409d8fb1e49b8f551270"
+        }
+      }
+    ],
+    [
+      "scatter-altair",
+      {
+        "logs": [
+          {
+            "level": "log",
+            "text": "altair already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "No new packages to load"
+          }
+        ],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 254,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 254,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "altair_scatter",
+            "preview": "{isPicked: false, x: {isPicked: false, range: [Array(2)], categories: undefined, contains: [Function n]}, y: {isPicked:…"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Days, Altair",
+            "axes": [
+              {
+                "kind": "number",
+                "channel": "x",
+                "title": "High (°C)",
+                "extent": [
+                  0,
+                  35
+                ]
+              },
+              {
+                "kind": "number",
+                "channel": "y",
+                "title": "Rain (mm)",
+                "extent": [
+                  0,
+                  35
+                ]
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              },
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "34ff385b4c8a4459ffddcce57d2ea3d5e4fedce933331ea593a01a62a52f4c27"
+        }
+      }
+    ],
+    [
+      "scatter-ggplot",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 137.141,
+              "slope": 0.64286
+            },
+            {
+              "fromWidth": 696,
+              "height": 456,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 456,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Days, ggplot2",
+            "axes": [
+              {
+                "kind": "number",
+                "channel": "x",
+                "title": "High (°C)",
+                "extent": [
+                  1.5,
+                  33.2
+                ]
+              },
+              {
+                "kind": "number",
+                "channel": "y",
+                "title": "Rain (mm)",
+                "extent": [
+                  0,
+                  31.5
+                ]
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              },
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "0a788ddaffabdd8a78737034dc42a69a055ead9b16cc8630c5dcf0bc4b070442"
+        }
+      }
+    ],
+    [
+      "contour-plot",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 98.25,
+              "slope": 0.42188
+            },
+            {
+              "fromWidth": 664,
+              "height": 294,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 294,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "plotContour",
+            "preview": "signal {isPicked: false, x: {isPicked: false, range: [Array(2)], categories: undefined, contains: [Function n]}, y: {isPicked:…"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Days and highs, Plot",
+            "axes": [
+              {
+                "kind": "number",
+                "channel": "x",
+                "title": "Day of the year",
+                "extent": [
+                  16.166666666666664,
+                  349.8333333333333
+                ]
+              },
+              {
+                "kind": "number",
+                "channel": "y",
+                "title": "High (°C)",
+                "extent": [
+                  3.085,
+                  31.615000000000002
+                ]
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              },
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "a1982a7cfdd5614e7cd8747e6157a2f0c5e01fd83bc74361297b5de1215a5ffe"
+        }
+      }
+    ],
+    [
+      "density-plot",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 98.25,
+              "slope": 0.42188
+            },
+            {
+              "fromWidth": 664,
+              "height": 294,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 294,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "plotDensity",
+            "preview": "signal {isPicked: false, x: {isPicked: false, range: [Array(2)], categories: undefined, contains: [Function n]}, y: {isPicked:…"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Density, Plot",
+            "axes": [
+              {
+                "kind": "number",
+                "channel": "x",
+                "title": "Day of the year",
+                "extent": [
+                  1,
+                  365
+                ]
+              },
+              {
+                "kind": "number",
+                "channel": "y",
+                "title": "High (°C)",
+                "extent": [
+                  1.5,
+                  33.2
+                ]
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              },
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "9a88aa5131178772344dfb402e06fc153599d0652d8a17fda2ca02019bca0cdd"
+        }
+      }
+    ],
+    [
+      "contour-matplotlib",
+      {
+        "logs": [
+          {
+            "level": "log",
+            "text": "six already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "packaging already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "Loading Pillow, contourpy, cycler, fonttools, kiwisolver, matplotlib, numpy, pyparsing, python-dateutil, pytz"
+          },
+          {
+            "level": "log",
+            "text": "Loaded Pillow, contourpy, cycler, fonttools, kiwisolver, matplotlib, numpy, pyparsing, python-dateutil, pytz"
+          }
+        ],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 89.359,
+              "slope": 0.37144
+            },
+            {
+              "fromWidth": 696,
+              "height": 273.594,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 273.594,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "matplotlib_contour",
+            "preview": "{isPicked: false, x: {isPicked: false, range: [Array(2)], categories: undefined, contains: [Function n]}, y: {isPicked:…"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Days and highs, Matplotlib",
+            "axes": [
+              {
+                "kind": "number",
+                "channel": "x",
+                "title": "Day of the year",
+                "extent": [
+                  16.166666666666664,
+                  349.83333333333337
+                ]
+              },
+              {
+                "kind": "number",
+                "channel": "y",
+                "title": "High (°C)",
+                "extent": [
+                  3.085,
+                  31.615000000000002
+                ]
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              },
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "bfa375c3ccc7e23ce8558b08abe2ee38afcbff8a522de91f50d0fa54d112e1ed"
+        }
+      }
+    ],
+    [
+      "contour-ggplot",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 137.141,
+              "slope": 0.64286
+            },
+            {
+              "fromWidth": 696,
+              "height": 456,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 456,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Days and highs, ggplot2",
+            "axes": [
+              {
+                "kind": "number",
+                "channel": "x",
+                "title": "Day of the year",
+                "extent": [
+                  15.968,
+                  350
+                ]
+              },
+              {
+                "kind": "number",
+                "channel": "y",
+                "title": "High (°C)",
+                "extent": [
+                  3.07,
+                  31.6
+                ]
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              },
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "6fa2eeb07abbddb1b6306cd395ece7fcfbb02e08432bf4dc6bb8ef91b56dd9c1"
+        }
+      }
+    ],
+    [
+      "hexbin-plot",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 98.25,
+              "slope": 0.42188
+            },
+            {
+              "fromWidth": 664,
+              "height": 294,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 294,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "plotHexbin",
+            "preview": "signal {isPicked: false, x: {isPicked: false, range: [Array(2)], categories: undefined, contains: [Function n]}, y: {isPicked:…"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Days and highs, Plot",
+            "axes": [
+              {
+                "kind": "number",
+                "channel": "x",
+                "title": "Day of the year",
+                "extent": [
+                  1,
+                  365
+                ]
+              },
+              {
+                "kind": "number",
+                "channel": "y",
+                "title": "High (°C)",
+                "extent": [
+                  1.5,
+                  33.2
+                ]
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              },
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "9f86c7790ac50e99c80791edaad0c3c7a2a147e957b3dff80441c193aa4238e8"
+        }
+      }
+    ],
+    [
+      "hexbin-matplotlib",
+      {
+        "logs": [
+          {
+            "level": "log",
+            "text": "matplotlib already loaded from default channel"
+          },
+          {
+            "level": "log",
+            "text": "No new packages to load"
+          }
+        ],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 142.359,
+              "slope": 0.37165
+            },
+            {
+              "fromWidth": 228,
+              "height": 152.766,
+              "slope": -3.37891
+            },
+            {
+              "fromWidth": 232,
+              "height": 139.25,
+              "slope": 0.37141
+            },
+            {
+              "fromWidth": 428,
+              "height": 212.047,
+              "slope": -3.37891
+            },
+            {
+              "fromWidth": 432,
+              "height": 198.531,
+              "slope": 0.37145
+            },
+            {
+              "fromWidth": 696,
+              "height": 296.594,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 296.594,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "matplotlib_hexbin",
+            "preview": "{isPicked: false, x: {isPicked: false, range: [Array(2)], categories: undefined, contains: [Function n]}, y: {isPicked:…"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Days and highs, Matplotlib",
+            "axes": [
+              {
+                "kind": "number",
+                "channel": "x",
+                "title": "Day of the year",
+                "extent": [
+                  0.999999636,
+                  365.000000364
+                ]
+              },
+              {
+                "kind": "number",
+                "channel": "y",
+                "title": "High (°C)",
+                "extent": [
+                  1.5,
+                  33.2
+                ]
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              },
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "b7ec5d3ebb3300df8b8dde2dd49d81dd56f95f6055e5b8f4315c4bcb6a79d94f"
+        }
+      }
+    ],
+    [
+      "hexbin-ggplot",
+      {
+        "logs": [
+          {
+            "level": "warn",
+            "text": "Warning: Computation failed in `stat_binhex()`."
+          },
+          {
+            "level": "info",
+            "text": "Caused by error in `compute_group()`:"
+          },
+          {
+            "level": "info",
+            "text": "! The package \"hexbin\" is required for `stat_bin_hex()`."
+          },
+          {
+            "level": "warn",
+            "text": "Warning: Computation failed in `stat_binhex()`."
+          },
+          {
+            "level": "info",
+            "text": "Caused by error in `compute_group()`:"
+          },
+          {
+            "level": "info",
+            "text": "! The package \"hexbin\" is required for `stat_bin_hex()`."
+          },
+          {
+            "level": "warn",
+            "text": "Warning: Computation failed in `stat_binhex()`."
+          },
+          {
+            "level": "info",
+            "text": "Caused by error in `compute_group()`:"
+          },
+          {
+            "level": "info",
+            "text": "! The package \"hexbin\" is required for `stat_bin_hex()`."
+          }
+        ],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 175.141,
+              "slope": 0.64284
+            },
+            {
+              "fromWidth": 348,
+              "height": 270.281,
+              "slope": -3.10937
+            },
+            {
+              "fromWidth": 352,
+              "height": 257.844,
+              "slope": 0.6429
+            },
+            {
+              "fromWidth": 696,
+              "height": 479,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 479,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Days and highs, ggplot2",
+            "axes": [
+              {
+                "kind": "number",
+                "channel": "x",
+                "title": "Day of the year",
+                "extent": [
+                  -0.05,
+                  1.05
+                ]
+              },
+              {
+                "kind": "number",
+                "channel": "y",
+                "title": "High (°C)",
+                "extent": [
+                  -0.05,
+                  1.05
+                ]
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              },
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "aae226486fcecb7ffbd4fb35bb9dc55a789903cf25dcd7630892c84f3176e5a4"
+        }
+      }
+    ]
+  ],
+  "omitted": [
+    "intro",
+    "change-over-time",
+    "lines",
+    "areas",
+    "heatmaps",
+    "distribution",
+    "histograms",
+    "boxes",
+    "violins",
+    "densities",
+    "correlation",
+    "scatters",
+    "contours",
+    "hexbins"
+  ]
+}

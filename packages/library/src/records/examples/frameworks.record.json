@@ -1,0 +1,165 @@
+{
+  "version": 2,
+  "notebookHash": "f8adf1462c833a353a2a438d527e8648402f21f24ee79dfa3d47de4e0f006e60",
+  "frameCssHash": "b329afec740ae0630585a28b61317620bc5c47dfd0a55febfcd4f45337db05e7",
+  "cells": [
+    [
+      "level",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "level",
+            "preview": "signal 64"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "slider",
+            "id": 0,
+            "label": "Level",
+            "min": 0,
+            "max": 100,
+            "step": 1,
+            "value": 64,
+            "defaultValue": 64,
+            "unit": "%",
+            "scale": "linear",
+            "isReversed": false
+          }
+        ]
+      }
+    ],
+    [
+      "react",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "caption": "React, through typerion:react: useSignal reads the slider, and mount renders into the view.",
+        "sizing": {
+          "view": [
+            {
+              "fromWidth": 200,
+              "height": 68,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 68,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [],
+        "controls": []
+      }
+    ],
+    [
+      "dom",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "caption": "No framework: the DOM, and an effect that updates it.",
+        "sizing": {
+          "view": [
+            {
+              "fromWidth": 200,
+              "height": 68,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 68,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [],
+        "controls": []
+      }
+    ],
+    [
+      "vue",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "caption": "Vue, with a ref that an effect keeps in step with the slider.",
+        "sizing": {
+          "view": [
+            {
+              "fromWidth": 200,
+              "height": 68,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 68,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [],
+        "controls": []
+      }
+    ],
+    [
+      "solid",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "caption": "Solid, with a signal of its own that an effect keeps in step with the slider.",
+        "sizing": {
+          "view": [
+            {
+              "fromWidth": 200,
+              "height": 68,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 68,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [],
+        "controls": []
+      }
+    ],
+    [
+      "lit",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "caption": "lit-html, the templates under Lit, rendered from an effect.",
+        "sizing": {
+          "view": [
+            {
+              "fromWidth": 200,
+              "height": 68,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 68,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [],
+        "controls": []
+      }
+    ]
+  ],
+  "omitted": [
+    "intro",
+    "adding-one"
+  ]
+}
