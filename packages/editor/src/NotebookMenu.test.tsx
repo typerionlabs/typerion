@@ -260,6 +260,28 @@ test('cancelling deletion keeps the notebook and restores focus to its menu', as
   expect(await host.store.open(SAMPLE_ID)).toEqual(original);
 });
 
+test("a host's deletion consequence replaces the default sentence for the notebook it names", async () => {
+  const memory = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const host: EditorHost = {
+    ...memory,
+    slots: {
+      notebookDeletionConsequence: (notebook, store) =>
+        notebook.id === NOTEBOOK.id && store === memory.store
+          ? "Its link stops working for everyone, and you can't get it back."
+          : undefined
+    }
+  };
+  await render(row(host, new QueryClient(), removeFrom(host.store)));
+  await openDelete();
+  const dialog = page.getByRole('alertdialog', {name: 'Delete this notebook?'});
+  await expect
+    .element(
+      dialog.getByText("Its link stops working for everyone, and you can't get it back.", {exact: true})
+    )
+    .toBeVisible();
+  await expect.element(dialog.getByText("You can't get it back.", {exact: true})).not.toBeInTheDocument();
+});
+
 test('confirming removes the notebook while a pending deletion cannot be dismissed', async () => {
   const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
   const gate = createDeferred<void>();
@@ -467,6 +489,23 @@ test('a queued host action cannot cross to a successor host with the same store'
   await screen.rerender(titleMenu(successor, base.store, query, 'Circle'));
   vi.runAllTimers();
   expect(await base.store.open(OTHER_ID)).toBeDefined();
+});
+
+test('a download receives its menu trigger as its anchor, wherever focus has gone', async () => {
+  const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const onAction = vi.fn<(anchor: HTMLElement) => void>();
+  const download: PageAction = {id: 'download', label: 'Download', onAction};
+  const elsewhere = document.createElement('input');
+  elsewhere.setAttribute('aria-label', 'Elsewhere');
+  document.body.append(elsewhere);
+  onTestFinished(() => elsewhere.remove());
+  await render(titleMenu(host, host.store, new QueryClient(), 'Circle', download));
+  const trigger = page.getByRole('button', {name: 'Circle'});
+  await userEvent.click(trigger);
+  holdMenuAction(page.getByRole('menuitem', {name: 'Download .typerion.md'}).element());
+  elsewhere.focus();
+  vi.runAllTimers();
+  expect(onAction).toHaveBeenCalledExactlyOnceWith(trigger.element());
 });
 
 test('a queued host action respects its latest disabled state', async () => {

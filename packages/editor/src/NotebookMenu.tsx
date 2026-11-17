@@ -53,6 +53,8 @@ type NotebookActionResult = ReturnType<NotebookMenuAction['onAction']>;
 const NO_ACTIONS: readonly NotebookMenuAction[] = [];
 const ACTION_RESULT_DURATION_MS = 3_000;
 
+const DELETION_CONSEQUENCE = "You can't get it back.";
+
 /*
  * Components.
  */
@@ -70,7 +72,9 @@ export function NotebookMenu(props: NotebookMenuProps) {
   );
   const actions = host.slots?.notebookMenuActions?.(notebook, store, access) ?? NO_ACTIONS;
   const currentActions = useRef<NotebookMenuActions>({actions, download});
+  const triggerSlot = useRef<HTMLSpanElement>(null);
   const note = host.slots?.notebookMenuNote?.(notebook, store);
+  const consequence = host.slots?.notebookDeletionConsequence?.(notebook, store) ?? DELETION_CONSEQUENCE;
 
   useLayoutEffect(() => {
     currentActions.current = {actions, download};
@@ -88,7 +92,9 @@ export function NotebookMenu(props: NotebookMenuProps) {
         lead="icon-room"
         tone={tone}
         isDisabled={action.isDisabled === true || action.isPending === true}
-        onAction={() => defer(() => activateMenuAction(currentActions.current, action.id, scope))}
+        onAction={() =>
+          defer(() => activateMenuAction(currentActions.current, action.id, scope, triggerSlot.current))
+        }
       >
         {scope === 'download' ? 'Download .typerion.md' : action.label}
       </MenuItem>
@@ -116,7 +122,9 @@ export function NotebookMenu(props: NotebookMenuProps) {
   ];
   const menu = (
     <MenuTrigger isOpen={isMenuOpen} onOpenChange={setIsMenuOpen}>
-      {trigger}
+      <span ref={triggerSlot} className={triggerSlotStyle}>
+        {trigger}
+      </span>
       <Menu placement={placement}>
         {note === undefined ? menuActions : <MenuSection title={note}>{menuActions}</MenuSection>}
       </Menu>
@@ -134,6 +142,7 @@ export function NotebookMenu(props: NotebookMenuProps) {
       <NotebookDeletionDialog
         key={revision}
         notebookId={notebook.id}
+        consequence={consequence}
         isOpen={isOpen}
         onOpenChange={setIsOpen}
         onRemove={onRemove}
@@ -171,11 +180,13 @@ function NotebookMenuFeedback({
 /** Keeps failed deletions retryable within one owner's confirmation. */
 function NotebookDeletionDialog({
   notebookId,
+  consequence,
   isOpen,
   onOpenChange,
   onRemove
 }: {
   notebookId: string;
+  consequence: string;
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
   onRemove: NotebookMenuProps['onRemove'];
@@ -233,7 +244,7 @@ function NotebookDeletionDialog({
       tone="danger"
       onAction={() => void remove()}
     >
-      You can't get it back.
+      {consequence}
     </AlertDialog>
   );
 }
@@ -241,6 +252,9 @@ function NotebookDeletionDialog({
 /*
  * Styles.
  */
+
+/** Holds the trigger without a box of its own, so the trigger lays out as if it stood alone. */
+const triggerSlotStyle = css({display: 'contents'});
 
 const resultAnchor = css({position: 'relative', display: 'inline-flex', minWidth: 'none'});
 const resultText = css({
@@ -470,11 +484,12 @@ function checkCanActivateAction<Action extends PageAction>(
 function activateMenuAction(
   current: NotebookMenuActions,
   actionId: string,
-  scope: 'host' | 'download'
+  scope: 'host' | 'download',
+  triggerSlot: HTMLSpanElement | null
 ): NotebookActionResult {
   if (scope === 'download') {
     if (checkCanActivateAction(current.download, actionId)) {
-      current.download.onAction();
+      current.download.onAction(readMenuTrigger(triggerSlot));
     }
     return;
   }
@@ -482,6 +497,15 @@ function activateMenuAction(
   if (checkCanActivateAction(action, actionId)) {
     return action.onAction();
   }
+}
+
+/** The menu's trigger, which stays mounted while its owner can still run a queued action. */
+function readMenuTrigger(triggerSlot: HTMLSpanElement | null): HTMLElement {
+  const trigger = triggerSlot?.querySelector('button');
+  if (trigger === null || trigger === undefined) {
+    throw new Error("The notebook menu's trigger is not mounted.");
+  }
+  return trigger;
 }
 
 function unsubscribeNothing(): void {}

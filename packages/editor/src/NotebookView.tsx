@@ -36,9 +36,11 @@ import type {PickOutcome} from '#/DataTable.tsx';
 import {readPackageHover} from '#/dependencyRows.ts';
 import {deriveDraftReadiness, INITIAL_DRAFT_OBSERVATION} from '#/draftReadiness.ts';
 import type {DraftObservation} from '#/draftReadiness.ts';
+import {EditorKeyboardHint} from '#/EditorKeyboardHint.tsx';
 import {useEditor} from '#/EditorProvider.tsx';
 import {createEditorRegistry, type EditorRegistry} from '#/editorRegistry.ts';
 import {useCellRunWithFileWait} from '#/lib/fileWait.ts';
+import {forgetFreshNotebook, useIsFreshNotebook} from '#/lib/freshNotebooks.ts';
 import {pinInstalledPackages} from '#/lib/pinInstalledPackages.ts';
 import {RUNTIME_UNREACHABLE_TEXT} from '#/lib/runtimeLoad.ts';
 import {createSourceEditorSpanMapper} from '#/lib/sourceCoordinates.ts';
@@ -384,8 +386,9 @@ export function NotebookView({
     templatesRef,
     sourcesRef,
     checkingRef,
-    language
-  } = useNotebookOpening(notebook, preparedText.templates);
+    language,
+    isFresh
+  } = useNotebookOpening(notebook, preparedText.templates, {notebookStore, notebookId});
   const {dispatch} = store;
   const sandboxOrigin = host.sandboxOrigin(notebookId, notebookStore);
   const readDataFile = (sha256: string): Promise<FileAnswer> =>
@@ -762,6 +765,7 @@ export function NotebookView({
     dispatch,
     () => {
       publishNotebookOpening(store, notebookId, openingId, notebook, preparedText);
+      focusFreshNotebook(isFresh, {notebookStore, notebookId, notebook, editors});
       // A notebook reads as an article, so it runs as it opens, once its first check says it builds.
       void runNotebook(undefined, 'load');
     },
@@ -976,6 +980,7 @@ export function NotebookView({
         {renderPreviewNotice(presentation)}
         {cellContent}
         {sourcesEditor}
+        <EditorKeyboardHint />
         <iframe key={frameKey} ref={frameRef} title="Notebook runtime" hidden />
         {pageActions.dialog}
       </div>
@@ -1333,6 +1338,33 @@ function readCellLanguageService(row: CellRow, forCell: (cellId: string) => Cell
     return undefined;
   }
   return forCell(row.id);
+}
+
+/**
+ * Focuses a notebook's first cell as its editor arrives, once, when this page just started the
+ * notebook. The author's own press or key before then wins, as for any focus waiting on an editor.
+ * @sideEffect Forgets the notebook's freshness and asks the editors for the focus.
+ */
+function focusFreshNotebook(
+  isFresh: boolean,
+  {
+    notebookStore,
+    notebookId,
+    notebook,
+    editors
+  }: {
+    readonly notebookStore: NotebookStore;
+    readonly notebookId: string;
+    readonly notebook: Notebook;
+    readonly editors: EditorRegistry;
+  }
+): void {
+  const first = notebook.cells[0];
+  if (!isFresh || first === undefined) {
+    return;
+  }
+  forgetFreshNotebook(notebookStore, notebookId);
+  editors.focusOnLoad(first.name);
 }
 
 /** @sideEffect Owns the mounted notebook's admission and focus listeners. */
@@ -2424,11 +2456,17 @@ function requestNotebookRun(
 }
 
 /**
- * The editor's host, checker and store, and the source, check and editor owners for this notebook opening.
+ * The editor's host, checker and store, the source, check and editor owners for this notebook opening,
+ * and whether this page just started the notebook.
  * @sideEffect Retains the owners for this notebook opening.
  */
-function useNotebookOpening(notebook: Notebook, templates: ReadonlyMap<string, PreparedTextTemplate>) {
+function useNotebookOpening(
+  notebook: Notebook,
+  templates: ReadonlyMap<string, PreparedTextTemplate>,
+  {notebookStore, notebookId}: {readonly notebookStore: NotebookStore; readonly notebookId: string}
+) {
   const {host, checker} = useEditor();
+  const isFresh = useIsFreshNotebook(notebookStore, notebookId);
   const store = useEditorStore();
   const [editors] = useState(createEditorRegistry);
   const [mode, setMode] = useState<NotebookMode>('edit');
@@ -2470,6 +2508,7 @@ function useNotebookOpening(notebook: Notebook, templates: ReadonlyMap<string, P
     templatesRef,
     sourcesRef,
     checkingRef,
-    language
+    language,
+    isFresh
   };
 }

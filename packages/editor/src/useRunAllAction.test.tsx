@@ -102,7 +102,7 @@ test(
     await pressRunAll();
     await expect
       .poll(() => document.body.textContent, {timeout: FIRST_RUN_TIMEOUT_MS})
-      .toContain('The notebook has type errors. Fix them to run it.');
+      .toContain('Fix the type errors in cell config first.');
   },
   TEST_TIMEOUT_MS
 );
@@ -184,7 +184,7 @@ function RunAction({onRunAll, runs}: {onRunAll: () => void; runs: RunStore}) {
       label={action.label}
       shortcut={action.shortcut}
       isDisabled={action.isDisabled}
-      onPress={action.onAction}
+      onPress={() => action.onAction(document.body)}
     />
   );
 }

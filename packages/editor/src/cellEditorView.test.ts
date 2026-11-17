@@ -7,7 +7,8 @@ import {expect, onTestFinished, test, vi} from 'vitest';
 import {page, userEvent} from 'vitest/browser';
 
 import {createCellEditorView} from '#/cellEditorView.ts';
-import type {CellEditorView} from '#/cellEditorView.ts';
+import type {CellEditorLanguage, CellEditorView} from '#/cellEditorView.ts';
+import {EDITOR_KEYBOARD_HINT_ID} from '#/EditorKeyboardHint.tsx';
 import {openRenameAt} from '#/symbolRename.ts';
 import type {CellLanguageService} from '#/types/language.ts';
 
@@ -89,6 +90,38 @@ test('an install closes an open completion list, signature help and rename field
   expect(parent.querySelector('.cm-typerion-rename')).toBeNull();
 });
 
+test('F2 in an R cell opens the rename field, which says why its names stay as they are', async () => {
+  const refusal = 'R names can’t be renamed.';
+  const rename = vi.fn(async () => refusal);
+  const {view, parent} = mount('speed <- 3', {...createService(), rename}, 'r');
+  view.focus();
+  view.dispatch({selection: {anchor: 1}});
+
+  await userEvent.keyboard('{F2}');
+  await vi.waitFor(() =>
+    expect(parent.querySelector('.cm-typerion-rename input')).toBe(document.activeElement)
+  );
+  await userEvent.keyboard('{Enter}');
+
+  await vi.waitFor(() => expect(parent.querySelector('.cm-typerion-rename p')?.textContent).toBe(refusal));
+});
+
+test('an editor names how to leave it, and Escape then Tab leaves it rather than indenting', async () => {
+  const {view, parent} = mount(OPENED);
+  // A text field, which WebKit's Tab reaches by default as it doesn't a button.
+  const next = document.createElement('input');
+  next.setAttribute('aria-label', 'Next');
+  parent.after(next);
+  onTestFinished(() => next.remove());
+  view.focus();
+
+  expect(view.contentDOM.getAttribute('aria-describedby')).toBe(EDITOR_KEYBOARD_HINT_ID);
+  await userEvent.keyboard('{Escape}{Tab}');
+
+  expect(document.activeElement).toBe(next);
+  expect(view.state.doc.toString()).toBe(OPENED);
+});
+
 test('a hover low on a phone screen opens inside the screen and the cell, in every engine', async () => {
   await page.viewport(PHONE_WIDTH, PHONE_HEIGHT);
   // Low enough that the hover has no room below, as for a cell near a phone's bottom edge.
@@ -125,10 +158,11 @@ test('a hover low on a phone screen opens inside the screen and the cell, in eve
  * Helpers.
  */
 
-/** @sideEffect Mounts a TypeScript cell's editor, which the test removes when it ends. */
+/** @sideEffect Mounts a cell's editor, TypeScript unless said, which the test removes when it ends. */
 function mount(
   source: string,
-  languageService?: CellLanguageService
+  languageService?: CellLanguageService,
+  language: CellEditorLanguage = 'ts'
 ): {
   readonly editor: CellEditorView;
   readonly view: EditorView;
@@ -142,7 +176,7 @@ function mount(
     parent,
     source,
     label: 'Source of cell total',
-    language: 'ts',
+    language,
     keyBindings: [],
     onSourceChange,
     onRun: vi.fn(),

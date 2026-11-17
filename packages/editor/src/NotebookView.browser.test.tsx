@@ -992,7 +992,7 @@ test(
 
     await replaceSource('renamed', "export const broken: number = 'not a number';");
     await pressRunAll();
-    await expect.element(page.getByText('The notebook has type errors. Fix them to run it.')).toBeVisible();
+    await expect.element(page.getByText('Fix the type errors in cell renamed first.')).toBeVisible();
     expect(readExport('renamed', 'seen')).toBe('7');
     await replaceSource('renamed', SLIDER_SOURCE);
     await pressRunAll();

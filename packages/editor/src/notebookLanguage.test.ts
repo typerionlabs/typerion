@@ -35,7 +35,8 @@ const NOTEBOOK: Notebook = {
     computeCell('intro', 'md', 'Prose.'),
     computeCell('config', 'ts', CONFIG),
     computeCell('shared', 'py', 'import math\n\ndef area(r):\n    return math.pi * r ** 2\n'),
-    computeCell('use', 'ts', USE)
+    computeCell('use', 'ts', USE),
+    {...computeCell('fit', 'md', 'speed <- 3'), language: 'r', shares: undefined}
   ]
 };
 
@@ -70,6 +71,15 @@ test('a rename edits every cell it touches while each still reads as the checker
     ['config', 1],
     ['use', 2]
   ]);
+});
+
+test("an R cell's rename says why R names stay as they are, and asks the checker nothing", async () => {
+  const {language, checker} = setUp({rename: RENAMED});
+
+  await expect(language.forCell('fit').rename('speed <- 3', 0, 'pace')).resolves.toBe(
+    'R names can’t be renamed, since a name in R can also be a column. A cell can be renamed by its name.'
+  );
+  expect(checker.rename).not.toHaveBeenCalled();
 });
 
 test('a rename whose cells changed while it was asked edits none of them, and says why', async () => {
@@ -277,6 +287,7 @@ function setUp(answers: {
   });
   return {
     language,
+    checker,
     service: language.forCell('use'),
     calls,
     prepareNodeNavigation,

@@ -154,8 +154,10 @@ function ActionButton({action, emphasis}: {action: PageAction; emphasis: 'primar
   const props = {
     isDisabled: action.isDisabled,
     isPending: action.isPending,
-    onPress: action.onAction,
-    variant: emphasis
+    onPress: ({target}: {readonly target: Element}) => action.onAction(readAnchor(target)),
+    variant: emphasis,
+    'aria-haspopup': action.menu === undefined ? undefined : 'menu',
+    'aria-expanded': action.menu?.isOpen
   } as const;
   if (action.shape === 'icon' && action.glyph !== undefined) {
     return <IconButton {...props} glyph={action.glyph} label={action.label} shortcut={action.shortcut} />;
@@ -256,7 +258,7 @@ function BarOverflow({
                 defer(() => {
                   const current = actionsRef.current.find(candidate => candidate.id === action.id);
                   if (current !== undefined && current.isDisabled !== true && current.isPending !== true) {
-                    current.onAction();
+                    current.onAction(readAnchor(overflowRef.current?.querySelector('button')));
                   }
                 })
               }
@@ -294,6 +296,14 @@ function readChosenMode(keys: MenuSelection): NotebookMode | undefined {
     return undefined;
   }
   return MODE_OPTIONS.find(option => keys.has(option.id))?.id;
+}
+
+/** The control an action's menu anchors to, which a pressed action always has. */
+function readAnchor(control: Element | null | undefined): HTMLElement {
+  if (!(control instanceof HTMLElement)) {
+    throw new Error('A page action was pressed without a control to anchor to.');
+  }
+  return control;
 }
 
 const frame = css({minWidth: 'none'});

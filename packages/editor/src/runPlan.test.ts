@@ -626,6 +626,7 @@ test('a Run in a cell reading an erring cell holds it back, though the erring ce
 
   expect(plan).toMatchObject({
     kind: 'blocked',
+    reason: 'Fix the type errors in cell upper first.',
     cause: {kind: 'type-errors', cellNames: ['upper']},
     admission: {
       executed: [],
@@ -653,6 +654,17 @@ test('a cell reading two erring cells waits on the one nearer above it, and so d
   });
 });
 
+test('a held run names every cell at fault, and says errors once one is not a type error', () => {
+  const plan = planRun(
+    checkWith(TWO_ERRORS_JAVASCRIPT, [describeError('a', 'ts2322'), describeError('b', 'syntax')]),
+    TWO_ERRORS,
+    'captured',
+    {cells: ['d'], lastRunSignatureByCell: new Map()}
+  );
+
+  expect(plan).toMatchObject({kind: 'blocked', reason: 'Fix the errors in cells a, b first.'});
+});
+
 test('an all-held data draft stays blocked while carrying a complete zero-body admission', () => {
   const notebook = readNotebookFile(
     "---\ntyperion: 1\ntitle: ''\nsummary: ''\n---\n\n" +
@@ -672,6 +684,7 @@ test('an all-held data draft stays blocked while carrying a complete zero-body a
 
   expect(plan).toMatchObject({
     kind: 'blocked',
+    reason: 'Fix the values that don’t fit in cell data first.',
     cause: {kind: 'type-errors', cellNames: ['data']},
     admission: {
       executed: [],
@@ -701,7 +714,11 @@ test('an import from below refuses admission even when an independent body could
     'every cell'
   );
 
-  expect(plan).toMatchObject({kind: 'blocked', cause: {kind: 'import-order', cellNames: ['reader']}});
+  expect(plan).toMatchObject({
+    kind: 'blocked',
+    reason: 'Cells can only import cells above them. Check cell reader.',
+    cause: {kind: 'import-order', cellNames: ['reader']}
+  });
   if (plan.kind === 'blocked') {
     expect(plan.admission).toBeUndefined();
   }

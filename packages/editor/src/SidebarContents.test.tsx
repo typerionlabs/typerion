@@ -27,6 +27,7 @@ const REFUSED_STORAGE = 'This browser refuses to keep notebooks, as a private wi
 const STORAGE_FULL = "This browser's storage is full.";
 const DESKTOP = {width: 1280, height: 900};
 const PHONE = {width: 390, height: 844};
+const FIRST_EDITOR = '.cm-content[aria-label="Source of cell cell-1"]';
 
 /*
  * Tests.
@@ -232,6 +233,45 @@ test('deleting another notebook keeps the current page and focuses the surviving
   await expect.element(screen.getByRole('heading', {name: host.paths.edit(OTHER_ID)})).toBeVisible();
   expect(await host.store.open(SAMPLE_ID)).toBeUndefined();
   expect(await host.store.open(OTHER_ID)).toEqual(other);
+});
+
+test('Up and Down move between the rows, and stop at either end', async () => {
+  await prepareSidebar();
+  const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  host.navigate(host.paths.home);
+  const screen = await render(<Route host={host} />);
+  const list = screen.getByRole('region', {name: 'Notebooks'}).getByRole('list');
+  await expect.element(list.getByRole('link')).toHaveLength(2);
+  const [first, last] = list.getByRole('link').all();
+
+  first!.element().focus();
+  await userEvent.keyboard('{ArrowDown}');
+  await expect.element(last!).toHaveFocus();
+  await userEvent.keyboard('{ArrowDown}');
+  await expect.element(last!).toHaveFocus();
+  await userEvent.keyboard('{ArrowUp}');
+  await expect.element(first!).toHaveFocus();
+  await userEvent.keyboard('{ArrowUp}');
+  await expect.element(first!).toHaveFocus();
+});
+
+test("a new notebook's first cell takes the focus, and an opened notebook's doesn't", async () => {
+  await prepareSidebar();
+  const store = createBrowserStore();
+  const opened = await store.create();
+  const host: EditorHost = {...createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'}), store};
+  host.navigate(host.paths.edit(opened.id));
+  const screen = await render(<DraftRoute host={host} />);
+  const openedEditor = await waitForFirstEditor();
+  expect(document.activeElement).not.toBe(openedEditor);
+
+  await screen.getByRole('button', {name: 'New notebook'}).first().click();
+
+  await vi.waitFor(() => {
+    const editor = document.querySelector(FIRST_EDITOR);
+    expect(editor).not.toBe(openedEditor);
+    expect(document.activeElement).toBe(editor);
+  });
 });
 
 test('a pending deletion cannot navigate away from a notebook opened afterwards', async () => {
@@ -501,6 +541,16 @@ function readAnnouncements(): string[] {
   return [...(region?.querySelectorAll('[role="log"][aria-live="polite"] > div') ?? [])].map(
     entry => entry.textContent ?? ''
   );
+}
+
+async function waitForFirstEditor(): Promise<HTMLElement> {
+  return vi.waitFor(() => {
+    const found = document.querySelector<HTMLElement>(FIRST_EDITOR);
+    if (found === null) {
+      throw new Error('The notebook editor is not ready.');
+    }
+    return found;
+  });
 }
 
 async function prepareSidebar(): Promise<void> {

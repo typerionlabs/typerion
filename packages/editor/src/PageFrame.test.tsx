@@ -242,6 +242,25 @@ test('five controls fold sooner than a shorter action bar', async () => {
   await expect.element(screen.getByRole('button', {name: 'Download', includeHidden: true})).not.toBeVisible();
 });
 
+test("an action's menu anchors to the control pressed, which stays active while the menu is open", async () => {
+  const onAction = vi.fn<(anchor: HTMLElement) => void>();
+  const share = (isOpen: boolean): readonly PageAction[] => [
+    {id: 'share', label: 'Share', menu: {isOpen}, onAction}
+  ];
+  const screen = await render(<Frame width={800} actions={share(false)} />);
+  const button = screen.getByRole('button', {name: 'Share'});
+  await expect.element(button).toHaveAttribute('aria-haspopup', 'menu');
+  await expect.element(button).toHaveAttribute('aria-expanded', 'false');
+  const resting = getComputedStyle(button.element()).backgroundImage;
+
+  await button.click();
+  expect(onAction).toHaveBeenCalledExactlyOnceWith(button.element());
+  await screen.rerender(<Frame width={800} actions={share(true)} />);
+  await expect.element(button).toHaveAttribute('aria-expanded', 'true');
+  await userEvent.unhover(button);
+  await expect.poll(() => getComputedStyle(button.element()).backgroundImage).not.toBe(resting);
+});
+
 test('a folded action opens a real dialog after the menu closes and returns focus to its trigger', async () => {
   const screen = await render(<DialogFrame />);
   const trigger = screen.getByRole('button', {name: 'More actions'});
@@ -277,7 +296,9 @@ test('a folded action survives a same-page callback replacement while focus retu
   );
   vi.runAllTimers();
   expect(original).not.toHaveBeenCalled();
-  expect(current).toHaveBeenCalledExactlyOnceWith();
+  expect(current).toHaveBeenCalledExactlyOnceWith(
+    screen.getByRole('button', {name: 'More actions'}).element()
+  );
 });
 
 test('a route change cancels a folded operation even when its callback stays the same', async () => {

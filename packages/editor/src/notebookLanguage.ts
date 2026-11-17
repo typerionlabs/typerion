@@ -74,6 +74,13 @@ type Feature = 'hover' | 'complete' | 'resolve' | 'signatureHelp' | 'definition'
 
 const CHANGED_WHILE_RENAMING = 'The notebook changed while renaming. Rename again.';
 
+/**
+ * A bare name in R can be a data frame's column, as in `filter(df, mass > 1)`, so a rename could change
+ * code that means something else.
+ */
+const R_RENAME_REFUSAL =
+  'R names can’t be renamed, since a name in R can also be a column. A cell can be renamed by its name.';
+
 const CHANGED_WHILE_FINDING = 'The notebook changed while finding references. Find them again.';
 
 /** The `cell.x::` or `cell.x:::` an R cell reads a name through. */
@@ -256,6 +263,9 @@ export function createNotebookLanguage(
         }
       },
       rename: async (source, offset, newName) => {
+        if (checkIsRCell()) {
+          return R_RENAME_REFUSAL;
+        }
         const signal = startQuestion(cellId, 'rename');
         const cellName = readName();
         const outcome = await checker.rename(ask(cellName, source, offset), newName, {signal});

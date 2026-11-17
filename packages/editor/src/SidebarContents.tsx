@@ -11,7 +11,7 @@ import {
   useIsHydrated
 } from '@typerionlabs/ui';
 import {lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState} from 'react';
-import type {RefObject} from 'react';
+import type {KeyboardEvent, RefObject} from 'react';
 
 import {useApp} from '#/AppProvider.tsx';
 import {NewNotebookButton} from '#/NewNotebookButton.tsx';
@@ -61,6 +61,9 @@ type RemovedNotebookFocus = {
  */
 
 const BRAND_MARK_SIZE = 22;
+
+/** Up and Down move from row to row, without wrapping at either end. */
+const ROW_STEPS: Readonly<Record<string, 1 | -1>> = {ArrowDown: 1, ArrowUp: -1};
 const PATH_ID_MARKER = 'typerionidmarker';
 const NotebookMenu = lazy(() =>
   import('#/NotebookMenu.tsx').then(module => ({default: module.NotebookMenu}))
@@ -240,7 +243,7 @@ function NotebookRows({
           )}
         </>
       ) : (
-        <ul ref={list}>
+        <ul ref={list} onKeyDown={moveBetweenRows}>
           {notebooks.data?.map(summary => (
             <li className={row} key={summary.id} data-current={summary.id === currentId}>
               <Link
@@ -404,7 +407,7 @@ function GroupedNotebookList({
     );
   }
   return (
-    <ul ref={list}>
+    <ul ref={list} onKeyDown={moveBetweenRows}>
       {notebooks.data?.map(summary => (
         <GroupedNotebookRow
           key={summary.id}
@@ -713,6 +716,26 @@ function restoreRemovedNotebookFocus(
       ? undefined
       : list?.querySelector<HTMLElement>(`[data-notebook-id="${CSS.escape(focus.nextId)}"]`);
   (next ?? newNotebookButton)?.focus();
+}
+
+/**
+ * Moves focus to the next or previous row's link, from anywhere in a row, as in a list a reader scans.
+ * A control that answers the key itself, such as a menu's trigger, keeps it.
+ * @sideEffect Moves focus.
+ */
+function moveBetweenRows(event: KeyboardEvent<HTMLUListElement>): void {
+  const step = ROW_STEPS[event.key];
+  if (step === undefined || event.defaultPrevented) {
+    return;
+  }
+  const rows = [...event.currentTarget.children];
+  const at = rows.findIndex(row => row.contains(document.activeElement));
+  const next = rows[at + step]?.querySelector<HTMLElement>('[data-notebook-id]');
+  if (at === -1 || next === null || next === undefined) {
+    return;
+  }
+  event.preventDefault();
+  next.focus();
 }
 
 function describeNotebookTitle(title: string): string {

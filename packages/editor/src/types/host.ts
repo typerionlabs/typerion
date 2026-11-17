@@ -27,7 +27,7 @@ export type NotebookSummary = {
 };
 
 /** An operation whose `danger` tone marks a destructive consequence. */
-export type NotebookMenuAction = Omit<PageAction, 'onAction'> & {
+export type NotebookMenuAction = Omit<PageAction, 'onAction' | 'menu'> & {
   readonly tone?: 'danger';
   /** Returned text appears briefly by the menu trigger and is announced once. */
   readonly onAction: () => void | string | Promise<void | string>;
@@ -195,6 +195,14 @@ export type EditorHost = {
     ) => readonly NotebookMenuAction[];
     /** A short heading above a notebook menu's actions. */
     readonly notebookMenuNote?: (
+      notebook: Pick<NotebookSummary, 'id' | 'title'>,
+      store: NotebookStore
+    ) => string | undefined;
+    /**
+     * What deleting a notebook does, said in its confirmation in place of "You can't get it back.", or
+     * `undefined` to keep that sentence.
+     */
+    readonly notebookDeletionConsequence?: (
       notebook: Pick<NotebookSummary, 'id' | 'title'>,
       store: NotebookStore
     ) => string | undefined;

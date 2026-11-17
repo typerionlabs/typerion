@@ -1,6 +1,15 @@
 import type {Cell, CellLanguage} from '@typerionlabs/format';
 import type {ControlValue} from '@typerionlabs/runtime';
-import {Button, Icon, PendingLabel, playGlyph, Tooltip, useIsHydrated, useMediaQuery} from '@typerionlabs/ui';
+import {
+  Button,
+  hiddenGlyph,
+  Icon,
+  PendingLabel,
+  playGlyph,
+  Tooltip,
+  useIsHydrated,
+  useMediaQuery
+} from '@typerionlabs/ui';
 import {useEffect, useEffectEvent, useId, useState} from 'react';
 import type {ComponentProps, ReactNode, RefObject} from 'react';
 
@@ -45,6 +54,8 @@ const STILL_RUNNING_STATUS: CellStatus = {
 
 /** How to run a cell, which every empty output says the same way. */
 const RUN_HINT = 'Run this cell with Run or ⌘/Ctrl+Enter.';
+
+const HIDDEN_IN_READ = 'Hidden in read mode';
 
 /** Python and R run in Workers, which a Stop ends. */
 const STOPPABLE_LANGUAGES: ReadonlySet<CellLanguage> = new Set(['py', 'r']);
@@ -394,6 +405,7 @@ function CellHeader({
     <header className={cellHeader} data-status-kind={shownStatus.shortKind}>
       <CellHeading cellName={cellName} language={language} authoring={authoring} />
       {renderExportsMarker(notebookExports)}
+      <HiddenInReadMark readParts={authoring.actions.readParts} />
       <ChangeMarkText mark={changeMark} />
       <StatusText status={shownStatus} />
       {/* The menu sits before Run, so Run keeps the far end, where a hand finds it. */}
@@ -470,6 +482,18 @@ function StatusText({status}: {status: CellStatus}) {
       <span className={statusShort} aria-hidden>
         <StatusParts parts={splitShortStatus(status)} />
       </span>
+    </span>
+  );
+}
+
+/** Marks a cell whose code and output read mode both leave out. */
+function HiddenInReadMark({readParts}: {readParts: CellAuthoring['actions']['readParts']}) {
+  if (readParts.length > 0) {
+    return undefined;
+  }
+  return (
+    <span className={hiddenMarker} title={HIDDEN_IN_READ} data-read-hidden>
+      <Icon glyph={hiddenGlyph} size="label" label={HIDDEN_IN_READ} />
     </span>
   );
 }
@@ -687,6 +711,8 @@ const cellStatus = cva({
     // phone has room for one, so the mark shows the newer news for its while and the status stays for
     // screen readers.
     '[data-change-mark] ~ &': {flex: '0 1 auto', narrowDown: {srOnly: true}},
+    // A phone gives a hidden cell's status room to its marker. Its errors still show in its body.
+    '[data-read-hidden] ~ &': {narrowDown: {srOnly: true}},
     fontSize: 'status',
     // Every digit as wide as the next, so "Ran in 3 ms" after "8 ms" draws the same width.
     fontVariantNumeric: 'tabular-nums',
@@ -701,6 +727,19 @@ const cellStatus = cva({
       error: {color: 'danger'}
     }
   }
+});
+
+/**
+ * The eye-slash of a cell read mode leaves out, after the name, so it stands still as the status
+ * changes width. On a phone it holds the status's room, which a change mark takes for its short while.
+ * The cell's menu still says whether it is hidden.
+ */
+const hiddenMarker = css({
+  flex: 'none',
+  display: 'inline-flex',
+  color: 'text.muted',
+  narrowDown: {marginInlineEnd: 'auto'},
+  '[data-status-kind]:has([data-change-mark]) > &': {narrowDown: {display: 'none'}}
 });
 
 const changeMarkText = css({

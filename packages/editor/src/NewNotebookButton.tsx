@@ -4,6 +4,7 @@ import type {RefObject} from 'react';
 
 import {useApp} from '#/AppProvider.tsx';
 import {useCreationRefusal} from '#/lib/creationRefusal.ts';
+import {markFreshNotebook} from '#/lib/freshNotebooks.ts';
 import type {EditorHost} from '#/types/host.ts';
 import type {ListProblem} from '#/types/sidebar.ts';
 import {css} from '#styled-system/css/index.js';
@@ -122,6 +123,7 @@ function useNotebookCreation(host: EditorHost) {
       starting.current = true;
       setIsStarting(true);
       const {id} = await owner.store.create();
+      markFreshNotebook(owner.store, id);
       if (currentOwner.current === owner) {
         owner.host.navigate(owner.host.paths.edit(id));
       }

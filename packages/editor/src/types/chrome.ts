@@ -19,7 +19,10 @@ export type PageAction = {
   readonly shortcut?: IconButtonProps['shortcut'];
   readonly isDisabled?: boolean;
   readonly isPending?: boolean;
-  readonly onAction: () => void;
+  /** A menu the action opens over the page, whose control stays active while it is open. */
+  readonly menu?: {readonly isOpen: boolean};
+  /** `anchor` is the control pressed: the action's own button, or the narrow bar's ⋮ that held it. */
+  readonly onAction: (anchor: HTMLElement) => void;
 };
 
 export type PageFrameProps = {

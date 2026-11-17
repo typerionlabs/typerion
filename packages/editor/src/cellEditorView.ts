@@ -33,6 +33,7 @@ import type {CellLanguage} from '@typerionlabs/format';
 
 import type {CellProblem} from '#/cellProblems.ts';
 import {citationCompletionSource} from '#/citationCompletion.ts';
+import {EDITOR_KEYBOARD_HINT_ID} from '#/EditorKeyboardHint.tsx';
 import {editorTheme, highlightStyle} from '#/editorTheme.ts';
 import {cursorHover, goToDefinition, languageCompletionSources, languageHover} from '#/languageFeatures.ts';
 import type {SymbolActions} from '#/languageFeatures.ts';
@@ -176,7 +177,7 @@ export function createCellEditorView(options: {
         labelCompartment.of(computeLabel(label)),
         // Editable content is focusable already. Saying so lets accessibility checks see that the
         // scrolling editor is reachable by keyboard.
-        EditorView.contentAttributes.of({tabindex: '0'}),
+        EditorView.contentAttributes.of({tabindex: '0', 'aria-describedby': EDITOR_KEYBOARD_HINT_ID}),
         // Code keeps its lines, so a long one scrolls sideways while it's typed. Once the author moves on
         // in the page, at any width, the cell shows each line's start again, which on a phone would
         // otherwise stay scrolled away. A switch to another window or app leaves the line where it was.
@@ -366,8 +367,23 @@ function computeLanguageFeatures(
     cursorHover(service, highlightStyle, announce, actions),
     signatureHelp(service, highlightStyle, announce),
     actions === 'docs-only' ? [] : goToDefinition(service, announce),
-    actions === 'symbols' ? [symbolRename(service, announce), symbolReferences(service, announce)] : []
+    computeSymbolEditing(actions, service, announce)
   ];
+}
+
+/**
+ * F2 opens the rename field wherever names can be followed, so R's field says why its names stay as
+ * they are rather than F2 doing nothing.
+ */
+function computeSymbolEditing(
+  actions: SymbolActions,
+  service: CellLanguageService,
+  announce: Announce
+): Extension {
+  if (actions === 'symbols') {
+    return [symbolRename(service, announce), symbolReferences(service, announce)];
+  }
+  return actions === 'definition' ? symbolRename(service, announce) : [];
 }
 
 /**

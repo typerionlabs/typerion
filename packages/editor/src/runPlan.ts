@@ -54,6 +54,8 @@ export type RunPlan =
       readonly admission?: RunAdmission;
     };
 
+type RunBlockCause = NonNullable<Extract<RunPlan, {readonly kind: 'blocked'}>['cause']>;
+
 type RunSelection = Pick<
   Extract<RunPlan, {readonly kind: 'run'}>,
   'executed' | 'satOut' | 'waitingOnByCell' | 'signatureByCell'
@@ -100,11 +102,8 @@ export function planRun(
   }
   const upward = listUpwardImports(notebook, problems);
   if (upward.length > 0) {
-    return {
-      kind: 'blocked',
-      reason: describeRunStop(problems),
-      cause: {kind: 'import-order', cellNames: upward}
-    };
+    const cause = {kind: 'import-order', cellNames: upward} as const;
+    return {kind: 'blocked', reason: describeRunBlock(cause, problems, notebook), cause};
   }
   return computeCheckedRun({built, problems, notebook, imports, targets});
 }
@@ -127,6 +126,38 @@ export function listCellsEditedSince(
   startedAt: number
 ): readonly string[] {
   return [...lastEditByCell].flatMap(([cellName, count]) => (count > startedAt ? [cellName] : []));
+}
+
+/**
+ * Why a run is held, naming the cells at fault as their headers name them. A data cell's errors are
+ * values that don't fit its columns, so the notice names them so.
+ */
+function describeRunBlock(
+  cause: RunBlockCause,
+  problems: readonly CompileProblem[],
+  notebook: Notebook
+): string {
+  const cellList = `${cause.cellNames.length === 1 ? 'cell' : 'cells'} ${cause.cellNames.join(', ')}`;
+  if (cause.kind === 'import-order') {
+    return `Cells can only import cells above them. Check ${cellList}.`;
+  }
+  return `Fix the ${computeBlockingProblem(cause.cellNames, problems, notebook)} in ${cellList} first.`;
+}
+
+function computeBlockingProblem(
+  cellNames: readonly string[],
+  problems: readonly CompileProblem[],
+  notebook: Notebook
+): string {
+  const named = new Set(cellNames);
+  const isEveryData = notebook.cells.every(cell => !named.has(cell.name) || cell.language === 'data');
+  if (isEveryData) {
+    return 'values that don’t fit';
+  }
+  const errors = problems.filter(
+    problem => problem.severity === 'error' && problem.kind === 'cell' && named.has(problem.cell)
+  );
+  return errors.every(problem => checkIsTypeCheckerCode(problem.code)) ? 'type errors' : 'errors';
 }
 
 function listUpwardImports(notebook: Notebook, problems: readonly CompileProblem[]): readonly string[] {
@@ -172,11 +203,8 @@ function computeCheckedRun({
       : computeRuntimeDependencies(built.dependencies, cells);
   if (captured?.kind === 'refused') {
     if (selection.kind === 'blocked') {
-      return {
-        kind: 'blocked',
-        reason: describeRunStop(problems),
-        cause: {kind: 'type-errors', cellNames: selection.cellNames}
-      };
+      const cause = {kind: 'type-errors', cellNames: selection.cellNames} as const;
+      return {kind: 'blocked', reason: describeRunBlock(cause, problems, notebook), cause};
     }
     return {kind: 'blocked', reason: captured.reason};
   }
@@ -187,12 +215,8 @@ function computeCheckedRun({
     imports: captured?.dependencies
   };
   if (selection.kind === 'blocked') {
-    return {
-      kind: 'blocked',
-      reason: describeRunStop(problems),
-      cause: {kind: 'type-errors', cellNames: selection.cellNames},
-      admission: plan
-    };
+    const cause = {kind: 'type-errors', cellNames: selection.cellNames} as const;
+    return {kind: 'blocked', reason: describeRunBlock(cause, problems, notebook), cause, admission: plan};
   }
   return {kind: 'run', ...plan};
 }

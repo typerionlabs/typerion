@@ -13,6 +13,7 @@ import type {Locator} from 'vitest/browser';
 import {CellEditor} from '#/CellEditor.tsx';
 import type * as EditorModule from '#/cellEditorView.ts';
 import {holdViewport, LONG_CELL_NAME, PHONE_PX, RAN_RUN, renderPhoneHeader} from '#/cellHeader.fixture.tsx';
+import type {CellAuthoring} from '#/CellHeading.tsx';
 import type {CellProblem} from '#/cellProblems.ts';
 import {CellView} from '#/CellView.tsx';
 import {createEditorRegistry} from '#/editorRegistry.ts';
@@ -412,6 +413,44 @@ test('nonempty Markdown opens as prose and follows controlled current source wit
   await expect.element(screen.getByRole('heading', {name: 'External revision'})).toBeVisible();
   expect(screen.container.textContent).not.toContain('First article');
   expect(readSource).not.toHaveBeenCalled();
+});
+
+test('a cell read mode leaves out says so in its header, and the mark stands still as the status changes', async () => {
+  await holdViewport(DESKTOP_PX);
+  const hidden: CellAuthoring = {...IDLE_AUTHORING, actions: {...IDLE_AUTHORING.actions, readParts: []}};
+  const view = (run: CellRun, authoring: CellAuthoring = hidden) => (
+    <Provider store={createEditorStore()}>
+      <ReadyRuntime>
+        <CellView
+          cell={{name: 'shy', language: 'ts', source: 'void 0;'}}
+          notebookExports={undefined}
+          renderSource={() => undefined}
+          links={IDLE_LINKS}
+          problems={[]}
+          run={run}
+          runBlock={undefined}
+          edits="unedited"
+          renderView={undefined}
+          figure={undefined}
+          authoring={authoring}
+          onStop={() => undefined}
+          onControlChange={() => undefined}
+        />
+      </ReadyRuntime>
+    </Provider>
+  );
+  const screen = await render(view(IDLE_RUN));
+  const mark = screen.getByRole('img', {name: 'Hidden in read mode'});
+  await expect.element(mark).toBeVisible();
+  const left = mark.element().getBoundingClientRect().left;
+  const readStatus = () => screen.container.querySelector('header [role="status"]')?.textContent;
+  const idleText = readStatus();
+
+  await screen.rerender(view(RAN_RUN));
+  await expect.poll(readStatus).not.toBe(idleText);
+  expect(mark.element().getBoundingClientRect().left).toBe(left);
+  await screen.rerender(view(RAN_RUN, IDLE_AUTHORING));
+  await expect.element(mark).not.toBeInTheDocument();
 });
 
 test('an empty output keeps its height from idle through running to finished', async () => {
