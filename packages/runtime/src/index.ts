@@ -18,6 +18,7 @@ export {computeFrameUrl, computeViewFrameName, FRAME_SANDBOX, listenForFrameShor
 export type {ControlDescriptor, ControlSnapshot, ControlValue} from '#/schemas/controls.ts';
 export {
   checkIsControlValue,
+  checkIsRecordedFile,
   describeFileChoice,
   describeReaderFileRefusal,
   reviveRecordedControls

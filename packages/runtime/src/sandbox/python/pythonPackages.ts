@@ -207,6 +207,10 @@ async function loadSdkPackages(python: Pyodide, names: readonly string[]): Promi
   try {
     await python.loadPackage(names, {
       checkIntegrity: true,
+      // Pyodide's own progress lines, such as "Loading numpy", would otherwise print as the running
+      // cell's output. They are the runtime's work, not the author's, and which cell shows them depends
+      // only on which ran first.
+      messageCallback: () => undefined,
       errorCallback: message => errors.add(message)
     });
     if (errors.size > 0) {

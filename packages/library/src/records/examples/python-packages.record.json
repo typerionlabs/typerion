@@ -114,16 +114,7 @@
     [
       "months",
       {
-        "logs": [
-          {
-            "level": "log",
-            "text": "Loading micropip, numpy, pandas, pyodide-http, python-dateutil, pytz, six"
-          },
-          {
-            "level": "log",
-            "text": "Loaded micropip, numpy, pandas, pyodide-http, python-dateutil, pytz, six"
-          }
-        ],
+        "logs": [],
         "omittedLogs": 0,
         "status": "finished",
         "exports": [
@@ -138,16 +129,7 @@
     [
       "spell",
       {
-        "logs": [
-          {
-            "level": "log",
-            "text": "micropip already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "No new packages to load"
-          }
-        ],
+        "logs": [],
         "omittedLogs": 0,
         "status": "finished",
         "exports": [
@@ -163,18 +145,6 @@
       "summary",
       {
         "logs": [
-          {
-            "level": "log",
-            "text": "micropip already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "Loading pyyaml"
-          },
-          {
-            "level": "log",
-            "text": "Loaded pyyaml"
-          },
           {
             "level": "log",
             "text": "wettest months:"

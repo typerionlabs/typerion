@@ -265,7 +265,12 @@ function ReadRunActions({
         </Button>
       )}
       {canRunAgain && (
-        <Button size="sm" onPress={() => runtime.onRunCell(cellName)} aria-label={`Run cell ${cellName}`}>
+        // Named for its words first, as Stop is, so a reader who says what they see finds it.
+        <Button
+          size="sm"
+          onPress={() => runtime.onRunCell(cellName)}
+          aria-label={`Run again cell ${cellName}`}
+        >
           Run again
         </Button>
       )}

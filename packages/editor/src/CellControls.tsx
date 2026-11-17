@@ -6,6 +6,7 @@ import type {
   ControlValue
 } from '@typerionlabs/runtime';
 import {
+  checkIsRecordedFile,
   computeBinWidth,
   computeSnappedBinRange,
   describeReaderFileRefusal,
@@ -397,6 +398,7 @@ function FileControl({control, name, onChange}: ControlViewProps<KindOf<'file'>>
       </span>
       <FileField
         labelId={labelId}
+        isDisabled={checkIsRecordedFile(control)}
         accept={control.accept}
         count={control.count}
         value={control.value}

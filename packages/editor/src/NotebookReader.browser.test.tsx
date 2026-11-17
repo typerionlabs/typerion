@@ -88,7 +88,7 @@ test(
     await waitForValue('beside', 'beside', '7');
     expect(readValue('stuck', 'answer')).toBeUndefined();
     expect(readValue('after', 'after')).toBeUndefined();
-    await userEvent.click(screen.getByRole('button', {name: 'Run cell stuck', exact: true}));
+    await userEvent.click(screen.getByRole('button', {name: 'Run again cell stuck', exact: true}));
     await waitForValue('after', 'after', '43');
     expect(readValue('stuck', 'answer')).toBe('42');
     await expect.element(screen.getByText(FROZEN_NOTICE, {exact: true})).not.toBeInTheDocument();

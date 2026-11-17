@@ -38,6 +38,7 @@ test('a library reader preloads only Python within three screen heights without 
   await page.setViewportSize(SCREEN);
   await emulateConnection(page, '4g');
   const requests = watchEngines(page);
+  await watchStartedCells(page);
   await gotoHydrated(page, ARTICLE);
   await expect(
     page.getByRole('listitem', {name: 'Cell planets', exact: true}).getByRole('table')
@@ -49,9 +50,8 @@ test('a library reader preloads only Python within three screen heights without 
   await positionPython(page, PRELOAD_DISTANCE);
   await expect.poll(() => requests.python, {timeout: START_MS}).toBeGreaterThan(0);
   expect(requests.r).toBe(0);
-  await expect(
-    page.getByRole('listitem', {name: 'Cell giants', exact: true}).getByRole('list', {name: 'Console output'})
-  ).toHaveCount(0);
+  // The article's record shows the cell's output from the start, so only the runtime can say it ran.
+  expect(await readStartedCells(page)).not.toContain('giants');
 });
 
 test('a slow reader holds root Python and R while their upstream table runs, then starts each on reach', async ({
@@ -61,6 +61,7 @@ test('a slow reader holds root Python and R while their upstream table runs, the
   await page.setViewportSize(SCREEN);
   await emulateConnection(page, '3g');
   const requests = watchEngines(page);
+  await watchStartedCells(page);
   await gotoHydrated(page, ARTICLE);
   await page.getByRole('listitem', {name: 'Cell lookups', exact: true}).scrollIntoViewIfNeeded();
   await expect(page.locator('[aria-label="Values of cell lookups"]')).toContainText('293', {
@@ -70,19 +71,23 @@ test('a slow reader holds root Python and R while their upstream table runs, the
   await page.waitForTimeout(SETTLE_MS);
   expect(requests).toEqual({python: 0, r: 0});
 
+  // The article's record shows each cell's output from the start, so only the runtime can say it ran.
   await positionPython(page, REACH_DISTANCE);
+  await expect.poll(() => readStartedCells(page), {timeout: START_MS}).toContain('giants');
   await expect(
     page.getByRole('listitem', {name: 'Cell giants', exact: true}).getByRole('list', {name: 'Console output'})
   ).toContainText(GIANTS_OUTPUT, {timeout: START_MS});
   expect(requests.python).toBeGreaterThan(0);
   expect(requests.r).toBe(0);
+  expect(await readStartedCells(page)).not.toContain('ringed');
 
   const ringed = page.getByRole('listitem', {name: 'Cell ringed', exact: true});
   await ringed.scrollIntoViewIfNeeded();
+  await expect.poll(() => readStartedCells(page), {timeout: START_MS}).toContain('ringed');
   await expect(ringed.getByRole('list', {name: 'Console output'})).toContainText(R_OUTPUT, {
     timeout: START_MS
   });
-  expect(requests.r).toBeGreaterThan(0);
+  await expect.poll(() => requests.r, {timeout: START_MS}).toBeGreaterThan(0);
 });
 
 test('opening a slow-connection draft runs offscreen Python and R and Preview retains both results', async ({
@@ -151,6 +156,27 @@ function watchEngines(page: Page): EngineRequests {
     }
   });
   return requests;
+}
+
+/**
+ * Keeps the name of each cell the page's runtime says it started, from the messages it posts the page.
+ * @sideEffect Listens to the page's messages from before it loads.
+ */
+async function watchStartedCells(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const started: string[] = [];
+    Object.assign(window, {startedCells: started});
+    window.addEventListener('message', ({data}: MessageEvent<unknown>) => {
+      const event = (data as {event?: {type?: unknown; name?: unknown}} | null)?.event;
+      if (event?.type === 'cell-started' && typeof event.name === 'string') {
+        started.push(event.name);
+      }
+    });
+  });
+}
+
+function readStartedCells(page: Page): Promise<readonly string[]> {
+  return page.evaluate(() => [...((window as unknown as {startedCells?: string[]}).startedCells ?? [])]);
 }
 
 /** @sideEffect Leaves the Python section below the viewport by the requested number of screen heights. */

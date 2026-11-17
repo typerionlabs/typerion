@@ -170,16 +170,7 @@
     [
       "line-altair",
       {
-        "logs": [
-          {
-            "level": "log",
-            "text": "Loading Jinja2, MarkupSafe, altair, attrs, jsonschema, jsonschema_specifications, narwhals, packaging, pyrsistent, referencing, rpds-py, six, typing-extensions"
-          },
-          {
-            "level": "log",
-            "text": "Loaded Jinja2, MarkupSafe, altair, attrs, jsonschema, jsonschema_specifications, narwhals, packaging, pyrsistent, referencing, rpds-py, six, typing-extensions"
-          }
-        ],
+        "logs": [],
         "omittedLogs": 0,
         "sizing": {
           "display": [
@@ -347,16 +338,7 @@
     [
       "rain-altair",
       {
-        "logs": [
-          {
-            "level": "log",
-            "text": "altair already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "No new packages to load"
-          }
-        ],
+        "logs": [],
         "omittedLogs": 0,
         "sizing": {
           "display": [
@@ -530,16 +512,7 @@
     [
       "calendar-altair",
       {
-        "logs": [
-          {
-            "level": "log",
-            "text": "altair already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "No new packages to load"
-          }
-        ],
+        "logs": [],
         "omittedLogs": 0,
         "sizing": {
           "display": [
@@ -731,16 +704,7 @@
     [
       "highs-altair",
       {
-        "logs": [
-          {
-            "level": "log",
-            "text": "altair already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "No new packages to load"
-          }
-        ],
+        "logs": [],
         "omittedLogs": 0,
         "sizing": {
           "display": [
@@ -954,16 +918,7 @@
     [
       "kinds-altair",
       {
-        "logs": [
-          {
-            "level": "log",
-            "text": "altair already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "No new packages to load"
-          }
-        ],
+        "logs": [],
         "omittedLogs": 0,
         "sizing": {
           "display": [
@@ -1163,16 +1118,7 @@
     [
       "violins-altair",
       {
-        "logs": [
-          {
-            "level": "log",
-            "text": "altair already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "No new packages to load"
-          }
-        ],
+        "logs": [],
         "omittedLogs": 0,
         "sizing": {
           "display": [
@@ -1375,16 +1321,7 @@
     [
       "density-altair",
       {
-        "logs": [
-          {
-            "level": "log",
-            "text": "altair already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "No new packages to load"
-          }
-        ],
+        "logs": [],
         "omittedLogs": 0,
         "sizing": {
           "display": [
@@ -1561,16 +1498,7 @@
     [
       "scatter-altair",
       {
-        "logs": [
-          {
-            "level": "log",
-            "text": "altair already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "No new packages to load"
-          }
-        ],
+        "logs": [],
         "omittedLogs": 0,
         "sizing": {
           "display": [
@@ -1848,24 +1776,7 @@
     [
       "contour-matplotlib",
       {
-        "logs": [
-          {
-            "level": "log",
-            "text": "six already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "packaging already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "Loading Pillow, contourpy, cycler, fonttools, kiwisolver, matplotlib, numpy, pyparsing, python-dateutil, pytz"
-          },
-          {
-            "level": "log",
-            "text": "Loaded Pillow, contourpy, cycler, fonttools, kiwisolver, matplotlib, numpy, pyparsing, python-dateutil, pytz"
-          }
-        ],
+        "logs": [],
         "omittedLogs": 0,
         "sizing": {
           "display": [
@@ -2076,16 +1987,7 @@
     [
       "hexbin-matplotlib",
       {
-        "logs": [
-          {
-            "level": "log",
-            "text": "matplotlib already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "No new packages to load"
-          }
-        ],
+        "logs": [],
         "omittedLogs": 0,
         "sizing": {
           "display": [

@@ -230,16 +230,7 @@
     [
       "legend-altair",
       {
-        "logs": [
-          {
-            "level": "log",
-            "text": "Loading Jinja2, MarkupSafe, altair, attrs, jsonschema, jsonschema_specifications, micropip, narwhals, packaging, pyrsistent, referencing, rpds-py, six, typing-extensions"
-          },
-          {
-            "level": "log",
-            "text": "Loaded Jinja2, MarkupSafe, altair, attrs, jsonschema, jsonschema_specifications, micropip, narwhals, packaging, pyrsistent, referencing, rpds-py, six, typing-extensions"
-          }
-        ],
+        "logs": [],
         "omittedLogs": 0,
         "sizing": {
           "display": [
@@ -313,32 +304,7 @@
     [
       "kinds-matplotlib",
       {
-        "logs": [
-          {
-            "level": "log",
-            "text": "six already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "packaging already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "micropip already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "narwhals already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "Loading Pillow, contourpy, cycler, fonttools, kiwisolver, matplotlib, numpy, pyparsing, python-dateutil, pytz"
-          },
-          {
-            "level": "log",
-            "text": "Loaded Pillow, contourpy, cycler, fonttools, kiwisolver, matplotlib, numpy, pyparsing, python-dateutil, pytz"
-          }
-        ],
+        "logs": [],
         "omittedLogs": 0,
         "sizing": {
           "display": [
@@ -401,40 +367,7 @@
     [
       "kinds-plotly",
       {
-        "logs": [
-          {
-            "level": "log",
-            "text": "micropip already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "narwhals already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "packaging already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "numpy already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "python-dateutil already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "pytz already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "Loading pandas, pyodide-http"
-          },
-          {
-            "level": "log",
-            "text": "Loaded pandas, pyodide-http"
-          }
-        ],
+        "logs": [],
         "omittedLogs": 0,
         "sizing": {
           "display": [
@@ -641,28 +574,7 @@
     [
       "panels-altair",
       {
-        "logs": [
-          {
-            "level": "log",
-            "text": "altair already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "micropip already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "narwhals already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "packaging already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "No new packages to load"
-          }
-        ],
+        "logs": [],
         "omittedLogs": 0,
         "sizing": {
           "display": [
@@ -850,28 +762,7 @@
     [
       "ranked-altair",
       {
-        "logs": [
-          {
-            "level": "log",
-            "text": "altair already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "micropip already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "narwhals already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "packaging already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "No new packages to load"
-          }
-        ],
+        "logs": [],
         "omittedLogs": 0,
         "sizing": {
           "display": [
@@ -1069,28 +960,7 @@
     [
       "diverging-altair",
       {
-        "logs": [
-          {
-            "level": "log",
-            "text": "altair already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "micropip already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "narwhals already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "packaging already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "No new packages to load"
-          }
-        ],
+        "logs": [],
         "omittedLogs": 0,
         "sizing": {
           "display": [

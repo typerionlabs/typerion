@@ -238,9 +238,14 @@ test('the files article reads its samples and a reader’s own text', async ({pa
   });
   const words = page.getByRole('listitem', {name: 'Cell words', exact: true});
   await words.scrollIntoViewIfNeeded();
-  await words
-    .locator('input[type="file"]')
-    .setInputFiles({name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('Rain rain sunshine')});
+  // The record's file input is held until the cell's own run draws the one a file reaches.
+  const input = words.locator('input[type="file"]');
+  await expect(input).toBeEnabled({timeout: DRAW_MS});
+  await input.setInputFiles({
+    name: 'notes.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('Rain rain sunshine')
+  });
   const count = page.getByRole('listitem', {name: 'Cell word-count', exact: true});
   await count.scrollIntoViewIfNeeded();
   await expect(count).toHaveText('Words in it: 3.', {timeout: DRAW_MS});

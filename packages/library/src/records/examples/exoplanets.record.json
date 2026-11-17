@@ -6,16 +6,7 @@
     [
       "catalogue",
       {
-        "logs": [
-          {
-            "level": "log",
-            "text": "Loading polars"
-          },
-          {
-            "level": "log",
-            "text": "Loaded polars"
-          }
-        ],
+        "logs": [],
         "omittedLogs": 0,
         "status": "finished",
         "exports": [
@@ -265,20 +256,7 @@
     [
       "discoveries",
       {
-        "logs": [
-          {
-            "level": "log",
-            "text": "polars already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "Loading Jinja2, MarkupSafe, altair, attrs, jsonschema, jsonschema_specifications, narwhals, packaging, pyrsistent, referencing, rpds-py, six, typing-extensions"
-          },
-          {
-            "level": "log",
-            "text": "Loaded Jinja2, MarkupSafe, altair, attrs, jsonschema, jsonschema_specifications, narwhals, packaging, pyrsistent, referencing, rpds-py, six, typing-extensions"
-          }
-        ],
+        "logs": [],
         "omittedLogs": 0,
         "sizing": {
           "display": [
@@ -386,20 +364,7 @@
     [
       "sizes",
       {
-        "logs": [
-          {
-            "level": "log",
-            "text": "altair already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "polars already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "No new packages to load"
-          }
-        ],
+        "logs": [],
         "omittedLogs": 0,
         "sizing": {
           "display": [
@@ -457,16 +422,7 @@
     [
       "zone",
       {
-        "logs": [
-          {
-            "level": "log",
-            "text": "polars already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "No new packages to load"
-          }
-        ],
+        "logs": [],
         "omittedLogs": 0,
         "status": "finished",
         "exports": [

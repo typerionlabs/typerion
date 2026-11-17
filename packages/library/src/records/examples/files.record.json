@@ -302,16 +302,7 @@
     [
       "py-csv",
       {
-        "logs": [
-          {
-            "level": "log",
-            "text": "Loading numpy, pandas, pyodide-http, python-dateutil, pytz, six"
-          },
-          {
-            "level": "log",
-            "text": "Loaded numpy, pandas, pyodide-http, python-dateutil, pytz, six"
-          }
-        ],
+        "logs": [],
         "omittedLogs": 0,
         "status": "finished",
         "exports": [
@@ -409,40 +400,7 @@
     [
       "py-chart",
       {
-        "logs": [
-          {
-            "level": "log",
-            "text": "numpy already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "six already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "python-dateutil already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "pytz already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "pandas already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "pyodide-http already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "Loading Pillow, contourpy, cycler, fonttools, kiwisolver, matplotlib, packaging, pyparsing"
-          },
-          {
-            "level": "log",
-            "text": "Loaded Pillow, contourpy, cycler, fonttools, kiwisolver, matplotlib, packaging, pyparsing"
-          }
-        ],
+        "logs": [],
         "omittedLogs": 0,
         "sizing": {
           "display": [
@@ -782,16 +740,7 @@
     [
       "palette",
       {
-        "logs": [
-          {
-            "level": "log",
-            "text": "Pillow already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "No new packages to load"
-          }
-        ],
+        "logs": [],
         "omittedLogs": 0,
         "sizing": {
           "display": [

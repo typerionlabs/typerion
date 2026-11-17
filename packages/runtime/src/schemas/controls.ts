@@ -513,9 +513,12 @@ export const controlSnapshotsSchema = v.pipe(
 );
 
 /** The identities a recorded control lost, as ones no run issues. */
+/** The identity a recorded file input or chart pick takes, which no run issues. */
+const RECORDED_KEY = 'typerion-recorded';
+
 const RECORDED_IDENTITY: Readonly<Partial<Record<string, object>>> = {
-  file: {key: 'typerion-recorded', revision: 0},
-  chartPick: {bindingId: 'typerion-recorded'}
+  file: {key: RECORDED_KEY, revision: 0},
+  chartPick: {bindingId: RECORDED_KEY}
 };
 
 /*
@@ -570,6 +573,14 @@ export function computeRecordedControls(
       value: control.value
     };
   });
+}
+
+/**
+ * Whether `control` is a recorded file input, which its cell's own run replaces. A file chosen in it
+ * would reach no live control, so a page holds it until then.
+ */
+export function checkIsRecordedFile(control: ControlDescriptor): boolean {
+  return control.kind === 'file' && control.key === RECORDED_KEY;
 }
 
 /**

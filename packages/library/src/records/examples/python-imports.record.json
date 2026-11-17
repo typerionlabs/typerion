@@ -6,16 +6,7 @@
     [
       "gauge",
       {
-        "logs": [
-          {
-            "level": "log",
-            "text": "Loading micropip, platformdirs, typing-extensions"
-          },
-          {
-            "level": "log",
-            "text": "Loaded micropip, platformdirs, typing-extensions"
-          }
-        ],
+        "logs": [],
         "omittedLogs": 0,
         "sizing": {
           "display": [
@@ -109,24 +100,7 @@
     [
       "clock",
       {
-        "logs": [
-          {
-            "level": "log",
-            "text": "micropip already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "platformdirs already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "typing-extensions already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "No new packages to load"
-          }
-        ],
+        "logs": [],
         "omittedLogs": 0,
         "sizing": {
           "display": [
@@ -161,24 +135,7 @@
     [
       "dice",
       {
-        "logs": [
-          {
-            "level": "log",
-            "text": "micropip already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "platformdirs already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "typing-extensions already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "No new packages to load"
-          }
-        ],
+        "logs": [],
         "omittedLogs": 0,
         "sizing": {
           "display": [
@@ -214,22 +171,6 @@
       "week",
       {
         "logs": [
-          {
-            "level": "log",
-            "text": "micropip already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "platformdirs already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "typing-extensions already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "No new packages to load"
-          },
           {
             "level": "log",
             "text": "φ is 1.618034"
@@ -333,28 +274,7 @@
     [
       "entry",
       {
-        "logs": [
-          {
-            "level": "log",
-            "text": "typing-extensions already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "micropip already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "platformdirs already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "Loading Jinja2, MarkupSafe, altair, attrs, jsonschema, jsonschema_specifications, narwhals, packaging, pyrsistent, referencing, rpds-py, six, tzdata"
-          },
-          {
-            "level": "log",
-            "text": "Loaded Jinja2, MarkupSafe, altair, attrs, jsonschema, jsonschema_specifications, narwhals, packaging, pyrsistent, referencing, rpds-py, six, tzdata"
-          }
-        ],
+        "logs": [],
         "omittedLogs": 0,
         "sizing": {
           "display": [
@@ -527,28 +447,7 @@
     [
       "running",
       {
-        "logs": [
-          {
-            "level": "log",
-            "text": "altair already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "micropip already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "platformdirs already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "typing-extensions already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "No new packages to load"
-          }
-        ],
+        "logs": [],
         "omittedLogs": 0,
         "sizing": {
           "display": [
@@ -604,24 +503,7 @@
     [
       "upload",
       {
-        "logs": [
-          {
-            "level": "log",
-            "text": "micropip already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "platformdirs already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "typing-extensions already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "No new packages to load"
-          }
-        ],
+        "logs": [],
         "omittedLogs": 0,
         "status": "finished",
         "exports": [
@@ -662,28 +544,7 @@
     [
       "table",
       {
-        "logs": [
-          {
-            "level": "log",
-            "text": "micropip already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "platformdirs already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "typing-extensions already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "Loading polars"
-          },
-          {
-            "level": "log",
-            "text": "Loaded polars"
-          }
-        ],
+        "logs": [],
         "omittedLogs": 0,
         "status": "finished",
         "exports": [
@@ -771,24 +632,7 @@
     [
       "picks",
       {
-        "logs": [
-          {
-            "level": "log",
-            "text": "micropip already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "platformdirs already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "typing-extensions already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "No new packages to load"
-          }
-        ],
+        "logs": [],
         "omittedLogs": 0,
         "status": "finished",
         "exports": [
@@ -815,24 +659,7 @@
     [
       "units",
       {
-        "logs": [
-          {
-            "level": "log",
-            "text": "micropip already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "platformdirs already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "typing-extensions already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "No new packages to load"
-          }
-        ],
+        "logs": [],
         "omittedLogs": 0,
         "status": "finished",
         "exports": [
@@ -882,22 +709,6 @@
         "logs": [
           {
             "level": "log",
-            "text": "micropip already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "platformdirs already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "typing-extensions already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "No new packages to load"
-          },
-          {
-            "level": "log",
             "text": "Rigel measures 12,100 K."
           }
         ],
@@ -910,24 +721,7 @@
     [
       "earth-warm",
       {
-        "logs": [
-          {
-            "level": "log",
-            "text": "micropip already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "platformdirs already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "typing-extensions already loaded from default channel"
-          },
-          {
-            "level": "log",
-            "text": "No new packages to load"
-          }
-        ],
+        "logs": [],
         "omittedLogs": 0,
         "status": "finished",
         "exports": [],

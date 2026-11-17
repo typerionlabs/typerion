@@ -189,7 +189,7 @@ await asyncio.gather(*_milo_tasks, return_exceptions=True)
 );
 
 test(
-  'uses native import discovery without disguising syntax errors, and checks SDK hashes against this interpreter',
+  'uses native import discovery without disguising syntax errors, checks SDK hashes against this interpreter, and prints nothing as it loads',
   async () => {
     const python = await loadPyodide();
     await expect(
@@ -211,12 +211,16 @@ test(
     ).resolves.toBeUndefined();
 
     const pin = readSdkPin(python);
+    const printed: string[] = [];
+    python.setStdout({batched: text => printed.push(text)});
     await installPythonPackages(python, 'import six', {
       wheels: [],
       modules: [{module: 'six', packageName: 'six'}],
       pyodide: [pin]
     });
     expect(python.runPython('import six\nsix.PY3')).toBe(true);
+    // Pyodide's progress lines would print as the running cell's own output.
+    expect(printed).toEqual([]);
     await expect(
       installPythonPackages(python, 'pass', {
         wheels: [],

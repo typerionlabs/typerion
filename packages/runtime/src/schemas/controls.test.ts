@@ -3,6 +3,7 @@ import {describe, expect, test} from 'vite-plus/test';
 
 import {
   checkIsControlValue,
+  checkIsRecordedFile,
   computeRecordedControls,
   reviveRecordedControls,
   describeReaderFileRefusal,
@@ -366,6 +367,14 @@ describe('recorded controls', () => {
     expect(slider).toEqual(SLIDER);
     expect(revivedFile).toEqual({...file, key: 'typerion-recorded', revision: 0});
     expect(revivedChart).toEqual({...chart, bindingId: 'typerion-recorded'});
+    // A page holds a recorded file input until its cell's own run replaces it.
+    expect([slider, revivedFile, revivedChart, revivedChoice].map(checkIsRecordedFile)).toEqual([
+      false,
+      true,
+      false,
+      false
+    ]);
+    expect(checkIsRecordedFile(file)).toBe(false);
   });
 
   test('bounds recorded accept lists without narrowing the live file API', () => {

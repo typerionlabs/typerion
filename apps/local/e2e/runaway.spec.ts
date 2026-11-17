@@ -119,7 +119,7 @@ test('a silent frame restarts without its executing cell and holds it on the nex
   await choosePreview(page);
   const held = page.getByRole('listitem', {name: 'Cell deep', exact: true});
   await expect(held).toContainText(LOST_NOTICE);
-  await expect(held.getByRole('button', {name: 'Run cell deep', exact: true})).toBeVisible();
+  await expect(held.getByRole('button', {name: 'Run again cell deep', exact: true})).toBeVisible();
   await page
     .getByRole('radiogroup', {name: 'Mode', exact: true})
     .getByRole('radio', {name: 'Edit', exact: true})

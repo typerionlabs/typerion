@@ -119,7 +119,7 @@
         "exports": [
           {
             "name": "coin",
-            "preview": "h {oldParams: true, wave_type: 1, p_env_attack: 0, p_env_sustain: 0.056562783616817894, p_env_punch: 0.389714105541754,…"
+            "preview": "h {oldParams: true, wave_type: 1, p_env_attack: 0, p_env_sustain: 0.0937865671477994, p_env_punch: 0.5309316001465959, …"
           }
         ],
         "controls": []
