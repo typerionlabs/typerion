@@ -679,6 +679,7 @@ function DraftFrame({
         isOpen={open === 'dependencies'}
         onClose={closePanel}
         dependencies={dependencies}
+        readNodePath={specifier => host.paths.node?.(specifier, undefined)}
       />
       {Panel !== undefined && (
         <Panel api={api} isOpen={open === 'host'} onOpen={openPanel} onClose={closePanel} />

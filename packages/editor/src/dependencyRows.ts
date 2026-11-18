@@ -20,9 +20,11 @@ export type PackageRow = {
   readonly isUnused: boolean;
 };
 
+export type NodeRow = NonNullable<DependencyCheck['dependencies']>['nodes'][number];
+
 export type Dependencies = {
   readonly rows: readonly PackageRow[];
-  readonly nodes: NonNullable<DependencyCheck['dependencies']>['nodes'];
+  readonly nodes: readonly NodeRow[];
   readonly label: string;
 };
 

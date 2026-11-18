@@ -86,6 +86,7 @@ export function computeDependencyUsage(
     specifier,
     cellNames: [...new Set(imports.filter(entry => entry.specifier === specifier).map(entry => entry.cell))],
     kind: readNodeKind(acquired.imports.get(specifier)),
+    title: readNodeTitle(acquired.imports.get(specifier)),
     failure: acquired.failures.get(specifier)?.message
   }));
   return {packages: [...npm, ...native, ...brought], nodes};
@@ -126,6 +127,13 @@ function readNodeKind(
     return undefined;
   }
   return dependency.kind === 'module' ? 'constants' : 'notebook';
+}
+
+function readNodeTitle(dependency: AcquiredNotebookDependency | undefined): string | undefined {
+  if (dependency?.kind !== 'notebook' || dependency.node.notebook.title === '') {
+    return undefined;
+  }
+  return dependency.node.notebook.title;
 }
 
 function computePythonPackageUse(module: string, cellName: string, python: PythonPackageCheck): PackageUse {

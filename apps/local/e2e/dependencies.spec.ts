@@ -50,6 +50,35 @@ test('pins an imported package, flags it once unused, and removes it only by han
   await expect(panel.getByRole('listitem')).toHaveCount(0);
 });
 
+test('lists imported notebooks and constants with where each comes from, and opens a library notebook', async ({
+  page
+}) => {
+  await routePackages(page);
+  await openNotebookText(page, 'nodes.typerion.md', NOTEBOOK);
+  await rewriteSource(
+    page,
+    "import {computeGlowColor} from 'typerion:examples/stars';\nimport {PHI} from 'typerion:math/constants';\nexport const value = [computeGlowColor, PHI];"
+  );
+  await expect(page.getByRole('status').filter({hasText: 'No type errors'})).toBeVisible({timeout: CHECK_MS});
+  await openDependencies(page, /^Dependencies/);
+  const notebooks = readPanel(page).getByRole('list', {name: 'Notebooks and constants'});
+  const row = (name: string) => notebooks.getByRole('listitem').filter({hasText: new RegExp(`^${name}`)});
+
+  await expect(row('examples/stars')).toContainText('From the library');
+  await expect(row('examples/stars')).toContainText(
+    'Notebook, The colors of stars · Used in forecast-client'
+  );
+  await expect(row('examples/stars').getByRole('link', {name: 'Open examples/stars'})).toHaveAttribute(
+    'href',
+    '/examples/stars'
+  );
+  await expect(row('math/constants')).toContainText('Comes with Typerion');
+  await expect(row('math/constants').getByRole('link', {name: 'Open math/constants'})).toHaveAttribute(
+    'href',
+    '/math/constants'
+  );
+});
+
 test('lists an unresolved package with its reason and failure count', async ({page}) => {
   await routePackages(page);
   await openNotebookText(page, 'missing.typerion.md', NOTEBOOK);

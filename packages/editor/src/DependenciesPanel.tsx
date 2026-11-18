@@ -1,9 +1,9 @@
-import {announce, Button, SidePanel} from '@typerionlabs/ui';
+import {announce, Button, ButtonLink, SidePanel} from '@typerionlabs/ui';
 import {useRef, useState} from 'react';
 
 import {AddPackageForm} from '#/AddPackageForm.tsx';
 import {computePackageRows} from '#/dependencyRows.ts';
-import type {Dependencies, PackageRow} from '#/dependencyRows.ts';
+import type {Dependencies, NodeRow, PackageRow} from '#/dependencyRows.ts';
 import {packageVersionChosen, selectDependencies, selectPackageChoice} from '#/state/dependencies.ts';
 import {useEditorDispatch, useEditorSelector} from '#/state/store.ts';
 import type {DraftActionApi} from '#/types/draftActions.ts';
@@ -22,6 +22,13 @@ const SOURCE_LABELS = {
   cran: 'CRAN, built for webR',
   python: "Comes with Typerion's Python"
 };
+/** What stands where a package's version would, for a node the library holds. */
+const NODE_ORIGIN_LABELS = {notebook: 'From the library', constants: 'Comes with Typerion'} as const;
+const NODE_KIND_LABELS = {notebook: 'Notebook', constants: 'Constants'} as const;
+const NODE_SCHEME = 'typerion:';
+/** A published notebook's workspace, such as `@milo`, which belongs to a person, not the library. */
+const PERSONAL_WORKSPACE_PREFIX = '@';
+const NEW_TAB = '_blank';
 const SECTIONS = [
   {title: 'TypeScript', source: 'npm', sources: ['npm']},
   {title: 'Python', source: 'pypi', sources: ['pypi', 'python']},
@@ -37,12 +44,15 @@ export function DependenciesPanel({
   api,
   isOpen,
   onClose,
-  dependencies
+  dependencies,
+  readNodePath
 }: {
   readonly api: DraftActionApi;
   readonly isOpen: boolean;
   readonly onClose: () => void;
   readonly dependencies: Dependencies;
+  /** Where the app shows an imported notebook or constants set, or `undefined` when it can't. */
+  readonly readNodePath: (specifier: string) => string | undefined;
 }) {
   const [problem, setProblem] = useState<string | undefined>();
   const contentRef = useRef<HTMLDivElement>(null);
@@ -92,19 +102,39 @@ export function DependenciesPanel({
             <h3 className={sectionHeading}>Notebooks and constants</h3>
             <ul className={packageList} aria-label="Notebooks and constants">
               {dependencies.nodes.map(row => (
-                <li key={row.specifier} className={packageItem}>
-                  <code>{row.specifier}</code>
-                  <p className={meta}>
-                    {row.kind ?? 'Not found'} · Used in {row.cellNames.join(', ')}
-                  </p>
-                  {row.failure !== undefined && <p className={failure}>{row.failure}</p>}
-                </li>
+                <NodeItem key={row.specifier} row={row} path={readNodePath(row.specifier)} />
               ))}
             </ul>
           </section>
         )}
       </div>
     </SidePanel>
+  );
+}
+
+/**
+ * One imported notebook or constants set, laid out as a package is: its name, where it comes from in
+ * the version's place, what it is and who imports it, and a way to open it.
+ */
+function NodeItem({row, path}: {readonly row: NodeRow; readonly path: string | undefined}) {
+  const name = row.specifier.slice(NODE_SCHEME.length);
+  const origin = readNodeOrigin(row, name);
+  return (
+    <li className={packageItem}>
+      <div className={packageHeading}>
+        <code>{name}</code>
+        {origin !== undefined && <span>{origin}</span>}
+      </div>
+      <p className={meta}>
+        {describeNode(row, name)} · {describeNodeUse(row)}
+      </p>
+      {path !== undefined && (
+        <ButtonLink href={path} target={NEW_TAB} size="sm" aria-label={`Open ${name}`}>
+          Open
+        </ButtonLink>
+      )}
+      {row.failure !== undefined && <p className={failure}>{row.failure}</p>}
+    </li>
   );
 }
 
@@ -264,6 +294,24 @@ export function useDependencies(): Dependencies {
     text => text !== ''
   );
   return {rows, nodes, label: ['Dependencies', ...attention].join(', ')};
+}
+
+function readNodeOrigin(row: NodeRow, name: string): string | undefined {
+  if (row.kind === undefined || name.startsWith(PERSONAL_WORKSPACE_PREFIX)) {
+    return undefined;
+  }
+  return NODE_ORIGIN_LABELS[row.kind];
+}
+
+function describeNode(row: NodeRow, name: string): string {
+  if (row.kind === undefined) {
+    return 'Not found';
+  }
+  return `${NODE_KIND_LABELS[row.kind]}, ${row.title ?? name}`;
+}
+
+function describeNodeUse(row: NodeRow): string {
+  return row.cellNames.length === 0 ? 'Not imported by any cell' : `Used in ${row.cellNames.join(', ')}`;
 }
 
 function describeUse(row: PackageRow): string {

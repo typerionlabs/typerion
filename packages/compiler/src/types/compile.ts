@@ -156,6 +156,8 @@ export type BuildResult = {
       readonly specifier: string;
       readonly cellNames: readonly string[];
       readonly kind: 'notebook' | 'constants' | undefined;
+      /** A notebook's own title, or `undefined` for a constants set, a node not found, or no title. */
+      readonly title: string | undefined;
       readonly failure: string | undefined;
     }[];
   };

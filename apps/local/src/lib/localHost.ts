@@ -39,7 +39,7 @@ const originSchema = v.pipe(
 export function createLocalHost(navigate: EditorHost['navigate']): EditorHost {
   return {
     store: createBrowserStore(),
-    paths: {home: '/', edit: id => `/drafts/${id}/edit`},
+    paths: {home: '/', edit: id => `/drafts/${id}/edit`, node: readLibraryPath},
     navigate,
     usePathname,
     // The server names only the pages it knows. A draft's
@@ -90,6 +90,15 @@ function readRuntimeFilesOrigin(): string | undefined {
     throw new Error(`VITE_RUNTIME_FILES_ORIGIN can't be used: ${parsed.issues[0].message}`);
   }
   return parsed.output;
+}
+
+/**
+ * A library node's page, where this app shows it, or `undefined` for a node the library doesn't hold.
+ * The page opens at its top, whichever of its names was asked for.
+ */
+function readLibraryPath(specifier: string): string | undefined {
+  const node = LIBRARY_NODES.find(entry => `typerion:${entry.workspace}/${entry.name}` === specifier);
+  return node === undefined ? undefined : `/${node.workspace}/${node.name}`;
 }
 
 function usePathname(): string {

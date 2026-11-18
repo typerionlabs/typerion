@@ -1,5 +1,6 @@
 import '#/index.css';
 import {QueryClient} from '@tanstack/react-query';
+import {computePublishedNotebookHash} from '@typerionlabs/format';
 import {SidePanel} from '@typerionlabs/ui';
 import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
@@ -10,6 +11,7 @@ import {AppShell} from '#/AppShell.tsx';
 import {DraftPage} from '#/DraftPage.tsx';
 import {createMemoryHost} from '#/host.fixture.ts';
 import type {DraftPanelProps} from '#/types/draftActions.ts';
+import type {EditorHost} from '#/types/host.ts';
 import {resizeViewport} from '#/viewport.fixture.ts';
 
 /*
@@ -32,6 +34,29 @@ idle = "1.2.0"
 \`\`\`
 `;
 const CHECK_MS = 30_000;
+
+/** A library notebook with a title, and the notebook that imports it and one the library lacks. */
+const STARS_TEXT = `---
+typerion: 1
+title: The colors of stars
+---
+
+\`\`\`ts {#peak}
+export const peak = 502;
+\`\`\`
+`;
+const IMPORTER_ID = 'importer';
+const IMPORTER_TEXT = `---
+typerion: 1
+title: Importer
+---
+
+\`\`\`ts {#star-colors}
+import {peak} from 'typerion:examples/stars';
+import 'typerion:examples/no-such-notebook';
+export const color = peak;
+\`\`\`
+`;
 
 /** A phone's width, where a panel is a sheet and the notebooks are a drawer. */
 const NARROW_PX = 390;
@@ -61,6 +86,50 @@ test('a host without slots gets the panel, Escape returns focus, and only Remove
   });
   await userEvent.keyboard('{Escape}');
   await expect.element(screen.getByRole('button', {name: 'Dependencies', exact: true})).toHaveFocus();
+});
+
+test('lists an imported notebook with where it comes from, who uses it and a way to open it, and one that is not there', async () => {
+  await resizeViewport(1700);
+  const snapshot = {
+    source: STARS_TEXT,
+    manifest: [],
+    sha256: await computePublishedNotebookHash(STARS_TEXT, [])
+  };
+  const base = createMemoryHost({
+    sandboxOrigin: 'http://sandbox.localhost:1',
+    notebooks: {[IMPORTER_ID]: IMPORTER_TEXT},
+    resolve: specifier =>
+      Promise.resolve(
+        specifier === 'typerion:examples/stars' ? {kind: 'notebook', snapshot} : {kind: 'missing'}
+      )
+  });
+  const host: EditorHost = {
+    ...base,
+    paths: {
+      ...base.paths,
+      node: specifier => (specifier === 'typerion:examples/stars' ? '/examples/stars' : undefined)
+    }
+  };
+  const screen = await renderDraft(host, IMPORTER_ID);
+
+  // A notebook the library lacks keeps TypeScript's own error at its import, so nothing here fails.
+  await expect.element(screen.getByRole('list', {name: 'Type errors'}), {timeout: CHECK_MS}).toBeVisible();
+  await screen.getByRole('button', {name: 'Dependencies', exact: true}).click();
+  const notebooks = screen
+    .getByRole('region', {name: 'Dependencies', exact: true})
+    .getByRole('list', {name: 'Notebooks and constants'});
+  const stars = notebooks.getByRole('listitem').filter({hasText: /^examples\/stars/});
+  await expect.element(stars.getByText('From the library', {exact: true})).toBeVisible();
+  await expect
+    .element(stars.getByText('Notebook, The colors of stars · Used in star-colors', {exact: true}))
+    .toBeVisible();
+  await expect
+    .element(stars.getByRole('link', {name: 'Open examples/stars'}))
+    .toHaveAttribute('href', '/examples/stars');
+
+  const missing = notebooks.getByRole('listitem').filter({hasText: /^examples\/no-such-notebook/});
+  await expect.element(missing.getByText('Not found · Used in star-colors', {exact: true})).toBeVisible();
+  await expect.element(missing.getByRole('link')).not.toBeInTheDocument();
 });
 
 test('the core and host panels open one at a time and keep the active opener', async () => {
@@ -204,12 +273,17 @@ async function openPanelDraft(mode: 'core' | 'host') {
           draftPanel: ToolsPanel
         };
   const host = {...base, slots};
-  host.navigate(host.paths.edit(ID));
+  const screen = await renderDraft(host, ID);
+  return {screen, host};
+}
+
+async function renderDraft(host: EditorHost, id: string) {
+  host.navigate(host.paths.edit(id));
   const queryClient = new QueryClient();
   const screen = await render(
     <AppProvider host={host} queryClient={queryClient}>
-      <AppShell currentId={ID}>
-        <DraftPage id={ID} />
+      <AppShell currentId={id}>
+        <DraftPage id={id} />
       </AppShell>
     </AppProvider>
   );
@@ -218,7 +292,7 @@ async function openPanelDraft(mode: 'core' | 'host') {
     queryClient.clear();
   });
   await expect.element(screen.getByRole('textbox', {name: 'Title'})).toBeVisible();
-  return {screen, host};
+  return screen;
 }
 
 function ToolsPanel({isOpen, onClose}: DraftPanelProps) {
