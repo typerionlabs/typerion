@@ -24,6 +24,7 @@ export type {
   RemoveAnswer
 } from '#/types/host.ts';
 export type {ImportableSpecifier} from '#/types/language.ts';
+export type {LinkedDefinition} from '#/types/reader.ts';
 export type {
   DraftActionApi,
   DraftPanelProps,

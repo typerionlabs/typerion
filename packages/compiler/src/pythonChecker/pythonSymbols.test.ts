@@ -131,6 +131,54 @@ describe("a Python cell's references and definitions", () => {
   });
 });
 
+describe("a Python cell's definitions in another notebook", () => {
+  it('goes to the notebook that shares a name, whether its exports cell is Python or TypeScript', async () => {
+    const checker = await readChecker();
+    const source =
+      'from typerion.examples.zones import warm_distance_au\nfrom typerion.examples.stars import brightest\n' +
+      'au = warm_distance_au(1.0)\nname = brightest\n';
+    const notebook = notebookOf([cell('reader', source)]);
+    const notebookSources = new Map([
+      [
+        'typerion.examples.zones',
+        "def warm_distance_au(luminosity: float) -> float:\n    return luminosity\n__all__ = ['warm_distance_au']\n"
+      ]
+    ]);
+    const typeScriptStubs = new Map([['typerion.examples.stars', {stub: 'brightest: str\n', code: []}]]);
+    const ask = (name: string) =>
+      checker.ask(
+        {feature: 'definition', notebook, cell: 'reader', offset: source.lastIndexOf(name) + 1},
+        new Map(),
+        notebookSources,
+        typeScriptStubs
+      );
+
+    expect(ask('warm_distance_au').value).toEqual([
+      {kind: 'node', specifier: 'typerion:examples/zones', name: 'warm_distance_au'}
+    ]);
+    expect(ask('brightest').value).toEqual([
+      {kind: 'node', specifier: 'typerion:examples/stars', name: 'brightest'}
+    ]);
+  });
+
+  it("goes to the notebook a name is imported from when that notebook's types haven't reached Python", async () => {
+    const checker = await readChecker();
+    const source = 'from typerion.examples.zones import warm_distance_au\nau = warm_distance_au(1.0)\n';
+    const notebook = notebookOf([cell('reader', source)]);
+
+    const answer = checker.ask({
+      feature: 'definition',
+      notebook,
+      cell: 'reader',
+      offset: source.lastIndexOf('warm_distance_au') + 1
+    });
+
+    expect(answer.value).toEqual([
+      {kind: 'node', specifier: 'typerion:examples/zones', name: 'warm_distance_au'}
+    ]);
+  });
+});
+
 /*
  * Helpers.
  */

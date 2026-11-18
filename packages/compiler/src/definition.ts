@@ -1,4 +1,5 @@
 import type {DataCellOrigins} from '#/dataCells.ts';
+import {readImportingNotebookSpecifier} from '#/notebookImportModules.ts';
 import {checkIsCellSourcePath, readDependencySpecifier} from '#/notebookProgram.ts';
 import type {NotebookProgram} from '#/notebookProgram.ts';
 import {computeSpan, readIdentifier} from '#/sourcePositions.ts';
@@ -35,7 +36,11 @@ export function computeDefinitionTarget(
   }
   const specifier = readDependencySpecifier(path);
   if (specifier !== undefined) {
-    return {kind: 'node', specifier, name: readIdentifier(text, range)};
+    return {
+      kind: 'node',
+      specifier: readImportingNotebookSpecifier(specifier),
+      name: readIdentifier(text, range)
+    };
   }
   return {kind: 'declaration', path};
 }

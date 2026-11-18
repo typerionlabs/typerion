@@ -19,6 +19,8 @@ import {
   HighlightStyle,
   indentOnInput,
   indentUnit,
+  LanguageDescription,
+  LanguageSupport,
   StreamLanguage,
   syntaxHighlighting
 } from '@codemirror/language';
@@ -102,6 +104,18 @@ const bibtexParser: StreamParser<BibtexState> = {
 };
 
 const bibtexLanguage = StreamLanguage.define(bibtexParser);
+
+/** A text cell's diagram grammars, each loaded only once a fence's info string names it. */
+const DIAGRAM_LANGUAGES: readonly LanguageDescription[] = [
+  LanguageDescription.of({
+    name: 'mermaid',
+    load: async () => new LanguageSupport((await import('#/mermaidLanguage.ts')).mermaidLanguage)
+  }),
+  LanguageDescription.of({
+    name: 'dot',
+    load: async () => new LanguageSupport((await import('#/dotLanguage.ts')).dotLanguage)
+  })
+];
 
 const proseHighlighting = syntaxHighlighting(
   HighlightStyle.define([
@@ -423,7 +437,7 @@ function computeGrammar(language: CellEditorLanguage) {
     return rLanguage;
   }
   if (language === 'md') {
-    return [markdown(), proseHighlighting];
+    return [markdown({codeLanguages: [...DIAGRAM_LANGUAGES]}), proseHighlighting];
   }
   if (language === 'bibtex') {
     return [bibtexLanguage, proseHighlighting];

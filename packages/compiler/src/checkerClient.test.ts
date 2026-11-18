@@ -602,6 +602,47 @@ select * from cell.frames.moons where 1 < $cell.constants.speedOfLight
     );
   });
 
+  it("types a Python cell's name from another notebook after a TypeScript cell's question, as before it", async () => {
+    const specifier = 'typerion:@milo/speeds';
+    const published = `---\ntyperion: 1\n---\n\n\`\`\`ts {#result}\nexport const speedOfLight = 299_792_458;\n\`\`\`\n`;
+    const snapshot = {
+      source: published,
+      manifest: [],
+      sha256: await computePublishedNotebookHash(published, [])
+    };
+    const resolve: DependencyResolver = async name =>
+      name === specifier ? {kind: 'notebook', snapshot} : {kind: 'missing'};
+    checker = createCheckerClient(() => startChannelWorker(() => Promise.resolve(tools)), resolve);
+    const source = 'from typerion.handle.milo.speeds import speedOfLight\nfast = speedOfLight\n';
+    const notebook = withReader(
+      readNotebook(
+        `---\ntyperion: 1\n---\n\n\`\`\`ts {#use}\nimport {speedOfLight} from '${specifier}';\nexport const doubled = speedOfLight * 2;\n\`\`\`\n`
+      ),
+      'py',
+      source
+    );
+    const reader = notebook.cells.at(-1);
+    const use = notebook.cells[0];
+    if (reader === undefined || use === undefined) {
+      throw new Error('Expected the TypeScript and Python cells.');
+    }
+    const readHover = async () => {
+      const outcome = await checker?.hover({
+        notebook,
+        cell: reader.name,
+        offset: source.lastIndexOf('speedOfLight') + 1
+      });
+      return outcome?.kind === 'answered' ? outcome.value?.markdown : undefined;
+    };
+    await checker.check(notebook);
+    const before = await readHover();
+
+    await checker.hover({notebook, cell: use.name, offset: use.source.indexOf('doubled') + 1});
+
+    expect(before).toContain('299792458');
+    expect(await readHover()).toBe(before);
+  });
+
   it("renames and finds a Python cell's shared name in the TypeScript cell that imports it too", async () => {
     checker = createCheckerClient(() => startChannelWorker(() => Promise.resolve(tools)), resolveConstants);
     await checker.check(SHARED);

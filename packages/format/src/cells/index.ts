@@ -35,6 +35,7 @@ export {createTextMarkdown} from '#/cells/textMarkdown.ts';
 export {
   checkHasTypeScriptDefaultExport,
   listTypeScriptExportPositions,
-  listTypeScriptImports
+  listTypeScriptImports,
+  listTypeScriptShares
 } from '#/cells/typeScriptCells.ts';
-export type {TypeScriptImport} from '#/cells/typeScriptCells.ts';
+export type {TypeScriptImport, TypeScriptShare} from '#/cells/typeScriptCells.ts';

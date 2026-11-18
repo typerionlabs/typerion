@@ -172,6 +172,7 @@ export default defineConfig({
           cellScrollClearance: {value: '{sizes.pageBarClearance}'},
           cellHeaderCap: {value: '{sizes.cap62}'},
           cellHeaderLine: {value: '{sizes.lh100}'},
+          codeLine: {value: '{sizes.lh100}'},
           // The PoC's page column, centered on a wider window.
           page: {max: {value: '{sizes.300}'}},
           lede: {value: '{sizes.ch720}'},

@@ -4,7 +4,7 @@
  * ty's own rename stops at a stub's re-export, and the owner's `__all__` lists the name as a string.
  */
 
-import {findPythonExportName} from '@typerionlabs/format/cells';
+import {findPythonExportName, listNativeImportedNames} from '@typerionlabs/format/cells';
 
 import {CELL_STUB_DIR, computeCellModule, REVEAL_PATH} from '#/pythonChecker/pythonProject.ts';
 import type {PythonProject} from '#/pythonChecker/pythonProject.ts';
@@ -287,14 +287,32 @@ function readDefinitionTarget(project: PythonProject, location: LocationLink): r
       const name = readStubName(project, path, location);
       return [{kind: 'export', cell: stubCell, name}];
     }
+    const specifier = project.notebookByPath.get(path);
+    if (specifier !== undefined) {
+      return [{kind: 'node', specifier, name: readStubName(project, path, location)}];
+    }
     const place = readPlaceInCell(project, location);
     if (place === undefined) {
       return [{kind: 'declaration', path}];
+    }
+    const imported = findNotebookImportAt(place.source, place.span.from);
+    if (imported !== undefined) {
+      return [{kind: 'node', specifier: imported.specifier, name: imported.name}];
     }
     return [{kind: 'cell', cell: place.cell, ...place.span}];
   } finally {
     location.free();
   }
+}
+
+/**
+ * The name a cell's `from typerion.… import` takes from another notebook at `offset`, where Python's own
+ * definition stops when that notebook's types haven't reached it.
+ */
+function findNotebookImportAt(source: string, offset: number) {
+  return listNativeImportedNames(source, 'python').find(
+    entry => entry.specifier.startsWith('typerion:') && entry.from <= offset && offset < entry.to
+  );
 }
 
 function readStubName(project: PythonProject, path: string, location: LocationLink): string | undefined {

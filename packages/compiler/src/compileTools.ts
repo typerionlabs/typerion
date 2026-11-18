@@ -243,7 +243,10 @@ export function createCompileTools(
     );
     if (known !== undefined) {
       // The latest check is the one questions read with.
-      pythonState.snapshots = [known, ...pythonState.snapshots.filter(snapshot => snapshot !== known)];
+      pythonState.snapshots = placeSnapshot(
+        known,
+        pythonState.snapshots.filter(snapshot => snapshot !== known)
+      );
       return known.types;
     }
     const cells = notebook.cells.map(cell => ({...cell}));
@@ -257,12 +260,12 @@ export function createCompileTools(
       typeScriptStubs,
       types
     };
-    pythonState.snapshots = [
+    pythonState.snapshots = placeSnapshot(
       snapshot,
-      ...pythonState.snapshots.filter(
+      pythonState.snapshots.filter(
         other => (other.typeScriptStubs.size === 0) !== (typeScriptStubs.size === 0)
       )
-    ];
+    );
     return types;
   };
   const readPythonDefinitions = async (
@@ -527,6 +530,28 @@ function checkSameTypeScriptStubs(previous: TypeScriptStubs, current: TypeScript
       );
     })
   );
+}
+
+/**
+ * The snapshots with `snapshot` as the one questions read, unless it read no other notebook and the
+ * latest for its lock did. A TypeScript cell's own check reads Python without other notebooks' types,
+ * and would otherwise leave a Python cell's questions without them.
+ */
+function placeSnapshot(snapshot: PythonSnapshot, others: readonly PythonSnapshot[]): PythonSnapshot[] {
+  const [latest, ...rest] = others;
+  if (
+    latest !== undefined &&
+    latest.lockKey === snapshot.lockKey &&
+    checkReadsNoNotebook(snapshot) &&
+    !checkReadsNoNotebook(latest)
+  ) {
+    return [latest, snapshot, ...rest];
+  }
+  return [snapshot, ...others];
+}
+
+function checkReadsNoNotebook(snapshot: PythonSnapshot): boolean {
+  return snapshot.notebookSources.size === 0 && snapshot.typeScriptStubs.size === 0;
 }
 
 function computePythonLockKey(notebook: Notebook): string {

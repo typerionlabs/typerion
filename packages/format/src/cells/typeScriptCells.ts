@@ -16,6 +16,14 @@ export type TypeScriptImport = {
   readonly isTypeOnly: boolean;
 };
 
+/**
+ * Where a TypeScript cell's export comes from: written in the cell, at the local name's UTF-16 span, or
+ * taken by name from the module `specifier`.
+ */
+export type TypeScriptShare =
+  | {readonly kind: 'written'; readonly from: number; readonly to: number}
+  | {readonly kind: 'imported'; readonly specifier: string; readonly name: string};
+
 type SyntaxNode = ReturnType<typeof typeScriptParser.parse>['topNode'];
 
 /*
@@ -92,9 +100,37 @@ export function listTypeScriptExportPositions(
   return positions;
 }
 
+/**
+ * Where a TypeScript cell's export `name` comes from: the one export that names it, or else each module
+ * an `export *` passes on, any of which may hold it. Empty when the cell exports no such name, or when
+ * the module lexer can't read the cell.
+ */
+export function listTypeScriptShares(source: string, name: string): readonly TypeScriptShare[] {
+  const exports = lexModule(source)?.[1] ?? [];
+  const named = exports.find(entry => entry.type !== 'reexport-all' && entry.name === name);
+  // A namespace re-export, `export * as name`, names no one binding to follow.
+  if (named?.type === 'reexport' && named.importName !== null) {
+    return [{kind: 'imported', specifier: named.from, name: named.importName}];
+  }
+  if (named !== undefined) {
+    return [{kind: 'written', ...readLocalSpan(named)}];
+  }
+  return exports.flatMap(entry =>
+    entry.type === 'reexport-all' ? [{kind: 'imported', specifier: entry.from, name} as const] : []
+  );
+}
+
 /*
  * Helpers.
  */
+
+/** A direct export's local name, as `total` in `const total` or `q` in `export {q as r}`, else its own. */
+function readLocalSpan(entry: ReturnType<typeof parse>[1][number]): {from: number; to: number} {
+  if (entry.type === 'direct' && entry.localStart >= 0 && entry.localEnd > entry.localStart) {
+    return {from: entry.localStart, to: entry.localEnd};
+  }
+  return {from: entry.start, to: entry.end};
+}
 
 function lexModule(source: string): ReturnType<typeof parse> | undefined {
   try {

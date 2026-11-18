@@ -60,6 +60,22 @@ describe('computeDefinitionTarget', () => {
       path: '/lib.d.ts'
     });
   });
+
+  it("names the notebook another notebook's cell belongs to, for the host to open there", () => {
+    const text = 'export function computeGlowColor(kelvin: number): string {}';
+    const from = text.indexOf('computeGlowColor');
+    const range = {
+      start: computePosition(text, from),
+      end: computePosition(text, from + 'computeGlowColor'.length)
+    };
+    const path = '/notebook/deps/_/0a1b/examples/stars/light.tsx';
+
+    expect(computeDefinitionTarget({path, range}, PROGRAM, new Map([[path, text]]))).toEqual({
+      kind: 'node',
+      specifier: 'typerion:examples/stars',
+      name: 'computeGlowColor'
+    });
+  });
 });
 
 /*

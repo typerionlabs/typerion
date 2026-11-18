@@ -21,6 +21,8 @@ type Highlight = {
 
 type TokenStyle = CSSProperties & {'--read-code-color': string | undefined};
 
+type MarkStyle = CSSProperties & {'--marked-line': number};
+
 /*
  * Constants.
  */
@@ -40,8 +42,19 @@ const LANGUAGE_NAMES: Record<ReadCodeLanguage, string> = {
  * Components.
  */
 
-/** Plain source on the server and first paint, colored near the viewport without an editor. */
-export function ReadCodeBlock({source, language}: {source: string; language: ReadCodeLanguage}) {
+/**
+ * Plain source on the server and first paint, colored near the viewport without an editor. `markedLine`,
+ * counted from 1, is a linked definition's line, tinted behind the code.
+ */
+export function ReadCodeBlock({
+  source,
+  language,
+  markedLine
+}: {
+  source: string;
+  language: ReadCodeLanguage;
+  markedLine?: number;
+}) {
   const hostRef = useRef<HTMLPreElement>(null);
   const [highlight, setHighlight] = useState<Highlight>();
   const current = highlight?.source === source && highlight.language === language ? highlight : undefined;
@@ -78,16 +91,29 @@ export function ReadCodeBlock({source, language}: {source: string; language: Rea
   if (current !== undefined && 'error' in current) {
     throw current.error;
   }
+  const code = renderSource(source, current?.tokens);
   return (
     <pre
       ref={hostRef}
       className={surface}
       tabIndex={0}
       role="group"
-      aria-label={`${LANGUAGE_NAMES[language]} source`}
+      aria-label={computeLabel(language, markedLine)}
+      data-marked={markedLine === undefined ? undefined : ''}
     >
-      {renderSource(source, current?.tokens)}
+      {markedLine === undefined ? code : <MarkedRun line={markedLine}>{code}</MarkedRun>}
     </pre>
+  );
+}
+
+/** The code with a linked definition's line tinted behind it, as wide as the code's longest line. */
+function MarkedRun({line, children}: {line: number; children: ReactNode}) {
+  const style: MarkStyle = {'--marked-line': line};
+  return (
+    <span className={markedRun}>
+      <span className={marked} data-marked-line={line} style={style} aria-hidden="true" />
+      {children}
+    </span>
   );
 }
 
@@ -110,6 +136,8 @@ const surface = css({
   lineHeight: 'code',
   '& code': {position: 'relative', zIndex: 'lifted', font: 'inherit'},
   whiteSpace: 'pre',
+  // A marked block's run holds its padding, so the tint spans the code's whole scrolled width.
+  '&[data-marked]': {padding: 'none'},
   _focusVisible: {
     outlineWidth: 'focusRing',
     outlineStyle: 'solid',
@@ -120,9 +148,35 @@ const surface = css({
 
 const coloredToken = css({color: 'var(--read-code-color)'});
 
+const markedRun = css({
+  position: 'relative',
+  display: 'block',
+  width: 'contentMax',
+  minWidth: 'fill',
+  padding: 'code'
+});
+
+// Code never wraps here, so a line's place is its number of line heights below the padding.
+const marked = css({
+  position: 'absolute',
+  insetInline: 'none',
+  top: 'calc(token(spacing.code) + (var(--marked-line) - 1) * token(sizes.codeLine))',
+  height: 'codeLine',
+  backgroundColor: 'codeSelection',
+  borderInlineStartWidth: 'tonedEdge',
+  borderInlineStartStyle: 'solid',
+  borderInlineStartColor: 'accent',
+  pointerEvents: 'none'
+});
+
 /*
  * Helpers.
  */
+
+function computeLabel(language: ReadCodeLanguage, markedLine: number | undefined): string {
+  const label = `${LANGUAGE_NAMES[language]} source`;
+  return markedLine === undefined ? label : `${label}, with the definition on line ${markedLine}`;
+}
 
 function renderSource(source: string, tokens: ThemedToken[][] | undefined): ReactNode {
   if (tokens !== undefined) {

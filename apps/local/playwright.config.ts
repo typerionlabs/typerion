@@ -53,7 +53,9 @@ export default defineConfig({
         'layoutStability.spec.ts',
         'heroGeometry.spec.ts',
         'dependencies.spec.ts',
-        'editorPlace.spec.ts'
+        'editorPlace.spec.ts',
+        // Without scroll anchoring, a linked definition's cell stays put only as the page holds it.
+        'linkedDefinition.spec.ts'
       ],
       use: {...devices['Desktop Safari']}
     },

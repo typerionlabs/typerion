@@ -1,8 +1,8 @@
 import '#/index.css';
 import {createRef} from 'react';
-import {expect, test} from 'vitest';
+import {expect, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
-import {userEvent} from 'vitest/browser';
+import {server, userEvent} from 'vitest/browser';
 
 import {FILE_WAIT_WORDS} from '#/lib/fileWait.ts';
 import {entry, expectCitationReturn, idleRuntime, prepare, REFERENCE} from '#/notebookArticle.fixture.tsx';
@@ -189,3 +189,109 @@ test('follows visible note references to hidden and code-only Markdown owners wi
   expect(location.href).toBe(originalUrl);
   expect(history.length).toBe(originalHistory);
 });
+
+test('shows a linked definition once: its hidden code in view, the line marked and focused', async () => {
+  const source =
+    "const PEAK = 2.9e6;\n\nexport function computeGlowColor(kelvin: number): string {\n  return 'white';\n}\n";
+  const cells = [
+    entry('intro', `## Opening\n\n${'A long opening paragraph. '.repeat(400)}`),
+    entry('light', source, {language: 'ts', read: []})
+  ];
+  const prepared = await prepare(cells);
+  const onShown = vi.fn();
+
+  const screen = await render(
+    <NotebookArticle
+      cells={cells}
+      {...prepared}
+      runtime={idleRuntime()}
+      listRef={createRef<HTMLOListElement>()}
+      linkedDefinition={{name: 'computeGlowColor', place: {cellName: 'light', line: 3}, onShown}}
+    />
+  );
+
+  const code = screen.getByRole('group', {name: 'TypeScript source, with the definition on line 3'});
+  await expect.element(code).toHaveFocus();
+  await expect.element(code).toBeInViewport();
+  expect(code.element().querySelector('[data-marked-line]')?.getAttribute('data-marked-line')).toBe('3');
+  expect(onShown).toHaveBeenCalledExactlyOnceWith('cell-light');
+});
+
+test('leaves focus where the reader already put it, and says when the notebook defines no such name', async () => {
+  const cells = [entry('light', 'export const PEAK = 1;', {language: 'ts', read: []})];
+  const prepared = await prepare(cells);
+  const field = document.createElement('input');
+  document.body.append(field);
+  field.focus();
+  const onShown = vi.fn();
+
+  const screen = await render(
+    <>
+      <NotebookArticle
+        cells={cells}
+        {...prepared}
+        runtime={idleRuntime()}
+        listRef={createRef<HTMLOListElement>()}
+        linkedDefinition={{name: 'PEAK', place: {cellName: 'light', line: 1}, onShown}}
+      />
+      <NotebookArticle
+        cells={cells}
+        {...prepared}
+        runtime={idleRuntime()}
+        listRef={createRef<HTMLOListElement>()}
+        linkedDefinition={{name: 'missing', place: undefined, onShown}}
+      />
+    </>
+  );
+
+  await expect
+    .element(screen.getByRole('group', {name: 'TypeScript source, with the definition on line 1'}))
+    .toBeVisible();
+  await expect.element(screen.getByRole('status')).toHaveTextContent('This notebook doesn’t define missing.');
+  expect(document.activeElement).toBe(field);
+  expect(onShown.mock.calls).toEqual([['cell-light'], [undefined]]);
+  field.remove();
+});
+
+// Chromium with scroll anchoring off lays out as WebKit does. WebKit's own run of this suite undoes the
+// page's scroll a frame later, with no script asking, so the local app's WebKit run covers WebKit.
+test.skipIf(server.browser === 'webkit')(
+  'holds a linked definition in place as cells above it grow, until the reader moves the page',
+  async () => {
+    // As WebKit lays out, with no scroll anchoring to keep the cell in place by itself.
+    document.documentElement.style.overflowAnchor = 'none';
+
+    const cells = [
+      entry('intro', `## Opening\n\n${'A long opening paragraph. '.repeat(400)}`),
+      entry('light', 'export const PEAK = 1;\n', {language: 'ts', read: []}),
+      entry('after', `## Closing\n\n${'A long closing paragraph. '.repeat(400)}`)
+    ];
+    const prepared = await prepare(cells);
+    const screen = await render(
+      <NotebookArticle
+        cells={cells}
+        {...prepared}
+        runtime={idleRuntime()}
+        listRef={createRef<HTMLOListElement>()}
+        linkedDefinition={{name: 'PEAK', place: {cellName: 'light', line: 1}}}
+      />
+    );
+    const section = screen.getByRole('listitem', {name: 'Cell light'}).element();
+    await expect.element(screen.getByRole('group', {name: /definition on line 1/})).toHaveFocus();
+    const top = section.getBoundingClientRect().top;
+    const intro = screen.getByRole('listitem', {name: 'Cell intro'}).element();
+    const grow = (): void => {
+      const block = document.createElement('div');
+      block.style.height = '300px';
+      intro.prepend(block);
+    };
+
+    grow();
+    await expect.poll(() => Math.round(section.getBoundingClientRect().top)).toBe(Math.round(top));
+    window.dispatchEvent(new WheelEvent('wheel'));
+    grow();
+    // The added block, and the gap the cell's layout puts before it.
+    await expect.poll(() => section.getBoundingClientRect().top).toBeGreaterThan(top + 300);
+    document.documentElement.style.overflowAnchor = '';
+  }
+);

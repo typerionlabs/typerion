@@ -77,6 +77,19 @@ export function checkIsPrivateNotebookImport(specifier: string): boolean {
   return specifier.startsWith(PRIVATE_IMPORT_PREFIX);
 }
 
+/**
+ * The notebook a module of an imported notebook belongs to, as `typerion:examples/stars` for one of its
+ * cells, or `specifier` itself when it names a notebook already.
+ */
+export function readImportingNotebookSpecifier(specifier: string): string {
+  if (!checkIsPrivateNotebookImport(specifier)) {
+    return specifier;
+  }
+  // The hash, then the notebook's own address, then the module's name within it.
+  const parts = specifier.slice(PRIVATE_IMPORT_PREFIX.length).split('/');
+  return `typerion:${parts.slice(1, -1).join('/')}`;
+}
+
 export async function scopeImportedModules(
   node: AcquiredNotebook,
   program: NotebookProgram,

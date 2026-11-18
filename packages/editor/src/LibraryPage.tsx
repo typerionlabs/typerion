@@ -14,6 +14,7 @@ import type {ReadRecordedFigure} from '#/recordedFigures.ts';
 import type {ReadRecordedTable} from '#/recordedTables.ts';
 import type {ReaderBuildReading, ReaderBuildRecord} from '#/schemas/readerBuild.ts';
 import type {EditorHost, LibraryCopyTarget} from '#/types/host.ts';
+import type {LinkedDefinition} from '#/types/reader.ts';
 import {css} from '#styled-system/css/index.js';
 
 /*
@@ -54,7 +55,8 @@ export function LibraryPage({
   sandboxOrigin,
   captureCopyTarget,
   readRecordedTable,
-  readRecordedFigure
+  readRecordedFigure,
+  linkedDefinition
 }: {
   readonly article: LibraryPageArticle;
   /** The sandbox the article's cells run in. */
@@ -71,6 +73,11 @@ export function LibraryPage({
    * it, so each figure's drawing loads as its frame nears the screen.
    */
   readonly readRecordedFigure?: ReadRecordedFigure;
+  /**
+   * A definition the page's address names, as `?definition=computeGlowColor`, which a notebook's article
+   * shows once. A constants set lists every constant at once, so it has none to show.
+   */
+  readonly linkedDefinition?: LinkedDefinition;
 }) {
   if (article.kind === 'notebook') {
     return (
@@ -80,6 +87,7 @@ export function LibraryPage({
         captureCopyTarget={captureCopyTarget}
         readRecordedTable={readRecordedTable}
         readRecordedFigure={readRecordedFigure}
+        linkedDefinition={linkedDefinition}
       />
     );
   }
@@ -96,13 +104,15 @@ function NotebookPage({
   sandboxOrigin,
   captureCopyTarget,
   readRecordedTable,
-  readRecordedFigure
+  readRecordedFigure,
+  linkedDefinition
 }: {
   readonly article: Extract<LibraryPageArticle, {kind: 'notebook'}>;
   readonly sandboxOrigin: string;
   readonly captureCopyTarget: (() => LibraryCopyTarget) | undefined;
   readonly readRecordedTable: ReadRecordedTable | undefined;
   readonly readRecordedFigure: ReadRecordedFigure | undefined;
+  readonly linkedDefinition: LinkedDefinition | undefined;
 }) {
   const {host} = useApp();
   const isHydrated = useIsHydrated();
@@ -155,6 +165,7 @@ function NotebookPage({
         sandboxOrigin={sandboxOrigin}
         readRecordedTable={readRecordedTable}
         readRecordedFigure={readRecordedFigure}
+        linkedDefinition={linkedDefinition}
       />
     </PageFrame>
   );
@@ -168,12 +179,14 @@ export function ArticleReading({
   reading,
   sandboxOrigin,
   readRecordedTable,
-  readRecordedFigure
+  readRecordedFigure,
+  linkedDefinition
 }: {
   readonly reading: ReaderBuildReading;
   readonly sandboxOrigin: string;
   readonly readRecordedTable?: ReadRecordedTable;
   readonly readRecordedFigure?: ReadRecordedFigure;
+  readonly linkedDefinition?: LinkedDefinition;
 }) {
   if (reading.kind !== 'read') {
     return (
@@ -193,6 +206,7 @@ export function ArticleReading({
       record={readRecord(record)}
       readRecordedTable={readRecordedTable}
       readRecordedFigure={readRecordedFigure}
+      linkedDefinition={linkedDefinition}
     />
   );
 }

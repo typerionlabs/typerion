@@ -154,9 +154,38 @@ test('a hover low on a phone screen opens inside the screen and the cell, in eve
   );
 });
 
+test('a text cell loads no diagram grammar until a fence names one, then colors that diagram', async () => {
+  // The page's buffer of fetches is full by now, and a grammar fetched from here on must be seen.
+  performance.clearResourceTimings();
+  const {view, parent} = mount('## Moons\n\nPlain prose with `code`.\n', undefined, 'md');
+  await new Promise(resolve => requestAnimationFrame(resolve));
+  expect(listLoadedGrammars()).toEqual([]);
+
+  view.dispatch({
+    changes: {from: view.state.doc.length, insert: '\n```mermaid\nflowchart LR\n  A --> B\n```\n'},
+    userEvent: 'input.type'
+  });
+
+  const kind = () =>
+    [...parent.querySelectorAll('.cm-line span')].find(span => span.textContent === 'flowchart');
+  await expect.poll(() => kind()?.className ?? '', {timeout: PLACEMENT_TIMEOUT_MS}).not.toBe('');
+  const line = kind()?.closest('.cm-line');
+  expect(line === null || line === undefined ? '' : getComputedStyle(line).color).not.toBe(
+    getComputedStyle(kind() ?? parent).color
+  );
+  expect(listLoadedGrammars()).toEqual(['mermaidLanguage']);
+});
+
 /*
  * Helpers.
  */
+
+/** The diagram grammars this page has fetched, by module name. */
+function listLoadedGrammars(): readonly string[] {
+  return performance
+    .getEntriesByType('resource')
+    .flatMap(entry => /\/(mermaidLanguage|dotLanguage)\.ts/.exec(entry.name)?.[1] ?? []);
+}
 
 /** @sideEffect Mounts a cell's editor, TypeScript unless said, which the test removes when it ends. */
 function mount(

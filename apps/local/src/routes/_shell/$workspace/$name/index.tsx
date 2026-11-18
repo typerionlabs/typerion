@@ -3,6 +3,7 @@ import {LibraryPage} from '@typerionlabs/editor/app';
 import {computePageTitle} from '@typerionlabs/editor/page-title';
 
 import {PAGE_NOT_FOUND_TITLE, PageNotFound} from '#/PageNotFound.tsx';
+import {readLibrarySearch} from '#/schemas/librarySearch.ts';
 
 /*
  * Constants.
@@ -24,6 +25,7 @@ const MOVED_STATUS = 301;
  * ships with every page's first load.
  */
 export const Route = createFileRoute('/_shell/$workspace/$name/')({
+  validateSearch: readLibrarySearch,
   beforeLoad: ({params}) => {
     if (params.workspace === 'examples' && MOVED_CHART_NAMES[params.name] === true) {
       throw redirect({
@@ -33,9 +35,12 @@ export const Route = createFileRoute('/_shell/$workspace/$name/')({
       });
     }
   },
-  loader: async ({params}) => {
+  // The search is read here, not as a loader dependency, so dropping the name once it's shown keeps the
+  // article as loaded.
+  loader: async ({params, location}) => {
     const {readLibraryArticle} = await import('#/lib/libraryArticleRpc.ts');
-    const answer = await readLibraryArticle({workspace: params.workspace, name: params.name});
+    const {definition} = readLibrarySearch(location.search);
+    const answer = await readLibraryArticle({workspace: params.workspace, name: params.name, definition});
     if (answer === undefined) {
       throw notFound();
     }
@@ -50,14 +55,26 @@ export const Route = createFileRoute('/_shell/$workspace/$name/')({
 });
 
 function LibraryRoute() {
-  const {article, sandboxOrigin} = Route.useLoaderData();
+  const {article, sandboxOrigin, linked} = Route.useLoaderData();
   const {workspace, name} = Route.useParams();
+  const navigate = Route.useNavigate();
+  // Once shown, the address trades the name for the cell's anchor, so a reload returns to the cell
+  // without marking it again. The loader reads no search, so the article stays as it is.
+  const showDefinition = (cellAnchor: string | undefined): void =>
+    void navigate({
+      search: {},
+      hash: cellAnchor,
+      replace: true,
+      resetScroll: false,
+      hashScrollIntoView: false
+    });
   return (
     <LibraryPage
       article={article}
       sandboxOrigin={sandboxOrigin}
       readRecordedTable={hash => readRecordedTable(workspace, name, hash)}
       readRecordedFigure={hash => readRecordedFigure(workspace, name, hash)}
+      linkedDefinition={linked === undefined ? undefined : {...linked, onShown: showDefinition}}
     />
   );
 }

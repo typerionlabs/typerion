@@ -32,19 +32,22 @@ export function ReadCell({
   prepared,
   marks,
   problems,
-  runtime
+  runtime,
+  markedLine
 }: {
   readonly entry: ArticleCell;
   readonly prepared: PreparedTemplate | undefined;
   readonly marks: TextMarks;
   readonly problems: readonly ReaderProblem[];
   readonly runtime: ReaderRuntime;
+  /** A linked definition's line in this cell, which shows its code even when the article hides it. */
+  readonly markedLine?: number;
 }) {
   const {cell, id} = entry;
   const anchor = useCellAnchor<HTMLLIElement>(cell.name);
   const {run, fileWait} = useCellRunWithFileWait(runtime.runs, cell.name);
   const parts = cell.read ?? DEFAULT_READ_PARTS;
-  const showsCode = parts.includes('code');
+  const showsCode = parts.includes('code') || markedLine !== undefined;
   const showsOutput = parts.includes('output');
   const isShown = showsCode || showsOutput;
   const renderView = computeViewFrame(cell, run, runtime.sandboxOrigin, runtime.runtimeKey, 'loading');
@@ -60,7 +63,7 @@ export function ReadCell({
       aria-label={`Cell ${cell.name}`}
       data-reader-id={id}
     >
-      {showsCode && <ReadSource cell={cell} />}
+      {showsCode && <ReadSource cell={cell} markedLine={markedLine} />}
       <ReadProblems problems={problems} run={run} fileWait={fileWait} />
       {renderView !== undefined && !showsOutput && (
         <OutputBoundary cellName={cell.name} drawnFrom={[runtime.runtimeKey, cell.name]}>
@@ -84,12 +87,18 @@ export function ReadCell({
   );
 }
 
-function ReadSource({cell}: {readonly cell: ArticleCell['cell']}) {
+function ReadSource({
+  cell,
+  markedLine
+}: {
+  readonly cell: ArticleCell['cell'];
+  readonly markedLine: number | undefined;
+}) {
   return (
     <div className={codeArea}>
       <OutputBoundary cellName={cell.name} drawnFrom={[cell.source, cell.shell]}>
         {cell.shell === undefined ? (
-          <ReadCodeBlock source={cell.source} language={cell.language} />
+          <ReadCodeBlock source={cell.source} language={cell.language} markedLine={markedLine} />
         ) : (
           <TabBar
             label={`Source of cell ${cell.name}`}
@@ -98,7 +107,7 @@ function ReadSource({cell}: {readonly cell: ArticleCell['cell']}) {
               {
                 value: 'ts',
                 label: 'TS',
-                panel: <ReadCodeBlock source={cell.source} language="ts" />
+                panel: <ReadCodeBlock source={cell.source} language="ts" markedLine={markedLine} />
               },
               {
                 value: 'html',

@@ -1,9 +1,10 @@
 import type {ReaderImports} from '@typerionlabs/runtime';
-import {Button} from '@typerionlabs/ui';
-import {useEffect, useEffectEvent, useRef} from 'react';
+import {Button, Notice} from '@typerionlabs/ui';
+import {useEffect, useEffectEvent, useRef, useState} from 'react';
 import type {MouseEvent, Ref} from 'react';
 
 import type {CellProblem} from '#/cellProblems.ts';
+import {computeCellAnchor} from '#/lib/cellAnchor.ts';
 import {createNearScreenObserver} from '#/lib/nearScreen.ts';
 import {RUNTIME_UNREACHABLE_TEXT} from '#/lib/runtimeLoad.ts';
 import {ReadCell} from '#/ReadCell.tsx';
@@ -17,6 +18,7 @@ import type {
   ArticleCell,
   ArticleProblems,
   ArticleProse,
+  LinkedDefinition,
   PreparedTemplate,
   ReaderNoteMark,
   ReaderRuntime
@@ -33,6 +35,12 @@ type CitationOrigin = {
 
 const NO_PROBLEMS: readonly CellProblem[] = [];
 
+/** How long the layout holds still before a linked definition's cell is left to move with the page. */
+const SETTLE_MS = 5000;
+
+/** What a reader does to move the page themselves, which ends the hold on a linked definition. */
+const READER_MOVES = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
+
 /** An ordered live article. Its host owns the heading, page frame and runtime session. */
 export function NotebookArticle({
   cells,
@@ -40,7 +48,8 @@ export function NotebookArticle({
   problems,
   runtime,
   listRef,
-  pythonPrestart
+  pythonPrestart,
+  linkedDefinition
 }: {
   readonly cells: readonly ArticleCell[];
   readonly text: ArticleProse;
@@ -51,8 +60,15 @@ export function NotebookArticle({
     readonly imports: ReaderImports | undefined;
     readonly onPreload: () => void;
   };
+  /** A definition the page's address names, read once, as the article first renders. */
+  readonly linkedDefinition?: LinkedDefinition;
 }) {
   const root = useRef<HTMLElement>(null);
+  // Kept once read, so the mark stays after the host's address drops the name.
+  const [shown] = useState(linkedDefinition);
+  const announceShown = useEffectEvent((cellAnchor: string | undefined) =>
+    linkedDefinition?.onShown?.(cellAnchor)
+  );
   const origins = useRef(new Map<string, CitationOrigin>());
   const presentation = computeArticlePresentation(cells, text);
   const admission = useRef({
@@ -114,6 +130,16 @@ export function NotebookArticle({
     };
   }, [cells, runtime.runs, runtime.runtimeKey, runtime.runId]);
 
+  useEffect(() => {
+    if (shown === undefined) {
+      return;
+    }
+    const cellName = shown.place?.cellName;
+    const release = revealDefinition(root.current, cellName);
+    announceShown(cellName === undefined ? undefined : computeCellAnchor(cellName));
+    return release;
+  }, [shown]);
+
   const rememberCitation = (event: MouseEvent<HTMLElement>): void => {
     if (!checkCanFollowTextAnchor(event) || !(event.target instanceof Element)) {
       return;
@@ -149,6 +175,15 @@ export function NotebookArticle({
 
   return (
     <article ref={root} className={articleColumn} onClickCapture={rememberCitation}>
+      {shown !== undefined && shown.place === undefined && (
+        <div className={readingColumn}>
+          <Notice role="status">
+            <p>
+              This notebook doesn’t define <code>{shown.name}</code>.
+            </p>
+          </Notice>
+        </div>
+      )}
       <ol ref={listRef} className={cellList} aria-label="Notebook cells">
         {cells.map(entry => (
           <ReadCell
@@ -158,6 +193,7 @@ export function NotebookArticle({
             marks={presentation.marks}
             problems={problems.get(entry.cell.name) ?? NO_PROBLEMS}
             runtime={runtime}
+            markedLine={shown?.place?.cellName === entry.cell.name ? shown.place.line : undefined}
           />
         ))}
       </ol>
@@ -172,7 +208,7 @@ export function NotebookArticle({
       ))}
       <ArticleRuntimeProblems runtime={runtime} />
       {text.notebook.referenceProblems.length > 0 && (
-        <ul className={sources} aria-label="Source problems">
+        <ul className={readingColumn} aria-label="Source problems">
           {text.notebook.referenceProblems.map(problem => (
             <li key={`${problem.from}:${problem.code}:${problem.message}`} className={errorText}>
               {problem.message}
@@ -183,12 +219,71 @@ export function NotebookArticle({
       <SourceList
         citations={text.notebook.citations}
         idPrefix={text.notebook.marks.idPrefix}
-        className={sources}
+        className={readingColumn}
         onBackToCitation={returnToCitation}
       />
     </article>
   );
 }
+
+/**
+ * Brings a linked definition's cell to the top, focuses its code unless the reader has already moved
+ * focus elsewhere, and keeps it there while the page settles. Returns what ends the hold.
+ * @sideEffect Scrolls the page and may move focus.
+ */
+function revealDefinition(article: HTMLElement | null, cellName: string | undefined): () => void {
+  if (article === null || cellName === undefined) {
+    return holdNothing;
+  }
+  const section = article.querySelector<HTMLElement>(`[data-cell="${CSS.escape(cellName)}"]`);
+  if (section === null) {
+    return holdNothing;
+  }
+  section.scrollIntoView({block: 'start'});
+  const code = section.querySelector<HTMLElement>('[data-marked-line]')?.closest('pre');
+  const active = article.ownerDocument.activeElement;
+  if (code !== null && code !== undefined && (active === null || active === article.ownerDocument.body)) {
+    code.focus({preventScroll: true});
+  }
+  return holdInPlace(article, section);
+}
+
+/**
+ * Keeps `section` where it stands on screen as cells above it draw and change height, which a browser
+ * without scroll anchoring would otherwise let push it away. The hold ends once the reader moves the
+ * page, or the article's size holds still for `SETTLE_MS`.
+ * @sideEffect Scrolls the page by each shift above the section.
+ */
+function holdInPlace(article: HTMLElement, section: HTMLElement): () => void {
+  const view = article.ownerDocument.defaultView;
+  if (view === null) {
+    return holdNothing;
+  }
+  const top = section.getBoundingClientRect().top;
+  const moves = new AbortController();
+  const settling = {timer: 0};
+  const observer = new ResizeObserver(() => {
+    const shift = section.getBoundingClientRect().top - top;
+    if (shift !== 0) {
+      // WebKit sends an options object's scroll to the page's top, so this takes plain offsets.
+      view.scrollTo(0, view.scrollY + shift);
+    }
+    view.clearTimeout(settling.timer);
+    settling.timer = view.setTimeout(release, SETTLE_MS);
+  });
+  function release(): void {
+    moves.abort();
+    observer.disconnect();
+    view?.clearTimeout(settling.timer);
+  }
+  observer.observe(article);
+  for (const move of READER_MOVES) {
+    view.addEventListener(move, release, {capture: true, passive: true, signal: moves.signal});
+  }
+  return release;
+}
+
+function holdNothing(): void {}
 
 function ArticleNotes({
   entry,
@@ -473,7 +568,7 @@ const cellList = css({
   padding: 'none',
   minWidth: 'none'
 });
-const sources = css({
+const readingColumn = css({
   width: 'fill',
   maxWidth: 'readableColumn',
   marginInline: 'auto',

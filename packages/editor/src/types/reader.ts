@@ -163,6 +163,23 @@ export type ReaderRuntime = {
 export type ArticleProblems = ReadonlyMap<string, readonly ReaderProblem[]>;
 
 /**
+ * A definition another notebook's link names, which a reader shows once: the defining cell's code,
+ * hidden or not, with its line marked. Its host finds the place where it has the notebook, so a page
+ * with no link loads nothing to find one.
+ */
+export type LinkedDefinition = {
+  readonly name: string;
+  /** The cell that defines it and the line, counted from 1, or `undefined` when the notebook doesn't. */
+  readonly place: {readonly cellName: string; readonly line: number} | undefined;
+  /**
+   * Called once the reader has shown it, with the anchor of the cell it marked, or `undefined` when the
+   * notebook doesn't define it. A host's address can then trade the name for the anchor, so a reload
+   * returns to the cell without marking it again.
+   */
+  readonly onShown?: (cellAnchor: string | undefined) => void;
+};
+
+/**
  * The notebook and trusted build prepared together before a reader renders. It is plain JSON by type,
  * with no `Map`, `Date`, `null` or key whose value is `undefined`, so a host stores it as it is. Order
  * lives only in arrays: the page's cells, each cell's problems, and the parts of its text. A record is

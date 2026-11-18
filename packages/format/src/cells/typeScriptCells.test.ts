@@ -3,7 +3,8 @@ import {describe, expect, it} from 'vite-plus/test';
 import {
   checkHasTypeScriptDefaultExport,
   listTypeScriptExportPositions,
-  listTypeScriptImports
+  listTypeScriptImports,
+  listTypeScriptShares
 } from '#/cells/typeScriptCells.ts';
 
 /*
@@ -276,5 +277,33 @@ describe('listTypeScriptExportPositions', () => {
     expect(
       listTypeScriptExportPositions("import {a} from 'cell:a';\nexport const el = <p>{a}</p>;")
     ).toBeUndefined();
+  });
+});
+
+describe('listTypeScriptShares', () => {
+  it('says where each export comes from: written here, imported then exported, re-exported, or passed on whole', () => {
+    const source = [
+      "import {a as b} from 'cell:x';",
+      "export {byKey as measuredByName} from 'cell:measured';",
+      'const q = 1;',
+      'export {q as r, b};',
+      '/* export const fake = 1 */',
+      'const note = `export const fake = 2`;',
+      'export const total = 2;',
+      "export * from 'cell:rest';"
+    ].join('\n');
+    const total = source.indexOf('total');
+
+    expect(listTypeScriptShares(source, 'measuredByName')).toEqual([
+      {kind: 'imported', specifier: 'cell:measured', name: 'byKey'}
+    ]);
+    expect(listTypeScriptShares(source, 'b')).toEqual([{kind: 'imported', specifier: 'cell:x', name: 'a'}]);
+    expect(listTypeScriptShares(source, 'r')).toEqual([
+      {kind: 'written', from: source.indexOf('q as'), to: source.indexOf('q as') + 1}
+    ]);
+    expect(listTypeScriptShares(source, 'total')).toEqual([{kind: 'written', from: total, to: total + 5}]);
+    expect(listTypeScriptShares(source, 'fake')).toEqual([
+      {kind: 'imported', specifier: 'cell:rest', name: 'fake'}
+    ]);
   });
 });

@@ -23,6 +23,8 @@ export type PythonProject = {
   readonly files: ReadonlyMap<string, string>;
   readonly sourcePathByCell: ReadonlyMap<string, string>;
   readonly cellNameByModule: ReadonlyMap<string, string>;
+  /** The imported notebook each of its files belongs to, its stub and its private code, by path. */
+  readonly notebookByPath: ReadonlyMap<string, string>;
   /**
    * The `cell` modules a cell runs with but no stub types: a cell in another language, or a Python
    * module two cells' names share.
@@ -335,6 +337,7 @@ export function computePythonProject(
     ]),
     sourcePathByCell,
     cellNameByModule: new Map(publicModules.map(({cell, module}) => [module, cell.name])),
+    notebookByPath: computeNotebookByPath(notebookSources, typeScriptStubs),
     untypedCellModules: new Set(
       cells
         .filter(cell => cell.language !== 'md')
@@ -499,17 +502,14 @@ function computeNotebookFiles(
 ): readonly (readonly [string, string])[] {
   const entries = [...notebookSources];
   const files = entries.flatMap(([path, source], index): readonly (readonly [string, string])[] => {
-    const sourceModule = `_source_${index}`;
+    const sourceModule = computeNotebookSourceModule(index);
     const names = [...new Set(listPythonExports(source))].filter(checkIsIdentifier);
     const stub = [
       `__all__ = ${JSON.stringify(names)}`,
       ...names.map(name => `from ${NOTEBOOK_SOURCE_MODULE}.${sourceModule} import ${name} as ${name}`),
       ''
     ].join('\n');
-    return [
-      ...computeNotebookPackageFiles(path, stub),
-      [`${PROJECT_ROOT}/${NOTEBOOK_SOURCE_MODULE}/${sourceModule}.py`, source]
-    ];
+    return [...computeNotebookPackageFiles(path, stub), [computeNotebookSourcePath(index), source]];
   });
   return entries.length === 0
     ? []
@@ -559,8 +559,42 @@ function computeNotebookPackageFiles(path: string, stub: string): readonly (read
   return [
     [`${PROJECT_ROOT}/${parts.slice(0, 2).join('/')}/__init__.pyi`, ''],
     ...packages,
-    [`${PROJECT_ROOT}/${parts.join('/')}.pyi`, stub]
+    [computeNotebookStubPath(path), stub]
   ];
+}
+
+/** Each imported notebook's files, its stub and any private Python code, with the notebook they belong to. */
+function computeNotebookByPath(
+  notebookSources: ReadonlyMap<string, string>,
+  typeScriptStubs: TypeScriptStubs
+): ReadonlyMap<string, string> {
+  const pythonFiles = [...notebookSources.keys()].flatMap((path, index) => {
+    const specifier = readNativeNotebookSpecifier(path);
+    if (specifier === undefined) {
+      return [];
+    }
+    return [
+      [computeNotebookStubPath(path), specifier],
+      [computeNotebookSourcePath(index), specifier]
+    ] as const;
+  });
+  const typeScriptFiles = [...typeScriptStubs.keys()].flatMap(path => {
+    const specifier = readNativeNotebookSpecifier(path);
+    return specifier === undefined ? [] : [[computeNotebookStubPath(path), specifier] as const];
+  });
+  return new Map([...pythonFiles, ...typeScriptFiles]);
+}
+
+function computeNotebookStubPath(path: string): string {
+  return `${PROJECT_ROOT}/${path.split('.').join('/')}.pyi`;
+}
+
+function computeNotebookSourceModule(index: number): string {
+  return `_source_${index}`;
+}
+
+function computeNotebookSourcePath(index: number): string {
+  return `${PROJECT_ROOT}/${NOTEBOOK_SOURCE_MODULE}/${computeNotebookSourceModule(index)}.py`;
 }
 
 /** The module a Python cell imports another cell as, under `cell`. */

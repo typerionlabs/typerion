@@ -31,6 +31,7 @@
       "default": "./styled-system/jsx/*.js"
     },
     "./leaving-page": "./src/lib/leavingPage.ts",
+    "./linked-definition": "./src/linkedDefinition.ts",
     "./notebook-copy": "./src/notebookCopy.ts",
     "./page-title": "./src/lib/pageTitle.ts",
     "./panda/*": "./dist/panda/*",

@@ -93,12 +93,20 @@ function readRuntimeFilesOrigin(): string | undefined {
 }
 
 /**
- * A library node's page, where this app shows it, or `undefined` for a node the library doesn't hold.
- * The page opens at its top, whichever of its names was asked for.
+ * A library node's page, where this app shows it, or `undefined` for a node the library doesn't hold. A
+ * notebook's page names the definition asked for, which its article shows. A constants set's page lists
+ * every constant, so it opens at its top.
  */
-function readLibraryPath(specifier: string): string | undefined {
+function readLibraryPath(specifier: string, name: string | undefined): string | undefined {
   const node = LIBRARY_NODES.find(entry => `typerion:${entry.workspace}/${entry.name}` === specifier);
-  return node === undefined ? undefined : `/${node.workspace}/${node.name}`;
+  if (node === undefined) {
+    return undefined;
+  }
+  const path = `/${node.workspace}/${node.name}`;
+  if (node.kind === 'constants' || name === undefined) {
+    return path;
+  }
+  return `${path}?${new URLSearchParams({definition: name})}`;
 }
 
 function usePathname(): string {

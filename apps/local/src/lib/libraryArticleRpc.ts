@@ -4,17 +4,25 @@
 
 import {createServerFn} from '@tanstack/react-start';
 import {getRequest} from '@tanstack/react-start/server';
-import type {LibraryPageArticle} from '@typerionlabs/editor/app';
+import type {LibraryPageArticle, LinkedDefinition} from '@typerionlabs/editor/app';
 import * as v from 'valibot';
 
 import {computeSandboxOrigin} from '#/lib/origins.ts';
+import {definitionNameSchema} from '#/schemas/librarySearch.ts';
 
 /*
  * Types.
  */
 
-/** A library address's page: its article, and the sandbox its cells run in. */
-export type ArticleAnswer = {readonly article: LibraryPageArticle; readonly sandboxOrigin: string};
+/**
+ * A library address's page: its article, the sandbox its cells run in, and where the article defines
+ * the name its address links to, when it links to one.
+ */
+export type ArticleAnswer = {
+  readonly article: LibraryPageArticle;
+  readonly sandboxOrigin: string;
+  readonly linked: Omit<LinkedDefinition, 'onShown'> | undefined;
+};
 
 /*
  * Schemas.
@@ -22,7 +30,8 @@ export type ArticleAnswer = {readonly article: LibraryPageArticle; readonly sand
 
 const addressSchema = v.strictObject({
   workspace: v.pipe(v.string(), v.regex(/^[a-z0-9-]+$/)),
-  name: v.pipe(v.string(), v.regex(/^[a-z0-9-]+$/))
+  name: v.pipe(v.string(), v.regex(/^[a-z0-9-]+$/)),
+  definition: v.optional(definitionNameSchema)
 });
 
 /*
@@ -50,7 +59,7 @@ const readArticle = createServerFn({method: 'GET'})
       return undefined;
     }
     const sandboxOrigin = computeSandboxOrigin(`${data.workspace}-${data.name}`, new URL(getRequest().url));
-    return {article, sandboxOrigin};
+    return {article, sandboxOrigin, linked: await findLinked(article, data.definition)};
   });
 
 /*
@@ -58,12 +67,30 @@ const readArticle = createServerFn({method: 'GET'})
  */
 
 /**
- * The page at `<workspace>/<name>`, or `undefined` for an address the library doesn't hold.
+ * The page at `<workspace>/<name>`, or `undefined` for an address the library doesn't hold, with where
+ * it defines `definition` when the address names one.
  * @throws When the library's notebook there can't be prepared, naming it.
  */
 export function readLibraryArticle(address: {
   readonly workspace: string;
   readonly name: string;
+  readonly definition: string | undefined;
 }): Promise<ArticleAnswer | undefined> {
   return readArticle({data: address});
+}
+
+/**
+ * Where a notebook article defines `name`, found here on the server, so a reader's page loads nothing
+ * to find it. A constants set lists every constant at once, so it links to none.
+ */
+async function findLinked(
+  article: LibraryPageArticle,
+  name: string | undefined
+): Promise<ArticleAnswer['linked']> {
+  if (name === undefined || article.kind !== 'notebook') {
+    return undefined;
+  }
+  const cells = article.reading.kind === 'read' ? article.reading.source.page.cells : [];
+  const {findDefinitionPlace} = await import('@typerionlabs/editor/linked-definition');
+  return {name, place: findDefinitionPlace(cells, name)};
 }
