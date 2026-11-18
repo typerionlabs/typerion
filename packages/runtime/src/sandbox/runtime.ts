@@ -37,6 +37,8 @@ import {
   RUNTIME_BRIDGE_KEY
 } from '#/sandbox/cellModules.ts';
 import type {ExecutionCell, ExecutionSelection, PreludeBinding, RerunCause} from '#/sandbox/cellModules.ts';
+import {createChartIdentities, writeChartText} from '#/sandbox/chartIdentities.ts';
+import type {ChartIdentityLife} from '#/sandbox/chartIdentities.ts';
 import {createChartPick, readChartPickOptions} from '#/sandbox/chartSelection.ts';
 import type {ChartPickOptions} from '#/sandbox/chartSelection.ts';
 import type {ControlPlacer} from '#/sandbox/controls.ts';
@@ -249,14 +251,6 @@ type ChartQuery = Extract<HostMessage, {readonly type: 'redraw-chart'}>;
 
 type ChartPickControl = Extract<ControlDescriptor, {kind: 'chartPick'}>;
 type ChartPointProjection = NonNullable<TableQuery['pointProjection']>;
-
-type ChartIdentity = {
-  /** The figure's spec, or its SVG, which a pick keeps its identity across runs while unchanged. */
-  readonly figureText: string;
-  readonly optionKey: string;
-  readonly bindingId: string;
-  readonly generation: number | undefined;
-};
 
 type Invalidation = Parameters<Parameters<typeof beginTracking>[0]>[0];
 
@@ -489,7 +483,6 @@ window.addEventListener('pagehide', event => {
 });
 
 const outcomeByCell = new Map<string, StepOutcome>();
-const chartIdentityByCell = new Map<string, ChartIdentity>();
 
 /** The latest run's cells, and the package modules its build pinned, which its reruns keep. */
 const notebook: {
@@ -532,6 +525,7 @@ const exportNameBySignal = new WeakMap<Signal<unknown>, string>();
 
 /** Counts every cell run, so each run's modules name their own. */
 const nextRunKey = {value: 0};
+const chartIdentities = createChartIdentities(() => String(nextRunKey.value));
 
 /**
  * The run whose body is running now, which owns what packages add to the page meanwhile, so it ends
@@ -1938,7 +1932,7 @@ function retirePreviousCells(names: ReadonlySet<string>): void {
       retireNativeCell(cellName, owner);
       dropCell(cellName);
       keptControlsByCell.delete(cellName);
-      chartIdentityByCell.delete(cellName);
+      chartIdentities.forget(cellName);
       tableSelections.dropCells([cellName]);
     }
   }
@@ -2140,6 +2134,7 @@ async function runStep(batch: ExecutionBatch, step: ExecutableStep): Promise<Ste
   if (blockedBy !== undefined) {
     return skipCellStep(execution, step, blockedBy);
   }
+  chartIdentities.start(step.name, batch.mode === 'reactive' ? 'reactive' : 'other');
   prepareScheduledBody(execution, step);
   const outcome = await runCell(execution, step);
   recordStepOutcome(execution, step, outcome);
@@ -2603,7 +2598,7 @@ function acceptNativeOutcome(
       result.valueControls,
       readNativeChartBindingId(step, result),
       (call, placer) => {
-        admitNativeChart(owner, result, call, placer);
+        admitNativeChart(step.name, owner, result, call, placer);
       }
     );
   }
@@ -2618,13 +2613,14 @@ function acceptNativeOutcome(
 /** @sideEffect Keeps a native pick's identity through reader-driven body reruns and zoom redraws. */
 function readNativeChartBindingId(step: LaneStep, result: LaneResult): string | undefined {
   const chart = result.valueControls?.find(control => control.kind === 'chartPick');
-  if (chart === undefined) {
+  if (chart === undefined || 'source' in chart) {
     return undefined;
   }
   return readChartBindingId(
     step.name,
     step.source,
-    readChartPickOptions({pick: chart.options.pick, label: chart.options.label})
+    readChartPickOptions({pick: chart.options.pick, label: chart.options.label}),
+    'every-run'
   );
 }
 
@@ -2647,8 +2643,14 @@ function computeNativeFigure(
   };
 }
 
-/** @sideEffect Registers the current native body's chart and releases it with that body. */
+/**
+ * A reactive rerun that draws the same figure from the same rows keeps the chart's binding, as a
+ * TypeScript chart does, so a key or click the reader makes while their own pick reruns the cell reaches
+ * the chart still drawn.
+ * @sideEffect Registers the current native body's chart and releases it with that body.
+ */
 function admitNativeChart(
+  cellName: string,
   owner: CellRun,
   result: LaneResult,
   call: Extract<NativeValueControl, {readonly kind: 'chartPick'}>,
@@ -2660,7 +2662,12 @@ function admitNativeChart(
   }
   const binding = createChartPick({
     placer,
-    bindingId: `native-${owner.key}`,
+    bindingId: readChartBindingId(
+      cellName,
+      writeChartText([chart.display, chart.table.rows, call.source]),
+      call.options,
+      'reactive-reruns'
+    ),
     source: chart.source,
     options: call.options,
     isCurrent: () => owner.hasFinished() && !owner.isAbandoned()
@@ -3308,7 +3315,7 @@ function failCellModule(
     return 'skipped';
   }
   cellRun.stopEffects();
-  chartIdentityByCell.delete(name);
+  chartIdentities.forget(name);
   const durationMs = performance.now() - startedAt;
   const failure = describeCellError(error, step, cellRun.execution);
   const finishedControls = cellRun.controls.finish({});
@@ -3937,7 +3944,7 @@ function createRunViewParts(
       }
       const binding = createChartPick({
         placer: controls.placer,
-        bindingId: readChartBindingId(cellName, figureText, options),
+        bindingId: readChartBindingId(cellName, figureText, options, 'every-run'),
         source,
         options,
         isCurrent
@@ -3956,37 +3963,25 @@ function createRunViewParts(
   };
 }
 
-/** @sideEffect Retains a logical figure identity only while its authored spec and pick stay the same. */
-function readChartBindingId(cellName: string, figureText: string, options: ChartPickOptions): string {
-  const optionKey = JSON.stringify(options);
-  const generation = generationByCell.get(cellName);
-  const previous = chartIdentityByCell.get(cellName);
-  if (checkIsSameChartBinding(previous, figureText, optionKey, generation)) {
-    return previous.bindingId;
-  }
-  const bindingId = String(nextRunKey.value);
-  chartIdentityByCell.set(cellName, {figureText, optionKey, bindingId, generation});
-  return bindingId;
-}
-
-function checkIsSameChartBinding(
-  previous: ChartIdentity | undefined,
+/** @sideEffect Retains a logical figure identity only while its figure and pick stay the same. */
+function readChartBindingId(
+  cellName: string,
   figureText: string,
-  optionKey: string,
-  generation: number | undefined
-): previous is ChartIdentity {
-  return (
-    previous !== undefined &&
-    previous.generation === generation &&
-    previous.figureText === figureText &&
-    previous.optionKey === optionKey
-  );
+  options: ChartPickOptions,
+  life: ChartIdentityLife
+): string {
+  return chartIdentities.read(cellName, {
+    figureText,
+    options,
+    generation: generationByCell.get(cellName),
+    life
+  });
 }
 
 /** @sideEffect Retires the chart binding when the completed cell no longer has a chart pick. */
 function releaseUnusedChartIdentity(cellName: string, controls: readonly ControlDescriptor[]): void {
   if (!controls.some(control => control.kind === 'chartPick')) {
-    chartIdentityByCell.delete(cellName);
+    chartIdentities.forget(cellName);
   }
 }
 
@@ -4105,7 +4100,7 @@ function dropCells(names: readonly string[]): void {
 /** @sideEffect Removes a retired owner's runtime resources and native namespace membership. */
 function retireCellIncarnation(name: string): void {
   generationByCell.delete(name);
-  chartIdentityByCell.delete(name);
+  chartIdentities.forget(name);
   heldCells.delete(name);
   pendingStarts.delete(name);
   dropCell(name);

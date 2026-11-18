@@ -1,5 +1,5 @@
 import {expect, test} from '@playwright/test';
-import type {Locator} from '@playwright/test';
+import type {Locator, Page} from '@playwright/test';
 
 import {openNotebookText} from './page.fixture.ts';
 
@@ -9,10 +9,11 @@ import {openNotebookText} from './page.fixture.ts';
 
 const LOAD_MS = 300_000;
 const RERUN_MS = 60_000;
+/** Long enough that keys pressed as a pick's rerun finishes land while any redraw it starts is under way. */
+const SHAPES_DELAY_MS = 5_000;
 const MAPS = [
   {
     language: 'ts',
-    isRedrawnByPick: false,
     first: 'United States of America',
     source: `import {chart} from 'typerion:view';
 const topology = await (await fetch('/data/countries-110m.json')).json() as {objects: {countries: {geometries: {properties: {name: string}}[]}}};
@@ -30,7 +31,6 @@ table([{countries: picked.get().rows.map(row => row.country).join(',') || 'empty
   },
   {
     language: 'python',
-    isRedrawnByPick: true,
     first: 'United States of America',
     source: `import json
 import altair as alt
@@ -51,7 +51,6 @@ table([{'countries': ','.join(str(row['country']) for row in picked.rows) or 'em
   },
   {
     language: 'r',
-    isRedrawnByPick: true,
     first: 'Mexico',
     source: `library(ggplot2)
 shapes <- sf::st_read('/data/countries-110m.json', layer = 'countries', crs = 4326, quiet = TRUE)
@@ -75,29 +74,9 @@ for (const map of MAPS) {
     page
   }, info) => {
     test.setTimeout(2 * LOAD_MS);
-    await openNotebookText(
-      page,
-      'maps.typerion.md',
-      `---\ntyperion: 1\ntitle: Countries\n---\n\n\`\`\`${map.language} {#world}\n${map.source}\n\`\`\`\n\n\`\`\`${map.language} {#reader}\n${map.reader}\n\`\`\`\n`
-    );
-    await page.getByRole('button', {name: 'Run cell reader', exact: true}).click();
-    const frameElement = page.locator('iframe[title="Figure of cell world"]');
-    const frame = frameElement.contentFrame();
-    const chart = frame.locator('[data-display]');
-    await expect(chart).toHaveAttribute('tabindex', '0', {timeout: LOAD_MS});
-    const result = page.getByRole('table').filter({hasText: 'countries'}).getByRole('cell');
-    await expect(result).toHaveText('empty', {timeout: LOAD_MS});
-    // A Python or R chart's cell runs again for each pick, and the new run draws its chart afresh. The
-    // chart takes the next key or click once that drawing shows the pick, since the old run refuses it.
+    const {frameElement, chart, result} = await openMap(page, map);
     const pick = async (gesture: () => Promise<void>, pickedCount: number): Promise<void> => {
-      await chart
-        .locator('svg')
-        .first()
-        .evaluate(svg => svg.setAttribute('data-drawn-before-pick', ''));
       await gesture();
-      if (map.isRedrawnByPick) {
-        await expect(chart.locator('svg[data-drawn-before-pick]')).toHaveCount(0, {timeout: RERUN_MS});
-      }
       await expect(chart.locator('[data-mark-picked]')).toHaveCount(pickedCount, {timeout: RERUN_MS});
       await expect(chart).toHaveAttribute('data-point-picking', '');
     };
@@ -127,11 +106,49 @@ for (const map of MAPS) {
     await page.keyboard.press('Escape');
     await expect(result).toHaveText('empty', {timeout: RERUN_MS});
   });
+
+  test(`${map.language} countries take keys at once while a pick reruns the cell`, async ({page}) => {
+    test.setTimeout(2 * LOAD_MS);
+    const {chart, result} = await openMap(page, map);
+    // Slow shapes hold any redraw a pick's rerun starts, so the keys after it land while one is under way.
+    await page.route('**/data/countries-110m.json', async route => {
+      await new Promise(resolve => setTimeout(resolve, SHAPES_DELAY_MS));
+      await route.continue();
+    });
+    await chart.focus();
+    await page.keyboard.press('Home');
+    await page.keyboard.press('Enter');
+    await expect(result).toHaveText(map.first, {timeout: RERUN_MS});
+    for (const key of ['Escape', 'Home', 'ArrowRight', 'Enter']) {
+      await page.keyboard.press(key);
+    }
+    // Escape let go of the first country, so only the second stays picked. Lost keys keep the first.
+    await expect(chart.locator('[data-mark-picked]')).toHaveCount(1, {timeout: RERUN_MS});
+    await expect(result).not.toHaveText(/empty|,/, {timeout: RERUN_MS});
+    await expect(result).not.toContainText(map.first, {timeout: RERUN_MS});
+    await expect(page.getByRole('button', {name: 'Show 1 picked', exact: true})).toBeVisible();
+  });
 }
 
 /*
  * Helpers.
  */
+
+/** @sideEffect Opens a notebook of the map and its reader, and runs both until the map takes keys. */
+async function openMap(page: Page, map: (typeof MAPS)[number]) {
+  await openNotebookText(
+    page,
+    'maps.typerion.md',
+    `---\ntyperion: 1\ntitle: Countries\n---\n\n\`\`\`${map.language} {#world}\n${map.source}\n\`\`\`\n\n\`\`\`${map.language} {#reader}\n${map.reader}\n\`\`\`\n`
+  );
+  await page.getByRole('button', {name: 'Run cell reader', exact: true}).click();
+  const frameElement = page.locator('iframe[title="Figure of cell world"]');
+  const chart = frameElement.contentFrame().locator('[data-display]');
+  await expect(chart).toHaveAttribute('tabindex', '0', {timeout: LOAD_MS});
+  const result = page.getByRole('table').filter({hasText: 'countries'}).getByRole('cell');
+  await expect(result).toHaveText('empty', {timeout: LOAD_MS});
+  return {frameElement, chart, result};
+}
 
 /**
  * A point inside a country's painted shape, including a country that crosses the dateline.
