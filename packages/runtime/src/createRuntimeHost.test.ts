@@ -1703,7 +1703,7 @@ export const seen = title.get();`
           type: 'cell-finished',
           name: 'panel',
           exports: expect.arrayContaining([
-            {name: 'parsed', preview: '{ready: true}'},
+            {name: 'parsed', preview: '{ready: true}', isExpandable: true},
             {name: 'seen', preview: '"Reader title"'}
           ])
         })
@@ -4489,6 +4489,39 @@ table(Array.from({length: ${HUGE_TABLE_ROWS}}, () => ({text: 'x'.repeat(100)})))
     expect(await runtime.host.exportTable('huge')).toBeUndefined();
   });
 
+  test("opens an export one level at a time from the cell's last run, and says when a path leads nowhere", async () => {
+    const runtime = startRuntime();
+    expect(await runtime.host.inspectValue('weather', 'forecast', [])).toBeUndefined();
+    await runAndWait(runtime, [
+      {name: 'weather', javascript: `export const forecast = {city: 'Seattle', hours: [1, 2]};`}
+    ]);
+    const finished = runtime.messages.find(message => message.type === 'cell-finished');
+
+    expect(finished?.type === 'cell-finished' && finished.exports).toEqual([
+      {name: 'forecast', preview: '{city: "Seattle", hours: [1, 2]}', isExpandable: true}
+    ]);
+    expect(await runtime.host.inspectValue('weather', 'forecast', [1])).toEqual({
+      outcome: 'children',
+      entries: [
+        {label: '0', preview: '1'},
+        {label: '1', preview: '2'}
+      ],
+      totalCount: 2
+    });
+    expect(
+      await runtime.host.inspectValue(
+        'weather',
+        'forecast',
+        Array.from({length: 101}, () => 0)
+      )
+    ).toBe(undefined);
+    expect(await runtime.host.inspectValue('weather', 'missing', [])).toEqual({outcome: 'gone'});
+    expect(await runtime.host.inspectValue('elsewhere', 'forecast', [])).toEqual({outcome: 'gone'});
+
+    await runAndWait(runtime, [{name: 'weather', javascript: `export const forecast = {city: 'Oslo'};`}]);
+    expect(await runtime.host.inspectValue('weather', 'forecast', [1])).toEqual({outcome: 'gone'});
+  });
+
   test('picks made before the runtime is ready count, and a later pick runs the cells that read it', async () => {
     const runtime = startRuntime();
     runtime.host.setTableSelection('picker', ['Mars', 'Pluto'], 1);
@@ -4934,7 +4967,10 @@ export const faces = loaded.join(', ');`;
     expect(results).toEqual([
       finished('classes', {classes: '"card active"'}),
       finished('greeting', {greeting: '"card active ready"'}),
-      finished('badge', {badge: expect.any(String)})
+      {
+        ...(finished('badge', {}) as object),
+        exports: [{name: 'badge', preview: expect.any(String), isExpandable: true}]
+      }
     ]);
   });
 

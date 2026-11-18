@@ -1,4 +1,4 @@
-import {lazy, Suspense, useId} from 'react';
+import {useId} from 'react';
 import {useLocale} from 'react-aria-components';
 
 import {assertBounds, assertDay, assertRangeOrder, assertWallClock, assertZonedClock} from '#/dateChecks.ts';
@@ -7,6 +7,7 @@ import type {DatePart} from '#/dateParts.ts';
 import type {DateField} from '#/DatePickerField.tsx';
 import {calendarGlyph} from '#/glyphs.tsx';
 import {Icon} from '#/Icon.tsx';
+import {createLazyPart} from '#/lazyPart.ts';
 import {useLazyPicker} from '#/lazyPicker.ts';
 import {ResetButton} from '#/ResetButton.tsx';
 import type {ControlAvailability, ControlInteraction} from '#/types/controls.ts';
@@ -55,7 +56,9 @@ type FieldProps = {
  */
 
 /** Loaded apart from the page, so only a page with a date pays for the picker and its calendar. */
-const DatePickerField = lazy(() => loadDatePickerField().then(module => ({default: module.DatePickerField})));
+const DATE_PICKER_FIELD = createLazyPart(() =>
+  import('#/DatePickerField.tsx').then(module => module.DatePickerField)
+);
 
 /*
  * Components.
@@ -131,10 +134,15 @@ function PickerField({label, field, isAtDefault, zone, availability, onReset}: F
   const fieldId = useId();
   const labelId = `${fieldId}-label`;
   const isDisabled = availability === 'disabled';
-  const {hostRef, isWanted, restingButton, pickerStart} = useLazyPicker(`${fieldId}-picker`, {
+  const {
+    hostRef,
+    Picker: DatePickerField,
+    restingButton,
+    pickerStart
+  } = useLazyPicker(`${fieldId}-picker`, {
     name: 'Calendar',
     labelId,
-    preload: loadDatePickerField,
+    part: DATE_PICKER_FIELD,
     availability
   });
   // React Aria's locale: the server's during the server render and hydration, so the page hydrates the
@@ -172,19 +180,17 @@ function PickerField({label, field, isAtDefault, zone, availability, onReset}: F
       </span>
       <div className={classes.line}>
         <div ref={hostRef} className={classes.field}>
-          <Suspense fallback={resting}>
-            {isWanted ? (
-              <DatePickerField
-                label={label}
-                labelId={labelId}
-                field={field}
-                availability={availability}
-                {...pickerStart}
-              />
-            ) : (
-              resting
-            )}
-          </Suspense>
+          {DatePickerField === undefined ? (
+            resting
+          ) : (
+            <DatePickerField
+              label={label}
+              labelId={labelId}
+              field={field}
+              availability={availability}
+              {...pickerStart}
+            />
+          )}
         </div>
         {zone !== undefined && <span className={classes.zone}>{zone}</span>}
         <ResetButton
@@ -249,8 +255,4 @@ function computeFieldParts(field: Exclude<DateField, {kind: 'dateRange'}>, local
   return field.kind === 'datetime'
     ? computeDateTimeParts(field.value, locale)
     : computeDateParts(field.value, locale);
-}
-
-function loadDatePickerField() {
-  return import('#/DatePickerField.tsx');
 }

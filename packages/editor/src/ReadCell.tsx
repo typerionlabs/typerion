@@ -17,9 +17,12 @@ import {OutputBoundary} from '#/OutputBoundary.tsx';
 import {ReadCodeBlock} from '#/ReadCodeBlock.tsx';
 import {DEFAULT_READ_PARTS} from '#/readPresentation.ts';
 import type {CellRun} from '#/runStates.ts';
+import {useRunValue} from '#/runStore.ts';
 import {TextProse} from '#/TextProse.tsx';
 import type {TextMarks} from '#/textTemplate.ts';
 import type {ArticleCell, PreparedTemplate, ReaderProblem, ReaderRuntime} from '#/types/reader.ts';
+import {useValueInspection, ValueInspector} from '#/ValueInspector.tsx';
+import type {ValueInspection} from '#/ValueInspector.tsx';
 import {css} from '#styled-system/css/index.js';
 
 /**
@@ -169,6 +172,10 @@ function ReadOutput({
     </div>
   );
   const showsValues = renderView === undefined && figure === undefined && cellControls === undefined;
+  const inspection = useValueInspection(
+    runtime.onInspectValue,
+    useRunValue(runtime.runs, notebookRun => notebookRun.load)
+  );
   return (
     <div className={outputArea} {...HELD_OUTPUT}>
       <OutputBoundary
@@ -186,7 +193,13 @@ function ReadOutput({
         <ReadProse entry={entry} prepared={prepared} output={run.text} marks={marks} />
         {controls}
         {renderView?.(cellControls)}
-        <ReadRunResult cell={cell} run={run} figure={figure} showsValues={showsValues} />
+        <ReadRunResult
+          cell={cell}
+          run={run}
+          figure={figure}
+          showsValues={showsValues}
+          inspection={inspection}
+        />
       </OutputBoundary>
       <ReadRunActions cellName={cell.name} run={run} canStop={canStop} runtime={runtime} />
     </div>
@@ -197,13 +210,15 @@ function ReadRunResult({
   cell,
   run,
   figure,
-  showsValues
+  showsValues,
+  inspection
 }: {
   readonly cell: ArticleCell['cell'];
   readonly run: CellRun;
   readonly figure: ReactNode;
   /** Whether the cell's exports show, which only a cell with no view, figure or controls does. */
   readonly showsValues: boolean;
+  readonly inspection: ValueInspection;
 }) {
   if (cell.language !== 'md' && (run.status === 'idle' || run.status === 'skipped')) {
     return undefined;
@@ -211,7 +226,14 @@ function ReadRunResult({
   return (
     <>
       {figure}
-      {cell.language !== 'md' && showsValues && <ReadValues run={run} cellName={cell.name} />}
+      {cell.language !== 'md' && showsValues && run.exports.length > 0 && (
+        <ValueInspector
+          cellName={cell.name}
+          run={run}
+          label={`Values of cell ${cell.name}`}
+          inspection={inspection}
+        />
+      )}
       {run.logs.length > 0 && <ConsoleLogList run={run} />}
     </>
   );
@@ -344,22 +366,6 @@ function ReadRunNotice({run, fileWait}: {readonly run: CellRun; readonly fileWai
   );
 }
 
-function ReadValues({run, cellName}: {readonly run: CellRun; readonly cellName: string}) {
-  if (run.exports.length === 0) {
-    return undefined;
-  }
-  return (
-    <dl className={valuesList} aria-label={`Values of cell ${cellName}`}>
-      {run.exports.map(entry => (
-        <div className={valueRow} key={entry.name}>
-          <dt className={valueName}>{entry.name}</dt>
-          <dd>{entry.preview}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
 const cellSection = css({
   position: 'relative',
   display: 'flex',
@@ -414,16 +420,4 @@ const errorText = css({
   fontSize: 'log',
   whiteSpace: 'pre-wrap',
   overflowWrap: 'anywhere'
-});
-const valuesList = css({minWidth: 'none', fontFamily: 'code', fontSize: 'log', lineHeight: 'body'});
-const valueRow = css({
-  display: 'flex',
-  alignItems: 'baseline',
-  gap: 'valueRow.gap',
-  overflowWrap: 'anywhere'
-});
-const valueName = css({
-  flexShrink: '0',
-  color: 'syntax.type',
-  _after: {content: "' ='", color: 'text.muted'}
 });

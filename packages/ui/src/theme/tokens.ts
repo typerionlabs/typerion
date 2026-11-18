@@ -497,7 +497,9 @@ export const semanticTokens = defineSemanticTokens({
       weekday: {value: '{fontSizes.0.75}'}
     },
     // An author control's name and its value, in the code face, as the cell that declared it writes them.
-    authorControl: {value: '{fontSizes.0.8}'}
+    authorControl: {value: '{fontSizes.0.8}'},
+    // An inspected value's rows, in the code face at a log's size.
+    valueTree: {value: '{fontSizes.0.8}'}
   },
   fontWeights: {
     pageTitle: {value: '{fontWeights.semibold}'},
@@ -655,6 +657,12 @@ export const semanticTokens = defineSemanticTokens({
       inline: {value: '{spacing.2.4}'},
       headingTop: {value: '{spacing.1.2}'},
       headingBottom: {value: '{spacing.1.8}'}
+    },
+    // An inspected value's rows: between a key and its preview, above and below each, and each level in.
+    valueTree: {
+      gap: {value: '{spacing.1.6}'},
+      block: {value: '{spacing.0.4}'},
+      indent: {value: '{spacing.4}'}
     },
     // `snug` gives a calendar's days the room its padding would take.
     popover: {DEFAULT: {value: '{spacing.3}'}, snug: {value: '{spacing.2}'}},

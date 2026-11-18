@@ -6,20 +6,16 @@
  * opens it.
  */
 
-import {startTransition, useEffect, useRef, useState} from 'react';
+import {startTransition, useRef, useState} from 'react';
 import type {PointerEvent} from 'react';
 
 import {EARLY_PRESS_ATTRIBUTE, useEarlyInput} from '#/earlyInput.ts';
+import {useLazyPart} from '#/lazyPart.ts';
+import type {LazyPart} from '#/lazyPart.ts';
+import {useWhenNearScreen} from '#/nearScreen.ts';
 import type {ControlAvailability} from '#/types/controls.ts';
 import {useAvailabilityFence} from '#/useAvailabilityFence.ts';
 import {useIsHydrated} from '#/useIsHydrated.ts';
-
-/*
- * Constants.
- */
-
-/** How far ahead of the screen a field starts loading its picker, so it is ready when it arrives. */
-const LOAD_AHEAD_MARGIN = '400px';
 
 /*
  * Helpers.
@@ -32,21 +28,29 @@ const LOAD_AHEAD_MARGIN = '400px';
  * label, so a screen reader hears the same name before and after it wakes.
  * @sideEffect Observes the host element's distance from the screen.
  */
-export function useLazyPicker(
+export function useLazyPicker<Part>(
   buttonId: string,
   {
     name,
     labelId,
-    preload,
+    part,
     availability
-  }: {name: string; labelId: string; preload: () => unknown; availability: ControlAvailability}
+  }: {name: string; labelId: string; part: LazyPart<Part>; availability: ControlAvailability}
 ) {
   const hostRef = useRef<HTMLDivElement>(null);
   const isHydrated = useIsHydrated();
   const isDisabled = availability === 'disabled';
-  const [isWanted, setIsWanted] = useState(false);
+  const [want, setWant] = useState<'none' | 'wanted' | 'failed'>('none');
+  const isWanted = want === 'wanted';
   const [isOpenRequested, setIsOpenRequested] = useState(false);
   const [isFocusedAtStart, setIsFocusedAtStart] = useState(false);
+  // A failed load drops the ask that started it, so a retry once the field comes back to the screen
+  // never opens the picker unasked. A press asks again.
+  const {loaded: Picker} = useLazyPart(part, isWanted, () => {
+    setWant('failed');
+    setIsOpenRequested(false);
+    setIsFocusedAtStart(false);
+  });
   // An ask made before the field was disabled is dropped, so the picker never opens or takes focus from
   // it once the field is enabled again.
   if (isDisabled && (isOpenRequested || isFocusedAtStart)) {
@@ -57,13 +61,13 @@ export function useLazyPicker(
   const fenceRef = useAvailabilityFence(availability);
   // In a transition, so the resting field stays as it is while the picker loads, and the picker takes
   // its place once, when ready, rather than a second resting field in between.
-  const want = (): void => startTransition(() => setIsWanted(true));
+  const wake = (): void => startTransition(() => setWant('wanted'));
   const requestOpen = (): void => {
     if (isDisabled) {
       return;
     }
     setIsOpenRequested(true);
-    want();
+    wake();
   };
   useEarlyInput(buttonId, requestOpen, availability);
 
@@ -79,7 +83,8 @@ export function useLazyPicker(
     if (isDisabled || event.button !== 0) {
       return;
     }
-    preload();
+    // A failed load here is the field's own load's to report, which leaves the field at rest.
+    part.load().catch(() => undefined);
     const {generation} = fenceRef.current;
     const pressed = event.currentTarget;
     const pressEnd = new AbortController();
@@ -99,26 +104,13 @@ export function useLazyPicker(
     window.addEventListener('pointercancel', () => pressEnd.abort(), {signal: pressEnd.signal});
   };
 
-  useEffect(() => {
-    const host = hostRef.current;
-    if (!isHydrated || isWanted || host === null) {
-      return undefined;
-    }
-    const observer = new IntersectionObserver(
-      entries => {
-        if (entries.some(entry => entry.isIntersecting)) {
-          want();
-        }
-      },
-      {rootMargin: LOAD_AHEAD_MARGIN}
-    );
-    observer.observe(host);
-    return () => observer.disconnect();
-  }, [isHydrated, isWanted]);
+  // After a failed load, only once the field comes back to the screen, so it isn't tried over and over.
+  useWhenNearScreen(hostRef, isHydrated && !isWanted, wake, {start: want === 'failed' ? 'onReturn' : 'now'});
 
   return {
     hostRef,
-    isWanted,
+    /** The picker once it has loaded, which takes the resting field's place. */
+    Picker,
     /** Props for the resting field's button, which the picker's own button takes over from. */
     restingButton: {
       id: buttonId,

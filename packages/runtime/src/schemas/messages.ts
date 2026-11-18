@@ -32,6 +32,8 @@ import {MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
 import {
   MAX_EXPORTS,
   exportsSchema,
+  inspectedLevelSchema,
+  inspectedPathSchema,
   legendEntriesSchema,
   logEntriesSchema,
   textSchema
@@ -514,6 +516,18 @@ export const hostMessageSchema = v.variant('type', [
     cellName: textSchema
   }),
   /**
+   * Asks for one level of a cell's exported value, `path` being child indices down from the export,
+   * answered by `value-inspected`.
+   */
+  v.strictObject({
+    channel: channelSchema,
+    type: v.literal('inspect-value'),
+    requestId: requestIdSchema,
+    cellName: textSchema,
+    exportName: textSchema,
+    path: inspectedPathSchema
+  }),
+  /**
    * Asks DuckDB whether a query binds against empty tables of the columns each declares, without
    * running it, answered by `sql-checked`.
    */
@@ -784,6 +798,13 @@ export const runtimeMessageSchema = v.variant('type', [
     type: v.literal('table-exported'),
     requestId: requestIdSchema,
     json: v.optional(v.pipe(v.string(), v.maxLength(MAX_RECORDED_TABLE_LENGTH)))
+  }),
+  /** One level of an inspected value. */
+  v.strictObject({
+    channel: channelSchema,
+    type: v.literal('value-inspected'),
+    requestId: requestIdSchema,
+    level: inspectedLevelSchema
   }),
   /** What DuckDB found of a checked query. */
   v.strictObject({

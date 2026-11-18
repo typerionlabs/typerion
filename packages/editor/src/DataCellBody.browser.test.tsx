@@ -18,6 +18,7 @@ import {createMemoryHost} from '#/host.fixture.ts';
 import {pressRunAll} from '#/runtimePage.fixture.tsx';
 import {SANDBOX_PORT} from '#/sandbox.fixture.ts';
 import {createEditorStore} from '#/state/store.ts';
+import {readInspectedValue} from '#/valueInspector.fixture.ts';
 import {moveToNeighborCell} from '#/vimCells.ts';
 
 // The hoisted load barrier must exist before static imports can request the real grid module.
@@ -128,14 +129,18 @@ test(
     await userEvent.keyboard('{Enter}');
     await pressRunAll();
     await expect
-      .element(
-        screen
-          .getByRole('region', {name: 'Output of cell total'})
-          .getByRole('group', {name: 'Exports'})
-          .getByRole('listitem'),
+      .poll(
+        () =>
+          readInspectedValue(
+            screen
+              .getByRole('region', {name: 'Output of cell total'})
+              .getByRole('group', {name: 'Exports'})
+              .element(),
+            'total'
+          ),
         {timeout: TIMEOUT_MS}
       )
-      .toHaveTextContent('total7');
+      .toBe('7');
 
     const header = grid.element().querySelector<HTMLElement>('[data-row="-1"][data-column="0"]')!;
     await userEvent.dblClick(header);
@@ -168,14 +173,18 @@ test(
     await expect.element(screen.getByRole('grid', {name: 'Data of cell measurements'})).toBeVisible();
     await pressRunAll();
     await expect
-      .element(
-        screen
-          .getByRole('region', {name: 'Output of cell total'})
-          .getByRole('group', {name: 'Exports'})
-          .getByRole('listitem'),
+      .poll(
+        () =>
+          readInspectedValue(
+            screen
+              .getByRole('region', {name: 'Output of cell total'})
+              .getByRole('group', {name: 'Exports'})
+              .element(),
+            'total'
+          ),
         {timeout: TIMEOUT_MS}
       )
-      .toHaveTextContent('total7');
+      .toBe('7');
     await expect
       .poll(async () => (await host.store.open('data'))?.text, {timeout: TIMEOUT_MS})
       .toContain("from 'cell:measurements'");

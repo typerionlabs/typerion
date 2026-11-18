@@ -323,6 +323,7 @@ test('a Python execution keeps its elapsed Stop deadline across author and previ
       onRunCell: () => undefined,
       onStopCell: () => undefined,
       onControlChange: () => undefined,
+      onInspectValue: async () => undefined,
       onQueryTable: async () => undefined,
       onRedrawChart: async () => undefined,
       onPickRows: () => 'refused',
@@ -435,6 +436,7 @@ test('a cell read mode leaves out says so in its header, and the mark stands sti
           authoring={authoring}
           onStop={() => undefined}
           onControlChange={() => undefined}
+          onInspectValue={async () => undefined}
         />
       </ReadyRuntime>
     </Provider>
@@ -472,6 +474,7 @@ test('an empty output keeps its height from idle through running to finished', a
         authoring={IDLE_AUTHORING}
         onStop={() => undefined}
         onControlChange={() => undefined}
+        onInspectValue={async () => undefined}
       />
     </Provider>
   );
@@ -509,6 +512,7 @@ test('a code cell held by an empty file input shows the wait in place of its err
         authoring={IDLE_AUTHORING}
         onStop={() => undefined}
         onControlChange={() => undefined}
+        onInspectValue={async () => undefined}
       />
     </Provider>
   );
@@ -637,6 +641,7 @@ test('at desktop width Run shows its word, and no tooltip repeats it', async () 
         authoring={IDLE_AUTHORING}
         onStop={() => undefined}
         onControlChange={() => undefined}
+        onInspectValue={async () => undefined}
       />
     </Provider>
   );
@@ -679,6 +684,7 @@ test('prose creates its pluggable source surface only while editing', async () =
         authoring={IDLE_AUTHORING}
         onStop={() => undefined}
         onControlChange={() => undefined}
+        onInspectValue={async () => undefined}
       />
     </Provider>
   );
@@ -1051,6 +1057,7 @@ function RunningCell({language, runs}: {language: CellLanguage; runs?: RunStore}
         authoring={IDLE_AUTHORING}
         onStop={() => undefined}
         onControlChange={() => undefined}
+        onInspectValue={async () => undefined}
         renderSource={links => (
           <CellEditor
             cell={cell}
@@ -1086,6 +1093,7 @@ function CostCell({runs}: {runs: RunStore}) {
         authoring={IDLE_AUTHORING}
         onStop={() => undefined}
         onControlChange={() => undefined}
+        onInspectValue={async () => undefined}
         renderSource={links => (
           <CellEditor
             cell={cell}
@@ -1173,6 +1181,7 @@ function TextCell({
         anchorPrefix={anchorPrefix}
         onStop={() => undefined}
         onControlChange={onControlChange}
+        onInspectValue={async () => undefined}
       />
     </Provider>
   );

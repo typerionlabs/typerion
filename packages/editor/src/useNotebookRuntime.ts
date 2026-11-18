@@ -82,6 +82,7 @@ export function useNotebookRuntime(
   readonly listRef: RefObject<HTMLOListElement | null>;
   readonly queryTable: (cellName: string, query: TableQuery) => Promise<TablePage | undefined>;
   readonly redrawChart: RuntimeHost['redrawChart'];
+  readonly inspectValue: RuntimeHost['inspectValue'];
   readonly onStopCell: ReaderRuntime['onStopCell'];
   readonly onControlChange: ReaderRuntime['onControlChange'];
   readonly onPickRows: ReaderRuntime['onPickRows'];
@@ -97,12 +98,15 @@ export function useNotebookRuntime(
   const runningRecord = useRunningRecord(initialRun);
   const {runs} = runningRecord;
   const {recoveryKey, loseFrame, recoverPackage} = useFrameLoss(runtimeRef, runningRecord, restart);
-  // A table asks again only when its inputs change, including after the runtime is replaced.
-  const [queryTable] = useState(
-    () =>
-      (cellName: string, query: TableQuery): Promise<TablePage | undefined> =>
-        runtimeRef.current?.queryTable(cellName, query) ?? Promise.resolve(undefined)
-  );
+  // Stable, so a table or an inspector's open levels ask again only when their inputs change, including
+  // after the runtime is replaced.
+  const [{queryTable, inspectValue}] = useState(() => ({
+    queryTable: (cellName: string, query: TableQuery): Promise<TablePage | undefined> =>
+      runtimeRef.current?.queryTable(cellName, query) ?? Promise.resolve(undefined),
+    inspectValue: ((cellName, exportName, path) =>
+      runtimeRef.current?.inspectValue(cellName, exportName, path) ??
+      Promise.resolve(undefined)) satisfies RuntimeHost['inspectValue']
+  }));
   const redrawChart = useRuntimeChartRedraw(runtimeRef);
   // An effect event, so a new reader each render never restarts the runtime.
   const readStoredFile = useEffectEvent((sha256: string): Promise<FileAnswer> => {
@@ -199,6 +203,7 @@ export function useNotebookRuntime(
     listRef,
     queryTable,
     redrawChart,
+    inspectValue,
     onStopCell,
     onControlChange,
     onPickRows,

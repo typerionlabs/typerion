@@ -153,6 +153,7 @@ export type ReaderRuntime = {
   readonly onControlChange: (cellName: string, controlId: number, value: ControlValue) => void;
   readonly onQueryTable: (cellName: string, query: TableQuery) => Promise<TablePage | undefined>;
   readonly onRedrawChart: RuntimeHost['redrawChart'];
+  readonly onInspectValue: RuntimeHost['inspectValue'];
   readonly onPickRows: (cellName: string, rowIds: readonly string[]) => PickOutcome;
   readonly onMatchRows: (cellName: string, match: TableMatch) => PickOutcome;
   readonly onRetry: () => void;

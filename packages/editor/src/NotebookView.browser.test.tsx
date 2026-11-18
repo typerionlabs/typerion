@@ -31,6 +31,7 @@ import {expectViewFrameText, pressRunAll, renderRunnablePage} from '#/runtimePag
 import {SANDBOX_PORT} from '#/sandbox.fixture.ts';
 import {renderTextTemplate} from '#/textRendering.ts';
 import type {EditorHost, NotebookStore} from '#/types/host.ts';
+import {readInspectedValue} from '#/valueInspector.fixture.ts';
 import {DESKTOP_WIDTH, resizeViewport} from '#/viewport.fixture.ts';
 
 vi.mock('#/textRendering.ts', {spy: true});
@@ -774,7 +775,8 @@ test(
     if (count === null) {
       throw new Error('The current data cell must retain its count field.');
     }
-    await userEvent.dblClick(count);
+    // Scoped to the grid, since the exports' tree holds cells whose names hold the same digit.
+    await userEvent.dblClick(grid.getByRole('gridcell', {name: count.textContent, exact: true}));
     await userEvent.fill(screen.getByRole('textbox', {name: 'Value'}), '9');
     await userEvent.keyboard('{Enter}');
     await expect
@@ -2356,11 +2358,7 @@ function readStatus(cellName: string): Locator {
 
 function readExport(cellName: string, exportName: string): string | undefined {
   const cell = page.getByRole('article', {name: `Cell ${cellName}`}).element();
-  const rows = cell.querySelectorAll('[role="group"][aria-label="Exports"] li');
-  return (
-    [...rows].find(row => row.firstElementChild?.textContent === exportName)?.lastElementChild?.textContent ??
-    undefined
-  );
+  return readInspectedValue(cell.querySelector('[role="group"][aria-label="Exports"]'), exportName);
 }
 
 async function waitForExport(cellName: string, exportName: string, value: string): Promise<void> {

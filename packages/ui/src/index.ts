@@ -151,4 +151,6 @@ export {Toggletip} from '#/Toggletip.tsx';
 export type {ToggletipProps} from '#/Toggletip.tsx';
 export {Tooltip} from '#/Tooltip.tsx';
 export type {TooltipProps} from '#/Tooltip.tsx';
+export {ValueTree} from '#/ValueTree.tsx';
+export type {ValueSeparator, ValueTreeNode, ValueTreeProps} from '#/types/valueTree.ts';
 export {useIsHydrated} from '#/useIsHydrated.ts';

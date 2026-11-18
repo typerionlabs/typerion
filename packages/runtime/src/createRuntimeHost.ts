@@ -44,6 +44,7 @@ import type {
   RuntimeMessage,
   SqlCheckAnswer
 } from '#/schemas/messages.ts';
+import type {InspectedLevel} from '#/schemas/outputValues.ts';
 import type {TableMatch, TablePage, TableQuery, TableSelection} from '#/schemas/tables.ts';
 
 /*
@@ -72,6 +73,7 @@ type AnswerEvent = Extract<
       | 'chart-redrawn'
       | 'table-page'
       | 'table-exported'
+      | 'value-inspected'
       | 'sql-checked'
       | 'r-packages-checked'
       | 'r-answered';
@@ -153,6 +155,17 @@ export type RuntimeHost = {
    * `queryTable`, and for a table longer than a record keeps.
    */
   readonly exportTable: (cellName: string) => Promise<string | undefined>;
+  /**
+   * One level of a cell's exported value, `path` being child indices down from the export, as the
+   * cell's last finished run left it, and `gone` for a cell the runtime holds no exports of. `undefined`
+   * only for a runtime not yet ready, a path past the caps, or a question the host lets go unanswered,
+   * as when the cell is dropped or newer questions crowd it out.
+   */
+  readonly inspectValue: (
+    cellName: string,
+    exportName: string,
+    path: readonly number[]
+  ) => Promise<InspectedLevel | undefined>;
   /**
    * What DuckDB finds of a query against empty tables of the columns each of `tables` declares,
    * without running it. `unchecked` when it isn't one the runtime checks, a newer check replaced it,
@@ -427,6 +440,7 @@ export function createRuntimeHost(
   };
   const queries = createTableQueries<TablePage>();
   const tableExports = createTableQueries<string>();
+  const valueInspections = createTableQueries<InspectedLevel>();
   const sqlChecks = createLatestCheck(UNCHECKED_SQL);
   const rPackageChecks = createLatestCheck(UNCHECKED_R_PACKAGES);
   const rQuestions = createLatestCheck<RAnswer | undefined>(undefined);
@@ -498,6 +512,7 @@ export function createRuntimeHost(
           | 'pong'
           | 'table-page'
           | 'table-exported'
+          | 'value-inspected'
           | 'sql-checked'
           | 'r-packages-checked'
           | 'r-answered';
@@ -645,6 +660,10 @@ export function createRuntimeHost(
     }
     if (message.type === 'table-exported') {
       tableExports.answer(message.requestId, message.json);
+      return true;
+    }
+    if (message.type === 'value-inspected') {
+      valueInspections.answer(message.requestId, message.level);
       return true;
     }
     if (message.type === 'sql-checked') {
@@ -989,6 +1008,7 @@ export function createRuntimeHost(
       runs.dropCells(dropped);
       queries.dropCells(dropped);
       tableExports.dropCells(dropped);
+      valueInspections.dropCells(dropped);
       chartQueries.dropCells(dropped);
       for (const name of dropped) {
         state.manifest?.names.delete(name);
@@ -1041,6 +1061,22 @@ export function createRuntimeHost(
       }
       const {requestId, answer} = tableExports.ask(cellName);
       send({channel: RUNTIME_CHANNEL, type: 'export-table', requestId, cellName});
+      return answer;
+    },
+    inspectValue: (cellName, exportName, path) => {
+      const isAskable = v.is(hostMessageSchema, {
+        channel: RUNTIME_CHANNEL,
+        type: 'inspect-value',
+        requestId: 0,
+        cellName,
+        exportName,
+        path
+      });
+      if (!state.isReady || !isAskable) {
+        return Promise.resolve(undefined);
+      }
+      const {requestId, answer} = valueInspections.ask(cellName);
+      send({channel: RUNTIME_CHANNEL, type: 'inspect-value', requestId, cellName, exportName, path});
       return answer;
     },
     checkSql: (source, tables) => {
@@ -1128,6 +1164,7 @@ export function createRuntimeHost(
       window.removeEventListener('message', handleMessage);
       queries.letGoAll();
       tableExports.letGoAll();
+      valueInspections.letGoAll();
       sqlChecks.letGo();
       rPackageChecks.letGo();
       rQuestions.letGo();

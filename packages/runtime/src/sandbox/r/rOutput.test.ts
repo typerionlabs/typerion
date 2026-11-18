@@ -303,7 +303,9 @@ describe('readRunOutcome', () => {
           message => message.type === 'cell-finished' && message.runId === runId && message.name === name
         );
         expect(origin).toMatchObject({
-          exports: expect.arrayContaining([{name: '__proto__', preview: expect.any(String)}])
+          exports: expect.arrayContaining([
+            expect.objectContaining({name: '__proto__', preview: expect.any(String)})
+          ])
         });
       }
       for (const [name, result] of [

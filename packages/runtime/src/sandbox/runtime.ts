@@ -49,6 +49,7 @@ import type {DataFileReader, DataFileScope} from '#/sandbox/dataFiles.ts';
 import {readPackageLoadFailure} from '#/sandbox/display/loadFailure.ts';
 import {describeOversizedFigure} from '#/sandbox/figures.ts';
 import {formatError, formatLogArgument, formatPreview} from '#/sandbox/formatValue.ts';
+import {checkIsExpandable, inspectLevel, UNREADABLE_PREVIEW} from '#/sandbox/inspectValue.ts';
 import {createLogQueue} from '#/sandbox/logQueue.ts';
 import {installLoopCheck} from '#/sandbox/loopCheck.ts';
 import {
@@ -135,6 +136,7 @@ import type {
   RunCell,
   RuntimeMessage
 } from '#/schemas/messages.ts';
+import type {InspectedLevel} from '#/schemas/outputValues.ts';
 import type {TableData, TablePage, TableQuery, TableSelection} from '#/schemas/tables.ts';
 
 /*
@@ -148,6 +150,8 @@ type CellStep = RunCell & {readonly cellImports: readonly string[] | undefined} 
         readonly context: CapturedModuleContext;
       }
   );
+
+type ExportPreview = Extract<RuntimeMessage, {readonly type: 'cell-finished'}>['exports'][number];
 
 type ExecutableStep = Exclude<CellStep, {readonly kind: 'held'}>;
 type TypeScriptStep = Exclude<ExecutableStep, LaneCell>;
@@ -369,6 +373,7 @@ const HOST_MESSAGE_HANDLERS: {
   'set-control': message => moveControl(message),
   'query-table': message => answerTableQuery(message),
   'export-table': message => answerTableExport(message),
+  'inspect-value': message => answerValueInspection(message),
   'check-sql': message => void answerSqlCheck(message),
   'check-r-packages': message => void answerRPackageCheck(message),
   'ask-r': message => void answerRQuestion(message),
@@ -1114,6 +1119,22 @@ function answerTableExport(message: Extract<HostMessage, {readonly type: 'export
   const table = readQueryableTable(runByCell.get(message.cellName));
   const json = table === undefined ? undefined : computeRecordedTableJson(table);
   postToHost({type: 'table-exported', requestId: message.requestId, json});
+}
+
+/** @sideEffect Answers with one level of a cell's export, as its last finished run left it. */
+function answerValueInspection(message: Extract<HostMessage, {readonly type: 'inspect-value'}>): void {
+  const level = readInspectedLevel(message.cellName, message.exportName, message.path);
+  postToHost({type: 'value-inspected', requestId: message.requestId, level});
+}
+
+function readInspectedLevel(cellName: string, exportName: string, path: readonly number[]): InspectedLevel {
+  // A cell this runtime holds no exports of, as after a restart or a package change cleared them, has
+  // nothing to open until it runs again, which the page hears as a new run.
+  const shared = exportsByCell.get(cellName);
+  if (shared === undefined || !Object.hasOwn(shared.values, exportName)) {
+    return {outcome: 'gone'};
+  }
+  return inspectLevel(shared.values[exportName], path);
 }
 
 function readRequestedTablePage(cellName: string, query: TableQuery): TablePage | undefined {
@@ -2502,10 +2523,7 @@ function publishLaneCell(
   const info = LANE_LANGUAGES[language];
   const sharedNames = Object.keys(result.exports);
   const exports = [
-    ...sharedNames.map(exportName => ({
-      name: exportName,
-      preview: describeExport(exportName, result.exports[exportName])
-    })),
+    ...sharedNames.map(exportName => describeExport(exportName, result.exports[exportName])),
     ...Object.entries(result.code).map(([exportName, type]) => ({
       name: exportName,
       preview: `${info.name} ${type}`
@@ -3412,7 +3430,7 @@ function finishCellModule(
   cellRun.endBody();
   const exports = Object.keys(namespace)
     .slice(0, MAX_EXPORTS)
-    .map(exportName => ({name: exportName, preview: describeExport(exportName, namespace[exportName])}));
+    .map(exportName => describeExport(exportName, namespace[exportName]));
   const controls = cellRun.controls.finish(namespace);
   releaseUnusedChartIdentity(name, controls);
   const result = computeFinished(
@@ -4196,11 +4214,23 @@ function stopCellRun(cellName: string): void {
 }
 
 /**
+ * An export as the host lists it. A signal is a leaf: its preview follows its value, which the
+ * inspector would read from a run that has moved on.
+ * @sideEffect Records an exported signal's name.
+ */
+function describeExport(exportName: string, value: unknown): ExportPreview {
+  const preview = describeExportPreview(exportName, value);
+  return checkIsExpandable(value)
+    ? {name: exportName, preview, isExpandable: true}
+    : {name: exportName, preview};
+}
+
+/**
  * Reads a signal's value without subscribing anything. A value that throws as it's read, as a getter
  * or a proxy may, says so rather than failing the cell.
  * @sideEffect Records an exported signal's name.
  */
-function describeExport(exportName: string, value: unknown): string {
+function describeExportPreview(exportName: string, value: unknown): string {
   try {
     if (!checkIsSignal(value)) {
       return formatPreview(value);
@@ -4208,7 +4238,7 @@ function describeExport(exportName: string, value: unknown): string {
     exportNameBySignal.set(value, exportName);
     return `signal ${formatPreview(untrack(() => value.get()))}`;
   } catch {
-    return checkIsSignal(value) ? 'signal' : 'a value that throws as it is read';
+    return checkIsSignal(value) ? 'signal' : UNREADABLE_PREVIEW;
   }
 }
 

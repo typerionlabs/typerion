@@ -49,4 +49,5 @@ export type {
   ViewShell
 } from '#/schemas/messages.ts';
 export {MAX_CHECKED_R_PACKAGES} from '#/schemas/messages.ts';
+export type {InspectedLevel} from '#/schemas/outputValues.ts';
 export type {RPackageCheck} from '#/sandbox/r/rPackageIndex.ts';

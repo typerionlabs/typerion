@@ -6,6 +6,7 @@ import {render} from 'vitest-browser-react';
 import {cdp, page, userEvent} from 'vitest/browser';
 
 import {expectViewFrameText, pressRunAll, renderRunnablePage} from '#/runtimePage.fixture.tsx';
+import {readInspectedValue} from '#/valueInspector.fixture.ts';
 import {ViewFrame} from '#/ViewFrame.tsx';
 import {DESKTOP_WIDTH, resizeViewport} from '#/viewport.fixture.ts';
 
@@ -239,13 +240,13 @@ test(
     await resizeViewport(DESKTOP_WIDTH);
     const screen = await renderRunnablePage(WINDOW_WIDGET_NOTEBOOK);
     await expect
-      .element(
-        screen
-          .getByRole('article', {name: 'Cell sketch'})
-          .getByRole('group', {name: 'Exports'})
-          .getByRole('listitem')
+      .poll(() =>
+        readInspectedValue(
+          screen.getByRole('article', {name: 'Cell sketch'}).getByRole('group', {name: 'Exports'}).element(),
+          'ready'
+        )
       )
-      .toHaveTextContent('readytrue');
+      .toBe('true');
     const frame = screen.getByTitle('View of cell sketch');
     await userEvent.click(page.frameLocator(frame).getByText('Window widget ready'));
     const modifier = /Mac|iPhone|iPad|iPod/.test(navigator.platform) ? 'Meta' : 'Control';
@@ -268,13 +269,13 @@ test(
     await resizeViewport(DESKTOP_WIDTH);
     const screen = await renderRunnablePage(FORGED_SHORTCUT_NOTEBOOK);
     await expect
-      .element(
-        screen
-          .getByRole('article', {name: 'Cell sketch'})
-          .getByRole('group', {name: 'Exports'})
-          .getByRole('listitem')
+      .poll(() =>
+        readInspectedValue(
+          screen.getByRole('article', {name: 'Cell sketch'}).getByRole('group', {name: 'Exports'}).element(),
+          'ready'
+        )
       )
-      .toHaveTextContent('readytrue');
+      .toBe('true');
     const runtime = document.querySelector<HTMLIFrameElement>('iframe[title="Notebook runtime"]');
     if (runtime === null) {
       throw new Error('The actual runtime must publish the forged attempt.');
@@ -408,13 +409,13 @@ ${source}
       .element(screen.getByRole('list', {name: 'Legend of cell sketch'}))
       .toHaveTextContent('Original legend');
     await expect
-      .element(
-        screen
-          .getByRole('article', {name: 'Cell sketch'})
-          .getByRole('group', {name: 'Exports'})
-          .getByRole('listitem')
+      .poll(() =>
+        readInspectedValue(
+          screen.getByRole('article', {name: 'Cell sketch'}).getByRole('group', {name: 'Exports'}).element(),
+          'committed'
+        )
       )
-      .toHaveTextContent('committed1');
+      .toBe('1');
     // A live legend message updates the displayed legend without another successful output commit.
     await userEvent.click(page.frameLocator(original).getByRole('button', {name: 'Update live legend'}));
     await expect

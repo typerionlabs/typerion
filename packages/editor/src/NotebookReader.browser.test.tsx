@@ -23,6 +23,7 @@ import {FROZEN_NOTICE} from '#/runningRecord.ts';
 import {expectViewFrameText} from '#/runtimePage.fixture.tsx';
 import {SANDBOX_PORT} from '#/sandbox.fixture.ts';
 import type {NotebookReaderSource} from '#/types/reader.ts';
+import {readInspectedValue} from '#/valueInspector.fixture.ts';
 
 /*
  * Constants.
@@ -910,8 +911,7 @@ async function nudgeAmount(steps: number): Promise<void> {
 
 function readValue(cellName: string, exportName: string): string | undefined {
   const values = document.querySelector(`[aria-label="Values of cell ${cellName}"]`);
-  const term = [...(values?.querySelectorAll('dt') ?? [])].find(item => item.textContent === exportName);
-  return term?.nextElementSibling?.textContent ?? undefined;
+  return readInspectedValue(values, exportName);
 }
 
 /** A slider cell followed by the prose line that says its total. */

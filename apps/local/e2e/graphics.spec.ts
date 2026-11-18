@@ -167,6 +167,9 @@ ${drawing.source}
 
 ${PLOTLY_LOCK.replace('[pypi]', '[npm]\n"@observablehq/plot" = "0.6.17"\n\n[pypi]')}`
     );
+    // A figure's frame loads only as it nears the screen, which the rows above it can push past on a
+    // phone, so the test brings it there as a reader would.
+    await page.getByRole('article', {name: 'Cell drawing', exact: true}).scrollIntoViewIfNeeded();
     const frame = page.locator('iframe[title="Figure of cell drawing"]');
     const chart = frame.contentFrame().locator('[data-display]');
     await expect(chart).toHaveAttribute('tabindex', '0', {timeout: LOAD_MS});

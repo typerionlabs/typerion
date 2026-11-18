@@ -133,7 +133,6 @@ export default defineConfig({
             label: {value: '{spacing.1}'},
             error: {value: '{spacing.2}'}
           },
-          valueRow: {gap: {value: '{spacing.1.6}'}, block: {value: '{spacing.0.4}'}},
           log: {value: '{spacing.0.5}'},
           nameField: {inline: {value: '{spacing.1}'}},
           saveStatus: {value: '{spacing.1}'},

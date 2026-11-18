@@ -22,6 +22,7 @@ import {createFollowedHost, withCellSource} from '#/savedInstall.fixture.ts';
 import {useSavedInstall} from '#/savedInstall.ts';
 import {createEditorStore} from '#/state/store.ts';
 import type {NotebookStore} from '#/types/host.ts';
+import {readInspectedValue} from '#/valueInspector.fixture.ts';
 
 vi.mock('#/cellAuthoring.ts', {spy: true});
 
@@ -679,11 +680,7 @@ function readExportsGroup(cellName: string): Element | null {
 }
 
 function readExport(cellName: string, exportName: string): string | undefined {
-  const rows = readExportsGroup(cellName)?.querySelectorAll('li') ?? [];
-  return (
-    [...rows].find(row => row.firstElementChild?.textContent === exportName)?.lastElementChild?.textContent ??
-    undefined
-  );
+  return readInspectedValue(readExportsGroup(cellName), exportName);
 }
 
 async function waitForExport(cellName: string, exportName: string, value: string): Promise<void> {

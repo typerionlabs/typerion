@@ -1,6 +1,7 @@
-import {lazy, Suspense, useId} from 'react';
+import {useId} from 'react';
 import type {CSSProperties} from 'react';
 
+import {createLazyPart} from '#/lazyPart.ts';
 import {useLazyPicker} from '#/lazyPicker.ts';
 import {ResetButton} from '#/ResetButton.tsx';
 import {SWATCH_COLOR_VAR} from '#/theme/controlVars.ts';
@@ -24,8 +25,8 @@ export type ColorPickerProps = {
  */
 
 /** Loaded apart from the page, so only a page with a color pays for the picker. */
-const ColorPickerField = lazy(() =>
-  loadColorPickerField().then(module => ({default: module.ColorPickerField}))
+const COLOR_PICKER_FIELD = createLazyPart(() =>
+  import('#/ColorPickerField.tsx').then(module => module.ColorPickerField)
 );
 
 const HEX_COLOR = /^#[\da-f]{6}$/i;
@@ -43,10 +44,15 @@ export function ColorPicker({label, value, onChange, defaultValue, isDisabled = 
   const fieldId = useId();
   const labelId = `${fieldId}-label`;
   const availability = isDisabled ? 'disabled' : 'enabled';
-  const {hostRef, isWanted, restingButton, pickerStart} = useLazyPicker(`${fieldId}-picker`, {
+  const {
+    hostRef,
+    Picker: ColorPickerField,
+    restingButton,
+    pickerStart
+  } = useLazyPicker(`${fieldId}-picker`, {
     name: 'Color picker',
     labelId,
-    preload: loadColorPickerField,
+    part: COLOR_PICKER_FIELD,
     availability
   });
   if (!HEX_COLOR.test(value)) {
@@ -75,20 +81,18 @@ export function ColorPicker({label, value, onChange, defaultValue, isDisabled = 
       </span>
       <div className={classes.line}>
         <div ref={hostRef}>
-          <Suspense fallback={resting}>
-            {isWanted ? (
-              <ColorPickerField
-                label={label}
-                labelId={labelId}
-                value={value}
-                availability={availability}
-                {...pickerStart}
-                onChange={onChange}
-              />
-            ) : (
-              resting
-            )}
-          </Suspense>
+          {ColorPickerField === undefined ? (
+            resting
+          ) : (
+            <ColorPickerField
+              label={label}
+              labelId={labelId}
+              value={value}
+              availability={availability}
+              {...pickerStart}
+              onChange={onChange}
+            />
+          )}
         </div>
         <ResetButton
           name={label}
@@ -104,12 +108,4 @@ export function ColorPicker({label, value, onChange, defaultValue, isDisabled = 
       </div>
     </div>
   );
-}
-
-/*
- * Helpers.
- */
-
-function loadColorPickerField() {
-  return import('#/ColorPickerField.tsx');
 }

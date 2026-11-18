@@ -22,14 +22,30 @@ export const LOG_LEVELS = ['log', 'info', 'warn', 'error', 'debug'] as const;
 /** Few enough that a forged legend costs nothing to refuse. */
 export const MAX_LEGEND_ENTRIES = 50;
 
+/** A level of an inspected value shows at most this many children, and counts the rest. */
+export const MAX_INSPECTED_CHILDREN = 100;
+
+/** Deeper than anyone opens a value by hand, so a longer path is forged. */
+const MAX_INSPECTED_DEPTH = 100;
+
 /*
  * Schemas.
  */
 
 export const textSchema = v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH));
 
+/**
+ * Present only on a value the inspector can open, so a value that can't, and a record made before the
+ * inspector, read the same.
+ */
+const isExpandableSchema = v.optional(v.literal(true));
+
 /** An exported value as one short line, since a function or a class instance can't cross `postMessage`. */
-const exportPreviewSchema = v.strictObject({name: textSchema, preview: textSchema});
+const exportPreviewSchema = v.strictObject({
+  name: textSchema,
+  preview: textSchema,
+  isExpandable: isExpandableSchema
+});
 
 /** The length is checked first, so a forged list of millions costs nothing to refuse. */
 export const exportsSchema = v.pipe(
@@ -59,3 +75,49 @@ export const legendEntriesSchema = v.pipe(
   v.custom<readonly unknown[]>(input => Array.isArray(input) && input.length <= MAX_LEGEND_ENTRIES),
   v.array(legendEntrySchema)
 );
+
+/** One child of an inspected value: its key or index, and its own one-line preview. */
+const inspectedEntrySchema = v.strictObject({
+  label: textSchema,
+  preview: textSchema,
+  isExpandable: isExpandableSchema,
+  /** Present only on a map's entry, whose key leads to its value, where other entries read `=`. */
+  separator: v.optional(v.literal('=>'))
+});
+
+/** The child indices from an export down to the value inspected. */
+export const inspectedPathSchema = v.pipe(
+  v.custom<readonly unknown[]>(input => Array.isArray(input) && input.length <= MAX_INSPECTED_DEPTH),
+  v.array(v.pipe(v.number(), v.safeInteger(), v.minValue(0))),
+  v.readonly()
+);
+
+/**
+ * One level of an inspected value. `gone` when its path leads nowhere in the cell's last run, and
+ * `unreadable` when reading it throws, as an author's getter or proxy may.
+ */
+export const inspectedLevelSchema = v.variant('outcome', [
+  v.pipe(
+    v.strictObject({
+      outcome: v.literal('children'),
+      entries: v.pipe(
+        v.custom<readonly unknown[]>(input => Array.isArray(input) && input.length <= MAX_INSPECTED_CHILDREN),
+        v.array(inspectedEntrySchema),
+        v.readonly()
+      ),
+      /** How many children the value has, which can exceed the entries sent. */
+      totalCount: v.pipe(v.number(), v.safeInteger(), v.minValue(0))
+    }),
+    v.check(level => level.totalCount >= level.entries.length, 'A level counts at least what it sends.')
+  ),
+  v.strictObject({outcome: v.literal('gone')}),
+  v.strictObject({outcome: v.literal('unreadable')})
+]);
+
+/*
+ * Inferred types.
+ */
+
+export type InspectedEntry = v.InferOutput<typeof inspectedEntrySchema>;
+
+export type InspectedLevel = v.InferOutput<typeof inspectedLevelSchema>;

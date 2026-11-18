@@ -75,6 +75,7 @@ export function idleRuntime(): ReaderRuntime {
     onControlChange: vi.fn(),
     onQueryTable: vi.fn(async () => undefined),
     onRedrawChart: vi.fn(async () => undefined),
+    onInspectValue: vi.fn(async () => undefined),
     onPickRows: vi.fn<ReaderRuntime['onPickRows']>(() => 'refused'),
     onMatchRows: vi.fn<ReaderRuntime['onMatchRows']>(() => 'refused'),
     onRetry: vi.fn()

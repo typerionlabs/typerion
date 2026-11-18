@@ -67,6 +67,7 @@ export async function renderPhoneHeader(
             authoring={IDLE_AUTHORING}
             onStop={() => undefined}
             onControlChange={() => undefined}
+            onInspectValue={async () => undefined}
           />
         </RuntimeAt>
       </Provider>

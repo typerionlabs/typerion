@@ -251,6 +251,7 @@ type CellRuntimeActions = {
   readonly onControlChange: (controlId: number, value: ControlValue) => void;
   readonly onQueryTable: (cellName: string, query: TableQuery) => Promise<TablePage | undefined>;
   readonly onRedrawChart: RuntimeHost['redrawChart'];
+  readonly onInspectValue: RuntimeHost['inspectValue'];
   readonly onPickRows: (rowIds: readonly string[]) => PickOutcome;
   readonly onMatchRows: (match: TableMatch) => PickOutcome;
 };
@@ -444,6 +445,7 @@ export function NotebookView({
     listRef,
     queryTable,
     redrawChart,
+    inspectValue,
     onStopCell,
     onControlChange,
     onPickRows,
@@ -914,6 +916,7 @@ export function NotebookView({
           changeReaderControl(runtimeRef.current, runs, cell.name, controlId, value),
         onQueryTable: queryTable,
         onRedrawChart: redrawChart,
+        onInspectValue: inspectValue,
         onPickRows: rowIds => pickRows(runtimeRef.current, runs, cell.name, rowIds),
         onMatchRows: match => matchRows(runtimeRef.current, runs, cell.name, match)
       }}
@@ -938,6 +941,7 @@ export function NotebookView({
     onControlChange,
     onQueryTable: queryTable,
     onRedrawChart: redrawChart,
+    onInspectValue: inspectValue,
     onPickRows,
     onMatchRows,
     onRetry: () => void retryRuntime()
@@ -1217,6 +1221,7 @@ function NotebookCell({
       onTemplateChange={text.onTemplateChange}
       onStop={runtimeActions.onStop}
       onControlChange={runtimeActions.onControlChange}
+      onInspectValue={runtimeActions.onInspectValue}
       renderView={computeViewFrame(row.cell, run, sandboxOrigin, runtimeKey, 'run-hint')}
       figure={computeFigure(cellName, run, sandboxOrigin, figure, runtimeActions)}
       packageCost={readShownPackageCost(mode, row.cell.source, run.packageCost)}

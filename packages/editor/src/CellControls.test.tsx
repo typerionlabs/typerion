@@ -194,7 +194,7 @@ test(
     const screen = await renderRunnablePage(WORDS);
     await expect.element(screen.getByText('No type errors'), {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
     await userEvent.click(screen.getByRole('button', {name: 'Run cell words'}));
-    const field = screen.getByLabelText('note');
+    const field = screen.getByRole('textbox', {name: 'note'});
     await expect.element(field, {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
 
     await userEvent.type(field, 'hel');
@@ -274,7 +274,7 @@ test(
     );
     await expect.element(screen.getByText('No type errors'), {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
     await userEvent.click(screen.getByRole('button', {name: 'Run cell words'}));
-    const field = screen.getByLabelText('note');
+    const field = screen.getByRole('textbox', {name: 'note'});
     await expect.element(field, {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
 
     const openSidebar = screen.getByRole('button', {name: 'Open sidebar', exact: true});

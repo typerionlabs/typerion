@@ -362,6 +362,64 @@ describe('runtime transport envelopes', () => {
   });
 });
 
+describe('value inspection messages', () => {
+  const inspect = (path: unknown): unknown => ({
+    channel: RUNTIME_CHANNEL,
+    type: 'inspect-value',
+    requestId: 1,
+    cellName: 'weather',
+    exportName: 'forecast',
+    path
+  });
+  const inspected = (level: unknown): unknown => ({
+    channel: RUNTIME_CHANNEL,
+    type: 'value-inspected',
+    requestId: 1,
+    level
+  });
+
+  test('ask by a bounded path of whole indices, refusing a forged one before reading it', () => {
+    const forged = Array.from({length: 101}, () => 0);
+    Object.defineProperty(forged, 0, {
+      get: () => {
+        throw new Error('A forged path must not be read.');
+      }
+    });
+
+    expect(v.is(hostMessageSchema, inspect([0, 3]))).toBe(true);
+    expect([[-1], [0.5], ['0'], forged].map(path => v.is(hostMessageSchema, inspect(path)))).toEqual([
+      false,
+      false,
+      false,
+      false
+    ]);
+  });
+
+  test('answer with at most a level of entries, counting at least what they send', () => {
+    const entry = {label: 'city', preview: '"Seattle"'};
+    const children = (entries: unknown, totalCount: number): unknown => ({
+      outcome: 'children',
+      entries,
+      totalCount
+    });
+
+    expect(v.is(runtimeMessageSchema, inspected(children([entry], 2)))).toBe(true);
+    expect(v.is(runtimeMessageSchema, inspected({outcome: 'gone'}))).toBe(true);
+    expect(v.is(runtimeMessageSchema, inspected(undefined))).toBe(false);
+    expect(
+      [
+        children(
+          Array.from({length: 101}, () => entry),
+          101
+        ),
+        children([entry], 0),
+        children([{...entry, isExpandable: false}], 1),
+        children([{...entry, html: '<b>'}], 1)
+      ].map(level => v.is(runtimeMessageSchema, inspected(level)))
+    ).toEqual([false, false, false, false]);
+  });
+});
+
 describe('R questions', () => {
   const ask = (question: unknown) => ({
     channel: RUNTIME_CHANNEL,

@@ -1,5 +1,5 @@
 import type {Cell, CellLanguage} from '@typerionlabs/format';
-import type {ControlValue} from '@typerionlabs/runtime';
+import type {ControlValue, RuntimeHost} from '@typerionlabs/runtime';
 import {
   Button,
   hiddenGlyph,
@@ -38,6 +38,8 @@ import {TextProse} from '#/TextProse.tsx';
 import type {PreparedTextTemplate, TextMarks} from '#/textTemplate.ts';
 import type {DataGridActions} from '#/types/dataGrid.ts';
 import type {CellEditorLinks, CellSourceView} from '#/types/source.ts';
+import {useValueInspection, ValueInspector} from '#/ValueInspector.tsx';
+import type {ValueInspection} from '#/ValueInspector.tsx';
 import {css, cva} from '#styled-system/css/index.js';
 import {token} from '#styled-system/tokens/index.js';
 
@@ -102,6 +104,7 @@ export function CellView(props: {
   /** Stops the cell's run under way. */
   readonly onStop: () => void;
   readonly onControlChange: (controlId: number, value: ControlValue) => void;
+  readonly onInspectValue: RuntimeHost['inspectValue'];
 }) {
   const anchor = useCellAnchor<HTMLElement>(props.cell.name);
   if (props.cell.language === 'md') {
@@ -125,7 +128,8 @@ export function CellView(props: {
     authoring,
     changeMark,
     onStop,
-    onControlChange
+    onControlChange,
+    onInspectValue
   } = props;
   const status = computeCellStatus(problems, run, edits, sourceCell.language);
   return (
@@ -157,6 +161,7 @@ export function CellView(props: {
           figure={figure}
           packageCost={packageCost}
           onControlChange={onControlChange}
+          onInspectValue={onInspectValue}
         />
       </div>
     </article>
@@ -172,7 +177,8 @@ function CellOutputArea({
   renderView,
   figure,
   packageCost,
-  onControlChange
+  onControlChange,
+  onInspectValue
 }: {
   readonly cellName: string;
   readonly run: CellRun;
@@ -182,7 +188,9 @@ function CellOutputArea({
   readonly figure: ReactNode | undefined;
   readonly packageCost: PackageCost | undefined;
   readonly onControlChange: (controlId: number, value: ControlValue) => void;
+  readonly onInspectValue: RuntimeHost['inspectValue'];
 }) {
+  const inspection = useValueInspection(onInspectValue, useRuntimeLoad());
   const controls =
     run.controls.length === 0 ? undefined : (
       <CellControls cellName={cellName} controls={run.controls} onChange={onControlChange} />
@@ -198,7 +206,13 @@ function CellOutputArea({
       <OutputBoundary cellName={cellName} drawnFrom={[run.controls, run.display, run.error]}>
         {renderView === undefined && controls}
         {renderView?.(controls)}
-        <CellOutput run={run} fileWait={fileWait} figure={figure} />
+        <CellOutput
+          cellName={cellName}
+          run={run}
+          fileWait={fileWait}
+          figure={figure}
+          inspection={inspection}
+        />
       </OutputBoundary>
       {/* Last, so the output an author already sees never moves when the note arrives after a rerun. */}
       <PackageCostNote cost={packageCost} />
@@ -622,13 +636,17 @@ function ProblemList({
 }
 
 function CellOutput({
+  cellName,
   run,
   fileWait,
-  figure
+  figure,
+  inspection
 }: {
+  cellName: string;
   run: CellRun;
   fileWait: string | undefined;
   figure: ReactNode | undefined;
+  inspection: ValueInspection;
 }) {
   if (run.status === 'idle' && run.error === undefined) {
     return <p className={outputPlaceholder}>{RUN_HINT}</p>;
@@ -653,17 +671,37 @@ function CellOutput({
     <div className={outputBody} {...HELD_OUTPUT}>
       {error !== undefined && <pre className={outputError}>{error}</pre>}
       {figure}
-      <RunExports run={run} figure={figure} />
+      <RunExports cellName={cellName} run={run} figure={figure} inspection={inspection} />
       {run.logs.length > 0 && <ConsoleLog run={run} />}
     </div>
   );
 }
 
 /** The values the run exports, less the default when the figure already shows it. */
-function RunExports({run, figure}: {run: CellRun; figure: ReactNode | undefined}) {
+function RunExports({
+  cellName,
+  run,
+  figure,
+  inspection
+}: {
+  cellName: string;
+  run: CellRun;
+  figure: ReactNode | undefined;
+  inspection: ValueInspection;
+}) {
   const exports = figure === undefined ? run.exports : run.exports.filter(entry => entry.name !== 'default');
   if (exports.length > 0) {
-    return <ExportList exports={exports} />;
+    return (
+      <div role="group" aria-label="Exports">
+        <span className={outputSectionLabel}>Exports</span>
+        <ValueInspector
+          cellName={cellName}
+          run={{exports, completedRevision: run.completedRevision}}
+          label={`Exports of cell ${cellName}`}
+          inspection={inspection}
+        />
+      </div>
+    );
   }
   if (run.status === 'running' && figure === undefined) {
     return (
@@ -675,22 +713,6 @@ function RunExports({run, figure}: {run: CellRun; figure: ReactNode | undefined}
   return run.status === 'finished' && figure === undefined ? (
     <p className={outputPlaceholder}>No exports.</p>
   ) : undefined;
-}
-
-function ExportList({exports}: {exports: CellRun['exports']}) {
-  return (
-    <div role="group" aria-label="Exports">
-      <span className={outputSectionLabel}>Exports</span>
-      <ul>
-        {exports.map(entry => (
-          <li className={valueRow} key={entry.name}>
-            <span className={valueLabel}>{entry.name}</span>
-            <span className={valuePreview}>{entry.preview}</span>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
 }
 
 /** The console log, with a line for the oldest entries it left out. */
@@ -956,32 +978,6 @@ const outputError = css({
   fontSize: 'log',
   whiteSpace: 'pre-wrap',
   overflowWrap: 'anywhere'
-});
-
-const valueRow = css({
-  display: 'flex',
-  alignItems: 'baseline',
-  gap: 'valueRow.gap',
-  minWidth: 'none',
-  minHeight: 'pointerTarget',
-  paddingBlock: 'valueRow.block',
-  fontFamily: 'code',
-  fontSize: 'log',
-  lineHeight: 'body',
-  color: 'text'
-});
-
-const valueLabel = css({
-  flexShrink: '0',
-  color: 'syntax.type',
-  _after: {content: "' ='", color: 'text.muted'}
-});
-
-const valuePreview = css({
-  minWidth: 'none',
-  overflow: 'hidden',
-  textOverflow: 'ellipsis',
-  whiteSpace: 'nowrap'
 });
 
 /*

@@ -123,7 +123,9 @@ test.describe('de-DE', () => {
     await openNotebookText(page, 'goal.typerion.md', GOAL);
     // Opening a draft runs it. Wait for real native exports rather than restarting those loads.
     for (const cellName of CONSUMERS) {
-      await expect(readExport(page, cellName, 'seen')).toHaveText('10', {timeout: FIRST_RUN_MS});
+      await expect(readExport(page, cellName, 'seen')).toHaveAccessibleName('seen = 10', {
+        timeout: FIRST_RUN_MS
+      });
     }
 
     const goal = page.getByRole('textbox', {name: 'Daily goal, typed', exact: true});
@@ -131,8 +133,10 @@ test.describe('de-DE', () => {
     await goal.press('Enter');
 
     for (const cellName of CONSUMERS) {
-      await expect(readExport(page, cellName, 'seen')).toHaveText('25.5', {timeout: RERUN_MS});
-      await expect(readExport(page, cellName, 'doubled')).toHaveText('51');
+      await expect(readExport(page, cellName, 'seen')).toHaveAccessibleName('seen = 25.5', {
+        timeout: RERUN_MS
+      });
+      await expect(readExport(page, cellName, 'doubled')).toHaveAccessibleName('doubled = 51');
     }
     await expect(goal).toHaveValue('25,5');
   });
@@ -142,14 +146,12 @@ test.describe('de-DE', () => {
  * Helpers.
  */
 
+/** A value's row, named by its key and its value, as a row reads both at rest and in the tree. */
 function readExport(page: Page, cellName: string, exportName: string) {
   return page
     .getByRole('article', {name: `Cell ${cellName}`, exact: true})
     .getByRole('group', {name: 'Exports', exact: true})
-    .getByRole('listitem')
-    .filter({has: page.getByText(exportName, {exact: true})})
-    .locator('span')
-    .last();
+    .getByLabel(new RegExp(`^${exportName} = `));
 }
 
 function normalize(text: string): string {

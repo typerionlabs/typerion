@@ -98,6 +98,7 @@ export function FixableCell({
           authoring={IDLE_AUTHORING}
           onStop={() => undefined}
           onControlChange={() => undefined}
+          onInspectValue={async () => undefined}
           renderSource={links => (
             <CellEditor
               cell={cell}

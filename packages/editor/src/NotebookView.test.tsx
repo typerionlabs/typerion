@@ -76,6 +76,7 @@ vi.mock('@typerionlabs/runtime', async importOriginal => {
         tick: vi.fn(),
         queryTable: vi.fn(async () => undefined),
         exportTable: vi.fn(async () => undefined),
+        inspectValue: vi.fn(async () => undefined),
         checkSql: vi.fn(async () => ({outcome: 'unchecked' as const})),
         checkRPackages: vi.fn(async () => ({outcome: 'unchecked' as const})),
         askR: vi.fn(async () => undefined),

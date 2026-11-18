@@ -199,7 +199,9 @@ function createReadyRuns(): RunStore {
 /** Each export as its name and value run together, as the list's text reads. */
 function readExports(cell: Element): string {
   const exports = cell.querySelector('[role="group"][aria-label="Exports"]');
-  return [...(exports?.querySelectorAll('li') ?? [])].map(row => row.textContent).join('\n');
+  return [...(exports?.querySelectorAll('[role="row"], [role="listitem"]') ?? [])]
+    .map(row => row.textContent)
+    .join('\n');
 }
 
 async function findEditor(cellName: string): Promise<HTMLElement> {

@@ -21,7 +21,11 @@ const IDENTIFIER_PATTERN = /^[A-Za-z_$][\w$]*$/;
 
 /** Each level reads only the entries it shows, so a huge array costs little. */
 export function formatPreview(value: unknown): string {
-  const text = inspect(value, 0, new Set());
+  return clampPreview(inspect(value, 0, new Set()));
+}
+
+/** Text held to one short line, ending in an ellipsis when cut. */
+export function clampPreview(text: string): string {
   return text.length > MAX_PREVIEW_LENGTH ? `${text.slice(0, MAX_PREVIEW_LENGTH - 1)}…` : text;
 }
 
