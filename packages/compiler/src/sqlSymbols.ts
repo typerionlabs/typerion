@@ -38,8 +38,11 @@ export type SqlTableRead = {
   readonly columns: readonly ResultColumn[] | undefined;
 };
 
-/** Which part of a name the cursor is on: the cell's name, or the name the cell shares. */
-export type SqlNamePart = 'cell' | 'export';
+/**
+ * Which part of a name the cursor is on: `cell` itself, the cell's name, the name the cell shares, or
+ * the alias the query gives the table, as in `m.target`.
+ */
+export type SqlNamePart = 'catalog' | 'cell' | 'export' | 'alias';
 
 export type SqlSymbol =
   | {
@@ -134,13 +137,11 @@ export function readSqlSymbolAt(
     return parameter;
   }
   const blanked = blankSqlStringsAndComments(source);
+  const tables = mentioned.map(({mention, table}) => ({table, alias: mention.alias}));
   return (
     readFunctionSymbol(blanked, offset) ??
-    readColumnSymbol(
-      blanked,
-      offset,
-      mentioned.map(({mention, table}) => ({table, alias: mention.alias}))
-    )
+    readAliasSymbol(blanked, offset, tables) ??
+    readColumnSymbol(blanked, offset, tables)
   );
 }
 
@@ -179,6 +180,12 @@ export function describeSqlRenameRefusal(symbol: SqlSymbol | undefined): string 
   }
   const owner = symbol.kind === 'table' ? symbol.table.cell : symbol.cell;
   const exportName = symbol.kind === 'table' ? symbol.table.exportName : symbol.exportName;
+  if (symbol.part === 'catalog') {
+    return NO_RENAME;
+  }
+  if (symbol.part === 'alias' && symbol.kind === 'table') {
+    return `That’s this query’s name for \`${symbol.table.name}\`, so change it in the query.`;
+  }
   if (symbol.part === 'cell' || exportName === undefined) {
     return CELL_NAME_RENAME;
   }
@@ -240,8 +247,8 @@ function readOwnColumns(cell: SqlReadCell): readonly ResultColumn[] | undefined 
 }
 
 function readTableSymbol(mention: SqlTableMention, table: SqlTableRead, offset: number): SqlSymbol {
-  const exportPart = mention.parts[2];
-  const part = exportPart !== undefined && offset >= exportPart.from ? 'export' : 'cell';
+  const [, cellPart, exportPart] = mention.parts;
+  const part = readNamePart(offset, cellPart?.from ?? mention.to, exportPart?.from);
   return {kind: 'table', span: readNameSpan(mention), table, part};
 }
 
@@ -266,7 +273,7 @@ function readValueSymbol(
     name: mention.name,
     cell,
     exportName: mention.exportName,
-    part: offset > mention.cellTo ? 'export' : 'cell'
+    part: readNamePart(offset, mention.cellFrom, mention.to - mention.exportName.length)
   };
 }
 
@@ -281,6 +288,22 @@ function readFunctionSymbol(blanked: string, offset: number): SqlSymbol | undefi
   return fn === undefined
     ? undefined
     : {kind: 'function', span: {from: word.index, to: word.index + word[0].length}, fn};
+}
+
+/** The table an alias before a dot names, as in `m.target`. */
+function readAliasSymbol(
+  blanked: string,
+  offset: number,
+  mentioned: readonly MentionedTable[]
+): SqlSymbol | undefined {
+  const [first, second] = readChainAt(blanked, offset);
+  const table =
+    first !== undefined && second !== undefined && checkIsInside(first, offset)
+      ? findQualifiedTable(first.text, mentioned)
+      : undefined;
+  return table === undefined
+    ? undefined
+    : {kind: 'table', span: {from: first.from, to: first.to}, table, part: 'alias'};
 }
 
 /**
@@ -344,6 +367,17 @@ function readChainAt(blanked: string, offset: number): readonly NamePart[] {
     from: chain.index + part.index,
     to: chain.index + part.index + part[0].length
   }));
+}
+
+/**
+ * The part of `cell.<cell>.<export>` the cursor is on, the same for a table and a `$` parameter. Each
+ * part holds the cursor from its first character until the next part starts.
+ */
+function readNamePart(offset: number, cellFrom: number, exportFrom: number | undefined): SqlNamePart {
+  if (offset < cellFrom) {
+    return 'catalog';
+  }
+  return exportFrom !== undefined && offset >= exportFrom ? 'export' : 'cell';
 }
 
 /** A mention's name without its alias. */

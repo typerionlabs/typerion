@@ -29,6 +29,29 @@ select planet, au from cell.planets.distances order by au desc
 \`\`\`
 `;
 
+/** A query whose columns its file doesn't record yet, and a query of its result. */
+const COLUMNS_NOTEBOOK = `---
+typerion: 1
+title: Farthest
+summary: A query's columns, found by its run.
+---
+
+\`\`\`ts {#planets}
+export const distances = [
+  {planet: 'Mars', au: 1.52},
+  {planet: 'Jupiter', au: 5.2}
+];
+\`\`\`
+
+\`\`\`sql {#farthest}
+select planet, au from cell.planets.distances order by au desc
+\`\`\`
+
+\`\`\`sql {#first}
+select planet from cell.farthest
+\`\`\`
+`;
+
 /*
  * Tests.
  */
@@ -71,6 +94,36 @@ test("a query's TypeScript table shows its type, goes to its cell, and renames i
   await expect(page.getByRole('cell', {name: 'Jupiter', exact: true}).first()).toBeVisible({
     timeout: DUCKDB_READY_MS
   });
+});
+
+test("a query's run records its columns, which its reader's hover and completion then name", async ({
+  page
+}) => {
+  test.setTimeout(DUCKDB_READY_MS * 2);
+  await openNotebookText(page, 'farthest.typerion.md', COLUMNS_NOTEBOOK);
+  await expect(page.getByRole('status').filter({hasText: /^No type errors$/})).toBeVisible({
+    timeout: DUCKDB_READY_MS
+  });
+  const hover = page.locator('.cm-tooltip-hover');
+  await hoverWord(page, 'first', 'farthest');
+  await expect(hover).toContainText('Its columns aren’t known yet.');
+
+  await page.getByRole('button', {name: 'Run cell farthest', exact: true}).click();
+  await expect(page.getByRole('cell', {name: 'Jupiter', exact: true}).first()).toBeVisible({
+    timeout: DUCKDB_READY_MS
+  });
+  await page.mouse.move(5, 5);
+  await expect(hover).toHaveCount(0);
+  await hoverWord(page, 'first', 'farthest');
+  await expect(hover).toContainText('Columns: planet text, au number.');
+
+  await page.mouse.move(5, 5);
+  await clickWord(page, 'first', 'farthest');
+  await page.keyboard.press('End');
+  await page.keyboard.type('\nwhere a');
+  await expect(
+    page.locator('.cm-tooltip-autocomplete .cm-completionLabel').getByText('au', {exact: true})
+  ).toBeVisible();
 });
 
 /*

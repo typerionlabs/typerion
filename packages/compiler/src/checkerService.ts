@@ -8,6 +8,7 @@ import {answerLanguageQuestion, answerSharedSymbol, answerSqlImport} from '#/lan
 import {computeNotebookExportCatalog} from '#/notebookExportCatalog.ts';
 import {computeNotebookProgram} from '#/notebookProgram.ts';
 import {answerRDefinition} from '#/rDefinition.ts';
+import {describeOutsideRefusal} from '#/rename.ts';
 import {compileSqlCell, findSqlImportOffset} from '#/sqlCells.ts';
 import {readSqlCompletionCatalog} from '#/sqlCompletionCatalog.ts';
 import {
@@ -187,8 +188,11 @@ async function askSqlCell(tools: CompileTools, question: LanguageQuestion): Prom
   if (!checkIsSqlQuestion(question)) {
     throw new Error("A query's completions come from its catalog, not the checker.");
   }
-  const source = question.notebook.cells.find(candidate => candidate.name === question.cell)?.source ?? '';
-  const symbol = readSqlSymbolAt(question.notebook.cells, question.cell, source, question.offset);
+  const cell = question.notebook.cells.find(candidate => candidate.name === question.cell);
+  if (cell === undefined) {
+    throw new Error(`The notebook has no SQL cell named \`${question.cell}\` to ask about.`);
+  }
+  const symbol = readSqlSymbolAt(question.notebook.cells, question.cell, cell.source, question.offset);
   const pythonTypes = await readCompilers(tools).checkPython(question.notebook);
   const askAtImport = createImportAsker(tools, question, symbol, pythonTypes);
   if (question.feature === 'hover') {
@@ -259,11 +263,25 @@ function followSharedName(
   if (readSymbolCell(symbol).language === 'r') {
     return askAtImport('references') ?? answerNothing(question.feature);
   }
-  const owner = readOwnerOffset(question, askAtImport('definition'));
-  if (owner === undefined) {
-    return answerNothing(question.feature);
+  const definition = askAtImport('definition');
+  const owner = readOwnerOffset(question, definition);
+  if (owner !== undefined) {
+    return askCell(tools, {...question, cell: owner.cell, offset: owner.offset}, owner.language);
   }
-  return askCell(tools, {...question, cell: owner.cell, offset: owner.offset}, owner.language);
+  // A name from outside the notebook can't be renamed, but its readers here can still be listed.
+  if (question.feature === 'references') {
+    return askAtImport('references') ?? answerNothing(question.feature);
+  }
+  return refuseOutside(definition);
+}
+
+/** A rename's refusal for a name the notebook doesn't define, saying where it comes from when known. */
+function refuseOutside(definition: LanguageAnswer | undefined): LanguageAnswer {
+  const target = definition?.feature === 'definition' ? definition.value[0] : undefined;
+  if (target?.kind === 'node' || target?.kind === 'declaration') {
+    return {feature: 'rename', value: {kind: 'refused', reason: describeOutsideRefusal(target)}};
+  }
+  return answerNothing('rename');
 }
 
 /** A rename's refusal, or a search's empty list, where a query names nothing another cell shares. */

@@ -39,7 +39,15 @@ describe('authored SQL cells', () => {
       expect(results.find(result => result.name === 'chosen')).toMatchObject({
         display: {kind: 'table', rowCount: 2}
       });
-      expect(results.find(result => result.name === 'reader')?.type).toBe('cell-finished');
+      expect(results.find(result => result.name === 'chosen')).toMatchObject({
+        columns: [
+          {name: 'mission', type: 'text', hasBlank: false},
+          {name: 'year', type: 'number', hasBlank: false},
+          {name: 'launched', type: 'date', hasBlank: false}
+        ]
+      });
+      const reader = results.find(result => result.name === 'reader');
+      expect(reader?.type === 'cell-finished' ? reader.columns : reader).toBeUndefined();
       expect(
         runtime.messages.some(message => readExport(message, 'reader', 'names') === '"Juno, Perseverance"')
       ).toBe(true);

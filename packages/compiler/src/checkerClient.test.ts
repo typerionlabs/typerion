@@ -479,6 +479,92 @@ select name from cell.owner.moons
     ]);
   });
 
+  it('renames an export a query reads both as a table and as a value once at each place', async () => {
+    checker = createCheckerClient(() => startChannelWorker(() => Promise.resolve(tools)), resolveConstants);
+    const notebook = readNotebook(`---
+typerion: 1
+---
+
+\`\`\`ts {#p}
+export const d = [{n: 1}];
+\`\`\`
+
+\`\`\`sql {#twice}
+select * from cell.p.d where n in (select unnest($cell.p.d))
+\`\`\`
+`);
+    await checker.check(notebook);
+    const owner = notebook.cells.find(cell => cell.name === 'p')?.source ?? '';
+
+    const renamed = await checker.rename({notebook, cell: 'p', offset: owner.indexOf('d =')}, 'rows2');
+
+    const changes =
+      renamed.kind === 'answered' && renamed.value.kind === 'renamed' ? renamed.value.changes : renamed;
+    expect(
+      Array.isArray(changes)
+        ? changes.map(change => [change.cell, change.edits.length, applyEdits(change.source, change.edits)])
+        : changes
+    ).toEqual([
+      ['p', 1, 'export const rows2 = [{n: 1}];'],
+      ['twice', 2, 'select * from cell.p.rows2 where n in (select unnest($cell.p.rows2))']
+    ]);
+  });
+
+  it('renames a value from where a query reads it as a parameter, in its cell and the query', async () => {
+    checker = createCheckerClient(() => startChannelWorker(() => Promise.resolve(tools)), resolveConstants);
+    await checker.check(QUERIES);
+
+    const renamed = await checker.rename(atQuery('farthest', 'since'), 'start');
+
+    const changes =
+      renamed.kind === 'answered' && renamed.value.kind === 'renamed' ? renamed.value.changes : [];
+    expect(changes.map(change => [change.cell, applyEdits(change.source, change.edits)])).toEqual([
+      ['planets', "export const distances = [{planet: 'Mars', au: 1.52}];\nexport const start = 1960;"],
+      [
+        'farthest',
+        'select m.mission, d.au, count(*) as n\nfrom cell.missions m\njoin cell.planets.distances d on d.planet = m.target\nwhere d.au > $cell.planets.start -- cell.planets.distances'
+      ]
+    ]);
+  });
+
+  it("refuses a rename from a query of a name an R cell or another notebook defines, saying where it's from", async () => {
+    checker = createCheckerClient(() => startChannelWorker(() => Promise.resolve(tools)), resolveConstants);
+    const notebook = readNotebook(`---
+typerion: 1
+---
+
+\`\`\`r {#frames}
+#' @export
+moons <- data.frame(name = 'Io')
+\`\`\`
+
+\`\`\`ts {#constants}
+export {speedOfLight} from 'typerion:physics/constants';
+\`\`\`
+
+\`\`\`sql {#reads}
+select * from cell.frames.moons where 1 < $cell.constants.speedOfLight
+\`\`\`
+`);
+    await checker.check(notebook);
+    const query = notebook.cells.find(cell => cell.name === 'reads')?.source ?? '';
+    const reasons: unknown[] = [];
+    for (const word of ['moons', 'speedOfLight']) {
+      const outcome = await checker.rename(
+        {notebook, cell: 'reads', offset: query.indexOf(word) + 1},
+        'renamed'
+      );
+      reasons.push(
+        outcome.kind === 'answered' && outcome.value.kind === 'refused' ? outcome.value.reason : outcome
+      );
+    }
+
+    expect(reasons).toEqual([
+      '`moons` is named in R cell `frames`, and R names can’t be renamed, since a name in R can also be a column.',
+      "It comes from `typerion:physics/constants`, which this notebook can't change."
+    ]);
+  });
+
   it('refuses a rename in a query, in one sentence, where no cell shares the name', async () => {
     checker = createCheckerClient(() => startChannelWorker(() => Promise.resolve(tools)), resolveConstants);
     await checker.check(QUERIES);
@@ -1232,7 +1318,6 @@ function withReader(notebook: Notebook, language: 'py' | 'r', source: string): N
   return {...notebook, cells: [...notebook.cells, other]};
 }
 
-/** `source` with `edits` applied, so a test reads the result rather than offsets. */
 /** A question at the start of `text` in the query of `cellName`, plus one, inside its first word. */
 function atQuery(cellName: string, text: string) {
   const source = QUERIES.cells.find(cell => cell.name === cellName)?.source ?? '';
@@ -1247,6 +1332,7 @@ function readHover(outcome: Awaited<ReturnType<NotebookChecker['hover']>>): stri
   return outcome.kind === 'answered' ? outcome.value?.markdown : outcome.kind;
 }
 
+/** `source` with `edits` applied, so a test reads the result rather than offsets. */
 function applyEdits(source: string, edits: readonly {from: number; to: number; insert: string}[]): string {
   return edits
     .toReversed()

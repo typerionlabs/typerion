@@ -35,11 +35,15 @@ select 1
 moons <- data.frame(name = 'Io')
 \`\`\`
 
+\`\`\`ts {#planets}
+export const since = 1960;
+\`\`\`
+
 \`\`\`sql {#query}
 select m.target, count(*), count, mission
 from cell.missions m join cell.by_target b on b.target = m.target
 join cell.unrun join cell.frames.moons
-where mission <> 'target' -- mission
+where mission <> 'target' and year > $cell.planets.since -- mission
 \`\`\`
 `);
 
@@ -58,6 +62,15 @@ describe('readSqlSymbolAt', () => {
   it('reads no column two tables share unqualified, as SQL finds it ambiguous too', () => {
     const source = 'select target from cell.missions, cell.by_target';
     expect(readSqlSymbolAt(NOTEBOOK.cells, 'query', source, 8)).toBe(undefined);
+  });
+
+  it('reads an alias before a dot as its table, and refuses to rename it from there', () => {
+    expect(describeAt('m.target', 0)).toBe(
+      '`cell.missions`\n\nA table from data cell `missions`.\n\nColumns: `mission` text, `target` text.'
+    );
+    expect(refuseAt('m.target', 0)).toBe(
+      'That’s this query’s name for `cell.missions`, so change it in the query.'
+    );
   });
 
   it('reads a call as a function and the same word alone as a column', () => {
@@ -88,6 +101,21 @@ describe('describeSqlRenameRefusal', () => {
   });
 });
 
+describe('the part of a name the cursor is on', () => {
+  it('reads the same boundaries for a table and a parameter, and renames neither from `cell`', () => {
+    const table = QUERY.indexOf('cell.frames.moons');
+    const value = QUERY.indexOf('$cell.planets.since');
+    const tableParts = [0, 4, 5, 11, 12, 17].map(at => readPart(table + at));
+    const valueParts = [0, 5, 6, 13, 14, 19].map(at => readPart(value + at));
+
+    expect(tableParts).toEqual(['catalog', 'catalog', 'cell', 'cell', 'export', 'export']);
+    expect(valueParts).toEqual(['catalog', 'catalog', 'cell', 'cell', 'export', 'export']);
+    expect(describeSqlRenameRefusal(readSqlSymbolAt(NOTEBOOK.cells, 'query', QUERY, value + 1))).toBe(
+      'There’s no table or column to rename here.'
+    );
+  });
+});
+
 describe('findSqlColumnDefinition', () => {
   it("finds a query's column at the `as` that names it", () => {
     const symbol = readSqlSymbolAt(NOTEBOOK.cells, 'query', QUERY, QUERY.indexOf('count, mission') + 1);
@@ -110,6 +138,11 @@ describe('findSqlColumnDefinition', () => {
 function describeAt(text: string, into: number): string | undefined {
   const symbol = readSqlSymbolAt(NOTEBOOK.cells, 'query', QUERY, QUERY.indexOf(text) + into);
   return symbol === undefined ? undefined : describeSqlSymbol(symbol, undefined);
+}
+
+function readPart(offset: number): string | undefined {
+  const symbol = readSqlSymbolAt(NOTEBOOK.cells, 'query', QUERY, offset);
+  return symbol?.kind === 'table' || symbol?.kind === 'value' ? symbol.part : symbol?.kind;
 }
 
 function refuseAt(text: string, into: number): string | undefined {

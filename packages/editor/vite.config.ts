@@ -97,6 +97,7 @@ const NODE_SUITES = [
   'src/lib/pageTitle.test.ts',
   'src/readerPage.test.ts',
   'src/sqlCompletion.test.ts',
+  'src/runRecordings.test.ts',
   'src/textValues.test.ts',
   'src/textUrls.test.ts',
   'src/workedCell.test.ts',

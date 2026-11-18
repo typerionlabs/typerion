@@ -81,6 +81,7 @@ import {
 } from '#/sandbox/signals.ts';
 import type {Signal, StateSignal} from '#/sandbox/signals.ts';
 import {checkSqlSource, disposeSqlRuntime} from '#/sandbox/sql/sqlModule.ts';
+import {readTableColumns} from '#/sandbox/tableColumns.ts';
 import {computeTableData, computeTableDisplay} from '#/sandbox/tables.ts';
 import {createTableSelections, type DroppedPicks} from '#/sandbox/tableSelection.ts';
 import type {TablePicks} from '#/sandbox/tableSelection.ts';
@@ -3415,7 +3416,7 @@ function finishCellModule(
   const controls = cellRun.controls.finish(namespace);
   releaseUnusedChartIdentity(name, controls);
   const result = computeFinished(
-    {runId, name, exports, controls},
+    {runId, name, exports, controls, columns: readSqlColumns(cellRun, namespace)},
     cellRun.readDisplay(),
     cellRun.controls.acknowledge()
   );
@@ -3442,6 +3443,12 @@ function finishCellModule(
   }
   pendingControlChanges.length = 0;
   return 'finished';
+}
+
+/** A SQL cell's result columns, which its query's rows carry, for the host to record. */
+function readSqlColumns(cellRun: CellRun, namespace: Readonly<Record<string, unknown>>) {
+  const {rows} = namespace;
+  return cellRun.language === 'sql' && Array.isArray(rows) ? readTableColumns(rows) : undefined;
 }
 
 /**

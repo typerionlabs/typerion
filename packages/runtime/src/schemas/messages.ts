@@ -670,6 +670,8 @@ export const runtimeMessageSchema = v.variant('type', [
         shares: rSharesSchema
       })
     ),
+    /** A SQL cell's result columns, as its query found them, which its file records. */
+    columns: v.optional(v.pipe(v.array(checkedColumnSchema), v.maxLength(MAX_TABLE_COLUMNS), v.readonly())),
     controls: controlDescriptorsSchema,
     /** The acknowledged recovery checkpoint, including author/export identity and kept clock time. */
     controlState: v.optional(controlSnapshotsSchema),

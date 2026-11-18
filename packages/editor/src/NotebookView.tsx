@@ -68,10 +68,11 @@ import {useRPackageProblems} from '#/rPackageChecks.ts';
 import {holdFrozenRuns} from '#/runHolds.ts';
 import {listCellsEditedSince, planRun} from '#/runPlan.ts';
 import type {RunAdmission, RunPlan, RunTargets} from '#/runPlan.ts';
+import {useRunRecordings} from '#/runRecordings.ts';
 import {askToStop, holdForErrors, readPlannedSignatures} from '#/runStates.ts';
 import type {RunSources} from '#/runStates.ts';
 import {moveRunCellName, removeRunCell, useRunValue} from '#/runStore.ts';
-import type {RunStore, RuntimeReport} from '#/runStore.ts';
+import type {RunStore} from '#/runStore.ts';
 import {RuntimeLoadProvider} from '#/runtimeLoadContext.tsx';
 import {useSavedInstall} from '#/savedInstall.ts';
 import {SourcesEditor} from '#/SourcesEditor.tsx';
@@ -92,7 +93,6 @@ import {selectCheck} from '#/state/check.ts';
 import type {CheckState} from '#/state/check.ts';
 import {dependenciesChecked, packageVersionChosen, selectDependencies} from '#/state/dependencies.ts';
 import {
-  cellFieldsChanged,
   cellSourceSet,
   dataCellChanged,
   listShapeCells,
@@ -778,7 +778,7 @@ export function NotebookView({
     setMode,
     onAdmissionChange: next => changeRuntimePresentation(checkingRef.current, runtimeRef.current, next)
   });
-  useRSharedTypes({runs, frameKey, readNotebook, readRows: readCurrentRows, dispatch, noteCellsChange});
+  useRunRecordings({runs, frameKey, readNotebook, readRows: readCurrentRows, dispatch, noteCellsChange});
 
   const {titleRef, focusTitle} = useTitleFocus(mode, presentation.onModeChange, checkingRef);
   const pageActions = useNotebookActions(readNotebook, () => void runNotebook(undefined, 'press'), runs);
@@ -1314,35 +1314,6 @@ function readOpenRows(
     return undefined;
   }
   return selectRows(state);
-}
-
-/** @sideEffect Saves current R declarations and schedules their readers' next check. */
-function useRSharedTypes(page: {
-  readonly runs: RunStore;
-  readonly frameKey: number;
-  readonly readNotebook: () => Notebook;
-  readonly readRows: () => readonly CellRow[] | undefined;
-  readonly dispatch: EditorDispatch;
-  readonly noteCellsChange: () => void;
-}): void {
-  const keepRShares = useEffectEvent(({message, runtimeKey}: RuntimeReport): void => {
-    if (message.type !== 'cell-finished' || message.rShares === undefined || runtimeKey !== page.frameKey) {
-      return;
-    }
-    const row = page.readRows()?.find(candidate => candidate.cell.name === message.name);
-    const cell = page.readNotebook().cells.find(candidate => candidate.name === message.name);
-    if (
-      row === undefined ||
-      cell?.language !== 'r' ||
-      cell.source !== message.rShares.source ||
-      JSON.stringify(cell.shares) === JSON.stringify(message.rShares.shares)
-    ) {
-      return;
-    }
-    page.dispatch(cellFieldsChanged({id: row.id, cell: {...cell, shares: message.rShares.shares}}));
-    page.noteCellsChange();
-  });
-  useEffect(() => page.runs.subscribeRuntimeMessages(keepRShares), [page.runs]);
 }
 
 /** @sideEffect Opens the notebook's shape, checks and prepared prose together in the store. */

@@ -83,10 +83,18 @@ export function describeRenameRefusal(
     case 'export':
       return describeExportRefusal(target.cell, program);
     case 'node':
-      return describeNodeRefusal(target.specifier);
     case 'declaration':
-      return "That name comes from a package or the language itself, so it can't be renamed here.";
+      return describeOutsideRefusal(target);
   }
+}
+
+/** Why a name another notebook, a package or the language defines can't be renamed in this notebook. */
+export function describeOutsideRefusal(
+  target: Extract<DefinitionTarget, {readonly kind: 'node' | 'declaration'}>
+): string {
+  return target.kind === 'node'
+    ? describeNodeRefusal(target.specifier)
+    : "That name comes from a package or the language itself, so it can't be renamed here.";
 }
 
 /** Refused whole when any edit lands outside a cell's TypeScript, since half a rename breaks the notebook. */
