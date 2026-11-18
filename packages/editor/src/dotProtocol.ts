@@ -27,7 +27,9 @@ export const dotReplySchema = v.variant('type', [
   }),
   v.strictObject({
     type: v.literal('problem'),
-    problem: v.pipe(v.string(), v.minLength(1), v.maxLength(MAX_PROBLEM_LENGTH))
+    problem: v.pipe(v.string(), v.minLength(1), v.maxLength(MAX_PROBLEM_LENGTH)),
+    /** The diagram line Graphviz couldn't read, counted from 1, when it names one. */
+    line: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1)))
   })
 ]);
 

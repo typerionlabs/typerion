@@ -2,7 +2,7 @@ import type {ColorScheme} from '@typerionlabs/ui/palette';
 
 import {computeDiagramSourceProblem, MAX_DIAGRAM_SOURCE_LENGTH} from '#/diagramLimits.ts';
 import {computeDiagramKey} from '#/textTemplate.ts';
-import type {DiagramDrawing, FilledDiagram} from '#/textTemplate.ts';
+import type {DiagramDrawing, DiagramProblem, FilledDiagram} from '#/textTemplate.ts';
 
 /*
  * Constants.
@@ -42,6 +42,23 @@ export function drawDiagram(diagram: FilledDiagram, theme: ColorScheme): Promise
   }
   drawings.set(key, pending);
   return pending;
+}
+
+/**
+ * Why a diagram's library can't read its source, or `undefined` when it can. Mermaid only parses, so
+ * the check lays nothing out.
+ * @sideEffect Loads the diagram's library.
+ */
+export async function checkDiagram(
+  language: FilledDiagram['language'],
+  source: string
+): Promise<DiagramProblem | undefined> {
+  if (language === 'dot') {
+    const {checkDot} = await import('#/dotDrawing.ts');
+    return checkDot(source);
+  }
+  const {checkMermaid} = await import('#/mermaidDrawing.ts');
+  return checkMermaid(source);
 }
 
 async function drawWithLibrary(diagram: FilledDiagram, theme: ColorScheme): Promise<DiagramDrawing> {

@@ -4,7 +4,7 @@ import mermaid from 'mermaid';
 
 import {computeDiagramSourceProblem, MAX_DIAGRAM_SOURCE_LENGTH} from '#/diagramLimits.ts';
 import {sanitizeDiagramSvg} from '#/diagramSvg.ts';
-import type {DiagramDrawing} from '#/textTemplate.ts';
+import type {DiagramDrawing, DiagramProblem} from '#/textTemplate.ts';
 
 /*
  * Constants.
@@ -78,15 +78,7 @@ export function drawMermaid(source: string, theme: ColorScheme): Promise<Diagram
       const drawn = await mermaid.render(id, source);
       return {svg: sanitizeDiagramSvg(drawn.svg)};
     } catch (error) {
-      const message = error instanceof Error ? error.message : '';
-      const line = /on line (\d+)/i.exec(message)?.[1];
-      if (message.includes('Edge limit exceeded')) {
-        return {problem: `Mermaid can’t draw more than ${MAX_EDGES} edges.`};
-      }
-      if (line !== undefined) {
-        return {problem: `Mermaid can’t read line ${line} of this diagram.`};
-      }
-      return {problem: 'Mermaid can’t draw this diagram. Check its diagram type and syntax.'};
+      return {problem: describeMermaidError(error, source).problem};
     } finally {
       document.getElementById(id)?.remove();
       document.getElementById(`d${id}`)?.remove();
@@ -94,4 +86,42 @@ export function drawMermaid(source: string, theme: ColorScheme): Promise<Diagram
   });
   scheduler.queue = pending.catch(() => undefined);
   return pending;
+}
+
+/**
+ * Why Mermaid can't read `source`, in the words its drawing would show, or `undefined` when it can.
+ * @sideEffect Takes a turn in Mermaid's queue.
+ */
+export function checkMermaid(source: string): Promise<DiagramProblem | undefined> {
+  if (source.length > MAX_DIAGRAM_SOURCE_LENGTH) {
+    return Promise.resolve({problem: computeDiagramSourceProblem(), line: undefined});
+  }
+  const pending = scheduler.queue.then(async () => {
+    try {
+      await mermaid.parse(source);
+      return undefined;
+    } catch (error) {
+      return describeMermaidError(error, source);
+    }
+  });
+  scheduler.queue = pending.catch(() => undefined);
+  return pending;
+}
+
+/**
+ * Mermaid's error in the app's words, with the diagram line it names, counted from 1. Mermaid places
+ * a diagram that ends too soon past its last line, so the line is held to the last one with text.
+ */
+function describeMermaidError(error: unknown, source: string): DiagramProblem {
+  const message = error instanceof Error ? error.message : '';
+  const named = /on line (\d+)/i.exec(message)?.[1];
+  if (message.includes('Edge limit exceeded')) {
+    return {problem: `Mermaid can’t draw more than ${MAX_EDGES} edges.`, line: undefined};
+  }
+  if (named === undefined) {
+    return {problem: 'Mermaid can’t draw this diagram. Check its diagram type and syntax.', line: undefined};
+  }
+  const lastLine = source.trimEnd().split('\n').length;
+  const line = Math.min(Number(named), lastLine);
+  return {problem: `Mermaid can’t read line ${line} of this diagram.`, line};
 }

@@ -21,6 +21,8 @@ export type FilledDiagram = {
   readonly problem?: string;
 };
 export type DiagramDrawing = {readonly svg: string} | {readonly problem: string};
+/** Why a diagram's library can't read it, and the diagram line it names, counted from 1. */
+export type DiagramProblem = {readonly problem: string; readonly line: number | undefined};
 export type ShownDiagram = {
   readonly drawing: DiagramDrawing | undefined;
   readonly isStale: boolean;

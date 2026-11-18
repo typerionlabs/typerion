@@ -34,6 +34,7 @@ import {appendEmptySource, computeNewSourceKey} from '#/citationCompletion.ts';
 import {DataCellBody} from '#/DataCellBody.tsx';
 import type {PickOutcome} from '#/DataTable.tsx';
 import {readPackageHover} from '#/dependencyRows.ts';
+import {useDiagramProblems} from '#/diagramChecks.ts';
 import {deriveDraftReadiness, INITIAL_DRAFT_OBSERVATION} from '#/draftReadiness.ts';
 import type {DraftObservation} from '#/draftReadiness.ts';
 import {EditorKeyboardHint} from '#/EditorKeyboardHint.tsx';
@@ -222,16 +223,18 @@ type ShownAdditions = {
   readonly text: NotebookText | undefined;
   readonly queryProblems: ReadonlyMap<string, SqlQueryProblems>;
   readonly packageProblems: ReadonlyMap<string, TextCellProblems>;
+  readonly diagramProblems: ReadonlyMap<string, TextCellProblems>;
 };
 
 /**
- * Problems from other than the compiler, each with the source it read. The query's and the packages'
- * are underlined.
+ * Problems from other than the compiler, each with the source it read. The query's, the packages' and
+ * the diagrams' are underlined.
  */
 type AddedProblems = {
   readonly prose: TextCellProblems | undefined;
   readonly query: SqlQueryProblems | undefined;
   readonly packages: TextCellProblems | undefined;
+  readonly diagrams: TextCellProblems | undefined;
 };
 
 type SourceNavigation = {
@@ -265,7 +268,7 @@ type NotebookCellProps = {
   runtimeKey: number;
   links: CellEditorLinks;
   authoring: CellAuthoring;
-  /** Problems from other than the compiler, prose's and the query's, each with the source it read. */
+  /** Problems from other than the compiler, such as prose's and the query's, each with the source it read. */
   addedProblems: AddedProblems;
   text: {
     marks: TextMarks;
@@ -412,15 +415,25 @@ export function NotebookView({
     undefined,
     host.runtimeFilesOrigin
   );
-  const {hero, rows, text, queryProblems, packageProblems, references, preview, openingId, sourceNavigation} =
-    useNotebookDocument(
-      notebookId,
-      notebook,
-      editors,
-      runtimeSession.runtimeRef,
-      mode,
-      preparedText.notebook
-    );
+  const {
+    hero,
+    rows,
+    text,
+    queryProblems,
+    packageProblems,
+    diagramProblems,
+    references,
+    preview,
+    openingId,
+    sourceNavigation
+  } = useNotebookDocument(
+    notebookId,
+    notebook,
+    editors,
+    runtimeSession.runtimeRef,
+    mode,
+    preparedText.notebook
+  );
   const {
     runs,
     runtimeRef,
@@ -525,7 +538,7 @@ export function NotebookView({
   /** @sideEffect Focuses the cell's first error, or its start once it has none left. */
   const revealCellError = (cellName: string): void => {
     const shownRows = rows.filter(candidate => candidate.cell.name === cellName);
-    const added = {text, queryProblems, packageProblems};
+    const added = {text, queryProblems, packageProblems, diagramProblems};
     const [firstError] = readShownErrors(shownRows, store.getState().cells.entities, added);
     const span = firstError === undefined ? CELL_START : {from: firstError.from, to: firstError.to};
     revealCell(cellName, span);
@@ -884,7 +897,8 @@ export function NotebookView({
       addedProblems={{
         prose: text.cells.get(row.id),
         query: queryProblems.get(cell.name),
-        packages: packageProblems.get(cell.name)
+        packages: packageProblems.get(cell.name),
+        diagrams: diagramProblems.get(cell.name)
       }}
       text={{
         marks: text.marks,
@@ -985,7 +999,7 @@ export function NotebookView({
           <CheckLine
             runs={runs}
             rows={rows}
-            added={{text, queryProblems, packageProblems}}
+            added={{text, queryProblems, packageProblems, diagramProblems}}
             onRetry={() => void retryRuntime()}
             onCheckAgain={() => void checkNow()}
           />
@@ -1164,13 +1178,18 @@ function NotebookCell({
   const problems = computeNotebookCellProblems(cell.checked, [
     addedProblems.prose,
     addedProblems.query,
-    addedProblems.packages
+    addedProblems.packages,
+    addedProblems.diagrams
   ]);
   const notebookExports = useNotebookExports(row.cell, cell);
   const renderSource = (sourceLinks: CellEditorLinks): ReactNode =>
     computeCellSource(
       row.cell,
-      computeUnderlinedCheck(cell.checked, [addedProblems.query, addedProblems.packages]),
+      computeUnderlinedCheck(cell.checked, [
+        addedProblems.query,
+        addedProblems.packages,
+        addedProblems.diagrams
+      ]),
       readSource,
       sourceLinks,
       onDataChange,
@@ -1219,7 +1238,8 @@ function readShownErrors(
     computeNotebookCellProblems(cells[row.cell.name]?.checked, [
       added.text?.cells.get(row.id),
       added.queryProblems.get(row.cell.name),
-      added.packageProblems.get(row.cell.name)
+      added.packageProblems.get(row.cell.name),
+      added.diagramProblems.get(row.cell.name)
     ]).filter(problem => problem.severity === 'error')
   );
 }
@@ -1649,8 +1669,8 @@ function publishCurrentText(
 }
 
 /**
- * The check with the problems a cell's editor underlines: the compiler's, then the query's and the
- * packages' while current.
+ * The check with the problems a cell's editor underlines: the compiler's, then the query's, the
+ * packages' and the diagrams' while current.
  */
 function computeUnderlinedCheck(
   checked: CheckedCell | undefined,
@@ -1828,6 +1848,7 @@ function useNotebookDocument(
   readonly text: NotebookText;
   readonly queryProblems: ReadonlyMap<string, SqlQueryProblems>;
   readonly packageProblems: ReadonlyMap<string, TextCellProblems>;
+  readonly diagramProblems: ReadonlyMap<string, TextCellProblems>;
   readonly references: string;
   readonly sourceNavigation: ReturnType<typeof useSourceNavigation>;
 } {
@@ -1850,6 +1871,7 @@ function useNotebookDocument(
   const rows = storedRows ?? computeOpeningRows(notebook);
   const queryProblems = useSqlQueryProblems(rows, runtime, mode);
   const packageProblems = useRPackageProblems(rows, runtime, mode);
+  const diagramProblems = useDiagramProblems(rows, mode);
   return {
     hero: document,
     openingId: textPrefix,
@@ -1858,6 +1880,7 @@ function useNotebookDocument(
     text,
     queryProblems,
     packageProblems,
+    diagramProblems,
     references,
     sourceNavigation
   };

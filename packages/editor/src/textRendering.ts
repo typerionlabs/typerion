@@ -26,6 +26,12 @@ type DotContext = {
   htmlQuote: '"' | "'" | undefined;
   htmlEnd: '-->' | ']]>' | '?>' | undefined;
 };
+/** A diagram's part: authored text, or a live value in any of its forms. */
+type DiagramPart = string | {readonly expression: string};
+
+/** Why a diagram's live values can't draw, and the index of the part where the scan found it. */
+type DiagramValueProblem = {readonly message: string; readonly partIndex: number};
+
 type MermaidContext = {
   phase: 'start' | 'name' | 'link' | 'open-label' | 'quoted-label' | 'blocked-quote' | 'comment' | 'other';
   isPlain: boolean;
@@ -213,9 +219,9 @@ export async function renderTextTemplate(
       return formatAuthoredParts(diagram.parts);
     }
     const parts = diagram.parts.map(part =>
-      typeof part === 'string' ? part.replaceAll('\\${', '${') : readKey(part)
+      typeof part === 'string' ? unescapeDiagramText(part) : readKey(part)
     );
-    const problem = diagram.language === 'dot' ? readDotValueProblem(parts) : readMermaidValueProblem(parts);
+    const problem = findDiagramValueProblem(diagram.language, parts)?.message;
     return `\n\n${addSlot({diagram: {language: diagram.language, parts, problem}})}\n\n`;
   };
   const writeMathPart = (
@@ -330,6 +336,22 @@ export async function renderTextTemplate(
   };
 }
 
+/**
+ * Why a diagram's live values can't fill it as the author meant, or `undefined` when they can. A value
+ * fills a label as text, so it may stand only in a quoted label.
+ */
+export function findDiagramValueProblem(
+  language: 'mermaid' | 'dot',
+  parts: readonly (string | {readonly expression: string})[]
+): {readonly message: string; readonly partIndex: number} | undefined {
+  return language === 'dot' ? readDotValueProblem(parts) : readMermaidValueProblem(parts);
+}
+
+/** A diagram's authored text as its library reads it, with an escaped live value's `\${` read as `${`. */
+export function unescapeDiagramText(text: string): string {
+  return text.replaceAll('\\${', '${');
+}
+
 function formatAuthoredParts(parts: readonly (string | TextPlaceholder)[]): string {
   return parts.map(part => (typeof part === 'string' ? part : `\${${part.expression}}`)).join('');
 }
@@ -399,7 +421,7 @@ function computeMarkerPrefix(sources: readonly string[]): string {
   return `typerionslot${candidate}q`;
 }
 
-function readDotValueProblem(parts: readonly (string | TextValueKey)[]): string | undefined {
+function readDotValueProblem(parts: readonly DiagramPart[]): DiagramValueProblem | undefined {
   if (!checkHasTextValues(parts)) {
     return undefined;
   }
@@ -412,11 +434,11 @@ function readDotValueProblem(parts: readonly (string | TextValueKey)[]): string 
     htmlQuote: undefined,
     htmlEnd: undefined
   };
-  for (const part of parts) {
+  for (const [partIndex, part] of parts.entries()) {
     if (typeof part === 'string') {
       scanDotPart(context, part);
     } else if (context.mode !== 'quoted' || !context.isLabel || context.isEscaped) {
-      return DOT_VALUE_PROBLEM;
+      return {message: DOT_VALUE_PROBLEM, partIndex};
     }
   }
   return undefined;
@@ -593,7 +615,7 @@ function readDotHtmlDelimiter(context: DotContext, source: string, index: number
   return index + 1;
 }
 
-function checkHasTextValues(parts: readonly (string | TextValueKey)[]): boolean {
+function checkHasTextValues(parts: readonly DiagramPart[]): boolean {
   for (const part of parts) {
     if (typeof part !== 'string') {
       return true;
@@ -602,31 +624,31 @@ function checkHasTextValues(parts: readonly (string | TextValueKey)[]): boolean 
   return false;
 }
 
-function readMermaidValueProblem(parts: readonly (string | TextValueKey)[]): string | undefined {
+function readMermaidValueProblem(parts: readonly DiagramPart[]): DiagramValueProblem | undefined {
   if (!checkHasTextValues(parts)) {
     return undefined;
   }
   const first = parts[0];
   if (typeof first !== 'string' || !MERMAID_FLOWCHART_HEADER.test(first)) {
-    return MERMAID_VALUE_PROBLEM;
+    return {message: MERMAID_VALUE_PROBLEM, partIndex: 0};
   }
   return readMermaidPartsProblem(parts);
 }
 
-function readMermaidPartsProblem(parts: readonly (string | TextValueKey)[]): string | undefined {
+function readMermaidPartsProblem(parts: readonly DiagramPart[]): DiagramValueProblem | undefined {
   const context: MermaidContext = {phase: 'start', isPlain: true, hasValue: false};
-  for (const part of parts) {
+  for (const [partIndex, part] of parts.entries()) {
     if (typeof part === 'string') {
       if (part.includes('%%{') || part.includes('`') || !scanMermaidPart(context, part)) {
-        return MERMAID_VALUE_PROBLEM;
+        return {message: MERMAID_VALUE_PROBLEM, partIndex};
       }
     } else if (context.phase !== 'quoted-label' || !context.isPlain) {
-      return MERMAID_VALUE_PROBLEM;
+      return {message: MERMAID_VALUE_PROBLEM, partIndex};
     } else {
       context.hasValue = true;
     }
   }
-  return context.hasValue ? MERMAID_VALUE_PROBLEM : undefined;
+  return context.hasValue ? {message: MERMAID_VALUE_PROBLEM, partIndex: parts.length - 1} : undefined;
 }
 
 /** @sideEffect Tracks the recognized plain-text label boundary in `context`. */

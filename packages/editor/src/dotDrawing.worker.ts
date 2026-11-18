@@ -72,12 +72,13 @@ async function render(request: DotRequest): Promise<DotReply> {
   if (drawn.status !== 'success') {
     const message = drawn.errors.find(error => error.level === 'error')?.message ?? '';
     const line = /syntax error in line (\d+)/.exec(message)?.[1];
+    if (line === undefined) {
+      return {type: 'problem', problem: 'Graphviz can’t draw this diagram. Check its syntax and attributes.'};
+    }
     return {
       type: 'problem',
-      problem:
-        line === undefined
-          ? 'Graphviz can’t draw this diagram. Check its syntax and attributes.'
-          : `Graphviz can’t read line ${line} of this diagram.`
+      problem: `Graphviz can’t read line ${line} of this diagram.`,
+      line: Number(line)
     };
   }
   if (drawn.output.length > MAX_DOT_SVG_LENGTH) {

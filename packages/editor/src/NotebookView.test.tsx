@@ -123,6 +123,21 @@ library(oddpkg)
 \`\`\`
 `;
 
+/** A text cell whose Mermaid diagram can't be read past its first line. */
+const DIAGRAM_NOTEBOOK = `---
+typerion: 1
+title: 'Diagrams'
+---
+
+<!-- cell notes -->
+Steps.
+
+\`\`\`mermaid
+flowchart LR
+  a --> b -->
+\`\`\`
+`;
+
 const R_NOTEBOOK = `---
 typerion: 1
 title: 'Plots'
@@ -522,6 +537,33 @@ test("a missing R package reads as 1 error on the notebook's line and its cell's
   const runs = vi.mocked(host.run).mock.calls.length;
   await pressRunAll();
   await vi.waitFor(() => expect(host.run).toHaveBeenCalledTimes(runs + 1));
+});
+
+test('a diagram Mermaid cannot read reads as an error at its line, in the problem list and the editor', async () => {
+  const screen = await render(
+    <Page
+      host={createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN, notebooks: {diagrams: DIAGRAM_NOTEBOOK}})}
+      queryClient={new QueryClient()}
+      id="diagrams"
+    />
+  );
+  await vi.waitFor(() => expect(state.checks).toHaveLength(1));
+  state.checks[0]!.resolve(successfulCheck(state.checks[0]!.notebook));
+
+  const cell = screen.getByRole('article', {name: 'Cell notes'});
+  // The cell's line 5 is the diagram's line 2.
+  const problems = cell.getByRole('list', {name: 'Type errors'});
+  await expect.element(problems).toHaveTextContent('5:1Mermaid can’t read line 2 of this diagram.');
+  await vi.waitFor(() =>
+    expect([...document.querySelectorAll('p[role="status"]')].map(line => line.textContent)).toContain(
+      '1 error'
+    )
+  );
+
+  await userEvent.click(cell.getByRole('button', {name: 'Edit text of cell notes'}));
+  await vi.waitFor(() =>
+    expect(cell.element().querySelector('.cm-lintRange-error')?.textContent).toBe('  a --> b -->')
+  );
 });
 
 test('a saved SQL source renewal does not force DuckDB diagnostics', async () => {
