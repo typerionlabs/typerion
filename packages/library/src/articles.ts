@@ -45,11 +45,6 @@ export type ConstantArticleEntry = {
   readonly cites?: string;
 };
 
-type CacheEntry<Reading> = {
-  readonly prepared: Promise<Reading>;
-  failedAt?: number;
-};
-
 /*
  * Constants.
  */
@@ -57,48 +52,41 @@ type CacheEntry<Reading> = {
 /** The library's notebooks that stay prepared at once, enough for every one the library holds today. */
 const PREPARED_LIMIT = 32;
 
-/** How long a failed preparation answers as failed before the next request tries again. */
-const FAILURE_MS = 10_000;
-
 /*
  * Helpers.
  */
 
 /**
  * The prepared articles for library addresses, with `prepare` reading each notebook's build. Each notebook
- * is prepared once per hash, and requests made while it prepares share that one preparation.
+ * is kept once prepared, per hash. Only a settled preparation is kept: a host such as a Workers isolate
+ * shares this across requests, and a promise left pending by a cancelled request would hang every later
+ * one. So requests made while a notebook first prepares each prepare it, which costs a repeat of its
+ * build and record reads, and a failed preparation is tried again by the next request.
  */
 export function createLibraryArticles<Reading>({
-  prepare,
-  now = Date.now
+  prepare
 }: {
   readonly prepare: (workspace: string, name: string) => Promise<Reading>;
-  readonly now?: () => number;
 }) {
-  const cache = new Map<string, CacheEntry<Reading>>();
-  const readPrepared = (sha256: string, workspace: string, name: string): Promise<Reading> => {
+  const cache = new Map<string, Reading>();
+  const readPrepared = async (sha256: string, workspace: string, name: string): Promise<Reading> => {
     const cached = cache.get(sha256);
-    const isFresh =
-      cached !== undefined && (cached.failedAt === undefined || now() - cached.failedAt < FAILURE_MS);
-    if (cached !== undefined && isFresh) {
+    if (cached !== undefined) {
       // Read most recently, so the oldest unread one leaves first.
       cache.delete(sha256);
       cache.set(sha256, cached);
-      return cached.prepared;
+      return cached;
     }
-    const entry: CacheEntry<Reading> = {prepared: prepare(workspace, name)};
-    entry.prepared.catch(() => {
-      entry.failedAt = now();
-    });
+    const prepared = await prepare(workspace, name);
     cache.delete(sha256);
-    cache.set(sha256, entry);
+    cache.set(sha256, prepared);
     for (const oldest of cache.keys()) {
       if (cache.size <= PREPARED_LIMIT) {
         break;
       }
       cache.delete(oldest);
     }
-    return entry.prepared;
+    return prepared;
   };
   return {
     /**

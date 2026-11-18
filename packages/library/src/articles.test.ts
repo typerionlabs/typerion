@@ -1,4 +1,4 @@
-import {afterEach, expect, test, vi} from 'vitest';
+import {expect, test, vi} from 'vitest';
 
 import {createLibraryArticles} from '#/articles.ts';
 
@@ -11,10 +11,6 @@ const STARS = {workspace: 'examples', name: 'stars'};
 /*
  * Tests.
  */
-
-afterEach(() => {
-  vi.useRealTimers();
-});
 
 test('a constants set is its values as its article writes them, and an address the library lacks is none', async () => {
   const articles = createLibraryArticles({prepare: () => Promise.reject(new Error('Not a notebook.'))});
@@ -29,29 +25,57 @@ test('a constants set is its values as its article writes them, and an address t
   expect(await articles.read('examples', 'missing')).toBeUndefined();
 });
 
-test('requests for one notebook share one preparation, which later reads reuse', async () => {
+test('concurrent first reads of one notebook both resolve', async () => {
   const prepare = vi.fn(async () => 'read');
   const articles = createLibraryArticles({prepare});
 
-  await Promise.all([articles.read(STARS.workspace, STARS.name), articles.read(STARS.workspace, STARS.name)]);
-  const article = await articles.read(STARS.workspace, STARS.name);
+  const [first, second] = await Promise.all([readStars(articles), readStars(articles)]);
 
-  expect(prepare).toHaveBeenCalledOnce();
-  expect(article).toMatchObject({kind: 'notebook', title: 'The colors of stars', reading: 'read'});
+  expect(first).toMatchObject({kind: 'notebook', title: 'The colors of stars', reading: 'read'});
+  expect(second).toMatchObject({kind: 'notebook', reading: 'read'});
 });
 
-test('a failed preparation says which notebook, and is tried again only once a retry is due', async () => {
-  vi.useFakeTimers();
-  const prepare = vi.fn(() => Promise.reject(new Error('Its build is missing.')));
+test('a settled preparation is reused by later reads', async () => {
+  const prepare = vi.fn(async () => 'read');
   const articles = createLibraryArticles({prepare});
 
-  await expect(articles.read(STARS.workspace, STARS.name)).rejects.toThrow(
+  await readStars(articles);
+  expect(await readStars(articles)).toMatchObject({reading: 'read'});
+
+  expect(prepare).toHaveBeenCalledOnce();
+});
+
+test('a failed preparation says which notebook, and the next read prepares it again', async () => {
+  const prepare = vi
+    .fn<() => Promise<string>>()
+    .mockRejectedValueOnce(new Error('Its build is missing.'))
+    .mockResolvedValue('read');
+  const articles = createLibraryArticles({prepare});
+
+  await expect(readStars(articles)).rejects.toThrow(
     "The library notebook examples/stars couldn't be prepared."
   );
-  await expect(articles.read(STARS.workspace, STARS.name)).rejects.toThrow();
-  expect(prepare).toHaveBeenCalledOnce();
+  expect(await readStars(articles)).toMatchObject({reading: 'read'});
 
-  vi.advanceTimersByTime(10_001);
-  await expect(articles.read(STARS.workspace, STARS.name)).rejects.toThrow();
   expect(prepare).toHaveBeenCalledTimes(2);
 });
+
+test('a preparation that never settles does not hold up a later read', async () => {
+  const prepare = vi
+    .fn<() => Promise<string>>()
+    .mockReturnValueOnce(new Promise<string>(() => {}))
+    .mockResolvedValue('read');
+  const articles = createLibraryArticles({prepare});
+
+  void readStars(articles);
+
+  expect(await readStars(articles)).toMatchObject({reading: 'read'});
+});
+
+/*
+ * Helpers.
+ */
+
+function readStars(articles: ReturnType<typeof createLibraryArticles<string>>) {
+  return articles.read(STARS.workspace, STARS.name);
+}
