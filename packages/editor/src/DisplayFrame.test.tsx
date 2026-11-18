@@ -89,6 +89,9 @@ const RECORDED_HEIGHT = 150;
 
 const RECORDED_SIZING = [{fromWidth: 0, height: RECORDED_HEIGHT, slope: 0}] as const;
 
+/** Taller than the recorded height, as a figure drawn before its notebook was republished shorter. */
+const OLDER_REMEMBERED_HEIGHT = 476;
+
 const LIVE_FIGURE: Runtime.FigureValue = {
   kind: 'svg',
   markup:
@@ -306,6 +309,46 @@ test('a deferred figure holds its recorded box and loads its drawing only as the
   await expect
     .poll(() => commands.readViewFrame(frame.selector), {timeout: LOAD_TIMEOUT_MS})
     .toMatchObject({vegaRectCount: 2});
+});
+
+test('a recorded figure holds its recorded height over a taller one remembered from an older visit', async () => {
+  localStorage.clear();
+  // The page's own origin serves no display page, so this frame reports only when the test says so.
+  const frame = () => (
+    <DisplayFrame
+      cellName="republished"
+      sandboxOrigin={window.location.origin}
+      display={DEFERRED}
+      sizing={RECORDED_SIZING}
+      picking={undefined}
+      onLoadFigure={async () => VALID_REPLACEMENT}
+      renderFoot={() => undefined}
+    />
+  );
+  const first = await render(frame());
+  const columnWidth = first.container.querySelector('figure')!.clientWidth;
+  await first.unmount();
+  const place = {
+    kind: 'display',
+    mode: 'read',
+    page: window.location.pathname,
+    cellName: 'republished',
+    columnWidth
+  } as const;
+  rememberFrameHeight(place, OLDER_REMEMBERED_HEIGHT);
+
+  const screen = await render(frame());
+  const figure = screen.container.querySelector('figure')!;
+  await expect.element(screen.getByTitle('Figure of cell republished')).toBeInTheDocument();
+  await settleViewport();
+  expect(figure.getBoundingClientRect().height).toBe(RECORDED_HEIGHT);
+
+  await reportHeight(screen.getByTitle('Figure of cell republished').element() as HTMLIFrameElement, {
+    height: RECORDED_HEIGHT,
+    isPending: false
+  });
+  await vi.waitFor(() => expect(readFrameHeight(place)).toBe(RECORDED_HEIGHT));
+  expect(figure.getBoundingClientRect().height).toBe(RECORDED_HEIGHT);
 });
 
 test('a deferred figure whose drawing can’t be had keeps its box and loading line', async () => {

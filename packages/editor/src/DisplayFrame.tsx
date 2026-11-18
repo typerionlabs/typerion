@@ -130,7 +130,12 @@ export function DisplayFrame({
   const {frame, generation, isLoaded, reloadFrame} = frameDocument;
   const height = useDisplayHeight({frame, sandboxOrigin, generation});
   // A chart's height follows its width alone, so the editor and a reader share one remembered height.
-  const figureRef = useReservedHeight({kind: 'display', mode: 'read', cellName}, RESERVED_HEIGHT, height);
+  const figureRef = useReservedHeight(
+    {kind: 'display', mode: 'read', cellName},
+    RESERVED_HEIGHT,
+    height,
+    sizing
+  );
   const isNear = useNearScreenFrame(figureRef);
   const drawing = useDrawing(display, isNear, onLoadFigure);
   const redrawReport = useChartRedraw({

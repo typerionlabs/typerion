@@ -101,7 +101,8 @@ export function ViewFrame({
   const figureRef = useReservedHeight(
     {kind: 'view', mode: placeholder === 'run-hint' ? 'edit' : 'read', cellName},
     RESERVED_HEIGHT,
-    surfaces.live.height
+    surfaces.live.height,
+    sizing
   );
   const reportHeight = (key: number, height: number): void => {
     setSurfaces(current =>
