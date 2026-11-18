@@ -4,6 +4,7 @@ export {computeKeyLookupName} from '#/dataCells.ts';
 export {checkRenameName} from '#/rename.ts';
 export {readSqlCompletionCatalog} from '#/sqlCompletionCatalog.ts';
 export {computeSqlCheckRequest} from '#/sqlQueryCheck.ts';
+export {describeSqlFunction, SQL_FUNCTIONS} from '#/sqlFunctions.ts';
 export {computeReaderParts} from '#/unfollowedReaders.ts';
 export type {ReaderParts} from '#/unfollowedReaders.ts';
 export type {SqlCheckRequest} from '#/sqlQueryCheck.ts';

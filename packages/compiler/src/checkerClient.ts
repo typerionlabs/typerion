@@ -1,4 +1,4 @@
-import type {Notebook} from '@typerionlabs/format';
+import type {Cell, Notebook} from '@typerionlabs/format';
 
 import type {SqlCompletionCatalog} from '#/sqlCompletionCatalog.ts';
 import type {
@@ -115,6 +115,28 @@ type Lane = {
  */
 
 const STOPPED_MESSAGE = 'The checker was stopped.';
+
+const EVERY_FEATURE: ReadonlySet<LanguageFeature> = new Set([
+  'hover',
+  'complete',
+  'resolveCompletion',
+  'signatureHelp',
+  'definition',
+  'references',
+  'rename'
+]);
+
+/**
+ * What a checker answers in each kind of cell. R has none, so an R cell answers only where a name is
+ * defined. A query's completions come from its catalog, so the checker answers only about its names.
+ */
+const ANSWERED_FEATURES: Readonly<Partial<Record<Cell['language'], ReadonlySet<LanguageFeature>>>> = {
+  ts: EVERY_FEATURE,
+  py: EVERY_FEATURE,
+  md: EVERY_FEATURE,
+  r: new Set(['definition']),
+  sql: new Set(['hover', 'definition', 'references', 'rename'])
+};
 
 const DIED_MESSAGE = 'The checker stopped unexpectedly.';
 
@@ -266,7 +288,7 @@ export function createCheckerClient(
     if (!checkIsAnswerable(question)) {
       return Promise.reject(
         new Error(
-          `The notebook has no TypeScript, Python or Markdown cell named \`${question.cell}\` to ask about.`
+          `The notebook has no TypeScript, Python, SQL or Markdown cell named \`${question.cell}\` to ask about.`
         )
       );
     }
@@ -384,13 +406,10 @@ function readLanguageOutcome(reply: Settlement, feature: LanguageFeature): Langu
   return {kind: 'crashed', message: `The checker answered a ${feature} question with something else.`};
 }
 
-/** Whether a checker answers `question`. R has none, so an R cell answers only where a name is defined. */
+/** Whether a checker answers `question`. */
 function checkIsAnswerable(question: LanguageQuestion): boolean {
   const cell = question.notebook.cells.find(candidate => candidate.name === question.cell);
-  if (cell?.language === 'r') {
-    return question.feature === 'definition';
-  }
-  return cell?.language === 'ts' || cell?.language === 'py' || cell?.language === 'md';
+  return cell !== undefined && (ANSWERED_FEATURES[cell.language]?.has(question.feature) ?? false);
 }
 
 /** A resolver that threw fails its node's import, in the resolver's own words, rather than the check. */

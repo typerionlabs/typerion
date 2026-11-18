@@ -351,8 +351,15 @@ function computeLanguageFeatures(
       ? []
       : autocompletion({defaultKeymap: false, override: citationSources});
   }
+  // A query's completions come from its tables' catalog, and its calls have no signatures to show.
   if (language === 'sql') {
-    return autocompletion({defaultKeymap: false, override: [sqlCompletionSource(service, highlightStyle)]});
+    return [
+      autocompletion({defaultKeymap: false, override: [sqlCompletionSource(service, highlightStyle)]}),
+      languageHover(service, highlightStyle),
+      cursorHover(service, highlightStyle, announce, 'symbols'),
+      goToDefinition(service, announce),
+      computeSymbolEditing('symbols', service, announce)
+    ];
   }
   const sourceMode = SOURCE_MODES[language];
   if (sourceMode === undefined) {

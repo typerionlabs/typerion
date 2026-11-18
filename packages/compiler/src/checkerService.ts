@@ -4,16 +4,51 @@ import {buildNotebook} from '#/buildNotebook.ts';
 import {readCompilers} from '#/compileTools.ts';
 import type {CompileTools} from '#/compileTools.ts';
 import {readEmittedModule} from '#/emittedJavaScript.ts';
-import {answerLanguageQuestion, answerSharedSymbol} from '#/languageService.ts';
+import {answerLanguageQuestion, answerSharedSymbol, answerSqlImport} from '#/languageService.ts';
 import {computeNotebookExportCatalog} from '#/notebookExportCatalog.ts';
 import {computeNotebookProgram} from '#/notebookProgram.ts';
 import {answerRDefinition} from '#/rDefinition.ts';
+import {compileSqlCell, findSqlImportOffset} from '#/sqlCells.ts';
 import {readSqlCompletionCatalog} from '#/sqlCompletionCatalog.ts';
+import {
+  describeSqlRenameRefusal,
+  describeSqlSymbol,
+  findSqlColumnDefinition,
+  readSqlSymbolAt
+} from '#/sqlSymbols.ts';
+import type {SqlReadCell, SqlSymbol} from '#/sqlSymbols.ts';
 import type {CheckerPort, CheckerRequest, LanguageAnswer, LanguageQuestion} from '#/types/checker.ts';
 import type {DependencyResolution, DependencyResolver} from '#/types/compile.ts';
+import type {CellHover, CellOffset, DefinitionTarget} from '#/types/language.ts';
 import type {PythonSharedTypes} from '#/types/python.ts';
 import {describeUnfollowedReaders, listRReaders} from '#/unfollowedReaders.ts';
 import type {RReader} from '#/unfollowedReaders.ts';
+
+/*
+ * Types.
+ */
+
+/** A name a query reads from another cell: a table or a value. */
+type SharedSymbolRead = Extract<SqlSymbol, {readonly kind: 'table' | 'value'}>;
+
+/** A question the checker answers about a query's names. */
+type SqlQuestion = Extract<LanguageQuestion, {readonly feature: SqlFeature}>;
+
+type SqlFeature = 'hover' | 'definition' | 'references' | 'rename';
+
+/** Asks the checker about a query's shared name where the query's module imports it, if it does. */
+type AskAtImport = (feature: 'hover' | 'definition' | 'references') => LanguageAnswer | undefined;
+
+/*
+ * Constants.
+ */
+
+const SQL_FEATURES: ReadonlySet<string> = new Set<SqlFeature>([
+  'hover',
+  'definition',
+  'references',
+  'rename'
+]);
 
 /**
  * Answers the page's checks and language questions from inside the worker. A compiler load that failed
@@ -130,6 +165,9 @@ async function askCell(
   if (language === 'py') {
     return askPythonCell(tools, question);
   }
+  if (language === 'sql') {
+    return askSqlCell(tools, question);
+  }
   if (language === 'r' && question.feature === 'definition') {
     return {
       feature: 'definition',
@@ -137,6 +175,169 @@ async function askCell(
     };
   }
   return askCodeCell(tools, question);
+}
+
+/**
+ * A SQL cell's question, answered in SQL's terms: a table, a value, a column or a function. A name
+ * another cell shares is asked about where the query's module imports it, so the checker that knows
+ * which cell defines it answers. A rename or a search for it starts where its cell defines it, so it
+ * reaches every language that reads it, this query included.
+ */
+async function askSqlCell(tools: CompileTools, question: LanguageQuestion): Promise<LanguageAnswer> {
+  if (!checkIsSqlQuestion(question)) {
+    throw new Error("A query's completions come from its catalog, not the checker.");
+  }
+  const source = question.notebook.cells.find(candidate => candidate.name === question.cell)?.source ?? '';
+  const symbol = readSqlSymbolAt(question.notebook.cells, question.cell, source, question.offset);
+  const pythonTypes = await readCompilers(tools).checkPython(question.notebook);
+  const askAtImport = createImportAsker(tools, question, symbol, pythonTypes);
+  if (question.feature === 'hover') {
+    return {feature: 'hover', value: answerSqlHover(symbol, askAtImport)};
+  }
+  if (question.feature === 'definition') {
+    return answerSqlDefinition(symbol, askAtImport);
+  }
+  const refusal = question.feature === 'rename' ? describeSqlRenameRefusal(symbol) : undefined;
+  if (refusal !== undefined) {
+    return {feature: 'rename', value: {kind: 'refused', reason: refusal}};
+  }
+  return followSharedName(tools, question, symbol, askAtImport);
+}
+
+function checkIsSqlQuestion(question: LanguageQuestion): question is SqlQuestion {
+  return SQL_FEATURES.has(question.feature);
+}
+
+/** Asks the checker where the query's module imports the shared name `symbol` reads, if it reads one. */
+function createImportAsker(
+  tools: CompileTools,
+  question: SqlQuestion,
+  symbol: SqlSymbol | undefined,
+  pythonTypes: PythonSharedTypes | undefined
+): AskAtImport {
+  return feature => {
+    const offset = checkIsShared(symbol) ? readImportOffset(question, symbol) : undefined;
+    if (offset === undefined) {
+      return undefined;
+    }
+    const at = {feature, notebook: question.notebook, cell: question.cell, offset};
+    return answerSqlImport(tools, at, pythonTypes);
+  };
+}
+
+function answerSqlHover(symbol: SqlSymbol | undefined, askAtImport: AskAtImport): CellHover | undefined {
+  if (symbol === undefined) {
+    return undefined;
+  }
+  const typed = askAtImport('hover');
+  const typeHover = typed?.feature === 'hover' ? typed.value?.markdown : undefined;
+  return {...symbol.span, markdown: describeSqlSymbol(symbol, typeHover)};
+}
+
+function answerSqlDefinition(symbol: SqlSymbol | undefined, askAtImport: AskAtImport): LanguageAnswer {
+  const own = readOwnDefinition(symbol);
+  if (own !== undefined) {
+    return {feature: 'definition', value: own};
+  }
+  return askAtImport('definition') ?? {feature: 'definition', value: []};
+}
+
+/**
+ * A rename or a search from a query, for a name another cell shares, asked where that cell writes it,
+ * so it reaches every language that reads it. R has no checker to follow its names, so a search for an
+ * R cell's name lists only the cells that read it from R's share.
+ */
+function followSharedName(
+  tools: CompileTools,
+  question: Extract<LanguageQuestion, {feature: 'rename' | 'references'}>,
+  symbol: SqlSymbol | undefined,
+  askAtImport: AskAtImport
+): Promise<LanguageAnswer> | LanguageAnswer {
+  if (!checkIsShared(symbol) || readSharedName(symbol) === undefined) {
+    return answerNothing(question.feature);
+  }
+  if (readSymbolCell(symbol).language === 'r') {
+    return askAtImport('references') ?? answerNothing(question.feature);
+  }
+  const owner = readOwnerOffset(question, askAtImport('definition'));
+  if (owner === undefined) {
+    return answerNothing(question.feature);
+  }
+  return askCell(tools, {...question, cell: owner.cell, offset: owner.offset}, owner.language);
+}
+
+/** A rename's refusal, or a search's empty list, where a query names nothing another cell shares. */
+function answerNothing(feature: 'rename' | 'references'): LanguageAnswer {
+  if (feature === 'rename') {
+    return {feature, value: {kind: 'refused', reason: describeSqlRenameRefusal(undefined) ?? ''}};
+  }
+  return {feature, value: {places: [], firstReads: [], unlisted: []}};
+}
+
+function checkIsShared(symbol: SqlSymbol | undefined): symbol is SharedSymbolRead {
+  return symbol?.kind === 'table' || symbol?.kind === 'value';
+}
+
+/** Where a data or SQL cell makes the table or column a query names, which no checker needs to find. */
+function readOwnDefinition(symbol: SqlSymbol | undefined): readonly DefinitionTarget[] | undefined {
+  if (symbol === undefined || symbol.kind === 'function') {
+    return [];
+  }
+  if (symbol.kind === 'column') {
+    const span = findSqlColumnDefinition(symbol.table, symbol.column.name);
+    return [{kind: 'cell', cell: symbol.table.cell.name, ...span}];
+  }
+  if (symbol.kind === 'table' && symbol.table.exportName === undefined) {
+    return [{kind: 'cell', cell: symbol.table.cell.name, from: 0, to: 0}];
+  }
+  return undefined;
+}
+
+/** Where the query's module names the shared name `symbol` reads, for the checker to be asked there. */
+function readImportOffset(question: CellOffset, symbol: SharedSymbolRead): number | undefined {
+  const name = readSharedName(symbol);
+  const index = question.notebook.cells.findIndex(candidate => candidate.name === question.cell);
+  const cell = question.notebook.cells[index];
+  if (name === undefined || cell?.language !== 'sql') {
+    return undefined;
+  }
+  const namesAbove = question.notebook.cells
+    .slice(0, index)
+    .filter(above => above.language !== 'md')
+    .map(above => above.name);
+  const {typescript} = compileSqlCell(cell.source, cell.columns, namesAbove);
+  return findSqlImportOffset(typescript, readSymbolCell(symbol).name, name);
+}
+
+/** `undefined` for a data or SQL cell's own table, which no other cell shares. */
+function readSharedName(symbol: SharedSymbolRead): string | undefined {
+  return symbol.kind === 'value' ? symbol.exportName : symbol.table.exportName;
+}
+
+function readSymbolCell(symbol: SharedSymbolRead): SqlReadCell {
+  return symbol.kind === 'table' ? symbol.table.cell : symbol.cell;
+}
+
+/** Where the cell a definition names writes the name, as a question there would place it. */
+function readOwnerOffset(
+  question: CellOffset,
+  definition: LanguageAnswer | undefined
+): {readonly cell: string; readonly offset: number; readonly language: string} | undefined {
+  const target = definition?.feature === 'definition' ? definition.value[0] : undefined;
+  const owner = question.notebook.cells.find(
+    cell => (target?.kind === 'cell' || target?.kind === 'export') && cell.name === target.cell
+  );
+  if (owner === undefined || target === undefined) {
+    return undefined;
+  }
+  const offset = target.kind === 'cell' ? target.from : readShareOffset(owner.source, target);
+  return offset === undefined ? undefined : {cell: owner.name, offset, language: owner.language};
+}
+
+/** Where another kind of cell writes a name it shares, which TypeScript reads through Typerion's module. */
+function readShareOffset(source: string, target: DefinitionTarget): number | undefined {
+  const name = target.kind === 'export' ? target.name : undefined;
+  return name === undefined ? undefined : findShareDefinition(source, name)?.from;
 }
 
 /**
@@ -234,12 +435,7 @@ function readExportAt(
   question: Extract<LanguageQuestion, {feature: 'rename' | 'references'}>,
   pythonTypes: PythonSharedTypes | undefined
 ): {readonly cell: string; readonly name: string} | undefined {
-  const definition = answerLanguageQuestion(
-    tools,
-    {feature: 'definition', notebook: question.notebook, cell: question.cell, offset: question.offset},
-    pythonTypes
-  );
-  const target = definition.feature === 'definition' ? definition.value[0] : undefined;
+  const target = readFirstDefinition(tools, question, pythonTypes);
   const owner = question.notebook.cells.find(cell => target?.kind === 'cell' && cell.name === target.cell);
   if (target?.kind !== 'cell' || owner?.language !== 'ts') {
     return undefined;
@@ -253,18 +449,27 @@ function readPythonShareAt(
   question: Extract<LanguageQuestion, {feature: 'rename' | 'references'}>,
   pythonTypes: PythonSharedTypes | undefined
 ): {readonly cell: string; readonly offset: number} | undefined {
-  const definition = answerLanguageQuestion(
-    tools,
-    {feature: 'definition', notebook: question.notebook, cell: question.cell, offset: question.offset},
-    pythonTypes
-  );
-  const target = definition.feature === 'definition' ? definition.value[0] : undefined;
+  const target = readFirstDefinition(tools, question, pythonTypes);
   const owner = question.notebook.cells.find(cell => target?.kind === 'export' && cell.name === target.cell);
   if (target?.kind !== 'export' || target.name === undefined || owner?.language !== 'py') {
     return undefined;
   }
   const written = findShareDefinition(owner.source, target.name);
   return written === undefined ? undefined : {cell: owner.name, offset: written.from};
+}
+
+/** Where the checker first says the name at the question's place is defined. */
+function readFirstDefinition(
+  tools: CompileTools,
+  question: Extract<LanguageQuestion, {feature: 'rename' | 'references'}>,
+  pythonTypes: PythonSharedTypes | undefined
+): DefinitionTarget | undefined {
+  const definition = answerLanguageQuestion(
+    tools,
+    {feature: 'definition', notebook: question.notebook, cell: question.cell, offset: question.offset},
+    pythonTypes
+  );
+  return definition.feature === 'definition' ? definition.value[0] : undefined;
 }
 
 /** One language's answer joined with another's, in the notebook's order. A refusal from either refuses. */

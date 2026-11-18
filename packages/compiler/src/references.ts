@@ -1,7 +1,7 @@
 import {checkIsCellSourcePath} from '#/notebookProgram.ts';
 import type {NotebookProgram, ProgramCell} from '#/notebookProgram.ts';
 import {computeSpan} from '#/sourcePositions.ts';
-import {computeSqlReadEdits} from '#/sqlCells.ts';
+import {checkIsSqlLocal, computeSqlReadEdits} from '#/sqlCells.ts';
 import {mapTextSpan} from '#/textCells.ts';
 import type {CellReferences, CellSpan, ReferencesAnswer, TypeScriptLocation} from '#/types/language.ts';
 
@@ -71,6 +71,10 @@ function placeSpans(
   }
   if (module.kind === 'sql') {
     const name = text.slice(span.from, span.to);
+    // A query's module reads each name through a local of its own, which the query never names.
+    if (checkIsSqlLocal(name)) {
+      return [];
+    }
     return computeSqlReadEdits(cell.source, text, module.importSpan, span, name)?.map(({from, to}) => ({
       from,
       to

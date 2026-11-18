@@ -34,6 +34,11 @@ const TABLE_EXPORT = 'rows';
 /** The import a SQL cell's module writes for each table and parameter, which `readSqlImport` reads back. */
 const SQL_IMPORT_LINE = /^import \{([^\s}]+) as \$[tv]\d+\} from 'cell:([^']+)';$/;
 
+const SQL_IMPORT_PREFIX = 'import {';
+
+/** The local a query's module imports each table (`$t0`) or value (`$v0`) as. */
+const SQL_LOCAL_PATTERN = /^\$[tv]\d+$/;
+
 const ROW_TYPE = 'Row';
 
 const TS_TYPE_BY_COLUMN_TYPE: Readonly<Record<ResultColumnType, string>> = {
@@ -158,6 +163,32 @@ export function computeSqlExportRenameEdits(
       : []
   );
   return [...tables, ...parameters].toSorted((left, right) => left.from - right.from);
+}
+
+/** Whether `name` is a local a query's module made, which the query itself never names. */
+export function checkIsSqlLocal(name: string): boolean {
+  return SQL_LOCAL_PATTERN.test(name);
+}
+
+/**
+ * Where a SQL cell's module names `exportName` in the import it writes for a cell's table or value, so
+ * the checker can be asked about the name as it reads it. None when the query reads no such name.
+ */
+export function findSqlImportOffset(
+  typescript: string,
+  cellName: string,
+  exportName: string
+): number | undefined {
+  const lines = typescript.split('\n');
+  const index = lines.findIndex(line => {
+    const imported = readSqlImport(line);
+    return imported?.cellName === cellName && imported.exportName === exportName;
+  });
+  if (index < 0) {
+    return undefined;
+  }
+  const lineStart = lines.slice(0, index).reduce((total, line) => total + line.length + 1, 0);
+  return lineStart + SQL_IMPORT_PREFIX.length;
 }
 
 /** DuckDB answers for every name not under `cell` when the query runs. */

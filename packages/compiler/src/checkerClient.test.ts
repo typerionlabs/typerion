@@ -108,6 +108,33 @@ export const count = rows.length;
 \`\`\`
 `);
 
+/** A data cell, a TypeScript cell's list of rows and value, and queries that read them. */
+const QUERIES = readNotebook(`---
+typerion: 1
+---
+
+\`\`\`csv {#missions}
+mission,target
+Mariner 4,Mars
+\`\`\`
+
+\`\`\`ts {#planets}
+export const distances = [{planet: 'Mars', au: 1.52}];
+export const since = 1960;
+\`\`\`
+
+\`\`\`sql {#farthest columns="mission:text au:number"}
+select m.mission, d.au, count(*) as n
+from cell.missions m
+join cell.planets.distances d on d.planet = m.target
+where d.au > $cell.planets.since -- cell.planets.distances
+\`\`\`
+
+\`\`\`sql {#again columns="au:number"}
+select au from cell.planets.distances
+\`\`\`
+`);
+
 const HOVERED = {from: 0, to: 0, markdown: 'const doubled: number'};
 
 const resolveConstants: DependencyResolver = () =>
@@ -348,6 +375,134 @@ export const exact: 42 = answer;
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("answers a query's hover in SQL's words, with the checker's type for a TypeScript cell's rows", async () => {
+    checker = createCheckerClient(() => startChannelWorker(() => Promise.resolve(tools)), resolveConstants);
+    await checker.check(QUERIES);
+
+    const table = await checker.hover(atQuery('farthest', 'distances d'));
+    const data = await checker.hover(atQuery('farthest', 'missions m'));
+    const column = await checker.hover(atQuery('farthest', 'mission,'));
+    const value = await checker.hover(atQuery('farthest', 'since'));
+    const call = await checker.hover(atQuery('farthest', 'count'));
+    const comment = await checker.hover(atQuery('farthest', '-- cell.planets.distances'));
+
+    expect(readHover(table)).toBe(
+      '`cell.planets.distances`\n\nA table from TypeScript cell `planets`.\n\n```typescript\nconst distances: {\n    planet: string;\n    au: number;\n}[]\n```'
+    );
+    expect(readHover(data)).toBe(
+      '`cell.missions`\n\nA table from data cell `missions`.\n\nColumns: `mission` text, `target` text.'
+    );
+    expect(readHover(column)).toBe('`mission` text, in `cell.missions`.');
+    expect(readHover(value)).toBe(
+      '`$cell.planets.since`\n\nA value from TypeScript cell `planets`.\n\n```typescript\nconst since: 1960\n```'
+    );
+    expect(readHover(call)).toContain('`count(*)` counts every row.');
+    expect(readHover(comment)).toBeUndefined();
+  });
+
+  it('goes from a query to where a cell makes its table, column or shared name', async () => {
+    checker = createCheckerClient(() => startChannelWorker(() => Promise.resolve(tools)), resolveConstants);
+    await checker.check(QUERIES);
+    const planets = QUERIES.cells.find(cell => cell.name === 'planets')?.source ?? '';
+
+    const table = await checker.definition(atQuery('farthest', 'distances d'));
+    const column = await checker.definition(atQuery('farthest', 'mission,'));
+
+    expect(table.kind === 'answered' ? table.value : table).toEqual([
+      {
+        kind: 'cell',
+        cell: 'planets',
+        from: planets.indexOf('distances'),
+        to: planets.indexOf('distances') + 9
+      }
+    ]);
+    expect(column.kind === 'answered' ? column.value : column).toEqual([
+      {kind: 'cell', cell: 'missions', from: 0, to: 'mission'.length}
+    ]);
+  });
+
+  it('renames a shared table from a query in its cell and every query that reads it', async () => {
+    checker = createCheckerClient(() => startChannelWorker(() => Promise.resolve(tools)), resolveConstants);
+    await checker.check(QUERIES);
+
+    const renamed = await checker.rename(atQuery('farthest', 'distances d'), 'meanDistances');
+    const found = await checker.references(atQuery('again', 'distances'));
+
+    const changes =
+      renamed.kind === 'answered' && renamed.value.kind === 'renamed' ? renamed.value.changes : [];
+    expect(changes.map(change => [change.cell, applyEdits(change.source, change.edits)])).toEqual([
+      ['planets', "export const meanDistances = [{planet: 'Mars', au: 1.52}];\nexport const since = 1960;"],
+      [
+        'farthest',
+        'select m.mission, d.au, count(*) as n\nfrom cell.missions m\njoin cell.planets.meanDistances d on d.planet = m.target\nwhere d.au > $cell.planets.since -- cell.planets.distances'
+      ],
+      ['again', 'select au from cell.planets.meanDistances']
+    ]);
+    expect(found.kind === 'answered' ? found.value.places.map(each => each.cell) : found).toEqual([
+      'planets',
+      'farthest',
+      'again'
+    ]);
+    expect(found.kind === 'answered' ? found.value.unlisted : found).toEqual([]);
+  });
+
+  it("renames a Python cell's shared table from a query, where Python writes it and the query reads it", async () => {
+    checker = createCheckerClient(() => startChannelWorker(() => Promise.resolve(tools)), resolveConstants);
+    const notebook = readNotebook(`---
+typerion: 1
+---
+
+\`\`\`py {#owner}
+moons = [{'name': 'Io'}]
+__all__ = ['moons']
+\`\`\`
+
+\`\`\`sql {#names}
+select name from cell.owner.moons
+\`\`\`
+`);
+    await checker.check(notebook);
+    const query = notebook.cells.find(cell => cell.name === 'names')?.source ?? '';
+
+    const renamed = await checker.rename(
+      {notebook, cell: 'names', offset: query.indexOf('moons') + 1},
+      'satellites'
+    );
+
+    const changes =
+      renamed.kind === 'answered' && renamed.value.kind === 'renamed' ? renamed.value.changes : [];
+    expect(changes.map(change => [change.cell, applyEdits(change.source, change.edits)])).toEqual([
+      ['owner', "satellites = [{'name': 'Io'}]\n__all__ = ['satellites']"],
+      ['names', 'select name from cell.owner.satellites']
+    ]);
+  });
+
+  it('refuses a rename in a query, in one sentence, where no cell shares the name', async () => {
+    checker = createCheckerClient(() => startChannelWorker(() => Promise.resolve(tools)), resolveConstants);
+    await checker.check(QUERIES);
+
+    const places = [
+      atQuery('farthest', '-- cell.planets.distances'),
+      atQuery('farthest', 'missions m'),
+      atQuery('farthest', 'planets.distances d'),
+      atQuery('farthest', 'mission,')
+    ];
+    const reasons: unknown[] = [];
+    for (const at of places) {
+      const outcome = await checker.rename(at, 'renamed');
+      reasons.push(
+        outcome.kind === 'answered' && outcome.value.kind === 'refused' ? outcome.value.reason : outcome
+      );
+    }
+
+    expect(reasons).toEqual([
+      'There’s no table or column to rename here.',
+      'That’s a cell’s name. Rename the cell by its name instead.',
+      'That’s a cell’s name. Rename the cell by its name instead.',
+      'Rename `mission` in the header of data cell `missions`.'
+    ]);
   });
 
   it('answers a question in the worker, from the cells and the nodes the last check found', async () => {
@@ -1078,6 +1233,20 @@ function withReader(notebook: Notebook, language: 'py' | 'r', source: string): N
 }
 
 /** `source` with `edits` applied, so a test reads the result rather than offsets. */
+/** A question at the start of `text` in the query of `cellName`, plus one, inside its first word. */
+function atQuery(cellName: string, text: string) {
+  const source = QUERIES.cells.find(cell => cell.name === cellName)?.source ?? '';
+  const at = source.indexOf(text);
+  if (at < 0) {
+    throw new Error(`Expected \`${text}\` in ${cellName}.`);
+  }
+  return {notebook: QUERIES, cell: cellName, offset: at + 1};
+}
+
+function readHover(outcome: Awaited<ReturnType<NotebookChecker['hover']>>): string | undefined {
+  return outcome.kind === 'answered' ? outcome.value?.markdown : outcome.kind;
+}
+
 function applyEdits(source: string, edits: readonly {from: number; to: number; insert: string}[]): string {
   return edits
     .toReversed()

@@ -131,6 +131,26 @@ export function answerLanguageQuestion(
 }
 
 /**
+ * The checker's answer about a name a query reads from another cell, asked at `offset` in the module
+ * Typerion makes of the query, where that module imports the name.
+ * @sideEffect Updates the TypeScript session's open files, and starts a session when none is running.
+ */
+export function answerSqlImport(
+  tools: CompileTools,
+  question: Extract<LanguageQuestion, {feature: 'hover' | 'definition' | 'references'}>,
+  pythonTypes: PythonSharedTypes | undefined
+): LanguageAnswer {
+  const program = readQuestionProgram(tools, question.notebook.cells, pythonTypes);
+  const cell = program.cells.find(candidate => candidate.name === question.cell);
+  if (cell?.module.kind !== 'sql') {
+    throw new Error(`The notebook has no SQL cell named \`${question.cell}\` to ask about.`);
+  }
+  return askOnProgram(tools, program, cell, cell.path, context =>
+    answerOnSession(context, question, question.offset)
+  );
+}
+
+/**
  * TypeScript's share of a rename or a search that starts in a Python cell, for a name that cell
  * shares: the cells that read it from the module Typerion made of its shares, and any query that does.
  * @sideEffect Updates the TypeScript session's open files, and starts a session when none is running.

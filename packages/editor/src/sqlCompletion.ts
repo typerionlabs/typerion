@@ -1,5 +1,6 @@
 import type {CompletionSource} from '@codemirror/autocomplete';
 import type {Highlighter} from '@lezer/highlight';
+import {describeSqlFunction, SQL_FUNCTIONS} from '@typerionlabs/compiler';
 import type {SqlCompletionCatalog, SqlCompletionTable} from '@typerionlabs/compiler';
 import {blankSqlStringsAndComments, listSqlTableMentions} from '@typerionlabs/format/cells';
 
@@ -62,29 +63,6 @@ const KEYWORDS: readonly string[] = [
   'false',
   'null'
 ];
-
-const FUNCTIONS: Readonly<Record<string, string>> = {
-  count: 'Counts rows or non-null values.',
-  sum: 'Adds non-null values.',
-  avg: 'Returns the average.',
-  min: 'Returns the smallest value.',
-  max: 'Returns the largest value.',
-  round: 'Rounds a number.',
-  abs: 'Returns the absolute value.',
-  coalesce: 'Returns the first non-null argument.',
-  cast: 'Converts a value to another type.',
-  lower: 'Converts text to lowercase.',
-  upper: 'Converts text to uppercase.',
-  length: 'Returns the length of a value.',
-  year: 'Extracts the year from a date.',
-  date_trunc: 'Truncates a date or timestamp to a specified precision.',
-  string_agg: 'Concatenates values into a string.',
-  list: 'Collects values into a list.',
-  median: 'Returns the median value.',
-  stddev: 'Returns the sample standard deviation.',
-  row_number: 'Numbers rows in a window.',
-  rank: 'Ranks rows in a window, with gaps for ties.'
-};
 
 /** Returns SQL suggestions and UTF-16 replacement offsets for the current notebook catalog. */
 export function computeSqlCompletions(
@@ -164,7 +142,7 @@ export function computeSqlCompletions(
   return answer(start, token, [
     ...columnOptions([...new Set(mentioned.values())]),
     ...KEYWORDS.map(label => ({label, type: 'keyword', documentation: `SQL keyword: ${label}.`})),
-    ...Object.entries(FUNCTIONS).map(([label, documentation]) => ({label, type: 'function', documentation}))
+    ...SQL_FUNCTIONS.map(fn => ({label: fn.name, type: 'function', documentation: describeSqlFunction(fn)}))
   ]);
 }
 

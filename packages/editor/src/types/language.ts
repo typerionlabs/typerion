@@ -56,7 +56,6 @@ export type CellLanguageService = {
   ) => Promise<CellSignatureHelp | undefined>;
   /**
    * Shows the definition of the symbol at `offset`, which may be in another cell. Returns why not.
-   * Symbol navigation, rename and references are installed only for TypeScript and Markdown.
    */
   readonly goToDefinition: (source: string, offset: number) => Promise<string | undefined>;
   /** Renames the symbol at `offset` in every cell that uses it. Returns why it couldn't. */

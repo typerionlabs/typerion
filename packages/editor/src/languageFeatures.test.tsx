@@ -50,6 +50,26 @@ ${PYTHON_SOURCE}
 \`\`\`
 `;
 
+/** A TypeScript cell's rows, which two queries read as a table. */
+const SQL_NOTEBOOK = `---
+typerion: 1
+title: 'Distances'
+summary: ''
+---
+
+\`\`\`ts {#planets}
+export const distances = [{planet: 'Mars', au: 1.52}];
+\`\`\`
+
+\`\`\`sql {#farthest columns="planet:text"}
+select planet from cell.planets.distances where planet <> 'distances'
+\`\`\`
+
+\`\`\`sql {#nearest columns="au:number"}
+select au from cell.planets.distances
+\`\`\`
+`;
+
 /** The checker's first answer waits for its worker and TypeScript's own declarations to load. */
 const CHECKER_TIMEOUT_MS = 30_000;
 
@@ -239,6 +259,94 @@ test(
 );
 
 test(
+  "hovering a query's table says which cell makes it, with the checker's type for its rows",
+  async () => {
+    await openSqlNotebook();
+    await coolPointerHover();
+    const word = await findWord('farthest', 'distances', 'first');
+    await userEvent.hover(word.line, {position: word.position});
+
+    const tooltip = await findTooltip(HOVER_DOCS);
+    expect(tooltip.textContent).toContain('A table from TypeScript cell planets.');
+    expect(tooltip.textContent).toContain('au: number');
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'F12 in a query goes to where its cell makes the table, selected and focused',
+  async () => {
+    await openSqlNotebook();
+    await placeCursor(await findWord('farthest', 'distances', 'first'));
+
+    await userEvent.keyboard('{F12}');
+
+    await vi.waitFor(() => expect(document.activeElement).toBe(findEditor('planets')));
+    expect(document.getSelection()?.toString()).toBe('distances');
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'F2 in a query renames the table where its cell makes it and in every query, and refuses a string',
+  async () => {
+    await openSqlNotebook();
+    // The quote after it marks the word inside the string, not the table's name.
+    await placeCursor(await findWord('farthest', "distances'", 'first'));
+    await userEvent.keyboard('{F2}');
+    const quoted = await vi.waitFor(() => {
+      const found = document.querySelector<HTMLInputElement>('.cm-typerion-rename input');
+      expect(found).toBe(document.activeElement);
+      return found!;
+    });
+    await userEvent.fill(quoted, 'gaps');
+    await userEvent.keyboard('{Enter}');
+    await vi.waitFor(() => expect(quoted.getAttribute('aria-invalid')).toBe('true'));
+    expect(document.getElementById(quoted.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
+      'There’s no table or column to rename here.'
+    );
+    await userEvent.keyboard('{Escape}');
+
+    await placeCursor(await findWord('farthest', 'distances', 'first'));
+    await userEvent.keyboard('{F2}');
+    const field = await vi.waitFor(() => {
+      const found = page.getByRole('textbox', {name: 'Rename distances to'}).element();
+      expect(found).toBe(document.activeElement);
+      return found as HTMLInputElement;
+    });
+    await userEvent.fill(field, 'gaps');
+    await userEvent.keyboard('{Enter}');
+
+    await vi.waitFor(() => expect(readSource('planets')).toContain('export const gaps = '));
+    expect(readSource('farthest')).toBe("select planet from cell.planets.gaps where planet <> 'distances'");
+    expect(readSource('nearest')).toBe('select au from cell.planets.gaps');
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  "Shift-F12 in a query lists the table's uses in its cell and in every query",
+  async () => {
+    await openSqlNotebook();
+    await placeCursor(await findWord('nearest', 'distances', 'first'));
+
+    await userEvent.keyboard('{Shift>}{F12}{/Shift}');
+
+    const list = await vi.waitFor(() => {
+      const found = document.querySelector('.cm-typerion-references');
+      expect(found?.getAttribute('aria-label')).toBe('3 references to distances');
+      return found!;
+    });
+    expect([...list.querySelectorAll('button')].map(button => button.getAttribute('aria-label'))).toEqual([
+      "planets, line 1: export const distances = [{planet: 'Mars', au: 1.52}];",
+      "farthest, line 1: select planet from cell.planets.distances where planet <> 'distances'",
+      'nearest, line 1: select au from cell.planets.distances'
+    ]);
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
   'hovering a private Python function shows its authored types and docstring without __all__',
   async () => {
     await openPythonNotebook();
@@ -381,6 +489,16 @@ async function openPythonNotebook(): Promise<void> {
     timeout: CHECKER_TIMEOUT_MS
   });
   await vi.waitFor(() => findEditor('geometry'));
+}
+
+async function openSqlNotebook(): Promise<void> {
+  await renderRunnablePage(SQL_NOTEBOOK);
+  await vi.waitFor(() => expect(document.body.textContent).toContain('No type errors'), {
+    timeout: CHECKER_TIMEOUT_MS
+  });
+  for (const cellName of ['planets', 'farthest', 'nearest']) {
+    await vi.waitFor(() => findEditor(cellName));
+  }
 }
 
 function findEditor(cellName: string): HTMLElement {
