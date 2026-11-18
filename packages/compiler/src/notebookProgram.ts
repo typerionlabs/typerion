@@ -31,6 +31,8 @@ export type NotebookProgram = {
     readonly text: string;
     readonly names: readonly string[];
     readonly typeByName: ReadonlyMap<string, string>;
+    /** The names the cell shares as code, such as a function, which stay with its own language. */
+    readonly codeNames: readonly string[];
   }[];
   readonly specifierByPath: ReadonlyMap<string, string>;
   /** Names a Python or R cell shares that TypeScript can't import, and each data cell's own problems. */
@@ -435,9 +437,9 @@ function computeSharedModule(
   const typeByName =
     cell.language === 'r' ? readRTypes(cell) : (pythonTypes?.get(cell.name) ?? EMPTY_SHARED_TYPES);
   const exported = cell.language === 'r' ? listRExports(cell.source) : listPythonExports(cell.source);
-  const shared = exported.filter(
-    name => typeByName.get(name) !== R_ONLY && definitions?.get(name)?.isCode !== true
-  );
+  const isCode = (name: string): boolean =>
+    typeByName.get(name) === R_ONLY || definitions?.get(name)?.isCode === true;
+  const shared = exported.filter(name => !isCode(name));
   const names = shared.filter(name => describeUnimportable(name) === undefined);
   const lines = names.map(
     name => `${SHARED_DECLARATION_PREFIX}${name}: ${typeByName.get(name) ?? 'unknown'};`
@@ -448,7 +450,8 @@ function computeSharedModule(
     path: `${CELLS_DIR}/${cell.name}.ts`,
     text: lines.join('\n'),
     names,
-    typeByName
+    typeByName,
+    codeNames: [...new Set(exported.filter(isCode))]
   };
   const language = LANGUAGE_NAMES[cell.language];
   const problems = shared.flatMap((name): readonly SourceProblem[] => {

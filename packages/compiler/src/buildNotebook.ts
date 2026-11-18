@@ -27,6 +27,7 @@ import {
   computeCodeExportProbes,
   computeCodeImportProbes,
   describeCodeImports,
+  describeTypeScriptCodeImport,
   readCodeExportNames
 } from '#/nativeCodeImports.ts';
 import type {CodeImportProbes} from '#/nativeCodeImports.ts';
@@ -971,11 +972,13 @@ function placeCellDiagnostics(
     return diagnostics.map((diagnostic): CompileProblem => {
       const from = mapOffset(Math.max(diagnostic.pos, 0));
       const range = computeRange(lineStarts, from, Math.max(from, mapOffset(diagnostic.end)));
+      const described = describeDiagnostic(diagnostic);
       const problem: CompileProblem = {
         kind: 'cell',
         cell: cell.name,
         range,
-        ...describeDiagnostic(diagnostic)
+        ...described,
+        message: describeTypeScriptCodeImport(diagnostic.text, layout) ?? described.message
       };
       // A text cell's code is copied into its module, so a fix's edits there don't map back as they are.
       return module.kind === 'source'

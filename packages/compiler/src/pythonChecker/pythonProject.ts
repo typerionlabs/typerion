@@ -54,7 +54,9 @@ export const REVEAL_PATH = `${PROJECT_ROOT}/${REVEAL_MODULE}.py`;
 
 const PYTHON_NAMED_IMPORT_PATTERN =
   /^[ \t]*from[ \t]+cell\.([A-Za-z_][A-Za-z0-9_]*)[ \t]+import[ \t]+(?:\(([^)]*)\)|([^\n#]+))/gm;
-const PYTHON_CODE_PATTERN = /^(?:async[ \t]+)?(?:def|class)[ \t]+([_\p{ID_Start}][_\p{ID_Continue}]*)/gmu;
+/** A top-level function, class or lambda, the code a cell defines rather than data. */
+const PYTHON_CODE_PATTERN =
+  /^(?:(?:async[ \t]+)?(?:def|class)[ \t]+([_\p{ID_Start}][_\p{ID_Continue}]*)|([_\p{ID_Start}][_\p{ID_Continue}]*)[ \t]*=[ \t]*lambda\b)/gmu;
 
 /**
  * The code prefix of ty's own diagnostics on a Python cell's body. They show, but a notebook with them
@@ -376,9 +378,10 @@ function computePythonCellModules(cells: readonly Cell[]): readonly PythonCellMo
       sharedNames: [...new Set(listPythonExports(cell.source))].filter(checkIsIdentifier),
       imports: readPythonValueImports(cell.source),
       codeNames: new Set(
-        [...cell.source.matchAll(PYTHON_CODE_PATTERN)].flatMap(([, name]) =>
-          name === undefined ? [] : [name.normalize('NFKC')]
-        )
+        [...cell.source.matchAll(PYTHON_CODE_PATTERN)].flatMap(([, defined, assigned]) => {
+          const name = defined ?? assigned;
+          return name === undefined ? [] : [name.normalize('NFKC')];
+        })
       )
     }));
 }

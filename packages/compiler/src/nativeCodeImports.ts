@@ -2,6 +2,7 @@ import type {Cell} from '@typerionlabs/format';
 import {listNativeImportedNames} from '@typerionlabs/format/cells';
 
 import {PROGRAM_ROOT} from '#/notebookProgram.ts';
+import type {NotebookProgram} from '#/notebookProgram.ts';
 import type {SourceProblem, TypeScriptDiagnostic} from '#/types/compile.ts';
 import type {NotebookImportAcquisition} from '#/types/notebookImports.ts';
 
@@ -59,6 +60,9 @@ const LANGUAGE_NAMES = {python: 'Python', r: 'R'} as const;
 const JAVASCRIPT_NAME_PATTERN = /^[A-Za-z_$][\w$]*$/;
 
 const CELL_PREFIX = 'cell:';
+
+/** TypeScript's message for an import of a name a cell's module doesn't hold. */
+const MISSING_MEMBER_PATTERN = /^Module '"cell:([^"]+)"' has no exported member '([^']+)'/;
 
 /**
  * A notebook import of code can't run at all, so it stops the run. A cell's import of code fails in that
@@ -173,6 +177,25 @@ export function checkIsTypeScriptModule(
   }
   const {notebook, entryCell} = dependency.node;
   return notebook.cells.find(cell => cell.name === entryCell)?.language === 'ts';
+}
+
+/**
+ * Why a TypeScript cell can't import a name a Python or R cell shares as code, from TypeScript's
+ * message that the cell's module lacks it, or `undefined` for any other message.
+ */
+export function describeTypeScriptCodeImport(
+  message: string,
+  layout: Pick<NotebookProgram, 'sharedModules'>
+): string | undefined {
+  const [, owner, name] = MISSING_MEMBER_PATTERN.exec(message) ?? [];
+  const module = layout.sharedModules.find(candidate => candidate.cell === owner);
+  if (name === undefined || module?.codeNames.includes(name) !== true) {
+    return undefined;
+  }
+  if (module.language === 'r') {
+    return `\`${name}\` in ${module.cell} is R code or an R object, such as a function or a model, and only data crosses between R and other cells. Share what it computes instead.`;
+  }
+  return `\`${name}\` in ${module.cell} is Python code, such as a function or a class, and only data crosses between Python and TypeScript cells. Share what it computes instead.`;
 }
 
 function computeProbes(imported: readonly Omit<CodeImportProbe, 'answer'>[]): CodeImportProbes {

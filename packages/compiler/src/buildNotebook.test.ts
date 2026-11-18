@@ -172,6 +172,42 @@ describe.shuffle('buildNotebook', () => {
     ]);
   });
 
+  it('says why a TypeScript cell cannot import a Python or R function, and offers no fix that would share it', async () => {
+    const build = async (owner: string, reader: string) => {
+      const read = readNotebookFile(
+        `---\ntyperion: 1\n---\n\n${owner}\n\n\`\`\`ts {#cell-3}\n${reader}\n\`\`\`\n`
+      );
+      if (read.notebook === undefined) {
+        throw new Error(`Expected the notebook to read, not ${read.problems[0].code}.`);
+      }
+      return (await buildNotebook(tools, read.notebook, resolveNode)).problems;
+    };
+    const python = (definition: string) =>
+      `\`\`\`py {#cell-1}\n${definition}\nfactor = 3\n__all__ = ['scale', 'factor']\n\`\`\``;
+    const pythonSentence =
+      '`scale` in cell-1 is Python code, such as a function or a class, and only data crosses between Python and TypeScript cells. Share what it computes instead.';
+    const reader = "import {scale, factor} from 'cell:cell-1';\nconsole.log(scale, factor);";
+
+    for (const definition of ['scale = lambda x: x * 2', 'def scale(x):\n    return x * 2']) {
+      const problems = await build(python(definition), reader);
+      expect(problems).toMatchObject([{cell: 'cell-3', severity: 'error', message: pythonSentence}]);
+      expect(problems[0]).not.toHaveProperty('fixes');
+    }
+    expect(
+      await build(
+        '```r {#cell-1 shares="double_it:R"}\n#\' @export\ndouble_it <- function(x) x * 2\n```',
+        "import {double_it} from 'cell:cell-1';\nconsole.log(double_it);"
+      )
+    ).toMatchObject([
+      {
+        cell: 'cell-3',
+        severity: 'error',
+        message:
+          '`double_it` in cell-1 is R code or an R object, such as a function or a model, and only data crosses between R and other cells. Share what it computes instead.'
+      }
+    ]);
+  });
+
   it("reads a data cell's byName from R as it reads byKey, and names both where a read misses", async () => {
     const notebook = readFencedNotebook([
       '```csv {#planets key=name}\nname,moons\nMercury,0\nSaturn,146\n```',

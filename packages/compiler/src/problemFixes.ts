@@ -57,7 +57,8 @@ function computeShareFixes(message: string, layout: NotebookProgram): readonly P
   if (layout.cells.some(cell => cell.name === owner)) {
     return [{kind: 'share', title: `Export ${name} from ${owner}`, cell: owner, name}];
   }
-  if (layout.sharedModules.some(module => module.cell === owner && module.language === 'py')) {
+  const module = layout.sharedModules.find(candidate => candidate.cell === owner);
+  if (module?.language === 'py' && !module.codeNames.includes(name)) {
     return [{kind: 'share', title: `Add ${name} to __all__ in ${owner}`, cell: owner, name}];
   }
   return [];
