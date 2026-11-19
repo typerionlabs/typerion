@@ -89,6 +89,7 @@
     "@shikijs/core": "4.6.0",
     "@shikijs/engine-javascript": "4.6.0",
     "@shikijs/langs": "4.6.0",
+    "@shikijs/langs-precompiled": "4.6.0",
     "@tanstack/react-hotkeys": "0.22.3",
     "@typerionlabs/compiler": "workspace:*",
     "@typerionlabs/format": "workspace:*",
