@@ -218,6 +218,29 @@ test('the rows at rest stand where the tree draws them, so nothing moves as it t
   expect(readRowBoxes(screen.container, 'row')).toEqual(resting);
 });
 
+test('the rows at rest hold their place until the tree has drawn its rows, so no frame collapses', async () => {
+  const tree = holdTree(['loads']);
+  const screen = await render(<Inspector part={tree.part} />);
+  const host = screen.container.firstElementChild;
+  if (host === null) {
+    throw new Error('The value tree rendered nothing.');
+  }
+  const restingHeight = host.getBoundingClientRect().height;
+  // Measured after every change to the DOM, before any frame can paint it, so a collapse that a fast
+  // machine paints over in time still shows.
+  const heights: number[] = [];
+  const observer = new MutationObserver(() => heights.push(host.getBoundingClientRect().height));
+  observer.observe(host, {childList: true, subtree: true, attributes: true});
+
+  tree.release(0);
+  await expect.element(screen.getByRole('treegrid')).toBeVisible();
+  observer.disconnect();
+
+  expect(heights.length).toBeGreaterThan(0);
+
+  expect(Math.min(...heights)).toBe(restingHeight);
+});
+
 /*
  * Helpers.
  */

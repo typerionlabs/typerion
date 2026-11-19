@@ -1,4 +1,3 @@
-import {useEffect, useRef, useState} from 'react';
 import type {Key} from 'react-aria-components';
 import {Button as AriaButton, Tree, TreeItem, TreeItemContent} from 'react-aria-components';
 
@@ -10,35 +9,11 @@ import {valueTree} from '#styled-system/recipes/index.js';
  * Components.
  */
 
-/**
- * The tree behind `ValueTree`, loaded apart from the page, since a page shows values at rest first. It
- * takes the focus onto the row `focusAtStart` names, whose control at rest held it as the tree arrived.
- */
-export function ValueTreeGrid({
-  'aria-label': label,
-  nodes,
-  expandedIds,
-  onExpandedChange,
-  focusAtStart
-}: ValueTreeProps & {readonly focusAtStart: string | undefined}) {
+/** The tree behind `ValueTree`, loaded apart from the page, since a page shows values at rest first. */
+export function ValueTreeGrid({'aria-label': label, nodes, expandedIds, onExpandedChange}: ValueTreeProps) {
   const styles = valueTree();
-  const treeRef = useRef<HTMLDivElement>(null);
-  // Read once, as the tree arrives, so a later render never moves the focus.
-  const [startFocus] = useState(focusAtStart);
-  useEffect(() => {
-    if (startFocus === undefined) {
-      return undefined;
-    }
-    // A frame later, since React Aria draws a tree's rows only once it has gathered them.
-    const frame = requestAnimationFrame(() => {
-      const rows = treeRef.current?.querySelectorAll<HTMLElement>('[role="row"]') ?? [];
-      [...rows].find(row => row.dataset.key === startFocus)?.focus();
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [startFocus]);
   return (
     <Tree
-      ref={treeRef}
       aria-label={label}
       className={styles.root}
       expandedKeys={expandedIds}

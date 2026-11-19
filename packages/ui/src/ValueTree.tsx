@@ -1,5 +1,5 @@
-import {useRef, useState} from 'react';
-import type {CSSProperties, PointerEvent} from 'react';
+import {useEffect, useEffectEvent, useLayoutEffect, useRef, useState} from 'react';
+import type {CSSProperties, PointerEvent, RefObject} from 'react';
 
 import {createLazyPart, useLazyPart} from '#/lazyPart.ts';
 import type {LazyPart} from '#/lazyPart.ts';
@@ -47,9 +47,11 @@ const TOP_LEVEL = {'--tree-item-level': 1} as CSSProperties;
  * key's first letters, and a pointer or a finger opens by pressing a row. Every word shows as text.
  *
  * The rows show at rest from the server's markup on, and become the tree in the same boxes once they near
- * the screen after the page hydrates, so nothing moves. A row offers to open only once the page has
- * hydrated, and a press on it then opens it and loads the tree at once. A tree that fails to load leaves
- * the rows at rest, and loads again on the next press, or when the rows next come back to the screen.
+ * the screen after the page hydrates, so nothing moves. React Aria draws a tree's rows a frame or more
+ * after the tree, once it has gathered them, so the rows at rest stay until the tree's rows stand in their
+ * place. A row offers to open only once the page has hydrated, and a press on it then opens it and loads
+ * the tree at once. A tree that fails to load leaves the rows at rest, and loads again on the next press,
+ * or when the rows next come back to the screen.
  */
 export function ValueTree(props: ValueTreeProps) {
   return <LazyValueTree {...props} part={VALUE_TREE_GRID} />;
@@ -67,6 +69,7 @@ export function LazyValueTree({
   // The row whose control holds focus, which the tree's row takes over when the tree replaces it.
   const [focusedId, setFocusedId] = useState<string | undefined>(undefined);
   const {loaded: Grid} = useLazyPart(part, want.state === 'wanted', () => setWant(fail), want.attempt);
+  const {gridRef, isDrawn} = useTreeArrival(Grid !== undefined, focusedId);
   useWhenNearScreen(hostRef, isHydrated && want.state !== 'wanted', () => setWant(wake), {
     start: want.state === 'failed' ? 'onReturn' : 'now'
   });
@@ -108,7 +111,7 @@ export function LazyValueTree({
 
   return (
     <div ref={hostRef}>
-      {Grid === undefined ? (
+      {!isDrawn && (
         <div className={valueTree().root} role="list" aria-label={props['aria-label']}>
           {nodes.map(node => (
             <RestingRow
@@ -119,8 +122,11 @@ export function LazyValueTree({
             />
           ))}
         </div>
-      ) : (
-        <Grid {...props} focusAtStart={focusedId} />
+      )}
+      {Grid !== undefined && (
+        <div ref={gridRef} hidden={!isDrawn}>
+          <Grid {...props} />
+        </div>
       )}
     </div>
   );
@@ -189,6 +195,45 @@ function RestingRow({
 /*
  * Helpers.
  */
+
+/**
+ * Whether the loaded tree has drawn its rows under `gridRef`, as React Aria does a frame or more after the
+ * tree itself. As they arrive, the row `focusedId` names takes the focus, read before the removal of its
+ * control at rest can blur it.
+ * @sideEffect Observes the tree's descendants until its rows arrive, then moves the focus.
+ */
+function useTreeArrival(
+  isLoaded: boolean,
+  focusedId: string | undefined
+): {readonly gridRef: RefObject<HTMLDivElement | null>; readonly isDrawn: boolean} {
+  const gridRef = useRef<HTMLDivElement>(null);
+  const [isDrawn, setIsDrawn] = useState(false);
+  useEffect(() => {
+    const box = gridRef.current;
+    if (!isLoaded || isDrawn || box === null) {
+      return undefined;
+    }
+    const check = (): void => {
+      if (box.querySelector('[role="row"]') !== null) {
+        setIsDrawn(true);
+      }
+    };
+    const observer = new MutationObserver(check);
+    observer.observe(box, {childList: true, subtree: true});
+    check();
+    return () => observer.disconnect();
+  }, [isLoaded, isDrawn]);
+  const handFocus = useEffectEvent(() => {
+    const rows = gridRef.current?.querySelectorAll<HTMLElement>('[role="row"]') ?? [];
+    [...rows].find(row => row.dataset.key === focusedId)?.focus();
+  });
+  useLayoutEffect(() => {
+    if (isDrawn) {
+      handFocus();
+    }
+  }, [isDrawn]);
+  return {gridRef, isDrawn};
+}
 
 function wake(want: Want): Want {
   return {state: 'wanted', attempt: want.attempt};

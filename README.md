@@ -1412,7 +1412,8 @@ The local workspace also provides `e2e:built` and `preview`. Run
 article preload, by count and gzipped weight. It builds the runtime and app, then serves the app
 through Vite preview with its configured sandboxes on the next port. `preview` serves existing builds, so build the
 runtime and app first when using it directly. The ordinary dev-mode `e2e` run skips these built-only
-budget cases. A skip is not budget coverage.
+cases, including the large notebook's layout shifts while it scrolls, so run `e2e:built` as well
+whenever a change reaches what a page loads or draws. A skip is not budget coverage.
 
 `e2e:runtime-files` runs the shared runtime files spec on its own dev server, with
 `VITE_RUNTIME_FILES_ORIGIN` set to `runtime.localhost` at the port after the sandboxes'. The local
