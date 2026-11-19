@@ -24,8 +24,16 @@ const BUILD_TIMEOUT_MS = 180_000;
 
 const APP_ROOT = fileURLToPath(new URL('..', import.meta.url));
 
+const ROUTES_FOLDER = '/src/routes/';
+
 /** The library article's route, whose split parts carry this path before their query. */
-const ARTICLE_ROUTE = '/src/routes/_shell/$workspace/$name/index.tsx';
+const ARTICLE_ROUTE = `${ROUTES_FOLDER}_shell/$workspace/$name/index.tsx`;
+
+/**
+ * The files of every route the article page renders: the root, each layout above the article, and the
+ * article. Its page loads each one's split parts, such as the shell layout's component.
+ */
+const ARTICLE_PATH_ROUTES = computeRouteFiles(ARTICLE_ROUTE);
 
 /** A route's split part, which loads only once the reader goes to that route's page. */
 const ROUTE_PART = '?tsr-split=';
@@ -46,9 +54,7 @@ test(
   "the article page's code, and everything it loads later, holds none of what prepares an article",
   async () => {
     const chunks = await buildClientChunks();
-    const roots = [...chunks].filter(([, chunk]) =>
-      chunk.facadeModuleId?.replaceAll('\\', '/').includes(ARTICLE_ROUTE)
-    );
+    const roots = [...chunks].filter(([, chunk]) => checkIsArticlePathPart(chunk));
 
     expect(roots.length).toBeGreaterThan(0);
     const modules = collectModules(
@@ -98,8 +104,8 @@ async function buildClientChunks(): Promise<ReadonlyMap<string, EmittedChunk>> {
 
 /**
  * Every module the chunks `roots` hold, and every chunk they import, at once or later. The router sits in
- * the chunk every page shares and imports each page lazily, so another route's part is another page,
- * which this page never loads.
+ * the chunk every page shares and imports each route's parts lazily, so a part of a route off the
+ * article's path belongs to another page, which this page never loads.
  */
 function collectModules(
   chunks: ReadonlyMap<string, EmittedChunk>,
@@ -116,7 +122,7 @@ function collectModules(
       modules.add(moduleId.replaceAll('\\', '/'));
     }
     for (const dependency of [...chunk.imports, ...chunk.dynamicImports]) {
-      if (!checkIsOtherRoutePart(chunks.get(dependency))) {
+      if (!checkIsOffPathPart(chunks.get(dependency))) {
         pending.add(dependency);
       }
     }
@@ -124,7 +130,33 @@ function collectModules(
   return modules;
 }
 
-function checkIsOtherRoutePart(chunk: EmittedChunk | undefined): boolean {
+/**
+ * The files TanStack's file routes could hold each route above `route` in: for each folder on its way, a
+ * layout beside the folder or a `route.tsx` inside it, under the root.
+ */
+function computeRouteFiles(route: string): readonly string[] {
+  const folders = route.slice(ROUTES_FOLDER.length).split('/').slice(0, -1);
+  const layouts = folders.flatMap((_, index) => {
+    const folder = `${ROUTES_FOLDER}${folders.slice(0, index + 1).join('/')}`;
+    return [`${folder}.tsx`, `${folder}/route.tsx`];
+  });
+  return [`${ROUTES_FOLDER}__root.tsx`, ...layouts, route];
+}
+
+function checkIsArticlePathPart(chunk: EmittedChunk | undefined): boolean {
+  const part = readRoutePart(chunk);
+  return part !== undefined && ARTICLE_PATH_ROUTES.some(file => part.endsWith(file));
+}
+
+function checkIsOffPathPart(chunk: EmittedChunk | undefined): boolean {
+  return readRoutePart(chunk) !== undefined && !checkIsArticlePathPart(chunk);
+}
+
+/** The route file a chunk is a split part of, or `undefined` for a chunk that is no route's part. */
+function readRoutePart(chunk: EmittedChunk | undefined): string | undefined {
   const facade = chunk?.facadeModuleId?.replaceAll('\\', '/');
-  return facade !== undefined && facade.includes(ROUTE_PART) && !facade.includes(ARTICLE_ROUTE);
+  if (facade === undefined || !facade.includes(ROUTE_PART)) {
+    return undefined;
+  }
+  return facade.slice(0, facade.indexOf(ROUTE_PART));
 }
