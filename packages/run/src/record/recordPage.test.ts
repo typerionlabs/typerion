@@ -12,6 +12,19 @@ import type {FrameSizing} from '#/record/recordPage.ts';
 /** Short, so a run that never ends passes its timeout at once. */
 const RUN_TIMEOUT_MS = 200;
 
+/**
+ * A cell whose top shows on a short screen, with its figure under tall code, so scrolling to the cell
+ * leaves the figure past the 400 px within which a reader loads its frame.
+ */
+const TALL_CELL_PAGE = `<body style="margin: 0">
+  <div style="height: 200px"></div>
+  <section data-cell="tall">
+    <div style="height: 1200px"></div>
+    <figure data-pending="true" style="margin: 0"></figure>
+  </section>
+  <div style="height: 2000px"></div>
+</body>`;
+
 /*
  * Tests.
  */
@@ -41,7 +54,56 @@ test('a run still going at its timeout is recorded as it stands, and passes on w
   await leaveOutRunningCells(page);
   const record = await recordPage(page, {runTimeoutMs: RUN_TIMEOUT_MS});
 
-  expect(record).toEqual({manifest: {sizing: [], leftOut: 1}, assets: [], stuck: ['spin']});
+  expect(record).toEqual({manifest: {sizing: [], leftOut: 1}, assets: [], stuck: ['spin'], unsized: []});
+});
+
+test('a figure under tall code loads its frame and is sized, though its cell already shows its top', async () => {
+  const browser = await chromium.launch({headless: true});
+  onTestFinished(() => browser.close());
+  const page = await browser.newPage({viewport: {width: 800, height: 400}});
+  await page.setContent(TALL_CELL_PAGE);
+  // A finished run, and a figure that mounts its frame as a reader's does, once within 400 px.
+  await page.evaluate(name => {
+    const figure = document.querySelector('figure')!;
+    const observer = new IntersectionObserver(
+      entries => {
+        if (entries.some(entry => entry.isIntersecting)) {
+          observer.disconnect();
+          const frame = document.createElement('iframe');
+          frame.title = 'Figure of cell tall';
+          frame.srcdoc = '<body style="margin: 0"><div style="height: 150px"></div></body>';
+          figure.append(frame);
+        }
+      },
+      {root: document, rootMargin: '400px'}
+    );
+    observer.observe(figure);
+    Object.assign(window, {
+      [name]: {
+        ran: Promise.resolve(),
+        finish: async (sizing: unknown) => ({manifest: {sizing}, assets: [], stuck: []})
+      }
+    });
+  }, PAGE_RECORDER);
+
+  const record = await recordPage(page, {runTimeoutMs: RUN_TIMEOUT_MS});
+
+  expect(record).toMatchObject({
+    manifest: {
+      sizing: [
+        [
+          'tall',
+          {
+            display: [
+              {fromWidth: 200, height: 150, slope: 0},
+              {fromWidth: 1000, height: 150, slope: 0}
+            ]
+          }
+        ]
+      ]
+    },
+    unsized: []
+  });
 });
 
 test('a canvas that scales until its cap fits as two pieces and a hold, exact at every width', () => {

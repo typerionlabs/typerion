@@ -77,7 +77,7 @@ if (failures.length > 0) {
 
 /**
  * Records the notebook at `<workspace>/<name>` in a fresh page, and writes its record.
- * @throws When a cell never finishes, since a record missing a cell would draw it late, under a shift.
+ * @throws When the record misses a cell or a frame's height.
  * @sideEffect Opens a page in `browser`, and writes the record.
  */
 async function recordNotebook(browser: Browser, workspace: string, name: string): Promise<undefined> {
@@ -88,9 +88,7 @@ async function recordNotebook(browser: Browser, workspace: string, name: string)
     await preparePageRecording(page);
     await page.goto(new URL(`/${label}`, origin).href);
     const record = await recordPage(page, {runTimeoutMs: RUN_MS});
-    if (record.stuck.length > 0) {
-      throw new Error(`${label}'s cells ${record.stuck.join(', ')} never finished.`);
-    }
+    checkRecordIsWhole(label, record);
     writeRecord(label, record);
     console.log(`Wrote ${label}'s record, with ${record.assets.length} files.`);
     return undefined;
@@ -100,6 +98,19 @@ async function recordNotebook(browser: Browser, workspace: string, name: string)
     });
   } finally {
     await context.close();
+  }
+}
+
+/**
+ * @throws When a cell never finished or its frame never loaded, since a record missing a cell or its
+ * height would draw it late, under a shift.
+ */
+function checkRecordIsWhole(label: string, {stuck, unsized}: Awaited<ReturnType<typeof recordPage>>): void {
+  if (stuck.length > 0) {
+    throw new Error(`${label}'s cells ${stuck.join(', ')} never finished.`);
+  }
+  if (unsized.length > 0) {
+    throw new Error(`${label}'s cells ${unsized.join(', ')} have frames that never loaded to be measured.`);
   }
 }
 

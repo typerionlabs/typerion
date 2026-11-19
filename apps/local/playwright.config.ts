@@ -78,6 +78,8 @@ export default defineConfig({
         'nativePackages.spec.ts',
         'nativePackageLoad.spec.ts',
         'runaway.spec.ts',
+        // A recorder is one desktop Chromium.
+        'recording.spec.ts',
         // A resting pointer, F12 and F2 are a desktop's. A touch
         // screen reaches them by the cursor hover's buttons.
         'sqlSymbols.spec.ts',

@@ -562,7 +562,8 @@ their values have run or can cross languages.
 A reader page records itself for a recorder that drives it. `preparePageRecording(page)` from
 `@typerionlabs/run/record` marks a Playwright page before it navigates, and `recordPage(page, {runTimeoutMs})`
 waits for the page's cells, sweeps each view and figure frame from 200 to 1,000 px wide, and answers
-the manifest and its assets. The page takes part only when its `NotebookReader` has a
+the manifest and its assets. A cell whose frame never loads is recorded without its height and named
+in `unsized`, and a cell that never finished in `stuck`, for the caller to accept or refuse. The page takes part only when its `NotebookReader` has a
 `recordingIdentity`: it then runs every cell at once and keeps each cell's first result. A reader
 given that record as `record` shows it before its runtime exists, each frame's box at its recorded
 height. `readFramePagesText()` from `@typerionlabs/runtime/pages` is the text a host hashes for

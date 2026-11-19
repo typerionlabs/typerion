@@ -21,6 +21,10 @@ type Sizing = readonly {readonly fromWidth: number; readonly height: number; rea
 const RUN_MS = 60_000;
 const RECORD_MS = 240_000;
 
+/** Data cells' TypeScript, Python and R cells each run small, so its time is its one figure's sweep. */
+const VALUES_RUN_MS = 30_000;
+const VALUES_RECORD_MS = 30_000;
+
 /** A frame rounds its height up to a whole pixel, and a fit passes within a quarter pixel. */
 const HEIGHT_SLACK_PX = 1;
 
@@ -29,11 +33,8 @@ const HEIGHT_SLACK_PX = 1;
  */
 
 test('a recorded library page answers every cell’s first result and each view’s height at its width', async ({
-  page,
-  browserName,
-  isMobile
+  page
 }) => {
-  test.skip(browserName !== 'chromium' || isMobile, 'A recorder is one desktop Chromium.');
   test.setTimeout(RUN_MS + RECORD_MS);
   await preparePageRecording(page);
   await page.goto('/examples/stars');
@@ -56,6 +57,26 @@ test('a recorded library page answers every cell’s first result and each view�
       HEIGHT_SLACK_PX
     );
   }
+});
+
+test('a recorded page with value rows that open and a figure answers both', async ({page}) => {
+  test.setTimeout(VALUES_RUN_MS + VALUES_RECORD_MS);
+  await preparePageRecording(page);
+  await page.goto('/examples/data-cells');
+
+  const {manifest, stuck, unsized} = await recordPage(page, {runTimeoutMs: VALUES_RUN_MS});
+
+  expect({stuck, unsized}).toEqual({stuck: [], unsized: []});
+  const cells = new Map(manifest.cells);
+  expect(cells.get('lookups')).toMatchObject({
+    status: 'finished',
+    exports: expect.arrayContaining([expect.objectContaining({name: 'ringed', isExpandable: true})])
+  });
+  expect(cells.get('moons')).toMatchObject({
+    status: 'finished',
+    display: {kind: 'figure'},
+    sizing: {display: expect.any(Array)}
+  });
 });
 
 /*

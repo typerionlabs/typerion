@@ -26,6 +26,11 @@ export type RecordOptions = {
 
 type FrameKind = keyof RecordedCellSizing;
 
+type FrameMeasures = {
+  readonly sizingByCell: ReadonlyMap<string, RecordedCellSizing>;
+  readonly unsized: readonly string[];
+};
+
 export type FrameSizing = NonNullable<RecordedCellSizing['view']>;
 
 export type SizeSample = {readonly width: number; readonly height: number};
@@ -64,7 +69,11 @@ const FRAME_TITLES: Readonly<Record<FrameKind, string>> = {
  */
 const CELLS = '[data-cell]';
 
-/** A figure's box, which a cell shows at once and fills with its frame once near the screen. */
+/**
+ * A figure's box, which a cell shows at once and fills with its frame once near the screen. A sweep
+ * scrolls to the box itself: a cell taller than the screen that already shows its top isn't scrolled,
+ * which can leave a figure under its code too far below to load.
+ */
 const FIGURE = 'figure[data-pending]';
 
 /** How far a piece may pass from a measured height, in pixels: under what a frame's rounding shows. */
@@ -109,11 +118,16 @@ export async function leaveOutRunningCells(page: Page): Promise<void> {
 }
 
 /**
- * The record of the reader `page` shows, once its cells have run or `runTimeoutMs` has passed.
+ * The record of the reader `page` shows, once its cells have run or `runTimeoutMs` has passed. A cell
+ * whose frame never loads is recorded without its sizing, so its readers measure it live, and `unsized`
+ * names it, for the caller to decide whether a record with a cell that shifts as it draws will do.
  * @throws When the page shows no reader that records, or no cell finished by `runTimeoutMs`.
  * @sideEffect Scrolls the page and resizes its frames while it measures them.
  */
-export async function recordPage(page: Page, options: RecordOptions): Promise<RecordedPage> {
+export async function recordPage(
+  page: Page,
+  options: RecordOptions
+): Promise<RecordedPage & {readonly unsized: readonly string[]}> {
   await page
     .waitForFunction(name => (window as unknown as RecorderWindow)[name]?.ran !== undefined, PAGE_RECORDER, {
       timeout: options.runTimeoutMs
@@ -126,8 +140,8 @@ export async function recordPage(page: Page, options: RecordOptions): Promise<Re
     page.evaluate(name => (window as unknown as RecorderWindow)[name]?.ran, PAGE_RECORDER),
     new Promise<void>(resolve => setTimeout(resolve, options.runTimeoutMs))
   ]);
-  const sizing = await measureFrames(page);
-  return page.evaluate(
+  const {sizingByCell, unsized} = await measureFrames(page);
+  const record = await page.evaluate(
     ([name, entries]) => {
       const finish = (window as unknown as RecorderWindow)[name]?.finish;
       if (finish === undefined) {
@@ -135,8 +149,9 @@ export async function recordPage(page: Page, options: RecordOptions): Promise<Re
       }
       return finish(entries);
     },
-    [PAGE_RECORDER, [...sizing]] as const
+    [PAGE_RECORDER, [...sizingByCell]] as const
   );
+  return {...record, unsized};
 }
 
 /**
@@ -186,33 +201,60 @@ export async function sweepWidths(measure: (width: number) => Promise<number>): 
     .toSorted((first, second) => first.width - second.width);
 }
 
-/** @sideEffect Scrolls to each cell and sweeps the width of each frame it finds. */
-async function measureFrames(page: Page): Promise<ReadonlyMap<string, RecordedCellSizing>> {
+/** @sideEffect Scrolls to each cell and figure, and sweeps the width of each frame it finds. */
+async function measureFrames(page: Page): Promise<FrameMeasures> {
+  const unloadedFigures = await loadFigures(page);
   const sizingByCell = new Map<string, RecordedCellSizing>();
-  // A figure's frame loads only as its cell nears the screen, so each waits here for its frame, which
-  // the sweep would otherwise miss. A frame that never loads leaves its cell unsized.
-  for (const cell of await page.locator(CELLS).filter({visible: true}).all()) {
-    await cell.scrollIntoViewIfNeeded();
-    if ((await cell.locator(FIGURE).count()) > 0) {
-      await cell
-        .locator(`${FIGURE} iframe`)
-        .first()
-        .waitFor({state: 'attached', timeout: FRAME_LOAD_MS})
-        .catch(() => undefined);
-    }
-  }
+  const unmeasured = new Set<string>();
   for (const kind of ['view', 'display'] as const) {
     // One at a time: a browser draws a frame only while it is on screen, and a sweep scrolls to its own.
     for (const element of await page.locator(`iframe[title^="${FRAME_TITLES[kind]}"]`).all()) {
       const title = await element.getAttribute('title');
       const cellName = title?.slice(FRAME_TITLES[kind].length);
+      if (cellName === undefined) {
+        continue;
+      }
       const sizing = await measureFrame(element);
-      if (cellName !== undefined && sizing !== undefined) {
+      if (sizing === undefined) {
+        unmeasured.add(cellName);
+      } else {
         sizingByCell.set(cellName, {...sizingByCell.get(cellName), [kind]: sizing});
       }
     }
   }
-  return sizingByCell;
+  // A frame that loaded late, while the sweep scrolled to another, was measured all the same.
+  const unsized = new Set([
+    ...unmeasured,
+    ...unloadedFigures.filter(cellName => sizingByCell.get(cellName)?.display === undefined)
+  ]);
+  return {sizingByCell, unsized: [...unsized]};
+}
+
+/**
+ * The cells with a figure whose frame never loaded. A figure's frame loads only as it nears the screen,
+ * so each waits here for its frame, which the sweep would otherwise miss.
+ * @sideEffect Scrolls to each cell and figure.
+ */
+async function loadFigures(page: Page): Promise<string[]> {
+  const unloaded: string[] = [];
+  for (const cell of await page.locator(CELLS).filter({visible: true}).all()) {
+    await cell.scrollIntoViewIfNeeded();
+    for (const figure of await cell.locator(FIGURE).all()) {
+      await figure.scrollIntoViewIfNeeded();
+      const isLoaded = await figure
+        .locator('iframe')
+        .first()
+        .waitFor({state: 'attached', timeout: FRAME_LOAD_MS})
+        .then(
+          () => true,
+          () => false
+        );
+      if (!isLoaded) {
+        unloaded.push(await readCellName(cell));
+      }
+    }
+  }
+  return unloaded;
 }
 
 /**
@@ -289,6 +331,14 @@ function readSettledHeight(frame: Frame): Promise<number> {
     },
     {stillFrames: STILL_FRAMES, longestMs: SETTLE_LONGEST_MS, frameMs: FRAME_WAIT_MS}
   );
+}
+
+async function readCellName(cell: Locator): Promise<string> {
+  const cellName = await cell.getAttribute('data-cell');
+  if (cellName === null) {
+    throw new Error('A reader cell has no name.');
+  }
+  return cellName;
 }
 
 function fitPieces(samples: readonly SizeSample[], tolerance: number): FrameSizing[number][] {

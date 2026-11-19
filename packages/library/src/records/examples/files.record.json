@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "4d3852fc205d80c4edb7b1e5bbe8599e0b72eefe8dfa1e27db475d5b109a84af",
-  "frameCssHash": "b329afec740ae0630585a28b61317620bc5c47dfd0a55febfcd4f45337db05e7",
+  "frameCssHash": "18613b3e9f8b2e268ce6d1bcc1b213806d1f0800a01ec8237fd7ca0922cad8a1",
   "cells": [
     [
       "sample",
@@ -12,15 +12,18 @@
         "exports": [
           {
             "name": "byKey",
-            "preview": "{Jan: {month: \"Jan\", rain_mm: 251, rainy_days: 20}, Feb: {month: \"Feb\", rain_mm: 192, rainy_days: 17}, Mar: {month: \"Ma…"
+            "preview": "{Jan: {month: \"Jan\", rain_mm: 251, rainy_days: 20}, Feb: {month: \"Feb\", rain_mm: 192, rainy_days: 17}, Mar: {month: \"Ma…",
+            "isExpandable": true
           },
           {
             "name": "byMonth",
-            "preview": "{Jan: {month: \"Jan\", rain_mm: 251, rainy_days: 20}, Feb: {month: \"Feb\", rain_mm: 192, rainy_days: 17}, Mar: {month: \"Ma…"
+            "preview": "{Jan: {month: \"Jan\", rain_mm: 251, rainy_days: 20}, Feb: {month: \"Feb\", rain_mm: 192, rainy_days: 17}, Mar: {month: \"Ma…",
+            "isExpandable": true
           },
           {
             "name": "rows",
-            "preview": "[{month: \"Jan\", rain_mm: 251, rainy_days: 20}, {month: \"Feb\", rain_mm: 192, rainy_days: 17}, {month: \"Mar\", rain_mm: 19…"
+            "preview": "[{month: \"Jan\", rain_mm: 251, rainy_days: 20}, {month: \"Feb\", rain_mm: 192, rainy_days: 17}, {month: \"Mar\", rain_mm: 19…",
+            "isExpandable": true
           }
         ],
         "controls": [],
@@ -110,7 +113,8 @@
           },
           {
             "name": "rows",
-            "preview": "[{month: \"Jan\", rain_mm: 251, rainy_days: 20}, {month: \"Feb\", rain_mm: 192, rainy_days: 17}, {month: \"Mar\", rain_mm: 19…"
+            "preview": "[{month: \"Jan\", rain_mm: 251, rainy_days: 20}, {month: \"Feb\", rain_mm: 192, rainy_days: 17}, {month: \"Mar\", rain_mm: 19…",
+            "isExpandable": true
           }
         ],
         "controls": [
@@ -236,7 +240,8 @@
         "exports": [
           {
             "name": "rows",
-            "preview": "[{column: \"month\", type: \"VARCHAR\", min: \"Apr\", max: \"Sep\", distinct: 12, blank: 0}, {column: \"rain_mm\", type: \"BIGINT\"…"
+            "preview": "[{column: \"month\", type: \"VARCHAR\", min: \"Apr\", max: \"Sep\", distinct: 12, blank: 0}, {column: \"rain_mm\", type: \"BIGINT\"…",
+            "isExpandable": true
           }
         ],
         "controls": [],
@@ -308,7 +313,8 @@
         "exports": [
           {
             "name": "frame",
-            "preview": "[{month: \"Jan\", rain_mm: 251, rainy_days: 20}, {month: \"Feb\", rain_mm: 192, rainy_days: 17}, {month: \"Mar\", rain_mm: 19…"
+            "preview": "[{month: \"Jan\", rain_mm: 251, rainy_days: 20}, {month: \"Feb\", rain_mm: 192, rainy_days: 17}, {month: \"Mar\", rain_mm: 19…",
+            "isExpandable": true
           }
         ],
         "controls": [
@@ -439,7 +445,8 @@
         "exports": [
           {
             "name": "rows",
-            "preview": "[{column: \"month\", type: \"VARCHAR\", min: \"Apr\", max: \"Sep\", distinct: 12, blank: 0}, {column: \"rain_mm\", type: \"BIGINT\"…"
+            "preview": "[{column: \"month\", type: \"VARCHAR\", min: \"Apr\", max: \"Sep\", distinct: 12, blank: 0}, {column: \"rain_mm\", type: \"BIGINT\"…",
+            "isExpandable": true
           }
         ],
         "controls": [],
@@ -511,7 +518,8 @@
         "exports": [
           {
             "name": "frame",
-            "preview": "[{month: \"Jan\", rain_mm: 251, rainy_days: 20}, {month: \"Feb\", rain_mm: 192, rainy_days: 17}, {month: \"Mar\", rain_mm: 19…"
+            "preview": "[{month: \"Jan\", rain_mm: 251, rainy_days: 20}, {month: \"Feb\", rain_mm: 192, rainy_days: 17}, {month: \"Mar\", rain_mm: 19…",
+            "isExpandable": true
           }
         ],
         "controls": [
@@ -642,7 +650,8 @@
         "exports": [
           {
             "name": "rows",
-            "preview": "[{column: \"month\", type: \"VARCHAR\", min: \"Apr\", max: \"Sep\", distinct: 12, blank: 0}, {column: \"rain_mm\", type: \"BIGINT\"…"
+            "preview": "[{column: \"month\", type: \"VARCHAR\", min: \"Apr\", max: \"Sep\", distinct: 12, blank: 0}, {column: \"rain_mm\", type: \"BIGINT\"…",
+            "isExpandable": true
           }
         ],
         "controls": [],
