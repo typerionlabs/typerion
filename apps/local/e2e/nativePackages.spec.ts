@@ -1,13 +1,12 @@
 import {expect, test} from '@playwright/test';
 import type {Page} from '@playwright/test';
 
-import {openNotebookText} from './page.fixture.ts';
+import {LANGUAGE_LOAD_MS, openNotebookText} from './page.fixture.ts';
 
 /*
  * Constants.
  */
 
-const NATIVE_RUN_MS = 180_000;
 const VEGA_URL = 'https://cdn.jsdelivr.net/npm/vega-embed@7.3.0/build/vega-embed.min.js';
 
 /*
@@ -15,7 +14,7 @@ const VEGA_URL = 'https://cdn.jsdelivr.net/npm/vega-embed@7.3.0/build/vega-embed
  */
 
 test('a Python chart names a refused axes library in plain words', async ({page}) => {
-  test.setTimeout(NATIVE_RUN_MS * 2);
+  test.setTimeout(LANGUAGE_LOAD_MS * 2);
   await page.route(VEGA_URL, route => route.fulfill({status: 403}));
   await openPython(
     page,
@@ -26,14 +25,14 @@ chart(alt.Chart(alt.Data(values=[{'high': 3}, {'high': 7}])).mark_bar().encode(
   );
   await page.getByRole('button', {name: 'Run cell packages', exact: true}).click();
   const notice = page.getByRole('alert').filter({hasText: 'The chart’s library couldn’t load.'});
-  await expect(notice).toBeVisible({timeout: NATIVE_RUN_MS});
+  await expect(notice).toBeVisible({timeout: LANGUAGE_LOAD_MS});
   await expect(notice.getByRole('button', {name: 'Retry', exact: true})).toBeVisible();
 });
 
 test('SDK, pure Python and differently named distributions run, and unsupported wheels explain why', async ({
   page
 }) => {
-  test.setTimeout(NATIVE_RUN_MS * 3);
+  test.setTimeout(LANGUAGE_LOAD_MS * 3);
   const source = `import pandas as pd
 import humanize
 import yaml
@@ -43,22 +42,22 @@ print(yaml.safe_load('December: 232.2')['December'])`;
   await page.getByRole('button', {name: 'Run cell packages', exact: true}).click();
   const cell = page.getByRole('article', {name: 'Cell packages', exact: true});
   const output = page.getByRole('region', {name: 'Output of cell packages', exact: true});
-  await expect(output).toContainText('13 days', {timeout: NATIVE_RUN_MS});
+  await expect(output).toContainText('13 days', {timeout: LANGUAGE_LOAD_MS});
   await expect(output).toContainText('232.2');
   await rewritePython(page, `${source}\nimport torch`);
   await expect(cell.getByRole('list', {name: 'Type errors'})).toContainText(
     /`torch` [\d.]+ has no pure-Python wheel on PyPI, so it cannot run in the browser\./,
-    {timeout: NATIVE_RUN_MS}
+    {timeout: LANGUAGE_LOAD_MS}
   );
 });
 
 test('a PyPI wheel checks its actual API while a missing project names its refusal', async ({page}) => {
-  test.setTimeout(NATIVE_RUN_MS * 2);
+  test.setTimeout(LANGUAGE_LOAD_MS * 2);
   await openPython(page, 'import humanize\nhumanize.intcomma_typo(1234)\nimport typerion_no_such_package');
   const problems = page
     .getByRole('article', {name: 'Cell packages', exact: true})
     .getByRole('list', {name: 'Type errors'});
-  await expect(problems).toContainText('intcomma_typo', {timeout: NATIVE_RUN_MS});
+  await expect(problems).toContainText('intcomma_typo', {timeout: LANGUAGE_LOAD_MS});
   await expect(problems).toContainText(
     '`typerion_no_such_package` is not a Pyodide package or a PyPI project.'
   );
@@ -66,7 +65,7 @@ test('a PyPI wheel checks its actual API while a missing project names its refus
 });
 
 test('small and heavy R packages run, and a missing package explains why', async ({page}) => {
-  test.setTimeout(NATIVE_RUN_MS * 2);
+  test.setTimeout(LANGUAGE_LOAD_MS * 2);
   await openNotebookText(
     page,
     'r-packages.typerion.md',
@@ -93,14 +92,14 @@ library(arrow)
   await page.getByRole('button', {name: 'Run all', exact: true}).click();
   await expect(page.getByRole('region', {name: 'Output of cell small', exact: true})).toContainText(
     'Week has 7 days',
-    {timeout: NATIVE_RUN_MS}
+    {timeout: LANGUAGE_LOAD_MS}
   );
   const heavy = page.getByRole('region', {name: 'Output of cell heavy', exact: true});
-  await expect(heavy).toContainText('rain', {timeout: NATIVE_RUN_MS});
+  await expect(heavy).toContainText('rain', {timeout: LANGUAGE_LOAD_MS});
   await expect(heavy).toContainText('10');
   await expect(page.getByRole('article', {name: 'Cell missing', exact: true})).toContainText(
     /Package `arrow` couldn't load from webR's build of CRAN\..*author.*browser-compatible/,
-    {timeout: NATIVE_RUN_MS}
+    {timeout: LANGUAGE_LOAD_MS}
   );
 });
 

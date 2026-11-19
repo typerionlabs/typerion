@@ -1,14 +1,11 @@
 import {expect, test} from '@playwright/test';
 import type {Locator, Page} from '@playwright/test';
 
-import {gotoHydrated, openNotebookText, waitForHydration} from './page.fixture.ts';
+import {gotoHydrated, LANGUAGE_LOAD_MS, openNotebookText, waitForHydration} from './page.fixture.ts';
 
 /*
  * Constants.
  */
-
-/** Python and R start cold, which a first run waits on. */
-const LOAD_MS = 180_000;
 
 const HEADER = '---\ntyperion: 1\ntitle: Inspected values\n---\n';
 
@@ -41,7 +38,7 @@ const RECORDED_ARTICLE = '/examples/data-cells';
 test('a TypeScript object, a Python dict and an R list open level by level, and stay open through a rerun', async ({
   page
 }) => {
-  test.setTimeout(LOAD_MS * 2);
+  test.setTimeout(LANGUAGE_LOAD_MS * 2);
   const errors = collectErrors(page);
   await openNotebookText(page, 'inspected.typerion.md', NOTEBOOK);
   // Each cell's own Run, which a phone keeps in view as it folds Run all into its menu. Each waits for
@@ -79,7 +76,7 @@ test("a recorded article shows its values when its runtime can't load", async ({
 test("a recorded article's value rows hold their place as the page hydrates and the tree takes over", async ({
   page
 }) => {
-  test.setTimeout(LOAD_MS);
+  test.setTimeout(LANGUAGE_LOAD_MS);
   // No runtime, so what's measured is the page hydrating and the tree taking over, and never a live
   // run.
   await page.route(/\/runtime\.html(?:\?|$)/, route => route.abort());
@@ -108,7 +105,7 @@ test("a recorded article's value rows hold their place as the page hydrates and 
 test('a recorded value opens before its runtime loads, and fills in where it stands once it runs', async ({
   page
 }) => {
-  test.setTimeout(LOAD_MS);
+  test.setTimeout(LANGUAGE_LOAD_MS);
   const runtime = Promise.withResolvers<void>();
   await page.route(/\/runtime\.html(?:\?|$)/, async route => {
     await runtime.promise;
@@ -124,7 +121,7 @@ test('a recorded value opens before its runtime loads, and fills in where it sta
   const before = await readPageBox(ringed);
 
   runtime.resolve();
-  await expect(values.getByRole('row', {name: /^0/})).toContainText('"Jupiter"', {timeout: LOAD_MS});
+  await expect(values.getByRole('row', {name: /^0/})).toContainText('"Jupiter"', {timeout: LANGUAGE_LOAD_MS});
 
   expect(await readPageBox(ringed)).toEqual(before);
 });
@@ -144,7 +141,7 @@ async function readPageBox(locator: Locator): Promise<readonly number[]> {
 async function runCell(page: Page, cellName: string): Promise<void> {
   await page.getByRole('button', {name: `Run cell ${cellName}`, exact: true}).click();
   await expect(page.getByRole('treegrid', {name: `Exports of cell ${cellName}`, exact: true})).toBeVisible({
-    timeout: LOAD_MS
+    timeout: LANGUAGE_LOAD_MS
   });
 }
 

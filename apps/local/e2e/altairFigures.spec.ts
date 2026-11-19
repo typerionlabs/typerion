@@ -1,12 +1,11 @@
 import {expect, test} from '@playwright/test';
 
-import {openNotebookText} from './page.fixture.ts';
+import {LANGUAGE_LOAD_MS, openNotebookText} from './page.fixture.ts';
 
 /*
  * Constants.
  */
 
-const LOAD_MS = 180_000;
 const NOTEBOOK = `---
 typerion: 1
 title: Altair figures
@@ -28,7 +27,7 @@ chart(figure, alt='Rainfall by day')
  */
 
 test('native Altair draws its authored chart and exposes its real backing rows', async ({page}) => {
-  test.setTimeout(3 * LOAD_MS);
+  test.setTimeout(3 * LANGUAGE_LOAD_MS);
   await openNotebookText(page, 'altair.typerion.md', NOTEBOOK);
   const displayResponse = page.waitForResponse(
     response => new URL(response.url()).pathname === '/display.html'
@@ -42,7 +41,7 @@ test('native Altair draws its authored chart and exposes its real backing rows',
 
   const output = page.frameLocator('iframe[title="Figure of cell rain"]');
   const bars = output.locator('svg .mark-rect.role-mark path');
-  await expect(bars).toHaveCount(2, {timeout: LOAD_MS});
+  await expect(bars).toHaveCount(2, {timeout: LANGUAGE_LOAD_MS});
   await expect(bars.first()).toBeVisible();
   await expect(bars.first()).toHaveCSS('fill', 'rgb(255, 0, 0)');
   await expect(output.locator('[data-display][role="graphics-document"]')).toHaveAttribute(

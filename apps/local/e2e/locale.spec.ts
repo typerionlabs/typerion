@@ -1,14 +1,12 @@
 import {expect, test} from '@playwright/test';
 import type {Page} from '@playwright/test';
 
-import {openNotebookText} from './page.fixture.ts';
+import {LANGUAGE_LOAD_MS, openNotebookText} from './page.fixture.ts';
 
 /*
  * Constants.
  */
 
-/** Python and R each load their real interpreter on the first run. */
-const FIRST_RUN_MS = 180_000;
 const RERUN_MS = 30_000;
 
 const LOCALES = ['en-US', 'de-DE', 'en-GB', 'ja-JP'] as const;
@@ -119,12 +117,12 @@ test.describe('de-DE', () => {
   test.use({locale: 'de-DE'});
 
   test('25,5 stays localized while TypeScript, Python and R read the number 25.5', async ({page}) => {
-    test.setTimeout(FIRST_RUN_MS * 2);
+    test.setTimeout(LANGUAGE_LOAD_MS * 2);
     await openNotebookText(page, 'goal.typerion.md', GOAL);
     // Opening a draft runs it. Wait for real native exports rather than restarting those loads.
     for (const cellName of CONSUMERS) {
       await expect(readExport(page, cellName, 'seen')).toHaveAccessibleName('seen = 10', {
-        timeout: FIRST_RUN_MS
+        timeout: LANGUAGE_LOAD_MS
       });
     }
 

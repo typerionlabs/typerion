@@ -3,7 +3,7 @@ import {writeFile} from 'node:fs/promises';
 import {expect, test} from '@playwright/test';
 import type {Page} from '@playwright/test';
 
-import {choosePreview, openNotebookText} from './page.fixture.ts';
+import {choosePreview, LANGUAGE_LOAD_MS, openNotebookText} from './page.fixture.ts';
 
 /*
  * Types.
@@ -22,8 +22,6 @@ type ExpressFigure = 'express-default' | 'express-author' | 'scale-default' | 's
  * Constants.
  */
 
-/** The first native chart also resolves its real packages and starts its language lane. */
-const LOAD_MS = 180_000;
 const PAINT_MS = 60_000;
 const MIN_RED_PIXELS = 40;
 const LONG_TITLE = "Seattle's rain against its high, each day of 2025 by kind";
@@ -171,7 +169,7 @@ plotly = { version = "7.1.0", sha256 = "dbb7fa18afce40d0a8e80d1bf162eceb3faa0ce5
 test('a Plotly title wraps below the mode bar and its legend moves under the phone chart and back', async ({
   page
 }) => {
-  test.setTimeout(2 * LOAD_MS);
+  test.setTimeout(2 * LANGUAGE_LOAD_MS);
   await page.setViewportSize(PHONE);
   await openNotebookText(
     page,
@@ -185,9 +183,9 @@ test('a Plotly title wraps below the mode bar and its legend moves under the pho
   const chart = page.frameLocator('iframe[title="Figure of cell express-default"]').locator('[data-display]');
   const title = chart.locator('.gtitle');
   // Preview waits for the Python lane, so it is chosen once the chart has drawn.
-  await expect(title).toContainText('Seattle', {timeout: LOAD_MS});
+  await expect(title).toContainText('Seattle', {timeout: LANGUAGE_LOAD_MS});
   await choosePreview(page);
-  await expect(title).toContainText('Seattle', {timeout: LOAD_MS});
+  await expect(title).toContainText('Seattle', {timeout: LANGUAGE_LOAD_MS});
   await expect.poll(() => title.locator('tspan.line').count()).toBeGreaterThan(1);
   const box = await chart.boundingBox();
   const modeBar = await chart.locator('.modebar').boundingBox();
@@ -230,7 +228,7 @@ test('a Plotly title wraps below the mode bar and its legend moves under the pho
 test('native Python and R Plotly figures paint under display CSP and retain their data', async ({
   page
 }, testInfo) => {
-  test.setTimeout(4 * LOAD_MS);
+  test.setTimeout(4 * LANGUAGE_LOAD_MS);
   await page.addInitScript(observeScenePaint, MIN_RED_PIXELS);
   await openNotebookText(page, 'plotly.typerion.md', NOTEBOOK);
   const displayResponse = page.waitForResponse(
@@ -246,7 +244,7 @@ test('native Python and R Plotly figures paint under display CSP and retain thei
   const frame = page.locator('iframe[title="Figure of cell scene"]');
   const scene = page.frameLocator('iframe[title="Figure of cell scene"]');
   const canvas = scene.locator('.gl-container canvas:visible').first();
-  await expect(canvas).toBeVisible({timeout: LOAD_MS});
+  await expect(canvas).toBeVisible({timeout: LANGUAGE_LOAD_MS});
   await canvas.scrollIntoViewIfNeeded();
   await expect
     .poll(
@@ -336,7 +334,7 @@ test('native Python and R Plotly figures paint under display CSP and retain thei
 
   await runCell(page, 'pie');
   const pie = page.frameLocator('iframe[title="Figure of cell pie"]');
-  await expect(pie.locator('.pielayer .slice path')).toHaveCount(2, {timeout: LOAD_MS});
+  await expect(pie.locator('.pielayer .slice path')).toHaveCount(2, {timeout: LANGUAGE_LOAD_MS});
   await expect(pie.locator('.pielayer')).toContainText('North');
   await expect(pie.locator('.pielayer')).toContainText('South');
   await page.getByRole('button', {name: 'Show data', exact: true}).last().click();
@@ -347,7 +345,7 @@ test('native Python and R Plotly figures paint under display CSP and retain thei
 
   await runCell(page, 'flow');
   const flow = page.frameLocator('iframe[title="Figure of cell flow"]');
-  await expect(flow.locator('.sankey-link')).toHaveCount(2, {timeout: LOAD_MS});
+  await expect(flow.locator('.sankey-link')).toHaveCount(2, {timeout: LANGUAGE_LOAD_MS});
   await expect(flow.locator('.sankey-node')).toHaveCount(3);
   await expect(flow.locator('.sankey')).toContainText('Middle');
   await page.getByRole('button', {name: 'Show data', exact: true}).last().click();
@@ -357,7 +355,7 @@ test('native Python and R Plotly figures paint under display CSP and retain thei
 });
 
 test('R Plotly defaults use the page palette without changing authored colors or opacity', async ({page}) => {
-  test.setTimeout(3 * LOAD_MS);
+  test.setTimeout(3 * LANGUAGE_LOAD_MS);
   const cells = [
     ['r-default', 'ggplotly(ggplot(data, aes(x, y, colour = kind)) + geom_point())'],
     [
@@ -385,7 +383,7 @@ typerion::chart(${figure})
   for (const [name] of cells) {
     await runCell(page, name);
     const output = page.frameLocator(`iframe[title="Figure of cell ${name}"]`).locator('[data-display]');
-    await expect(output.locator('.scatterlayer path.point')).toHaveCount(2, {timeout: LOAD_MS});
+    await expect(output.locator('.scatterlayer path.point')).toHaveCount(2, {timeout: LANGUAGE_LOAD_MS});
     await expect(output.locator('.scatterlayer path.point').first()).toBeVisible();
     const colors = await output.evaluate(readFigureColors);
     expect(colors.traces).toEqual(name === 'r-author' ? ['#f8766d', '#00bfc4'] : colors.page);
@@ -562,7 +560,7 @@ async function expectExpressFigures(page: Page): Promise<void> {
   for (const name of names) {
     await runCell(page, name);
     const output = page.frameLocator(`iframe[title="Figure of cell ${name}"]`).locator('[data-display]');
-    await expect(output.locator('.scatterlayer path.point')).toHaveCount(4, {timeout: LOAD_MS});
+    await expect(output.locator('.scatterlayer path.point')).toHaveCount(4, {timeout: LANGUAGE_LOAD_MS});
     await expect(output.locator('.scatterlayer path.point').first()).toBeVisible();
     if (name.startsWith('scale-')) {
       await expect(output.locator('.colorbar .cbfill')).toBeVisible();

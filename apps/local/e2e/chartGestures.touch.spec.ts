@@ -1,7 +1,7 @@
 import {expect, test} from '@playwright/test';
 import type {Locator, Page} from '@playwright/test';
 
-import {choosePreview, openNotebookText} from './page.fixture.ts';
+import {choosePreview, LANGUAGE_LOAD_MS, openNotebookText} from './page.fixture.ts';
 
 /*
  * Types.
@@ -14,7 +14,6 @@ type Touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', points: readonly Po
  * Constants.
  */
 
-const LOAD_MS = 180_000;
 const DRAW_MS = 30_000;
 const STILL_MS = 150;
 const HOLD_MS = 600;
@@ -96,7 +95,7 @@ test('a swipe scrolls past a pickable chart, and a held drag picks without scrol
   await openNotebookText(page, 'range.typerion.md', PICK_NOTEBOOK);
   await page.getByRole('button', {name: 'Run cell reader', exact: true}).click();
   const chart = page.frameLocator('iframe[title="Figure of cell scatter"]').locator('svg').first();
-  await expect(chart).toBeVisible({timeout: LOAD_MS});
+  await expect(chart).toBeVisible({timeout: LANGUAGE_LOAD_MS});
   await choosePreview(page);
   const readout = page.getByRole('listitem', {name: 'Cell told', exact: true});
   await expect(readout).toContainText('No range picked.', {timeout: DRAW_MS});
@@ -117,13 +116,13 @@ for (const {name, language, code, ticks} of [
   test(`${name}: one finger scrolls with a hint, two fingers zoom, and Reset zoom restores the chart`, async ({
     page
   }) => {
-    test.setTimeout(LOAD_MS);
+    test.setTimeout(LANGUAGE_LOAD_MS);
     const errors = collectErrors(page);
     await openNotebookText(page, 'zoom.typerion.md', createNotebook(language, code));
     await page.getByRole('button', {name: 'Run cell scatter', exact: true}).click();
     const frame = page.frameLocator('iframe[title="Figure of cell scatter"]');
     const chart = frame.locator('[data-display]');
-    await expect(frame.locator(ticks).first()).toBeVisible({timeout: LOAD_MS});
+    await expect(frame.locator(ticks).first()).toBeVisible({timeout: LANGUAGE_LOAD_MS});
     await choosePreview(page);
     await expect(frame.locator(ticks).first()).toBeVisible({timeout: DRAW_MS});
     const readTicks = async () => (await frame.locator(ticks).allTextContents()).toSorted().join(' ');
@@ -148,13 +147,13 @@ for (const {name, language, code, ticks} of [
 }
 
 test('Plotly: one finger scrolls with a hint, two fingers zoom, and a held drag brushes', async ({page}) => {
-  test.setTimeout(LOAD_MS);
+  test.setTimeout(LANGUAGE_LOAD_MS);
   const errors = collectErrors(page);
   await openNotebookText(page, 'points.typerion.md', createNotebook('python', PLOTLY_CODE, PLOTLY_LOCK));
   await page.getByRole('button', {name: 'Run cell scatter', exact: true}).click();
   const frame = page.frameLocator('iframe[title="Figure of cell scatter"]');
   const chart = frame.locator('.nsewdrag');
-  await expect(chart).toBeVisible({timeout: LOAD_MS});
+  await expect(chart).toBeVisible({timeout: LANGUAGE_LOAD_MS});
   await choosePreview(page);
   await expect(chart).toBeVisible({timeout: DRAW_MS});
   const readPlot = () =>

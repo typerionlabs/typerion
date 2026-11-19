@@ -5,6 +5,12 @@ import type {Locator, Page} from '@playwright/test';
  * Constants.
  */
 
+/**
+ * How long a first run may take to start a language's real interpreter and fetch its packages over the
+ * network. A loaded machine stretches it several times over.
+ */
+export const LANGUAGE_LOAD_MS = 180_000;
+
 const SIDEBAR_LABEL = 'Your notebooks';
 const DRAFT_EDIT_PATH = /\/drafts\/[a-z2-7]+\/edit$/;
 const SHEET_EDGE_TOLERANCE_PX = 1;

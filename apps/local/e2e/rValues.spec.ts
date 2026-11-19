@@ -1,13 +1,12 @@
 import {expect, test} from '@playwright/test';
 import type {Page} from '@playwright/test';
 
-import {openNotebookText, waitForHydration} from './page.fixture.ts';
+import {LANGUAGE_LOAD_MS, openNotebookText, waitForHydration} from './page.fixture.ts';
 
 /*
  * Constants.
  */
 
-const LOAD_MS = 180_000;
 const HEADER = '---\ntyperion: 1\ntitle: R values\n---\n';
 
 /*
@@ -15,7 +14,7 @@ const HEADER = '---\ntyperion: 1\ntitle: R values\n---\n';
  */
 
 test('values cross TypeScript to R and back with the types R ran', async ({page}) => {
-  test.setTimeout(LOAD_MS);
+  test.setTimeout(LANGUAGE_LOAD_MS);
   await openNotebookText(
     page,
     'r-roundtrip.typerion.md',
@@ -44,13 +43,13 @@ const kinds: readonly ('small' | 'big')[] = sizes;
   );
   await page.getByRole('button', {name: 'Run cell heavy', exact: true}).click();
   await expect(page.getByRole('region', {name: 'Output of cell heavy', exact: true})).toContainText('Venus', {
-    timeout: LOAD_MS
+    timeout: LANGUAGE_LOAD_MS
   });
   const problems = page
     .getByRole('article', {name: 'Cell reader', exact: true})
     .getByRole('list', {name: 'Type errors'});
   await expect(problems).toContainText("Type 'number' is not assignable to type 'string'", {
-    timeout: LOAD_MS
+    timeout: LANGUAGE_LOAD_MS
   });
   await expect(problems.getByRole('listitem')).toHaveCount(1);
   await replaceSource(
@@ -61,12 +60,12 @@ const kinds: readonly ('small' | 'big')[] = sizes;
   await page.getByRole('button', {name: 'Run cell reader', exact: true}).click();
   await expect(page.getByRole('region', {name: 'Output of cell reader', exact: true})).toContainText(
     'small,big',
-    {timeout: LOAD_MS}
+    {timeout: LANGUAGE_LOAD_MS}
   );
 });
 
 test('R data-frame columns type TypeScript readers and survive a draft reload', async ({page}) => {
-  test.setTimeout(LOAD_MS);
+  test.setTimeout(LANGUAGE_LOAD_MS);
   await openNotebookText(
     page,
     'r-frame.typerion.md',
@@ -89,13 +88,13 @@ const masses: readonly string[] = rows.map(row => row.mass);
     .getByRole('article', {name: 'Cell reader', exact: true})
     .getByRole('list', {name: 'Type errors'});
   await expect(problems).toContainText("Type 'number[]' is not assignable to type 'readonly string[]'", {
-    timeout: LOAD_MS
+    timeout: LANGUAGE_LOAD_MS
   });
   await expect(problems.getByRole('listitem')).toHaveCount(1);
   await page.reload();
   await waitForHydration(page);
   await expect(problems).toContainText("Type 'number[]' is not assignable to type 'readonly string[]'", {
-    timeout: LOAD_MS
+    timeout: LANGUAGE_LOAD_MS
   });
   await expect(problems.getByRole('listitem')).toHaveCount(1);
   await replaceSource(
@@ -105,12 +104,12 @@ const masses: readonly string[] = rows.map(row => row.mass);
   );
   await page.getByRole('button', {name: 'Run cell reader', exact: true}).click();
   const output = page.getByRole('region', {name: 'Output of cell reader', exact: true});
-  await expect(output).toContainText('Mars,Venus', {timeout: LOAD_MS});
+  await expect(output).toContainText('Mars,Venus', {timeout: LANGUAGE_LOAD_MS});
   await expect(output).toContainText('0.107,0.815');
 });
 
 test('Python reads R values and checks their inferred vector type', async ({page}) => {
-  test.setTimeout(LOAD_MS);
+  test.setTimeout(LANGUAGE_LOAD_MS);
   await openNotebookText(
     page,
     'r-python.typerion.md',
@@ -132,11 +131,11 @@ label: str = scores
   const problems = page
     .getByRole('article', {name: 'Cell reader', exact: true})
     .getByRole('list', {name: 'Type errors'});
-  await expect(problems).toContainText('list[float]', {timeout: LOAD_MS});
+  await expect(problems).toContainText('list[float]', {timeout: LANGUAGE_LOAD_MS});
   await replaceSource(page, 'reader', 'from cell.scores import scores\nprint(sum(scores))');
   await page.getByRole('button', {name: 'Run cell reader', exact: true}).click();
   await expect(page.getByRole('region', {name: 'Output of cell reader', exact: true})).toContainText('4.0', {
-    timeout: LOAD_MS
+    timeout: LANGUAGE_LOAD_MS
   });
 });
 

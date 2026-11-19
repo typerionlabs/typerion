@@ -77,7 +77,8 @@ test('a slow reader holds root Python and R while their upstream table runs, the
   await expect(
     page.getByRole('listitem', {name: 'Cell giants', exact: true}).getByRole('list', {name: 'Console output'})
   ).toContainText(GIANTS_OUTPUT, {timeout: START_MS});
-  expect(requests.python).toBeGreaterThan(0);
+  // A cell starts before its interpreter's first request, which a loaded machine can hold back.
+  await expect.poll(() => requests.python, {timeout: START_MS}).toBeGreaterThan(0);
   expect(requests.r).toBe(0);
   expect(await readStartedCells(page)).not.toContain('ringed');
 

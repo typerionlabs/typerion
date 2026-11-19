@@ -1,10 +1,9 @@
 import {expect, test} from '@playwright/test';
 import type {Locator, Page} from '@playwright/test';
 
-import {openNotebookText} from './page.fixture.ts';
+import {LANGUAGE_LOAD_MS, openNotebookText} from './page.fixture.ts';
 import {PLOTLY_LOCK} from './plotly.fixture.ts';
 
-const LOAD_MS = 180_000;
 const RERUN_MS = 60_000;
 
 const SCATTER = `from datetime import date
@@ -139,7 +138,7 @@ test.beforeEach(({page}) => {
 });
 
 test('Python Plotly color picks rerun native membership and clear', async ({page}) => {
-  test.setTimeout(2 * LOAD_MS);
+  test.setTimeout(2 * LANGUAGE_LOAD_MS);
   await openNotebookText(
     page,
     'plotly-color.typerion.md',
@@ -168,9 +167,11 @@ ${PLOTLY_LOCK}`
   );
   await run(page, 'reader');
   const readout = result(page, 'color result');
-  await expect(readout).toHaveText("['B', 'A']:[True, True]", {timeout: LOAD_MS});
+  await expect(readout).toHaveText("['B', 'A']:[True, True]", {timeout: LANGUAGE_LOAD_MS});
   await page.locator('iframe[title="Figure of cell groups"]').scrollIntoViewIfNeeded();
-  await expect(figure(page, 'groups').locator('.scatterlayer .point')).toHaveCount(2, {timeout: LOAD_MS});
+  await expect(figure(page, 'groups').locator('.scatterlayer .point')).toHaveCount(2, {
+    timeout: LANGUAGE_LOAD_MS
+  });
   const kinds = page.getByRole('group', {name: 'Kinds', exact: true});
   await kinds.getByRole('checkbox', {name: 'B', exact: true}).click();
   await expect(readout).toHaveText("['B']:[False, True]", {timeout: RERUN_MS});
@@ -180,13 +181,13 @@ ${PLOTLY_LOCK}`
 });
 
 test('a multi-trace lasso retains dates, queryable rows and fresh-body ownership', async ({page}) => {
-  test.setTimeout(2 * LOAD_MS);
+  test.setTimeout(2 * LANGUAGE_LOAD_MS);
   await openNotebookText(page, 'plotly-picks.typerion.md', NOTEBOOK);
 
   await run(page, 'scatter');
   const scatter = figure(page, 'scatter');
   const points = scatter.locator('.scatterlayer .point');
-  await expect(points).toHaveCount(4, {timeout: LOAD_MS});
+  await expect(points).toHaveCount(4, {timeout: LANGUAGE_LOAD_MS});
   await run(page, 'scatter-reader');
   const scatterResult = result(page, 'scatter result');
   await expect(scatterResult).toHaveText('empty', {timeout: RERUN_MS});
@@ -227,9 +228,11 @@ test('a multi-trace lasso retains dates, queryable rows and fresh-body ownership
   await page.mouse.move(first.x + first.width / 2, first.y + first.height / 2);
   await page.mouse.down();
   await page.keyboard.press('ControlOrMeta+Shift+Enter');
-  await expect.poll(() => oldPlot.evaluate(element => element.isConnected), {timeout: LOAD_MS}).toBe(false);
-  await expect(scatter.locator('.scatterlayer .point')).toHaveCount(4, {timeout: LOAD_MS});
-  await expect(scatterResult).toHaveText('2026-01-03:3', {timeout: LOAD_MS});
+  await expect
+    .poll(() => oldPlot.evaluate(element => element.isConnected), {timeout: LANGUAGE_LOAD_MS})
+    .toBe(false);
+  await expect(scatter.locator('.scatterlayer .point')).toHaveCount(4, {timeout: LANGUAGE_LOAD_MS});
+  await expect(scatterResult).toHaveText('2026-01-03:3', {timeout: LANGUAGE_LOAD_MS});
   await page.mouse.up();
   await expect(scatterResult).toHaveText('2026-01-03:3', {timeout: RERUN_MS});
   await pickMark(page, 'scatter', points.first());
@@ -239,12 +242,12 @@ test('a multi-trace lasso retains dates, queryable rows and fresh-body ownership
 test('R pie picks preserve input identities after slice sorting and clear to typed empty rows', async ({
   page
 }) => {
-  test.setTimeout(2 * LOAD_MS);
+  test.setTimeout(2 * LANGUAGE_LOAD_MS);
   await openNotebookText(page, 'plotly-picks.typerion.md', NOTEBOOK);
 
   await run(page, 'pie');
   const pie = figure(page, 'pie');
-  await expect(pie.locator('.pielayer .slice path')).toHaveCount(2, {timeout: LOAD_MS});
+  await expect(pie.locator('.pielayer .slice path')).toHaveCount(2, {timeout: LANGUAGE_LOAD_MS});
   await run(page, 'pie-reader');
   const pieResult = result(page, 'pie result');
   await expect(pieResult).toHaveText('empty integer', {timeout: RERUN_MS});
@@ -260,12 +263,12 @@ test('R pie picks preserve input identities after slice sorting and clear to typ
 });
 
 test('geographic points pick without external basemap assets', async ({page}) => {
-  test.setTimeout(2 * LOAD_MS);
+  test.setTimeout(2 * LANGUAGE_LOAD_MS);
   await openNotebookText(page, 'plotly-picks.typerion.md', NOTEBOOK);
 
   await run(page, 'geo');
   const geo = figure(page, 'geo');
-  await expect(geo.locator('.scattergeo .point')).toHaveCount(2, {timeout: LOAD_MS});
+  await expect(geo.locator('.scattergeo .point')).toHaveCount(2, {timeout: LANGUAGE_LOAD_MS});
   await run(page, 'geo-reader');
   const geoResult = result(page, 'geo result');
   await expect(geoResult).toHaveText('empty', {timeout: RERUN_MS});
@@ -277,12 +280,12 @@ test('geographic points pick without external basemap assets', async ({page}) =>
 });
 
 test('treemap regions support both one-row and multi-row picks', async ({page}) => {
-  test.setTimeout(2 * LOAD_MS);
+  test.setTimeout(2 * LANGUAGE_LOAD_MS);
   await openNotebookText(page, 'plotly-picks.typerion.md', NOTEBOOK);
 
   await run(page, 'tree');
   const tree = figure(page, 'tree');
-  await expect(tree.locator('.treemaplayer')).toContainText('North', {timeout: LOAD_MS});
+  await expect(tree.locator('.treemaplayer')).toContainText('North', {timeout: LANGUAGE_LOAD_MS});
   await expect(tree.locator('.treemaplayer')).toContainText('South');
   await run(page, 'tree-reader');
   const treeResult = result(page, 'tree result');
@@ -299,7 +302,7 @@ test('treemap regions support both one-row and multi-row picks', async ({page}) 
 
   await run(page, 'trees');
   const trees = figure(page, 'trees');
-  await expect(trees.locator('.treemaplayer')).toContainText('North', {timeout: LOAD_MS});
+  await expect(trees.locator('.treemaplayer')).toContainText('North', {timeout: LANGUAGE_LOAD_MS});
   await expect(trees.locator('.treemaplayer')).toContainText('South');
   await run(page, 'trees-reader');
   const treesResult = result(page, 'trees result');
@@ -321,7 +324,7 @@ for (const chart of RANGE_CHARTS) {
     page,
     isMobile
   }) => {
-    test.setTimeout(2 * LOAD_MS);
+    test.setTimeout(2 * LANGUAGE_LOAD_MS);
     await openNotebookText(
       page,
       'plotly-range.typerion.md',
@@ -351,9 +354,9 @@ ${PLOTLY_LOCK}`
     );
     await run(page, 'reader');
     const frame = figure(page, 'range');
-    await expect(frame.locator('.nsewdrag')).toBeVisible({timeout: LOAD_MS});
+    await expect(frame.locator('.nsewdrag')).toBeVisible({timeout: LANGUAGE_LOAD_MS});
     const readout = result(page, 'range result');
-    await expect(readout).toHaveText('all', {timeout: LOAD_MS});
+    await expect(readout).toHaveText('all', {timeout: LANGUAGE_LOAD_MS});
     await dragRange(page, isMobile ? 'touch' : 'mouse');
     await expect(readout).not.toHaveText('all', {timeout: RERUN_MS});
     const ends = (await readout.innerText()).split(',');

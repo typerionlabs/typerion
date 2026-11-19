@@ -1,14 +1,12 @@
 import {expect, test} from '@playwright/test';
 import type {Locator, Page} from '@playwright/test';
 
-import {choosePreview, openNotebookText} from './page.fixture.ts';
+import {choosePreview, LANGUAGE_LOAD_MS, openNotebookText} from './page.fixture.ts';
 
 /*
  * Constants.
  */
 
-/** A native chart resolves its packages and starts its real language lane. */
-const LOAD_MS = 180_000;
 const DRAW_MS = 30_000;
 const WHEEL_EFFECT_MS = 2_000;
 const PLAIN_WHEEL_PX = 120;
@@ -83,7 +81,7 @@ ${SCROLL_TEXT}
  */
 
 test('Vega keeps plain wheel scrolling and resets Ctrl and Command zoom', async ({page}) => {
-  test.setTimeout(LOAD_MS);
+  test.setTimeout(LANGUAGE_LOAD_MS);
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   await openNotebookText(page, 'chart-zoom.typerion.md', VEGA_NOTEBOOK);
@@ -92,7 +90,7 @@ test('Vega keeps plain wheel scrolling and resets Ctrl and Command zoom', async 
   const iframe = page.getByTitle('Figure of cell scatter', {exact: true});
   const frame = page.frameLocator('iframe[title="Figure of cell scatter"]');
   const svg = frame.locator('svg').first();
-  await expect(svg).toBeVisible({timeout: LOAD_MS});
+  await expect(svg).toBeVisible({timeout: LANGUAGE_LOAD_MS});
   const ticks = frame.locator('.role-axis-label text');
   await expect(ticks.first()).toBeVisible({timeout: DRAW_MS});
   const readTicks = async () => (await ticks.allTextContents()).toSorted().join(' ');
@@ -124,7 +122,7 @@ test('Vega keeps plain wheel scrolling and resets Ctrl and Command zoom', async 
 });
 
 test('native Plotly restores its drawn zoom through the shared footer', async ({page}) => {
-  test.setTimeout(LOAD_MS);
+  test.setTimeout(LANGUAGE_LOAD_MS);
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   await openNotebookText(page, 'native-chart-zoom.typerion.md', PLOTLY_NOTEBOOK);
@@ -132,7 +130,7 @@ test('native Plotly restores its drawn zoom through the shared footer', async ({
   const frame = page.frameLocator('iframe[title="Figure of cell scatter"]');
   const plot = frame.locator('.nsewdrag');
   // Preview waits for the Python lane, so it is chosen once the chart has drawn.
-  await expect(plot).toBeVisible({timeout: LOAD_MS});
+  await expect(plot).toBeVisible({timeout: LANGUAGE_LOAD_MS});
   await choosePreview(page);
   await expect(plot).toBeVisible({timeout: DRAW_MS});
   await expect(frame.locator('.modebar-btn[data-title^="Reset"]')).toHaveCount(0);
@@ -156,14 +154,14 @@ test('native Plotly restores its drawn zoom through the shared footer', async ({
 test('Matplotlib keeps plain wheel scrolling and resets its redrawn axes with chart focus', async ({
   page
 }) => {
-  test.setTimeout(LOAD_MS);
+  test.setTimeout(LANGUAGE_LOAD_MS);
   const errors = new Set<string>();
   page.on('pageerror', error => errors.add(error.message));
   await openNotebookText(page, 'matplotlib-zoom.typerion.md', MATPLOTLIB_NOTEBOOK);
   await page.getByRole('button', {name: 'Run cell scatter', exact: true}).click();
   const frame = page.frameLocator('iframe[title="Figure of cell scatter"]');
   const chart = frame.locator('[data-display]');
-  await expect(chart).toHaveAttribute('data-zoom', '', {timeout: LOAD_MS});
+  await expect(chart).toHaveAttribute('data-zoom', '', {timeout: LANGUAGE_LOAD_MS});
   await choosePreview(page);
   await expect(chart).toHaveAttribute('data-zoom', '', {timeout: DRAW_MS});
   const ticks = frame.locator('svg g[id^="xtick"] text');

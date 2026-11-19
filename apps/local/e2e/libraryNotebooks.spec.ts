@@ -11,7 +11,7 @@ import {expect, test} from '@playwright/test';
 import type {Page} from '@playwright/test';
 import {replayLibraryFeeds} from '@typerionlabs/library/replays';
 
-import {gotoHydrated} from './page.fixture.ts';
+import {gotoHydrated, LANGUAGE_LOAD_MS} from './page.fixture.ts';
 
 /*
  * Constants.
@@ -27,14 +27,12 @@ const UNSETTLED = new Set(['Not run', 'Running…', 'Still running']);
 /** The browser's own words for a request that never got an answer. */
 const NETWORK_FAILURE = /Failed to fetch|NetworkError|net::ERR_|Load failed|didn't send/i;
 
-/** The stars article runs in about 5 s on a desktop. The rest is room for a slow first fetch. */
-const RUN_MS = 60_000;
-
 const HTTP_ERROR = 400;
 
 const NETWORK_MESSAGE = 'A request failed, so this says nothing about the notebook.';
 
-const TEST_MS = 120_000;
+/** Opening the notebook and reading its cells, around the run. */
+const AROUND_RUN_MS = 60_000;
 
 /*
  * Tests.
@@ -45,7 +43,7 @@ test.beforeEach(({page}) => replayLibraryFeeds(page));
 
 for (const fileName of (await readdir(NOTEBOOKS)).filter(name => NOTEBOOK_FILE.test(name)).toSorted()) {
   test(`the library's ${fileName} runs every cell to the end`, async ({page}) => {
-    test.setTimeout(TEST_MS);
+    test.setTimeout(LANGUAGE_LOAD_MS + AROUND_RUN_MS);
     const failedRequests = watchFailedRequests(page);
     await gotoHydrated(page, '/');
     await page
@@ -70,7 +68,7 @@ for (const fileName of (await readdir(NOTEBOOKS)).filter(name => NOTEBOOK_FILE.t
     // A draft runs as it opens. A page with no cells yet has settled nothing.
     const unsettled = await expect
       .poll(async () => readUnsettled(await readStatuses(page)), {
-        timeout: RUN_MS,
+        timeout: LANGUAGE_LOAD_MS,
         message: 'Every cell settles on its outcome.'
       })
       .toEqual([])

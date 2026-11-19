@@ -1,12 +1,11 @@
 import {expect, test} from '@playwright/test';
 
-import {openNotebookText} from './page.fixture.ts';
+import {LANGUAGE_LOAD_MS, openNotebookText} from './page.fixture.ts';
 
 /*
  * Constants.
  */
 
-const NATIVE_RUN_MS = 180_000;
 const WHEEL_URL = '**/humanize-4.15.0-py3-none-any.whl';
 const R_ARCHIVE_URL = 'https://repo.r-wasm.org/bin/emscripten/contrib/4.6/glue_*.tgz';
 const PYTHON_NOTEBOOK = `---
@@ -40,7 +39,7 @@ print(glue("Amount: {1234 + 1}"))
  */
 
 test('a refused wheel names its pinned package, and the cell runs when downloads return', async ({page}) => {
-  test.setTimeout(NATIVE_RUN_MS * 2);
+  test.setTimeout(LANGUAGE_LOAD_MS * 2);
   const network = {downloads: 0, isRestored: false};
   await page.route(WHEEL_URL, async route => {
     network.downloads += 1;
@@ -55,18 +54,18 @@ test('a refused wheel names its pinned package, and the cell runs when downloads
   await page.getByRole('button', {name: 'Run cell amount', exact: true}).click();
   const output = page.getByRole('region', {name: 'Output of cell amount', exact: true});
   await expect(output).toContainText("Package `humanize@4.15.0` couldn't load from PyPI.", {
-    timeout: NATIVE_RUN_MS
+    timeout: LANGUAGE_LOAD_MS
   });
   await expect(output).toContainText('403');
   await expect(output).toContainText('run the cell again');
   network.isRestored = true;
   await page.getByRole('button', {name: 'Run cell amount', exact: true}).click();
-  await expect(output).toContainText('1,234', {timeout: NATIVE_RUN_MS});
+  await expect(output).toContainText('1,234', {timeout: LANGUAGE_LOAD_MS});
   await expect(output).not.toContainText('403');
 });
 
 test('a refused R archive names its package and version, and rerunning recovers', async ({page}) => {
-  test.setTimeout(NATIVE_RUN_MS * 2);
+  test.setTimeout(LANGUAGE_LOAD_MS * 2);
   const network = {isRestored: false};
   await page.route(R_ARCHIVE_URL, async route => {
     if (network.isRestored) {
@@ -79,12 +78,12 @@ test('a refused R archive names its package and version, and rerunning recovers'
   await page.getByRole('button', {name: 'Run cell amount', exact: true}).click();
   const output = page.getByRole('region', {name: 'Output of cell amount', exact: true});
   await expect(output).toContainText(/Package `glue@[\d.]+` couldn't load from webR's build of CRAN\./, {
-    timeout: NATIVE_RUN_MS
+    timeout: LANGUAGE_LOAD_MS
   });
   await expect(output).toContainText('403');
   await expect(output).toContainText('run the cell again');
   network.isRestored = true;
   await page.getByRole('button', {name: 'Run cell amount', exact: true}).click();
-  await expect(output).toContainText('Amount: 1235', {timeout: NATIVE_RUN_MS});
+  await expect(output).toContainText('Amount: 1235', {timeout: LANGUAGE_LOAD_MS});
   await expect(output).not.toContainText('403');
 });

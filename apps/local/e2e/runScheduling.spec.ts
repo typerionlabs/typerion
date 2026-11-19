@@ -1,7 +1,7 @@
 import {expect, test} from '@playwright/test';
 import type {Locator, Page} from '@playwright/test';
 
-import {openNotebookText} from './page.fixture.ts';
+import {LANGUAGE_LOAD_MS, openNotebookText} from './page.fixture.ts';
 
 /*
  * Types.
@@ -20,8 +20,6 @@ type Move = {
 
 /** Keeps an unrelated TypeScript run visibly ahead of Python. */
 const SLOW_SECONDS = 6;
-/** Includes the first Pyodide and webR boot. */
-const FIRST_RUN_MS = 180_000;
 const RERUN_MS = 60_000;
 /** Watches for an older run taking back a settled value. */
 const SETTLE_MS = 3000;
@@ -67,17 +65,17 @@ export const doubled = level.get() * 2;`
  */
 
 test('a TypeScript non-reader passes a slow Python cell on Run all and on a slider move', async ({page}) => {
-  test.setTimeout(FIRST_RUN_MS * 2);
+  test.setTimeout(LANGUAGE_LOAD_MS * 2);
   const errors = collectErrors(page);
   await openCells(page, [LEVEL_CELL, SLOW_CELL, DOUBLED_CELL]);
   const slow = cellOf(page, 'slow');
   const doubled = cellOf(page, 'doubled');
 
   // Run all admits the unrelated cells together without relying on opening behavior.
-  await page.getByRole('button', {name: 'Run all', exact: true}).click({timeout: FIRST_RUN_MS});
-  await expect(exportsOf(doubled)).toContainText(shown('doubled', 0), {timeout: FIRST_RUN_MS});
+  await page.getByRole('button', {name: 'Run all', exact: true}).click({timeout: LANGUAGE_LOAD_MS});
+  await expect(exportsOf(doubled)).toContainText(shown('doubled', 0), {timeout: LANGUAGE_LOAD_MS});
   await expect(statusOf(slow)).toHaveAttribute('title', /^(Running…|Still running)$/);
-  await expect(exportsOf(slow)).toContainText(shown('slept', SLOW_SECONDS), {timeout: FIRST_RUN_MS});
+  await expect(exportsOf(slow)).toContainText(shown('slept', SLOW_SECONDS), {timeout: LANGUAGE_LOAD_MS});
 
   await runCell(page, 'slow');
   await expect(statusOf(slow)).toHaveAttribute('title', /^(Running…|Still running)$/);
@@ -90,7 +88,7 @@ test('a TypeScript non-reader passes a slow Python cell on Run all and on a slid
 });
 
 test('a newer run replaces a slow older run in its cell and reader', async ({page}) => {
-  test.setTimeout(FIRST_RUN_MS * 2);
+  test.setTimeout(LANGUAGE_LOAD_MS * 2);
   const errors = collectErrors(page);
   await openCells(page, [
     {language: 'py', name: 'source', source: versionSource(1, 0)},
@@ -105,7 +103,7 @@ export const read = version;`
   const source = cellOf(page, 'source');
   const reader = cellOf(page, 'reader');
   await runCell(page, 'source');
-  await expect(exportsOf(reader)).toContainText(shown('read', 1), {timeout: FIRST_RUN_MS});
+  await expect(exportsOf(reader)).toContainText(shown('read', 1), {timeout: LANGUAGE_LOAD_MS});
 
   await rewrite(page, 'source', versionSource(2, SLOW_SECONDS));
   await runCell(page, 'source');
@@ -122,7 +120,7 @@ export const read = version;`
 });
 
 test('a diamond across languages reads both sides from one run during rapid reruns', async ({page}) => {
-  test.setTimeout(FIRST_RUN_MS * 2);
+  test.setTimeout(LANGUAGE_LOAD_MS * 2);
   const errors = collectErrors(page);
   await openCells(page, [
     {language: 'ts', name: 'top', source: stampSource(0)},
@@ -155,7 +153,7 @@ export const pair = \`\${left_seen}|\${right_seen}\`;`
   ]);
   const bottom = cellOf(page, 'bottom');
   await runCell(page, 'top');
-  await expect(exportsOf(bottom)).toContainText('0|0', {timeout: FIRST_RUN_MS});
+  await expect(exportsOf(bottom)).toContainText('0|0', {timeout: LANGUAGE_LOAD_MS});
 
   // Observe every rendered change, including a mixed pair shorter than a polling interval.
   const watch = await exportsOf(bottom).evaluateHandle(element => {
@@ -192,7 +190,7 @@ export const pair = \`\${left_seen}|\${right_seen}\`;`
 });
 
 test('rapid slider moves across three languages end like a sequential run', async ({page}) => {
-  test.setTimeout(FIRST_RUN_MS * 3);
+  test.setTimeout(LANGUAGE_LOAD_MS * 3);
   const errors = collectErrors(page);
   await openCells(page, [
     {
@@ -245,7 +243,7 @@ export const total = Number(hundreds) + Number(tens) + Number(c);`
   const total = cellOf(page, 'total');
   // Targeting the final reader also runs all five of its stale inputs.
   await runCell(page, 'total');
-  await expect(exportsOf(total)).toContainText(shown('total', 0), {timeout: FIRST_RUN_MS});
+  await expect(exportsOf(total)).toContainText(shown('total', 0), {timeout: LANGUAGE_LOAD_MS});
 
   const sliders = [
     cellOf(page, 'a').getByRole('slider', {name: 'A'}),
@@ -286,7 +284,7 @@ async function openCells(page: Page, cells: readonly CellSource[]): Promise<void
   ].join('\n');
   await openNotebookText(page, 'scheduling.typerion.md', text);
   await expect(page.getByRole('status').filter({hasText: /^No type errors$/})).toBeVisible({
-    timeout: FIRST_RUN_MS
+    timeout: LANGUAGE_LOAD_MS
   });
 }
 
@@ -321,7 +319,9 @@ function shown(name: string, value: number): RegExp {
 
 /** @sideEffect Starts a targeted run with its stale inputs and readers. */
 async function runCell(page: Page, cellName: string): Promise<void> {
-  await page.getByRole('button', {name: `Run cell ${cellName}`, exact: true}).click({timeout: FIRST_RUN_MS});
+  await page
+    .getByRole('button', {name: `Run cell ${cellName}`, exact: true})
+    .click({timeout: LANGUAGE_LOAD_MS});
 }
 
 /** @sideEffect Replaces the source through the cell's CodeMirror editor. */
