@@ -1,7 +1,8 @@
 import {readFile} from 'node:fs/promises';
 
 import {expect, test} from '@playwright/test';
-import type {Locator, Page} from '@playwright/test';
+import type {Locator, Page, Route} from '@playwright/test';
+import {replayLibraryFeeds} from '@typerionlabs/library/replays';
 
 import {gotoHydrated} from './page.fixture.ts';
 
@@ -23,9 +24,19 @@ const PREPARE_MS = 60_000;
 /** How long one view may take to run and draw, its language's runtime loading included. */
 const DRAW_MS = 60_000;
 
+const EARTHQUAKE_FEED = 'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson';
+
+/** When the feed below says it was made, unlike the answer the article's record was made from. */
+const FEED_TIME = Date.UTC(2026, 0, 1, 12);
+
+const HTTP_UNAVAILABLE = 503;
+
 /*
  * Tests.
  */
+
+// An article that reads a live feed reads the answer its record was made from, never the network.
+test.beforeEach(({page}) => replayLibraryFeeds(page));
 
 test("a library article's text is in the page the server sends, before any code runs", async ({request}) => {
   const response = await request.get(STARS_PATH, {timeout: PREPARE_MS});
@@ -398,6 +409,76 @@ test('the sweep swings the drawn angle, and a keyboard or touch slider move stop
   expect(errors.messages).toEqual([]);
 });
 
+test('the live earthquakes article replaces its record with the feed it fetches, and keeps zero and negative magnitudes', async ({
+  page
+}) => {
+  await page.route(EARTHQUAKE_FEED, answerEarthquakes);
+  await gotoHydrated(page, '/examples/forecast');
+  const table = page.getByRole('listitem', {name: 'Cell earthquake-table', exact: true});
+  await table.scrollIntoViewIfNeeded();
+  await expect(table.getByRole('cell', {name: 'Zero magnitude event', exact: true})).toBeVisible({
+    timeout: DRAW_MS
+  });
+  await expect(table.getByRole('row').filter({hasText: 'Zero magnitude event'})).toContainText('0');
+  await expect(table.getByRole('row').filter({hasText: 'Negative magnitude event'})).toContainText('-1');
+  await expect(table.getByRole('row').filter({hasText: 'Unknown magnitude event'})).toBeVisible();
+  await expect(page.getByRole('listitem', {name: 'Cell latest', exact: true})).toContainText(
+    '3 events in the feed generated at 2026-01-01T12:00:00.000Z.'
+  );
+
+  const chart = page.getByRole('listitem', {name: 'Cell earthquake-chart', exact: true});
+  await chart.scrollIntoViewIfNeeded();
+  const points = chart
+    .frameLocator('iframe[title="Figure of cell earthquake-chart"]')
+    .locator('.mark-symbol.role-mark path');
+  await expect(points).toHaveCount(2, {timeout: DRAW_MS});
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('the live earthquakes article says why the feed failed, and runs again once it answers', async ({
+  page
+}) => {
+  const feed = {answer: 'unreachable' as 'unreachable' | 'unavailable' | 'answering'};
+  await page.route(EARTHQUAKE_FEED, async route => {
+    if (feed.answer === 'unreachable') {
+      await route.abort('internetdisconnected');
+      return;
+    }
+    if (feed.answer === 'unavailable') {
+      await route.fulfill({
+        status: HTTP_UNAVAILABLE,
+        headers: {'access-control-allow-origin': '*'},
+        body: ''
+      });
+      return;
+    }
+    await answerEarthquakes(route);
+  });
+  await gotoHydrated(page, '/examples/forecast');
+  const fetching = page.getByRole('listitem', {name: 'Cell fetch-earthquakes', exact: true});
+  await fetching.scrollIntoViewIfNeeded();
+  await expect(fetching.getByRole('alert')).toContainText(
+    "Couldn't reach the USGS earthquake feed. Check your connection, then run this cell again.",
+    {timeout: DRAW_MS}
+  );
+
+  feed.answer = 'unavailable';
+  await fetching.getByRole('button', {name: 'Run again cell fetch-earthquakes', exact: true}).click();
+  await expect(fetching.getByRole('alert')).toContainText(
+    'The USGS earthquake feed answered with an error (503). Run this cell again in a minute.',
+    {timeout: DRAW_MS}
+  );
+
+  feed.answer = 'answering';
+  await fetching.getByRole('button', {name: 'Run again cell fetch-earthquakes', exact: true}).click();
+  await expect(fetching.getByRole('alert')).toHaveCount(0, {timeout: DRAW_MS});
+  const table = page.getByRole('listitem', {name: 'Cell earthquake-table', exact: true});
+  await table.scrollIntoViewIfNeeded();
+  await expect(table.getByRole('cell', {name: 'Zero magnitude event', exact: true})).toBeVisible({
+    timeout: DRAW_MS
+  });
+});
+
 /*
  * Helpers.
  */
@@ -422,4 +503,33 @@ async function moveSliderToEndByTouch(page: Page, slider: Locator): Promise<void
     await session.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
     await session.detach();
   }
+}
+
+/**
+ * Answers the earthquake feed with three events: one of magnitude zero, one below it, one unknown.
+ * @sideEffect Fulfills `route`.
+ */
+async function answerEarthquakes(route: Route): Promise<void> {
+  await route.fulfill({
+    headers: {'access-control-allow-origin': '*'},
+    json: {
+      type: 'FeatureCollection',
+      metadata: {generated: FEED_TIME},
+      features: [
+        {id: 'zero', mag: 0, place: 'Zero magnitude event'},
+        {id: 'negative', mag: -1, place: 'Negative magnitude event'},
+        {id: 'unknown', mag: null, place: 'Unknown magnitude event'}
+      ].map(({id, mag, place}) => ({
+        type: 'Feature',
+        id,
+        properties: {
+          mag,
+          place,
+          time: FEED_TIME,
+          url: `https://earthquake.usgs.gov/earthquakes/eventpage/${id}`
+        },
+        geometry: {type: 'Point', coordinates: [-120, 40, 5]}
+      }))
+    }
+  });
 }

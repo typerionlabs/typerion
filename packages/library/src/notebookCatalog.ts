@@ -224,6 +224,15 @@ const NOTEBOOKS: readonly (LibraryNode & {
   },
   {
     kind: 'notebook',
+    ...CATALOG_ADDRESSES.forecast,
+    section: 'articles',
+    title: 'Live earthquakes',
+    summary: "The past day's earthquakes, fetched from USGS, checked, tabulated and charted.",
+    load: () => import('#/notebooks/forecast.typerion.md?raw'),
+    build: () => import('#/builds/forecast.build.json?raw')
+  },
+  {
+    kind: 'notebook',
     ...CATALOG_ADDRESSES.frameworks,
     section: 'web',
     title: 'Web UI frameworks',

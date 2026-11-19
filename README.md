@@ -612,6 +612,15 @@ e2e run, checks every recorded frame height against the live frame within a pixe
 change to the frames moves one. Run `records:write` then, or whenever the warning is convenient to
 clear.
 
+`/examples/forecast`, "Live earthquakes", fetches the past day's events from USGS's public-domain feed,
+which needs no key and allows any origin, each time a reader reaches it. A failed fetch says why and
+offers Run again. Its record shows a saved answer until the live run replaces it.
+`replayLibraryFeeds(page)` from `@typerionlabs/library/replays` answers each live feed an article reads
+with the answer its record was made from, kept in `packages/library/src/replays/`. `records:write`,
+`cards:write` and the library specs use it, so neither a record nor a test depends on the feed. To
+refresh the saved answer, replace that file with the feed's current answer, cut to the fields the
+article reads, then rerun `records:write` and `cards:write` for `forecast`.
+
 ## Vega-Lite chart picks
 
 `chart(spec, {pick})` from `typerion:view` returns a signal. Omit the options to draw without a pick.

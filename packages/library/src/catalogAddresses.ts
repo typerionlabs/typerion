@@ -21,6 +21,7 @@ export const CATALOG_ADDRESSES = Object.freeze({
   sailing: Object.freeze({workspace: 'examples', name: 'sailing'}),
   phyllotaxis: Object.freeze({workspace: 'examples', name: 'phyllotaxis'}),
   exoplanets: Object.freeze({workspace: 'examples', name: 'exoplanets'}),
+  forecast: Object.freeze({workspace: 'examples', name: 'forecast'}),
   frameworks: Object.freeze({workspace: 'examples', name: 'frameworks'}),
   graphics: Object.freeze({workspace: 'examples', name: 'graphics'}),
   math: Object.freeze({workspace: 'math', name: 'constants'}),

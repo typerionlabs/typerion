@@ -2,15 +2,18 @@
  * Shoots each library notebook's preview card into the library, in each theme, for a front page to show
  * above the notebook's title. Run it by hand against a served app, with the network, whenever a library
  * notebook's opening figure changes, with `TYPERION_CARDS_ORIGIN` naming the app, such as
- * `TYPERION_CARDS_ORIGIN=http://localhost:5390 bun run cards:write`. The library keeps the cards it writes.
+ * `TYPERION_CARDS_ORIGIN=http://localhost:5390 bun run cards:write`. Names after it, such as `stars`,
+ * shoot only those notebooks. The library keeps the cards it writes.
  */
 
 import {mkdirSync, writeFileSync} from 'node:fs';
 
-import {LIBRARY_NODES} from '@typerionlabs/library';
+import {replayLibraryFeeds} from '@typerionlabs/library/replays';
 import {shootPageCard} from '@typerionlabs/run/card';
 import {chromium} from 'playwright-core';
 import type {Page} from 'playwright-core';
+
+import {listNamedNotebooks} from '#/namedNotebooks.ts';
 
 /*
  * Constants.
@@ -32,6 +35,9 @@ const FIGURE_MS = 180_000;
 /** After a frame reports its height, its drawing may still settle for a moment. */
 const SETTLE_MS = 2000;
 
+/** The notebooks named on the command line, or none for every notebook. */
+const ONLY_NAMES: readonly string[] = process.argv.slice(2);
+
 const FIGURE_FRAMES = 'iframe[title^="View of cell "], iframe[title^="Figure of cell "]';
 
 /*
@@ -44,10 +50,11 @@ if (origin === undefined || URL.parse(origin) === null) {
     '`TYPERION_CARDS_ORIGIN` must be the origin of a served app, such as http://localhost:5390.'
   );
 }
+// A card previews a notebook. A set of constants has no figure to open with.
+const notebooks = listNamedNotebooks(ONLY_NAMES);
 const browser = await chromium.launch({headless: true});
 try {
-  // A card previews a notebook. A set of constants has no figure to open with.
-  for (const node of LIBRARY_NODES.filter(candidate => candidate.kind === 'notebook')) {
+  for (const node of notebooks) {
     for (const theme of THEMES) {
       const context = await browser.newContext({
         viewport: VIEWPORT,
@@ -55,6 +62,7 @@ try {
         colorScheme: theme
       });
       const page = await context.newPage();
+      await replayLibraryFeeds(page);
       await page.goto(new URL(`/${node.workspace}/${node.name}`, origin).href);
       await waitForOpening(page);
       const card = await shootPageCard(page);

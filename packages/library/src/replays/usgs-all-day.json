@@ -1,0 +1,1865 @@
+{
+  "type": "FeatureCollection",
+  "metadata": {"generated": 1795073874000},
+  "features": [
+    {
+      "type": "Feature",
+      "id": "aka2026wxifgq",
+      "properties": {
+        "mag": 2.3,
+        "place": "51 km SSE of Denali National Park, Alaska",
+        "time": 1795073682496,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/aka2026wxifgq"
+      },
+      "geometry": {"type": "Point", "coordinates": [-151.445, 63.092, 2.9]}
+    },
+    {
+      "type": "Feature",
+      "id": "aka2026wxicqk",
+      "properties": {
+        "mag": 1.6,
+        "place": "126 km S of McCarthy, Alaska",
+        "time": 1795073502903,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/aka2026wxicqk"
+      },
+      "geometry": {"type": "Point", "coordinates": [-143.176, 60.303, 5.4]}
+    },
+    {
+      "type": "Feature",
+      "id": "ci41363647",
+      "properties": {
+        "mag": 0.12,
+        "place": "3 km WSW of Anza, CA",
+        "time": 1795073127310,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/ci41363647"
+      },
+      "geometry": {"type": "Point", "coordinates": [-116.702, 33.54067, 6.27]}
+    },
+    {
+      "type": "Feature",
+      "id": "ci41363639",
+      "properties": {
+        "mag": 1.68,
+        "place": "7 km ENE of Puebla, B.C., MX",
+        "time": 1795073000630,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/ci41363639"
+      },
+      "geometry": {"type": "Point", "coordinates": [-115.2825, 32.59217, 18.72]}
+    },
+    {
+      "type": "Feature",
+      "id": "aka2026wxhtbo",
+      "properties": {
+        "mag": 2.1,
+        "place": "51 km E of Pedro Bay, Alaska",
+        "time": 1795072844279,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/aka2026wxhtbo"
+      },
+      "geometry": {"type": "Point", "coordinates": [-153.193, 59.803, 123.4]}
+    },
+    {
+      "type": "Feature",
+      "id": "hv75072552",
+      "properties": {
+        "mag": 1.72,
+        "place": "7 km SSW of Pāhala, Hawaii",
+        "time": 1795072329410,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/hv75072552"
+      },
+      "geometry": {"type": "Point", "coordinates": [-155.496002197266, 19.1416664123535, 27.9699993133545]}
+    },
+    {
+      "type": "Feature",
+      "id": "aka2026wxhghi",
+      "properties": {
+        "mag": 2.5,
+        "place": "70 km S of Ugashik, Alaska",
+        "time": 1795071959188,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/aka2026wxhghi"
+      },
+      "geometry": {"type": "Point", "coordinates": [-157.209, 56.889, 5]}
+    },
+    {
+      "type": "Feature",
+      "id": "ci41363631",
+      "properties": {
+        "mag": 1.99,
+        "place": "42 km N of Kernville, CA",
+        "time": 1795071784740,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/ci41363631"
+      },
+      "geometry": {"type": "Point", "coordinates": [-118.44167, 36.13217, 6.76]}
+    },
+    {
+      "type": "Feature",
+      "id": "ci41363623",
+      "properties": {
+        "mag": 1.17,
+        "place": "42 km WSW of Olancha, CA",
+        "time": 1795071760370,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/ci41363623"
+      },
+      "geometry": {"type": "Point", "coordinates": [-118.4405, 36.1365, 7.12]}
+    },
+    {
+      "type": "Feature",
+      "id": "ci41363615",
+      "properties": {
+        "mag": 1.26,
+        "place": "42 km N of Kernville, CA",
+        "time": 1795071083010,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/ci41363615"
+      },
+      "geometry": {"type": "Point", "coordinates": [-118.44333, 36.1315, 6.02]}
+    },
+    {
+      "type": "Feature",
+      "id": "aka2026wxgryr",
+      "properties": {
+        "mag": 3.7,
+        "place": "67 km S of Ugashik, Alaska",
+        "time": 1795070964699,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/aka2026wxgryr"
+      },
+      "geometry": {"type": "Point", "coordinates": [-157.214, 56.914, 0]}
+    },
+    {
+      "type": "Feature",
+      "id": "ci41363607",
+      "properties": {
+        "mag": 1.63,
+        "place": "42 km N of Kernville, CA",
+        "time": 1795070564420,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/ci41363607"
+      },
+      "geometry": {"type": "Point", "coordinates": [-118.44333, 36.13483, 6.44]}
+    },
+    {
+      "type": "Feature",
+      "id": "ci41363599",
+      "properties": {
+        "mag": 3.44,
+        "place": "42 km N of Kernville, CA",
+        "time": 1795070411180,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/ci41363599"
+      },
+      "geometry": {"type": "Point", "coordinates": [-118.43867, 36.13383, 1.96]}
+    },
+    {
+      "type": "Feature",
+      "id": "ci41363591",
+      "properties": {
+        "mag": 1.36,
+        "place": "15 km NNE of Thousand Palms, CA",
+        "time": 1795070081040,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/ci41363591"
+      },
+      "geometry": {"type": "Point", "coordinates": [-116.316, 33.94033, 5.55]}
+    },
+    {
+      "type": "Feature",
+      "id": "ci41363583",
+      "properties": {
+        "mag": 2.81,
+        "place": "6 km SSW of Primo Tapia, B.C., MX",
+        "time": 1795068166960,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/ci41363583"
+      },
+      "geometry": {"type": "Point", "coordinates": [-116.93483, 32.16817, 11.9]}
+    },
+    {
+      "type": "Feature",
+      "id": "us6000uby4",
+      "properties": {
+        "mag": 4.8,
+        "place": "23 km SSE of Guayaquil, Ecuador",
+        "time": 1795067366623,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/us6000uby4"
+      },
+      "geometry": {"type": "Point", "coordinates": [-79.8204, -2.4019, 69.493]}
+    },
+    {
+      "type": "Feature",
+      "id": "aka2026wxeitm",
+      "properties": {
+        "mag": 1.9,
+        "place": "33 km WNW of Salamatof, Alaska",
+        "time": 1795066726629,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/aka2026wxeitm"
+      },
+      "geometry": {"type": "Point", "coordinates": [-151.905, 60.709, 101.7]}
+    },
+    {
+      "type": "Feature",
+      "id": "nc75468187",
+      "properties": {
+        "mag": 1.77,
+        "place": "7 km NE of Willits, CA",
+        "time": 1795066670550,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/nc75468187"
+      },
+      "geometry": {"type": "Point", "coordinates": [-123.299331665039, 39.4543342590332, 6.53000020980835]}
+    },
+    {
+      "type": "Feature",
+      "id": "nc75468182",
+      "properties": {
+        "mag": 1.27,
+        "place": "11 km WNW of Cobb, CA",
+        "time": 1795066322900,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/nc75468182"
+      },
+      "geometry": {"type": "Point", "coordinates": [-122.846664428711, 38.848331451416, 1.50999999046326]}
+    },
+    {
+      "type": "Feature",
+      "id": "nc75468177",
+      "properties": {
+        "mag": 0.66,
+        "place": "10 km NW of The Geysers, CA",
+        "time": 1795064468800,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/nc75468177"
+      },
+      "geometry": {"type": "Point", "coordinates": [-122.836502075195, 38.8375015258789, 1.38999998569489]}
+    },
+    {
+      "type": "Feature",
+      "id": "aka2026wxczjh",
+      "properties": {
+        "mag": 1.6,
+        "place": "52 km WNW of Aleneva, Alaska",
+        "time": 1795064278518,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/aka2026wxczjh"
+      },
+      "geometry": {"type": "Point", "coordinates": [-153.706, 58.274, 68]}
+    },
+    {
+      "type": "Feature",
+      "id": "aka2026wxcyrc",
+      "properties": {
+        "mag": 1.4,
+        "place": "13 km WNW of Four Mile Road, Alaska",
+        "time": 1795064229455,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/aka2026wxcyrc"
+      },
+      "geometry": {"type": "Point", "coordinates": [-149.395, 64.644, 18]}
+    },
+    {
+      "type": "Feature",
+      "id": "hv75072457",
+      "properties": {
+        "mag": 1.7,
+        "place": "12 km S of Volcano, Hawaii",
+        "time": 1795062448360,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/hv75072457"
+      },
+      "geometry": {"type": "Point", "coordinates": [-155.212997436523, 19.3295001983643, -0.949999988079071]}
+    },
+    {
+      "type": "Feature",
+      "id": "aka2026wxbuhs",
+      "properties": {
+        "mag": 3,
+        "place": "25 km S of Port Graham, Alaska",
+        "time": 1795062130307,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/aka2026wxbuhs"
+      },
+      "geometry": {"type": "Point", "coordinates": [-151.806, 59.122, 50.3]}
+    },
+    {
+      "type": "Feature",
+      "id": "nc75468157",
+      "properties": {
+        "mag": 1.4,
+        "place": "9 km NE of Alum Rock, CA",
+        "time": 1795061295560,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/nc75468157"
+      },
+      "geometry": {"type": "Point", "coordinates": [-121.769165039062, 37.4333343505859, 10.3400001525879]}
+    },
+    {
+      "type": "Feature",
+      "id": "nc75468152",
+      "properties": {
+        "mag": 0.31,
+        "place": "5 km NW of The Geysers, CA",
+        "time": 1795060953640,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/nc75468152"
+      },
+      "geometry": {"type": "Point", "coordinates": [-122.798500061035, 38.8046684265137, 12.4200000762939]}
+    },
+    {
+      "type": "Feature",
+      "id": "aka2026wxbccr",
+      "properties": {
+        "mag": 1.6,
+        "place": "85 km NNW of Karluk, Alaska",
+        "time": 1795060872156,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/aka2026wxbccr"
+      },
+      "geometry": {"type": "Point", "coordinates": [-154.985, 58.282, 12.6]}
+    },
+    {
+      "type": "Feature",
+      "id": "aka2026wxakhs",
+      "properties": {
+        "mag": 2.3,
+        "place": "53 km ESE of Port Alsworth, Alaska",
+        "time": 1795059638091,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/aka2026wxakhs"
+      },
+      "geometry": {"type": "Point", "coordinates": [-153.371, 60.108, 163.5]}
+    },
+    {
+      "type": "Feature",
+      "id": "nc75468147",
+      "properties": {
+        "mag": 1.3,
+        "place": "6 km W of Cobb, CA",
+        "time": 1795059299910,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/nc75468147"
+      },
+      "geometry": {"type": "Point", "coordinates": [-122.79467010498, 38.8261680603027, 1.80999994277954]}
+    },
+    {
+      "type": "Feature",
+      "id": "aka2026wwzkth",
+      "properties": {
+        "mag": 2.1,
+        "place": "33 km WNW of Beluga, Alaska",
+        "time": 1795057867697,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/aka2026wwzkth"
+      },
+      "geometry": {"type": "Point", "coordinates": [-151.649, 61.263, 84.6]}
+    },
+    {
+      "type": "Feature",
+      "id": "nc75468142",
+      "properties": {
+        "mag": 0.88,
+        "place": "9 km WNW of Cobb, CA",
+        "time": 1795057718090,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/nc75468142"
+      },
+      "geometry": {"type": "Point", "coordinates": [-122.828834533691, 38.843334197998, 1.28999996185303]}
+    },
+    {
+      "type": "Feature",
+      "id": "aka2026wwzdlf",
+      "properties": {
+        "mag": 2,
+        "place": "39 km ENE of Ouzinkie, Alaska",
+        "time": 1795057363679,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/aka2026wwzdlf"
+      },
+      "geometry": {"type": "Point", "coordinates": [-151.882, 58.058, 31]}
+    },
+    {
+      "type": "Feature",
+      "id": "ci41363559",
+      "properties": {
+        "mag": 1.19,
+        "place": "16 km SE of Julian, CA",
+        "time": 1795056561240,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/ci41363559"
+      },
+      "geometry": {"type": "Point", "coordinates": [-116.49217, 32.974, 9.22]}
+    },
+    {
+      "type": "Feature",
+      "id": "ci41363543",
+      "properties": {
+        "mag": 0.55,
+        "place": "4 km WSW of Anza, CA",
+        "time": 1795056336550,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/ci41363543"
+      },
+      "geometry": {"type": "Point", "coordinates": [-116.7115, 33.53483, 5.77]}
+    },
+    {
+      "type": "Feature",
+      "id": "ci41363551",
+      "properties": {
+        "mag": 1.46,
+        "place": "21 km N of Searles Valley, CA",
+        "time": 1795056334670,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/ci41363551"
+      },
+      "geometry": {"type": "Point", "coordinates": [-117.394, 35.9575, 2.55]}
+    },
+    {
+      "type": "Feature",
+      "id": "hv75072382",
+      "properties": {
+        "mag": 2.08,
+        "place": "1 km WSW of Pāhala, Hawaii",
+        "time": 1795055357390,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/hv75072382"
+      },
+      "geometry": {"type": "Point", "coordinates": [-155.490173339844, 19.1965007781982, 28.9200000762939]}
+    },
+    {
+      "type": "Feature",
+      "id": "aka2026wwyafb",
+      "properties": {
+        "mag": 1.8,
+        "place": "120 km S of McCarthy, Alaska",
+        "time": 1795055340887,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/aka2026wwyafb"
+      },
+      "geometry": {"type": "Point", "coordinates": [-143.35, 60.373, 3.5]}
+    },
+    {
+      "type": "Feature",
+      "id": "aka2026wwxyhv",
+      "properties": {
+        "mag": 1.5,
+        "place": "32 km NE of Manley Hot Springs, Alaska",
+        "time": 1795055209870,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/aka2026wwxyhv"
+      },
+      "geometry": {"type": "Point", "coordinates": [-150.061, 65.168, 18]}
+    },
+    {
+      "type": "Feature",
+      "id": "aka2026wwxmui",
+      "properties": {
+        "mag": 1.8,
+        "place": "13 km WNW of Four Mile Road, Alaska",
+        "time": 1795054412281,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/aka2026wwxmui"
+      },
+      "geometry": {"type": "Point", "coordinates": [-149.396, 64.631, 5]}
+    },
+    {
+      "type": "Feature",
+      "id": "us6000ubxg",
+      "properties": {
+        "mag": 4.9,
+        "place": "36 km NNE of Kilimatinde, Tanzania",
+        "time": 1795054283115,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/us6000ubxg"
+      },
+      "geometry": {"type": "Point", "coordinates": [35.0812, -5.5431, 10]}
+    },
+    {
+      "type": "Feature",
+      "id": "ci41363535",
+      "properties": {
+        "mag": 0.57,
+        "place": "9 km WNW of Anza, CA",
+        "time": 1795054137010,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/ci41363535"
+      },
+      "geometry": {"type": "Point", "coordinates": [-116.7595, 33.58617, 12.04]}
+    },
+    {
+      "type": "Feature",
+      "id": "nc75468122",
+      "properties": {
+        "mag": 0.33,
+        "place": "7 km WNW of Cobb, CA",
+        "time": 1795053613160,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/nc75468122"
+      },
+      "geometry": {"type": "Point", "coordinates": [-122.798164367676, 38.8373336791992, 2.38000011444092]}
+    },
+    {
+      "type": "Feature",
+      "id": "ci41363527",
+      "properties": {
+        "mag": 0.79,
+        "place": "18 km ENE of Borrego Springs, CA",
+        "time": 1795052906860,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/ci41363527"
+      },
+      "geometry": {"type": "Point", "coordinates": [-116.18967, 33.308, 11.59]}
+    },
+    {
+      "type": "Feature",
+      "id": "nc75468112",
+      "properties": {
+        "mag": 0.8,
+        "place": "9 km WNW of Cobb, CA",
+        "time": 1795052789610,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/nc75468112"
+      },
+      "geometry": {"type": "Point", "coordinates": [-122.826164245605, 38.8429985046387, 1.37999999523163]}
+    },
+    {
+      "type": "Feature",
+      "id": "us6000ubxb",
+      "properties": {
+        "mag": 5.2,
+        "place": "130 km W of Teluk Dalam, Indonesia",
+        "time": 1795052088394,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/us6000ubxb"
+      },
+      "geometry": {"type": "Point", "coordinates": [96.6318, 0.5027, 10]}
+    },
+    {
+      "type": "Feature",
+      "id": "us6000ubxa",
+      "properties": {
+        "mag": 4.8,
+        "place": "40 km NNE of Kilimatinde, Tanzania",
+        "time": 1795051773145,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/us6000ubxa"
+      },
+      "geometry": {"type": "Point", "coordinates": [35.0903, -5.5109, 10]}
+    },
+    {
+      "type": "Feature",
+      "id": "aka2026wwvimq",
+      "properties": {
+        "mag": 2.4,
+        "place": "31 km S of Denali National Park, Alaska",
+        "time": 1795050550307,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/aka2026wwvimq"
+      },
+      "geometry": {"type": "Point", "coordinates": [-151.645, 63.263, 5]}
+    },
+    {
+      "type": "Feature",
+      "id": "aka2026wwvgen",
+      "properties": {
+        "mag": 2,
+        "place": "22 km E of Ninilchik, Alaska",
+        "time": 1795050352042,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/aka2026wwvgen"
+      },
+      "geometry": {"type": "Point", "coordinates": [-151.265, 60.021, 84.9]}
+    },
+    {
+      "type": "Feature",
+      "id": "ci41363519",
+      "properties": {
+        "mag": 1.01,
+        "place": "15 km NE of Little Lake, CA",
+        "time": 1795050086570,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/ci41363519"
+      },
+      "geometry": {"type": "Point", "coordinates": [-117.78117, 36.02733, 1.69]}
+    },
+    {
+      "type": "Feature",
+      "id": "nc75468107",
+      "properties": {
+        "mag": 0.98,
+        "place": "3 km W of Cobb, CA",
+        "time": 1795048961970,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/nc75468107"
+      },
+      "geometry": {"type": "Point", "coordinates": [-122.763336181641, 38.8211669921875, 2.22000002861023]}
+    },
+    {
+      "type": "Feature",
+      "id": "nc75468102",
+      "properties": {
+        "mag": 1.6,
+        "place": "3 km W of Cobb, CA",
+        "time": 1795048867320,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/nc75468102"
+      },
+      "geometry": {"type": "Point", "coordinates": [-122.762664794922, 38.8223342895508, 1.99000000953674]}
+    },
+    {
+      "type": "Feature",
+      "id": "nn00927157",
+      "properties": {
+        "mag": 1.52,
+        "place": "53 km NW of Rachel, Nevada",
+        "time": 1795048810606,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/nn00927157"
+      },
+      "geometry": {"type": "Point", "coordinates": [-116.166, 37.9923, 4.0418]}
+    },
+    {
+      "type": "Feature",
+      "id": "nn00927155",
+      "properties": {
+        "mag": 1.53,
+        "place": "17 km SE of Silver Springs, Nevada",
+        "time": 1795047211652,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/nn00927155"
+      },
+      "geometry": {"type": "Point", "coordinates": [-119.0884, 39.3044, 7.8838]}
+    },
+    {
+      "type": "Feature",
+      "id": "nc75468087",
+      "properties": {
+        "mag": 0.72,
+        "place": "1 km NE of The Geysers, CA",
+        "time": 1795046318870,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/nc75468087"
+      },
+      "geometry": {"type": "Point", "coordinates": [-122.744499206543, 38.7859992980957, 1.75]}
+    },
+    {
+      "type": "Feature",
+      "id": "uw714140531",
+      "properties": {
+        "mag": 1.51,
+        "place": "1 km SE of Kapowsin, Washington",
+        "time": 1795046219280,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/uw714140531"
+      },
+      "geometry": {"type": "Point", "coordinates": [-122.214, 46.9743333333333, -0.26]}
+    },
+    {
+      "type": "Feature",
+      "id": "aka2026wwssen",
+      "properties": {
+        "mag": 1.9,
+        "place": "84 km NW of Aleneva, Alaska",
+        "time": 1795045788898,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/aka2026wwssen"
+      },
+      "geometry": {"type": "Point", "coordinates": [-153.775, 58.67, 86.8]}
+    },
+    {
+      "type": "Feature",
+      "id": "pr71539518",
+      "properties": {
+        "mag": 2.55,
+        "place": "31 km SE of Esperanza, Puerto Rico",
+        "time": 1795045471790,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/pr71539518"
+      },
+      "geometry": {"type": "Point", "coordinates": [-65.2498333333333, 17.9095, 20.49]}
+    },
+    {
+      "type": "Feature",
+      "id": "hv75072272",
+      "properties": {
+        "mag": 1.76,
+        "place": "2 km SSE of Pāhala, Hawaii",
+        "time": 1795045406300,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/hv75072272"
+      },
+      "geometry": {"type": "Point", "coordinates": [-155.467163085938, 19.183666229248, 33.0400009155273]}
+    },
+    {
+      "type": "Feature",
+      "id": "aka2026wwskef",
+      "properties": {
+        "mag": 1.5,
+        "place": "105 km W of Tyonek, Alaska",
+        "time": 1795045235149,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/aka2026wwskef"
+      },
+      "geometry": {"type": "Point", "coordinates": [-153.064, 61.26, 5]}
+    },
+    {
+      "type": "Feature",
+      "id": "ci41363495",
+      "properties": {
+        "mag": 3.36,
+        "place": "18 km ENE of Borrego Springs, CA",
+        "time": 1795045161280,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/ci41363495"
+      },
+      "geometry": {"type": "Point", "coordinates": [-116.19133, 33.30133, 11.79]}
+    },
+    {
+      "type": "Feature",
+      "id": "av94505513",
+      "properties": {
+        "mag": 1.32,
+        "place": "10 km WSW of Dutch Harbor, Alaska",
+        "time": 1795044609290,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/av94505513"
+      },
+      "geometry": {"type": "Point", "coordinates": [-166.685833333333, 53.8558333333333, 8.84]}
+    },
+    {
+      "type": "Feature",
+      "id": "aka2026wwrfnw",
+      "properties": {
+        "mag": 2,
+        "place": "5 km NW of Sterling, Alaska",
+        "time": 1795043116257,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/aka2026wwrfnw"
+      },
+      "geometry": {"type": "Point", "coordinates": [-150.838, 60.574, 50]}
+    },
+    {
+      "type": "Feature",
+      "id": "nn00927140",
+      "properties": {
+        "mag": 1.12,
+        "place": "40 km SSE of Sandy Valley, Nevada",
+        "time": 1795042932281,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/nn00927140"
+      },
+      "geometry": {"type": "Point", "coordinates": [-115.5348, 35.462, 0]}
+    },
+    {
+      "type": "Feature",
+      "id": "ci41363487",
+      "properties": {
+        "mag": 0.79,
+        "place": "12 km SE of Winchester, CA",
+        "time": 1795042814310,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/ci41363487"
+      },
+      "geometry": {"type": "Point", "coordinates": [-116.9965, 33.6335, 10.07]}
+    },
+    {
+      "type": "Feature",
+      "id": "nc75468072",
+      "properties": {
+        "mag": 1.96,
+        "place": "2 km NNE of West Bishop, CA",
+        "time": 1795042149480,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/nc75468072"
+      },
+      "geometry": {"type": "Point", "coordinates": [-118.446998596191, 37.3748321533203, 11.3599996566772]}
+    },
+    {
+      "type": "Feature",
+      "id": "aka2026wwqonp",
+      "properties": {
+        "mag": 1.8,
+        "place": "43 km NNE of Chenega, Alaska",
+        "time": 1795041938599,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/aka2026wwqonp"
+      },
+      "geometry": {"type": "Point", "coordinates": [-147.725, 60.427, 16.8]}
+    },
+    {
+      "type": "Feature",
+      "id": "aka2026wwpuww",
+      "properties": {
+        "mag": 0.8,
+        "place": "74 km NW of Ninilchik, Alaska",
+        "time": 1795040587897,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/aka2026wwpuww"
+      },
+      "geometry": {"type": "Point", "coordinates": [-152.687, 60.492, 5]}
+    },
+    {
+      "type": "Feature",
+      "id": "us6000ubwa",
+      "properties": {
+        "mag": 4.8,
+        "place": "11 km SSW of Santa Gertrudis Miramar, Mexico",
+        "time": 1795039612958,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/us6000ubwa"
+      },
+      "geometry": {"type": "Point", "coordinates": [-95.4267, 15.9616, 35]}
+    },
+    {
+      "type": "Feature",
+      "id": "aka2026wwpahg",
+      "properties": {
+        "mag": 1.3,
+        "place": "8 km ENE of Fox, Alaska",
+        "time": 1795039153552,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/aka2026wwpahg"
+      },
+      "geometry": {"type": "Point", "coordinates": [-147.459, 65.002, 5]}
+    },
+    {
+      "type": "Feature",
+      "id": "nc75468067",
+      "properties": {
+        "mag": 0.96,
+        "place": "4 km WNW of Cobb, CA",
+        "time": 1795037999610,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/nc75468067"
+      },
+      "geometry": {"type": "Point", "coordinates": [-122.768669128418, 38.835334777832, 10.7399997711182]}
+    },
+    {
+      "type": "Feature",
+      "id": "us6000ubw3",
+      "properties": {
+        "mag": 5.2,
+        "place": "169 km S of Attu Station, Alaska",
+        "time": 1795037327088,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/us6000ubw3"
+      },
+      "geometry": {"type": "Point", "coordinates": [172.8596, 51.3379, 10]}
+    },
+    {
+      "type": "Feature",
+      "id": "uu80165406",
+      "properties": {
+        "mag": 0.85,
+        "place": "45 km SSE of Mammoth, Wyoming",
+        "time": 1795036600250,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/uu80165406"
+      },
+      "geometry": {"type": "Point", "coordinates": [-110.4425, 44.611, 4.67]}
+    },
+    {
+      "type": "Feature",
+      "id": "aka2026wwnoob",
+      "properties": {
+        "mag": 2.1,
+        "place": "19 km S of Tatitlek, Alaska",
+        "time": 1795036542252,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/aka2026wwnoob"
+      },
+      "geometry": {"type": "Point", "coordinates": [-146.699, 60.693, 20.6]}
+    },
+    {
+      "type": "Feature",
+      "id": "nc75468057",
+      "properties": {
+        "mag": 0.78,
+        "place": "4 km NNW of The Geysers, CA",
+        "time": 1795035630480,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/nc75468057"
+      },
+      "geometry": {"type": "Point", "coordinates": [-122.769332885742, 38.8071670532227, 1.33000004291534]}
+    },
+    {
+      "type": "Feature",
+      "id": "uw714140421",
+      "properties": {
+        "mag": -0.67,
+        "place": "22 km ENE of Ashford, Washington",
+        "time": 1795035578680,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/uw714140421"
+      },
+      "geometry": {"type": "Point", "coordinates": [-121.765666666667, 46.8486666666667, 0.26]}
+    },
+    {
+      "type": "Feature",
+      "id": "uw714140431",
+      "properties": {
+        "mag": 0.53,
+        "place": "22 km ENE of Ashford, Washington",
+        "time": 1795035567300,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/uw714140431"
+      },
+      "geometry": {"type": "Point", "coordinates": [-121.766, 46.8478333333333, -0.14]}
+    },
+    {
+      "type": "Feature",
+      "id": "uu80008343",
+      "properties": {
+        "mag": 1.64,
+        "place": "15 km NNE of Milford, Utah",
+        "time": 1795035477860,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/uu80008343"
+      },
+      "geometry": {"type": "Point", "coordinates": [-112.921166666667, 38.5223333333333, 3.9]}
+    },
+    {
+      "type": "Feature",
+      "id": "aka2026wwmqpr",
+      "properties": {
+        "mag": 1.9,
+        "place": "21 km WSW of Susitna, Alaska",
+        "time": 1795034889191,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/aka2026wwmqpr"
+      },
+      "geometry": {"type": "Point", "coordinates": [-150.877, 61.468, 63.1]}
+    },
+    {
+      "type": "Feature",
+      "id": "us6000ubvu",
+      "properties": {
+        "mag": 4.7,
+        "place": "134 km SW of Lorengau, Papua New Guinea",
+        "time": 1795034319129,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/us6000ubvu"
+      },
+      "geometry": {"type": "Point", "coordinates": [146.4693, -2.9421, 16.856]}
+    },
+    {
+      "type": "Feature",
+      "id": "aka2026wwmhbf",
+      "properties": {
+        "mag": 0.9,
+        "place": "73 km WNW of Beluga, Alaska",
+        "time": 1795034224511,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/aka2026wwmhbf"
+      },
+      "geometry": {"type": "Point", "coordinates": [-152.326, 61.412, 21.1]}
+    },
+    {
+      "type": "Feature",
+      "id": "ci41363431",
+      "properties": {
+        "mag": 0.58,
+        "place": "3 km WSW of Anza, CA",
+        "time": 1795034124080,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/ci41363431"
+      },
+      "geometry": {"type": "Point", "coordinates": [-116.70533, 33.54, 5.68]}
+    },
+    {
+      "type": "Feature",
+      "id": "us6000ubvt",
+      "properties": {
+        "mag": 4.4,
+        "place": "12 km SSE of Jimalalud, Philippines",
+        "time": 1795033854635,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/us6000ubvt"
+      },
+      "geometry": {"type": "Point", "coordinates": [123.257, 9.8835, 10]}
+    },
+    {
+      "type": "Feature",
+      "id": "uu80165401",
+      "properties": {
+        "mag": 1.5,
+        "place": "17 km WSW of Levan, Utah",
+        "time": 1795032833830,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/uu80165401"
+      },
+      "geometry": {"type": "Point", "coordinates": [-112.056333333333, 39.5131666666667, 4.36]}
+    },
+    {
+      "type": "Feature",
+      "id": "nc75468052",
+      "properties": {
+        "mag": 0.78,
+        "place": "7 km NW of The Geysers, CA",
+        "time": 1795031985700,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/nc75468052"
+      },
+      "geometry": {"type": "Point", "coordinates": [-122.810165405273, 38.8241653442383, 2.15000009536743]}
+    },
+    {
+      "type": "Feature",
+      "id": "nc75468047",
+      "properties": {
+        "mag": 1.54,
+        "place": "7 km NW of The Geysers, CA",
+        "time": 1795031930390,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/nc75468047"
+      },
+      "geometry": {"type": "Point", "coordinates": [-122.809829711914, 38.8233337402344, 2.26999998092651]}
+    },
+    {
+      "type": "Feature",
+      "id": "nc75468042",
+      "properties": {
+        "mag": 1.05,
+        "place": "7 km NW of The Geysers, CA",
+        "time": 1795031337060,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/nc75468042"
+      },
+      "geometry": {"type": "Point", "coordinates": [-122.810333251953, 38.8236656188965, 2.29999995231628]}
+    },
+    {
+      "type": "Feature",
+      "id": "nc75468037",
+      "properties": {
+        "mag": 1.07,
+        "place": "3 km SW of Anderson Springs, CA",
+        "time": 1795031231830,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/nc75468037"
+      },
+      "geometry": {"type": "Point", "coordinates": [-122.720169067383, 38.7553329467773, 2.25]}
+    },
+    {
+      "type": "Feature",
+      "id": "av94505348",
+      "properties": {
+        "mag": 0.97,
+        "place": "11 km WSW of Dutch Harbor, Alaska",
+        "time": 1795030421880,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/av94505348"
+      },
+      "geometry": {"type": "Point", "coordinates": [-166.704666666667, 53.8565, 8.33]}
+    },
+    {
+      "type": "Feature",
+      "id": "nc75468027",
+      "properties": {
+        "mag": 0.7,
+        "place": "6 km W of Cobb, CA",
+        "time": 1795030068750,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/nc75468027"
+      },
+      "geometry": {"type": "Point", "coordinates": [-122.794998168945, 38.8264999389648, 2.23000001907349]}
+    },
+    {
+      "type": "Feature",
+      "id": "hv75072122",
+      "properties": {
+        "mag": 1.76,
+        "place": "16 km S of Volcano, Hawaii",
+        "time": 1795029882190,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/hv75072122"
+      },
+      "geometry": {"type": "Point", "coordinates": [-155.210494995117, 19.2985000610352, 7.6100001335144]}
+    },
+    {
+      "type": "Feature",
+      "id": "us7000tz37",
+      "properties": {
+        "mag": 6.1,
+        "place": "Pacific-Antarctic Ridge",
+        "time": 1795029263713,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/us7000tz37"
+      },
+      "geometry": {"type": "Point", "coordinates": [-146.746, -57.7514, 10]}
+    },
+    {
+      "type": "Feature",
+      "id": "uw714140391",
+      "properties": {
+        "mag": 0.96,
+        "place": "1 km SW of Entiat, Washington",
+        "time": 1795028633630,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/uw714140391"
+      },
+      "geometry": {"type": "Point", "coordinates": [-120.224, 47.6678333333333, 2.48]}
+    },
+    {
+      "type": "Feature",
+      "id": "nc75468022",
+      "properties": {
+        "mag": 2.55,
+        "place": "14 km N of Susanville, CA",
+        "time": 1795027766640,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/nc75468022"
+      },
+      "geometry": {"type": "Point", "coordinates": [-120.668663024902, 40.5398330688477, 4.09000015258789]}
+    },
+    {
+      "type": "Feature",
+      "id": "us7000tz33",
+      "properties": {
+        "mag": 4.5,
+        "place": "23 km SSW of Ollagüe, Chile",
+        "time": 1795027613317,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/us7000tz33"
+      },
+      "geometry": {"type": "Point", "coordinates": [-68.368, -21.411, 133.871]}
+    },
+    {
+      "type": "Feature",
+      "id": "hv75072017",
+      "properties": {
+        "mag": 1.82,
+        "place": "3 km WSW of Pāhala, Hawaii",
+        "time": 1795026484910,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/hv75072017"
+      },
+      "geometry": {"type": "Point", "coordinates": [-155.513333333333, 19.1895, 32.8]}
+    },
+    {
+      "type": "Feature",
+      "id": "aka2026wwhuzv",
+      "properties": {
+        "mag": 2,
+        "place": "72 km WNW of Petersville, Alaska",
+        "time": 1795026192083,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/aka2026wwhuzv"
+      },
+      "geometry": {"type": "Point", "coordinates": [-152.145, 62.647, 5]}
+    },
+    {
+      "type": "Feature",
+      "id": "ci41363415",
+      "properties": {
+        "mag": 1.53,
+        "place": "9 km NE of Coso Junction, CA",
+        "time": 1795025845730,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/ci41363415"
+      },
+      "geometry": {"type": "Point", "coordinates": [-117.866, 36.0985, 3.66]}
+    },
+    {
+      "type": "Feature",
+      "id": "aka2026wwhpau",
+      "properties": {
+        "mag": 1.3,
+        "place": "55 km NE of Kenny Lake, Alaska",
+        "time": 1795025780585,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/aka2026wwhpau"
+      },
+      "geometry": {"type": "Point", "coordinates": [-144.091, 62.01, 3.9]}
+    },
+    {
+      "type": "Feature",
+      "id": "aka2026wwhmyu",
+      "properties": {
+        "mag": 1.3,
+        "place": "86 km NNW of Karluk, Alaska",
+        "time": 1795025637434,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/aka2026wwhmyu"
+      },
+      "geometry": {"type": "Point", "coordinates": [-154.998, 58.286, 5]}
+    },
+    {
+      "type": "Feature",
+      "id": "aka2026wwhlov",
+      "properties": {
+        "mag": 2.2,
+        "place": "15 km NE of Stevens Village, Alaska",
+        "time": 1795025541932,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/aka2026wwhlov"
+      },
+      "geometry": {"type": "Point", "coordinates": [-148.874, 66.109, 5.5]}
+    },
+    {
+      "type": "Feature",
+      "id": "us7000tz2w",
+      "properties": {
+        "mag": 5,
+        "place": "46 km NNE of Kilimatinde, Tanzania",
+        "time": 1795025280785,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/us7000tz2w"
+      },
+      "geometry": {"type": "Point", "coordinates": [35.1065, -5.4599, 10]}
+    },
+    {
+      "type": "Feature",
+      "id": "us7000tz32",
+      "properties": {
+        "mag": 4.3,
+        "place": "45 km NNE of Kilimatinde, Tanzania",
+        "time": 1795025251393,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/us7000tz32"
+      },
+      "geometry": {"type": "Point", "coordinates": [35.1024, -5.4691, 10]}
+    },
+    {
+      "type": "Feature",
+      "id": "aka2026wwhgzq",
+      "properties": {
+        "mag": 1.9,
+        "place": "54 km W of Happy Valley, Alaska",
+        "time": 1795025221444,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/aka2026wwhgzq"
+      },
+      "geometry": {"type": "Point", "coordinates": [-152.701, 60.022, 102]}
+    },
+    {
+      "type": "Feature",
+      "id": "us7000tz1n",
+      "properties": {
+        "mag": 5.3,
+        "place": "4 km NNW of Tsunagi, Japan",
+        "time": 1795022543454,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/us7000tz1n"
+      },
+      "geometry": {"type": "Point", "coordinates": [130.4609, 32.2779, 10]}
+    },
+    {
+      "type": "Feature",
+      "id": "ci41363351",
+      "properties": {
+        "mag": 1.03,
+        "place": "30 km SE of Bodfish, CA",
+        "time": 1795022254560,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/ci41363351"
+      },
+      "geometry": {"type": "Point", "coordinates": [-118.2465, 35.40617, 5.36]}
+    },
+    {
+      "type": "Feature",
+      "id": "hv75071947",
+      "properties": {
+        "mag": 1.84,
+        "place": "15 km SE of Pāhala, Hawaii",
+        "time": 1795022205310,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/hv75071947"
+      },
+      "geometry": {"type": "Point", "coordinates": [-155.366668701172, 19.1186676025391, 28.0599994659424]}
+    },
+    {
+      "type": "Feature",
+      "id": "hv75071942",
+      "properties": {
+        "mag": 1.47,
+        "place": "6 km SW of Honaunau-Napoopoo, Hawaii",
+        "time": 1795022194930,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/hv75071942"
+      },
+      "geometry": {"type": "Point", "coordinates": [-155.899833333333, 19.4103333333333, 31.01]}
+    },
+    {
+      "type": "Feature",
+      "id": "uu80165361",
+      "properties": {
+        "mag": 1.42,
+        "place": "14 km NNE of Milford, Utah",
+        "time": 1795020899830,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/uu80165361"
+      },
+      "geometry": {"type": "Point", "coordinates": [-112.9275, 38.5138333333333, 3]}
+    },
+    {
+      "type": "Feature",
+      "id": "aka2026wwepnb",
+      "properties": {
+        "mag": 1.8,
+        "place": "39 km W of Nikiski, Alaska",
+        "time": 1795020416040,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/aka2026wwepnb"
+      },
+      "geometry": {"type": "Point", "coordinates": [-152.001, 60.748, 89]}
+    },
+    {
+      "type": "Feature",
+      "id": "hv75071927",
+      "properties": {
+        "mag": 1.85,
+        "place": "10 km E of Pāhala, Hawaii",
+        "time": 1795019774440,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/hv75071927"
+      },
+      "geometry": {"type": "Point", "coordinates": [-155.380004882812, 19.2116661071777, 8.98999977111816]}
+    },
+    {
+      "type": "Feature",
+      "id": "hv75071922",
+      "properties": {
+        "mag": 1.64,
+        "place": "11 km ENE of Pāhala, Hawaii",
+        "time": 1795019769370,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/hv75071922"
+      },
+      "geometry": {"type": "Point", "coordinates": [-155.385666666667, 19.2503333333333, 30]}
+    },
+    {
+      "type": "Feature",
+      "id": "us7000tz1f",
+      "properties": {
+        "mag": 2.7,
+        "place": "9 km NW of Seeley Lake, Montana",
+        "time": 1795019607127,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/us7000tz1f"
+      },
+      "geometry": {"type": "Point", "coordinates": [-113.5736, 47.2371, 10]}
+    },
+    {
+      "type": "Feature",
+      "id": "uu80008338",
+      "properties": {
+        "mag": 1.44,
+        "place": "14 km NNE of Milford, Utah",
+        "time": 1795019504850,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/uu80008338"
+      },
+      "geometry": {"type": "Point", "coordinates": [-112.922, 38.509, 2.56]}
+    },
+    {
+      "type": "Feature",
+      "id": "uu80165391",
+      "properties": {
+        "mag": 1.53,
+        "place": "14 km NNE of Milford, Utah",
+        "time": 1795019472220,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/uu80165391"
+      },
+      "geometry": {"type": "Point", "coordinates": [-112.921166666667, 38.5058333333333, 2.73]}
+    },
+    {
+      "type": "Feature",
+      "id": "uw714140301",
+      "properties": {
+        "mag": 2.5,
+        "place": "83 km W of Lincoln City, Oregon",
+        "time": 1795019102070,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/uw714140301"
+      },
+      "geometry": {"type": "Point", "coordinates": [-125.062666666667, 45.0855, -0.21]}
+    },
+    {
+      "type": "Feature",
+      "id": "us7000tz1c",
+      "properties": {
+        "mag": 4.2,
+        "place": "off the coast of Oregon",
+        "time": 1795019067988,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/us7000tz1c"
+      },
+      "geometry": {"type": "Point", "coordinates": [-128.0431, 43.7963, 10]}
+    },
+    {
+      "type": "Feature",
+      "id": "us7000tz1a",
+      "properties": {
+        "mag": 5.3,
+        "place": "149 km SSW of Merizo Village, Guam",
+        "time": 1795018011220,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/us7000tz1a"
+      },
+      "geometry": {"type": "Point", "coordinates": [143.9927, 12.0918, 10]}
+    },
+    {
+      "type": "Feature",
+      "id": "av94505203",
+      "properties": {
+        "mag": 1.34,
+        "place": "32 km WNW of Adak, Alaska",
+        "time": 1795017986650,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/av94505203"
+      },
+      "geometry": {"type": "Point", "coordinates": [-177.085666666667, 51.9495, 4.7]}
+    },
+    {
+      "type": "Feature",
+      "id": "uu80165386",
+      "properties": {
+        "mag": 1.24,
+        "place": "15 km NNE of Milford, Utah",
+        "time": 1795015629660,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/uu80165386"
+      },
+      "geometry": {"type": "Point", "coordinates": [-112.927833333333, 38.516, 3.48]}
+    },
+    {
+      "type": "Feature",
+      "id": "uu80165381",
+      "properties": {
+        "mag": 1.83,
+        "place": "14 km NNE of Milford, Utah",
+        "time": 1795014447470,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/uu80165381"
+      },
+      "geometry": {"type": "Point", "coordinates": [-112.931, 38.5145, 1.52]}
+    },
+    {
+      "type": "Feature",
+      "id": "uu80165376",
+      "properties": {
+        "mag": 1.4,
+        "place": "14 km NNE of Milford, Utah",
+        "time": 1795013809190,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/uu80165376"
+      },
+      "geometry": {"type": "Point", "coordinates": [-112.928666666667, 38.5135, 3.82]}
+    },
+    {
+      "type": "Feature",
+      "id": "ci41363295",
+      "properties": {
+        "mag": 0.7,
+        "place": "10 km S of Idyllwild, CA",
+        "time": 1795012877060,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/ci41363295"
+      },
+      "geometry": {"type": "Point", "coordinates": [-116.7235, 33.649, 15.75]}
+    },
+    {
+      "type": "Feature",
+      "id": "av94505158",
+      "properties": {
+        "mag": 1.69,
+        "place": "64 km ENE of Pedro Bay, Alaska",
+        "time": 1795012134580,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/av94505158"
+      },
+      "geometry": {"type": "Point", "coordinates": [-153.080666666667, 60.0445, -1.65]}
+    },
+    {
+      "type": "Feature",
+      "id": "ci41363287",
+      "properties": {
+        "mag": 3.3,
+        "place": "91 km SW of San Clemente Is. (NW tip), CA",
+        "time": 1795010325390,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/ci41363287"
+      },
+      "geometry": {"type": "Point", "coordinates": [-119.212, 32.38867, 5.76]}
+    },
+    {
+      "type": "Feature",
+      "id": "nn00927112",
+      "properties": {
+        "mag": 2.85,
+        "place": "33 km SE of Mina, Nevada",
+        "time": 1795010209271,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/nn00927112"
+      },
+      "geometry": {"type": "Point", "coordinates": [-117.8467, 38.1669, 7.1777]}
+    },
+    {
+      "type": "Feature",
+      "id": "aka2026wvyxsm",
+      "properties": {
+        "mag": 2.3,
+        "place": "43 km W of Happy Valley, Alaska",
+        "time": 1795010189721,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/aka2026wvyxsm"
+      },
+      "geometry": {"type": "Point", "coordinates": [-152.509, 59.978, 90.8]}
+    },
+    {
+      "type": "Feature",
+      "id": "aka2026wvyurf",
+      "properties": {
+        "mag": 0.9,
+        "place": "68 km WNW of Beluga, Alaska",
+        "time": 1795009978150,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/aka2026wvyurf"
+      },
+      "geometry": {"type": "Point", "coordinates": [-152.247, 61.383, 5]}
+    },
+    {
+      "type": "Feature",
+      "id": "ci41363279",
+      "properties": {
+        "mag": 0.31,
+        "place": "4 km WSW of Anza, CA",
+        "time": 1795008933690,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/ci41363279"
+      },
+      "geometry": {"type": "Point", "coordinates": [-116.70983, 33.53583, 6.82]}
+    },
+    {
+      "type": "Feature",
+      "id": "uu80165366",
+      "properties": {
+        "mag": 1.47,
+        "place": "14 km NNE of Milford, Utah",
+        "time": 1795008017240,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/uu80165366"
+      },
+      "geometry": {"type": "Point", "coordinates": [-112.924166666667, 38.5128333333333, 2.88]}
+    },
+    {
+      "type": "Feature",
+      "id": "nc75467972",
+      "properties": {
+        "mag": 2.93,
+        "place": "49 km W of Petrolia, CA",
+        "time": 1795007118670,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/nc75467972"
+      },
+      "geometry": {"type": "Point", "coordinates": [-124.864166259766, 40.2734985351562, 5.01999998092651]}
+    },
+    {
+      "type": "Feature",
+      "id": "hv75071852",
+      "properties": {
+        "mag": 1.75,
+        "place": "1 km SW of Pāhala, Hawaii",
+        "time": 1795006087230,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/hv75071852"
+      },
+      "geometry": {"type": "Point", "coordinates": [-155.492333333333, 19.193, 32.02]}
+    },
+    {
+      "type": "Feature",
+      "id": "aka2026wvwonz",
+      "properties": {
+        "mag": 3.3,
+        "place": "2 km N of Skwentna, Alaska",
+        "time": 1795005967933,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/aka2026wvwonz"
+      },
+      "geometry": {"type": "Point", "coordinates": [-151.397, 62.016, 77.8]}
+    },
+    {
+      "type": "Feature",
+      "id": "aka2026wvwizs",
+      "properties": {
+        "mag": 0.8,
+        "place": "63 km WNW of Beluga, Alaska",
+        "time": 1795005572009,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/aka2026wvwizs"
+      },
+      "geometry": {"type": "Point", "coordinates": [-152.197, 61.331, 5]}
+    },
+    {
+      "type": "Feature",
+      "id": "aka2026wvvyxt",
+      "properties": {
+        "mag": 4,
+        "place": "136 km SW of Adak, Alaska",
+        "time": 1795004875408,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/aka2026wvvyxt"
+      },
+      "geometry": {"type": "Point", "coordinates": [-178.254, 51.171, 21.4]}
+    },
+    {
+      "type": "Feature",
+      "id": "aka2026wvviba",
+      "properties": {
+        "mag": 1.6,
+        "place": "68 km WNW of Karluk, Alaska",
+        "time": 1795003706674,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/aka2026wvviba"
+      },
+      "geometry": {"type": "Point", "coordinates": [-155.452, 57.883, 15.8]}
+    },
+    {
+      "type": "Feature",
+      "id": "aka2026wvvgte",
+      "properties": {
+        "mag": 1.8,
+        "place": "27 km ESE of Skwentna, Alaska",
+        "time": 1795003617647,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/aka2026wvvgte"
+      },
+      "geometry": {"type": "Point", "coordinates": [-150.894, 61.925, 13.2]}
+    },
+    {
+      "type": "Feature",
+      "id": "av94504998",
+      "properties": {
+        "mag": 1.22,
+        "place": "71 km WNW of Karluk, Alaska",
+        "time": 1795003457330,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/av94504998"
+      },
+      "geometry": {"type": "Point", "coordinates": [-155.4875, 57.8916666666667, 12.32]}
+    },
+    {
+      "type": "Feature",
+      "id": "nc75467962",
+      "properties": {
+        "mag": 1.49,
+        "place": "8 km NE of Ridgemark, CA",
+        "time": 1795001672710,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/nc75467962"
+      },
+      "geometry": {"type": "Point", "coordinates": [-121.303001403809, 36.8688316345215, 10.7700004577637]}
+    },
+    {
+      "type": "Feature",
+      "id": "uu80165356",
+      "properties": {
+        "mag": 1.38,
+        "place": "15 km NNE of Milford, Utah",
+        "time": 1795001325620,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/uu80165356"
+      },
+      "geometry": {"type": "Point", "coordinates": [-112.920666666667, 38.5215, 2.78]}
+    },
+    {
+      "type": "Feature",
+      "id": "ci41363271",
+      "properties": {
+        "mag": 0.43,
+        "place": "3 km SW of Anza, CA",
+        "time": 1795001203210,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/ci41363271"
+      },
+      "geometry": {"type": "Point", "coordinates": [-116.70233, 33.53567, 5.56]}
+    },
+    {
+      "type": "Feature",
+      "id": "aka2026wvtsqx",
+      "properties": {
+        "mag": 1.9,
+        "place": "10 km WSW of Manley Hot Springs, Alaska",
+        "time": 1795000843133,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/aka2026wvtsqx"
+      },
+      "geometry": {"type": "Point", "coordinates": [-150.851, 64.967, 9.1]}
+    },
+    {
+      "type": "Feature",
+      "id": "nn00927110",
+      "properties": {
+        "mag": 2.12,
+        "place": "48 km ENE of Beatty, Nevada",
+        "time": 1795000742890,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/nn00927110"
+      },
+      "geometry": {"type": "Point", "coordinates": [-116.297, 37.1419, 5.6114]}
+    },
+    {
+      "type": "Feature",
+      "id": "ci41363263",
+      "properties": {
+        "mag": 1.07,
+        "place": "10 km ENE of Ocotillo Wells, CA",
+        "time": 1795000725300,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/ci41363263"
+      },
+      "geometry": {"type": "Point", "coordinates": [-116.03433, 33.183, 4.8]}
+    },
+    {
+      "type": "Feature",
+      "id": "uu80165351",
+      "properties": {
+        "mag": 1.27,
+        "place": "15 km NE of Milford, Utah",
+        "time": 1795000426760,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/uu80165351"
+      },
+      "geometry": {"type": "Point", "coordinates": [-112.905166666667, 38.5091666666667, 2.51]}
+    },
+    {
+      "type": "Feature",
+      "id": "us7000tyza",
+      "properties": {
+        "mag": 4.9,
+        "place": "West Chile Rise",
+        "time": 1795000257037,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/us7000tyza"
+      },
+      "geometry": {"type": "Point", "coordinates": [-91.5033, -39.6909, 10]}
+    },
+    {
+      "type": "Feature",
+      "id": "nc75467952",
+      "properties": {
+        "mag": 1.34,
+        "place": "2 km NNW of The Geysers, CA",
+        "time": 1795000153870,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/nc75467952"
+      },
+      "geometry": {"type": "Point", "coordinates": [-122.764167785645, 38.7936668395996, 1.4099999666214]}
+    },
+    {
+      "type": "Feature",
+      "id": "aka2026wvtfya",
+      "properties": {
+        "mag": 2.7,
+        "place": "75 km E of Chignik, Alaska",
+        "time": 1794999958129,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/aka2026wvtfya"
+      },
+      "geometry": {"type": "Point", "coordinates": [-157.184, 56.272, 27]}
+    },
+    {
+      "type": "Feature",
+      "id": "av94504893",
+      "properties": {
+        "mag": 0.02,
+        "place": "62 km E of Port Alsworth, Alaska",
+        "time": 1794999671070,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/av94504893"
+      },
+      "geometry": {"type": "Point", "coordinates": [-153.181, 60.2146666666667, 8.51]}
+    },
+    {
+      "type": "Feature",
+      "id": "uu80165346",
+      "properties": {
+        "mag": 2.06,
+        "place": "29 km NE of Halls Crossing, Utah",
+        "time": 1794999295250,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/uu80165346"
+      },
+      "geometry": {"type": "Point", "coordinates": [-110.511166666667, 37.665, 13.1]}
+    },
+    {
+      "type": "Feature",
+      "id": "ci41363255",
+      "properties": {
+        "mag": 1.26,
+        "place": "5 km SE of La Jolla, CA",
+        "time": 1794998969900,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/ci41363255"
+      },
+      "geometry": {"type": "Point", "coordinates": [-117.2285, 32.81717, 12.11]}
+    },
+    {
+      "type": "Feature",
+      "id": "av94504818",
+      "properties": {
+        "mag": 0.1,
+        "place": "69 km ENE of Pedro Bay, Alaska",
+        "time": 1794998039510,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/av94504818"
+      },
+      "geometry": {"type": "Point", "coordinates": [-153.065666666667, 60.128, 4.57]}
+    },
+    {
+      "type": "Feature",
+      "id": "hv75071802",
+      "properties": {
+        "mag": 1.8,
+        "place": "8 km S of Pāhala, Hawaii",
+        "time": 1794997442420,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/hv75071802"
+      },
+      "geometry": {"type": "Point", "coordinates": [-155.47966003418, 19.1229991912842, 30.9400005340576]}
+    },
+    {
+      "type": "Feature",
+      "id": "aka2026wvrsui",
+      "properties": {
+        "mag": 2.3,
+        "place": "38 km W of Nanwalek, Alaska",
+        "time": 1794997250193,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/aka2026wvrsui"
+      },
+      "geometry": {"type": "Point", "coordinates": [-152.601, 59.387, 71.9]}
+    },
+    {
+      "type": "Feature",
+      "id": "av94504768",
+      "properties": {
+        "mag": 0.12,
+        "place": "83 km NNW of Karluk, Alaska",
+        "time": 1794996766600,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/av94504768"
+      },
+      "geometry": {"type": "Point", "coordinates": [-155.071166666667, 58.2408333333333, 3.3]}
+    },
+    {
+      "type": "Feature",
+      "id": "pr71539503",
+      "properties": {
+        "mag": 2.22,
+        "place": "4 km SE of Maria Antonia, Puerto Rico",
+        "time": 1794996148060,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/pr71539503"
+      },
+      "geometry": {"type": "Point", "coordinates": [-66.8571666666667, 17.954, 17.5]}
+    },
+    {
+      "type": "Feature",
+      "id": "hv75071792",
+      "properties": {
+        "mag": 1.85,
+        "place": "4 km SW of Pāhala, Hawaii",
+        "time": 1794995085700,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/hv75071792"
+      },
+      "geometry": {"type": "Point", "coordinates": [-155.506166666667, 19.168, 31.08]}
+    },
+    {
+      "type": "Feature",
+      "id": "us7000tyyw",
+      "properties": {
+        "mag": 5.2,
+        "place": "86 km NW of Ryōtsu-minato, Japan",
+        "time": 1794994620617,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/us7000tyyw"
+      },
+      "geometry": {"type": "Point", "coordinates": [137.8725, 38.7192, 10]}
+    },
+    {
+      "type": "Feature",
+      "id": "aka2026wvqdhv",
+      "properties": {
+        "mag": 2.7,
+        "place": "62 km E of Port Alsworth, Alaska",
+        "time": 1794994384130,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/aka2026wvqdhv"
+      },
+      "geometry": {"type": "Point", "coordinates": [-153.194, 60.248, 0]}
+    },
+    {
+      "type": "Feature",
+      "id": "ci41363247",
+      "properties": {
+        "mag": 1.62,
+        "place": "9 km WNW of Holtville, CA",
+        "time": 1794994268510,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/ci41363247"
+      },
+      "geometry": {"type": "Point", "coordinates": [-115.47033, 32.83167, 12.62]}
+    },
+    {
+      "type": "Feature",
+      "id": "ci41363239",
+      "properties": {
+        "mag": 0.29,
+        "place": "4 km WSW of Anza, CA",
+        "time": 1794992897440,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/ci41363239"
+      },
+      "geometry": {"type": "Point", "coordinates": [-116.706, 33.53817, 6.47]}
+    },
+    {
+      "type": "Feature",
+      "id": "aka2026wvpgtw",
+      "properties": {
+        "mag": 1.1,
+        "place": "3 km ESE of Salcha, Alaska",
+        "time": 1794992824078,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/aka2026wvpgtw"
+      },
+      "geometry": {"type": "Point", "coordinates": [-146.833, 64.507, 7.5]}
+    },
+    {
+      "type": "Feature",
+      "id": "aka2026wvpcvd",
+      "properties": {
+        "mag": 2.6,
+        "place": "58 km ENE of Nikolai, Alaska",
+        "time": 1794992550907,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/aka2026wvpcvd"
+      },
+      "geometry": {"type": "Point", "coordinates": [-153.348, 63.26, 5]}
+    },
+    {
+      "type": "Feature",
+      "id": "ci41363231",
+      "properties": {
+        "mag": 0.78,
+        "place": "14 km S of Borrego Springs, CA",
+        "time": 1794992355770,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/ci41363231"
+      },
+      "geometry": {"type": "Point", "coordinates": [-116.38733, 33.13267, 7.53]}
+    },
+    {
+      "type": "Feature",
+      "id": "hv75071767",
+      "properties": {
+        "mag": 1.78,
+        "place": "3 km WSW of Pāhala, Hawaii",
+        "time": 1794990455210,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/hv75071767"
+      },
+      "geometry": {"type": "Point", "coordinates": [-155.505340576172, 19.1923332214355, 35.4099998474121]}
+    },
+    {
+      "type": "Feature",
+      "id": "ci41363223",
+      "properties": {
+        "mag": 1.22,
+        "place": "3 km SE of Fillmore, CA",
+        "time": 1794990314190,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/ci41363223"
+      },
+      "geometry": {"type": "Point", "coordinates": [-118.89167, 34.3825, 8.78]}
+    },
+    {
+      "type": "Feature",
+      "id": "ci41363215",
+      "properties": {
+        "mag": 1.5,
+        "place": "11 km S of Progreso, B.C., MX",
+        "time": 1794989993080,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/ci41363215"
+      },
+      "geometry": {"type": "Point", "coordinates": [-115.57117, 32.4835, 11.3]}
+    },
+    {
+      "type": "Feature",
+      "id": "uu80165331",
+      "properties": {
+        "mag": 2.03,
+        "place": "14 km NNE of Milford, Utah",
+        "time": 1794989303960,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/uu80165331"
+      },
+      "geometry": {"type": "Point", "coordinates": [-112.928, 38.5125, 3.11]}
+    },
+    {
+      "type": "Feature",
+      "id": "hv75071752",
+      "properties": {
+        "mag": 1.98,
+        "place": "21 km SSE of Pāhala, Hawaii",
+        "time": 1794988852320,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/hv75071752"
+      },
+      "geometry": {"type": "Point", "coordinates": [-155.373166666667, 19.0353333333333, 32.42]}
+    },
+    {
+      "type": "Feature",
+      "id": "uw714140241",
+      "properties": {
+        "mag": 1.4,
+        "place": "8 km NW of Pistol River, Oregon",
+        "time": 1794988843680,
+        "url": "https://earthquake.usgs.gov/earthquakes/eventpage/uw714140241"
+      },
+      "geometry": {"type": "Point", "coordinates": [-124.476833333333, 42.3288333333333, 15.03]}
+    }
+  ]
+}

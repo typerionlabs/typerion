@@ -10,11 +10,13 @@
 
 import {mkdirSync, rmSync, writeFileSync} from 'node:fs';
 
-import {LIBRARY_NODES} from '@typerionlabs/library';
+import {replayLibraryFeeds} from '@typerionlabs/library/replays';
 import {preparePageRecording, recordPage} from '@typerionlabs/run/record';
 import type {RecordedPage} from '@typerionlabs/runtime/page-recorder';
 import {chromium} from 'playwright-core';
 import type {Browser} from 'playwright-core';
+
+import {listNamedNotebooks} from '#/namedNotebooks.ts';
 
 /*
  * Constants.
@@ -44,13 +46,7 @@ if (origin === undefined || URL.parse(origin) === null) {
     '`TYPERION_RECORDS_ORIGIN` must be the origin of a served app, such as http://localhost:5390.'
   );
 }
-const notebooks = LIBRARY_NODES.filter(
-  node => node.kind === 'notebook' && (ONLY_NAMES.length === 0 || ONLY_NAMES.includes(node.name))
-);
-const unknown = ONLY_NAMES.filter(name => !notebooks.some(node => node.name === name));
-if (unknown.length > 0) {
-  throw new Error(`The library holds no notebook named ${unknown.join(', ')}.`);
-}
+const notebooks = listNamedNotebooks(ONLY_NAMES);
 const browser = await chromium.launch({headless: true});
 const failures: string[] = [];
 try {
@@ -86,6 +82,7 @@ async function recordNotebook(browser: Browser, workspace: string, name: string)
   try {
     const page = await context.newPage();
     await preparePageRecording(page);
+    await replayLibraryFeeds(page);
     await page.goto(new URL(`/${label}`, origin).href);
     const record = await recordPage(page, {runTimeoutMs: RUN_MS});
     checkRecordIsWhole(label, record);

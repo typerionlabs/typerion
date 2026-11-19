@@ -9,6 +9,7 @@ import {readdir, readFile} from 'node:fs/promises';
 
 import {expect, test} from '@playwright/test';
 import type {Page} from '@playwright/test';
+import {replayLibraryFeeds} from '@typerionlabs/library/replays';
 
 import {gotoHydrated} from './page.fixture.ts';
 
@@ -38,6 +39,9 @@ const TEST_MS = 120_000;
 /*
  * Tests.
  */
+
+// An article that reads a live feed reads the answer its record was made from, never the network.
+test.beforeEach(({page}) => replayLibraryFeeds(page));
 
 for (const fileName of (await readdir(NOTEBOOKS)).filter(name => NOTEBOOK_FILE.test(name)).toSorted()) {
   test(`the library's ${fileName} runs every cell to the end`, async ({page}) => {

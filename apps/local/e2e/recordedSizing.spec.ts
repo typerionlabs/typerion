@@ -10,6 +10,7 @@ import {readdirSync, readFileSync} from 'node:fs';
 
 import {expect, test} from '@playwright/test';
 import type {Locator, Page} from '@playwright/test';
+import {replayLibraryFeeds} from '@typerionlabs/library/replays';
 
 import {waitForHydration} from './page.fixture.ts';
 
@@ -80,6 +81,9 @@ const SCROLL_STEP = 0.8;
 /*
  * Tests.
  */
+
+// An article that reads a live feed reads the answer its record was made from, never the network.
+test.beforeEach(({page}) => replayLibraryFeeds(page));
 
 for (const article of ARTICLES) {
   test(`${article}'s frames open at their recorded height, and report that same height`, async ({
