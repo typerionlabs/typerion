@@ -16,6 +16,7 @@ const STARS_TITLE = 'The colors of stars';
 
 /** Words from the article's first paragraph, which only its prepared text holds. */
 const STARS_OPENING = 'On a clear winter night, look at Orion.';
+const STARS_SUMMARY = 'Light from heat, and why a star&#x27;s color is its temperature.';
 const EDITED_TITLE = 'My own stars';
 
 /** How long a library article's server preparation may take the first time, compile tools included. */
@@ -45,6 +46,9 @@ test("a library article's text is in the page the server sends, before any code 
   const html = await response.text();
   expect(html).toContain(`<title>${STARS_TITLE} · Typerion</title>`);
   expect(html).toContain(STARS_OPENING);
+  // The summary its library card shows, and the only description the page names.
+  expect(html).toContain(`<meta name="description" content="${STARS_SUMMARY}"`);
+  expect(html.match(/<meta name="description"/g)).toHaveLength(1);
 });
 
 test('every view in every library article runs and draws', async ({page}) => {

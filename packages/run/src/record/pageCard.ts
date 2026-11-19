@@ -14,8 +14,10 @@ import type {FrameAnchor, Rgb} from '#/record/previewFraming.ts';
  * Types.
  */
 
-/** A card as it leaves the recorder, each image as base64. */
-export type PageCard = {readonly png: string; readonly webp: string};
+/**
+ * A card as it leaves the recorder, each image as base64. `narrowWebp` is the same card at a smaller width.
+ */
+export type PageCard = {readonly png: string; readonly webp: string; readonly narrowWebp: string};
 
 /** What a page's card may be told about its notebook. */
 export type PageCardOptions = {
@@ -31,6 +33,12 @@ type Opening = {readonly figure: Locator; readonly anchor: FrameAnchor};
 
 /** The size platforms show a shared link's picture at. */
 const CARD_SIZE = {width: 1200, height: 630} as const;
+
+/**
+ * The width of the card's smaller copy, for a screen that draws it at no more than this many device
+ * pixels. The library's front page names the same width in its `srcset`.
+ */
+const NARROW_CARD_WIDTH = 640;
 
 /** The room the card leaves round its figure. */
 const CARD_PADDING = 24;
@@ -96,6 +104,7 @@ export async function shootPageCard(
       shot,
       surface,
       size: CARD_SIZE,
+      narrowWidth: NARROW_CARD_WIDTH,
       margin: TRIM_MARGIN,
       crop: frame.crop,
       scale: frame.scale,
@@ -201,18 +210,20 @@ async function readPixels(shot: string): Promise<{width: number; height: number;
 }
 
 /**
- * Runs in the canvas page: draws `crop` of the shot, in the shot's CSS pixels with `margin` of surface
- * round it, onto a card of the surface's color, centered, and encodes the card both ways.
+ * Runs in the canvas page: draws `crop` of the shot, in the shot's CSS pixels
+ * with `margin` of surface round it, onto a card of the surface's color,
+ * centered, and encodes the card as a PNG and, at two widths, as a WebP.
  */
 async function drawCard(options: {
   shot: string;
   surface: {red: number; green: number; blue: number};
   size: {width: number; height: number};
+  narrowWidth: number;
   margin: number;
   crop: {x: number; y: number; width: number; height: number};
   scale: number;
   shotWidth: number;
-}): Promise<{png: string; webp: string}> {
+}): Promise<{png: string; webp: string; narrowWebp: string}> {
   const {shot, surface, size, margin, crop, scale} = options;
   const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${shot}`)).blob());
   const density = bitmap.width / options.shotWidth;
@@ -238,6 +249,17 @@ async function drawCard(options: {
     (bitmap.height / density) * scale
   );
   context.restore();
-  const encode = (type: string): string => canvas.toDataURL(type).split(',')[1] ?? '';
-  return {png: encode('image/png'), webp: encode('image/webp')};
+  const narrow = document.createElement('canvas');
+  narrow.width = options.narrowWidth;
+  narrow.height = Math.round((options.narrowWidth * size.height) / size.width);
+  const narrowContext = narrow.getContext('2d')!;
+  narrowContext.imageSmoothingQuality = 'high';
+  narrowContext.drawImage(canvas, 0, 0, narrow.width, narrow.height);
+  const encode = (source: HTMLCanvasElement, type: string): string =>
+    source.toDataURL(type).split(',')[1] ?? '';
+  return {
+    png: encode(canvas, 'image/png'),
+    webp: encode(canvas, 'image/webp'),
+    narrowWebp: encode(narrow, 'image/webp')
+  };
 }

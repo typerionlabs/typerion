@@ -52,8 +52,14 @@ test("each library node is a card at its own address, under its section's headin
           summary: 'Heat.',
           // A notebook's card shows its preview, shot in each theme.
           preview: {
-            light: expect.stringMatching(/\/cards\/examples\/stars\.light\.webp$/),
-            dark: expect.stringMatching(/\/cards\/examples\/stars\.dark\.webp$/)
+            light: {
+              src: expect.stringMatching(/\/cards\/examples\/stars\.light\.webp$/),
+              srcSet: expect.stringMatching(/stars\.light\.narrow\.webp 640w, .*stars\.light\.webp 1200w$/)
+            },
+            dark: {
+              src: expect.stringMatching(/\/cards\/examples\/stars\.dark\.webp$/),
+              srcSet: expect.stringMatching(/stars\.dark\.narrow\.webp 640w, .*stars\.dark\.webp 1200w$/)
+            }
           }
         }
       ]

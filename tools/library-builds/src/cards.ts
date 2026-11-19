@@ -74,6 +74,10 @@ try {
         new URL(`${node.workspace}/${node.name}.${theme}.webp`, CARDS),
         Buffer.from(card.webp, 'base64')
       );
+      writeFileSync(
+        new URL(`${node.workspace}/${node.name}.${theme}.narrow.webp`, CARDS),
+        Buffer.from(card.narrowWebp, 'base64')
+      );
       console.log(`Wrote ${node.workspace}/${node.name}'s ${theme} card.`);
       await context.close();
     }

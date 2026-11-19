@@ -46,7 +46,8 @@ export const INDEX_SECTIONS: readonly IndexSection[] = [
  */
 
 /** A stand-in preview: a card-shaped picture of one bar, on `surface`, in `ink`. */
-function computePreview(surface: string, ink: string): string {
+function computePreview(surface: string, ink: string): {src: string; srcSet: string} {
   const drawing = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630"><rect width="1200" height="630" fill="${surface}"/><rect x="200" y="240" width="800" height="150" fill="${ink}"/></svg>`;
-  return `data:image/svg+xml,${encodeURIComponent(drawing)}`;
+  const src = `data:image/svg+xml,${encodeURIComponent(drawing)}`;
+  return {src, srcSet: `${src} 1200w`};
 }

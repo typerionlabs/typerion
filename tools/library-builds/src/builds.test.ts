@@ -81,17 +81,19 @@ describe('checking a library record against its page', () => {
 });
 
 test.each(NOTEBOOKS)(
-  "the library's $workspace/$name has a preview card in each theme, as the picture it claims to be",
+  "the library's $workspace/$name has a preview card in each theme and size, as the picture it claims to be",
   ({workspace, name}) => {
     for (const theme of ['light', 'dark']) {
-      const card = new URL(
-        `../../../packages/library/src/cards/${workspace}/${name}.${theme}.webp`,
-        import.meta.url
-      );
-      const reshoot = `${workspace}/${name} has no ${theme} card. Run \`bun run cards:write\` against a served app.`;
-      expect(existsSync(card), reshoot).toBe(true);
-      // A WebP file opens with `RIFF`, its size, then `WEBP`.
-      expect(readFileSync(card).subarray(8, 12).toString('latin1')).toBe('WEBP');
+      for (const size of ['', '.narrow']) {
+        const card = new URL(
+          `../../../packages/library/src/cards/${workspace}/${name}.${theme}${size}.webp`,
+          import.meta.url
+        );
+        const reshoot = `${workspace}/${name} has no ${theme}${size} card. Run \`bun run cards:write\` against a served app.`;
+        expect(existsSync(card), reshoot).toBe(true);
+        // A WebP file opens with `RIFF`, its size, then `WEBP`.
+        expect(readFileSync(card).subarray(8, 12).toString('latin1')).toBe('WEBP');
+      }
     }
   }
 );

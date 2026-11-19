@@ -18,11 +18,14 @@ export type LibraryIndexSection = {
     readonly title: string;
     readonly summary: string;
     /** Where a notebook's preview card is served, in each theme. A set of constants has none. */
-    readonly preview: Readonly<Record<CardTheme, string>> | undefined;
+    readonly preview: Readonly<Record<CardTheme, CardPicture>> | undefined;
   }[];
 };
 
 export type CardTheme = 'light' | 'dark';
+
+/** A preview card's full-size file, and the `srcset` that also offers its smaller copy. */
+export type CardPicture = {readonly src: string; readonly srcSet: string};
 
 /** A specifier an import could name, with the node's title beside it. */
 export type LibrarySpecifier = {readonly specifier: string; readonly detail: string};
@@ -41,6 +44,10 @@ const CARD_URLS: Readonly<Record<string, string>> = import.meta.glob<string>('./
   query: '?url',
   import: 'default'
 });
+
+/** The width the smaller copy of each card is shot at, and the full size's. */
+const NARROW_CARD_WIDTH = 640;
+const FULL_CARD_WIDTH = 1200;
 
 /** The scheme every library specifier starts with. */
 const NODE_SCHEME = 'typerion';
@@ -64,7 +71,7 @@ export function computeIndexSections(
         summary: node.summary,
         preview:
           node.kind === 'notebook'
-            ? {light: computeCardUrl(node, 'light'), dark: computeCardUrl(node, 'dark')}
+            ? {light: computeCardPicture(node, 'light'), dark: computeCardPicture(node, 'dark')}
             : undefined
       }))
   }));
@@ -88,13 +95,25 @@ export function searchLibraryNodes(
     .filter(entry => entry.specifier.startsWith(query) || query.startsWith(NODE_SCHEME));
 }
 
+/** A card's two files, which the front page offers by the width its screen needs. */
+function computeCardPicture(node: Pick<LibraryNode, 'workspace' | 'name'>, theme: CardTheme): CardPicture {
+  const src = computeCardUrl(node, theme, 'full');
+  const narrow = computeCardUrl(node, theme, 'narrow');
+  return {src, srcSet: `${narrow} ${NARROW_CARD_WIDTH}w, ${src} ${FULL_CARD_WIDTH}w`};
+}
+
 /**
  * Where a notebook's preview card is served.
  * @throws For a notebook with no card in `theme`, so one added without its cards fails rather than show an
  * empty picture.
  */
-function computeCardUrl(node: Pick<LibraryNode, 'workspace' | 'name'>, theme: CardTheme): string {
-  const url = CARD_URLS[`./cards/${node.workspace}/${node.name}.${theme}.webp`];
+function computeCardUrl(
+  node: Pick<LibraryNode, 'workspace' | 'name'>,
+  theme: CardTheme,
+  size: 'full' | 'narrow'
+): string {
+  const suffix = size === 'narrow' ? '.narrow' : '';
+  const url = CARD_URLS[`./cards/${node.workspace}/${node.name}.${theme}${suffix}.webp`];
   if (url === undefined) {
     throw new Error(
       `${node.workspace}/${node.name} has no ${theme} card. Run \`bun run cards:write\` against a served app.`

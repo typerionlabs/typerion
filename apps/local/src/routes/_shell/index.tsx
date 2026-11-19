@@ -2,6 +2,8 @@ import {createFileRoute} from '@tanstack/react-router';
 import {OpenNotebookFile, PageFrame, PageHeading} from '@typerionlabs/editor/app';
 import {BrandMark} from '@typerionlabs/ui';
 
+import {SITE_DESCRIPTION} from '#/lib/siteDescription.ts';
+
 /*
  * Constants.
  */
@@ -25,7 +27,7 @@ function Home() {
         <>
           <PageHeading
             title="Typerion"
-            lede="Interactive notebooks in your browser, with cells in TypeScript, Python, R, SQL and more. Your local drafts stay in this browser’s storage."
+            lede={`${SITE_DESCRIPTION} Your local drafts stay in this browser’s storage.`}
             mark={<BrandMark size={TITLE_MARK_SIZE} />}
           />
           <OpenNotebookFile host={host} />

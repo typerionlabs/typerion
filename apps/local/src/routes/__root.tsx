@@ -10,6 +10,7 @@ import {
   THEME_SCRIPT
 } from '@typerionlabs/ui';
 
+import {SITE_DESCRIPTION} from '#/lib/siteDescription.ts';
 import {PageError} from '#/PageError.tsx';
 import {PageNotFound} from '#/PageNotFound.tsx';
 
@@ -24,7 +25,9 @@ export const Route = createRootRouteWithContext<{queryClient: QueryClient; host:
     meta: [
       {charSet: 'utf-8'},
       {name: 'viewport', content: 'width=device-width, initial-scale=1'},
-      {title: 'Typerion'}
+      {title: 'Typerion'},
+      // A page with a summary of its own replaces this one.
+      {name: 'description', content: SITE_DESCRIPTION}
     ],
     // The stylesheet and the fonts, linked in the server-rendered head, so the first frame paints
     // styled and in the design system's fonts.
