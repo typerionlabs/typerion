@@ -209,36 +209,63 @@ test('a leaf row never takes the hover tint, though a row that opens does', asyn
   expect(getComputedStyle(opener).backgroundImage).not.toBe('none');
 });
 
-test('the rows at rest stand where the tree draws them, so nothing moves as it takes over', async () => {
-  const screen = await render(<Inspector />);
-  const resting = readRowBoxes(screen.container, 'listitem');
-  await expect.element(screen.getByRole('treegrid')).toBeVisible();
+test.each([
+  ['closed', new Set<string>(), NODES.length],
+  ['left open', new Set(['forecast']), NODES.length + 3]
+])(
+  'rows at rest %s stand where the tree draws them, so nothing moves as it takes over',
+  async (_, initial, count) => {
+    const screen = await render(<Inspector initial={initial} />);
+    const resting = readRowBoxes(screen.container, 'listitem');
+    await expect.element(screen.getByRole('treegrid')).toBeVisible();
 
-  expect(resting).toHaveLength(NODES.length);
-  expect(readRowBoxes(screen.container, 'row')).toEqual(resting);
-});
-
-test('the rows at rest hold their place until the tree has drawn its rows, so no frame collapses', async () => {
-  const tree = holdTree(['loads']);
-  const screen = await render(<Inspector part={tree.part} />);
-  const host = screen.container.firstElementChild;
-  if (host === null) {
-    throw new Error('The value tree rendered nothing.');
+    expect(resting).toHaveLength(count);
+    expect(readRowBoxes(screen.container, 'row')).toEqual(resting);
   }
-  const restingHeight = host.getBoundingClientRect().height;
-  // Measured after every change to the DOM, before any frame can paint it, so a collapse that a fast
-  // machine paints over in time still shows.
-  const heights: number[] = [];
-  const observer = new MutationObserver(() => heights.push(host.getBoundingClientRect().height));
-  observer.observe(host, {childList: true, subtree: true, attributes: true});
+);
 
-  tree.release(0);
-  await expect.element(screen.getByRole('treegrid')).toBeVisible();
-  observer.disconnect();
+test.each([
+  ['closed', new Set<string>()],
+  ['left open', new Set(['forecast'])]
+])(
+  'rows at rest %s hold their height until the tree has drawn its rows, so no frame moves',
+  async (_, initial) => {
+    const tree = holdTree(['loads']);
+    const screen = await render(<Inspector initial={initial} part={tree.part} />);
+    const host = screen.container.firstElementChild;
+    if (host === null) {
+      throw new Error('The value tree rendered nothing.');
+    }
+    const restingHeight = host.getBoundingClientRect().height;
+    // Measured after every change to the DOM, before any frame can paint it, so a collapse that a fast
+    // machine paints over in time still shows.
+    const heights: number[] = [];
+    const observer = new MutationObserver(() => heights.push(host.getBoundingClientRect().height));
+    observer.observe(host, {childList: true, subtree: true, attributes: true});
 
-  expect(heights.length).toBeGreaterThan(0);
+    tree.release(0);
+    await expect.element(screen.getByRole('treegrid')).toBeVisible();
+    observer.disconnect();
 
-  expect(Math.min(...heights)).toBe(restingHeight);
+    expect(heights.length).toBeGreaterThan(0);
+
+    expect(new Set(heights)).toEqual(new Set([restingHeight]));
+  }
+);
+
+test('a value with no rows never loads a tree, which would have no row to stand in for', async () => {
+  const empty = holdTree(['loads']);
+  const full = holdTree(['loads']);
+  await render(
+    <>
+      <Inspector nodes={[]} part={empty.part} />
+      <Inspector part={full.part} />
+    </>
+  );
+
+  // The value with rows beside it loads as soon as it nears the screen, by when the empty one would have.
+  await expect.poll(() => full.loads.count).toBe(1);
+  expect(empty.loads.count).toBe(0);
 });
 
 /*
@@ -264,14 +291,16 @@ async function renderTree(tree: ReactElement): Promise<Awaited<ReturnType<typeof
 
 function Inspector({
   initial = new Set<string>(),
+  nodes = NODES,
   part
 }: {
   initial?: ReadonlySet<string>;
+  nodes?: readonly ValueTreeNode[];
   /** Where the tree loads from, when a test holds or fails its load. */
   part?: Parameters<typeof LazyValueTree>[0]['part'];
 }) {
   const [expandedIds, setExpandedIds] = useState(initial);
-  const props = {'aria-label': 'Exports', nodes: NODES, expandedIds, onExpandedChange: setExpandedIds};
+  const props = {'aria-label': 'Exports', nodes, expandedIds, onExpandedChange: setExpandedIds};
   return part === undefined ? <ValueTree {...props} /> : <LazyValueTree {...props} part={part} />;
 }
 

@@ -35,8 +35,8 @@ const VALUE_TREE_GRID: ValueTreeGridPart = createLazyPart(() =>
   import('#/ValueTreeGrid.tsx').then(module => module.ValueTreeGrid)
 );
 
-/** React Aria sets each row's level, which the rows at rest are, at the top. */
-const TOP_LEVEL = {'--tree-item-level': 1} as CSSProperties;
+/** The level React Aria gives the rows at the top. */
+const TOP_LEVEL = 1;
 
 /*
  * Components.
@@ -46,8 +46,9 @@ const TOP_LEVEL = {'--tree-item-level': 1} as CSSProperties;
  * Values to open level by level, as a tree a keyboard walks with the arrow keys, Home, End and typing a
  * key's first letters, and a pointer or a finger opens by pressing a row. Every word shows as text.
  *
- * The rows show at rest from the server's markup on, and become the tree in the same boxes once they near
- * the screen after the page hydrates, so nothing moves. React Aria draws a tree's rows a frame or more
+ * The rows show at rest from the server's markup on, open rows with their children as the tree draws
+ * them, and become the tree in the same boxes once they near the screen after the page hydrates, so
+ * nothing moves. React Aria draws a tree's rows a frame or more
  * after the tree, once it has gathered them, so the rows at rest stay until the tree's rows stand in their
  * place. A row offers to open only once the page has hydrated, and a press on it then opens it and loads
  * the tree at once. A tree that fails to load leaves the rows at rest, and loads again on the next press,
@@ -63,14 +64,17 @@ export function LazyValueTree({
   ...props
 }: ValueTreeProps & {readonly part: LazyPart<typeof ValueTreeGrid>}) {
   const {nodes, expandedIds, onExpandedChange} = props;
+  // A value with no rows has no tree to load, and its hidden tree would never draw a row to swap in.
+  const hasRows = nodes.length > 0;
   const hostRef = useRef<HTMLDivElement>(null);
   const isHydrated = useIsHydrated();
   const [want, setWant] = useState<Want>({state: 'none', attempt: 0});
   // The row whose control holds focus, which the tree's row takes over when the tree replaces it.
   const [focusedId, setFocusedId] = useState<string | undefined>(undefined);
   const {loaded: Grid} = useLazyPart(part, want.state === 'wanted', () => setWant(fail), want.attempt);
-  const {gridRef, isDrawn} = useTreeArrival(Grid !== undefined, focusedId);
-  useWhenNearScreen(hostRef, isHydrated && want.state !== 'wanted', () => setWant(wake), {
+  const isMounted = Grid !== undefined && hasRows;
+  const {gridRef, isDrawn} = useTreeArrival(isMounted, focusedId);
+  useWhenNearScreen(hostRef, isHydrated && hasRows && want.state !== 'wanted', () => setWant(wake), {
     start: want.state === 'failed' ? 'onReturn' : 'now'
   });
 
@@ -111,19 +115,20 @@ export function LazyValueTree({
 
   return (
     <div ref={hostRef}>
-      {!isDrawn && (
+      {!(isMounted && isDrawn) && (
         <div className={valueTree().root} role="list" aria-label={props['aria-label']}>
-          {nodes.map(node => (
+          {listShownRows(nodes, expandedIds, TOP_LEVEL).map(({node, level}) => (
             <RestingRow
               key={node.id}
               node={node}
+              level={level}
               isExpanded={expandedIds.has(node.id)}
               control={isHydrated ? controlRow(node.id) : undefined}
             />
           ))}
         </div>
       )}
-      {Grid !== undefined && (
+      {isMounted && (
         <div ref={gridRef} hidden={!isDrawn}>
           <Grid {...props} />
         </div>
@@ -133,22 +138,25 @@ export function LazyValueTree({
 }
 
 /**
- * A top row as the tree draws it closed. It offers to open only while `control` can honor the press, so
+ * A row as the tree draws it at `level`. It offers to open only while `control` can honor the press, so
  * before hydration it reads as a leaf, in the same box. A row that opens is named once, by its control.
  */
 function RestingRow({
   node,
+  level,
   isExpanded,
   control
 }: {
   node: ValueTreeNode;
+  level: number;
   isExpanded: boolean;
   control: RowControl | undefined;
 }) {
   const styles = valueTree();
+  const levelStyle = {'--tree-item-level': level} as CSSProperties;
   if (node.kind === 'note') {
     return (
-      <div role="listitem" className={styles.row} style={TOP_LEVEL}>
+      <div role="listitem" className={styles.row} style={levelStyle}>
         <span className={styles.toggle} />
         <span className={styles.note}>{node.text}</span>
       </div>
@@ -167,7 +175,7 @@ function RestingRow({
       role="listitem"
       aria-label={opener === undefined ? name : undefined}
       className={styles.row}
-      style={TOP_LEVEL}
+      style={levelStyle}
       data-has-child-items={node.isExpandable || undefined}
     >
       <ValueRowContent
@@ -195,6 +203,20 @@ function RestingRow({
 /*
  * Helpers.
  */
+
+/** The rows the tree shows, in its order: each row, then, while it's open, its children a level down. */
+function listShownRows(
+  nodes: readonly ValueTreeNode[],
+  expandedIds: ReadonlySet<string>,
+  level: number
+): readonly {readonly node: ValueTreeNode; readonly level: number}[] {
+  return nodes.flatMap(node => [
+    {node, level},
+    ...(node.kind === 'value' && node.isExpandable && expandedIds.has(node.id)
+      ? listShownRows(node.children, expandedIds, level + 1)
+      : [])
+  ]);
+}
 
 /**
  * Whether the loaded tree has drawn its rows under `gridRef`, as React Aria does a frame or more after the
