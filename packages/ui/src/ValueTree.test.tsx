@@ -32,9 +32,19 @@ const NODES: readonly ValueTreeNode[] = [
         id: 'forecast/0',
         label: 'city',
         separator: '=',
-        preview: '"Seattle"',
-        isExpandable: false,
-        children: []
+        preview: '{name: "Seattle"}',
+        isExpandable: true,
+        children: [
+          {
+            kind: 'value',
+            id: 'forecast/0/0',
+            label: 'name',
+            separator: '=',
+            preview: '"Seattle"',
+            isExpandable: false,
+            children: []
+          }
+        ]
       },
       {
         kind: 'value',
@@ -211,22 +221,26 @@ test('a leaf row never takes the hover tint, though a row that opens does', asyn
 
 test.each([
   ['closed', new Set<string>(), NODES.length],
-  ['left open', new Set(['forecast']), NODES.length + 3]
+  ['left open', new Set(['forecast']), NODES.length + 3],
+  ['left open two levels down', new Set(['forecast', 'forecast/0']), NODES.length + 4]
 ])(
-  'rows at rest %s stand where the tree draws them, so nothing moves as it takes over',
+  'rows at rest %s stand where the tree draws them, at its levels, so nothing moves as it takes over',
   async (_, initial, count) => {
     const screen = await render(<Inspector initial={initial} />);
     const resting = readRowBoxes(screen.container, 'listitem');
+    const restingLevels = readRowLevels(screen.container, 'listitem');
     await expect.element(screen.getByRole('treegrid')).toBeVisible();
 
     expect(resting).toHaveLength(count);
     expect(readRowBoxes(screen.container, 'row')).toEqual(resting);
+    expect(readRowLevels(screen.container, 'row')).toEqual(restingLevels);
   }
 );
 
 test.each([
   ['closed', new Set<string>()],
-  ['left open', new Set(['forecast'])]
+  ['left open', new Set(['forecast'])],
+  ['left open two levels down', new Set(['forecast', 'forecast/0'])]
 ])(
   'rows at rest %s hold their height until the tree has drawn its rows, so no frame moves',
   async (_, initial) => {
@@ -237,6 +251,7 @@ test.each([
       throw new Error('The value tree rendered nothing.');
     }
     const restingHeight = host.getBoundingClientRect().height;
+    expect((await axe.run(host)).violations).toEqual([]);
     // Measured after every change to the DOM, before any frame can paint it, so a collapse that a fast
     // machine paints over in time still shows.
     const heights: number[] = [];
@@ -253,24 +268,14 @@ test.each([
   }
 );
 
-test('a value with no rows never loads a tree, which would have no row to stand in for', async () => {
-  const empty = holdTree(['loads']);
-  const full = holdTree(['loads']);
-  await render(
-    <>
-      <Inspector nodes={[]} part={empty.part} />
-      <Inspector part={full.part} />
-    </>
-  );
-
-  // The value with rows beside it loads as soon as it nears the screen, by when the empty one would have.
-  await expect.poll(() => full.loads.count).toBe(1);
-  expect(empty.loads.count).toBe(0);
-});
-
 /*
  * Helpers.
  */
+
+/** Each row's level, as a screen reader hears it. */
+function readRowLevels(container: Element, role: 'listitem' | 'row'): (string | null)[] {
+  return [...container.querySelectorAll(`[role="${role}"]`)].map(row => row.getAttribute('aria-level'));
+}
 
 /** Each row's box and its key's, which a shift would move. */
 function readRowBoxes(container: Element, role: 'listitem' | 'row'): string[] {
@@ -291,16 +296,14 @@ async function renderTree(tree: ReactElement): Promise<Awaited<ReturnType<typeof
 
 function Inspector({
   initial = new Set<string>(),
-  nodes = NODES,
   part
 }: {
   initial?: ReadonlySet<string>;
-  nodes?: readonly ValueTreeNode[];
   /** Where the tree loads from, when a test holds or fails its load. */
   part?: Parameters<typeof LazyValueTree>[0]['part'];
 }) {
   const [expandedIds, setExpandedIds] = useState(initial);
-  const props = {'aria-label': 'Exports', nodes, expandedIds, onExpandedChange: setExpandedIds};
+  const props = {'aria-label': 'Exports', nodes: NODES, expandedIds, onExpandedChange: setExpandedIds};
   return part === undefined ? <ValueTree {...props} /> : <LazyValueTree {...props} part={part} />;
 }
 

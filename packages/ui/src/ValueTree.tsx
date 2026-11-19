@@ -46,13 +46,12 @@ const TOP_LEVEL = 1;
  * Values to open level by level, as a tree a keyboard walks with the arrow keys, Home, End and typing a
  * key's first letters, and a pointer or a finger opens by pressing a row. Every word shows as text.
  *
- * The rows show at rest from the server's markup on, open rows with their children as the tree draws
- * them, and become the tree in the same boxes once they near the screen after the page hydrates, so
- * nothing moves. React Aria draws a tree's rows a frame or more
- * after the tree, once it has gathered them, so the rows at rest stay until the tree's rows stand in their
- * place. A row offers to open only once the page has hydrated, and a press on it then opens it and loads
- * the tree at once. A tree that fails to load leaves the rows at rest, and loads again on the next press,
- * or when the rows next come back to the screen.
+ * The rows show at rest from the server's markup on, open rows with their children as the tree draws them,
+ * and become the tree in the same boxes once they near the screen after the page hydrates, so nothing
+ * moves. React Aria draws a tree's rows a frame or more after the tree, once it has gathered them, so the
+ * rows at rest stay until the tree's rows stand in their place. A row offers to open only once the page has
+ * hydrated, and a press on it then opens it and loads the tree at once. A tree that fails to load leaves
+ * the rows at rest, and loads again on the next press, or when the rows next come back to the screen.
  */
 export function ValueTree(props: ValueTreeProps) {
   return <LazyValueTree {...props} part={VALUE_TREE_GRID} />;
@@ -64,17 +63,14 @@ export function LazyValueTree({
   ...props
 }: ValueTreeProps & {readonly part: LazyPart<typeof ValueTreeGrid>}) {
   const {nodes, expandedIds, onExpandedChange} = props;
-  // A value with no rows has no tree to load, and its hidden tree would never draw a row to swap in.
-  const hasRows = nodes.length > 0;
   const hostRef = useRef<HTMLDivElement>(null);
   const isHydrated = useIsHydrated();
   const [want, setWant] = useState<Want>({state: 'none', attempt: 0});
   // The row whose control holds focus, which the tree's row takes over when the tree replaces it.
   const [focusedId, setFocusedId] = useState<string | undefined>(undefined);
   const {loaded: Grid} = useLazyPart(part, want.state === 'wanted', () => setWant(fail), want.attempt);
-  const isMounted = Grid !== undefined && hasRows;
-  const {gridRef, isDrawn} = useTreeArrival(isMounted, focusedId);
-  useWhenNearScreen(hostRef, isHydrated && hasRows && want.state !== 'wanted', () => setWant(wake), {
+  const {gridRef, isDrawn} = useTreeArrival(Grid !== undefined, focusedId);
+  useWhenNearScreen(hostRef, isHydrated && want.state !== 'wanted', () => setWant(wake), {
     start: want.state === 'failed' ? 'onReturn' : 'now'
   });
 
@@ -115,7 +111,7 @@ export function LazyValueTree({
 
   return (
     <div ref={hostRef}>
-      {!(isMounted && isDrawn) && (
+      {!isDrawn && (
         <div className={valueTree().root} role="list" aria-label={props['aria-label']}>
           {listShownRows(nodes, expandedIds, TOP_LEVEL).map(({node, level}) => (
             <RestingRow
@@ -128,7 +124,7 @@ export function LazyValueTree({
           ))}
         </div>
       )}
-      {isMounted && (
+      {Grid !== undefined && (
         <div ref={gridRef} hidden={!isDrawn}>
           <Grid {...props} />
         </div>
@@ -156,7 +152,7 @@ function RestingRow({
   const levelStyle = {'--tree-item-level': level} as CSSProperties;
   if (node.kind === 'note') {
     return (
-      <div role="listitem" className={styles.row} style={levelStyle}>
+      <div role="listitem" aria-level={level} className={styles.row} style={levelStyle}>
         <span className={styles.toggle} />
         <span className={styles.note}>{node.text}</span>
       </div>
@@ -173,6 +169,7 @@ function RestingRow({
   return (
     <div
       role="listitem"
+      aria-level={level}
       aria-label={opener === undefined ? name : undefined}
       className={styles.row}
       style={levelStyle}
