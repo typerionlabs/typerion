@@ -20,8 +20,8 @@ const KB = 1024;
  * paint and first press need under a budget, set at its measured build plus a small margin.
  */
 const BUDGETS: readonly {readonly path: string; readonly preloads: number; readonly gzipKb: number}[] = [
-  {path: '/', preloads: 6, gzipKb: 320},
-  {path: '/examples/typescript-imports', preloads: 32, gzipKb: 450}
+  {path: '/', preloads: 5, gzipKb: 316},
+  {path: '/examples/typescript-imports', preloads: 29, gzipKb: 450}
 ];
 
 /** Every `<link>` and `<script>` tag of a page, whose attributes come in any order. */
