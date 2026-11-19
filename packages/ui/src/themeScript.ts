@@ -69,6 +69,12 @@ export const THEME_SCRIPT = `(${installTheme.toString()})(${JSON.stringify({
   pageBackgrounds: {light: PALETTE.light.page, dark: PALETTE.dark.page}
 } satisfies ThemeConfig)}, ${computeNextThemeOverride.toString()}, ${checkIsThemeChoice.toString()});`;
 
+/**
+ * The theme the page shows, `'light'` or `'dark'`, as an expression an inline script embeds: the class
+ * `THEME_SCRIPT` pins, or else the system's. It reads what `useShownTheme` reads, before any code loads.
+ */
+export const SHOWN_THEME_EXPRESSION = `(document.documentElement.classList.contains('dark')||!document.documentElement.classList.contains('light')&&matchMedia(${JSON.stringify(DARK_QUERY)}).matches?'dark':'light')`;
+
 /*
  * Helpers.
  */

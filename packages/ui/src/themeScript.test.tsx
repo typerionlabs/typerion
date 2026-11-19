@@ -11,6 +11,7 @@ import {
   computeNextThemeOverride,
   readThemeChoice,
   restoreThemeChoice,
+  SHOWN_THEME_EXPRESSION,
   subscribeUserThemeChoices,
   THEME_SCRIPT
 } from '#/themeScript.ts';
@@ -60,6 +61,26 @@ test('flipping away from the system theme pins it, and flipping back follows the
   expect(computeNextThemeOverride('dark', undefined)).toBe('light');
   expect(computeNextThemeOverride('light', 'dark')).toBeUndefined();
   expect(computeNextThemeOverride('dark', 'dark')).toBe('light');
+});
+
+test("an inline script reads the shown theme: the pinned one, or else the system's", async () => {
+  const readShown = () => {
+    const script = document.createElement('script');
+    script.textContent = `document.currentScript.dataset.shown = ${SHOWN_THEME_EXPRESSION};`;
+    document.body.append(script);
+    script.remove();
+    return script.dataset.shown;
+  };
+  const root = document.documentElement.classList;
+
+  expect(readShown()).toBe('light');
+  await emulateReaderMode('dark');
+  expect(readShown()).toBe('dark');
+  root.add('light');
+  expect(readShown()).toBe('light');
+  root.replace('light', 'dark');
+  await emulateReaderMode('light');
+  expect(readShown()).toBe('dark');
 });
 
 test('the head script pins a stored theme and its theme-color as a page loads', async () => {

@@ -142,6 +142,7 @@ export {
   computeThemeToggleLabel,
   readThemeChoice,
   restoreThemeChoice,
+  SHOWN_THEME_EXPRESSION,
   subscribeUserThemeChoices,
   THEME_SCRIPT,
   useShownTheme

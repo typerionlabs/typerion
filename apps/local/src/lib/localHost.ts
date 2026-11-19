@@ -57,7 +57,8 @@ export function createLocalHost(navigate: EditorHost['navigate']): EditorHost {
     searchImportableNodes: async query => searchLibraryNodes(LIBRARY_NODES, query),
     slots: {
       frontPage: createElement(LibraryIndex, {
-        sections: computeIndexSections(LIBRARY_SECTIONS, LIBRARY_NODES)
+        sections: computeIndexSections(LIBRARY_SECTIONS, LIBRARY_NODES),
+        Script: ScriptOnce
       })
     }
   };

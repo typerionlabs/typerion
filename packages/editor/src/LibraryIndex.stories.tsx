@@ -9,7 +9,8 @@ import {LibraryIndex} from '#/LibraryIndex.tsx';
 
 const meta = {
   component: LibraryIndex,
-  args: {sections: INDEX_SECTIONS},
+  // A story renders on the client, where no server markup runs the first row's preload.
+  args: {sections: INDEX_SECTIONS, Script: () => undefined},
   parameters: {controls: {disable: true}}
 } satisfies Meta<typeof LibraryIndex>;
 

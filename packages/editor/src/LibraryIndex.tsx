@@ -1,5 +1,6 @@
-import {Card, CardGrid} from '@typerionlabs/ui';
+import {Card, CardGrid, SHOWN_THEME_EXPRESSION} from '@typerionlabs/ui';
 import {useId} from 'react';
+import type {ComponentType} from 'react';
 
 import {css} from '#styled-system/css/index.js';
 
@@ -36,18 +37,36 @@ const PREVIEW_SIZE = {width: 1200, height: 630};
  */
 const PREVIEW_SIZES = '(min-width: 1024px) 576px, 360px';
 
+const PREVIEW_THEMES = ['light', 'dark'] as const;
+
+/** The cards a first row holds at a desktop width, which a reader sees before scrolling. */
+const FIRST_ROW_CARD_COUNT = 2;
+
 /*
  * Components.
  */
 
 /**
  * Everything a front page lists, by section in the order given, one card each. A section with no cards
- * isn't shown, so a heading never stands over nothing.
+ * isn't shown, so a heading never stands over nothing. `Script` runs the first row's preload as the
+ * server's markup arrives.
  */
-export function LibraryIndex({sections}: {readonly sections: readonly IndexSection[]}) {
-  return sections
-    .filter(section => section.cards.length > 0)
-    .map(section => <IndexSectionView key={section.heading} section={section} />);
+export function LibraryIndex({
+  sections,
+  Script
+}: {
+  readonly sections: readonly IndexSection[];
+  readonly Script: ComponentType<{children: string}>;
+}) {
+  const shown = sections.filter(section => section.cards.length > 0);
+  return (
+    <>
+      <Script>{computeCardPreloadScript(shown)}</Script>
+      {shown.map(section => (
+        <IndexSectionView key={section.heading} section={section} />
+      ))}
+    </>
+  );
 }
 
 function IndexSectionView({section}: {readonly section: IndexSection}) {
@@ -129,3 +148,39 @@ const heading = css({
   fontSize: 'libraryIndex.heading',
   lineHeight: 'libraryIndex.heading'
 });
+
+/*
+ * Helpers.
+ */
+
+/**
+ * The script that starts the first row's previews, in the theme the page shows, at high priority. Their
+ * pictures load lazily, so the hidden theme's is never fetched, and a lazy picture waits for layout, which
+ * on a phone comes after the page's code. The first row is what a reader sees first, so it doesn't wait.
+ */
+function computeCardPreloadScript(shown: readonly IndexSection[]): string {
+  const firstRow = (shown[0]?.cards ?? []).slice(0, FIRST_ROW_CARD_COUNT);
+  const srcSets = Object.fromEntries(
+    PREVIEW_THEMES.map(theme => [
+      theme,
+      firstRow.flatMap(card => (card.preview === undefined ? [] : [card.preview[theme].srcSet]))
+    ])
+  );
+  return `(${preloadPictures.toString()})(${JSON.stringify(srcSets)}[${SHOWN_THEME_EXPRESSION}], ${JSON.stringify(PREVIEW_SIZES)});`;
+}
+
+/**
+ * Self-contained, since the inline script embeds its source.
+ * @sideEffect Adds a high-priority image preload to `<head>` for each `srcset`.
+ */
+function preloadPictures(srcSets: readonly string[], sizes: string): void {
+  for (const srcSet of srcSets) {
+    const link = document.createElement('link');
+    link.rel = 'preload';
+    link.as = 'image';
+    link.fetchPriority = 'high';
+    link.imageSrcset = srcSet;
+    link.imageSizes = sizes;
+    document.head.append(link);
+  }
+}

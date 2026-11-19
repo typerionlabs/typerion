@@ -11,7 +11,7 @@ import {LibraryIndex} from '#/LibraryIndex.tsx';
  */
 
 test('each section with cards shows its heading, then its cards, in the order given, and an empty one shows nothing', async () => {
-  const screen = await render(<LibraryIndex sections={INDEX_SECTIONS} />);
+  const screen = await render(<LibraryIndex sections={INDEX_SECTIONS} Script={NoScript} />);
 
   const headings = screen.getByRole('heading', {level: 2}).elements();
   expect(headings.map(heading => heading.textContent)).toEqual(['Start here', 'Articles']);
@@ -31,7 +31,7 @@ test('each section with cards shows its heading, then its cards, in the order gi
 test("a card's preview shows in the page's theme, and the other theme's stays out of sight", async () => {
   const root = document.documentElement;
   onTestFinished(() => root.classList.remove('light', 'dark'));
-  const screen = await render(<LibraryIndex sections={INDEX_SECTIONS} />);
+  const screen = await render(<LibraryIndex sections={INDEX_SECTIONS} Script={NoScript} />);
   const [light, dark] = screen.container.querySelectorAll('img');
   if (light === undefined || dark === undefined) {
     throw new Error('The card with a preview drew no pictures.');
@@ -46,3 +46,47 @@ test("a card's preview shows in the page's theme, and the other theme's stays ou
   expect(dark.alt).toBe('');
   expect((await axe.run(screen.container)).violations).toEqual([]);
 });
+
+test("the first row's previews preload at high priority in the shown theme only, sized as the cards draw them", async () => {
+  const root = document.documentElement;
+  const scripts: string[] = [];
+  onTestFinished(() => {
+    root.classList.remove('light', 'dark');
+    for (const link of document.head.querySelectorAll('link[rel="preload"][as="image"]')) {
+      link.remove();
+    }
+  });
+  const screen = await render(
+    <LibraryIndex sections={INDEX_SECTIONS} Script={({children}) => void scripts.push(children)} />
+  );
+  const [script] = scripts;
+  if (script === undefined) {
+    throw new Error('The index handed its `Script` nothing.');
+  }
+  const [lightPicture, darkPicture] = screen.container.querySelectorAll('img');
+
+  root.classList.add('dark');
+  runInlineScript(script);
+  const preloads = [...document.head.querySelectorAll<HTMLLinkElement>('link[rel="preload"][as="image"]')];
+  // The first row holds Charts, with a preview, and TypeScript imports, without one.
+  expect(
+    preloads.map(link => ({srcSet: link.imageSrcset, sizes: link.imageSizes, priority: link.fetchPriority}))
+  ).toEqual([{srcSet: darkPicture?.srcset, sizes: darkPicture?.sizes, priority: 'high'}]);
+  expect(lightPicture?.loading).toBe('lazy');
+});
+
+/*
+ * Helpers.
+ */
+
+function NoScript() {
+  return undefined;
+}
+
+/** @sideEffect Runs `source` as the page runs an inline script, then removes it. */
+function runInlineScript(source: string): void {
+  const script = document.createElement('script');
+  script.textContent = source;
+  document.body.append(script);
+  script.remove();
+}
