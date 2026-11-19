@@ -1411,9 +1411,9 @@ The local workspace also provides `e2e:built` and `preview`. Run
 500-cell language budgets, and `e2e/firstLoad.spec.ts` for the scripts the home page and a library
 article preload, by count and gzipped weight. It builds the runtime and app, then serves the app
 through Vite preview with its configured sandboxes on the next port. `preview` serves existing builds, so build the
-runtime and app first when using it directly. The ordinary dev-mode `e2e` run skips these built-only
-cases, including the large notebook's layout shifts while it scrolls, so run `e2e:built` as well
-whenever a change reaches what a page loads or draws. A skip is not budget coverage.
+runtime and app first when using it directly. The dev-mode specs skip these built-only cases,
+including the large notebook's layout shifts while it scrolls, so the root `e2e` runs `e2e:built`
+after them. A skip is not budget coverage.
 
 `e2e:runtime-files` runs the shared runtime files spec on its own dev server, with
 `VITE_RUNTIME_FILES_ORIGIN` set to `runtime.localhost` at the port after the sandboxes'. The local
@@ -1433,7 +1433,7 @@ ports above the first, and holds served to the unset path's budget. The ordinary
 | `comment-fmt:check`   | Checks that comments are wrapped and formatted.                                                                                                                                                                                                                                                                                                                     |
 | `dev`                 | Builds the styles and the runtime's sandbox pages, then runs the local app and rebuilds the styles as they change.                                                                                                                                                                                                                                                  |
 | `dev:tailscale`       | Runs `dev`, and also serves the local app on this machine's tailnet, over HTTPS where Tailscale issues certificates.                                                                                                                                                                                                                                                |
-| `e2e`                 | Builds `ui`'s and the editor's styles, then runs the local app's Playwright specs on its own dev server.                                                                                                                                                                                                                                                            |
+| `e2e`                 | Builds `ui`'s and the editor's styles, then runs the local app's Playwright specs on its own dev server and its built-only specs on a production build.                                                                                                                                                                                                             |
 | `fallow:audit`        | Finds dead code, unused exports and dependencies, and dupes.                                                                                                                                                                                                                                                                                                        |
 | `prepare`             | Installs the Git hooks, then generates each workspace's Panda code in dependency order.                                                                                                                                                                                                                                                                             |
 | `records:write`       | Records each library notebook's first render, with its figures and whole tables, into `packages/library`, from the served app `TYPERION_RECORDS_ORIGIN` names. Rerun it after a library notebook changes, which its check fails on, or when the frames have changed: `recordedSizing.spec.ts` fails once a recorded height drifts, and the check warns before that. |

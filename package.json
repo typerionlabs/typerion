@@ -14,7 +14,7 @@
     "comment-fmt:check": "comment-fmt --check",
     "dev": "bun tools/repo/src/dev.ts",
     "dev:tailscale": "bun tools/repo/src/dev.ts --tailscale",
-    "e2e": "vp run --filter @typerionlabs/ui codegen && vp run --filter @typerionlabs/editor codegen && vp run --no-cache --filter @typerionlabs/local e2e",
+    "e2e": "vp run --filter @typerionlabs/ui codegen && vp run --filter @typerionlabs/editor codegen && vp run --no-cache --filter @typerionlabs/local e2e && vp run --no-cache --filter @typerionlabs/local e2e:built",
     "fallow:audit": "fallow audit",
     "prepare": "vp config && vp run -r codegen",
     "records:write": "vp run --no-cache --filter @typerionlabs/library-builds records:write",
