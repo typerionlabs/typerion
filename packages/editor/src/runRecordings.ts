@@ -1,8 +1,8 @@
 /*
  * What a run finds that a cell's file records: an R cell's shared names with their types, and a SQL
  * cell's result columns. The cells that read them are typed by them, and a query's hover and completion
- * name its columns. A run that finds what the cell already records changes nothing, so running a
- * notebook as it was saved never edits it.
+ * name its columns. A run is not an edit: what it records is checked at once but saved only with the
+ * notebook's next edit, so opening and running a notebook never changes its file.
  */
 
 import type {Cell, Notebook} from '@typerionlabs/format';
@@ -15,8 +15,8 @@ import type {CellRow} from '#/state/notebook.ts';
 import type {EditorDispatch} from '#/state/store.ts';
 
 /**
- * Keeps what each run of the page's current runtime finds for its cell's file, and saves and checks the
- * notebook when that changed, as an edit does.
+ * Keeps what each run of the page's current runtime finds for its cell's file, and checks the notebook
+ * again when that changed.
  * @sideEffect Subscribes to the runtime's messages, and changes the cells' recorded fields.
  */
 export function useRunRecordings(page: {
@@ -25,7 +25,7 @@ export function useRunRecordings(page: {
   readonly readNotebook: () => Notebook;
   readonly readRows: () => readonly CellRow[] | undefined;
   readonly dispatch: EditorDispatch;
-  readonly noteCellsChange: () => void;
+  readonly noteRecording: () => void;
 }): void {
   const keepRecordings = useEffectEvent(({message, runtimeKey}: RuntimeReport): void => {
     if (message.type !== 'cell-finished' || runtimeKey !== page.frameKey) {
@@ -38,7 +38,7 @@ export function useRunRecordings(page: {
       return;
     }
     page.dispatch(cellFieldsChanged({id: row.id, cell: recorded}));
-    page.noteCellsChange();
+    page.noteRecording();
   });
   useEffect(() => page.runs.subscribeRuntimeMessages(keepRecordings), [page.runs]);
 }

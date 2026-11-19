@@ -129,6 +129,29 @@ describe("a Python cell's references and definitions", () => {
       {kind: 'cell', cell: 'local', from: 0, to: 5}
     ]);
   });
+
+  it('goes from a reader to the cell in another language that shares the name, typed or not yet', async () => {
+    const checker = await readChecker();
+    const source = 'from cell.by_year import rows\ncount = len(rows)\n';
+    const query: Cell = {
+      ...FIELDS,
+      name: 'by-year',
+      source: 'select 1 as year',
+      language: 'sql',
+      columns: undefined
+    };
+    const notebook = notebookOf([query, cell('reader', source)]);
+    const typed = new Map([['cell.by_year', {stub: 'rows: list[float]\n', code: []}]]);
+    const ask = (offset: number, stubs: typeof typed) =>
+      checker.ask({feature: 'definition', notebook, cell: 'reader', offset}, new Map(), new Map(), stubs)
+        .value;
+    const expected = [{kind: 'export', cell: 'by-year', name: 'rows'}];
+
+    for (const offset of [source.indexOf('rows') + 1, source.lastIndexOf('rows') + 1]) {
+      expect(ask(offset, typed)).toEqual(expected);
+      expect(ask(offset, new Map())).toEqual(expected);
+    }
+  });
 });
 
 describe("a Python cell's definitions in another notebook", () => {

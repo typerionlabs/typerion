@@ -10,6 +10,7 @@ import {
   listRNotebookImports,
   listTypeScriptImports
 } from '@typerionlabs/format/cells';
+import {escapeRegExp} from '@typerionlabs/format/reg-exp';
 import {CELL_NAME_PATTERN} from '@typerionlabs/format/schemas';
 import type {PythonNamedPin} from '@typerionlabs/python';
 import {normalizePythonPackageName} from '@typerionlabs/python/names';
@@ -251,7 +252,8 @@ export async function buildNotebook(
     ...relabelPackageFailures(
       placeDiagnostics(
         diagnostics.filter(diagnostic => !checkRepeatsFailure(diagnostic, failures)),
-        layout
+        layout,
+        acquired
       ),
       acquisition
     ),
@@ -914,7 +916,8 @@ function placeSourceProblems(
  */
 function placeDiagnostics(
   diagnostics: readonly TypeScriptDiagnostic[],
-  layout: NotebookProgram
+  layout: NotebookProgram,
+  acquired: NotebookImportAcquisition
 ): readonly CompileProblem[] {
   const placedPaths = new Set([
     ...layout.cells.map(cell => cell.path),
@@ -924,7 +927,8 @@ function placeDiagnostics(
     placeCellDiagnostics(
       cell,
       diagnostics.filter(diagnostic => diagnostic.fileName === cell.path),
-      layout
+      layout,
+      acquired
     )
   );
   const sharedProblems = layout.sharedModules.flatMap(module => {
@@ -963,7 +967,8 @@ function placeDiagnostics(
 function placeCellDiagnostics(
   cell: ProgramCell,
   diagnostics: readonly TypeScriptDiagnostic[],
-  layout: NotebookProgram
+  layout: NotebookProgram,
+  acquired: NotebookImportAcquisition
 ): readonly CompileProblem[] {
   const {module} = cell;
   if (module.kind === 'source' || module.kind === 'text') {
@@ -978,7 +983,7 @@ function placeCellDiagnostics(
         cell: cell.name,
         range,
         ...described,
-        message: describeTypeScriptCodeImport(diagnostic.text, layout) ?? described.message
+        message: describeTypeScriptCodeImport(diagnostic.text, layout, acquired) ?? described.message
       };
       // A text cell's code is copied into its module, so a fix's edits there don't map back as they are.
       return module.kind === 'source'
@@ -1335,6 +1340,5 @@ function spellFailure(message: string, specifier: string, spelling: string | und
   if (spelling === undefined) {
     return message;
   }
-  const escaped = specifier.replaceAll(/[.*+?^${}()|[\]\\/]/g, '\\$&');
-  return message.replaceAll(new RegExp(`(?<![\\w@:/-])${escaped}(?![\\w/-])`, 'g'), spelling);
+  return message.replaceAll(new RegExp(`(?<![\\w@:/-])${escapeRegExp(specifier)}(?![\\w/-])`, 'g'), spelling);
 }

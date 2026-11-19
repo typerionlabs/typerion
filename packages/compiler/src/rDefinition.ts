@@ -5,6 +5,7 @@
 
 import type {Notebook} from '@typerionlabs/format';
 import {blankRStringsAndComments, readNativeNotebookSpecifier, readRNameAt} from '@typerionlabs/format/cells';
+import {escapeRegExp} from '@typerionlabs/format/reg-exp';
 
 import type {DefinitionTarget} from '#/types/language.ts';
 
@@ -56,7 +57,6 @@ function findRDefinition(
   code: string,
   name: string
 ): {readonly from: number; readonly to: number} | undefined {
-  const escaped = name.replaceAll(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const match = new RegExp(`^${escaped}\\s*(?:<<?-|=(?!=))`, 'm').exec(code);
+  const match = new RegExp(`^${escapeRegExp(name)}\\s*(?:<<?-|=(?!=))`, 'm').exec(code);
   return match === null ? undefined : {from: match.index, to: match.index + name.length};
 }

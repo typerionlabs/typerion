@@ -400,6 +400,24 @@ describe('native Python diagnostics', () => {
     ]);
   });
 
+  it("types Pyodide's `pyfetch` and `open_url`, and leaves Pyodide's other modules to the run", async () => {
+    const checker = await readChecker();
+    const source = [
+      'from pyodide.http import open_url, pyfetch',
+      'from pyodide.ffi import to_js',
+      'async def read(url: str) -> int:',
+      '    response = await pyfetch(url)',
+      '    return await response.text()',
+      "lines: int = open_url('data.csv').read()",
+      ''
+    ].join('\n');
+
+    expect((await checker.readProblems([pythonCell('web', source)])).map(({message}) => message)).toEqual([
+      'Return type does not match returned value: expected `int`, found `str` (invalid-return-type)',
+      'Object of type `str` is not assignable to `int` (invalid-assignment)'
+    ]);
+  });
+
   it('leaves out imports that run without types, and keeps missing standard, Typerion and relative ones', async () => {
     const checker = await readChecker();
     const cells = [

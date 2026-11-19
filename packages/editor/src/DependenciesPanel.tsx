@@ -119,6 +119,7 @@ export function DependenciesPanel({
 function NodeItem({row, path}: {readonly row: NodeRow; readonly path: string | undefined}) {
   const name = row.specifier.slice(NODE_SCHEME.length);
   const origin = readNodeOrigin(row, name);
+  const nodeFailure = readNodeFailure(row, name);
   return (
     <li className={packageItem}>
       <div className={packageHeading}>
@@ -133,7 +134,7 @@ function NodeItem({row, path}: {readonly row: NodeRow; readonly path: string | u
           Open
         </ButtonLink>
       )}
-      {row.failure !== undefined && <p className={failure}>{row.failure}</p>}
+      {nodeFailure !== undefined && <p className={failure}>{nodeFailure}</p>}
     </li>
   );
 }
@@ -303,9 +304,25 @@ function readNodeOrigin(row: NodeRow, name: string): string | undefined {
   return NODE_ORIGIN_LABELS[row.kind];
 }
 
+/**
+ * Why a notebook can't be imported. One the resolver never found fails nothing here, since the checker
+ * names it at its import, but the row still says why.
+ */
+function readNodeFailure(row: NodeRow, name: string): string | undefined {
+  if (row.kind === undefined && row.failure === undefined && !checkIsNodeUnimported(row)) {
+    return `Nothing lives at ${name}, so there is nothing to import.`;
+  }
+  return row.failure;
+}
+
+/** A notebook only the lock pins, which a check never looks up, so it's neither found nor missing. */
+function checkIsNodeUnimported(row: NodeRow): boolean {
+  return row.cellNames.length === 0;
+}
+
 function describeNode(row: NodeRow, name: string): string {
   if (row.kind === undefined) {
-    return 'Not found';
+    return checkIsNodeUnimported(row) ? 'Pinned' : 'Not found';
   }
   return `${NODE_KIND_LABELS[row.kind]}, ${row.title ?? name}`;
 }

@@ -1,3 +1,5 @@
+import {escapeRegExp} from '#/regExp.ts';
+
 /*
  * Constants.
  */
@@ -22,7 +24,7 @@ export function findShareDefinition(
   name: string
 ): {readonly from: number; readonly to: number} | undefined {
   // An R name may hold a `.`, which a pattern would read as any character.
-  const escaped = name.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
+  const escaped = escapeRegExp(name);
   const match = SHARE_DEFINITIONS.map(computePattern => computePattern(escaped).exec(source)).find(
     found => found !== null
   );

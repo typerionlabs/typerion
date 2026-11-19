@@ -64,6 +64,11 @@ const WORD_AFTER_PATTERN = /^\w*/;
 
 const STUB_SUFFIX = '.pyi';
 
+/** The `cell` package's own module, which stands for no cell. */
+const STUB_PACKAGE = '__init__';
+
+const CELL_SPECIFIER_PREFIX = 'cell:';
+
 /** What a query's stub for another language's cell imports, so each name it declares can be anything. */
 const STUB_IMPORT = 'from typing import Any';
 
@@ -198,6 +203,10 @@ export function readPythonDefinitions(
     return [];
   }
   const locations = askAt(target, position => workspace.gotoDefinition(target.handle, position)) ?? [];
+  if (locations.length === 0) {
+    const imported = readImportTarget(target.source, offset);
+    return imported === undefined ? [] : [imported];
+  }
   return locations.flatMap(location => readDefinitionTarget(project, location));
 }
 
@@ -282,7 +291,7 @@ function readReferences(
 function readDefinitionTarget(project: PythonProject, location: LocationLink): readonly DefinitionTarget[] {
   try {
     const path = location.path;
-    const stubCell = readStubCell(project, path);
+    const stubCell = readStubCell(project, path) ?? readOtherLanguageStubCell(path);
     if (stubCell !== undefined) {
       const name = readStubName(project, path, location);
       return [{kind: 'export', cell: stubCell, name}];
@@ -295,24 +304,33 @@ function readDefinitionTarget(project: PythonProject, location: LocationLink): r
     if (place === undefined) {
       return [{kind: 'declaration', path}];
     }
-    const imported = findNotebookImportAt(place.source, place.span.from);
-    if (imported !== undefined) {
-      return [{kind: 'node', specifier: imported.specifier, name: imported.name}];
-    }
-    return [{kind: 'cell', cell: place.cell, ...place.span}];
+    return [
+      readImportTarget(place.source, place.span.from) ?? {kind: 'cell', cell: place.cell, ...place.span}
+    ];
   } finally {
     location.free();
   }
 }
 
 /**
- * The name a cell's `from typerion.… import` takes from another notebook at `offset`, where Python's own
- * definition stops when that notebook's types haven't reached it.
+ * Where the name an import at `offset` takes is defined: the notebook or the cell it names. Python's own
+ * definition stops at the import when that notebook's or cell's types haven't reached it.
  */
-function findNotebookImportAt(source: string, offset: number) {
-  return listNativeImportedNames(source, 'python').find(
-    entry => entry.specifier.startsWith('typerion:') && entry.from <= offset && offset < entry.to
+function readImportTarget(source: string, offset: number): DefinitionTarget | undefined {
+  const imported = listNativeImportedNames(source, 'python').find(
+    entry => entry.from <= offset && offset < entry.to
   );
+  if (imported === undefined) {
+    return undefined;
+  }
+  if (imported.specifier.startsWith(CELL_SPECIFIER_PREFIX)) {
+    return {
+      kind: 'export',
+      cell: imported.specifier.slice(CELL_SPECIFIER_PREFIX.length),
+      name: imported.name
+    };
+  }
+  return {kind: 'node', specifier: imported.specifier, name: imported.name};
 }
 
 function readStubName(project: PythonProject, path: string, location: LocationLink): string | undefined {
@@ -355,12 +373,26 @@ function checkIsDeclaredOutside(project: PythonProject, definitions: readonly Lo
   }
 }
 
-/** The cell whose stub `path` is, when it is one. */
+/** The Python cell whose stub `path` is, when it is one. */
 function readStubCell(project: PythonProject, path: string): string | undefined {
+  const module = readStubModule(path);
+  return module === undefined ? undefined : project.cellNameByModule.get(module);
+}
+
+/**
+ * The cell in another language whose stub `path` is, such as a TypeScript or SQL cell's. A cell's module
+ * is its name with each dash an underscore, and a cell's name holds no underscore.
+ */
+function readOtherLanguageStubCell(path: string): string | undefined {
+  const module = readStubModule(path);
+  return module === undefined || module === STUB_PACKAGE ? undefined : module.replaceAll('_', '-');
+}
+
+function readStubModule(path: string): string | undefined {
   if (!path.startsWith(`${CELL_STUB_DIR}/`) || !path.endsWith(STUB_SUFFIX)) {
     return undefined;
   }
-  return project.cellNameByModule.get(path.slice(CELL_STUB_DIR.length + 1, -STUB_SUFFIX.length));
+  return path.slice(CELL_STUB_DIR.length + 1, -STUB_SUFFIX.length);
 }
 
 /** The cell whose own source `path` is, or whose stub it is. */

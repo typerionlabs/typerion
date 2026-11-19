@@ -15,6 +15,7 @@ import {
 } from '@typerionlabs/format/cells';
 import type {SqlTableMention} from '@typerionlabs/format/cells';
 import {readDataTable} from '@typerionlabs/format/data';
+import {escapeRegExp} from '@typerionlabs/format/reg-exp';
 
 import {describeSqlFunction, SQL_FUNCTIONS} from '#/sqlFunctions.ts';
 import type {SqlFunction} from '#/sqlFunctions.ts';
@@ -98,8 +99,6 @@ const NAME_PART_PATTERN = /[A-Za-z_]\w*/g;
 
 /** Only a name followed by `(` is a call, so a column named `count` stays a column. */
 const CALL_AFTER = /^\s*\(/;
-
-const REGEXP_SPECIALS = /[.*+?^${}()|[\]\\]/g;
 
 const NO_RENAME = 'There’s no table or column to rename here.';
 
@@ -207,7 +206,7 @@ export function findSqlColumnDefinition(table: SqlTableRead, columnName: string)
     return field === undefined ? {from: 0, to: 0} : {from: field.from, to: field.to};
   }
   const blanked = blankSqlStringsAndComments(cell.source);
-  const escaped = columnName.replace(REGEXP_SPECIALS, '\\$&');
+  const escaped = escapeRegExp(columnName);
   const named =
     new RegExp(`\\bas\\s+(${escaped})\\b`, 'id').exec(blanked) ??
     new RegExp(`\\b(${escaped})\\b`, 'id').exec(blanked);

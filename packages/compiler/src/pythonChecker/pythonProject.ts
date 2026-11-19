@@ -193,6 +193,32 @@ def svg(markup: str) -> None:
     """Shows an SVG document as this cell's face. data-ink on an element colors it from the theme."""
 `;
 
+/**
+ * Pyodide's own way to read the web, which no package brings types for: `pyfetch` through the browser's
+ * fetch, and `open_url` for a text file at once.
+ */
+const PYODIDE_HTTP_STUB = `"""Reading the web through the browser, as Pyodide does."""
+from io import StringIO
+from typing import Any
+
+class FetchResponse:
+    ok: bool
+    status: int
+    status_text: str
+    url: str
+    redirected: bool
+    headers: dict[str, str]
+    def raise_for_status(self) -> None: ...
+    async def string(self) -> str: ...
+    async def text(self) -> str: ...
+    async def json(self, **kwargs: Any) -> Any: ...
+    async def bytes(self) -> bytes: ...
+    async def memoryview(self) -> memoryview: ...
+
+async def pyfetch(request: str, /, **kwargs: Any) -> FetchResponse: ...
+def open_url(url: str) -> StringIO: ...
+`;
+
 /** `typerion.input`'s controls, as the runtime's take them. */
 const INPUT_STUB = `"""Controls the notebook renders beside the cell. Each returns where its control stands."""
 import datetime as _dt
@@ -312,6 +338,8 @@ export function computePythonProject(
       [`${PROJECT_ROOT}/typerion/__init__.pyi`, ''],
       [`${PROJECT_ROOT}/typerion/view.pyi`, VIEW_STUB],
       [`${PROJECT_ROOT}/typerion/input.pyi`, INPUT_STUB],
+      [`${PROJECT_ROOT}/pyodide/__init__.pyi`, ''],
+      [`${PROJECT_ROOT}/pyodide/http.pyi`, PYODIDE_HTTP_STUB],
       ...modules.map(({cell, sourcePath}) => [sourcePath, cell.source] as const),
       ...publicModules.map(({module, sourceModule, sharedNames: names}) => {
         const stub = [

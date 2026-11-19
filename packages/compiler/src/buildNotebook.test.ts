@@ -1145,12 +1145,37 @@ describe.shuffle('buildNotebook', () => {
       "---\ntyperion: 1\n---\n\n```ts {#reader}\nimport {warm_distance_au} from 'typerion:examples/exoplanets';\nexport const warm = warm_distance_au;\n```\n"
     );
     expect((await buildNotebook(tools, pythonCode, resolve, {imports: 'update'})).problems).toMatchObject([
-      {cell: 'reader', code: 'ts2305'}
+      {
+        cell: 'reader',
+        code: 'ts2305',
+        message:
+          '`warm_distance_au` in typerion:examples/exoplanets is Python code, such as a function or a class, and only data crosses between Python and TypeScript. Import a value it shares instead, or call it from a Python cell.'
+      }
     ]);
     const pythonReader = readImportNotebook(
       "---\ntyperion: 1\n---\n\n```python {#reader}\nfrom typerion.examples.exoplanets import warm_distance_au\nwarm = warm_distance_au(1.0, 2.0)\n__all__ = ['warm']\n```\n"
     );
     expect((await buildNotebook(tools, pythonReader, resolve, {imports: 'update'})).problems).toEqual([]);
+  });
+
+  it("names an R notebook's code a TypeScript cell imports, and where it can be called", async () => {
+    const published = await publishImportNotebook(
+      '---\ntyperion: 1\n---\n\n```r {#fit shares="slope:number fit_line:R"}\n#\' @export\nslope <- 2\n#\' @export\nfit_line <- function(x) x * slope\n```\n'
+    );
+    const resolve: DependencyResolver = async specifier =>
+      specifier === 'typerion:lab/fits' ? {kind: 'notebook', snapshot: published} : {kind: 'missing'};
+    const reader = readImportNotebook(
+      "---\ntyperion: 1\n---\n\n```ts {#reader}\nimport {fit_line} from 'typerion:lab/fits';\nexport const fit = fit_line;\n```\n"
+    );
+
+    expect((await buildNotebook(tools, reader, resolve, {imports: 'update'})).problems).toMatchObject([
+      {
+        cell: 'reader',
+        code: 'ts2305',
+        message:
+          '`fit_line` in typerion:lab/fits is R code or an R object, such as a function or a model, and only data crosses between R and other cells. Import a value it shares instead, or call it from an R cell.'
+      }
+    ]);
   });
 
   it('keeps a re-exported value with its defining private class through aliases', async () => {

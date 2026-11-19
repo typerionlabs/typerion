@@ -8,6 +8,7 @@
 
 import type {CellEdit, ProblemFix} from '@typerionlabs/compiler';
 import type {Cell} from '@typerionlabs/format';
+import {escapeRegExp} from '@typerionlabs/format/reg-exp';
 
 import type {LanguagePage} from '#/notebookLanguage.ts';
 
@@ -26,8 +27,6 @@ export type FixPage = Pick<LanguagePage, 'readNotebook' | 'editCell' | 'reveal'>
 
 /** A Python cell's `__all__`, with its list or tuple's contents. */
 const ALL_PATTERN = /^__all__\s*=\s*[[(]([^\])]*)[\])]/m;
-
-const REGEXP_SPECIALS = /[.*+?^${}()|[\]\\]/g;
 
 /*
  * Helpers.
@@ -122,8 +121,4 @@ function computeTypeScriptShareEdits(source: string, name: string): readonly Cel
   return declaration === null
     ? undefined
     : [{from: declaration.index, to: declaration.index, insert: 'export '}];
-}
-
-function escapeRegExp(text: string): string {
-  return text.replace(REGEXP_SPECIALS, '\\$&');
 }

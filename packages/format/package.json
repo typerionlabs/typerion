@@ -20,6 +20,7 @@
     "./package-failure": "./src/packageFailure.ts",
     "./recording": "./src/recordingHash.ts",
     "./references": "./src/references/index.ts",
+    "./reg-exp": "./src/regExp.ts",
     "./schemas": "./src/schemas/notebook.ts",
     "./spec": "./src/spec.ts",
     "./testing/sql": "./src/cells/forgedSql.fixture.ts"

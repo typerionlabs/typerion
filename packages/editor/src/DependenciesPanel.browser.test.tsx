@@ -129,7 +129,33 @@ test('lists an imported notebook with where it comes from, who uses it and a way
 
   const missing = notebooks.getByRole('listitem').filter({hasText: /^examples\/no-such-notebook/});
   await expect.element(missing.getByText('Not found · Used in star-colors', {exact: true})).toBeVisible();
+  await expect
+    .element(
+      missing.getByText('Nothing lives at examples/no-such-notebook, so there is nothing to import.', {
+        exact: true
+      })
+    )
+    .toBeVisible();
   await expect.element(missing.getByRole('link')).not.toBeInTheDocument();
+});
+
+test('a pinned notebook no cell imports reads as pinned, never as missing', async () => {
+  await resizeViewport(1700);
+  const text = TEXT.replace(
+    '[npm]\nidle = "1.2.0"',
+    `[imports]\n"typerion:examples/stars" = "${'0'.repeat(64)}"`
+  );
+  const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1', notebooks: {[ID]: text}});
+  const screen = await renderDraft(host, ID);
+  await expect.element(screen.getByText('No type errors'), {timeout: CHECK_MS}).toBeVisible();
+  await screen.getByRole('button', {name: 'Dependencies', exact: true}).click();
+  const stars = screen
+    .getByRole('list', {name: 'Notebooks and constants'})
+    .getByRole('listitem')
+    .filter({hasText: /^examples\/stars/});
+
+  await expect.element(stars.getByText('Pinned · Not imported by any cell', {exact: true})).toBeVisible();
+  await expect.element(stars.getByText(/Nothing lives at/)).not.toBeInTheDocument();
 });
 
 test('the core and host panels open one at a time and keep the active opener', async () => {

@@ -7,6 +7,7 @@ import type {
 import type {ResultColumn} from '@typerionlabs/format';
 import {listSqlTableMentions, SQL_CELL_CATALOG} from '@typerionlabs/format/cells';
 import type {SqlTableMention} from '@typerionlabs/format/cells';
+import {escapeRegExp} from '@typerionlabs/format/reg-exp';
 import * as v from 'valibot';
 
 import {checkIsDataPath, normalizeDataPath} from '#/sandbox/dataFiles.ts';
@@ -104,8 +105,6 @@ const MISSING_FILES = /^No files found that match the pattern "(.+)"$/;
 
 /** The one wildcard DuckDB-wasm reads in a registered file's name: any run of characters, `/` included. */
 const GLOB_WILDCARD = '*';
-
-const REGEXP_SPECIAL = /[.*+?^${}()|[\]\\/]/g;
 
 /** A path is registered under each spelling a query used, with or without `./`. */
 const SPELLINGS_PER_PATH = 2;
@@ -610,12 +609,7 @@ function planDataFiles(name: string, files: DataFileReader): readonly {readonly 
     return checkIsDataPath(name) ? [{name}] : [];
   }
   const spelling = name.slice(0, name.length - pattern.length);
-  const matcher = new RegExp(
-    `^${pattern
-      .split(GLOB_WILDCARD)
-      .map(part => part.replace(REGEXP_SPECIAL, '\\$&'))
-      .join('.*')}$`
-  );
+  const matcher = new RegExp(`^${pattern.split(GLOB_WILDCARD).map(escapeRegExp).join('.*')}$`);
   return files
     .listPaths()
     .filter(path => matcher.test(path))

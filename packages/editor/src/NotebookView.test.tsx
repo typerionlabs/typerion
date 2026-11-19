@@ -113,6 +113,28 @@ select target from cell.missions
 \`\`\`
 `;
 
+/** A query whose file records no columns yet, and a cell to edit after it runs. */
+const UNRECORDED_QUERY_NOTEBOOK = `---
+typerion: 1
+title: 'Unrecorded'
+---
+
+\`\`\`csv {#missions}
+target,launched
+Mars,1965-07-14
+\`\`\`
+
+\`\`\`sql {#launches}
+select target from cell.missions
+\`\`\`
+
+\`\`\`ts {#note}
+export const note = 1;
+\`\`\`
+`;
+
+const LAUNCH_COLUMNS = [{name: 'target', type: 'text', hasBlank: false}] as const;
+
 /** An R cell that names a package webR doesn't have, and nothing else wrong. */
 const PACKAGE_NOTEBOOK = `---
 typerion: 1
@@ -504,6 +526,46 @@ test("an edited SQL cell shows DuckDB's problem before it runs, and only opening
     .element(screen.getByText('Referenced column "targt" not found in FROM clause!').first())
     .toBeVisible();
   await vi.waitFor(() => expect(editor.querySelector('.cm-lintRange-error')?.textContent).toBe('targt'));
+});
+
+test("a query's first run checks its columns but saves nothing, and the next edit's save keeps them", async () => {
+  const host = createMemoryHost({
+    sandboxOrigin: SANDBOX_ORIGIN,
+    notebooks: {unrecorded: UNRECORDED_QUERY_NOTEBOOK}
+  });
+  const save = vi.spyOn(host.store, 'save');
+  await render(<Page host={host} queryClient={new QueryClient()} id="unrecorded" />);
+  await vi.waitFor(() => expect(state.checks).toHaveLength(1));
+  state.checks[0]!.resolve(successfulCheck(state.checks[0]!.notebook));
+  const runtime = state.runtimes[0]!;
+  await vi.waitFor(() => expect(runtime.host.run).toHaveBeenCalledTimes(1));
+
+  runtime.report({
+    channel: 'typerion-runtime',
+    type: 'cell-finished',
+    runId: 1,
+    name: 'launches',
+    durationMs: 1,
+    exports: [],
+    controls: [],
+    columns: LAUNCH_COLUMNS
+  });
+  await vi.waitFor(() => expect(state.checks).toHaveLength(2));
+  expect(state.checks[1]!.notebook.cells.find(cell => cell.name === 'launches')).toMatchObject({
+    columns: LAUNCH_COLUMNS
+  });
+  await new Promise(resolve => setTimeout(resolve, SAVE_DELAY_MS * 2));
+  expect(save).not.toHaveBeenCalled();
+
+  const editor = await vi.waitFor(() => {
+    const content = document.querySelector<HTMLElement>('.cm-content[aria-label="Source of cell note"]');
+    expect(content).not.toBeNull();
+    return content!;
+  });
+  await userEvent.click(editor);
+  await userEvent.keyboard('{End} ');
+  await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(1), {timeout: SAVE_DELAY_MS * 4});
+  expect((await host.store.readSaved('unrecorded'))?.savedText).toContain('{#launches columns=target:text}');
 });
 
 test("a missing R package reads as 1 error on the notebook's line and its cell's header, and Run all still runs", async () => {

@@ -516,6 +516,15 @@ export function NotebookView({
     onEdit(readNotebook);
   };
 
+  /** Checks a run's recording, which the next edit's save keeps, since a run alone never saves. */
+  const noteRecording = (): void => {
+    const checking = checkingRef.current;
+    checking.editCount += 1;
+    draft?.edit(checking.editCount);
+    window.clearTimeout(checking.timer);
+    checking.timer = window.setTimeout(() => void checkNow(), CHECK_DELAY_MS);
+  };
+
   const publishText = (row: CellRow, template: PreparedTextTemplate | undefined): void => {
     if (!checkingRef.current.isOpen) {
       return;
@@ -780,7 +789,7 @@ export function NotebookView({
     setMode,
     onAdmissionChange: next => changeRuntimePresentation(checkingRef.current, runtimeRef.current, next)
   });
-  useRunRecordings({runs, frameKey, readNotebook, readRows: readCurrentRows, dispatch, noteCellsChange});
+  useRunRecordings({runs, frameKey, readNotebook, readRows: readCurrentRows, dispatch, noteRecording});
 
   const {titleRef, focusTitle} = useTitleFocus(mode, presentation.onModeChange, checkingRef);
   const pageActions = useNotebookActions(readNotebook, () => void runNotebook(undefined, 'press'), runs);

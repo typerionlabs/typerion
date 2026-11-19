@@ -8,6 +8,7 @@ import {computeSqlCheckRequest} from '@typerionlabs/compiler';
 import type {SqlCheckRequest} from '@typerionlabs/compiler';
 import type {Cell} from '@typerionlabs/format';
 import {blankSqlStringsAndComments} from '@typerionlabs/format/cells';
+import {escapeRegExp} from '@typerionlabs/format/reg-exp';
 import type {RuntimeHost, SqlCheckProblem} from '@typerionlabs/runtime';
 import type {RefObject} from 'react';
 import {useState} from 'react';
@@ -48,8 +49,6 @@ const AFTER_CELL_PATH = /\bcell\.(?:[A-Za-z_]\w*\.)?$/i;
 const QUALIFIED_COLUMN = /^Table "([^"]+)" does not have a column named/;
 
 const NON_BLANK_LINE = /\S[^\n]*/;
-
-const REGEXP_SPECIALS = /[.*+?^${}()|[\]\\]/g;
 
 /*
  * Helpers.
@@ -140,7 +139,7 @@ function readCheckRequest(
  */
 function placeProblem(source: string, problem: SqlCheckProblem): CellProblem {
   const blanked = blankSqlStringsAndComments(source);
-  const pattern = new RegExp(`\\b${problem.name.replace(REGEXP_SPECIALS, '\\$&')}\\b`, 'gi');
+  const pattern = new RegExp(`\\b${escapeRegExp(problem.name)}\\b`, 'gi');
   const matches = [...blanked.matchAll(pattern)].filter(
     match => !AFTER_CELL_PATH.test(blanked.slice(0, match.index))
   );

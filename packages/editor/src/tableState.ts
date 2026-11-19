@@ -4,6 +4,7 @@
  * by the identity the runtime gave it.
  */
 
+import {escapeRegExp} from '@typerionlabs/format/reg-exp';
 import type {TableMatch, TablePage, TableQuery} from '@typerionlabs/runtime';
 import {FIRST_PAGE_SIZE, hostMessageSchema, RUNTIME_CHANNEL} from '@typerionlabs/runtime/schemas';
 import * as v from 'valibot';
@@ -380,10 +381,6 @@ function readRawNumberSearch(search: string, locale: string): string {
   });
   const shownNumber = new RegExp(`^-?\\d*(${escapeRegExp(decimal)}\\d*)?$`, 'u');
   return shownNumber.test(latin) ? latin.replace(decimal, '.') : search;
-}
-
-function escapeRegExp(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 function formatCount(count: number): string {

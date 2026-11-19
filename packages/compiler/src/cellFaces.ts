@@ -5,6 +5,7 @@
  */
 
 import type {Cell} from '@typerionlabs/format';
+import {escapeRegExp} from '@typerionlabs/format/reg-exp';
 
 import type {SourceProblem} from '#/types/compile.ts';
 
@@ -95,10 +96,6 @@ function listFaceCalls(source: string): readonly FaceCall[] {
       }))
     )
     .toSorted((left, right) => left.from - right.from);
-}
-
-function escapeRegExp(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 /** The local names a brace clause gives `name`: itself, or what it is renamed to with `as`. */

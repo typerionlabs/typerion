@@ -5,6 +5,7 @@
  */
 
 import {blankRStringsAndComments} from '@typerionlabs/format/cells';
+import {escapeRegExp} from '@typerionlabs/format/reg-exp';
 
 import {computeCellModule} from '#/pythonChecker/pythonProject.ts';
 import type {LanguageQuestion} from '#/types/checker.ts';
@@ -42,8 +43,6 @@ const MAX_NAMED = 3;
 
 /** The longest cell name a refusal quotes whole. A longer one keeps its start and its end. */
 const MAX_QUOTED_LENGTH = 40;
-
-const REGEXP_SPECIALS = /[.*+?^${}()|[\]\\]/g;
 
 /*
  * Helpers.
@@ -120,8 +119,4 @@ function shortenCellName(name: string): string {
   }
   const kept = Math.floor((MAX_QUOTED_LENGTH - 1) / 2);
   return `${name.slice(0, kept)}…${name.slice(-kept)}`;
-}
-
-function escapeRegExp(text: string): string {
-  return text.replace(REGEXP_SPECIALS, '\\$&');
 }
