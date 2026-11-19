@@ -520,6 +520,44 @@ test('an install settles the saver at the installed version, with no save sent a
   expect(store.save).toHaveBeenCalledExactlyOnceWith('a', 'mine', '5');
 });
 
+test('a recording in a tab that only followed a newer version saves nothing', async () => {
+  const store = createFakeStore([]);
+  const saver = createDraftSaver(
+    store,
+    OPENING,
+    () => undefined,
+    () => true
+  );
+  saver.start();
+  await saver.suspend();
+  saver.markInstalled('2', 'v2');
+  saver.resume();
+
+  saver.record(() => 'v2 with columns');
+  await vi.advanceTimersByTimeAsync(SAVE_DELAY_MS * 2);
+
+  expect(store.save).not.toHaveBeenCalled();
+});
+
+test("an edited draft saves a recording without moving its revision, which guards the person's edits", async () => {
+  const store = createFakeStore([]);
+  const saver = createDraftSaver(
+    store,
+    OPENING,
+    () => undefined,
+    () => true
+  );
+  saver.edit(() => 'mine');
+  await vi.advanceTimersByTimeAsync(SAVE_DELAY_MS);
+  const revision = saver.readRevision();
+
+  saver.record(() => 'mine with columns');
+  await vi.advanceTimersByTimeAsync(SAVE_DELAY_MS);
+
+  expect(saver.readRevision()).toBe(revision);
+  expect(store.save).toHaveBeenLastCalledWith('a', 'mine with columns', '9');
+});
+
 /*
  * Helpers.
  */

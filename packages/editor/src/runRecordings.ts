@@ -1,8 +1,9 @@
 /*
  * What a run finds that a cell's file records: an R cell's shared names with their types, and a SQL
  * cell's result columns. The cells that read them are typed by them, and a query's hover and completion
- * name its columns. A run is not an edit: what it records is checked at once but saved only with the
- * notebook's next edit, so opening and running a notebook never changes its file.
+ * name its columns. A run is not an edit: what it records is checked at once, and saved only in a notebook
+ * edited this session, so opening and running a notebook never changes its file, and an edited one's
+ * file never keeps what an older run found.
  */
 
 import type {Cell, Notebook} from '@typerionlabs/format';
@@ -10,22 +11,18 @@ import type {RuntimeMessage} from '@typerionlabs/runtime';
 import {useEffect, useEffectEvent} from 'react';
 
 import type {RunStore, RuntimeReport} from '#/runStore.ts';
-import {cellFieldsChanged} from '#/state/notebook.ts';
 import type {CellRow} from '#/state/notebook.ts';
-import type {EditorDispatch} from '#/state/store.ts';
 
 /**
- * Keeps what each run of the page's current runtime finds for its cell's file, and checks the notebook
- * again when that changed.
- * @sideEffect Subscribes to the runtime's messages, and changes the cells' recorded fields.
+ * Passes on what each run of the page's current runtime finds for its cell's file, when it changed.
+ * @sideEffect Subscribes to the runtime's messages.
  */
 export function useRunRecordings(page: {
   readonly runs: RunStore;
   readonly frameKey: number;
   readonly readNotebook: () => Notebook;
   readonly readRows: () => readonly CellRow[] | undefined;
-  readonly dispatch: EditorDispatch;
-  readonly noteRecording: () => void;
+  readonly noteRecording: (rowId: string, cell: Cell) => void;
 }): void {
   const keepRecordings = useEffectEvent(({message, runtimeKey}: RuntimeReport): void => {
     if (message.type !== 'cell-finished' || runtimeKey !== page.frameKey) {
@@ -37,8 +34,7 @@ export function useRunRecordings(page: {
     if (row === undefined || recorded === undefined) {
       return;
     }
-    page.dispatch(cellFieldsChanged({id: row.id, cell: recorded}));
-    page.noteRecording();
+    page.noteRecording(row.id, recorded);
   });
   useEffect(() => page.runs.subscribeRuntimeMessages(keepRecordings), [page.runs]);
 }

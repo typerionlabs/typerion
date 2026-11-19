@@ -1173,9 +1173,26 @@ describe.shuffle('buildNotebook', () => {
         cell: 'reader',
         code: 'ts2305',
         message:
-          '`fit_line` in typerion:lab/fits is R code or an R object, such as a function or a model, and only data crosses between R and other cells. Import a value it shares instead, or call it from an R cell.'
+          '`fit_line` in typerion:lab/fits is R code or an R object, such as a function or a model, and only data crosses between R and TypeScript. Import a value it shares instead, or call it from an R cell.'
       }
     ]);
+  });
+
+  it("leaves TypeScript's own words for a Python notebook's data it can't import, which is no code", async () => {
+    const published = await publishImportNotebook(
+      "---\ntyperion: 1\n---\n\n```python {#exports}\ndelete = 1\n__all__ = ['delete']\n```\n"
+    );
+    const resolve: DependencyResolver = async specifier =>
+      specifier === 'typerion:lab/marks' ? {kind: 'notebook', snapshot: published} : {kind: 'missing'};
+    const reader = readImportNotebook(
+      "---\ntyperion: 1\n---\n\n```ts {#reader}\nimport {delete as removed} from 'typerion:lab/marks';\nexport const mark = removed;\n```\n"
+    );
+
+    const {problems} = await buildNotebook(tools, reader, resolve, {imports: 'update'});
+
+    expect(problems.find(problem => problem.code === 'ts2305')?.message).toBe(
+      "Module '\"typerion:lab/marks\"' has no exported member 'delete'."
+    );
   });
 
   it('keeps a re-exported value with its defining private class through aliases', async () => {

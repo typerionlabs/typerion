@@ -24,6 +24,12 @@ export type SaverLife = 'live' | 'stopped' | 'discarded';
 export type DraftSaver = {
   readonly start: () => (() => void) | undefined;
   readonly edit: (readText: () => string) => void;
+  /**
+   * Saves a run's recording once the person has edited here, or a journal of their edits reopened, so the
+   * file never keeps an older run's. A draft only opened, followed and run stays as it was saved. A
+   * recording is no edit by the person, so it leaves the revision alone.
+   */
+  readonly record: (readText: () => string) => void;
   readonly leave: () => void;
   readonly keepMine: () => Promise<void>;
   readonly readText: () => string | undefined;
@@ -89,6 +95,8 @@ export function createDraftSaver(
     life: SaverLife;
     isSuspended: boolean;
     revision: number;
+    /** Whether the person has edited here, which a follow's install never counts as. */
+    hasOwnEdit: boolean;
     error: string | undefined;
     failureRevision: number | undefined;
     restTimer: ReturnType<typeof setTimeout> | undefined;
@@ -110,6 +118,7 @@ export function createDraftSaver(
     life: 'live',
     isSuspended: false,
     revision: 0,
+    hasOwnEdit: false,
     error: undefined,
     failureRevision: undefined,
     restTimer: undefined,
@@ -268,6 +277,22 @@ export function createDraftSaver(
     }
     requireConfirmedCreation();
   };
+  /** Holds `readText` as the text to save once typing rests. */
+  const queue = (readText: () => string): void => {
+    state.readText = readText;
+    clearTimeout(state.restTimer);
+    if (!state.isSuspended) {
+      state.restTimer = setTimeout(() => void flush(), SAVE_DELAY_MS);
+    }
+  };
+  const edit = (readText: () => string): void => {
+    if (!isLive()) {
+      return;
+    }
+    state.revision += 1;
+    state.hasOwnEdit = true;
+    queue(readText);
+  };
   const throwIfSaveFailed = (): void => {
     if (state.error !== undefined) {
       throw new Error(state.error);
@@ -280,20 +305,19 @@ export function createDraftSaver(
       if (store.isCreationPending !== undefined) {
         show(state.shown, 'fresh');
       }
+      // A journal reopened holds the person's edits.
+      if (opening.text !== opening.savedText) {
+        state.hasOwnEdit = true;
+      }
       if (opening.conflict === undefined && opening.text !== opening.savedText) {
         void flush();
       }
       return unsubscribe;
     },
-    edit: readText => {
-      if (!isLive()) {
-        return;
-      }
-      state.revision += 1;
-      state.readText = readText;
-      clearTimeout(state.restTimer);
-      if (!state.isSuspended) {
-        state.restTimer = setTimeout(() => void flush(), SAVE_DELAY_MS);
+    edit,
+    record: readText => {
+      if (isLive() && state.hasOwnEdit) {
+        queue(readText);
       }
     },
     leave: () => {

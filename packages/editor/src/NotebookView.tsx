@@ -93,6 +93,7 @@ import {selectCheck} from '#/state/check.ts';
 import type {CheckState} from '#/state/check.ts';
 import {dependenciesChecked, packageVersionChosen, selectDependencies} from '#/state/dependencies.ts';
 import {
+  cellFieldsChanged,
   cellSourceSet,
   dataCellChanged,
   listShapeCells,
@@ -153,6 +154,9 @@ type NotebookCheck = {
   runSources: Promise<RunSources> | undefined;
 };
 
+/** What changed the notebook: the author, or what a run found for a cell's file. */
+export type NotebookEditKind = 'edit' | 'recording';
+
 type NotebookChecking = {
   latest: NotebookCheck | undefined;
   /**
@@ -176,6 +180,8 @@ type NotebookChecking = {
   admittedNames: ReadonlySet<string>;
   admittedCells: readonly RunCell[];
   lastRunEditCount: number | undefined;
+  /** Each cell list a run's recording made, to the list it was made from, which a preview still matches. */
+  recordedRows: WeakMap<NotebookShape['rows'], NotebookShape['rows']>;
 };
 
 type StartCheckedRun = (
@@ -373,8 +379,11 @@ export function NotebookView({
   readonly opening: {readonly notebook: Notebook; readonly text: ArticleText};
   /** What the page says of its saves, under the title. */
   readonly notices: ReactNode;
-  /** An edit. `readNotebook` reads the whole notebook, which waits until it's needed. */
-  readonly onEdit: (readNotebook: () => Notebook) => void;
+  /**
+   * An edit, or a run's recording, which only an edited notebook keeps. `readNotebook` reads the whole
+   * notebook, which waits until it's needed.
+   */
+  readonly onEdit: (readNotebook: () => Notebook, change?: NotebookEditKind) => void;
   /** The page owns its frame. The notebook supplies its live heading, actions and body. */
   readonly renderFrame: (frame: PageFrameProps, access?: DraftNotebookAccess) => ReactNode;
   /** What a rebuild under the person restores once: their scroll, focused cell and selection, and mode. */
@@ -516,13 +525,21 @@ export function NotebookView({
     onEdit(readNotebook);
   };
 
-  /** Checks a run's recording, which the next edit's save keeps, since a run alone never saves. */
-  const noteRecording = (): void => {
+  /**
+   * Keeps a run's recording in the cell and checks it. It is no edit by the author, so it leaves the
+   * edit count and an open preview alone, and the host saves it only beside an edit.
+   */
+  const noteRecording = (rowId: string, cell: Cell): void => {
     const checking = checkingRef.current;
-    checking.editCount += 1;
-    draft?.edit(checking.editCount);
+    const before = selectShape(store.getState(), notebookId)?.rows;
+    dispatch(cellFieldsChanged({id: rowId, cell}));
+    const after = selectShape(store.getState(), notebookId)?.rows;
+    if (before !== undefined && after !== undefined && after !== before) {
+      checking.recordedRows.set(after, before);
+    }
     window.clearTimeout(checking.timer);
     checking.timer = window.setTimeout(() => void checkNow(), CHECK_DELAY_MS);
+    onEdit(readNotebook, 'recording');
   };
 
   const publishText = (row: CellRow, template: PreparedTextTemplate | undefined): void => {
@@ -789,7 +806,7 @@ export function NotebookView({
     setMode,
     onAdmissionChange: next => changeRuntimePresentation(checkingRef.current, runtimeRef.current, next)
   });
-  useRunRecordings({runs, frameKey, readNotebook, readRows: readCurrentRows, dispatch, noteRecording});
+  useRunRecordings({runs, frameKey, readNotebook, readRows: readCurrentRows, noteRecording});
 
   const {titleRef, focusTitle} = useTitleFocus(mode, presentation.onModeChange, checkingRef);
   const pageActions = useNotebookActions(readNotebook, () => void runNotebook(undefined, 'press'), runs);
@@ -2123,20 +2140,35 @@ function checkIsCurrentPreview(
   return (
     checkIsOpeningCurrent(owner, openings) &&
     owner.editCount === editCount &&
-    checkIsSamePreviewDraft(shape, selectShape(store.getState(), notebookId))
+    checkIsSamePreviewDraft(shape, selectShape(store.getState(), notebookId), owner.recordedRows)
   );
 }
 
-function checkIsSamePreviewDraft(before: NotebookShape, after: NotebookShape | undefined): boolean {
+function checkIsSamePreviewDraft(
+  before: NotebookShape,
+  after: NotebookShape | undefined,
+  recordedRows: NotebookChecking['recordedRows']
+): boolean {
   if (after === undefined) {
     return false;
   }
-  for (const field of PREVIEW_DRAFT_FIELDS) {
-    if (before[field] !== after[field]) {
-      return false;
-    }
+  if (!checkIsRecordedFrom(before.rows, after.rows, recordedRows)) {
+    return false;
   }
-  return true;
+  return PREVIEW_DRAFT_FIELDS.every(field => field === 'rows' || before[field] === after[field]);
+}
+
+/** Whether `after` is `before`, or `before` with only runs' recordings since. */
+function checkIsRecordedFrom(
+  before: NotebookShape['rows'],
+  after: NotebookShape['rows'],
+  recordedRows: NotebookChecking['recordedRows']
+): boolean {
+  if (after === before) {
+    return true;
+  }
+  const from = recordedRows.get(after);
+  return from !== undefined && checkIsRecordedFrom(before, from, recordedRows);
 }
 
 function readArticleProblems(
@@ -2534,7 +2566,8 @@ function useNotebookOpening(
     admittedRuntime: undefined,
     admittedNames: NO_ADMITTED_NAMES,
     admittedCells: NO_ADMITTED_CELLS,
-    lastRunEditCount: undefined
+    lastRunEditCount: undefined,
+    recordedRows: new WeakMap()
   });
   // Each editor keeps this service while later renders attach the page's current callbacks.
   const [language] = useState(() => createNotebookLanguage(checker, host.searchImportableNodes));

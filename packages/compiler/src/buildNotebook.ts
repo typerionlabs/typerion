@@ -31,7 +31,7 @@ import {
   describeTypeScriptCodeImport,
   readCodeExportNames
 } from '#/nativeCodeImports.ts';
-import type {CodeImportProbes} from '#/nativeCodeImports.ts';
+import type {CodeImportProbes, NotebookCodeImports} from '#/nativeCodeImports.ts';
 import {computeNotebookExportCatalog} from '#/notebookExportCatalog.ts';
 import {acquireNotebookImports} from '#/notebookImportAcquisition.ts';
 import {
@@ -253,7 +253,7 @@ export async function buildNotebook(
       placeDiagnostics(
         diagnostics.filter(diagnostic => !checkRepeatsFailure(diagnostic, failures)),
         layout,
-        acquired
+        {acquired, nodes: imported.nodes}
       ),
       acquisition
     ),
@@ -917,7 +917,7 @@ function placeSourceProblems(
 function placeDiagnostics(
   diagnostics: readonly TypeScriptDiagnostic[],
   layout: NotebookProgram,
-  acquired: NotebookImportAcquisition
+  imports: NotebookCodeImports
 ): readonly CompileProblem[] {
   const placedPaths = new Set([
     ...layout.cells.map(cell => cell.path),
@@ -928,7 +928,7 @@ function placeDiagnostics(
       cell,
       diagnostics.filter(diagnostic => diagnostic.fileName === cell.path),
       layout,
-      acquired
+      imports
     )
   );
   const sharedProblems = layout.sharedModules.flatMap(module => {
@@ -968,7 +968,7 @@ function placeCellDiagnostics(
   cell: ProgramCell,
   diagnostics: readonly TypeScriptDiagnostic[],
   layout: NotebookProgram,
-  acquired: NotebookImportAcquisition
+  imports: NotebookCodeImports
 ): readonly CompileProblem[] {
   const {module} = cell;
   if (module.kind === 'source' || module.kind === 'text') {
@@ -983,7 +983,7 @@ function placeCellDiagnostics(
         cell: cell.name,
         range,
         ...described,
-        message: describeTypeScriptCodeImport(diagnostic.text, layout, acquired) ?? described.message
+        message: describeTypeScriptCodeImport(diagnostic.text, layout, imports) ?? described.message
       };
       // A text cell's code is copied into its module, so a fix's edits there don't map back as they are.
       return module.kind === 'source'

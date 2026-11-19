@@ -135,6 +135,8 @@ export const note = 1;
 
 const LAUNCH_COLUMNS = [{name: 'target', type: 'text', hasBlank: false}] as const;
 
+const WIDENED_LAUNCH_COLUMNS = [{name: 'target', type: 'text', hasBlank: true}] as const;
+
 /** An R cell that names a package webR doesn't have, and nothing else wrong. */
 const PACKAGE_NOTEBOOK = `---
 typerion: 1
@@ -568,6 +570,65 @@ test("a query's first run checks its columns but saves nothing, and the next edi
   expect((await host.store.readSaved('unrecorded'))?.savedText).toContain('{#launches columns=target:text}');
 });
 
+test("an edited query's late run saves its columns after the edit's own save, so the file never keeps older ones", async () => {
+  const host = createMemoryHost({
+    sandboxOrigin: SANDBOX_ORIGIN,
+    notebooks: {unrecorded: UNRECORDED_QUERY_NOTEBOOK}
+  });
+  const save = vi.spyOn(host.store, 'save');
+  await render(<Page host={host} queryClient={new QueryClient()} id="unrecorded" />);
+  await vi.waitFor(() => expect(state.checks).toHaveLength(1));
+  state.checks[0]!.resolve(successfulCheck(state.checks[0]!.notebook));
+  const runtime = state.runtimes[0]!;
+  await vi.waitFor(() => expect(runtime.host.run).toHaveBeenCalledTimes(1));
+
+  await userEvent.click(await readEditor('launches'));
+  await userEvent.keyboard('{End} ');
+  await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(1), {timeout: SAVE_DELAY_MS * 4});
+  expect((await host.store.readSaved('unrecorded'))?.savedText).toContain('{#launches}');
+  runtime.report(finishedQuery(LAUNCH_COLUMNS));
+
+  await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(2), {timeout: SAVE_DELAY_MS * 4});
+  expect((await host.store.readSaved('unrecorded'))?.savedText).toContain('{#launches columns=target:text}');
+});
+
+test("a recording by Preview's own run is no change by the author, so Preview opens", async () => {
+  await resizeViewport(DESKTOP_WIDTH);
+  const host = createMemoryHost({
+    sandboxOrigin: SANDBOX_ORIGIN,
+    notebooks: {unrecorded: UNRECORDED_QUERY_NOTEBOOK}
+  });
+  const screen = await render(<Page host={host} queryClient={new QueryClient()} id="unrecorded" />);
+  await vi.waitFor(() => expect(state.checks).toHaveLength(1));
+  state.checks[0]!.resolve(successfulCheck(state.checks[0]!.notebook));
+  const runtime = state.runtimes[0]!;
+  await vi.waitFor(() => expect(runtime.host.run).toHaveBeenCalledTimes(1));
+  runtime.report(finishedQuery(LAUNCH_COLUMNS));
+  await vi.waitFor(() => expect(state.checks).toHaveLength(2));
+  state.checks[1]!.resolve(successfulCheck(state.checks[1]!.notebook));
+  const mode = screen.getByRole('radiogroup', {name: 'Mode', exact: true});
+
+  // An edit since the last run makes Preview run the notebook, which finds the query's columns changed.
+  await userEvent.click(await readEditor('note'));
+  await userEvent.keyboard('{End} ');
+  await vi.waitFor(() => expect(state.checks).toHaveLength(3));
+  state.checks[2]!.resolve(successfulCheck(state.checks[2]!.notebook));
+  vi.mocked(runtime.host.run).mockImplementation(() => {
+    runtime.report(finishedQuery(WIDENED_LAUNCH_COLUMNS));
+    return 1;
+  });
+  await userEvent.click(mode.getByRole('radio', {name: 'Preview', exact: true}));
+  await vi.waitFor(() => {
+    for (const checked of state.checks) {
+      checked.resolve(successfulCheck(checked.notebook));
+    }
+    expect(mode.getByRole('radio', {name: 'Preview', exact: true}).element()).toBeChecked();
+  });
+
+  await expect.element(mode.getByRole('radio', {name: 'Preview', exact: true})).toBeChecked();
+  expect(screen.getByText('The notebook changed. Open Preview again.').query()).toBeNull();
+});
+
 test("a missing R package reads as 1 error on the notebook's line and its cell's header, and Run all still runs", async () => {
   const screen = await render(
     <Page
@@ -983,6 +1044,32 @@ test.each(['rows', 'match'] as const)(
     ).toBe(true);
   }
 );
+
+/** The query's run, which found `columns`. */
+function finishedQuery(
+  columns: typeof LAUNCH_COLUMNS | typeof WIDENED_LAUNCH_COLUMNS
+): RuntimeModule.RuntimeMessage {
+  return {
+    channel: 'typerion-runtime',
+    type: 'cell-finished',
+    runId: 1,
+    name: 'launches',
+    durationMs: 1,
+    exports: [],
+    controls: [],
+    columns
+  };
+}
+
+async function readEditor(cellName: string): Promise<HTMLElement> {
+  return vi.waitFor(() => {
+    const content = document.querySelector<HTMLElement>(
+      `.cm-content[aria-label="Source of cell ${cellName}"]`
+    );
+    expect(content).not.toBeNull();
+    return content!;
+  });
+}
 
 function readEditorSource(cellName: string): string | undefined {
   return (

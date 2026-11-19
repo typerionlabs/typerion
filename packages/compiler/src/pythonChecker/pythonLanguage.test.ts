@@ -400,15 +400,26 @@ describe('native Python diagnostics', () => {
     ]);
   });
 
-  it("types Pyodide's `pyfetch` and `open_url`, and leaves Pyodide's other modules to the run", async () => {
+  it("types Pyodide's `pyodide.http` as Pyodide writes it, and leaves the rest of Pyodide to the run", async () => {
     const checker = await readChecker();
     const source = [
-      'from pyodide.http import open_url, pyfetch',
+      'import pyodide',
       'from pyodide.ffi import to_js',
+      'from pyodide.http import AbortError, BodyUsedError, HttpStatusError, open_url, pyfetch, pyxhr',
       'async def read(url: str) -> int:',
-      '    response = await pyfetch(url)',
+      '    response = await pyfetch(url, method="GET")',
+      '    copy = response.clone()',
+      '    kind: str = copy.type',
+      '    used: bool = copy.body_used',
+      '    raw = await response.buffer()',
+      "    await response.unpack_archive(extract_dir='data')",
+      '    response.abort()',
       '    return await response.text()',
       "lines: int = open_url('data.csv').read()",
+      "answer = pyxhr.get('data.csv', headers={'accept': 'text/csv'})",
+      'code: int = answer.status_code',
+      'failures = (AbortError, BodyUsedError, HttpStatusError)',
+      'shown = to_js([1]), pyodide.ffi.to_js([1]), pyodide.code.run_js("1"), pyodide.__version__',
       ''
     ].join('\n');
 

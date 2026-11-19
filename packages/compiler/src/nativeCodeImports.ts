@@ -1,6 +1,7 @@
 import type {Cell} from '@typerionlabs/format';
-import {listNativeImportedNames, listPythonExports, listRExports} from '@typerionlabs/format/cells';
+import {listNativeImportedNames} from '@typerionlabs/format/cells';
 
+import type {PreparedNotebookImports} from '#/notebookImportBuild.ts';
 import {PROGRAM_ROOT} from '#/notebookProgram.ts';
 import type {NotebookProgram} from '#/notebookProgram.ts';
 import type {SourceProblem, TypeScriptDiagnostic} from '#/types/compile.ts';
@@ -28,6 +29,12 @@ export type CodeImportProbe = {
   readonly span: {readonly from: number; readonly to: number};
   /** Where the checker answers for this name, as offsets into the probe's text. */
   readonly answer: {readonly from: number; readonly to: number};
+};
+
+/** The notebooks a check imported: as acquired, by the specifier a cell writes, and as prepared. */
+export type NotebookCodeImports = {
+  readonly acquired: NotebookImportAcquisition;
+  readonly nodes: PreparedNotebookImports['nodes'];
 };
 
 /*
@@ -64,12 +71,10 @@ const CELL_PREFIX = 'cell:';
 /** TypeScript's message for an import of a name a cell's module doesn't hold. */
 const MISSING_MEMBER_PATTERN = /^Module '"cell:([^"]+)"' has no exported member '([^']+)'/;
 
-const NATIVE_EXPORTS = {py: listPythonExports, r: listRExports} as const;
-
 /** Why a name a Python or R notebook shares as code stays there, and what a TypeScript cell can do. */
 const NOTEBOOK_CODE_REASONS = {
   py: 'is Python code, such as a function or a class, and only data crosses between Python and TypeScript. Import a value it shares instead, or call it from a Python cell.',
-  r: 'is R code or an R object, such as a function or a model, and only data crosses between R and other cells. Import a value it shares instead, or call it from an R cell.'
+  r: 'is R code or an R object, such as a function or a model, and only data crosses between R and TypeScript. Import a value it shares instead, or call it from an R cell.'
 } as const;
 
 /** TypeScript's message for an import of a name an imported notebook's module doesn't hold. */
@@ -198,9 +203,9 @@ export function checkIsTypeScriptModule(
 export function describeTypeScriptCodeImport(
   message: string,
   layout: Pick<NotebookProgram, 'sharedModules'>,
-  acquired: NotebookImportAcquisition
+  imported: NotebookCodeImports
 ): string | undefined {
-  const notebookCode = describeNotebookCodeImport(message, acquired);
+  const notebookCode = describeNotebookCodeImport(message, imported);
   if (notebookCode !== undefined) {
     return notebookCode;
   }
@@ -216,39 +221,23 @@ export function describeTypeScriptCodeImport(
 }
 
 /**
- * Why a TypeScript cell can't import a name an imported notebook's Python or R exports cell shares. The
- * notebook's module holds every name it shares as data, so one it shares but lacks is code.
+ * Why a TypeScript cell can't import a name an imported notebook's Python or R exports cell shares as
+ * code, by the code names its own program found for that cell.
  */
-function describeNotebookCodeImport(
-  message: string,
-  acquired: NotebookImportAcquisition
-): string | undefined {
+function describeNotebookCodeImport(message: string, imported: NotebookCodeImports): string | undefined {
   const [, specifier = '', name] = MISSING_NOTEBOOK_MEMBER_PATTERN.exec(message) ?? [];
-  const entry = readNativeEntryCell(acquired, specifier);
-  if (
-    name === undefined ||
-    entry === undefined ||
-    !NATIVE_EXPORTS[entry.language](entry.source).includes(name)
-  ) {
+  const dependency = imported.acquired.imports.get(specifier);
+  if (name === undefined || dependency?.kind !== 'notebook') {
     return undefined;
   }
-  return `\`${name}\` in ${specifier} ${NOTEBOOK_CODE_REASONS[entry.language]}`;
-}
-
-/** The exports cell of the notebook `specifier` imports, when it is a Python or R cell. */
-function readNativeEntryCell(
-  acquired: NotebookImportAcquisition,
-  specifier: string
-): {readonly language: 'py' | 'r'; readonly source: string} | undefined {
-  const dependency = acquired.imports.get(specifier);
-  if (dependency?.kind !== 'notebook') {
+  const prepared = imported.nodes.find(candidate => candidate.node === dependency.node);
+  const module = prepared?.program.sharedModules.find(
+    candidate => candidate.cell === dependency.node.entryCell
+  );
+  if (module?.codeNames.includes(name) !== true) {
     return undefined;
   }
-  const {notebook, entryCell} = dependency.node;
-  const entry = notebook.cells.find(cell => cell.name === entryCell);
-  return entry?.language === 'py' || entry?.language === 'r'
-    ? {language: entry.language, source: entry.source}
-    : undefined;
+  return `\`${name}\` in ${specifier} ${NOTEBOOK_CODE_REASONS[module.language]}`;
 }
 
 function computeProbes(imported: readonly Omit<CodeImportProbe, 'answer'>[]): CodeImportProbes {

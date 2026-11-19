@@ -26,6 +26,7 @@ import {reloadPage} from '#/lib/pageReload.ts';
 import {holdTyping} from '#/lib/typingRegion.ts';
 import {computeNotebookText} from '#/notebookText.ts';
 import {NotebookView} from '#/NotebookView.tsx';
+import type {NotebookEditKind} from '#/NotebookView.tsx';
 import {PageFrame} from '#/PageFrame.tsx';
 import {PageHeading} from '#/PageHeading.tsx';
 import {prepareArticleText} from '#/readerPreparation.ts';
@@ -68,6 +69,8 @@ type DraftSessionLink = {
   readonly editorPlaceKey: string | undefined;
 };
 
+type NotebookEdit = (read: () => Notebook, change?: NotebookEditKind) => void;
+
 // How an editor installs a newer version: the notebook's own access once its frame has it, what the next
 // rebuild restores while `rebuild` runs, and `takeEdits`, which passes on the person's edits but not an
 // install's, whose text the saver takes whole once it's done.
@@ -77,7 +80,7 @@ type DraftInstaller = {
   readonly rebuild: (restore: NotebookRestore, rebuild: () => Promise<void>) => Promise<void>;
   readonly readRestore: () => NotebookRestore | undefined;
   readonly apply: <T>(install: () => T) => T;
-  readonly takeEdits: (edit: (read: () => Notebook) => void) => (read: () => Notebook) => void;
+  readonly takeEdits: (edit: NotebookEdit) => NotebookEdit;
 };
 
 type DraftFollowWork = {
@@ -498,7 +501,11 @@ function DraftNotebook({
     setInstallOutcome
   ]);
   // Typing drops a follow waiting to happen, so the person's text always wins.
-  const edit = (read: () => Notebook): void => {
+  const edit: NotebookEdit = (read, change = 'edit') => {
+    if (change === 'recording') {
+      saver.record(() => writeNotebookFile(read()));
+      return;
+    }
     following.cancel();
     saver.edit(() => writeNotebookFile(read()));
   };
@@ -1087,9 +1094,9 @@ function createDraftInstaller(): DraftInstaller {
         state.isInstalling = false;
       }
     },
-    takeEdits: edit => read => {
+    takeEdits: edit => (read, change) => {
       if (!state.isInstalling) {
-        edit(read);
+        edit(read, change);
       }
     }
   };
