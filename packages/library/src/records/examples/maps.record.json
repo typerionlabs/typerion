@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "9d953c1daf588ebf23a01e01fe62ce1bc52bbc4bd6e9511535901913fdaefef8",
-  "frameCssHash": "b329afec740ae0630585a28b61317620bc5c47dfd0a55febfcd4f45337db05e7",
+  "frameCssHash": "18613b3e9f8b2e268ce6d1bcc1b213806d1f0800a01ec8237fd7ca0922cad8a1",
   "cells": [
     [
       "countries",
@@ -12,15 +12,18 @@
         "exports": [
           {
             "name": "byCountry",
-            "preview": "{Afghanistan: {country: \"Afghanistan\", continent: \"Asia\", population: 38041754}, Albania: {country: \"Albania\", continen…"
+            "preview": "{Afghanistan: {country: \"Afghanistan\", continent: \"Asia\", population: 38041754}, Albania: {country: \"Albania\", continen…",
+            "isExpandable": true
           },
           {
             "name": "byKey",
-            "preview": "{Afghanistan: {country: \"Afghanistan\", continent: \"Asia\", population: 38041754}, Albania: {country: \"Albania\", continen…"
+            "preview": "{Afghanistan: {country: \"Afghanistan\", continent: \"Asia\", population: 38041754}, Albania: {country: \"Albania\", continen…",
+            "isExpandable": true
           },
           {
             "name": "rows",
-            "preview": "[{country: \"Afghanistan\", continent: \"Asia\", population: 38041754}, {country: \"Albania\", continent: \"Europe\", populatio…"
+            "preview": "[{country: \"Afghanistan\", continent: \"Asia\", population: 38041754}, {country: \"Albania\", continent: \"Europe\", populatio…",
+            "isExpandable": true
           }
         ],
         "controls": [],
@@ -212,7 +215,8 @@
         "exports": [
           {
             "name": "altair_countries",
-            "preview": "{isPicked: false, rows: []}"
+            "preview": "{isPicked: false, rows: []}",
+            "isExpandable": true
           }
         ],
         "controls": [
@@ -269,7 +273,8 @@
         "exports": [
           {
             "name": "ggplot_countries",
-            "preview": "{isPicked: false, rows: []}"
+            "preview": "{isPicked: false, rows: []}",
+            "isExpandable": true
           }
         ],
         "controls": [

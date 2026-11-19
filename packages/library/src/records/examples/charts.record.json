@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "2f9dbc682a6e3fe2e3442224f180b29a3a56007210ee0101fd77c98e5c093209",
-  "frameCssHash": "b329afec740ae0630585a28b61317620bc5c47dfd0a55febfcd4f45337db05e7",
+  "frameCssHash": "18613b3e9f8b2e268ce6d1bcc1b213806d1f0800a01ec8237fd7ca0922cad8a1",
   "cells": [
     [
       "days",
@@ -12,15 +12,18 @@
         "exports": [
           {
             "name": "byDay",
-            "preview": "{\"2025-01-01\": {day: \"2025-01-01\", high: 7.2, rain: 1.4, kind: \"wet\"}, \"2025-01-02\": {day: \"2025-01-02\", high: 7.1, rai…"
+            "preview": "{\"2025-01-01\": {day: \"2025-01-01\", high: 7.2, rain: 1.4, kind: \"wet\"}, \"2025-01-02\": {day: \"2025-01-02\", high: 7.1, rai…",
+            "isExpandable": true
           },
           {
             "name": "byKey",
-            "preview": "{\"2025-01-01\": {day: \"2025-01-01\", high: 7.2, rain: 1.4, kind: \"wet\"}, \"2025-01-02\": {day: \"2025-01-02\", high: 7.1, rai…"
+            "preview": "{\"2025-01-01\": {day: \"2025-01-01\", high: 7.2, rain: 1.4, kind: \"wet\"}, \"2025-01-02\": {day: \"2025-01-02\", high: 7.1, rai…",
+            "isExpandable": true
           },
           {
             "name": "rows",
-            "preview": "[{day: \"2025-01-01\", high: 7.2, rain: 1.4, kind: \"wet\"}, {day: \"2025-01-02\", high: 7.1, rain: 2.4, kind: \"wet\"}, {day: …"
+            "preview": "[{day: \"2025-01-01\", high: 7.2, rain: 1.4, kind: \"wet\"}, {day: \"2025-01-02\", high: 7.1, rain: 2.4, kind: \"wet\"}, {day: …",
+            "isExpandable": true
           }
         ],
         "controls": [],
@@ -190,7 +193,8 @@
         "exports": [
           {
             "name": "altair_days",
-            "preview": "{isPicked: false, range: [2025-01-01T00:00:00.000Z, 2025-12-31T00:00:00.000Z], categories: undefined, contains: [Functi…"
+            "preview": "{isPicked: false, range: [2025-01-01T00:00:00.000Z, 2025-12-31T00:00:00.000Z], categories: undefined, contains: [Functi…",
+            "isExpandable": true
           }
         ],
         "controls": [
@@ -251,7 +255,8 @@
         "exports": [
           {
             "name": "matplotlib_days",
-            "preview": "{isPicked: false, range: [2025-01-01T00:00:00.000Z, 2025-12-31T00:00:00.000Z], categories: undefined, contains: [Functi…"
+            "preview": "{isPicked: false, range: [2025-01-01T00:00:00.000Z, 2025-12-31T00:00:00.000Z], categories: undefined, contains: [Functi…",
+            "isExpandable": true
           }
         ],
         "controls": [
@@ -424,7 +429,8 @@
         "exports": [
           {
             "name": "ggplot_days",
-            "preview": "{isPicked: false, range: [2025-01-01T00:00:00.000Z, 2025-12-31T00:00:00.000Z], categories: undefined, contains: [Functi…"
+            "preview": "{isPicked: false, range: [2025-01-01T00:00:00.000Z, 2025-12-31T00:00:00.000Z], categories: undefined, contains: [Functi…",
+            "isExpandable": true
           }
         ],
         "controls": [
@@ -470,7 +476,8 @@
           },
           {
             "name": "warmest",
-            "preview": "{day: \"2025-07-16\", high: 33.2, rain: 0, kind: \"clear\"}"
+            "preview": "{day: \"2025-07-16\", high: 33.2, rain: 0, kind: \"clear\"}",
+            "isExpandable": true
           }
         ],
         "controls": []
@@ -485,7 +492,8 @@
         "exports": [
           {
             "name": "rows",
-            "preview": "[{kind: \"wet\", days: 165, rain: 985}, {kind: \"cloudy\", days: 161, rain: 0}, {kind: \"clear\", days: 25, rain: 0}, {kind: …"
+            "preview": "[{kind: \"wet\", days: 165, rain: 985}, {kind: \"cloudy\", days: 161, rain: 0}, {kind: \"clear\", days: 25, rain: 0}, {kind: …",
+            "isExpandable": true
           }
         ],
         "controls": [],
@@ -787,7 +795,8 @@
         "exports": [
           {
             "name": "matplotlib_series",
-            "preview": "{isPicked: false, range: undefined, categories: [\"clear\", \"cloudy\", \"wet\", \"snow\"], contains: [Function n]}"
+            "preview": "{isPicked: false, range: undefined, categories: [\"clear\", \"cloudy\", \"wet\", \"snow\"], contains: [Function n]}",
+            "isExpandable": true
           }
         ],
         "controls": [
@@ -896,7 +905,8 @@
         "exports": [
           {
             "name": "plotly_series",
-            "preview": "{isPicked: false, range: undefined, categories: [\"clear\", \"cloudy\", \"wet\", \"snow\"], contains: [Function n]}"
+            "preview": "{isPicked: false, range: undefined, categories: [\"clear\", \"cloudy\", \"wet\", \"snow\"], contains: [Function n]}",
+            "isExpandable": true
           }
         ],
         "controls": [
@@ -959,7 +969,8 @@
         "exports": [
           {
             "name": "ggplot_series",
-            "preview": "{isPicked: false, range: undefined, categories: [\"clear\", \"cloudy\", \"wet\", \"snow\"], contains: [Function n]}"
+            "preview": "{isPicked: false, range: undefined, categories: [\"clear\", \"cloudy\", \"wet\", \"snow\"], contains: [Function n]}",
+            "isExpandable": true
           }
         ],
         "controls": [
@@ -1009,7 +1020,8 @@
         "exports": [
           {
             "name": "rows",
-            "preview": "[{kind: \"wet\", days: 165, rain: 985}, {kind: \"cloudy\", days: 161, rain: 0}, {kind: \"clear\", days: 25, rain: 0}, {kind: …"
+            "preview": "[{kind: \"wet\", days: 165, rain: 985}, {kind: \"cloudy\", days: 161, rain: 0}, {kind: \"clear\", days: 25, rain: 0}, {kind: …",
+            "isExpandable": true
           }
         ],
         "controls": [],
@@ -1151,7 +1163,8 @@
         "exports": [
           {
             "name": "month_pick",
-            "preview": "{isPicked: false, row: undefined, x: undefined, contains: [Function contains]}"
+            "preview": "{isPicked: false, row: undefined, x: undefined, contains: [Function contains]}",
+            "isExpandable": true
           },
           {
             "name": "picked_month",
@@ -1212,7 +1225,8 @@
         "exports": [
           {
             "name": "warm_month",
-            "preview": "{isPicked: false, row: undefined, x: undefined, contains: [Function contains]}"
+            "preview": "{isPicked: false, row: undefined, x: undefined, contains: [Function contains]}",
+            "isExpandable": true
           }
         ],
         "controls": [
@@ -1370,7 +1384,8 @@
         "exports": [
           {
             "name": "points",
-            "preview": "[{x: -1, y: -0.6403785488958991, z: -0.9111111111111111}, {x: -0.9945054945054945, y: -0.6466876971608833, z: -0.847619…"
+            "preview": "[{x: -1, y: -0.6403785488958991, z: -0.9111111111111111}, {x: -0.9945054945054945, y: -0.6466876971608833, z: -0.847619…",
+            "isExpandable": true
           }
         ],
         "controls": []

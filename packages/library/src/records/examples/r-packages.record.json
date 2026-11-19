@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "e64496d2bd36b217f25c8b2b23809de6b458a6ff1b66475ae5fdf1b8391147d5",
-  "frameCssHash": "b329afec740ae0630585a28b61317620bc5c47dfd0a55febfcd4f45337db05e7",
+  "frameCssHash": "18613b3e9f8b2e268ce6d1bcc1b213806d1f0800a01ec8237fd7ca0922cad8a1",
   "cells": [
     [
       "days",
@@ -12,15 +12,18 @@
         "exports": [
           {
             "name": "byDay",
-            "preview": "{\"2025-01-01\": {day: \"2025-01-01\", high: 7.2, rain: 1.4, kind: \"wet\"}, \"2025-01-02\": {day: \"2025-01-02\", high: 7.1, rai…"
+            "preview": "{\"2025-01-01\": {day: \"2025-01-01\", high: 7.2, rain: 1.4, kind: \"wet\"}, \"2025-01-02\": {day: \"2025-01-02\", high: 7.1, rai…",
+            "isExpandable": true
           },
           {
             "name": "byKey",
-            "preview": "{\"2025-01-01\": {day: \"2025-01-01\", high: 7.2, rain: 1.4, kind: \"wet\"}, \"2025-01-02\": {day: \"2025-01-02\", high: 7.1, rai…"
+            "preview": "{\"2025-01-01\": {day: \"2025-01-01\", high: 7.2, rain: 1.4, kind: \"wet\"}, \"2025-01-02\": {day: \"2025-01-02\", high: 7.1, rai…",
+            "isExpandable": true
           },
           {
             "name": "rows",
-            "preview": "[{day: \"2025-01-01\", high: 7.2, rain: 1.4, kind: \"wet\"}, {day: \"2025-01-02\", high: 7.1, rain: 2.4, kind: \"wet\"}, {day: …"
+            "preview": "[{day: \"2025-01-01\", high: 7.2, rain: 1.4, kind: \"wet\"}, {day: \"2025-01-02\", high: 7.1, rain: 2.4, kind: \"wet\"}, {day: …",
+            "isExpandable": true
           }
         ],
         "controls": [],

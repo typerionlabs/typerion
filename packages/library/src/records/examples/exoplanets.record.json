@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "7f89dc04c9052439243183a4253353cca978bc6131b10964615e1b6b0e373c11",
-  "frameCssHash": "b329afec740ae0630585a28b61317620bc5c47dfd0a55febfcd4f45337db05e7",
+  "frameCssHash": "18613b3e9f8b2e268ce6d1bcc1b213806d1f0800a01ec8237fd7ca0922cad8a1",
   "cells": [
     [
       "catalogue",
@@ -12,7 +12,8 @@
         "exports": [
           {
             "name": "planets",
-            "preview": "[{pl_name: \"55 Cnc b\", hostname: \"55 Cnc\", discoverymethod: \"Radial Velocity\", disc_year: 1996, pl_orbper: 14.652, pl_o…"
+            "preview": "[{pl_name: \"55 Cnc b\", hostname: \"55 Cnc\", discoverymethod: \"Radial Velocity\", disc_year: 1996, pl_orbper: 14.652, pl_o…",
+            "isExpandable": true
           },
           {
             "name": "planet_count",
@@ -176,7 +177,8 @@
         "exports": [
           {
             "name": "rows",
-            "preview": "[{year: 1992, method: \"Pulsar Timing\", found: 2}, {year: 1994, method: \"Pulsar Timing\", found: 1}, {year: 1995, method:…"
+            "preview": "[{year: 1992, method: \"Pulsar Timing\", found: 2}, {year: 1994, method: \"Pulsar Timing\", found: 1}, {year: 1995, method:…",
+            "isExpandable": true
           }
         ],
         "controls": [],
@@ -296,7 +298,8 @@
         "exports": [
           {
             "name": "years",
-            "preview": "{isPicked: false, range: undefined, categories: [1992, 1994, 1995, 1996, 1997, 1998, 1999, 2000, 2001, 2002, 2003, 2004…"
+            "preview": "{isPicked: false, range: undefined, categories: [1992, 1994, 1995, 1996, 1997, 1998, 1999, 2000, 2001, 2002, 2003, 2004…",
+            "isExpandable": true
           }
         ],
         "controls": [
@@ -428,7 +431,8 @@
         "exports": [
           {
             "name": "systems",
-            "preview": "[{host: \"KOI-351\", kelvin: 6080, inner_au: 0.6341133326553863, outer_au: 1.1833994601592732, planets: [Array(8)]}, {hos…"
+            "preview": "[{host: \"KOI-351\", kelvin: 6080, inner_au: 0.6341133326553863, outer_au: 1.1833994601592732, planets: [Array(8)]}, {hos…",
+            "isExpandable": true
           },
           {
             "name": "sun_inner_au",
@@ -624,7 +628,8 @@
         "exports": [
           {
             "name": "systems",
-            "preview": "[{host: \"KOI-351\", kelvin: 6080, inner_au: 0.6341133326553863, outer_au: 1.1833994601592732, planets: [Array(8)]}, {hos…"
+            "preview": "[{host: \"KOI-351\", kelvin: 6080, inner_au: 0.6341133326553863, outer_au: 1.1833994601592732, planets: [Array(8)]}, {hos…",
+            "isExpandable": true
           },
           {
             "name": "warm_distance_au",

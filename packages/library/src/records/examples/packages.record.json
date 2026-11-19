@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "5307aa809bc8be63cd3748b96ae4a55eff2f4153fce9561e43190f3b74162ac7",
-  "frameCssHash": "b329afec740ae0630585a28b61317620bc5c47dfd0a55febfcd4f45337db05e7",
+  "frameCssHash": "18613b3e9f8b2e268ce6d1bcc1b213806d1f0800a01ec8237fd7ca0922cad8a1",
   "cells": [
     [
       "cube",
@@ -119,7 +119,8 @@
         "exports": [
           {
             "name": "coin",
-            "preview": "h {oldParams: true, wave_type: 1, p_env_attack: 0, p_env_sustain: 0.0937865671477994, p_env_punch: 0.5309316001465959, …"
+            "preview": "h {oldParams: true, wave_type: 1, p_env_attack: 0, p_env_sustain: 0.044187632421318124, p_env_punch: 0.3469427072516938…",
+            "isExpandable": true
           }
         ],
         "controls": []

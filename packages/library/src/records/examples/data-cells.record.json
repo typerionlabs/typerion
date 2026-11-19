@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "8dc5b6371dbed64ecbab9b36eb622a415fe4e8e15ea5e2b6e9d21e065e88426d",
-  "frameCssHash": "b329afec740ae0630585a28b61317620bc5c47dfd0a55febfcd4f45337db05e7",
+  "frameCssHash": "18613b3e9f8b2e268ce6d1bcc1b213806d1f0800a01ec8237fd7ca0922cad8a1",
   "cells": [
     [
       "planets",
@@ -12,15 +12,18 @@
         "exports": [
           {
             "name": "byKey",
-            "preview": "{Mercury: {name: \"Mercury\", kind: \"rocky\", moons: 0, rings: false, discovered: undefined}, Venus: {name: \"Venus\", kind:…"
+            "preview": "{Mercury: {name: \"Mercury\", kind: \"rocky\", moons: 0, rings: false, discovered: undefined}, Venus: {name: \"Venus\", kind:…",
+            "isExpandable": true
           },
           {
             "name": "byName",
-            "preview": "{Mercury: {name: \"Mercury\", kind: \"rocky\", moons: 0, rings: false, discovered: undefined}, Venus: {name: \"Venus\", kind:…"
+            "preview": "{Mercury: {name: \"Mercury\", kind: \"rocky\", moons: 0, rings: false, discovered: undefined}, Venus: {name: \"Venus\", kind:…",
+            "isExpandable": true
           },
           {
             "name": "rows",
-            "preview": "[{name: \"Mercury\", kind: \"rocky\", moons: 0, rings: false, discovered: undefined}, {name: \"Venus\", kind: \"rocky\", moons:…"
+            "preview": "[{name: \"Mercury\", kind: \"rocky\", moons: 0, rings: false, discovered: undefined}, {name: \"Venus\", kind: \"rocky\", moons:…",
+            "isExpandable": true
           }
         ],
         "controls": [],
@@ -234,7 +237,8 @@
         "exports": [
           {
             "name": "ringed",
-            "preview": "[\"Jupiter\", \"Saturn\", \"Uranus\", \"Neptune\"]"
+            "preview": "[\"Jupiter\", \"Saturn\", \"Uranus\", \"Neptune\"]",
+            "isExpandable": true
           },
           {
             "name": "saturnKind",
@@ -343,7 +347,8 @@
           },
           {
             "name": "pickedKinds",
-            "preview": "[\"gas giant\", \"ice giant\", \"rocky\"]"
+            "preview": "[\"gas giant\", \"ice giant\", \"rocky\"]",
+            "isExpandable": true
           }
         ],
         "controls": []
@@ -426,7 +431,8 @@
         "exports": [
           {
             "name": "rows",
-            "preview": "[{kind: \"gas giant\", planets: 2, moons: 408, ringed: 2}, {kind: \"ice giant\", planets: 2, moons: 45, ringed: 2}, {kind: …"
+            "preview": "[{kind: \"gas giant\", planets: 2, moons: 408, ringed: 2}, {kind: \"ice giant\", planets: 2, moons: 45, ringed: 2}, {kind: …",
+            "isExpandable": true
           }
         ],
         "controls": [],

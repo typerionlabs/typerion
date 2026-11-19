@@ -58,6 +58,15 @@ const FRAME_TITLES: Readonly<Record<FrameKind, string>> = {
   display: 'Figure of cell '
 };
 
+/**
+ * A reader's cells, and only them. A cell's value rows are list items until a tree takes their place,
+ * which would leave a sweep scrolling to rows no longer there. A hidden cell is never scrolled to.
+ */
+const CELLS = '[data-cell]';
+
+/** A figure's box, which a cell shows at once and fills with its frame once near the screen. */
+const FIGURE = 'figure[data-pending]';
+
 /** How far a piece may pass from a measured height, in pixels: under what a frame's rounding shows. */
 const FIT_TOLERANCE = 0.25;
 
@@ -180,9 +189,17 @@ export async function sweepWidths(measure: (width: number) => Promise<number>): 
 /** @sideEffect Scrolls to each cell and sweeps the width of each frame it finds. */
 async function measureFrames(page: Page): Promise<ReadonlyMap<string, RecordedCellSizing>> {
   const sizingByCell = new Map<string, RecordedCellSizing>();
-  // A figure's frame loads only as its cell nears the screen.
-  for (const cell of await page.getByRole('listitem').all()) {
+  // A figure's frame loads only as its cell nears the screen, so each waits here for its frame, which
+  // the sweep would otherwise miss. A frame that never loads leaves its cell unsized.
+  for (const cell of await page.locator(CELLS).filter({visible: true}).all()) {
     await cell.scrollIntoViewIfNeeded();
+    if ((await cell.locator(FIGURE).count()) > 0) {
+      await cell
+        .locator(`${FIGURE} iframe`)
+        .first()
+        .waitFor({state: 'attached', timeout: FRAME_LOAD_MS})
+        .catch(() => undefined);
+    }
   }
   for (const kind of ['view', 'display'] as const) {
     // One at a time: a browser draws a frame only while it is on screen, and a sweep scrolls to its own.

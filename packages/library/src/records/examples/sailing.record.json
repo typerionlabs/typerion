@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "8b1e785545976f46077cef57d8997c2acb0e0a0226ca39210ed77581a29ce8a8",
-  "frameCssHash": "b329afec740ae0630585a28b61317620bc5c47dfd0a55febfcd4f45337db05e7",
+  "frameCssHash": "18613b3e9f8b2e268ce6d1bcc1b213806d1f0800a01ec8237fd7ca0922cad8a1",
   "cells": [
     [
       "vectors",
@@ -59,7 +59,8 @@
         "exports": [
           {
             "name": "CURVE",
-            "preview": "[{headingDegrees: 0, heading: [Object], speed: -1.827439976315568, velocity: [Object], apparentWind: [Object], feltAngl…"
+            "preview": "[{headingDegrees: 0, heading: [Object], speed: -1.827439976315568, velocity: [Object], apparentWind: [Object], feltAngl…",
+            "isExpandable": true
           },
           {
             "name": "HULL_DRAG",
@@ -71,7 +72,8 @@
           },
           {
             "name": "TRUE_WIND",
-            "preview": "{x: 0, y: -10}"
+            "preview": "{x: 0, y: -10}",
+            "isExpandable": true
           },
           {
             "name": "WIND_SPEED",
@@ -79,7 +81,8 @@
           },
           {
             "name": "best",
-            "preview": "{headingDegrees: 50, heading: {x: 0.766044443118978, y: 0.6427876096865394}, speed: 4.602882375820057, velocity: {x: 3.…"
+            "preview": "{headingDegrees: 50, heading: {x: 0.766044443118978, y: 0.6427876096865394}, speed: 4.602882375820057, velocity: {x: 3.…",
+            "isExpandable": true
           },
           {
             "name": "computeAt",
@@ -114,15 +117,18 @@
           },
           {
             "name": "EMPTY_PARTICLES",
-            "preview": "{points: [], rowAt: -Infinity}"
+            "preview": "{points: [], rowAt: -Infinity}",
+            "isExpandable": true
           },
           {
             "name": "EMPTY_TRAIL",
-            "preview": "{points: []}"
+            "preview": "{points: []}",
+            "isExpandable": true
           },
           {
             "name": "INK",
-            "preview": "{wind: \"grey\", water: \"blue\", push: \"orange\", forward: \"green\", sideways: \"red\", keel: \"violet\"}"
+            "preview": "{wind: \"grey\", water: \"blue\", push: \"orange\", forward: \"green\", sideways: \"red\", keel: \"violet\"}",
+            "isExpandable": true
           },
           {
             "name": "LABEL_FONT",

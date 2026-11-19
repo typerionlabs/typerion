@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "75c37cacfbcd2877f87f5161540eb78517b13b58ca212fb7c68eb6a752fbce68",
-  "frameCssHash": "b329afec740ae0630585a28b61317620bc5c47dfd0a55febfcd4f45337db05e7",
+  "frameCssHash": "18613b3e9f8b2e268ce6d1bcc1b213806d1f0800a01ec8237fd7ca0922cad8a1",
   "cells": [
     [
       "planets",
@@ -12,15 +12,18 @@
         "exports": [
           {
             "name": "byKey",
-            "preview": "{Mercury: {name: \"Mercury\", kind: \"rocky\", rings: false, moons: 0}, Venus: {name: \"Venus\", kind: \"rocky\", rings: false,…"
+            "preview": "{Mercury: {name: \"Mercury\", kind: \"rocky\", rings: false, moons: 0}, Venus: {name: \"Venus\", kind: \"rocky\", rings: false,…",
+            "isExpandable": true
           },
           {
             "name": "byName",
-            "preview": "{Mercury: {name: \"Mercury\", kind: \"rocky\", rings: false, moons: 0}, Venus: {name: \"Venus\", kind: \"rocky\", rings: false,…"
+            "preview": "{Mercury: {name: \"Mercury\", kind: \"rocky\", rings: false, moons: 0}, Venus: {name: \"Venus\", kind: \"rocky\", rings: false,…",
+            "isExpandable": true
           },
           {
             "name": "rows",
-            "preview": "[{name: \"Mercury\", kind: \"rocky\", rings: false, moons: 0}, {name: \"Venus\", kind: \"rocky\", rings: false, moons: 0}, {nam…"
+            "preview": "[{name: \"Mercury\", kind: \"rocky\", rings: false, moons: 0}, {name: \"Venus\", kind: \"rocky\", rings: false, moons: 0}, {nam…",
+            "isExpandable": true
           }
         ],
         "controls": [],
@@ -116,7 +119,8 @@
           },
           {
             "name": "moons",
-            "preview": "{Mercury: \"0 moons\", Venus: \"0 moons\", Earth: \"1 moon\", Mars: \"2 moons\", Jupiter: \"115 moons\", Saturn: \"293 moons\", Ura…"
+            "preview": "{Mercury: \"0 moons\", Venus: \"0 moons\", Earth: \"1 moon\", Mars: \"2 moons\", Jupiter: \"115 moons\", Saturn: \"293 moons\", Ura…",
+            "isExpandable": true
           },
           {
             "name": "planets",

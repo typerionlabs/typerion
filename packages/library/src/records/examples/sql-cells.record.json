@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "8c3beb49f59a6f809b6e5b6c2ca95ba20c9693e4cbb0dcfd9d69ed4a1e5584d7",
-  "frameCssHash": "b329afec740ae0630585a28b61317620bc5c47dfd0a55febfcd4f45337db05e7",
+  "frameCssHash": "18613b3e9f8b2e268ce6d1bcc1b213806d1f0800a01ec8237fd7ca0922cad8a1",
   "cells": [
     [
       "missions",
@@ -12,15 +12,18 @@
         "exports": [
           {
             "name": "byKey",
-            "preview": "{\"Mariner 2\": {mission: \"Mariner 2\", target: \"Venus\", kind: \"flyby\", launched: 1962-08-27T00:00:00.000Z}, \"Mariner 4\": …"
+            "preview": "{\"Mariner 2\": {mission: \"Mariner 2\", target: \"Venus\", kind: \"flyby\", launched: 1962-08-27T00:00:00.000Z}, \"Mariner 4\": …",
+            "isExpandable": true
           },
           {
             "name": "byMission",
-            "preview": "{\"Mariner 2\": {mission: \"Mariner 2\", target: \"Venus\", kind: \"flyby\", launched: 1962-08-27T00:00:00.000Z}, \"Mariner 4\": …"
+            "preview": "{\"Mariner 2\": {mission: \"Mariner 2\", target: \"Venus\", kind: \"flyby\", launched: 1962-08-27T00:00:00.000Z}, \"Mariner 4\": …",
+            "isExpandable": true
           },
           {
             "name": "rows",
-            "preview": "[{mission: \"Mariner 2\", target: \"Venus\", kind: \"flyby\", launched: 1962-08-27T00:00:00.000Z}, {mission: \"Mariner 4\", tar…"
+            "preview": "[{mission: \"Mariner 2\", target: \"Venus\", kind: \"flyby\", launched: 1962-08-27T00:00:00.000Z}, {mission: \"Mariner 4\", tar…",
+            "isExpandable": true
           }
         ],
         "controls": [],
@@ -120,7 +123,8 @@
         "exports": [
           {
             "name": "rows",
-            "preview": "[{target: \"Mars\", missions: 4, first: 1964-11-28T00:00:00.000Z}, {target: \"Venus\", missions: 3, first: 1962-08-27T00:00…"
+            "preview": "[{target: \"Mars\", missions: 4, first: 1964-11-28T00:00:00.000Z}, {target: \"Venus\", missions: 3, first: 1962-08-27T00:00…",
+            "isExpandable": true
           }
         ],
         "controls": [],
@@ -246,7 +250,8 @@
         "exports": [
           {
             "name": "rows",
-            "preview": "[{mission: \"Mariner 2\", target: \"Venus\", launched: 1962-08-27T00:00:00.000Z}, {mission: \"Mariner 4\", target: \"Mars\", la…"
+            "preview": "[{mission: \"Mariner 2\", target: \"Venus\", launched: 1962-08-27T00:00:00.000Z}, {mission: \"Mariner 4\", target: \"Mars\", la…",
+            "isExpandable": true
           }
         ],
         "controls": [],
@@ -332,7 +337,8 @@
         "exports": [
           {
             "name": "distances",
-            "preview": "[{planet: \"Mercury\", au: 0.39}, {planet: \"Venus\", au: 0.72}, {planet: \"Mars\", au: 1.52}, {planet: \"Jupiter\", au: 5.2}, …"
+            "preview": "[{planet: \"Mercury\", au: 0.39}, {planet: \"Venus\", au: 0.72}, {planet: \"Mars\", au: 1.52}, {planet: \"Jupiter\", au: 5.2}, …",
+            "isExpandable": true
           }
         ],
         "controls": []
@@ -347,7 +353,8 @@
         "exports": [
           {
             "name": "rows",
-            "preview": "[{mission: \"Voyager 2\", target: \"Neptune\", au: 30.07}, {mission: \"Cassini\", target: \"Saturn\", au: 9.58}, {mission: \"Gal…"
+            "preview": "[{mission: \"Voyager 2\", target: \"Neptune\", au: 30.07}, {mission: \"Cassini\", target: \"Saturn\", au: 9.58}, {mission: \"Gal…",
+            "isExpandable": true
           }
         ],
         "controls": [],
@@ -408,7 +415,8 @@
         "exports": [
           {
             "name": "rows",
-            "preview": "[{target: \"Mars\", missions: 4}, {target: \"Venus\", missions: 3}, {target: \"Jupiter\", missions: 2}, {target: \"Mercury\", m…"
+            "preview": "[{target: \"Mars\", missions: 4}, {target: \"Venus\", missions: 3}, {target: \"Jupiter\", missions: 2}, {target: \"Mercury\", m…",
+            "isExpandable": true
           }
         ],
         "controls": [],
@@ -515,7 +523,8 @@
         "exports": [
           {
             "name": "rows",
-            "preview": "[{mission: \"Magellan\", kind: \"orbiter\", launched: 1989-05-04T00:00:00.000Z}, {mission: \"Galileo\", kind: \"orbiter\", laun…"
+            "preview": "[{mission: \"Magellan\", kind: \"orbiter\", launched: 1989-05-04T00:00:00.000Z}, {mission: \"Galileo\", kind: \"orbiter\", laun…",
+            "isExpandable": true
           }
         ],
         "controls": [],

@@ -67,25 +67,12 @@ test('a TypeScript object, a Python dict and an R list open level by level, and 
   expect(errors).toEqual([]);
 });
 
-test('a recorded article shows its values before its runtime loads, and they open once it runs', async ({
-  page
-}) => {
-  test.setTimeout(LOAD_MS);
+test("a recorded article shows its values when its runtime can't load", async ({page}) => {
   const errors = collectErrors(page);
   await page.route(/\/runtime\.html(?:\?|$)/, route => route.abort());
   await gotoHydrated(page, RECORDED_ARTICLE);
   const recorded = page.getByLabel('Values of cell lookups', {exact: true});
   await expect(recorded.getByLabel(/^ringed = /)).toContainText('["Jupiter", "Saturn"');
-
-  await page.unrouteAll({behavior: 'ignoreErrors'});
-  await gotoHydrated(page, RECORDED_ARTICLE);
-  // A reader's cells run as they near the screen.
-  await page.getByRole('listitem', {name: 'Cell lookups', exact: true}).scrollIntoViewIfNeeded();
-  const live = page.getByRole('treegrid', {name: 'Values of cell lookups', exact: true});
-  const ringed = live.getByRole('row', {name: /^ringed/});
-  await expect(ringed).toHaveAttribute('aria-expanded', 'false', {timeout: LOAD_MS});
-  await ringed.click();
-  await expect(live.getByRole('row', {name: /^0/})).toContainText('"Jupiter"');
   expect(errors).toEqual([]);
 });
 
@@ -94,7 +81,7 @@ test("a recorded article's value rows hold their place as the page hydrates and 
 }) => {
   test.setTimeout(LOAD_MS);
   // No runtime, so what's measured is the page hydrating and the tree taking over, and never a live
-  // run, whose value can open where the record's could not.
+  // run.
   await page.route(/\/runtime\.html(?:\?|$)/, route => route.abort());
   const gate = Promise.withResolvers<void>();
   await page.route('**/*', async route => {
@@ -118,29 +105,28 @@ test("a recorded article's value rows hold their place as the page hydrates and 
   expect(await readPageBox(ringed)).toEqual(before);
 });
 
-test('a recorded value that its live run finds can open moves nothing, its row nor the cell below', async ({
+test('a recorded value opens before its runtime loads, and fills in where it stands once it runs', async ({
   page
 }) => {
   test.setTimeout(LOAD_MS);
-  // The library's record predates the inspector, so it says no value opens until the live run does.
   const runtime = Promise.withResolvers<void>();
   await page.route(/\/runtime\.html(?:\?|$)/, async route => {
     await runtime.promise;
     await route.fallback();
   });
   await gotoHydrated(page, RECORDED_ARTICLE);
-  const cell = page.getByRole('listitem', {name: 'Cell lookups', exact: true});
-  await cell.scrollIntoViewIfNeeded();
+  await page.getByRole('listitem', {name: 'Cell lookups', exact: true}).scrollIntoViewIfNeeded();
   const values = page.getByRole('treegrid', {name: 'Values of cell lookups', exact: true});
   const ringed = values.getByRole('row', {name: /^ringed = /});
-  await expect(ringed).not.toHaveAttribute('aria-expanded');
-  const below = cell.locator('xpath=following-sibling::*[1]');
-  const before = [await readPageBox(ringed), await readPageBox(below)];
+  await expect(ringed).toHaveAttribute('aria-expanded', 'false');
+  await ringed.click();
+  await expect(values.getByText('Opens once the notebook runs.')).toBeVisible();
+  const before = await readPageBox(ringed);
 
   runtime.resolve();
-  await expect(ringed).toHaveAttribute('aria-expanded', 'false', {timeout: LOAD_MS});
+  await expect(values.getByRole('row', {name: /^0/})).toContainText('"Jupiter"', {timeout: LOAD_MS});
 
-  expect([await readPageBox(ringed), await readPageBox(below)]).toEqual(before);
+  expect(await readPageBox(ringed)).toEqual(before);
 });
 
 /*

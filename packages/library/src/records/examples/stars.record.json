@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "b03403ee738b0e86647fd7b54ecfeffccf6f91ebccce40c397a9bc3e74ba7e9d",
-  "frameCssHash": "b329afec740ae0630585a28b61317620bc5c47dfd0a55febfcd4f45337db05e7",
+  "frameCssHash": "18613b3e9f8b2e268ce6d1bcc1b213806d1f0800a01ec8237fd7ca0922cad8a1",
   "cells": [
     [
       "light",
@@ -129,7 +129,8 @@
         "exports": [
           {
             "name": "rows",
-            "preview": "[{rightAscensionHours: 6.7525, declinationDegrees: -16.716, apparentMagnitude: -1.44, absoluteMagnitude: 1.45, colorInd…"
+            "preview": "[{rightAscensionHours: 6.7525, declinationDegrees: -16.716, apparentMagnitude: -1.44, absoluteMagnitude: 1.45, colorInd…",
+            "isExpandable": true
           }
         ],
         "controls": [],
@@ -261,7 +262,8 @@
           },
           {
             "name": "stars",
-            "preview": "[{rightAscensionHours: 6.7525, declinationDegrees: -16.716, apparentMagnitude: -1.44, absoluteMagnitude: 1.45, kelvin: …"
+            "preview": "[{rightAscensionHours: 6.7525, declinationDegrees: -16.716, apparentMagnitude: -1.44, absoluteMagnitude: 1.45, kelvin: …",
+            "isExpandable": true
           }
         ],
         "controls": []
@@ -276,15 +278,18 @@
         "exports": [
           {
             "name": "byKey",
-            "preview": "{Betelgeuse: {name: \"Betelgeuse\", kelvin: 3600}, Rigel: {name: \"Rigel\", kelvin: 12100}}"
+            "preview": "{Betelgeuse: {name: \"Betelgeuse\", kelvin: 3600}, Rigel: {name: \"Rigel\", kelvin: 12100}}",
+            "isExpandable": true
           },
           {
             "name": "byName",
-            "preview": "{Betelgeuse: {name: \"Betelgeuse\", kelvin: 3600}, Rigel: {name: \"Rigel\", kelvin: 12100}}"
+            "preview": "{Betelgeuse: {name: \"Betelgeuse\", kelvin: 3600}, Rigel: {name: \"Rigel\", kelvin: 12100}}",
+            "isExpandable": true
           },
           {
             "name": "rows",
-            "preview": "[{name: \"Betelgeuse\", kelvin: 3600}, {name: \"Rigel\", kelvin: 12100}]"
+            "preview": "[{name: \"Betelgeuse\", kelvin: 3600}, {name: \"Rigel\", kelvin: 12100}]",
+            "isExpandable": true
           }
         ],
         "controls": [],
@@ -451,11 +456,13 @@
           },
           {
             "name": "measuredByName",
-            "preview": "{Betelgeuse: {name: \"Betelgeuse\", kelvin: 3600}, Rigel: {name: \"Rigel\", kelvin: 12100}}"
+            "preview": "{Betelgeuse: {name: \"Betelgeuse\", kelvin: 3600}, Rigel: {name: \"Rigel\", kelvin: 12100}}",
+            "isExpandable": true
           },
           {
             "name": "stars",
-            "preview": "[{rightAscensionHours: 6.7525, declinationDegrees: -16.716, apparentMagnitude: -1.44, absoluteMagnitude: 1.45, kelvin: …"
+            "preview": "[{rightAscensionHours: 6.7525, declinationDegrees: -16.716, apparentMagnitude: -1.44, absoluteMagnitude: 1.45, kelvin: …",
+            "isExpandable": true
           },
           {
             "name": "temperatureSlider",

@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "ebe9ca0599014eb39cf070fd8e2cbf359086c40d9e15f254101235349de6a0ba",
-  "frameCssHash": "b329afec740ae0630585a28b61317620bc5c47dfd0a55febfcd4f45337db05e7",
+  "frameCssHash": "18613b3e9f8b2e268ce6d1bcc1b213806d1f0800a01ec8237fd7ca0922cad8a1",
   "cells": [
     [
       "days",
@@ -12,15 +12,18 @@
         "exports": [
           {
             "name": "byDay",
-            "preview": "{\"2025-01-01\": {day: \"2025-01-01\", high: 7.2, rain: 1.4, kind: \"wet\"}, \"2025-01-02\": {day: \"2025-01-02\", high: 7.1, rai…"
+            "preview": "{\"2025-01-01\": {day: \"2025-01-01\", high: 7.2, rain: 1.4, kind: \"wet\"}, \"2025-01-02\": {day: \"2025-01-02\", high: 7.1, rai…",
+            "isExpandable": true
           },
           {
             "name": "byKey",
-            "preview": "{\"2025-01-01\": {day: \"2025-01-01\", high: 7.2, rain: 1.4, kind: \"wet\"}, \"2025-01-02\": {day: \"2025-01-02\", high: 7.1, rai…"
+            "preview": "{\"2025-01-01\": {day: \"2025-01-01\", high: 7.2, rain: 1.4, kind: \"wet\"}, \"2025-01-02\": {day: \"2025-01-02\", high: 7.1, rai…",
+            "isExpandable": true
           },
           {
             "name": "rows",
-            "preview": "[{day: \"2025-01-01\", high: 7.2, rain: 1.4, kind: \"wet\"}, {day: \"2025-01-02\", high: 7.1, rain: 2.4, kind: \"wet\"}, {day: …"
+            "preview": "[{day: \"2025-01-01\", high: 7.2, rain: 1.4, kind: \"wet\"}, {day: \"2025-01-02\", high: 7.1, rain: 2.4, kind: \"wet\"}, {day: …",
+            "isExpandable": true
           }
         ],
         "controls": [],
@@ -206,7 +209,8 @@
         "exports": [
           {
             "name": "altair_slices",
-            "preview": "{isPicked: false, rows: []}"
+            "preview": "{isPicked: false, rows: []}",
+            "isExpandable": true
           }
         ],
         "controls": [
@@ -263,7 +267,8 @@
         "exports": [
           {
             "name": "ggplot_slices",
-            "preview": "{isPicked: false, rows: []}"
+            "preview": "{isPicked: false, rows: []}",
+            "isExpandable": true
           }
         ],
         "controls": [
@@ -771,7 +776,8 @@
         "exports": [
           {
             "name": "plotly_waterfall",
-            "preview": "{isPicked: false, range: undefined, categories: [\"Jan\", \"Feb\", \"Mar\", \"Apr\", \"May\", \"Jun\", \"Jul\", \"Aug\", \"Sep\", \"Oct\", …"
+            "preview": "{isPicked: false, range: undefined, categories: [\"Jan\", \"Feb\", \"Mar\", \"Apr\", \"May\", \"Jun\", \"Jul\", \"Aug\", \"Sep\", \"Oct\", …",
+            "isExpandable": true
           }
         ],
         "controls": [
@@ -1043,7 +1049,8 @@
         "exports": [
           {
             "name": "plotly_funnel",
-            "preview": "{isPicked: false, range: undefined, categories: [\"Every day\", \"Dry\", \"Dry, above 15 °C\", \"Dry, above 15 °C, clear\"], co…"
+            "preview": "{isPicked: false, range: undefined, categories: [\"Every day\", \"Dry\", \"Dry, above 15 °C\", \"Dry, above 15 °C, clear\"], co…",
+            "isExpandable": true
           }
         ],
         "controls": [

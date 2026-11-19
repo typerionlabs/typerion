@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "fb732ae4132614a13727e88c0e605f277b9eb500951b1b520fa4657972d9ec80",
-  "frameCssHash": "b329afec740ae0630585a28b61317620bc5c47dfd0a55febfcd4f45337db05e7",
+  "frameCssHash": "18613b3e9f8b2e268ce6d1bcc1b213806d1f0800a01ec8237fd7ca0922cad8a1",
   "cells": [
     [
       "seeds",
@@ -153,7 +153,8 @@
         "exports": [
           {
             "name": "COMPARISON_ANGLES",
-            "preview": "[{degrees: 120, caption: \"120°, a third of a turn\"}, {degrees: 135, caption: \"135°, three eighths\"}, {degrees: 137.508,…"
+            "preview": "[{degrees: 120, caption: \"120°, a third of a turn\"}, {degrees: 135, caption: \"135°, three eighths\"}, {degrees: 137.508,…",
+            "isExpandable": true
           }
         ],
         "controls": []

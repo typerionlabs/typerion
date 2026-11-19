@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "b6e73043ec8055c2e6a3d6f22aa790c36cd4600040a2206816f94b0f746b8656",
-  "frameCssHash": "b329afec740ae0630585a28b61317620bc5c47dfd0a55febfcd4f45337db05e7",
+  "frameCssHash": "18613b3e9f8b2e268ce6d1bcc1b213806d1f0800a01ec8237fd7ca0922cad8a1",
   "cells": [
     [
       "gauge",
@@ -185,7 +185,8 @@
           },
           {
             "name": "week",
-            "preview": "[{day: \"Monday\", amount: 15}, {day: \"Tuesday\", amount: 25}, {day: \"Wednesday\", amount: 40}, {day: \"Thursday\", amount: 2…"
+            "preview": "[{day: \"Monday\", amount: 15}, {day: \"Tuesday\", amount: 25}, {day: \"Wednesday\", amount: 40}, {day: \"Thursday\", amount: 2…",
+            "isExpandable": true
           },
           {
             "name": "summary",
@@ -294,7 +295,8 @@
         "exports": [
           {
             "name": "band",
-            "preview": "[20, 60]"
+            "preview": "[20, 60]",
+            "isExpandable": true
           },
           {
             "name": "goal",
@@ -314,7 +316,8 @@
           },
           {
             "name": "away",
-            "preview": "[2026-10-27T00:00:00.000Z, 2026-10-28T00:00:00.000Z]"
+            "preview": "[2026-10-27T00:00:00.000Z, 2026-10-28T00:00:00.000Z]",
+            "isExpandable": true
           },
           {
             "name": "reminder",
@@ -326,7 +329,8 @@
           },
           {
             "name": "day_pick",
-            "preview": "{isPicked: false, range: undefined, categories: [\"Mon 26\", \"Tue 27\", \"Wed 28\", \"Thu 29\", \"Fri 30\", \"Sat 31\", \"Sun 1\"], …"
+            "preview": "{isPicked: false, range: undefined, categories: [\"Mon 26\", \"Tue 27\", \"Wed 28\", \"Thu 29\", \"Fri 30\", \"Sat 31\", \"Sun 1\"], …",
+            "isExpandable": true
           }
         ],
         "controls": [
@@ -467,7 +471,8 @@
         "exports": [
           {
             "name": "span",
-            "preview": "{isPicked: false, range: [2026-10-26T00:00:00.000Z, 2026-11-01T00:00:00.000Z], categories: undefined, contains: [Functi…"
+            "preview": "{isPicked: false, range: [2026-10-26T00:00:00.000Z, 2026-11-01T00:00:00.000Z], categories: undefined, contains: [Functi…",
+            "isExpandable": true
           }
         ],
         "controls": [
@@ -550,7 +555,8 @@
         "exports": [
           {
             "name": "frame",
-            "preview": "[{day: \"Monday\", amount: 15, share: 0.15}, {day: \"Tuesday\", amount: 25, share: 0.25}, {day: \"Wednesday\", amount: 40, sh…"
+            "preview": "[{day: \"Monday\", amount: 15, share: 0.15}, {day: \"Tuesday\", amount: 25, share: 0.25}, {day: \"Wednesday\", amount: 40, sh…",
+            "isExpandable": true
           },
           {
             "name": "picked",
@@ -646,11 +652,13 @@
           },
           {
             "name": "chart_days",
-            "preview": "[\"Mon 26\", \"Tue 27\", \"Wed 28\", \"Thu 29\", \"Fri 30\", \"Sat 31\", \"Sun 1\"]"
+            "preview": "[\"Mon 26\", \"Tue 27\", \"Wed 28\", \"Thu 29\", \"Fri 30\", \"Sat 31\", \"Sun 1\"]",
+            "isExpandable": true
           },
           {
             "name": "span_days",
-            "preview": "[\"2026-10-26\", \"2026-11-01\"]"
+            "preview": "[\"2026-10-26\", \"2026-11-01\"]",
+            "isExpandable": true
           }
         ],
         "controls": []
@@ -680,7 +688,8 @@
         "exports": [
           {
             "name": "busiest",
-            "preview": "{day: \"Wednesday\", amount: 40}"
+            "preview": "{day: \"Wednesday\", amount: 40}",
+            "isExpandable": true
           }
         ],
         "controls": []

@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "b9c2fef79109470a0c273ff472c0ea985b81b91f6d165bf84277b2affdf6b51d",
-  "frameCssHash": "b329afec740ae0630585a28b61317620bc5c47dfd0a55febfcd4f45337db05e7",
+  "frameCssHash": "18613b3e9f8b2e268ce6d1bcc1b213806d1f0800a01ec8237fd7ca0922cad8a1",
   "cells": [
     [
       "inks",
@@ -189,7 +189,8 @@
         "exports": [
           {
             "name": "WEEKDAYS",
-            "preview": "[\"Monday\", \"Tuesday\", \"Wednesday\", \"Thursday\", \"Friday\", \"Saturday\", \"Sunday\"]"
+            "preview": "[\"Monday\", \"Tuesday\", \"Wednesday\", \"Thursday\", \"Friday\", \"Saturday\", \"Sunday\"]",
+            "isExpandable": true
           },
           {
             "name": "changes",
@@ -697,7 +698,8 @@
         "exports": [
           {
             "name": "chartDays",
-            "preview": "[\"Mon 26\", \"Tue 27\", \"Wed 28\", \"Thu 29\", \"Fri 30\", \"Sat 31\", \"Sun 1\"]"
+            "preview": "[\"Mon 26\", \"Tue 27\", \"Wed 28\", \"Thu 29\", \"Fri 30\", \"Sat 31\", \"Sun 1\"]",
+            "isExpandable": true
           },
           {
             "name": "pickedAmount",
@@ -709,7 +711,8 @@
           },
           {
             "name": "spanDays",
-            "preview": "[\"2026-10-26\", \"2026-11-01\"]"
+            "preview": "[\"2026-10-26\", \"2026-11-01\"]",
+            "isExpandable": true
           }
         ],
         "controls": []
