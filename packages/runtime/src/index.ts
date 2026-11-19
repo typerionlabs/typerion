@@ -40,7 +40,6 @@ export type {
   FrameTheme,
   LegendEntry,
   LogLevel,
-  PackageStores,
   RAnswer,
   RQuestion,
   RunCell,
@@ -49,5 +48,6 @@ export type {
   ViewShell
 } from '#/schemas/messages.ts';
 export {MAX_CHECKED_R_PACKAGES} from '#/schemas/messages.ts';
+export type {PackageStores} from '#/schemas/packageStores.ts';
 export type {InspectedLevel} from '#/schemas/outputValues.ts';
 export type {RPackageCheck} from '#/sandbox/r/rPackageIndex.ts';

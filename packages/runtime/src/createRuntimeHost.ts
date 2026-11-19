@@ -27,7 +27,6 @@ import {
   MAX_DROP_CELLS,
   MAX_TICK_MS,
   moduleUrlByPackageSchema,
-  parsePackageStores,
   RUNTIME_CHANNEL,
   runCellsSchema,
   runtimeEnvelopeSchema,
@@ -37,7 +36,6 @@ import type {
   chartRedrawnMessageSchema,
   FrameTheme,
   HostMessage,
-  PackageStores,
   RAnswer,
   RQuestion,
   RunCell,
@@ -45,6 +43,8 @@ import type {
   SqlCheckAnswer
 } from '#/schemas/messages.ts';
 import type {InspectedLevel} from '#/schemas/outputValues.ts';
+import {parsePackageStores} from '#/schemas/packageStores.ts';
+import type {PackageStores} from '#/schemas/packageStores.ts';
 import type {TableMatch, TablePage, TableQuery, TableSelection} from '#/schemas/tables.ts';
 
 /*

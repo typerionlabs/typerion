@@ -132,11 +132,11 @@ import type {
   LogLevel,
   PackageEcosystem,
   PackagePin,
-  PackageStores,
   RunCell,
   RuntimeMessage
 } from '#/schemas/messages.ts';
 import type {InspectedLevel} from '#/schemas/outputValues.ts';
+import type {PackageStores} from '#/schemas/packageStores.ts';
 import type {TableData, TablePage, TableQuery, TableSelection} from '#/schemas/tables.ts';
 
 /*

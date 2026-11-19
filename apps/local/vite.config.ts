@@ -33,6 +33,22 @@ const tailnet = readTailnet(process.env);
 export default defineConfig({
   build: {license: {fileName: NOTICES_FILE_NAME}},
   worker: {format: 'es'},
+  environments: {
+    client: {
+      build: {
+        rolldownOptions: {
+          output: {
+            codeSplitting: {
+              // Everything the entry imports ships as one chunk. Split automatically, it came as dozens
+              // of small files, and over the six connections a browser opens to an HTTP/1.1 host each
+              // extra wave of them costs a phone a round trip before the page settles.
+              groups: [{name: 'initial', tags: ['$initial']}]
+            }
+          }
+        }
+      }
+    }
+  },
   server: {
     host: APP_HOSTNAME,
     port: DEV_PORT,

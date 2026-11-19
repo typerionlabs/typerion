@@ -1,6 +1,5 @@
 import {useMutation} from '@tanstack/react-query';
 import type {UseMutationResult} from '@tanstack/react-query';
-import {readNotebookFile, recognizeOtherNotebook} from '@typerionlabs/format';
 import {Button, FileField, FileTrigger, useIsHydrated} from '@typerionlabs/ui';
 import {useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState} from 'react';
 import type {ReactNode, RefObject} from 'react';
@@ -362,7 +361,11 @@ async function openNotebookFile(file: File, store: EditorHost['store']): Promise
  */
 async function openAdmittedFile(file: File, store: EditorHost['store']): Promise<NotebookOpened> {
   checkAdmitted(store);
-  const text = await file.text();
+  // The format's parser loads only once a file is chosen, so the page that offers one never pays for it.
+  const [text, {readNotebookFile, recognizeOtherNotebook}] = await Promise.all([
+    file.text(),
+    import('@typerionlabs/format')
+  ]);
   checkAdmitted(store);
   const kind = recognizeOtherNotebook(file.name, text);
   if (kind !== undefined) {

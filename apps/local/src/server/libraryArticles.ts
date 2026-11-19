@@ -2,6 +2,9 @@
  * The app's library articles, each read from the build and the record the library keeps for it.
  */
 
+import {createRequire} from 'node:module';
+import {fileURLToPath, pathToFileURL} from 'node:url';
+
 import {computeReaderBuildRecording, readReaderBuild} from '@typerionlabs/editor/schemas';
 import type {ReaderBuildReading, ReaderBuildRecord} from '@typerionlabs/editor/schemas';
 import {createLibraryArticles} from '@typerionlabs/library';
@@ -14,6 +17,17 @@ import type {RecordedViewIdentity} from '@typerionlabs/runtime/recording';
 /*
  * Constants.
  */
+
+/**
+ * Where the runtime's build writes its sandbox pages, found through the package rather than its `pages`
+ * module's own address, which moves once the server is bundled.
+ */
+const SANDBOX_DIR = fileURLToPath(
+  new URL(
+    '../dist/sandbox/',
+    pathToFileURL(createRequire(import.meta.url).resolve('@typerionlabs/runtime/pages'))
+  )
+);
 
 export const libraryArticles = createLibraryArticles({prepare: readBuiltArticle});
 
@@ -35,7 +49,11 @@ async function readBuiltArticle(workspace: string, name: string): Promise<Reader
   if (reading.kind !== 'read') {
     return reading;
   }
-  const recording = await computeReaderBuildRecording(reading.source, build.text, readFramePagesText());
+  const recording = await computeReaderBuildRecording(
+    reading.source,
+    build.text,
+    readFramePagesText(SANDBOX_DIR)
+  );
   const cellNames = new Set(reading.source.page.cells.map(cell => cell.name));
   const record = await readArticleRecord(workspace, name, {...recording, cellNames});
   return {...reading, recording, record};

@@ -4,7 +4,6 @@
  * refuses storage fails loudly rather than losing an author's work later.
  */
 
-import {readNotebookFile, writeNotebookFile} from '@typerionlabs/format';
 import type {Notebook} from '@typerionlabs/format';
 import {BROWSER_HOLDS_NO_FILES} from '@typerionlabs/runtime';
 import * as v from 'valibot';
@@ -152,6 +151,8 @@ export function createBrowserStore(): NotebookStore {
     if (!v.safeParse(idSchema, id).success) {
       throw new StoreRefusal("This isn't a notebook's id.");
     }
+    // Read before the transaction opens, which would commit while the format's parser loads.
+    const title = await readTitle(text);
     const draft = await withStore('readwrite', async store => {
       const found = await request(store.getKey(id));
       if (found !== undefined) {
@@ -173,7 +174,7 @@ export function createBrowserStore(): NotebookStore {
       if (hasJournalForCreate(id)) {
         throw new StoreRefusal('This browser already has unsaved work for a notebook with this id.');
       }
-      const added: Draft = {id, text, title: readTitle(text), editedAt: Date.now(), version: 1};
+      const added: Draft = {id, text, title, editedAt: Date.now(), version: 1};
       await request(store.add(added));
       return added;
     });
@@ -201,8 +202,11 @@ export function createBrowserStore(): NotebookStore {
         return () => undefined;
       }
     },
-    create: (notebook, options) =>
-      insertDraft(options?.id ?? createId(), writeNotebookFile(notebook ?? computeNewNotebook())),
+    create: async (notebook, options) => {
+      const id = options?.id ?? createId();
+      const {writeNotebookFile} = await import('@typerionlabs/format');
+      return insertDraft(id, writeNotebookFile(notebook ?? computeNewNotebook()));
+    },
     open: async id => {
       const draft = await withStore('readonly', async store => {
         const found = await readDraft(store, id);
@@ -220,7 +224,8 @@ export function createBrowserStore(): NotebookStore {
       return draft === undefined ? undefined : computeOpening(draft, []);
     },
     save: async (id, text, over) => {
-      const saved = await withStore('readwrite', store => saveDraft(store, id, text, over));
+      const title = await readTitle(text);
+      const saved = await withStore('readwrite', store => saveDraft(store, {id, text, title}, over));
       if (saved.draft === undefined) {
         return saved.answer;
       }
@@ -500,8 +505,7 @@ function computeOpening(draft: Draft, journals: ReturnType<typeof listJournals>)
  */
 async function saveDraft(
   store: IDBObjectStore,
-  id: string,
-  text: string,
+  {id, text, title}: {readonly id: string; readonly text: string; readonly title: string},
   over: string
 ): Promise<{readonly answer: SaveAnswer; readonly draft: Draft | undefined}> {
   const found = await readDraft(store, id);
@@ -519,7 +523,7 @@ async function saveDraft(
   if (String(found.version) !== over) {
     return {answer: {kind: 'conflict', current: String(found.version)}, draft: undefined};
   }
-  const draft = {...found, text, title: readTitle(text), editedAt: Date.now(), version: found.version + 1};
+  const draft = {...found, text, title, editedAt: Date.now(), version: found.version + 1};
   await request(store.put(draft));
   return {answer: {kind: 'saved', version: String(draft.version)}, draft};
 }
@@ -727,8 +731,12 @@ function computeNewNotebook(): Notebook {
   };
 }
 
-/** The title the text names, `''` for none or for a text that doesn't read. */
-function readTitle(text: string): string {
+/**
+ * The title the text names, `''` for none or for a text that doesn't read. The format's parser loads
+ * only when a draft is written, so a page that lists drafts never pays for it.
+ */
+async function readTitle(text: string): Promise<string> {
+  const {readNotebookFile} = await import('@typerionlabs/format');
   return readNotebookFile(text).notebook?.title ?? '';
 }
 

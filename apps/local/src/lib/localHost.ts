@@ -9,7 +9,7 @@ import {
   LIBRARY_SECTIONS,
   searchLibraryNodes
 } from '@typerionlabs/library';
-import {parsePackageStores} from '@typerionlabs/runtime/schemas';
+import {parsePackageStores} from '@typerionlabs/runtime/package-stores';
 import {createElement} from 'react';
 import * as v from 'valibot';
 

@@ -1,6 +1,6 @@
 import {defineConfig} from '@playwright/test';
 
-import base, {BASE_URL, BUILT_APP_SPEC, DESKTOP, E2E_PORT} from './playwright.config.ts';
+import base, {BASE_URL, BUILT_APP_SPECS, DESKTOP, E2E_PORT} from './playwright.config.ts';
 
 /*
  * Config.
@@ -10,7 +10,7 @@ export default defineConfig({
   ...base,
   // Dev dependency warming requests source modules that the built app does not serve.
   globalSetup: undefined,
-  testMatch: [BUILT_APP_SPEC, '**/servers.spec.ts'],
+  testMatch: [...BUILT_APP_SPECS, '**/servers.spec.ts'],
   projects: [DESKTOP],
   webServer: {
     command: `bun run --cwd ../../packages/runtime build && bun run build && bun run preview --port ${E2E_PORT}`,

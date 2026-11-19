@@ -22,8 +22,8 @@ const CHROMIUM = {...devices['Desktop Chrome'], channel: 'chromium'};
 /** Desktop Chromium, which every config runs its own specs on. */
 export const DESKTOP = {name: 'desktop', use: CHROMIUM};
 
-/** Latency budgets use the built app, never the dev server's dependency warming. */
-export const BUILT_APP_SPEC = '**/largeNotebook.spec.ts';
+/** Latency and first-load budgets use the built app, never the dev server's dependency warming. */
+export const BUILT_APP_SPECS = ['**/largeNotebook.spec.ts', '**/firstLoad.spec.ts'];
 
 /** Runs only with the shared runtime files origin set, on a config of its own. */
 export const RUNTIME_FILES_SPEC = '**/runtimeFiles.spec.ts';
@@ -40,7 +40,7 @@ export default defineConfig({
   timeout: 90_000,
   use: {baseURL: BASE_URL, trace: 'retain-on-failure'},
   projects: [
-    {...DESKTOP, testIgnore: ['**/*.touch.spec.ts', BUILT_APP_SPEC, RUNTIME_FILES_SPEC]},
+    {...DESKTOP, testIgnore: ['**/*.touch.spec.ts', ...BUILT_APP_SPECS, RUNTIME_FILES_SPEC]},
     {
       name: 'webkit',
       testMatch: [
@@ -83,7 +83,7 @@ export default defineConfig({
         // A resting pointer, F12 and F2 are a desktop's. A touch
         // screen reaches them by the cursor hover's buttons.
         'sqlSymbols.spec.ts',
-        BUILT_APP_SPEC,
+        ...BUILT_APP_SPECS,
         RUNTIME_FILES_SPEC
       ],
       use: {...CHROMIUM, viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true}

@@ -8,7 +8,8 @@ import {inject} from 'vite-plus/test';
 import {createRuntimeHost} from '#/createRuntimeHost.ts';
 import type {FileAnswer, RuntimeHost, RuntimeLoad} from '#/createRuntimeHost.ts';
 import {BROWSER_HOLDS_NO_FILES} from '#/dataFileSentences.ts';
-import type {FrameTheme, PackageStores, RuntimeMessage} from '#/schemas/messages.ts';
+import type {FrameTheme, RuntimeMessage} from '#/schemas/messages.ts';
+import type {PackageStores} from '#/schemas/packageStores.ts';
 
 /*
  * Types.

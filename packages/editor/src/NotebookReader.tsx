@@ -15,7 +15,7 @@ import type {ReadRecordedFigure} from '#/recordedFigures.ts';
 import {readRecordedRun} from '#/recordedRun.ts';
 import {createRecordedTableQuery} from '#/recordedTables.ts';
 import type {ReadRecordedTable} from '#/recordedTables.ts';
-import {holdFrozenRuns} from '#/runHolds.ts';
+import type {RunAdmission} from '#/runPlan.ts';
 import {holdForErrors} from '#/runStates.ts';
 import type {RunSources} from '#/runStates.ts';
 import type {TextMarks} from '#/textTemplate.ts';
@@ -236,23 +236,21 @@ function ReaderSession({
     const recording = await openReaderRecording(recordingIdentity);
     const admission = recording === undefined ? asked : 'all';
     await session.runningRecord.prepareRun(admission === 'all' ? 'every cell' : 'automatic');
+    const holdRuns = await loadRunHolds(session.runningRecord.readFrozenCells);
     if (runtime !== runtimeRef.current) {
       return;
     }
     const restore = admitted.current?.runtime === runtime ? NO_RESTORED_CELLS : 'all';
     const program = restoreReaderState(runtime, source.program.cells, runs.read(), restore);
-    const plan = holdFrozenRuns(
-      {
-        cells: program,
-        moduleUrlByPackage: lookups.moduleUrlByPackage,
-        imports: source.program.imports,
-        executed: program.map(cell => cell.name),
-        satOut: [],
-        waitingOnByCell: new Map(),
-        signatureByCell: new Map()
-      },
-      session.runningRecord.readFrozenCells()
-    );
+    const plan = holdRuns({
+      cells: program,
+      moduleUrlByPackage: lookups.moduleUrlByPackage,
+      imports: source.program.imports,
+      executed: program.map(cell => cell.name),
+      satOut: [],
+      waitingOnByCell: new Map(),
+      signatureByCell: new Map()
+    });
     const nextRunId = runReaderProgram(
       session,
       program,
@@ -383,6 +381,20 @@ function readTextMarks({citations, notes, idPrefix, noteOwners, noteBacklinks}: 
     noteOwners: readOptionalMap(noteOwners),
     noteBacklinks: readOptionalMap(noteBacklinks)
   };
+}
+
+/**
+ * What holds back the readers of frozen cells. Only frozen cells need each cell's imports read, so a run
+ * with none admits at once and never loads that parser.
+ */
+async function loadRunHolds(
+  readFrozen: () => ReadonlySet<string>
+): Promise<(plan: RunAdmission) => RunAdmission> {
+  if (readFrozen().size === 0) {
+    return plan => plan;
+  }
+  const {holdFrozenRuns} = await import('#/runHolds.ts');
+  return plan => holdFrozenRuns(plan, readFrozen());
 }
 
 /** A record's own keys only, so a cell named for an `Object` member finds nothing it doesn't hold. */

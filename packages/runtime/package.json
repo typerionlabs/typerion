@@ -9,6 +9,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./page-recorder": "./src/pageRecorder.ts",
+    "./package-stores": "./src/schemas/packageStores.ts",
     "./pages": "./src/pages.ts",
     "./r-packages": "./src/rPackages.ts",
     "./recorded-figures": "./src/recordedFigures.ts",

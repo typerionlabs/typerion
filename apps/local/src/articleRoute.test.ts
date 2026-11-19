@@ -27,6 +27,9 @@ const APP_ROOT = fileURLToPath(new URL('..', import.meta.url));
 /** The library article's route, whose split parts carry this path before their query. */
 const ARTICLE_ROUTE = '/src/routes/_shell/$workspace/$name/index.tsx';
 
+/** A route's split part, which loads only once the reader goes to that route's page. */
+const ROUTE_PART = '?tsr-split=';
+
 /** What only the server prepares an article with, which a reader's page must never load. */
 const SERVER_ONLY_MODULES: readonly RegExp[] = [
   /\/packages\/compiler\//,
@@ -93,7 +96,11 @@ async function buildClientChunks(): Promise<ReadonlyMap<string, EmittedChunk>> {
   return chunks;
 }
 
-/** Every module the chunks `roots` hold, and every chunk they import, at once or later. */
+/**
+ * Every module the chunks `roots` hold, and every chunk they import, at once or later. The router sits in
+ * the chunk every page shares and imports each page lazily, so another route's part is another page,
+ * which this page never loads.
+ */
 function collectModules(
   chunks: ReadonlyMap<string, EmittedChunk>,
   roots: readonly string[]
@@ -109,8 +116,15 @@ function collectModules(
       modules.add(moduleId.replaceAll('\\', '/'));
     }
     for (const dependency of [...chunk.imports, ...chunk.dynamicImports]) {
-      pending.add(dependency);
+      if (!checkIsOtherRoutePart(chunks.get(dependency))) {
+        pending.add(dependency);
+      }
     }
   }
   return modules;
+}
+
+function checkIsOtherRoutePart(chunk: EmittedChunk | undefined): boolean {
+  const facade = chunk?.facadeModuleId?.replaceAll('\\', '/');
+  return facade !== undefined && facade.includes(ROUTE_PART) && !facade.includes(ARTICLE_ROUTE);
 }
