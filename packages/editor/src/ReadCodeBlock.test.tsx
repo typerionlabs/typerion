@@ -39,6 +39,7 @@ test('late real highlighting preserves source and geometry, and cannot revive re
   await document.fonts.ready;
   expect(code.textContent).toBe(SOURCE);
   expect(code.querySelector('span')).toBeNull();
+  expect(block.dataset.highlight).toBe('pending');
   expect(block.querySelector('img, script')).toBeNull();
   const before = block.getBoundingClientRect();
 
@@ -54,6 +55,7 @@ test('late real highlighting preserves source and geometry, and cannot revive re
   loading.gate.resolve();
 
   await expect.poll(() => code.querySelector('span')).not.toBeNull();
+  expect(block.dataset.highlight).toBe('done');
   const replacementCode = replaced.container.querySelector('code')!;
   await expect.poll(() => replacementCode.querySelector('span')).not.toBeNull();
   expect(code.textContent).toBe(SOURCE);

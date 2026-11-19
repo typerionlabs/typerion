@@ -45,6 +45,7 @@ const LANGUAGE_NAMES: Record<ReadCodeLanguage, string> = {
 /**
  * Plain source on the server and first paint, colored near the viewport without an editor. `markedLine`,
  * counted from 1, is a linked definition's line, tinted behind the code.
+ * Its `data-highlight` reads `done` once its colors are set, so a page shot can wait for them.
  */
 export function ReadCodeBlock({
   source,
@@ -100,6 +101,7 @@ export function ReadCodeBlock({
       role="group"
       aria-label={computeLabel(language, markedLine)}
       data-marked={markedLine === undefined ? undefined : ''}
+      data-highlight={current === undefined ? 'pending' : 'done'}
     >
       {markedLine === undefined ? code : <MarkedRun line={markedLine}>{code}</MarkedRun>}
     </pre>

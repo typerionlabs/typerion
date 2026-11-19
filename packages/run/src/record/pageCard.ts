@@ -64,6 +64,12 @@ const TEXT_PROSE = '[data-text-prose]';
 /** A cell that shows its code with what it printed or exported. */
 const CODE_WITH_OUTPUT = `${SHOWN_CELLS}:has(pre[aria-label$=" source"]):has(ol[aria-label="Console output"] li, dl[aria-label^="Values of cell "])`;
 
+/** A block of code still waiting for its colors, which reads `done` once they are set. */
+const PENDING_CODE = 'pre[data-highlight="pending"]';
+
+/** How long a shot waits for the code in view to be colored, so a highlight that fails never hangs it. */
+const HIGHLIGHT_WAIT_MS = 5000;
+
 /** The page's title and summary. */
 const PAGE_HEADING = 'header:has(> h1)';
 
@@ -88,6 +94,7 @@ export async function shootPageCard(
   }
   const {figure, anchor} = opening;
   await figure.scrollIntoViewIfNeeded();
+  await waitForCodeColors(page);
   const shot = (await figure.screenshot({type: 'png'})).toString('base64');
   const surface = await readSurface(figure);
   const canvas = await page.context().newPage();
@@ -166,6 +173,24 @@ async function findOpening(page: Page): Promise<Opening | undefined> {
     }
   }
   return undefined;
+}
+
+/**
+ * Waits until no code block in view is still waiting for its colors, or for the bound, after which the
+ * card is shot as the page stands.
+ */
+async function waitForCodeColors(page: Page): Promise<void> {
+  await page
+    .waitForFunction(
+      selector =>
+        [...document.querySelectorAll(selector)].every(block => {
+          const box = block.getBoundingClientRect();
+          return box.bottom <= 0 || box.top >= window.innerHeight;
+        }),
+      PENDING_CODE,
+      {timeout: HIGHLIGHT_WAIT_MS}
+    )
+    .catch(() => undefined);
 }
 
 /** The color behind the figure: the nearest painted background above its frame, or white. */

@@ -124,6 +124,42 @@ test('with no figure, the first code cell that printed opens the card, ahead of 
   expect(shown).not.toContain('purple');
 });
 
+test('a card waits for the code in view to be colored before it is shot', async () => {
+  const page = await openPage(
+    cellItem(
+      'count',
+      `<pre aria-label="TypeScript source" data-highlight="pending" style="${block('purple', 80)}"></pre>
+      <ol aria-label="Console output"><li>3</li></ol>
+      <script>
+        setTimeout(() => {
+          const code = document.querySelector('pre');
+          code.style.background = '${toCss('teal')}';
+          code.dataset.highlight = 'done';
+        }, 300);
+      </script>`
+    )
+  );
+
+  const shown = await readShownPaints(page, {});
+
+  expect(shown).toContain('teal');
+  expect(shown).not.toContain('purple');
+});
+
+test('code whose colors never come is shot as it stands', async () => {
+  const page = await openPage(
+    cellItem(
+      'count',
+      `<pre aria-label="TypeScript source" data-highlight="pending" style="${block('purple', 80)}"></pre>
+      <ol aria-label="Console output"><li>3</li></ol>`
+    )
+  );
+
+  const shown = await readShownPaints(page, {});
+
+  expect(shown).toContain('purple');
+});
+
 test('with no figure and no code that printed, the card is the title and summary', async () => {
   const page = await openPage(
     cellItem('intro', `<div data-text-prose="" style="${block('orange', 160)}"></div>`)

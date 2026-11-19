@@ -183,8 +183,23 @@ function readLine(source: string, start: number): string {
   return source.slice(start, source[newline - 1] === '\r' ? newline - 1 : newline);
 }
 
+/**
+ * Hands the main thread back for one task. Not a timer, which a browser clamps once nested and throttles
+ * to about one a second in a hidden tab, so an article opened in the background would color slowly.
+ */
 function yieldToMainThread(): Promise<void> {
-  return new Promise(resolve => setTimeout(resolve));
+  const {scheduler} = globalThis as {scheduler?: {yield?: () => Promise<void>}};
+  if (scheduler?.yield !== undefined) {
+    return scheduler.yield();
+  }
+  return new Promise(resolve => {
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => {
+      channel.port1.close();
+      resolve();
+    };
+    channel.port2.postMessage(undefined);
+  });
 }
 
 async function loadEngine(): Promise<RegexEngine> {

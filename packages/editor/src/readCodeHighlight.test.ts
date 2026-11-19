@@ -1,4 +1,4 @@
-import {expect, test} from 'vitest';
+import {expect, onTestFinished, test, vi} from 'vitest';
 
 import {highlightReadCode} from '#/readCodeHighlight.ts';
 import {token} from '#styled-system/tokens/index.js';
@@ -33,4 +33,16 @@ test('a comment over several lines keeps its color on each, and the code after i
   }
   const after = tokens.find(entry => entry.content.includes('const') && entry.offset > source.indexOf('*/'));
   expect(after?.color).not.toBe(COMMENT_COLOR);
+});
+
+test('code is colored while timers are held, as a hidden tab holds them', async () => {
+  vi.useFakeTimers({toFake: ['setTimeout', 'setInterval']});
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const source = Array.from({length: 30}, (_, index) => `const line${index} = ${index};`).join('\n');
+
+  const lines = await highlightReadCode(source, 'ts', new AbortController().signal);
+
+  expect(lines).toHaveLength(30);
 });
