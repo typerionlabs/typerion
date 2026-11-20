@@ -3,7 +3,7 @@ import {readdirSync, readFileSync} from 'node:fs';
 import {FORMAT_SPEC} from '@typerionlabs/format/spec';
 import {describe, expect, it} from 'vite-plus/test';
 
-import {GUIDE_TOPICS, readGuideTopic} from '#/guide/guide.ts';
+import {composeGuide, GUIDE_TOPICS, readGuideTopic} from '#/guide/guide.ts';
 
 /*
  * Constants.
@@ -33,6 +33,14 @@ const LANDED_IDS = [
 ];
 
 const TOPIC_ID = /^[a-z][a-z0-9-]*$/;
+
+const HOST_TOPIC = {
+  id: 'publishing',
+  title: 'Publishing',
+  summary: 'Publishing a notebook as a page.',
+  when: 'Before publishing.',
+  source: '# Publishing\n\nPublish it.\n'
+};
 
 /** A topic named as a cross-reference, as "See `charts`" or "The `format` topic". */
 const TOPIC_REFERENCE = /See `([a-z][a-z0-9-]*)`|The `([a-z][a-z0-9-]*)` topic/g;
@@ -125,6 +133,44 @@ describe('readGuideTopic', () => {
   it('answers undefined for an id the guide lacks, an inherited key included', () => {
     expect(readGuideTopic('nowhere')).toBeUndefined();
     expect(readGuideTopic('constructor')).toBeUndefined();
+  });
+});
+
+describe('composeGuide', () => {
+  it('is the guide itself when given no topics', () => {
+    const guide = composeGuide();
+
+    expect(guide.topics).toEqual(GUIDE_TOPICS);
+    expect(guide.readTopic('start')).toBe(readGuideTopic('start'));
+  });
+
+  it('puts a topic with a known id in its place, and a new one after the rest', () => {
+    const connect = {
+      ...HOST_TOPIC,
+      id: 'connect',
+      title: 'Connect',
+      source: '# Connect\n\nAdd the server.\n'
+    };
+    const guide = composeGuide([HOST_TOPIC, connect]);
+    const ids = guide.topics.map(topic => topic.id);
+
+    expect(ids).toEqual([...GUIDE_TOPICS.map(topic => topic.id), HOST_TOPIC.id]);
+    expect(guide.topics[ids.indexOf('connect')]).toEqual({
+      id: 'connect',
+      title: 'Connect',
+      summary: HOST_TOPIC.summary,
+      when: HOST_TOPIC.when
+    });
+    expect(guide.readTopic('connect')).toBe(connect.source);
+    expect(guide.readTopic(HOST_TOPIC.id)).toBe(HOST_TOPIC.source);
+    expect(guide.readTopic('format')).toBe(readGuideTopic('format'));
+    expect(readGuideTopic('connect')).not.toBe(connect.source);
+  });
+
+  it('refuses a malformed id, an id given twice, and a source that lacks its heading', () => {
+    expect(() => composeGuide([{...HOST_TOPIC, id: 'Publishing'}])).toThrow('"Publishing"');
+    expect(() => composeGuide([HOST_TOPIC, HOST_TOPIC])).toThrow('given twice');
+    expect(() => composeGuide([{...HOST_TOPIC, source: 'Publish it.\n'}])).toThrow('# Publishing');
   });
 });
 

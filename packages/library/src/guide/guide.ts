@@ -41,9 +41,21 @@ export type GuideTopic = {
   readonly when: string;
 };
 
+/** A topic with its Markdown, which adds a topic to a guide or takes the place of one with its id. */
+export type GuideTopicSource = GuideTopic & {readonly source: string};
+
+/** A guide's topics in reading order, with each one's Markdown by id. */
+export type Guide = {
+  readonly topics: readonly GuideTopic[];
+  /** The topic's Markdown, or `undefined` for an id the guide lacks. */
+  readonly readTopic: (id: string) => string | undefined;
+};
+
 /*
  * Constants.
  */
+
+const TOPIC_ID = /^[a-z][a-z0-9-]*$/;
 
 /** Every topic, in reading order, which a host lists them in. */
 export const GUIDE_TOPICS: readonly GuideTopic[] = Object.freeze([
@@ -154,7 +166,43 @@ const SOURCES: ReadonlyMap<string, string> = new Map([
  * Helpers.
  */
 
+/**
+ * The guide with `topics` composed in: one whose id the guide has takes that topic's place in reading
+ * order, and a new one follows the rest, in the order given. Throws for a malformed id, an id given twice,
+ * or a source whose first line isn't `# <title>`.
+ */
+export function composeGuide(topics: readonly GuideTopicSource[] = []): Guide {
+  const given = new Map<string, GuideTopicSource>();
+  for (const topic of topics) {
+    checkTopicSource(topic, given);
+    given.set(topic.id, topic);
+  }
+  const composed = [
+    ...GUIDE_TOPICS.map(topic => given.get(topic.id) ?? topic),
+    ...[...given.values()].filter(topic => !SOURCES.has(topic.id))
+  ];
+  const sources = new Map([...SOURCES, ...[...given].map(([id, topic]) => [id, topic.source] as const)]);
+  return {
+    topics: Object.freeze(composed.map(({id, title, summary, when}) => ({id, title, summary, when}))),
+    readTopic: id => sources.get(id)
+  };
+}
+
 /** The topic's Markdown, byte for byte as its file holds it, or `undefined` for an id the guide lacks. */
 export function readGuideTopic(id: string): string | undefined {
   return SOURCES.get(id);
+}
+
+function checkTopicSource(topic: GuideTopicSource, given: ReadonlyMap<string, GuideTopicSource>): void {
+  if (!TOPIC_ID.test(topic.id)) {
+    throw new Error(
+      `A guide topic's id is a lowercase letter, then letters, digits and dashes, not "${topic.id}".`
+    );
+  }
+  if (given.has(topic.id)) {
+    throw new Error(`The guide topic "${topic.id}" is given twice.`);
+  }
+  if (topic.source.split('\n', 1)[0] !== `# ${topic.title}`) {
+    throw new Error(`The guide topic "${topic.id}" must start with its heading, "# ${topic.title}".`);
+  }
 }
