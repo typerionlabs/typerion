@@ -114,7 +114,8 @@ const NODE_SUITES = [
   'src/rSessionLanguage.test.ts',
   'src/useTableFreeze.test.ts',
   'src/standInTyping.test.ts',
-  'src/sandboxPagesBuild.test.ts'
+  'src/sandboxPagesBuild.test.ts',
+  'src/readCodeHighlight.test.ts'
 ];
 
 /** Suites that run on a touch screen, in a browser that has been one since it started. */

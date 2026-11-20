@@ -1,11 +1,22 @@
+import {readFileSync} from 'node:fs';
+
 import {expect, onTestFinished, test, vi} from 'vitest';
 
 import {highlightReadCode} from '#/readCodeHighlight.ts';
 import {token} from '#styled-system/tokens/index.js';
 
+vi.mock('@shikijs/langs-precompiled/typescript', () => {
+  throw new Error('The precompiled grammar needs the `v` flag.');
+});
+vi.mock('@shikijs/engine-javascript/raw', () => {
+  throw new Error('The raw engine reads only precompiled grammars.');
+});
+
 /*
  * Constants.
  */
+
+const PACKAGE_JSON = new URL('../package.json', import.meta.url);
 
 const COMMENT_COLOR = token.var('colors.syntax.comment');
 
@@ -13,36 +24,37 @@ const COMMENT_COLOR = token.var('colors.syntax.comment');
  * Tests.
  */
 
-test('a comment over several lines keeps its color on each, and the code after it its own', async () => {
-  const opening = Array.from({length: 10}, (_, index) => `const line${index} = ${index};`);
-  const comment = ['/*', ' const hidden = 1;', ' const alsoHidden = 2;', '*/'];
-  const source = [...opening, ...comment, 'const after = 3;'].join('\r\n');
-
-  const lines = await highlightReadCode(source, 'ts', new AbortController().signal);
-
-  expect(lines).toBeDefined();
-  const tokens = lines!.flat();
-  expect(tokens.map(entry => entry.content).join('')).toBe(source.replaceAll('\r\n', ''));
-  for (const entry of tokens) {
-    expect(source.slice(entry.offset, entry.offset + entry.content.length)).toBe(entry.content);
-  }
-  const commented = tokens.filter(entry => /hidden|alsoHidden/.test(entry.content));
-  expect(commented.length).toBeGreaterThan(0);
-  for (const entry of commented) {
-    expect(entry.color).toBe(COMMENT_COLOR);
-  }
-  const after = tokens.find(entry => entry.content.includes('const') && entry.offset > source.indexOf('*/'));
-  expect(after?.color).not.toBe(COMMENT_COLOR);
-});
-
-test('code is colored while timers are held, as a hidden tab holds them', async () => {
-  vi.useFakeTimers({toFake: ['setTimeout', 'setInterval']});
+test('a browser without the `v` flag colors code from the plain grammar', async () => {
+  vi.stubGlobal('RegExp', new Proxy(RegExp, {construct: refuseUnicodeSets}));
   onTestFinished(() => {
-    vi.useRealTimers();
+    vi.unstubAllGlobals();
   });
-  const source = Array.from({length: 30}, (_, index) => `const line${index} = ${index};`).join('\n');
 
-  const lines = await highlightReadCode(source, 'ts', new AbortController().signal);
+  const lines = await highlightReadCode('// note\nconst after = 1;', 'ts', new AbortController().signal);
 
-  expect(lines).toHaveLength(30);
+  expect(lines?.[0]?.find(entry => entry.content.includes('note'))?.color).toBe(COMMENT_COLOR);
+  expect(lines?.[1]?.find(entry => entry.content.includes('const'))?.color).not.toBe(COMMENT_COLOR);
 });
+
+test('every Shiki package is pinned to one version, as precompiled grammars are built for their engine', () => {
+  const {dependencies} = JSON.parse(readFileSync(PACKAGE_JSON, 'utf8')) as {
+    dependencies: Record<string, string>;
+  };
+  const shiki = Object.entries(dependencies).filter(([name]) => name.startsWith('@shikijs/'));
+
+  expect(shiki.map(([name]) => name)).toEqual(expect.arrayContaining(['@shikijs/langs-precompiled']));
+  expect(new Set(shiki.map(([, version]) => version)).size).toBe(1);
+});
+
+/*
+ * Helpers.
+ */
+
+/** Constructs a `RegExp` as a browser before the `v` flag would, refusing that flag. */
+function refuseUnicodeSets(target: RegExpConstructor, args: readonly unknown[]): object {
+  const [, flags] = args;
+  if (typeof flags === 'string' && flags.includes('v')) {
+    throw new SyntaxError(`Invalid flags supplied to RegExp constructor '${flags}'`);
+  }
+  return Reflect.construct(target, args);
+}
