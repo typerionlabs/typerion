@@ -1162,7 +1162,8 @@ function CheckLine({
   return (
     <>
       <p className={checkLine({tone: line.tone})} role="status">
-        {line.text}
+        <span className={line.wait === undefined ? undefined : heardOnly}>{line.heard}</span>
+        <span aria-hidden>{line.wait ?? line.timing}</span>
       </p>
       {check.kind === 'unanswered' && (
         <Button size="sm" onPress={onCheckAgain}>
@@ -1316,6 +1317,9 @@ const stalePreview = css({
   fontSize: 'note',
   color: 'text.muted'
 });
+
+/** The outcome a check line keeps for screen readers while it shows what it waits for. */
+const heardOnly = css({srOnly: true});
 
 const checkLine = cva({
   base: {

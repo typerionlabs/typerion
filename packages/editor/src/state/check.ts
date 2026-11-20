@@ -12,23 +12,25 @@ import type {CheckSummary} from '#/state/cells.ts';
  */
 
 /**
- * A check under way is the notebook's `first`, which also loads the type checker, or one `again` after
- * a change to what it reads.
+ * A check under way keeps the summary it replaces, which stays the word for screen readers until the
+ * new one lands. The notebook's first check, which also loads the type checker, has none.
  */
-export type CheckState = {readonly kind: 'checking'; readonly round: 'first' | 'again'} | CheckSummary;
+export type CheckState =
+  | {readonly kind: 'checking'; readonly previous: CheckSummary | undefined}
+  | CheckSummary;
 
 /*
  * Constants.
  */
 
-const FIRST_CHECK: CheckState = {kind: 'checking', round: 'first'};
+const FIRST_CHECK: CheckState = {kind: 'checking', previous: undefined};
 
 export const checkSlice = createSlice({
   name: 'check',
   initialState: FIRST_CHECK as CheckState,
   reducers: {
     /** A check started on inputs the last one didn't read, so its count no longer holds. */
-    checkStarted: state => (state.kind === 'checking' ? state : {kind: 'checking', round: 'again'})
+    checkStarted: state => (state.kind === 'checking' ? state : {kind: 'checking', previous: state})
   },
   extraReducers: builder => {
     builder.addCase(notebookOpened, () => FIRST_CHECK);

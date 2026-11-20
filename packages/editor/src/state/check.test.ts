@@ -13,12 +13,14 @@ const CHECKED = {kind: 'checked', errorCount: 0, notebookProblem: undefined, che
  * Tests.
  */
 
-test('a recheck drops the count it replaces, while the first check stays the first until it lands', () => {
+test('a recheck keeps the summary it replaces, while the first check stays the first until it lands', () => {
   const opened = checkSlice.reducer(undefined, notebookOpened(['a']));
-  expect(checkSlice.reducer(opened, checkStarted())).toEqual({kind: 'checking', round: 'first'});
+  expect(checkSlice.reducer(opened, checkStarted())).toEqual({kind: 'checking', previous: undefined});
   const landed = checkSlice.reducer(
     opened,
     checkLanded({cells: {}, summary: CHECKED, valueExports: undefined})
   );
-  expect(checkSlice.reducer(landed, checkStarted())).toEqual({kind: 'checking', round: 'again'});
+  const again = checkSlice.reducer(landed, checkStarted());
+  expect(again).toEqual({kind: 'checking', previous: CHECKED});
+  expect(checkSlice.reducer(again, checkStarted())).toBe(again);
 });

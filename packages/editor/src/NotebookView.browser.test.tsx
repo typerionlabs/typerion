@@ -250,6 +250,44 @@ test(
 );
 
 test(
+  'rechecks that settle on the same outcome say nothing new to screen readers',
+  async () => {
+    const measurements: CheckMeasurement[] = [];
+    checkMeasurements.current = measurements;
+    onTestFinished(() => {
+      checkMeasurements.current = undefined;
+    });
+    const screen = await renderRunnablePage(notebookWithCell('torture', RESTING_SOURCE));
+    const editor = screen.getByRole('textbox', {name: 'Source of cell torture', exact: true});
+    const line = screen.getByRole('status').filter({hasText: /^No type errors · \d+ ms$/});
+    await expect.element(line, {timeout: FIRST_CHECK_MS}).toBeVisible();
+    await vi.waitFor(() => readEditorView('torture'));
+    const region = line.element();
+    const heard: string[] = [readHeardText(region)];
+    const observer = new MutationObserver(() => {
+      const text = readHeardText(region);
+      if (text !== heard.at(-1)) {
+        heard.push(text);
+      }
+    });
+    observer.observe(region, {subtree: true, childList: true, characterData: true});
+    onTestFinished(() => observer.disconnect());
+
+    for (const [index] of WARM_EDITS.slice(0, 2).entries()) {
+      const source = [RESTING_SOURCE, ...WARM_EDITS.slice(0, index + 1)].join('\n');
+      await userEvent.click(editor);
+      await userEvent.keyboard('{ControlOrMeta>}a{/ControlOrMeta}');
+      await userEvent.fill(editor, source);
+      await waitForCheckMeasurement(measurements, source);
+      await expect.element(line).toBeVisible();
+    }
+
+    expect(heard).toEqual(['No type errors']);
+  },
+  FIRST_CHECK_MS * 2
+);
+
+test(
   'a real checker stack overflow says it crashed and a native undo checks again',
   async () => {
     const screen = await renderRunnablePage(notebookWithCell('torture', RESTING_SOURCE));
@@ -2308,6 +2346,14 @@ async function readSavedCranPins(
   const saved = await store.readSaved('runnable');
   const lock = saved === undefined ? undefined : readNotebookFile(saved.text).notebook?.lock;
   return lock === undefined ? undefined : {packages: lock.packages.cran, resolved: lock.resolved.cran};
+}
+
+/** What a live region says: its text, less the parts hidden from screen readers. */
+function readHeardText(region: Element): string {
+  return [...region.childNodes]
+    .filter(node => !(node instanceof Element && node.getAttribute('aria-hidden') === 'true'))
+    .map(node => node.textContent)
+    .join('');
 }
 
 /** @sideEffect Waits for the real check of `source`. */
