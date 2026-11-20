@@ -48,7 +48,8 @@ type StoredBuild = {readonly stored: unknown; readonly text: string};
 /**
  * The line that imports everything the library's notebook or set of constants at `<workspace>/<name>`
  * shares, in its exports cell's language, or `undefined` for one that shares nothing or an address the
- * library lacks.
+ * library lacks. A TypeScript cell's `export *` passes on names this can't list, so none of the
+ * library's exports cells uses one.
  * @throws When the notebook's build isn't of its text, so its exports can't be read.
  * @sideEffect Loads the notebook's source and build.
  */
