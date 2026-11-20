@@ -78,10 +78,12 @@ test('a press after keyboard focus in the early drawer leaves focus on the nativ
   await userEvent.keyboard('{Enter}');
   const early = page.getByRole('navigation', {name: 'Your notebooks'});
   await expect.element(early.getByRole('button', {name: 'Close sidebar'})).toHaveFocus();
+  // The early drawer itself, since the covered native drawer holds a navigation of the same name.
+  const earlyNav = early.element();
   await shell.hydrate();
   await expect.poll(() => document.querySelector(DRAWER_SELECTOR)).not.toBeNull();
   expect(document.documentElement.dataset.sidebarDrawer).toBe('early');
-  await early.click({position: BLANK_SPOT});
+  await page.elementLocator(earlyNav).click({position: BLANK_SPOT});
   await expect.poll(() => document.documentElement.dataset.sidebarDrawer).toBeUndefined();
   await expect.element(page.getByRole('dialog', {name: 'Your notebooks'})).toHaveFocus();
 });

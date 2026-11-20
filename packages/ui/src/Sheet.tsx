@@ -16,8 +16,9 @@ export type SheetProps = {
   label: {readonly text: string} | {readonly headingId: string};
   /**
    * Whether markup drawn in the sheet's place, such as a drawer the page showed before its code loaded,
-   * still covers it. A covered sheet slides in beneath out of reach. Once uncovered it rests at its edge
-   * at once, so nothing moves, and focus moves into it.
+   * still covers it. A covered sheet slides in beneath out of reach, and a press on the cover never closes
+   * it, since the cover takes the press. Once uncovered it rests at its edge at once, so nothing moves, and
+   * focus moves into it.
    */
   isCovered?: boolean;
   /** Hears once each opening, when the sheet has finished sliding in. */
@@ -108,7 +109,11 @@ export function Sheet({
       className={classes.overlay}
       style={OVERLAY_STYLE}
       isOpen={isOpen}
-      onOpenChange={requestOpenChange}
+      onOpenChange={next => {
+        if (next || !isCovered) {
+          requestOpenChange(next);
+        }
+      }}
       position={side}
       swipeDirection={side}
     >
