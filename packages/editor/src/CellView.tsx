@@ -524,7 +524,7 @@ function StatusText({
   const onPress = press.forText === status.text ? press.onPress : undefined;
   const forms = (
     <>
-      <span className={statusFull}>
+      <span className={statusFull} aria-hidden={status.isSilent}>
         <StatusParts parts={[status.text]} />
       </span>
       <span className={statusShort} aria-hidden>
@@ -1020,11 +1020,11 @@ function readOutputError(run: CellRun): string | undefined {
 function useSettledStatus(status: CellStatus, runStatus: CellRun['status']): CellStatus {
   const [shown, setShown] = useState(status);
   const [settler] = useState(() => createStatusSettler<CellStatus>(setShown));
-  const {text, shortText, shortKind, tone} = status;
+  const {text, shortText, shortKind, tone, isSilent} = status;
   const phase = computeStatusPhase(tone, runStatus);
   useEffect(() => {
-    settler.update({text, shortText, shortKind, tone}, phase);
-  }, [settler, text, shortText, shortKind, tone, phase]);
+    settler.update({text, shortText, shortKind, tone, isSilent}, phase);
+  }, [settler, text, shortText, shortKind, tone, isSilent, phase]);
   useEffect(() => settler.dispose, [settler]);
   return shown;
 }

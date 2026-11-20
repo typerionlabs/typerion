@@ -45,7 +45,8 @@ export async function renderPhoneHeader(
   run: CellRun,
   name: string = LONG_CELL_NAME,
   load: RuntimeLoad = 'ready',
-  onRevealCellError?: (cellName: string) => void
+  onRevealCellError?: (cellName: string) => void,
+  turn: 'queued' | 'not queued' = 'not queued'
 ) {
   const cell = {name, language: 'ts' as const, source: 'export const a = 1;'};
   const screen = await render(
@@ -60,6 +61,7 @@ export async function renderPhoneHeader(
             problems={[]}
             onRevealCellError={onRevealCellError}
             run={run}
+            turn={turn}
             runBlock={undefined}
             edits="unedited"
             renderView={undefined}

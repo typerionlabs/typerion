@@ -79,7 +79,8 @@ test('a cell waiting its turn says so over its last run, though a wait on an err
 
   expect(computeCellStatus([], finished, 'unedited', 'ts', 'queued')).toMatchObject({
     text: 'Queued',
-    tone: 'busy'
+    tone: 'busy',
+    isSilent: true
   });
   expect(computeCellStatus([], {...finished, waitingOn: 'stars'}, 'unedited', 'ts', 'queued')).toMatchObject({
     text: 'Waiting on stars'

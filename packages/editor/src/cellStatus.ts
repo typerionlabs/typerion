@@ -18,6 +18,11 @@ export type CellStatus = {
   readonly tone: 'muted' | 'busy' | 'ok' | 'error';
   /** Where a press of a status that names something to fix goes: its first error, or the cell it waits on. */
   readonly goesTo?: 'first error' | 'waited-on cell';
+  /**
+   * Whether screen readers skip the status, as they do a cell's turn in Run all, which every waiting
+   * cell would otherwise say at once.
+   */
+  readonly isSilent?: boolean;
 };
 
 /*
@@ -56,7 +61,7 @@ export function computeCellStatus(
     return {text: 'Waiting for a file', shortText: 'Waiting', shortKind: 'word', tone: 'muted'};
   }
   if (turn === 'queued') {
-    return {text: 'Queued', shortText: 'Queued', shortKind: 'word', tone: 'busy'};
+    return {text: 'Queued', shortText: 'Queued', shortKind: 'word', tone: 'busy', isSilent: true};
   }
   switch (run.status) {
     case 'idle':
