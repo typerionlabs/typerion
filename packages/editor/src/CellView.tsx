@@ -26,6 +26,7 @@ import {computeChangeMarkName} from '#/changeMarks.ts';
 import {useCellAnchor} from '#/lib/cellAnchor.ts';
 import {HELD_OUTPUT, heldOutputStyles} from '#/lib/controlAnchors.ts';
 import {HEADER_WORD} from '#/lib/headerText.ts';
+import type {NotebookExports} from '#/notebookExports.ts';
 import {NotebookExportsBadge} from '#/NotebookExportsBadge.tsx';
 import {OutputBoundary} from '#/OutputBoundary.tsx';
 import {PackageCostNote} from '#/PackageCostNote.tsx';
@@ -86,8 +87,8 @@ export function CellView(props: {
   /** The line the cell shows in place of its error while an empty file input holds it. */
   readonly fileWait?: string | undefined;
   readonly edits: 'edited' | 'unedited';
-  /** The names the notebook shares, given only to the cell whose exports they are. */
-  readonly notebookExports: readonly string[] | undefined;
+  /** What the notebook shares, given only to the cell whose exports they are. */
+  readonly notebookExports: NotebookExports | undefined;
   /** A view cell's frame, which draws where its output shows, with its controls in its figure. */
   readonly renderView: ((controls: ReactNode) => ReactNode) | undefined;
   /** The frame the cell's figure draws in, which its exports' list doesn't repeat as text. */
@@ -412,7 +413,7 @@ function CellHeader({
   run: CellRun;
   authoring: CellAuthoring;
   changeMark: ChangeMark | undefined;
-  notebookExports: readonly string[] | undefined;
+  notebookExports: NotebookExports | undefined;
   dataActions: DataGridActions | undefined;
   onRun: () => void;
   onStop: () => void;
@@ -997,11 +998,11 @@ function computeDataMenuActions(
 }
 
 /** The badge on the cell whose exports are the notebook's, and nothing on any other. */
-function renderExportsMarker(names: readonly string[] | undefined): ReactNode {
-  if (names === undefined) {
+function renderExportsMarker(exports: NotebookExports | undefined): ReactNode {
+  if (exports === undefined) {
     return undefined;
   }
-  return <NotebookExportsBadge names={names} importText={undefined} />;
+  return <NotebookExportsBadge names={exports.names} importText={exports.importText} />;
 }
 
 /** Stops and file waits already explain why the body did not finish. */

@@ -463,6 +463,34 @@ test("the exports marker sits on the last code cell, follows a move, and lists t
   expect(screen.getByRole('menuitem', {name: 'Notebook exports'}).query()).toBeNull();
 });
 
+test("the exports card offers the line that imports the notebook by the host's address for it", async () => {
+  const base = createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN});
+  const notebookSpecifier = vi.fn((notebookId: string) => `typerion:@milo/${notebookId}`);
+  const screen = await render(
+    <Page host={{...base, notebookSpecifier}} queryClient={new QueryClient()} id={SAMPLE_ID} />
+  );
+  await vi.waitFor(() => expect(state.checks).toHaveLength(1));
+  const opening = state.checks[0]!;
+  const checked = successfulCheck(opening.notebook);
+  if (checked.kind !== 'checked' || checked.result.built === undefined) {
+    throw new Error('The sample check must build.');
+  }
+  const valueExportsByCell = new Map([['area', {names: ['area'], completeness: 'complete'}]] as const);
+  opening.resolve({
+    ...checked,
+    result: {...checked.result, built: {...checked.result.built, valueExportsByCell}}
+  });
+
+  await userEvent.click(screen.getByRole('button', {name: 'Notebook exports'}));
+
+  const card = screen.getByRole('dialog', {name: 'Notebook exports'});
+  await expect.element(card.getByText('A notebook that imports this one gets these names.')).toBeVisible();
+  expect(card.element().querySelector('code')?.textContent).toBe(
+    `import {area} from 'typerion:@milo/${SAMPLE_ID}';`
+  );
+  expect(notebookSpecifier).toHaveBeenCalledWith(SAMPLE_ID, base.store);
+});
+
 test('the exports marker lists a type typed into its cell once the check of that text lands', async () => {
   const screen = await render(
     <Page

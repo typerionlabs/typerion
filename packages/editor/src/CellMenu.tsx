@@ -19,6 +19,7 @@ import {
 } from '@typerionlabs/ui';
 import {useEffect, useId, useState} from 'react';
 
+import type {NotebookExports} from '#/notebookExports.ts';
 import {ExportsCard} from '#/NotebookExportsBadge.tsx';
 import type {DataGridActions} from '#/types/dataGrid.ts';
 import {css} from '#styled-system/css/index.js';
@@ -68,8 +69,8 @@ export function CellMenu({
   readonly cellName: string;
   readonly actions: CellActions;
   readonly dataActions?: DataGridActions | 'loading' | undefined;
-  /** The names the notebook shares, given only to the cell whose exports they are. */
-  readonly notebookExports: readonly string[] | undefined;
+  /** What the notebook shares, given only to the cell whose exports they are. */
+  readonly notebookExports: NotebookExports | undefined;
 }) {
   const isHydrated = useIsHydrated();
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
@@ -247,7 +248,7 @@ export function CellMenu({
           onOpenChange={isOpen => setExportsAnchor(isOpen ? exportsAnchor : null)}
           triggerRef={{current: exportsAnchor}}
         >
-          <ExportsCard names={notebookExports} importText={undefined} />
+          <ExportsCard names={notebookExports.names} importText={notebookExports.importText} />
         </Popover>
       )}
       <span className={announcementOnly} role="status">

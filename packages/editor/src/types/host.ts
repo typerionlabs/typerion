@@ -222,6 +222,11 @@ export type EditorHost = {
    * the notebook, so different stores holding the same ID can stand apart and keep their storage private.
    */
   readonly sandboxOrigin: (notebookId: string, store: NotebookStore) => string;
+  /**
+   * The `typerion:` address another notebook imports this one by, such as `typerion:@milo/stars`, or
+   * `undefined` for a notebook with none yet. Absent means no notebook has one.
+   */
+  readonly notebookSpecifier?: (notebookId: string, store: NotebookStore) => string | undefined;
   /** How the sandbox origins stand apart from the app's, by default on a host of their own. */
   readonly sandboxSeparation?: SandboxSeparation;
   /**

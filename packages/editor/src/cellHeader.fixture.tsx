@@ -55,7 +55,7 @@ export async function renderPhoneHeader(
         <RuntimeAt load={load}>
           <CellView
             cell={cell}
-            notebookExports={[]}
+            notebookExports={{names: [], importText: undefined}}
             renderSource={() => undefined}
             links={IDLE_LINKS}
             problems={[]}

@@ -1,10 +1,17 @@
 import type {CheckOutcome} from '@typerionlabs/compiler/browser';
 import type {Cell} from '@typerionlabs/format';
-import {listSharedTypeNames} from '@typerionlabs/format/cells';
+import {listSharedTypeNames, writeImportLine} from '@typerionlabs/format/cells';
 
 import type {CellEntry} from '#/state/cells.ts';
 import {selectExportsCellName} from '#/state/notebook.ts';
 import {useEditorSelector} from '#/state/store.ts';
+
+/*
+ * Types.
+ */
+
+/** What the notebook shares, and the line that imports it, `undefined` for a notebook with no address. */
+export type NotebookExports = {readonly names: readonly string[]; readonly importText: string | undefined};
 
 /*
  * Helpers.
@@ -42,25 +49,33 @@ export function listSharedNames(outcome: CheckOutcome): ReadonlyMap<string, read
 }
 
 /**
- * The names the notebook shares when `cell` is its exports cell, or `undefined` for any other cell.
- * Types and values both come from the source the newest check read, since the editor owns live code.
+ * What the notebook shares when `cell` is its exports cell, or `undefined` for any other cell, imported
+ * by `specifier` when the notebook has one. Types and values both come from the source the newest check
+ * read, since the editor owns live code.
  */
 export function useNotebookExports(
   cell: Pick<Cell, 'name' | 'language' | 'source'>,
-  entry: Pick<CellEntry, 'checked' | 'valueExports'>
-): readonly string[] | undefined {
+  entry: Pick<CellEntry, 'checked' | 'valueExports'>,
+  specifier: string | undefined
+): NotebookExports | undefined {
   const isExportsCell = useEditorSelector(selectExportsCellName) === cell.name;
   if (!isExportsCell) {
     return undefined;
   }
   const source = entry.checked?.source ?? cell.source;
-  return listNotebookExports({language: cell.language, source}, entry.valueExports);
+  return computeNotebookExports({language: cell.language, source}, entry.valueExports, specifier);
 }
 
-/** The names a notebook shares from its exports cell: its values, then the types it exports. */
-export function listNotebookExports(
+/**
+ * The names a notebook shares from its exports cell, its values then the types it exports, and the
+ * line that imports them by `specifier`.
+ */
+export function computeNotebookExports(
   cell: Pick<Cell, 'language' | 'source'>,
-  valueNames: readonly string[] | undefined
-): readonly string[] {
-  return [...new Set([...(valueNames ?? []), ...listSharedTypeNames(cell)])];
+  valueNames: readonly string[] | undefined,
+  specifier: string | undefined
+): NotebookExports {
+  const shares = {values: valueNames ?? [], types: listSharedTypeNames(cell)};
+  const importText = specifier === undefined ? undefined : writeImportLine(specifier, cell.language, shares);
+  return {names: [...new Set([...shares.values, ...shares.types])], importText};
 }

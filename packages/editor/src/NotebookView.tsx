@@ -270,8 +270,12 @@ type NotebookCellProps = {
   onRevealProblem: (problem: CellProblem) => void;
   onRevealCellError: (cellName: string) => void;
   runs: RunStore;
-  /** The sandbox the cell's view and figure frames load from. */
-  sandboxOrigin: string;
+  addresses: {
+    /** The sandbox the cell's view and figure frames load from. */
+    readonly sandboxOrigin: string;
+    /** The address another notebook imports this one by, or `undefined` for one with none. */
+    readonly specifier: string | undefined;
+  };
   runtimeKey: number;
   links: CellEditorLinks;
   authoring: CellAuthoring;
@@ -407,6 +411,7 @@ export function NotebookView({
   } = useNotebookOpening(notebook, preparedText.templates, {notebookStore, notebookId});
   const {dispatch} = store;
   const sandboxOrigin = host.sandboxOrigin(notebookId, notebookStore);
+  const specifier = host.notebookSpecifier?.(notebookId, notebookStore);
   const readDataFile = (sha256: string): Promise<FileAnswer> =>
     notebookStore.readFile(notebookId, readOpeningVersion(), sha256);
   const runtimeSession = useNotebookRuntime(
@@ -903,7 +908,7 @@ export function NotebookView({
       onRevealCellError={revealCellError}
       readSource={() => sourcesRef.current.get(cell.name) ?? cell.source}
       runs={runs}
-      sandboxOrigin={sandboxOrigin}
+      addresses={{sandboxOrigin, specifier}}
       runtimeKey={frameKey}
       links={{
         onSourceChange: source => {
@@ -1197,7 +1202,7 @@ function NotebookCell({
   onRevealProblem,
   onRevealCellError,
   runs,
-  sandboxOrigin,
+  addresses: {sandboxOrigin, specifier},
   runtimeKey,
   links,
   authoring,
@@ -1216,7 +1221,7 @@ function NotebookCell({
     addedProblems.packages,
     addedProblems.diagrams
   ]);
-  const notebookExports = useNotebookExports(row.cell, cell);
+  const notebookExports = useNotebookExports(row.cell, cell, specifier);
   const renderSource = (sourceLinks: CellEditorLinks): ReactNode =>
     computeCellSource(
       row.cell,
