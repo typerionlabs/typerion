@@ -1,12 +1,22 @@
+import {readNotebookFile, writeNotebookFile} from '@typerionlabs/format';
+import type {Lock} from '@typerionlabs/format';
 import {announce, Button, ButtonLink, SidePanel} from '@typerionlabs/ui';
 import {useRef, useState} from 'react';
 
 import {AddPackageForm} from '#/AddPackageForm.tsx';
 import {computePackageRows} from '#/dependencyRows.ts';
 import type {Dependencies, NodeRow, PackageRow} from '#/dependencyRows.ts';
-import {packageVersionChosen, selectDependencies, selectPackageChoice} from '#/state/dependencies.ts';
+import {
+  packageVersionChosen,
+  panelHeldForReopen,
+  panelHoldDropped,
+  selectDependencies,
+  selectPackageChoice
+} from '#/state/dependencies.ts';
+import {selectCellLanguages} from '#/state/notebook.ts';
 import {useEditorDispatch, useEditorSelector} from '#/state/store.ts';
 import type {DraftActionApi} from '#/types/draftActions.ts';
+import type {NotebookStore} from '#/types/host.ts';
 import {VersionChooser} from '#/VersionChooser.tsx';
 import type {VersionChooserProps} from '#/VersionChooser.tsx';
 import {css} from '#styled-system/css/index.js';
@@ -16,6 +26,7 @@ import {css} from '#styled-system/css/index.js';
  */
 
 const EMPTY_LOCK = {packages: {}, resolved: {}};
+const CHANGED_PIN_REFUSAL = "This notebook couldn't take the changed pin. Reopen it and try again.";
 const SOURCE_LABELS = {
   npm: 'npm',
   pypi: 'PyPI',
@@ -29,10 +40,14 @@ const NODE_SCHEME = 'typerion:';
 /** A published notebook's workspace, such as `@milo`, which belongs to a person, not the library. */
 const PERSONAL_WORKSPACE_PREFIX = '@';
 const NEW_TAB = '_blank';
+/**
+ * Every notebook can hold TypeScript, so its section always shows. Python's and R's show once a cell
+ * is in that language or the lock pins one of its packages.
+ */
 const SECTIONS = [
-  {title: 'TypeScript', source: 'npm', sources: ['npm']},
-  {title: 'Python', source: 'pypi', sources: ['pypi', 'python']},
-  {title: 'R', source: 'cran', sources: ['cran']}
+  {title: 'TypeScript', source: 'npm', sources: ['npm'], language: undefined},
+  {title: 'Python', source: 'pypi', sources: ['pypi', 'python'], language: 'py'},
+  {title: 'R', source: 'cran', sources: ['cran'], language: 'r'}
 ] as const;
 
 /*
@@ -45,64 +60,119 @@ export function DependenciesPanel({
   isOpen,
   onClose,
   dependencies,
+  store,
   readNodePath
 }: {
   readonly api: DraftActionApi;
   readonly isOpen: boolean;
   readonly onClose: () => void;
   readonly dependencies: Dependencies;
+  /** Where the draft is saved, which takes a changed notebook pin the open page can't. */
+  readonly store: Pick<NotebookStore, 'save'>;
   /** Where the app shows an imported notebook or constants set, or `undefined` when it can't. */
   readonly readNodePath: (specifier: string) => string | undefined;
 }) {
   const [problem, setProblem] = useState<string | undefined>();
   const contentRef = useRef<HTMLDivElement>(null);
-  const remove = (row: PackageRow): void => {
+  const languages = useEditorSelector(selectCellLanguages);
+  const dispatch = useEditorDispatch();
+  const finish = (names: readonly string[]): void => {
+    setProblem(undefined);
+    contentRef.current?.closest('section, [role="dialog"]')?.querySelector<HTMLElement>('h2')?.focus();
+    announce(`Removed ${names.join(', ')}.`);
+  };
+  const fail = (error: unknown): void => {
+    setProblem(error instanceof Error ? error.message : String(error));
+  };
+  const removePackages = (rows: readonly PackageRow[]): void => {
     try {
       const notebook = api.readNotebook();
-      if (row.source === 'python' || !row.isUnused) {
-        throw new Error('Only an unused authored pin can be removed.');
-      }
-      const packages = Object.fromEntries(
-        Object.entries(notebook.lock.packages[row.source] ?? {}).filter(([name]) => name !== row.name)
-      );
       const next = {
         ...notebook,
-        lock: {...notebook.lock, packages: {...notebook.lock.packages, [row.source]: packages}}
+        lock: {...notebook.lock, packages: computePackagesWithout(notebook.lock, rows)}
       };
       if (api.applySaved(next) !== 'applied') {
-        throw new Error("This notebook couldn't take the changed pin. Reopen it and try again.");
+        throw new Error(CHANGED_PIN_REFUSAL);
       }
-      setProblem(undefined);
-      contentRef.current?.closest('section, [role="dialog"]')?.querySelector<HTMLElement>('h2')?.focus();
-      announce(`Removed ${row.name}.`);
+      finish(rows.map(row => row.name));
     } catch (error) {
-      setProblem(error instanceof Error ? error.message : String(error));
+      fail(error);
     }
   };
+  // The open page holds its notebook pins as it opened, so the saved draft takes the change and reopens.
+  const removeNotebook = async (specifier: string): Promise<void> => {
+    try {
+      await api.save();
+      dispatch(panelHeldForReopen());
+      await api.replaceSaved(async expected => {
+        const {notebook} = readNotebookFile(expected.text);
+        if (notebook === undefined) {
+          throw new Error(CHANGED_PIN_REFUSAL);
+        }
+        const answer = await store.save(
+          api.notebookId,
+          writeNotebookFile({...notebook, lock: computeLockWithoutImport(notebook.lock, specifier)}),
+          expected.version
+        );
+        if (answer.kind !== 'saved') {
+          throw new Error(answer.kind === 'refused' ? answer.message : CHANGED_PIN_REFUSAL);
+        }
+        return {version: answer.version};
+      });
+      finish([readNodeName(specifier)]);
+    } catch (error) {
+      dispatch(panelHoldDropped());
+      fail(error);
+    }
+  };
+  const unusedRows = dependencies.rows.filter(row => row.isUnused);
+  const isEmpty = dependencies.rows.length === 0 && dependencies.nodes.length === 0;
+  // One press for every unused pin, offered once there is more than one.
+  const removeUnused =
+    unusedRows.length > 1 ? (
+      <Button size="sm" onPress={() => removePackages(unusedRows)}>
+        Remove unused
+      </Button>
+    ) : undefined;
   return (
-    <SidePanel title="Dependencies" isOpen={isOpen} onClose={onClose}>
+    <SidePanel title="Dependencies" isOpen={isOpen} onClose={onClose} actions={removeUnused}>
       <div ref={contentRef} className={panelContent}>
-        <p className={meta}>Each package stays pinned until you change or remove it.</p>
+        <p className={meta}>
+          {isEmpty
+            ? 'Nothing imported yet. A cell that imports a package adds it here, pinned to its newest version, and one that imports a notebook adds that.'
+            : 'Each package is pinned to the version every reader of this notebook runs.'}
+        </p>
         {problem !== undefined && (
           <p role="alert" className={failure}>
             {problem}
           </p>
         )}
-        {SECTIONS.map(section => (
-          <PackageSection
-            key={section.source}
-            section={section}
-            api={api}
-            rows={dependencies.rows.filter(row => section.sources.some(source => source === row.source))}
-            onRemove={remove}
-          />
-        ))}
+        {SECTIONS.map(section => {
+          const rows = dependencies.rows.filter(row => section.sources.some(source => source === row.source));
+          if (rows.length === 0 && section.language !== undefined && !languages.includes(section.language)) {
+            return undefined;
+          }
+          return (
+            <PackageSection
+              key={section.source}
+              section={section}
+              api={api}
+              rows={rows}
+              onRemove={row => removePackages([row])}
+            />
+          );
+        })}
         {dependencies.nodes.length > 0 && (
           <section className={panelContent}>
             <h3 className={sectionHeading}>Notebooks and constants</h3>
             <ul className={packageList} aria-label="Notebooks and constants">
               {dependencies.nodes.map(row => (
-                <NodeItem key={row.specifier} row={row} path={readNodePath(row.specifier)} />
+                <NodeItem
+                  key={row.specifier}
+                  row={row}
+                  path={readNodePath(row.specifier)}
+                  onRemove={() => void removeNotebook(row.specifier)}
+                />
               ))}
             </ul>
           </section>
@@ -116,8 +186,16 @@ export function DependenciesPanel({
  * One imported notebook or constants set, laid out as a package is: its name, where it comes from in
  * the version's place, what it is and who imports it, and a way to open it.
  */
-function NodeItem({row, path}: {readonly row: NodeRow; readonly path: string | undefined}) {
-  const name = row.specifier.slice(NODE_SCHEME.length);
+function NodeItem({
+  row,
+  path,
+  onRemove
+}: {
+  readonly row: NodeRow;
+  readonly path: string | undefined;
+  readonly onRemove: () => void;
+}) {
+  const name = readNodeName(row.specifier);
   const origin = readNodeOrigin(row, name);
   const nodeFailure = readNodeFailure(row, name);
   return (
@@ -129,10 +207,19 @@ function NodeItem({row, path}: {readonly row: NodeRow; readonly path: string | u
       <p className={meta}>
         {describeNode(row, name)} · {describeNodeUse(row)}
       </p>
-      {path !== undefined && (
-        <ButtonLink href={path} target={NEW_TAB} size="sm" aria-label={`Open ${name}`}>
-          Open
-        </ButtonLink>
+      {(path !== undefined || checkIsNodeUnimported(row)) && (
+        <div className={nodeActions}>
+          {path !== undefined && (
+            <ButtonLink href={path} target={NEW_TAB} size="sm" aria-label={`Open ${name}`}>
+              Open
+            </ButtonLink>
+          )}
+          {checkIsNodeUnimported(row) && (
+            <Button size="sm" aria-label={`Remove ${name}`} onPress={onRemove}>
+              Remove
+            </Button>
+          )}
+        </div>
       )}
       {nodeFailure !== undefined && <p className={failure}>{nodeFailure}</p>}
     </li>
@@ -176,7 +263,7 @@ function PackageSection({
           }}
         />
       )}
-      {rows.length === 0 && <p className={meta}>Nothing imported yet.</p>}
+      {rows.length === 0 && <p className={meta}>None yet.</p>}
       <ul className={packageList} aria-label={`${section.title} packages`}>
         {rows.map(row => (
           <PackageItem
@@ -272,6 +359,7 @@ const packageItem = css({
   gap: 'field.gap',
   overflowWrap: 'anywhere'
 });
+const nodeActions = css({display: 'flex', flexWrap: 'wrap', gap: 'control.gap'});
 const packageHeading = css({display: 'flex', flexWrap: 'wrap', gap: 'control.gap', fontSize: 'note'});
 const sectionHeading = css({fontSize: 'note', fontWeight: 'sectionHeading'});
 const meta = css({fontSize: 'hint', color: 'text.muted'});
@@ -287,7 +375,7 @@ export function useDependencies(): Dependencies {
   const check = useEditorSelector(selectDependencies);
   const rows = computePackageRows(lock, check);
   const nodes = check?.dependencies?.nodes ?? [];
-  const unused = rows.filter(row => row.isUnused).length;
+  const unused = rows.filter(row => row.isUnused).length + nodes.filter(checkIsNodeUnimported).length;
   const failed =
     rows.filter(row => row.failure !== undefined).length +
     nodes.filter(row => row.failure !== undefined).length;
@@ -295,6 +383,31 @@ export function useDependencies(): Dependencies {
     text => text !== ''
   );
   return {rows, nodes, label: ['Dependencies', ...attention].join(', ')};
+}
+
+/** The lock's package pins without `rows`. Only an unused authored pin, never an included one, goes. */
+function computePackagesWithout(lock: Lock, rows: readonly PackageRow[]): Lock['packages'] {
+  const packages = {...lock.packages};
+  for (const row of rows) {
+    if (row.source === 'python' || !row.isUnused) {
+      throw new Error('Only an unused authored pin can be removed.');
+    }
+    packages[row.source] = Object.fromEntries(
+      Object.entries(packages[row.source] ?? {}).filter(([name]) => name !== row.name)
+    );
+  }
+  return packages;
+}
+
+/** The lock without the pin for `specifier`, and with no `[imports]` table once it holds none. */
+function computeLockWithoutImport(lock: Lock, specifier: string): Lock {
+  const {imports, ...rest} = lock;
+  const kept = Object.entries(imports ?? {}).filter(([pinned]) => pinned !== specifier);
+  return kept.length === 0 ? rest : {...rest, imports: Object.fromEntries(kept)};
+}
+
+function readNodeName(specifier: string): string {
+  return specifier.slice(NODE_SCHEME.length);
 }
 
 function readNodeOrigin(row: NodeRow, name: string): string | undefined {
@@ -342,7 +455,7 @@ function describeUse(row: PackageRow): string {
     return 'Not imported by any cell';
   }
   if (row.origin === 'resolved') {
-    return 'Resolved dependency';
+    return 'Needed by another package';
   }
   return 'Waiting for a check';
 }

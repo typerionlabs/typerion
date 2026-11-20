@@ -57,6 +57,10 @@ const selectExportsCellNameOfRows = createSelector(
   rows => findExportsCell(rows.map(row => row.cell))?.name
 );
 
+const selectCellLanguagesOfRows = createSelector([rowSelectors.selectAll], rows => [
+  ...new Set(rows.map(row => row.cell.language))
+]);
+
 const initialState: NotebookShape = {
   notebookId: undefined,
   openingId: undefined,
@@ -235,7 +239,9 @@ export const notebookSlice = createSlice({
       state.notebookId === notebookId ? state : undefined,
     selectRows: (state): readonly CellRow[] => rowSelectors.selectAll(state.rows),
     /** The name of the cell whose exports are the notebook's, which follows every move and edit. */
-    selectExportsCellName: (state): string | undefined => selectExportsCellNameOfRows(state.rows)
+    selectExportsCellName: (state): string | undefined => selectExportsCellNameOfRows(state.rows),
+    /** Each language the notebook's cells are in, once. */
+    selectCellLanguages: (state): readonly Cell['language'][] => selectCellLanguagesOfRows(state.rows)
   }
 });
 
@@ -257,7 +263,7 @@ export const {
   dataCellChanged
 } = notebookSlice.actions;
 
-export const {selectShape, selectRows, selectExportsCellName} = notebookSlice.selectors;
+export const {selectShape, selectRows, selectExportsCellName, selectCellLanguages} = notebookSlice.selectors;
 
 /*
  * Helpers.

@@ -161,8 +161,10 @@ test('finds the webR build of an R package without starting R and refuses a buil
       contentType: 'application/gzip'
     })
   );
-  await openNotebookText(page, 'r-manual.typerion.md', NOTEBOOK);
-  await openDependencies(page, 'Dependencies');
+  // A notebook shows R's section once it has an R cell or an R pin, and a pin needs no R to start.
+  const pinned = NOTEBOOK.replace(/\n$/, '\n\n```toml {.lock}\n[cran]\ncli = "3.6.5"\n```\n');
+  await openNotebookText(page, 'r-manual.typerion.md', pinned);
+  await openDependencies(page, 'Dependencies, 1 unused');
   const panel = readPanel(page);
   const add = panel.getByRole('button', {name: 'Add an R package'});
   await add.click();
@@ -184,7 +186,7 @@ test('finds the webR build of an R package without starting R and refuses a buil
   await page.keyboard.press('Escape');
   await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
   await page.reload();
-  await openDependencies(page, 'Dependencies, 1 unused');
+  await openDependencies(page, 'Dependencies, 2 unused');
   await expect(row).toContainText('1.8.1');
 });
 

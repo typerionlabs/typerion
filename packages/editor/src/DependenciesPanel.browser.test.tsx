@@ -139,7 +139,7 @@ test('lists an imported notebook with where it comes from, who uses it and a way
   await expect.element(missing.getByRole('link')).not.toBeInTheDocument();
 });
 
-test('a pinned notebook no cell imports reads as pinned, never as missing', async () => {
+test('a pinned notebook no cell imports reads as pinned, never as missing, and Remove drops its pin', async () => {
   await resizeViewport(1700);
   const text = TEXT.replace(
     '[npm]\nidle = "1.2.0"',
@@ -148,14 +148,65 @@ test('a pinned notebook no cell imports reads as pinned, never as missing', asyn
   const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1', notebooks: {[ID]: text}});
   const screen = await renderDraft(host, ID);
   await expect.element(screen.getByText('No type errors'), {timeout: CHECK_MS}).toBeVisible();
-  await screen.getByRole('button', {name: 'Dependencies', exact: true}).click();
-  const stars = screen
+  await screen.getByRole('button', {name: 'Dependencies, 1 unused', exact: true}).click();
+  const panel = screen.getByRole('region', {name: 'Dependencies', exact: true});
+  const stars = panel
     .getByRole('list', {name: 'Notebooks and constants'})
     .getByRole('listitem')
     .filter({hasText: /^examples\/stars/});
 
   await expect.element(stars.getByText('Pinned · Not imported by any cell', {exact: true})).toBeVisible();
   await expect.element(stars.getByText(/Nothing lives at/)).not.toBeInTheDocument();
+  await stars.getByRole('button', {name: 'Remove examples/stars'}).click();
+  // The page reopens on the saved draft without the pin, and the panel stays open through it.
+  await vi.waitFor(async () => expect((await host.store.readSaved(ID))?.text).not.toContain('[imports]'), {
+    timeout: CHECK_MS
+  });
+  await expect.element(screen.getByRole('button', {name: 'Dependencies', exact: true})).toBeVisible();
+  await expect.element(stars).not.toBeInTheDocument();
+  await expect
+    .element(panel.getByText(/^Nothing imported yet\. A cell that imports a package/))
+    .toBeVisible();
+});
+
+test('a TypeScript notebook shows only its section, names what a resolved pin is for, and removes every unused pin at once', async () => {
+  await resizeViewport(1700);
+  const text = TEXT.replace(
+    'idle = "1.2.0"',
+    'idle = "1.2.0"\nspare = "2.0.0"\n\n[resolved.npm]\nhelper = "1.0.0"'
+  );
+  const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1', notebooks: {[ID]: text}});
+  const screen = await renderDraft(host, ID);
+  const button = screen.getByRole('button', {name: 'Dependencies, 2 unused', exact: true});
+  await expect.element(button, {timeout: CHECK_MS}).toBeVisible();
+  await button.click();
+  const panel = screen.getByRole('region', {name: 'Dependencies', exact: true});
+
+  await expect
+    .element(panel.getByText('Each package is pinned to the version every reader of this notebook runs.'))
+    .toBeVisible();
+  await expect.element(panel.getByRole('heading', {name: 'TypeScript', exact: true})).toBeVisible();
+  await expect.element(panel.getByRole('heading', {name: 'Python', exact: true})).not.toBeInTheDocument();
+  await expect.element(panel.getByRole('heading', {name: 'R', exact: true})).not.toBeInTheDocument();
+  await expect
+    .element(
+      panel
+        .getByRole('listitem')
+        .filter({hasText: /^helper/})
+        .getByText('npm · Needed by another package')
+    )
+    .toBeVisible();
+  await panel.getByRole('button', {name: 'Remove unused', exact: true}).click();
+  await expect.element(panel.getByRole('button', {name: /^Remove/})).not.toBeInTheDocument();
+  await vi.waitFor(
+    async () => {
+      const saved = (await host.store.readSaved(ID))?.text;
+      expect(saved).not.toContain('idle =');
+      expect(saved).not.toContain('spare =');
+      expect(saved).toContain('helper = "1.0.0"');
+    },
+    {timeout: CHECK_MS}
+  );
 });
 
 test('the core and host panels open one at a time and keep the active opener', async () => {
