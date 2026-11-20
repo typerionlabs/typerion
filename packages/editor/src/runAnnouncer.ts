@@ -57,6 +57,12 @@ export type RunAnnouncer = {
    * @sideEffect Lets unannounced reruns speak their failures.
    */
   readonly noteAct: () => void;
+  /**
+   * Lets every run under way go unspoken, as when the page's runtime goes away, so nothing is said
+   * after the page is gone.
+   * @sideEffect Cancels the opening's wait and silences the runs under way.
+   */
+  readonly silence: () => void;
 };
 
 type CellOutcome = Extract<RuntimeMessage, {readonly type: 'cell-finished' | 'cell-failed' | 'cell-skipped'}>;
@@ -136,6 +142,12 @@ function createRunAnnouncer(runs: RunStore, speak: (message: string) => void): R
         state.spokenFailures.delete(cellName);
       }
     },
+    silence: () => {
+      for (const tally of state.tallies.values()) {
+        tally.isSuperseded = true;
+        clearTimeout(tally.quiet);
+      }
+    },
     noteAct: () => {
       // An act ends the page's opening, so what it sets off is the reader's, not the page's.
       for (const [runId, tally] of state.tallies) {
@@ -166,7 +178,10 @@ function hear(
     return;
   }
   // A cell the page reached in its opening keeps the opening open until it settles.
-  const opening = message.type === 'cell-started' ? state.tallies.get(message.runId) : undefined;
+  const opening =
+    message.type === 'cell-started' && state.cellNames.has(message.name)
+      ? state.tallies.get(message.runId)
+      : undefined;
   if (opening?.quiet !== undefined) {
     clearTimeout(opening.quiet);
   }

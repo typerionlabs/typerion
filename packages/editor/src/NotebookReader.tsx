@@ -5,6 +5,7 @@ import {useEffect, useEffectEvent, useRef, useState} from 'react';
 
 import {watchControlAnchors} from '#/lib/controlAnchors.ts';
 import {checkIsPageReloadSpent, claimPageReload} from '#/lib/pageReload.ts';
+import {withRunAnnouncer} from '#/lib/runAnnouncerLoad.ts';
 import {NotebookArticle} from '#/NotebookArticle.tsx';
 import {PageHeading} from '#/PageHeading.tsx';
 import {NEWER_PAGE, READER_PAGE_VERSION, UNREADABLE_PAGE} from '#/readerPage.ts';
@@ -72,12 +73,6 @@ export type ReaderBrowser = {
  */
 
 const NO_RESTORED_CELLS: ReadonlySet<string> = new Set();
-
-/**
- * The run announcer, which loads apart from the page's first load as soon as the page does, so it is
- * there long before the page's first run reports, and a run expects it in a microtask.
- */
-const ANNOUNCER = import('#/runAnnouncer.ts');
 
 /**
  * What a reader hears of a run: of the one the page starts as it opens, only which cells failed, and a
@@ -279,8 +274,8 @@ function ReaderSession({
       return;
     }
     const cellNames = new Set(source.page.cells.map(cell => cell.name));
-    void ANNOUNCER.then(({readRunAnnouncer}) =>
-      readRunAnnouncer(runs).expect({runId: nextRunId, speech: SPEECH_BY_ADMISSION[asked], cellNames})
+    withRunAnnouncer(runs, announcer =>
+      announcer.expect({runId: nextRunId, speech: SPEECH_BY_ADMISSION[asked], cellNames})
     );
     recording?.begin(runs, nextRunId, cellName => runtime.exportTable(cellName));
     runs.update(current => holdForErrors(current, plan.waitingOnByCell));

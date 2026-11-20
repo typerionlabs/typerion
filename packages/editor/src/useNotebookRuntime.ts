@@ -19,6 +19,7 @@ import type {RefObject} from 'react';
 import {checkIsClockPlaying, startTicking} from '#/clockTicks.ts';
 import {readFrameTheme, subscribeToFrameTheme} from '#/lib/colorScheme.ts';
 import type {PinningPage} from '#/lib/pinInstalledPackages.ts';
+import {withRunAnnouncer} from '#/lib/runAnnouncerLoad.ts';
 import {changeReaderControl, matchRows, pickRows} from '#/readerSession.ts';
 import {applyRuntimeLoad, askToStop, listMovesToSend, NO_RUN} from '#/runStates.ts';
 import type {NotebookRun} from '#/runStates.ts';
@@ -159,6 +160,7 @@ export function useNotebookRuntime(
     return () => {
       stopTheme();
       runtime.dispose();
+      withRunAnnouncer(runs, announcer => announcer.silence());
       runs.update(current => ({
         ...current,
         sourcesByRun: NO_RUN.sourcesByRun,

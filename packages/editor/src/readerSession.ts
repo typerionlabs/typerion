@@ -4,6 +4,7 @@ import type {ControlValue, RunCell, RunDependencies, RuntimeHost, TableMatch} fr
 
 import type {PickOutcome} from '#/DataTable.tsx';
 import {computeImportSpellings} from '#/importSpellings.ts';
+import {withRunAnnouncer} from '#/lib/runAnnouncerLoad.ts';
 import {
   pickTableMatch,
   pickTableRows,
@@ -282,5 +283,5 @@ function computeRunOptions(
  * @sideEffect Updates the page's run announcer.
  */
 function noteAct(runs: RunStore): void {
-  void import('#/runAnnouncer.ts').then(({readRunAnnouncer}) => readRunAnnouncer(runs).noteAct());
+  withRunAnnouncer(runs, announcer => announcer.noteAct());
 }

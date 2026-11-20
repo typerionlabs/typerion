@@ -210,6 +210,31 @@ test("someone's act ends the opening, so its rerun's failure is theirs, named as
   expect(spoken).toEqual(['Cell chart failed.']);
 });
 
+test("an imported notebook's cells keep no opening open, so the page's own failure is named", () => {
+  const {runs, spoken, announcer} = createAnnouncedRuns();
+  announcer.expect({runId: 1, speech: 'opening', cellNames: CELLS});
+  finish(runs, 1);
+  report(runs, 1, [
+    ['typerion:examples/stars/light', 'failed'],
+    ['chart', 'failed']
+  ]);
+  report(runs, 1, [['typerion:examples/stars/dark', 'stopped']]);
+  vi.advanceTimersByTime(OPENING_QUIET_MS);
+
+  expect(spoken).toEqual(['1 cell failed: chart.']);
+});
+
+test('a page whose runtime goes away says nothing after, though its opening was still settling', () => {
+  const {runs, spoken, announcer} = createAnnouncedRuns();
+  announcer.expect({runId: 1, speech: 'opening', cellNames: CELLS});
+  report(runs, 1, [['chart', 'failed']]);
+  finish(runs, 1);
+  announcer.silence();
+  vi.advanceTimersByTime(OPENING_QUIET_MS);
+
+  expect(spoken).toEqual([]);
+});
+
 /*
  * Helpers.
  */
