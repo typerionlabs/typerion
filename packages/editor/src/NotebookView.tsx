@@ -270,7 +270,8 @@ type NotebookCellProps = {
   onRevealProblem: (problem: CellProblem) => void;
   onRevealCellError: (cellName: string) => void;
   runs: RunStore;
-  addresses: {
+  /** Where this notebook is reached: the origin its code runs on, and the address importers name it by. */
+  notebookAddresses: {
     /** The sandbox the cell's view and figure frames load from. */
     readonly sandboxOrigin: string;
     /** The address another notebook imports this one by, or `undefined` for one with none. */
@@ -908,7 +909,7 @@ export function NotebookView({
       onRevealCellError={revealCellError}
       readSource={() => sourcesRef.current.get(cell.name) ?? cell.source}
       runs={runs}
-      addresses={{sandboxOrigin, specifier}}
+      notebookAddresses={{sandboxOrigin, specifier}}
       runtimeKey={frameKey}
       links={{
         onSourceChange: source => {
@@ -1202,7 +1203,7 @@ function NotebookCell({
   onRevealProblem,
   onRevealCellError,
   runs,
-  addresses: {sandboxOrigin, specifier},
+  notebookAddresses: {sandboxOrigin, specifier},
   runtimeKey,
   links,
   authoring,
