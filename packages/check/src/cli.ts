@@ -16,6 +16,8 @@ import {basename} from 'node:path';
 import {checkNotebook, formatProblems} from '@typerionlabs/compiler/check';
 import type {ImportResolver} from '@typerionlabs/compiler/check';
 import {loadCompileTools} from '@typerionlabs/compiler/node';
+import type {Notebook} from '@typerionlabs/format';
+import {splitTextCell} from '@typerionlabs/format/cells';
 import {createLibraryResolver} from '@typerionlabs/library';
 
 import {computeWebRCacheDir, loadRParser} from '#/rParser.ts';
@@ -35,6 +37,12 @@ const EXIT_PROBLEMS = 1;
 const EXIT_UNCHECKED = 2;
 
 const resolveLibrary = createLibraryResolver();
+
+/**
+ * A diagram is checked by its own library in a browser, which this check doesn't load, so one that won't
+ * draw passes here while the editor refuses it.
+ */
+const DIAGRAMS_NOTICE = 'Not checked: diagrams.';
 
 /*
  * Script.
@@ -67,6 +75,9 @@ const checked = await loadCompileTools()
 for (const notice of checked.notices) {
   console.error(notice);
 }
+if (checkHasDiagram(checked.built?.notebook)) {
+  console.error(DIAGRAMS_NOTICE);
+}
 const {problems} = checked;
 console.log(isJson ? JSON.stringify(problems, undefined, 2) : formatProblems(basename(file), problems));
 // An exit code rather than `process.exit`, which could cut off output still flushing to a pipe.
@@ -89,6 +100,15 @@ function loadCachedRParser(): ReturnType<typeof loadRParser> {
     fetch,
     report: line => console.error(line)
   });
+}
+
+/** Whether a text cell of `notebook` holds a Mermaid or Graphviz diagram. */
+function checkHasDiagram(notebook: Notebook | undefined): boolean {
+  return (
+    notebook?.cells.some(
+      cell => cell.language === 'md' && splitTextCell(cell.source).some(segment => 'diagram' in segment)
+    ) === true
+  );
 }
 
 function describeError(error: unknown): string {

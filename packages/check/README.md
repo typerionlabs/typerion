@@ -115,6 +115,8 @@ Each of these prints a notice on stderr, while stdout can still read `[]`. Read 
 
 - **Imports of other notebooks,** such as `typerion:examples/stars`:
   `Not checked: imports typerion:examples/stars.` What such an import brings is untyped.
+- **Diagrams,** Mermaid and Graphviz blocks in text cells: `Not checked: diagrams.`, once. A diagram that
+  won't draw passes here, while the editor marks it and holds a publish until it's fixed.
 
 ## The network
 

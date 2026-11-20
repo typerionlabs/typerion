@@ -144,6 +144,19 @@ describe('typerion-check', () => {
     });
   });
 
+  it('says once on stderr that diagrams are not checked, in both outputs, and still exits 0', async () => {
+    expect(await runCheck(['diagram.typerion.md'])).toEqual({
+      code: 0,
+      stdout: 'No problems in diagram.typerion.md.\n',
+      stderr: 'Not checked: diagrams.\n'
+    });
+    expect(await runCheck(['diagram.typerion.md', '--json'])).toEqual({
+      code: 0,
+      stdout: '[]\n',
+      stderr: 'Not checked: diagrams.\n'
+    });
+  });
+
   it("prints a Python cell's type errors in ty's words with the rule, in cell order, and exits 1", async () => {
     expect(await runCheck(['other-languages.typerion.md'])).toEqual({
       code: 1,
