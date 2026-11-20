@@ -196,6 +196,20 @@ function useSlide({
  * Helpers.
  */
 
+/**
+ * Moves the sheet that holds `content` at once to rest at its `side`'s edge, for markup drawn in the
+ * sheet's place to hand over to it with nothing moving.
+ * @sideEffect Scrolls the sheet's track.
+ */
+export function settleSheet(content: Element, side: SheetProps['side']): void {
+  const track = content.closest<HTMLElement>('[data-sheet-scroll]');
+  if (track === null) {
+    throw new Error('A sheet settles only from inside its own track.');
+  }
+  // The track inherits the overlay's direction, which is all `slideIn` reads from it.
+  slideIn(track, track, side);
+}
+
 /** @sideEffect Notifies the latest listener after a closed overlay leaves the document. */
 function notifyExited(
   content: HTMLElement | null,
