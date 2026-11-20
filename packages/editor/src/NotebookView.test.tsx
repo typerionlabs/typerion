@@ -275,6 +275,45 @@ test('a check the checker never answered offers Check again, a Run checks afresh
   expect(state.runtimes.at(-1)?.host.run).not.toHaveBeenCalled();
 });
 
+test.each([
+  {code: 'ts2322', isEveryErrorATypeError: true},
+  {code: 'formula-unreadable', isEveryErrorATypeError: false}
+])(
+  'a host reads whether every error is a type error, for an error coded $code',
+  async ({code, isEveryErrorATypeError}) => {
+    const seen = vi.fn<(check: DraftCheckReadiness) => void>();
+    const host: EditorHost = {
+      ...createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN}),
+      slots: {
+        draftAction: api => {
+          seen(api.check);
+          return undefined;
+        }
+      }
+    };
+    await render(<Page host={host} queryClient={new QueryClient()} id={SAMPLE_ID} />);
+    await vi.waitFor(() => expect(state.checks).toHaveLength(1));
+    const checked = state.checks[0]!;
+    const result = successfulResult(checked.notebook);
+
+    checked.resolve({
+      kind: 'checked',
+      result: {
+        ...result,
+        problems: [
+          {kind: 'cell', cell: 'circle', range: undefined, severity: 'error', code, message: 'Wrong.'}
+        ]
+      }
+    });
+
+    await vi.waitFor(() =>
+      expect(seen).toHaveBeenLastCalledWith(
+        expect.objectContaining({kind: 'checked', errorCount: 1, isEveryErrorATypeError})
+      )
+    );
+  }
+);
+
 test('Run during the load check shares one run, and a later Run all click starts another', async () => {
   const screen = await render(
     <Page

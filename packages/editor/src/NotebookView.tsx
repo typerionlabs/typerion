@@ -23,7 +23,7 @@ import {CellEditor} from '#/CellEditor.tsx';
 import type {CellEditorView} from '#/cellEditorView.ts';
 import type {CellAuthoring} from '#/CellHeading.tsx';
 import {CellList} from '#/CellList.tsx';
-import {computeCellProblems, mergeCellProblems} from '#/cellProblems.ts';
+import {checkIsTypeCheckerCode, computeCellProblems, mergeCellProblems} from '#/cellProblems.ts';
 import type {CellProblem} from '#/cellProblems.ts';
 import {computeFigure, computeViewFrame, readFigure} from '#/cellRuntimeView.tsx';
 import {CellView} from '#/CellView.tsx';
@@ -120,7 +120,7 @@ import {checkCanFollowTextAnchor} from '#/textAnchors.ts';
 import type {PreparedTextTemplate, TextMarks} from '#/textTemplate.ts';
 import type {NotebookMode, PageAction, PageFrameProps} from '#/types/chrome.ts';
 import type {DataGridActions} from '#/types/dataGrid.ts';
-import type {DraftNotebookAccess, NotebookRestore} from '#/types/draftActions.ts';
+import type {DraftCheckReadiness, DraftNotebookAccess, NotebookRestore} from '#/types/draftActions.ts';
 import type {NotebookStore} from '#/types/host.ts';
 import type {CellLanguageService} from '#/types/language.ts';
 import type {ArticleCell, ArticleProblems, ArticleText, ReaderRuntime} from '#/types/reader.ts';
@@ -1523,8 +1523,7 @@ function useDraftObservation(): DraftObserver {
       const plan = readFullRunPlan(checked, outcome);
       const settled = {
         revision: checked.editCount,
-        // A host can act on a checker that never answered no differently from one that failed.
-        check: summary.kind === 'unanswered' ? {kind: 'crashed' as const, message: summary.message} : summary,
+        check: computeCheckReadiness(outcome, summary),
         names: plan.kind === 'run' ? plan.executed : [],
         blockedReason: computeBlockedReason(plan, runtime, 'names')
       };
@@ -2013,6 +2012,21 @@ function placeProblems(
       {problems: [...computeCellProblems(problems, cellName, source)], source}
     ])
   );
+}
+
+/** A settled check as a host reads it. */
+function computeCheckReadiness(
+  outcome: CheckOutcome,
+  summary: CheckSummary
+): Exclude<DraftCheckReadiness, {kind: 'checking'}> {
+  // A host can act on a checker that never answered no differently from one that failed.
+  if (summary.kind !== 'checked') {
+    return {kind: 'crashed', message: summary.message};
+  }
+  const problems = outcome.kind === 'checked' ? outcome.result.problems : [];
+  const errors = problems.filter(problem => problem.severity === 'error');
+  const isEveryErrorATypeError = errors.every(problem => checkIsTypeCheckerCode(problem.code));
+  return {...summary, isEveryErrorATypeError};
 }
 
 /** What the notebook's line says of a check, without its build, which stays out of the store. */

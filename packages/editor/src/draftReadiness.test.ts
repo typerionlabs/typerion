@@ -8,7 +8,12 @@ import {IDLE_RUN, NO_RUN} from '#/runStates.ts';
  * Constants.
  */
 
-const green = {kind: 'checked', errorCount: 0, notebookProblem: undefined} as const;
+const green = {
+  kind: 'checked',
+  errorCount: 0,
+  isEveryErrorATypeError: true,
+  notebookProblem: undefined
+} as const;
 const settled = {revision: 1, check: green, names: ['a', 'b', 'c', 'd'], blockedReason: undefined};
 const observation: DraftObservation = {
   ...INITIAL_DRAFT_OBSERVATION,

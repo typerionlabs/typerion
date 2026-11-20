@@ -6,12 +6,19 @@ import type {NotebookMode, PageAction} from '#/types/chrome.ts';
 import type {ChangeAuthor, NotebookStore} from '#/types/host.ts';
 
 /**
- * Its `errorCount` counts the compiler's errors alone, not what the editor's own checks find. `crashed`
- * also covers a check the checker never answered, as when it died or stalled.
+ * Its `errorCount` counts the compiler's errors alone, not what the editor's own checks find, and
+ * `isEveryErrorATypeError` says whether a type checker found each of them, so a host names them "type
+ * errors" or "errors" as the run plan does. `crashed` also covers a check the checker never answered, as
+ * when it died or stalled.
  */
 export type DraftCheckReadiness =
   | {readonly kind: 'checking'}
-  | {readonly kind: 'checked'; readonly errorCount: number; readonly notebookProblem: string | undefined}
+  | {
+      readonly kind: 'checked';
+      readonly errorCount: number;
+      readonly isEveryErrorATypeError: boolean;
+      readonly notebookProblem: string | undefined;
+    }
   | {readonly kind: 'crashed'; readonly message: string};
 
 export type DraftRunReadiness = {
