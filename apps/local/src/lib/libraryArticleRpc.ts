@@ -5,6 +5,7 @@
 import {createServerFn} from '@tanstack/react-start';
 import {getRequest} from '@tanstack/react-start/server';
 import type {LibraryPageArticle, LinkedDefinition} from '@typerionlabs/editor/app';
+import type {PreviewMetaTag} from '@typerionlabs/library';
 import * as v from 'valibot';
 
 import {computeSandboxOrigin} from '#/lib/origins.ts';
@@ -15,12 +16,13 @@ import {definitionNameSchema} from '#/schemas/librarySearch.ts';
  */
 
 /**
- * A library address's page: its article, the sandbox its cells run in, and where the article defines
- * the name its address links to, when it links to one.
+ * A library address's page: its article, the sandbox its cells run in, the head tags a link to it
+ * previews with, and where the article defines the name its address links to, when it links to one.
  */
 export type ArticleAnswer = {
   readonly article: LibraryPageArticle;
   readonly sandboxOrigin: string;
+  readonly previewMeta: readonly PreviewMetaTag[];
   readonly linked: Omit<LinkedDefinition, 'onShown'> | undefined;
 };
 
@@ -58,8 +60,15 @@ const readArticle = createServerFn({method: 'GET'})
     if (article === undefined) {
       return undefined;
     }
-    const sandboxOrigin = computeSandboxOrigin(`${data.workspace}-${data.name}`, new URL(getRequest().url));
-    return {article, sandboxOrigin, linked: await findLinked(article, data.definition)};
+    const appUrl = new URL(getRequest().url);
+    const sandboxOrigin = computeSandboxOrigin(`${data.workspace}-${data.name}`, appUrl);
+    const {computePreviewCardMeta, readLibraryPreviewCard} = await import('@typerionlabs/library');
+    // The app's origin is the one the reader asked it by, which a link to the page is shared from.
+    const previewMeta = computePreviewCardMeta(
+      readLibraryPreviewCard({workspace: data.workspace, name: data.name, title: article.title}),
+      appUrl.origin
+    );
+    return {article, sandboxOrigin, previewMeta, linked: await findLinked(article, data.definition)};
   });
 
 /*

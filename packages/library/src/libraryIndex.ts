@@ -1,7 +1,8 @@
 /// <reference types="vite-plus/client" />
 
 /*
- * The library as an app lists it: its front page's cards, and the nodes an import being typed could name.
+ * The library as an app lists it: its front page's cards, the picture a link to a notebook's page
+ * previews with, and the nodes an import being typed could name.
  */
 
 import type {LibraryNode, LibrarySection} from '#/types/nodes.ts';
@@ -27,6 +28,20 @@ export type CardTheme = 'light' | 'dark';
 /** A preview card's full-size file, and the `srcset` that also offers its smaller copy. */
 export type CardPicture = {readonly src: string; readonly srcSet: string};
 
+/** A link preview's picture: a library notebook's card, by its path on the app's own origin. */
+export type PreviewCard = {
+  readonly path: string;
+  readonly width: number;
+  readonly height: number;
+  readonly type: 'image/webp';
+  readonly alt: string;
+};
+
+/** A `<meta>` tag a page's head carries, by its Open Graph `property` or its `name`. */
+export type PreviewMetaTag =
+  | {readonly property: string; readonly content: string}
+  | {readonly name: string; readonly content: string};
+
 /** A specifier an import could name, with the node's title beside it. */
 export type LibrarySpecifier = {readonly specifier: string; readonly detail: string};
 
@@ -36,18 +51,31 @@ export type LibrarySpecifier = {readonly specifier: string; readonly detail: str
 
 /**
  * Each preview card's address, by its path from here. A bundler names each file by its content, so a
- * browser keeps it without asking again and a new card is a new address. `tools/library-builds` writes
- * the cards.
+ * browser keeps it without asking again and a new card is a new address. A full-size card is always its
+ * own file, never inlined, since a link preview fetches it by an absolute address. `tools/library-builds`
+ * writes the cards.
  */
-const CARD_URLS: Readonly<Record<string, string>> = import.meta.glob<string>('./cards/**/*.webp', {
-  eager: true,
-  query: '?url',
-  import: 'default'
-});
+const CARD_URLS: Readonly<Record<string, string>> = {
+  ...import.meta.glob<string>('./cards/**/*.narrow.webp', {eager: true, query: '?url', import: 'default'}),
+  ...import.meta.glob<string>(['./cards/**/*.webp', '!./cards/**/*.narrow.webp'], {
+    eager: true,
+    query: '?url&no-inline',
+    import: 'default'
+  })
+};
 
 /** The width the smaller copy of each card is shot at, and the full size's. */
 const NARROW_CARD_WIDTH = 640;
 const FULL_CARD_WIDTH = 1200;
+
+/** The full-size card's height, in the 1200 by 630 shape every link-preview platform documents. */
+const FULL_CARD_HEIGHT = 630;
+
+/**
+ * The theme a link preview shows. Platforms that unfurl a link take one picture and never see the
+ * reader's theme.
+ */
+const PREVIEW_CARD_THEME: CardTheme = 'light';
 
 /** The scheme every library specifier starts with. */
 const NODE_SCHEME = 'typerion';
@@ -75,6 +103,49 @@ export function computeIndexSections(
             : undefined
       }))
   }));
+}
+
+/**
+ * The picture a link to a library notebook's page previews with, its light card served at `path` on the
+ * app's own origin, or `undefined` for a node with no card, such as a set of constants or a notebook
+ * outside the library.
+ */
+export function readLibraryPreviewCard(
+  node: Pick<LibraryNode, 'workspace' | 'name' | 'title'>
+): PreviewCard | undefined {
+  const path = CARD_URLS[computeCardKey(node, PREVIEW_CARD_THEME, 'full')];
+  if (path === undefined) {
+    return undefined;
+  }
+  return {
+    path,
+    width: FULL_CARD_WIDTH,
+    height: FULL_CARD_HEIGHT,
+    type: 'image/webp',
+    // A card is what the notebook opens with: its first figure, its first output, or its title.
+    alt: `The opening view of ${node.title}`
+  };
+}
+
+/**
+ * The head tags that preview a page's link with `card`, which link-preview platforms read only as an
+ * absolute address. None without a card, or without the app's public `origin` to make it absolute.
+ */
+export function computePreviewCardMeta(
+  card: PreviewCard | undefined,
+  origin: string | undefined
+): PreviewMetaTag[] {
+  if (card === undefined || origin === undefined) {
+    return [];
+  }
+  return [
+    {property: 'og:image', content: new URL(card.path, origin).href},
+    {property: 'og:image:width', content: `${card.width}`},
+    {property: 'og:image:height', content: `${card.height}`},
+    {property: 'og:image:type', content: card.type},
+    {property: 'og:image:alt', content: card.alt},
+    {name: 'twitter:card', content: 'summary_large_image'}
+  ];
 }
 
 /** The specifier a notebook imports `<workspace>/<name>` by. */
@@ -112,12 +183,21 @@ function computeCardUrl(
   theme: CardTheme,
   size: 'full' | 'narrow'
 ): string {
-  const suffix = size === 'narrow' ? '.narrow' : '';
-  const url = CARD_URLS[`./cards/${node.workspace}/${node.name}.${theme}${suffix}.webp`];
+  const url = CARD_URLS[computeCardKey(node, theme, size)];
   if (url === undefined) {
     throw new Error(
       `${node.workspace}/${node.name} has no ${theme} card. Run \`bun run cards:write\` against a served app.`
     );
   }
   return url;
+}
+
+/** A card's path from here, as `CARD_URLS` keys it. */
+function computeCardKey(
+  node: Pick<LibraryNode, 'workspace' | 'name'>,
+  theme: CardTheme,
+  size: 'full' | 'narrow'
+): string {
+  const suffix = size === 'narrow' ? '.narrow' : '';
+  return `./cards/${node.workspace}/${node.name}.${theme}${suffix}.webp`;
 }

@@ -8,7 +8,12 @@ import {Route as ArticleRoute} from '#/routes/_shell/$workspace/$name/index.tsx'
  * Types.
  */
 
-type HeadMeta = readonly {readonly name?: string; readonly content?: string; readonly title?: string}[];
+type HeadMeta = readonly {
+  readonly name?: string;
+  readonly property?: string;
+  readonly content?: string;
+  readonly title?: string;
+}[];
 
 type HeadOf = (context: never) => {readonly meta?: HeadMeta} | Promise<{readonly meta?: HeadMeta}>;
 
@@ -24,11 +29,24 @@ test('every page describes the site unless it has a summary of its own', async (
 
 test("an article describes itself with the summary its library card shows, and the page's title stays", async () => {
   const meta = await readMeta(ArticleRoute.options.head, {
-    loaderData: {article: {title: 'Charts', summary: 'One pick across chart libraries.'}}
+    loaderData: {article: {title: 'Charts', summary: 'One pick across chart libraries.'}, previewMeta: []}
   });
 
   expect(readDescriptions(meta)).toEqual(['One pick across chart libraries.']);
   expect(meta).toContainEqual({title: 'Charts · Typerion'});
+});
+
+test("an article's link previews with the card its answer names", async () => {
+  const card = [
+    {property: 'og:image', content: 'https://typerion.example/assets/charts.light-abc.webp'},
+    {property: 'og:image:alt', content: 'The opening view of Charts'},
+    {name: 'twitter:card', content: 'summary_large_image'}
+  ];
+  const article = {title: 'Charts', summary: 'One pick across chart libraries.'};
+
+  expect(await readMeta(ArticleRoute.options.head, {loaderData: {article, previewMeta: card}})).toEqual(
+    expect.arrayContaining(card)
+  );
 });
 
 test('a page that is not there leaves the site description to stand', async () => {

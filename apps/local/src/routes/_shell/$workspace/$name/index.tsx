@@ -50,7 +50,8 @@ export const Route = createFileRoute('/_shell/$workspace/$name/')({
     meta: [
       {title: computePageTitle(loaderData?.article.title ?? PAGE_NOT_FOUND_TITLE)},
       // The summary the library's card shows. Absent, the site's own description stands.
-      ...(loaderData === undefined ? [] : [{name: 'description', content: loaderData.article.summary}])
+      ...(loaderData === undefined ? [] : [{name: 'description', content: loaderData.article.summary}]),
+      ...(loaderData?.previewMeta ?? [])
     ]
   }),
   component: LibraryRoute,

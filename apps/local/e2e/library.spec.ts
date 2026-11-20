@@ -49,6 +49,13 @@ test("a library article's text is in the page the server sends, before any code 
   // The summary its library card shows, and the only description the page names.
   expect(html).toContain(`<meta name="description" content="${STARS_SUMMARY}"`);
   expect(html.match(/<meta name="description"/g)).toHaveLength(1);
+  // A link to it previews with its light card, at an absolute address on the app's own origin.
+  const image = /<meta property="og:image" content="([^"]+)"/.exec(html)?.[1] ?? '';
+  expect(image.startsWith(`${new URL(response.url()).origin}/`)).toBe(true);
+  expect(html).toContain(`<meta property="og:image:alt" content="The opening view of ${STARS_TITLE}"`);
+  const card = await request.get(image);
+  expect(card.status()).toBe(200);
+  expect(card.headers()['content-type']).toBe('image/webp');
 });
 
 test('every view in every library article runs and draws', async ({page}) => {
