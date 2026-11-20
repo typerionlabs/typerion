@@ -67,7 +67,7 @@ export function ReadCell({
       data-reader-id={id}
     >
       {showsCode && <ReadSource cell={cell} markedLine={markedLine} />}
-      <ReadProblems problems={problems} run={run} fileWait={fileWait} />
+      <ReadProblems cellName={cell.name} problems={problems} run={run} fileWait={fileWait} />
       {renderView !== undefined && !showsOutput && (
         <OutputBoundary cellName={cell.name} drawnFrom={[runtime.runtimeKey, cell.name]}>
           <div className={hiddenFrame} data-reader-hidden="true" aria-hidden="true" inert>
@@ -311,10 +311,12 @@ function ReadRunActions({
 }
 
 function ReadProblems({
+  cellName,
   problems,
   run,
   fileWait
 }: {
+  readonly cellName: string;
   readonly problems: readonly ReaderProblem[];
   readonly run: CellRun;
   /** The line the cell shows in place of its error while an empty file input holds it. */
@@ -331,12 +333,20 @@ function ReadProblems({
           ))}
         </ul>
       )}
-      <ReadRunNotice run={run} fileWait={fileWait} />
+      <ReadRunNotice cellName={cellName} run={run} fileWait={fileWait} />
     </>
   );
 }
 
-function ReadRunNotice({run, fileWait}: {readonly run: CellRun; readonly fileWait: string | undefined}) {
+function ReadRunNotice({
+  cellName,
+  run,
+  fileWait
+}: {
+  readonly cellName: string;
+  readonly run: CellRun;
+  readonly fileWait: string | undefined;
+}) {
   if (fileWait !== undefined) {
     return (
       <p className={notice} role="status">
@@ -357,8 +367,11 @@ function ReadRunNotice({run, fileWait}: {readonly run: CellRun; readonly fileWai
         </p>
       ) : (
         run.error !== undefined && (
-          // Not an alert: the notebook speaks a failure once, naming its cell, when someone set it off.
-          <pre className={errorText}>{run.error}</pre>
+          // A named group, not an alert: the notebook speaks a failure once, naming its cell, when someone
+          // set it off, and a reader who browses here hears whose error this is.
+          <pre className={errorText} role="group" aria-label={`Error of cell ${cellName}`}>
+            {run.error}
+          </pre>
         )
       )}
     </>

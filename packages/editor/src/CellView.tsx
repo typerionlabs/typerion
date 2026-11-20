@@ -386,7 +386,7 @@ function renderTextRunOutput(
             Skipped because <BlockerName blockedBy={run.blockedBy} /> did not finish.
           </p>
         )}
-        {error !== undefined && <pre className={outputError}>{error}</pre>}
+        {error !== undefined && <CellError cellName={cellName} error={error} />}
         {run.logs.length > 0 && <ConsoleLog run={run} />}
       </OutputBoundary>
     </>
@@ -566,6 +566,18 @@ function useSpokenStatus(text: string | undefined): void {
   }, [text]);
 }
 
+/**
+ * A cell's error, named for its cell. Not an alert: the notebook speaks a failure once, naming its cell,
+ * and a reader who browses here hears whose error this is.
+ */
+function CellError({cellName, error}: {cellName: string; error: string}) {
+  return (
+    <pre className={outputError} role="group" aria-label={`Error of cell ${cellName}`}>
+      {error}
+    </pre>
+  );
+}
+
 /** Marks a cell whose code and output read mode both leave out. */
 function HiddenInReadMark({readParts}: {readParts: CellAuthoring['actions']['readParts']}) {
   if (readParts.length > 0) {
@@ -693,7 +705,7 @@ function CellOutput({
   const error = readOutputError(run);
   return (
     <div className={outputBody} {...HELD_OUTPUT}>
-      {error !== undefined && <pre className={outputError}>{error}</pre>}
+      {error !== undefined && <CellError cellName={cellName} error={error} />}
       {figure}
       <RunExports cellName={cellName} run={run} figure={figure} inspection={inspection} />
       {run.logs.length > 0 && <ConsoleLog run={run} />}

@@ -106,7 +106,7 @@ for (const {name: notebookName, title} of [
       await cell.scrollIntoViewIfNeeded();
       const frame = cell.frameLocator(`iframe[title="Figure of cell ${name}"]`);
       await expect(frame.locator('[data-display] svg').first()).toBeVisible({timeout: DRAW_MS});
-      await expect(cell.getByRole('alert')).toHaveCount(0);
+      await expect(readProblems(cell)).toHaveCount(0);
     }
   });
 }
@@ -148,14 +148,14 @@ test('the charts article draws each library and its Python-fed 3D scene when rea
     await expect(
       figure.contentFrame().locator('[data-display] svg, [data-display] canvas').first()
     ).toBeVisible({timeout: DRAW_MS});
-    await expect(cell.getByRole('alert')).toHaveCount(0);
+    await expect(readProblems(cell)).toHaveCount(0);
   }
   const scene = page.getByRole('listitem', {name: 'Cell scene', exact: true});
   await scene.scrollIntoViewIfNeeded();
   const view = scene.locator('iframe[title="View of cell scene"]');
   await view.scrollIntoViewIfNeeded();
   await expect(view.contentFrame().locator('canvas')).toBeVisible({timeout: DRAW_MS});
-  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(readProblems(page)).toHaveCount(0);
   await page.screenshot({path: testInfo.outputPath('charts-scene.png')});
 });
 
@@ -175,7 +175,7 @@ test('the exoplanets article runs its catalogue, charts and habitable-zone calcu
     await expect(
       cell.frameLocator(`iframe[title="Figure of cell ${name}"]`).locator('[data-display] svg').first()
     ).toBeVisible({timeout: DRAW_MS});
-    await expect(cell.getByRole('alert')).toHaveCount(0);
+    await expect(readProblems(cell)).toHaveCount(0);
   }
   const band = page.getByRole('listitem', {name: 'Cell band', exact: true});
   await band.scrollIntoViewIfNeeded();
@@ -198,7 +198,7 @@ test('the TypeScript imports article reads the Python library data when reached'
   await expect(systems.getByRole('cell', {name: 'TRAPPIST-1', exact: true})).toBeVisible({
     timeout: DRAW_MS * 3
   });
-  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(readProblems(page)).toHaveCount(0);
 });
 
 test('the Python imports article carries Python values, a PyPI package and two notebooks when reached', async ({
@@ -220,7 +220,7 @@ test('the Python imports article carries Python values, a PyPI package and two n
   const warm = page.getByRole('listitem', {name: 'Cell earth-warm', exact: true});
   await warm.scrollIntoViewIfNeeded();
   await expect(warm.getByRole('cell', {name: 'Sirius', exact: true})).toBeVisible({timeout: DRAW_MS * 3});
-  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(readProblems(page)).toHaveCount(0);
 });
 
 test('the R imports article carries R values into TypeScript, a chart and text when reached', async ({
@@ -246,7 +246,7 @@ test('the R imports article carries R values into TypeScript, a chart and text w
   await expect(text).toContainText('the slider is at 40%', {timeout: DRAW_MS * 3});
   await expect(text).toContainText(/share of a 2 L bottle is\s+3\.4 cups/u, {timeout: DRAW_MS * 3});
   await expect(text).toContainText(/added 3\.93 feet/u);
-  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(readProblems(page)).toHaveCount(0);
 });
 
 test('the files article reads its samples and a reader’s own text', async ({page}) => {
@@ -292,7 +292,7 @@ test('the R packages article runs supported packages and shows its deliberate Ar
   }
   const columns = page.getByRole('listitem', {name: 'Cell columns', exact: true});
   await columns.scrollIntoViewIfNeeded();
-  await expect(columns.getByRole('alert')).toContainText('arrow', {timeout: DRAW_MS});
+  await expect(readCellError(columns, 'columns')).toContainText('arrow', {timeout: DRAW_MS});
 });
 
 test('a front-page card opens its article, and Edit a copy opens a draft of it', async ({page, isMobile}) => {
@@ -446,7 +446,7 @@ test('the live earthquakes article replaces its record with the feed it fetches,
     .frameLocator('iframe[title="Figure of cell earthquake-chart"]')
     .locator('.mark-symbol.role-mark path');
   await expect(points).toHaveCount(2, {timeout: DRAW_MS});
-  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(readProblems(page)).toHaveCount(0);
 });
 
 test('the live earthquakes article says why the feed failed, and runs again once it answers', async ({
@@ -471,21 +471,21 @@ test('the live earthquakes article says why the feed failed, and runs again once
   await gotoHydrated(page, '/examples/forecast');
   const fetching = page.getByRole('listitem', {name: 'Cell fetch-earthquakes', exact: true});
   await fetching.scrollIntoViewIfNeeded();
-  await expect(fetching.getByRole('alert')).toContainText(
+  await expect(readCellError(fetching, 'fetch-earthquakes')).toContainText(
     "Couldn't reach the USGS earthquake feed. Check your connection, then run this cell again.",
     {timeout: DRAW_MS}
   );
 
   feed.answer = 'unavailable';
   await fetching.getByRole('button', {name: 'Run again cell fetch-earthquakes', exact: true}).click();
-  await expect(fetching.getByRole('alert')).toContainText(
+  await expect(readCellError(fetching, 'fetch-earthquakes')).toContainText(
     'The USGS earthquake feed answered with an error (503). Run this cell again in a minute.',
     {timeout: DRAW_MS}
   );
 
   feed.answer = 'answering';
   await fetching.getByRole('button', {name: 'Run again cell fetch-earthquakes', exact: true}).click();
-  await expect(fetching.getByRole('alert')).toHaveCount(0, {timeout: DRAW_MS});
+  await expect(readProblems(fetching)).toHaveCount(0, {timeout: DRAW_MS});
   const table = page.getByRole('listitem', {name: 'Cell earthquake-table', exact: true});
   await table.scrollIntoViewIfNeeded();
   await expect(table.getByRole('cell', {name: 'Zero magnitude event', exact: true})).toBeVisible({
@@ -496,6 +496,16 @@ test('the live earthquakes article says why the feed failed, and runs again once
 /*
  * Helpers.
  */
+
+/** A cell's error on a read page, by the name its group carries. */
+function readCellError(cell: Locator, cellName: string): Locator {
+  return cell.getByRole('group', {name: `Error of cell ${cellName}`, exact: true});
+}
+
+/** Everything in `scope` that reports a problem: an alert, or a cell's error. */
+function readProblems(scope: Page | Locator): Locator {
+  return scope.getByRole('alert').or(scope.getByRole('group', {name: /^Error of cell /}));
+}
 
 /** @sideEffect Drags a slider's thumb to its upper bound with browser touch input. */
 async function moveSliderToEndByTouch(page: Page, slider: Locator): Promise<void> {
