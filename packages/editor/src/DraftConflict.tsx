@@ -58,7 +58,7 @@ export function DraftConflict({
     >
       <p>
         {isAsking
-          ? 'Replace your edits with the ones saved elsewhere? Your edits on this page are dropped.'
+          ? "Replace your edits with the ones saved elsewhere? Your edits on this page are dropped, and you can't get them back."
           : 'This notebook was changed somewhere else since you opened it.'}
       </p>
       {problem !== undefined && <p className={noticeProblem}>{problem}</p>}
