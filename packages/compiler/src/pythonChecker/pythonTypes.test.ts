@@ -5,7 +5,7 @@ import type {PythonDataType} from '#/types/python.ts';
 
 describe('Python checked data types', () => {
   it.each([
-    ['int', 'number | bigint | boolean'],
+    ['int', 'number'],
     ['float', 'number'],
     ['float*', 'number'],
     ['str', 'string'],
@@ -23,20 +23,20 @@ describe('Python checked data types', () => {
     ['Literal["Any", "a]|b", "Unknown"]', 'string'],
     ["Literal['can\\'t', 'x,y']", 'string'],
     ['Literal[1, "one", None]', 'number | string | null'],
-    ['int | float', 'number | bigint | boolean'],
+    ['int | float', 'number'],
     ['str | None', 'string | null'],
-    ['typing.Optional[list[int]]', '(number | bigint | boolean)[] | null'],
-    ['list[int | None]', '(number | bigint | boolean | null)[]'],
+    ['typing.Optional[list[int]]', 'number[] | null'],
+    ['list[int | None]', '(number | null)[]'],
     ['list[float | None]', '(number | null)[]'],
     ['list[Literal[1, 2]]', 'number[]'],
-    ['dict[str, list[int]]', 'Record<string, (number | bigint | boolean)[]>'],
+    ['dict[str, list[int]]', 'Record<string, number[]>'],
     ['dict[int, str]', 'Record<string, string>'],
     ['dict[str, float*]', 'Record<string, number>'],
-    ['dict[str, int] | None', 'Record<string, number | bigint | boolean> | null'],
-    ['tuple[int, str | None]', '[number | bigint | boolean, string | null]'],
+    ['dict[str, int] | None', 'Record<string, number> | null'],
+    ['tuple[int, str | None]', '[number, string | null]'],
     ['tuple[str, ...]', 'string[]'],
     ['tuple[()]', '[]'],
-    ['typing.Union[int, str]', 'number | bigint | boolean | string'],
+    ['typing.Union[int, str]', 'number | string'],
     ['Optional[None]', 'null']
   ])('translates %s as %s', (python, typescript) => {
     const type = parsePythonDataType(python);

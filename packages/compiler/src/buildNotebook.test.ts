@@ -371,10 +371,11 @@ describe.shuffle('buildNotebook', () => {
           '```',
           '```ts {#use}',
           `import {answer, names, lookup, maybe} from 'cell:${cellName}';`,
-          'export const formatted = typeof answer === "number" ? answer.toFixed(1) : answer.toString();',
+          'export const formatted = answer.toFixed(1);',
           'export const upper = names.map(name => name.toUpperCase());',
-          'export const found: number | bigint | boolean = lookup.milo!;',
-          'export const optional: number | bigint | boolean | null = maybe;',
+          'export const found: number = lookup.milo!;',
+          'export const optional: number | null = maybe;',
+          'export const doubled = answer * 2;',
           '// @ts-expect-error Python integers cross as numeric values, not text.',
           'const text: string = answer;',
           '// @ts-expect-error The inferred sequence contains text, not numbers.',
@@ -628,12 +629,6 @@ describe.shuffle('buildNotebook', () => {
 
   it.each([
     {
-      label: 'unrestricted integers',
-      python: 'def make() -> int:\n    return 18446744073709551617\nvalue = make()',
-      unsafe: 'value.toFixed(1)',
-      safe: 'typeof value === "number" ? value.toFixed(1) : value.toString()'
-    },
-    {
       label: 'abstract sequences',
       python: 'from typing import Sequence\ndef make() -> Sequence[str]:\n    return "milo"\nvalue = make()',
       unsafe: 'value.map(item => item.toUpperCase())',
@@ -693,6 +688,20 @@ describe.shuffle('buildNotebook', () => {
     expect((await buildNotebook(tools, notebook, resolveNode)).problems).toEqual([]);
   });
 
+  it('Python review: reads an int share as a number, as an author does arithmetic on it', async () => {
+    const notebook = readPythonNotebook(
+      [
+        [
+          'producer',
+          'order: int = 4\ndef make() -> int:\n    return 2\nsize = make()\n__all__ = ["order", "size"]'
+        ]
+      ],
+      "import {order, size} from 'cell:producer';\nexport const doubled: number = order * 2 + size;"
+    );
+
+    expect((await buildNotebook(tools, notebook, resolveNode)).problems).toEqual([]);
+  });
+
   it('Python review: types a large integer literal as the bigint that crosses the native boundary', async () => {
     const notebook = readPythonNotebook(
       [['producer', 'value = 9007199254740993\n__all__ = ["value"]']],
@@ -703,11 +712,6 @@ describe.shuffle('buildNotebook', () => {
   });
 
   it.each([
-    {
-      label: 'booleans admitted by a nominal integer annotation',
-      python: 'def make() -> int:\n    return True\nvalue = make()',
-      unsafe: 'typeof value === "bigint" ? value + 1n : value.toFixed(1)'
-    },
     {
       label: 'an authored class named date',
       python: 'class date:\n    pass\nvalue = date()',

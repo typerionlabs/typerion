@@ -285,7 +285,6 @@ it('does not mistake a wheel-owned class for a native builtin with the same disp
 });
 
 describe('Python TypedDict shares', () => {
-  const NUMERIC = 'number | bigint | boolean';
   const PLANET = [
     'from typing import TypedDict',
     'class Planet(TypedDict):',
@@ -296,7 +295,7 @@ describe('Python TypedDict shares', () => {
     '    tags: list[str]',
     'earth: Planet = {"name": "Earth", "au": 1.0, "moons": 1, "ringed": False, "tags": []}'
   ].join('\n');
-  const PLANET_TYPE = `{name: string; au: number; moons: ${NUMERIC}; ringed: boolean; tags: string[]}`;
+  const PLANET_TYPE = `{name: string; au: number; moons: number; ringed: boolean; tags: string[]}`;
 
   it('types a value of a shared total TypedDict as its fields, in order, and leaves the class untyped', async () => {
     const checker = await readChecker();
@@ -444,7 +443,7 @@ describe('Python TypedDict shares', () => {
 
     expect(await checker.check(cells)).toEqual(
       new Map([
-        ['others', new Map([['pluto', `{name: ${NUMERIC}}`]])],
+        ['others', new Map([['pluto', '{name: number}']])],
         ['planets', new Map([['earth', PLANET_TYPE]])]
       ])
     );

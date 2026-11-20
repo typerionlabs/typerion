@@ -10,10 +10,10 @@ const BOOLEAN: PythonDataType = {kind: 'scalar', typescript: 'boolean', origin: 
 const STRING: PythonDataType = {kind: 'scalar', typescript: 'string', origin: 'builtins'};
 const NONE: PythonDataType = {kind: 'scalar', typescript: 'null', origin: 'types'};
 const DATE: PythonDataType = {kind: 'scalar', typescript: 'Date', origin: 'datetime'};
-// Python admits booleans as integers. Float shares follow TypeScript's `number` contract.
-const NUMERIC: PythonDataType = {kind: 'union', members: [NUMBER, BIGINT, BOOLEAN]};
+// `int` and `float` shares follow TypeScript's `number` contract, as an author reads them. An `int` that
+// holds `True`, or a value past 2^53, still arrives as a boolean or a `bigint`.
 const SCALARS: ReadonlyMap<string, PythonDataType> = new Map<string, PythonDataType>([
-  ['int', NUMERIC],
+  ['int', NUMBER],
   ['float', NUMBER],
   ['float*', NUMBER],
   ['str', STRING],

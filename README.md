@@ -1012,9 +1012,9 @@ the inferred declarations.
 Named cell-value re-exports keep the defining cell's private `TypedDict` fields, including aliases.
 Python functions and classes remain available to Python, not TypeScript data imports.
 
-Python `float` annotations check as TypeScript `number`, including fields nested in shared records.
-An unrestricted Python `int` annotation crosses as `number | bigint | boolean`, since booleans are
-integers. Exact runtime floats and integer literals retain their native numeric types. A `choice` or
+Python `int` and `float` annotations check as TypeScript `number`, including fields nested in shared
+records, though at run time an `int` holding `True` arrives as `true` and one past 2^53 as a `bigint`.
+Exact runtime floats and integer literals retain their native numeric types. A `choice` or
 `multiselect` assigned once, with no hint, from options spelled out as plain strings, reads as the union
 of those options, such as `"Transit" | "Radial Velocity"`. Concrete lists,
 tuples and dictionaries retain supported member types only when ty confirms their built-in or
