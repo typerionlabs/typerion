@@ -678,7 +678,7 @@ export function NotebookView({
           }
         }
         runs.update(current => removeRunCell(current, cellName));
-        readRunAnnouncer(runs, announce).forget([cellName]);
+        readRunAnnouncer(runs).forget([cellName]);
         runtimeRef.current?.dropCells([cellName]);
       } else {
         sourcesRef.current.set(cellName, source);
@@ -692,7 +692,7 @@ export function NotebookView({
       checkingRef.current.restoringCells.delete(from);
       checkingRef.current.restoringCells.add(to);
       runs.update(current => moveRunCellName(current, from, to));
-      readRunAnnouncer(runs, announce).forget([from, to]);
+      readRunAnnouncer(runs).forget([from, to]);
       runtimeRef.current?.dropCells([from]);
       editors.rename(from, to);
     },
@@ -768,7 +768,7 @@ export function NotebookView({
     if (runId === undefined) {
       return;
     }
-    readRunAnnouncer(runs, announce).expect({
+    readRunAnnouncer(runs).expect({
       runId,
       speech: SPEECH_BY_TRIGGER[active.trigger],
       cellNames: new Set(checked.notebook.cells.map(cell => cell.name))

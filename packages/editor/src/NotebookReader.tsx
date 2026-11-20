@@ -1,6 +1,6 @@
 import type {RuntimeHost, SandboxSeparation} from '@typerionlabs/runtime';
 import type {RecordedViewIdentity, RecordedViewSnapshot} from '@typerionlabs/runtime/recording';
-import {announce, Notice, useIsHydrated} from '@typerionlabs/ui';
+import {Notice, useIsHydrated} from '@typerionlabs/ui';
 import {useEffect, useEffectEvent, useRef, useState} from 'react';
 
 import {watchControlAnchors} from '#/lib/controlAnchors.ts';
@@ -273,7 +273,7 @@ function ReaderSession({
     if (nextRunId === undefined) {
       return;
     }
-    readRunAnnouncer(runs, announce).expect({
+    readRunAnnouncer(runs).expect({
       runId: nextRunId,
       speech: SPEECH_BY_ADMISSION[asked],
       cellNames: new Set(source.page.cells.map(cell => cell.name))

@@ -76,6 +76,7 @@ test('a cell that reports twice in one run counts once, by its last outcome', ()
 test('a run an edit or a control set off speaks only a failure, once until that cell runs clean', () => {
   const {runs, spoken, announcer} = createAnnouncedRuns();
   announcer.expect({runId: 1, speech: 'failures', cellNames: CELLS});
+  announcer.noteAct();
   report(runs, 1, [
     ['first', 'finished'],
     ['chart', 'failed']
@@ -87,9 +88,21 @@ test('a run an edit or a control set off speaks only a failure, once until that 
   expect(spoken).toEqual(['Cell chart failed.', 'Cell chart failed.']);
 });
 
+test('a rerun nobody announced says nothing until someone acts, then speaks its failures', () => {
+  const {runs, spoken, announcer} = createAnnouncedRuns();
+  announcer.expect({runId: 1, speech: 'silent', cellNames: CELLS});
+  finish(runs, 1);
+  report(runs, 1, [['chart', 'failed']]);
+  announcer.noteAct();
+  report(runs, 1, [['map', 'failed']]);
+
+  expect(spoken).toEqual(['Cell map failed.']);
+});
+
 test('a cell that takes the name of a renamed or deleted failing cell is heard when it fails', () => {
   const {runs, spoken, announcer} = createAnnouncedRuns();
   announcer.expect({runId: 1, speech: 'failures', cellNames: CELLS});
+  announcer.noteAct();
   report(runs, 1, [['chart', 'failed']]);
   announcer.forget(['chart']);
   report(runs, 2, [['chart', 'failed']]);

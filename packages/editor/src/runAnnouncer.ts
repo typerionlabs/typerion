@@ -6,6 +6,7 @@
  */
 
 import type {RuntimeMessage} from '@typerionlabs/runtime';
+import {announce} from '@typerionlabs/ui';
 
 import type {NotebookRun} from '#/runStates.ts';
 import type {RunStore} from '#/runStore.ts';
@@ -42,6 +43,13 @@ export type RunAnnouncer = {
    * @sideEffect Updates the spoken failures.
    */
   readonly forget: (cellNames: readonly string[]) => void;
+  /**
+   * Notes that someone moved a control or picked rows, so the reruns it sets off, which nobody
+   * announces, speak their failures. Until then, such a rerun, as a page reaching a cell late, says
+   * nothing.
+   * @sideEffect Lets unannounced reruns speak their failures.
+   */
+  readonly noteAct: () => void;
 };
 
 type CellOutcome = Extract<RuntimeMessage, {readonly type: 'cell-finished' | 'cell-failed' | 'cell-skipped'}>;
@@ -54,6 +62,8 @@ type AnnouncerState = {
    */
   readonly spokenFailures: Set<string>;
   cellNames: ReadonlySet<string>;
+  /** What a rerun nobody announced speaks: nothing until someone acts, then its failures. */
+  unannounced: RunSpeech;
 };
 
 /*
@@ -70,7 +80,7 @@ const ANNOUNCERS = new WeakMap<RunStore, RunAnnouncer>();
  * The announcer of the runs on `runs`, speaking through `speak`, made the first time a page asks.
  * @sideEffect Makes the announcer, which follows the reports of `runs`, on the first call.
  */
-export function readRunAnnouncer(runs: RunStore, speak: (message: string) => void): RunAnnouncer {
+export function readRunAnnouncer(runs: RunStore, speak: (message: string) => void = announce): RunAnnouncer {
   const known = ANNOUNCERS.get(runs);
   if (known !== undefined) {
     return known;
@@ -85,13 +95,18 @@ export function readRunAnnouncer(runs: RunStore, speak: (message: string) => voi
  */
 
 /**
- * Counts each run's cells as they settle, and speaks through `speak`. A run nobody said to expect, as a
- * control's move sets off, speaks only of failures. A newer run silences the runs it supersedes, so
- * nothing stale is spoken.
+ * Counts each run's cells as they settle, and speaks through `speak`. A rerun nobody said to expect, as
+ * a control's move sets off, speaks only of failures once someone has acted. A newer run silences the
+ * runs it supersedes, so nothing stale is spoken.
  * @sideEffect Follows the reports of `runs` for as long as the store lives.
  */
 function createRunAnnouncer(runs: RunStore, speak: (message: string) => void): RunAnnouncer {
-  const state: AnnouncerState = {tallies: new Map(), spokenFailures: new Set(), cellNames: new Set()};
+  const state: AnnouncerState = {
+    tallies: new Map(),
+    spokenFailures: new Set(),
+    cellNames: new Set(),
+    unannounced: 'silent'
+  };
   runs.subscribeRuntimeMessages(report => hear(state, report.message, runs.read(), speak));
   return {
     expect: run => {
@@ -104,6 +119,14 @@ function createRunAnnouncer(runs: RunStore, speak: (message: string) => void): R
     forget: cellNames => {
       for (const cellName of cellNames) {
         state.spokenFailures.delete(cellName);
+      }
+    },
+    noteAct: () => {
+      state.unannounced = 'failures';
+      for (const tally of state.tallies.values()) {
+        if (tally.speech === 'silent') {
+          tally.speech = 'failures';
+        }
       }
     }
   };
@@ -148,7 +171,7 @@ function countCell(
   run: NotebookRun,
   speak: (message: string) => void
 ): void {
-  const tally = state.tallies.get(message.runId) ?? createTally('failures');
+  const tally = state.tallies.get(message.runId) ?? createTally(state.unannounced);
   state.tallies.set(message.runId, tally);
   const {name} = message;
   tally.ran.delete(name);

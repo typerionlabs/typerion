@@ -4,6 +4,7 @@ import type {ControlValue, RunCell, RunDependencies, RuntimeHost, TableMatch} fr
 
 import type {PickOutcome} from '#/DataTable.tsx';
 import {computeImportSpellings} from '#/importSpellings.ts';
+import {readRunAnnouncer} from '#/runAnnouncer.ts';
 import {
   pickTableMatch,
   pickTableRows,
@@ -98,7 +99,7 @@ export function runReaderProgram(
 /**
  * A move made while no ready runtime can take it is shown and kept, and reaches the cell once its next
  * run has made the control.
- * @sideEffect Sends admitted input to the runtime before showing the move.
+ * @sideEffect Sends admitted input to the runtime before showing the move, and lets its reruns speak.
  */
 export function changeReaderControl(
   runtime: RuntimeHost | undefined,
@@ -108,6 +109,7 @@ export function changeReaderControl(
   value: ControlValue
 ): void {
   const isTaken = runtime !== undefined && runs.read().load === 'ready';
+  readRunAnnouncer(runs).noteAct();
   runtime?.setControl(cellName, controlId, value);
   runs.update(current => {
     const moved = sendControlValue(current, cellName, controlId, value);
@@ -115,7 +117,10 @@ export function changeReaderControl(
   });
 }
 
-/** @sideEffect Admits table picks before showing them, retaining a refused selection. */
+/**
+ * @sideEffect Admits table picks before showing them, retaining a refused selection, and lets their
+ * reruns speak.
+ */
 export function pickRows(
   runtime: RuntimeHost | undefined,
   runs: RunStore,
@@ -123,6 +128,7 @@ export function pickRows(
   rowIds: readonly string[]
 ): PickOutcome {
   const revision = readNextPickRevision(runs.read(), cellName);
+  readRunAnnouncer(runs).noteAct();
   try {
     runtime?.setTableSelection(cellName, rowIds, revision);
   } catch {
@@ -132,7 +138,10 @@ export function pickRows(
   return 'sent';
 }
 
-/** @sideEffect Admits a table match before showing it, retaining a refused selection. */
+/**
+ * @sideEffect Admits a table match before showing it, retaining a refused selection, and lets its
+ * reruns speak.
+ */
 export function matchRows(
   runtime: RuntimeHost | undefined,
   runs: RunStore,
@@ -140,6 +149,7 @@ export function matchRows(
   match: TableMatch
 ): PickOutcome {
   const revision = readNextPickRevision(runs.read(), cellName);
+  readRunAnnouncer(runs).noteAct();
   try {
     runtime?.setTableMatch(cellName, match, revision);
   } catch {
