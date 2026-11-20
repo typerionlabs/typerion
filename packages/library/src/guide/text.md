@@ -11,7 +11,7 @@ text.
   another precision, format it in the placeholder, as `${cell.stats.phi.toFixed(2)}`. Text shows as
   written.
 - **Formulas:** LaTeX between dollars, `$A = \pi r^2$` in a sentence, or `$$…$$` on its own line,
-  drawn by KaTeX.
+  drawn by KaTeX. The editor and the check mark a formula KaTeX can't draw as an error at its command.
 - **Sources:** `[@key]` cites a source from the notebook's own BibTeX block, among its closing blocks.
   The editor marks a key with no entry as an error, and an entry nothing cites as a warning. The check
   doesn't report either yet.

@@ -104,6 +104,29 @@ describe('checkNotebook', () => {
     ]);
   });
 
+  it('reports a formula that will not draw at its command, and still builds the notebook', async () => {
+    const source = '---\ntyperion: 1\n---\n\n<!-- cell prose -->\nSo $a + b$ and\n$c = \\nope{d}$.\n';
+
+    const {problems, built} = await checkNotebook(
+      await loadCompileTools(),
+      source,
+      async () => ({kind: 'missing'}),
+      loadNoRParser
+    );
+
+    expect(problems).toEqual([
+      {
+        cell: 'prose',
+        line: 2,
+        column: 6,
+        severity: 'error',
+        message: 'This formula will not draw: Undefined control sequence: \\nope',
+        language: 'md'
+      }
+    ]);
+    expect(built?.build.built).toBeDefined();
+  });
+
   it('reports a removed import in the same words the editor shows, as an error', async () => {
     const source = "---\ntyperion: 1\n---\n\n```ts {#reader}\nimport {peak} from 'typerion:lab/gone';\n```\n";
 

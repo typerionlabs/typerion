@@ -135,7 +135,6 @@ export default defineConfig({
       '@codemirror/legacy-modes/mode/r',
       '@viz-js/viz',
       'dompurify',
-      'katex',
       'markdown-it',
       'mermaid',
       'mermaid > katex',
@@ -146,7 +145,8 @@ export default defineConfig({
       '@typerionlabs/compiler > ky',
       '@typerionlabs/compiler > @typerionlabs/python > @lezer/python',
       '@typerionlabs/compiler > @typerionlabs/python > fflate',
-      '@typerionlabs/format > es-module-lexer/js'
+      '@typerionlabs/format > es-module-lexer/js',
+      '@typerionlabs/format > katex'
     ]
   },
   test: {

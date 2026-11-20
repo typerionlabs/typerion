@@ -14,6 +14,7 @@
     "./cran-lock": "./src/cranLockProblems.ts",
     "./cran-packages": "./src/cranPackages.ts",
     "./data": "./src/data.ts",
+    "./formulas": "./src/formulas.ts",
     "./hash": "./src/hash.ts",
     "./node-specifier": "./src/cells/nodeSpecifier.ts",
     "./numbers": "./src/numberText.ts",
@@ -32,6 +33,7 @@
   "dependencies": {
     "@lezer/javascript": "1.5.6",
     "es-module-lexer": "3.0.4",
+    "katex": "0.19.1",
     "markdown-it": "15.0.3",
     "smol-toml": "1.9.1",
     "valibot": "1.5.0",

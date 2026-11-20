@@ -93,7 +93,7 @@ export async function renderTextTemplate(
   const hasMath =
     segments.some(segment => 'math' in segment) ||
     noteSegments.some(parts => parts.some(part => 'math' in part));
-  const math = hasMath ? await import('#/mathRendering.ts') : undefined;
+  const math = hasMath ? await import('@typerionlabs/format/formulas') : undefined;
   const slots: TextSlot[] = [];
   const formulas: (MathDrawing | null)[] = [];
   const noteOccurrences = new Map<string, number>();

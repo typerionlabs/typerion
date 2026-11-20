@@ -22,6 +22,7 @@ import {readDefinitionPositions} from '#/definitionPositions.ts';
 import {computeDependencyUsage, computeUnimportedPins} from '#/dependencyUsage.ts';
 import {readEmittedModule} from '#/emittedJavaScript.ts';
 import type {EmittedModule} from '#/emittedJavaScript.ts';
+import {BROKEN_FORMULA_CODE, computeFormulaProblems} from '#/formulaProblems.ts';
 import {
   CELL_CODE_IMPORT_CODE,
   checkIsTypeScriptModule,
@@ -239,6 +240,7 @@ export async function buildNotebook(
     computeCodeExportProbes(listRUnsharedTypeScriptOwners(notebook.cells, valueExports.cells)),
     {acquisition, written, moduleTypes: imported.moduleTypes}
   );
+  const formulaProblems = await computeFormulaProblems(notebook.cells);
   const sourceProblems = [
     ...layout.problems,
     ...pythonPackages.problems,
@@ -251,7 +253,8 @@ export async function buildNotebook(
     ...computeSqlProblems(notebook.cells, modules),
     ...computeImplicitPackageProblems(layout.cells, modules, acquisition),
     ...computePackageWarnings(notebook.cells, packages, acquisition),
-    ...computeRUnsharedProblems(notebook.cells, valueExports.cells, codeExportNames)
+    ...computeRUnsharedProblems(notebook.cells, valueExports.cells, codeExportNames),
+    ...formulaProblems
   ];
   const checked = [
     ...relabelPackageFailures(
@@ -324,13 +327,15 @@ export async function buildNotebook(
 /**
  * Whether `problem` keeps a run from starting what it's about: its cell, or the whole notebook for a
  * notebook's own problem. ty's own Python diagnostics and a cell's import of code from a TypeScript
- * cell only show, since the run fails that cell alone.
+ * cell only show, since the run fails that cell alone. So does a formula that won't draw, which reads as
+ * its TeX.
  */
 export function checkStopsRun(problem: CompileProblem): boolean {
   return (
     problem.severity === 'error' &&
     !problem.code.startsWith(PYTHON_TYPE_CODE_PREFIX) &&
-    problem.code !== CELL_CODE_IMPORT_CODE
+    problem.code !== CELL_CODE_IMPORT_CODE &&
+    problem.code !== BROKEN_FORMULA_CODE
   );
 }
 

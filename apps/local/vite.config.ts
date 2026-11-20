@@ -65,7 +65,6 @@ export default defineConfig({
       '@typerionlabs/editor > @codemirror/lang-markdown',
       '@typerionlabs/editor > @viz-js/viz',
       '@typerionlabs/editor > dompurify',
-      '@typerionlabs/editor > katex',
       '@typerionlabs/editor > markdown-it',
       '@typerionlabs/editor > mdurl',
       '@typerionlabs/editor > mermaid',
@@ -75,7 +74,8 @@ export default defineConfig({
       '@typerionlabs/editor > @typerionlabs/compiler > ky',
       '@typerionlabs/editor > @typerionlabs/compiler > @typerionlabs/python > @lezer/python',
       '@typerionlabs/editor > @typerionlabs/compiler > @typerionlabs/python > fflate',
-      '@typerionlabs/editor > @typerionlabs/format > es-module-lexer/js'
+      '@typerionlabs/editor > @typerionlabs/format > es-module-lexer/js',
+      '@typerionlabs/editor > @typerionlabs/format > katex'
     ]
   },
   plugins: [

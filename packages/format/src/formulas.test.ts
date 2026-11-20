@@ -1,6 +1,6 @@
-import {expect, it} from 'vitest';
+import {expect, it} from 'vite-plus/test';
 
-import {renderMath} from '#/mathRendering.ts';
+import {checkMath, renderMath} from '#/formulas.ts';
 
 /*
  * Tests.
@@ -24,4 +24,13 @@ it('bounds recursive macro expansion and does not share authored macros with ano
   expect(() => renderMath('\\def\\loop{\\loop}\\loop', 'inline')).toThrow();
   renderMath('\\gdef\\notebookOnly{1}\\notebookOnly', 'inline');
   expect(() => renderMath('\\notebookOnly', 'inline')).toThrow();
+});
+
+it('says why a formula will not draw, and where, by the options it draws with', () => {
+  expect(checkMath('a + \\nope{b}', 'inline')).toEqual({
+    message: 'Undefined control sequence: \\nope',
+    offset: 4
+  });
+  expect(checkMath('\\def\\loop{\\loop}\\loop', 'display')?.message).toContain('expansion');
+  expect(checkMath('\\htmlClass{live-value}{\\text{0}}', 'inline')).toBeUndefined();
 });
