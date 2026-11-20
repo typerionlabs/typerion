@@ -6,7 +6,6 @@ import {computeDiagramSourceProblem, MAX_DIAGRAM_SOURCE_LENGTH} from '#/diagramL
  * Constants.
  */
 
-export const DOT_JOB_TIMEOUT_MS = 5_000;
 /** Caps UTF-16 code units before the native worker sends its SVG string back to the app. */
 export const MAX_DOT_SVG_LENGTH = 2_000_000;
 const MAX_PROBLEM_LENGTH = 1_024;

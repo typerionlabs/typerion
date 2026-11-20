@@ -1,12 +1,7 @@
 import * as v from 'valibot';
 
-import {
-  computeDotProblem,
-  computeDotSvgProblem,
-  DOT_JOB_TIMEOUT_MS,
-  dotReplySchema,
-  dotRequestSchema
-} from '#/dotProtocol.ts';
+import {DIAGRAM_DEADLINE_MS} from '#/diagramLimits.ts';
+import {computeDotProblem, computeDotSvgProblem, dotReplySchema, dotRequestSchema} from '#/dotProtocol.ts';
 import type {DotReply, DotRequest} from '#/dotProtocol.ts';
 
 /*
@@ -64,8 +59,8 @@ export function createDotWorkerClient(
     }
     queued.delete(job);
     active = job;
-    job.deadline = performance.now() + DOT_JOB_TIMEOUT_MS;
-    job.timeout = setTimeout(() => finish(job, deadlineReply()), DOT_JOB_TIMEOUT_MS);
+    job.deadline = performance.now() + DIAGRAM_DEADLINE_MS;
+    job.timeout = setTimeout(() => finish(job, deadlineReply()), DIAGRAM_DEADLINE_MS);
     try {
       const worker = createWorker();
       const receive: EventListener = event => {
@@ -120,19 +115,19 @@ export function createDotWorkerClient(
   };
 }
 
-/**
- * A diagram too slow to draw in time isn't shown to be wrong: the page's drawing gives up at the same
- * deadline, and a faster machine may finish it.
- */
 /** An oversized drawing is the diagram's own problem. Any other bad reply is the worker's. */
 function readInvalidReply(issues: Parameters<typeof computeDotProblem>[0]): DotReply {
   const problem = computeDotProblem(issues, 'reply');
   return problem === computeDotSvgProblem() ? {type: 'problem', problem} : {type: 'unavailable', problem};
 }
 
+/**
+ * A diagram too slow to draw in time isn't shown to be wrong: the page's drawing gives up at the same
+ * deadline, and a faster machine may finish it.
+ */
 function deadlineReply(): DotReply {
   return {
     type: 'unavailable',
-    problem: `Graphviz exceeded its ${DOT_JOB_TIMEOUT_MS / 1_000}-second drawing deadline. Simplify this diagram.`
+    problem: `Graphviz exceeded its ${DIAGRAM_DEADLINE_MS / 1_000}-second drawing deadline. Simplify this diagram.`
   };
 }

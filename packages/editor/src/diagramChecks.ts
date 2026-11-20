@@ -31,7 +31,8 @@ export type DiagramAnswer =
  */
 
 /** Why a host can't count on a notebook's diagrams yet, when the check couldn't run twice running. */
-const CHECK_UNAVAILABLE = 'The diagram check couldn’t run. Edit the notebook to try again.';
+const CHECK_UNAVAILABLE =
+  'The diagram check couldn’t run. Edit the notebook or reload the page to try again.';
 
 /** Each cell's diagram problems, which hold only while the cell's source is the one checked. */
 const NO_ANSWERS: ReadonlyMap<string, DiagramAnswer> = new Map();
@@ -95,8 +96,8 @@ export function useDiagramProblems(rows: readonly CellRow[]): {
 
 /**
  * Asks `check` about each cell's source once, and hands on only the answer about the source last asked,
- * so a slow answer about older text never replaces a newer one. A check that couldn't run answers with
- * a failure, and the cell's next source asks again.
+ * so a slow answer about older text never replaces a newer one. A check that couldn't run twice answers
+ * with a failure, and the cell's next source asks again.
  */
 export function createDiagramAsker(
   check: (source: string) => Promise<readonly CellProblem[]>,
@@ -110,19 +111,23 @@ export function createDiagramAsker(
       }
       asked.set(cellName, source);
       const isCurrent = () => asked.get(cellName) === source;
-      void check(source).then(
-        problems => {
-          if (isCurrent()) {
-            onAnswer(cellName, {source, problems});
+      // A check that couldn't run, such as a worker that didn't start, says nothing of the diagrams, so
+      // it's asked once more before the cell is answered with a failure.
+      void check(source)
+        .catch(() => check(source))
+        .then(
+          problems => {
+            if (isCurrent()) {
+              onAnswer(cellName, {source, problems});
+            }
+          },
+          () => {
+            if (isCurrent()) {
+              asked.delete(cellName);
+              onAnswer(cellName, {source, failure: CHECK_UNAVAILABLE});
+            }
           }
-        },
-        () => {
-          if (isCurrent()) {
-            asked.delete(cellName);
-            onAnswer(cellName, {source, failure: CHECK_UNAVAILABLE});
-          }
-        }
-      );
+        );
     }
   };
 }
@@ -159,15 +164,10 @@ export function computeDiagramGate(
 }
 
 /**
- * A cell's diagram problems, asked twice before giving up, since a check that couldn't run, such as a
- * worker that didn't start, says nothing about the diagrams.
+ * A cell's diagram problems.
  * @sideEffect Loads the diagram checker and a diagram's library.
  */
 async function checkSource(source: string): Promise<readonly CellProblem[]> {
-  const ask = async () => (await import('#/diagramDiagnostics.ts')).computeDiagramProblems(source);
-  try {
-    return await ask();
-  } catch {
-    return ask();
-  }
+  const {computeDiagramProblems} = await import('#/diagramDiagnostics.ts');
+  return computeDiagramProblems(source);
 }

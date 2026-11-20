@@ -1,7 +1,7 @@
 import {afterEach, beforeEach, expect, it, vi} from 'vitest';
 
-import {MAX_DIAGRAM_SOURCE_LENGTH} from '#/diagramLimits.ts';
-import {DOT_JOB_TIMEOUT_MS, MAX_DOT_SVG_LENGTH} from '#/dotProtocol.ts';
+import {DIAGRAM_DEADLINE_MS, MAX_DIAGRAM_SOURCE_LENGTH} from '#/diagramLimits.ts';
+import {MAX_DOT_SVG_LENGTH} from '#/dotProtocol.ts';
 import type {DotRequest} from '#/dotProtocol.ts';
 import {createDotWorkerClient} from '#/dotWorkerClient.ts';
 
@@ -22,7 +22,7 @@ it('terminates an unresponsive worker at the full-job deadline and starts a fres
   const createWorker = vi.fn().mockReturnValueOnce(first).mockReturnValueOnce(next);
   const draw = createDotWorkerClient(createWorker);
   const failed = draw({source: 'digraph { a -> b }', theme: 'light'});
-  await vi.advanceTimersByTimeAsync(DOT_JOB_TIMEOUT_MS);
+  await vi.advanceTimersByTimeAsync(DIAGRAM_DEADLINE_MS);
   expect(await failed).toEqual({type: 'unavailable', problem: expect.stringContaining('5-second')});
   expect(first.terminate).toHaveBeenCalledTimes(1);
   const recovered = draw({source: 'digraph { a }', theme: 'dark'});
@@ -42,7 +42,7 @@ it('gives each job its own deadline from when it starts, so time spent queued ne
   const draw = createDotWorkerClient(createWorker);
   const drawings = workers.map((_, index) => draw({source: `digraph { n${index} }`, theme: 'light'}));
   for (const [index, worker] of workers.entries()) {
-    await vi.advanceTimersByTimeAsync(DOT_JOB_TIMEOUT_MS - 1);
+    await vi.advanceTimersByTimeAsync(DIAGRAM_DEADLINE_MS - 1);
     worker.reply({type: 'drawing', svg: `<svg>${index}</svg>`});
     await drawings[index];
     await Promise.resolve();

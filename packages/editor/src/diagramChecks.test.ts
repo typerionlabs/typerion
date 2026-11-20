@@ -51,9 +51,24 @@ describe('createDiagramAsker', () => {
     });
   });
 
-  it('answers a check that couldn’t run with a failure, and asks again when the same text comes back', async () => {
+  it('asks again when a check couldn’t run, and answers with its second try', async () => {
     const check = vi
       .fn<(source: string) => Promise<readonly CellProblem[]>>()
+      .mockRejectedValueOnce(new Error('worker stopped'))
+      .mockResolvedValueOnce([ERROR]);
+    const answers = new Map<string, Parameters<Parameters<typeof createDiagramAsker>[1]>[1]>();
+    const asker = createDiagramAsker(check, (cellName, answer) => answers.set(cellName, answer));
+
+    asker.ask('notes', DIAGRAM);
+
+    await vi.waitFor(() => expect(answers.get('notes')).toEqual({source: DIAGRAM, problems: [ERROR]}));
+    expect(check).toHaveBeenCalledTimes(2);
+  });
+
+  it('answers a check that couldn’t run twice with a failure, and asks again when the text comes back', async () => {
+    const check = vi
+      .fn<(source: string) => Promise<readonly CellProblem[]>>()
+      .mockRejectedValueOnce(new Error('worker stopped'))
       .mockRejectedValueOnce(new Error('worker stopped'))
       .mockResolvedValueOnce([]);
     const answers = new Map<string, Parameters<Parameters<typeof createDiagramAsker>[1]>[1]>();
@@ -63,12 +78,12 @@ describe('createDiagramAsker', () => {
     await vi.waitFor(() =>
       expect(answers.get('notes')).toEqual({
         source: DIAGRAM,
-        failure: 'The diagram check couldn’t run. Edit the notebook to try again.'
+        failure: 'The diagram check couldn’t run. Edit the notebook or reload the page to try again.'
       })
     );
     asker.ask('notes', DIAGRAM);
     await vi.waitFor(() => expect(answers.get('notes')).toEqual({source: DIAGRAM, problems: []}));
-    expect(check).toHaveBeenCalledTimes(2);
+    expect(check).toHaveBeenCalledTimes(3);
   });
 });
 
@@ -92,7 +107,7 @@ describe('computeDiagramGate', () => {
   });
 
   it('says when the check couldn’t run, so a host doesn’t wait for it forever', () => {
-    const failure = 'The diagram check couldn’t run. Edit the notebook to try again.';
+    const failure = 'The diagram check couldn’t run. Edit the notebook or reload the page to try again.';
     const answers = new Map([['notes', {source: DIAGRAM, failure}]]);
     expect(computeDiagramGate([{cellName: 'notes', source: DIAGRAM}], answers)).toEqual({
       kind: 'crashed',

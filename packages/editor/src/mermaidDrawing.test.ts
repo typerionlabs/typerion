@@ -1,11 +1,46 @@
 import mermaid from 'mermaid';
-import {expect, it} from 'vitest';
+import {afterEach, expect, it, vi} from 'vitest';
 
-import {drawMermaid} from '#/mermaidDrawing.ts';
+import {DIAGRAM_DEADLINE_MS} from '#/diagramLimits.ts';
+import {checkMermaid, drawMermaid} from '#/mermaidDrawing.ts';
+
+/*
+ * Constants.
+ */
+
+const FLOWCHART = 'flowchart LR\n  a --> b';
 
 /*
  * Tests.
  */
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+
+it('reads a diagram type that failed to load as Mermaid unavailable, never as the author’s error', async () => {
+  const failed = new TypeError('Failed to fetch dynamically imported module: /assets/flowDiagram.js');
+  vi.spyOn(mermaid, 'render').mockRejectedValue(failed);
+
+  await expect(checkMermaid(FLOWCHART)).rejects.toThrow('Mermaid couldn’t load what this diagram needs.');
+  expect(await drawMermaid(FLOWCHART, 'light')).toEqual({
+    problem: 'Mermaid couldn’t load what this diagram needs. Reload the page to try again.'
+  });
+});
+
+it('gives up on a drawing that never settles at its deadline, and frees the queue for the next', async () => {
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+  vi.spyOn(mermaid, 'render').mockReturnValueOnce(new Promise(() => undefined));
+
+  const stuck = checkMermaid(FLOWCHART);
+  const assertion = expect(stuck).rejects.toThrow(/drawing deadline/);
+  await vi.advanceTimersByTimeAsync(DIAGRAM_DEADLINE_MS);
+  await assertion;
+  vi.useRealTimers();
+
+  expect(await checkMermaid(FLOWCHART)).toBeUndefined();
+});
 
 it('keeps security-critical options fixed across authored init directives and nested diagram configuration', async () => {
   const source = `%%{init: {"securityLevel":"loose","htmlLabels":true,"startOnLoad":true,"maxEdges":100000,"themeCSS":"body{position:fixed}","fontFamily":"unsafe-font","flowchart":{"htmlLabels":true}}}%%

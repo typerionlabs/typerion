@@ -2,13 +2,35 @@ import {PALETTE} from '@typerionlabs/ui/palette';
 import type {ColorScheme} from '@typerionlabs/ui/palette';
 import mermaid from 'mermaid';
 
-import {computeDiagramSourceProblem, MAX_DIAGRAM_SOURCE_LENGTH} from '#/diagramLimits.ts';
+import {
+  computeDiagramSourceProblem,
+  DIAGRAM_DEADLINE_MS,
+  MAX_DIAGRAM_SOURCE_LENGTH
+} from '#/diagramLimits.ts';
 import {sanitizeDiagramSvg} from '#/diagramSvg.ts';
 import type {DiagramDrawing, DiagramProblem} from '#/textTemplate.ts';
 
 /*
+ * Types.
+ */
+
+/** A drawing, the diagram's own problem, or why Mermaid itself couldn't draw, which says nothing of it. */
+type MermaidOutcome = {readonly svg: string} | DiagramProblem | {readonly unavailable: string};
+
+/*
  * Constants.
  */
+
+/** How engines word a module that failed to load, such as a diagram type's chunk a deploy removed. */
+const LOAD_FAILURE_PATTERNS = [
+  /^Failed to fetch dynamically imported module/,
+  /^error loading dynamically imported module/,
+  /^Importing a module script failed/
+];
+
+const DEADLINE_PROBLEM = `Mermaid exceeded its ${DIAGRAM_DEADLINE_MS / 1_000}-second drawing deadline. Simplify this diagram.`;
+
+const LOAD_PROBLEM = 'Mermaid couldn’t load what this diagram needs. Reload the page to try again.';
 
 const MAX_EDGES = 500;
 const FONT_FAMILY = 'Typerion Sans, system-ui, sans-serif';
@@ -26,21 +48,28 @@ const scheduler = {queue: Promise.resolve<unknown>(undefined), sequence: 0};
  */
 export async function drawMermaid(source: string, theme: ColorScheme): Promise<DiagramDrawing> {
   const drawn = await renderMermaid(source, theme);
+  if ('unavailable' in drawn) {
+    return {problem: drawn.unavailable};
+  }
   return 'svg' in drawn ? drawn : {problem: drawn.problem};
 }
 
 /**
  * Why Mermaid can't draw `source`, in the words its drawing would show, or `undefined` when it can. It
- * draws the diagram as the page does, since a source Mermaid reads can still fail to lay out.
+ * draws the diagram as the page does, since a source Mermaid reads can still fail to lay out. Throws when
+ * Mermaid itself couldn't draw, such as a chunk that didn't load or a drawing past its deadline.
  * @sideEffect Takes a turn in Mermaid's queue and uses a temporary DOM for layout.
  */
 export async function checkMermaid(source: string): Promise<DiagramProblem | undefined> {
   const drawn = await renderMermaid(source, 'light');
+  if ('unavailable' in drawn) {
+    throw new Error(drawn.unavailable);
+  }
   return 'svg' in drawn ? undefined : drawn;
 }
 
 /** @sideEffect Takes a turn in Mermaid's queue and uses a temporary DOM for layout. */
-function renderMermaid(source: string, theme: ColorScheme): Promise<{readonly svg: string} | DiagramProblem> {
+function renderMermaid(source: string, theme: ColorScheme): Promise<MermaidOutcome> {
   if (source.length > MAX_DIAGRAM_SOURCE_LENGTH) {
     return Promise.resolve({problem: computeDiagramSourceProblem(), line: undefined});
   }
@@ -91,9 +120,12 @@ function renderMermaid(source: string, theme: ColorScheme): Promise<{readonly sv
     const id = `typerion-diagram-${scheduler.sequence}`;
     try {
       await document.fonts?.load(`${FONT_SIZE}px "Typerion Sans"`).catch(() => undefined);
-      const drawn = await mermaid.render(id, source);
-      return {svg: sanitizeDiagramSvg(drawn.svg)};
+      const drawn = await raceDeadline(mermaid.render(id, source));
+      return drawn === undefined ? {unavailable: DEADLINE_PROBLEM} : {svg: sanitizeDiagramSvg(drawn.svg)};
     } catch (error) {
+      if (checkIsLoadFailure(error)) {
+        return {unavailable: LOAD_PROBLEM};
+      }
       return describeMermaidError(error, source);
     } finally {
       document.getElementById(id)?.remove();
@@ -102,6 +134,26 @@ function renderMermaid(source: string, theme: ColorScheme): Promise<{readonly sv
   });
   scheduler.queue = pending.catch(() => undefined);
   return pending;
+}
+
+/**
+ * `drawing`, or `undefined` once the deadline passes first, so a drawing that never settles frees
+ * Mermaid's queue for the next.
+ */
+async function raceDeadline<T>(drawing: Promise<T>): Promise<T | undefined> {
+  const timer: {id: ReturnType<typeof setTimeout> | undefined} = {id: undefined};
+  const deadline = new Promise<undefined>(resolve => {
+    timer.id = setTimeout(() => resolve(undefined), DIAGRAM_DEADLINE_MS);
+  });
+  try {
+    return await Promise.race([drawing, deadline]);
+  } finally {
+    clearTimeout(timer.id);
+  }
+}
+
+function checkIsLoadFailure(error: unknown): boolean {
+  return error instanceof TypeError && LOAD_FAILURE_PATTERNS.some(pattern => pattern.test(error.message));
 }
 
 /**
