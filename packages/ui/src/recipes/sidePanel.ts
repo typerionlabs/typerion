@@ -22,7 +22,7 @@ const COVERING = {
  */
 export const sidePanelRecipe = defineSlotRecipe({
   className: 'sidePanel',
-  slots: ['slot', 'panel', 'content', 'header', 'heading', 'body'],
+  slots: ['slot', 'panel', 'content', 'header', 'heading', 'actions', 'body'],
   base: {
     slot: {position: 'sticky', top: '{sizes.pageBar}', zIndex: 'panel', flex: 'none'},
     panel: {
@@ -51,6 +51,7 @@ export const sidePanelRecipe = defineSlotRecipe({
       fontWeight: 'sidePanelHeading',
       outline: 'none'
     },
+    actions: {display: 'flex', flexWrap: 'wrap', gap: 'control.gap'},
     body: {display: 'flex', flexDirection: 'column', gap: 'sidePanel.gap'}
   }
 });

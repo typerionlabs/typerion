@@ -17,6 +17,8 @@ export type SidePanelProps = {
   title: string;
   isOpen: boolean;
   onClose: () => void;
+  /** Buttons that act on the whole panel, beside its heading. */
+  actions?: ReactNode;
   children: ReactNode;
 };
 
@@ -38,13 +40,19 @@ const SHEET_QUERY = `(width < ${breakpoints.panelSheet})`;
  * it, Tab carries on into the page, and focus returns to its opener unless the reader has moved on.
  * Below the sheet breakpoint it uses the sheet's modal focus instead.
  */
-export function SidePanel({title, isOpen, onClose, children}: SidePanelProps) {
+export function SidePanel({title, isOpen, onClose, actions, children}: SidePanelProps) {
   const isSheet = useIsSidePanelSheet();
   const headingId = useId();
   const contentRef = useRef<HTMLDivElement>(null);
   const onExited = useHandBackFocus(isOpen, contentRef, isSheet ? 'sheet' : 'panel');
   const content = (
-    <PanelContent title={title} headingId={headingId} contentRef={contentRef} onClose={onClose}>
+    <PanelContent
+      title={title}
+      headingId={headingId}
+      contentRef={contentRef}
+      actions={actions}
+      onClose={onClose}
+    >
       {children}
     </PanelContent>
   );
@@ -114,12 +122,14 @@ function PanelContent({
   title,
   headingId,
   contentRef,
+  actions,
   onClose,
   children
 }: {
   title: string;
   headingId: string;
   contentRef: Ref<HTMLDivElement>;
+  actions: ReactNode;
   onClose: () => void;
   children: ReactNode;
 }) {
@@ -130,6 +140,7 @@ function PanelContent({
         <h2 id={headingId} className={classes.heading} tabIndex={-1}>
           {title}
         </h2>
+        {actions !== undefined && <div className={classes.actions}>{actions}</div>}
         <IconButton glyph={closeGlyph} label={CLOSE_LABEL} onPress={onClose} />
       </div>
       <div className={classes.body}>{children}</div>
