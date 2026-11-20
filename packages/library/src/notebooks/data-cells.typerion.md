@@ -159,7 +159,8 @@ order by moons desc
 ## Filling one in
 
 - **Paste** rows from a spreadsheet straight into the grid.
-- **Import CSV** in the cell's ⋯ menu adds a file's rows, and **Export CSV** saves the table as a file.
+- **Import table** in the cell's ⋯ menu adds a CSV or TSV file's rows, and **Export CSV** saves the table
+  as a file.
 - **A value that doesn't fit,** such as a word among numbers, is marked in the grid, and the cells that
   read the table wait for it. Fix the value, or change the column's type from its header.
 - **A big table,** of thousands of rows, is better kept as a data file beside the notebook. The grid
