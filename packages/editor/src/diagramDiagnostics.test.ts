@@ -1,6 +1,7 @@
 import {expect, it} from 'vitest';
 
 import {computeDiagramProblems} from '#/diagramDiagnostics.ts';
+import {drawDiagram} from '#/diagramRendering.ts';
 
 /*
  * Tests.
@@ -33,3 +34,28 @@ it('marks a live value outside a quoted label, and passes a diagram whose value 
   const quoted = '```dot\ndigraph { a [label="${cell.n} rows"]; a -> b }\n```';
   expect(await computeDiagramProblems(quoted)).toEqual([]);
 }, 30_000);
+
+it('fails a diagram exactly when the page fails to draw it, in both languages and past the size limit', async () => {
+  const long = `digraph { ${Array.from({length: 9000}, (_, index) => `n${index};`).join(' ')} }`;
+  const cases = [
+    {language: 'dot', source: 'digraph { a -> b }'},
+    {language: 'dot', source: 'digraph { a -> }'},
+    {language: 'dot', source: long},
+    {language: 'mermaid', source: 'flowchart LR\n  a --> b'},
+    {language: 'mermaid', source: 'flowchart LR\n  a --> b -->'}
+  ] as const;
+  const verdicts = await Promise.all(
+    cases.map(async ({language, source}) => {
+      const checked = await computeDiagramProblems(`\`\`\`${language}\n${source}\n\`\`\`\n`);
+      const drawn = await drawDiagram({language, source}, 'light');
+      return {isChecked: checked.length === 0, isDrawn: 'svg' in drawn};
+    })
+  );
+  expect(verdicts).toEqual([
+    {isChecked: true, isDrawn: true},
+    {isChecked: false, isDrawn: false},
+    {isChecked: false, isDrawn: false},
+    {isChecked: true, isDrawn: true},
+    {isChecked: false, isDrawn: false}
+  ]);
+}, 60_000);
