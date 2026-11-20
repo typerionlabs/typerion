@@ -89,6 +89,22 @@ test('quotes a column only where SQL must read it quoted, or the author began a 
   ]);
 });
 
+test("quotes a column DuckDB won't read bare, and leaves one it reads as written", () => {
+  const columns = ['left', 'join', 'between', 'grant'].map(
+    name => ({name, type: 'number', hasBlank: false}) as const
+  );
+  const catalog = {...CATALOG, tables: [{...CATALOG.tables[0]!, columns}]};
+  const source = 'select  from sales';
+  const options = computeSqlCompletions(source, 'select '.length, 'explicit', catalog)?.options ?? [];
+
+  expect(options.filter(option => option.type === 'property').map(option => option.apply)).toEqual([
+    '"left"',
+    '"join"',
+    'between',
+    'grant'
+  ]);
+});
+
 test('keeps comment-separated qualifiers bound to their own table', () => {
   const source = 'select s./*keep*/ci from sales s join other.rows o on true';
   const offset = source.indexOf('ci') + 2;
