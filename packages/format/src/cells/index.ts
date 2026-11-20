@@ -29,6 +29,7 @@ export {
   listTextExpressionSpans,
   listTextFormulas,
   listTextPlaceholders,
+  NOTE_VALUE_PROBLEM,
   parseTextCell,
   splitTextCell
 } from '#/cells/textPlaceholders.ts';

@@ -4,7 +4,7 @@
  */
 
 import type {Cell} from '@typerionlabs/format';
-import {listTextFormulas} from '@typerionlabs/format/cells';
+import {listTextFormulas, NOTE_VALUE_PROBLEM} from '@typerionlabs/format/cells';
 import type {PlacedFormula, TextPlaceholder} from '@typerionlabs/format/cells';
 
 import type {SourceProblem} from '#/types/compile.ts';
@@ -52,8 +52,15 @@ export async function computeFormulaProblems(
     return [];
   }
   const {checkMath} = await import('@typerionlabs/format/formulas');
-  return found.flatMap(({cell, placed}) => {
-    const stands = placed.formula.parts.map(part => writeTexPart(part, placed.isInNote));
+  return found.flatMap(({cell, placed}): readonly SourceProblem[] => {
+    const noteValue = placed.isInNote
+      ? placed.formula.parts.find(part => typeof part !== 'string')
+      : undefined;
+    if (noteValue !== undefined && typeof noteValue !== 'string') {
+      const span = {from: placed.offset + noteValue.from, to: placed.offset + noteValue.to};
+      return [computeProblem(cell.name, span, NOTE_VALUE_PROBLEM)];
+    }
+    const stands = placed.formula.parts.map(part => (typeof part === 'string' ? part : VALUE_STAND_IN));
     const problem = checkMath(stands.join(''), placed.formula.mode);
     if (problem === undefined) {
       return [];
@@ -63,23 +70,16 @@ export async function computeFormulaProblems(
     const token = ERROR_TOKEN.exec(cell.source)?.[0] ?? '';
     const texTo = placed.offset + placed.formula.texTo;
     const to = Math.min(from + Math.max(token.length, 1), Math.max(texTo, from + 1));
-    return [
-      {
-        cell: cell.name,
-        span: {from, to},
-        severity: 'error',
-        code: BROKEN_FORMULA_CODE,
-        message: `This formula will not draw: ${problem.message}`
-      }
-    ];
+    return [computeProblem(cell.name, {from, to}, `This formula will not draw: ${problem.message}`)];
   });
 }
 
-function writeTexPart(part: string | TextPlaceholder, isInNote: boolean): string {
-  if (typeof part === 'string') {
-    return part;
-  }
-  return isInNote ? `\${${part.expression}}` : VALUE_STAND_IN;
+function computeProblem(
+  cellName: string,
+  span: {readonly from: number; readonly to: number},
+  message: string
+): SourceProblem {
+  return {cell: cellName, span, severity: 'error', code: BROKEN_FORMULA_CODE, message};
 }
 
 /**

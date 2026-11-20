@@ -15,11 +15,22 @@ describe('computeFormulaProblems', () => {
     expect(problem?.message).toBe('This formula will not draw: Undefined control sequence: \\nope');
   });
 
-  it('places a note formula in the cell, where its live value is not filled', async () => {
-    const source = 'See [^a].\n\n[^a]: Where $x = \\frac{1}$.\n';
+  it('places a note formula in the cell, under the command it will not draw', async () => {
+    const source = 'See [^a].\n\n[^a]: Where $x = \\nope{1}$.\n';
     const [problem] = await computeFormulaProblems([textCell('text', source)]);
-    expect(problem?.span?.from).toBeGreaterThan(source.indexOf('[^a]:'));
-    expect(problem?.span?.to).toBeLessThanOrEqual(source.lastIndexOf('$') + 1);
+    expect(problem?.span).toEqual({from: source.indexOf('\\nope'), to: source.indexOf('{1}')});
+  });
+
+  it('says a formula in a note can’t hold a live value, under the value, as the page draws it', async () => {
+    const source = 'So $a = ${cell.x.y}$ [^a].\n\n[^a]: Where $x = ${cell.v}$.\n';
+    const problems = await computeFormulaProblems([textCell('text', source)]);
+    const from = source.lastIndexOf('${cell.v}');
+    expect(problems).toEqual([
+      expect.objectContaining({
+        span: {from, to: from + '${cell.v}'.length},
+        message: 'A formula in a note can’t hold a live value.'
+      })
+    ]);
   });
 
   it('refuses what the page refuses to draw, such as unbounded macro expansion', async () => {

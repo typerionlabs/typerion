@@ -61,7 +61,7 @@ export type TextFormula = Extract<TextSegment, {readonly math: unknown}>['math']
 
 /**
  * A formula and where it sits. `offset` places a note's formula in the cell, since a note's text is
- * scanned on its own. A note draws a live value as its own `${…}` text.
+ * scanned on its own.
  */
 export type PlacedFormula = {
   readonly formula: TextFormula;
@@ -105,6 +105,9 @@ type TextScanState = {
 /*
  * Constants.
  */
+
+/** A note draws its text without live values, so a formula there that holds one won't draw. */
+export const NOTE_VALUE_PROBLEM = 'A formula in a note can’t hold a live value.';
 
 const PLACEHOLDER_OPEN = '${';
 
