@@ -1325,6 +1325,8 @@ const checkLine = cva({
     paddingInline: 'cell.inline',
     fontSize: 'note',
     color: 'text.muted',
+    // The check's timing changes with each check, so its digits keep one width.
+    fontVariantNumeric: 'tabular-nums',
     whiteSpace: 'nowrap',
     overflow: 'hidden',
     textOverflow: 'ellipsis'
