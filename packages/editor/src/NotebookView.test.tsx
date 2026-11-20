@@ -394,6 +394,45 @@ test('Preview keeps its captured author draft when the pending check fills its P
   await expect.element(mode.getByRole('radio', {name: 'Preview', exact: true})).toBeChecked();
 });
 
+test('opening a notebook with an unpinned PyPI import saves the pin its load check finds, with nothing pressed', async () => {
+  const host = createMemoryHost({
+    sandboxOrigin: SANDBOX_ORIGIN,
+    notebooks: {
+      unpinned: [
+        '---',
+        'typerion: 1',
+        '---',
+        '```py {#values}',
+        'import humanize',
+        'caption = humanize.intcomma(1000)',
+        '__all__ = ["caption"]',
+        '```'
+      ].join('\n')
+    }
+  });
+  const save = vi.spyOn(host.store, 'save');
+  await render(<Page host={host} queryClient={new QueryClient()} id="unpinned" />);
+  await vi.waitFor(() => expect(state.checks).toHaveLength(1));
+  const pin = {version: '4.16.0', sha256: '353eb2f34c09d098b2880eee8bef21832eae6d174f48c5762fff7e5fcb74d01d'};
+  state.checks[0]!.resolve({
+    kind: 'checked',
+    result: {
+      ...successfulResult(state.checks[0]!.notebook),
+      lockAdditions: {pypi: {humanize: pin}},
+      lockUpdates: {
+        packages: {pypi: {humanize: pin}},
+        resolved: {pypi: {humanize: {...pin, isRoot: true, closureSha256: 'f'.repeat(64)}}}
+      }
+    }
+  });
+
+  await vi.waitFor(() => expect(save).toHaveBeenCalled(), {timeout: SAVE_DELAY_MS * 4});
+  const saved = (await host.store.readSaved('unpinned'))?.savedText ?? '';
+  expect(saved).toContain('[pypi]');
+  expect(saved).toContain('humanize');
+  expect(saved).toContain('4.16.0');
+});
+
 test.each(['rename', 'add', 'move', 'delete'] as const)(
   '%s during the load check rechecks the current shape before one run',
   async change => {
