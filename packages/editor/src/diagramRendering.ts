@@ -53,10 +53,6 @@ export async function checkDiagram(
   language: FilledDiagram['language'],
   source: string
 ): Promise<DiagramProblem | undefined> {
-  // The drawing refuses a source this long before its library sees it, so the check does too.
-  if (source.length > MAX_DIAGRAM_SOURCE_LENGTH) {
-    return {problem: computeDiagramSourceProblem(), line: undefined};
-  }
   if (language === 'dot') {
     const {checkDot} = await import('#/dotDrawing.ts');
     return checkDot(source);
