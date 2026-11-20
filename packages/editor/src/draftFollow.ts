@@ -13,7 +13,10 @@ import type {ChangeAuthor, NotebookChange} from '#/types/host.ts';
  */
 
 export type DraftFollow = {
-  /** Takes a store's notice. Only a change to this notebook, at a newer version, by someone else counts. */
+  /**
+   * Takes a store's notice. Only a change to this notebook counts: one at a newer version by someone
+   * else, or one the store may have missed.
+   */
   readonly hear: (change: NotebookChange | undefined) => void;
   /** Called on an edit. A follow waiting to happen is dropped, so typing always wins. */
   readonly cancel: () => void;
@@ -83,10 +86,10 @@ export function createDraftFollow(options: {
   return {hear, cancel, resume, stop};
 
   function hear(change: NotebookChange | undefined): void {
-    if (state.isStopped || change === undefined || change.by === undefined) {
+    if (state.isStopped || change === undefined || change.notebookId !== options.notebookId) {
       return;
     }
-    if (change.notebookId !== options.notebookId || change.version === options.readVersion()) {
+    if (!('isMissed' in change) && (change.by === undefined || change.version === options.readVersion())) {
       return;
     }
     state.heard = change;
@@ -128,7 +131,7 @@ export function createDraftFollow(options: {
     if (state.following !== undefined) {
       return;
     }
-    if (state.isStopped || state.heard === undefined || state.heard.version === options.readVersion()) {
+    if (state.isStopped || state.heard === undefined || checkIsVersion(state.heard, options.readVersion())) {
       return;
     }
     if (!options.checkIsOpen()) {
@@ -161,7 +164,7 @@ export function createDraftFollow(options: {
         }
         // A version that gave way waits again, as an editor not yet settled does, so it installs once the
         // field is closed.
-        if (outcome === 'gave-way' || (state.heard !== undefined && state.heard.version !== heard.version)) {
+        if (outcome === 'gave-way' || (state.heard !== undefined && !checkIsSameNotice(state.heard, heard))) {
           wait();
         }
       });
@@ -177,5 +180,15 @@ export function createDraftFollow(options: {
  * that very version. A later one says nothing of who saved it.
  */
 export function computeFollowAuthor(heard: NotebookChange, readVersion: string): ChangeAuthor | undefined {
-  return heard.version === readVersion ? heard.by : undefined;
+  return 'isMissed' in heard || heard.version !== readVersion ? undefined : heard.by;
+}
+
+/** Whether two notices name one version. A missed change names none, so it's the same only as itself. */
+function checkIsSameNotice(change: NotebookChange, other: NotebookChange): boolean {
+  return change === other || ('isMissed' in other ? false : checkIsVersion(change, other.version));
+}
+
+/** Whether `change` names `version`, which a missed change never does, since it names none. */
+function checkIsVersion(change: NotebookChange, version: string): boolean {
+  return !('isMissed' in change) && change.version === version;
 }

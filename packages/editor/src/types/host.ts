@@ -63,16 +63,22 @@ export type SaveAnswer =
  */
 export type RemoveAnswer = {readonly kind: 'removed'} | {readonly kind: 'changed'; readonly version: string};
 
-/** A notebook saved to a new version, as a store that hears of it says. */
-export type NotebookChange = {
-  readonly notebookId: string;
-  readonly version: string;
-  /**
-   * Who made the change, for one the person's own editors didn't make, such as an agent's. `name` is
-   * the name it gave, or `undefined` when it gave none. Left out for the person's own changes.
-   */
-  readonly by?: ChangeAuthor;
-};
+/**
+ * A notebook saved to a new version, as a store that hears of it says, or one the store may have missed,
+ * as while its live connection was down. A missed change names neither the version nor who saved it, so
+ * an open editor re-reads the notebook and credits no one.
+ */
+export type NotebookChange =
+  | {
+      readonly notebookId: string;
+      readonly version: string;
+      /**
+       * Who made the change, for one the person's own editors didn't make, such as an agent's. `name` is
+       * the name it gave, or `undefined` when it gave none. Left out for the person's own changes.
+       */
+      readonly by?: ChangeAuthor;
+    }
+  | {readonly notebookId: string; readonly isMissed: true};
 
 /** Who saved a change from outside the person's own editors, by the name it gave, if any. */
 export type ChangeAuthor = {readonly name: string | undefined};

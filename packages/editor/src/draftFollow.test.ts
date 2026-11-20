@@ -2,7 +2,7 @@ import {afterEach, beforeEach, expect, test, vi} from 'vitest';
 
 import {computeFollowAuthor, createDraftFollow, FOLLOW_QUIET_MS} from '#/draftFollow.ts';
 import type {FollowOutcome} from '#/draftFollow.ts';
-import type {NotebookChange} from '#/types/host.ts';
+import type {ChangeAuthor, NotebookChange} from '#/types/host.ts';
 
 /*
  * Constants.
@@ -10,6 +10,9 @@ import type {NotebookChange} from '#/types/host.ts';
 
 const NOTEBOOK_ID = 'notebook';
 const BY_AGENT = {name: 'Milo’s agent'};
+
+/** The version a follow of a missed change reads, which the notice itself never named. */
+const MISSED_VERSION = 'v9';
 
 /*
  * Tests.
@@ -53,6 +56,17 @@ test('the person’s own change, another notebook’s, or the version shown, fol
   draft.follow.hear(change('v1'));
   await vi.advanceTimersByTimeAsync(FOLLOW_QUIET_MS * 2);
   expect(draft.followed).toEqual([]);
+});
+
+test('a change the store may have missed follows once, credits no one, and another notebook’s follows nothing', async () => {
+  const draft = createDraft();
+  draft.follow.hear({notebookId: 'another', isMissed: true});
+  draft.follow.hear({notebookId: NOTEBOOK_ID, isMissed: true});
+  await vi.advanceTimersByTimeAsync(FOLLOW_QUIET_MS);
+
+  expect(draft.followed).toEqual([MISSED_VERSION]);
+  expect(draft.handed).toEqual([{notebookId: NOTEBOOK_ID, isMissed: true}]);
+  expect(computeFollowAuthor({notebookId: NOTEBOOK_ID, isMissed: true}, MISSED_VERSION)).toBeUndefined();
 });
 
 test('a burst of notices is one follow, to the newest', async () => {
@@ -187,7 +201,7 @@ test('a closed editor follows nothing and stops listening for the tab', async ()
  * Helpers.
  */
 
-function change(version: string, by: NotebookChange['by'] = BY_AGENT): NotebookChange {
+function change(version: string, by: ChangeAuthor = BY_AGENT): NotebookChange {
   return {notebookId: NOTEBOOK_ID, version, by};
 }
 
@@ -246,7 +260,7 @@ function createDraft(
           finishing.push(install);
           return;
         }
-        install(heard.version);
+        install('isMissed' in heard ? MISSED_VERSION : heard.version);
       })
   });
   return {
