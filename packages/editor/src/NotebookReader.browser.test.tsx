@@ -643,13 +643,13 @@ test(
     await expect
       .element(screen.getByText(/Broken from the start\./), {timeout: LOAD_TIMEOUT_MS})
       .toBeVisible();
-    await expect.poll(() => opening.read()).toEqual(['1 cell failed: broken.']);
+    await expect.poll(() => opening.read(), {timeout: LOAD_TIMEOUT_MS}).toEqual(['1 cell failed: broken.']);
     opening.stop();
 
     const moving = recordLiveSpeech();
     await nudgeAmount(1);
     await expect.element(screen.getByText(/Out of range\./), {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
-    await expect.poll(() => moving.read()).toEqual(['Cell limit failed.']);
+    await expect.poll(() => moving.read(), {timeout: LOAD_TIMEOUT_MS}).toEqual(['Cell limit failed.']);
     // Long enough for a second voice, as the error text itself, to be heard if there were one.
     await new Promise(resolve => setTimeout(resolve, LISTEN_MS));
     moving.stop();

@@ -1,7 +1,7 @@
 import type {RuntimeMessage} from '@typerionlabs/runtime';
-import {expect, test} from 'vitest';
+import {afterEach, beforeEach, expect, test, vi} from 'vitest';
 
-import {readRunAnnouncer} from '#/runAnnouncer.ts';
+import {OPENING_QUIET_MS, readRunAnnouncer} from '#/runAnnouncer.ts';
 import type {RunSpeech} from '#/runAnnouncer.ts';
 import {askToStop} from '#/runStates.ts';
 import {createRunStore} from '#/runStore.ts';
@@ -27,6 +27,14 @@ const CELLS = new Set(['first', 'chart', 'map', 'table', 'after', 'apart', 'more
 /*
  * Tests.
  */
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 test('a pressed run of one cell says what its status says, or names the cell that failed', () => {
   expect(hearRun('summary', [['first', 'finished']])).toEqual(['Ran in 8 ms.']);
@@ -176,14 +184,30 @@ test('the run a page opens with names the cells that failed as it ends, and says
   ).toEqual(['3 cells failed: chart, map and table.']);
 });
 
-test('a cell a page runs once it is reached, after it opened, fails silently until someone acts', () => {
+test('a cell a page reaches as it opens counts in its opening, and one reached later fails silently', () => {
   const {runs, spoken, announcer} = createAnnouncedRuns();
   announcer.expect({runId: 1, speech: 'opening', cellNames: CELLS});
-  report(runs, 1, [['first', 'finished']]);
   finish(runs, 1);
+  report(runs, 1, [['first', 'finished']]);
+  vi.advanceTimersByTime(OPENING_QUIET_MS - 1);
   report(runs, 1, [['chart', 'failed']]);
+  vi.advanceTimersByTime(OPENING_QUIET_MS);
+  report(runs, 1, [['map', 'failed']]);
+  vi.advanceTimersByTime(OPENING_QUIET_MS);
 
-  expect(spoken).toEqual([]);
+  expect(spoken).toEqual(['1 cell failed: chart.']);
+});
+
+test("someone's act ends the opening, so its rerun's failure is theirs, named as it comes", () => {
+  const {runs, spoken, announcer} = createAnnouncedRuns();
+  announcer.expect({runId: 1, speech: 'opening', cellNames: CELLS});
+  finish(runs, 1);
+  report(runs, 1, [['first', 'finished']]);
+  announcer.noteAct();
+  report(runs, 1, [['chart', 'failed']]);
+  vi.advanceTimersByTime(OPENING_QUIET_MS);
+
+  expect(spoken).toEqual(['Cell chart failed.']);
 });
 
 /*
@@ -206,6 +230,7 @@ function hearRun(speech: RunSpeech, cells: readonly Report[]): readonly string[]
   announcer.expect({runId: 1, speech, cellNames: CELLS});
   report(runs, 1, cells);
   finish(runs, 1);
+  vi.advanceTimersByTime(OPENING_QUIET_MS);
   return spoken;
 }
 

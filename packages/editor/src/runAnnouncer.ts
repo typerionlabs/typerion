@@ -26,6 +26,8 @@ type RunTally = {
   speech: RunSpeech;
   /** Whether a newer run took its place, so nothing it reports is spoken, whatever happens after. */
   isSuperseded: boolean;
+  /** The opening run's wait for the page to go quiet once it ends, which each cell settling restarts. */
+  quiet: ReturnType<typeof setTimeout> | undefined;
   readonly ran: Map<string, number>;
   readonly failed: Set<string>;
   readonly skipped: Set<string>;
@@ -78,6 +80,13 @@ type AnnouncerState = {
 /** How many failed cells a summary names before it counts the rest. */
 const NAMED_FAILURES = 3;
 
+/**
+ * How long a page goes without a cell settling, after its first run ends, before its opening is over. A
+ * reader page runs the cells on screen as it reaches them, just after that run, and those count as its
+ * opening. A cell it reaches later, as the reader scrolls, doesn't.
+ */
+export const OPENING_QUIET_MS = 1000;
+
 /** One announcer for each run store, as the page whose runs it holds has one voice for them. */
 const ANNOUNCERS = new WeakMap<RunStore, RunAnnouncer>();
 
@@ -117,6 +126,7 @@ function createRunAnnouncer(runs: RunStore, speak: (message: string) => void): R
     expect: run => {
       for (const tally of state.tallies.values()) {
         tally.isSuperseded = true;
+        clearTimeout(tally.quiet);
       }
       state.cellNames = run.cellNames;
       state.tallies.set(run.runId, createTally(run.speech));
@@ -127,6 +137,13 @@ function createRunAnnouncer(runs: RunStore, speak: (message: string) => void): R
       }
     },
     noteAct: () => {
+      // An act ends the page's opening, so what it sets off is the reader's, not the page's.
+      for (const [runId, tally] of state.tallies) {
+        if (tally.quiet !== undefined) {
+          clearTimeout(tally.quiet);
+          endRun(state, runId, speak);
+        }
+      }
       state.unannounced = 'failures';
       for (const tally of state.tallies.values()) {
         if (tally.speech === 'silent' && !tally.isSuperseded) {
@@ -148,13 +165,39 @@ function hear(
     finishRun(state, message.runId, speak);
     return;
   }
+  // A cell the page reached in its opening keeps the opening open until it settles.
+  const opening = message.type === 'cell-started' ? state.tallies.get(message.runId) : undefined;
+  if (opening?.quiet !== undefined) {
+    clearTimeout(opening.quiet);
+  }
   if (checkIsCellOutcome(message) && state.cellNames.has(message.name)) {
     countCell(state, message, run, speak);
   }
 }
 
-/** @sideEffect Speaks a pressed run's summary as it ends, and forgets the run. */
+/** @sideEffect Ends a run as it finishes, or, for the opening run, once the page goes quiet. */
 function finishRun(state: AnnouncerState, runId: number, speak: (message: string) => void): void {
+  const opening = state.tallies.get(runId);
+  if (opening?.speech === 'opening' && !opening.isSuperseded) {
+    awaitQuiet(state, runId, opening, speak);
+    return;
+  }
+  endRun(state, runId, speak);
+}
+
+/** @sideEffect Ends the opening once the page has gone quiet, waiting again for each cell that settles. */
+function awaitQuiet(
+  state: AnnouncerState,
+  runId: number,
+  tally: RunTally,
+  speak: (message: string) => void
+): void {
+  clearTimeout(tally.quiet);
+  tally.quiet = setTimeout(() => endRun(state, runId, speak), OPENING_QUIET_MS);
+}
+
+/** @sideEffect Speaks what a run says as it ends, and forgets the run. */
+function endRun(state: AnnouncerState, runId: number, speak: (message: string) => void): void {
   const tally = state.tallies.get(runId);
   state.tallies.delete(runId);
   if (tally === undefined || tally.isSuperseded) {
@@ -178,6 +221,9 @@ function countCell(
   speak: (message: string) => void
 ): void {
   const tally = readTally(state, message.runId);
+  if (tally.quiet !== undefined) {
+    awaitQuiet(state, message.runId, tally, speak);
+  }
   const {name} = message;
   forgetOutcome(tally, name);
   if (message.type === 'cell-skipped') {
@@ -232,7 +278,14 @@ function checkIsCellOutcome(message: RuntimeMessage): message is CellOutcome {
 }
 
 function createTally(speech: RunSpeech): RunTally {
-  return {speech, isSuperseded: false, ran: new Map(), failed: new Set(), skipped: new Set()};
+  return {
+    speech,
+    isSuperseded: false,
+    quiet: undefined,
+    ran: new Map(),
+    failed: new Set(),
+    skipped: new Set()
+  };
 }
 
 /** What a run says as it ends: a pressed run its summary, the opening run its failures if any. */

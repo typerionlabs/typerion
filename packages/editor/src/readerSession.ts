@@ -4,7 +4,6 @@ import type {ControlValue, RunCell, RunDependencies, RuntimeHost, TableMatch} fr
 
 import type {PickOutcome} from '#/DataTable.tsx';
 import {computeImportSpellings} from '#/importSpellings.ts';
-import {readRunAnnouncer} from '#/runAnnouncer.ts';
 import {
   pickTableMatch,
   pickTableRows,
@@ -109,7 +108,7 @@ export function changeReaderControl(
   value: ControlValue
 ): void {
   const isTaken = runtime !== undefined && runs.read().load === 'ready';
-  readRunAnnouncer(runs).noteAct();
+  noteAct(runs);
   runtime?.setControl(cellName, controlId, value);
   runs.update(current => {
     const moved = sendControlValue(current, cellName, controlId, value);
@@ -128,7 +127,7 @@ export function pickRows(
   rowIds: readonly string[]
 ): PickOutcome {
   const revision = readNextPickRevision(runs.read(), cellName);
-  readRunAnnouncer(runs).noteAct();
+  noteAct(runs);
   try {
     runtime?.setTableSelection(cellName, rowIds, revision);
   } catch {
@@ -149,7 +148,7 @@ export function matchRows(
   match: TableMatch
 ): PickOutcome {
   const revision = readNextPickRevision(runs.read(), cellName);
-  readRunAnnouncer(runs).noteAct();
+  noteAct(runs);
   try {
     runtime?.setTableMatch(cellName, match, revision);
   } catch {
@@ -275,4 +274,13 @@ function computeRunOptions(
     options.files = files;
   }
   return Object.keys(options).length === 0 ? undefined : options;
+}
+
+/**
+ * Lets the reruns a reader's act sets off speak. The announcer loads apart from a reader page's first
+ * load, and is there by the time a reader acts, as it loads while the page's first run starts.
+ * @sideEffect Updates the page's run announcer.
+ */
+function noteAct(runs: RunStore): void {
+  void import('#/runAnnouncer.ts').then(({readRunAnnouncer}) => readRunAnnouncer(runs).noteAct());
 }
