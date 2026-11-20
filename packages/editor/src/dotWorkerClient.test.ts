@@ -33,18 +33,24 @@ it('terminates an unresponsive worker at the full-job deadline and starts a fres
   expect(next.terminate).toHaveBeenCalledTimes(1);
 });
 
-it('includes queue time in the deadline and never allocates workers for already-expired queued jobs', async () => {
-  const worker = new TestWorker();
-  const createWorker = vi.fn(() => worker);
+it('gives each job its own deadline from when it starts, so time spent queued never fails it', async () => {
+  const workers = Array.from({length: 4}, () => new TestWorker());
+  const createWorker = vi.fn();
+  for (const worker of workers) {
+    createWorker.mockReturnValueOnce(worker);
+  }
   const draw = createDotWorkerClient(createWorker);
-  const first = draw({source: 'digraph { a }', theme: 'light'});
-  const queued = draw({source: 'digraph { b }', theme: 'light'});
-  expect(createWorker).toHaveBeenCalledTimes(1);
-  await vi.advanceTimersByTimeAsync(DOT_JOB_TIMEOUT_MS);
-  expect((await first).type).toBe('problem');
-  expect((await queued).type).toBe('problem');
-  expect(createWorker).toHaveBeenCalledTimes(1);
-  expect(worker.terminate).toHaveBeenCalledTimes(1);
+  const drawings = workers.map((_, index) => draw({source: `digraph { n${index} }`, theme: 'light'}));
+  for (const [index, worker] of workers.entries()) {
+    await vi.advanceTimersByTimeAsync(DOT_JOB_TIMEOUT_MS - 1);
+    worker.reply({type: 'drawing', svg: `<svg>${index}</svg>`});
+    await drawings[index];
+    await Promise.resolve();
+  }
+  expect(await Promise.all(drawings)).toEqual(
+    workers.map((_, index) => ({type: 'drawing', svg: `<svg>${index}</svg>`}))
+  );
+  expect(createWorker).toHaveBeenCalledTimes(4);
 });
 
 it('serializes native jobs rather than creating simultaneous WASM instances', async () => {

@@ -10,7 +10,7 @@ import type {DotReply, DotRequest} from '#/dotProtocol.ts';
 type Job = {
   readonly request: DotRequest;
   readonly complete: (reply: DotReply) => void;
-  readonly deadline: number;
+  deadline: number;
   timeout: number | NodeJS.Timeout | undefined;
   cleanup: (() => void) | undefined;
   settled: boolean;
@@ -20,7 +20,10 @@ type Job = {
  * Helpers.
  */
 
-/** One active WASM worker; queueing, startup and layout share each request's deadline. */
+/**
+ * One active WASM worker at a time. Each request's deadline covers its own startup and layout, never its
+ * wait behind others, so a notebook with many diagrams draws each one on its own merits.
+ */
 export function createDotWorkerClient(
   createWorker: () => {
     postMessage(message: DotRequest): void;
@@ -55,10 +58,8 @@ export function createDotWorkerClient(
     }
     queued.delete(job);
     active = job;
-    if (performance.now() >= job.deadline) {
-      finish(job, deadlineReply());
-      return;
-    }
+    job.deadline = performance.now() + DOT_JOB_TIMEOUT_MS;
+    job.timeout = setTimeout(() => finish(job, deadlineReply()), DOT_JOB_TIMEOUT_MS);
     try {
       const worker = createWorker();
       const receive: EventListener = event => {
@@ -104,12 +105,11 @@ export function createDotWorkerClient(
       const job: Job = {
         request: parsed.output,
         complete: resolve,
-        deadline: performance.now() + DOT_JOB_TIMEOUT_MS,
+        deadline: Number.POSITIVE_INFINITY,
         timeout: undefined,
         cleanup: undefined,
         settled: false
       };
-      job.timeout = setTimeout(() => finish(job, deadlineReply()), DOT_JOB_TIMEOUT_MS);
       queued.add(job);
       startNext();
     });
