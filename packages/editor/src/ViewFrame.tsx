@@ -43,7 +43,7 @@ type Surfaces = {
  */
 
 /** How a view says it hasn't drawn yet, in a box with no height of its own. */
-const NOT_DRAWN = 'Run this cell to draw its view.';
+const NOT_DRAWN = 'Run this cell with Run or ⌘/Ctrl+Enter to render its view.';
 
 /** A reader can't run a cell, so their view only says it is on its way. */
 const LOADING = 'Loading the view…';

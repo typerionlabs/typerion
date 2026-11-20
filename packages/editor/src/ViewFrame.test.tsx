@@ -313,11 +313,11 @@ test.each([
   {
     placeholder: 'loading',
     shown: 'Loading the view…',
-    hidden: 'Run this cell to draw its view.'
+    hidden: 'Run this cell with Run or ⌘/Ctrl+Enter to render its view.'
   },
   {
     placeholder: 'run-hint',
-    shown: 'Run this cell to draw its view.',
+    shown: 'Run this cell with Run or ⌘/Ctrl+Enter to render its view.',
     hidden: 'Loading the view…'
   }
 ] as const)(
