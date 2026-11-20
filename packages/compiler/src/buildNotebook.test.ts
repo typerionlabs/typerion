@@ -629,6 +629,30 @@ describe.shuffle('buildNotebook', () => {
     }
   );
 
+  it('Python review: types a choice share as the union of its options', async () => {
+    const notebook = readPythonNotebook(
+      [
+        [
+          'producer',
+          [
+            'from typerion.input import choice, multiselect',
+            "DAYS = ['Mon', 'Tue']",
+            "method = choice(options=['Transit', 'Radial Velocity'], value='Transit')",
+            "rest = multiselect(options=DAYS, value=['Mon'])",
+            "__all__ = ['method', 'rest']"
+          ].join('\n')
+        ]
+      ],
+      [
+        "import {method, rest} from 'cell:producer';",
+        "export const kinds: readonly ('Transit' | 'Radial Velocity')[] = [method];",
+        "export const days: readonly ('Mon' | 'Tue')[] = rest;"
+      ].join('\n')
+    );
+
+    expect((await buildNotebook(tools, notebook, resolveNode)).problems).toEqual([]);
+  });
+
   it('Python review: types a large integer literal as the bigint that crosses the native boundary', async () => {
     const notebook = readPythonNotebook(
       [['producer', 'value = 9007199254740993\n__all__ = ["value"]']],

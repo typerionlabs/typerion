@@ -1012,7 +1012,9 @@ Python functions and classes remain available to Python, not TypeScript data imp
 
 Python `float` annotations check as TypeScript `number`, including fields nested in shared records.
 An unrestricted Python `int` annotation crosses as `number | bigint | boolean`, since booleans are
-integers. Exact runtime floats and integer literals retain their native numeric types. Concrete lists,
+integers. Exact runtime floats and integer literals retain their native numeric types. A `choice` or
+`multiselect` assigned once, with no hint, from options spelled out as plain strings, reads as the union
+of those options, such as `"Transit" | "Radial Velocity"`. Concrete lists,
 tuples and dictionaries retain supported member types only when ty confirms their built-in or
 standard-library identity. Unsupported types, authored classes and abstract collection interfaces stay
 `unknown`.

@@ -5,6 +5,7 @@ import {BUILT_IN_MODULE_TYPES} from '#/builtInModules.ts';
 import {compileDataCell} from '#/dataCells.ts';
 import type {DataCellOrigins} from '#/dataCells.ts';
 import {computePythonValueDefinitions} from '#/pythonChecker/pythonProject.ts';
+import {narrowPythonChoiceTypes} from '#/pythonChoiceTypes.ts';
 import {compileSqlCell} from '#/sqlCells.ts';
 import {compileTextCell} from '#/textCells.ts';
 import type {TextSourceSegment} from '#/textCells.ts';
@@ -423,8 +424,9 @@ function computeDependencyPath(specifier: string): string {
 }
 
 /**
- * Python shares use the checker's source-derived types. R shares use their last run's types. Names
- * without a representable type stay `unknown`, and code stays with its native language.
+ * Python shares use the checker's source-derived types, with a choice narrowed to its options. R
+ * shares use their last run's types. Names without a representable type stay `unknown`, and code
+ * stays with its native language.
  */
 function computeSharedModule(
   cell: Cell,
@@ -435,7 +437,9 @@ function computeSharedModule(
     return undefined;
   }
   const typeByName =
-    cell.language === 'r' ? readRTypes(cell) : (pythonTypes?.get(cell.name) ?? EMPTY_SHARED_TYPES);
+    cell.language === 'r'
+      ? readRTypes(cell)
+      : narrowPythonChoiceTypes(cell.source, pythonTypes?.get(cell.name) ?? EMPTY_SHARED_TYPES);
   const exported = cell.language === 'r' ? listRExports(cell.source) : listPythonExports(cell.source);
   const isCode = (name: string): boolean =>
     typeByName.get(name) === R_ONLY || definitions?.get(name)?.isCode === true;
