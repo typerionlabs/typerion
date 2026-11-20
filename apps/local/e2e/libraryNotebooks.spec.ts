@@ -22,7 +22,7 @@ const NOTEBOOKS = new URL('../../../packages/library/src/notebooks/', import.met
 const NOTEBOOK_FILE = /\.typerion\.md$/;
 
 /** A status a cell shows only on its way to finishing. */
-const UNSETTLED = new Set(['Not run', 'Running…', 'Still running']);
+const UNSETTLED = new Set(['Not run', 'Queued', 'Running…', 'Still running']);
 
 /** The browser's own words for a request that never got an answer. */
 const NETWORK_FAILURE = /Failed to fetch|NetworkError|net::ERR_|Load failed|didn't send/i;
