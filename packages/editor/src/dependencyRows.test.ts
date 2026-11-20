@@ -11,8 +11,9 @@ import type {DependencyCheck} from '#/dependencyRows.ts';
 const PIN = {version: '1.2.0', sha256: undefined};
 const LOCK: Pick<Lock, 'packages' | 'resolved'> = {
   packages: {npm: {axios: PIN, idle: PIN}, pypi: {Scikit_Learn: PIN}, cran: {glue: PIN}},
-  resolved: {npm: {axios: PIN}, pypi: {numpy: PIN}}
+  resolved: {npm: {axios: PIN}, pypi: {numpy: PIN}, cran: {glue: PIN, rlang: PIN, scales: PIN}}
 };
+const CRAN_USERS = {rlang: ['ggplot2', 'scales']};
 const CHECK: DependencyCheck = {
   dependencies: {
     packages: [
@@ -38,7 +39,7 @@ const CHECK: DependencyCheck = {
 
 describe('computePackageRows', () => {
   test('keeps unchecked pins without claiming that they are unused', () => {
-    expect(computePackageRows(LOCK, undefined).find(row => row.name === 'idle')).toMatchObject({
+    expect(computePackageRows(LOCK, undefined, {}).find(row => row.name === 'idle')).toMatchObject({
       version: '1.2.0',
       cellNames: undefined,
       isUnused: false
@@ -46,7 +47,7 @@ describe('computePackageRows', () => {
   });
 
   test('deduplicates importers and keeps a locked failure on its authored row', () => {
-    const rows = computePackageRows(LOCK, CHECK);
+    const rows = computePackageRows(LOCK, CHECK, {});
     expect(rows.filter(row => row.name === 'axios' && row.origin === 'authored')).toEqual([
       {
         source: 'npm',
@@ -56,7 +57,8 @@ describe('computePackageRows', () => {
         failure: 'The pinned archive is unavailable.',
         from: undefined,
         origin: 'authored',
-        isUnused: false
+        isUnused: false,
+        neededBy: undefined
       }
     ]);
     expect(rows.find(row => row.name === 'missing')).toMatchObject({
@@ -68,16 +70,18 @@ describe('computePackageRows', () => {
   });
 
   test('matches Python project spellings without confusing distributions with import modules', () => {
-    expect(computePackageRows(LOCK, CHECK).find(row => row.name === 'Scikit_Learn')).toMatchObject({
+    expect(computePackageRows(LOCK, CHECK, {}).find(row => row.name === 'Scikit_Learn')).toMatchObject({
       cellNames: ['fit'],
       isUnused: false
     });
     const failed: DependencyCheck = {...CHECK, unimportedPins: {npm: [], cran: []}};
-    expect(computePackageRows(LOCK, failed).find(row => row.name === 'Scikit_Learn')?.isUnused).toBe(false);
+    expect(computePackageRows(LOCK, failed, {}).find(row => row.name === 'Scikit_Learn')?.isUnused).toBe(
+      false
+    );
   });
 
   test('keeps included, transitive and notebook-owned versions separate from removable pins', () => {
-    const rows = computePackageRows(LOCK, CHECK);
+    const rows = computePackageRows(LOCK, CHECK, {});
     expect(rows.find(row => row.name === 'pandas')).toMatchObject({
       origin: 'included',
       version: '3.0.0',
@@ -91,6 +95,12 @@ describe('computePackageRows', () => {
       isUnused: false
     });
     expect(rows.find(row => row.name === 'glue')).toMatchObject({cellNames: ['labels'], isUnused: false});
+  });
+
+  test('names the packages a run said need a resolved R dependency, and none before a run has', () => {
+    const rows = computePackageRows(LOCK, CHECK, CRAN_USERS);
+    expect(rows.find(row => row.name === 'rlang')?.neededBy).toEqual(['ggplot2', 'scales']);
+    expect(rows.find(row => row.name === 'scales')?.neededBy).toEqual([]);
   });
 });
 

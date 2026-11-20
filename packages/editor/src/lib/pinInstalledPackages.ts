@@ -7,6 +7,7 @@ import type {Notebook} from '@typerionlabs/format';
 
 import {computeCranPinUpdates} from '#/lib/cranPins.ts';
 import type {InstalledCranPackages} from '#/lib/cranPins.ts';
+import {cranNeedsHeard} from '#/state/dependencies.ts';
 import {packageLockUpdated} from '#/state/notebook.ts';
 import type {EditorDispatch} from '#/state/store.ts';
 
@@ -29,8 +30,9 @@ export type PinningPage = {
 
 /**
  * Pins what an R cell's run installed that the lock doesn't pin yet, and saves the notebook as the
- * checker's pins do. A run that installs nothing new, or reports after its page closed, changes nothing.
- * @sideEffect Updates the lock and saves the notebook.
+ * checker's pins do, and keeps what each package needs. A run that reports after its page closed changes
+ * nothing.
+ * @sideEffect Updates the lock and what each package needs, and saves the notebook.
  */
 export function pinInstalledPackages(
   page: PinningPage,
@@ -40,6 +42,7 @@ export function pinInstalledPackages(
   if (!page.checkIsOpen()) {
     return;
   }
+  page.dispatch(cranNeedsHeard(installed));
   const updates = computeCranPinUpdates(page.readNotebook(), cellName, installed);
   if (updates !== undefined) {
     page.dispatch(packageLockUpdated(updates));

@@ -10,6 +10,7 @@ import {
   packageVersionChosen,
   panelHeldForReopen,
   panelHoldDropped,
+  selectCranUsers,
   selectDependencies,
   selectPackageChoice
 } from '#/state/dependencies.ts';
@@ -373,7 +374,8 @@ const failure = css({fontSize: 'hint', color: 'danger'});
 export function useDependencies(): Dependencies {
   const lock = useEditorSelector(state => state.notebook.lock) ?? EMPTY_LOCK;
   const check = useEditorSelector(selectDependencies);
-  const rows = computePackageRows(lock, check);
+  const cranUsers = useEditorSelector(selectCranUsers);
+  const rows = computePackageRows(lock, check, cranUsers);
   const nodes = check?.dependencies?.nodes ?? [];
   const unused = rows.filter(row => row.isUnused).length + nodes.filter(checkIsNodeUnimported).length;
   const failed =
@@ -454,8 +456,8 @@ function describeUse(row: PackageRow): string {
   if (row.isUnused) {
     return 'Not imported by any cell';
   }
-  if (row.origin === 'resolved') {
-    return 'Needed by another package';
+  if (row.neededBy !== undefined) {
+    return row.neededBy.length === 0 ? 'Needed by another package' : `Needed by ${row.neededBy.join(', ')}`;
   }
   return 'Waiting for a check';
 }

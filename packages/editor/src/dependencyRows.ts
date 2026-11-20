@@ -18,7 +18,15 @@ export type PackageRow = {
   readonly from: string | undefined;
   readonly origin: 'authored' | 'resolved' | 'included' | 'imported' | 'failed';
   readonly isUnused: boolean;
+  /**
+   * For a resolved dependency, the packages this page's runs said need it, and empty before one has.
+   * `undefined` for any other row.
+   */
+  readonly neededBy: readonly string[] | undefined;
 };
+
+/** The packages that need each CRAN package, by its name, as this page's R runs reported them. */
+export type PackageUsers = Readonly<Record<string, readonly string[]>>;
 
 export type NodeRow = NonNullable<DependencyCheck['dependencies']>['nodes'][number];
 
@@ -41,7 +49,8 @@ const ECOSYSTEMS = ['npm', 'pypi', 'cran'] as const;
 /** Every pin stays visible, even before a check or after a package fails to load. */
 export function computePackageRows(
   lock: Pick<Lock, 'packages' | 'resolved'>,
-  check: DependencyCheck | undefined
+  check: DependencyCheck | undefined,
+  cranUsers: PackageUsers
 ): readonly PackageRow[] {
   const uses = check?.dependencies?.packages;
   const readCells = (source: LockEcosystem, name: string): readonly string[] | undefined => {
@@ -73,7 +82,8 @@ export function computePackageRows(
       )?.reason,
       from: undefined,
       origin: 'authored',
-      isUnused: check?.unimportedPins?.[source]?.includes(normalizeName(source, name)) === true
+      isUnused: check?.unimportedPins?.[source]?.includes(normalizeName(source, name)) === true,
+      neededBy: undefined
     }))
   );
   const resolved = ECOSYSTEMS.flatMap(source =>
@@ -87,7 +97,8 @@ export function computePackageRows(
         failure: undefined,
         from: undefined,
         origin: 'resolved',
-        isUnused: false
+        isUnused: false,
+        neededBy: (source === 'cran' ? cranUsers[name] : undefined) ?? []
       }))
   );
   const failed = (check?.packageFailures ?? [])
@@ -100,7 +111,8 @@ export function computePackageRows(
       failure: entry.reason,
       from: undefined,
       origin: 'failed',
-      isUnused: false
+      isUnused: false,
+      neededBy: undefined
     }));
   const supplied = (uses ?? [])
     .filter(entry => entry.source === 'python' || entry.from !== undefined)
@@ -112,7 +124,8 @@ export function computePackageRows(
       failure: undefined,
       from: entry.from,
       origin: entry.from === undefined ? 'included' : 'imported',
-      isUnused: false
+      isUnused: false,
+      neededBy: undefined
     }));
   const rows = [...pinned, ...resolved, ...failed, ...supplied];
   const unique = new Map<string, PackageRow>();

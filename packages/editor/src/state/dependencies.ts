@@ -1,7 +1,8 @@
 import {createSlice} from '@reduxjs/toolkit';
 import type {PayloadAction} from '@reduxjs/toolkit';
 
-import type {DependencyCheck} from '#/dependencyRows.ts';
+import type {DependencyCheck, PackageUsers} from '#/dependencyRows.ts';
+import type {InstalledCranPackages} from '#/lib/cranPins.ts';
 import {notebookClosed, notebookOpened} from '#/state/cells.ts';
 import type {PackageSelection} from '#/types/language.ts';
 
@@ -15,6 +16,7 @@ type DependencyState = {
   readonly choosing: PackageSelection | undefined;
   /** The panel to show again once the page reopens on a version it saved itself. */
   readonly heldPanel: DependencyState['panel'];
+  readonly cranUsers: PackageUsers;
 };
 
 /*
@@ -25,7 +27,8 @@ const initialState: DependencyState = {
   checked: undefined,
   panel: undefined,
   choosing: undefined,
-  heldPanel: undefined
+  heldPanel: undefined,
+  cranUsers: {}
 };
 
 export const dependenciesSlice = createSlice({
@@ -47,6 +50,14 @@ export const dependenciesSlice = createSlice({
     panelHoldDropped: state => {
       state.heldPanel = undefined;
     },
+    /** An R run installed packages, each with what it needs, which names who needs a resolved one. */
+    cranNeedsHeard: (state, action: PayloadAction<InstalledCranPackages>) => {
+      for (const [name, {needs}] of Object.entries(action.payload)) {
+        for (const needed of needs ?? []) {
+          state.cranUsers[needed] = [...new Set([...(state.cranUsers[needed] ?? []), name])].toSorted();
+        }
+      }
+    },
     packageVersionChosen: (state, action: PayloadAction<PackageSelection | undefined>) => {
       state.choosing = action.payload;
       if (action.payload !== undefined) {
@@ -61,15 +72,18 @@ export const dependenciesSlice = createSlice({
   selectors: {
     selectDependencies: state => state.checked,
     selectDraftPanel: state => state.panel,
-    selectPackageChoice: state => state.choosing
+    selectPackageChoice: state => state.choosing,
+    selectCranUsers: state => state.cranUsers
   }
 });
 
 export const {
+  cranNeedsHeard,
   dependenciesChecked,
   draftPanelChanged,
   panelHeldForReopen,
   panelHoldDropped,
   packageVersionChosen
 } = dependenciesSlice.actions;
-export const {selectDependencies, selectDraftPanel, selectPackageChoice} = dependenciesSlice.selectors;
+export const {selectCranUsers, selectDependencies, selectDraftPanel, selectPackageChoice} =
+  dependenciesSlice.selectors;
