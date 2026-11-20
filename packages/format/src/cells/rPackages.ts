@@ -32,6 +32,15 @@ const PACKAGE_ARGUMENT_PATTERN = /\b(?:library|require|requireNamespace)\(\s*$/;
 
 const CHARACTER_ONLY_PATTERN = /\bcharacter\.only\b/;
 
+/**
+ * Packages ggplot2 calls on only when a plot asks for them, which an author never names: a hex layer
+ * counts with hexbin, and a 2D density estimates with MASS.
+ */
+const IMPLIED_PACKAGES: readonly {readonly pattern: RegExp; readonly name: string}[] = [
+  {pattern: /\b(?:geom_hex|stat_bin_hex|stat_binhex)(?=\s*\()/dg, name: 'hexbin'},
+  {pattern: /\b(?:geom|stat)_density_?2d(?:_filled)?(?=\s*\()/dg, name: 'MASS'}
+];
+
 /** The packages that come with R itself, which nothing installs or pins. They change only with R. */
 const BUILT_IN_PACKAGES: ReadonlySet<string> = new Set([
   'R',
@@ -66,7 +75,8 @@ export function listRPackages(source: string): readonly string[] {
 
 /**
  * Each place an R cell names a CRAN package, by the rules `listRPackages` reads them with: attached
- * first, then each named as text, then each read from.
+ * first, then each named as text, then each read from, then each a ggplot2 layer calls on, placed at
+ * that layer.
  */
 export function listRPackageUses(source: string): readonly RPackageUse[] {
   const code = blankRStringsAndComments(source, before => PACKAGE_ARGUMENT_PATTERN.test(before));
@@ -76,7 +86,10 @@ export function listRPackageUses(source: string): readonly RPackageUse[] {
   });
   const named = [...code.matchAll(NAMESPACE_CALL_PATTERN)].map(match => readUse(match, 2));
   const read = [...code.matchAll(NAMESPACE_READ_PATTERN)].map(match => readUse(match, 1));
-  return [...attached, ...named, ...read].flatMap(use =>
+  const implied = IMPLIED_PACKAGES.flatMap(({pattern, name}) =>
+    [...code.matchAll(pattern)].map(match => readImpliedUse(match, name))
+  );
+  return [...attached, ...named, ...read, ...implied].flatMap(use =>
     use === undefined || !checkIsRPackage(use.name) ? [] : [use]
   );
 }
@@ -100,6 +113,12 @@ function readUse(match: RegExpExecArray, group: number): RPackageUse | undefined
   const name = match[group];
   const span = match.indices?.[group];
   return name === undefined || span === undefined ? undefined : {name, from: span[0], to: span[1]};
+}
+
+/** A layer's call, as a use of the package it calls on. */
+function readImpliedUse(match: RegExpExecArray, name: string): RPackageUse | undefined {
+  const span = match.indices?.[0];
+  return span === undefined ? undefined : {name, from: span[0], to: span[1]};
 }
 
 /** The rest of a call's arguments after a match, up to its closing parenthesis. */

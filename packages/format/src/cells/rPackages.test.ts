@@ -37,6 +37,20 @@ describe('listRPackages', () => {
     ).toEqual(['glue', 'cli', 'tidyr', 'rlang', 'dplyr', 'magrittr']);
   });
 
+  test('lists the packages a ggplot2 layer calls on, which an author never names', () => {
+    expect(
+      listRPackages(
+        [
+          'library(ggplot2)',
+          'ggplot(d, aes(x, y)) + geom_hex() + ggplot2::stat_density_2d_filled ()',
+          'p + geom_density2d() + stat_binhex()',
+          '# geom_hex()',
+          'label <- "geom_density_2d()"'
+        ].join('\n')
+      )
+    ).toEqual(['ggplot2', 'hexbin', 'MASS']);
+  });
+
   test('reads no package from text, a list, or a name held in a variable', () => {
     expect(
       listRPackages(
@@ -61,5 +75,11 @@ describe('listRPackageUses', () => {
       {name: 'cli', from: 23, to: 26, text: 'cli'},
       {name: 'dplyr', from: 34, to: 39, text: 'dplyr'}
     ]);
+  });
+
+  test('places a package a ggplot2 layer calls on at that layer', () => {
+    const source = 'p + geom_hex()';
+
+    expect(listRPackageUses(source).map(use => source.slice(use.from, use.to))).toEqual(['geom_hex']);
   });
 });
