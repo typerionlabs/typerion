@@ -774,13 +774,16 @@ function checkShouldRedrawForWidth(): boolean {
   return checkNeedsWidthRedraw();
 }
 
-/** @sideEffect Posts the frame's content height to the app, and whether it is still drawing. */
+/**
+ * Posts the frame's content height to the app, and whether it is still drawing. A frame the page hasn't
+ * given its width yet, as a busy browser does a moment after it loads, lays its figure out at no width,
+ * so that height is pending too: the resize that brings the width reports the drawn height.
+ * @sideEffect Posts the frame's size to the app.
+ */
 function reportSize(): void {
   const height = Math.ceil(document.documentElement.getBoundingClientRect().height);
-  window.parent.postMessage(
-    {channel: RUNTIME_CHANNEL, type: 'view-size', height, isPending: state.isPending},
-    parentOrigin
-  );
+  const isPending = state.isPending || document.documentElement.clientWidth === 0;
+  window.parent.postMessage({channel: RUNTIME_CHANNEL, type: 'view-size', height, isPending}, parentOrigin);
 }
 
 function checkIsSamePlotly(before: PlotlyFigure, after: FigureValue): boolean {

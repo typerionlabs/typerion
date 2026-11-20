@@ -31,6 +31,9 @@ import type {FrameTheme} from '#/schemas/messages.ts';
  */
 const CHART_TEST_TIMEOUT_MS = 20_000;
 
+/** A figure as wide as its frame lets it be, so a frame with no width yet lays it out at no height. */
+const WIDE_SVG = '<svg viewBox="0 0 200 100" width="200" height="100"><rect width="200" height="100"/></svg>';
+
 const NEEDS_JSDELIVR = '(loads Vega live from jsDelivr)';
 
 /** A host apart from the sandbox, which lists the requests it got. */
@@ -475,6 +478,25 @@ describe('a cell’s figure', () => {
 });
 
 describe('a display frame', () => {
+  test('reports its drawing pending until the page has given it a width, and its height once it has', async () => {
+    const frame = await addDisplayFrame('light');
+    frame.style.width = '0';
+    const reports: {readonly height: number; readonly isPending: boolean}[] = [];
+    disposers.push(
+      listenForFrameHeight(frame, SANDBOX_ORIGIN, (height, report) => {
+        reports.push({height, isPending: report.isPending});
+      })
+    );
+
+    showDisplay(frame, SANDBOX_ORIGIN, {kind: 'svg', markup: WIDE_SVG}, 'light');
+    await expect.poll(() => reports.length).toBeGreaterThan(0);
+    const beforeWidth = [...reports];
+    frame.style.width = '300px';
+
+    await expect.poll(() => reports.find(report => !report.isPending)?.height).toBeGreaterThan(0);
+    expect(beforeWidth.every(report => report.isPending)).toBe(true);
+  });
+
   test(
     `routes keyboard picks only to the current binding when an unchanged figure is replaced ${NEEDS_JSDELIVR}`,
     async () => {
