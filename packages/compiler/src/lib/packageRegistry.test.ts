@@ -40,13 +40,20 @@ test('omits PyPI releases with no artifacts or a prerelease version', async () =
 
 test.each([
   {body: {versions: ['1.0.0']}, status: 200, reason: 'invalid release metadata'},
-  {body: {versions: []}, status: 200, reason: 'no stable releases'},
-  {body: {}, status: 404, reason: 'HTTP 404'},
-  {body: {}, status: 503, reason: 'HTTP 503'}
+  {body: {versions: []}, status: 200, reason: 'example has no stable release on npm.'},
+  {body: {}, status: 404, reason: 'npm has no package named example.'},
+  {body: {}, status: 503, reason: 'Could not list versions of example. The registry answered HTTP 503.'}
 ])('refuses $reason without retrying', async ({body, status, reason}) => {
   const fetchFile = vi.fn<typeof fetch>(async () => Response.json(body, {status}));
   await expect(listPackageVersions('npm', 'example', fetchFile)).rejects.toThrow(reason);
   expect(fetchFile).toHaveBeenCalledTimes(1);
+});
+
+test('names PyPI when it holds no package of that name', async () => {
+  const fetchFile = vi.fn<typeof fetch>(async () => Response.json({}, {status: 404}));
+  await expect(listPackageVersions('pypi', 'nmupy', fetchFile)).rejects.toThrow(
+    'PyPI has no package named nmupy.'
+  );
 });
 
 test('normalizes a Python distribution name before looking up versions', async () => {

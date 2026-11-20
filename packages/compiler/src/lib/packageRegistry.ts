@@ -11,6 +11,9 @@ const REQUEST_MS = 30_000;
 const STABLE_VERSION = /^\d+(\.\d+)*$/;
 const NPM_NAME = /^(?:@[A-Za-z0-9._-]+\/)?[A-Za-z0-9._-]+$/;
 const PYPI_NAME = /^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$/;
+const REGISTRY_NAMES = {npm: 'npm', pypi: 'PyPI'} as const;
+/** The status both registries answer for a name they don't hold, which is most often a misspelling. */
+const NOT_FOUND_STATUS = 404;
 
 /*
  * Schemas.
@@ -62,6 +65,9 @@ export async function listPackageVersions(
   const client = ky.create({fetch: fetchFile, retry: 0, timeout: REQUEST_MS, throwHttpErrors: false});
   try {
     const response = await client.get(`${origin}${path}`);
+    if (response.status === NOT_FOUND_STATUS) {
+      throw new PackageRegistryError(`${REGISTRY_NAMES[source]} has no package named ${name}.`);
+    }
     if (!response.ok) {
       throw new Error(`The registry answered HTTP ${response.status}.`);
     }
@@ -71,10 +77,13 @@ export async function listPackageVersions(
       compareVersions
     );
     if (stable.length === 0) {
-      throw new Error('The registry lists no stable releases.');
+      throw new PackageRegistryError(`${name} has no stable release on ${REGISTRY_NAMES[source]}.`);
     }
     return stable;
   } catch (cause) {
+    if (cause instanceof PackageRegistryError) {
+      throw cause;
+    }
     const reason = cause instanceof Error ? cause.message : String(cause);
     throw new PackageRegistryError(`Could not list versions of ${name}. ${reason}`, {cause});
   }
