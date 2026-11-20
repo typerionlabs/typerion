@@ -9,6 +9,7 @@ import {
   pickTableRows,
   prepareRunSources,
   prepareRunSignatures,
+  holdUnsentMove,
   readNextPickRevision,
   sendControlValue
 } from '#/runStates.ts';
@@ -95,7 +96,8 @@ export function runReaderProgram(
  */
 
 /**
- * A move made before the page has a runtime is shown and kept, and reaches the cell once it runs live.
+ * A move made while no ready runtime can take it is shown and kept, and reaches the cell once its next
+ * run has made the control.
  * @sideEffect Sends admitted input to the runtime before showing the move.
  */
 export function changeReaderControl(
@@ -105,8 +107,12 @@ export function changeReaderControl(
   controlId: number,
   value: ControlValue
 ): void {
+  const isTaken = runtime !== undefined && runs.read().load === 'ready';
   runtime?.setControl(cellName, controlId, value);
-  runs.update(current => sendControlValue(current, cellName, controlId, value));
+  runs.update(current => {
+    const moved = sendControlValue(current, cellName, controlId, value);
+    return isTaken ? moved : holdUnsentMove(moved, cellName, controlId);
+  });
 }
 
 /** @sideEffect Admits table picks before showing them, retaining a refused selection. */

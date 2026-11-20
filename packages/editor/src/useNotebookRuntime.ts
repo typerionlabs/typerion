@@ -20,7 +20,7 @@ import {checkIsClockPlaying, startTicking} from '#/clockTicks.ts';
 import {readFrameTheme, subscribeToFrameTheme} from '#/lib/colorScheme.ts';
 import type {PinningPage} from '#/lib/pinInstalledPackages.ts';
 import {changeReaderControl, matchRows, pickRows} from '#/readerSession.ts';
-import {applyRuntimeLoad, askToStop, listFirstLiveMoves, NO_RUN} from '#/runStates.ts';
+import {applyRuntimeLoad, askToStop, listMovesToSend, NO_RUN} from '#/runStates.ts';
 import type {NotebookRun} from '#/runStates.ts';
 import {useRunValue} from '#/runStore.ts';
 import type {RunStore} from '#/runStore.ts';
@@ -123,7 +123,7 @@ export function useNotebookRuntime(
       }
       const before = runs.read();
       runs.receive(message, runtimeKey, retainedRunIds);
-      for (const {cellName, controlId, value} of listFirstLiveMoves(before, runs.read(), message)) {
+      for (const {cellName, controlId, value} of listMovesToSend(before, runs.read(), message)) {
         runtimeRef.current?.setControl(cellName, controlId, value);
       }
       recoverPackage(message, runtimeKey);

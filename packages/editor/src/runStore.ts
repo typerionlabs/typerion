@@ -93,12 +93,11 @@ export function moveRunCellName(run: NotebookRun, from: string, to: string): Not
     cells.set(to, cell);
   }
   const prefix = `${from}#`;
-  const sent = new Map(
-    [...run.sent].map(
-      ([key, value]) => [key.startsWith(prefix) ? `${to}#${key.slice(prefix.length)}` : key, value] as const
-    )
-  );
-  return {...forgetRunSignatures(run, [from, to]), cells, sent};
+  const rename = (key: string): string =>
+    key.startsWith(prefix) ? `${to}#${key.slice(prefix.length)}` : key;
+  const sent = new Map([...run.sent].map(([key, value]) => [rename(key), value] as const));
+  const unsent = new Set([...run.unsent].map(rename));
+  return {...forgetRunSignatures(run, [from, to]), cells, sent, unsent};
 }
 
 /** A deleted cell leaves no output or pending reader move for a later reuse of its name. */
@@ -107,7 +106,8 @@ export function removeRunCell(run: NotebookRun, cellName: string): NotebookRun {
   cells.delete(cellName);
   const prefix = `${cellName}#`;
   const sent = new Map([...run.sent].filter(([key]) => !key.startsWith(prefix)));
-  return {...forgetRunSignatures(run, [cellName]), cells, sent};
+  const unsent = new Set([...run.unsent].filter(key => !key.startsWith(prefix)));
+  return {...forgetRunSignatures(run, [cellName]), cells, sent, unsent};
 }
 
 /** What `read` picks from the run, which re-renders its reader only when it changes. */

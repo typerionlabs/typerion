@@ -11,8 +11,9 @@ import {
   askToStop,
   holdForErrors,
   holdUnfinishedCells,
+  holdUnsentMove,
   IDLE_RUN,
-  listFirstLiveMoves,
+  listMovesToSend,
   NO_RUN,
   pickTableMatch,
   pickTableRows,
@@ -79,6 +80,23 @@ const SLIDER_SNAPSHOT: ControlSnapshot = {
 const UNSWAPPED: readonly ControlDescriptor[] = [
   {...TEXT, label: 'first', value: 'one'},
   {...TEXT, id: 1, label: 'second', value: 'two'}
+];
+
+/** Two unlabelled text controls as an older runtime describes them, with no name of their own. */
+const UNLABELLED: readonly ControlDescriptor[] = [
+  {...TEXT, value: 'one'},
+  {...TEXT, id: 1, value: 'two'}
+];
+
+/** Their live snapshots, which name each by its export, in the recorded order and swapped. */
+const UNSWAPPED_BY_EXPORT: readonly ControlSnapshot[] = [
+  {kind: 'text', id: 0, label: undefined, exportName: 'first', value: 'one'},
+  {kind: 'text', id: 1, label: undefined, exportName: 'second', value: 'two'}
+];
+
+const SWAPPED_BY_EXPORT: readonly ControlSnapshot[] = [
+  {kind: 'text', id: 0, label: undefined, exportName: 'second', value: 'two'},
+  {kind: 'text', id: 1, label: undefined, exportName: 'first', value: 'one'}
 ];
 
 const SWAPPED: readonly ControlDescriptor[] = [
@@ -836,7 +854,7 @@ describe('a move on a recorded control before its live run', () => {
     const moved = sendControlValue(recordCell([SLIDER]), 'a', 0, 3);
     const message = finishedWithState([SLIDER], [SLIDER_SNAPSHOT]);
 
-    expect(listFirstLiveMoves(moved, applyRuntimeMessage(moved, message), message)).toEqual([
+    expect(listMovesToSend(moved, applyRuntimeMessage(moved, message), message)).toEqual([
       {cellName: 'a', controlId: 0, value: 3}
     ]);
   });
@@ -849,7 +867,7 @@ describe('a move on a recorded control before its live run', () => {
     };
     const message = finishedWithState([SLIDER], [SLIDER_SNAPSHOT]);
 
-    expect(listFirstLiveMoves(restarted, applyRuntimeMessage(restarted, message), message)).toEqual([
+    expect(listMovesToSend(restarted, applyRuntimeMessage(restarted, message), message)).toEqual([
       {cellName: 'a', controlId: 0, value: 2}
     ]);
   });
@@ -859,7 +877,7 @@ describe('a move on a recorded control before its live run', () => {
     const moved = sendControlValue(live, 'a', 0, 3);
     const message = finishedWithState([SLIDER], [SLIDER_SNAPSHOT]);
 
-    expect(listFirstLiveMoves(moved, applyRuntimeMessage(moved, message), message)).toEqual([]);
+    expect(listMovesToSend(moved, applyRuntimeMessage(moved, message), message)).toEqual([]);
   });
 
   test.each([
@@ -877,14 +895,83 @@ describe('a move on a recorded control before its live run', () => {
 
     expect(after.cells.get('a')?.controls).toEqual(live);
     expect(after.sent.has('a#0')).toBe(false);
-    expect(listFirstLiveMoves(moved, after, message)).toEqual([]);
+    expect(listMovesToSend(moved, after, message)).toEqual([]);
+  });
+
+  test.each([
+    {case: 'the same order', live: UNSWAPPED_BY_EXPORT, isKept: true},
+    {case: 'their places swapped', live: SWAPPED_BY_EXPORT, isKept: false}
+  ])('a move on an unlabelled control, named by its export, follows it in $case', ({live, isKept}) => {
+    const moved = sendControlValue(recordCell(UNSWAPPED), 'a', 0, 'typed');
+    const message = finishedWithState(UNLABELLED, live);
+
+    const after = applyRuntimeMessage(moved, message);
+
+    expect(after.sent.has('a#0')).toBe(isKept);
+    expect(listMovesToSend(moved, after, message)).toEqual(
+      isKept ? [{cellName: 'a', controlId: 0, value: 'typed'}] : []
+    );
+  });
+
+  test('a move stays drawn through a failure without controls, and is sent once at the next finish', () => {
+    const moved = sendControlValue(recordCell([SLIDER]), 'a', 0, 3);
+    const failure: RuntimeMessage = {
+      channel: CHANNEL,
+      type: 'cell-failed',
+      runId: 1,
+      name: 'a',
+      durationMs: 1,
+      error: 'Boom'
+    };
+    const finish = finishedWithState([SLIDER], [SLIDER_SNAPSHOT]);
+
+    const failed = applyRuntimeMessage(moved, failure);
+    const finished = applyRuntimeMessage(failed, finish);
+    const again = applyRuntimeMessage(finished, finish);
+
+    expect(failed.cells.get('a')?.controls).toEqual([{...SLIDER, value: 3}]);
+    expect(listMovesToSend(moved, failed, failure)).toEqual([]);
+    expect(listMovesToSend(failed, finished, finish)).toEqual([{cellName: 'a', controlId: 0, value: 3}]);
+    expect(listMovesToSend(finished, again, finish)).toEqual([]);
+  });
+
+  test('a skip, as when a cell above fails, takes the controls away, and the move with them', () => {
+    const moved = holdUnsentMove(sendControlValue(recordCell([SLIDER]), 'a', 0, 3), 'a', 0);
+    const skip: RuntimeMessage = {
+      channel: CHANNEL,
+      type: 'cell-skipped',
+      runId: 1,
+      name: 'a',
+      blockedBy: 'origin'
+    };
+    const finish = finishedWithState([SLIDER], [SLIDER_SNAPSHOT]);
+
+    const skipped = applyRuntimeMessage(moved, skip);
+    const finished = applyRuntimeMessage(skipped, finish);
+
+    expect(skipped.cells.get('a')?.controls).toEqual([]);
+    expect(finished.cells.get('a')?.controls).toEqual([SLIDER]);
+    expect(listMovesToSend(skipped, finished, finish)).toEqual([]);
+  });
+
+  test('a move on a live control while the runtime restarts is sent once the restarted run has made it', () => {
+    const live = applyRuntimeMessage(NO_RUN, finishedWithState([SLIDER], [SLIDER_SNAPSHOT]));
+    const moved = holdUnsentMove(sendControlValue(live, 'a', 0, 3), 'a', 0);
+    const restarted = finishedWithState([SLIDER], [SLIDER_SNAPSHOT]);
+
+    const after = applyRuntimeMessage(moved, restarted);
+    const next = applyRuntimeMessage(after, restarted);
+
+    expect(after.cells.get('a')?.controls).toEqual([{...SLIDER, value: 3}]);
+    expect(listMovesToSend(moved, after, restarted)).toEqual([{cellName: 'a', controlId: 0, value: 3}]);
+    expect(listMovesToSend(after, next, restarted)).toEqual([]);
   });
 
   test('a move the live control can’t take is not sent', () => {
     const moved = sendControlValue(recordCell([SLIDER]), 'a', 0, 3);
     const message = finishedWithState([{...SLIDER, max: 2}], [SLIDER_SNAPSHOT]);
 
-    expect(listFirstLiveMoves(moved, applyRuntimeMessage(moved, message), message)).toEqual([]);
+    expect(listMovesToSend(moved, applyRuntimeMessage(moved, message), message)).toEqual([]);
   });
 
   test('drops a move the live control can’t take, and shows its own value', () => {

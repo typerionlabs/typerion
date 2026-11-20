@@ -131,6 +131,11 @@ export type NotebookRun = {
    * draws it, so a field being typed in never jumps back.
    */
   readonly sent: ReadonlyMap<string, ControlValue>;
+  /**
+   * The `sent` moves made while no ready runtime could take them, by `controlKey`, which the page sends
+   * once the cell's next run has made its controls.
+   */
+  readonly unsent: ReadonlySet<string>;
   /** Whether the runtime has said it's ready, or has stayed silent past its load time. */
   readonly load: RuntimeLoad;
 };
@@ -184,6 +189,7 @@ export const NO_RUN: NotebookRun = {
   pendingRunId: undefined,
   uncaught: undefined,
   sent: new Map(),
+  unsent: new Set(),
   load: 'loading'
 };
 
@@ -469,13 +475,18 @@ export function askToStop(run: NotebookRun, cellName: string): NotebookRun {
   return updateCell(run, cellName, cell => (cell.status === 'running' ? {...cell, stop: 'asked'} : cell));
 }
 
-/** The revision the reader's next change to a cell's picks takes, which the runtime is sent with it. */
+/** `run` with the cell's move on `controlId` kept for the next runtime that can take it. */
+export function holdUnsentMove(run: NotebookRun, cellName: string, controlId: number): NotebookRun {
+  return {...run, unsent: new Set(run.unsent).add(controlKey(cellName, controlId))};
+}
+
 /**
- * The reader's moves on a recorded cell that its first live run, reported by `message`, kept: each was
- * made before the runtime had the control, so the runtime never took it, and the page sends it now.
- * `drawSentControls` decides which survive, so a move is either sent here or no longer drawn.
+ * The reader's moves that the run `message` reports kept, and that its runtime never took: one on a
+ * recorded control, made before the runtime had the control, or one made while no ready runtime could
+ * take it. The page sends them now. `drawSentControls` decides which survive, so a move is either sent
+ * here or no longer drawn.
  */
-export function listFirstLiveMoves(
+export function listMovesToSend(
   before: NotebookRun,
   after: NotebookRun,
   message: RuntimeMessage
@@ -486,16 +497,21 @@ export function listFirstLiveMoves(
     return [];
   }
   const cellName = message.name;
-  const recorded = readPreviousControls(before, cellName);
-  return (after.cells.get(cellName)?.controls ?? []).flatMap(control => {
-    const value = after.sent.get(controlKey(cellName, control.id));
-    if (value === undefined || !checkIsRecordedControl(recorded, control)) {
+  const previous = readPreviousControls(before, cellName);
+  const cell = after.cells.get(cellName);
+  return (cell?.controls ?? []).flatMap(control => {
+    const key = controlKey(cellName, control.id);
+    const value = after.sent.get(key);
+    const snapshot = cell?.controlState.find(candidate => candidate.id === control.id);
+    const isUntaken = before.unsent.has(key) || checkIsRecordedControl(previous, control, snapshot);
+    if (value === undefined || control.kind === 'file' || !isUntaken) {
       return [];
     }
     return [{cellName, controlId: control.id, value}];
   });
 }
 
+/** The revision the reader's next change to a cell's picks takes, which the runtime is sent with it. */
 export function readNextPickRevision(run: NotebookRun, cellName: string): number {
   return (run.cells.get(cellName)?.picks.revision ?? 0) + 1;
 }
@@ -732,7 +748,7 @@ function drawSentControls(run: NotebookRun, cellName: string, previous: Previous
     }
     const before = findPreviousControl(previous.state, control);
     const snapshot = cell.controlState.find(candidate => candidate.id === control.id);
-    if (checkIsRecordedControl(previous, control)) {
+    if (checkIsRecordedControl(previous, control, snapshot)) {
       return drawEarlyMove(control, value, sent, key);
     }
     if (!checkIsSameControl(before, snapshot)) {
@@ -756,7 +772,13 @@ function drawSentControls(run: NotebookRun, cellName: string, previous: Previous
     const value = sent.get(controlKey(cellName, snapshot.id));
     return value === undefined ? snapshot : setSnapshotValue(snapshot, value);
   });
-  return updateCell({...run, sent}, cellName, () => ({...cell, controls, controlState}));
+  // The run made the cell's controls, so `listMovesToSend` has read which moves it never took.
+  const unsent = new Set([...run.unsent].filter(key => readKeyCell(key) !== cellName));
+  return updateCell({...run, sent, unsent}, cellName, () => ({...cell, controls, controlState}));
+}
+
+function readKeyCell(key: string): string {
+  return key.slice(0, key.lastIndexOf('#'));
 }
 
 function readPreviousControls(run: NotebookRun, cellName: string): PreviousControls {
@@ -766,18 +788,25 @@ function readPreviousControls(run: NotebookRun, cellName: string): PreviousContr
 
 /**
  * Whether `control` is one a record drew before the cell's first live run: no live snapshot stood
- * behind the cell's controls, and the record drew this control, of the same kind and label, at its id.
+ * behind the cell's controls, and the record drew this control at its id, of the same kind and name. A
+ * control without a label of its own is named by its export, as a run describes it, so two unlabelled
+ * controls that swap places are two other controls.
  */
-function checkIsRecordedControl(previous: PreviousControls, control: ControlDescriptor): boolean {
+function checkIsRecordedControl(
+  previous: PreviousControls,
+  control: ControlDescriptor,
+  snapshot: ControlSnapshot | undefined
+): boolean {
   if (previous.state.length > 0 || control.kind === 'file') {
     return false;
   }
   const drawn = previous.drawn.find(candidate => candidate.id === control.id);
-  return drawn?.kind === control.kind && drawn.label === control.label;
+  const name = snapshot === undefined ? control.label : (snapshot.label ?? snapshot.exportName);
+  return drawn?.kind === control.kind && drawn.label === name;
 }
 
 /**
- * A reader's move on a recorded control, which the host sends once the live run has made the control.
+ * A reader's move on a recorded control, which the page sends once the live run has made the control.
  * The control shows it from the start, so it never flips back. One the live control can't take is
  * dropped, and the control shows its own value. A run that drew the move acknowledges it.
  * @sideEffect Drops a refused or acknowledged move from `sent`.
@@ -807,7 +836,7 @@ function dropSentForGoneControls(
 ): void {
   const kept = new Set(controls.map(control => controlKey(cellName, control.id)));
   for (const key of sent.keys()) {
-    if (key.slice(0, key.lastIndexOf('#')) === cellName && !kept.has(key)) {
+    if (readKeyCell(key) === cellName && !kept.has(key)) {
       sent.delete(key);
     }
   }
