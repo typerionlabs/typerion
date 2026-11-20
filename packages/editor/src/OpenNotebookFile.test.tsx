@@ -539,7 +539,7 @@ test('Copy prompt copies the prompt from the keyboard and says so politely', asy
 test("a host's convert prompt takes the place of the file prompt", async () => {
   const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
   const convertPrompt = vi.fn(
-    (other: OtherNotebook, origin: string) => `Convert ${other.fileName} and save it at ${origin}/mcp.`
+    (other: OtherNotebook, origin: string) => `Convert ${other.fileName} and keep it at ${origin}/notebooks.`
   );
   const host: EditorHost = {...base, slots: {convertPrompt}};
   const screen = await render(
@@ -553,7 +553,7 @@ test("a host's convert prompt takes the place of the file prompt", async () => {
   const note = screen.getByRole('group', {name: 'Convert stars.ipynb', exact: true});
   await expect.element(note).toBeVisible();
   expect(readParagraphs(note.element())[1]).toBe(
-    `Convert stars.ipynb and save it at ${window.location.origin}/mcp.`
+    `Convert stars.ipynb and keep it at ${window.location.origin}/notebooks.`
   );
   expect(convertPrompt).toHaveBeenCalledWith(
     {kind: 'jupyter', fileName: 'stars.ipynb'},
