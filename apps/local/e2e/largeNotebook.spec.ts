@@ -91,7 +91,7 @@ test('500 mixed cells answer checks and language gestures within their budgets',
   try {
     const openedAt = Date.now();
     await openNotebookText(page, 'large-notebook.typerion.md', NOTEBOOK);
-    await expect(page.getByRole('status').filter({hasText: /^No type errors$/})).toBeVisible({
+    await expect(page.getByRole('status').filter({hasText: /^No type errors · \d+ ms$/})).toBeVisible({
       timeout: OPEN_MS
     });
     timings.openMs = Date.now() - openedAt;
@@ -182,7 +182,7 @@ test('maximum-count: PoC 500 mixed cells retain keys within main-thread task bud
   try {
     await watchLongTasks(page);
     await openNotebookText(page, 'large-notebook.typerion.md', NOTEBOOK);
-    await expect(page.getByRole('status').filter({hasText: /^No type errors$/})).toBeVisible({
+    await expect(page.getByRole('status').filter({hasText: /^No type errors · \d+ ms$/})).toBeVisible({
       timeout: TEST_READY_MS
     });
     await expect(page.getByRole('article')).toHaveCount(CELL_COUNT);

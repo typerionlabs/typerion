@@ -292,7 +292,7 @@ test(
         <DraftPage id="vim" />
       </AppProvider>
     );
-    await expect.element(screen.getByText('No type errors'), {timeout: TIMEOUT_MS}).toBeVisible();
+    await expect.element(screen.getByText(/^No type errors · \d+ ms$/), {timeout: TIMEOUT_MS}).toBeVisible();
     await expect
       .poll(() => screen.container.querySelector('.cm-content[aria-label="Source of cell source"]'))
       .not.toBeNull();
@@ -355,7 +355,7 @@ export const hot = byName.Rigel.kelvin;
         <DraftPage id="stars" />
       </AppProvider>
     );
-    await expect.element(screen.getByText('No type errors'), {timeout: TIMEOUT_MS}).toBeVisible();
+    await expect.element(screen.getByText(/^No type errors · \d+ ms$/), {timeout: TIMEOUT_MS}).toBeVisible();
     const grid = screen.getByRole('grid', {name: 'Data of cell measured'});
     await expect.element(grid, {timeout: TIMEOUT_MS}).toBeVisible();
     const content = screen.container.querySelector<HTMLElement>(
@@ -480,7 +480,7 @@ test(
         <DraftPage id="escape" />
       </AppProvider>
     );
-    await expect.element(screen.getByText('No type errors'), {timeout: TIMEOUT_MS}).toBeVisible();
+    await expect.element(screen.getByText(/^No type errors · \d+ ms$/), {timeout: TIMEOUT_MS}).toBeVisible();
     await expect
       .poll(() => screen.container.querySelector('.cm-content[aria-label="Source of cell source"]'))
       .not.toBeNull();

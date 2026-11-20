@@ -160,7 +160,9 @@ test(
   'a control a cell draws sends a move to the runtime, and the cells that read it run again',
   async () => {
     const screen = await renderRunnablePage(NOTEBOOK);
-    await expect.element(screen.getByText('No type errors'), {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
+    await expect
+      .element(screen.getByText(/^No type errors · \d+ ms$/), {timeout: LOAD_TIMEOUT_MS})
+      .toBeVisible();
     await userEvent.click(screen.getByRole('button', {name: 'Run cell knobs'}));
     const reader = screen.getByRole('region', {name: 'Output of cell reader'});
     await waitForText(reader, /picked"a"/, LOAD_TIMEOUT_MS);
@@ -176,7 +178,9 @@ test(
   'a playing clock on screen ticks, so the cells that read it run again',
   async () => {
     const screen = await renderRunnablePage(NOTEBOOK);
-    await expect.element(screen.getByText('No type errors'), {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
+    await expect
+      .element(screen.getByText(/^No type errors · \d+ ms$/), {timeout: LOAD_TIMEOUT_MS})
+      .toBeVisible();
     await userEvent.click(screen.getByRole('button', {name: 'Run cell knobs'}));
     const reader = screen.getByRole('region', {name: 'Output of cell reader'});
     await waitForText(reader, /seconds0/, LOAD_TIMEOUT_MS);
@@ -192,7 +196,9 @@ test(
   'text typed while the cell that reads it runs keeps every letter, and the cell hears the whole of it',
   async () => {
     const screen = await renderRunnablePage(WORDS);
-    await expect.element(screen.getByText('No type errors'), {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
+    await expect
+      .element(screen.getByText(/^No type errors · \d+ ms$/), {timeout: LOAD_TIMEOUT_MS})
+      .toBeVisible();
     await userEvent.click(screen.getByRole('button', {name: 'Run cell words'}));
     const field = screen.getByRole('textbox', {name: 'note'});
     await expect.element(field, {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
@@ -214,7 +220,9 @@ test(
   'a typed number, text and date reach their real cell, including the number bound and date reset',
   async () => {
     const screen = await renderRunnablePage(SCALAR_INPUTS);
-    await expect.element(screen.getByText('No type errors'), {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
+    await expect
+      .element(screen.getByText(/^No type errors · \d+ ms$/), {timeout: LOAD_TIMEOUT_MS})
+      .toBeVisible();
     await userEvent.click(screen.getByRole('button', {name: 'Run cell values'}));
     const output = screen.getByRole('region', {name: 'Output of cell values'});
     await waitForText(output, /seen"mass 2 note hello day 2026-10-29"/, LOAD_TIMEOUT_MS);
@@ -272,7 +280,9 @@ test(
         </AppShell>
       </AppProvider>
     );
-    await expect.element(screen.getByText('No type errors'), {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
+    await expect
+      .element(screen.getByText(/^No type errors · \d+ ms$/), {timeout: LOAD_TIMEOUT_MS})
+      .toBeVisible();
     await userEvent.click(screen.getByRole('button', {name: 'Run cell words'}));
     const field = screen.getByRole('textbox', {name: 'note'});
     await expect.element(field, {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
@@ -313,7 +323,9 @@ test(
   'reader-file: a native file choice replaces the fallback and updates downstream content and length',
   async () => {
     const screen = await renderRunnablePage(READER_FILE_NOTEBOOK);
-    await expect.element(screen.getByText('No type errors'), {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
+    await expect
+      .element(screen.getByText(/^No type errors · \d+ ms$/), {timeout: LOAD_TIMEOUT_MS})
+      .toBeVisible();
     await userEvent.click(screen.getByRole('button', {name: 'Run cell upload'}));
     const reader = screen.getByRole('article', {name: 'Cell reader', exact: true});
     const readValues = () => {

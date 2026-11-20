@@ -89,10 +89,10 @@ export function serveNotebookChecker(
   };
   const check = async (request: Extract<CheckerRequest, {kind: 'check'}>): Promise<void> => {
     try {
-      const result = await buildNotebook(await readTools(), request.notebook, resolve, {
-        imports: request.importPolicy
-      });
-      port.postMessage({kind: 'checked', id: request.id, result});
+      const current = await readTools();
+      const startMs = performance.now();
+      const result = await buildNotebook(current, request.notebook, resolve, {imports: request.importPolicy});
+      port.postMessage({kind: 'checked', id: request.id, result, checkMs: performance.now() - startMs});
     } catch (error) {
       port.postMessage({kind: 'crashed', id: request.id, message: describeError(error)});
     }

@@ -110,7 +110,7 @@ async function openReaders(page: Page): Promise<void> {
     mimeType: 'text/markdown',
     buffer: Buffer.from(NOTEBOOK)
   });
-  await expect(page.getByRole('status').filter({hasText: /^No type errors$/})).toBeVisible({
+  await expect(page.getByRole('status').filter({hasText: /^No type errors · \d+ ms$/})).toBeVisible({
     timeout: PYTHON_READY_MS
   });
 }

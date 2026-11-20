@@ -218,7 +218,9 @@ test("a closed notebook's late check says nothing about the notebook opened afte
   await vi.waitFor(() => expect(state.checks).toHaveLength(2));
   state.checks[0]?.resolve({kind: 'crashed', message: 'The closed notebook’s checker stopped.'});
 
-  await expect.element(screen.getByRole('status').filter({hasText: 'Type-checking…'})).toBeVisible();
+  await expect
+    .element(screen.getByRole('status').filter({hasText: 'Loading the type checker…'}))
+    .toBeVisible();
   expect(screen.container.textContent).not.toContain('The closed notebook’s checker stopped.');
   expect(state.runtimes[0]?.host.run).not.toHaveBeenCalled();
 });

@@ -164,6 +164,7 @@ describe('createCheckerClient', () => {
     const outcome = await checker.check(NOTEBOOK);
 
     expect(outcome.kind === 'checked' ? outcome.result.problems : outcome).toEqual([]);
+    expect(outcome).toMatchObject({checkMs: expect.any(Number)});
   });
 
   it('answers SQL catalogs from current emitted exports and Python checked types', async () => {

@@ -384,7 +384,7 @@ export function createCheckerClient(
 function readCheckOutcome(reply: Settlement): CheckOutcome {
   switch (reply.kind) {
     case 'checked':
-      return {kind: 'checked', result: reply.result};
+      return {kind: 'checked', result: reply.result, checkMs: reply.checkMs};
     case 'crashed':
       return {kind: 'crashed', message: reply.message};
     case 'unanswered':

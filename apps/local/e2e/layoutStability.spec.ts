@@ -98,7 +98,7 @@ test('opening a notebook keeps its first painted anchors still through editor hy
     await settlePaint(page);
     held.resolve();
     await expect(page.getByRole('textbox', {name: 'Source of cell first', exact: true})).toBeVisible();
-    await expect(page.getByText('No type errors', {exact: true})).toBeVisible();
+    await expect(page.getByText(/^No type errors · \d+ ms$/)).toBeVisible();
     await expect(page.getByText('No exports.', {exact: true})).toBeVisible();
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     await settlePaint(page);
@@ -115,7 +115,7 @@ test('Edit and Preview keep the heading and bar controls still in both direction
 }) => {
   await openNotebookText(page, 'layout.typerion.md', NOTEBOOK);
   await expect(page.getByRole('textbox', {name: 'Source of cell first', exact: true})).toBeVisible();
-  await expect(page.getByText('No type errors', {exact: true})).toBeVisible();
+  await expect(page.getByText(/^No type errors · \d+ ms$/)).toBeVisible();
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   await settlePaint(page);
   const title = page.getByRole('textbox', {name: 'Title', exact: true});
@@ -176,7 +176,7 @@ test('a returning notebook reserves its first frame height before the sandbox ar
     expect(opening?.height).toBe(drawn?.height);
     held.resolve();
     await expect(frame.contentFrame().getByText('A drawing', {exact: true})).toBeVisible();
-    await expect(page.getByText('No type errors', {exact: true})).toBeVisible();
+    await expect(page.getByText(/^No type errors · \d+ ms$/)).toBeVisible();
     await settlePaint(page);
     await expectStable(page);
   } finally {
@@ -194,7 +194,7 @@ test('a partially visible cell keeps its offset while the long notebook finishes
     return cell.getBoundingClientRect().top;
   }, VISIBLE_OFFSET);
   await page.evaluate(startMeasurement, {selectors: [DEEP_CELL]});
-  await expect(page.getByText('No type errors', {exact: true})).toBeAttached();
+  await expect(page.getByText(/^No type errors · \d+ ms$/)).toBeAttached();
   await settlePaint(page);
   expect(await target.evaluate(cell => cell.getBoundingClientRect().top)).toBe(before);
   await expectStable(page);

@@ -14,7 +14,7 @@ vi.mock('#/lib/connection.ts', () => ({readConnectionSpeed: () => 'fast'}));
  * Constants.
  */
 
-const CHECKED = {kind: 'checked', errorCount: 0, notebookProblem: undefined} as const;
+const CHECKED = {kind: 'checked', errorCount: 0, notebookProblem: undefined, checkMs: undefined} as const;
 
 /*
  * Tests.

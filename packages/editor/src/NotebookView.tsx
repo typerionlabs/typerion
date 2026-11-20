@@ -9,7 +9,6 @@ import type {
   ReaderImports,
   RunCell,
   RuntimeHost,
-  RuntimeLoad,
   TableMatch,
   TablePage,
   TableQuery
@@ -27,9 +26,9 @@ import {CellList} from '#/CellList.tsx';
 import {computeCellProblems, mergeCellProblems} from '#/cellProblems.ts';
 import type {CellProblem} from '#/cellProblems.ts';
 import {computeFigure, computeViewFrame, readFigure} from '#/cellRuntimeView.tsx';
-import {describeErrors} from '#/cellStatus.ts';
 import {CellView} from '#/CellView.tsx';
 import {computeCheckedLockUpdates, keepCheckedDependencies} from '#/checkedDependencies.ts';
+import {computeCheckLine} from '#/checkLine.ts';
 import {appendEmptySource, computeNewSourceKey} from '#/citationCompletion.ts';
 import {DataCellBody} from '#/DataCellBody.tsx';
 import type {PickOutcome} from '#/DataTable.tsx';
@@ -43,7 +42,6 @@ import {createEditorRegistry, type EditorRegistry} from '#/editorRegistry.ts';
 import {useCellRunWithFileWait} from '#/lib/fileWait.ts';
 import {forgetFreshNotebook, useIsFreshNotebook} from '#/lib/freshNotebooks.ts';
 import {pinInstalledPackages} from '#/lib/pinInstalledPackages.ts';
-import {RUNTIME_UNREACHABLE_TEXT} from '#/lib/runtimeLoad.ts';
 import {createSourceEditorSpanMapper} from '#/lib/sourceCoordinates.ts';
 import {TYPING_REGION} from '#/lib/typingRegion.ts';
 import {NotebookArticle} from '#/NotebookArticle.tsx';
@@ -89,8 +87,7 @@ import {
   selectRunNotice
 } from '#/state/cells.ts';
 import type {CellEntry, CheckedCell, CheckSummary} from '#/state/cells.ts';
-import {selectCheck} from '#/state/check.ts';
-import type {CheckState} from '#/state/check.ts';
+import {checkStarted, selectCheck} from '#/state/check.ts';
 import {dependenciesChecked, packageVersionChosen, selectDependencies} from '#/state/dependencies.ts';
 import {
   cellFieldsChanged,
@@ -131,8 +128,6 @@ import {css, cva} from '#styled-system/css/index.js';
 /*
  * Types.
  */
-
-type CheckLine = {readonly text: string; readonly tone: 'muted' | 'ok' | 'error'};
 
 /** Automatic changes stay quiet beside an explicit Run request. */
 type RunTrigger = 'press' | 'load' | 'edit';
@@ -478,6 +473,9 @@ export function NotebookView({
     const snapshot = readNotebook();
     const sources = new Map(snapshot.cells.map(cell => [cell.name, cell.source]));
     const {openings} = checking;
+    if (!checkReadsSameInputs(checking.latest?.notebook, snapshot)) {
+      dispatch(checkStarted());
+    }
     const pending = checker.check(snapshot);
     const checked: NotebookCheck = {
       notebook: snapshot,
@@ -1710,35 +1708,16 @@ function computeCellSource(
   );
 }
 
-/**
- * The notebook's one line about itself: an error thrown outside any cell or why Run all did nothing,
- * then the check's answer.
- */
-function computeCheckLine(
-  check: CheckState,
-  notice: string | undefined,
-  errors: readonly CellProblem[],
-  load: RuntimeLoad
-): CheckLine {
-  if (notice !== undefined) {
-    return {text: notice, tone: 'error'};
+/** Whether a check of `next` reads what the check of `previous` read, so its count still holds. */
+function checkReadsSameInputs(previous: Notebook | undefined, next: Notebook): boolean {
+  if (previous === undefined || previous.cells.length !== next.cells.length) {
+    return false;
   }
-  if (load === 'unreachable') {
-    return {text: RUNTIME_UNREACHABLE_TEXT, tone: 'error'};
-  }
-  if (check.kind === 'checking') {
-    return {text: 'Type-checking…', tone: 'muted'};
-  }
-  if (check.kind === 'crashed' || check.kind === 'unanswered') {
-    return {text: check.message, tone: 'error'};
-  }
-  if (check.notebookProblem !== undefined) {
-    return {text: check.notebookProblem, tone: 'error'};
-  }
-  if (errors.length > 0) {
-    return {text: describeErrors(errors), tone: 'error'};
-  }
-  return {text: 'No type errors', tone: 'ok'};
+  const isSameCells = previous.cells.every((cell, index) => {
+    const other = next.cells[index];
+    return cell.name === other?.name && cell.language === other.language && cell.source === other.source;
+  });
+  return isSameCells && JSON.stringify(previous.lock) === JSON.stringify(next.lock);
 }
 
 /** `edits`, which don't overlap and are made against `source`, applied to it. */
@@ -2027,7 +2006,8 @@ function summarizeCheck(outcome: CheckOutcome): CheckSummary {
   return {
     kind: 'checked',
     errorCount: problems.filter(problem => problem.severity === 'error').length,
-    notebookProblem: problems.find(problem => problem.kind === 'notebook')?.message
+    notebookProblem: problems.find(problem => problem.kind === 'notebook')?.message,
+    checkMs: outcome.checkMs
   };
 }
 

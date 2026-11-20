@@ -147,7 +147,7 @@ test('a pinned notebook no cell imports reads as pinned, never as missing, and R
   );
   const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1', notebooks: {[ID]: text}});
   const screen = await renderDraft(host, ID);
-  await expect.element(screen.getByText('No type errors'), {timeout: CHECK_MS}).toBeVisible();
+  await expect.element(screen.getByText(/^No type errors · \d+ ms$/), {timeout: CHECK_MS}).toBeVisible();
   await screen.getByRole('button', {name: 'Dependencies, 1 unused', exact: true}).click();
   const panel = screen.getByRole('region', {name: 'Dependencies', exact: true});
   const stars = panel

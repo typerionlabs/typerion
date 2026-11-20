@@ -11,26 +11,35 @@ import type {CheckSummary} from '#/state/cells.ts';
  * Types.
  */
 
-export type CheckState = {readonly kind: 'checking'} | CheckSummary;
+/**
+ * A check under way is the notebook's `first`, which also loads the type checker, or one `again` after
+ * a change to what it reads.
+ */
+export type CheckState = {readonly kind: 'checking'; readonly round: 'first' | 'again'} | CheckSummary;
 
 /*
  * Constants.
  */
 
-const CHECKING: CheckState = {kind: 'checking'};
+const FIRST_CHECK: CheckState = {kind: 'checking', round: 'first'};
 
 export const checkSlice = createSlice({
   name: 'check',
-  initialState: CHECKING as CheckState,
-  reducers: {},
+  initialState: FIRST_CHECK as CheckState,
+  reducers: {
+    /** A check started on inputs the last one didn't read, so its count no longer holds. */
+    checkStarted: state => (state.kind === 'checking' ? state : {kind: 'checking', round: 'again'})
+  },
   extraReducers: builder => {
-    builder.addCase(notebookOpened, () => CHECKING);
-    builder.addCase(notebookClosed, () => CHECKING);
+    builder.addCase(notebookOpened, () => FIRST_CHECK);
+    builder.addCase(notebookClosed, () => FIRST_CHECK);
     builder.addCase(checkLanded, (_state, action) => action.payload.summary);
   },
   selectors: {
     selectCheck: state => state
   }
 });
+
+export const {checkStarted} = checkSlice.actions;
 
 export const {selectCheck} = checkSlice.selectors;

@@ -751,7 +751,7 @@ test.each(['pointer', 'keyboard'] as const)(
 
 test('revealing a live text reference opens and selects its source again after Done', async () => {
   const screen = await renderRunnablePage(REFERENCE_NOTEBOOK);
-  await expect.element(screen.getByText('No type errors')).toBeVisible();
+  await expect.element(screen.getByText(/^No type errors · \d+ ms$/)).toBeVisible();
   for (const incarnation of ['initial', 'after Done']) {
     const code = screen.getByRole('textbox', {name: 'Source of cell code'});
     await userEvent.click(code);

@@ -33,10 +33,13 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-/** A two-cell notebook in its shell, once the real checker has answered. */
+/**
+ * A two-cell notebook in its shell, once the real checker has answered. The sandbox is never served, so
+ * the line then waits on the runtime in place of the count.
+ */
 export const Draft: Story = {
   play: async ({canvasElement}) => {
-    await within(canvasElement).findByText('No type errors', {}, {timeout: CHECK_TIMEOUT_MS});
+    await within(canvasElement).findByText('Loading the runtime…', {}, {timeout: CHECK_TIMEOUT_MS});
   }
 };
 

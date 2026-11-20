@@ -119,7 +119,9 @@ test(
   'a view cell draws in its own frame, as tall as what it shows, with its legend, readout, controls and caption in its figure',
   async () => {
     const screen = await renderRunnablePage(NOTEBOOK);
-    await expect.element(screen.getByText('No type errors'), {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
+    await expect
+      .element(screen.getByText(/^No type errors · \d+ ms$/), {timeout: LOAD_TIMEOUT_MS})
+      .toBeVisible();
 
     await userEvent.click(screen.getByRole('button', {name: 'Run cell sketch'}));
 
@@ -178,7 +180,9 @@ test(
   async () => {
     localStorage.clear();
     const first = await renderRunnablePage(NOTEBOOK);
-    await expect.element(first.getByText('No type errors'), {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
+    await expect
+      .element(first.getByText(/^No type errors · \d+ ms$/), {timeout: LOAD_TIMEOUT_MS})
+      .toBeVisible();
     await userEvent.click(first.getByRole('button', {name: 'Run cell sketch'}));
     const drawn = first.getByTitle('View of cell sketch');
     await vi.waitFor(() => expect(drawn.element().getBoundingClientRect().height).toBeGreaterThan(100));
@@ -186,7 +190,9 @@ test(
     await first.unmount();
 
     const second = await renderRunnablePage(NOTEBOOK);
-    await expect.element(second.getByText('No type errors'), {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
+    await expect
+      .element(second.getByText(/^No type errors · \d+ ms$/), {timeout: LOAD_TIMEOUT_MS})
+      .toBeVisible();
     const frame = second.getByTitle('View of cell sketch');
     await vi.waitFor(() => expect(frame.element().getBoundingClientRect().height).toBe(drawnHeight));
     const before = frame.element().getBoundingClientRect();
@@ -304,8 +310,16 @@ test(
 );
 
 test.each([
-  {placeholder: 'loading', shown: 'Loading the view…', hidden: 'Run this cell to draw its view.'},
-  {placeholder: 'run-hint', shown: 'Run this cell to draw its view.', hidden: 'Loading the view…'}
+  {
+    placeholder: 'loading',
+    shown: 'Loading the view…',
+    hidden: 'Run this cell to draw its view.'
+  },
+  {
+    placeholder: 'run-hint',
+    shown: 'Run this cell to draw its view.',
+    hidden: 'Loading the view…'
+  }
 ] as const)(
   'before its view draws, a $placeholder frame says only "$shown"',
   async ({placeholder, shown, hidden}) => {

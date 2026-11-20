@@ -23,7 +23,12 @@ import type {
  * answered with, and `unanswered` is a checker that died, stalled or was stopped before it answered.
  */
 export type CheckOutcome =
-  | {readonly kind: 'checked'; readonly result: BuildResult}
+  | {
+      readonly kind: 'checked';
+      readonly result: BuildResult;
+      /** How long the build took once the checker's tools were loaded, absent for a build made elsewhere. */
+      readonly checkMs?: number;
+    }
   | {readonly kind: 'crashed'; readonly message: string}
   | {readonly kind: 'unanswered'; readonly message: string};
 

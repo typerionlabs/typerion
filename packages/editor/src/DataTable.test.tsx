@@ -135,7 +135,9 @@ test(
   'blank output-table headers retain raw-key sorting and filtering with accessible labels',
   async () => {
     const screen = await renderRunnablePage(BLANK_HEADER_NOTEBOOK);
-    await expect.element(screen.getByText('No type errors'), {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
+    await expect
+      .element(screen.getByText(/^No type errors · \d+ ms$/), {timeout: LOAD_TIMEOUT_MS})
+      .toBeVisible();
     await userEvent.click(screen.getByRole('button', {name: 'Run cell observations'}));
     const table = screen.getByRole('group', {name: 'Table of cell observations'});
     const originalRows = [
@@ -228,7 +230,9 @@ test(
   'blank output-table labels do not alias an authored column name',
   async () => {
     const screen = await renderRunnablePage(BLANK_HEADER_NOTEBOOK.replaceAll('tag:', "'Column 1':"));
-    await expect.element(screen.getByText('No type errors'), {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
+    await expect
+      .element(screen.getByText(/^No type errors · \d+ ms$/), {timeout: LOAD_TIMEOUT_MS})
+      .toBeVisible();
     await userEvent.click(screen.getByRole('button', {name: 'Run cell observations'}));
     const table = screen.getByRole('group', {name: 'Table of cell observations'});
     const rows = () =>
