@@ -27,11 +27,18 @@ export {
 export type {SqlParameterMention, SqlTableMention} from '#/cells/sqlCells.ts';
 export {
   listTextExpressionSpans,
+  listTextFormulas,
   listTextPlaceholders,
   parseTextCell,
   splitTextCell
 } from '#/cells/textPlaceholders.ts';
-export type {TextCitation, TextPlaceholder, TextSegment} from '#/cells/textPlaceholders.ts';
+export type {
+  PlacedFormula,
+  TextCitation,
+  TextFormula,
+  TextPlaceholder,
+  TextSegment
+} from '#/cells/textPlaceholders.ts';
 export {createTextMarkdown} from '#/cells/textMarkdown.ts';
 export {
   checkHasTypeScriptDefaultExport,

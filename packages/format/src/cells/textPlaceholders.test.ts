@@ -2,6 +2,7 @@ import {describe, expect, it} from 'vite-plus/test';
 
 import {
   listTextExpressionSpans,
+  listTextFormulas,
   listTextPlaceholders,
   parseTextCell,
   splitTextCell
@@ -201,6 +202,20 @@ describe('listTextExpressionSpans', () => {
       placeholders: [ready],
       segments: [{text: 'Live '}, {placeholder: ready}, {text: ' then unfinished ${cell.calc.per'}]
     });
+  });
+});
+
+describe('listTextFormulas', () => {
+  it('lists prose and note formulas, each note one placed in the cell by its offset', () => {
+    const source = 'So $a$ [^n].\n\n[^n]: Where $$b$$.\n';
+    const placed = listTextFormulas(source).map(({formula, offset, isInNote}) => ({
+      tex: source.slice(offset + formula.texFrom, offset + formula.texTo),
+      isInNote
+    }));
+    expect(placed).toEqual([
+      {tex: 'a', isInNote: false},
+      {tex: 'b', isInNote: true}
+    ]);
   });
 });
 

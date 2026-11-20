@@ -57,6 +57,18 @@ export type TextSegment =
       };
     };
 
+export type TextFormula = Extract<TextSegment, {readonly math: unknown}>['math'];
+
+/**
+ * A formula and where it sits. `offset` places a note's formula in the cell, since a note's text is
+ * scanned on its own. A note draws a live value as its own `${…}` text.
+ */
+export type PlacedFormula = {
+  readonly formula: TextFormula;
+  readonly offset: number;
+  readonly isInNote: boolean;
+};
+
 type MathMode = 'inline' | 'display';
 
 // Lookups built once so every reader runs in linear time. Offsets index the source, `-1` is none.
@@ -144,6 +156,22 @@ export function splitTextCell(source: string): readonly TextSegment[] {
   const segments: TextSegment[] = [];
   scanTextCell(source, placeholders, segments);
   return segments;
+}
+
+/** Every formula in a text cell, in its prose and then in each note after the prose before it. */
+export function listTextFormulas(source: string): readonly PlacedFormula[] {
+  return splitTextCell(source).flatMap((segment): readonly PlacedFormula[] => {
+    if ('math' in segment) {
+      return [{formula: segment.math, offset: 0, isInNote: false}];
+    }
+    if (!('noteDefinition' in segment)) {
+      return [];
+    }
+    const {content, contentFrom} = segment.noteDefinition;
+    return splitTextCell(content).flatMap(part =>
+      'math' in part ? [{formula: part.math, offset: contentFrom, isInNote: true}] : []
+    );
+  });
 }
 
 /** Shares one native block pass and one optimized inline scan when both views are required. */

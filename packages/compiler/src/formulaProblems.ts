@@ -4,19 +4,14 @@
  */
 
 import type {Cell} from '@typerionlabs/format';
-import {splitTextCell} from '@typerionlabs/format/cells';
-import type {TextPlaceholder, TextSegment} from '@typerionlabs/format/cells';
+import {listTextFormulas} from '@typerionlabs/format/cells';
+import type {PlacedFormula, TextPlaceholder} from '@typerionlabs/format/cells';
 
 import type {SourceProblem} from '#/types/compile.ts';
 
 /*
  * Types.
  */
-
-type TextFormula = Extract<TextSegment, {readonly math: unknown}>['math'];
-
-// `offset` places a note's formula in the cell. A note draws a live value as its own `${…}` text.
-type PlacedFormula = {readonly formula: TextFormula; readonly offset: number; readonly isInNote: boolean};
 
 type PartSpan = {
   readonly part: string | TextPlaceholder;
@@ -52,7 +47,7 @@ export async function computeFormulaProblems(
 ): Promise<readonly SourceProblem[]> {
   const found = cells
     .filter(cell => cell.language === 'md')
-    .flatMap(cell => listFormulas(cell.source).map(placed => ({cell, placed})));
+    .flatMap(cell => listTextFormulas(cell.source).map(placed => ({cell, placed})));
   if (found.length === 0) {
     return [];
   }
@@ -77,22 +72,6 @@ export async function computeFormulaProblems(
         message: `This formula will not draw: ${problem.message}`
       }
     ];
-  });
-}
-
-/** The cell's formulas, in its prose and in its notes, with each note's offset into the source. */
-function listFormulas(source: string): readonly PlacedFormula[] {
-  return splitTextCell(source).flatMap((segment): readonly PlacedFormula[] => {
-    if ('math' in segment) {
-      return [{formula: segment.math, offset: 0, isInNote: false}];
-    }
-    if (!('noteDefinition' in segment)) {
-      return [];
-    }
-    const {content, contentFrom} = segment.noteDefinition;
-    return splitTextCell(content).flatMap(part =>
-      'math' in part ? [{formula: part.math, offset: contentFrom, isInNote: true}] : []
-    );
   });
 }
 

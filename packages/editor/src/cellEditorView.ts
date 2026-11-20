@@ -38,6 +38,7 @@ import type {CellProblem} from '#/cellProblems.ts';
 import {citationCompletionSource} from '#/citationCompletion.ts';
 import {EDITOR_KEYBOARD_HINT_ID} from '#/EditorKeyboardHint.tsx';
 import {editorTheme, highlightStyle} from '#/editorTheme.ts';
+import {completeLatexCommand, formulaEditing} from '#/formulaEditing.ts';
 import {cursorHover, goToDefinition, languageCompletionSources, languageHover} from '#/languageFeatures.ts';
 import type {SymbolActions} from '#/languageFeatures.ts';
 import {languageKeymap} from '#/languageKeymap.ts';
@@ -355,15 +356,13 @@ function computeLanguageFeatures(
   language: CellEditorLanguage,
   citations: CitationSources | undefined
 ): Extension {
-  const citationSources =
-    language === 'md' && citations !== undefined ? [citationCompletionSource(citations)] : [];
+  const citationSources = citations === undefined ? [] : [citationCompletionSource(citations)];
+  const proseSources = language === 'md' ? [...citationSources, completeLatexCommand] : [];
   if (language === 'bibtex') {
     return autocompletion({defaultKeymap: false, override: [completeBibtex]});
   }
   if (service === undefined) {
-    return citationSources.length === 0
-      ? []
-      : autocompletion({defaultKeymap: false, override: citationSources});
+    return proseSources.length === 0 ? [] : autocompletion({defaultKeymap: false, override: proseSources});
   }
   // A query's completions come from its tables' catalog, and its calls have no signatures to show.
   if (language === 'sql') {
@@ -383,10 +382,7 @@ function computeLanguageFeatures(
   return [
     autocompletion({
       defaultKeymap: false,
-      override: [
-        ...citationSources,
-        ...languageCompletionSources(service, highlightStyle, sourceMode, announce)
-      ]
+      override: [...proseSources, ...languageCompletionSources(service, highlightStyle, sourceMode, announce)]
     }),
     languageHover(service, highlightStyle),
     cursorHover(service, highlightStyle, announce, actions),
@@ -437,7 +433,7 @@ function computeGrammar(language: CellEditorLanguage) {
     return rLanguage;
   }
   if (language === 'md') {
-    return [markdown({codeLanguages: [...DIAGRAM_LANGUAGES]}), proseHighlighting];
+    return [markdown({codeLanguages: [...DIAGRAM_LANGUAGES]}), proseHighlighting, formulaEditing()];
   }
   if (language === 'bibtex') {
     return [bibtexLanguage, proseHighlighting];

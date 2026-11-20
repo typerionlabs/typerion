@@ -247,6 +247,18 @@ const chromeTheme = EditorView.theme({
     width: 'auto'
   },
   '.cm-completionDetail': {color: token.var('colors.text.muted'), fontStyle: 'normal'},
+  // A formula's TeX in a text cell: its dollars quiet, its commands and its marks colored as code.
+  '.cm-formula-delimiter': {color: token.var('colors.syntax.comment')},
+  '.cm-formula-command': {color: token.var('colors.syntax.keyword')},
+  '.cm-formula-punctuation': {color: token.var('colors.syntax.punctuation')},
+  // The formula under the cursor, drawn as the page draws it, or why it won't draw.
+  '.cm-formula-preview': {
+    maxWidth: TIP_WIDTH,
+    overflowX: 'auto',
+    padding: `${token.var('spacing.tip.block')} ${token.var('spacing.tip.inline')}`
+  },
+  '.cm-formula-preview .live-value': {color: token.var('colors.accent')},
+  '.cm-formula-problem': {color: token.var('colors.danger'), fontSize: token.var('fontSizes.log')},
   '.cm-diagnostic': {
     fontFamily: token.var('fonts.code'),
     fontSize: token.var('fontSizes.log'),
