@@ -1,7 +1,6 @@
 export {blankRStringsAndComments, listPythonCellImports, listRCellImports} from '#/cells/cellImports.ts';
 export {findExportsCell} from '#/cells/exportsCell.ts';
 export {listSharedTypeNames, writeImportLine} from '#/cells/importLine.ts';
-export type {NotebookShares} from '#/cells/importLine.ts';
 export {
   computeNativeNotebookPath,
   listNativeImportedNames,

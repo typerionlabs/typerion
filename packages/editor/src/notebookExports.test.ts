@@ -41,11 +41,12 @@ test('before any check built, a cell shares only the types its source names', ()
   ).toEqual(['Star']);
 });
 
-test('a notebook with an address gets the line that imports what it shares, and a draft none', () => {
+test('a notebook with an address gets the line once its values are known, and a draft none', () => {
   const cell = {language: 'ts', source: 'export type Star = {};\nexport const glow = 1;'} as const;
 
   expect(computeNotebookExports(cell, ['glow'], 'typerion:@milo/stars').importText).toBe(
     "import {glow, type Star} from 'typerion:@milo/stars';"
   );
   expect(computeNotebookExports(cell, ['glow'], undefined).importText).toBeUndefined();
+  expect(computeNotebookExports(cell, undefined, 'typerion:@milo/stars').importText).toBeUndefined();
 });

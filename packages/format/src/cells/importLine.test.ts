@@ -20,8 +20,34 @@ describe('writeImportLine', () => {
   });
 
   it("writes R's read of each name on a line of its own", () => {
-    expect(writeImportLine('typerion:lab/fits', 'r', {values: ['slope', 'fit'], types: []})).toBe(
-      'typerion.lab.fits::slope\ntyperion.lab.fits::fit'
+    expect(writeImportLine('typerion:lab/fits', 'r', {values: ['slope', 'model'], types: []})).toBe(
+      'typerion.lab.fits::slope\ntyperion.lab.fits::model'
+    );
+  });
+});
+
+describe('writeImportLine with names a language reads its own way', () => {
+  it('imports a name that is both a value and a type once, as the value', () => {
+    expect(
+      writeImportLine('typerion:lab/schemas', 'ts', {values: ['Star', 'stars'], types: ['Star', 'Row']})
+    ).toBe("import {Star, stars, type Row} from 'typerion:lab/schemas';");
+  });
+
+  it("writes an R name it can't read bare in backticks", () => {
+    expect(writeImportLine('typerion:lab/fits', 'r', {values: ['my model', 'if', 'slope'], types: []})).toBe(
+      'typerion.lab.fits::`my model`\ntyperion.lab.fits::`if`\ntyperion.lab.fits::slope'
+    );
+  });
+
+  it('leaves out a name the language cannot import', () => {
+    expect(writeImportLine('typerion:lab/fits', 'ts', {values: ['default', 'a b', 'model'], types: []})).toBe(
+      "import {model} from 'typerion:lab/fits';"
+    );
+    expect(writeImportLine('typerion:lab/fits', 'py', {values: ['class', 'model'], types: []})).toBe(
+      'from typerion.lab.fits import model'
+    );
+    expect(writeImportLine('typerion:lab/fits', 'r', {values: ['a`b', 'model'], types: []})).toBe(
+      'typerion.lab.fits::model'
     );
   });
 });

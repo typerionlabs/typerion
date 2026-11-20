@@ -68,7 +68,7 @@ export function useNotebookExports(
 
 /**
  * The names a notebook shares from its exports cell, its values then the types it exports, and the
- * line that imports them by `specifier`.
+ * line that imports them by `specifier` once a check has found the values.
  */
 export function computeNotebookExports(
   cell: Pick<Cell, 'language' | 'source'>,
@@ -76,6 +76,8 @@ export function computeNotebookExports(
   specifier: string | undefined
 ): NotebookExports {
   const shares = {values: valueNames ?? [], types: listSharedTypeNames(cell)};
-  const importText = specifier === undefined ? undefined : writeImportLine(specifier, cell.language, shares);
+  // Before a check has built, the values aren't known, so a line would offer the types alone.
+  const isImportable = specifier !== undefined && valueNames !== undefined;
+  const importText = isImportable ? writeImportLine(specifier, cell.language, shares) : undefined;
   return {names: [...new Set([...shares.values, ...shares.types])], importText};
 }
