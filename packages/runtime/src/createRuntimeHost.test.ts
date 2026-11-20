@@ -555,6 +555,25 @@ describe('a view frame’s height', () => {
 });
 
 describe('createRuntimeHost', () => {
+  test("reports the globals a TypeScript cell's body makes, after its result, and none for a cell that makes none", async () => {
+    const runtime = startRuntime();
+    await runAndWait(runtime, [
+      {name: 'leaky', javascript: 'globalThis.sharedTotal = 3;\nexport const kept = 1;'},
+      {
+        name: 'tidy',
+        javascript: "import {table} from 'typerion:view';\ntable([{a: 1}]);\nexport const kept = 2;"
+      }
+    ]);
+
+    const leaks = runtime.messages.filter(message => message.type === 'cell-leaked-globals');
+    expect(leaks).toEqual([expect.objectContaining({name: 'leaky', names: ['sharedTotal']})]);
+    const leakyFinished = runtime.messages.findIndex(
+      message => message.type === 'cell-finished' && message.name === 'leaky'
+    );
+    const leaked = runtime.messages.findIndex(message => message.type === 'cell-leaked-globals');
+    expect(leaked).toBeGreaterThan(leakyFinished);
+  });
+
   test("never sends a run whose files break the lock's path rule", () => {
     const runtime = startRuntime();
     const cells = [{name: 'root', javascript: 'export const value = 1;'}];

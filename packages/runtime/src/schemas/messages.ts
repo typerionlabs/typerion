@@ -31,6 +31,7 @@ import {
 import {MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
 import {
   MAX_EXPORTS,
+  MAX_LEAKED_GLOBALS,
   exportsSchema,
   inspectedLevelSchema,
   inspectedPathSchema,
@@ -52,6 +53,7 @@ import {
 export {
   LOG_LEVELS,
   MAX_EXPORTS,
+  MAX_LEAKED_GLOBALS,
   MAX_LEGEND_ENTRIES,
   MAX_LOG_BATCH_LENGTH,
   MAX_LOG_ENTRIES,
@@ -736,6 +738,17 @@ export const runtimeMessageSchema = v.variant('type', [
     type: v.literal('cell-package-needs'),
     name: textSchema,
     needs: packageNeedsSchema
+  }),
+  /**
+   * The global names a TypeScript cell's body made, sent just after it finished. A message of its own,
+   * so a host from before it drops it and still reads the cell's result, and a runtime from before it
+   * sends none, which reads as no leaks.
+   */
+  v.strictObject({
+    channel: channelSchema,
+    type: v.literal('cell-leaked-globals'),
+    name: textSchema,
+    names: v.pipe(v.array(textSchema), v.minLength(1), v.maxLength(MAX_LEAKED_GLOBALS), v.readonly())
   }),
   /** What a cell's first run downloaded for its packages, and which packages brought it. */
   v.strictObject({

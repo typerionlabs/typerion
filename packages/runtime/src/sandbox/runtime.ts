@@ -121,6 +121,7 @@ import {
   LOG_LEVELS,
   MAX_ERROR_LENGTH,
   MAX_EXPORTS,
+  MAX_LEAKED_GLOBALS,
   RUNTIME_CHANNEL,
   runtimeMessageSchema
 } from '#/schemas/messages.ts';
@@ -281,6 +282,8 @@ type CellRun = {
   readonly controls: ControlSession;
   readonly disposed: Promise<void>;
   readonly readDisplay: () => DisplayValue | undefined;
+  /** The global names a TypeScript body made, which the author is told to share with `export`. */
+  readonly readLeakedGlobals: () => readonly string[];
   nativeDisplay: FigureValue | undefined;
   nativeTable: {readonly data: TableData; readonly dispose: (() => void) | undefined} | undefined;
   nativeTablePicks: TablePicks | undefined;
@@ -3474,6 +3477,7 @@ function finishCellModule(
   replaceModuleUrl(name, moduleUrl);
   exportsByCell.set(name, {language: 'typescript', values: namespace, code: {}});
   postToHost({...result, durationMs: performance.now() - startedAt});
+  postLeakedGlobals(name, cellRun);
   cellRun.controls.releaseBody();
   cellRun.markFinished();
   for (const {controlId, value} of pendingControlChanges) {
@@ -3711,7 +3715,12 @@ function createCellRun(
     isDisposed: boolean;
     isAbandoned: boolean;
     failure: {readonly error: unknown} | undefined;
+    /** The page's global names as a TypeScript body began, after its imports had loaded. */
+    globalsAtBody: ReadonlySet<string> | undefined;
+    leakedGlobals: readonly string[];
   } = {
+    globalsAtBody: undefined,
+    leakedGlobals: [],
     tracking: undefined,
     isTrackingEnded: false,
     previousDisposer: undefined,
@@ -3779,6 +3788,7 @@ function createCellRun(
     }
     controls.endBody();
     face.end();
+    state.leakedGlobals = readLeakedGlobals(state);
     state.isBodyDone = true;
     endTracking();
   };
@@ -3796,13 +3806,16 @@ function createCellRun(
       }
       state.tracking ??= beginTracking(onInvalidate);
       runningBody.addDisposer = addDisposer;
-      // TypeScript bodies run one at a time, so the one running now is the one calling.
+      // TypeScript bodies run one at a time, so the one running now is the one calling, and a global
+      // that appears before its body ends is its own.
       if (language === 'typescript') {
         runningBody.placer = placer;
+        state.globalsAtBody = new Set(Object.getOwnPropertyNames(globalThis));
       }
       body.resolve();
     },
     hasBodyBegun: () => state.tracking !== undefined,
+    readLeakedGlobals: () => state.leakedGlobals,
     hasBodyEnded: () => state.isBodyDone,
     bodyBegun,
     abandon: () => {
@@ -4310,6 +4323,30 @@ function revokeModuleUrl(moduleUrl: string | undefined): void {
   }
   URL.revokeObjectURL(moduleUrl);
   cellNameByModuleUrl.delete(moduleUrl);
+}
+
+/** @sideEffect Tells the host the global names a cell's body made, when it made any. */
+function postLeakedGlobals(name: string, cellRun: CellRun): void {
+  const names = cellRun.readLeakedGlobals().slice(0, MAX_LEAKED_GLOBALS);
+  if (names.length > 0) {
+    postToHost({type: 'cell-leaked-globals', name, names}, cellRun.generation);
+  }
+}
+
+/**
+ * The global names a TypeScript body made by the time it ends, the page's names now less those it had
+ * as the body began. Read once, as the body first ends, so a later global is never the body's.
+ */
+function readLeakedGlobals(state: {
+  readonly isBodyDone: boolean;
+  readonly globalsAtBody: ReadonlySet<string> | undefined;
+  readonly leakedGlobals: readonly string[];
+}): readonly string[] {
+  const before = state.globalsAtBody;
+  if (state.isBodyDone || before === undefined) {
+    return state.leakedGlobals;
+  }
+  return Object.getOwnPropertyNames(globalThis).filter(name => !before.has(name));
 }
 
 /**

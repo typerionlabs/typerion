@@ -209,6 +209,16 @@ test('a cell a sent run executes waits its turn until it starts, and a run that 
   expect(readCellTurn(ended, 'b')).toBe('not queued');
 });
 
+test("a cell keeps the globals its last run's body made, and a later run that makes none clears them", () => {
+  const leaked = applyAll([
+    finished(1, []),
+    {channel: CHANNEL, type: 'cell-leaked-globals', name: 'a', names: ['sharedTotal']}
+  ]);
+  expect(leaked.cells.get('a')?.leakedGlobals).toEqual(['sharedTotal']);
+
+  expect(applyAll([finished(2, [])], leaked).cells.get('a')?.leakedGlobals).toEqual([]);
+});
+
 test('an unfinished visit shows its notice until an explicit run succeeds', () => {
   const held = holdUnfinishedCells(NO_RUN, ['a']);
   expect(held.cells.get('a')).toMatchObject({status: 'failed', error: FROZEN_NOTICE});

@@ -9,6 +9,9 @@ import {INK_NAMES} from '#/theme.ts';
 
 export const MAX_EXPORTS = 1000;
 
+/** More global names than a cell would make by mistake, so the notice stays short. */
+export const MAX_LEAKED_GLOBALS = 20;
+
 /** Past this many entries the oldest are dropped. */
 export const MAX_LOG_ENTRIES = 500;
 

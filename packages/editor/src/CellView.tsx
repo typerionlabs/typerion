@@ -567,6 +567,19 @@ function useSpokenStatus(text: string | undefined): void {
 }
 
 /**
+ * The globals a cell's body made, which other cells can read but never rerun with, so the cell asks to
+ * share them as exports.
+ */
+function LeakedGlobalsNotice({names}: {names: readonly string[]}) {
+  return (
+    <p className={outputNotice}>
+      Leaked {names.length === 1 ? 'a global' : 'globals'}: <code>{names.join(', ')}</code>. Share values with{' '}
+      <code>export</code> instead, so other cells can import them and rerun when they change.
+    </p>
+  );
+}
+
+/**
  * A cell's error, named for its cell. Not an alert: the notebook speaks a failure once, naming its cell,
  * and a reader who browses here hears whose error this is.
  */
@@ -708,6 +721,7 @@ function CellOutput({
       {error !== undefined && <CellError cellName={cellName} error={error} />}
       {figure}
       <RunExports cellName={cellName} run={run} figure={figure} inspection={inspection} />
+      {run.leakedGlobals.length > 0 && <LeakedGlobalsNotice names={run.leakedGlobals} />}
       {run.logs.length > 0 && <ConsoleLog run={run} />}
     </div>
   );

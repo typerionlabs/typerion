@@ -40,6 +40,8 @@ export type CellRun = {
   readonly completedRevision: number;
   readonly durationMs: number | undefined;
   readonly exports: Extract<RuntimeMessage, {type: 'cell-finished'}>['exports'];
+  /** The global names the last run's body made, which the cell asks to share with `export` instead. */
+  readonly leakedGlobals: readonly string[];
   readonly error: string | undefined;
   /**
    * What a skipped run waited on: a cell's name, or an imported cell's spelling, such as
@@ -159,6 +161,7 @@ export const IDLE_RUN: CellRun = {
   completedRevision: 0,
   durationMs: undefined,
   exports: [],
+  leakedGlobals: [],
   error: undefined,
   blockedBy: undefined,
   waitingForFile: undefined,
@@ -353,6 +356,7 @@ export function applyRuntimeMessage(run: NotebookRun, message: RuntimeMessage): 
           completedRevision: cell.completedRevision + 1,
           durationMs: message.durationMs,
           exports: message.exports,
+          leakedGlobals: [],
           error: undefined,
           blockedBy: undefined,
           waitingForFile: undefined,
@@ -377,6 +381,7 @@ export function applyRuntimeMessage(run: NotebookRun, message: RuntimeMessage): 
         stop: cell.stop === 'asked' ? 'stopped' : 'none',
         durationMs: message.durationMs,
         exports: [],
+        leakedGlobals: [],
         error: message.error,
         blockedBy: undefined,
         waitingForFile: message.waitingForFile,
@@ -416,6 +421,8 @@ export function applyRuntimeMessage(run: NotebookRun, message: RuntimeMessage): 
         }
         return {...cell, text: {...cell.textSource, values: message.values}};
       });
+    case 'cell-leaked-globals':
+      return updateCell(run, message.name, cell => ({...cell, leakedGlobals: message.names}));
     case 'cell-log':
       return updateCell(run, message.name, cell => appendLog(cell, message.entries, message.omitted));
     case 'exports-changed':
