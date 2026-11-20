@@ -45,6 +45,15 @@ export function SidebarDrawer({
   groups: readonly SidebarNotebookGroup[];
 }) {
   const [isCovered, setIsCovered] = useState(checkIsEarlyDrawerShown);
+  const [wasOpen, setWasOpen] = useState(isOpen);
+  // A drawer closed while covered, as when the reader shuts the early drawer mid-handoff, opens again
+  // covered only if an early drawer stands then, so a later opening slides in.
+  if (isOpen !== wasOpen) {
+    setWasOpen(isOpen);
+    if (isOpen) {
+      setIsCovered(checkIsEarlyDrawerShown());
+    }
+  }
   const handOverRef = useRef<(() => void) | undefined>(undefined);
   const takeOver = useEffectEvent(onTakeOver);
   // A layout effect, so it watches before React Aria's own effects can shut the page.
@@ -131,10 +140,15 @@ function watchEarlyDrawer(
   const onFocusIn = (event: FocusEvent): void => {
     watch.last = readEarlyFocus(track, event.target);
   };
+  // A press forgets it. A press on a control records that control again as it takes focus.
+  const onPointerDown = (): void => {
+    watch.last = undefined;
+  };
   const stop = (): void => {
     watch.isStopped = true;
     observer.disconnect();
     track?.removeEventListener('focusin', onFocusIn);
+    document.removeEventListener('pointerdown', onPointerDown, {capture: true});
   };
   const handOver = (): void => {
     const active = document.activeElement;
@@ -166,6 +180,7 @@ function watchEarlyDrawer(
     attributeFilter: ['inert', 'data-sidebar-drawer']
   });
   track?.addEventListener('focusin', onFocusIn);
+  document.addEventListener('pointerdown', onPointerDown, {capture: true});
   // The first look waits for React's commit to end, since handing over renders.
   queueMicrotask(check);
   return {handOver, stop};
@@ -201,7 +216,8 @@ function readControlKey(control: Element): string {
     return `link ${href}`;
   }
   const notebookId =
-    control.closest('li')?.querySelector('[data-notebook-id]')?.getAttribute('data-notebook-id') ?? undefined;
+    control.closest('li')?.querySelector(':scope > [data-notebook-id]')?.getAttribute('data-notebook-id') ??
+    undefined;
   if (notebookId !== undefined) {
     return `row ${notebookId}`;
   }

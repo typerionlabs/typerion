@@ -17,6 +17,9 @@ type HandoffFrame = {
  * Constants.
  */
 
+const DRAWER_SELECTOR = '[role="dialog"][aria-label="Your notebooks"]';
+/** Inside the early drawer, below its controls and above its footer. */
+const BLANK_SPOT = {x: 100, y: 500};
 const EARLY_CONTROLS = '#notebooks-sidebar :is(button, a[href])';
 const NATIVE_CONTROLS = '[role="dialog"] :is(button, a[href])';
 
@@ -56,11 +59,7 @@ test('keyboard focus in the early drawer moves to the same control in the native
 
 test('the native drawer still takes over with focus in it when nothing marks the early drawer inert', async () => {
   const shell = await renderEarlyShell();
-  // React Aria shuts the page by setting `inert` on it. Here that never lands, so the slide's end hands over.
-  Object.defineProperty(shell.container, 'inert', {configurable: true, get: () => false, set: () => {}});
-  onTestFinished(() => {
-    Reflect.deleteProperty(shell.container, 'inert');
-  });
+  holdOffInert(shell.container);
   await userEvent.tab();
   await userEvent.keyboard('{Enter}');
   await expect.poll(() => document.documentElement.dataset.sidebarDrawer).toBe('early');
@@ -71,9 +70,78 @@ test('the native drawer still takes over with focus in it when nothing marks the
   await userEvent.keyboard('{Enter}');
   await expect.element(drawer).not.toBeInTheDocument();
 });
+
+test('a press after keyboard focus in the early drawer leaves focus on the native drawer itself', async () => {
+  const shell = await renderEarlyShell();
+  holdOffInert(shell.container);
+  await userEvent.tab();
+  await userEvent.keyboard('{Enter}');
+  const early = page.getByRole('navigation', {name: 'Your notebooks'});
+  await expect.element(early.getByRole('button', {name: 'Close sidebar'})).toHaveFocus();
+  await shell.hydrate();
+  await expect.poll(() => document.querySelector(DRAWER_SELECTOR)).not.toBeNull();
+  expect(document.documentElement.dataset.sidebarDrawer).toBe('early');
+  await early.click({position: BLANK_SPOT});
+  await expect.poll(() => document.documentElement.dataset.sidebarDrawer).toBeUndefined();
+  await expect.element(page.getByRole('dialog', {name: 'Your notebooks'})).toHaveFocus();
+});
+
+test('a drawer closed during the handoff slides in when it opens again', async () => {
+  const shell = await renderEarlyShell();
+  holdOffInert(shell.container);
+  await page.getByRole('button', {name: 'Open sidebar'}).click();
+  await expect.poll(() => document.documentElement.dataset.sidebarDrawer).toBe('early');
+  await shell.hydrate();
+  await expect.poll(() => document.querySelector(DRAWER_SELECTOR)).not.toBeNull();
+  expect(document.documentElement.dataset.sidebarDrawer).toBe('early');
+  await userEvent.keyboard('{Escape}');
+  await expect.poll(() => document.querySelector(DRAWER_SELECTOR)).toBeNull();
+  await expect.poll(() => document.documentElement.dataset.sidebarDrawer).toBeUndefined();
+  const edges = traceDrawerEdge();
+  await page.getByRole('button', {name: 'Open sidebar'}).click();
+  await expect.poll(() => document.querySelector(DRAWER_SELECTOR)?.getBoundingClientRect().left).toBe(0);
+  expect((await edges.stop()).some(left => left < 0)).toBe(true);
+});
+
 /*
  * Helpers.
  */
+
+/**
+ * Keeps React Aria's `inert` off `element`, the page it shuts behind an open sheet, so the slide's end
+ * hands over.
+ * @sideEffect Shadows `inert` on `element` until the test finishes.
+ */
+function holdOffInert(element: HTMLElement): void {
+  Object.defineProperty(element, 'inert', {configurable: true, get: () => false, set: () => {}});
+  onTestFinished(() => {
+    Reflect.deleteProperty(element, 'inert');
+  });
+}
+
+/**
+ * Samples the native drawer's left edge each frame it is in the document.
+ * @sideEffect Reads layout each frame until the returned stop, which waits two more frames.
+ */
+function traceDrawerEdge(): {stop: () => Promise<readonly number[]>} {
+  const edges: number[] = [];
+  let frame = 0;
+  const sample = (): void => {
+    const left = document.querySelector(DRAWER_SELECTOR)?.getBoundingClientRect().left;
+    if (left !== undefined) {
+      edges.push(left);
+    }
+    frame = requestAnimationFrame(sample);
+  };
+  frame = requestAnimationFrame(sample);
+  return {
+    stop: async () => {
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      cancelAnimationFrame(frame);
+      return edges;
+    }
+  };
+}
 
 /**
  * Samples every frame for a control name a screen reader reaches in both drawers at once, and for
