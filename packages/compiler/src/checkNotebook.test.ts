@@ -127,6 +127,27 @@ describe('checkNotebook', () => {
     expect(built?.build.built).toBeDefined();
   });
 
+  it('reports a formula too deeply nested to draw, and still checks the rest of the notebook', async () => {
+    const nested = `${'{'.repeat(20_000)}x${'}'.repeat(20_000)}`;
+    const source = `---\ntyperion: 1\n---\n\n<!-- cell prose -->\nSo $x = ${nested}$.\n\n\`\`\`ts {#a}\nexport const a: string = 1;\n\`\`\`\n`;
+
+    const {problems} = await checkNotebook(
+      await loadCompileTools(),
+      source,
+      async () => ({kind: 'missing'}),
+      loadNoRParser
+    );
+
+    expect(problems.map(({cell, severity, message}) => ({cell, severity, message}))).toEqual([
+      {
+        cell: 'prose',
+        severity: 'error',
+        message: 'This formula will not draw: It is too large or too deeply nested.'
+      },
+      {cell: 'a', severity: 'error', message: expect.stringContaining("Type 'number' is not assignable")}
+    ]);
+  });
+
   it('reports a removed import in the same words the editor shows, as an error', async () => {
     const source = "---\ntyperion: 1\n---\n\n```ts {#reader}\nimport {peak} from 'typerion:lab/gone';\n```\n";
 

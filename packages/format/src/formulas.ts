@@ -23,6 +23,8 @@ export type FormulaProblem = {
 const MAX_EXPANSIONS = 1_000;
 const MAX_SIZE_EM = 20;
 
+const UNDRAWABLE = 'It is too large or too deeply nested.';
+
 /*
  * Helpers.
  */
@@ -32,17 +34,33 @@ export function renderMath(tex: string, mode: 'inline' | 'display'): string {
   return katex.renderToString(tex, computeOptions(mode));
 }
 
+/** A formula's HTML, or why it won't draw, from one pass of KaTeX. */
+export function drawMath(
+  tex: string,
+  mode: 'inline' | 'display'
+): {readonly html: string} | {readonly problem: FormulaProblem} {
+  try {
+    return {html: renderMath(tex, mode)};
+  } catch (error) {
+    return {problem: describeFailure(error)};
+  }
+}
+
 /** Why `tex` won't draw, or `undefined` when it draws. */
 export function checkMath(tex: string, mode: 'inline' | 'display'): FormulaProblem | undefined {
-  try {
-    renderMath(tex, mode);
-    return undefined;
-  } catch (error) {
-    if (!(error instanceof ParseError)) {
-      throw error;
-    }
-    return {message: error.rawMessage, offset: Number.isFinite(error.position) ? error.position : undefined};
+  const drawn = drawMath(tex, mode);
+  return 'problem' in drawn ? drawn.problem : undefined;
+}
+
+/**
+ * KaTeX's own reason and place for TeX it can't read. Anything else it throws, such as running out of
+ * stack on deep nesting, fails the drawing as surely, and the engine's words mean nothing to an author.
+ */
+function describeFailure(error: unknown): FormulaProblem {
+  if (!(error instanceof ParseError)) {
+    return {message: UNDRAWABLE, offset: undefined};
   }
+  return {message: error.rawMessage, offset: Number.isFinite(error.position) ? error.position : undefined};
 }
 
 function computeOptions(mode: 'inline' | 'display'): KatexOptions {

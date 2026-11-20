@@ -1,6 +1,6 @@
 import {expect, it} from 'vite-plus/test';
 
-import {checkMath, renderMath} from '#/formulas.ts';
+import {checkMath, drawMath, renderMath} from '#/formulas.ts';
 
 /*
  * Tests.
@@ -33,4 +33,13 @@ it('says why a formula will not draw, and where, by the options it draws with', 
   });
   expect(checkMath('\\def\\loop{\\loop}\\loop', 'display')?.message).toContain('expansion');
   expect(checkMath('\\htmlClass{live-value}{\\text{0}}', 'inline')).toBeUndefined();
+});
+
+it('says a formula too deeply nested to draw will not draw, in words an author reads', () => {
+  const tex = `${'{'.repeat(20_000)}x${'}'.repeat(20_000)}`;
+  expect(checkMath(tex, 'inline')).toEqual({
+    message: 'It is too large or too deeply nested.',
+    offset: undefined
+  });
+  expect(drawMath('x^2', 'inline')).toEqual({html: renderMath('x^2', 'inline')});
 });
