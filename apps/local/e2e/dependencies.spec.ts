@@ -59,7 +59,9 @@ test('lists imported notebooks and constants with where each comes from, and ope
     page,
     "import {computeGlowColor} from 'typerion:examples/stars';\nimport {PHI} from 'typerion:math/constants';\nexport const value = [computeGlowColor, PHI];"
   );
-  await expect(page.getByRole('status').filter({hasText: 'No type errors'})).toBeVisible({timeout: CHECK_MS});
+  await expect(page.getByRole('status').filter({hasText: /^No type errors · \d+ ms$/})).toBeVisible({
+    timeout: CHECK_MS
+  });
   await openDependencies(page, /^Dependencies/);
   const notebooks = readPanel(page).getByRole('list', {name: 'Notebooks and constants'});
   const row = (name: string) => notebooks.getByRole('listitem').filter({hasText: new RegExp(`^${name}`)});

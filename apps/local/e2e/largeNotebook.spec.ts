@@ -9,12 +9,20 @@ import {openNotebookText} from './page.fixture.ts';
  * Types.
  */
 
+/**
+ * What the answer reads: a gesture's answer `containing` a text, or the check line settled on a
+ * `sentence`, its pattern matching the whole line so a check still on its way never counts.
+ */
+type Answer =
+  | {readonly kind: 'containing'; readonly text: string}
+  | {readonly kind: 'sentence'; readonly pattern: string};
+
 type Observation = {
   readonly event: 'input' | 'keydown' | 'mousemove';
   readonly key?: string;
   readonly source: string;
   readonly selector: string;
-  readonly text: string;
+  readonly answer: Answer;
   readonly activeParameter?: string;
   readonly diagnosticName?: string;
 };
@@ -51,8 +59,8 @@ const SIGNATURE_MS = 300;
 const ANSWER_READY_MS = 10_000;
 const TEST_READY_MS = 120_000;
 const SOURCE_SELECTOR = '.cm-content[aria-label="Source of cell cell-0"]';
-const CLEAN_TEXT = 'No type errors';
-const ERROR_TEXT = '1 type error';
+const CLEAN_LINE: Answer = {kind: 'sentence', pattern: String.raw`^No type errors · \d+ ms$`};
+const ERROR_LINE: Answer = {kind: 'sentence', pattern: String.raw`^1 type error · \d+ ms$`};
 const HOVER_SELECTOR = '.cm-tooltip-hover .cm-typerion-docs';
 const MEMBER_SELECTOR = '.cm-tooltip-autocomplete .cm-completionLabel';
 const SIGNATURE_SELECTOR = '.cm-typerion-signature';
@@ -63,9 +71,9 @@ const WARMUP_PROPERTY = 'warmupOnly';
 const SECOND_PROPERTY = 'secondOnly';
 
 const CHECK_EDITS = [
-  {source: makeProbeSource(1, 1), status: CLEAN_TEXT, diagnosticName: undefined},
-  {source: makeDiagnosticSource(2, SECOND_PROPERTY), status: ERROR_TEXT, diagnosticName: SECOND_PROPERTY},
-  {source: makeProbeSource(2, 2), status: CLEAN_TEXT, diagnosticName: undefined}
+  {source: makeProbeSource(1, 1), status: CLEAN_LINE, diagnosticName: undefined},
+  {source: makeDiagnosticSource(2, SECOND_PROPERTY), status: ERROR_LINE, diagnosticName: SECOND_PROPERTY},
+  {source: makeProbeSource(2, 2), status: CLEAN_LINE, diagnosticName: undefined}
 ] as const;
 const FINAL_SOURCE = CHECK_EDITS[2].source;
 const NOTEBOOK = makeNotebook();
@@ -99,7 +107,7 @@ test('500 mixed cells answer checks and language gestures within their budgets',
     await expect(page.getByRole('article', {name: /^Cell cell-\d+$/})).toHaveCount(CELL_COUNT);
 
     const warmupSource = makeDiagnosticSource(1, WARMUP_PROPERTY);
-    timings.checkWarmupMs = await measureEdit(page, warmupSource, ERROR_TEXT, WARMUP_PROPERTY);
+    timings.checkWarmupMs = await measureEdit(page, warmupSource, ERROR_LINE, WARMUP_PROPERTY);
     const warmChecks: number[] = [];
     timings.warmChecksMs = warmChecks;
     for (const {source, status, diagnosticName} of CHECK_EDITS) {
@@ -114,13 +122,23 @@ test('500 mixed cells answer checks and language gestures within their budgets',
     await page.waitForTimeout(COLD_HOVER_SETTLE_MS);
     timings.coldHoverMs = await measure(
       page,
-      {event: 'mousemove', source: FINAL_SOURCE, selector: HOVER_SELECTOR, text: 'const value0: 2'},
+      {
+        event: 'mousemove',
+        source: FINAL_SOURCE,
+        selector: HOVER_SELECTOR,
+        answer: {kind: 'containing', text: 'const value0: 2'}
+      },
       () => page.mouse.move(coldPoint.x, coldPoint.y)
     );
     await expect(page.locator(HOVER_SELECTOR)).toContainText('Shared number for the large notebook.');
     timings.warmHoverMs = await measure(
       page,
-      {event: 'mousemove', source: FINAL_SOURCE, selector: HOVER_SELECTOR, text: 'const unit:'},
+      {
+        event: 'mousemove',
+        source: FINAL_SOURCE,
+        selector: HOVER_SELECTOR,
+        answer: {kind: 'containing', text: 'const unit:'}
+      },
       () => page.mouse.move(warmPoint.x, warmPoint.y)
     );
     await expect(page.locator(HOVER_SELECTOR)).toContainText('Names the large notebook');
@@ -357,14 +375,14 @@ async function replaceSource(page: Page, source: string): Promise<void> {
 async function measureEdit(
   page: Page,
   source: string,
-  status: string,
+  status: Answer,
   diagnosticName: string | undefined
 ): Promise<number> {
   await page.locator(SOURCE_SELECTOR).click();
   await page.keyboard.press('ControlOrMeta+A');
   return measure(
     page,
-    {event: 'input', source, selector: '[role="status"]', text: status, diagnosticName},
+    {event: 'input', source, selector: '[role="status"]', answer: status, diagnosticName},
     () => page.keyboard.insertText(source)
   );
 }
@@ -388,7 +406,14 @@ async function measureKey(
   const triggeredSource = key === '(' ? `${source}()` : `${source}.`;
   return measure(
     page,
-    {event: 'keydown', key, source: triggeredSource, selector, text, activeParameter},
+    {
+      event: 'keydown',
+      key,
+      source: triggeredSource,
+      selector,
+      answer: {kind: 'containing', text},
+      activeParameter
+    },
     () => page.keyboard.type(key)
   );
 }
@@ -445,7 +470,12 @@ async function measure(page: Page, observation: Observation, gesture: () => Prom
         );
       };
       const matchesAnswer = (answer: Element): boolean => {
-        if (answer.textContent?.includes(request.text) !== true) {
+        const text = answer.textContent ?? '';
+        const reads =
+          request.answer.kind === 'containing'
+            ? text.includes(request.answer.text)
+            : new RegExp(request.answer.pattern, 'u').test(text);
+        if (!reads) {
           return false;
         }
         if (answer.getClientRects().length === 0) {
