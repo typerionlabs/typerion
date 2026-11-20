@@ -125,16 +125,30 @@ _Row = TypeVar('_Row')
 _Data = TypeVar('_Data')
 
 class _AxisPick:
-    is_picked: bool
-    range: tuple[Any, Any] | None
-    categories: list[Any] | None
-    def contains(self, value: Any) -> Any: ...
+    """What a reader picked from a chart along one axis or its legend, in the data's own units.
+
+    Nothing picked means everything, so contains keeps every row until the reader narrows it."""
+    @property
+    def is_picked(self) -> bool:
+        """True once the reader has picked. Until then the pick is everything."""
+    @property
+    def range(self) -> tuple[Any, Any] | None:
+        """On a number or time axis, the pick's ends, low then high."""
+    @property
+    def categories(self) -> list[Any] | None:
+        """On a category axis or a legend, the picked categories."""
+    def contains(self, value: Any) -> Any:
+        """Whether a value lies in the pick: one value gives a bool, a pandas or Polars column a column of them, and a Polars expression an expression."""
 
 class _XYchartPick:
-    is_picked: bool
+    """What a reader picked along both axes of a chart."""
+    @property
+    def is_picked(self) -> bool:
+        """True once the reader has picked along either axis."""
     x: _AxisPick
     y: _AxisPick
-    def contains(self, x: Any, y: Any) -> Any: ...
+    def contains(self, x: Any, y: Any) -> Any:
+        """Whether a point lies in the pick along both axes."""
 
 @overload
 def table(data: object, *, select: None = None, key: None = None) -> None:
@@ -152,19 +166,29 @@ def table(data: _Data, *, select: Literal['many'], key: str | None = None) -> _D
 def table(data: _Data, *, select: Literal['one'], key: str | None = None) -> _Data | None:
     ${TABLE_DOC}
 class PointPick:
+    """The one mark a reader picked, by a click, a tap, or the keyboard.
+
+    Nothing picked is no mark, so row and x are None until a reader picks one."""
     @property
-    def is_picked(self) -> bool: ...
+    def is_picked(self) -> bool:
+        """True once the reader has picked a mark."""
     @property
-    def row(self) -> dict[str, object] | None: ...
+    def row(self) -> dict[str, object] | None:
+        """The picked mark's row, as "Show data" lists it."""
     @property
-    def x(self) -> object | None: ...
-    def contains(self, value: object) -> object: ...
+    def x(self) -> object | None:
+        """The picked mark's value along x."""
+    def contains(self, value: object) -> object:
+        """Whether a value is the picked mark's x: one value gives a bool, a pandas or Polars column a column of them."""
 
 class PointsPick:
+    """The marks a reader picked, each by a click, a tap or the keyboard, and on a Plotly figure by its lasso or box too. A second click lets a mark go."""
     @property
-    def is_picked(self) -> bool: ...
+    def is_picked(self) -> bool:
+        """True once the reader has picked a mark."""
     @property
-    def rows(self) -> list[dict[str, object]]: ...
+    def rows(self) -> list[dict[str, object]]:
+        """The marks picked, as rows, in the chart's order. Empty until the reader picks."""
 
 @overload
 def chart(figure: object, *, alt: str | None = None, zoom: bool = False, pick: None = None,
@@ -184,11 +208,11 @@ def chart(figure: object, *, pick: Literal['xy'], label: str | None = None,
 @overload
 def chart(figure: object, *, alt: str | None = None, zoom: bool = False,
           pick: Literal['point'], label: str | None = None) -> PointPick:
-    """Shows a Plotly figure and returns the picked row and its x value."""
+    """Shows a Matplotlib, Altair or Plotly chart and returns the one mark the reader picks."""
 @overload
 def chart(figure: object, *, alt: str | None = None, zoom: bool = False,
           pick: Literal['points'], label: str | None = None) -> PointsPick:
-    """Shows a Plotly figure and returns its picked rows in chart order."""
+    """Shows an Altair or Plotly chart and returns the marks the reader picks. Matplotlib has no 'points'."""
 def svg(markup: str) -> None:
     """Shows an SVG document as this cell's face. data-ink on an element colors it from the theme."""
 `;
@@ -309,7 +333,10 @@ def options(url: str, **kwargs: Unpack[XHRRequestParams]) -> XHRResponse: ...
 `;
 
 /** `typerion.input`'s controls, as the runtime's take them. */
-const INPUT_STUB = `"""Controls the notebook renders beside the cell. Each returns where its control stands."""
+const INPUT_STUB = `"""Controls the notebook renders beside the cell. Each returns where its control stands.
+
+Import it as ui, with import typerion.input as ui, so ui.date never meets datetime.date.
+"""
 import datetime as _dt
 from collections.abc import Sequence
 from typing import Literal, overload
