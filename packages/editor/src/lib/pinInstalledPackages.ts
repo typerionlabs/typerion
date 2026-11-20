@@ -6,7 +6,7 @@
 import type {Notebook} from '@typerionlabs/format';
 
 import {computeCranPinUpdates} from '#/lib/cranPins.ts';
-import type {InstalledCranPackages} from '#/lib/cranPins.ts';
+import type {CranPackageNeeds, InstalledCranPackages} from '#/lib/cranPins.ts';
 import {packageLockUpdated} from '#/state/notebook.ts';
 import type {EditorDispatch} from '#/state/store.ts';
 
@@ -21,6 +21,11 @@ export type PinningPage = {
   readonly readNotebook: () => Notebook;
   readonly onEdit: (readNotebook: () => Notebook) => void;
   readonly checkIsOpen: () => boolean;
+  /**
+   * Keeps what each package a run installed needs, for the Dependencies panel. The page passes it, so a
+   * reader's runtime never loads the editor's state to report it.
+   */
+  readonly hearNeeds: (needs: CranPackageNeeds) => void;
 };
 
 /*

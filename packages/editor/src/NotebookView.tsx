@@ -88,7 +88,12 @@ import {
 } from '#/state/cells.ts';
 import type {CellEntry, CheckedCell, CheckSummary} from '#/state/cells.ts';
 import {checkStarted, selectCheck} from '#/state/check.ts';
-import {dependenciesChecked, packageVersionChosen, selectDependencies} from '#/state/dependencies.ts';
+import {
+  cranNeedsHeard,
+  dependenciesChecked,
+  packageVersionChosen,
+  selectDependencies
+} from '#/state/dependencies.ts';
 import {
   cellFieldsChanged,
   cellSourceSet,
@@ -415,7 +420,8 @@ export function NotebookView({
       dispatch,
       readNotebook: () => readNotebook(),
       onEdit,
-      checkIsOpen: () => checkingRef.current.isOpen
+      checkIsOpen: () => checkingRef.current.isOpen,
+      hearNeeds: needs => dispatch(cranNeedsHeard(needs))
     },
     undefined,
     host.runtimeFilesOrigin
