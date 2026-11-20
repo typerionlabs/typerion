@@ -7,6 +7,7 @@ import {AddPackageForm} from '#/AddPackageForm.tsx';
 import {computePackageRows} from '#/dependencyRows.ts';
 import type {Dependencies, NodeRow, PackageRow} from '#/dependencyRows.ts';
 import {
+  cranPinsRemoved,
   packageVersionChosen,
   panelHeldForReopen,
   panelHoldDropped,
@@ -85,6 +86,7 @@ export function DependenciesPanel({
   const fail = (error: unknown): void => {
     setProblem(error instanceof Error ? error.message : String(error));
   };
+  const [removingNode, setRemovingNode] = useState<string | undefined>();
   const removePackages = (rows: readonly PackageRow[]): void => {
     try {
       const notebook = api.readNotebook();
@@ -95,6 +97,7 @@ export function DependenciesPanel({
       if (api.applySaved(next) !== 'applied') {
         throw new Error(CHANGED_PIN_REFUSAL);
       }
+      dispatch(cranPinsRemoved(rows.flatMap(row => (row.source === 'cran' ? [row.name] : []))));
       finish(rows.map(row => row.name));
     } catch (error) {
       fail(error);
@@ -102,9 +105,13 @@ export function DependenciesPanel({
   };
   // The open page holds its notebook pins as it opened, so the saved draft takes the change and reopens.
   const removeNotebook = async (specifier: string): Promise<void> => {
+    if (removingNode !== undefined) {
+      return;
+    }
+    setRemovingNode(specifier);
     try {
       await api.save();
-      dispatch(panelHeldForReopen());
+      dispatch(panelHeldForReopen(api.notebookId));
       await api.replaceSaved(async expected => {
         const {notebook} = readNotebookFile(expected.text);
         if (notebook === undefined) {
@@ -124,6 +131,8 @@ export function DependenciesPanel({
     } catch (error) {
       dispatch(panelHoldDropped());
       fail(error);
+    } finally {
+      setRemovingNode(undefined);
     }
   };
   const unusedRows = dependencies.rows.filter(row => row.isUnused);
@@ -172,6 +181,7 @@ export function DependenciesPanel({
                   key={row.specifier}
                   row={row}
                   path={readNodePath(row.specifier)}
+                  isRemoving={removingNode === row.specifier}
                   onRemove={() => void removeNotebook(row.specifier)}
                 />
               ))}
@@ -190,10 +200,12 @@ export function DependenciesPanel({
 function NodeItem({
   row,
   path,
+  isRemoving,
   onRemove
 }: {
   readonly row: NodeRow;
   readonly path: string | undefined;
+  readonly isRemoving: boolean;
   readonly onRemove: () => void;
 }) {
   const name = readNodeName(row.specifier);
@@ -216,7 +228,7 @@ function NodeItem({
             </ButtonLink>
           )}
           {checkIsNodeUnimported(row) && (
-            <Button size="sm" aria-label={`Remove ${name}`} onPress={onRemove}>
+            <Button size="sm" aria-label={`Remove ${name}`} isPending={isRemoving} onPress={onRemove}>
               Remove
             </Button>
           )}

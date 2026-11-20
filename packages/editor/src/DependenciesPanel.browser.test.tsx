@@ -157,7 +157,8 @@ test('a pinned notebook no cell imports reads as pinned, never as missing, and R
 
   await expect.element(stars.getByText('Pinned · Not imported by any cell', {exact: true})).toBeVisible();
   await expect.element(stars.getByText(/Nothing lives at/)).not.toBeInTheDocument();
-  await stars.getByRole('button', {name: 'Remove examples/stars'}).click();
+  // A second press while the first removal saves does nothing, rather than refusing a second replacement.
+  await userEvent.dblClick(stars.getByRole('button', {name: 'Remove examples/stars'}));
   // The page reopens on the saved draft without the pin, and the panel stays open through it.
   await vi.waitFor(async () => expect((await host.store.readSaved(ID))?.text).not.toContain('[imports]'), {
     timeout: CHECK_MS
@@ -167,6 +168,7 @@ test('a pinned notebook no cell imports reads as pinned, never as missing, and R
   await expect
     .element(panel.getByText(/^Nothing imported yet\. A cell that imports a package/))
     .toBeVisible();
+  await expect.element(panel.getByRole('alert')).not.toBeInTheDocument();
 });
 
 test('a TypeScript notebook shows only its section, names what a resolved pin is for, and removes every unused pin at once', async () => {

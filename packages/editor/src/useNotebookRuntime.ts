@@ -24,6 +24,7 @@ import {applyRuntimeLoad, askToStop, NO_RUN} from '#/runStates.ts';
 import type {NotebookRun} from '#/runStates.ts';
 import {useRunValue} from '#/runStore.ts';
 import type {RunStore} from '#/runStore.ts';
+import {cranNeedsHeard} from '#/state/dependencies.ts';
 import type {NotebookMode} from '#/types/chrome.ts';
 import type {ReaderRuntime} from '#/types/reader.ts';
 import {useRunningRecord} from '#/useRunningRecord.ts';
@@ -117,6 +118,9 @@ export function useNotebookRuntime(
     (message: RuntimeMessage, runtimeKey: number, retainedRunIds: ReadonlySet<number>): void => {
       if (message.type === 'cell-packages' && message.ecosystem === 'cran' && pinningPage !== undefined) {
         pinningPage.pin(pinningPage, message.name, message.packages);
+      }
+      if (message.type === 'cell-package-needs' && pinningPage?.checkIsOpen() === true) {
+        pinningPage.dispatch(cranNeedsHeard(message.needs));
       }
       runs.receive(message, runtimeKey, retainedRunIds);
       recoverPackage(message, runtimeKey);

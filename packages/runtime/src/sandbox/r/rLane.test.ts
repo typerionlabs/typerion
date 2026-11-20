@@ -1487,8 +1487,14 @@ attached <- require(name, character.only = TRUE, quietly = TRUE)`
         response.arrayBuffer()
       );
       expect(glue.sha256).toBe(await computeSha256Hex(archive));
+      // An earlier build's page reads `cell-packages` strictly, so it carries only what the lock pins.
+      expect(Object.keys(glue)).toEqual(['version', 'sha256']);
       // glue imports only `methods`, which comes with R, so it needs nothing the lock pins.
-      expect(glue.needs).toEqual([]);
+      expect(
+        messages.flatMap(message =>
+          message.type === 'cell-package-needs' ? [[message.name, message.needs]] : []
+        )
+      ).toEqual([['greets', {glue: []}]]);
 
       const greets = readFixture('r-packages').filter(cell => cell.name === 'greets');
       const pinned = await runShared(

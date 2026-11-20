@@ -49,7 +49,7 @@ const SHA_256 = 'a'.repeat(64);
 const REPORTING_WORKER = `
 self.addEventListener('message', event => {
   const id = event.data.value.id;
-  const installed = {glue: {version: '1.8.1', sha256: '${SHA_256}'}};
+  const installed = {glue: {version: '1.8.1', sha256: '${SHA_256}', needs: []}};
   const post = value => self.postMessage({value, columns: new Map()});
   post({type: 'packages', cellName: 'other', installed});
   post({type: 'packages', id: id + 1, installed});
@@ -206,7 +206,9 @@ describe('createWorkerLane', () => {
     await startLane(undefined).run(request);
     expect(reported).toEqual([]);
     await startLane('cran').run(request);
-    expect(reported).toEqual([['reader', 0, 'cran', {glue: {version: '1.8.1', sha256: SHA_256}}, 5120]]);
+    expect(reported).toEqual([
+      ['reader', 0, 'cran', {glue: {version: '1.8.1', sha256: SHA_256, needs: []}}, 5120]
+    ]);
   });
 
   test('admits Vega-Lite backing without granting a chart table selection authority', async () => {

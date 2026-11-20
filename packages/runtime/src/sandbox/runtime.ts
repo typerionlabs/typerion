@@ -467,7 +467,7 @@ const lanes = Object.fromEntries(
     const lane = LANE_LANGUAGES[language].start({
       onLog: queuePrinted,
       onPackages: (name, generation, ecosystem, packages, bytes) => {
-        postToHost({type: 'cell-packages', name, ecosystem, packages}, generation);
+        postInstalledPackages(name, generation, ecosystem, packages);
         postPackageCost(name, generation, ecosystem, packages, bytes);
       },
       onEnd: endedBy => loseWorkerState(cellsInWorker, endedBy)
@@ -3027,6 +3027,26 @@ function readRDependencyOrigins(pending: string[], execution: ExecutionAuthority
     appendCellImports(pending, dependency);
   }
   return origins;
+}
+
+/**
+ * The packages a run installed for the lock to pin, and then what each needs, in a message of its own
+ * that a page from an earlier build can drop and still pin them.
+ * @sideEffect Posts to the host.
+ */
+function postInstalledPackages(
+  name: string,
+  generation: number,
+  ecosystem: PackageEcosystem,
+  installed: LanePackages
+): void {
+  const entries = Object.entries(installed);
+  const packages = Object.fromEntries(
+    entries.map(([packageName, {version, sha256}]) => [packageName, {version, sha256}])
+  );
+  postToHost({type: 'cell-packages', name, ecosystem, packages}, generation);
+  const needs = Object.fromEntries(entries.map(([packageName, entry]) => [packageName, entry.needs]));
+  postToHost({type: 'cell-package-needs', name, needs}, generation);
 }
 
 /**

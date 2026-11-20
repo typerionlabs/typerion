@@ -2,8 +2,9 @@ import {createSlice} from '@reduxjs/toolkit';
 import type {PayloadAction} from '@reduxjs/toolkit';
 
 import type {DependencyCheck, PackageUsers} from '#/dependencyRows.ts';
-import type {InstalledCranPackages} from '#/lib/cranPins.ts';
+import type {CranPackageNeeds} from '#/lib/cranPins.ts';
 import {notebookClosed, notebookOpened} from '#/state/cells.ts';
+import {notebookLaidOut} from '#/state/notebook.ts';
 import type {PackageSelection} from '#/types/language.ts';
 
 /*
@@ -14,8 +15,10 @@ type DependencyState = {
   readonly checked: DependencyCheck | undefined;
   readonly panel: 'dependencies' | 'host' | undefined;
   readonly choosing: PackageSelection | undefined;
-  /** The panel to show again once the page reopens on a version it saved itself. */
-  readonly heldPanel: DependencyState['panel'];
+  /** The panel to show again once the page reopens this notebook on a version it saved itself. */
+  readonly heldPanel:
+    | {readonly notebookId: string; readonly panel: NonNullable<DependencyState['panel']>}
+    | undefined;
   readonly cranUsers: PackageUsers;
 };
 
@@ -43,20 +46,30 @@ export const dependenciesSlice = createSlice({
       state.choosing = undefined;
     },
     /** The page is about to reopen on a version it saves, so the open panel stays open through it. */
-    panelHeldForReopen: state => {
-      state.heldPanel = state.panel;
+    panelHeldForReopen: (state, action: PayloadAction<string>) => {
+      state.heldPanel =
+        state.panel === undefined ? undefined : {notebookId: action.payload, panel: state.panel};
     },
     /** The reopen didn't happen, so the next opening starts with no panel. */
     panelHoldDropped: state => {
       state.heldPanel = undefined;
     },
     /** An R run installed packages, each with what it needs, which names who needs a resolved one. */
-    cranNeedsHeard: (state, action: PayloadAction<InstalledCranPackages>) => {
-      for (const [name, {needs}] of Object.entries(action.payload)) {
-        for (const needed of needs ?? []) {
+    cranNeedsHeard: (state, action: PayloadAction<CranPackageNeeds>) => {
+      for (const [name, needs] of Object.entries(action.payload)) {
+        for (const needed of needs) {
           state.cranUsers[needed] = [...new Set([...(state.cranUsers[needed] ?? []), name])].toSorted();
         }
       }
+    },
+    /** The author removed these CRAN pins, so no package still needs anything on their behalf. */
+    cranPinsRemoved: (state, action: PayloadAction<readonly string[]>) => {
+      state.cranUsers = Object.fromEntries(
+        Object.entries(state.cranUsers).map(([needed, users]) => [
+          needed,
+          users.filter(user => !action.payload.includes(user))
+        ])
+      );
     },
     packageVersionChosen: (state, action: PayloadAction<PackageSelection | undefined>) => {
       state.choosing = action.payload;
@@ -66,7 +79,13 @@ export const dependenciesSlice = createSlice({
     }
   },
   extraReducers: builder => {
-    builder.addCase(notebookOpened, state => ({...initialState, panel: state.heldPanel}));
+    // A hold is for the notebook that asked, never another opened in its place.
+    builder.addCase(notebookLaidOut, (state, action) => {
+      if (state.heldPanel?.notebookId !== action.payload.id) {
+        state.heldPanel = undefined;
+      }
+    });
+    builder.addCase(notebookOpened, state => ({...initialState, panel: state.heldPanel?.panel}));
     builder.addCase(notebookClosed, state => ({...initialState, heldPanel: state.heldPanel}));
   },
   selectors: {
@@ -79,6 +98,7 @@ export const dependenciesSlice = createSlice({
 
 export const {
   cranNeedsHeard,
+  cranPinsRemoved,
   dependenciesChecked,
   draftPanelChanged,
   panelHeldForReopen,

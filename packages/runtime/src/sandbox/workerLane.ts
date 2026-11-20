@@ -32,7 +32,7 @@ import {
   MAX_LOG_ENTRIES,
   MAX_EXPORTS,
   MAX_LOG_ENTRY_LENGTH,
-  installedPackagesSchema,
+  laneInstalledPackagesSchema,
   missingPackageSchema,
   rAnswerSchema,
   rSharesSchema,
@@ -278,7 +278,7 @@ const nativeTableSchema = v.strictObject({
 
 export type LaneLogEntry = v.InferOutput<typeof logEntrySchema>;
 
-export type LanePackages = v.InferOutput<typeof installedPackagesSchema>;
+export type LanePackages = v.InferOutput<typeof laneInstalledPackagesSchema>;
 
 export type LaneReply = v.InferOutput<ReturnType<typeof createReplySchema>>;
 
@@ -947,7 +947,7 @@ function createReplySchema(sharedNamePattern: RegExp) {
     v.strictObject({
       type: v.literal('packages'),
       id: idSchema,
-      installed: installedPackagesSchema,
+      installed: laneInstalledPackagesSchema,
       /** What the run downloaded to install them. */
       bytes: v.optional(v.pipe(v.number(), v.safeInteger(), v.minValue(0)))
     }),

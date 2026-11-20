@@ -1,19 +1,30 @@
+import type {Notebook} from '@typerionlabs/format';
 import {expect, test} from 'vitest';
 
 import {notebookClosed, notebookOpened} from '#/state/cells.ts';
 import {
   cranNeedsHeard,
+  cranPinsRemoved,
   dependenciesSlice,
   draftPanelChanged,
   panelHeldForReopen,
   panelHoldDropped
 } from '#/state/dependencies.ts';
+import {notebookLaidOut} from '#/state/notebook.ts';
 
 /*
  * Constants.
  */
 
-const SHA256 = '0'.repeat(64);
+const NOTEBOOK: Notebook = {
+  title: 'Pins',
+  summary: '',
+  preview: undefined,
+  frontMatter: {},
+  references: '',
+  lock: {packages: {}, resolved: {}, kept: {}},
+  cells: []
+};
 
 /*
  * Tests.
@@ -21,31 +32,44 @@ const SHA256 = '0'.repeat(64);
 
 test('turns what each installed package needs into who needs each package, across runs', () => {
   const {reducer} = dependenciesSlice;
-  const first = reducer(
-    undefined,
-    cranNeedsHeard({
-      ggplot2: {version: '3.5.2', sha256: SHA256, needs: ['scales', 'rlang']},
-      scales: {version: '1.4.0', sha256: SHA256, needs: ['rlang']}
-    })
-  );
-  const second = reducer(first, cranNeedsHeard({cli: {version: '3.6.5', sha256: SHA256}}));
-  const third = reducer(
-    second,
-    cranNeedsHeard({ggplot2: {version: '3.5.2', sha256: SHA256, needs: ['rlang']}})
-  );
+  const first = reducer(undefined, cranNeedsHeard({ggplot2: ['scales', 'rlang'], scales: ['rlang']}));
+  const second = reducer(first, cranNeedsHeard({cli: []}));
+  const third = reducer(second, cranNeedsHeard({ggplot2: ['rlang']}));
 
   expect(third.cranUsers).toEqual({rlang: ['ggplot2', 'scales'], scales: ['ggplot2']});
 });
 
-test('keeps the open panel through a reopen it asked for, and only that one', () => {
+test('a removed pin no longer needs anything', () => {
   const {reducer} = dependenciesSlice;
-  const open = reducer(undefined, draftPanelChanged('dependencies'));
+  const heard = reducer(undefined, cranNeedsHeard({ggplot2: ['scales', 'rlang'], scales: ['rlang']}));
 
-  const held = reducer(open, panelHeldForReopen());
-  const reopened = reducer(reducer(held, notebookClosed()), notebookOpened([]));
-  expect(reopened.panel).toBe('dependencies');
-  expect(reducer(reducer(reopened, notebookClosed()), notebookOpened([])).panel).toBeUndefined();
-
-  const dropped = reducer(held, panelHoldDropped());
-  expect(reducer(reducer(dropped, notebookClosed()), notebookOpened([])).panel).toBeUndefined();
+  expect(reducer(heard, cranPinsRemoved(['ggplot2'])).cranUsers).toEqual({rlang: ['scales'], scales: []});
 });
+
+test('keeps the open panel through the reopen its notebook asked for, and only that one', () => {
+  const {reducer} = dependenciesSlice;
+  const held = reducer(reducer(undefined, draftPanelChanged('dependencies')), panelHeldForReopen('pins'));
+
+  const reopened = reduceReopen(held, 'pins');
+  expect(reopened.panel).toBe('dependencies');
+  expect(reduceReopen(reopened, 'pins').panel).toBeUndefined();
+  expect(reduceReopen(held, 'another').panel).toBeUndefined();
+  expect(reduceReopen(reducer(held, panelHoldDropped()), 'pins').panel).toBeUndefined();
+});
+
+/*
+ * Helpers.
+ */
+
+function reduceReopen(
+  state: ReturnType<typeof dependenciesSlice.reducer>,
+  notebookId: string
+): ReturnType<typeof dependenciesSlice.reducer> {
+  const {reducer} = dependenciesSlice;
+  const closed = reducer(state, notebookClosed());
+  const laidOut = reducer(
+    closed,
+    notebookLaidOut({id: notebookId, openingId: 'opening', notebook: NOTEBOOK})
+  );
+  return reducer(laidOut, notebookOpened([]));
+}

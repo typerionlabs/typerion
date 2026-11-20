@@ -12,6 +12,9 @@ import * as v from 'valibot';
 /** What an R cell's run installed, each package at its version with its archive's SHA-256. */
 export type InstalledCranPackages = Extract<RuntimeMessage, {readonly type: 'cell-packages'}>['packages'];
 
+/** What each package an R cell's run installed needs to load, by the package's name. */
+export type CranPackageNeeds = Extract<RuntimeMessage, {readonly type: 'cell-package-needs'}>['needs'];
+
 /*
  * Constants.
  */

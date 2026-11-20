@@ -254,19 +254,28 @@ const packageVersionSchema = v.pipe(
 /** A package as the notebook's lock pins it: its version, and its archive's SHA-256 once known. */
 const packagePinSchema = v.strictObject({version: packageVersionSchema, sha256: v.optional(sha256Schema)});
 
-/**
- * The packages a run installed, each at its version with its archive's SHA-256, and the packages it
- * needs to load. A runtime from before `needs` leaves it out.
- */
+/** The packages a run installed, each at its version with its archive's SHA-256. */
 export const installedPackagesSchema = v.pipe(
+  v.record(packageNameSchema, v.strictObject({version: packageVersionSchema, sha256: sha256Schema})),
+  v.check(packages => Object.keys(packages).length <= MAX_PACKAGES)
+);
+
+/** A package a run installed, as a lane reports it: as the lock pins it, and what it needs to load. */
+export const laneInstalledPackagesSchema = v.pipe(
   v.record(
     packageNameSchema,
     v.strictObject({
       version: packageVersionSchema,
       sha256: sha256Schema,
-      needs: v.optional(v.pipe(v.array(packageNameSchema), v.maxLength(MAX_PACKAGES), v.readonly()))
+      needs: v.pipe(v.array(packageNameSchema), v.maxLength(MAX_PACKAGES), v.readonly())
     })
   ),
+  v.check(packages => Object.keys(packages).length <= MAX_PACKAGES)
+);
+
+/** What each package a run installed needs to load, by the package's name. */
+export const packageNeedsSchema = v.pipe(
+  v.record(packageNameSchema, v.pipe(v.array(packageNameSchema), v.maxLength(MAX_PACKAGES), v.readonly())),
   v.check(packages => Object.keys(packages).length <= MAX_PACKAGES)
 );
 
@@ -717,6 +726,16 @@ export const runtimeMessageSchema = v.variant('type', [
     name: textSchema,
     ecosystem: v.picklist(PACKAGE_ECOSYSTEMS),
     packages: installedPackagesSchema
+  }),
+  /**
+   * What each package of a cell's `cell-packages` needs. A message of its own, so a page from an
+   * earlier build drops only this one and still pins the installs.
+   */
+  v.strictObject({
+    channel: channelSchema,
+    type: v.literal('cell-package-needs'),
+    name: textSchema,
+    needs: packageNeedsSchema
   }),
   /** What a cell's first run downloaded for its packages, and which packages brought it. */
   v.strictObject({
