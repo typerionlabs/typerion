@@ -32,7 +32,8 @@ export function computeCellStatus(
   problems: readonly CellProblem[],
   run: CellRun,
   edits: 'edited' | 'unedited',
-  language: CellLanguage
+  language: CellLanguage,
+  turn: 'queued' | 'not queued' = 'not queued'
 ): CellStatus {
   const errors = problems.filter(problem => problem.severity === 'error');
   if (errors.length > 0) {
@@ -53,6 +54,9 @@ export function computeCellStatus(
     run.waitingForFile !== undefined
   ) {
     return {text: 'Waiting for a file', shortText: 'Waiting', shortKind: 'word', tone: 'muted'};
+  }
+  if (turn === 'queued') {
+    return {text: 'Queued', shortText: 'Queued', shortKind: 'word', tone: 'busy'};
   }
   switch (run.status) {
     case 'idle':

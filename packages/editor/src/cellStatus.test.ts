@@ -74,6 +74,18 @@ test('a cell kept out of a run for an error above waits on that cell, muted, tho
   });
 });
 
+test('a cell waiting its turn says so over its last run, though a wait on an erring cell outranks it', () => {
+  const finished = {...IDLE_RUN, status: 'finished' as const, durationMs: 3};
+
+  expect(computeCellStatus([], finished, 'unedited', 'ts', 'queued')).toMatchObject({
+    text: 'Queued',
+    tone: 'busy'
+  });
+  expect(computeCellStatus([], {...finished, waitingOn: 'stars'}, 'unedited', 'ts', 'queued')).toMatchObject({
+    text: 'Waiting on stars'
+  });
+});
+
 test('a data cell names its errors as values that don’t fit, and goes to the first', () => {
   const finished = {...IDLE_RUN, status: 'finished' as const, durationMs: 3};
   const misfit = readError('package check');

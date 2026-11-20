@@ -242,6 +242,22 @@ export function readPlannedSignatures(run: NotebookRun): ReadonlyMap<string, str
   return planned ?? run.lastRunSignatureByCell;
 }
 
+/**
+ * Whether a cell waits its turn in a run that was sent, as the cells below the first do during Run all.
+ * A cell running now is not waiting, even when a later run also queues it.
+ */
+export function readCellTurn(run: NotebookRun, cellName: string): 'queued' | 'not queued' {
+  if (run.cells.get(cellName)?.status === 'running') {
+    return 'not queued';
+  }
+  for (const signatures of run.signaturesByRun.values()) {
+    if (signatures.queued.has(cellName)) {
+      return 'queued';
+    }
+  }
+  return 'not queued';
+}
+
 /** Retiring an identity prevents its successful or queued inputs from reaching a reused name. */
 export function forgetRunSignatures(run: NotebookRun, names: readonly string[]): NotebookRun {
   const lastRunSignatureByCell = new Map(run.lastRunSignatureByCell);

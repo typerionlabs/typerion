@@ -69,7 +69,7 @@ import {holdFrozenRuns} from '#/runHolds.ts';
 import {listCellsEditedSince, planRun} from '#/runPlan.ts';
 import type {RunAdmission, RunPlan, RunTargets} from '#/runPlan.ts';
 import {useRunRecordings} from '#/runRecordings.ts';
-import {askToStop, holdForErrors, readPlannedSignatures} from '#/runStates.ts';
+import {askToStop, holdForErrors, readCellTurn, readPlannedSignatures} from '#/runStates.ts';
 import type {RunSources} from '#/runStates.ts';
 import {moveRunCellName, removeRunCell, useRunValue} from '#/runStore.ts';
 import type {RunStore} from '#/runStore.ts';
@@ -1204,6 +1204,7 @@ function NotebookCell({
   const [dataActions, setDataActions] = useState<DataGridActions | undefined>(undefined);
   const cell = useEditorSelector(state => selectCell(state, cellName)) ?? UNCHECKED_CELL;
   const {run, fileWait} = useCellRunWithFileWait(runs, cellName);
+  const turn = useRunValue(runs, current => readCellTurn(current, cellName));
   const figure = readFigure(run.display);
   const problems = computeNotebookCellProblems(cell.checked, [
     addedProblems.prose,
@@ -1234,6 +1235,7 @@ function NotebookCell({
       onRevealProblem={onRevealProblem}
       onRevealCellError={onRevealCellError}
       run={run}
+      turn={turn}
       runBlock={cell.runBlock}
       changeMark={cell.changeMark}
       fileWait={fileWait}

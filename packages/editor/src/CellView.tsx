@@ -77,6 +77,8 @@ export function CellView(props: {
   readonly links: CellEditorLinks;
   readonly problems: readonly CellProblem[];
   readonly run: CellRun;
+  /** Whether the cell waits its turn in a run that was sent. */
+  readonly turn?: 'queued' | 'not queued';
   /** Why the last press of Run in this cell did nothing. */
   readonly runBlock: string | undefined;
   /** Who just changed the cell in a version saved elsewhere, until the mark expires. */
@@ -131,7 +133,7 @@ export function CellView(props: {
     onControlChange,
     onInspectValue
   } = props;
-  const status = computeCellStatus(problems, run, edits, sourceCell.language);
+  const status = computeCellStatus(problems, run, edits, sourceCell.language, props.turn);
   return (
     <article {...anchor} className={cell} aria-label={`Cell ${sourceCell.name}`}>
       <CellHeader
@@ -273,7 +275,7 @@ function TextCellView(
     );
   const prose = renderTextProse(props, isEditing ? 'editing' : 'article');
   const runOutput = renderTextRunOutput(props, controls);
-  const textStatus = computeCellStatus(problems, run, edits, 'md');
+  const textStatus = computeCellStatus(problems, run, edits, 'md', props.turn);
   return (
     <article {...props.anchor} className={cell} aria-label={`Cell ${cellName}`}>
       <CellHeader

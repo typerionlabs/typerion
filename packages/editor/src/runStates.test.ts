@@ -16,6 +16,7 @@ import {
   prepareRunSignatures,
   prepareRunSources,
   readNextPickRevision,
+  readCellTurn,
   readPlannedSignatures,
   retainRunSources,
   sendControlValue
@@ -44,6 +45,16 @@ const TEXT: ControlDescriptor = {
 /*
  * Tests.
  */
+
+test('a cell a sent run executes waits its turn until it starts, and a run that ends frees the rest', () => {
+  const sent = prepareRunSignatures(NO_RUN, 0, new Map([['a', 'a0']]), ['a', 'b']);
+  expect(readCellTurn(sent, 'a')).toBe('queued');
+  const running = applyRuntimeMessage(sent, {channel: CHANNEL, type: 'cell-started', runId: 0, name: 'a'});
+  expect(readCellTurn(running, 'a')).toBe('not queued');
+  expect(readCellTurn(running, 'b')).toBe('queued');
+  const ended = applyRuntimeMessage(running, {channel: CHANNEL, type: 'run-finished', runId: 0});
+  expect(readCellTurn(ended, 'b')).toBe('not queued');
+});
 
 test('an unfinished visit shows its notice until an explicit run succeeds', () => {
   const held = holdUnfinishedCells(NO_RUN, ['a']);
