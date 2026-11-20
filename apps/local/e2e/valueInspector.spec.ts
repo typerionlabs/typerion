@@ -91,7 +91,8 @@ test("a recorded article's value rows hold their place as the page hydrates and 
   });
   await page.goto(RECORDED_ARTICLE, {waitUntil: 'commit'});
   const values = page.getByLabel('Values of cell lookups', {exact: true});
-  const ringed = values.getByLabel(/^ringed = /);
+  // Only the row in view: the tree's rows exist, hidden, for a moment before they replace the resting ones.
+  const ringed = values.getByLabel(/^ringed = /).filter({visible: true});
   await expect(values.getByRole('listitem').first()).toBeAttached();
   await page.evaluate(() => document.fonts.ready);
   const before = await readPageBox(ringed);

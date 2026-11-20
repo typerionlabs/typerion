@@ -144,12 +144,16 @@ test.describe('de-DE', () => {
  * Helpers.
  */
 
-/** A value's row, named by its key and its value, as a row reads both at rest and in the tree. */
+/**
+ * A value's row, named by its key and its value, as a row reads both at rest and in the tree. Only the
+ * row in view counts: the tree's rows exist, hidden, for a moment before they replace the resting ones.
+ */
 function readExport(page: Page, cellName: string, exportName: string) {
   return page
     .getByRole('article', {name: `Cell ${cellName}`, exact: true})
     .getByRole('group', {name: 'Exports', exact: true})
-    .getByLabel(new RegExp(`^${exportName} = `));
+    .getByLabel(new RegExp(`^${exportName} = `))
+    .filter({visible: true});
 }
 
 function normalize(text: string): string {
