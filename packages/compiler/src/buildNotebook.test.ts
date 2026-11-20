@@ -415,6 +415,46 @@ describe.shuffle('buildNotebook', () => {
     ]);
   });
 
+  it("names a value a query reads as a table that isn't one, and reads every list of rows", async () => {
+    const notebook = readFencedNotebook([
+      [
+        '```ts {#planets}',
+        "import {signal} from 'typerion:signal';",
+        'export const scale = 2;',
+        "export const names = ['Mars'];",
+        'export const level = signal(1);',
+        "export const distances = [{name: 'Mars', au: 1.52}];",
+        "export const later = signal([{name: 'Mars'}]);",
+        'export const opaque: unknown = [];',
+        '```'
+      ].join('\n'),
+      [
+        '```sql {#query}',
+        'select * from cell.planets.scale, cell.Planets.names, cell.planets.level,',
+        '  cell.planets.distances, cell.planets.later, cell.planets.opaque, cell.planets.scale',
+        '```'
+      ].join('\n')
+    ]);
+
+    const result = await buildNotebook(tools, notebook, resolveNode);
+
+    expect(result.problems).toEqual(
+      [
+        ['cell.planets.scale', 1, 28],
+        ['cell.Planets.names', 1, 48],
+        ['cell.planets.level', 1, 68],
+        ['cell.planets.scale', 2, 81]
+      ].map(([name, line, column]) =>
+        expect.objectContaining({
+          cell: 'query',
+          range: expect.objectContaining({line, column}),
+          code: 'sql-table',
+          message: `\`${name}\` isn't a table. A query reads a list of rows, each with the same names.`
+        })
+      )
+    );
+  });
+
   it('keeps the independent build when a syntax error leaves one cell without readable emitted JavaScript', async () => {
     const notebook = readFencedNotebook([
       '```ts {#broken}\nexport const broken = ;\n```',

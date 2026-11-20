@@ -462,6 +462,17 @@ declare module 'typerion:text' {
 }
 
 declare module 'typerion:sql' {
+  type Rows = readonly object[];
+  type Scalar = string | number | bigint | boolean | symbol | Date | null | undefined | ((...args: never) => unknown);
+  type NotTable = Scalar | readonly Scalar[] | {readonly get: () => Scalar | readonly Scalar[]};
+  type Known<T> = [T] extends [NotTable] ? T : Rows;
+  /**
+   * What a query reads as a table must be a list of rows. \`SqlTableOf\` keeps a value the checker can
+   * tell is none, a scalar, a list of scalars, or a signal of either, for \`SqlTable\` to refuse. A type
+   * the checker can't tell stays a table until the query runs.
+   */
+  export type SqlTable<T extends Rows> = T;
+  export type SqlTableOf<T> = unknown extends T ? Rows : Known<T>;
   /**
    * Runs a SQL cell's query in DuckDB, with each of \`tables\` as the table of that name and each of
    * \`parameters\` bound to the parameter of that name, and resolves with its result, a row each. A

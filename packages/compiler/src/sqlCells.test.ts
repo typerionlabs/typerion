@@ -81,14 +81,14 @@ describe('computeSqlTableProblems', () => {
 });
 
 describe('compileSqlCell', () => {
-  it('imports each table and value once, and spans the imports so their problems are the query’s', () => {
+  it('imports each table and value once, checks each table, and spans both so their problems are the query’s', () => {
     const {typescript, importSpan} = compileSqlCell(
       'select * from cell.missions m join cell.missions n on true where $cell.fetch_users.cutoff > 1',
       undefined,
       ['missions', 'fetch-users']
     );
     expect(typescript.slice(importSpan.from, importSpan.to)).toBe(
-      "import {rows as $t0} from 'cell:missions';\nimport {cutoff as $v0} from 'cell:fetch-users';\n"
+      "import {rows as $t0} from 'cell:missions';\nimport {cutoff as $v0} from 'cell:fetch-users';\ntype $t0_table = SqlTable<SqlTableOf<typeof $t0>>;\n"
     );
   });
 

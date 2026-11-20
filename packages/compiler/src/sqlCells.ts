@@ -32,9 +32,12 @@ type CellReference = ReturnType<typeof listSqlTableReferences>[number];
 const TABLE_EXPORT = 'rows';
 
 /** The import a SQL cell's module writes for each table and parameter, which `readSqlImport` reads back. */
-const SQL_IMPORT_LINE = /^import \{([^\s}]+) as \$[tv]\d+\} from 'cell:([^']+)';$/;
+const SQL_IMPORT_LINE = /^import \{([^\s}]+) as (\$[tv]\d+)\} from 'cell:([^']+)';$/;
 
 const SQL_IMPORT_PREFIX = 'import {';
+
+/** The line a query's module checks a table's type with, as a list of rows, by its local. */
+const TABLE_CHECK_LINE = /^type (\$t\d+)_table = /;
 
 /** The local a query's module imports each table (`$t0`) or value (`$v0`) as. */
 const SQL_LOCAL_PATTERN = /^\$[tv]\d+$/;
@@ -88,7 +91,8 @@ export function compileSqlCell(
   }
   const tables = dedupeByName(listSqlTableReferences(source, cellNamesAbove));
   const parameters = dedupeByName(listSqlParameterReferences(source, cellNamesAbove));
-  const header = "import {query} from 'typerion:sql';\nimport {table} from 'typerion:view';\n";
+  const header =
+    "import {query, type SqlTable, type SqlTableOf} from 'typerion:sql';\nimport {table} from 'typerion:view';\n";
   const tableLocals = tables.map((reference, index) => ({reference, local: `$t${index}`}));
   const parameterLocals = parameters.map((reference, index) => ({reference, local: `$v${index}`}));
   const importLines = [...tableLocals, ...parameterLocals]
@@ -97,12 +101,16 @@ export function compileSqlCell(
         `import {${reference.exportName} as ${local}} from 'cell:${reference.cellName}';\n`
     )
     .join('');
+  const tableChecks = tableLocals
+    .map(({local}) => `type ${local}_table = SqlTable<SqlTableOf<typeof ${local}>>;\n`)
+    .join('');
+  const reads = `${importLines}${tableChecks}`;
   const tableArguments = writeArguments(tableLocals);
   const parameterArguments = writeArguments(parameterLocals);
   const run = `/** The query's result, a row each. */\nexport const ${TABLE_EXPORT} = (await query(${JSON.stringify(source)}, {${tableArguments}}, {${parameterArguments}})) as readonly ${ROW_TYPE}[];\n`;
   return {
-    typescript: `${header}${importLines}${rowType}${run}table(${TABLE_EXPORT});\n`,
-    importSpan: {from: header.length, to: header.length + importLines.length}
+    typescript: `${header}${reads}${rowType}${run}table(${TABLE_EXPORT});\n`,
+    importSpan: {from: header.length, to: header.length + reads.length}
   };
 }
 
@@ -189,6 +197,60 @@ export function findSqlImportOffset(
   }
   const lineStart = lines.slice(0, index).reduce((total, line) => total + line.length + 1, 0);
   return lineStart + SQL_IMPORT_PREFIX.length;
+}
+
+/**
+ * Where a query names another cell's value as a table that its type says is none, such as a number,
+ * from the checker's places in the lines a query's module checks its tables with.
+ */
+export function computeSqlNonTableProblems(
+  cellName: string,
+  source: string,
+  typescript: string,
+  places: readonly number[]
+): readonly SourceProblem[] {
+  const lines = typescript.split('\n');
+  const lineStarts = lines.reduce<readonly number[]>(
+    (starts, line) => [...starts, (starts.at(-1) ?? 0) + line.length + 1],
+    [0]
+  );
+  const locals = new Set(
+    places.flatMap(place => {
+      const index = lineStarts.findLastIndex(start => start <= place);
+      const local = TABLE_CHECK_LINE.exec(lines[index] ?? '')?.[1];
+      return local === undefined ? [] : [local];
+    })
+  );
+  const tables = lines.flatMap(line => {
+    const imported = readSqlImport(line);
+    return imported !== undefined && locals.has(imported.local) ? [imported] : [];
+  });
+  return listSqlTableMentions(source).flatMap((mention): readonly SourceProblem[] => {
+    const [catalog, cellPart, exportPart] = mention.parts;
+    const isNamed = tables.some(
+      table =>
+        computeSqlTableName(table.cellName).toLowerCase() === cellPart?.text.toLowerCase() &&
+        table.exportName === exportPart?.text
+    );
+    if (
+      catalog?.text.toLowerCase() !== SQL_CELL_CATALOG ||
+      cellPart === undefined ||
+      exportPart === undefined ||
+      !isNamed
+    ) {
+      return [];
+    }
+    const name = `${SQL_CELL_CATALOG}.${cellPart.text}.${exportPart.text}`;
+    return [
+      {
+        cell: cellName,
+        span: {from: exportPart.from, to: exportPart.from + exportPart.text.length},
+        severity: 'error',
+        code: TABLE_PROBLEM_CODE,
+        message: `\`${name}\` isn't a table. A query reads a list of rows, each with the same names.`
+      }
+    ];
+  });
 }
 
 /** DuckDB answers for every name not under `cell` when the query runs. */
@@ -413,7 +475,11 @@ function computeEditDistance(first: string, second: string): number {
 }
 
 /** The export and cell a line of a SQL cell's module imports, or none for any other line. */
-function readSqlImport(line: string): {readonly exportName: string; readonly cellName: string} | undefined {
-  const [, exportName, cellName] = SQL_IMPORT_LINE.exec(line) ?? [];
-  return exportName === undefined || cellName === undefined ? undefined : {exportName, cellName};
+function readSqlImport(
+  line: string
+): {readonly exportName: string; readonly cellName: string; readonly local: string} | undefined {
+  const [, exportName, local, cellName] = SQL_IMPORT_LINE.exec(line) ?? [];
+  return exportName === undefined || local === undefined || cellName === undefined
+    ? undefined
+    : {exportName, cellName, local};
 }

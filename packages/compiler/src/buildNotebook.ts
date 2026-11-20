@@ -69,7 +69,12 @@ import {computeTypeScriptFixes} from '#/problemFixes.ts';
 import {computeCellModule, PYTHON_TYPE_CODE_PREFIX} from '#/pythonChecker/pythonProject.ts';
 import {computeTypeScriptStub} from '#/pythonChecker/typeScriptStubs.ts';
 import {computeRUnsharedProblems, listRUnsharedTypeScriptOwners} from '#/rUnshared.ts';
-import {computeSqlTableProblems, listSqlParameterReferences, listSqlTableReferences} from '#/sqlCells.ts';
+import {
+  computeSqlNonTableProblems,
+  computeSqlTableProblems,
+  listSqlParameterReferences,
+  listSqlTableReferences
+} from '#/sqlCells.ts';
 import type {SqlSourceCell} from '#/sqlCells.ts';
 import type {TypeAcquisition} from '#/typeAcquisition.ts';
 import type {
@@ -999,10 +1004,12 @@ function placeCellDiagnostics(
       diagnostic.end <= module.importSpan.to;
     return isProblem && !isImport;
   });
+  const nonTables = module.kind === 'sql' ? placeSqlNonTables(cell, diagnostics, layout) : [];
   if (!isGenerated) {
-    return [];
+    return nonTables;
   }
   return [
+    ...nonTables,
     {
       kind: 'cell',
       cell: cell.name,
@@ -1013,6 +1020,32 @@ function placeCellDiagnostics(
       message: "Typerion couldn't check this cell. That's a bug in Typerion, not in the cell."
     }
   ];
+}
+
+/** A query's tables whose type says they're no list of rows, from the checker's errors on its module. */
+function placeSqlNonTables(
+  cell: ProgramCell,
+  diagnostics: readonly TypeScriptDiagnostic[],
+  layout: NotebookProgram
+): readonly CompileProblem[] {
+  const places = diagnostics
+    .filter(diagnostic => diagnostic.category === 1)
+    .map(diagnostic => diagnostic.pos);
+  const typescript = layout.files.get(cell.path);
+  if (places.length === 0 || typescript === undefined) {
+    return [];
+  }
+  const lineStarts = computeLineStarts(cell.source);
+  return computeSqlNonTableProblems(cell.name, cell.source, typescript, places).map(
+    ({span, severity, code, message}): CompileProblem => ({
+      kind: 'cell',
+      cell: cell.name,
+      range: span === undefined ? undefined : computeRange(lineStarts, span.from, span.to),
+      severity,
+      code,
+      message
+    })
+  );
 }
 
 function describeNotebookDiagnostic(
