@@ -39,6 +39,22 @@ const SQL_IMPORT_PREFIX = 'import {';
 /** The line a query's module checks a table's type with, as a list of rows, by its local. */
 const TABLE_CHECK_LINE = /^type (\$t\d+)_table = /;
 
+/**
+ * The types a query's module checks its tables with, kept in the module so no author sees them. A table
+ * must be a list of rows. `$TableOf` keeps a value the checker can tell is none, a scalar, a list of
+ * scalars, or a signal of either, for `$Table` to refuse. A type it can't tell stays a table until the
+ * query runs.
+ */
+const TABLE_CHECK_TYPES = [
+  'type $Rows = readonly object[];',
+  'type $Scalar = string | number | bigint | boolean | symbol | Date | null | undefined | ((...args: never) => unknown);',
+  'type $NotTable = $Scalar | readonly $Scalar[] | {readonly get: () => $Scalar | readonly $Scalar[]};',
+  'type $Known<T> = [T] extends [$NotTable] ? T : $Rows;',
+  'type $TableOf<T> = unknown extends T ? $Rows : $Known<T>;',
+  'type $Table<T extends $Rows> = T;',
+  ''
+].join('\n');
+
 /** The local a query's module imports each table (`$t0`) or value (`$v0`) as. */
 const SQL_LOCAL_PATTERN = /^\$[tv]\d+$/;
 
@@ -91,8 +107,7 @@ export function compileSqlCell(
   }
   const tables = dedupeByName(listSqlTableReferences(source, cellNamesAbove));
   const parameters = dedupeByName(listSqlParameterReferences(source, cellNamesAbove));
-  const header =
-    "import {query, type SqlTable, type SqlTableOf} from 'typerion:sql';\nimport {table} from 'typerion:view';\n";
+  const header = "import {query} from 'typerion:sql';\nimport {table} from 'typerion:view';\n";
   const tableLocals = tables.map((reference, index) => ({reference, local: `$t${index}`}));
   const parameterLocals = parameters.map((reference, index) => ({reference, local: `$v${index}`}));
   const importLines = [...tableLocals, ...parameterLocals]
@@ -102,9 +117,10 @@ export function compileSqlCell(
     )
     .join('');
   const tableChecks = tableLocals
-    .map(({local}) => `type ${local}_table = SqlTable<SqlTableOf<typeof ${local}>>;\n`)
+    .map(({local}) => `type ${local}_table = $Table<$TableOf<typeof ${local}>>;\n`)
     .join('');
-  const reads = `${importLines}${tableChecks}`;
+  const checkTypes = tableChecks === '' ? '' : TABLE_CHECK_TYPES;
+  const reads = `${importLines}${checkTypes}${tableChecks}`;
   const tableArguments = writeArguments(tableLocals);
   const parameterArguments = writeArguments(parameterLocals);
   const run = `/** The query's result, a row each. */\nexport const ${TABLE_EXPORT} = (await query(${JSON.stringify(source)}, {${tableArguments}}, {${parameterArguments}})) as readonly ${ROW_TYPE}[];\n`;

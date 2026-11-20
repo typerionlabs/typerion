@@ -87,9 +87,11 @@ describe('compileSqlCell', () => {
       undefined,
       ['missions', 'fetch-users']
     );
-    expect(typescript.slice(importSpan.from, importSpan.to)).toBe(
-      "import {rows as $t0} from 'cell:missions';\nimport {cutoff as $v0} from 'cell:fetch-users';\ntype $t0_table = SqlTable<SqlTableOf<typeof $t0>>;\n"
+    const reads = typescript.slice(importSpan.from, importSpan.to);
+    expect(reads).toMatch(
+      /^import \{rows as \$t0\} from 'cell:missions';\nimport \{cutoff as \$v0\} from 'cell:fetch-users';\n/
     );
+    expect(reads.endsWith('type $t0_table = $Table<$TableOf<typeof $t0>>;\n')).toBe(true);
   });
 
   it('keeps an unwritten query empty without inventing a schema', async () => {
