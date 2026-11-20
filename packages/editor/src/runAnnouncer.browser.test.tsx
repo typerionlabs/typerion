@@ -52,16 +52,25 @@ const CONTROLLED = notebookOf([
   ]
 ]);
 
+/** `bad` has a type error, and the five cells that read it wait on it. */
+const HELD_BY_ONE = notebookOf([
+  ['bad', "export const value: number = 'not a number';"],
+  ...[1, 2, 3, 4, 5].map((index): readonly [string, string] => [
+    `reader-${index}`,
+    `import {value} from 'cell:bad';\nexport const copy${index} = value;`
+  ])
+]);
+
 /*
  * Tests.
  */
 
 test(
-  'opening a notebook speaks only its check, and a pressed cell that fails is named once',
+  'opening a notebook speaks its check and the cells that failed, and a pressed cell that fails is named once',
   async () => {
     const opening = recordLiveSpeech();
     await openSettled(ONE_FAILURE, 4);
-    expect(await settleSpeech(opening)).toEqual(['No type errors']);
+    expect(await settleSpeech(opening)).toEqual(['No type errors', '1 cell failed: chart.']);
 
     expect(
       await speakDuring(() => userEvent.click(page.getByRole('button', {name: 'Run cell chart'})))
@@ -85,13 +94,17 @@ test(
 );
 
 test(
-  'Run all with no failures counts the cells, and with three names each',
+  'a clean open says only its check, and Run all with no failures counts the cells, and with three names each',
   async () => {
+    const opening = recordLiveSpeech();
     const clean = await openSettled(NO_FAILURE, 3);
+    expect(await settleSpeech(opening)).toEqual(['No type errors']);
     expect(await speakDuring(pressRunAll)).toEqual(['3 cells ran.']);
     await clean.unmount();
 
+    const failing = recordLiveSpeech();
     await openSettled(THREE_FAILURES, 4);
+    expect(await settleSpeech(failing)).toEqual(['No type errors', '3 cells failed: chart, map and table.']);
     expect(await speakDuring(pressRunAll)).toEqual(['4 cells ran, 3 failed: chart, map and table.']);
   },
   TEST_TIMEOUT_MS
@@ -129,6 +142,23 @@ test(
   TEST_TIMEOUT_MS
 );
 
+test(
+  'cells held by one erring cell show their wait without each saying it',
+  async () => {
+    const speech = recordLiveSpeech();
+    const screen = await renderRunnablePage(HELD_BY_ONE);
+    await expect
+      .element(screen.getByRole('status').filter({hasText: /^1 type error · \d+ ms$/}), {
+        timeout: LOAD_TIMEOUT_MS
+      })
+      .toBeVisible();
+    await expect.poll(() => readHeldCount(), {timeout: LOAD_TIMEOUT_MS}).toBe(5);
+
+    expect((await settleSpeech(speech)).filter(said => said.startsWith('Waiting'))).toEqual([]);
+  },
+  TEST_TIMEOUT_MS
+);
+
 /*
  * Helpers.
  */
@@ -149,6 +179,13 @@ async function openSettled(text: string, cellCount: number): Promise<ReturnType<
 function readSettledCount(): number {
   return [...document.querySelectorAll('header [role="status"][title]')].filter(status =>
     /^(Ran in|Failed|Skipped)/.test(status.getAttribute('title') ?? '')
+  ).length;
+}
+
+/** How many cell headers say they wait on `bad`. */
+function readHeldCount(): number {
+  return [...document.querySelectorAll('header [role="status"][title]')].filter(
+    status => status.getAttribute('title') === 'Waiting on bad'
   ).length;
 }
 

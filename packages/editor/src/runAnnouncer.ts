@@ -15,12 +15,17 @@ import type {RunStore} from '#/runStore.ts';
  * Types.
  */
 
-/** How much of a run is spoken: its summary, only its failures, or nothing. */
-export type RunSpeech = 'summary' | 'failures' | 'silent';
+/**
+ * How much of a run is spoken: its summary, only its failures, the failures of the run a page opens
+ * with as one sentence when it ends, or nothing.
+ */
+export type RunSpeech = 'summary' | 'failures' | 'opening' | 'silent';
 
 /** Each cell's last outcome in one run, so a cell that reports twice counts once. */
 type RunTally = {
   speech: RunSpeech;
+  /** Whether a newer run took its place, so nothing it reports is spoken, whatever happens after. */
+  isSuperseded: boolean;
   readonly ran: Map<string, number>;
   readonly failed: Set<string>;
   readonly skipped: Set<string>;
@@ -111,7 +116,7 @@ function createRunAnnouncer(runs: RunStore, speak: (message: string) => void): R
   return {
     expect: run => {
       for (const tally of state.tallies.values()) {
-        tally.speech = 'silent';
+        tally.isSuperseded = true;
       }
       state.cellNames = run.cellNames;
       state.tallies.set(run.runId, createTally(run.speech));
@@ -124,7 +129,7 @@ function createRunAnnouncer(runs: RunStore, speak: (message: string) => void): R
     noteAct: () => {
       state.unannounced = 'failures';
       for (const tally of state.tallies.values()) {
-        if (tally.speech === 'silent') {
+        if (tally.speech === 'silent' && !tally.isSuperseded) {
           tally.speech = 'failures';
         }
       }
@@ -152,16 +157,17 @@ function hear(
 function finishRun(state: AnnouncerState, runId: number, speak: (message: string) => void): void {
   const tally = state.tallies.get(runId);
   state.tallies.delete(runId);
-  if (tally?.speech !== 'summary') {
+  if (tally === undefined || tally.isSuperseded) {
+    return;
+  }
+  const summary = describeEnd(tally);
+  if (summary === undefined) {
     return;
   }
   for (const cellName of tally.failed) {
     state.spokenFailures.add(cellName);
   }
-  const summary = describeRun(tally);
-  if (summary !== undefined) {
-    speak(summary);
-  }
+  speak(summary);
 }
 
 /** @sideEffect Counts a cell's last outcome in its run, and speaks a failure a failure-only run hears. */
@@ -171,12 +177,9 @@ function countCell(
   run: NotebookRun,
   speak: (message: string) => void
 ): void {
-  const tally = state.tallies.get(message.runId) ?? createTally(state.unannounced);
-  state.tallies.set(message.runId, tally);
+  const tally = readTally(state, message.runId);
   const {name} = message;
-  tally.ran.delete(name);
-  tally.failed.delete(name);
-  tally.skipped.delete(name);
+  forgetOutcome(tally, name);
   if (message.type === 'cell-skipped') {
     tally.skipped.add(name);
     return;
@@ -191,10 +194,35 @@ function countCell(
     return;
   }
   tally.failed.add(name);
-  if (tally.speech === 'failures' && !state.spokenFailures.has(name)) {
-    state.spokenFailures.add(name);
-    speak(describeFailure(name));
+  speakFailure(state, tally, name, speak);
+}
+
+/** @sideEffect Starts a tally for a run nobody announced. */
+function readTally(state: AnnouncerState, runId: number): RunTally {
+  const tally = state.tallies.get(runId) ?? createTally(state.unannounced);
+  state.tallies.set(runId, tally);
+  return tally;
+}
+
+/** @sideEffect Clears the cell's earlier outcome in `tally`, so its last one counts. */
+function forgetOutcome(tally: RunTally, cellName: string): void {
+  tally.ran.delete(cellName);
+  tally.failed.delete(cellName);
+  tally.skipped.delete(cellName);
+}
+
+/** @sideEffect Speaks a failure a failure-only run hears, unless it was already spoken. */
+function speakFailure(
+  state: AnnouncerState,
+  tally: RunTally,
+  cellName: string,
+  speak: (message: string) => void
+): void {
+  if (tally.speech !== 'failures' || tally.isSuperseded || state.spokenFailures.has(cellName)) {
+    return;
   }
+  state.spokenFailures.add(cellName);
+  speak(describeFailure(cellName));
 }
 
 function checkIsCellOutcome(message: RuntimeMessage): message is CellOutcome {
@@ -204,7 +232,19 @@ function checkIsCellOutcome(message: RuntimeMessage): message is CellOutcome {
 }
 
 function createTally(speech: RunSpeech): RunTally {
-  return {speech, ran: new Map(), failed: new Set(), skipped: new Set()};
+  return {speech, isSuperseded: false, ran: new Map(), failed: new Set(), skipped: new Set()};
+}
+
+/** What a run says as it ends: a pressed run its summary, the opening run its failures if any. */
+function describeEnd(tally: RunTally): string | undefined {
+  if (tally.speech === 'summary') {
+    return describeRun(tally);
+  }
+  if (tally.speech !== 'opening' || tally.failed.size === 0) {
+    return undefined;
+  }
+  const cells = tally.failed.size === 1 ? '1 cell' : `${tally.failed.size} cells`;
+  return `${cells} failed: ${listNames([...tally.failed])}.`;
 }
 
 /**

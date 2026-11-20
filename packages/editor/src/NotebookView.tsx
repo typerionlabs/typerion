@@ -326,12 +326,12 @@ const DATA_EDIT_RUN_DEBOUNCE_MS = 300;
 
 /**
  * What a screen reader hears of a run by what set it off: a summary of one the author pressed for,
- * only the failures of one an edit set off, and nothing of the run that opens the notebook.
+ * only the failures of one an edit set off, and of the run that opens the notebook, which cells failed.
  */
 const SPEECH_BY_TRIGGER: Readonly<Record<RunTrigger, RunSpeech>> = {
   press: 'summary',
   edit: 'failures',
-  load: 'silent'
+  load: 'opening'
 };
 
 const NO_AUTOMATIC_TARGETS: readonly string[] = [];

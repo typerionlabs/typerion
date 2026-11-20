@@ -67,7 +67,8 @@ test('a cell kept out of a run for an error above waits on that cell, muted, tho
     shortText: 'Held',
     shortKind: 'word',
     tone: 'muted',
-    goesTo: 'waited-on cell'
+    goesTo: 'waited-on cell',
+    isSilent: true
   });
   expect(computeCellStatus([readError('type checker')], held, 'unedited', 'ts')).toMatchObject({
     text: '1 type error'
@@ -87,7 +88,7 @@ test('a cell waiting its turn says so over its last run, though a wait on an err
   });
 });
 
-test("a run's progress and outcome change silently, while an error or a wait is still spoken", () => {
+test("a run's progress and outcome change silently, while an error or a wait for a file is still spoken", () => {
   const silent = (['idle', 'running', 'finished', 'failed', 'skipped'] as const).map(
     status => computeCellStatus([], {...IDLE_RUN, status}, 'unedited', 'ts').isSilent
   );
@@ -96,7 +97,9 @@ test("a run's progress and outcome change silently, while an error or a wait is 
   expect(silent).toEqual([true, true, true, true, true]);
   expect(computeCellStatus([], stopped, 'unedited', 'ts').isSilent).toBeUndefined();
   expect(computeCellStatus([readError('type checker')], IDLE_RUN, 'unedited', 'ts').isSilent).toBeUndefined();
-  expect(computeCellStatus([], {...IDLE_RUN, waitingOn: 'stars'}, 'unedited', 'ts').isSilent).toBeUndefined();
+  expect(
+    computeCellStatus([], {...IDLE_RUN, waitingForFile: 'stars', status: 'failed'}, 'unedited', 'ts').isSilent
+  ).toBeUndefined();
 });
 
 test('a data cell names its errors as values that don’t fit, and goes to the first', () => {

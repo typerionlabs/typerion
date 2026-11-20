@@ -626,7 +626,7 @@ test(
 );
 
 test(
-  "a reader page says nothing as it opens, though a cell fails, and names a cell a reader's move makes fail",
+  "a reader page names the cells that failed as it opens, once, and a cell a reader's move makes fail",
   async () => {
     const source = await prepare(
       [
@@ -643,8 +643,8 @@ test(
     await expect
       .element(screen.getByText(/Broken from the start\./), {timeout: LOAD_TIMEOUT_MS})
       .toBeVisible();
+    await expect.poll(() => opening.read()).toEqual(['1 cell failed: broken.']);
     opening.stop();
-    expect(opening.read()).toEqual([]);
 
     const moving = recordLiveSpeech();
     await nudgeAmount(1);

@@ -50,7 +50,9 @@ export function computeCellStatus(
       shortText: 'Held',
       shortKind: 'word',
       tone: 'muted',
-      goesTo: 'waited-on cell'
+      goesTo: 'waited-on cell',
+      // The error that holds it is spoken once. Each cell it holds saying so would be a chorus.
+      isSilent: true
     };
   }
   if (

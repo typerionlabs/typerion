@@ -75,10 +75,10 @@ export type ReaderBrowser = {
 const NO_RESTORED_CELLS: ReadonlySet<string> = new Set();
 
 /**
- * What a reader hears of a run: nothing of the one the page starts as it opens, and a summary of one
- * they asked for.
+ * What a reader hears of a run: of the one the page starts as it opens, only which cells failed, and a
+ * summary of one they asked for.
  */
-const SPEECH_BY_ADMISSION: Readonly<Record<'near' | 'all', RunSpeech>> = {near: 'silent', all: 'summary'};
+const SPEECH_BY_ADMISSION: Readonly<Record<'near' | 'all', RunSpeech>> = {near: 'opening', all: 'summary'};
 
 const WINDOW_BROWSER: ReaderBrowser = {
   reload: () => window.location.reload(),

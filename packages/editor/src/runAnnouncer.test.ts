@@ -139,6 +139,53 @@ test('a run a newer one supersedes says nothing as it ends, and the newer one sa
   expect(spoken).toEqual(['Ran in 8 ms.']);
 });
 
+test('a run a newer one superseded stays quiet after someone acts, as Run all, then Run, then a move', () => {
+  const {runs, spoken, announcer} = createAnnouncedRuns();
+  announcer.expect({runId: 1, speech: 'summary', cellNames: CELLS});
+  report(runs, 1, [['first', 'finished']]);
+  announcer.expect({runId: 2, speech: 'summary', cellNames: CELLS});
+  report(runs, 2, [['apart', 'finished']]);
+  finish(runs, 2);
+  announcer.noteAct();
+  report(runs, 1, [['chart', 'failed']]);
+  finish(runs, 1);
+
+  expect(spoken).toEqual(['Ran in 8 ms.']);
+});
+
+test('the run a page opens with names the cells that failed as it ends, and says nothing when clean', () => {
+  expect(
+    hearRun('opening', [
+      ['first', 'finished'],
+      ['apart', 'finished']
+    ])
+  ).toEqual([]);
+  expect(
+    hearRun('opening', [
+      ['first', 'finished'],
+      ['chart', 'failed'],
+      ['after', 'skipped']
+    ])
+  ).toEqual(['1 cell failed: chart.']);
+  expect(
+    hearRun('opening', [
+      ['chart', 'failed'],
+      ['map', 'failed'],
+      ['table', 'failed']
+    ])
+  ).toEqual(['3 cells failed: chart, map and table.']);
+});
+
+test('a cell a page runs once it is reached, after it opened, fails silently until someone acts', () => {
+  const {runs, spoken, announcer} = createAnnouncedRuns();
+  announcer.expect({runId: 1, speech: 'opening', cellNames: CELLS});
+  report(runs, 1, [['first', 'finished']]);
+  finish(runs, 1);
+  report(runs, 1, [['chart', 'failed']]);
+
+  expect(spoken).toEqual([]);
+});
+
 /*
  * Helpers.
  */
