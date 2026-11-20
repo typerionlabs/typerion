@@ -247,6 +247,16 @@ const chromeTheme = EditorView.theme({
     width: 'auto'
   },
   '.cm-completionDetail': {color: token.var('colors.text.muted'), fontStyle: 'normal'},
+  // A live value in prose reads as code at a glance. TypeScript's own tokens inside keep their colors.
+  '.cm-prose-value': {
+    fontFamily: token.var('fonts.code'),
+    color: token.var('colors.syntax.function'),
+    backgroundColor: token.var('colors.code.bg'),
+    borderRadius: token.var('radii.mark')
+  },
+  '.cm-prose-value-delimiter': {color: token.var('colors.syntax.keyword')},
+  '.cm-prose-citation': {color: token.var('colors.accent')},
+  '.cm-prose-note': {color: token.var('colors.syntax.keyword')},
   // A formula's TeX in a text cell: its dollars quiet, its commands and its marks colored as code.
   '.cm-formula-delimiter': {color: token.var('colors.syntax.comment')},
   '.cm-formula-command': {color: token.var('colors.syntax.keyword')},

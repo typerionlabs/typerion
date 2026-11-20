@@ -29,7 +29,7 @@ import {computeFigure, computeViewFrame, readFigure} from '#/cellRuntimeView.tsx
 import {CellView} from '#/CellView.tsx';
 import {computeCheckedLockUpdates, keepCheckedDependencies} from '#/checkedDependencies.ts';
 import {computeCheckLine} from '#/checkLine.ts';
-import {appendEmptySource, computeNewSourceKey} from '#/citationCompletion.ts';
+import {appendEmptySource, computeNewSourceKey, listDefinedNoteIds} from '#/citationCompletion.ts';
 import {DataCellBody} from '#/DataCellBody.tsx';
 import type {PickOutcome} from '#/DataTable.tsx';
 import {readPackageHover} from '#/dependencyRows.ts';
@@ -892,7 +892,8 @@ export function NotebookView({
       dispatch(referencesChanged(appendEmptySource(references, key)));
       noteCellsChange();
       return key;
-    }
+    },
+    listNoteIds: () => listDefinedNoteIds((readCurrentRows() ?? []).map(row => row.cell))
   };
   const renderCell = (row: CellRow, cell: Cell, cellAuthoring: CellAuthoring): ReactNode => (
     <NotebookCell

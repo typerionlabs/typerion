@@ -4,7 +4,7 @@ import {expect, onTestFinished, test, vi} from 'vitest';
 import {page, userEvent} from 'vitest/browser';
 
 import {createCellEditorView} from '#/cellEditorView.ts';
-import {appendEmptySource, computeNewSourceKey} from '#/citationCompletion.ts';
+import {appendEmptySource, computeNewSourceKey, listDefinedNoteIds} from '#/citationCompletion.ts';
 import type {CitationSources} from '#/types/source.ts';
 
 /*
@@ -67,6 +67,24 @@ test('New source adds an entry and cites its key, and the cell keeps the focus',
   expect(view.hasFocus).toBe(true);
 });
 
+test('after [^ a text cell offers the ids of the notes the notebook defines', async () => {
+  const {view, parent} = mount('See [^', {...createSources(), listNoteIds: () => ['speed', 'mass']});
+
+  await openCompletion(view);
+
+  const labels = [...parent.ownerDocument.querySelectorAll('.cm-tooltip-autocomplete .cm-completionLabel')];
+  expect(labels.map(label => label.textContent)).toEqual(['mass', 'speed']);
+});
+
+test('a note id lists each definition once, from text cells only', () => {
+  const cells = [
+    {language: 'md', source: 'A[^speed].\n\n[^speed]: Of light.\n'},
+    {language: 'ts', source: 'const note = "[^code]: not prose";'},
+    {language: 'md', source: '[^mass]: At rest.\n\n[^speed]: Again.\n'}
+  ];
+  expect(listDefinedNoteIds(cells)).toEqual(['speed', 'mass']);
+});
+
 test('text that isn’t a citation offers no source', async () => {
   const {view} = mount('See [link', createSources());
 
@@ -81,7 +99,11 @@ test('text that isn’t a citation offers no source', async () => {
  */
 
 function createSources(): CitationSources & {readonly add: ReturnType<typeof vi.fn<() => string>>} {
-  return {list: () => [{key: 'hyg', title: MARKED_TITLE}], add: vi.fn(() => 'source1')};
+  return {
+    list: () => [{key: 'hyg', title: MARKED_TITLE}],
+    add: vi.fn(() => 'source1'),
+    listNoteIds: () => []
+  };
 }
 
 /** A text cell's editor holding `source`, its caret at the end. */

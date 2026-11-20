@@ -1,6 +1,7 @@
 /*
  * Citation keys offered as an author types one in a text cell, from the notebook's sources, with a way
- * to add a new source there and cite it at once.
+ * to add a new source there and cite it at once. And note ids after `[^`, from the notes the notebook's
+ * text cells define.
  */
 
 import type {
@@ -9,6 +10,7 @@ import type {
   CompletionResult,
   CompletionSource
 } from '@codemirror/autocomplete';
+import {splitTextCell} from '@typerionlabs/format/cells';
 
 import type {CitationSources} from '#/types/source.ts';
 
@@ -24,6 +26,14 @@ const TYPED_KEY_PATTERN = /[\w:.#$%&+?<>~/-]*$/;
 
 /** The characters a key keeps, so the menu narrows as more of one is typed. */
 const KEY_CHARACTERS = /^[\w:.#$%&+?<>~/-]*$/;
+
+/** A note's id being typed, after its `[^`. */
+const NOTE_BEFORE_PATTERN = /\[\^[^\]\s^]*$/;
+
+/** The characters a note id keeps. */
+const NOTE_ID_CHARACTERS = /^[^\]\s^]*$/;
+
+const NOTE_OPENER_LENGTH = 2;
 
 /** A new source's key, numbered from 1 past those the sources already hold. */
 const NEW_SOURCE_PREFIX = 'source';
@@ -56,6 +66,36 @@ export function citationCompletionSource(sources: CitationSources): CompletionSo
       validFor: KEY_CHARACTERS
     };
   };
+}
+
+/** Ids after `[^`, from the notes the notebook defines, or nothing when it defines none. */
+export function noteCompletionSource(sources: CitationSources): CompletionSource {
+  return (context: CompletionContext): CompletionResult | null => {
+    const note = context.matchBefore(NOTE_BEFORE_PATTERN);
+    const ids = note === null ? [] : sources.listNoteIds();
+    if (note === null || ids.length === 0) {
+      return null;
+    }
+    return {
+      from: note.from + NOTE_OPENER_LENGTH,
+      options: ids.map(id => ({label: id, type: 'constant'})),
+      validFor: NOTE_ID_CHARACTERS
+    };
+  };
+}
+
+/** Each note id the text cells define, once, in the order they first define it. */
+export function listDefinedNoteIds(
+  cells: readonly {readonly language: string; readonly source: string}[]
+): readonly string[] {
+  const ids = cells
+    .filter(cell => cell.language === 'md')
+    .flatMap(cell =>
+      splitTextCell(cell.source).flatMap(segment =>
+        'noteDefinition' in segment ? [segment.noteDefinition.id] : []
+      )
+    );
+  return [...new Set(ids)];
 }
 
 /** The first `source<n>` the sources don't hold yet. */

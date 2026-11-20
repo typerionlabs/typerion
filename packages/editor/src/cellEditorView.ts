@@ -35,7 +35,7 @@ import type {CellLanguage} from '@typerionlabs/format';
 
 import {completeBibtex} from '#/bibtexCompletion.ts';
 import type {CellProblem} from '#/cellProblems.ts';
-import {citationCompletionSource} from '#/citationCompletion.ts';
+import {citationCompletionSource, noteCompletionSource} from '#/citationCompletion.ts';
 import {EDITOR_KEYBOARD_HINT_ID} from '#/EditorKeyboardHint.tsx';
 import {editorTheme, highlightStyle} from '#/editorTheme.ts';
 import {completeLatexCommand, formulaEditing} from '#/formulaEditing.ts';
@@ -43,6 +43,7 @@ import {cursorHover, goToDefinition, languageCompletionSources, languageHover} f
 import type {SymbolActions} from '#/languageFeatures.ts';
 import {languageKeymap} from '#/languageKeymap.ts';
 import {scrollClearOfOverlays} from '#/overlayClearance.ts';
+import {proseMarks} from '#/proseMarks.ts';
 import {rLanguage} from '#/rLanguage.ts';
 import {QUIET_REVEAL_USER_EVENT, signatureHelp, SOURCE_INSTALL_USER_EVENT} from '#/signatureHelp.ts';
 import {sqlCompletionSource} from '#/sqlCompletion.ts';
@@ -356,7 +357,8 @@ function computeLanguageFeatures(
   language: CellEditorLanguage,
   citations: CitationSources | undefined
 ): Extension {
-  const citationSources = citations === undefined ? [] : [citationCompletionSource(citations)];
+  const citationSources =
+    citations === undefined ? [] : [citationCompletionSource(citations), noteCompletionSource(citations)];
   const proseSources = language === 'md' ? [...citationSources, completeLatexCommand] : [];
   if (language === 'bibtex') {
     return autocompletion({defaultKeymap: false, override: [completeBibtex]});
@@ -433,7 +435,12 @@ function computeGrammar(language: CellEditorLanguage) {
     return rLanguage;
   }
   if (language === 'md') {
-    return [markdown({codeLanguages: [...DIAGRAM_LANGUAGES]}), proseHighlighting, formulaEditing()];
+    return [
+      markdown({codeLanguages: [...DIAGRAM_LANGUAGES]}),
+      proseHighlighting,
+      proseMarks(highlightStyle),
+      formulaEditing()
+    ];
   }
   if (language === 'bibtex') {
     return [bibtexLanguage, proseHighlighting];

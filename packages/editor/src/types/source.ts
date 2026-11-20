@@ -24,6 +24,8 @@ export type CitationSources = {
   readonly list: () => readonly {readonly key: string; readonly title: string}[];
   /** Adds an empty entry to the sources and returns its new key. */
   readonly add: () => string;
+  /** The note ids the notebook's text cells define, which a `[^` completes. */
+  readonly listNoteIds: () => readonly string[];
 };
 
 export type CellEditorLinks<View extends CellSourceView = CellSourceView> = {
