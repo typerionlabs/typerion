@@ -24,9 +24,25 @@ const scheduler = {queue: Promise.resolve<unknown>(undefined), sequence: 0};
  * Draws real Mermaid SVG with authored configuration unable to relax its security boundary.
  * @sideEffect Uses a temporary DOM for layout.
  */
-export function drawMermaid(source: string, theme: ColorScheme): Promise<DiagramDrawing> {
+export async function drawMermaid(source: string, theme: ColorScheme): Promise<DiagramDrawing> {
+  const drawn = await renderMermaid(source, theme);
+  return 'svg' in drawn ? drawn : {problem: drawn.problem};
+}
+
+/**
+ * Why Mermaid can't draw `source`, in the words its drawing would show, or `undefined` when it can. It
+ * draws the diagram as the page does, since a source Mermaid reads can still fail to lay out.
+ * @sideEffect Takes a turn in Mermaid's queue and uses a temporary DOM for layout.
+ */
+export async function checkMermaid(source: string): Promise<DiagramProblem | undefined> {
+  const drawn = await renderMermaid(source, 'light');
+  return 'svg' in drawn ? undefined : drawn;
+}
+
+/** @sideEffect Takes a turn in Mermaid's queue and uses a temporary DOM for layout. */
+function renderMermaid(source: string, theme: ColorScheme): Promise<{readonly svg: string} | DiagramProblem> {
   if (source.length > MAX_DIAGRAM_SOURCE_LENGTH) {
-    return Promise.resolve({problem: computeDiagramSourceProblem()});
+    return Promise.resolve({problem: computeDiagramSourceProblem(), line: undefined});
   }
   const pending = scheduler.queue.then(async () => {
     const colors = PALETTE[theme];
@@ -78,30 +94,10 @@ export function drawMermaid(source: string, theme: ColorScheme): Promise<Diagram
       const drawn = await mermaid.render(id, source);
       return {svg: sanitizeDiagramSvg(drawn.svg)};
     } catch (error) {
-      return {problem: describeMermaidError(error, source).problem};
+      return describeMermaidError(error, source);
     } finally {
       document.getElementById(id)?.remove();
       document.getElementById(`d${id}`)?.remove();
-    }
-  });
-  scheduler.queue = pending.catch(() => undefined);
-  return pending;
-}
-
-/**
- * Why Mermaid can't read `source`, in the words its drawing would show, or `undefined` when it can.
- * @sideEffect Takes a turn in Mermaid's queue.
- */
-export function checkMermaid(source: string): Promise<DiagramProblem | undefined> {
-  if (source.length > MAX_DIAGRAM_SOURCE_LENGTH) {
-    return Promise.resolve({problem: computeDiagramSourceProblem(), line: undefined});
-  }
-  const pending = scheduler.queue.then(async () => {
-    try {
-      await mermaid.parse(source);
-      return undefined;
-    } catch (error) {
-      return describeMermaidError(error, source);
     }
   });
   scheduler.queue = pending.catch(() => undefined);
