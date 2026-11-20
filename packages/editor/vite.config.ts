@@ -16,8 +16,8 @@ import type {PythonPrestartScope, ViewFrameReading} from '#/runtimePage.fixture.
 const PACKAGE_ROOT = fileURLToPath(new URL('.', import.meta.url));
 const TEST_PAGE_PORT = readEditorTestPort(process.env);
 
-/** Hoisting can place these stylesheet assets outside the test workspace. */
-const KATEX_FONT_DIR = fileURLToPath(new URL('./fonts/', import.meta.resolve('katex/dist/katex.min.css')));
+/** Hoisting can place KaTeX's stylesheet and its fonts outside the test workspace. */
+const KATEX_DIST_DIR = fileURLToPath(new URL('./', import.meta.resolve('katex/dist/katex.min.css')));
 
 const PYTHON_PRESTART_NOISE_URL = 'https://types.example.test/prestart-unrelated.d.ts';
 const pythonPrestart: {urls: readonly string[]; stop: (() => void) | undefined} = {
@@ -125,7 +125,7 @@ const TOUCH_SUITES = 'src/**/*.touch.test.{ts,tsx}';
 export default defineConfig({
   // The browser suites run cells in the runtime's pages, built first and cached.
   run: {tasks: {suites: {command: 'vp test', dependsOn: ['@typerionlabs/runtime#build']}}},
-  server: {fs: {allow: [searchForWorkspaceRoot(PACKAGE_ROOT), KATEX_FONT_DIR]}},
+  server: {fs: {allow: [searchForWorkspaceRoot(PACKAGE_ROOT), KATEX_DIST_DIR]}},
   // Bundled before the first test loads, since a dependency found mid-run reloads the page under it.
   optimizeDeps: {
     include: [
