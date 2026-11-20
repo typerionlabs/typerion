@@ -92,13 +92,13 @@ export const GUIDE_TOPICS: readonly GuideTopic[] = Object.freeze([
   {
     id: 'python',
     title: 'Python',
-    summary: "Python's typerion modules, controls, Matplotlib charts and tables.",
+    summary: "Python's typerion modules, controls, Matplotlib, Altair and Plotly charts, and tables.",
     when: 'When writing a Python cell.'
   },
   {
     id: 'r',
     title: 'R',
-    summary: "R's typerion controls, tables and models, what each control gives, and what R can't show yet.",
+    summary: "R's typerion controls, charts, SVG figures, tables and models, and what each control gives.",
     when: 'When writing an R cell.'
   },
   {

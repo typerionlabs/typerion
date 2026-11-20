@@ -29,8 +29,9 @@ Typerion's functions are in the `typerion` namespace. Write `typerion::` every t
 - `typerion::chart(plot, alt = …, width = …, height = …, pick = …)` shows a base, lattice or ggplot2
   plot, or a plotly chart, drawn in the page's theme. `alt` names it for a screen reader, or its titles
   do. `width` and `height` are in inches, as R's own devices take them, 7 by 4.5 by default. With
-  `pick`, `"x"`, `"y"`, `"xy"`, `"color"`, `"point"` or `"points"`, it returns what the reader picks. A
-  plotly chart takes every pick but `"color"`. See `charts`.
+  `pick`, `"x"`, `"y"`, `"xy"`, `"color"`, `"point"` or `"points"`, it returns what the reader picks.
+  `"color"` reads a ggplot2 legend, so a base, lattice or plotly chart takes every pick but `"color"`.
+  See `charts`.
 - `typerion::svg(markup)` shows an SVG figure.
 - A cell shows one face: a second `typerion::table`, `typerion::chart` or `typerion::svg` in the same
   cell is an error, so give each its own cell.

@@ -37,8 +37,8 @@ such as `jq -r '.cells[] | .cell_type, (.source | join(""))' notebook.ipynb`.
 - **Text cells instead of Markdown cells.** A Jupyter Markdown cell or a marimo `mo.md(…)` becomes a
   text cell, and a value in the prose becomes a live `${cell.<name>.<export>}`, with the cell's name
   in camel case. See `text`.
-- **Columns by key when you set them.** `df.price = …` sets an attribute, not a column, as pandas
-  does anywhere: write `df['price'] = …`. Reading `df.price` is fine.
+- **Columns by key when you set them.** `df.price = …` can't create a column, as pandas does
+  anywhere: write `df['price'] = …`. Reading `df.price` is fine.
 - **Imports instead of installs.** Drop `%pip`, `!pip` and `micropip` lines: import a package by name.
   Pyodide's own packages, such as NumPy and pandas, need nothing more. Any other PyPI package needs a
   pin in the lock, which the editor writes the first time it checks the cell. The check can't look a
