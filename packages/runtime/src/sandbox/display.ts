@@ -14,6 +14,7 @@ import {showSvg} from '#/sandbox/display/svgDisplay.ts';
 import {attachSvgZoom} from '#/sandbox/display/svgZoom.ts';
 import {checkIsNarrow, showVegaLite} from '#/sandbox/display/vegaDisplay.ts';
 import type {FigureInteractions, FigurePicking} from '#/sandbox/display/vegaDisplay.ts';
+import {readSettledHeight} from '#/sandbox/frameSize.ts';
 import {createGestureHint} from '#/sandbox/gestureHint.ts';
 import {forwardFrameShortcuts} from '#/sandbox/view.ts';
 import {applyViewTheme, VIEW_CSS} from '#/sandbox/views.ts';
@@ -775,14 +776,14 @@ function checkShouldRedrawForWidth(): boolean {
 }
 
 /**
- * Posts the frame's content height to the app, and whether it is still drawing. A frame the page hasn't
- * given its width yet, as a busy browser does a moment after it loads, lays its figure out at no width,
- * so that height is pending too: the resize that brings the width reports the drawn height.
+ * Posts the frame's content height to the app, and whether it is still drawing. A frame with no width yet
+ * has no settled height, so it says it is pending.
  * @sideEffect Posts the frame's size to the app.
  */
 function reportSize(): void {
-  const height = Math.ceil(document.documentElement.getBoundingClientRect().height);
-  const isPending = state.isPending || document.documentElement.clientWidth === 0;
+  const settled = readSettledHeight(document);
+  const height = settled ?? 0;
+  const isPending = state.isPending || settled === undefined;
   window.parent.postMessage({channel: RUNTIME_CHANNEL, type: 'view-size', height, isPending}, parentOrigin);
 }
 

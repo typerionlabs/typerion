@@ -2,6 +2,7 @@ import {matchesKeyboardEvent} from '@tanstack/hotkeys';
 
 import {FRAME_CHORDS} from '#/frameBindings.ts';
 import type {FrameShortcut} from '#/frameShortcuts.ts';
+import {readSettledHeight} from '#/sandbox/frameSize.ts';
 
 /*
  * Script.
@@ -41,13 +42,16 @@ export function forwardFrameShortcuts(appOrigin: string, channel: string): void 
 }
 
 /**
- * Reports come from this realm, which is how the host verifies their source window.
+ * Reports come from this realm, which is how the host verifies their source window. A frame with no
+ * width yet has no settled height, so it reports none until the resize that brings the width.
  * @sideEffect Observes the current document's content height.
  */
 function observeSize(appOrigin: string, channel: string): void {
   new ResizeObserver(() => {
-    const height = Math.ceil(document.documentElement.getBoundingClientRect().height);
-    parent.postMessage({channel, type: 'view-size', height}, appOrigin);
+    const height = readSettledHeight(document);
+    if (height !== undefined) {
+      parent.postMessage({channel, type: 'view-size', height}, appOrigin);
+    }
   }).observe(document.documentElement);
 }
 

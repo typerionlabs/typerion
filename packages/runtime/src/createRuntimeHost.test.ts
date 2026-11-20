@@ -54,6 +54,9 @@ import {CHART_FONT_FACES, CHART_FONT_FAMILY} from '#/theme.ts';
  * Constants.
  */
 
+/** Long enough for a view frame that will report its first height to have done so. */
+const VIEW_SETTLE_MS = 500;
+
 const REFUSING_SANDBOX_ORIGIN = inject('refusingSandboxOrigin');
 
 const REFUSAL_WAIT_MS = 1000;
@@ -524,6 +527,30 @@ describe('createLatestCheck', () => {
       'checked',
       'unchecked'
     ]);
+  });
+});
+
+describe('a view frame’s height', () => {
+  test('is reported only once the page has given the frame a width, and then at that width', async () => {
+    const runtime = startRuntime();
+    const frame = await addViewFrame('shown', 'light');
+    frame.style.width = '0';
+    const reports: number[] = [];
+    disposers.push(listenForFrameHeight(frame, SANDBOX_ORIGIN, height => reports.push(height)));
+
+    await runAndWait(runtime, [
+      {
+        name: 'shown',
+        javascript: 'export const shown = 1;',
+        viewShell: {html: '<p>A line of text long enough to wrap onto many lines at no width.</p>', css: ''}
+      }
+    ]);
+    await new Promise(resolve => window.setTimeout(resolve, VIEW_SETTLE_MS));
+    const beforeWidth = [...reports];
+    frame.style.width = '300px';
+
+    await expect.poll(() => reports.at(-1)).toBeGreaterThan(0);
+    expect(beforeWidth).toEqual([]);
   });
 });
 
