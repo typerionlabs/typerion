@@ -5,6 +5,7 @@ import {useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState} fro
 import type {ReactNode, RefObject} from 'react';
 
 import {useCreationRefusal} from '#/lib/creationRefusal.ts';
+import {chooseHostWords} from '#/lib/hostWords.ts';
 import {NewNotebookButton} from '#/NewNotebookButton.tsx';
 import {describeNotANotebook, writeConvertPrompt} from '#/otherNotebook.ts';
 import type {OtherNotebook} from '#/otherNotebook.ts';
@@ -64,7 +65,8 @@ export function OpenNotebookFile({
   // Keep the choice unavailable through navigation, not just through the storage write.
   const isLeaving = opening.isPending || opening.data?.outcome === 'opened';
   const problem = computeOpeningProblem(opening, refusal);
-  const writePrompt = host.slots?.convertPrompt ?? writeConvertPrompt;
+  const writePrompt: WritePrompt = (other, origin) =>
+    chooseHostWords(host.slots?.convertPrompt?.(other, origin), writeConvertPrompt(other, origin));
   if (presentation === 'button') {
     return (
       <div aria-busy={isLeaving}>

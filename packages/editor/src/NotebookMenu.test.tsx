@@ -300,6 +300,19 @@ test("a host's deletion heading replaces the default heading for the notebook it
   await expect.element(dialog.getByText("You can't get it back.", {exact: true})).toBeVisible();
 });
 
+test("a host's empty heading and consequence keep the default words, so the dialog keeps its name", async () => {
+  const memory = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const host: EditorHost = {
+    ...memory,
+    slots: {notebookDeletionHeading: () => '', notebookDeletionConsequence: () => ''}
+  };
+  await render(row(host, new QueryClient(), removeFrom(host.store)));
+  await openDelete();
+
+  const dialog = page.getByRole('alertdialog', {name: 'Delete this notebook?'});
+  await expect.element(dialog.getByText("You can't get it back.", {exact: true})).toBeVisible();
+});
+
 test('confirming removes the notebook while a pending deletion cannot be dismissed', async () => {
   const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
   const gate = createDeferred<void>();

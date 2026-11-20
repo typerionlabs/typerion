@@ -207,7 +207,7 @@ export type EditorHost = {
     ) => string | undefined;
     /**
      * The heading of a notebook's delete confirmation, in place of "Delete this notebook?", or
-     * `undefined` to keep that heading.
+     * `undefined` or `''` to keep that heading.
      */
     readonly notebookDeletionHeading?: (
       notebook: Pick<NotebookSummary, 'id' | 'title'>,
@@ -215,7 +215,7 @@ export type EditorHost = {
     ) => string | undefined;
     /**
      * What deleting a notebook does, said in its confirmation in place of "You can't get it back.", or
-     * `undefined` to keep that sentence.
+     * `undefined` or `''` to keep that sentence.
      */
     readonly notebookDeletionConsequence?: (
       notebook: Pick<NotebookSummary, 'id' | 'title'>,
@@ -223,7 +223,7 @@ export type EditorHost = {
     ) => string | undefined;
     /**
      * The prompt that asks an agent to convert another tool's notebook, given the app's `origin`, in
-     * place of the one that asks it for a file to open here.
+     * place of the one that asks it for a file to open here. An empty prompt keeps that one.
      */
     readonly convertPrompt?: (other: OtherNotebook, origin: string) => string;
     readonly settings?: readonly {

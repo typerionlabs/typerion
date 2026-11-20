@@ -13,6 +13,7 @@ import {useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode,
 
 import {useApp} from '#/AppProvider.tsx';
 import type {AppContextValue} from '#/AppProvider.tsx';
+import {chooseHostWords} from '#/lib/hostWords.ts';
 import type {PageAction} from '#/types/chrome.ts';
 import type {DraftActionApi} from '#/types/draftActions.ts';
 import type {EditorHost, NotebookMenuAction, NotebookStore, NotebookSummary} from '#/types/host.ts';
@@ -76,8 +77,11 @@ export function NotebookMenu(props: NotebookMenuProps) {
   const currentActions = useRef<NotebookMenuActions>({actions, download});
   const triggerSlot = useRef<HTMLSpanElement>(null);
   const note = host.slots?.notebookMenuNote?.(notebook, store);
-  const heading = host.slots?.notebookDeletionHeading?.(notebook, store) ?? DELETION_HEADING;
-  const consequence = host.slots?.notebookDeletionConsequence?.(notebook, store) ?? DELETION_CONSEQUENCE;
+  const heading = chooseHostWords(host.slots?.notebookDeletionHeading?.(notebook, store), DELETION_HEADING);
+  const consequence = chooseHostWords(
+    host.slots?.notebookDeletionConsequence?.(notebook, store),
+    DELETION_CONSEQUENCE
+  );
 
   useLayoutEffect(() => {
     currentActions.current = {actions, download};
