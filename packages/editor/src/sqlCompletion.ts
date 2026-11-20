@@ -20,6 +20,88 @@ const WORD_PART_PATTERN = /[A-Za-z0-9_]/;
 const IDENTIFIER_START_PATTERN = /[A-Za-z_]/;
 const WHITESPACE_PATTERN = /\s/;
 
+/** A column name SQL reads as written, unless it's a reserved word. */
+const BARE_IDENTIFIER_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+/** DuckDB's reserved words, which a column named one must be quoted to be read as. */
+const RESERVED_WORDS: ReadonlySet<string> = new Set([
+  'all',
+  'analyse',
+  'analyze',
+  'and',
+  'any',
+  'array',
+  'as',
+  'asc',
+  'asymmetric',
+  'both',
+  'case',
+  'cast',
+  'check',
+  'collate',
+  'column',
+  'constraint',
+  'create',
+  'default',
+  'deferrable',
+  'desc',
+  'describe',
+  'distinct',
+  'do',
+  'else',
+  'end',
+  'except',
+  'false',
+  'fetch',
+  'for',
+  'foreign',
+  'from',
+  'grant',
+  'group',
+  'having',
+  'in',
+  'initially',
+  'intersect',
+  'into',
+  'lateral',
+  'leading',
+  'limit',
+  'not',
+  'null',
+  'offset',
+  'on',
+  'only',
+  'or',
+  'order',
+  'pivot',
+  'pivot_longer',
+  'pivot_wider',
+  'placing',
+  'primary',
+  'qualify',
+  'references',
+  'returning',
+  'select',
+  'show',
+  'some',
+  'summarize',
+  'symmetric',
+  'table',
+  'then',
+  'to',
+  'trailing',
+  'true',
+  'union',
+  'unique',
+  'unpivot',
+  'using',
+  'variadic',
+  'when',
+  'where',
+  'window',
+  'with'
+]);
+
 const KEYWORDS: readonly string[] = [
   'select',
   'from',
@@ -80,7 +162,7 @@ export function computeSqlCompletions(
     return answer(
       quoted.from,
       quoted.prefix,
-      columnOptions(readColumnTables(source, quoted.from, catalog)),
+      columnOptions(readColumnTables(source, quoted.from, catalog), 'quoted'),
       quoted.to
     );
   }
@@ -122,7 +204,7 @@ export function computeSqlCompletions(
     const table =
       mentioned.get(qualifier) ?? catalog.tables.find(item => item.name.toLowerCase() === qualifier);
     if (table !== undefined) {
-      return answer(offset - prefix.length, prefix, columnOptions([table]));
+      return answer(offset - prefix.length, prefix, columnOptions([table], 'bare-when-read'));
     }
     const names = [...catalog.tables, ...catalog.names].filter(item =>
       item.name.toLowerCase().startsWith(`${qualifier}.`)
@@ -140,7 +222,7 @@ export function computeSqlCompletions(
     );
   }
   return answer(start, token, [
-    ...columnOptions([...new Set(mentioned.values())]),
+    ...columnOptions([...new Set(mentioned.values())], 'bare-when-read'),
     ...KEYWORDS.map(label => ({label, type: 'keyword', documentation: `SQL keyword: ${label}.`})),
     ...SQL_FUNCTIONS.map(fn => ({label: fn.name, type: 'function', documentation: describeSqlFunction(fn)}))
   ]);
@@ -193,7 +275,14 @@ function answer(
   return {from, to, options: options.filter(option => option.label.toLowerCase().startsWith(lower))};
 }
 
-function columnOptions(tables: readonly SqlCompletionTable[]): readonly SqlCompletionOption[] {
+/**
+ * A column as a suggestion. Its name goes in bare where SQL reads it as written, as an author types it,
+ * and quoted where it must be, or where the author has begun a quoted name.
+ */
+function columnOptions(
+  tables: readonly SqlCompletionTable[],
+  quoting: 'quoted' | 'bare-when-read'
+): readonly SqlCompletionOption[] {
   const columns = tables.flatMap(table => table.columns);
   return columns
     .filter(
@@ -204,8 +293,19 @@ function columnOptions(tables: readonly SqlCompletionTable[]): readonly SqlCompl
       label: column.name,
       type: 'property',
       detail: column.type,
-      apply: `"${column.name.replaceAll('"', '""')}"`
+      apply:
+        quoting === 'bare-when-read' && checkReadsBare(column.name)
+          ? column.name
+          : quoteIdentifier(column.name)
     }));
+}
+
+function checkReadsBare(name: string): boolean {
+  return BARE_IDENTIFIER_PATTERN.test(name) && !RESERVED_WORDS.has(name.toLowerCase());
+}
+
+function quoteIdentifier(name: string): string {
+  return `"${name.replaceAll('"', '""')}"`;
 }
 
 function readMentionedTables(

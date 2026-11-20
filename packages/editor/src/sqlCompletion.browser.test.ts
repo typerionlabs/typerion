@@ -104,7 +104,7 @@ test('the mounted SQL editor opens, narrows and accepts static notebook completi
     .poll(() => currentCompletions(view.state).map(option => option.label), {timeout: 60_000})
     .toContain('amount');
   await expect.poll(() => acceptCompletion(view), {timeout: 60_000}).toBe(true);
-  expect(view.state.doc.toString()).toBe('select s."amount" from cell.sales s');
+  expect(view.state.doc.toString()).toBe('select s.amount from cell.sales s');
 
   const quoted = 'select s."quote" from cell.sales s';
   const quotedOffset = quoted.indexOf('quote') + 'quote'.length;

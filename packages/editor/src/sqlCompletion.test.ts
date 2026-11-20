@@ -55,7 +55,7 @@ test('completes alias and table columns without replacing qualifiers', () => {
   const offset = source.indexOf('am') + 2;
   expect(complete(source, 'automatic', offset)).toEqual({
     from: offset - 2,
-    options: [{label: 'amount', type: 'property', detail: 'number', apply: '"amount"'}]
+    options: [{label: 'amount', type: 'property', detail: 'number', apply: 'amount'}]
   });
   expect(
     complete('select rows.c from other.rows rows', 'automatic', 'select rows.c'.length)?.options.map(
@@ -71,12 +71,12 @@ test('completes table lists and spaced qualifiers using the shared SQL scanner',
   const offset = source.indexOf('am') + 2;
   expect(complete(source, 'automatic', offset)).toMatchObject({
     from: offset - 2,
-    options: [{label: 'amount', type: 'property', detail: 'number', apply: '"amount"'}]
+    options: [{label: 'amount', type: 'property', detail: 'number', apply: 'amount'}]
   });
   expect(complete('select * from sales wh')?.options.map(option => option.label)).toContain('where');
 });
 
-test('escapes column identifiers and replaces existing quotes instead of doubling them', () => {
+test('quotes a column only where SQL must read it quoted, or the author began a quote', () => {
   const source = 'select s."quote" from sales s';
   const offset = source.indexOf('quote') + 'quote'.length;
   expect(complete(source, 'automatic', offset)).toMatchObject({

@@ -1232,8 +1232,10 @@ parameters. It also offers SQL keywords and common functions with documentation.
 are labeled as names with an unknown kind, not guessed to be tables or parameters. These requests
 do not execute cells or parse export previews.
 
-Column suggestions show the original header and insert a SQL-quoted identifier, doubling embedded
-double quotes. Accepting a suggestion replaces quotes already around the typed name.
+Column suggestions show the original header and insert it bare where SQL reads it as written. A name
+with other characters, or a reserved word such as `order`, goes in as a SQL-quoted identifier, doubling
+embedded double quotes. Accepting a suggestion replaces quotes already around the typed name, and keeps
+them.
 
 Before a query runs, DuckDB checks it against empty tables of the columns each table declares, so an
 unknown column shows on its name as you type. Only a single `SELECT` whose every table is a data cell,
