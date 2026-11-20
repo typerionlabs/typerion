@@ -67,3 +67,15 @@ it('leaves a fence inside a note unchecked, since the page shows it as text and 
   expect(template.slots.some(slot => 'diagram' in slot)).toBe(false);
   expect(await computeDiagramProblems(source)).toEqual([]);
 }, 30_000);
+
+it.each([0, 1, 2, 3])(
+  'checks a fence indented %i spaces after a note exactly when the page draws it',
+  async indent => {
+    const pad = ' '.repeat(indent);
+    const source = `See [^n].\n\n[^n]: A broken one:\n${pad}\`\`\`dot\n${pad}digraph { a -> }\n${pad}\`\`\`\n`;
+    const template = await renderTextTemplate(source);
+    const isDrawn = template.slots.some(slot => 'diagram' in slot);
+    expect((await computeDiagramProblems(source)).length > 0).toBe(isDrawn);
+  },
+  30_000
+);

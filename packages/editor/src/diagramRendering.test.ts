@@ -1,7 +1,7 @@
 import {describe, expect, it} from 'vitest';
 
 import {MAX_DIAGRAM_SOURCE_LENGTH} from '#/diagramLimits.ts';
-import {drawDiagram} from '#/diagramRendering.ts';
+import {checkDiagram, drawDiagram} from '#/diagramRendering.ts';
 import {renderTextTemplate} from '#/textRendering.ts';
 import {fillTextTemplate, listTemplateDiagrams} from '#/textTemplate.ts';
 
@@ -229,3 +229,11 @@ describe('real diagram drawing', () => {
     expect(html.querySelector('img')?.getAttribute('src')).toMatch(/^data:image\/svg\+xml,/);
   });
 });
+
+it('checks each diagram source once, so a cell’s prose edit asks no library again', async () => {
+  const source = 'digraph { checked -> once }';
+  const first = checkDiagram('dot', source);
+  expect(checkDiagram('dot', source)).toBe(first);
+  expect(await first).toBeUndefined();
+  expect(checkDiagram('dot', source)).toBe(first);
+}, 30_000);

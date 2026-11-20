@@ -10,6 +10,7 @@ import type {DiagramDrawing, DiagramProblem, FilledDiagram} from '#/textTemplate
 
 const CACHE_LIMIT = 64;
 const drawings = new Map<string, Promise<DiagramDrawing>>();
+const verdicts = new Map<string, Promise<DiagramProblem | undefined>>();
 
 /*
  * Helpers.
@@ -34,22 +35,32 @@ export function drawDiagram(diagram: FilledDiagram, theme: ColorScheme): Promise
   const pending = drawWithLibrary(diagram, theme).catch(error => ({
     problem: error instanceof Error ? error.message : 'This diagram can’t be drawn.'
   }));
-  if (drawings.size >= CACHE_LIMIT) {
-    const oldest = drawings.keys().next().value;
-    if (oldest !== undefined) {
-      drawings.delete(oldest);
-    }
-  }
-  drawings.set(key, pending);
+  remember(drawings, key, pending);
   return pending;
 }
 
 /**
- * Why a diagram's library can't read its source, or `undefined` when it can. Mermaid only parses, so
- * the check lays nothing out.
+ * Why a diagram's library can't draw its source, or `undefined` when it can. Each source is checked
+ * once: an edit to a cell's prose asks again of its diagrams, which answer from the last verdict. A
+ * check that couldn't run keeps no verdict, so the next ask tries again.
  * @sideEffect Loads the diagram's library.
  */
-export async function checkDiagram(
+export function checkDiagram(
+  language: FilledDiagram['language'],
+  source: string
+): Promise<DiagramProblem | undefined> {
+  const key = `${language}\n${source}`;
+  const known = verdicts.get(key);
+  if (known !== undefined) {
+    return known;
+  }
+  const pending = checkWithLibrary(language, source);
+  remember(verdicts, key, pending);
+  pending.catch(() => verdicts.delete(key));
+  return pending;
+}
+
+async function checkWithLibrary(
   language: FilledDiagram['language'],
   source: string
 ): Promise<DiagramProblem | undefined> {
@@ -59,6 +70,17 @@ export async function checkDiagram(
   }
   const {checkMermaid} = await import('#/mermaidDrawing.ts');
   return checkMermaid(source);
+}
+
+/** @sideEffect Adds `value` to `cache`, dropping its oldest entry past the limit. */
+function remember<T>(cache: Map<string, T>, key: string, value: T): void {
+  if (cache.size >= CACHE_LIMIT) {
+    const oldest = cache.keys().next().value;
+    if (oldest !== undefined) {
+      cache.delete(oldest);
+    }
+  }
+  cache.set(key, value);
 }
 
 async function drawWithLibrary(diagram: FilledDiagram, theme: ColorScheme): Promise<DiagramDrawing> {
