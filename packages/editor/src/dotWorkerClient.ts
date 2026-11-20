@@ -1,6 +1,12 @@
 import * as v from 'valibot';
 
-import {computeDotProblem, DOT_JOB_TIMEOUT_MS, dotReplySchema, dotRequestSchema} from '#/dotProtocol.ts';
+import {
+  computeDotProblem,
+  computeDotSvgProblem,
+  DOT_JOB_TIMEOUT_MS,
+  dotReplySchema,
+  dotRequestSchema
+} from '#/dotProtocol.ts';
 import type {DotReply, DotRequest} from '#/dotProtocol.ts';
 
 /*
@@ -68,17 +74,12 @@ export function createDotWorkerClient(
           return;
         }
         const parsed = v.safeParse(dotReplySchema, event instanceof MessageEvent ? event.data : undefined);
-        finish(
-          job,
-          parsed.success
-            ? parsed.output
-            : {type: 'problem', problem: computeDotProblem(parsed.issues, 'reply')}
-        );
+        finish(job, parsed.success ? parsed.output : readInvalidReply(parsed.issues));
       };
       const fail: EventListener = event => {
         event.preventDefault();
         finish(job, {
-          type: 'problem',
+          type: 'unavailable',
           problem: 'The Graphviz worker stopped before completing this diagram.'
         });
       };
@@ -93,7 +94,10 @@ export function createDotWorkerClient(
       worker.addEventListener('messageerror', fail);
       worker.postMessage(job.request);
     } catch {
-      finish(job, {type: 'problem', problem: 'The Graphviz worker could not start or receive this diagram.'});
+      finish(job, {
+        type: 'unavailable',
+        problem: 'The Graphviz worker could not start or receive this diagram.'
+      });
     }
   };
   return (request: DotRequest): Promise<DotReply> => {
@@ -116,9 +120,19 @@ export function createDotWorkerClient(
   };
 }
 
+/**
+ * A diagram too slow to draw in time isn't shown to be wrong: the page's drawing gives up at the same
+ * deadline, and a faster machine may finish it.
+ */
+/** An oversized drawing is the diagram's own problem. Any other bad reply is the worker's. */
+function readInvalidReply(issues: Parameters<typeof computeDotProblem>[0]): DotReply {
+  const problem = computeDotProblem(issues, 'reply');
+  return problem === computeDotSvgProblem() ? {type: 'problem', problem} : {type: 'unavailable', problem};
+}
+
 function deadlineReply(): DotReply {
   return {
-    type: 'problem',
+    type: 'unavailable',
     problem: `Graphviz exceeded its ${DOT_JOB_TIMEOUT_MS / 1_000}-second drawing deadline. Simplify this diagram.`
   };
 }

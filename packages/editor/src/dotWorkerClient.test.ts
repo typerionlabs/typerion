@@ -23,7 +23,7 @@ it('terminates an unresponsive worker at the full-job deadline and starts a fres
   const draw = createDotWorkerClient(createWorker);
   const failed = draw({source: 'digraph { a -> b }', theme: 'light'});
   await vi.advanceTimersByTimeAsync(DOT_JOB_TIMEOUT_MS);
-  expect(await failed).toEqual({type: 'problem', problem: expect.stringContaining('5-second')});
+  expect(await failed).toEqual({type: 'unavailable', problem: expect.stringContaining('5-second')});
   expect(first.terminate).toHaveBeenCalledTimes(1);
   const recovered = draw({source: 'digraph { a }', theme: 'dark'});
   first.reply({type: 'drawing', svg: '<svg>late</svg>'});
@@ -81,7 +81,9 @@ it.each([
   const draw = createDotWorkerClient(() => worker);
   const result = draw({source: 'digraph { a }', theme: 'light'});
   worker.reply(reply);
-  expect((await result).type).toBe('problem');
+  // Only an oversized drawing is the diagram's fault. A malformed reply is the worker's.
+  const isOversized = (reply.svg?.length ?? 0) > MAX_DOT_SVG_LENGTH;
+  expect((await result).type).toBe(isOversized ? 'problem' : 'unavailable');
   expect(worker.terminate).toHaveBeenCalledTimes(1);
 });
 
@@ -94,7 +96,7 @@ it.each(['error', 'messageerror'])(
     const draw = createDotWorkerClient(createWorker);
     const failed = draw({source: 'digraph { a }', theme: 'light'});
     broken.dispatchEvent(new Event(type, {cancelable: true}));
-    expect((await failed).type).toBe('problem');
+    expect((await failed).type).toBe('unavailable');
     expect(broken.terminate).toHaveBeenCalledTimes(1);
     const recovered = draw({source: 'digraph { b }', theme: 'light'});
     healthy.reply({type: 'drawing', svg: '<svg>recovered</svg>'});
@@ -114,8 +116,8 @@ it('handles startup and posting failures without keeping a worker or wedging lat
     })
     .mockReturnValueOnce(worker);
   const draw = createDotWorkerClient(createWorker);
-  expect((await draw({source: 'digraph { a }', theme: 'light'})).type).toBe('problem');
-  expect((await draw({source: 'digraph { b }', theme: 'light'})).type).toBe('problem');
+  expect((await draw({source: 'digraph { a }', theme: 'light'})).type).toBe('unavailable');
+  expect((await draw({source: 'digraph { b }', theme: 'light'})).type).toBe('unavailable');
   expect(worker.terminate).toHaveBeenCalledTimes(1);
 });
 

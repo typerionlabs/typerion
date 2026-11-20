@@ -5,7 +5,7 @@
  * diagram never loads them.
  */
 
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useState} from 'react';
 
 import type {CellProblem} from '#/cellProblems.ts';
 import type {CellRow} from '#/state/notebook.ts';
@@ -30,17 +30,14 @@ export type DiagramAnswer =
  * Constants.
  */
 
-const CHECKER_UNLOADED = 'The diagram checker couldn’t load. Reload the page to try again.';
+/** Why a host can't count on a notebook's diagrams yet, when the check couldn't run twice running. */
+const CHECK_UNAVAILABLE = 'The diagram check couldn’t run. Edit the notebook to try again.';
 
 /** Each cell's diagram problems, which hold only while the cell's source is the one checked. */
 const NO_ANSWERS: ReadonlyMap<string, DiagramAnswer> = new Map();
 
 /** A fence that may open a diagram. The checker reads the cell's Markdown to be sure. */
 const DIAGRAM_FENCE = /^ {0,3}`{3,}[ \t]*(?:mermaid|dot)(?:\s|$)/m;
-
-/*
- * Helpers.
- */
 
 /**
  * Each text cell's diagram problems, by cell name, for the source its compile check last read, and
@@ -56,33 +53,27 @@ export function useDiagramProblems(rows: readonly CellRow[]): {
 } {
   const cells = useEditorSelector(state => state.cells.entities);
   const [answers, setAnswers] = useState(NO_ANSWERS);
-  const asked = useRef(new Map<string, string>());
+  const [asker] = useState(() =>
+    createDiagramAsker(checkSource, (cellName, answer) =>
+      setAnswers(kept => new Map(kept).set(cellName, answer))
+    )
+  );
   const textRows = rows.filter(row => row.cell.language === 'md');
   const checkedSources = textRows.flatMap(row => {
     const source = cells[row.cell.name]?.checked?.source;
     return source === undefined ? [] : [{cellName: row.cell.name, source}];
   });
+  // A value, not the array, so the effect runs again only when a checked source changes.
+  const checkedKey = JSON.stringify(checkedSources);
 
   useEffect(() => {
-    const due = checkedSources.filter(
-      ({cellName, source}) => DIAGRAM_FENCE.test(source) && asked.current.get(cellName) !== source
-    );
-    for (const {cellName, source} of due) {
-      asked.current.set(cellName, source);
-      void import('#/diagramDiagnostics.ts')
-        .then(({computeDiagramProblems}) => computeDiagramProblems(source))
-        .then(
-          problems => {
-            setAnswers(kept => new Map(kept).set(cellName, {source, problems}));
-          },
-          () => {
-            // The cell's next edit asks again. Until then a host can't count on its diagrams.
-            asked.current.delete(cellName);
-            setAnswers(kept => new Map(kept).set(cellName, {source, failure: CHECKER_UNLOADED}));
-          }
-        );
+    const sources = JSON.parse(checkedKey) as typeof checkedSources;
+    for (const {cellName, source} of sources) {
+      if (DIAGRAM_FENCE.test(source)) {
+        asker.ask(cellName, source);
+      }
     }
-  }, [checkedSources]);
+  }, [asker, checkedKey]);
 
   return {
     problems: new Map(
@@ -95,6 +86,44 @@ export function useDiagramProblems(rows: readonly CellRow[]): {
       textRows.map(row => ({cellName: row.cell.name, source: row.cell.source})),
       answers
     )
+  };
+}
+
+/*
+ * Helpers.
+ */
+
+/**
+ * Asks `check` about each cell's source once, and hands on only the answer about the source last asked,
+ * so a slow answer about older text never replaces a newer one. A check that couldn't run answers with
+ * a failure, and the cell's next source asks again.
+ */
+export function createDiagramAsker(
+  check: (source: string) => Promise<readonly CellProblem[]>,
+  onAnswer: (cellName: string, answer: DiagramAnswer) => void
+): {readonly ask: (cellName: string, source: string) => void} {
+  const asked = new Map<string, string>();
+  return {
+    ask: (cellName, source) => {
+      if (asked.get(cellName) === source) {
+        return;
+      }
+      asked.set(cellName, source);
+      const isCurrent = () => asked.get(cellName) === source;
+      void check(source).then(
+        problems => {
+          if (isCurrent()) {
+            onAnswer(cellName, {source, problems});
+          }
+        },
+        () => {
+          if (isCurrent()) {
+            asked.delete(cellName);
+            onAnswer(cellName, {source, failure: CHECK_UNAVAILABLE});
+          }
+        }
+      );
+    }
   };
 }
 
@@ -127,4 +156,18 @@ export function computeDiagramGate(
     0
   );
   return {kind: 'checked', errorCount};
+}
+
+/**
+ * A cell's diagram problems, asked twice before giving up, since a check that couldn't run, such as a
+ * worker that didn't start, says nothing about the diagrams.
+ * @sideEffect Loads the diagram checker and a diagram's library.
+ */
+async function checkSource(source: string): Promise<readonly CellProblem[]> {
+  const ask = async () => (await import('#/diagramDiagnostics.ts')).computeDiagramProblems(source);
+  try {
+    return await ask();
+  } catch {
+    return ask();
+  }
 }

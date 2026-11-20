@@ -1,6 +1,8 @@
-import {describe, expect, it} from 'vitest';
+import {describe, expect, it, vi} from 'vitest';
 
-import {computeDiagramGate} from '#/diagramChecks.ts';
+import {createDeferred} from '#/async.fixture.ts';
+import type {CellProblem} from '#/cellProblems.ts';
+import {computeDiagramGate, createDiagramAsker} from '#/diagramChecks.ts';
 
 /*
  * Constants.
@@ -25,6 +27,51 @@ const ERROR = {
  * Tests.
  */
 
+describe('createDiagramAsker', () => {
+  it('drops a slow answer about older text, so the newer one stands and the gate settles', async () => {
+    const slow = createDeferred<readonly CellProblem[]>();
+    const check = vi
+      .fn<(source: string) => Promise<readonly CellProblem[]>>()
+      .mockReturnValueOnce(slow.promise)
+      .mockResolvedValueOnce([ERROR]);
+    const answers = new Map<string, Parameters<Parameters<typeof createDiagramAsker>[1]>[1]>();
+    const asker = createDiagramAsker(check, (cellName, answer) => answers.set(cellName, answer));
+
+    asker.ask('notes', DIAGRAM);
+    asker.ask('notes', EDITED);
+    await vi.waitFor(() => expect(answers.get('notes')).toEqual({source: EDITED, problems: [ERROR]}));
+    slow.resolve([]);
+    await slow.promise;
+    await Promise.resolve();
+
+    expect(answers.get('notes')).toEqual({source: EDITED, problems: [ERROR]});
+    expect(computeDiagramGate([{cellName: 'notes', source: EDITED}], answers)).toEqual({
+      kind: 'checked',
+      errorCount: 1
+    });
+  });
+
+  it('answers a check that couldn’t run with a failure, and asks again when the same text comes back', async () => {
+    const check = vi
+      .fn<(source: string) => Promise<readonly CellProblem[]>>()
+      .mockRejectedValueOnce(new Error('worker stopped'))
+      .mockResolvedValueOnce([]);
+    const answers = new Map<string, Parameters<Parameters<typeof createDiagramAsker>[1]>[1]>();
+    const asker = createDiagramAsker(check, (cellName, answer) => answers.set(cellName, answer));
+
+    asker.ask('notes', DIAGRAM);
+    await vi.waitFor(() =>
+      expect(answers.get('notes')).toEqual({
+        source: DIAGRAM,
+        failure: 'The diagram check couldn’t run. Edit the notebook to try again.'
+      })
+    );
+    asker.ask('notes', DIAGRAM);
+    await vi.waitFor(() => expect(answers.get('notes')).toEqual({source: DIAGRAM, problems: []}));
+    expect(check).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('computeDiagramGate', () => {
   it('waits for an answer about the text as it stands, never one about older text', () => {
     const answers = new Map([['notes', {source: DIAGRAM, problems: []}]]);
@@ -44,11 +91,12 @@ describe('computeDiagramGate', () => {
     expect(computeDiagramGate(sources, answers)).toEqual({kind: 'checked', errorCount: 1});
   });
 
-  it('says when the checker couldn’t load, so a host doesn’t wait for it forever', () => {
-    const answers = new Map([['notes', {source: DIAGRAM, failure: 'The diagram checker couldn’t load.'}]]);
+  it('says when the check couldn’t run, so a host doesn’t wait for it forever', () => {
+    const failure = 'The diagram check couldn’t run. Edit the notebook to try again.';
+    const answers = new Map([['notes', {source: DIAGRAM, failure}]]);
     expect(computeDiagramGate([{cellName: 'notes', source: DIAGRAM}], answers)).toEqual({
       kind: 'crashed',
-      message: 'The diagram checker couldn’t load.'
+      message: failure
     });
   });
 });

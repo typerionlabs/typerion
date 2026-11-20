@@ -49,7 +49,7 @@ async function draw(input: unknown): Promise<DotReply> {
   try {
     return await render(parsed.output);
   } catch {
-    return {type: 'problem', problem: 'Graphviz could not complete this diagram.'};
+    return {type: 'unavailable', problem: 'Graphviz could not complete this diagram.'};
   }
 }
 
