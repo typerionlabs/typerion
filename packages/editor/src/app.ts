@@ -10,6 +10,7 @@ export type {IndexSection} from '#/LibraryIndex.tsx';
 export {LibraryPage} from '#/LibraryPage.tsx';
 export type {LibraryPageArticle} from '#/LibraryPage.tsx';
 export {OpenNotebookFile} from '#/OpenNotebookFile.tsx';
+export type {OtherNotebook} from '#/otherNotebook.ts';
 export {PageFrame} from '#/PageFrame.tsx';
 export {PageHeading} from '#/PageHeading.tsx';
 export {SHELL_HEAD_SCRIPT} from '#/shellScript.ts';

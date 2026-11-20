@@ -3,6 +3,7 @@ import {readTouchReach} from '@typerionlabs/ui/testing/pointer';
 import {expect, test} from 'vitest';
 import {render} from 'vitest-browser-react';
 
+import {writeConvertPrompt} from '#/otherNotebook.ts';
 import {OtherNotebookNote} from '#/OtherNotebookNote.tsx';
 
 /*
@@ -17,7 +18,9 @@ const TOUCH_TARGET_PX = 44;
  */
 
 test('on a touch screen Copy prompt reaches a finger', async () => {
-  const screen = await render(<OtherNotebookNote other={{kind: 'jupyter', fileName: 'stars.ipynb'}} />);
+  const screen = await render(
+    <OtherNotebookNote other={{kind: 'jupyter', fileName: 'stars.ipynb'}} writePrompt={writeConvertPrompt} />
+  );
   const copy = screen.getByRole('button', {name: 'Copy prompt', exact: true});
 
   await expect.element(copy).toBeVisible();

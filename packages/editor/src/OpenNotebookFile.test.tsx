@@ -15,6 +15,7 @@ import {createDeferred} from '#/async.fixture.ts';
 import {createBrowserStore} from '#/createBrowserStore.ts';
 import {createMemoryHost, SAMPLE_ID, SAMPLE_OPENING} from '#/host.fixture.ts';
 import {OpenNotebookFile} from '#/OpenNotebookFile.tsx';
+import type {OtherNotebook} from '#/otherNotebook.ts';
 import type {EditorHost} from '#/types/host.ts';
 
 /*
@@ -533,6 +534,31 @@ test('Copy prompt copies the prompt from the keyboard and says so politely', asy
 
   expect(writeText).toHaveBeenCalledExactlyOnceWith(writeExpectedPrompt('stars.ipynb'));
   await expect.element(status).toHaveTextContent('Prompt copied');
+});
+
+test("a host's convert prompt takes the place of the file prompt", async () => {
+  const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const convertPrompt = vi.fn(
+    (other: OtherNotebook, origin: string) => `Convert ${other.fileName} and save it at ${origin}/mcp.`
+  );
+  const host: EditorHost = {...base, slots: {convertPrompt}};
+  const screen = await render(
+    <AppProvider host={host} queryClient={new QueryClient()}>
+      <OpenNotebookFile host={host} />
+    </AppProvider>
+  );
+
+  await chooseFile(screen, new File([JUPYTER_TEXT], 'stars.ipynb'));
+
+  const note = screen.getByRole('group', {name: 'Convert stars.ipynb', exact: true});
+  await expect.element(note).toBeVisible();
+  expect(readParagraphs(note.element())[1]).toBe(
+    `Convert stars.ipynb and save it at ${window.location.origin}/mcp.`
+  );
+  expect(convertPrompt).toHaveBeenCalledWith(
+    {kind: 'jupyter', fileName: 'stars.ipynb'},
+    window.location.origin
+  );
 });
 
 test('a file name with markup shows as written in the note and the prompt', async () => {

@@ -6,7 +6,7 @@ import type {ReactNode, RefObject} from 'react';
 
 import {useCreationRefusal} from '#/lib/creationRefusal.ts';
 import {NewNotebookButton} from '#/NewNotebookButton.tsx';
-import {describeNotANotebook} from '#/otherNotebook.ts';
+import {describeNotANotebook, writeConvertPrompt} from '#/otherNotebook.ts';
 import type {OtherNotebook} from '#/otherNotebook.ts';
 import {OtherNotebookNote} from '#/OtherNotebookNote.tsx';
 import type {EditorHost} from '#/types/host.ts';
@@ -27,6 +27,7 @@ type NotebookOpened =
   | {readonly outcome: 'opened'; readonly id: string}
   | {readonly outcome: 'other'; readonly other: OtherNotebook};
 type NotebookImportMutation = UseMutationResult<NotebookOpened, Error, NotebookImport>;
+type WritePrompt = NonNullable<NonNullable<EditorHost['slots']>['convertPrompt']>;
 
 class CreationRefused extends Error {}
 
@@ -63,6 +64,7 @@ export function OpenNotebookFile({
   // Keep the choice unavailable through navigation, not just through the storage write.
   const isLeaving = opening.isPending || opening.data?.outcome === 'opened';
   const problem = computeOpeningProblem(opening, refusal);
+  const writePrompt = host.slots?.convertPrompt ?? writeConvertPrompt;
   if (presentation === 'button') {
     return (
       <div aria-busy={isLeaving}>
@@ -83,6 +85,7 @@ export function OpenNotebookFile({
           isLeaving={isLeaving}
           problemId={problemId}
           problem={problem}
+          writePrompt={writePrompt}
         />
       </div>
     );
@@ -94,7 +97,13 @@ export function OpenNotebookFile({
       isRefused={refusal !== undefined}
       problemId={problemId}
     >
-      <OpenNotebookFeedback opening={opening} isLeaving={isLeaving} problemId={problemId} problem={problem} />
+      <OpenNotebookFeedback
+        opening={opening}
+        isLeaving={isLeaving}
+        problemId={problemId}
+        problem={problem}
+        writePrompt={writePrompt}
+      />
     </OpenNotebookRow>
   );
 }
@@ -139,12 +148,14 @@ function OpenNotebookFeedback({
   opening,
   isLeaving,
   problemId,
-  problem
+  problem,
+  writePrompt
 }: {
   opening: NotebookImportMutation;
   isLeaving: boolean;
   problemId: string;
   problem: string | undefined;
+  writePrompt: WritePrompt;
 }) {
   return (
     <>
@@ -158,7 +169,9 @@ function OpenNotebookFeedback({
           {problem}
         </p>
       )}
-      {opening.data?.outcome === 'other' && <OtherNotebookNote other={opening.data.other} />}
+      {opening.data?.outcome === 'other' && (
+        <OtherNotebookNote other={opening.data.other} writePrompt={writePrompt} />
+      )}
     </>
   );
 }

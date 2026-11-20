@@ -1,12 +1,7 @@
 import {Button, checkGlyph, copyGlyph, Icon} from '@typerionlabs/ui';
 
 import {useClipboardCopy} from '#/lib/clipboardCopy.ts';
-import {
-  COPY_PROMPT_LABEL,
-  PROMPT_COPIED,
-  writeConvertPrompt,
-  writeOtherNotebookNote
-} from '#/otherNotebook.ts';
+import {COPY_PROMPT_LABEL, PROMPT_COPIED, writeOtherNotebookNote} from '#/otherNotebook.ts';
 import type {OtherNotebook} from '#/otherNotebook.ts';
 import {css, cx} from '#styled-system/css/index.js';
 
@@ -18,8 +13,14 @@ import {css, cx} from '#styled-system/css/index.js';
  * What an opened file that is another tool's notebook is, and the prompt that asks the author's agent to
  * convert it, by the guide on the app the author is using.
  */
-export function OtherNotebookNote({other}: {other: OtherNotebook}) {
-  const prompt = writeConvertPrompt(other, window.location.origin);
+export function OtherNotebookNote({
+  other,
+  writePrompt
+}: {
+  other: OtherNotebook;
+  writePrompt: (other: OtherNotebook, origin: string) => string;
+}) {
+  const prompt = writePrompt(other, window.location.origin);
   const {isCopied, copy} = useClipboardCopy(prompt);
   return (
     <div className={note} role="group" aria-label={`Convert ${other.fileName}`}>

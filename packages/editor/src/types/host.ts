@@ -4,6 +4,7 @@ import type {FileAnswer, PackageStores, SandboxSeparation} from '@typerionlabs/r
 import type {Glyph} from '@typerionlabs/ui';
 import type {ComponentType, ReactNode} from 'react';
 
+import type {OtherNotebook} from '#/otherNotebook.ts';
 import type {PageAction} from '#/types/chrome.ts';
 import type {DraftActionApi, DraftSlots} from '#/types/draftActions.ts';
 import type {ImportableSpecifier} from '#/types/language.ts';
@@ -206,6 +207,11 @@ export type EditorHost = {
       notebook: Pick<NotebookSummary, 'id' | 'title'>,
       store: NotebookStore
     ) => string | undefined;
+    /**
+     * The prompt that asks an agent to convert another tool's notebook, given the app's `origin`, in
+     * place of the one that asks it for a file to open here.
+     */
+    readonly convertPrompt?: (other: OtherNotebook, origin: string) => string;
     readonly settings?: readonly {
       readonly label: string;
       readonly render: (section: {readonly onClose: () => void}) => ReactNode;
