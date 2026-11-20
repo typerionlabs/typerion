@@ -170,6 +170,39 @@ test('a notebook a cell of which has a type error is refused for readers, though
   );
 });
 
+test('a reader is shown no problem for an import nothing reads, which only the editor fades', async () => {
+  const notebook = readNotebook(
+    "```ts {#shared}\nexport const shared = 1;\n```\n\n```ts {#reader}\nimport {shared} from 'cell:shared';\nexport const reader = 2;\n```\n"
+  );
+  const build: BuildResult = {
+    problems: [
+      {
+        kind: 'cell',
+        cell: 'reader',
+        range: {line: 1, column: 9, endLine: 1, endColumn: 15},
+        severity: 'unused',
+        code: 'ts6133',
+        message: "'shared' is declared but its value is never read."
+      }
+    ],
+    built: {
+      javascriptByCell: new Map([
+        ['shared', 'export const shared = 1;'],
+        ['reader', 'export const reader = 2;']
+      ]),
+      moduleUrlByPackage: new Map(),
+      definitionPositionsByCell: new Map(),
+      valueExportsByCell: new Map()
+    },
+    lockAdditions: {},
+    packageFailures: []
+  };
+
+  const source = await prepareNotebookReader({notebook, build});
+
+  expect(source.problems).toEqual({});
+});
+
 test('real prose determines cross-cell note and citation order, including after reuse and reorder', async () => {
   const first = prose('first', 'First [@b] [^later].\n\n[^early]: Early cites [@note].', {name: 'opening'});
   const second = prose('second', 'Second [@a] [^early].\n\n[^later]: Later.', {name: 'closing'});

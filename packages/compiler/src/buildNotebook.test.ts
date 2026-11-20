@@ -1013,7 +1013,8 @@ describe.shuffle('buildNotebook', () => {
     const result = await buildNotebook(tools, notebook, resolveNode);
 
     expect(result.built).toBeUndefined();
-    expect(result.problems).toMatchObject([
+    // An import the box doesn't read is also faded, which is apart from where its failure sits.
+    expect(result.problems.filter(problem => problem.severity !== 'unused')).toMatchObject([
       {
         kind: 'cell',
         cell: 'cell-1',
@@ -1033,7 +1034,7 @@ describe.shuffle('buildNotebook', () => {
     const gone = await buildNotebook(tools, readNotebook(removed), resolve);
     const typo = await buildNotebook(
       tools,
-      readNotebook("import {peak} from 'typerion:lab/gonne';"),
+      readNotebook("import {peak} from 'typerion:lab/gonne';\nexport const twice = peak * 2;"),
       resolve
     );
 

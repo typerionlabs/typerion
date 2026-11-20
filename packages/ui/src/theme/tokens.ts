@@ -862,7 +862,9 @@ export const semanticTokens = defineSemanticTokens({
     disabled: {value: {base: '{opacity.45}', _highContrast: '{opacity.100}'}},
     busy: {value: '{opacity.60}'},
     // A calendar's day of another month, there to keep the weeks whole.
-    outsideMonth: {value: '{opacity.50}'}
+    outsideMonth: {value: '{opacity.50}'},
+    // Code nothing reads, such as an unused import, still legible beside the code around it.
+    unused: {value: {base: '{opacity.60}', _highContrast: '{opacity.100}'}}
   }
 });
 

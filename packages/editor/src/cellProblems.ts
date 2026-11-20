@@ -77,6 +77,13 @@ export function checkIsTypeCheckerCode(code: string): boolean {
   return TYPE_CHECKER_CODES.some(pattern => pattern.test(code));
 }
 
+/** The problems a list names. An unused import is faded in the code, which is all it needs. */
+export function listNamedProblems<T extends Pick<CellProblem, 'severity'>>(
+  problems: readonly T[]
+): readonly T[] {
+  return problems.filter(problem => problem.severity !== 'unused');
+}
+
 /** Keeps both checkers' diagnostics in compiler-then-prose order. */
 export function mergeCellProblems(
   compiled: readonly CellProblem[],

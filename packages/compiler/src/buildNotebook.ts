@@ -122,6 +122,15 @@ const SEVERITY_BY_CATEGORY: Readonly<Record<TypeScriptDiagnostic['category'], Pr
   3: 'info'
 };
 
+/**
+ * TypeScript's reports of a declaration nothing reads: a name, every name of an import, every element of
+ * a destructuring, or every variable of a declaration.
+ */
+const UNUSED_CODES: ReadonlySet<number> = new Set([6133, 6192, 6196, 6198, 6199]);
+
+/** An import statement that starts a line, through the module string that ends it. */
+const IMPORT_STATEMENT = /^[ \t]*import\b[^'"]*?(['"])[^'"\n]+\1/gm;
+
 /** TypeScript's "Cannot find module", which a node the resolver failed to load would repeat. */
 const MISSING_MODULE_CODE = 2307;
 
@@ -259,7 +268,11 @@ export async function buildNotebook(
   const checked = [
     ...relabelPackageFailures(
       placeDiagnostics(
-        diagnostics.filter(diagnostic => !checkRepeatsFailure(diagnostic, failures)),
+        diagnostics.filter(
+          diagnostic =>
+            !checkRepeatsFailure(diagnostic, failures) &&
+            (!checkIsUnusedReport(diagnostic) || checkIsUnusedCellImport(diagnostic, layout))
+        ),
         layout,
         {acquired, nodes: imported.nodes}
       ),
@@ -1053,6 +1066,25 @@ function placeSqlNonTables(
   );
 }
 
+function checkIsUnusedReport(diagnostic: TypeScriptDiagnostic): boolean {
+  return diagnostic.reportsUnnecessary === true && UNUSED_CODES.has(diagnostic.code);
+}
+
+/**
+ * Whether an unused report sits in an import statement of a cell's own source. An unused declaration
+ * anywhere else, in a cell or in code Typerion made, is a draft's loose end, not a problem.
+ */
+function checkIsUnusedCellImport(diagnostic: TypeScriptDiagnostic, layout: NotebookProgram): boolean {
+  const cell = layout.cells.find(candidate => candidate.path === diagnostic.fileName);
+  if (cell?.module.kind !== 'source') {
+    return false;
+  }
+  const text = layout.files.get(cell.path) ?? '';
+  return Array.from(text.matchAll(IMPORT_STATEMENT)).some(
+    match => diagnostic.pos >= match.index && diagnostic.pos < match.index + match[0].length
+  );
+}
+
 function describeNotebookDiagnostic(
   diagnostic: TypeScriptDiagnostic,
   specifierByPath: ReadonlyMap<string, string>
@@ -1074,7 +1106,7 @@ function describeDiagnostic(
   diagnostic: TypeScriptDiagnostic
 ): Pick<CompileProblem, 'severity' | 'code' | 'message'> {
   return {
-    severity: SEVERITY_BY_CATEGORY[diagnostic.category],
+    severity: checkIsUnusedReport(diagnostic) ? 'unused' : SEVERITY_BY_CATEGORY[diagnostic.category],
     code: `ts${diagnostic.code}`,
     message: computeMessage(diagnostic)
   };

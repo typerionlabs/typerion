@@ -1,0 +1,22 @@
+{
+  "problems": [
+    {
+      "cell": "area",
+      "line": 19,
+      "column": 17,
+      "endLine": 19,
+      "endColumn": 21,
+      "severity": "unused",
+      "code": "ts6133"
+    },
+    {
+      "cell": "area",
+      "line": 21,
+      "column": 9,
+      "endLine": 21,
+      "endColumn": 21,
+      "severity": "unused",
+      "code": "ts6133"
+    }
+  ]
+}

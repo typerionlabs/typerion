@@ -18,6 +18,7 @@ import {CellControls} from '#/CellControls.tsx';
 import {CellHeading} from '#/CellHeading.tsx';
 import type {CellAuthoring} from '#/CellHeading.tsx';
 import {CellMenu} from '#/CellMenu.tsx';
+import {listNamedProblems} from '#/cellProblems.ts';
 import type {CellProblem} from '#/cellProblems.ts';
 import {ConsoleLogList, useIsLongRunning} from '#/cellRuntimeView.tsx';
 import {computeCellStatus} from '#/cellStatus.ts';
@@ -600,12 +601,13 @@ function ProblemList({
   onReveal: ((problem: CellProblem) => void) | undefined;
   onApplyFix: CellEditorLinks['onApplyFix'];
 }) {
-  if (problems.length === 0) {
+  const named = listNamedProblems(problems);
+  if (named.length === 0) {
     return undefined;
   }
   return (
     <ul className={problemList} aria-label="Type errors">
-      {problems.map(problem => (
+      {named.map(problem => (
         <li className={problemItem} key={`${problem.from}:${problem.code}:${problem.message}`}>
           <span className={problemLocation}>
             {onReveal === undefined ? (

@@ -37,7 +37,7 @@ import {completeBibtex} from '#/bibtexCompletion.ts';
 import type {CellProblem} from '#/cellProblems.ts';
 import {citationCompletionSource, noteCompletionSource} from '#/citationCompletion.ts';
 import {EDITOR_KEYBOARD_HINT_ID} from '#/EditorKeyboardHint.tsx';
-import {editorTheme, highlightStyle} from '#/editorTheme.ts';
+import {UNUSED_MARK_CLASS, editorTheme, highlightStyle} from '#/editorTheme.ts';
 import {completeLatexCommand, formulaEditing} from '#/formulaEditing.ts';
 import {cursorHover, goToDefinition, languageCompletionSources, languageHover} from '#/languageFeatures.ts';
 import type {SymbolActions} from '#/languageFeatures.ts';
@@ -470,7 +470,10 @@ function computeDiagnostics(
     return {
       from,
       to: Math.min(Math.max(problem.to, from), length),
-      severity: problem.severity,
+      // An unused import is faded, as editors show one, and never underlined as a problem.
+      ...(problem.severity === 'unused'
+        ? {severity: 'hint' as const, markClass: UNUSED_MARK_CLASS}
+        : {severity: problem.severity}),
       message: problem.message,
       source: problem.code,
       actions

@@ -148,6 +148,21 @@ describe('checkNotebook', () => {
     ]);
   });
 
+  it('prints nothing for an import nothing reads, which the editor only fades', async () => {
+    const source =
+      "---\ntyperion: 1\n---\n\n```ts {#light}\nimport {speedOfLight} from 'typerion:physics/constants';\n\nexport const a = 1;\n```\n";
+
+    const {problems, built} = await checkNotebook(
+      await loadCompileTools(),
+      source,
+      resolveImports,
+      loadNoRParser
+    );
+
+    expect(problems).toEqual([]);
+    expect(built?.build.problems.map(problem => problem.severity)).toEqual(['unused']);
+  });
+
   it('reports a removed import in the same words the editor shows, as an error', async () => {
     const source = "---\ntyperion: 1\n---\n\n```ts {#reader}\nimport {peak} from 'typerion:lab/gone';\n```\n";
 

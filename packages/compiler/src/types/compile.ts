@@ -32,7 +32,8 @@ export type DependencyResolution =
   | {readonly kind: 'removed'}
   | {readonly kind: 'failed'; readonly reason: string};
 
-export type ProblemSeverity = 'error' | 'warning' | 'info';
+/** `unused` is an import nothing reads, which the editor fades and never lists, counts or stops on. */
+export type ProblemSeverity = 'error' | 'warning' | 'info' | 'unused';
 
 /** Where a problem sits in its cell's source: lines and columns count from 1, and the end is exclusive. */
 export type CellRange = {
@@ -233,6 +234,8 @@ export type TypeScriptDiagnostic = {
   /** 0 warning, 1 error, 2 suggestion, 3 message. */
   readonly category: 0 | 1 | 2 | 3;
   readonly text: string;
+  /** Whether it reports code nothing reads, which an editor fades. */
+  readonly reportsUnnecessary?: boolean;
   readonly messageChain?: readonly TypeScriptDiagnostic[];
   /** The language service's fixes, each only edits to this diagnostic's own file. */
   readonly fixes?: readonly TypeScriptFix[];

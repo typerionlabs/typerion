@@ -20,6 +20,9 @@ const TIP_WIDTH = `min(${token.var('sizes.languageDocs.width')}, calc(100vw - 2 
 
 const BORDER = `${token.var('borderWidths.control')} solid ${token.var('colors.border')}`;
 
+/** Marks code nothing reads, such as an unused import, which the editor fades instead of underlining. */
+export const UNUSED_MARK_CLASS = 'cm-typerion-unused';
+
 /**
  * Drawn from the design system's CSS variables, so the editor follows the page's light, dark and
  * contrast modes without rebuilding its extensions. Its metrics match `EditorStandIn`'s, so the swap
@@ -276,6 +279,10 @@ const chromeTheme = EditorView.theme({
   },
   '.cm-diagnostic-error': {
     borderLeftColor: token.var('colors.danger')
+  },
+  [`.cm-lintRange-hint.${UNUSED_MARK_CLASS}`]: {
+    backgroundImage: 'none',
+    opacity: token.var('opacity.unused')
   },
   '.cm-lintRange-error': {
     backgroundImage: 'none',

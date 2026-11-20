@@ -186,6 +186,32 @@ test("the problem list offers every fix the underline's tooltip does, by its who
   expect(applied).toEqual([FIXABLE_TITLES[1]]);
 });
 
+test('an unused import is faded in the code, without an underline or a place in the problem list', async () => {
+  editorLoading.resolve();
+  const unused: CellProblem = {
+    from: 13,
+    to: 18,
+    line: 1,
+    column: 14,
+    severity: 'unused',
+    message: "'total' is declared but its value is never read.",
+    code: 'TS6133',
+    isTypeError: true
+  };
+  const screen = await render(<FixableCell onApplyFix={() => undefined} problem={unused} />);
+
+  const faded = await vi.waitFor(() => {
+    const range = document.querySelector<HTMLElement>('.cm-lintRange-hint.cm-typerion-unused');
+    expect(range).not.toBeNull();
+    return range!;
+  });
+
+  expect(faded.textContent).toBe('total');
+  expect(Number(getComputedStyle(faded).opacity)).toBeLessThan(1);
+  expect(getComputedStyle(faded).backgroundImage).toBe('none');
+  expect(screen.container.querySelector('[aria-label="Type errors"]')).toBeNull();
+});
+
 test('opening prose source cannot steal a newer deferred editor focus', async () => {
   onTestFinished(() => editorLoading.resolve());
   const registry = createEditorRegistry();

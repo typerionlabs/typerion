@@ -242,6 +242,8 @@ export function computeBaseFiles(
   const tsconfig = JSON.stringify({
     compilerOptions: {
       strict: true,
+      // For the unused imports the editor fades. A build drops every other unused declaration.
+      noUnusedLocals: true,
       target: 'es2022',
       module: 'esnext',
       moduleResolution: 'bundler',

@@ -26,7 +26,7 @@ export type Problem = {
   readonly cell: string | null;
   readonly line: number | null;
   readonly column: number | null;
-  readonly severity: ProblemSeverity;
+  readonly severity: Exclude<ProblemSeverity, 'unused'>;
   readonly message: string;
   readonly language: CellLanguage | null;
 };
@@ -116,7 +116,7 @@ export async function checkNotebook(
     ...fileProblems,
     ...result.problems
       .filter(problem => !checkIsUncheckedImport(problem, unchecked))
-      .map(problem => describeCompileProblem(problem, languages))
+      .flatMap(problem => describeCompileProblem(problem, languages))
   ];
   const r = await checkRCells(read.notebook, loadRParser);
   const notices = [
@@ -152,17 +152,21 @@ function describeFileProblem(problem: FileProblem): Problem {
   return {cell: null, line, column: null, severity, message, language: null};
 }
 
+/** The problem as the check prints it, or none for an unused import, which the editor only fades. */
 function describeCompileProblem(
   problem: CompileProblem,
   languages: ReadonlyMap<string, CellLanguage>
-): Problem {
+): readonly Problem[] {
   const {severity, message} = softenUnreachable(problem);
+  if (severity === 'unused') {
+    return [];
+  }
   if (problem.kind === 'notebook') {
-    return {cell: null, line: null, column: null, severity, message, language: null};
+    return [{cell: null, line: null, column: null, severity, message, language: null}];
   }
   const {cell, range} = problem;
   const language = languages.get(cell) ?? null;
-  return {cell, line: range?.line ?? null, column: range?.column ?? null, severity, message, language};
+  return [{cell, line: range?.line ?? null, column: range?.column ?? null, severity, message, language}];
 }
 
 /**

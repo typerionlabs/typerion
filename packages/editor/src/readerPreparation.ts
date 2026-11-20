@@ -7,7 +7,7 @@ import {readerImportsSchema} from '@typerionlabs/runtime/schemas';
 import {formatFileSize, roundFileSize} from '@typerionlabs/ui/fileSize';
 import * as v from 'valibot';
 
-import {computeCellProblems, mergeCellProblems} from '#/cellProblems.ts';
+import {computeCellProblems, listNamedProblems, mergeCellProblems} from '#/cellProblems.ts';
 import type {CellProblem} from '#/cellProblems.ts';
 import {computeNotebookText} from '#/notebookText.ts';
 import type {NotebookTextCell} from '#/notebookText.ts';
@@ -84,7 +84,7 @@ export async function prepareNotebookReader({
       ? computeCellProblems(build.problems, cell.name, cell.source)
       : NO_PROBLEMS;
     const prose = text.notebook.cells.get(cell.name)?.problems ?? NO_PROBLEMS;
-    const combined = mergeCellProblems(compiled, prose);
+    const combined = listNamedProblems(mergeCellProblems(compiled, prose));
     if (combined.length > 0) {
       problems.set(cell.name, combined);
     }
