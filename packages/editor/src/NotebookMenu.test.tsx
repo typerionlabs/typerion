@@ -282,6 +282,24 @@ test("a host's deletion consequence replaces the default sentence for the notebo
   await expect.element(dialog.getByText("You can't get it back.", {exact: true})).not.toBeInTheDocument();
 });
 
+test("a host's deletion heading replaces the default heading for the notebook it names", async () => {
+  const memory = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const host: EditorHost = {
+    ...memory,
+    slots: {
+      notebookDeletionHeading: (notebook, store) =>
+        notebook.id === NOTEBOOK.id && store === memory.store
+          ? 'Delete this draft from this browser?'
+          : undefined
+    }
+  };
+  await render(row(host, new QueryClient(), removeFrom(host.store)));
+  await openDelete('Delete this draft from this browser?');
+
+  const dialog = page.getByRole('alertdialog', {name: 'Delete this draft from this browser?'});
+  await expect.element(dialog.getByText("You can't get it back.", {exact: true})).toBeVisible();
+});
+
 test('confirming removes the notebook while a pending deletion cannot be dismissed', async () => {
   const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
   const gate = createDeferred<void>();
@@ -640,10 +658,10 @@ function holdMenuAction(element: Element): void {
 }
 
 /** @sideEffect Opens the real menu and its deletion confirmation. */
-async function openDelete(): Promise<void> {
+async function openDelete(heading = 'Delete this notebook?'): Promise<void> {
   await userEvent.click(page.getByRole('button', {name: 'More for Circle'}));
   await userEvent.click(page.getByRole('menuitem', {name: 'Delete…'}));
-  await expect.element(page.getByRole('alertdialog', {name: 'Delete this notebook?'})).toBeVisible();
+  await expect.element(page.getByRole('alertdialog', {name: heading})).toBeVisible();
 }
 
 /** A menu's removal, which waits for the store and keeps none of its answer. */

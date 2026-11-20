@@ -200,6 +200,14 @@ export type EditorHost = {
       store: NotebookStore
     ) => string | undefined;
     /**
+     * The heading of a notebook's delete confirmation, in place of "Delete this notebook?", or
+     * `undefined` to keep that heading.
+     */
+    readonly notebookDeletionHeading?: (
+      notebook: Pick<NotebookSummary, 'id' | 'title'>,
+      store: NotebookStore
+    ) => string | undefined;
+    /**
      * What deleting a notebook does, said in its confirmation in place of "You can't get it back.", or
      * `undefined` to keep that sentence.
      */

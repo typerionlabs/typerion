@@ -53,6 +53,8 @@ type NotebookActionResult = ReturnType<NotebookMenuAction['onAction']>;
 const NO_ACTIONS: readonly NotebookMenuAction[] = [];
 const ACTION_RESULT_DURATION_MS = 3_000;
 
+const DELETION_HEADING = 'Delete this notebook?';
+
 const DELETION_CONSEQUENCE = "You can't get it back.";
 
 /*
@@ -74,6 +76,7 @@ export function NotebookMenu(props: NotebookMenuProps) {
   const currentActions = useRef<NotebookMenuActions>({actions, download});
   const triggerSlot = useRef<HTMLSpanElement>(null);
   const note = host.slots?.notebookMenuNote?.(notebook, store);
+  const heading = host.slots?.notebookDeletionHeading?.(notebook, store) ?? DELETION_HEADING;
   const consequence = host.slots?.notebookDeletionConsequence?.(notebook, store) ?? DELETION_CONSEQUENCE;
 
   useLayoutEffect(() => {
@@ -142,6 +145,7 @@ export function NotebookMenu(props: NotebookMenuProps) {
       <NotebookDeletionDialog
         key={revision}
         notebookId={notebook.id}
+        heading={heading}
         consequence={consequence}
         isOpen={isOpen}
         onOpenChange={setIsOpen}
@@ -180,12 +184,14 @@ function NotebookMenuFeedback({
 /** Keeps failed deletions retryable within one owner's confirmation. */
 function NotebookDeletionDialog({
   notebookId,
+  heading,
   consequence,
   isOpen,
   onOpenChange,
   onRemove
 }: {
   notebookId: string;
+  heading: string;
   consequence: string;
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
@@ -231,7 +237,7 @@ function NotebookDeletionDialog({
 
   return (
     <AlertDialog
-      title="Delete this notebook?"
+      title={heading}
       isOpen={isOpen}
       onOpenChange={isNextOpen => {
         setProblem(undefined);
