@@ -6,10 +6,11 @@ import type {NotebookMode, PageAction} from '#/types/chrome.ts';
 import type {ChangeAuthor, NotebookStore} from '#/types/host.ts';
 
 /**
- * Its `errorCount` counts the compiler's errors alone, not what the editor's own checks find, and
+ * Its `errorCount` counts every error that keeps the notebook from publishing: the compiler's, and each
+ * diagram that won't draw. The editor's other checks find what a run meets on its own, so they stay out.
  * `isEveryErrorATypeError` says whether a type checker found each of them, so a host names them "type
- * errors" or "errors" as the run plan does. `crashed` also covers a check the checker never answered, as
- * when it died or stalled.
+ * errors" or "errors" as the run plan does. `checked` waits for both checks of the text as it stands.
+ * `crashed` also covers a check that never answered, as when a checker died, stalled or couldn't load.
  */
 export type DraftCheckReadiness =
   | {readonly kind: 'checking'}

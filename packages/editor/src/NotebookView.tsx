@@ -34,6 +34,7 @@ import {DataCellBody} from '#/DataCellBody.tsx';
 import type {PickOutcome} from '#/DataTable.tsx';
 import {readPackageHover} from '#/dependencyRows.ts';
 import {useDiagramProblems} from '#/diagramChecks.ts';
+import type {DiagramGate} from '#/diagramChecks.ts';
 import {deriveDraftReadiness, INITIAL_DRAFT_OBSERVATION} from '#/draftReadiness.ts';
 import type {DraftObservation} from '#/draftReadiness.ts';
 import {EditorKeyboardHint} from '#/EditorKeyboardHint.tsx';
@@ -217,6 +218,7 @@ type NotebookFrameProps = {
   readonly focusTitle: () => void;
   readonly applySaved: DraftNotebookAccess['applySaved'];
   readonly readRestore: DraftNotebookAccess['readRestore'];
+  readonly diagrams: DiagramGate;
 };
 
 type TextCellProblems = {
@@ -439,6 +441,7 @@ export function NotebookView({
     queryProblems,
     packageProblems,
     diagramProblems,
+    diagramGate,
     references,
     preview,
     openingId,
@@ -1068,6 +1071,7 @@ export function NotebookView({
         focusTitle={focusTitle}
         applySaved={applySaved}
         readRestore={readRestore}
+        diagrams={diagramGate}
       />
     </div>
   );
@@ -1111,6 +1115,7 @@ function NotebookFrame(props: NotebookFrameProps & {readonly draft: DraftObserve
       focusTitle={props.focusTitle}
       applySaved={props.applySaved}
       readRestore={props.readRestore}
+      diagrams={props.diagrams}
     />
   );
 }
@@ -1126,10 +1131,11 @@ function DraftFrame({
   runAll,
   focusTitle,
   applySaved,
-  readRestore
+  readRestore,
+  diagrams
 }: NotebookFrameProps & {readonly observation: DraftObservation}) {
   const run = useRunValue(runs, current => current);
-  const readiness = deriveDraftReadiness(observation, run, frameKey);
+  const readiness = deriveDraftReadiness(observation, run, frameKey, diagrams);
   return renderFrame(frame, {
     notebookId,
     readNotebook,
@@ -1849,6 +1855,7 @@ function useNotebookDocument(
   readonly queryProblems: ReadonlyMap<string, SqlQueryProblems>;
   readonly packageProblems: ReadonlyMap<string, TextCellProblems>;
   readonly diagramProblems: ReadonlyMap<string, TextCellProblems>;
+  readonly diagramGate: DiagramGate;
   readonly references: string;
   readonly sourceNavigation: ReturnType<typeof useSourceNavigation>;
 } {
@@ -1871,7 +1878,7 @@ function useNotebookDocument(
   const rows = storedRows ?? computeOpeningRows(notebook);
   const queryProblems = useSqlQueryProblems(rows, runtime, mode);
   const packageProblems = useRPackageProblems(rows, runtime, mode);
-  const diagramProblems = useDiagramProblems(rows, mode);
+  const {problems: diagramProblems, gate: diagramGate} = useDiagramProblems(rows);
   return {
     hero: document,
     openingId: textPrefix,
@@ -1881,6 +1888,7 @@ function useNotebookDocument(
     queryProblems,
     packageProblems,
     diagramProblems,
+    diagramGate,
     references,
     sourceNavigation
   };

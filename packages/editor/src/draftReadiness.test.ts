@@ -14,6 +14,9 @@ const green = {
   isEveryErrorATypeError: true,
   notebookProblem: undefined
 } as const;
+/** A notebook with no diagram, whose diagram check has nothing to wait for. */
+const NO_DIAGRAMS = {kind: 'checked', errorCount: 0} as const;
+
 const settled = {revision: 1, check: green, names: ['a', 'b', 'c', 'd'], blockedReason: undefined};
 const observation: DraftObservation = {
   ...INITIAL_DRAFT_OBSERVATION,
@@ -27,12 +30,33 @@ const observation: DraftObservation = {
  */
 
 describe('draft readiness', () => {
+  it('reads as checking until the diagram check has answered for the text as it stands', () => {
+    expect(deriveDraftReadiness(observation, NO_RUN, 0, {kind: 'checking'}).check).toEqual({
+      kind: 'checking'
+    });
+    const failed = {kind: 'crashed', message: 'The diagram checker couldn’t load.'} as const;
+    expect(deriveDraftReadiness(observation, NO_RUN, 0, failed).check).toEqual(failed);
+  });
+
+  it('counts a diagram that won’t draw as an error, not a type error', () => {
+    expect(deriveDraftReadiness(observation, NO_RUN, 0, {kind: 'checked', errorCount: 1}).check).toEqual({
+      ...green,
+      errorCount: 1,
+      isEveryErrorATypeError: false
+    });
+  });
+
   it('does not expose an older green check or run after an edit', () => {
-    const result = deriveDraftReadiness({...observation, revision: 2}, NO_RUN, 0);
+    const result = deriveDraftReadiness({...observation, revision: 2}, NO_RUN, 0, NO_DIAGRAMS);
     expect(result.check).toEqual({kind: 'checking'});
     expect(result.run.freshness).toBe('stale');
     expect(
-      deriveDraftReadiness({...observation, revision: 2, settled: {...settled, revision: 2}}, NO_RUN, 0).check
+      deriveDraftReadiness(
+        {...observation, revision: 2, settled: {...settled, revision: 2}},
+        NO_RUN,
+        0,
+        NO_DIAGRAMS
+      ).check
     ).toEqual(green);
   });
 
@@ -46,7 +70,7 @@ describe('draft readiness', () => {
         ['c', {...IDLE_RUN, status: 'skipped' as const}]
       ])
     };
-    expect(deriveDraftReadiness(observation, run, 0).run).toMatchObject({
+    expect(deriveDraftReadiness(observation, run, 0, NO_DIAGRAMS).run).toMatchObject({
       freshness: 'current',
       running: ['a'],
       failed: ['b'],
@@ -59,16 +83,16 @@ describe('draft readiness', () => {
   it('does not treat output retained across runtime replacement as a new execution', () => {
     const old = {...IDLE_RUN, status: 'finished' as const, completedRevision: 1};
     const run = {...NO_RUN, cells: new Map([['a', old]])};
-    expect(deriveDraftReadiness(observation, run, 1).run.freshness).toBe('stale');
+    expect(deriveDraftReadiness(observation, run, 1, NO_DIAGRAMS).run.freshness).toBe('stale');
     const replacement = {
       ...observation,
       admission: {...observation.admission!, frameKey: 1, previous: run.cells}
     };
-    expect(deriveDraftReadiness(replacement, run, 1).run.unrun).toContain('a');
+    expect(deriveDraftReadiness(replacement, run, 1, NO_DIAGRAMS).run.unrun).toContain('a');
     const moved = {...run, cells: new Map([['a', {...old, picks: {...old.picks, revision: 1}}]])};
-    expect(deriveDraftReadiness(replacement, moved, 1).run.unrun).toContain('a');
+    expect(deriveDraftReadiness(replacement, moved, 1, NO_DIAGRAMS).run.unrun).toContain('a');
     const finished = {...run, cells: new Map([['a', {...old, completedRevision: 2}]])};
-    expect(deriveDraftReadiness(replacement, finished, 1).run.unrun).not.toContain('a');
+    expect(deriveDraftReadiness(replacement, finished, 1, NO_DIAGRAMS).run.unrun).not.toContain('a');
   });
 
   it('waits for a full admission to settle before accepting unchanged cached outputs', () => {
@@ -79,11 +103,11 @@ describe('draft readiness', () => {
       admission: {...observation.admission!, scope: 'all', previous: run.cells}
     };
     const pending = {...run, pendingRunId: 1};
-    expect(deriveDraftReadiness(full, pending, 0).run).toMatchObject({
+    expect(deriveDraftReadiness(full, pending, 0, NO_DIAGRAMS).run).toMatchObject({
       isPreparing: true,
       unrun: ['a', 'b', 'c', 'd']
     });
-    expect(deriveDraftReadiness(full, run, 0).run).toMatchObject({
+    expect(deriveDraftReadiness(full, run, 0, NO_DIAGRAMS).run).toMatchObject({
       isPreparing: false,
       unrun: ['b', 'c', 'd']
     });

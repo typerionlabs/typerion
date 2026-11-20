@@ -314,6 +314,33 @@ test.each([
   }
 );
 
+test('a host never reads a check as done before its diagrams are checked, and a broken one counts as an error', async () => {
+  const seen = vi.fn<(check: DraftCheckReadiness) => void>();
+  const host: EditorHost = {
+    ...createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN, notebooks: {diagrams: DIAGRAM_NOTEBOOK}}),
+    slots: {
+      draftAction: api => {
+        seen(api.check);
+        return undefined;
+      }
+    }
+  };
+  await render(<Page host={host} queryClient={new QueryClient()} id="diagrams" />);
+  await vi.waitFor(() => expect(state.checks).toHaveLength(1));
+
+  state.checks[0]!.resolve(successfulCheck(state.checks[0]!.notebook));
+
+  await vi.waitFor(
+    () =>
+      expect(seen).toHaveBeenLastCalledWith(
+        expect.objectContaining({kind: 'checked', errorCount: 1, isEveryErrorATypeError: false})
+      ),
+    {timeout: 30_000}
+  );
+  const checked = seen.mock.calls.map(([check]) => check).filter(check => check.kind === 'checked');
+  expect(checked.every(check => check.errorCount === 1)).toBe(true);
+}, 40_000);
+
 test('Run during the load check shares one run, and a later Run all click starts another', async () => {
   const screen = await render(
     <Page

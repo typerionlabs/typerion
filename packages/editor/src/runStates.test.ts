@@ -1229,7 +1229,8 @@ describe('held manifest sources', () => {
           }
         },
         run,
-        0
+        0,
+        {kind: 'checked', errorCount: 0}
       ).run.isPreparing;
     const earlier = applyRuntimeMessage(pending, {channel: CHANNEL, type: 'run-finished', runId: 1});
     expect(readPreparing(earlier)).toBe(true);

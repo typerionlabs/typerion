@@ -1,3 +1,4 @@
+import type {DiagramGate} from '#/diagramChecks.ts';
 import type {CellRun, NotebookRun} from '#/runStates.ts';
 import type {DraftCheckReadiness, DraftRunReadiness} from '#/types/draftActions.ts';
 
@@ -53,7 +54,8 @@ export const INITIAL_DRAFT_OBSERVATION: DraftObservation = {
 export function deriveDraftReadiness(
   observation: DraftObservation,
   run: NotebookRun,
-  frameKey: number
+  frameKey: number,
+  diagrams: DiagramGate
 ): {
   readonly check: DraftCheckReadiness;
   readonly run: DraftRunReadiness;
@@ -85,7 +87,7 @@ export function deriveDraftReadiness(
     }
   }
   return {
-    check: settled?.check ?? {kind: 'checking'},
+    check: combineChecks(settled?.check, diagrams),
     run: {
       freshness: computeFreshness(observation.admission, currentAdmission),
       isPreparing: observation.preparing || result === 'pending',
@@ -96,6 +98,30 @@ export function deriveDraftReadiness(
       uncaught: run.uncaught,
       blockedReason: settled?.blockedReason
     }
+  };
+}
+
+/**
+ * The compiler's check with the diagrams' joined to it. Neither reads as checked before the other has
+ * answered for the text as it stands, so a publish can't slip through between them.
+ */
+function combineChecks(
+  compiled: Exclude<DraftCheckReadiness, {kind: 'checking'}> | undefined,
+  diagrams: DiagramGate
+): DraftCheckReadiness {
+  if (compiled === undefined) {
+    return {kind: 'checking'};
+  }
+  if (compiled.kind === 'crashed') {
+    return compiled;
+  }
+  if (diagrams.kind !== 'checked') {
+    return diagrams;
+  }
+  return {
+    ...compiled,
+    errorCount: compiled.errorCount + diagrams.errorCount,
+    isEveryErrorATypeError: compiled.isEveryErrorATypeError && diagrams.errorCount === 0
   };
 }
 
