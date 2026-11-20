@@ -1,5 +1,5 @@
 import {expect, test} from '@playwright/test';
-import type {Page} from '@playwright/test';
+import type {Locator, Page} from '@playwright/test';
 
 import {choosePreview, gotoHydrated, openNotebookText} from './page.fixture.ts';
 
@@ -64,7 +64,7 @@ test('a slow reader holds root Python and R while their upstream table runs, the
   await watchStartedCells(page);
   await gotoHydrated(page, ARTICLE);
   await page.getByRole('listitem', {name: 'Cell lookups', exact: true}).scrollIntoViewIfNeeded();
-  await expect(page.locator('[aria-label="Values of cell lookups"]')).toContainText('293', {
+  await expect(readValues(page, 'lookups')).toContainText('293', {
     timeout: START_MS
   });
   await positionPython(page, PRELOAD_DISTANCE);
@@ -129,13 +129,21 @@ test('opening a slow-connection draft runs offscreen Python and R and Preview re
     ['letter', '43']
   ]) {
     await page.getByRole('listitem', {name: `Cell ${name}`, exact: true}).scrollIntoViewIfNeeded();
-    await expect(page.locator(`[aria-label="Values of cell ${name}"]`)).toContainText(value);
+    await expect(readValues(page, name)).toContainText(value);
   }
 });
 
 /*
  * Helpers.
  */
+
+/**
+ * A cell's values as shown: the resting rows, or the tree once it has drawn. Both carry the name for a
+ * moment, while the tree draws hidden, so only the visible one counts.
+ */
+function readValues(page: Page, cellName: string): Locator {
+  return page.locator(`[aria-label="Values of cell ${cellName}"]`).filter({visible: true});
+}
 
 /** @sideEffect Installs a simulated Network Information API before the page loads. */
 async function emulateConnection(page: Page, effectiveType: '3g' | '4g'): Promise<void> {

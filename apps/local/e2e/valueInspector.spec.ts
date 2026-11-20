@@ -70,7 +70,8 @@ test("a recorded article shows its values when its runtime can't load", async ({
   await gotoHydrated(page, RECORDED_ARTICLE);
   // Read from the values themselves: a row left at rest is named by its empty opener until the tree
   // draws, so the row's label finds no text in between.
-  const recorded = page.getByLabel('Values of cell lookups', {exact: true});
+  // The tree draws hidden for a moment beside the resting rows it replaces, so only the visible one counts.
+  const recorded = page.getByLabel('Values of cell lookups', {exact: true}).filter({visible: true});
   await expect(recorded).toContainText(/ringed[\s\S]*\["Jupiter", "Saturn"/);
   expect(errors).toEqual([]);
 });
