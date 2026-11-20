@@ -12,6 +12,7 @@ import {
   holdForErrors,
   holdUnfinishedCells,
   IDLE_RUN,
+  listFirstLiveMoves,
   NO_RUN,
   pickTableMatch,
   pickTableRows,
@@ -70,6 +71,20 @@ const SLIDER_SNAPSHOT: ControlSnapshot = {
   exportName: undefined,
   value: 1
 };
+
+/**
+ * Two unlabelled text controls a run describes by their exports, before and after the source swaps them,
+ * so the same id holds the other export.
+ */
+const UNSWAPPED: readonly ControlDescriptor[] = [
+  {...TEXT, label: 'first', value: 'one'},
+  {...TEXT, id: 1, label: 'second', value: 'two'}
+];
+
+const SWAPPED: readonly ControlDescriptor[] = [
+  {...TEXT, label: 'second', value: 'two'},
+  {...TEXT, id: 1, label: 'first', value: 'one'}
+];
 
 /** A recorded control of each kind a reader moves by value, the move, and the live run's own snapshot. */
 const EARLY_MOVES: readonly {
@@ -815,6 +830,61 @@ describe('a move on a recorded control before its live run', () => {
 
     expect(live.cells.get('a')?.controls).toEqual([]);
     expect(live.sent.has('a#0')).toBe(false);
+  });
+
+  test('a move made before any run is sent once the first live run has made its control', () => {
+    const moved = sendControlValue(recordCell([SLIDER]), 'a', 0, 3);
+    const message = finishedWithState([SLIDER], [SLIDER_SNAPSHOT]);
+
+    expect(listFirstLiveMoves(moved, applyRuntimeMessage(moved, message), message)).toEqual([
+      {cellName: 'a', controlId: 0, value: 3}
+    ]);
+  });
+
+  test('a move made after a restart, before the new runtime has run the cell, is sent once it has', () => {
+    // A restart leaves the cells as they were drawn, so the new runtime's first run meets the same move.
+    const restarted = {
+      ...sendControlValue(recordCell([SLIDER]), 'a', 0, 2),
+      lastRunSignatureByCell: new Map()
+    };
+    const message = finishedWithState([SLIDER], [SLIDER_SNAPSHOT]);
+
+    expect(listFirstLiveMoves(restarted, applyRuntimeMessage(restarted, message), message)).toEqual([
+      {cellName: 'a', controlId: 0, value: 2}
+    ]);
+  });
+
+  test('a move during a second live run is the runtime’s already, so none is sent again', () => {
+    const live = applyRuntimeMessage(recordCell([SLIDER]), finishedWithState([SLIDER], [SLIDER_SNAPSHOT]));
+    const moved = sendControlValue(live, 'a', 0, 3);
+    const message = finishedWithState([SLIDER], [SLIDER_SNAPSHOT]);
+
+    expect(listFirstLiveMoves(moved, applyRuntimeMessage(moved, message), message)).toEqual([]);
+  });
+
+  test.each([
+    {case: 'a different label at the same id and kind', live: [{...SLIDER, label: 'Speed'}]},
+    {case: 'two unlabelled controls that swap places', live: SWAPPED}
+  ])('a move whose control became another one, as with $case, is neither drawn nor sent', ({live}) => {
+    const recorded = live === SWAPPED ? recordCell(UNSWAPPED) : recordCell([SLIDER]);
+    const moved = sendControlValue(recorded, 'a', 0, live === SWAPPED ? 'typed' : 3);
+    const message = finishedWithState(
+      live,
+      live.map(control => readEarlyMove(control, 0).snapshot)
+    );
+
+    const after = applyRuntimeMessage(moved, message);
+
+    expect(after.cells.get('a')?.controls).toEqual(live);
+    expect(after.sent.has('a#0')).toBe(false);
+    expect(listFirstLiveMoves(moved, after, message)).toEqual([]);
+  });
+
+  test('a move the live control can’t take is not sent', () => {
+    const moved = sendControlValue(recordCell([SLIDER]), 'a', 0, 3);
+    const message = finishedWithState([{...SLIDER, max: 2}], [SLIDER_SNAPSHOT]);
+
+    expect(listFirstLiveMoves(moved, applyRuntimeMessage(moved, message), message)).toEqual([]);
   });
 
   test('drops a move the live control can’t take, and shows its own value', () => {

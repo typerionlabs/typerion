@@ -470,6 +470,32 @@ export function askToStop(run: NotebookRun, cellName: string): NotebookRun {
 }
 
 /** The revision the reader's next change to a cell's picks takes, which the runtime is sent with it. */
+/**
+ * The reader's moves on a recorded cell that its first live run, reported by `message`, kept: each was
+ * made before the runtime had the control, so the runtime never took it, and the page sends it now.
+ * `drawSentControls` decides which survive, so a move is either sent here or no longer drawn.
+ */
+export function listFirstLiveMoves(
+  before: NotebookRun,
+  after: NotebookRun,
+  message: RuntimeMessage
+): readonly {readonly cellName: string; readonly controlId: number; readonly value: ControlValue}[] {
+  const isLiveControls =
+    message.type === 'cell-finished' || (message.type === 'cell-failed' && message.controls !== undefined);
+  if (!isLiveControls) {
+    return [];
+  }
+  const cellName = message.name;
+  const recorded = readPreviousControls(before, cellName);
+  return (after.cells.get(cellName)?.controls ?? []).flatMap(control => {
+    const value = after.sent.get(controlKey(cellName, control.id));
+    if (value === undefined || !checkIsRecordedControl(recorded, control)) {
+      return [];
+    }
+    return [{cellName, controlId: control.id, value}];
+  });
+}
+
 export function readNextPickRevision(run: NotebookRun, cellName: string): number {
   return (run.cells.get(cellName)?.picks.revision ?? 0) + 1;
 }

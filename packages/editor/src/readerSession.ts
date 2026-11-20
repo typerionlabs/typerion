@@ -94,7 +94,10 @@ export function runReaderProgram(
  * Helpers.
  */
 
-/** @sideEffect Sends admitted input to the runtime before showing the move. */
+/**
+ * A move made before the page has a runtime is shown and kept, and reaches the cell once it runs live.
+ * @sideEffect Sends admitted input to the runtime before showing the move.
+ */
 export function changeReaderControl(
   runtime: RuntimeHost | undefined,
   runs: RunStore,
@@ -102,10 +105,7 @@ export function changeReaderControl(
   controlId: number,
   value: ControlValue
 ): void {
-  if (runtime === undefined) {
-    throw new Error('The notebook runtime is unavailable.');
-  }
-  runtime.setControl(cellName, controlId, value);
+  runtime?.setControl(cellName, controlId, value);
   runs.update(current => sendControlValue(current, cellName, controlId, value));
 }
 

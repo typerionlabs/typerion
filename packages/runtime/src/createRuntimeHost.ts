@@ -450,7 +450,6 @@ export function createRuntimeHost(
       if (!runs.checkIsTracked(name)) {
         generationByCell.delete(name);
         fileChoices.drop(name);
-        valueMoves.drop(name);
       }
     }
   };
@@ -470,7 +469,6 @@ export function createRuntimeHost(
     names => options.onFrameLost?.(names)
   );
   const fileChoices = createFileChoices(runs.readControls, () => state.isReady, send);
-  const valueMoves = createValueMoves(send);
   const dataFiles = createDataFileServing(options.readDataFile, (message, transfer) => {
     frame.contentWindow?.postMessage(message, {targetOrigin: sandboxOrigin, transfer: [...transfer]});
   });
@@ -580,7 +578,6 @@ export function createRuntimeHost(
       const controls = message.controls ?? [];
       runs.setControls(message.name, controls);
       fileChoices.record(message.name, controls);
-      valueMoves.record(message.name, controls);
     }
   };
   const watchFrameRun = (message: RuntimeMessage): void => {
@@ -960,11 +957,6 @@ export function createRuntimeHost(
         fileChoices.move(cellName, controlId, value);
         return;
       }
-      // A cell admitted to a run whose controls aren't made yet holds the move until they are.
-      if (generationByCell.has(cellName) && (!state.isReady || runs.readControls(cellName) === undefined)) {
-        valueMoves.hold(cellName, controlId, value);
-        return;
-      }
       if (state.isReady) {
         send({channel: RUNTIME_CHANNEL, type: 'set-control', cellName, controlId, value});
       }
@@ -1024,7 +1016,6 @@ export function createRuntimeHost(
         state.manifest?.viewNames.delete(name);
         generationByCell.delete(name);
         fileChoices.drop(name);
-        valueMoves.drop(name);
         visibleByCell.delete(name);
         picksByCell.delete(name);
         selectModeByCell.delete(name);
@@ -1169,7 +1160,6 @@ export function createRuntimeHost(
       state.waiting = [];
       graphs.clear();
       fileChoices.clear();
-      valueMoves.clear();
       dataFiles.dispose();
       window.removeEventListener('message', handleMessage);
       queries.letGoAll();
@@ -1608,40 +1598,6 @@ function createFileChoices(
         byCell.delete(cellName);
       } else {
         byCell.set(cellName, current);
-      }
-    }
-  };
-}
-
-/**
- * A reader's moves on the controls of an admitted cell whose run hasn't made them yet, such as a
- * recorded page's before its live run, which the runtime has no control to give. Each control keeps its
- * latest move, sent once the cell's run has made the control, in the order the controls were first
- * moved. A move the live control can't take, or for a control the run no longer makes, is dropped.
- */
-function createValueMoves(send: (message: HostMessage) => void) {
-  const heldByCell = new Map<string, Map<number, ControlValue>>();
-  return {
-    drop: (cellName: string) => heldByCell.delete(cellName),
-    clear: () => heldByCell.clear(),
-    /** @sideEffect Holds the move, over any earlier one on the same control. */
-    hold: (cellName: string, controlId: number, value: ControlValue): void => {
-      const held = heldByCell.get(cellName) ?? new Map<number, ControlValue>();
-      held.set(controlId, value);
-      heldByCell.set(cellName, held);
-    },
-    /** @sideEffect Sends each held move the cell's new controls can take, and forgets them all. */
-    record: (cellName: string, controls: readonly ControlDescriptor[]): void => {
-      const held = heldByCell.get(cellName);
-      if (held === undefined) {
-        return;
-      }
-      heldByCell.delete(cellName);
-      for (const [controlId, value] of held) {
-        const control = controls.find(candidate => candidate.id === controlId);
-        if (control !== undefined && control.kind !== 'file' && checkIsControlValue(control, value)) {
-          send({channel: RUNTIME_CHANNEL, type: 'set-control', cellName, controlId, value});
-        }
       }
     }
   };
