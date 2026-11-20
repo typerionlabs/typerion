@@ -15,11 +15,38 @@ the marks, the scales and the order.
   and **Show data**.
 - **Python: Matplotlib, Altair and Plotly.** `chart(figure, alt=…, pick=…, label=…)` from
   `typerion.view`, drawn in the page's theme. `alt` names it for a screen reader, or its titles do.
-- **R:** base, lattice and ggplot2. `typerion::chart(plot, alt = …, width = …, height = …)`.
+- **R:** base, lattice, ggplot2 and plotly. `typerion::chart(plot, alt = …, width = …, height = …,
+  pick = …)`.
 
-For anything else, such as a 3D scene, draw with any npm package in a TypeScript view, fed by any
-language's data. A cell shows one face, so a second chart, table or figure in the same cell is an
-error: put each in its own cell.
+A cell shows one face, so a second chart, table or figure in the same cell is an error: put each in its
+own cell.
+
+## The recommended library
+
+- **TypeScript: Vega-Lite.** `chart(spec, {pick})` from `typerion:view`.
+- **Python: Altair.** `chart(altair_chart, pick=…)` from `typerion.view`.
+- **R: ggplot2.** `typerion::chart(ggplot(…), pick = …)`.
+
+Each takes every pick. The others draw through `chart` too, for an author who knows them.
+
+## Which library draws what
+
+The recommended three draw lines, areas, histograms, box plots, scatters, bars, small multiples and
+maps. Reach for another library only for what it alone does:
+
+- **3D charts:** Plotly, in Python or R.
+- **Treemaps, sunbursts and Sankeys:** Plotly. Vega-Lite draws none of them.
+- **Waffles and trees:** Observable Plot, in a TypeScript cell.
+- **A 3D scene or anything else custom:** any npm package in a TypeScript view, such as three.js, fed by
+  any language's data.
+- **Diagrams:** Mermaid for sequences, flowcharts and most kinds, Graphviz for big, tangled graphs. Both
+  are fences in a text cell. See `text`.
+
+Pass a chart only the columns it draws. Altair embeds the whole table it's given in the figure, and a
+figure past 4 MB of Vega-Lite or Plotly, or 8 MB of SVG, doesn't draw.
+
+The library's chart notebooks draw each kind in each library: `examples/over-time-and-spread`,
+`examples/comparing`, `examples/parts-and-flows` and `examples/maps`.
 
 ## A chart is an input
 

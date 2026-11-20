@@ -15,7 +15,8 @@ and the check have every module's types. A cell may `await` at its top level, an
   again.
 - `typerion:view`: what a cell shows. A cell shows one face: a second `chart`, `svg`, `table`,
   `canvas` or React view in the same cell is an error, so give each its own cell.
-  - `chart(spec, {pick})` draws a Vega-Lite spec. An Observable Plot figure can't draw yet.
+  - `chart(spec, {pick})` draws a Vega-Lite spec, or an Observable Plot figure from `Plot.plot`. See
+    `charts`.
   - `table(rows, {select, key})` shows rows, and with `select`, `'one'` or `'many'`, returns the
     reader's picks.
   - `svg(markup)` shows an SVG figure.

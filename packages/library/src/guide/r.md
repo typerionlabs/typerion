@@ -9,7 +9,7 @@ after a run. See `cells-and-values`.
 ## The functions
 
 Typerion's functions are in the `typerion` namespace. Write `typerion::` every time: base R has a
-`table()` of its own.
+`text()`, a `date()` and a `table()` of its own.
 
 - The controls, `typerion::slider`, `number`, `text`, `date`, `datetime`, `color`, `file`, `play`,
   `choice`, `multiselect`, `toggle` and `button`, each the value itself. Moving one runs the cell
@@ -26,9 +26,14 @@ Typerion's functions are in the `typerion` namespace. Write `typerion::` every t
   - `file`: a path, or `NULL` until the reader chooses one.
 - `typerion::table(frame, select = …, key = …)` shows a data frame, and with `select`, `"one"` or
   `"many"`, returns the picks. `key` names a column that keeps each pick on its row.
-- `typerion::chart(plot, alt = …, width = …, height = …)` shows a base, lattice or ggplot2 plot, drawn
-  in the page's theme. `alt` names it for a screen reader, or its titles do. `width` and `height` are
-  in inches, as R's own devices take them.
+- `typerion::chart(plot, alt = …, width = …, height = …, pick = …)` shows a base, lattice or ggplot2
+  plot, or a plotly chart, drawn in the page's theme. `alt` names it for a screen reader, or its titles
+  do. `width` and `height` are in inches, as R's own devices take them, 7 by 4.5 by default. With
+  `pick`, `"x"`, `"y"`, `"xy"`, `"color"`, `"point"` or `"points"`, it returns what the reader picks. A
+  plotly chart takes every pick but `"color"`. See `charts`.
+- `typerion::svg(markup)` shows an SVG figure.
+- A cell shows one face: a second `typerion::table`, `typerion::chart` or `typerion::svg` in the same
+  cell is an error, so give each its own cell.
 - `typerion.<workspace>.<notebook>::<name>` reads another notebook's exports, such as
   `typerion.math.constants::PHI`.
 

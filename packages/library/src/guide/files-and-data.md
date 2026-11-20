@@ -10,8 +10,10 @@ stays text, even `1, 2, 3`, so a misspelled value is a type error: compare it wi
 SQL. Python reads a row as a dict, and R reads the table as a data frame.
 
 A fence names its key, sets and types, as ` ```csv {#planets key=name set=kind types="born:date"} `.
-Each key is unique and never blank. A column's type comes from its values unless `types=` says
-otherwise.
+Each key is unique and never blank. A set of more than 20 values warns, since it reads better as text.
+A column's type comes from its values unless `types=` says otherwise. A checkbox is `true` or `false`,
+`yes` or `no`, `y` or `n`, `1` or `0`, `✓` or `✗`, or `checked` or `unchecked`. A date is `2026-03-13`,
+and a date and time names its zone, as `2026-03-13T09:00Z`.
 
 ````markdown
 ---
