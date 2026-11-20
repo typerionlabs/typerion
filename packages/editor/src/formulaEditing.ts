@@ -1,5 +1,5 @@
 /*
- * Writing formulas in a text cell: their TeX colored, LaTeX commands completed after a `\`, and the
+ * Writing formulas in a text cell: their TeX colored, LaTeX commands completed after a `\` in one, and the
  * formula under the cursor drawn beside it as it's typed, or why it won't draw. Formulas are found by
  * the scanner that draws them, so the editor and the page agree where one starts. The command list and
  * KaTeX each load on first use.
@@ -8,10 +8,10 @@
 import {snippetCompletion} from '@codemirror/autocomplete';
 import type {Completion, CompletionContext, CompletionResult} from '@codemirror/autocomplete';
 import {StateField} from '@codemirror/state';
-import type {EditorState, Extension} from '@codemirror/state';
+import type {EditorState, Extension, Transaction} from '@codemirror/state';
 import {Decoration, EditorView, showTooltip} from '@codemirror/view';
 import type {DecorationSet, Tooltip} from '@codemirror/view';
-import {listTextFormulas} from '@typerionlabs/format/cells';
+import {listTextFormulas, NOTE_VALUE_PROBLEM} from '@typerionlabs/format/cells';
 import type {PlacedFormula, TextFormula} from '@typerionlabs/format/cells';
 
 import stylesheet from 'katex/dist/katex.min.css?url';
@@ -23,6 +23,12 @@ import stylesheet from 'katex/dist/katex.min.css?url';
 /** A command being typed: a backslash and the letters after it. */
 const COMMAND_BEFORE = /\\[A-Za-z]*$/;
 
+/**
+ * What closes a formula being typed at the cursor, inline or display. The letter keeps a closing dollar
+ * from reading as an escaped `\$` after a lone backslash.
+ */
+const CLOSINGS = ['x$', 'x$$'];
+
 /** What a formula's TeX is made of, for coloring: commands, braces, and script and column marks. */
 const TEX_TOKEN = /\\(?:[A-Za-z]+|.)|[{}]|[\^_&]/g;
 
@@ -33,6 +39,9 @@ const TEXT_ESCAPES: Readonly<Record<string, string>> = {
   '^': String.raw`\textasciicircum{}`,
   '~': String.raw`\textasciitilde{}`
 };
+
+/** Why a preview shows no drawing when KaTeX itself didn't arrive, such as offline. */
+const PREVIEW_UNLOADED = 'The formula preview couldn’t load.';
 
 const delimiterMark = Decoration.mark({class: 'cm-formula-delimiter'});
 const commandMark = Decoration.mark({class: 'cm-formula-command'});
@@ -52,13 +61,13 @@ const highlightField = StateField.define<DecorationSet>({
   provide: field => EditorView.decorations.from(field)
 });
 
-/** The TeX each preview drew, so a cursor moving within an unchanged formula keeps its preview. */
-const previewTex = new WeakMap<Tooltip, string>();
+/** Which formula, and which text of it, each preview shows, so a cursor moving within it keeps it. */
+const previewKeys = new WeakMap<Tooltip, string>();
 
 /** The preview of the formula the cursor is in. */
 const previewField = StateField.define<Tooltip | null>({
-  create: state => computePreview(state, null),
-  update: (preview, transaction) => computePreview(transaction.state, preview),
+  create: state => computePreview(state, null, undefined),
+  update: (preview, transaction) => computePreview(transaction.state, preview, transaction),
   provide: field => showTooltip.from(field)
 });
 
@@ -72,16 +81,29 @@ export function formulaEditing(): Extension {
 }
 
 /**
- * LaTeX commands after a `\`, anywhere in a text cell. A formula being typed has no closing `$` yet,
- * so the scanner can't see it, and a backslash before letters is rare in prose.
+ * LaTeX commands after a `\`, where a formula is being written. Code and prose never offer them.
  * @sideEffect Loads the command list on first use.
  */
 export async function completeLatexCommand(context: CompletionContext): Promise<CompletionResult | null> {
   const match = context.matchBefore(COMMAND_BEFORE);
-  if (match === null) {
+  if (match === null || !checkIsInFormula(context.state.doc.toString(), context.pos)) {
     return null;
   }
   return {from: match.from, options: await loadCompletions(), validFor: /^\\[A-Za-z]*$/};
+}
+
+/**
+ * Whether `position` is in a formula's TeX as the page's scanner reads it. A formula being typed may have
+ * no closing dollar yet, so it's also read as if one closed it there.
+ */
+function checkIsInFormula(source: string, position: number): boolean {
+  const isIn = (text: string) =>
+    listTextFormulas(text).some(
+      ({formula, offset}) => position >= offset + formula.texFrom && position <= offset + formula.texTo
+    );
+  const before = source.slice(0, position);
+  const after = source.slice(position);
+  return isIn(source) || CLOSINGS.some(closing => isIn(`${before}${closing}${after}`));
 }
 
 function computeHighlights(formulas: readonly PlacedFormula[]): DecorationSet {
@@ -125,7 +147,11 @@ function computePartStart(formula: TextFormula, index: number, offset: number): 
   return computePartStart(formula, index - 1, offset) + previous.length;
 }
 
-function computePreview(state: EditorState, previous: Tooltip | null): Tooltip | null {
+function computePreview(
+  state: EditorState,
+  previous: Tooltip | null,
+  transaction: Transaction | undefined
+): Tooltip | null {
   const selection = state.selection.main;
   if (!selection.empty) {
     return null;
@@ -138,18 +164,29 @@ function computePreview(state: EditorState, previous: Tooltip | null): Tooltip |
   if (placed === undefined) {
     return null;
   }
-  const tex = computePreviewTex(placed.formula);
-  if (previous !== null && previous.pos === selection.head && previewTex.get(previous) === tex) {
+  const preview = computePreviewContent(placed);
+  const key = `${placed.offset + placed.formula.from}\n${'tex' in preview ? preview.tex : preview.problem}`;
+  // A moved cursor keeps its preview. An edit anywhere makes a new one, so its place maps with the text.
+  if (previous !== null && transaction?.docChanged !== true && previewKeys.get(previous) === key) {
     return previous;
   }
   // At the cursor, which is always in view. A formula's end can be scrolled off a narrow editor.
   const tooltip: Tooltip = {
     pos: selection.head,
     above: false,
-    create: () => createPreview(tex, placed.formula.mode)
+    create: () => createPreview(preview, placed.formula.mode)
   };
-  previewTex.set(tooltip, tex);
+  previewKeys.set(tooltip, key);
   return tooltip;
+}
+
+/** What a preview shows: the TeX to draw, or why the page won't draw it before KaTeX is asked. */
+function computePreviewContent(placed: PlacedFormula): {readonly tex: string} | {readonly problem: string} {
+  const hasValue = placed.formula.parts.some(part => typeof part !== 'string');
+  if (placed.isInNote && hasValue) {
+    return {problem: NOTE_VALUE_PROBLEM};
+  }
+  return {tex: computePreviewTex(placed.formula)};
 }
 
 /** The formula's TeX, each live value shown by its expression, set as text and marked as a value. */
@@ -168,22 +205,37 @@ function computePreviewTex(formula: TextFormula): string {
 }
 
 /** @sideEffect Loads KaTeX and its styles on the first preview, and draws into the tooltip. */
-function createPreview(tex: string, mode: 'inline' | 'display'): {readonly dom: HTMLElement} {
+function createPreview(
+  preview: {readonly tex: string} | {readonly problem: string},
+  mode: 'inline' | 'display'
+): {readonly dom: HTMLElement} {
   const dom = document.createElement('div');
   dom.className = 'cm-formula-preview';
+  if ('problem' in preview) {
+    showProblem(dom, preview.problem);
+    return {dom};
+  }
   linkMathStyles(dom.ownerDocument);
-  void import('@typerionlabs/format/formulas').then(({checkMath, renderMath}) => {
-    const problem = checkMath(tex, mode);
-    if (problem === undefined) {
-      dom.innerHTML = renderMath(tex, mode);
-      return;
-    }
-    const message = document.createElement('p');
-    message.className = 'cm-formula-problem';
-    message.textContent = problem.message;
-    dom.replaceChildren(message);
-  });
+  void import('@typerionlabs/format/formulas').then(
+    ({drawMath}) => {
+      const drawn = drawMath(preview.tex, mode);
+      if ('html' in drawn) {
+        dom.innerHTML = drawn.html;
+        return;
+      }
+      showProblem(dom, drawn.problem.message);
+    },
+    () => showProblem(dom, PREVIEW_UNLOADED)
+  );
   return {dom};
+}
+
+/** @sideEffect Replaces the preview with `message`. */
+function showProblem(dom: HTMLElement, message: string): void {
+  const line = dom.ownerDocument.createElement('p');
+  line.className = 'cm-formula-problem';
+  line.textContent = message;
+  dom.replaceChildren(line);
 }
 
 /** @sideEffect Links KaTeX's styles once, unless a drawn formula on the page already has. */

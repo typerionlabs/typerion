@@ -22,14 +22,29 @@ afterEach(() => {
 });
 
 describe('completeLatexCommand', () => {
-  it('offers commands with what they give after a backslash, and nothing in plain prose', async () => {
+  it('offers commands with what they give in a formula being typed, or in a closed one', async () => {
     const typed = 'So $a \\prop';
     const result = await completeLatexCommand(contextAt(typed, typed.length));
     expect(result?.from).toBe(typed.indexOf('\\'));
     expect(result?.options).toContainEqual(
       expect.objectContaining({label: '\\propto', detail: '∝ proportional to'})
     );
-    expect(await completeLatexCommand(contextAt('So prop', 7))).toBeNull();
+    const closed = 'So $$a \\prop b$$ here.';
+    expect(await completeLatexCommand(contextAt(closed, closed.indexOf(' b$$')))).not.toBeNull();
+    const bare = 'So $a \\';
+    expect(await completeLatexCommand(contextAt(bare, bare.length))).not.toBeNull();
+  });
+
+  it('offers nothing in prose, a code span or a fence, where Enter must stay a new line', async () => {
+    const sources = [
+      'So \\prop and $b$.',
+      'Run `$a \\prop` now.',
+      'Code:\n\n```ts\nconst a = "$a \\prop";\n```\n'
+    ];
+    for (const source of sources) {
+      const position = source.indexOf('prop') + 'prop'.length;
+      expect(await completeLatexCommand(contextAt(source, position))).toBeNull();
+    }
   });
 });
 
@@ -58,6 +73,31 @@ describe('formulaEditing', () => {
 
     refused.dispatch({selection: EditorSelection.cursor(1)});
     expect(readPreview(refused)).toBeUndefined();
+  });
+
+  it('says why the page won’t draw a formula too deep for KaTeX, or a note formula with a live value', async () => {
+    const deep = `So $x = ${'{'.repeat(20_000)}x${'}'.repeat(20_000)}$.`;
+    const nested = mount(deep, 5);
+    await vi.waitFor(() =>
+      expect(readPreview(nested)?.textContent).toBe('It is too large or too deeply nested.')
+    );
+
+    const note = 'See [^n].\n\n[^n]: Where $a = ${cell.x.y}$.\n';
+    const inNote = mount(note, note.indexOf('a ='));
+    expect(readPreview(inNote)?.textContent).toBe('A formula in a note can’t hold a live value.');
+  });
+
+  it('keeps one preview while the cursor moves within an unchanged formula, and makes a new one on an edit', async () => {
+    const source = 'So $a + b + c$.';
+    const view = mount(source, source.indexOf('a'));
+    await vi.waitFor(() => expect(readPreview(view)?.querySelector('.katex')).not.toBeNull());
+    const first = readPreview(view);
+
+    view.dispatch({selection: EditorSelection.cursor(source.indexOf('c'))});
+    expect(readPreview(view)).toBe(first);
+
+    view.dispatch({changes: {from: source.indexOf('c'), insert: 'd + '}});
+    expect(readPreview(view)).not.toBe(first);
   });
 });
 
