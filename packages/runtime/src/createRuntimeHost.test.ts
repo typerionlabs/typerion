@@ -54,6 +54,15 @@ import {CHART_FONT_FACES, CHART_FONT_FAMILY} from '#/theme.ts';
  * Constants.
  */
 
+/** A cell whose exports show where its slider and its toggle stand. */
+const MOVED_CELL: RunCell = {
+  name: 'moved',
+  javascript: `
+import {slider, toggle} from 'typerion:input';
+export const amount = slider({value: 1, min: 1, max: 3, step: 1});
+export const shown = toggle({value: false});`
+};
+
 const REFUSING_SANDBOX_ORIGIN = inject('refusingSandboxOrigin');
 
 const REFUSAL_WAIT_MS = 1000;
@@ -524,6 +533,51 @@ describe('createLatestCheck', () => {
       'checked',
       'unchecked'
     ]);
+  });
+});
+
+describe('createRuntimeHost control moves before a cell has run', () => {
+  test('a move sent before the runtime is ready reaches the cell once it has run, the last one winning', async () => {
+    const runtime = startRuntime();
+    const runId = runtime.host.run([MOVED_CELL]);
+
+    runtime.host.setControl('moved', 0, 2);
+    runtime.host.setControl('moved', 0, 3);
+    runtime.host.setControl('moved', 1, true);
+    await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
+
+    await expect.poll(() => readLatestPreview(runtime.messages, 'amount')).toBe('signal 3');
+    await expect.poll(() => readLatestPreview(runtime.messages, 'shown')).toBe('signal true');
+  });
+
+  test('a move sent to a ready runtime before its cell has run reaches the cell once it has', async () => {
+    const runtime = startRuntime();
+    await runtime.waitFor(message => message.type === 'ready');
+    const runId = runtime.host.run([MOVED_CELL]);
+
+    runtime.host.setControl('moved', 0, 2);
+    await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
+
+    await expect.poll(() => readLatestPreview(runtime.messages, 'amount')).toBe('signal 2');
+  });
+
+  test('a held move for a control the cell never makes, or a value its control refuses, is dropped', async () => {
+    const runtime = startRuntime();
+    const runId = runtime.host.run([MOVED_CELL]);
+
+    runtime.host.setControl('moved', 7, 2);
+    runtime.host.setControl('moved', 0, 'three');
+    await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
+    const settled = runtime.messages.length;
+    runtime.host.setControl('moved', 0, 2);
+
+    await expect.poll(() => readLatestPreview(runtime.messages, 'amount')).toBe('signal 2');
+    expect(
+      runtime.messages
+        .slice(0, settled)
+        .filter(message => message.type === 'exports-changed' && message.name === 'moved')
+    ).toEqual([]);
+    expect(runtime.messages.filter(message => message.type === 'uncaught')).toEqual([]);
   });
 });
 
@@ -5664,6 +5718,21 @@ export {outcome};`;
 /*
  * Helpers.
  */
+
+/** The latest preview of the `moved` cell's export `name`, from its run or a later change. */
+function readLatestPreview(messages: readonly RuntimeMessage[], name: string): string | undefined {
+  return messages
+    .flatMap(message => {
+      if (
+        (message.type !== 'cell-finished' && message.type !== 'exports-changed') ||
+        message.name !== 'moved'
+      ) {
+        return [];
+      }
+      return message.exports.flatMap(entry => (entry.name === name ? [entry.preview] : []));
+    })
+    .at(-1);
+}
 
 /** @sideEffect Runs the cells with the lock's `files`, and returns their results once the run finishes. */
 async function runWithFiles(

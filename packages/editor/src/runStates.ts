@@ -135,6 +135,15 @@ export type NotebookRun = {
   readonly load: RuntimeLoad;
 };
 
+/**
+ * The controls a cell drew before a run: its live snapshots, and the descriptors it showed. A recorded
+ * page's are the record's, with no live snapshot behind them.
+ */
+type PreviousControls = {
+  readonly state: readonly ControlSnapshot[];
+  readonly drawn: readonly ControlDescriptor[];
+};
+
 /*
  * Constants.
  */
@@ -329,7 +338,7 @@ export function applyRuntimeMessage(run: NotebookRun, message: RuntimeMessage): 
         next: FRESH_NEXT
       }));
     case 'cell-finished': {
-      const previous = run.cells.get(message.name)?.controlState ?? [];
+      const previous = readPreviousControls(run, message.name);
       return drawSentControls(
         updateCell(run, message.name, cell => ({
           ...settleNext(cell),
@@ -354,7 +363,7 @@ export function applyRuntimeMessage(run: NotebookRun, message: RuntimeMessage): 
       );
     }
     case 'cell-failed': {
-      const previous = run.cells.get(message.name)?.controlState ?? [];
+      const previous = readPreviousControls(run, message.name);
       const failed = updateCell(run, message.name, cell => ({
         ...settleNext(cell),
         status: 'failed',
@@ -681,25 +690,25 @@ function setControlValue(
  * The cell's controls as its run drew them, except where a sent value is newer. A run that drew the sent
  * value acknowledges it, which stops holding it.
  */
-function drawSentControls(
-  run: NotebookRun,
-  cellName: string,
-  previous: readonly ControlSnapshot[]
-): NotebookRun {
+function drawSentControls(run: NotebookRun, cellName: string, previous: PreviousControls): NotebookRun {
   const cell = run.cells.get(cellName);
   if (cell === undefined) {
     return run;
   }
   const sent = new Map(run.sent);
-  rebindSentFiles(sent, cellName, previous, cell.controls);
+  rebindSentFiles(sent, cellName, previous.state, cell.controls);
+  dropSentForGoneControls(sent, cellName, cell.controls);
   const controls = cell.controls.map(control => {
     const key = controlKey(cellName, control.id);
     const value = sent.get(key);
     if (value === undefined) {
       return control;
     }
-    const before = findPreviousControl(previous, control);
+    const before = findPreviousControl(previous.state, control);
     const snapshot = cell.controlState.find(candidate => candidate.id === control.id);
+    if (checkIsRecordedControl(previous, control)) {
+      return drawEarlyMove(control, value, sent, key);
+    }
     if (!checkIsSameControl(before, snapshot)) {
       sent.delete(key);
       return control;
@@ -722,6 +731,60 @@ function drawSentControls(
     return value === undefined ? snapshot : setSnapshotValue(snapshot, value);
   });
   return updateCell({...run, sent}, cellName, () => ({...cell, controls, controlState}));
+}
+
+function readPreviousControls(run: NotebookRun, cellName: string): PreviousControls {
+  const cell = run.cells.get(cellName);
+  return {state: cell?.controlState ?? [], drawn: cell?.controls ?? []};
+}
+
+/**
+ * Whether `control` is one a record drew before the cell's first live run: no live snapshot stood
+ * behind the cell's controls, and the record drew this control, of the same kind and label, at its id.
+ */
+function checkIsRecordedControl(previous: PreviousControls, control: ControlDescriptor): boolean {
+  if (previous.state.length > 0 || control.kind === 'file') {
+    return false;
+  }
+  const drawn = previous.drawn.find(candidate => candidate.id === control.id);
+  return drawn?.kind === control.kind && drawn.label === control.label;
+}
+
+/**
+ * A reader's move on a recorded control, which the host sends once the live run has made the control.
+ * The control shows it from the start, so it never flips back. One the live control can't take is
+ * dropped, and the control shows its own value. A run that drew the move acknowledges it.
+ * @sideEffect Drops a refused or acknowledged move from `sent`.
+ */
+function drawEarlyMove(
+  control: ControlDescriptor,
+  value: ControlValue,
+  sent: Map<string, ControlValue>,
+  key: string
+): ControlDescriptor {
+  if (!checkIsControlValue(control, value)) {
+    sent.delete(key);
+    return control;
+  }
+  const drawn = applyControlValue(control, value);
+  if (JSON.stringify(drawn) === JSON.stringify(control)) {
+    sent.delete(key);
+  }
+  return drawn;
+}
+
+/** @sideEffect Drops from `sent` each of the cell's moves on a control its run no longer makes. */
+function dropSentForGoneControls(
+  sent: Map<string, ControlValue>,
+  cellName: string,
+  controls: readonly ControlDescriptor[]
+): void {
+  const kept = new Set(controls.map(control => controlKey(cellName, control.id)));
+  for (const key of sent.keys()) {
+    if (key.slice(0, key.lastIndexOf('#')) === cellName && !kept.has(key)) {
+      sent.delete(key);
+    }
+  }
 }
 
 /** @sideEffect Removes rejected or actually acknowledged file moves from `sent`. */

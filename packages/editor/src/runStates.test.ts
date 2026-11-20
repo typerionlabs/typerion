@@ -3,6 +3,7 @@ import {describeFileChoice} from '@typerionlabs/runtime';
 import {MAX_LOG_ENTRIES} from '@typerionlabs/runtime/schemas';
 import {describe, expect, test} from 'vitest';
 
+import {applyControlValue} from '#/controlValues.ts';
 import {deriveDraftReadiness} from '#/draftReadiness.ts';
 import {FROZEN_NOTICE, LOST_NOTICE} from '#/runningRecord.ts';
 import {
@@ -10,6 +11,7 @@ import {
   askToStop,
   holdForErrors,
   holdUnfinishedCells,
+  IDLE_RUN,
   NO_RUN,
   pickTableMatch,
   pickTableRows,
@@ -41,6 +43,124 @@ const TEXT: ControlDescriptor = {
   lines: 1,
   placeholder: undefined
 };
+
+const OPTIONS = [
+  {value: 'a', label: 'A', icon: undefined},
+  {value: 'b', label: 'B', icon: undefined}
+];
+
+const SLIDER: ControlDescriptor = {
+  kind: 'slider',
+  id: 0,
+  label: 'Amount',
+  min: 1,
+  max: 3,
+  step: 1,
+  value: 1,
+  defaultValue: 1,
+  unit: undefined,
+  scale: 'linear',
+  isReversed: false
+};
+
+const SLIDER_SNAPSHOT: ControlSnapshot = {
+  kind: 'slider',
+  id: 0,
+  label: 'Amount',
+  exportName: undefined,
+  value: 1
+};
+
+/** A recorded control of each kind a reader moves by value, the move, and the live run's own snapshot. */
+const EARLY_MOVES: readonly {
+  readonly control: ControlDescriptor;
+  readonly moved: ControlValue;
+  readonly snapshot: ControlSnapshot;
+}[] = [
+  {control: SLIDER, moved: 3, snapshot: SLIDER_SNAPSHOT},
+  readEarlyMove(
+    {
+      kind: 'range',
+      id: 0,
+      label: 'Span',
+      min: 0,
+      max: 10,
+      step: 1,
+      value: [0, 10],
+      defaultValue: [0, 10],
+      unit: undefined,
+      scale: 'linear',
+      isReversed: false
+    },
+    [2, 4]
+  ),
+  readEarlyMove(
+    {
+      kind: 'number',
+      id: 0,
+      label: 'Count',
+      min: undefined,
+      max: undefined,
+      step: undefined,
+      value: 1,
+      defaultValue: 1,
+      unit: undefined
+    },
+    5
+  ),
+  readEarlyMove({...TEXT, label: 'Name'}, 'milo'),
+  readEarlyMove(
+    {
+      kind: 'date',
+      id: 0,
+      label: 'Day',
+      value: '2026-01-01',
+      defaultValue: '2026-01-01',
+      min: undefined,
+      max: undefined
+    },
+    '2026-02-03'
+  ),
+  readEarlyMove(
+    {
+      kind: 'dateRange',
+      id: 0,
+      label: 'Days',
+      value: ['2026-01-01', '2026-01-31'],
+      defaultValue: ['2026-01-01', '2026-01-31'],
+      min: undefined,
+      max: undefined
+    },
+    ['2026-01-05', '2026-01-09']
+  ),
+  readEarlyMove(
+    {
+      kind: 'datetime',
+      id: 0,
+      label: 'When',
+      value: '2026-01-01T09:00',
+      defaultValue: '2026-01-01T09:00',
+      timeZone: undefined
+    },
+    '2026-01-01T17:30'
+  ),
+  readEarlyMove({kind: 'color', id: 0, label: 'Ink', value: '#000000', defaultValue: '#000000'}, '#ff8800'),
+  readEarlyMove({kind: 'choice', id: 0, label: 'Kind', options: OPTIONS, value: 'a'}, 'b'),
+  readEarlyMove({kind: 'multiselect', id: 0, label: 'Kinds', options: OPTIONS, value: []}, ['b']),
+  readEarlyMove({...TOGGLE, label: 'Shown'}, true),
+  readEarlyMove({kind: 'button', id: 0, label: 'Go', value: 0}, 1),
+  {
+    control: {kind: 'play', id: 0, label: 'sweep', isPlaying: false},
+    moved: {isPlaying: true},
+    snapshot: {
+      kind: 'play',
+      id: 0,
+      label: 'sweep',
+      exportName: undefined,
+      value: {isPlaying: false, seconds: 0}
+    }
+  }
+];
 
 /*
  * Tests.
@@ -662,6 +782,53 @@ test('canonical clock state keeps elapsed seconds across play/pause and honors e
   expect(changedByCode.sent.has('a#0')).toBe(false);
 });
 
+describe('a move on a recorded control before its live run', () => {
+  test.each(EARLY_MOVES)(
+    'keeps the reader’s $control.kind through the live run that draws its default',
+    ({control, moved, snapshot}) => {
+      const recorded = recordCell([control]);
+
+      const live = applyRuntimeMessage(
+        sendControlValue(recorded, 'a', control.id, moved),
+        finishedWithState([control], [snapshot])
+      );
+
+      expect(live.cells.get('a')?.controls).toEqual([applyControlValue(control, moved)]);
+      expect(live.sent.get(`a#${control.id}`)).toEqual(moved);
+    }
+  );
+
+  test('keeps the last of two moves on one control', () => {
+    const recorded = recordCell([SLIDER]);
+    const twice = sendControlValue(sendControlValue(recorded, 'a', 0, 2), 'a', 0, 3);
+
+    const live = applyRuntimeMessage(twice, finishedWithState([SLIDER], [SLIDER_SNAPSHOT]));
+
+    expect(live.cells.get('a')?.controls).toEqual([{...SLIDER, value: 3}]);
+  });
+
+  test('drops a move whose control the live run no longer makes, and shows the live controls', () => {
+    const recorded = recordCell([SLIDER]);
+    const moved = sendControlValue(recorded, 'a', 0, 3);
+
+    const live = applyRuntimeMessage(moved, finishedWithState([], []));
+
+    expect(live.cells.get('a')?.controls).toEqual([]);
+    expect(live.sent.has('a#0')).toBe(false);
+  });
+
+  test('drops a move the live control can’t take, and shows its own value', () => {
+    const recorded = recordCell([SLIDER]);
+    const moved = sendControlValue(recorded, 'a', 0, 3);
+    const narrower = {...SLIDER, max: 2};
+
+    const live = applyRuntimeMessage(moved, finishedWithState([narrower], [SLIDER_SNAPSHOT]));
+
+    expect(live.cells.get('a')?.controls).toEqual([narrower]);
+    expect(live.sent.has('a#0')).toBe(false);
+  });
+});
+
 test('a pending move cannot overwrite a different control after source reorders control ids', () => {
   const first: ControlSnapshot = {kind: 'text', id: 0, label: undefined, exportName: 'first', value: 'one'};
   const second: ControlSnapshot = {kind: 'text', id: 1, label: undefined, exportName: 'second', value: 'two'};
@@ -1041,5 +1208,28 @@ function selection(rowIds: readonly string[], revision: number): RuntimeMessage 
     rowIds: [...rowIds],
     droppedCount: 2,
     revision
+  };
+}
+
+/** A run with one finished cell `a` as a record draws it: its controls, and no live state behind them. */
+function recordCell(controls: readonly ControlDescriptor[]): NotebookRun {
+  return {...NO_RUN, cells: new Map([['a', {...IDLE_RUN, status: 'finished', controls}]])};
+}
+
+/** An early move on `control`, whose live run reports the control's own value as its snapshot. */
+function readEarlyMove(control: ControlDescriptor, moved: ControlValue): (typeof EARLY_MOVES)[number] {
+  if (!('value' in control) || control.kind === 'file' || control.kind === 'chartPick') {
+    throw new Error(`An early move test has no plain value for a ${control.kind} control.`);
+  }
+  return {
+    control,
+    moved,
+    snapshot: {
+      kind: control.kind,
+      id: control.id,
+      label: control.label,
+      exportName: undefined,
+      value: control.value
+    }
   };
 }
