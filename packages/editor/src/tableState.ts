@@ -276,6 +276,34 @@ export function toggleMatchRow(match: TableMatch, rowId: string, action: 'pick' 
   return {...match, includeRowIds: included, exceptRowIds: [...excluded, rowId]};
 }
 
+/**
+ * What the header's checkbox leaves picked as it lets go: every pick but the rows a search or filter
+ * keeps, so a pick it hides stays picked. With neither, or without the kept rows to hand, it lets go of
+ * every pick.
+ */
+export function releaseKeptPicks(
+  picks: {readonly rowIds: readonly string[]; readonly match?: TableMatch},
+  ask: TableDraft,
+  keptIds: readonly string[] | undefined
+):
+  | {readonly kind: 'rows'; readonly rowIds: readonly string[]}
+  | {readonly kind: 'match'; readonly match: TableMatch} {
+  const isNarrowed = ask.search.trim() !== '' || ask.filters.length > 0;
+  if (!isNarrowed || keptIds === undefined) {
+    return {kind: 'rows', rowIds: []};
+  }
+  const kept = new Set(keptIds);
+  if (picks.match === undefined) {
+    return {kind: 'rows', rowIds: picks.rowIds.filter(rowId => !kept.has(rowId))};
+  }
+  const excepted = picks.match.exceptRowIds.filter(rowId => !kept.has(rowId));
+  const included = (picks.match.includeRowIds ?? []).filter(rowId => !kept.has(rowId));
+  return {
+    kind: 'match',
+    match: {...picks.match, includeRowIds: included, exceptRowIds: [...excepted, ...keptIds]}
+  };
+}
+
 /** The widest the footer's count of picks gets for a table of `rowCount`, which it keeps room for. */
 export function describeWidestSelection(rowCount: number): string {
   return `${formatCount(rowCount)} selected`;

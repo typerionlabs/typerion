@@ -49,6 +49,7 @@ import {
   replaceFilter,
   selectRange,
   toggleMatchRow,
+  releaseKeptPicks,
   toggleRow
 } from '#/tableState.ts';
 import type {TableAsk, TableDraft, TableFilter} from '#/tableState.ts';
@@ -455,7 +456,12 @@ function TableHead({
   const headerPick = computeHeaderPick(pickedCount, page.rowCount);
   const changeHeaderPick = (): void => {
     if (headerPick !== 'none') {
-      onPick([]);
+      const released = releaseKeptPicks(picks, ask, keptIds);
+      if (released.kind === 'match') {
+        onMatch(released.match);
+        return;
+      }
+      onPick(released.rowIds);
       return;
     }
     if (selectionMode !== undefined) {

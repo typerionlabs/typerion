@@ -16,6 +16,7 @@ import {
   listActiveFilters,
   localizeNumberText,
   readQueryProblem,
+  releaseKeptPicks,
   selectRange,
   toggleMatchRow,
   toggleRow
@@ -83,6 +84,24 @@ test('explicit match row changes add inclusions and exclusions without changing 
     exceptRowIds: ['x1', 'outside']
   });
   expect(match.exceptRowIds).toEqual(['x1']);
+});
+
+test('the header lets go of only the rows a search or filter keeps, so a pick it hides stays picked', () => {
+  const filtered = {search: 'a', filters: []};
+  expect(releaseKeptPicks({rowIds: ['a', 'z', 'b']}, filtered, ['a', 'b'])).toEqual({
+    kind: 'rows',
+    rowIds: ['z']
+  });
+  const match = {search: 'x', filters: [], exceptRowIds: ['x1'], includeRowIds: ['a', 'z']};
+  expect(releaseKeptPicks({rowIds: [], match}, filtered, ['a', 'b'])).toEqual({
+    kind: 'match',
+    match: {...match, includeRowIds: ['z'], exceptRowIds: ['x1', 'a', 'b']}
+  });
+  expect(releaseKeptPicks({rowIds: ['a', 'z']}, {search: '', filters: []}, ['a'])).toEqual({
+    kind: 'rows',
+    rowIds: []
+  });
+  expect(releaseKeptPicks({rowIds: ['a', 'z']}, filtered, undefined)).toEqual({kind: 'rows', rowIds: []});
 });
 
 test('a table of one pick holds the row picked last, which picking again keeps', () => {
