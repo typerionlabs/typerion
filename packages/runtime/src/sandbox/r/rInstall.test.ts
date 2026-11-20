@@ -62,8 +62,8 @@ describe('installRPackages', () => {
 
     expect(result).toEqual({
       installed: {
-        alpha: {version: '1.0', sha256: await computeSha256Hex(alpha)},
-        beta: {version: '2.0', sha256: await computeSha256Hex(beta)}
+        alpha: {version: '1.0', sha256: await computeSha256Hex(alpha), needs: ['beta']},
+        beta: {version: '2.0', sha256: await computeSha256Hex(beta), needs: []}
       },
       bytes: alpha.byteLength + beta.byteLength,
       error: undefined
@@ -215,10 +215,14 @@ describe('installRPackages', () => {
 
     expect(failed).toMatchObject({
       package: {ecosystem: 'cran', name: 'omega'},
-      installed: {psi: pins.psi},
+      installed: {psi: {...pins.psi, needs: ['omega']}},
       bytes: psi.byteLength
     });
-    expect(retried).toEqual({installed: {omega: pins.omega}, bytes: omega.byteLength, error: undefined});
+    expect(retried).toEqual({
+      installed: {omega: {...pins.omega, needs: []}},
+      bytes: omega.byteLength,
+      error: undefined
+    });
     expect(webR.mountpoints).toEqual(['/library/psi', '/library/omega']);
   });
 
@@ -236,7 +240,7 @@ describe('installRPackages', () => {
     const result = await installRPackages(webR.webR, 'library(kappa)', pins, STORE_URL);
 
     expect(result).toEqual({
-      installed: {kappa: {version: '1.0', sha256: await computeSha256Hex(pinned)}},
+      installed: {kappa: {version: '1.0', sha256: await computeSha256Hex(pinned), needs: []}},
       bytes: pinned.byteLength,
       error: undefined
     });
