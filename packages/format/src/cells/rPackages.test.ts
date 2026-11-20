@@ -51,6 +51,11 @@ describe('listRPackages', () => {
     ).toEqual(['ggplot2', 'hexbin', 'MASS']);
   });
 
+  test('reads a layer from ggplot2 by its name or its namespace, not a name of the same end', () => {
+    expect(listRPackages('my.geom_hex() + obj$geom_density_2d() + obj@stat_binhex()')).toEqual([]);
+    expect(listRPackages('p + ggplot2::geom_hex()')).toEqual(['ggplot2', 'hexbin']);
+  });
+
   test('reads no package from text, a list, or a name held in a variable', () => {
     expect(
       listRPackages(

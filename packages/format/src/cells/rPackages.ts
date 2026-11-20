@@ -37,8 +37,8 @@ const CHARACTER_ONLY_PATTERN = /\bcharacter\.only\b/;
  * counts with hexbin, and a 2D density estimates with MASS.
  */
 const IMPLIED_PACKAGES: readonly {readonly pattern: RegExp; readonly name: string}[] = [
-  {pattern: /\b(?:geom_hex|stat_bin_hex|stat_binhex)(?=\s*\()/dg, name: 'hexbin'},
-  {pattern: /\b(?:geom|stat)_density_?2d(?:_filled)?(?=\s*\()/dg, name: 'MASS'}
+  {pattern: /(?<![\w.$@])(?:geom_hex|stat_bin_hex|stat_binhex)(?=\s*\()/dg, name: 'hexbin'},
+  {pattern: /(?<![\w.$@])(?:geom|stat)_density_?2d(?:_filled)?(?=\s*\()/dg, name: 'MASS'}
 ];
 
 /** The packages that come with R itself, which nothing installs or pins. They change only with R. */
