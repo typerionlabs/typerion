@@ -4,8 +4,8 @@ import {listPythonExports, listRExports, R_ONLY} from '@typerionlabs/format/cell
 import {BUILT_IN_MODULE_TYPES} from '#/builtInModules.ts';
 import {compileDataCell} from '#/dataCells.ts';
 import type {DataCellOrigins} from '#/dataCells.ts';
+import {narrowPythonChoiceTypes} from '#/pythonChecker/pythonChoiceTypes.ts';
 import {computePythonValueDefinitions} from '#/pythonChecker/pythonProject.ts';
-import {narrowPythonChoiceTypes} from '#/pythonChoiceTypes.ts';
 import {compileSqlCell} from '#/sqlCells.ts';
 import {compileTextCell} from '#/textCells.ts';
 import type {TextSourceSegment} from '#/textCells.ts';
