@@ -35,6 +35,8 @@ const WEBKIT_SUITES = [
   'src/DataTable.test.tsx',
   // A menu's focus and dismissal follow each engine's own focus rules.
   'src/NotebookMenu.test.tsx',
+  // Phones hand the early drawer over in WebKit, whose focus may leave an element as it turns inert.
+  'src/AppShell.handoff.test.tsx',
   // Whether `inert` stops an editor that already has focus from taking a key is the engine's.
   'src/lib/typingRegion.browser.test.tsx',
   // Where a tooltip lands depends on how each engine places a positioned element in its parent.

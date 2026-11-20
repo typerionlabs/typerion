@@ -120,7 +120,7 @@ export {SearchField} from '#/SearchField.tsx';
 export type {SearchFieldProps} from '#/SearchField.tsx';
 export {SegmentedControl} from '#/SegmentedControl.tsx';
 export type {SegmentedControlProps, SegmentOption} from '#/SegmentedControl.tsx';
-export {settleSheet, Sheet} from '#/Sheet.tsx';
+export {Sheet} from '#/Sheet.tsx';
 export type {SheetProps} from '#/Sheet.tsx';
 export {SidePanel, useIsSidePanelSheet} from '#/SidePanel.tsx';
 export type {SidePanelProps} from '#/SidePanel.tsx';

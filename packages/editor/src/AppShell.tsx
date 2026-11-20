@@ -111,7 +111,7 @@ export function AppShell({currentId, children}: {currentId: string | undefined; 
             key={currentId}
             isOpen={isDrawerOpen}
             onOpenChange={isOpen => dispatch(isOpen ? drawerOpened() : drawerClosed())}
-            onEntered={() => retireEarlyDrawer(document)}
+            onTakeOver={() => retireEarlyDrawer(document)}
             currentId={currentId}
             groups={groups}
           />

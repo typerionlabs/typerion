@@ -14,7 +14,13 @@ export type SheetProps = {
   onOpenChange: (isOpen: boolean) => void;
   /** Names the sheet: its words, or the id of its heading. */
   label: {readonly text: string} | {readonly headingId: string};
-  /** Hears once the sheet has finished sliding in. */
+  /**
+   * Whether markup drawn in the sheet's place, such as a drawer the page showed before its code loaded,
+   * still covers it. A covered sheet slides in beneath out of reach. Once uncovered it rests at its edge
+   * at once, so nothing moves, and focus moves into it.
+   */
+  isCovered?: boolean;
+  /** Hears once each opening, when the sheet has finished sliding in. */
   onEntered?: () => void;
   /** Called once after a close removes the overlay. */
   onExited?: () => void;
@@ -69,7 +75,16 @@ const TAP_CONTROLS = '[role="dialog"] :is(button, a[href], [role="button"], [rol
  * started, such as focus or `scrollIntoView` moving its track, neither closes it nor leaves it short of
  * its edge.
  */
-export function Sheet({side, isOpen, onOpenChange, label, onEntered, onExited, children}: SheetProps) {
+export function Sheet({
+  side,
+  isOpen,
+  onOpenChange,
+  label,
+  isCovered = false,
+  onEntered,
+  onExited,
+  children
+}: SheetProps) {
   const classes = sheet();
   const overlayRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -80,14 +95,7 @@ export function Sheet({side, isOpen, onOpenChange, label, onEntered, onExited, c
     isOpenRef.current = isOpen;
     onExitedRef.current = onExited;
   }, [isOpen, onExited]);
-  // Focus moves in as the sheet opens, not once it has slid in, so Escape closes it from the start.
-  // Nothing scrolls, since a sheet sliding in is a scroll of its own.
-  useEffect(() => {
-    const content = contentRef.current;
-    if (isOpen && content !== null && !content.contains(document.activeElement)) {
-      content.focus({preventScroll: true});
-    }
-  }, [isOpen]);
+  useCover({isCovered, isOpen, side, overlayRef, contentRef});
   useEffect(() => {
     if (!isOpen) {
       return undefined;
@@ -192,23 +200,50 @@ function useSlide({
   };
 }
 
+/**
+ * Keeps a covered sheet out of reach, and rests it at its edge at once when it is uncovered while open.
+ * A layout effect, so neither shows for a frame. Focus moves in once the sheet is open and uncovered.
+ * @sideEffect Marks the content inert, scrolls the track and moves focus.
+ */
+function useCover({
+  isCovered,
+  isOpen,
+  side,
+  overlayRef,
+  contentRef
+}: {
+  isCovered: boolean;
+  isOpen: boolean;
+  side: SheetProps['side'];
+  overlayRef: RefObject<HTMLDivElement | null>;
+  contentRef: RefObject<HTMLDivElement | null>;
+}): void {
+  const wasCoveredRef = useRef(isCovered);
+  // Focus moves in as the sheet opens or is uncovered, not once it has slid in, so Escape closes it
+  // from the start. Nothing scrolls, since a sheet sliding in is a scroll of its own.
+  useEffect(() => {
+    const content = contentRef.current;
+    if (isOpen && !isCovered && content !== null && !content.contains(document.activeElement)) {
+      content.focus({preventScroll: true});
+    }
+  }, [isOpen, isCovered, contentRef]);
+  useLayoutEffect(() => {
+    const content = contentRef.current;
+    if (content !== null) {
+      content.inert = isCovered;
+    }
+    const wasCovered = wasCoveredRef.current;
+    wasCoveredRef.current = isCovered;
+    const track = overlayRef.current?.querySelector<HTMLElement>('[data-sheet-scroll]') ?? undefined;
+    if (wasCovered && !isCovered && isOpen && track !== undefined) {
+      slideIn(track, overlayRef.current, side);
+    }
+  }, [isCovered, isOpen, side, overlayRef, contentRef]);
+}
+
 /*
  * Helpers.
  */
-
-/**
- * Moves the sheet that holds `content` at once to rest at its `side`'s edge, for markup drawn in the
- * sheet's place to hand over to it with nothing moving.
- * @sideEffect Scrolls the sheet's track.
- */
-export function settleSheet(content: Element, side: SheetProps['side']): void {
-  const track = content.closest<HTMLElement>('[data-sheet-scroll]');
-  if (track === null) {
-    throw new Error('A sheet settles only from inside its own track.');
-  }
-  // The track inherits the overlay's direction, which is all `slideIn` reads from it.
-  slideIn(track, track, side);
-}
 
 /** @sideEffect Notifies the latest listener after a closed overlay leaves the document. */
 function notifyExited(

@@ -1,10 +1,20 @@
-import {settleSheet, Sheet} from '@typerionlabs/ui';
-import {useEffect, useEffectEvent, useLayoutEffect} from 'react';
+import {Sheet} from '@typerionlabs/ui';
+import {useEffect, useEffectEvent, useLayoutEffect, useRef, useState} from 'react';
+import {flushSync} from 'react-dom';
 
 import {SIDEBAR_CHROME} from '#/shellScript.ts';
 import {SidebarContents} from '#/SidebarContents.tsx';
 import type {SidebarNotebookGroup} from '#/types/sidebar.ts';
 import {css} from '#styled-system/css/index.js';
+
+/*
+ * Types.
+ */
+
+type EarlyFocus = {
+  readonly key: string;
+  readonly isVisible: boolean;
+};
 
 /*
  * Constants.
@@ -14,7 +24,6 @@ const DRAWER_LABEL = 'Your notebooks';
 const DRAWER_SELECTOR = `[role="dialog"][aria-label="${DRAWER_LABEL}"]`;
 const PAGE_TRIGGER_SELECTOR = '[data-page-bar] [data-sidebar-toggle]';
 const CONTROL_SELECTOR = 'button, a[href]';
-const DRAWER_SIDE = 'start';
 
 /*
  * Components.
@@ -24,25 +33,32 @@ const DRAWER_SIDE = 'start';
 export function SidebarDrawer({
   isOpen,
   onOpenChange,
-  onEntered,
+  onTakeOver,
   currentId,
   groups
 }: {
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
-  /** Hears once this drawer has taken over from the early drawer, or slid in without one. */
-  onEntered: () => void;
+  /** Hears once, when this drawer takes over from the early drawer the page showed before its code. */
+  onTakeOver: () => void;
   currentId: string | undefined;
   groups: readonly SidebarNotebookGroup[];
 }) {
-  const takeOver = useEffectEvent(onEntered);
-  // A layout effect, so the drawer is out of reach before its first paint.
+  const [isCovered, setIsCovered] = useState(checkIsEarlyDrawerShown);
+  const handOverRef = useRef<(() => void) | undefined>(undefined);
+  const takeOver = useEffectEvent(onTakeOver);
+  // A layout effect, so it watches before React Aria's own effects can shut the page.
   useLayoutEffect(() => {
-    if (!isOpen) {
+    if (!isOpen || !isCovered) {
       return undefined;
     }
-    return holdUnderEarlyDrawer(takeOver);
-  }, [isOpen]);
+    const watch = watchEarlyDrawer(() => flushSync(() => setIsCovered(false)), takeOver);
+    handOverRef.current = watch.handOver;
+    return () => {
+      handOverRef.current = undefined;
+      watch.stop();
+    };
+  }, [isOpen, isCovered]);
   useEffect(() => {
     if (!isOpen) {
       return undefined;
@@ -60,10 +76,11 @@ export function SidebarDrawer({
   }, [isOpen]);
   return (
     <Sheet
-      side={DRAWER_SIDE}
+      side="start"
       isOpen={isOpen}
       onOpenChange={onOpenChange}
-      onEntered={onEntered}
+      isCovered={isCovered}
+      onEntered={() => handOverRef.current?.()}
       label={{text: DRAWER_LABEL}}
     >
       <nav className={contents} aria-label={DRAWER_LABEL}>
@@ -89,40 +106,57 @@ const contents = css({
  * Helpers.
  */
 
+function checkIsEarlyDrawerShown(): boolean {
+  return document.documentElement.dataset.sidebarDrawer === SIDEBAR_CHROME.earlyDrawer;
+}
+
 /**
- * While the early drawer still stands where this drawer slides in, keeps this one out of reach beneath
- * it, so a reader and a screen reader find one drawer. React Aria shuts the page behind an opening sheet
- * at a moment of its own, sometimes before the slide ends, and the early drawer is shut with it. Then
- * this drawer takes over in the same task, at rest where the early one stood, with focus in it, so nothing
- * moves and no tap or focus is lost.
- * @sideEffect Marks the drawer inert and watches the document until it takes over or the early drawer
- * goes. Returns the stop.
+ * Watches the early drawer that covers this one for the moment to hand over. React Aria marks the page
+ * behind an open modal inert, the early drawer with it, at a moment of its own that has no public
+ * signal: sometimes at once, sometimes once the slide ends. That mark is the trigger, since from then on
+ * the early drawer takes no tap or focus. The sheet's slide ending is the fallback, should React Aria
+ * ever mark something else. Handing over uncovers the sheet at rest, retires the early drawer and moves
+ * keyboard focus to the matching control, all in one task. An early drawer that goes another way, as by
+ * a route change, only uncovers the sheet.
+ * @sideEffect Observes the document and the early drawer's focus until the returned stop.
  */
-function holdUnderEarlyDrawer(onTakeOver: () => void): () => void {
+function watchEarlyDrawer(
+  uncover: () => void,
+  onTakeOver: () => void
+): {readonly handOver: () => void; readonly stop: () => void} {
   const root = document.documentElement;
-  const drawer = document.querySelector<HTMLElement>(DRAWER_SELECTOR);
   const track = document.getElementById(SIDEBAR_CHROME.sidebarId)?.parentElement ?? undefined;
-  if (root.dataset.sidebarDrawer !== SIDEBAR_CHROME.earlyDrawer || drawer === null || track === undefined) {
-    return () => {};
-  }
-  drawer.inert = true;
-  const release = (): void => {
-    observer.disconnect();
-    drawer.inert = false;
+  // What had focus is read as it moves, since an engine may drop focus once the drawer turns inert.
+  const watch = {last: readEarlyFocus(track, document.activeElement), isStopped: false};
+  const onFocusIn = (event: FocusEvent): void => {
+    watch.last = readEarlyFocus(track, event.target);
   };
-  const takeOver = (): void => {
-    const focused = document.activeElement;
-    release();
-    settleSheet(drawer, DRAWER_SIDE);
-    const match = findVisiblyFocusedMatch(drawer, track, focused);
+  const stop = (): void => {
+    watch.isStopped = true;
+    observer.disconnect();
+    track?.removeEventListener('focusin', onFocusIn);
+  };
+  const handOver = (): void => {
+    const active = document.activeElement;
+    const hasEarlyFocus = active === document.body || (active !== null && track?.contains(active) === true);
+    stop();
+    uncover();
     onTakeOver();
-    (match ?? drawer).focus({preventScroll: true});
+    const drawer = document.querySelector<HTMLElement>(DRAWER_SELECTOR);
+    if (hasEarlyFocus && watch.last?.isVisible === true && drawer !== null) {
+      findMatch(drawer, watch.last.key)?.focus({preventScroll: true});
+    }
   };
   const check = (): void => {
-    if (root.dataset.sidebarDrawer !== SIDEBAR_CHROME.earlyDrawer) {
-      release();
-    } else if (track.closest('[inert]') !== null) {
-      takeOver();
+    const state = root.dataset.sidebarDrawer;
+    if (watch.isStopped) {
+      return;
+    }
+    if (state === SIDEBAR_CHROME.earlyDrawer && track?.closest('[inert]') !== null) {
+      handOver();
+    } else if (state === undefined) {
+      stop();
+      uncover();
     }
   };
   const observer = new MutationObserver(check);
@@ -131,28 +165,45 @@ function holdUnderEarlyDrawer(onTakeOver: () => void): () => void {
     attributes: true,
     attributeFilter: ['inert', 'data-sidebar-drawer']
   });
-  check();
-  return release;
+  track?.addEventListener('focusin', onFocusIn);
+  // The first look waits for React's commit to end, since handing over renders.
+  queueMicrotask(check);
+  return {handOver, stop};
+}
+
+function readEarlyFocus(track: HTMLElement | undefined, target: EventTarget | null): EarlyFocus | undefined {
+  if (!(target instanceof Element) || track?.contains(target) !== true) {
+    return undefined;
+  }
+  const control = target.closest(CONTROL_SELECTOR);
+  if (control === null) {
+    return undefined;
+  }
+  return {key: readControlKey(control), isVisible: control.matches(':focus-visible')};
+}
+
+/** The one control in `drawer` with `key`, if exactly one has it. */
+function findMatch(drawer: HTMLElement, key: string): HTMLElement | undefined {
+  const matches = [...drawer.querySelectorAll<HTMLElement>(CONTROL_SELECTOR)].filter(
+    control => readControlKey(control) === key
+  );
+  return matches.length === 1 ? matches[0] : undefined;
 }
 
 /**
- * The control in `drawer` named as `control` is, when a keyboard put focus on `control` in the early
- * drawer's `track`. Focus a tap left there shows no ring, and its match would show one, so it has none.
+ * What names a control the same in both drawers, which render it from one tree: a link by where it goes,
+ * a notebook row's menu by its notebook, whose title two rows may share, and any other control by its
+ * name.
  */
-function findVisiblyFocusedMatch(
-  drawer: HTMLElement,
-  track: HTMLElement,
-  control: Element | null
-): HTMLElement | undefined {
-  if (control === null || !track.contains(control) || !control.matches(':focus-visible')) {
-    return undefined;
+function readControlKey(control: Element): string {
+  const href = control.getAttribute('href');
+  if (href !== null) {
+    return `link ${href}`;
   }
-  const name = readControlName(control);
-  return [...drawer.querySelectorAll<HTMLElement>(CONTROL_SELECTOR)].find(
-    candidate => candidate.tagName === control.tagName && readControlName(candidate) === name
-  );
-}
-
-function readControlName(control: Element): string {
-  return control.getAttribute('aria-label') ?? control.textContent.trim();
+  const notebookId =
+    control.closest('li')?.querySelector('[data-notebook-id]')?.getAttribute('data-notebook-id') ?? undefined;
+  if (notebookId !== undefined) {
+    return `row ${notebookId}`;
+  }
+  return `${control.tagName} ${control.getAttribute('aria-label') ?? control.textContent.trim()}`;
 }

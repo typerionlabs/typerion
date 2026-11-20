@@ -173,6 +173,38 @@ test('native entry stays behind the early edge and takes its settled place durin
   }
 });
 
+test('keyboard focus on one of two same-titled notebooks moves to that notebook in the native drawer', async ({
+  page
+}) => {
+  await openNotebookText(page, 'first.typerion.md', NOTEBOOK);
+  await openNotebookText(page, 'second.typerion.md', NOTEBOOK);
+  const drawerCode = Promise.withResolvers<void>();
+  await page.route(DRAWER_CODE_PATTERN, async route => {
+    await drawerCode.promise;
+    await route.continue();
+  });
+  const code = await holdAppCode(page);
+  try {
+    await page.goto('/', {waitUntil: 'commit'});
+    await page.getByRole('button', {name: 'Open sidebar', exact: true}).focus();
+    await page.keyboard.press('Enter');
+    code.resolve();
+    await waitForHydration(page);
+    const rows = page.locator(EARLY_SELECTOR).getByRole('link', {name: 'Drawer sample', exact: true});
+    await expect(rows).toHaveCount(2);
+    await rows.nth(1).focus();
+    const href = await rows.nth(1).getAttribute('href');
+    drawerCode.resolve();
+    await expect(page.locator(EARLY_OPEN_SELECTOR)).toHaveCount(0, {timeout: NATIVE_HANDOFF_MS});
+    await expect(
+      page.getByRole('dialog', {name: DRAWER_LABEL, exact: true}).locator(`a[href="${href}"]`)
+    ).toBeFocused();
+  } finally {
+    code.resolve();
+    drawerCode.resolve();
+  }
+});
+
 for (const colorScheme of ['light', 'dark'] as const) {
   test(`the ${colorScheme} drawer keeps its real appearance across lazy native handoff`, async ({
     page
