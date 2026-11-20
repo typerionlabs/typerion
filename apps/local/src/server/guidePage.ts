@@ -3,7 +3,8 @@
  * app over HTTP.
  */
 
-import {GUIDE_TOPICS, readGuideTopic} from '@typerionlabs/library/guide';
+import {composeGuide} from '@typerionlabs/library/guide';
+import type {Guide} from '@typerionlabs/library/guide';
 
 /*
  * Constants.
@@ -11,15 +12,18 @@ import {GUIDE_TOPICS, readGuideTopic} from '@typerionlabs/library/guide';
 
 const HTTP_NOT_FOUND = 404;
 
+/** The guide this app serves: the library's topics, with none added. */
+const GUIDE = composeGuide();
+
 /*
  * Helpers.
  */
 
-/** The topic's Markdown, or a 404 that names every topic for one the guide lacks. */
-export function answerGuideTopic(topic: string): Response {
-  const source = readGuideTopic(topic);
+/** The topic's Markdown from `guide`, or a 404 that names every topic for one the guide lacks. */
+export function answerGuideTopic(topic: string, guide: Guide = GUIDE): Response {
+  const source = guide.readTopic(topic);
   if (source === undefined) {
-    const topics = GUIDE_TOPICS.map(entry => entry.id).join(', ');
+    const topics = guide.topics.map(entry => entry.id).join(', ');
     return respond(
       `There's no guide topic "${topic}". The topics are ${topics}.\n`,
       HTTP_NOT_FOUND,

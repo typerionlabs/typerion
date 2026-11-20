@@ -1,4 +1,4 @@
-import {readGuideTopic} from '@typerionlabs/library/guide';
+import {composeGuide, readGuideTopic} from '@typerionlabs/library/guide';
 import {expect, it} from 'vite-plus/test';
 
 import {answerGuideTopic} from '#/server/guidePage.ts';
@@ -31,4 +31,19 @@ it('answers a topic the guide lacks with a 404 that names the topics, as text a 
   expect(await response.text()).toMatch(
     /^There's no guide topic "<b>nowhere<\/b>"\. The topics are start, .+\.\n$/
   );
+});
+
+it('answers from a composed guide, its added topic served and named in the 404', async () => {
+  const guide = composeGuide([
+    {
+      id: 'publishing',
+      title: 'Publishing',
+      summary: 'Publishing.',
+      when: 'Before publishing.',
+      source: '# Publishing\n'
+    }
+  ]);
+
+  expect(await answerGuideTopic('publishing', guide).text()).toBe('# Publishing\n');
+  expect(await answerGuideTopic('nowhere', guide).text()).toMatch(/, converting, publishing\.\n$/);
 });
