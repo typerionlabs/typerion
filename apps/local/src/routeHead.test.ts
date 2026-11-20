@@ -93,6 +93,7 @@ test('an article with no card previews as text, and a page that is not there pre
   expect(missing.meta?.filter(tag => tag.property !== undefined)).toEqual([]);
   expect(missing.links).toEqual([]);
   expect(readDescriptions(missing.meta ?? [])).toEqual([]);
+  expect(missing.meta).toContainEqual({title: 'No such node · Typerion'});
 });
 
 /*

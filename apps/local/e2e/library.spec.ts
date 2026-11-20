@@ -364,6 +364,9 @@ test("an article's old editor address moves to it for good, and an address the l
 
   const missing = await request.get('/examples/not-in-the-library');
   expect(missing.status()).toBe(404);
+  const missingHtml = await missing.text();
+  expect(missingHtml).toContain('No such node');
+  expect(missingHtml).toContain('Nothing lives at <code>examples/not-in-the-library</code>.');
 });
 
 for (const name of ['chart-types', 'more-chart-types']) {

@@ -3,7 +3,7 @@ import {LibraryPage} from '@typerionlabs/editor/app';
 import {computePageTitle} from '@typerionlabs/editor/page-title';
 import {computeLinkPreviewHead} from '@typerionlabs/library/link-preview';
 
-import {PAGE_NOT_FOUND_TITLE, PageNotFound} from '#/PageNotFound.tsx';
+import {NODE_NOT_FOUND_TITLE, NodeNotFound} from '#/PageNotFound.tsx';
 import {readLibrarySearch} from '#/schemas/librarySearch.ts';
 
 /*
@@ -59,7 +59,7 @@ export const Route = createFileRoute('/_shell/$workspace/$name/')({
     );
     return {
       meta: [
-        {title: computePageTitle(loaderData?.article.title ?? PAGE_NOT_FOUND_TITLE)},
+        {title: computePageTitle(loaderData?.article.title ?? NODE_NOT_FOUND_TITLE)},
         // The summary the library's card shows. Absent, the site's own description stands.
         ...(loaderData === undefined ? [] : [{name: 'description', content: loaderData.article.summary}]),
         ...preview.meta
@@ -69,7 +69,7 @@ export const Route = createFileRoute('/_shell/$workspace/$name/')({
   },
   component: LibraryRoute,
   // Its own, so the page draws in the shell's place for a page rather than in place of the shell.
-  notFoundComponent: PageNotFound
+  notFoundComponent: LibraryNotFound
 });
 
 function LibraryRoute() {
@@ -95,6 +95,12 @@ function LibraryRoute() {
       linkedDefinition={linked === undefined ? undefined : {...linked, onShown: showDefinition}}
     />
   );
+}
+
+/** An address the library holds nothing at, named on its page. */
+function LibraryNotFound() {
+  const {workspace, name} = Route.useParams();
+  return <NodeNotFound address={`${workspace}/${name}`} />;
 }
 
 /*
