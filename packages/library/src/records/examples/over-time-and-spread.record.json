@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "b04632248315da5e9ce3300ac64af178ad6660248c2620c22aa5bca67c3da2d0",
-  "frameCssHash": "18613b3e9f8b2e268ce6d1bcc1b213806d1f0800a01ec8237fd7ca0922cad8a1",
+  "frameCssHash": "46428a67c54cd34e20266af09297224884c9cd28f1c77755abf8cd45149b000a",
   "cells": [
     [
       "days",
@@ -2092,70 +2092,23 @@
     [
       "hexbin-ggplot",
       {
-        "logs": [
-          {
-            "level": "warn",
-            "text": "Warning: Computation failed in `stat_binhex()`."
-          },
-          {
-            "level": "info",
-            "text": "Caused by error in `compute_group()`:"
-          },
-          {
-            "level": "info",
-            "text": "! The package \"hexbin\" is required for `stat_bin_hex()`."
-          },
-          {
-            "level": "warn",
-            "text": "Warning: Computation failed in `stat_binhex()`."
-          },
-          {
-            "level": "info",
-            "text": "Caused by error in `compute_group()`:"
-          },
-          {
-            "level": "info",
-            "text": "! The package \"hexbin\" is required for `stat_bin_hex()`."
-          },
-          {
-            "level": "warn",
-            "text": "Warning: Computation failed in `stat_binhex()`."
-          },
-          {
-            "level": "info",
-            "text": "Caused by error in `compute_group()`:"
-          },
-          {
-            "level": "info",
-            "text": "! The package \"hexbin\" is required for `stat_bin_hex()`."
-          }
-        ],
+        "logs": [],
         "omittedLogs": 0,
         "sizing": {
           "display": [
             {
               "fromWidth": 200,
-              "height": 175.141,
-              "slope": 0.64284
-            },
-            {
-              "fromWidth": 348,
-              "height": 270.281,
-              "slope": -3.10937
-            },
-            {
-              "fromWidth": 352,
-              "height": 257.844,
-              "slope": 0.6429
+              "height": 137.141,
+              "slope": 0.64286
             },
             {
               "fromWidth": 696,
-              "height": 479,
+              "height": 456,
               "slope": 0
             },
             {
               "fromWidth": 1000,
-              "height": 479,
+              "height": 456,
               "slope": 0
             }
           ]
@@ -2173,8 +2126,8 @@
                 "channel": "x",
                 "title": "Day of the year",
                 "extent": [
-                  -0.05,
-                  1.05
+                  -0.000001,
+                  369.999999
                 ]
               },
               {
@@ -2182,8 +2135,8 @@
                 "channel": "y",
                 "title": "High (°C)",
                 "extent": [
-                  -0.05,
-                  1.05
+                  -0.000001,
+                  34.641015151377545
                 ]
               }
             ],
@@ -2199,7 +2152,7 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "aae226486fcecb7ffbd4fb35bb9dc55a789903cf25dcd7630892c84f3176e5a4"
+          "hash": "3f6b31544645bf2ae405a99f1225d1376c3f5e1d85b9f93f9dcd703dcfa4d624"
         }
       }
     ]
