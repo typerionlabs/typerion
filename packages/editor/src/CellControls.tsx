@@ -9,7 +9,6 @@ import {
   checkIsRecordedFile,
   computeBinWidth,
   computeSnappedBinRange,
-  describeReaderFileRefusal,
   formatAxisValue,
   formatPick
 } from '@typerionlabs/runtime';
@@ -37,6 +36,7 @@ import {useEffect, useId, useRef, useState} from 'react';
 import type {ComponentType} from 'react';
 
 import {CELL_CONTROLS} from '#/lib/controlAnchors.ts';
+import {describeChosenFilesRefusal} from '#/readerFileRefusal.ts';
 import {readReaderLocale} from '#/tableState.ts';
 import {css} from '#styled-system/css/index.js';
 import {visuallyHidden} from '#styled-system/patterns/index.js';
@@ -402,7 +402,7 @@ function FileControl({control, name, onChange}: ControlViewProps<KindOf<'file'>>
         accept={control.accept}
         count={control.count}
         value={control.value}
-        checkSelection={describeReaderFileRefusal}
+        checkSelection={files => describeChosenFilesRefusal(files, readReaderLocale())}
         onChange={files => {
           revision.current = Math.max(revision.current, control.revision) + 1;
           onChange({files: [...files], key: control.key, revision: revision.current});

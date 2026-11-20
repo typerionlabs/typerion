@@ -986,7 +986,9 @@ worker retires. Native paths belong to that lifetime, not to saved notebooks.
 
 One input accepts at most **100,000,000 bytes (100 MB) in total** and **1,000 files**. A single
 100 MB file is allowed. Exceeding either bound refuses the whole selection before reading or staging;
-it keeps the previous choice. Limits apply separately to each input, not across the notebook.
+it keeps the previous choice. A file too large on its own is named, with its size and the limit, such
+as "rain.csv is 250 MB. A file opened here can be at most 100 MB." Limits apply separately to each
+input, not across the notebook.
 Chunk size and selection limits are not interpreter or notebook RAM limits.
 
 A chooser created before a body error remains available. A failed or skipped cell with a reachable

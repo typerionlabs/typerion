@@ -21,6 +21,7 @@ export {
   checkIsRecordedFile,
   describeFileChoice,
   describeReaderFileRefusal,
+  READER_FILE_LIMITS,
   reviveRecordedControls
 } from '#/schemas/controls.ts';
 export type {ChartPickAxis, ChartPickPart, ChartCategory} from '#/schemas/chartPicks.ts';

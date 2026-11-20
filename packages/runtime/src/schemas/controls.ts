@@ -40,7 +40,7 @@ export const MAX_CONTROL_TEXT_LENGTH = 100_000;
 export const MAX_TEXT_LINES = 100;
 
 /** Each file input has its own selection budget. These are not interpreter or notebook RAM limits. */
-const READER_FILE_LIMITS = {totalBytes: 100_000_000, fileCount: 1000} as const;
+export const READER_FILE_LIMITS = {totalBytes: 100_000_000, fileCount: 1000} as const;
 
 const BYTES_PER_MB = 1_000_000;
 
