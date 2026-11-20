@@ -262,7 +262,9 @@ test('a check the checker never answered offers Check again, a Run checks afresh
   state.checks[0]?.resolve({kind: 'unanswered', message: UNANSWERED});
 
   await expect.element(screen.getByRole('status').filter({hasText: UNANSWERED})).toBeVisible();
-  await vi.waitFor(() => expect(seen).toHaveBeenLastCalledWith({kind: 'crashed', message: UNANSWERED}));
+  await vi.waitFor(() =>
+    expect(seen).toHaveBeenLastCalledWith({kind: 'crashed', cause: 'type-checker', message: UNANSWERED})
+  );
   expect(seen.mock.calls.map(([check]) => check.kind)).not.toContain('checked');
 
   await screen.getByRole('button', {name: 'Check again'}).click();

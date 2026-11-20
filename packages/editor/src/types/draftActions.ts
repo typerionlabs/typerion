@@ -11,6 +11,8 @@ import type {ChangeAuthor, NotebookStore} from '#/types/host.ts';
  * `isEveryErrorATypeError` says whether a type checker found each of them, so a host names them "type
  * errors" or "errors" as the run plan does. `checked` waits for both checks of the text as it stands.
  * `crashed` also covers a check that never answered, as when a checker died, stalled or couldn't load.
+ * Its `cause` names which: the type checker, whose `message` is its own technical words, or the diagram
+ * check, whose `message` is written for an author to read as is.
  */
 export type DraftCheckReadiness =
   | {readonly kind: 'checking'}
@@ -20,7 +22,11 @@ export type DraftCheckReadiness =
       readonly isEveryErrorATypeError: boolean;
       readonly notebookProblem: string | undefined;
     }
-  | {readonly kind: 'crashed'; readonly message: string};
+  | {
+      readonly kind: 'crashed';
+      readonly cause: 'type-checker' | 'diagram-check';
+      readonly message: string;
+    };
 
 export type DraftRunReadiness = {
   readonly freshness: 'unrun' | 'stale' | 'current';

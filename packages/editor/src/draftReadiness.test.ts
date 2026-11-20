@@ -34,8 +34,18 @@ describe('draft readiness', () => {
     expect(deriveDraftReadiness(observation, NO_RUN, 0, {kind: 'checking'}).check).toEqual({
       kind: 'checking'
     });
-    const failed = {kind: 'crashed', message: 'The diagram checker couldn’t load.'} as const;
-    expect(deriveDraftReadiness(observation, NO_RUN, 0, failed).check).toEqual(failed);
+    const failed = {kind: 'crashed', message: 'The diagram check couldn’t run.'} as const;
+    expect(deriveDraftReadiness(observation, NO_RUN, 0, failed).check).toEqual({
+      ...failed,
+      cause: 'diagram-check'
+    });
+  });
+
+  it('names the type checker as the cause of its own crash, whatever the diagrams say', () => {
+    const crashed = {kind: 'crashed', cause: 'type-checker', message: 'tsrs stopped.'} as const;
+    const failedDiagrams = {kind: 'crashed', message: 'The diagram check couldn’t run.'} as const;
+    const observed = {...observation, settled: {...settled, check: crashed}};
+    expect(deriveDraftReadiness(observed, NO_RUN, 0, failedDiagrams).check).toEqual(crashed);
   });
 
   it('counts a diagram that won’t draw as an error, not a type error', () => {

@@ -115,7 +115,10 @@ function combineChecks(
   if (compiled.kind === 'crashed') {
     return compiled;
   }
-  if (diagrams.kind !== 'checked') {
+  if (diagrams.kind === 'crashed') {
+    return {kind: 'crashed', cause: 'diagram-check', message: diagrams.message};
+  }
+  if (diagrams.kind === 'checking') {
     return diagrams;
   }
   return {

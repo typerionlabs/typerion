@@ -2048,7 +2048,7 @@ function computeCheckReadiness(
 ): Exclude<DraftCheckReadiness, {kind: 'checking'}> {
   // A host can act on a checker that never answered no differently from one that failed.
   if (summary.kind !== 'checked') {
-    return {kind: 'crashed', message: summary.message};
+    return {kind: 'crashed', cause: 'type-checker', message: summary.message};
   }
   const problems = outcome.kind === 'checked' ? outcome.result.problems : [];
   const errors = problems.filter(problem => problem.severity === 'error');
