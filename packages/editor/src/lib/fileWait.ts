@@ -4,7 +4,7 @@
  */
 
 import type {CellRun} from '#/runStates.ts';
-import {useCellRun} from '#/runStore.ts';
+import {useCellRun, useCellTurn} from '#/runStore.ts';
 import type {RunStore} from '#/runStore.ts';
 
 /*
@@ -22,16 +22,21 @@ export const FILE_WAIT_WORDS = {
  */
 
 /**
- * A cell's run, and the line it shows while an empty file input holds it, kept current as the cell
- * that holds the input changes.
+ * A cell's run, whether it waits its turn in a run that was sent, and the line it shows while an empty
+ * file input holds it, kept current as the cell that holds the input changes.
  */
 export function useCellRunWithFileWait(
   runs: RunStore,
   cellName: string
-): {readonly run: CellRun; readonly fileWait: string | undefined} {
+): {
+  readonly run: CellRun;
+  readonly turn: ReturnType<typeof useCellTurn>;
+  readonly fileWait: string | undefined;
+} {
   const run = useCellRun(runs, cellName);
+  const turn = useCellTurn(runs, cellName);
   const owner = useCellRun(runs, readFileWaitOwner(run, cellName));
-  return {run, fileWait: describeFileWait(run, owner)};
+  return {run, turn, fileWait: describeFileWait(run, owner)};
 }
 
 /**

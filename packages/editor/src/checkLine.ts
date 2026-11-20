@@ -5,18 +5,6 @@ import {describeErrors} from '#/cellStatus.ts';
 import {RUNTIME_UNREACHABLE_TEXT} from '#/lib/runtimeLoad.ts';
 import type {CheckState} from '#/state/check.ts';
 
-/*
- * Types.
- */
-
-type CheckLine = {readonly text: string; readonly tone: 'muted' | 'ok' | 'error'};
-
-/*
- * Constants.
- */
-
-const RUNTIME_LOADING: CheckLine = {text: 'Loading the runtime…', tone: 'muted'};
-
 /**
  * The notebook's one line about itself: an error thrown outside any cell or why Run all did nothing,
  * then what it waits for, then the check's answer with how long it took. Nothing runs until the runtime
@@ -27,7 +15,7 @@ export function computeCheckLine(
   notice: string | undefined,
   errors: readonly CellProblem[],
   load: RuntimeLoad
-): CheckLine {
+): {readonly text: string; readonly tone: 'muted' | 'ok' | 'error'} {
   if (notice !== undefined) {
     return {text: notice, tone: 'error'};
   }
@@ -41,7 +29,7 @@ export function computeCheckLine(
     return {text: `The type checker crashed: ${check.message}`, tone: 'error'};
   }
   if (load === 'loading') {
-    return RUNTIME_LOADING;
+    return {text: 'Loading the runtime…', tone: 'muted'};
   }
   if (check.kind === 'checking') {
     return {text: 'Type-checking…', tone: 'muted'};

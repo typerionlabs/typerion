@@ -6,7 +6,14 @@
 import type {RuntimeMessage} from '@typerionlabs/runtime';
 import {useSyncExternalStore} from 'react';
 
-import {applyRuntimeMessage, forgetRunSignatures, IDLE_RUN, NO_RUN, retainRunSources} from '#/runStates.ts';
+import {
+  applyRuntimeMessage,
+  forgetRunSignatures,
+  IDLE_RUN,
+  NO_RUN,
+  readCellTurn,
+  retainRunSources
+} from '#/runStates.ts';
 import type {CellRun, NotebookRun} from '#/runStates.ts';
 
 /*
@@ -107,6 +114,11 @@ export function removeRunCell(run: NotebookRun, cellName: string): NotebookRun {
 export function useRunValue<Value>(store: RunStore, read: (run: NotebookRun) => Value): Value {
   const readValue = (): Value => read(store.read());
   return useSyncExternalStore(store.subscribe, readValue, readValue);
+}
+
+/** Whether a cell waits its turn in a run that was sent. */
+export function useCellTurn(store: RunStore, cellName: string): ReturnType<typeof readCellTurn> {
+  return useRunValue(store, run => readCellTurn(run, cellName));
 }
 
 /** One cell's run, the same object until a report about that cell changes it. */
