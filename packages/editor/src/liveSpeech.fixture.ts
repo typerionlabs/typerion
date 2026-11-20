@@ -1,0 +1,95 @@
+/*
+ * What a screen reader would speak from a page's live regions, in order: each change of a region's
+ * text that assistive tech can read, the way a polite region reports it.
+ */
+
+/*
+ * Types.
+ */
+
+export type LiveSpeech = {
+  /** Every utterance so far, in order. */
+  readonly read: () => readonly string[];
+  readonly stop: () => void;
+};
+
+/*
+ * Constants.
+ */
+
+const LIVE_REGION = '[role="status"], [role="alert"], [role="log"], [aria-live]';
+
+/*
+ * Helpers.
+ */
+
+/**
+ * Records what the page's live regions would speak from now on. A screen reader hears only changes, so
+ * a region's first text, at the start or as it appears, is not spoken.
+ * @sideEffect Observes the document until `stop`.
+ */
+export function recordLiveSpeech(root: Element = document.body): LiveSpeech {
+  const spoken: string[] = [];
+  const lastByRegion = new Map<Element, string>();
+  for (const region of root.querySelectorAll(LIVE_REGION)) {
+    lastByRegion.set(region, readSpokenText(region));
+  }
+  const observer = new MutationObserver(() => {
+    for (const region of root.querySelectorAll(LIVE_REGION)) {
+      const text = readSpokenText(region);
+      const last = lastByRegion.get(region);
+      lastByRegion.set(region, text);
+      const added = readAddedText(last ?? '', text);
+      if (added !== '' && checkSpeaks(region, last)) {
+        spoken.push(added);
+      }
+    }
+  });
+  observer.observe(root, {subtree: true, childList: true, characterData: true, attributes: true});
+  return {read: () => spoken, stop: () => observer.disconnect()};
+}
+
+/**
+ * What `text` adds to `last`, as a polite region speaks only what was added. A region that keeps
+ * earlier messages and appends one, as React Aria's announcer does, speaks the new one, and one that
+ * lets an old message go says nothing.
+ */
+function readAddedText(last: string, text: string): string {
+  for (let kept = text.length; kept > 0; kept -= 1) {
+    if (last.endsWith(text.slice(0, kept))) {
+      return text.slice(kept);
+    }
+  }
+  return text;
+}
+
+/**
+ * Whether a change of `region` is spoken. A screen reader hears a region's changes, not the text it
+ * appears with, except an alert's. A region turned off, or inside another region, says nothing itself.
+ */
+function checkSpeaks(region: Element, last: string | undefined): boolean {
+  if (readLiveness(region) === 'off') {
+    return false;
+  }
+  return last !== undefined || region.getAttribute('role') === 'alert';
+}
+
+/** A region nested in another speaks through the outer one, so only outermost regions count. */
+function readLiveness(region: Element): 'off' | 'on' {
+  if (region.getAttribute('aria-live') === 'off') {
+    return 'off';
+  }
+  const outer = region.parentElement?.closest(LIVE_REGION);
+  return outer === null || outer === undefined ? 'on' : 'off';
+}
+
+/** The text of `node` a screen reader reaches: none of what `aria-hidden` or `display: none` hides. */
+function readSpokenText(node: Node): string {
+  if (node instanceof Element) {
+    if (node.getAttribute('aria-hidden') === 'true' || getComputedStyle(node).display === 'none') {
+      return '';
+    }
+    return [...node.childNodes].map(readSpokenText).join('').trim();
+  }
+  return node.textContent ?? '';
+}

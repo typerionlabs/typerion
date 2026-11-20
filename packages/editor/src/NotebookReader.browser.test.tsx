@@ -15,6 +15,7 @@ import {render} from 'vitest-browser-react';
 import {commands, page, userEvent} from 'vitest/browser';
 
 import {claimPageReload} from '#/lib/pageReload.ts';
+import {recordLiveSpeech} from '#/liveSpeech.fixture.ts';
 import {NotebookReader} from '#/NotebookReader.tsx';
 import type {ReaderBrowser} from '#/NotebookReader.tsx';
 import {NEWER_PAGE, READER_PAGE_VERSION} from '#/readerPage.ts';
@@ -677,6 +678,8 @@ test(
     expect(box?.height).toBe(Math.ceil(100 + 0.5 * ((box?.width ?? 0) - 200)));
     await silent.unmount();
 
+    // A reader who hasn't acted hears nothing as the live run replaces the recording.
+    const speech = recordLiveSpeech();
     const live = await render(
       <NotebookReader
         source={source}
@@ -687,6 +690,8 @@ test(
     );
     await expect.element(live.getByText('The sky holds 42 stars.'), {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
     await expect.element(live.getByRole('cell', {name: 'Vega', exact: true})).not.toBeInTheDocument();
+    speech.stop();
+    expect(speech.read()).toEqual([]);
   },
   TEST_TIMEOUT_MS
 );

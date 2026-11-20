@@ -1,0 +1,189 @@
+import axe from 'axe-core';
+import {expect, test} from 'vitest';
+import {page, userEvent} from 'vitest/browser';
+
+import {recordLiveSpeech} from '#/liveSpeech.fixture.ts';
+import type {LiveSpeech} from '#/liveSpeech.fixture.ts';
+import {pressRunAll, renderRunnablePage} from '#/runtimePage.fixture.tsx';
+
+/*
+ * Constants.
+ */
+
+/** The first check loads the checker and the first run the runtime, which outlast the default. */
+const LOAD_TIMEOUT_MS = 60_000;
+
+const TEST_TIMEOUT_MS = 120_000;
+
+/** How long a test listens after what it waits for, so a late or second utterance would be heard. */
+const LISTEN_MS = 1500;
+
+/** `chart` fails, `after` reads it and is skipped, and `first` and `apart` run. */
+const ONE_FAILURE = notebookOf([
+  ['first', 'export const one = 1;'],
+  [
+    'chart',
+    "import {one} from 'cell:first';\nif (one === 1) {\n  throw new Error('No chart today.');\n}\nexport const two = 2;"
+  ],
+  ['after', "import {two} from 'cell:chart';\nexport const three = two + 1;"],
+  ['apart', 'export const four = 4;']
+]);
+
+const NO_FAILURE = notebookOf([
+  ['first', 'export const one = 1;'],
+  ['second', 'export const two = 2;'],
+  ['third', 'export const three = 3;']
+]);
+
+const THREE_FAILURES = notebookOf([
+  ['first', 'export const one = 1;'],
+  ...['chart', 'map', 'table'].map((name): readonly [string, string] => [name, failingSource(name)])
+]);
+
+/** A slider whose reader fails past 5, so a move can make it fail. */
+const CONTROLLED = notebookOf([
+  [
+    'measure',
+    "import {slider} from 'typerion:input';\nexport const amount = slider({label: 'Amount', min: 0, max: 10, step: 1, value: 5});"
+  ],
+  [
+    'limit',
+    "import {amount} from 'cell:measure';\nif (amount.get() > 5) {\n  throw new Error('Too much.');\n}\nexport const kept = amount.get();"
+  ]
+]);
+
+/*
+ * Tests.
+ */
+
+test(
+  'opening a notebook speaks only its check, and a pressed cell that fails is named once',
+  async () => {
+    const opening = recordLiveSpeech();
+    await openSettled(ONE_FAILURE, 4);
+    expect(await settleSpeech(opening)).toEqual(['No type errors']);
+
+    expect(
+      await speakDuring(() => userEvent.click(page.getByRole('button', {name: 'Run cell chart'})))
+    ).toEqual(['Cell chart failed. 1 skipped.']);
+    expect(
+      await speakDuring(() => userEvent.click(page.getByRole('button', {name: 'Run cell apart'})))
+    ).toEqual([expect.stringMatching(/^Ran in \d+ ms\.$/)]);
+    expect((await axe.run(document.body)).violations).toEqual([]);
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'Run all says one summary as it ends, counting the cells that ran, failed and were skipped',
+  async () => {
+    await openSettled(ONE_FAILURE, 4);
+
+    expect(await speakDuring(pressRunAll)).toEqual(['3 cells ran, 1 failed: chart. 1 skipped.']);
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'Run all with no failures counts the cells, and with three names each',
+  async () => {
+    const clean = await openSettled(NO_FAILURE, 3);
+    expect(await speakDuring(pressRunAll)).toEqual(['3 cells ran.']);
+    await clean.unmount();
+
+    await openSettled(THREE_FAILURES, 4);
+    expect(await speakDuring(pressRunAll)).toEqual(['4 cells ran, 3 failed: chart, map and table.']);
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  "a control's move speaks nothing when its readers run clean, and names a reader that fails",
+  async () => {
+    await openSettled(CONTROLLED, 2);
+    const slider = page.getByRole('slider', {name: 'Amount'});
+
+    expect(
+      await speakAfter(() => moveSlider(slider.element(), '{ArrowLeft}'), 'limit', /kept\s*=?\s*4$/)
+    ).toEqual([]);
+    expect(await speakDuring(() => moveSlider(slider.element(), '{ArrowRight}{ArrowRight}'))).toEqual([
+      'Cell limit failed.'
+    ]);
+  },
+  TEST_TIMEOUT_MS
+);
+
+/*
+ * Helpers.
+ */
+
+/** @sideEffect Opens `text` and waits until its check and `cellCount` cells have settled. */
+async function openSettled(text: string, cellCount: number): Promise<ReturnType<typeof renderRunnablePage>> {
+  const screen = await renderRunnablePage(text);
+  await expect
+    .element(screen.getByRole('status').filter({hasText: /^No type errors · \d+ ms$/}), {
+      timeout: LOAD_TIMEOUT_MS
+    })
+    .toBeVisible();
+  await expect.poll(() => readSettledCount(), {timeout: LOAD_TIMEOUT_MS}).toBe(cellCount);
+  return screen;
+}
+
+/** How many cell headers show an outcome, not a wait. */
+function readSettledCount(): number {
+  return [...document.querySelectorAll('header [role="status"][title]')].filter(status =>
+    /^(Ran in|Failed|Skipped)/.test(status.getAttribute('title') ?? '')
+  ).length;
+}
+
+/** @sideEffect Records what `act` makes the page speak, until something is said and the page goes quiet. */
+async function speakDuring(act: () => Promise<unknown>): Promise<readonly string[]> {
+  const speech = recordLiveSpeech();
+  await act();
+  await expect.poll(() => speech.read().length, {timeout: LOAD_TIMEOUT_MS}).toBeGreaterThan(0);
+  return settleSpeech(speech);
+}
+
+/**
+ * @sideEffect Records what `act` makes the page speak, until cell `cellName` shows `shown`, for an act
+ * that should say nothing.
+ */
+async function speakAfter(
+  act: () => Promise<unknown>,
+  cellName: string,
+  shown: RegExp
+): Promise<readonly string[]> {
+  const speech = recordLiveSpeech();
+  await act();
+  await expect
+    .poll(() => document.querySelector(`article[aria-label="Cell ${cellName}"]`)?.textContent ?? '', {
+      timeout: LOAD_TIMEOUT_MS
+    })
+    .toMatch(shown);
+  return settleSpeech(speech);
+}
+
+/** @sideEffect Listens a little longer, then stops recording. */
+async function settleSpeech(speech: LiveSpeech): Promise<readonly string[]> {
+  await new Promise(resolve => setTimeout(resolve, LISTEN_MS));
+  speech.stop();
+  return speech.read();
+}
+
+/** @sideEffect Focuses the slider and presses `keys`. */
+async function moveSlider(slider: Element, keys: string): Promise<void> {
+  if (!(slider instanceof HTMLElement)) {
+    throw new Error('The slider is not an element that takes focus.');
+  }
+  slider.focus();
+  await userEvent.keyboard(keys);
+}
+
+function failingSource(name: string): string {
+  return `import {one} from 'cell:first';\nif (one === 1) {\n  throw new Error('No ${name} today.');\n}\nexport const ${name}Value = 2;`;
+}
+
+function notebookOf(cells: readonly (readonly [string, string])[]): string {
+  const body = cells.map(([name, source]) => `\`\`\`ts {#${name}}\n${source}\n\`\`\``).join('\n\n');
+  return `---\ntyperion: 1\ntitle: 'Speech'\nsummary: ''\n---\n\n${body}\n`;
+}

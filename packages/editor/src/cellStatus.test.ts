@@ -87,6 +87,18 @@ test('a cell waiting its turn says so over its last run, though a wait on an err
   });
 });
 
+test("a run's progress and outcome change silently, while an error or a wait is still spoken", () => {
+  const silent = (['idle', 'running', 'finished', 'failed', 'skipped'] as const).map(
+    status => computeCellStatus([], {...IDLE_RUN, status}, 'unedited', 'ts').isSilent
+  );
+  const stopped = {...IDLE_RUN, status: 'failed' as const, stop: 'stopped' as const};
+
+  expect(silent).toEqual([true, true, true, true, true]);
+  expect(computeCellStatus([], stopped, 'unedited', 'ts').isSilent).toBeUndefined();
+  expect(computeCellStatus([readError('type checker')], IDLE_RUN, 'unedited', 'ts').isSilent).toBeUndefined();
+  expect(computeCellStatus([], {...IDLE_RUN, waitingOn: 'stars'}, 'unedited', 'ts').isSilent).toBeUndefined();
+});
+
 test('a data cell names its errors as values that don’t fit, and goes to the first', () => {
   const finished = {...IDLE_RUN, status: 'finished' as const, durationMs: 3};
   const misfit = readError('package check');

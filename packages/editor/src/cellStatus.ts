@@ -19,8 +19,8 @@ export type CellStatus = {
   /** Where a press of a status that names something to fix goes: its first error, or the cell it waits on. */
   readonly goesTo?: 'first error' | 'waited-on cell';
   /**
-   * Whether screen readers skip the status, as they do a cell's turn in Run all, which every waiting
-   * cell would otherwise say at once.
+   * Whether the status changes without being spoken. A run's progress and outcome are, since the
+   * notebook speaks them once for the run, naming the cell. A reader browsing the header still reads it.
    */
   readonly isSilent?: boolean;
 };
@@ -65,17 +65,17 @@ export function computeCellStatus(
   }
   switch (run.status) {
     case 'idle':
-      return {text: 'Not run', shortText: 'Not run', shortKind: 'word', tone: 'muted'};
+      return {text: 'Not run', shortText: 'Not run', shortKind: 'word', tone: 'muted', isSilent: true};
     case 'running':
-      return {text: 'Running…', shortText: 'Running…', shortKind: 'word', tone: 'busy'};
+      return {text: 'Running…', shortText: 'Running…', shortKind: 'word', tone: 'busy', isSilent: true};
     case 'failed':
       if (run.stop === 'stopped') {
         const seconds = Math.round((run.durationMs ?? 0) / 1000);
         return {text: `Stopped after ${seconds} s.`, shortText: 'Stopped', shortKind: 'word', tone: 'error'};
       }
-      return {text: 'Failed', shortText: 'Failed', shortKind: 'word', tone: 'error'};
+      return {text: 'Failed', shortText: 'Failed', shortKind: 'word', tone: 'error', isSilent: true};
     case 'skipped':
-      return {text: 'Skipped', shortText: 'Skipped', shortKind: 'word', tone: 'muted'};
+      return {text: 'Skipped', shortText: 'Skipped', shortKind: 'word', tone: 'muted', isSilent: true};
     case 'finished': {
       const milliseconds = `${Math.round(run.durationMs ?? 0)} ms`;
       if (edits === 'edited') {
@@ -83,10 +83,17 @@ export function computeCellStatus(
           text: `Ran in ${milliseconds}, edited since`,
           shortText: 'Edited',
           shortKind: 'word',
-          tone: 'muted'
+          tone: 'muted',
+          isSilent: true
         };
       }
-      return {text: `Ran in ${milliseconds}`, shortText: milliseconds, shortKind: 'timing', tone: 'ok'};
+      return {
+        text: `Ran in ${milliseconds}`,
+        shortText: milliseconds,
+        shortKind: 'timing',
+        tone: 'ok',
+        isSilent: true
+      };
     }
   }
 }

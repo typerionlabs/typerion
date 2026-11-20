@@ -53,7 +53,8 @@ const STILL_RUNNING_STATUS: CellStatus = {
   text: 'Still running',
   shortText: 'Running…',
   shortKind: 'word',
-  tone: 'busy'
+  tone: 'busy',
+  isSilent: true
 };
 
 /** How to run a cell, which every empty output says the same way. */
@@ -526,7 +527,7 @@ function StatusText({
   const onPress = press.forText === status.text ? press.onPress : undefined;
   const forms = (
     <>
-      <span className={statusFull} aria-hidden={status.isSilent}>
+      <span className={statusFull}>
         <StatusParts parts={[status.text]} />
       </span>
       <span className={statusShort} aria-hidden>
@@ -535,7 +536,12 @@ function StatusText({
     </>
   );
   return (
-    <span className={cellStatus({tone: status.tone})} role="status" title={status.text}>
+    <span
+      className={cellStatus({tone: status.tone})}
+      role="status"
+      aria-live={status.isSilent === true ? 'off' : undefined}
+      title={status.text}
+    >
       {onPress === undefined ? (
         forms
       ) : (

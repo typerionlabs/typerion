@@ -64,6 +64,8 @@ import {
   runReaderProgram
 } from '#/readerSession.ts';
 import {useRPackageProblems} from '#/rPackageChecks.ts';
+import {createRunAnnouncer} from '#/runAnnouncer.ts';
+import type {RunSpeech} from '#/runAnnouncer.ts';
 import {holdFrozenRuns} from '#/runHolds.ts';
 import {listCellsEditedSince, planRun} from '#/runPlan.ts';
 import type {RunAdmission, RunPlan, RunTargets} from '#/runPlan.ts';
@@ -322,6 +324,16 @@ const CHECK_DELAY_MS = 250;
 /** A paste or quick edits share one data run after their last change. */
 const DATA_EDIT_RUN_DEBOUNCE_MS = 300;
 
+/**
+ * What a screen reader hears of a run by what set it off: a summary of one the author pressed for,
+ * only the failures of one an edit set off, and nothing of the run that opens the notebook.
+ */
+const SPEECH_BY_TRIGGER: Readonly<Record<RunTrigger, RunSpeech>> = {
+  press: 'summary',
+  edit: 'failures',
+  load: 'silent'
+};
+
 const NO_AUTOMATIC_TARGETS: readonly string[] = [];
 
 const NO_PROBLEMS: readonly CellProblem[] = [];
@@ -410,6 +422,7 @@ export function NotebookView({
     sourcesRef,
     checkingRef,
     language,
+    runAnnouncer,
     isFresh
   } = useNotebookOpening(notebook, preparedText.templates, {notebookStore, notebookId});
   const {dispatch} = store;
@@ -754,6 +767,12 @@ export function NotebookView({
     if (runId === undefined) {
       return;
     }
+    runAnnouncer.expect({
+      runs,
+      runId,
+      speech: SPEECH_BY_TRIGGER[active.trigger],
+      cellNames: new Set(checked.notebook.cells.map(cell => cell.name))
+    });
     dispatch(
       runStarted({
         edited: [...retained, ...listCellsEditedSince(checking.lastEditByCell, checked.editCount)],
@@ -2593,6 +2612,7 @@ function useNotebookOpening(
   });
   // Each editor keeps this service while later renders attach the page's current callbacks.
   const [language] = useState(() => createNotebookLanguage(checker, host.searchImportableNodes));
+  const [runAnnouncer] = useState(() => createRunAnnouncer(announce));
   return {
     host,
     checker,
@@ -2606,6 +2626,7 @@ function useNotebookOpening(
     sourcesRef,
     checkingRef,
     language,
+    runAnnouncer,
     isFresh
   };
 }
