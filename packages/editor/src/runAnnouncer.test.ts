@@ -1,17 +1,19 @@
 import type {RuntimeMessage} from '@typerionlabs/runtime';
 import {expect, test} from 'vitest';
 
-import {createRunAnnouncer} from '#/runAnnouncer.ts';
+import {readRunAnnouncer} from '#/runAnnouncer.ts';
 import type {RunSpeech} from '#/runAnnouncer.ts';
-import {IDLE_RUN, NO_RUN} from '#/runStates.ts';
-import type {NotebookRun} from '#/runStates.ts';
+import {askToStop} from '#/runStates.ts';
 import {createRunStore} from '#/runStore.ts';
+import type {RunStore} from '#/runStore.ts';
 
 /*
  * Types.
  */
 
 type Outcome = 'finished' | 'failed' | 'skipped' | 'stopped';
+
+type Report = readonly [cellName: string, outcome: Outcome];
 
 /*
  * Constants.
@@ -32,7 +34,7 @@ test('a pressed run of one cell says what its status says, or names the cell tha
 });
 
 test('a pressed run of many cells says one summary when it ends, naming its failures', () => {
-  const cells: readonly [string, Outcome][] = [
+  const cells: readonly Report[] = [
     ['first', 'finished'],
     ['apart', 'finished'],
     ['table', 'finished']
@@ -55,17 +57,42 @@ test('a pressed run of many cells says one summary when it ends, naming its fail
   expect(hearRun('summary', [])).toEqual([]);
 });
 
+test('a cell that reports twice in one run counts once, by its last outcome', () => {
+  expect(
+    hearRun('summary', [
+      ['chart', 'failed'],
+      ['chart', 'failed']
+    ])
+  ).toEqual(['Cell chart failed.']);
+  expect(
+    hearRun('summary', [
+      ['chart', 'failed'],
+      ['first', 'finished'],
+      ['chart', 'finished']
+    ])
+  ).toEqual(['2 cells ran.']);
+});
+
 test('a run an edit or a control set off speaks only a failure, once until that cell runs clean', () => {
-  const spoken: string[] = [];
-  const announcer = createRunAnnouncer(text => spoken.push(text));
-  announcer.expect({runs: createRunStore(), runId: 1, speech: 'failures', cellNames: CELLS});
-  hear(announcer, 1, [
+  const {runs, spoken, announcer} = createAnnouncedRuns();
+  announcer.expect({runId: 1, speech: 'failures', cellNames: CELLS});
+  report(runs, 1, [
     ['first', 'finished'],
     ['chart', 'failed']
   ]);
-  hear(announcer, 2, [['chart', 'failed']]);
-  hear(announcer, 3, [['chart', 'finished']]);
-  hear(announcer, 4, [['chart', 'failed']]);
+  report(runs, 2, [['chart', 'failed']]);
+  report(runs, 3, [['chart', 'finished']]);
+  report(runs, 4, [['chart', 'failed']]);
+
+  expect(spoken).toEqual(['Cell chart failed.', 'Cell chart failed.']);
+});
+
+test('a cell that takes the name of a renamed or deleted failing cell is heard when it fails', () => {
+  const {runs, spoken, announcer} = createAnnouncedRuns();
+  announcer.expect({runId: 1, speech: 'failures', cellNames: CELLS});
+  report(runs, 1, [['chart', 'failed']]);
+  announcer.forget(['chart']);
+  report(runs, 2, [['chart', 'failed']]);
 
   expect(spoken).toEqual(['Cell chart failed.', 'Cell chart failed.']);
 });
@@ -87,32 +114,66 @@ test('the run that opens a notebook says nothing, and a stopped cell or an impor
   ).toEqual(['Ran in 8 ms.']);
 });
 
+test('a run a newer one supersedes says nothing as it ends, and the newer one says its own summary', () => {
+  const {runs, spoken, announcer} = createAnnouncedRuns();
+  announcer.expect({runId: 1, speech: 'summary', cellNames: CELLS});
+  report(runs, 1, [['chart', 'failed']]);
+  announcer.expect({runId: 2, speech: 'summary', cellNames: CELLS});
+  report(runs, 2, [['first', 'finished']]);
+  finish(runs, 1);
+  finish(runs, 2);
+
+  expect(spoken).toEqual(['Ran in 8 ms.']);
+});
+
 /*
  * Helpers.
  */
 
-/** What a run expected with `speech` says as its cells settle and it ends. */
-function hearRun(speech: RunSpeech, cells: readonly (readonly [string, Outcome])[]): readonly string[] {
+function createAnnouncedRuns(): {
+  readonly runs: RunStore;
+  readonly spoken: string[];
+  readonly announcer: ReturnType<typeof readRunAnnouncer>;
+} {
   const spoken: string[] = [];
-  const announcer = createRunAnnouncer(text => spoken.push(text));
-  announcer.expect({runs: createRunStore(), runId: 1, speech, cellNames: CELLS});
-  hear(announcer, 1, cells);
-  announcer.hear({channel: CHANNEL, type: 'run-finished', runId: 1}, NO_RUN);
+  const runs = createRunStore();
+  return {runs, spoken, announcer: readRunAnnouncer(runs, text => spoken.push(text))};
+}
+
+/** What a run expected with `speech` says as its cells settle and it ends. */
+function hearRun(speech: RunSpeech, cells: readonly Report[]): readonly string[] {
+  const {runs, spoken, announcer} = createAnnouncedRuns();
+  announcer.expect({runId: 1, speech, cellNames: CELLS});
+  report(runs, 1, cells);
+  finish(runs, 1);
   return spoken;
 }
 
-/** @sideEffect Tells `announcer` each cell's outcome in run `runId`. */
-function hear(
-  announcer: ReturnType<typeof createRunAnnouncer>,
-  runId: number,
-  cells: readonly (readonly [string, Outcome])[]
-): void {
+/** @sideEffect Reports each cell's start and outcome in run `runId`, a stopped one stopped first. */
+function report(runs: RunStore, runId: number, cells: readonly Report[]): void {
   for (const [name, outcome] of cells) {
-    announcer.hear(readMessage(runId, name, outcome), readRun(name, outcome));
+    receive(runs, {channel: CHANNEL, type: 'cell-started', runId, name});
+    if (outcome === 'stopped') {
+      runs.update(current => askToStop(current, name));
+    }
+    receive(runs, readOutcome(runId, name, outcome));
   }
 }
 
-function readMessage(runId: number, name: string, outcome: Outcome): RuntimeMessage {
+/** @sideEffect Reports that run `runId` ended. */
+function finish(runs: RunStore, runId: number): void {
+  receive(runs, {channel: CHANNEL, type: 'run-finished', runId});
+}
+
+function receive(runs: RunStore, message: RuntimeMessage & {readonly runId: number}): void {
+  runs.receive(message, 0, new Set([message.runId]));
+}
+
+function readOutcome(
+  runId: number,
+  name: string,
+  outcome: Outcome
+): RuntimeMessage & {readonly runId: number} {
   if (outcome === 'finished') {
     return {channel: CHANNEL, type: 'cell-finished', runId, name, durationMs: 8, exports: [], controls: []};
   }
@@ -120,10 +181,4 @@ function readMessage(runId: number, name: string, outcome: Outcome): RuntimeMess
     return {channel: CHANNEL, type: 'cell-skipped', runId, name, blockedBy: 'chart'};
   }
   return {channel: CHANNEL, type: 'cell-failed', runId, name, durationMs: 8, error: 'No chart today.'};
-}
-
-/** The run state a cell's outcome leaves, which says whether the reader stopped it. */
-function readRun(name: string, outcome: Outcome): NotebookRun {
-  const stop = outcome === 'stopped' ? 'stopped' : 'none';
-  return {...NO_RUN, cells: new Map([[name, {...IDLE_RUN, status: 'failed', stop}]])};
 }

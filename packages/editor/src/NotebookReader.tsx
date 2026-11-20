@@ -1,6 +1,6 @@
 import type {RuntimeHost, SandboxSeparation} from '@typerionlabs/runtime';
 import type {RecordedViewIdentity, RecordedViewSnapshot} from '@typerionlabs/runtime/recording';
-import {Notice, useIsHydrated} from '@typerionlabs/ui';
+import {announce, Notice, useIsHydrated} from '@typerionlabs/ui';
 import {useEffect, useEffectEvent, useRef, useState} from 'react';
 
 import {watchControlAnchors} from '#/lib/controlAnchors.ts';
@@ -15,6 +15,8 @@ import type {ReadRecordedFigure} from '#/recordedFigures.ts';
 import {readRecordedRun} from '#/recordedRun.ts';
 import {createRecordedTableQuery} from '#/recordedTables.ts';
 import type {ReadRecordedTable} from '#/recordedTables.ts';
+import {readRunAnnouncer} from '#/runAnnouncer.ts';
+import type {RunSpeech} from '#/runAnnouncer.ts';
 import type {RunAdmission} from '#/runPlan.ts';
 import {holdForErrors} from '#/runStates.ts';
 import type {RunSources} from '#/runStates.ts';
@@ -71,6 +73,12 @@ export type ReaderBrowser = {
  */
 
 const NO_RESTORED_CELLS: ReadonlySet<string> = new Set();
+
+/**
+ * What a reader hears of a run: nothing of the one the page starts as it opens, and a summary of one
+ * they asked for.
+ */
+const SPEECH_BY_ADMISSION: Readonly<Record<'near' | 'all', RunSpeech>> = {near: 'silent', all: 'summary'};
 
 const WINDOW_BROWSER: ReaderBrowser = {
   reload: () => window.location.reload(),
@@ -265,6 +273,11 @@ function ReaderSession({
     if (nextRunId === undefined) {
       return;
     }
+    readRunAnnouncer(runs, announce).expect({
+      runId: nextRunId,
+      speech: SPEECH_BY_ADMISSION[asked],
+      cellNames: new Set(source.page.cells.map(cell => cell.name))
+    });
     recording?.begin(runs, nextRunId, cellName => runtime.exportTable(cellName));
     runs.update(current => holdForErrors(current, plan.waitingOnByCell));
     const names = new Set(plan.executed);

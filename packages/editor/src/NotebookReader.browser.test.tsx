@@ -39,6 +39,9 @@ const SILENT_SANDBOX_ORIGIN = 'http://silent.localhost:9';
 
 /** Room past the runtime's load time for the page to draw the sentence. */
 const LOAD_MARGIN_MS = 5000;
+
+/** How long a test listens after what it waits for, so a second utterance would be heard. */
+const LISTEN_MS = 1500;
 const REPLACEMENT_ORIGIN = `http://replacement-reader.localhost:${SANDBOX_PORT}`;
 const NEAR_SCREEN_GAP_PX = 200;
 const PAGE_ADDRESS = 'https://milo.example/notebooks/stars';
@@ -620,6 +623,39 @@ test(
     await expect.element(screen.getByRole('button', {name: 'Retry runtime', exact: true})).toBeVisible();
   },
   RUNTIME_LOAD_MS * 2
+);
+
+test(
+  "a reader page says nothing as it opens, though a cell fails, and names a cell a reader's move makes fail",
+  async () => {
+    const source = await prepare(
+      [
+        sliderCell(5, 1),
+        "```ts {#limit}\nimport {amount} from 'cell:measure';\nif (amount.get() > 5 || amount.get() < 2) {\n  throw new Error('Out of range.');\n}\nexport const kept = amount.get();\n```",
+        "```ts {#broken}\nthrow new Error('Broken from the start.');\n```"
+      ].join('\n\n')
+    );
+    const opening = recordLiveSpeech();
+    const screen = await render(
+      <NotebookReader source={source} sandboxOrigin={SANDBOX_ORIGIN} headingPlacement="pageEdge" />
+    );
+    await waitForValue('limit', 'kept', '5');
+    await expect
+      .element(screen.getByText(/Broken from the start\./), {timeout: LOAD_TIMEOUT_MS})
+      .toBeVisible();
+    opening.stop();
+    expect(opening.read()).toEqual([]);
+
+    const moving = recordLiveSpeech();
+    await nudgeAmount(1);
+    await expect.element(screen.getByText(/Out of range\./), {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
+    await expect.poll(() => moving.read()).toEqual(['Cell limit failed.']);
+    // Long enough for a second voice, as the error text itself, to be heard if there were one.
+    await new Promise(resolve => setTimeout(resolve, LISTEN_MS));
+    moving.stop();
+    expect(moving.read()).toEqual(['Cell limit failed.']);
+  },
+  TEST_TIMEOUT_MS
 );
 
 test(

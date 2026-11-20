@@ -113,6 +113,22 @@ test(
   TEST_TIMEOUT_MS
 );
 
+test(
+  "in Preview a control's move that makes a reader fail is spoken once, by name, never as its raw error",
+  async () => {
+    await openSettled(CONTROLLED, 2);
+    await openPreview();
+    const slider = page.getByRole('slider', {name: 'Amount'});
+    await expect.element(slider).toBeVisible();
+
+    expect(await speakDuring(() => moveSlider(slider.element(), '{ArrowRight}'))).toEqual([
+      'Cell limit failed.'
+    ]);
+    await expect.element(page.getByText(/Too much\./)).toBeVisible();
+  },
+  TEST_TIMEOUT_MS
+);
+
 /*
  * Helpers.
  */
@@ -168,6 +184,19 @@ async function settleSpeech(speech: LiveSpeech): Promise<readonly string[]> {
   await new Promise(resolve => setTimeout(resolve, LISTEN_MS));
   speech.stop();
   return speech.read();
+}
+
+/** @sideEffect Switches to Preview through the mode switch, or the menu it folds into when narrow. */
+async function openPreview(): Promise<void> {
+  const radio = page
+    .getByRole('radiogroup', {name: 'Mode', exact: true})
+    .getByRole('radio', {name: 'Preview'});
+  if (radio.query() !== null) {
+    await userEvent.click(radio);
+    return;
+  }
+  await userEvent.click(page.getByRole('button', {name: 'More actions', exact: true}));
+  await userEvent.click(page.getByRole('menuitemradio', {name: 'Preview', exact: true}));
 }
 
 /** @sideEffect Focuses the slider and presses `keys`. */

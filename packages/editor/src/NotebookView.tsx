@@ -64,7 +64,7 @@ import {
   runReaderProgram
 } from '#/readerSession.ts';
 import {useRPackageProblems} from '#/rPackageChecks.ts';
-import {createRunAnnouncer} from '#/runAnnouncer.ts';
+import {readRunAnnouncer} from '#/runAnnouncer.ts';
 import type {RunSpeech} from '#/runAnnouncer.ts';
 import {holdFrozenRuns} from '#/runHolds.ts';
 import {listCellsEditedSince, planRun} from '#/runPlan.ts';
@@ -422,7 +422,6 @@ export function NotebookView({
     sourcesRef,
     checkingRef,
     language,
-    runAnnouncer,
     isFresh
   } = useNotebookOpening(notebook, preparedText.templates, {notebookStore, notebookId});
   const {dispatch} = store;
@@ -679,6 +678,7 @@ export function NotebookView({
           }
         }
         runs.update(current => removeRunCell(current, cellName));
+        readRunAnnouncer(runs, announce).forget([cellName]);
         runtimeRef.current?.dropCells([cellName]);
       } else {
         sourcesRef.current.set(cellName, source);
@@ -692,6 +692,7 @@ export function NotebookView({
       checkingRef.current.restoringCells.delete(from);
       checkingRef.current.restoringCells.add(to);
       runs.update(current => moveRunCellName(current, from, to));
+      readRunAnnouncer(runs, announce).forget([from, to]);
       runtimeRef.current?.dropCells([from]);
       editors.rename(from, to);
     },
@@ -767,8 +768,7 @@ export function NotebookView({
     if (runId === undefined) {
       return;
     }
-    runAnnouncer.expect({
-      runs,
+    readRunAnnouncer(runs, announce).expect({
       runId,
       speech: SPEECH_BY_TRIGGER[active.trigger],
       cellNames: new Set(checked.notebook.cells.map(cell => cell.name))
@@ -2612,7 +2612,6 @@ function useNotebookOpening(
   });
   // Each editor keeps this service while later renders attach the page's current callbacks.
   const [language] = useState(() => createNotebookLanguage(checker, host.searchImportableNodes));
-  const [runAnnouncer] = useState(() => createRunAnnouncer(announce));
   return {
     host,
     checker,
@@ -2626,7 +2625,6 @@ function useNotebookOpening(
     sourcesRef,
     checkingRef,
     language,
-    runAnnouncer,
     isFresh
   };
 }

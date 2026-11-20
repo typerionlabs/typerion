@@ -19,6 +19,7 @@ import {CellView} from '#/CellView.tsx';
 import {createEditorRegistry} from '#/editorRegistry.ts';
 import {FIXABLE_TITLES, FixableCell, IDLE_AUTHORING, IDLE_LINKS} from '#/fixableCell.fixture.tsx';
 import {FILE_WAIT_WORDS} from '#/lib/fileWait.ts';
+import {recordLiveSpeech} from '#/liveSpeech.fixture.ts';
 import {ReadCell} from '#/ReadCell.tsx';
 import {applyRuntimeLoad, applyRuntimeMessage, IDLE_RUN} from '#/runStates.ts';
 import type {CellRun} from '#/runStates.ts';
@@ -599,6 +600,18 @@ test('a cell waiting its turn shows Queued without speaking it, so Run all never
   expect(status?.getAttribute('title')).toBe('Queued');
   expect(status?.textContent).toContain('Queued');
   expect(status?.getAttribute('aria-live')).toBe('off');
+});
+
+test('a status that must be heard is spoken as it changes, and a run outcome is not', async () => {
+  const {header, rerun} = await renderPhoneHeader(RAN_RUN, 'planets');
+  const speech = recordLiveSpeech();
+
+  await rerun({...RAN_RUN, status: 'failed', durationMs: 12_400});
+  await rerun({...RAN_RUN, status: 'failed', durationMs: 12_400, stop: 'stopped'});
+  await expect.poll(() => speech.read()).toEqual(['Stopped after 12 s.']);
+  speech.stop();
+  // Heard through the page's one live region, never through the status turning live as it changes.
+  expect(header.querySelector('[role="status"][title]')?.getAttribute('aria-live')).toBe('off');
 });
 
 test('on a phone a cell held for an error above keeps Held whole, and says what it waits on in full', async () => {

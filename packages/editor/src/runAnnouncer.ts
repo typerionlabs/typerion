@@ -1,8 +1,8 @@
 /*
- * What a screen reader hears of the editor's runs: the one place run outcomes are spoken, each naming
- * the cell it is about. A run the author pressed for ends in one summary, a run their edit set off
- * speaks only of a cell that failed, and a run the page started as it opened says nothing. The cells'
- * own status lines show these outcomes without speaking them.
+ * What a screen reader hears of a notebook's runs: the one place run outcomes are spoken, each naming
+ * the cell it is about. A run someone pressed for ends in one summary, a run an edit or a control's move
+ * set off speaks only of a cell that failed, and the run a page starts as it opens says nothing. The
+ * cells' status lines and error text show these outcomes without speaking them.
  */
 
 import type {RuntimeMessage} from '@typerionlabs/runtime';
@@ -17,11 +17,31 @@ import type {RunStore} from '#/runStore.ts';
 /** How much of a run is spoken: its summary, only its failures, or nothing. */
 export type RunSpeech = 'summary' | 'failures' | 'silent';
 
+/** Each cell's last outcome in one run, so a cell that reports twice counts once. */
 type RunTally = {
-  readonly speech: RunSpeech;
+  speech: RunSpeech;
   readonly ran: Map<string, number>;
-  readonly failed: string[];
+  readonly failed: Set<string>;
   readonly skipped: Set<string>;
+};
+
+export type RunAnnouncer = {
+  /**
+   * Counts the run `runId` for the speech it gets, of the notebook's `cellNames`. Anything else a run
+   * reports, as an imported notebook's cell, isn't spoken.
+   * @sideEffect Silences the runs still under way.
+   */
+  readonly expect: (run: {
+    readonly runId: number;
+    readonly speech: RunSpeech;
+    readonly cellNames: ReadonlySet<string>;
+  }) => void;
+  /**
+   * Forgets the failures spoken for `cellNames`, as when a cell is renamed or deleted, so a cell that
+   * takes one of their names is heard when it fails.
+   * @sideEffect Updates the spoken failures.
+   */
+  readonly forget: (cellNames: readonly string[]) => void;
 };
 
 type CellOutcome = Extract<RuntimeMessage, {readonly type: 'cell-finished' | 'cell-failed' | 'cell-skipped'}>;
@@ -29,10 +49,10 @@ type CellOutcome = Extract<RuntimeMessage, {readonly type: 'cell-finished' | 'ce
 type AnnouncerState = {
   readonly tallies: Map<number, RunTally>;
   /**
-   * The cells whose failure was spoken, which a failure-only run doesn't speak again until they run clean.
+   * The cells whose failure was spoken, which a failure-only run doesn't speak again until they run
+   * clean.
    */
   readonly spokenFailures: Set<string>;
-  followed: {readonly runs: RunStore; readonly stop: () => void} | undefined;
   cellNames: ReadonlySet<string>;
 };
 
@@ -43,54 +63,66 @@ type AnnouncerState = {
 /** How many failed cells a summary names before it counts the rest. */
 const NAMED_FAILURES = 3;
 
+/** One announcer for each run store, as the page whose runs it holds has one voice for them. */
+const ANNOUNCERS = new WeakMap<RunStore, RunAnnouncer>();
+
+/**
+ * The announcer of the runs on `runs`, speaking through `speak`, made the first time a page asks.
+ * @sideEffect Makes the announcer, which follows the reports of `runs`, on the first call.
+ */
+export function readRunAnnouncer(runs: RunStore, speak: (message: string) => void): RunAnnouncer {
+  const known = ANNOUNCERS.get(runs);
+  if (known !== undefined) {
+    return known;
+  }
+  const announcer = createRunAnnouncer(runs, speak);
+  ANNOUNCERS.set(runs, announcer);
+  return announcer;
+}
+
 /*
  * Helpers.
  */
 
 /**
  * Counts each run's cells as they settle, and speaks through `speak`. A run nobody said to expect, as a
- * control's move sets off, speaks only of failures.
+ * control's move sets off, speaks only of failures. A newer run silences the runs it supersedes, so
+ * nothing stale is spoken.
+ * @sideEffect Follows the reports of `runs` for as long as the store lives.
  */
-export function createRunAnnouncer(speak: (message: string) => void) {
-  const state: AnnouncerState = {
-    tallies: new Map(),
-    spokenFailures: new Set(),
-    followed: undefined,
-    cellNames: new Set()
-  };
-  /** @sideEffect Counts `message`, and speaks what it settles. `run` is the run state it led to. */
-  const hear = (message: RuntimeMessage, run: NotebookRun): void => {
-    if (message.type === 'run-finished') {
-      finishRun(state, message.runId, speak);
-      return;
-    }
-    if (checkIsCellOutcome(message) && state.cellNames.has(message.name)) {
-      countCell(state, message, run, speak);
-    }
-  };
+function createRunAnnouncer(runs: RunStore, speak: (message: string) => void): RunAnnouncer {
+  const state: AnnouncerState = {tallies: new Map(), spokenFailures: new Set(), cellNames: new Set()};
+  runs.subscribeRuntimeMessages(report => hear(state, report.message, runs.read(), speak));
   return {
-    /**
-     * Counts the run `runId` for the speech it gets, of the notebook's `cellNames`. Anything else a run
-     * reports, as an imported notebook's cell, isn't spoken.
-     * @sideEffect Follows the reports of `runs`.
-     */
-    expect: (run: {
-      readonly runs: RunStore;
-      readonly runId: number;
-      readonly speech: RunSpeech;
-      readonly cellNames: ReadonlySet<string>;
-    }): void => {
-      const {runs} = run;
-      if (state.followed?.runs !== runs) {
-        state.followed?.stop();
-        const stop = runs.subscribeRuntimeMessages(report => hear(report.message, runs.read()));
-        state.followed = {runs, stop};
+    expect: run => {
+      for (const tally of state.tallies.values()) {
+        tally.speech = 'silent';
       }
       state.cellNames = run.cellNames;
       state.tallies.set(run.runId, createTally(run.speech));
     },
-    hear
+    forget: cellNames => {
+      for (const cellName of cellNames) {
+        state.spokenFailures.delete(cellName);
+      }
+    }
   };
+}
+
+/** @sideEffect Counts `message`, and speaks what it settles. `run` is the run state it led to. */
+function hear(
+  state: AnnouncerState,
+  message: RuntimeMessage,
+  run: NotebookRun,
+  speak: (message: string) => void
+): void {
+  if (message.type === 'run-finished') {
+    finishRun(state, message.runId, speak);
+    return;
+  }
+  if (checkIsCellOutcome(message) && state.cellNames.has(message.name)) {
+    countCell(state, message, run, speak);
+  }
 }
 
 /** @sideEffect Speaks a pressed run's summary as it ends, and forgets the run. */
@@ -109,7 +141,7 @@ function finishRun(state: AnnouncerState, runId: number, speak: (message: string
   }
 }
 
-/** @sideEffect Counts a cell's outcome in its run, and speaks a failure a failure-only run hears. */
+/** @sideEffect Counts a cell's last outcome in its run, and speaks a failure a failure-only run hears. */
 function countCell(
   state: AnnouncerState,
   message: CellOutcome,
@@ -118,23 +150,27 @@ function countCell(
 ): void {
   const tally = state.tallies.get(message.runId) ?? createTally('failures');
   state.tallies.set(message.runId, tally);
+  const {name} = message;
+  tally.ran.delete(name);
+  tally.failed.delete(name);
+  tally.skipped.delete(name);
   if (message.type === 'cell-skipped') {
-    tally.skipped.add(message.name);
+    tally.skipped.add(name);
     return;
   }
   // A run the reader stopped says so in its own status, so the run's speech leaves it out.
-  if (message.type === 'cell-failed' && run.cells.get(message.name)?.stop === 'stopped') {
+  if (message.type === 'cell-failed' && run.cells.get(name)?.stop === 'stopped') {
     return;
   }
-  tally.ran.set(message.name, message.durationMs);
+  tally.ran.set(name, message.durationMs);
   if (message.type === 'cell-finished') {
-    state.spokenFailures.delete(message.name);
+    state.spokenFailures.delete(name);
     return;
   }
-  tally.failed.push(message.name);
-  if (tally.speech === 'failures' && !state.spokenFailures.has(message.name)) {
-    state.spokenFailures.add(message.name);
-    speak(describeFailure(message.name));
+  tally.failed.add(name);
+  if (tally.speech === 'failures' && !state.spokenFailures.has(name)) {
+    state.spokenFailures.add(name);
+    speak(describeFailure(name));
   }
 }
 
@@ -145,11 +181,11 @@ function checkIsCellOutcome(message: RuntimeMessage): message is CellOutcome {
 }
 
 function createTally(speech: RunSpeech): RunTally {
-  return {speech, ran: new Map(), failed: [], skipped: new Set()};
+  return {speech, ran: new Map(), failed: new Set(), skipped: new Set()};
 }
 
 /**
- * One sentence for a pressed run. A lone cell that ran says what its status says, as the author knows
+ * One sentence for a pressed run. A lone cell that ran says what its status says, as the person knows
  * which cell they pressed. A lone failure names its cell. More cells give a count, then the failures by
  * name, then the cells left out because one failed.
  */
@@ -163,20 +199,20 @@ function describeRun({ran, failed, skipped}: RunTally): string | undefined {
 
 function describeLoneCell(
   [cellName, durationMs]: readonly [string, number],
-  failed: readonly string[]
+  failed: ReadonlySet<string>
 ): string {
-  return failed.length === 1 ? describeFailure(cellName) : `Ran in ${Math.round(durationMs)} ms.`;
+  return failed.has(cellName) ? describeFailure(cellName) : `Ran in ${Math.round(durationMs)} ms.`;
 }
 
-function describeRanCells(count: number, failed: readonly string[]): string | undefined {
+/** Two cells or more, as one is a lone cell, or `undefined` for none. */
+function describeRanCells(count: number, failed: ReadonlySet<string>): string | undefined {
   if (count === 0) {
     return undefined;
   }
-  const cells = count === 1 ? '1 cell ran' : `${count} cells ran`;
-  if (failed.length === 0) {
-    return `${cells}.`;
+  if (failed.size === 0) {
+    return `${count} cells ran.`;
   }
-  return `${cells}, ${failed.length} failed: ${listNames(failed)}.`;
+  return `${count} cells ran, ${failed.size} failed: ${listNames([...failed])}.`;
 }
 
 function describeSkipped(count: number, place: 'alone' | 'after'): string | undefined {

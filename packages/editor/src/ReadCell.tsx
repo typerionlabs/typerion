@@ -357,9 +357,8 @@ function ReadRunNotice({run, fileWait}: {readonly run: CellRun; readonly fileWai
         </p>
       ) : (
         run.error !== undefined && (
-          <pre className={errorText} role="alert">
-            {run.error}
-          </pre>
+          // Not an alert: the notebook speaks a failure once, naming its cell, when someone set it off.
+          <pre className={errorText}>{run.error}</pre>
         )
       )}
     </>

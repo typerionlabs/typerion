@@ -1,6 +1,7 @@
 import type {Cell, CellLanguage} from '@typerionlabs/format';
 import type {ControlValue, RuntimeHost} from '@typerionlabs/runtime';
 import {
+  announce,
   Button,
   hiddenGlyph,
   Icon,
@@ -10,7 +11,7 @@ import {
   useIsHydrated,
   useMediaQuery
 } from '@typerionlabs/ui';
-import {useEffect, useEffectEvent, useId, useState} from 'react';
+import {useEffect, useEffectEvent, useId, useRef, useState} from 'react';
 import type {ComponentProps, ReactNode, RefObject} from 'react';
 
 import {BlockerName} from '#/BlockerName.tsx';
@@ -525,6 +526,8 @@ function StatusText({
   press: {readonly forText: string; readonly onPress: (() => void) | undefined};
 }) {
   const onPress = press.forText === status.text ? press.onPress : undefined;
+  // A region that turns live as its text changes may go unheard, so the status never speaks itself.
+  useSpokenStatus(status.isSilent === true ? undefined : status.text);
   const forms = (
     <>
       <span className={statusFull}>
@@ -536,12 +539,7 @@ function StatusText({
     </>
   );
   return (
-    <span
-      className={cellStatus({tone: status.tone})}
-      role="status"
-      aria-live={status.isSilent === true ? 'off' : undefined}
-      title={status.text}
-    >
+    <span className={cellStatus({tone: status.tone})} role="status" aria-live="off" title={status.text}>
       {onPress === undefined ? (
         forms
       ) : (
@@ -551,6 +549,21 @@ function StatusText({
       )}
     </span>
   );
+}
+
+/**
+ * Speaks `text` as it changes to it, through the page's live region, which is there before any status
+ * changes. A status that is already showing, or `undefined` for a silent one, says nothing.
+ * @sideEffect Announces to screen readers.
+ */
+function useSpokenStatus(text: string | undefined): void {
+  const heard = useRef(text);
+  useEffect(() => {
+    if (text !== undefined && text !== heard.current) {
+      announce(text);
+    }
+    heard.current = text;
+  }, [text]);
 }
 
 /** Marks a cell whose code and output read mode both leave out. */

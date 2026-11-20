@@ -1,4 +1,5 @@
 import type {RuntimeLoad} from '@typerionlabs/runtime';
+import type {ReactNode} from 'react';
 import {Provider} from 'react-redux';
 import {onTestFinished} from 'vitest';
 import {render} from 'vitest-browser-react';
@@ -49,9 +50,10 @@ export async function renderPhoneHeader(
   turn: 'queued' | 'not queued' = 'not queued'
 ) {
   const cell = {name, language: 'ts' as const, source: 'export const a = 1;'};
-  const screen = await render(
+  const store = createEditorStore();
+  const draw = (shown: CellRun): ReactNode => (
     <div style={{width: `${NARROWEST_HEADER_PX}px`}}>
-      <Provider store={createEditorStore()}>
+      <Provider store={store}>
         <RuntimeAt load={load}>
           <CellView
             cell={cell}
@@ -60,7 +62,7 @@ export async function renderPhoneHeader(
             links={IDLE_LINKS}
             problems={[]}
             onRevealCellError={onRevealCellError}
-            run={run}
+            run={shown}
             turn={turn}
             runBlock={undefined}
             edits="unedited"
@@ -75,9 +77,12 @@ export async function renderPhoneHeader(
       </Provider>
     </div>
   );
+  const screen = await render(draw(run));
   const header = screen.container.querySelector('header');
   if (header === null) {
     throw new Error('The cell drew no header.');
   }
-  return {screen, header};
+  /** @sideEffect Draws the header again for `next`, as a run's report changes it. */
+  const rerun = (next: CellRun): Promise<void> => screen.rerender(draw(next));
+  return {screen, header, rerun};
 }
