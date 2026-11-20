@@ -127,7 +127,9 @@ test(
   'an SVG and a Vega-Lite chart each draw in a frame as tall as the figure',
   async () => {
     const screen = await renderRunnablePage(NOTEBOOK);
-    await expect.element(screen.getByText('No type errors'), {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
+    await expect
+      .element(screen.getByText(/^No type errors · \d+ ms$/), {timeout: LOAD_TIMEOUT_MS})
+      .toBeVisible();
 
     await userEvent.click(screen.getByRole('button', {name: 'Run cell rain'}));
 
@@ -141,7 +143,9 @@ test(
   'a chart its library throws drawing says so',
   async () => {
     const screen = await renderRunnablePage(NOTEBOOK);
-    await expect.element(screen.getByText('No type errors'), {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
+    await expect
+      .element(screen.getByText(/^No type errors · \d+ ms$/), {timeout: LOAD_TIMEOUT_MS})
+      .toBeVisible();
 
     await userEvent.click(screen.getByRole('button', {name: 'Run cell broken'}));
 
