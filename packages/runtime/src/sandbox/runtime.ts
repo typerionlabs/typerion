@@ -115,6 +115,7 @@ import type {
   NativeValueControl
 } from '#/schemas/controls.ts';
 import type {ChartRedraw, DisplayValue, FigureValue} from '#/schemas/displays.ts';
+import {MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
 import {
   hostMessageSchema,
   EXPORT_PREVIEW_MS,
@@ -303,6 +304,9 @@ type FileOwner = 'notebook' | 'imported';
 /*
  * Constants.
  */
+
+/** How a library names the globals it keeps for itself, which never count as a cell's leak. */
+const LIBRARY_GLOBAL_PREFIX = '__';
 
 /**
  * How many times in a row a cell may start its own next run, by setting a signal its body read, before
@@ -4346,7 +4350,17 @@ function readLeakedGlobals(state: {
   if (state.isBodyDone || before === undefined) {
     return state.leakedGlobals;
   }
-  return Object.getOwnPropertyNames(globalThis).filter(name => !before.has(name));
+  return Object.getOwnPropertyNames(globalThis).filter(
+    name => !before.has(name) && checkIsAuthorGlobal(name)
+  );
+}
+
+/**
+ * Whether a new global is one an author would have made to share a value. A name that starts with `__`
+ * is a library's own, as Vue's `__VUE__`, and one past a message's text cap is no name an author wrote.
+ */
+function checkIsAuthorGlobal(name: string): boolean {
+  return !name.startsWith(LIBRARY_GLOBAL_PREFIX) && name.length <= MAX_TEXT_LENGTH;
 }
 
 /**

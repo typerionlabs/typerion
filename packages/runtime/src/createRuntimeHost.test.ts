@@ -555,10 +555,12 @@ describe('a view frame’s height', () => {
 });
 
 describe('createRuntimeHost', () => {
-  test("reports the globals a TypeScript cell's body makes, after its result, and none for a cell that makes none", async () => {
+  test("reports the globals a TypeScript cell's body makes, after its result, and none of a library's own or past the text cap", async () => {
     const runtime = startRuntime();
     await runAndWait(runtime, [
       {name: 'leaky', javascript: 'globalThis.sharedTotal = 3;\nexport const kept = 1;'},
+      {name: 'library', javascript: 'globalThis.__lib__ = 1;\nexport const kept = 3;'},
+      {name: 'long', javascript: `globalThis['${'x'.repeat(1001)}'] = 1;\nexport const kept = 4;`},
       {
         name: 'tidy',
         javascript: "import {table} from 'typerion:view';\ntable([{a: 1}]);\nexport const kept = 2;"
