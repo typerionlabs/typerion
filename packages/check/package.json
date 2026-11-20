@@ -1,7 +1,7 @@
 {
   "name": "@typerionlabs/check",
   "version": "0.1.0",
-  "description": "Check a Typerion notebook file on your own machine: parse it, type-check its TypeScript cells and parse its R cells.",
+  "description": "Check a Typerion notebook file on your own machine: parse it, type-check its TypeScript and Python cells, parse its R cells and check its formulas.",
   "license": "MIT",
   "repository": {
     "type": "git",

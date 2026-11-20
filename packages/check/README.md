@@ -2,7 +2,9 @@
 
 Checks a Typerion notebook file (`.typerion.md`) on your own machine. It reads the file, type-checks
 its TypeScript and Python cells with the same checkers Typerion's editor uses, parses its R cells with
-R's own parser, checks its text cells' formulas with the KaTeX a page draws them with, then prints each problem with its cell and line. Run it after every edit, and fix what it reports before you publish.
+R's own parser, checks its text cells' formulas with the KaTeX a page draws them with, then prints
+each problem with its cell and line. Run it after every edit, and fix what it reports before you
+publish.
 
 It runs no cell. It sends nothing to Typerion.
 
