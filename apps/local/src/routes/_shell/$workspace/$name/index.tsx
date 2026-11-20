@@ -1,6 +1,7 @@
 import {createFileRoute, notFound, redirect} from '@tanstack/react-router';
 import {LibraryPage} from '@typerionlabs/editor/app';
 import {computePageTitle} from '@typerionlabs/editor/page-title';
+import {computeLinkPreviewHead} from '@typerionlabs/library/link-preview';
 
 import {PAGE_NOT_FOUND_TITLE, PageNotFound} from '#/PageNotFound.tsx';
 import {readLibrarySearch} from '#/schemas/librarySearch.ts';
@@ -46,14 +47,26 @@ export const Route = createFileRoute('/_shell/$workspace/$name/')({
     }
     return answer;
   },
-  head: ({loaderData}) => ({
-    meta: [
-      {title: computePageTitle(loaderData?.article.title ?? PAGE_NOT_FOUND_TITLE)},
-      // The summary the library's card shows. Absent, the site's own description stands.
-      ...(loaderData === undefined ? [] : [{name: 'description', content: loaderData.article.summary}]),
-      ...(loaderData?.previewMeta ?? [])
-    ]
-  }),
+  head: ({params, loaderData}) => {
+    const preview = computeLinkPreviewHead(
+      {
+        title: loaderData?.article.title ?? '',
+        summary: loaderData?.article.summary ?? '',
+        path: `/${params.workspace}/${params.name}`,
+        card: loaderData?.card
+      },
+      loaderData?.origin
+    );
+    return {
+      meta: [
+        {title: computePageTitle(loaderData?.article.title ?? PAGE_NOT_FOUND_TITLE)},
+        // The summary the library's card shows. Absent, the site's own description stands.
+        ...(loaderData === undefined ? [] : [{name: 'description', content: loaderData.article.summary}]),
+        ...preview.meta
+      ],
+      links: preview.links
+    };
+  },
   component: LibraryRoute,
   // Its own, so the page draws in the shell's place for a page rather than in place of the shell.
   notFoundComponent: PageNotFound

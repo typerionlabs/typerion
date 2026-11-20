@@ -50,8 +50,11 @@ test("a library article's text is in the page the server sends, before any code 
   expect(html).toContain(`<meta name="description" content="${STARS_SUMMARY}"`);
   expect(html.match(/<meta name="description"/g)).toHaveLength(1);
   // A link to it previews with its light card, at an absolute address on the app's own origin.
+  const origin = new URL(response.url()).origin;
   const image = /<meta property="og:image" content="([^"]+)"/.exec(html)?.[1] ?? '';
-  expect(image.startsWith(`${new URL(response.url()).origin}/`)).toBe(true);
+  expect(image.startsWith(`${origin}/`)).toBe(true);
+  expect(html).toContain(`<link rel="canonical" href="${origin}${STARS_PATH}"`);
+  expect(html).toContain(`<meta property="og:url" content="${origin}${STARS_PATH}"`);
   expect(html).toContain(`<meta property="og:image:alt" content="The opening view of ${STARS_TITLE}"`);
   const card = await request.get(image);
   expect(card.status()).toBe(200);

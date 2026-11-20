@@ -15,7 +15,29 @@ type HeadMeta = readonly {
   readonly title?: string;
 }[];
 
-type HeadOf = (context: never) => {readonly meta?: HeadMeta} | Promise<{readonly meta?: HeadMeta}>;
+type HeadLinks = readonly {readonly rel?: string; readonly href?: string}[];
+
+type Head = {readonly meta?: HeadMeta; readonly links?: HeadLinks};
+
+type HeadOf = (context: never) => Head | Promise<Head>;
+
+/*
+ * Constants.
+ */
+
+const ORIGIN = 'http://127.0.0.1:5390';
+
+const PARAMS = {workspace: 'examples', name: 'charts'};
+
+const ARTICLE = {title: 'Charts', summary: 'One pick across chart libraries.'};
+
+const CARD = {
+  path: '/assets/charts.light-abc.webp',
+  width: 1200,
+  height: 630,
+  type: 'image/webp',
+  alt: 'The opening view of Charts'
+};
 
 /*
  * Tests.
@@ -29,30 +51,48 @@ test('every page describes the site unless it has a summary of its own', async (
 
 test("an article describes itself with the summary its library card shows, and the page's title stays", async () => {
   const meta = await readMeta(ArticleRoute.options.head, {
-    loaderData: {article: {title: 'Charts', summary: 'One pick across chart libraries.'}, previewMeta: []}
+    params: PARAMS,
+    loaderData: {article: ARTICLE, origin: ORIGIN, card: CARD}
   });
 
   expect(readDescriptions(meta)).toEqual(['One pick across chart libraries.']);
   expect(meta).toContainEqual({title: 'Charts · Typerion'});
 });
 
-test("an article's link previews with the card its answer names", async () => {
-  const card = [
-    {property: 'og:image', content: 'https://typerion.example/assets/charts.light-abc.webp'},
+test("an article's link previews it at its own absolute address, with its card", async () => {
+  const head = await readHead(ArticleRoute.options.head, {
+    params: PARAMS,
+    loaderData: {article: ARTICLE, origin: ORIGIN, card: CARD}
+  });
+
+  expect(head.meta?.filter(tag => tag.property !== undefined || tag.name === 'twitter:card')).toEqual([
+    {property: 'og:type', content: 'article'},
+    {property: 'og:title', content: 'Charts'},
+    {property: 'og:description', content: 'One pick across chart libraries.'},
+    {property: 'og:url', content: `${ORIGIN}/examples/charts`},
+    {property: 'og:image', content: `${ORIGIN}/assets/charts.light-abc.webp`},
+    {property: 'og:image:width', content: '1200'},
+    {property: 'og:image:height', content: '630'},
+    {property: 'og:image:type', content: 'image/webp'},
     {property: 'og:image:alt', content: 'The opening view of Charts'},
     {name: 'twitter:card', content: 'summary_large_image'}
-  ];
-  const article = {title: 'Charts', summary: 'One pick across chart libraries.'};
-
-  expect(await readMeta(ArticleRoute.options.head, {loaderData: {article, previewMeta: card}})).toEqual(
-    expect.arrayContaining(card)
-  );
+  ]);
+  expect(head.links).toEqual([{rel: 'canonical', href: `${ORIGIN}/examples/charts`}]);
 });
 
-test('a page that is not there leaves the site description to stand', async () => {
-  const meta = await readMeta(ArticleRoute.options.head, {loaderData: undefined});
+test('an article with no card previews as text, and a page that is not there previews as nothing', async () => {
+  const bare = await readMeta(ArticleRoute.options.head, {
+    params: PARAMS,
+    loaderData: {article: ARTICLE, origin: ORIGIN, card: undefined}
+  });
+  const missing = await readHead(ArticleRoute.options.head, {params: PARAMS, loaderData: undefined});
 
-  expect(readDescriptions(meta)).toEqual([]);
+  expect(
+    bare.filter(tag => tag.property?.startsWith('og:image') === true || tag.name === 'twitter:card')
+  ).toEqual([]);
+  expect(missing.meta?.filter(tag => tag.property !== undefined)).toEqual([]);
+  expect(missing.links).toEqual([]);
+  expect(readDescriptions(missing.meta ?? [])).toEqual([]);
 });
 
 /*
@@ -60,7 +100,11 @@ test('a page that is not there leaves the site description to stand', async () =
  */
 
 async function readMeta(head: unknown, context: object): Promise<HeadMeta> {
-  return (await (head as HeadOf | undefined)?.(context as never))?.meta ?? [];
+  return (await readHead(head, context)).meta ?? [];
+}
+
+async function readHead(head: unknown, context: object): Promise<Head> {
+  return (await (head as HeadOf | undefined)?.(context as never)) ?? {};
 }
 
 function readDescriptions(meta: HeadMeta): readonly (string | undefined)[] {

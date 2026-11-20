@@ -5,6 +5,7 @@
  * previews with, and the nodes an import being typed could name.
  */
 
+import type {PreviewCard} from '#/linkPreview.ts';
 import type {LibraryNode, LibrarySection} from '#/types/nodes.ts';
 
 /*
@@ -27,20 +28,6 @@ export type CardTheme = 'light' | 'dark';
 
 /** A preview card's full-size file, and the `srcset` that also offers its smaller copy. */
 export type CardPicture = {readonly src: string; readonly srcSet: string};
-
-/** A link preview's picture: a library notebook's card, by its path on the app's own origin. */
-export type PreviewCard = {
-  readonly path: string;
-  readonly width: number;
-  readonly height: number;
-  readonly type: 'image/webp';
-  readonly alt: string;
-};
-
-/** A `<meta>` tag a page's head carries, by its Open Graph `property` or its `name`. */
-export type PreviewMetaTag =
-  | {readonly property: string; readonly content: string}
-  | {readonly name: string; readonly content: string};
 
 /** A specifier an import could name, with the node's title beside it. */
 export type LibrarySpecifier = {readonly specifier: string; readonly detail: string};
@@ -125,27 +112,6 @@ export function readLibraryPreviewCard(
     // A card is what the notebook opens with: its first figure, its first output, or its title.
     alt: `The opening view of ${node.title}`
   };
-}
-
-/**
- * The head tags that preview a page's link with `card`, which link-preview platforms read only as an
- * absolute address. None without a card, or without the app's public `origin` to make it absolute.
- */
-export function computePreviewCardMeta(
-  card: PreviewCard | undefined,
-  origin: string | undefined
-): PreviewMetaTag[] {
-  if (card === undefined || origin === undefined) {
-    return [];
-  }
-  return [
-    {property: 'og:image', content: new URL(card.path, origin).href},
-    {property: 'og:image:width', content: `${card.width}`},
-    {property: 'og:image:height', content: `${card.height}`},
-    {property: 'og:image:type', content: card.type},
-    {property: 'og:image:alt', content: card.alt},
-    {name: 'twitter:card', content: 'summary_large_image'}
-  ];
 }
 
 /** The specifier a notebook imports `<workspace>/<name>` by. */

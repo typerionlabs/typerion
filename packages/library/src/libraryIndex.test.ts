@@ -3,12 +3,7 @@ import {readFile} from 'node:fs/promises';
 import {expect, test} from 'vitest';
 
 import {createLibraryResolver} from '#/bindings.ts';
-import {
-  computeIndexSections,
-  computePreviewCardMeta,
-  readLibraryPreviewCard,
-  searchLibraryNodes
-} from '#/libraryIndex.ts';
+import {computeIndexSections, readLibraryPreviewCard, searchLibraryNodes} from '#/libraryIndex.ts';
 import {LIBRARY_NODES} from '#/notebookCatalog.ts';
 
 /*
@@ -16,8 +11,6 @@ import {LIBRARY_NODES} from '#/notebookCatalog.ts';
  */
 
 const CARDS = new URL('./cards/', import.meta.url);
-
-const ORIGIN = 'https://typerion.example';
 
 /** An extended WebP's header holds its canvas width and height, less one, as 24-bit little-endian. */
 const WEBP_WIDTH_OFFSET = 24;
@@ -150,25 +143,4 @@ test('every library notebook previews with a card of the size its head names', a
       address
     ).toEqual({width: card?.width, height: card?.height});
   }
-});
-
-test("a card's head tags name it at an absolute address, and no card or no origin leaves the tags out", () => {
-  const card = {
-    path: '/assets/stars.light-abc.webp',
-    width: 1200,
-    height: 630,
-    type: 'image/webp',
-    alt: 'The opening view of Stars'
-  } as const;
-
-  expect(computePreviewCardMeta(card, ORIGIN)).toEqual([
-    {property: 'og:image', content: `${ORIGIN}/assets/stars.light-abc.webp`},
-    {property: 'og:image:width', content: '1200'},
-    {property: 'og:image:height', content: '630'},
-    {property: 'og:image:type', content: 'image/webp'},
-    {property: 'og:image:alt', content: 'The opening view of Stars'},
-    {name: 'twitter:card', content: 'summary_large_image'}
-  ]);
-  expect(computePreviewCardMeta(undefined, ORIGIN)).toEqual([]);
-  expect(computePreviewCardMeta(card, undefined)).toEqual([]);
 });

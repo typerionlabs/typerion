@@ -12,6 +12,7 @@
     "./builds": "./src/builds.ts",
     "./guide": "./src/guide/guide.ts",
     "./import-lines": "./src/importLines.ts",
+    "./link-preview": "./src/linkPreview.ts",
     "./recorded-figures": "./src/recordedFigures.ts",
     "./recorded-tables": "./src/recordedTables.ts",
     "./records": "./src/records.ts",
