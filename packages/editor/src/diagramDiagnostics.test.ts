@@ -2,6 +2,7 @@ import {expect, it} from 'vitest';
 
 import {computeDiagramProblems} from '#/diagramDiagnostics.ts';
 import {drawDiagram} from '#/diagramRendering.ts';
+import {renderTextTemplate} from '#/textRendering.ts';
 
 /*
  * Tests.
@@ -59,3 +60,10 @@ it('fails a diagram exactly when the page fails to draw it, in both languages an
     {isChecked: false, isDrawn: false}
   ]);
 }, 60_000);
+
+it('leaves a fence inside a note unchecked, since the page shows it as text and never draws it', async () => {
+  const source = 'See [^n].\n\n[^n]: A broken one:\n    ```dot\n    digraph { a -> }\n    ```\n';
+  const template = await renderTextTemplate(source);
+  expect(template.slots.some(slot => 'diagram' in slot)).toBe(false);
+  expect(await computeDiagramProblems(source)).toEqual([]);
+}, 30_000);
