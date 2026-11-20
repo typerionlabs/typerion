@@ -120,7 +120,11 @@ export async function installRPackages(
         : {installed, bytes, error: done.error, package: {ecosystem: 'cran', name: next.name}};
     }
     if (done.isNew) {
-      installed[next.name] = {version: done.package.version, sha256: done.package.sha256};
+      installed[next.name] = {
+        version: done.package.version,
+        sha256: done.package.sha256,
+        needs: done.package.needs
+      };
       bytes += done.bytes;
     }
     const unseen = done.package.needs.filter(needed => !seen.has(needed));

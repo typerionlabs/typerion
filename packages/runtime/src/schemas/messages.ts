@@ -254,9 +254,19 @@ const packageVersionSchema = v.pipe(
 /** A package as the notebook's lock pins it: its version, and its archive's SHA-256 once known. */
 const packagePinSchema = v.strictObject({version: packageVersionSchema, sha256: v.optional(sha256Schema)});
 
-/** The packages a run installed, each at its version with its archive's SHA-256. */
+/**
+ * The packages a run installed, each at its version with its archive's SHA-256, and the packages it
+ * needs to load. A runtime from before `needs` leaves it out.
+ */
 export const installedPackagesSchema = v.pipe(
-  v.record(packageNameSchema, v.strictObject({version: packageVersionSchema, sha256: sha256Schema})),
+  v.record(
+    packageNameSchema,
+    v.strictObject({
+      version: packageVersionSchema,
+      sha256: sha256Schema,
+      needs: v.optional(v.pipe(v.array(packageNameSchema), v.maxLength(MAX_PACKAGES), v.readonly()))
+    })
+  ),
   v.check(packages => Object.keys(packages).length <= MAX_PACKAGES)
 );
 
