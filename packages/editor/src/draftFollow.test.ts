@@ -69,6 +69,20 @@ test('a change the store may have missed follows once, credits no one, and anoth
   expect(computeFollowAuthor({notebookId: NOTEBOOK_ID, isMissed: true}, MISSED_VERSION)).toBeUndefined();
 });
 
+test('a missed change during a follow re-reads once that follow ends, since it may have read too early', async () => {
+  const draft = createDraft({isSlow: true});
+  draft.follow.hear(change('v2'));
+  await vi.advanceTimersByTimeAsync(FOLLOW_QUIET_MS);
+  draft.follow.hear({notebookId: NOTEBOOK_ID, isMissed: true});
+  draft.finishFollow('v2');
+  await vi.advanceTimersByTimeAsync(FOLLOW_QUIET_MS);
+  draft.finishFollow('v3');
+  await vi.advanceTimersByTimeAsync(FOLLOW_QUIET_MS);
+
+  expect(draft.followed).toEqual(['v2', 'v3']);
+  expect(draft.handed.at(-1)).toEqual({notebookId: NOTEBOOK_ID, isMissed: true});
+});
+
 test('a burst of notices is one follow, to the newest', async () => {
   const draft = createDraft();
   for (const version of ['v2', 'v3', 'v4']) {
