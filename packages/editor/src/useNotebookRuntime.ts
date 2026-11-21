@@ -221,7 +221,7 @@ export function useNotebookRuntime(
 }
 
 /*
- * Helpers.
+ * Hooks.
  */
 
 /** @sideEffect Replaces frames and settles pending restarts on connection or unmount. */
@@ -331,6 +331,10 @@ function useRuntimeChartRedraw(runtimeRef: RefObject<RuntimeHost | undefined>): 
   });
   return redrawChart;
 }
+
+/*
+ * Helpers.
+ */
 
 /** @throws When `origin` isn't an origin, naming it, so a host's malformed setting fails at once. */
 function computeRuntimeFilesPortOpener(

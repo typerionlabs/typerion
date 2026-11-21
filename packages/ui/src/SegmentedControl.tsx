@@ -111,7 +111,7 @@ export function SegmentedControl<Id extends string>(props: SegmentedControlProps
 }
 
 /*
- * Helpers.
+ * Hooks.
  */
 
 /**
@@ -191,6 +191,10 @@ function usePillPlace(groupRef: RefObject<HTMLDivElement | null>, selected: stri
     };
   }, [groupRef, selected]);
 }
+
+/*
+ * Helpers.
+ */
 
 function checkIsUnsettledAnimation(animation: Animation): boolean {
   return animation.playState === 'running' || animation.playState === 'paused';

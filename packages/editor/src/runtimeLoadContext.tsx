@@ -22,7 +22,7 @@ export function RuntimeLoadProvider({runs, children}: {runs: RunStore; children:
 }
 
 /*
- * Helpers.
+ * Hooks.
  */
 
 /**

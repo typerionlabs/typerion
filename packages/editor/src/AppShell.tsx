@@ -177,7 +177,7 @@ const sidebar = css({
 const content = css({flex: '1', minWidth: 'none'});
 
 /*
- * Helpers.
+ * Hooks.
  */
 
 /** @sideEffect Subscribes each group to its own notebook changes. */
@@ -274,6 +274,10 @@ function useNotebookGroups(host: EditorHost, currentId: string | undefined): rea
     };
   });
 }
+
+/*
+ * Helpers.
+ */
 
 /** Keeps unchanged groups' query and pending-removal identities when another group changes. */
 function computeGroupOwnership(

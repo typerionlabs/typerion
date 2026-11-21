@@ -25,6 +25,10 @@ export type CheckState =
 
 const FIRST_CHECK: CheckState = {kind: 'checking', previous: undefined};
 
+/*
+ * Slice.
+ */
+
 export const checkSlice = createSlice({
   name: 'check',
   initialState: FIRST_CHECK as CheckState,
@@ -43,5 +47,9 @@ export const checkSlice = createSlice({
 });
 
 export const {checkStarted} = checkSlice.actions;
+
+/*
+ * Selectors.
+ */
 
 export const {selectCheck} = checkSlice.selectors;

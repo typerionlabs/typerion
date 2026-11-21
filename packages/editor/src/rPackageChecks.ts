@@ -36,7 +36,7 @@ const NO_PROBLEMS: ReadonlyMap<string, {readonly source: string; readonly proble
   new Map();
 
 /*
- * Helpers.
+ * Hooks.
  */
 
 /**
@@ -84,6 +84,10 @@ export function useRPackageProblems(
     })
   );
 }
+
+/*
+ * Helpers.
+ */
 
 /**
  * The packages to ask about: each the cell names and the lock doesn't pin, once, in the

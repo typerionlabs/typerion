@@ -379,7 +379,7 @@ const meta = css({fontSize: 'hint', color: 'text.muted'});
 const failure = css({fontSize: 'hint', color: 'danger'});
 
 /*
- * Helpers.
+ * Hooks.
  */
 
 /** The button and panel share one observation of the last build, without reading live cell text. */
@@ -398,6 +398,10 @@ export function useDependencies(): Dependencies {
   );
   return {rows, nodes, label: ['Dependencies', ...attention].join(', ')};
 }
+
+/*
+ * Helpers.
+ */
 
 /** The lock's package pins without `rows`. Only an unused authored pin, never an included one, goes. */
 function computePackagesWithout(lock: Lock, rows: readonly PackageRow[]): Lock['packages'] {

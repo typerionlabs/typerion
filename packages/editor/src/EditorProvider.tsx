@@ -48,7 +48,7 @@ export function EditorProvider({holds, children}: {holds?: DraftHolds; children:
 }
 
 /*
- * Helpers.
+ * Hooks.
  */
 
 /** @throws Outside an `EditorProvider`, which every editor page sits in. */

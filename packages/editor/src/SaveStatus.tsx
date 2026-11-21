@@ -278,7 +278,7 @@ const failureShort = css({
 });
 
 /*
- * Helpers.
+ * Hooks.
  */
 
 /**
@@ -301,43 +301,6 @@ export function useSaveAnnouncement(saveState: SaveState): void {
     announced.current = announcement;
     announce(announcement);
   }, [announcement]);
-}
-
-/** The later of two times, either of which may be unknown. */
-function computeNewer(first: number | undefined, second: number | undefined): number | undefined {
-  if (first === undefined || second === undefined) {
-    return first ?? second;
-  }
-  return Math.max(first, second);
-}
-
-/** The reserved words, and a conflict's when it's the state, stacked in one cell. */
-function readStackedKinds(kind: SettledKind): readonly SettledKind[] {
-  return RESERVED_KINDS.includes(kind) ? RESERVED_KINDS : [...RESERVED_KINDS, kind];
-}
-
-/** How long ago a notebook was edited, as of `now`, in the reader's language: "edited 3 hours ago". */
-function computeEditedLine(editedAt: number, now: number): string {
-  const age = Math.max(0, now - editedAt);
-  if (age < MINUTE_MS) {
-    return 'edited just now';
-  }
-  const {unit, ms} = EDITED_UNITS.find(({ms, limit}) => age < ms * limit) ?? YEARS;
-  return `edited ${EDITED_FORMAT.format(-Math.floor(age / ms), unit)}`;
-}
-
-/** A failed save's whole sentence: the store's reason between what failed and that the edits are safe. */
-function computeFailureSentence(failure: Extract<SaveState, {kind: 'failed'}>): string {
-  const kept = failure.retry === 'later' ? EDITS_KEPT_AND_RETRYING : EDITS_KEPT;
-  return `Couldn’t save. ${failure.message} ${kept}`;
-}
-
-function computeAnnouncement(saveState: SaveState): string | undefined {
-  if (saveState.kind === 'failed') {
-    return computeFailureSentence(saveState);
-  }
-  // A conflict's panel in the notebook is an alert of its own, so the bar says it once by staying quiet.
-  return undefined;
 }
 
 /**
@@ -403,4 +366,45 @@ function useMinuteClock(): number {
     };
   }, []);
   return now;
+}
+
+/*
+ * Helpers.
+ */
+
+/** The later of two times, either of which may be unknown. */
+function computeNewer(first: number | undefined, second: number | undefined): number | undefined {
+  if (first === undefined || second === undefined) {
+    return first ?? second;
+  }
+  return Math.max(first, second);
+}
+
+/** The reserved words, and a conflict's when it's the state, stacked in one cell. */
+function readStackedKinds(kind: SettledKind): readonly SettledKind[] {
+  return RESERVED_KINDS.includes(kind) ? RESERVED_KINDS : [...RESERVED_KINDS, kind];
+}
+
+/** How long ago a notebook was edited, as of `now`, in the reader's language: "edited 3 hours ago". */
+function computeEditedLine(editedAt: number, now: number): string {
+  const age = Math.max(0, now - editedAt);
+  if (age < MINUTE_MS) {
+    return 'edited just now';
+  }
+  const {unit, ms} = EDITED_UNITS.find(({ms, limit}) => age < ms * limit) ?? YEARS;
+  return `edited ${EDITED_FORMAT.format(-Math.floor(age / ms), unit)}`;
+}
+
+/** A failed save's whole sentence: the store's reason between what failed and that the edits are safe. */
+function computeFailureSentence(failure: Extract<SaveState, {kind: 'failed'}>): string {
+  const kept = failure.retry === 'later' ? EDITS_KEPT_AND_RETRYING : EDITS_KEPT;
+  return `Couldn’t save. ${failure.message} ${kept}`;
+}
+
+function computeAnnouncement(saveState: SaveState): string | undefined {
+  if (saveState.kind === 'failed') {
+    return computeFailureSentence(saveState);
+  }
+  // A conflict's panel in the notebook is an alert of its own, so the bar says it once by staying quiet.
+  return undefined;
 }

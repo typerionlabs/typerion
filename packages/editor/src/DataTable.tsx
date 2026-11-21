@@ -1056,6 +1056,135 @@ const steadySizer = css({visibility: 'hidden'});
 const clearHolder = css({'&[data-hidden="true"]': {visibility: 'hidden'}});
 
 /*
+ * Hooks.
+ */
+
+/**
+ * The page to show for `ask`, which the display's own first page answers when it can, and the runtime
+ * answers otherwise. The last answer stays while the next is asked for, even across a rerun, so a rerun
+ * never flashes the unfiltered first page. An answer past the last page asks again for the last page.
+ * @sideEffect Asks the runtime for pages.
+ */
+function useTablePage(
+  cellName: string,
+  table: TableDisplay,
+  ask: TableAsk,
+  picks: TablePicks,
+  onQuery: (cellName: string, query: TableQuery) => Promise<TablePage | undefined>,
+  onClamp: (ask: TableAsk) => void,
+  projection: TableQuery['pointProjection']
+): TableView {
+  const [reply, setReply] = useState<Reply | undefined>(undefined);
+  const [answered, setAnswered] = useState<ShownPage | undefined>(undefined);
+  const {selection, tableId} = table;
+  const isOwnPage = projection === undefined && picks.match === undefined && checkIsOwnPage(table, ask);
+  const currency = JSON.stringify([projection]);
+  const picksKey = JSON.stringify(picks);
+  const query = computeTableQuery(ask, selection, readReaderLocale(), projection);
+  const queryProblem = readTableQueryProblem(isOwnPage, cellName, query);
+  const requestPage = useEffectEvent((request: {isCurrent: boolean}) => {
+    void onQuery(cellName, query).then(answer => {
+      if (request.isCurrent) {
+        settleAnswer(normalizePointPage(answer), ask, picks, tableId, currency, {
+          onReply: setReply,
+          onPage: setAnswered,
+          onClamp
+        });
+      }
+    });
+  });
+  useEffect(() => {
+    if (isOwnPage || queryProblem !== undefined) {
+      return undefined;
+    }
+    const request = {isCurrent: true};
+    requestPage(request);
+    return () => {
+      request.isCurrent = false;
+    };
+  }, [isOwnPage, queryProblem, ask, currency, picksKey, selection, tableId, onQuery, onClamp, cellName]);
+  const currentReply = readCurrencyReply(reply, currency, projection);
+  const currentAnswer = readCurrencyAnswer(answered, currency, projection, tableId);
+  return computeTableView(table, ask, picks, {
+    isOwnPage,
+    queryProblem,
+    reply: currentReply,
+    answered,
+    currentAnswer,
+    isProjectionCurrent: projection === undefined || (answered !== undefined && currentAnswer === answered)
+  });
+}
+
+/**
+ * Whether the press under way carries Shift, noted as it starts, since a press's own handler isn't given
+ * its event. A press starts with a pointer down, or a Space or Enter, and its reach is read once.
+ */
+function usePressReach(): {
+  readonly note: (event: PointerEvent | KeyboardEvent) => void;
+  readonly take: () => PressReach;
+} {
+  const reachRef = useRef<PressReach>('one');
+  return {
+    note: event => {
+      if ('key' in event && event.key !== ' ' && event.key !== 'Enter') {
+        return;
+      }
+      reachRef.current = event.shiftKey ? 'add' : 'one';
+    },
+    take: () => {
+      const reach = reachRef.current;
+      reachRef.current = 'one';
+      return reach;
+    }
+  };
+}
+
+/**
+ * Which column's options are open, one at a time, and which columns the reader hid. Closing the options
+ * returns focus to their column's button, and Hide gives it to a neighbour's, never to a button gone.
+ */
+function useColumnOptions(table: TableDisplay, label: string): ColumnOptions {
+  const panelId = useId();
+  const [openName, setOpenName] = useState<string | undefined>(undefined);
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(NO_HIDDEN);
+  const shown = table.columns
+    .map((column, index) => ({column, index}))
+    .filter(({column}) => !hidden.has(column.name));
+  const computeTriggerId = (columnName: string): string =>
+    `${panelId}-${table.columns.findIndex(column => column.name === columnName)}`;
+  return {
+    panelId,
+    shown,
+    hiddenCount: table.columns.length - shown.length,
+    open: shown.find(({column}) => column.name === openName)?.column,
+    toggle: columnName => setOpenName(current => (current === columnName ? undefined : columnName)),
+    close: () => {
+      if (openName !== undefined) {
+        requestAnimationFrame(() => document.getElementById(computeTriggerId(openName))?.focus());
+      }
+      setOpenName(undefined);
+    },
+    hide: columnName => {
+      if (shown.length <= 1) {
+        return;
+      }
+      // The next column's options take focus, or the one before when the hidden column was last.
+      const at = shown.findIndex(({column}) => column.name === columnName);
+      const neighbour = shown[at + 1] ?? shown[at - 1];
+      setHidden(current => new Set([...current, columnName]));
+      if (neighbour !== undefined) {
+        requestAnimationFrame(() =>
+          document.getElementById(computeTriggerId(neighbour.column.name))?.focus()
+        );
+      }
+    },
+    showAll: () => setHidden(NO_HIDDEN),
+    computeTriggerId,
+    label
+  };
+}
+
+/*
  * Helpers.
  */
 
@@ -1167,62 +1296,6 @@ function readIsRowPicked(
     return page.pagePicked?.[rowIndex] ?? false;
   }
   return rowId !== undefined && picks.rowIds.includes(rowId);
-}
-
-/**
- * The page to show for `ask`, which the display's own first page answers when it can, and the runtime
- * answers otherwise. The last answer stays while the next is asked for, even across a rerun, so a rerun
- * never flashes the unfiltered first page. An answer past the last page asks again for the last page.
- * @sideEffect Asks the runtime for pages.
- */
-function useTablePage(
-  cellName: string,
-  table: TableDisplay,
-  ask: TableAsk,
-  picks: TablePicks,
-  onQuery: (cellName: string, query: TableQuery) => Promise<TablePage | undefined>,
-  onClamp: (ask: TableAsk) => void,
-  projection: TableQuery['pointProjection']
-): TableView {
-  const [reply, setReply] = useState<Reply | undefined>(undefined);
-  const [answered, setAnswered] = useState<ShownPage | undefined>(undefined);
-  const {selection, tableId} = table;
-  const isOwnPage = projection === undefined && picks.match === undefined && checkIsOwnPage(table, ask);
-  const currency = JSON.stringify([projection]);
-  const picksKey = JSON.stringify(picks);
-  const query = computeTableQuery(ask, selection, readReaderLocale(), projection);
-  const queryProblem = readTableQueryProblem(isOwnPage, cellName, query);
-  const requestPage = useEffectEvent((request: {isCurrent: boolean}) => {
-    void onQuery(cellName, query).then(answer => {
-      if (request.isCurrent) {
-        settleAnswer(normalizePointPage(answer), ask, picks, tableId, currency, {
-          onReply: setReply,
-          onPage: setAnswered,
-          onClamp
-        });
-      }
-    });
-  });
-  useEffect(() => {
-    if (isOwnPage || queryProblem !== undefined) {
-      return undefined;
-    }
-    const request = {isCurrent: true};
-    requestPage(request);
-    return () => {
-      request.isCurrent = false;
-    };
-  }, [isOwnPage, queryProblem, ask, currency, picksKey, selection, tableId, onQuery, onClamp, cellName]);
-  const currentReply = readCurrencyReply(reply, currency, projection);
-  const currentAnswer = readCurrencyAnswer(answered, currency, projection, tableId);
-  return computeTableView(table, ask, picks, {
-    isOwnPage,
-    queryProblem,
-    reply: currentReply,
-    answered,
-    currentAnswer,
-    isProjectionCurrent: projection === undefined || (answered !== undefined && currentAnswer === answered)
-  });
 }
 
 function readTableQueryProblem(isOwnPage: boolean, cellName: string, query: TableQuery): string | undefined {
@@ -1399,76 +1472,7 @@ function readShownPage(
   return answered ?? {page: ownPage, ask: FIRST_ASK};
 }
 
-/**
- * Whether the press under way carries Shift, noted as it starts, since a press's own handler isn't given
- * its event. A press starts with a pointer down, or a Space or Enter, and its reach is read once.
- */
-function usePressReach(): {
-  readonly note: (event: PointerEvent | KeyboardEvent) => void;
-  readonly take: () => PressReach;
-} {
-  const reachRef = useRef<PressReach>('one');
-  return {
-    note: event => {
-      if ('key' in event && event.key !== ' ' && event.key !== 'Enter') {
-        return;
-      }
-      reachRef.current = event.shiftKey ? 'add' : 'one';
-    },
-    take: () => {
-      const reach = reachRef.current;
-      reachRef.current = 'one';
-      return reach;
-    }
-  };
-}
-
 /** A header is named by its sort button's words alone, its rank among several, never by its options. */
 function computeHeaderNameIds(nameId: string, isRanked: boolean): string {
   return isRanked ? `${nameId}-label ${nameId}-rank` : `${nameId}-label`;
-}
-
-/**
- * Which column's options are open, one at a time, and which columns the reader hid. Closing the options
- * returns focus to their column's button, and Hide gives it to a neighbour's, never to a button gone.
- */
-function useColumnOptions(table: TableDisplay, label: string): ColumnOptions {
-  const panelId = useId();
-  const [openName, setOpenName] = useState<string | undefined>(undefined);
-  const [hidden, setHidden] = useState<ReadonlySet<string>>(NO_HIDDEN);
-  const shown = table.columns
-    .map((column, index) => ({column, index}))
-    .filter(({column}) => !hidden.has(column.name));
-  const computeTriggerId = (columnName: string): string =>
-    `${panelId}-${table.columns.findIndex(column => column.name === columnName)}`;
-  return {
-    panelId,
-    shown,
-    hiddenCount: table.columns.length - shown.length,
-    open: shown.find(({column}) => column.name === openName)?.column,
-    toggle: columnName => setOpenName(current => (current === columnName ? undefined : columnName)),
-    close: () => {
-      if (openName !== undefined) {
-        requestAnimationFrame(() => document.getElementById(computeTriggerId(openName))?.focus());
-      }
-      setOpenName(undefined);
-    },
-    hide: columnName => {
-      if (shown.length <= 1) {
-        return;
-      }
-      // The next column's options take focus, or the one before when the hidden column was last.
-      const at = shown.findIndex(({column}) => column.name === columnName);
-      const neighbour = shown[at + 1] ?? shown[at - 1];
-      setHidden(current => new Set([...current, columnName]));
-      if (neighbour !== undefined) {
-        requestAnimationFrame(() =>
-          document.getElementById(computeTriggerId(neighbour.column.name))?.focus()
-        );
-      }
-    },
-    showAll: () => setHidden(NO_HIDDEN),
-    computeTriggerId,
-    label
-  };
 }

@@ -18,7 +18,7 @@ import {useAvailabilityFence} from '#/useAvailabilityFence.ts';
 import {useIsHydrated} from '#/useIsHydrated.ts';
 
 /*
- * Helpers.
+ * Hooks.
  */
 
 /**

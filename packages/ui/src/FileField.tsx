@@ -312,7 +312,7 @@ function FileSummary({
 }
 
 /*
- * Helpers.
+ * Hooks.
  */
 
 function useFileChoice({
@@ -392,20 +392,6 @@ function useFileDrop({choose, isDisabled}: {choose: (files: readonly File[]) => 
 }
 
 /**
- * Hands `choose` the files picked in `input`, then clears it, so picking the same file again still
- * counts. A picker closed with nothing picked, or a pick taken before the page hydrated, which then
- * replays its change on an input already cleared, chooses nothing and refuses nothing.
- * @sideEffect Clears `input`.
- */
-function takePicked(input: HTMLInputElement, choose: (files: readonly File[]) => void): void {
-  const files = [...(input.files ?? [])];
-  if (files.length > 0) {
-    choose(files);
-  }
-  input.value = '';
-}
-
-/**
  * Turns away a file dropped anywhere else on the page, which the browser would otherwise open in place
  * of the page.
  * @sideEffect Listens on the window while the field is mounted.
@@ -425,6 +411,24 @@ function useRefuseStrayDrops(): void {
       window.removeEventListener('drop', refuse);
     };
   }, []);
+}
+
+/*
+ * Helpers.
+ */
+
+/**
+ * Hands `choose` the files picked in `input`, then clears it, so picking the same file again still
+ * counts. A picker closed with nothing picked, or a pick taken before the page hydrated, which then
+ * replays its change on an input already cleared, chooses nothing and refuses nothing.
+ * @sideEffect Clears `input`.
+ */
+function takePicked(input: HTMLInputElement, choose: (files: readonly File[]) => void): void {
+  const files = [...(input.files ?? [])];
+  if (files.length > 0) {
+    choose(files);
+  }
+  input.value = '';
 }
 
 function describeHeld(accept: readonly string[], value: readonly ChosenFile[]): string {

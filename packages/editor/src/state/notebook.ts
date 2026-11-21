@@ -49,18 +49,6 @@ const NEW_ROW_ID_PREFIX = 'new-';
 
 const rowsAdapter = createEntityAdapter<CellRow, string>({selectId: row => row.id});
 
-const rowSelectors = rowsAdapter.getSelectors();
-
-/** Read once per change to the rows, since every cell asks. */
-const selectExportsCellNameOfRows = createSelector(
-  [rowSelectors.selectAll],
-  rows => findExportsCell(rows.map(row => row.cell))?.name
-);
-
-const selectCellLanguagesOfRows = createSelector([rowSelectors.selectAll], rows => [
-  ...new Set(rows.map(row => row.cell.language))
-]);
-
 const initialState: NotebookShape = {
   notebookId: undefined,
   openingId: undefined,
@@ -74,6 +62,10 @@ const initialState: NotebookShape = {
   nextRow: 0,
   openingRowIds: {}
 };
+
+/*
+ * Slice.
+ */
 
 export const notebookSlice = createSlice({
   name: 'notebook',
@@ -274,6 +266,22 @@ export const {
   cellShellChanged,
   dataCellChanged
 } = notebookSlice.actions;
+
+/*
+ * Selectors.
+ */
+
+const rowSelectors = rowsAdapter.getSelectors();
+
+/** Read once per change to the rows, since every cell asks. */
+const selectExportsCellNameOfRows = createSelector(
+  [rowSelectors.selectAll],
+  rows => findExportsCell(rows.map(row => row.cell))?.name
+);
+
+const selectCellLanguagesOfRows = createSelector([rowSelectors.selectAll], rows => [
+  ...new Set(rows.map(row => row.cell.language))
+]);
 
 export const {selectShape, selectRows, selectExportsCellName, selectCellLanguages} = notebookSlice.selectors;
 

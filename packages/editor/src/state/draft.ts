@@ -9,7 +9,7 @@ import type {PayloadAction} from '@reduxjs/toolkit';
 import type {SaveState} from '#/draftSaver.ts';
 
 /*
- * Constants.
+ * Slice.
  */
 
 export const draftSlice = createSlice({
@@ -33,5 +33,9 @@ export const draftSlice = createSlice({
 });
 
 export const {saveStateChanged, sessionClosed} = draftSlice.actions;
+
+/*
+ * Selectors.
+ */
 
 export const {selectSaveState} = draftSlice.selectors;

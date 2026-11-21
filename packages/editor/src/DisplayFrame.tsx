@@ -301,7 +301,7 @@ const problem = css({
 });
 
 /*
- * Helpers.
+ * Hooks.
  */
 
 /** @sideEffect Admits a frame near the screen or in a focused cell, retaining it on later scrolls. */
@@ -498,38 +498,6 @@ function useChartRedraw({
     );
   }, [frame, sandboxOrigin, generation, isLoaded, cellName, chartId, onRedrawChart]);
   return report;
-}
-
-function computeRedrawnFigure(
-  display: FigureValue,
-  report: RedrawReport | undefined,
-  frame: HTMLIFrameElement,
-  sandboxOrigin: string,
-  generation: number,
-  cellName: string,
-  onRedrawChart: RuntimeHost['redrawChart'] | undefined
-): FigureValue {
-  if (report === undefined || report.display !== display) {
-    return display;
-  }
-  if (!checkIsRedrawOwner(report, {frame, sandboxOrigin, generation, cellName, onRedrawChart})) {
-    return display;
-  }
-  const {redraw} = report;
-  return {...display, ...redraw, marks: redraw.marks, marksError: redraw.marksError, pickMap: redraw.pickMap};
-}
-
-function checkIsRedrawOwner(
-  report: RedrawReport,
-  owner: Pick<RedrawReport, 'frame' | 'sandboxOrigin' | 'generation' | 'cellName' | 'onRedrawChart'>
-): boolean {
-  return (
-    report.frame === owner.frame &&
-    report.sandboxOrigin === owner.sandboxOrigin &&
-    report.generation === owner.generation &&
-    report.cellName === owner.cellName &&
-    report.onRedrawChart === owner.onRedrawChart
-  );
 }
 
 /** @sideEffect Observes the current drawing's zoom and returns focus before its reset. */
@@ -733,6 +701,42 @@ function useDisplayFailure({
       reloadFrame();
     }
   };
+}
+
+/*
+ * Helpers.
+ */
+
+function computeRedrawnFigure(
+  display: FigureValue,
+  report: RedrawReport | undefined,
+  frame: HTMLIFrameElement,
+  sandboxOrigin: string,
+  generation: number,
+  cellName: string,
+  onRedrawChart: RuntimeHost['redrawChart'] | undefined
+): FigureValue {
+  if (report === undefined || report.display !== display) {
+    return display;
+  }
+  if (!checkIsRedrawOwner(report, {frame, sandboxOrigin, generation, cellName, onRedrawChart})) {
+    return display;
+  }
+  const {redraw} = report;
+  return {...display, ...redraw, marks: redraw.marks, marksError: redraw.marksError, pickMap: redraw.pickMap};
+}
+
+function checkIsRedrawOwner(
+  report: RedrawReport,
+  owner: Pick<RedrawReport, 'frame' | 'sandboxOrigin' | 'generation' | 'cellName' | 'onRedrawChart'>
+): boolean {
+  return (
+    report.frame === owner.frame &&
+    report.sandboxOrigin === owner.sandboxOrigin &&
+    report.generation === owner.generation &&
+    report.cellName === owner.cellName &&
+    report.onRedrawChart === owner.onRedrawChart
+  );
 }
 
 function readFailure(isUndrawn: boolean, load: string): 'draw' | 'load' | undefined {

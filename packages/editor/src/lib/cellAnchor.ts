@@ -9,7 +9,7 @@ const CELL_ANCHOR_PREFIX = 'cell-';
 export const CellPlaceContext = createContext<((cell: HTMLElement) => void) | undefined>(undefined);
 
 /*
- * Helpers.
+ * Hooks.
  */
 
 /**
@@ -34,6 +34,10 @@ export function useCellAnchor<Element extends HTMLElement>(cellName: string) {
   }, [restorePlace]);
   return {id: computeCellAnchor(cellName), ref};
 }
+
+/*
+ * Helpers.
+ */
 
 export function computeCellAnchor(cellName: string): string {
   return `${CELL_ANCHOR_PREFIX}${cellName}`;

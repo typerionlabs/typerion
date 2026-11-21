@@ -41,7 +41,7 @@ export function LinkProvider({preload, ...props}: LinkProviderProps) {
 }
 
 /*
- * Helpers.
+ * Hooks.
  */
 
 /**
@@ -88,6 +88,10 @@ export function useLinkPreload({
     }
   };
 }
+
+/*
+ * Helpers.
+ */
 
 /** A path on this app's own origin. `//host/…` names another site, so it doesn't count. */
 function checkIsInAppHref(href: string): boolean {

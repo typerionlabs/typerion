@@ -148,6 +148,45 @@ export function createSavedInstall(
 }
 
 /*
+ * Hooks.
+ */
+
+/**
+ * Applies a rebuild's restore once the page has laid out in its mode: Preview first, if the reader was
+ * in it, then the focus and selection, in a cell that still exists, then the scroll. Its caller calls it
+ * after the opening's own effects, so Preview finds the notebook open.
+ * @sideEffect Changes mode, scrolls the window and focuses a cell's editor.
+ */
+function useRestore(page: InstallPage, restore: NotebookRestore | undefined): void {
+  const pending = useRef({restore, isModeAsked: false, isFocusAsked: false});
+  // The restore lasts until its hold ends, so an effect React closes and reopens holds again.
+  const apply = useEffectEvent((): (() => void) | undefined => {
+    const wanted = pending.current.restore;
+    if (wanted === undefined || (wanted.mode !== page.mode && !pending.current.isModeAsked)) {
+      return undefined;
+    }
+    const focus = wanted.focus;
+    if (!pending.current.isFocusAsked && focus !== undefined) {
+      pending.current.isFocusAsked = true;
+      restoreFocus(page, focus);
+    }
+    return holdScroll(wanted.scrollY, page.listRef.current, () => {
+      pending.current.restore = undefined;
+    });
+  });
+  // Preview prepares the notebook the page holds, which it holds once its opening's effects have run.
+  const askMode = useEffectEvent(() => {
+    const wanted = pending.current.restore;
+    if (wanted !== undefined && wanted.mode !== page.mode) {
+      pending.current.isModeAsked = true;
+      page.changeMode(wanted.mode);
+    }
+  });
+  useLayoutEffect(() => apply(), [page.mode]);
+  useEffect(() => askMode(), []);
+}
+
+/*
  * Helpers.
  */
 
@@ -449,41 +488,6 @@ function readRestore(page: InstallPage): NotebookRestore {
   const focus =
     cellName === undefined || selection === undefined ? undefined : {cell: cellName, selection, cellNames};
   return {scrollY: window.scrollY, focus, mode: page.mode};
-}
-
-/**
- * Applies a rebuild's restore once the page has laid out in its mode: Preview first, if the reader was
- * in it, then the focus and selection, in a cell that still exists, then the scroll. Its caller calls it
- * after the opening's own effects, so Preview finds the notebook open.
- * @sideEffect Changes mode, scrolls the window and focuses a cell's editor.
- */
-function useRestore(page: InstallPage, restore: NotebookRestore | undefined): void {
-  const pending = useRef({restore, isModeAsked: false, isFocusAsked: false});
-  // The restore lasts until its hold ends, so an effect React closes and reopens holds again.
-  const apply = useEffectEvent((): (() => void) | undefined => {
-    const wanted = pending.current.restore;
-    if (wanted === undefined || (wanted.mode !== page.mode && !pending.current.isModeAsked)) {
-      return undefined;
-    }
-    const focus = wanted.focus;
-    if (!pending.current.isFocusAsked && focus !== undefined) {
-      pending.current.isFocusAsked = true;
-      restoreFocus(page, focus);
-    }
-    return holdScroll(wanted.scrollY, page.listRef.current, () => {
-      pending.current.restore = undefined;
-    });
-  });
-  // Preview prepares the notebook the page holds, which it holds once its opening's effects have run.
-  const askMode = useEffectEvent(() => {
-    const wanted = pending.current.restore;
-    if (wanted !== undefined && wanted.mode !== page.mode) {
-      pending.current.isModeAsked = true;
-      page.changeMode(wanted.mode);
-    }
-  });
-  useLayoutEffect(() => apply(), [page.mode]);
-  useEffect(() => askMode(), []);
 }
 
 /**

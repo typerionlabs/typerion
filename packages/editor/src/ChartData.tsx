@@ -248,7 +248,7 @@ const pickedBar = css({display: 'inline-flex', flexWrap: 'wrap', alignItems: 'ce
 const srOnly = css({srOnly: true});
 
 /*
- * Helpers.
+ * Hooks.
  */
 
 /** @sideEffect Keeps the view restriction and submits checked chart-control moves. */
@@ -300,6 +300,10 @@ function useChartTablePick(
   };
   return {control, points, only, mode, chartChange, sendRows, onOnlyChange};
 }
+
+/*
+ * Helpers.
+ */
 
 function computeRowPick(
   control: ChartControl,

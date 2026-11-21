@@ -13,15 +13,8 @@ import type {NotebookStore} from '#/types/host.ts';
 const freshNotebooks = new WeakMap<NotebookStore, Set<string>>();
 
 /*
- * Helpers.
+ * Hooks.
  */
-
-/** @sideEffect Writes this page's memory of fresh notebooks. */
-export function markFreshNotebook(store: NotebookStore, id: string): void {
-  const ids = freshNotebooks.get(store) ?? new Set<string>();
-  ids.add(id);
-  freshNotebooks.set(store, ids);
-}
 
 /**
  * Whether this page just started the notebook, read once for an editor, so each opening React makes in
@@ -30,6 +23,17 @@ export function markFreshNotebook(store: NotebookStore, id: string): void {
 export function useIsFreshNotebook(store: NotebookStore, id: string): boolean {
   const [isFresh] = useState(() => freshNotebooks.get(store)?.has(id) === true);
   return isFresh;
+}
+
+/*
+ * Helpers.
+ */
+
+/** @sideEffect Writes this page's memory of fresh notebooks. */
+export function markFreshNotebook(store: NotebookStore, id: string): void {
+  const ids = freshNotebooks.get(store) ?? new Set<string>();
+  ids.add(id);
+  freshNotebooks.set(store, ids);
 }
 
 /** @sideEffect Writes this page's memory of fresh notebooks. */

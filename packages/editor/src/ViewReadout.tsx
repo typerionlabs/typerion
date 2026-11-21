@@ -77,7 +77,7 @@ const readout = css({
 const srOnly = css({srOnly: true});
 
 /*
- * Helpers.
+ * Hooks.
  */
 
 /** The latest value that has gone unchanged for `delayMs`. Empty until the first value settles. */

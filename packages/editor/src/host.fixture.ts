@@ -47,8 +47,17 @@ export const other = 1;
 \`\`\`
 `;
 
+export const SAMPLE_OPENING: NotebookOpening = {
+  id: SAMPLE_ID,
+  text: SAMPLE_TEXT,
+  savedText: SAMPLE_TEXT,
+  version: '1',
+  conflict: undefined,
+  journals: []
+};
+
 /*
- * Helpers.
+ * Store.
  */
 
 /** A host over notebooks kept in memory, for a page that must not touch a browser's storage. */
@@ -80,14 +89,9 @@ export function createMemoryHost(options: {
   };
 }
 
-export const SAMPLE_OPENING: NotebookOpening = {
-  id: SAMPLE_ID,
-  text: SAMPLE_TEXT,
-  savedText: SAMPLE_TEXT,
-  version: '1',
-  conflict: undefined,
-  journals: []
-};
+/*
+ * Helpers.
+ */
 
 function createMemoryStore(notebooks: Readonly<Record<string, string>>): NotebookStore {
   const texts = new Map([

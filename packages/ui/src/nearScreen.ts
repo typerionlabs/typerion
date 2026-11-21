@@ -9,7 +9,7 @@ import type {RefObject} from 'react';
 const LOAD_AHEAD_MARGIN = '400px';
 
 /*
- * Helpers.
+ * Hooks.
  */
 
 /**

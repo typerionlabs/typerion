@@ -24,7 +24,7 @@ const popupLoad: {popup: typeof TooltipPopup | undefined; pending: Promise<void>
 };
 
 /*
- * Helpers.
+ * Hooks.
  */
 
 /**
@@ -41,6 +41,10 @@ export function useTooltipPopup(): {Popup: typeof TooltipPopup | undefined; star
   };
   return {Popup, startLoad};
 }
+
+/*
+ * Helpers.
+ */
 
 /**
  * Loads React Aria's tooltip once. A load that fails, as a stale deploy's missing chunk does, leaves

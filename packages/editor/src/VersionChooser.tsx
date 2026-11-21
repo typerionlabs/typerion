@@ -95,7 +95,7 @@ const content = css({display: 'flex', flexDirection: 'column', gap: 'field.gap',
 const actions = css({display: 'flex', flexWrap: 'wrap', gap: 'control.gap'});
 
 /*
- * Helpers.
+ * Hooks.
  */
 
 function useVersionPreview({api, source, name, pinned, onDone}: VersionChooserProps) {
@@ -145,6 +145,10 @@ function useVersionPreview({api, source, name, pinned, onDone}: VersionChooserPr
   };
   return {version, check, problem, pick, useVersion};
 }
+
+/*
+ * Helpers.
+ */
 
 /** @sideEffect Applies the preview only while its captured notebook is still current. */
 function applyPreview(api: DraftActionApi, check: Check): void {

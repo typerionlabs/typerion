@@ -29,7 +29,7 @@ const SOURCE_LABEL_PREFIX = 'Source of cell ';
 const SOURCE_EDITOR_SELECTOR = `.cm-content[aria-label^="${SOURCE_LABEL_PREFIX}"]`;
 
 /*
- * Helpers.
+ * Hooks.
  */
 
 /**
@@ -70,6 +70,10 @@ export function useWorkedCell(mode: NotebookMode, onPick: (cellName: string) => 
     pick(target);
   }, [cells, focused, mode]);
 }
+
+/*
+ * Helpers.
+ */
 
 /**
  * The cell edited this time, else the one focused, else the one picked last.

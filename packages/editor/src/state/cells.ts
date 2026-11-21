@@ -85,6 +85,10 @@ export const checkLanded = createAction<{
   readonly valueExports: Readonly<Record<string, string[]>> | undefined;
 }>('check/landed');
 
+/*
+ * Slice.
+ */
+
 export const cellsSlice = createSlice({
   name: 'cells',
   initialState,
@@ -209,6 +213,10 @@ export const {
   runStarted,
   runBlocked
 } = cellsSlice.actions;
+
+/*
+ * Selectors.
+ */
 
 export const {selectCell, selectRunNotice} = cellsSlice.selectors;
 

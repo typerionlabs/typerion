@@ -8,7 +8,7 @@ import {useEffect, useState} from 'react';
 const COPIED_MS = 2000;
 
 /*
- * Helpers.
+ * Hooks.
  */
 
 /**

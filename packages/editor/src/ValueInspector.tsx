@@ -152,7 +152,7 @@ export function ValueInspector({
 }
 
 /*
- * Helpers.
+ * Hooks.
  */
 
 /** The open rows of a cell's inspector, kept by the cell's output, which outlasts any one run's exports. */
@@ -163,6 +163,10 @@ export function useValueInspection(
   const [expandedIds, setExpandedIds] = useState<ReadonlySet<string>>(new Set());
   return {runtimeLoad, expandedIds, onExpandedChange: setExpandedIds, onInspect};
 }
+
+/*
+ * Helpers.
+ */
 
 /** A runtime that could answer and didn't let the question go. One that couldn't is waited on. */
 function computeAnswer(level: InspectedLevel | undefined, isAnswerable: boolean): LevelAnswer {

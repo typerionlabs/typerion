@@ -104,7 +104,7 @@ export function AppProvider({
 }
 
 /*
- * Helpers.
+ * Hooks.
  */
 
 /** @throws Outside the page's `AppProvider`. */
@@ -115,6 +115,25 @@ export function useApp(): AppContextValue {
   }
   return context;
 }
+
+/** @sideEffect Defers Settings until the current focus scope retires. */
+function useSettingsOpener(store: AppStore): () => void {
+  const deferred = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.cancelAnimationFrame(deferred.current ?? 0), []);
+  return () => {
+    window.cancelAnimationFrame(deferred.current ?? 0);
+    // Menus restore their opener before the dialog takes focus.
+    deferred.current = window.requestAnimationFrame(() => {
+      deferred.current = window.requestAnimationFrame(() => {
+        store.dispatch(settingsOpened());
+      });
+    });
+  };
+}
+
+/*
+ * Helpers.
+ */
 
 function SettingsLayer({sections}: {sections: NonNullable<EditorHost['slots']>['settings']}) {
   const isOpen = useAppSelector(selectIsSettingsOpen);
@@ -132,19 +151,4 @@ function SettingsLayer({sections}: {sections: NonNullable<EditorHost['slots']>['
       />
     </Suspense>
   );
-}
-
-/** @sideEffect Defers Settings until the current focus scope retires. */
-function useSettingsOpener(store: AppStore): () => void {
-  const deferred = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.cancelAnimationFrame(deferred.current ?? 0), []);
-  return () => {
-    window.cancelAnimationFrame(deferred.current ?? 0);
-    // Menus restore their opener before the dialog takes focus.
-    deferred.current = window.requestAnimationFrame(() => {
-      deferred.current = window.requestAnimationFrame(() => {
-        store.dispatch(settingsOpened());
-      });
-    });
-  };
 }

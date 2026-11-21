@@ -735,6 +735,57 @@ const outcomeSlot = css({display: 'flex', flexDirection: 'column', gap: 'noteboo
 const contents = css({display: 'contents'});
 
 /*
+ * Hooks.
+ */
+
+/**
+ * A page's answer to an install that fails partway: the elements it holds and focuses, and how far it has
+ * got. Past the bound, it says the page can't go on.
+ */
+function useFailedInstall() {
+  const notebookRef = useRef<HTMLDivElement>(null);
+  const slotRef = useRef<HTMLDivElement>(null);
+  const reloadRef = useRef<HTMLButtonElement>(null);
+  const [installOutcome, setInstallOutcome] = useState<InstallOutcome>('working');
+  useInstallOutcomeBound(installOutcome, () => showFailedInstall(slotRef, reloadRef, setInstallOutcome));
+  return {installOutcome, setInstallOutcome, notebookRef, slotRef, reloadRef};
+}
+
+/**
+ * Shows the alert anyway once a rebuild hasn't come back within `INSTALL_OUTCOME_MS`, so a slow connection
+ * never leaves a held page saying nothing. A page that rebuilt is gone, and its wait with it.
+ */
+function useInstallOutcomeBound(outcome: InstallOutcome, onTimeout: () => void): void {
+  const timeOut = useEffectEvent(onTimeout);
+  useEffect(() => {
+    if (outcome !== 'waiting') {
+      return undefined;
+    }
+    return waitForInstallOutcome(() => timeOut());
+  }, [outcome]);
+}
+
+/**
+ * The notebooks drawer and a panel's sheet each cover the window, so opening the drawer closes the
+ * sheet, and the two never stack.
+ * @sideEffect Calls `close` as the drawer opens over an open sheet.
+ */
+function useSheetClosedByDrawer(isPanelOpen: boolean, close: () => void): void {
+  const isDrawerOpen = useContext(ShellContext)?.isDrawerOpen === true;
+  const isSheet = useIsSidePanelSheet();
+  const closeUnderDrawer = useEffectEvent(() => {
+    if (isSheet && isPanelOpen) {
+      close();
+    }
+  });
+  useEffect(() => {
+    if (isDrawerOpen) {
+      closeUnderDrawer();
+    }
+  }, [isDrawerOpen]);
+}
+
+/*
  * Helpers.
  */
 
@@ -814,33 +865,6 @@ function showFailedInstall(
   if (isResting) {
     reloadRef.current?.focus();
   }
-}
-
-/**
- * A page's answer to an install that fails partway: the elements it holds and focuses, and how far it has
- * got. Past the bound, it says the page can't go on.
- */
-function useFailedInstall() {
-  const notebookRef = useRef<HTMLDivElement>(null);
-  const slotRef = useRef<HTMLDivElement>(null);
-  const reloadRef = useRef<HTMLButtonElement>(null);
-  const [installOutcome, setInstallOutcome] = useState<InstallOutcome>('working');
-  useInstallOutcomeBound(installOutcome, () => showFailedInstall(slotRef, reloadRef, setInstallOutcome));
-  return {installOutcome, setInstallOutcome, notebookRef, slotRef, reloadRef};
-}
-
-/**
- * Shows the alert anyway once a rebuild hasn't come back within `INSTALL_OUTCOME_MS`, so a slow connection
- * never leaves a held page saying nothing. A page that rebuilt is gone, and its wait with it.
- */
-function useInstallOutcomeBound(outcome: InstallOutcome, onTimeout: () => void): void {
-  const timeOut = useEffectEvent(onTimeout);
-  useEffect(() => {
-    if (outcome !== 'waiting') {
-      return undefined;
-    }
-    return waitForInstallOutcome(() => timeOut());
-  }, [outcome]);
 }
 
 /** The title the list kept for a draft, since a text that doesn't read can't name its own. */
@@ -1116,24 +1140,4 @@ async function readSavedVersion(store: NotebookStore, id: string): Promise<{read
     throw new Error('The saved notebook is no longer available.');
   }
   return {version: saved.version};
-}
-
-/**
- * The notebooks drawer and a panel's sheet each cover the window, so opening the drawer closes the
- * sheet, and the two never stack.
- * @sideEffect Calls `close` as the drawer opens over an open sheet.
- */
-function useSheetClosedByDrawer(isPanelOpen: boolean, close: () => void): void {
-  const isDrawerOpen = useContext(ShellContext)?.isDrawerOpen === true;
-  const isSheet = useIsSidePanelSheet();
-  const closeUnderDrawer = useEffectEvent(() => {
-    if (isSheet && isPanelOpen) {
-      close();
-    }
-  });
-  useEffect(() => {
-    if (isDrawerOpen) {
-      closeUnderDrawer();
-    }
-  }, [isDrawerOpen]);
 }

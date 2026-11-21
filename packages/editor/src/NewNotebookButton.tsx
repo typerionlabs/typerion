@@ -84,7 +84,7 @@ export function NewNotebookButton({
 const problem = css({fontSize: 'hint', color: 'danger', '&[data-placement=pageRow]': {flexBasis: 'fill'}});
 
 /*
- * Helpers.
+ * Hooks.
  */
 
 /** @sideEffect Creates in the owning store and navigates only while its route stays current. */
@@ -144,6 +144,10 @@ function useNotebookCreation(host: EditorHost) {
   };
   return {error, isStarting, start};
 }
+
+/*
+ * Helpers.
+ */
 
 /** Points New notebook at whichever sentence says why it failed or can't start. */
 function computeCreationDescriptionId({

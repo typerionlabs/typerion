@@ -27,7 +27,7 @@ export const EARLY_RANGE_TOUCH_ATTRIBUTE = 'data-early-range-touch';
 export const EARLY_INPUT_SCRIPT = `(${installEarlyInputCapture.toString()})(${JSON.stringify(EARLY_INPUT_KEY)}, ${JSON.stringify(HYDRATED_KEY)}, ${JSON.stringify(EARLY_PRESS_ATTRIBUTE)}, ${JSON.stringify(EARLY_RANGE_TOUCH_ATTRIBUTE)});`;
 
 /*
- * Helpers.
+ * Hooks.
  */
 
 /**
@@ -54,6 +54,10 @@ export function useEarlyInput(
     }
   }, [key]);
 }
+
+/*
+ * Helpers.
+ */
 
 /**
  * The value recorded for `key`, once. From here the control is the page code's, so the head script

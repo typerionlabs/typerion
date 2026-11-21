@@ -14,6 +14,28 @@ import {useEditorSelector} from '#/state/store.ts';
 export type NotebookExports = {readonly names: readonly string[]; readonly importText: string | undefined};
 
 /*
+ * Hooks.
+ */
+
+/**
+ * What the notebook shares when `cell` is its exports cell, or `undefined` for any other cell, imported
+ * by `specifier` when the notebook has one. Types and values both come from the source the newest check
+ * read, since the editor owns live code.
+ */
+export function useNotebookExports(
+  cell: Pick<Cell, 'name' | 'language' | 'source'>,
+  entry: Pick<CellEntry, 'checked' | 'valueExports'>,
+  specifier: string | undefined
+): NotebookExports | undefined {
+  const isExportsCell = useEditorSelector(selectExportsCellName) === cell.name;
+  if (!isExportsCell) {
+    return undefined;
+  }
+  const source = entry.checked?.source ?? cell.source;
+  return computeNotebookExports({language: cell.language, source}, entry.valueExports, specifier);
+}
+
+/*
  * Helpers.
  */
 
@@ -46,24 +68,6 @@ export function listSharedNames(outcome: CheckOutcome): ReadonlyMap<string, read
     return exports === undefined ? [] : [[specifier, exports.names] as const];
   });
   return new Map([...cells, ...nodes]);
-}
-
-/**
- * What the notebook shares when `cell` is its exports cell, or `undefined` for any other cell, imported
- * by `specifier` when the notebook has one. Types and values both come from the source the newest check
- * read, since the editor owns live code.
- */
-export function useNotebookExports(
-  cell: Pick<Cell, 'name' | 'language' | 'source'>,
-  entry: Pick<CellEntry, 'checked' | 'valueExports'>,
-  specifier: string | undefined
-): NotebookExports | undefined {
-  const isExportsCell = useEditorSelector(selectExportsCellName) === cell.name;
-  if (!isExportsCell) {
-    return undefined;
-  }
-  const source = entry.checked?.source ?? cell.source;
-  return computeNotebookExports({language: cell.language, source}, entry.valueExports, specifier);
 }
 
 /**

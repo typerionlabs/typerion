@@ -198,22 +198,8 @@ function RestingRow({
 }
 
 /*
- * Helpers.
+ * Hooks.
  */
-
-/** The rows the tree shows, in its order: each row, then, while it's open, its children a level down. */
-function listShownRows(
-  nodes: readonly ValueTreeNode[],
-  expandedIds: ReadonlySet<string>,
-  level: number
-): readonly {readonly node: ValueTreeNode; readonly level: number}[] {
-  return nodes.flatMap(node => [
-    {node, level},
-    ...(node.kind === 'value' && node.isExpandable && expandedIds.has(node.id)
-      ? listShownRows(node.children, expandedIds, level + 1)
-      : [])
-  ]);
-}
 
 /**
  * Whether the loaded tree has drawn its rows under `gridRef`, as React Aria does a frame or more after the
@@ -252,6 +238,24 @@ function useTreeArrival(
     }
   }, [isDrawn]);
   return {gridRef, isDrawn};
+}
+
+/*
+ * Helpers.
+ */
+
+/** The rows the tree shows, in its order: each row, then, while it's open, its children a level down. */
+function listShownRows(
+  nodes: readonly ValueTreeNode[],
+  expandedIds: ReadonlySet<string>,
+  level: number
+): readonly {readonly node: ValueTreeNode; readonly level: number}[] {
+  return nodes.flatMap(node => [
+    {node, level},
+    ...(node.kind === 'value' && node.isExpandable && expandedIds.has(node.id)
+      ? listShownRows(node.children, expandedIds, level + 1)
+      : [])
+  ]);
 }
 
 function wake(want: Want): Want {

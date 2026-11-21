@@ -28,6 +28,14 @@ const originSchema = v.pipe(
 );
 
 /*
+ * Hooks.
+ */
+
+function usePathname(): string {
+  return useRouterState({select: state => state.location.pathname});
+}
+
+/*
  * Helpers.
  */
 
@@ -108,8 +116,4 @@ function readLibraryPath(specifier: string, name: string | undefined): string | 
     return path;
   }
   return `${path}?${new URLSearchParams({definition: name})}`;
-}
-
-function usePathname(): string {
-  return useRouterState({select: state => state.location.pathname});
 }

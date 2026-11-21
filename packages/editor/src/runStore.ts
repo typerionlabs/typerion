@@ -42,6 +42,26 @@ export type RunStore = {
 };
 
 /*
+ * Hooks.
+ */
+
+/** What `read` picks from the run, which re-renders its reader only when it changes. */
+export function useRunValue<Value>(store: RunStore, read: (run: NotebookRun) => Value): Value {
+  const readValue = (): Value => read(store.read());
+  return useSyncExternalStore(store.subscribe, readValue, readValue);
+}
+
+/** Whether a cell waits its turn in a run that was sent. */
+export function useCellTurn(store: RunStore, cellName: string): ReturnType<typeof readCellTurn> {
+  return useRunValue(store, run => readCellTurn(run, cellName));
+}
+
+/** One cell's run, the same object until a report about that cell changes it. */
+export function useCellRun(store: RunStore, cellName: string): CellRun {
+  return useRunValue(store, run => run.cells.get(cellName) ?? IDLE_RUN);
+}
+
+/*
  * Helpers.
  */
 
@@ -108,20 +128,4 @@ export function removeRunCell(run: NotebookRun, cellName: string): NotebookRun {
   const sent = new Map([...run.sent].filter(([key]) => !key.startsWith(prefix)));
   const unsent = new Set([...run.unsent].filter(key => !key.startsWith(prefix)));
   return {...forgetRunSignatures(run, [cellName]), cells, sent, unsent};
-}
-
-/** What `read` picks from the run, which re-renders its reader only when it changes. */
-export function useRunValue<Value>(store: RunStore, read: (run: NotebookRun) => Value): Value {
-  const readValue = (): Value => read(store.read());
-  return useSyncExternalStore(store.subscribe, readValue, readValue);
-}
-
-/** Whether a cell waits its turn in a run that was sent. */
-export function useCellTurn(store: RunStore, cellName: string): ReturnType<typeof readCellTurn> {
-  return useRunValue(store, run => readCellTurn(run, cellName));
-}
-
-/** One cell's run, the same object until a report about that cell changes it. */
-export function useCellRun(store: RunStore, cellName: string): CellRun {
-  return useRunValue(store, run => run.cells.get(cellName) ?? IDLE_RUN);
 }

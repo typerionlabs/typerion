@@ -140,7 +140,7 @@ export function Slider({
 }
 
 /*
- * Helpers.
+ * Hooks.
  */
 
 /**

@@ -142,7 +142,7 @@ function IconFace(props: ComponentProps<'button'>) {
 }
 
 /*
- * Helpers.
+ * Hooks.
  */
 
 /**

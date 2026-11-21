@@ -10,6 +10,10 @@ import {draftSlice} from '#/state/draft.ts';
 import {notebookSlice} from '#/state/notebook.ts';
 import {textSlice} from '#/state/text.ts';
 
+/*
+ * Types.
+ */
+
 export type EditorState = AppState &
   WithSlice<typeof cellsSlice> &
   WithSlice<typeof checkSlice> &
@@ -20,6 +24,10 @@ export type EditorState = AppState &
 
 export type EditorStore = Omit<AppStore, 'getState'> & {getState(): EditorState};
 export type EditorDispatch = EditorStore['dispatch'];
+
+/*
+ * Store.
+ */
 
 /** Adds author state to this page's store without dispatching during a React render. */
 export function injectEditorStore(store: AppStore): EditorStore {
@@ -44,7 +52,7 @@ export function createEditorStore(): EditorStore {
 }
 
 /*
- * Helpers.
+ * Hooks.
  */
 
 export const useEditorDispatch = useDispatch.withTypes<EditorDispatch>();

@@ -279,7 +279,7 @@ function CalendarBody({kind}: {kind: DateField['kind']}) {
 }
 
 /*
- * Helpers.
+ * Hooks.
  */
 
 /**
@@ -353,6 +353,10 @@ function useTypedDraft<Value, Sent>({
     }
   };
 }
+
+/*
+ * Helpers.
+ */
 
 function parseBound(day: string | undefined): CalendarDate | undefined {
   return day === undefined ? undefined : parseDate(day);

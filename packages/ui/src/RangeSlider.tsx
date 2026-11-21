@@ -233,7 +233,7 @@ function RangeThumb({
 }
 
 /*
- * Helpers.
+ * Hooks.
  */
 
 /**
@@ -409,6 +409,10 @@ function useThumbDrag({
     }
   };
 }
+
+/*
+ * Helpers.
+ */
 
 /** The fill runs from the left thumb to the right one, which on a reversed track are high then low. */
 function computeFillVars(track: SliderTrack, [low, high]: RangeValue): CSSProperties {

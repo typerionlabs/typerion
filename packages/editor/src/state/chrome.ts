@@ -22,7 +22,7 @@ const initialState: {
 };
 
 /*
- * Config.
+ * Slice.
  */
 
 export const chromeSlice = createSlice({
@@ -81,6 +81,11 @@ export const {
   settingsOpened,
   settingsClosed
 } = chromeSlice.actions;
+
+/*
+ * Selectors.
+ */
+
 export const {
   selectIsSidebarShown,
   selectIsDrawerOpen,

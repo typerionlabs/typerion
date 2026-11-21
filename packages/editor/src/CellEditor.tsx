@@ -197,7 +197,7 @@ const standInCode = css({
 });
 
 /*
- * Helpers.
+ * Hooks.
  */
 
 /** Owns one editor mount, including focus and Vim arrivals while its module is still loading. */
@@ -373,6 +373,10 @@ function useEditorKeyBindings(): EditorBindings {
   }, [keyBindings, vim.bindings]);
   return keyBindings === 'standard' ? STANDARD_BINDINGS : vim;
 }
+
+/*
+ * Helpers.
+ */
 
 function checkIsLongNotebook(state: EditorState): boolean {
   return state.notebook.rows.ids.length > EAGER_EDITOR_CELL_LIMIT;

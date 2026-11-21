@@ -21,36 +21,8 @@ export type LazyPart<Part> = {
 };
 
 /*
- * Helpers.
+ * Hooks.
  */
-
-/** A part to load apart, which every caller shares once one load succeeds. */
-export function createLazyPart<Part>(load: () => Promise<Part>): LazyPart<Part> {
-  const state: {part: Part | undefined; loading: Promise<Part> | undefined} = {
-    part: undefined,
-    loading: undefined
-  };
-  return {
-    read: () => state.part,
-    isLoading: () => state.loading !== undefined && state.part === undefined,
-    load: () => {
-      if (state.part !== undefined) {
-        return Promise.resolve(state.part);
-      }
-      state.loading ??= load().then(
-        part => {
-          state.part = part;
-          return part;
-        },
-        (error: unknown) => {
-          state.loading = undefined;
-          throw error;
-        }
-      );
-      return state.loading;
-    }
-  };
-}
 
 /**
  * `loaded`: the part once it is wanted and has loaded, or `undefined` while its stand-in shows. It loads
@@ -100,6 +72,38 @@ export function useLazyPart<Part>(
   // Only once wanted, even when an earlier caller loaded it, so the first render, and hydration, always
   // draws the stand-in the server sent.
   return {loaded: isWanted ? loaded?.part : undefined};
+}
+
+/*
+ * Helpers.
+ */
+
+/** A part to load apart, which every caller shares once one load succeeds. */
+export function createLazyPart<Part>(load: () => Promise<Part>): LazyPart<Part> {
+  const state: {part: Part | undefined; loading: Promise<Part> | undefined} = {
+    part: undefined,
+    loading: undefined
+  };
+  return {
+    read: () => state.part,
+    isLoading: () => state.loading !== undefined && state.part === undefined,
+    load: () => {
+      if (state.part !== undefined) {
+        return Promise.resolve(state.part);
+      }
+      state.loading ??= load().then(
+        part => {
+          state.part = part;
+          return part;
+        },
+        (error: unknown) => {
+          state.loading = undefined;
+          throw error;
+        }
+      );
+      return state.loading;
+    }
+  };
 }
 
 function wrapPart<Part>(part: Part | undefined): {readonly part: Part} | undefined {

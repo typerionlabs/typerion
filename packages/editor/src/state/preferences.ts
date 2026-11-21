@@ -2,14 +2,30 @@ import {createSlice} from '@reduxjs/toolkit';
 import type {PayloadAction} from '@reduxjs/toolkit';
 import {picklist, safeParse} from 'valibot';
 
-const KeyBindingsSchema = picklist(['standard', 'vim']);
+/*
+ * Types.
+ */
 
 export type KeyBindings = 'standard' | 'vim';
+
+/*
+ * Constants.
+ */
 
 const initialState: {readonly keyBindings: KeyBindings; readonly hasLoaded: boolean} = {
   keyBindings: 'standard',
   hasLoaded: false
 };
+
+/*
+ * Schemas.
+ */
+
+const KeyBindingsSchema = picklist(['standard', 'vim']);
+
+/*
+ * Slice.
+ */
 
 export const preferencesSlice = createSlice({
   name: 'preferences',
@@ -27,7 +43,16 @@ export const preferencesSlice = createSlice({
 });
 
 export const {keyBindingsChanged, preferencesLoaded} = preferencesSlice.actions;
+
+/*
+ * Selectors.
+ */
+
 export const {selectKeyBindings} = preferencesSlice.selectors;
+
+/*
+ * Helpers.
+ */
 
 /** Unrecognized stored choices retain the standard editor rather than enabling unexpected keys. */
 export function readStoredKeyBindings(value: unknown): KeyBindings {

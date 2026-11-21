@@ -51,7 +51,7 @@ const QUALIFIED_COLUMN = /^Table "([^"]+)" does not have a column named/;
 const NON_BLANK_LINE = /\S[^\n]*/;
 
 /*
- * Helpers.
+ * Hooks.
  */
 
 /**
@@ -85,6 +85,10 @@ export function useSqlQueryProblems(
 
   return readCurrentAnswers(answers, rowCells, cells);
 }
+
+/*
+ * Helpers.
+ */
 
 /** The answers that still hold: each of the source and tables its cell's query would be checked with now. */
 function readCurrentAnswers(

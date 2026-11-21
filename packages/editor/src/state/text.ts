@@ -37,6 +37,10 @@ const initialState: TextState = {
   removedCellIds: {}
 };
 
+/*
+ * Slice.
+ */
+
 export const textSlice = createSlice({
   name: 'text',
   initialState,
@@ -81,11 +85,12 @@ export const textSlice = createSlice({
 });
 
 export const {textPrepared, textUnprepared} = textSlice.actions;
-export const {selectPreparedTextCell} = textSlice.selectors;
 
 /*
- * Helpers.
+ * Selectors.
  */
+
+export const {selectPreparedTextCell} = textSlice.selectors;
 
 /** One selector per mounted notebook. Unrelated runtime and source edits keep its result stable. */
 export function createSelectNotebookText() {

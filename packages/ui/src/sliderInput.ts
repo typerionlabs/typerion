@@ -6,13 +6,8 @@ import {SLIDER_THUMB_REM} from '#/theme/controlVars.ts';
 import type {ControlAvailability} from '#/types/controls.ts';
 
 /*
- * Helpers.
+ * Hooks.
  */
-
-/** A thumb's width in CSS pixels, at the page's root font size. */
-export function readThumbPx(): number {
-  return SLIDER_THUMB_REM * Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
-}
 
 /**
  * Keeps a slider's value text written. The head script drops it when a reader moves the slider before
@@ -59,4 +54,13 @@ export function useTouchOwnership(
     };
   }, [ref]);
   return () => !isCanceled.current || ref.current?.hasAttribute(EARLY_RANGE_TOUCH_ATTRIBUTE) !== true;
+}
+
+/*
+ * Helpers.
+ */
+
+/** A thumb's width in CSS pixels, at the page's root font size. */
+export function readThumbPx(): number {
+  return SLIDER_THUMB_REM * Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
 }

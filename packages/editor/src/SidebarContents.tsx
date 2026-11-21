@@ -606,29 +606,8 @@ const emptyLine = css({fontSize: 'row', color: 'text.muted'});
 const problem = css({fontSize: 'hint', color: 'danger'});
 
 /*
- * Helpers.
+ * Hooks.
  */
-
-function computeNotebookListProblem(
-  notebooks: UseQueryResult<readonly NotebookSummary[], Error>,
-  problemId: string
-) {
-  if (!notebooks.isError) {
-    return undefined;
-  }
-  return (
-    <p id={problemId} className={problem} role="alert">
-      {notebooks.error.message}
-    </p>
-  );
-}
-
-function computeNotebookListEmpty(notebooks: UseQueryResult<readonly NotebookSummary[], Error>) {
-  if (!notebooks.isSuccess || notebooks.isPlaceholderData || notebooks.data.length !== 0) {
-    return undefined;
-  }
-  return <p className={emptyLine}>Your notebooks show up here.</p>;
-}
 
 /**
  * Focus belongs to the surviving list, separately from the shell that owns the storage write.
@@ -706,6 +685,31 @@ function useNotebookRowRemoval(
       advanceFocus(revision => revision + 1);
     }
   };
+}
+
+/*
+ * Helpers.
+ */
+
+function computeNotebookListProblem(
+  notebooks: UseQueryResult<readonly NotebookSummary[], Error>,
+  problemId: string
+) {
+  if (!notebooks.isError) {
+    return undefined;
+  }
+  return (
+    <p id={problemId} className={problem} role="alert">
+      {notebooks.error.message}
+    </p>
+  );
+}
+
+function computeNotebookListEmpty(notebooks: UseQueryResult<readonly NotebookSummary[], Error>) {
+  if (!notebooks.isSuccess || notebooks.isPlaceholderData || notebooks.data.length !== 0) {
+    return undefined;
+  }
+  return <p className={emptyLine}>Your notebooks show up here.</p>;
 }
 
 function computeNextNotebookId(rows: readonly NotebookSummary[] | undefined, id: string): string | undefined {

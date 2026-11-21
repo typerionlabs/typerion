@@ -18,7 +18,7 @@ export const FILE_WAIT_WORDS = {
 };
 
 /*
- * Helpers.
+ * Hooks.
  */
 
 /**
@@ -38,6 +38,10 @@ export function useCellRunWithFileWait(
   const owner = useCellRun(runs, readFileWaitOwner(run, cellName));
   return {run, turn, fileWait: describeFileWait(run, owner)};
 }
+
+/*
+ * Helpers.
+ */
 
 /**
  * The cell whose run holds the file input `run` waits on: the one the runtime named, or the cell

@@ -10,6 +10,23 @@ const queries = new Map<
 >();
 
 /*
+ * Hooks.
+ */
+
+/** @sideEffect Subscribes to the reader's preference, with a false server snapshot. */
+export function useMediaQuery(query: string): boolean {
+  const media = readMediaQuery(query);
+  return useSyncExternalStore(
+    onChange => {
+      media?.addEventListener('change', onChange);
+      return () => media?.removeEventListener('change', onChange);
+    },
+    () => media?.matches ?? false,
+    readServerMatches
+  );
+}
+
+/*
  * Helpers.
  */
 
@@ -25,19 +42,6 @@ export function readMediaQuery(query: string): MediaQueryList | undefined {
   const media = window.matchMedia(query);
   queries.set(query, {matchMedia: window.matchMedia, media});
   return media;
-}
-
-/** @sideEffect Subscribes to the reader's preference, with a false server snapshot. */
-export function useMediaQuery(query: string): boolean {
-  const media = readMediaQuery(query);
-  return useSyncExternalStore(
-    onChange => {
-      media?.addEventListener('change', onChange);
-      return () => media?.removeEventListener('change', onChange);
-    },
-    () => media?.matches ?? false,
-    readServerMatches
-  );
 }
 
 function readServerMatches(): boolean {

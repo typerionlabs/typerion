@@ -1400,78 +1400,8 @@ const checkLine = cva({
 });
 
 /*
- * Helpers.
+ * Hooks.
  */
-
-function readOpenRows(
-  state: EditorState,
-  notebookId: string,
-  checking: NotebookChecking
-): readonly CellRow[] | undefined {
-  if (!checking.isOpen || selectShape(state, notebookId) === undefined) {
-    return undefined;
-  }
-  return selectRows(state);
-}
-
-/** @sideEffect Opens the notebook's shape, checks and prepared prose together in the store. */
-function publishNotebookOpening(
-  store: EditorStore,
-  notebookId: string,
-  openingId: string,
-  notebook: Notebook,
-  text: ArticleText
-): void {
-  store.dispatch(notebookLaidOut({id: notebookId, openingId, notebook}));
-  store.dispatch(notebookOpened(notebook.cells.map(cell => cell.name)));
-  for (const [cellId, template] of text.templates) {
-    store.dispatch(textPrepared({notebookId, cellId, ...template}));
-  }
-}
-
-/** A citation jumps to its source only while the notebook is being edited. */
-function readCitationClick(
-  mode: NotebookMode,
-  onCitationClick: (event: MouseEvent<HTMLDivElement>) => void
-): ((event: MouseEvent<HTMLDivElement>) => void) | undefined {
-  return mode === 'edit' ? onCitationClick : undefined;
-}
-
-function readCellLanguageService(row: CellRow, forCell: (cellId: string) => CellLanguageService) {
-  if (row.cell.language === 'data') {
-    return undefined;
-  }
-  return forCell(row.id);
-}
-
-/**
- * Focuses a notebook's first cell as its editor arrives, once, when this page just started the
- * notebook. The author's own press or key before then wins, as for any focus waiting on an editor, and
- * so does a field they reached another way, such as by a screen reader or dictation, so what they type
- * there stays there.
- * @sideEffect Forgets the notebook's freshness and asks the editors for the focus.
- */
-function focusFreshNotebook(
-  isFresh: boolean,
-  {
-    notebookStore,
-    notebookId,
-    notebook,
-    editors
-  }: {
-    readonly notebookStore: NotebookStore;
-    readonly notebookId: string;
-    readonly notebook: Notebook;
-    readonly editors: EditorRegistry;
-  }
-): void {
-  const first = notebook.cells[0];
-  if (!isFresh || first === undefined) {
-    return;
-  }
-  forgetFreshNotebook(notebookStore, notebookId);
-  editors.focusOnLoad(first.name, () => checkIsAuthorInput(document.activeElement));
-}
 
 /** @sideEffect Owns the mounted notebook's admission and focus listeners. */
 function useNotebookLifetime(
@@ -1555,14 +1485,6 @@ function useTitleFocus(
   return {titleRef, focusTitle};
 }
 
-/** @sideEffect Focuses the title without selecting its text. */
-function focusMountedTitle(field: HTMLTextAreaElement | null): void {
-  if (field === null) {
-    throw new Error('The title field is not mounted.');
-  }
-  field.focus();
-}
-
 function useDraftObservation(): DraftObserver {
   const [observation, setObservation] = useState<DraftObservation>(INITIAL_DRAFT_OBSERVATION);
   return {
@@ -1608,6 +1530,368 @@ function useNotebookActions(
     actions: mode === 'edit' ? [download.action, runAllAction] : [download.action],
     dialog: download.dialog
   };
+}
+
+/** Citation navigation belongs to the mounted sources editor, not to individual prose cells. */
+function useSourceNavigation(source: string, text: NotebookText | undefined, editors: EditorRegistry) {
+  const state = useRef<SourceNavigation>({
+    editors,
+    source,
+    text: undefined,
+    view: undefined,
+    pendingKey: undefined,
+    isCurrent: false
+  });
+  useLayoutEffect(() => {
+    const navigation = state.current;
+    navigation.isCurrent = true;
+    return () => {
+      navigation.isCurrent = false;
+      navigation.editors.consumeFocus(SOURCE_FOCUS_OWNER);
+      navigation.text = undefined;
+      navigation.view = undefined;
+      navigation.pendingKey = undefined;
+    };
+  }, []);
+  useLayoutEffect(() => {
+    const navigation = state.current;
+    navigation.source = source;
+    navigation.text = text;
+    revealPendingSource(navigation);
+  }, [source, text]);
+  return {
+    onCitationClick: (event: MouseEvent<HTMLDivElement>): void => {
+      if (!checkCanFollowTextAnchor(event) || !(event.target instanceof Element)) {
+        return;
+      }
+      const link = event.target.closest<HTMLAnchorElement>('a.citation[data-citation-key][data-text-target]');
+      if (link === null || !event.currentTarget.contains(link)) {
+        return;
+      }
+      event.preventDefault();
+      const navigation = state.current;
+      if (!navigation.isCurrent) {
+        return;
+      }
+      navigation.pendingKey = link.getAttribute('data-citation-key') ?? undefined;
+      navigation.editors.claimFocus(SOURCE_FOCUS_OWNER);
+      revealPendingSource(navigation);
+    },
+    onViewChange: (view: CellEditorView | undefined): void => {
+      const navigation = state.current;
+      if (!navigation.isCurrent) {
+        return;
+      }
+      navigation.view = view;
+      if (view === undefined) {
+        navigation.pendingKey = undefined;
+        navigation.editors.consumeFocus(SOURCE_FOCUS_OWNER);
+        return;
+      }
+      revealPendingSource(navigation);
+    },
+    readView: (): CellEditorView | undefined => state.current.view
+  };
+}
+
+/**
+ * The authored notebook model and source navigation. Before the store opens this notebook, its
+ * metadata and rows come from the opening document.
+ */
+function useNotebookDocument(
+  notebookId: string,
+  notebook: Notebook,
+  editors: EditorRegistry,
+  runtime: RefObject<RuntimeHost | undefined>,
+  mode: NotebookMode,
+  openingText: NotebookText
+): {
+  readonly hero: {readonly title: string; readonly summary: string};
+  readonly openingId: string;
+  readonly preview: string | undefined;
+  readonly rows: readonly CellRow[];
+  readonly text: NotebookText;
+  readonly queryProblems: ReadonlyMap<string, SqlQueryProblems>;
+  readonly packageProblems: ReadonlyMap<string, TextCellProblems>;
+  readonly diagramProblems: ReadonlyMap<string, TextCellProblems>;
+  readonly diagramGate: DiagramGate;
+  readonly references: string;
+  readonly sourceNavigation: ReturnType<typeof useSourceNavigation>;
+} {
+  const textPrefix = useId();
+  const shape = useEditorSelector(state => {
+    const stored = selectShape(state, notebookId);
+    return stored?.openingId === textPrefix ? stored : undefined;
+  });
+  const storedRows = useEditorSelector(state => (shape === undefined ? undefined : selectRows(state)));
+  const [selectText] = useState(createSelectNotebookText);
+  const text = useEditorSelector(state => {
+    if (shape === undefined) {
+      return openingText;
+    }
+    return selectText(state, notebookId, textPrefix) ?? openingText;
+  });
+  const document = shape ?? notebook;
+  const references = document.references;
+  const sourceNavigation = useSourceNavigation(references, text, editors);
+  const rows = storedRows ?? computeOpeningRows(notebook);
+  const queryProblems = useSqlQueryProblems(rows, runtime, mode);
+  const packageProblems = useRPackageProblems(rows, runtime, mode);
+  const {problems: diagramProblems, gate: diagramGate} = useDiagramProblems(rows);
+  return {
+    hero: document,
+    openingId: textPrefix,
+    preview: document.preview,
+    rows,
+    text,
+    queryProblems,
+    packageProblems,
+    diagramProblems,
+    diagramGate,
+    references,
+    sourceNavigation
+  };
+}
+
+/**
+ * Preview captures one draft and keeps its runtime. Late preparation belongs to the opening that asked
+ * for it, never a replacement notebook or newer edit.
+ * @sideEffect Prepares prose, changes presentation and remounts view frames.
+ */
+function useNotebookPresentation(page: PresentationPage): {
+  readonly article: ReturnType<typeof readPreparedArticle> | undefined;
+  readonly isPreparing: boolean;
+  readonly problem: string | undefined;
+  readonly isStale: boolean;
+  readonly onModeChange: (mode: NotebookMode) => void;
+  readonly onUpdate: () => void;
+  readonly noteEdit: () => void;
+} {
+  const {checking, runtime, mode, setMode, onAdmissionChange} = page;
+  const idPrefix = useId();
+  const [snapshot, setSnapshot] = useState<ArticleSnapshot>();
+  const [isPreparing, setIsPreparing] = useState(false);
+  const [problem, setProblem] = useState<string>();
+  // Whether the editor holds edits the open preview was made before, as a newer version installs.
+  const [isStale, setIsStale] = useState(false);
+  // Several edits of one install, or of one stale turn, announce the line once.
+  const isStaleAnnounced = useRef(false);
+
+  useEffect(() => {
+    const host = runtime.current;
+    const owner = checking.current;
+    if (host === undefined || owner.admittedRuntime !== host) {
+      return;
+    }
+    const names: string[] = [];
+    for (const cell of owner.admittedCells) {
+      if ('viewShell' in cell && cell.viewShell !== undefined) {
+        names.push(cell.name);
+      }
+    }
+    if (names.length > 0) {
+      host.remountViews(names);
+    }
+  }, [mode, runtime, checking]);
+
+  /** Prepares Preview of the notebook as the editor holds it, as entering Preview does. */
+  const preview = async (): Promise<void> => {
+    const owner = checking.current;
+    if (isPreparing || !owner.isOpen) {
+      return;
+    }
+    blurAuthorInput();
+    const {openings} = owner;
+    setIsPreparing(true);
+    setProblem(undefined);
+    try {
+      await enterPreview(page, idPrefix, setSnapshot);
+      isStaleAnnounced.current = false;
+      setIsStale(false);
+    } catch (error) {
+      if (checkIsOpeningCurrent(owner, openings)) {
+        onAdmissionChange('edit');
+        setProblem(error instanceof Error ? error.message : String(error));
+      }
+    } finally {
+      if (checkIsOpeningCurrent(owner, openings)) {
+        setIsPreparing(false);
+      }
+    }
+  };
+  const changeMode = async (next: NotebookMode): Promise<void> => {
+    if (next === mode || isPreparing || !checking.current.isOpen) {
+      return;
+    }
+    if (next === 'read') {
+      await preview();
+      return;
+    }
+    blurAuthorInput();
+    onAdmissionChange('edit');
+    setMode('edit');
+    setProblem(undefined);
+    isStaleAnnounced.current = false;
+    setIsStale(false);
+  };
+  return {
+    article: mode === 'read' ? readPreparedArticle(snapshot) : undefined,
+    isPreparing,
+    problem,
+    isStale: mode === 'read' && isStale,
+    onModeChange: next => void changeMode(next),
+    onUpdate: () => void preview(),
+    noteEdit: () => {
+      if (mode !== 'read' || isStaleAnnounced.current) {
+        return;
+      }
+      isStaleAnnounced.current = true;
+      setIsStale(true);
+      // A line that mounts holding its words often goes unread, so it's announced as it appears.
+      announce(STALE_PREVIEW);
+    }
+  };
+}
+
+/**
+ * The editor's host, checker and store, the source, check and editor owners for this notebook opening,
+ * and whether this page just started the notebook.
+ * @sideEffect Retains the owners for this notebook opening.
+ */
+function useNotebookOpening(
+  notebook: Notebook,
+  templates: ReadonlyMap<string, PreparedTextTemplate>,
+  {notebookStore, notebookId}: {readonly notebookStore: NotebookStore; readonly notebookId: string}
+) {
+  const {host, checker} = useEditor();
+  const isFresh = useIsFreshNotebook(notebookStore, notebookId);
+  const store = useEditorStore();
+  const [editors] = useState(createEditorRegistry);
+  const [mode, setMode] = useState<NotebookMode>('edit');
+  const [readerRunId, setReaderRunId] = useState<number>();
+  const [openingTemplates] = useState(() => new Map(templates));
+  const templatesRef = useRef(openingTemplates);
+  const sourcesRef = useRef(readSources(notebook));
+  const checkingRef = useRef<NotebookChecking>({
+    latest: undefined,
+    sharedNames: new Map(),
+    timer: undefined,
+    dataRunTimer: undefined,
+    editedDataCellIds: new Set(),
+    heldDataTargets: new Set(),
+    editCount: 0,
+    lastEditByCell: new Map(),
+    isOpen: true,
+    openings: 0,
+    running: undefined,
+    restoringCells: new Set(),
+    restoreRuntime: undefined,
+    presentation: 'edit',
+    admittedRuntime: undefined,
+    admittedNames: NO_ADMITTED_NAMES,
+    admittedCells: NO_ADMITTED_CELLS,
+    lastRunEditCount: undefined,
+    recordedRows: new WeakMap()
+  });
+  // Each editor keeps this service while later renders attach the page's current callbacks.
+  const [language] = useState(() => createNotebookLanguage(checker, host.searchImportableNodes));
+  return {
+    host,
+    checker,
+    store,
+    editors,
+    mode,
+    setMode,
+    readerRunId,
+    setReaderRunId,
+    templatesRef,
+    sourcesRef,
+    checkingRef,
+    language,
+    isFresh
+  };
+}
+
+/*
+ * Helpers.
+ */
+
+function readOpenRows(
+  state: EditorState,
+  notebookId: string,
+  checking: NotebookChecking
+): readonly CellRow[] | undefined {
+  if (!checking.isOpen || selectShape(state, notebookId) === undefined) {
+    return undefined;
+  }
+  return selectRows(state);
+}
+
+/** @sideEffect Opens the notebook's shape, checks and prepared prose together in the store. */
+function publishNotebookOpening(
+  store: EditorStore,
+  notebookId: string,
+  openingId: string,
+  notebook: Notebook,
+  text: ArticleText
+): void {
+  store.dispatch(notebookLaidOut({id: notebookId, openingId, notebook}));
+  store.dispatch(notebookOpened(notebook.cells.map(cell => cell.name)));
+  for (const [cellId, template] of text.templates) {
+    store.dispatch(textPrepared({notebookId, cellId, ...template}));
+  }
+}
+
+/** A citation jumps to its source only while the notebook is being edited. */
+function readCitationClick(
+  mode: NotebookMode,
+  onCitationClick: (event: MouseEvent<HTMLDivElement>) => void
+): ((event: MouseEvent<HTMLDivElement>) => void) | undefined {
+  return mode === 'edit' ? onCitationClick : undefined;
+}
+
+function readCellLanguageService(row: CellRow, forCell: (cellId: string) => CellLanguageService) {
+  if (row.cell.language === 'data') {
+    return undefined;
+  }
+  return forCell(row.id);
+}
+
+/**
+ * Focuses a notebook's first cell as its editor arrives, once, when this page just started the
+ * notebook. The author's own press or key before then wins, as for any focus waiting on an editor, and
+ * so does a field they reached another way, such as by a screen reader or dictation, so what they type
+ * there stays there.
+ * @sideEffect Forgets the notebook's freshness and asks the editors for the focus.
+ */
+function focusFreshNotebook(
+  isFresh: boolean,
+  {
+    notebookStore,
+    notebookId,
+    notebook,
+    editors
+  }: {
+    readonly notebookStore: NotebookStore;
+    readonly notebookId: string;
+    readonly notebook: Notebook;
+    readonly editors: EditorRegistry;
+  }
+): void {
+  const first = notebook.cells[0];
+  if (!isFresh || first === undefined) {
+    return;
+  }
+  forgetFreshNotebook(notebookStore, notebookId);
+  editors.focusOnLoad(first.name, () => checkIsAuthorInput(document.activeElement));
+}
+
+/** @sideEffect Focuses the title without selecting its text. */
+function focusMountedTitle(field: HTMLTextAreaElement | null): void {
+  if (field === null) {
+    throw new Error('The title field is not mounted.');
+  }
+  field.focus();
 }
 
 async function runCheckedNotebook(
@@ -1810,68 +2094,6 @@ function applyCellEdits(source: string, edits: readonly CellEdit[]): string {
     .reduce((text, edit) => `${text.slice(0, edit.from)}${edit.insert}${text.slice(edit.to)}`, source);
 }
 
-/** Citation navigation belongs to the mounted sources editor, not to individual prose cells. */
-function useSourceNavigation(source: string, text: NotebookText | undefined, editors: EditorRegistry) {
-  const state = useRef<SourceNavigation>({
-    editors,
-    source,
-    text: undefined,
-    view: undefined,
-    pendingKey: undefined,
-    isCurrent: false
-  });
-  useLayoutEffect(() => {
-    const navigation = state.current;
-    navigation.isCurrent = true;
-    return () => {
-      navigation.isCurrent = false;
-      navigation.editors.consumeFocus(SOURCE_FOCUS_OWNER);
-      navigation.text = undefined;
-      navigation.view = undefined;
-      navigation.pendingKey = undefined;
-    };
-  }, []);
-  useLayoutEffect(() => {
-    const navigation = state.current;
-    navigation.source = source;
-    navigation.text = text;
-    revealPendingSource(navigation);
-  }, [source, text]);
-  return {
-    onCitationClick: (event: MouseEvent<HTMLDivElement>): void => {
-      if (!checkCanFollowTextAnchor(event) || !(event.target instanceof Element)) {
-        return;
-      }
-      const link = event.target.closest<HTMLAnchorElement>('a.citation[data-citation-key][data-text-target]');
-      if (link === null || !event.currentTarget.contains(link)) {
-        return;
-      }
-      event.preventDefault();
-      const navigation = state.current;
-      if (!navigation.isCurrent) {
-        return;
-      }
-      navigation.pendingKey = link.getAttribute('data-citation-key') ?? undefined;
-      navigation.editors.claimFocus(SOURCE_FOCUS_OWNER);
-      revealPendingSource(navigation);
-    },
-    onViewChange: (view: CellEditorView | undefined): void => {
-      const navigation = state.current;
-      if (!navigation.isCurrent) {
-        return;
-      }
-      navigation.view = view;
-      if (view === undefined) {
-        navigation.pendingKey = undefined;
-        navigation.editors.consumeFocus(SOURCE_FOCUS_OWNER);
-        return;
-      }
-      revealPendingSource(navigation);
-    },
-    readView: (): CellEditorView | undefined => state.current.view
-  };
-}
-
 /** @sideEffect Resolves a pending key against current metadata before focusing the sources editor. */
 function revealPendingSource(navigation: SourceNavigation): void {
   const key = navigation.pendingKey;
@@ -1893,65 +2115,6 @@ function revealPendingSource(navigation: SourceNavigation): void {
     navigation.editors.consumeFocus(SOURCE_FOCUS_OWNER),
     `Source ${key} selected in Sources.`
   );
-}
-
-/**
- * The authored notebook model and source navigation. Before the store opens this notebook, its
- * metadata and rows come from the opening document.
- */
-function useNotebookDocument(
-  notebookId: string,
-  notebook: Notebook,
-  editors: EditorRegistry,
-  runtime: RefObject<RuntimeHost | undefined>,
-  mode: NotebookMode,
-  openingText: NotebookText
-): {
-  readonly hero: {readonly title: string; readonly summary: string};
-  readonly openingId: string;
-  readonly preview: string | undefined;
-  readonly rows: readonly CellRow[];
-  readonly text: NotebookText;
-  readonly queryProblems: ReadonlyMap<string, SqlQueryProblems>;
-  readonly packageProblems: ReadonlyMap<string, TextCellProblems>;
-  readonly diagramProblems: ReadonlyMap<string, TextCellProblems>;
-  readonly diagramGate: DiagramGate;
-  readonly references: string;
-  readonly sourceNavigation: ReturnType<typeof useSourceNavigation>;
-} {
-  const textPrefix = useId();
-  const shape = useEditorSelector(state => {
-    const stored = selectShape(state, notebookId);
-    return stored?.openingId === textPrefix ? stored : undefined;
-  });
-  const storedRows = useEditorSelector(state => (shape === undefined ? undefined : selectRows(state)));
-  const [selectText] = useState(createSelectNotebookText);
-  const text = useEditorSelector(state => {
-    if (shape === undefined) {
-      return openingText;
-    }
-    return selectText(state, notebookId, textPrefix) ?? openingText;
-  });
-  const document = shape ?? notebook;
-  const references = document.references;
-  const sourceNavigation = useSourceNavigation(references, text, editors);
-  const rows = storedRows ?? computeOpeningRows(notebook);
-  const queryProblems = useSqlQueryProblems(rows, runtime, mode);
-  const packageProblems = useRPackageProblems(rows, runtime, mode);
-  const {problems: diagramProblems, gate: diagramGate} = useDiagramProblems(rows);
-  return {
-    hero: document,
-    openingId: textPrefix,
-    preview: document.preview,
-    rows,
-    text,
-    queryProblems,
-    packageProblems,
-    diagramProblems,
-    diagramGate,
-    references,
-    sourceNavigation
-  };
 }
 
 /** Why a run can't start, or `undefined` when it can. */
@@ -2108,106 +2271,6 @@ function summarizeCheck(outcome: CheckOutcome): CheckSummary {
     errorCount: problems.filter(problem => problem.severity === 'error').length,
     notebookProblem: problems.find(problem => problem.kind === 'notebook')?.message,
     checkMs: outcome.checkMs
-  };
-}
-
-/**
- * Preview captures one draft and keeps its runtime. Late preparation belongs to the opening that asked
- * for it, never a replacement notebook or newer edit.
- * @sideEffect Prepares prose, changes presentation and remounts view frames.
- */
-function useNotebookPresentation(page: PresentationPage): {
-  readonly article: ReturnType<typeof readPreparedArticle> | undefined;
-  readonly isPreparing: boolean;
-  readonly problem: string | undefined;
-  readonly isStale: boolean;
-  readonly onModeChange: (mode: NotebookMode) => void;
-  readonly onUpdate: () => void;
-  readonly noteEdit: () => void;
-} {
-  const {checking, runtime, mode, setMode, onAdmissionChange} = page;
-  const idPrefix = useId();
-  const [snapshot, setSnapshot] = useState<ArticleSnapshot>();
-  const [isPreparing, setIsPreparing] = useState(false);
-  const [problem, setProblem] = useState<string>();
-  // Whether the editor holds edits the open preview was made before, as a newer version installs.
-  const [isStale, setIsStale] = useState(false);
-  // Several edits of one install, or of one stale turn, announce the line once.
-  const isStaleAnnounced = useRef(false);
-
-  useEffect(() => {
-    const host = runtime.current;
-    const owner = checking.current;
-    if (host === undefined || owner.admittedRuntime !== host) {
-      return;
-    }
-    const names: string[] = [];
-    for (const cell of owner.admittedCells) {
-      if ('viewShell' in cell && cell.viewShell !== undefined) {
-        names.push(cell.name);
-      }
-    }
-    if (names.length > 0) {
-      host.remountViews(names);
-    }
-  }, [mode, runtime, checking]);
-
-  /** Prepares Preview of the notebook as the editor holds it, as entering Preview does. */
-  const preview = async (): Promise<void> => {
-    const owner = checking.current;
-    if (isPreparing || !owner.isOpen) {
-      return;
-    }
-    blurAuthorInput();
-    const {openings} = owner;
-    setIsPreparing(true);
-    setProblem(undefined);
-    try {
-      await enterPreview(page, idPrefix, setSnapshot);
-      isStaleAnnounced.current = false;
-      setIsStale(false);
-    } catch (error) {
-      if (checkIsOpeningCurrent(owner, openings)) {
-        onAdmissionChange('edit');
-        setProblem(error instanceof Error ? error.message : String(error));
-      }
-    } finally {
-      if (checkIsOpeningCurrent(owner, openings)) {
-        setIsPreparing(false);
-      }
-    }
-  };
-  const changeMode = async (next: NotebookMode): Promise<void> => {
-    if (next === mode || isPreparing || !checking.current.isOpen) {
-      return;
-    }
-    if (next === 'read') {
-      await preview();
-      return;
-    }
-    blurAuthorInput();
-    onAdmissionChange('edit');
-    setMode('edit');
-    setProblem(undefined);
-    isStaleAnnounced.current = false;
-    setIsStale(false);
-  };
-  return {
-    article: mode === 'read' ? readPreparedArticle(snapshot) : undefined,
-    isPreparing,
-    problem,
-    isStale: mode === 'read' && isStale,
-    onModeChange: next => void changeMode(next),
-    onUpdate: () => void preview(),
-    noteEdit: () => {
-      if (mode !== 'read' || isStaleAnnounced.current) {
-        return;
-      }
-      isStaleAnnounced.current = true;
-      setIsStale(true);
-      // A line that mounts holding its words often goes unread, so it's announced as it appears.
-      announce(STALE_PREVIEW);
-    }
   };
 }
 
@@ -2609,63 +2672,4 @@ function requestNotebookRun(
   });
   checking.running = {...request, promise};
   return promise;
-}
-
-/**
- * The editor's host, checker and store, the source, check and editor owners for this notebook opening,
- * and whether this page just started the notebook.
- * @sideEffect Retains the owners for this notebook opening.
- */
-function useNotebookOpening(
-  notebook: Notebook,
-  templates: ReadonlyMap<string, PreparedTextTemplate>,
-  {notebookStore, notebookId}: {readonly notebookStore: NotebookStore; readonly notebookId: string}
-) {
-  const {host, checker} = useEditor();
-  const isFresh = useIsFreshNotebook(notebookStore, notebookId);
-  const store = useEditorStore();
-  const [editors] = useState(createEditorRegistry);
-  const [mode, setMode] = useState<NotebookMode>('edit');
-  const [readerRunId, setReaderRunId] = useState<number>();
-  const [openingTemplates] = useState(() => new Map(templates));
-  const templatesRef = useRef(openingTemplates);
-  const sourcesRef = useRef(readSources(notebook));
-  const checkingRef = useRef<NotebookChecking>({
-    latest: undefined,
-    sharedNames: new Map(),
-    timer: undefined,
-    dataRunTimer: undefined,
-    editedDataCellIds: new Set(),
-    heldDataTargets: new Set(),
-    editCount: 0,
-    lastEditByCell: new Map(),
-    isOpen: true,
-    openings: 0,
-    running: undefined,
-    restoringCells: new Set(),
-    restoreRuntime: undefined,
-    presentation: 'edit',
-    admittedRuntime: undefined,
-    admittedNames: NO_ADMITTED_NAMES,
-    admittedCells: NO_ADMITTED_CELLS,
-    lastRunEditCount: undefined,
-    recordedRows: new WeakMap()
-  });
-  // Each editor keeps this service while later renders attach the page's current callbacks.
-  const [language] = useState(() => createNotebookLanguage(checker, host.searchImportableNodes));
-  return {
-    host,
-    checker,
-    store,
-    editors,
-    mode,
-    setMode,
-    readerRunId,
-    setReaderRunId,
-    templatesRef,
-    sourcesRef,
-    checkingRef,
-    language,
-    isFresh
-  };
 }

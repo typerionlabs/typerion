@@ -149,7 +149,7 @@ function PanelContent({
 }
 
 /*
- * Helpers.
+ * Hooks.
  */
 
 /**
@@ -186,6 +186,10 @@ function useHandBackFocus(
   }, [isOpen, contentRef]);
   return () => handBackFocus(pendingOpener, contentRef);
 }
+
+/*
+ * Helpers.
+ */
 
 /** @sideEffect Returns pending focus while it still belongs to the closed panel. */
 function handBackFocus(

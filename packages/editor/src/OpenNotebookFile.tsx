@@ -211,21 +211,8 @@ const openHint = css({
 const feedback = css({flexBasis: 'fill', fontSize: 'note', overflowWrap: 'anywhere'});
 
 /*
- * Helpers.
+ * Hooks.
  */
-
-function computeOpeningProblem(
-  opening: NotebookImportMutation,
-  refusal: string | undefined
-): string | undefined {
-  if (refusal !== undefined) {
-    return refusal;
-  }
-  if (!opening.isError || opening.error.cause instanceof CreationRefused) {
-    return undefined;
-  }
-  return opening.error.message;
-}
 
 /**
  * Opens the first file dropped anywhere on the page. A drag of anything but files, such as text, is
@@ -351,6 +338,23 @@ function useNotebookOpening(owner: OpeningOwner, openingRef: RefObject<boolean>)
     };
   }, [owner, resetOpening, openingRef]);
   return opening;
+}
+
+/*
+ * Helpers.
+ */
+
+function computeOpeningProblem(
+  opening: NotebookImportMutation,
+  refusal: string | undefined
+): string | undefined {
+  if (refusal !== undefined) {
+    return refusal;
+  }
+  if (!opening.isError || opening.error.cause instanceof CreationRefused) {
+    return undefined;
+  }
+  return opening.error.message;
 }
 
 /**

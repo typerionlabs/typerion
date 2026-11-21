@@ -34,6 +34,10 @@ const initialState: DependencyState = {
   cranUsers: {}
 };
 
+/*
+ * Slice.
+ */
+
 export const dependenciesSlice = createSlice({
   name: 'dependencies',
   initialState,
@@ -105,5 +109,10 @@ export const {
   panelHoldDropped,
   packageVersionChosen
 } = dependenciesSlice.actions;
+
+/*
+ * Selectors.
+ */
+
 export const {selectCranUsers, selectDependencies, selectDraftPanel, selectPackageChoice} =
   dependenciesSlice.selectors;

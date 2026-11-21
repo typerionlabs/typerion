@@ -1031,6 +1031,27 @@ const outputError = css({
 });
 
 /*
+ * Hooks.
+ */
+
+/**
+ * The status the header shows, changed only when there's something new to tell, so a quick run never
+ * flashes "Running…" and a playing clock's runs don't churn a status a screen reader reads out.
+ * @sideEffect Schedules the status's later changes, and cancels them on unmount.
+ */
+function useSettledStatus(status: CellStatus, runStatus: CellRun['status']): CellStatus {
+  const [shown, setShown] = useState(status);
+  const [settler] = useState(() => createStatusSettler<CellStatus>(setShown));
+  const {text, shortText, shortKind, tone, isSilent} = status;
+  const phase = computeStatusPhase(tone, runStatus);
+  useEffect(() => {
+    settler.update({text, shortText, shortKind, tone, isSilent}, phase);
+  }, [settler, text, shortText, shortKind, tone, isSilent, phase]);
+  useEffect(() => settler.dispose, [settler]);
+  return shown;
+}
+
+/*
  * Helpers.
  */
 
@@ -1058,23 +1079,6 @@ function readOutputError(run: CellRun): string | undefined {
     return undefined;
   }
   return run.error;
-}
-
-/**
- * The status the header shows, changed only when there's something new to tell, so a quick run never
- * flashes "Running…" and a playing clock's runs don't churn a status a screen reader reads out.
- * @sideEffect Schedules the status's later changes, and cancels them on unmount.
- */
-function useSettledStatus(status: CellStatus, runStatus: CellRun['status']): CellStatus {
-  const [shown, setShown] = useState(status);
-  const [settler] = useState(() => createStatusSettler<CellStatus>(setShown));
-  const {text, shortText, shortKind, tone, isSilent} = status;
-  const phase = computeStatusPhase(tone, runStatus);
-  useEffect(() => {
-    settler.update({text, shortText, shortKind, tone, isSilent}, phase);
-  }, [settler, text, shortText, shortKind, tone, isSilent, phase]);
-  useEffect(() => settler.dispose, [settler]);
-  return shown;
 }
 
 function computeStatusPhase(tone: CellStatus['tone'], runStatus: CellRun['status']): StatusPhase {

@@ -4,7 +4,7 @@ import type {RefObject} from 'react';
 import type {ControlAvailability} from '#/types/controls.ts';
 
 /*
- * Helpers.
+ * Hooks.
  */
 
 /**

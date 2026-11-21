@@ -306,7 +306,7 @@ const actionResult = cva({
 });
 
 /*
- * Helpers.
+ * Hooks.
  */
 
 /**
@@ -458,6 +458,10 @@ function useMountedDraftAccess(
   const registeredAccess = useSyncExternalStore(subscribeAccess, readAccess, readAccess);
   return access ?? registeredAccess;
 }
+
+/*
+ * Helpers.
+ */
 
 function renderRowTrigger(title: string, availability: 'enabled' | 'disabled') {
   return (

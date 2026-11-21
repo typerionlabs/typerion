@@ -76,17 +76,21 @@ export const THEME_SCRIPT = `(${installTheme.toString()})(${JSON.stringify({
 export const SHOWN_THEME_EXPRESSION = `(document.documentElement.classList.contains('dark')||!document.documentElement.classList.contains('light')&&matchMedia(${JSON.stringify(DARK_QUERY)}).matches?'dark':'light')`;
 
 /*
+ * Hooks.
+ */
+
+/** The theme the page shows, kept current. The server knows none, and renders the light one. */
+export function useShownTheme(): ColorScheme {
+  return useSyncExternalStore(subscribeToShownTheme, readShownTheme, readServerTheme);
+}
+
+/*
  * Helpers.
  */
 
 /** What a theme toggle is called: where it takes the page from the theme it shows. */
 export function computeThemeToggleLabel(shownTheme: ColorScheme): string {
   return shownTheme === 'light' ? 'Dark mode' : 'Light mode';
-}
-
-/** The theme the page shows, kept current. The server knows none, and renders the light one. */
-export function useShownTheme(): ColorScheme {
-  return useSyncExternalStore(subscribeToShownTheme, readShownTheme, readServerTheme);
 }
 
 /**
