@@ -87,8 +87,10 @@ test.beforeEach(({page}) => replayLibraryFeeds(page));
 
 for (const article of ARTICLES) {
   test(`${article}'s frames open at their recorded height, and report that same height`, async ({
+    browser,
     page,
-    request
+    request,
+    viewport
   }) => {
     const frames = readRecordedFrames(article);
     test.setTimeout(PREPARE_MS + frames.length * DRAW_MS);
@@ -99,6 +101,20 @@ for (const article of ARTICLES) {
       expect(html, `${title} has no recorded height in the server's paint`).toContain(
         `data-recorded-height="${sizingKey}"`
       );
+    }
+
+    const context = await browser.newContext({javaScriptEnabled: false, viewport});
+    try {
+      const serverPage = await context.newPage();
+      await serverPage.goto(`/${article}`);
+      for (const {title, sizingKey, sizing} of frames) {
+        const stack = serverPage.locator(`[data-recorded-height="${sizingKey}"]`).locator('xpath=../..');
+        expect(await readHeightDifference(stack, sizing), `${title}'s server box`).toBeLessThanOrEqual(
+          HEIGHT_SLACK_PX
+        );
+      }
+    } finally {
+      await context.close();
     }
 
     await page.goto(`/${article}`);

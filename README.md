@@ -382,8 +382,8 @@ output can still run hidden inputs it needs.
 
 Preview and reader pages give code, views, outputs and controls separate rounded cards. Source tabs
 sit inside the code card. Small gaps group a cell's sections, with a larger gap before the next cell.
-Text cells remain prose. Frame cards surround the frame and its recorded sizer together, so their
-inner widths match and the recorded height still holds before the frame draws.
+Text cells remain prose. Frame cards draw their edges inside the card without taking layout space,
+so the frame and its recorded sizer keep the same dimensions.
 
 Link to a visible cell with `#cell-<name>`, such as `[Settings](#cell-settings)`. Edit, Preview and
 the reader leave the destination below the page bar, with room for touch controls as well.

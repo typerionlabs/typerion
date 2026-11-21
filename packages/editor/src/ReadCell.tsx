@@ -408,8 +408,20 @@ const cellSection = css({
   minWidth: 'none',
   scrollMarginTop: '{sizes.cellScrollClearance}',
   '&:not([data-reader-section])': {display: 'contents'},
-  // The edge surrounds both the frame and its recorded sizer, so both keep the same inner width.
-  '& [data-output-card]': {...sectionCard, overflow: 'hidden'}
+  // An inset edge keeps the card and frame at the recorded dimensions.
+  '& [data-output-card]': {
+    backgroundColor: 'surface',
+    borderRadius: 'card',
+    overflow: 'hidden',
+    outlineWidth: 'control',
+    outlineStyle: 'solid',
+    outlineColor: 'border',
+    outlineOffset: 'calc(-1 * {borderWidths.control})',
+    _moreContrast: {
+      outlineWidth: 'control.more',
+      outlineOffset: 'calc(-1 * {borderWidths.control.more})'
+    }
+  }
 });
 const codeArea = css({
   width: 'fill',
