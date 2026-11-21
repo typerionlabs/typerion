@@ -9,13 +9,20 @@ import * as v from 'valibot';
 
 import {computeCellProblems, listNamedProblems, mergeCellProblems} from '#/cellProblems.ts';
 import type {CellProblem} from '#/cellProblems.ts';
+import {computeDiagramProblems} from '#/diagramDiagnostics.ts';
 import {computeNotebookText} from '#/notebookText.ts';
 import type {NotebookTextCell} from '#/notebookText.ts';
 import {readReaderPage} from '#/readerPage.ts';
 import {readRunSources} from '#/readerSession.ts';
 import {describeRunStop, planRun} from '#/runPlan.ts';
 import type {RunSources} from '#/runStates.ts';
-import type {PreparedTextMark, PreparedTextTemplate, TextMarks, TextSlot} from '#/textTemplate.ts';
+import type {
+  DiagramProblem,
+  PreparedTextMark,
+  PreparedTextTemplate,
+  TextMarks,
+  TextSlot
+} from '#/textTemplate.ts';
 import type {
   ArticleCell,
   ArticleText,
@@ -53,8 +60,9 @@ export class NotebookReaderRefusal extends Error {
 
 /**
  * Prepare a reader from the build of this exact notebook, before shipping either to the browser. A
- * reader runs the whole notebook, so any error that stops a cell refuses it.
- * @sideEffect Loads prose renderers only for the notebook's Markdown.
+ * reader runs the whole notebook, so any error that stops a cell refuses it, as does a Graphviz diagram
+ * that won't draw.
+ * @sideEffect Loads prose renderers only for the notebook's Markdown, and Graphviz only for its diagrams.
  */
 export async function prepareNotebookReader({
   notebook,
@@ -73,6 +81,7 @@ export async function prepareNotebookReader({
     throw new NotebookReaderRefusal(program.reason);
   }
   const imports = checkImports(program.imports);
+  await refuseUndrawnDiagrams(notebook.cells);
   const cells = notebook.cells.map(cell => ({id: cell.name, cell}));
   const text = await prepareArticleText({cells, references: notebook.references, idPrefix});
   const problems = new Map<string, readonly ReaderProblem[]>();
@@ -304,4 +313,53 @@ function countImportedCode(imports: ReaderImports): number {
     (total, code) => total + encoder.encode(code).length,
     0
   );
+}
+
+/**
+ * Refuses a notebook with a Graphviz diagram that won't draw, in the words its editor marks it with,
+ * naming the first and counting the rest. Mermaid lays out only in a browser's DOM, so its diagrams are
+ * left to the editor's check.
+ * @sideEffect Starts Graphviz when a text cell holds a Graphviz diagram.
+ */
+async function refuseUndrawnDiagrams(cells: Notebook['cells']): Promise<void> {
+  const found = await Promise.all(
+    cells
+      .filter(cell => cell.language === 'md')
+      .map(async cell => {
+        const problems = await computeDiagramProblems(cell.source, checkGraphvizHere);
+        return problems.flatMap(problem =>
+          problem.severity === 'error' ? [{cellName: cell.name, message: problem.message}] : []
+        );
+      })
+  );
+  const [first, ...rest] = found.flat();
+  if (first === undefined) {
+    return;
+  }
+  const named = `\`${first.cellName}\` has a diagram that won’t draw: ${first.message}`;
+  if (rest.length === 0) {
+    throw new NotebookReaderRefusal(named);
+  }
+  const more = rest.length === 1 ? 'One more diagram' : `${rest.length} more diagrams`;
+  throw new NotebookReaderRefusal(`${named} ${more} won’t draw either.`);
+}
+
+/**
+ * Why Graphviz can't draw `source`, drawn in this process. Throws when Graphviz itself failed, which says
+ * nothing of the diagram.
+ * @sideEffect Starts Graphviz for a Graphviz diagram.
+ */
+async function checkGraphvizHere(
+  language: 'mermaid' | 'dot',
+  source: string
+): Promise<DiagramProblem | undefined> {
+  if (language !== 'dot') {
+    return undefined;
+  }
+  const {renderDot} = await import('#/dotRender.ts');
+  const reply = await renderDot({source, theme: 'light'});
+  if (reply.type === 'unavailable') {
+    throw new Error(reply.problem);
+  }
+  return reply.type === 'problem' ? {problem: reply.problem, line: reply.line} : undefined;
 }

@@ -144,6 +144,28 @@ test("what an author can fix refuses as a NotebookReaderRefusal, and the host's 
   );
 });
 
+test('a Graphviz diagram that won’t draw refuses the notebook in its editor’s words, and Mermaid is left to the editor', async () => {
+  const prepare = (body: string) =>
+    prepareNotebookReader({
+      notebook: readNotebook(`<!-- cell notes -->\nSteps.\n\n${body}`),
+      build: buildWith(owners(0, '', 'base'), new Map([['notes', ENTRY_JAVASCRIPT]]))
+    });
+  const brokenDot = '```dot\ndigraph {\n  a -> }\n```\n';
+
+  await expect(prepare(brokenDot)).rejects.toThrow(
+    new NotebookReaderRefusal(
+      '`notes` has a diagram that won’t draw: Graphviz can’t read line 2 of this diagram.'
+    )
+  );
+  await expect(prepare(`${brokenDot}\n${brokenDot}`)).rejects.toThrow(
+    new NotebookReaderRefusal(
+      '`notes` has a diagram that won’t draw: Graphviz can’t read line 2 of this diagram. One more diagram won’t draw either.'
+    )
+  );
+  await expect(prepare('```dot\ndigraph { a -> b }\n```\n')).resolves.toBeDefined();
+  await expect(prepare('```mermaid\nflowchart LR\n  a --> b -->\n```\n')).resolves.toBeDefined();
+}, 30_000);
+
 test('a notebook a cell of which has a type error is refused for readers, though its build holds every cell', async () => {
   const notebook = readNotebook(
     "```ts {#broken}\nexport const count: number = 'many';\n```\n\n```ts {#apart}\nexport const apart = 1;\n```\n"

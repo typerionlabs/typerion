@@ -30,16 +30,23 @@ const VALUE_STAND_IN = 'value';
 
 /**
  * Each diagram's problem in a text cell's `source`, in source order. A diagram whose live values can't
- * fill it is never drawn, so its library isn't asked.
+ * fill it is never drawn, so its library isn't asked. `check` asks the library, the page's own by default.
  * @sideEffect Loads a diagram's library when the cell holds a diagram its values can fill.
  */
-export async function computeDiagramProblems(source: string): Promise<readonly CellProblem[]> {
+export async function computeDiagramProblems(
+  source: string,
+  check: typeof checkDiagram = checkDiagram
+): Promise<readonly CellProblem[]> {
   const diagrams = splitTextCell(source).flatMap(segment => ('diagram' in segment ? [segment.diagram] : []));
-  const problems = await Promise.all(diagrams.map(diagram => checkTextDiagram(source, diagram)));
+  const problems = await Promise.all(diagrams.map(diagram => checkTextDiagram(source, diagram, check)));
   return problems.flatMap(problem => (problem === undefined ? [] : [problem]));
 }
 
-async function checkTextDiagram(source: string, diagram: TextDiagram): Promise<CellProblem | undefined> {
+async function checkTextDiagram(
+  source: string,
+  diagram: TextDiagram,
+  check: typeof checkDiagram
+): Promise<CellProblem | undefined> {
   const valueProblem = findDiagramValueProblem(diagram.language, diagram.parts);
   if (valueProblem !== undefined) {
     const value = findMarkedValue(diagram.parts, valueProblem.partIndex);
@@ -48,7 +55,7 @@ async function checkTextDiagram(source: string, diagram: TextDiagram): Promise<C
   const filled = diagram.parts
     .map(part => (typeof part === 'string' ? unescapeDiagramText(part) : VALUE_STAND_IN))
     .join('');
-  const problem = await checkDiagram(diagram.language, filled);
+  const problem = await check(diagram.language, filled);
   if (problem === undefined) {
     return undefined;
   }
