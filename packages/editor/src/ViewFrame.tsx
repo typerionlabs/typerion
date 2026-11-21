@@ -118,7 +118,7 @@ export function ViewFrame({
   } as CSSProperties;
   return (
     <figure ref={figureRef} className={figure}>
-      <div className={picture} {...HELD_OUTPUT}>
+      <div className={picture} data-output-card="" {...HELD_OUTPUT}>
         <div className={surfaceStack} style={stackStyle}>
           {surfaces.previous !== undefined && (
             <ViewSurface

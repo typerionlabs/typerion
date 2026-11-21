@@ -174,7 +174,13 @@ export function DisplayFrame({
   }
   return (
     <>
-      <figure ref={figureRef} className={figure} data-pending={height === undefined} {...HELD_OUTPUT}>
+      <figure
+        ref={figureRef}
+        className={figure}
+        data-output-card=""
+        data-pending={height === undefined}
+        {...HELD_OUTPUT}
+      >
         <FrameContent
           cellName={cellName}
           frameDocument={frameDocument}

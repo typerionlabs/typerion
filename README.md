@@ -380,6 +380,11 @@ The cell menu's Code and Output choices persist in the notebook: an omitted `rea
 `read: []` shows neither, and `read: ['code']` shows source without starting that body. A displayed
 output can still run hidden inputs it needs.
 
+Preview and reader pages give code, views, outputs and controls separate rounded cards. Source tabs
+sit inside the code card. Small gaps group a cell's sections, with a larger gap before the next cell.
+Text cells remain prose. Frame cards surround the frame and its recorded sizer together, so their
+inner widths match and the recorded height still holds before the frame draws.
+
 Link to a visible cell with `#cell-<name>`, such as `[Settings](#cell-settings)`. Edit, Preview and
 the reader leave the destination below the page bar, with room for touch controls as well.
 

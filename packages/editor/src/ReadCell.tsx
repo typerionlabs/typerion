@@ -99,33 +99,35 @@ function ReadSource({
 }) {
   return (
     <div className={codeArea}>
-      <OutputBoundary cellName={cell.name} drawnFrom={[cell.source, cell.shell]}>
-        {cell.shell === undefined ? (
-          <ReadCodeBlock source={cell.source} language={cell.language} markedLine={markedLine} />
-        ) : (
-          <TabBar
-            label={`Source of cell ${cell.name}`}
-            defaultValue="ts"
-            tabs={[
-              {
-                value: 'ts',
-                label: 'TS',
-                panel: <ReadCodeBlock source={cell.source} language="ts" markedLine={markedLine} />
-              },
-              {
-                value: 'html',
-                label: 'HTML',
-                panel: <ReadCodeBlock source={cell.shell.html} language="html" />
-              },
-              {
-                value: 'css',
-                label: 'CSS',
-                panel: <ReadCodeBlock source={cell.shell.css} language="css" />
-              }
-            ]}
-          />
-        )}
-      </OutputBoundary>
+      <div className={codeCard}>
+        <OutputBoundary cellName={cell.name} drawnFrom={[cell.source, cell.shell]}>
+          {cell.shell === undefined ? (
+            <ReadCodeBlock source={cell.source} language={cell.language} markedLine={markedLine} />
+          ) : (
+            <TabBar
+              label={`Source of cell ${cell.name}`}
+              defaultValue="ts"
+              tabs={[
+                {
+                  value: 'ts',
+                  label: 'TS',
+                  panel: <ReadCodeBlock source={cell.source} language="ts" markedLine={markedLine} />
+                },
+                {
+                  value: 'html',
+                  label: 'HTML',
+                  panel: <ReadCodeBlock source={cell.shell.html} language="html" />
+                },
+                {
+                  value: 'css',
+                  label: 'CSS',
+                  panel: <ReadCodeBlock source={cell.shell.css} language="css" />
+                }
+              ]}
+            />
+          )}
+        </OutputBoundary>
+      </div>
     </div>
   );
 }
@@ -158,11 +160,13 @@ function ReadOutput({
   });
   const cellControls =
     run.controls.length === 0 ? undefined : (
-      <CellControls
-        cellName={cell.name}
-        controls={run.controls}
-        onChange={(controlId, value) => runtime.onControlChange(cell.name, controlId, value)}
-      />
+      <div className={paddedCard}>
+        <CellControls
+          cellName={cell.name}
+          controls={run.controls}
+          onChange={(controlId, value) => runtime.onControlChange(cell.name, controlId, value)}
+        />
+      </div>
     );
   // A view lays its controls out under its frame itself. Others run as wide as what they drive.
   const controlsWidth = figure === undefined ? 'prose' : 'figure';
@@ -227,14 +231,20 @@ function ReadRunResult({
     <>
       {figure}
       {cell.language !== 'md' && showsValues && run.exports.length > 0 && (
-        <ValueInspector
-          cellName={cell.name}
-          run={run}
-          label={`Values of cell ${cell.name}`}
-          inspection={inspection}
-        />
+        <div className={paddedCard}>
+          <ValueInspector
+            cellName={cell.name}
+            run={run}
+            label={`Values of cell ${cell.name}`}
+            inspection={inspection}
+          />
+        </div>
       )}
-      {run.logs.length > 0 && <ConsoleLogList run={run} />}
+      {run.logs.length > 0 && (
+        <div className={paddedCard}>
+          <ConsoleLogList run={run} />
+        </div>
+      )}
     </>
   );
 }
@@ -378,21 +388,34 @@ function ReadRunNotice({
   );
 }
 
+const sectionCard = {
+  backgroundColor: 'surface',
+  borderWidth: 'control',
+  borderStyle: 'solid',
+  borderColor: 'border',
+  borderRadius: 'card',
+  _moreContrast: {borderWidth: 'control.more'}
+} as const;
+
+const codeCard = css(sectionCard, {overflow: 'hidden', backgroundColor: 'code.bg'});
+const paddedCard = css(sectionCard, {padding: 'output'});
+
 const cellSection = css({
   position: 'relative',
   display: 'flex',
   flexDirection: 'column',
-  gap: 'output.section',
+  gap: 'output.gap',
   minWidth: 'none',
   scrollMarginTop: '{sizes.cellScrollClearance}',
-  '&:not([data-reader-section])': {display: 'contents'}
+  '&:not([data-reader-section])': {display: 'contents'},
+  // The edge surrounds both the frame and its recorded sizer, so both keep the same inner width.
+  '& [data-output-card]': {...sectionCard, overflow: 'hidden'}
 });
 const codeArea = css({
   width: 'fill',
   maxWidth: 'splitColumn',
   marginInline: 'auto',
-  minWidth: 'none',
-  paddingInline: 'output'
+  minWidth: 'none'
 });
 const outputArea = css({
   ...heldOutputStyles,
@@ -401,7 +424,7 @@ const outputArea = css({
   marginInline: 'auto',
   display: 'flex',
   flexDirection: 'column',
-  gap: 'output.section',
+  gap: 'output.gap',
   minWidth: 'none',
   paddingInline: 'output'
 });
