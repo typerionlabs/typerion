@@ -1,6 +1,6 @@
 import {expect, it} from 'vitest';
 
-import {isSafeTextUrl, normalizeTextUrl} from '#/textUrls.ts';
+import {parseIsSafeTextUrl, normalizeTextUrl} from '#/textUrls.ts';
 
 /*
  * Tests.
@@ -18,7 +18,7 @@ it.each([
   'mailto:milo@example.com',
   'data:image/png;base64,aGVsbG8='
 ])('preserves native safe Markdown destination %s', url => {
-  expect(isSafeTextUrl(url)).toBe(true);
+  expect(parseIsSafeTextUrl(url)).toBe(true);
 });
 
 it.each([
@@ -35,7 +35,7 @@ it.each([
   'https://example.com/\u007fpixel',
   'https://example.com/\u009fpixel'
 ])('refuses active schemes and control-character destination %s', url => {
-  expect(isSafeTextUrl(url)).toBe(false);
+  expect(parseIsSafeTextUrl(url)).toBe(false);
 });
 
 it('normalizes assembled internationalized link, image and mail destinations without a Markdown parser', () => {

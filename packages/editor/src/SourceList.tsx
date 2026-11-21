@@ -5,7 +5,7 @@ import {useId} from 'react';
 
 import {sectionHeading} from '#/lib/sectionHeading.ts';
 import {computeTextMarkId} from '#/textAnchors.ts';
-import {isSafeTextUrl} from '#/textUrls.ts';
+import {parseIsSafeTextUrl} from '#/textUrls.ts';
 import {css, cx} from '#styled-system/css/index.js';
 
 /*
@@ -67,7 +67,7 @@ function ReferenceText({source}: {source: SourceRecord}) {
   return (
     <>
       {before}
-      {link !== undefined && isSafeTextUrl(link) ? (
+      {link !== undefined && parseIsSafeTextUrl(link) ? (
         <Link variant="prose" href={link}>
           {title}
         </Link>

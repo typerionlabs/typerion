@@ -496,11 +496,11 @@ function readClipboardDelimiter(text: string): ',' | '\t' {
     if (character === '\t') {
       return '\t';
     }
-    isAtFieldStart = isClipboardFieldBoundary(character);
+    isAtFieldStart = checkIsClipboardFieldBoundary(character);
   }
   return isQuoted && text.includes('\t') ? '\t' : ',';
 }
 
-function isClipboardFieldBoundary(character: string | undefined): boolean {
+function checkIsClipboardFieldBoundary(character: string | undefined): boolean {
   return character === ',' || character === '\n' || character === '\r';
 }

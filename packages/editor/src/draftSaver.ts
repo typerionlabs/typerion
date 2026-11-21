@@ -126,13 +126,13 @@ export function createDraftSaver(
     shown: initialState,
     reported: initialState
   };
-  const isLive = (): boolean => state.life === 'live' && checkIsCurrent();
+  const readIsLive = (): boolean => state.life === 'live' && checkIsCurrent();
   const show = (next: SaveState, delivery: 'changed' | 'fresh' = 'changed'): void => {
-    if (!isLive()) {
+    if (!readIsLive()) {
       return;
     }
     state.shown = next;
-    const reported: SaveState = store.isCreationPending?.(opening.id) ? {kind: 'saving'} : next;
+    const reported: SaveState = store.readIsCreationPending?.(opening.id) ? {kind: 'saving'} : next;
     if (delivery === 'fresh' || JSON.stringify(reported) !== JSON.stringify(state.reported)) {
       state.reported = reported;
       onState(reported);
@@ -206,7 +206,7 @@ export function createDraftSaver(
   };
   const flush = (): Promise<void> => {
     clearTimeout(state.restTimer);
-    if (!isLive() || state.isSuspended || state.conflict !== undefined) {
+    if (!readIsLive() || state.isSuspended || state.conflict !== undefined) {
       return Promise.resolve();
     }
     if (state.lane !== undefined) {
@@ -229,11 +229,11 @@ export function createDraftSaver(
     const pending = (async () => {
       try {
         const answer = await store.save(opening.id, text, over);
-        if (isLive()) {
+        if (readIsLive()) {
           applyAnswer(answer, text, journalCountAtStart, revisionAtStart);
         }
       } catch (error) {
-        if (isLive()) {
+        if (readIsLive()) {
           state.error = describeError(error);
           state.failureRevision = revisionAtStart;
           if (mode === 'keep-mine') {
@@ -251,7 +251,7 @@ export function createDraftSaver(
       state.lane = undefined;
       if (state.isAgain) {
         state.isAgain = false;
-        if (isLive() && !state.isSuspended) {
+        if (readIsLive() && !state.isSuspended) {
           void flush();
         }
       }
@@ -260,7 +260,7 @@ export function createDraftSaver(
     return tracked;
   };
   const requireConfirmedCreation = (): void => {
-    if (store.isCreationPending?.(opening.id)) {
+    if (store.readIsCreationPending?.(opening.id)) {
       throw new Error("This notebook's creation isn't confirmed yet.");
     }
   };
@@ -269,7 +269,7 @@ export function createDraftSaver(
     return {notebookId: opening.id, text: state.savedText, version: state.savedVersion};
   };
   const requireSaveAccess = (): void => {
-    if (!isLive()) {
+    if (!readIsLive()) {
       throw new Error(INACTIVE_DRAFT);
     }
     if (state.isSuspended) {
@@ -286,7 +286,7 @@ export function createDraftSaver(
     }
   };
   const edit = (readText: () => string): void => {
-    if (!isLive()) {
+    if (!readIsLive()) {
       return;
     }
     state.revision += 1;
@@ -301,8 +301,8 @@ export function createDraftSaver(
   return {
     start: () => {
       const unsubscribe =
-        store.isCreationPending === undefined ? undefined : store.subscribe(() => show(state.shown));
-      if (store.isCreationPending !== undefined) {
+        store.readIsCreationPending === undefined ? undefined : store.subscribe(() => show(state.shown));
+      if (store.readIsCreationPending !== undefined) {
         show(state.shown, 'fresh');
       }
       // A journal reopened holds the person's edits.
@@ -316,12 +316,12 @@ export function createDraftSaver(
     },
     edit,
     record: readText => {
-      if (isLive() && state.hasOwnEdit) {
+      if (readIsLive() && state.hasOwnEdit) {
         queue(readText);
       }
     },
     leave: () => {
-      if (!isLive()) {
+      if (!readIsLive()) {
         return;
       }
       const text = serialize();
@@ -333,7 +333,7 @@ export function createDraftSaver(
       void flush();
     },
     keepMine: async () => {
-      if (!isLive() || state.isSuspended || state.lane !== undefined || state.conflict === undefined) {
+      if (!readIsLive() || state.isSuspended || state.lane !== undefined || state.conflict === undefined) {
         return;
       }
       const text = serialize();
@@ -341,7 +341,7 @@ export function createDraftSaver(
         return;
       }
       await write(text, state.conflict, 'keep-mine');
-      if (isLive() && !state.isSuspended) {
+      if (readIsLive() && !state.isSuspended) {
         void flush();
       }
     },
@@ -392,7 +392,7 @@ export function createDraftSaver(
       }
     },
     resume: () => {
-      if (!isLive() || !state.isSuspended) {
+      if (!readIsLive() || !state.isSuspended) {
         return;
       }
       state.isSuspended = false;
@@ -407,16 +407,16 @@ export function createDraftSaver(
     readSavedSnapshot,
     readRevision: () => state.revision,
     checkIsSettled: () =>
-      isLive() &&
+      readIsLive() &&
       !state.isSuspended &&
       state.lane === undefined &&
-      store.isCreationPending?.(opening.id) !== true &&
+      store.readIsCreationPending?.(opening.id) !== true &&
       !checkHasUnsavedText() &&
       (options.holds === undefined || options.holds.count() === 0),
     checkHasUnsavedText,
     readVersion: () => state.version,
     markInstalled: (version, text) => {
-      if (!isLive()) {
+      if (!readIsLive()) {
         return;
       }
       clearTimeout(state.restTimer);

@@ -173,7 +173,7 @@ function parsePointsData(rows: unknown, budget: {remaining: number}): PickData |
 
 function parseAxisData(axis: unknown, part: unknown, budget: {remaining: number}): AxisData | undefined {
   const state = {budget, active: new WeakSet<object>()};
-  if (!hasDataProperties(axis, 'record', state) || !hasDataProperties(part, 'record', state)) {
+  if (!parseHasDataProperties(axis, 'record', state) || !parseHasDataProperties(part, 'record', state)) {
     return undefined;
   }
   const parsedPart = v.safeParse(chartPickPartSchema, part);
@@ -239,7 +239,7 @@ export function revivePickData(data: PickData) {
 type PreflightState = {budget: {remaining: number}; active: WeakSet<object>};
 type PreflightShape = 'record' | 'point' | 'bins' | 'array' | 'pair' | 'points' | 'scalar';
 
-function hasDataProperties(value: unknown, shape: PreflightShape, state: PreflightState): boolean {
+function parseHasDataProperties(value: unknown, shape: PreflightShape, state: PreflightState): boolean {
   if (shape === 'scalar') {
     return value === null || (typeof value !== 'object' && typeof value !== 'function');
   }
@@ -286,7 +286,7 @@ function checkPickArrayEntry(
   state: PreflightState
 ): boolean {
   const entry = Object.getOwnPropertyDescriptor(array, index);
-  return entry !== undefined && 'value' in entry && hasDataProperties(entry.value, shape, state);
+  return entry !== undefined && 'value' in entry && parseHasDataProperties(entry.value, shape, state);
 }
 
 function checkPickRecord(value: object, state: PreflightState): boolean {
@@ -329,7 +329,7 @@ const PICK_FIELD_SHAPES: Readonly<Record<string, PreflightShape>> = {
 
 function checkPickField(key: string, value: unknown, state: PreflightState): boolean {
   const shape = Object.hasOwn(PICK_FIELD_SHAPES, key) ? PICK_FIELD_SHAPES[key] : undefined;
-  return shape !== undefined && hasDataProperties(value, shape, state);
+  return shape !== undefined && parseHasDataProperties(value, shape, state);
 }
 function computeAxisPick(axis: ChartPickAxis | undefined, part: ChartPickPart): Pick {
   const value = makeAxisPick(axis, part);

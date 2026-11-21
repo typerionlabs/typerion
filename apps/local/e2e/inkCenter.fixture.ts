@@ -140,11 +140,11 @@ export async function readInk(
         for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
           texts.push(node);
         }
-        const isTransformed = (node: Node): boolean =>
+        const readIsTransformed = (node: Node): boolean =>
           node.parentElement !== null && getComputedStyle(node.parentElement).textTransform !== 'none';
         const drawnText = (node: Node): string => {
           const words = node.textContent ?? '';
-          if (isTransformed(node)) {
+          if (readIsTransformed(node)) {
             return words.replace(/\b\w/g, letter => letter.toUpperCase());
           }
           return words;
@@ -153,7 +153,7 @@ export async function readInk(
           nodes
             .map(node => ({node, index: drawnText(node).search(new RegExp(`[${letters}]`))}))
             .find(found => found.index >= 0);
-        const plain = texts.filter(node => !isTransformed(node));
+        const plain = texts.filter(node => !readIsTransformed(node));
         // A transformed letter's range can include following descenders, so prefer literal glyphs.
         const found =
           find(capLetters, plain) ??

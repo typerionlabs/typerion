@@ -17,7 +17,7 @@ export type LazyPart<Part> = {
   /** Loads the part, or answers with it at once once loaded. A failure is not kept. */
   readonly load: () => Promise<Part>;
   /** Whether a load is under way, which a caller asking now would join rather than start. */
-  readonly isLoading: () => boolean;
+  readonly readIsLoading: () => boolean;
 };
 
 /*
@@ -57,7 +57,7 @@ export function useLazyPart<Part>(
     };
     // Joining a load begun before this ask, which then fails, tries once more of its own, so a press
     // made while an earlier load was failing still loads the part.
-    const hasJoined = part.isLoading();
+    const hasJoined = part.readIsLoading();
     part.load().then(arrive, () => {
       if (hasJoined && watch.isCurrent) {
         part.load().then(arrive, giveUp);
@@ -86,7 +86,7 @@ export function createLazyPart<Part>(load: () => Promise<Part>): LazyPart<Part> 
   };
   return {
     read: () => state.part,
-    isLoading: () => state.loading !== undefined && state.part === undefined,
+    readIsLoading: () => state.loading !== undefined && state.part === undefined,
     load: () => {
       if (state.part !== undefined) {
         return Promise.resolve(state.part);

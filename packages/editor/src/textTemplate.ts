@@ -1,7 +1,7 @@
 import type {TextCitation} from '@typerionlabs/format/cells';
 
 import {computeTextMarkId, computeTextNoteReferenceId} from '#/textAnchors.ts';
-import {isSafeTextUrl, normalizeTextUrl} from '#/textUrls.ts';
+import {parseIsSafeTextUrl, normalizeTextUrl} from '#/textUrls.ts';
 import {projectTextValues} from '#/textValues.ts';
 import type {ReaderCitation, ReaderNoteMark, ReaderSlot, ReaderTemplate} from '#/types/reader.ts';
 
@@ -268,7 +268,7 @@ function fillAttribute(
     return '';
   }
   const value = filled.map(part => part ?? PENDING).join('');
-  if (isUrl && !isSafeTextUrl(value)) {
+  if (isUrl && !parseIsSafeTextUrl(value)) {
     problems.add(name === 'src' ? 'This image address is unsafe.' : 'This link address is unsafe.');
     return '';
   }

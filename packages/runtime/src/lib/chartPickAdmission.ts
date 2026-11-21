@@ -186,13 +186,13 @@ function escapeCost(value: string, index: number, code: number): number {
   if (SHORT_ESCAPES.has(code)) {
     return 1;
   }
-  if (code < 32 || (code >= 0xd800 && code <= 0xdfff && !isSurrogatePair(value, index))) {
+  if (code < 32 || (code >= 0xd800 && code <= 0xdfff && !checkIsSurrogatePair(value, index))) {
     return 5;
   }
   return 0;
 }
 
-function isSurrogatePair(value: string, index: number): boolean {
+function checkIsSurrogatePair(value: string, index: number): boolean {
   const code = value.charCodeAt(index);
   if (code >= 0xd800 && code <= 0xdbff) {
     const next = value.charCodeAt(index + 1);

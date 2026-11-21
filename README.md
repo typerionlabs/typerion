@@ -1441,6 +1441,9 @@ Core also checks before opening the sidebar picker, reading a chosen file and cr
 to their owning store when a host changes, as do open editors and their saves. On home, a known
 refusal disables the file field and shows its reason.
 
+A store may supply `readIsCreationPending(id)` while a new notebook awaits confirmation. Notify
+`subscribe` when it changes. Omitting this callback means no creation is pending.
+
 ## Scripts
 
 The local workspace also provides `e2e:built` and `preview`. Run

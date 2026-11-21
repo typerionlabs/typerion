@@ -201,7 +201,7 @@ test('a closed editor follows nothing and stops listening for the tab', async ()
   draft.follow.hear(change('v3'));
   await vi.advanceTimersByTimeAsync(FOLLOW_QUIET_MS * 2);
   expect(draft.followed).toEqual([]);
-  expect(draft.isListening()).toBe(false);
+  expect(draft.readIsListening()).toBe(false);
   const closing = createDraft({isSlow: true});
   closing.follow.hear(change('v2'));
   await vi.advanceTimersByTimeAsync(FOLLOW_QUIET_MS);
@@ -303,6 +303,6 @@ function createDraft(
         listener();
       }
     },
-    isListening: () => listeners.size > 0
+    readIsListening: () => listeners.size > 0
   };
 }

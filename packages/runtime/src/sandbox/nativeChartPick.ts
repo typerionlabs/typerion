@@ -43,6 +43,6 @@ export function makeNativeChartPick(
     bindingId,
     source: {kind: 'read', axes: parsed.output.axes, rows: []},
     options: readChartPickOptions(given),
-    isCurrent: () => true
+    readIsCurrent: () => true
   });
 }

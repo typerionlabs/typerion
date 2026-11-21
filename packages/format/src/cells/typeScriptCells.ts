@@ -149,7 +149,7 @@ function parseTypeScriptImports(source: string): readonly TypeScriptImport[] | u
         return;
       }
       const node = ref.node;
-      if (!isModuleOwner(node)) {
+      if (!checkIsModuleOwner(node)) {
         return;
       }
       const lexed = lexImportOwner(source, node);
@@ -164,7 +164,7 @@ function parseTypeScriptImports(source: string): readonly TypeScriptImport[] | u
   return hasUnreadModule ? undefined : imports;
 }
 
-function isModuleOwner(node: SyntaxNode): boolean {
+function checkIsModuleOwner(node: SyntaxNode): boolean {
   if (node.name === 'DynamicImport' || node.name === 'ImportType') {
     return true;
   }
@@ -175,7 +175,7 @@ function isModuleOwner(node: SyntaxNode): boolean {
 
 function lexImportOwner(source: string, node: SyntaxNode): ReturnType<typeof parse>[0] | undefined {
   const lexed = lexModule(source.slice(node.from, node.to))?.[0];
-  return lexed === undefined && hasParserError(node) ? [] : lexed;
+  return lexed === undefined && findHasParserError(node) ? [] : lexed;
 }
 
 /** @sideEffect Appends quote-inclusive UTF-16 spans to `imports`. */
@@ -200,12 +200,12 @@ function appendImports(
   }
 }
 
-function hasParserError(node: SyntaxNode): boolean {
+function findHasParserError(node: SyntaxNode): boolean {
   if (node.type.isError) {
     return true;
   }
   for (let child = node.firstChild; child !== null; child = child.nextSibling) {
-    if (hasParserError(child)) {
+    if (findHasParserError(child)) {
       return true;
     }
   }

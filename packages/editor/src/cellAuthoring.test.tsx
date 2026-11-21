@@ -509,13 +509,16 @@ function readSource(cellName: string): string {
   return [...findEditor(cellName).querySelectorAll('.cm-line')].map(line => line.textContent).join('\n');
 }
 
-/** The notebook as the store next holds it once `isSaved` holds of it. */
-async function waitForSave(host: EditorHost, isSaved: (notebook: Notebook) => boolean): Promise<Notebook> {
+/** The notebook as the store next holds it once `checkIsSaved` holds of it. */
+async function waitForSave(
+  host: EditorHost,
+  checkIsSaved: (notebook: Notebook) => boolean
+): Promise<Notebook> {
   return vi.waitFor(
     async () => {
       const opening = await host.store.open(NOTEBOOK_ID);
       const notebook = readNotebookFile(opening?.savedText ?? '').notebook;
-      if (notebook === undefined || !isSaved(notebook)) {
+      if (notebook === undefined || !checkIsSaved(notebook)) {
         throw new Error('The change isn’t saved yet.');
       }
       return notebook;

@@ -180,7 +180,7 @@ function installSidebar(
     }
     syncToggles();
   };
-  const isEarlyDrawerOpen = (): boolean => root.dataset.sidebarDrawer === config.earlyDrawer;
+  const readIsEarlyDrawerOpen = (): boolean => root.dataset.sidebarDrawer === config.earlyDrawer;
   const readTrack = (): HTMLElement | undefined =>
     document.getElementById(config.sidebarId)?.parentElement ?? undefined;
   const readPageBeside = (): readonly Element[] => {
@@ -215,7 +215,7 @@ function installSidebar(
     track.scrollLeft = readShutLeft(track);
     window.requestAnimationFrame(() =>
       window.requestAnimationFrame(() => {
-        if (isEarlyDrawerOpen()) {
+        if (readIsEarlyDrawerOpen()) {
           slide(track, 0);
         }
       })
@@ -260,7 +260,7 @@ function installSidebar(
       if (motion.isOpening || track.scrollLeft < readShutLeft(track) - SHUT_SLACK_PX) {
         return;
       }
-      if (isEarlyDrawerOpen()) {
+      if (readIsEarlyDrawerOpen()) {
         releasePage();
       }
       delete root.dataset.sidebarDrawer;
@@ -271,7 +271,7 @@ function installSidebar(
     'click',
     event => {
       const target = event.target instanceof Element ? event.target : undefined;
-      if (isEarlyDrawerOpen() && target?.closest(`[${config.closeAttribute}]`)) {
+      if (readIsEarlyDrawerOpen() && target?.closest(`[${config.closeAttribute}]`)) {
         event.stopImmediatePropagation();
         closeEarlyDrawer();
         return;
@@ -315,7 +315,7 @@ function installSidebar(
         toggle();
         return;
       }
-      if (event.key === 'Escape' && isEarlyDrawerOpen()) {
+      if (event.key === 'Escape' && readIsEarlyDrawerOpen()) {
         event.preventDefault();
         event.stopImmediatePropagation();
         closeEarlyDrawer();

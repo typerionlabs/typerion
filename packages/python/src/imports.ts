@@ -33,7 +33,7 @@ export function listPythonImports(source: string): readonly PythonImport[] {
 }
 
 function readStatementImports(source: string, statement: SyntaxNode): readonly PythonImport[] {
-  if (hasParserError(statement)) {
+  if (findHasParserError(statement)) {
     return [];
   }
 
@@ -62,7 +62,7 @@ function readImport(source: string, node: SyntaxNode): PythonImport {
   return {module: source.slice(node.from, node.to).normalize('NFKC'), from: node.from, to: node.to};
 }
 
-function hasParserError(node: SyntaxNode): boolean {
+function findHasParserError(node: SyntaxNode): boolean {
   if (node.type.isError) {
     return true;
   }
@@ -72,7 +72,7 @@ function hasParserError(node: SyntaxNode): boolean {
     return false;
   }
   do {
-    if (hasParserError(cursor.node)) {
+    if (findHasParserError(cursor.node)) {
       return true;
     }
   } while (cursor.nextSibling());

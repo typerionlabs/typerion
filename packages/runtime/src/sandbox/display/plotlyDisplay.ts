@@ -86,7 +86,7 @@ export async function showPlotly(
   root: HTMLElement,
   display: Extract<FigureValue, {readonly kind: 'plotly'}>,
   theme: FrameTheme,
-  isCurrent: () => boolean,
+  readIsCurrent: () => boolean,
   {picking, zoom}: FigureInteractions
 ): Promise<PlotlyDrawing | undefined> {
   const figure = parseFigure(display.figureJson);
@@ -99,7 +99,7 @@ export async function showPlotly(
     throw new Error('The Plotly point source does not match the backing row count.');
   }
   const plotly = await loadPlotly(figure.data, display.plotlyVersion);
-  if (!isCurrent()) {
+  if (!readIsCurrent()) {
     return undefined;
   }
   addPlotlyStyle(root.ownerDocument);
@@ -146,8 +146,8 @@ export async function showPlotly(
   };
   try {
     const drawnTitle = computePlotlyTitle(layout, look)?.text;
-    const drawn = await drawWithRoom(plotly, holder, plot, traces, layout, look, config, isCurrent);
-    if (!isCurrent()) {
+    const drawn = await drawWithRoom(plotly, holder, plot, traces, layout, look, config, readIsCurrent);
+    if (!readIsCurrent()) {
       release();
       return undefined;
     }
@@ -362,17 +362,17 @@ async function drawWithRoom(
   layout: PlotlyLayout,
   look: ChartLook,
   config: PlotlyLayout,
-  isCurrent: () => boolean
+  readIsCurrent: () => boolean
 ): Promise<PlottedElement> {
   const narrow = computePlotlyLayout(layout, look, traces);
   const drawn = await plotly.react(plot, traces, narrow, config);
-  if (!checkShouldMeasurePlot(drawn, layout, look, isCurrent)) {
+  if (!checkShouldMeasurePlot(drawn, layout, look, readIsCurrent)) {
     return drawn;
   }
   const room = readPlotRoom(plot);
   const wide = computeWidePlotlyLayout(layout, look, traces);
   const wideRoom = await readWideRoom(plotly, holder, traces, wide);
-  if (!isCurrent()) {
+  if (!readIsCurrent()) {
     return drawn;
   }
   const growth = Math.ceil(room - wideRoom);
@@ -434,9 +434,9 @@ function checkShouldMeasurePlot(
   plot: PlottedElement,
   layout: PlotlyLayout,
   look: ChartLook,
-  isCurrent: () => boolean
+  readIsCurrent: () => boolean
 ): boolean {
-  if (!isCurrent()) {
+  if (!readIsCurrent()) {
     return false;
   }
   if (plot.dataset.plotShape === 'scene') {

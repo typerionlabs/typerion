@@ -173,15 +173,15 @@ export const values = rows.map(row => row.value).join(',');
   const stable = await publish(`---\ntyperion: 1\n---\n
 \`\`\`ts {#stable}
 export function original() { return 5; }
-export function isOriginal(value: typeof original) { return value === original; }
+export function checkIsOriginal(value: typeof original) { return value === original; }
 \`\`\`
 `);
   const source = `---\ntyperion: 1\n---\n
 \`\`\`ts {#root}
 import {values} from '${A}';
-import {original, isOriginal} from '${B}';
+import {original, checkIsOriginal} from '${B}';
 export {values};
-export const same = isOriginal(original);
+export const same = checkIsOriginal(original);
 \`\`\`
 ${lock({[A]: child.sha256, [B]: stable.sha256})}`;
   return buildGraph(

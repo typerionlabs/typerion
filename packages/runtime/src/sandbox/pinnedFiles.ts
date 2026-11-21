@@ -68,7 +68,7 @@ function watchForStall(): {
   readonly signal: AbortSignal;
   readonly restart: () => void;
   readonly stop: () => void;
-  readonly hasStalled: () => boolean;
+  readonly readHasStalled: () => boolean;
 } {
   const controller = new AbortController();
   const watch: {timer: ReturnType<typeof setTimeout> | undefined} = {timer: undefined};
@@ -78,7 +78,7 @@ function watchForStall(): {
     watch.timer = setTimeout(() => controller.abort(), STALL_MS);
   };
   restart();
-  return {signal: controller.signal, restart, stop, hasStalled: () => controller.signal.aborted};
+  return {signal: controller.signal, restart, stop, readHasStalled: () => controller.signal.aborted};
 }
 
 /**
@@ -106,8 +106,8 @@ async function readBody(
   return new Blob(parts).arrayBuffer();
 }
 
-function describeLoadError(error: unknown, stall: {readonly hasStalled: () => boolean}): string {
-  if (stall.hasStalled()) {
+function describeLoadError(error: unknown, stall: {readonly readHasStalled: () => boolean}): string {
+  if (stall.readHasStalled()) {
     return `nothing arrived for ${STALL_MS / 1000} seconds.`;
   }
   return String(error);

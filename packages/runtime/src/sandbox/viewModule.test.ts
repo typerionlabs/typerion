@@ -74,7 +74,7 @@ describe('createViewModule', () => {
           bindingId: 'chart',
           source,
           options,
-          isCurrent: () => true
+          readIsCurrent: () => true
         }),
       selectRows: () => {
         throw new Error('Unexpected table selection.');
@@ -153,7 +153,7 @@ describe('createViewModule', () => {
           bindingId: 'chart',
           source,
           options,
-          isCurrent: () => true
+          readIsCurrent: () => true
         }),
       selectRows: () => {
         throw new Error('Unexpected table selection.');
@@ -385,7 +385,7 @@ function createPickingViewModule(face: CellFace, placer: ControlPlacer, bindingI
     reducedMotion: signal(false),
     face,
     selectChart: (_figureText, options, source) =>
-      createChartPick({placer, bindingId, source, options, isCurrent: () => true}),
+      createChartPick({placer, bindingId, source, options, readIsCurrent: () => true}),
     selectRows: () => {
       throw new Error('Unexpected table selection.');
     }

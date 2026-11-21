@@ -196,14 +196,14 @@ function findLazyNoteLine(state: StateBlock, startLine: number, endLine: number)
       }
       continue;
     }
-    if (hasParagraphTerminator(state, nextLine, endLine, terminators)) {
+    if (parseHasParagraphTerminator(state, nextLine, endLine, terminators)) {
       return undefined;
     }
   }
   return undefined;
 }
 
-function hasParagraphTerminator(
+function parseHasParagraphTerminator(
   state: StateBlock,
   line: number,
   endLine: number,
@@ -362,9 +362,10 @@ function readDiagramBodyEnd(
   }
   // Native indentation removal can omit a blank EOF line from both content and its source map.
   const hasCloser =
-    map[1] - map[0] === bodyLineCount + FENCE_BOUNDARY_LINES && !isBlankSourceLine(source, lastLineFrom, to);
+    map[1] - map[0] === bodyLineCount + FENCE_BOUNDARY_LINES &&
+    !parseIsBlankSourceLine(source, lastLineFrom, to);
   let bodyTo = hasCloser ? lastLineFrom : to;
-  if (!hasCloser && to < source.length && isBlankSourceLine(source, to, source.length)) {
+  if (!hasCloser && to < source.length && parseIsBlankSourceLine(source, to, source.length)) {
     bodyTo = source.length;
   }
   return bodyTo;
@@ -380,7 +381,7 @@ function countContentLines(content: string): number {
   return content.length !== 0 && !content.endsWith('\n') ? count + 1 : count;
 }
 
-function isBlankSourceLine(source: string, from: number, to: number): boolean {
+function parseIsBlankSourceLine(source: string, from: number, to: number): boolean {
   for (let index = from; index < to; index += 1) {
     const character = source[index];
     if (character !== ' ' && character !== '\t' && character !== '\r' && character !== '\n') {

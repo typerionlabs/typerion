@@ -110,19 +110,19 @@ export function createDiagramAsker(
         return;
       }
       asked.set(cellName, source);
-      const isCurrent = () => asked.get(cellName) === source;
+      const readIsCurrent = () => asked.get(cellName) === source;
       // A check that couldn't run, such as a worker that didn't start, says nothing of the diagrams, so
       // it's asked once more before the cell is answered with a failure.
       void check(source)
         .catch(() => check(source))
         .then(
           problems => {
-            if (isCurrent()) {
+            if (readIsCurrent()) {
               onAnswer(cellName, {source, problems});
             }
           },
           () => {
-            if (isCurrent()) {
+            if (readIsCurrent()) {
               asked.delete(cellName);
               onAnswer(cellName, {source, failure: CHECK_UNAVAILABLE});
             }

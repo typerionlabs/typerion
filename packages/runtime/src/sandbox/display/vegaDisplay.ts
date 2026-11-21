@@ -80,7 +80,7 @@ const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const VIEW_KEYS = ['layer', 'hconcat', 'vconcat', 'concat'] as const;
 
 /**
- * Draws the figure in `root`, or nothing once `isCurrent` says a newer figure replaced it. Scale-bound
+ * Draws the figure in `root`, or nothing once `readIsCurrent` says a newer figure replaced it. Scale-bound
  * intervals leave plain wheel to page scrolling and keep modifier-wheel with Vega.
  * @sideEffect Loads Vega once per frame, replaces `root`'s content, and owns its hover and wheel guard.
  * @throws When the spec isn't a JSON object, or Vega can't load or draw it.
@@ -89,12 +89,12 @@ export async function showVegaLite(
   root: HTMLElement,
   display: Extract<FigureValue, {readonly kind: 'vega-lite'}>,
   theme: FrameTheme,
-  isCurrent: () => boolean,
+  readIsCurrent: () => boolean,
   {picking, zoom}: FigureInteractions
 ): Promise<(() => void) | undefined> {
   const spec = parseSpec(display.specJson);
   const embed = await loadVegaEmbed();
-  if (!isCurrent()) {
+  if (!readIsCurrent()) {
     return undefined;
   }
   // A mark past an axis's set domain stays inside the plot, as every other library draws it. Each field
@@ -128,7 +128,7 @@ export async function showVegaLite(
       finalize();
     };
     // A draw a newer one replaced releases its own chart, leaving the newer one's to be released.
-    if (!isCurrent()) {
+    if (!readIsCurrent()) {
       release();
       return undefined;
     }
@@ -137,8 +137,8 @@ export async function showVegaLite(
       continue;
     }
     try {
-      releaseZoom = attachVegaZoom(root, view, spec, zoom, isCurrent);
-      return attachVegaHover(root, view, name, shown, release, spec, picking, isCurrent);
+      releaseZoom = attachVegaZoom(root, view, spec, zoom, readIsCurrent);
+      return attachVegaHover(root, view, name, shown, release, spec, picking, readIsCurrent);
     } catch (error) {
       release();
       throw error;
@@ -342,7 +342,7 @@ function attachVegaHover(
   release: () => void,
   spec: Spec,
   picking: FigurePicking | undefined,
-  isCurrent: () => boolean
+  readIsCurrent: () => boolean
 ): () => void {
   const isPointPick =
     picking?.binding.channels.some(channel => channel === 'point' || channel === 'points') === true;
@@ -379,7 +379,7 @@ function attachVegaHover(
     const lifetime = {active: true};
     const channel = picking.binding.channels[0];
     const report = (parts: readonly ChartPickPart[]): void => {
-      if (lifetime.active && isCurrent()) {
+      if (lifetime.active && readIsCurrent()) {
         picking.onPick(parts);
       }
     };
@@ -401,7 +401,7 @@ function attachVegaHover(
     try {
       controller.show(picking.readPick());
       picking.onReady(parts => {
-        if (lifetime.active && isCurrent()) {
+        if (lifetime.active && readIsCurrent()) {
           controller.show(parts);
         }
       });
@@ -435,7 +435,7 @@ function attachVegaZoom(
   view: VegaView,
   spec: Spec,
   zoom: FigureInteractions['zoom'],
-  isCurrent: () => boolean
+  readIsCurrent: () => boolean
 ): (() => void) | undefined {
   if (!checkHasScaleBoundInterval(spec)) {
     return undefined;
@@ -449,7 +449,7 @@ function attachVegaZoom(
   style.textContent = `${GESTURE_HINT_CSS}\n[data-display] { touch-action: pan-x pan-y; }`;
   root.ownerDocument.head.append(style);
   const showHint = createGestureHint(root);
-  const stopWheel = attachCooperativeWheel(root, isCurrent, showHint);
+  const stopWheel = attachCooperativeWheel(root, readIsCurrent, showHint);
   const stopTouch =
     signals === undefined
       ? undefined
@@ -473,11 +473,11 @@ function attachVegaZoom(
 /** @sideEffect Keeps plain wheel away from Vega's consuming handlers without cancelling scrolling. */
 function attachCooperativeWheel(
   root: HTMLElement,
-  isCurrent: () => boolean,
+  readIsCurrent: () => boolean,
   showHint: (text: string) => void
 ): () => void {
   const onWheel = (event: WheelEvent): void => {
-    if (isCurrent() && !event.ctrlKey && !event.metaKey) {
+    if (readIsCurrent() && !event.ctrlKey && !event.metaKey) {
       event.stopPropagation();
       showHint(computeWheelHint('chart'));
     }

@@ -496,10 +496,10 @@ function checkSoleProvider(
   if (other === undefined || other === content.wheel.name) {
     return;
   }
-  const isRegular = (candidate: PythonWheelContents | undefined): boolean =>
+  const checkIsRegular = (candidate: PythonWheelContents | undefined): boolean =>
     candidate !== undefined &&
     (candidate.sources.has(`${module}.py`) || candidate.sources.has(`${module}/__init__.py`));
-  if (isRegular(content) || isRegular(contents.find(entry => entry.wheel.name === other))) {
+  if (checkIsRegular(content) || checkIsRegular(contents.find(entry => entry.wheel.name === other))) {
     throw namedError(
       module,
       new PythonPackageError(

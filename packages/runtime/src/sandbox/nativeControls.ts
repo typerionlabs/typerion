@@ -123,7 +123,7 @@ export function createNativeControls(
           bindingId: 'native-start',
           source: captured.source,
           options: captured.call.options,
-          isCurrent: () => true
+          readIsCurrent: () => true
         });
         try {
           const start = readChartStart(placement.read(), captured.columns);
@@ -159,7 +159,7 @@ function createNativePlacement(kept: readonly ControlSnapshot[], id: number, nth
     claim: (kind, label) => ({
       id,
       starts: listKeptStarts(kept, kind, label, label === undefined ? id : nth),
-      isBodyOpen: () => true
+      readIsBodyOpen: () => true
     }),
     add: record => {
       made = record;
@@ -233,7 +233,7 @@ function prepareVegaPick(
       bindingId: 'native-start',
       source: {kind: 'read', axes: axes.value, rows: []},
       options: intent,
-      isCurrent: () => true
+      readIsCurrent: () => true
     });
     try {
       return readPickData(untrack(() => binding.value.get()))!;

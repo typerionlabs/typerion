@@ -153,14 +153,14 @@ function countInk(image: RawImage, box: Box, surface: Rgb, lines: 'rows' | 'colu
 function computeKeptSpan(counts: readonly number[]): KeptSpan | undefined {
   const runs = listRuns(counts);
   const total = runs.reduce((sum, run) => sum + run.ink, 0);
-  const isKept = (run: Run): boolean => {
+  const computeIsKept = (run: Run): boolean => {
     const isCut = run.start === 0 || run.end === counts.length - 1;
     return !isCut || run.ink >= total * CUT_SHARE;
   };
   // The last run stands when every run is stray, so a drawing made only of edge runs still shows.
-  const kept = runs.findIndex(isKept);
+  const kept = runs.findIndex(computeIsKept);
   const first = kept === -1 ? runs.length - 1 : kept;
-  const last = Math.max(runs.findLastIndex(isKept), first);
+  const last = Math.max(runs.findLastIndex(computeIsKept), first);
   const opening = runs[first];
   const closing = runs[last];
   if (opening === undefined || closing === undefined) {

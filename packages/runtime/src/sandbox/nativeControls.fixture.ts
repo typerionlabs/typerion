@@ -34,7 +34,7 @@ export function makeTypeScriptControl(
   options: Record<string, unknown>
 ): unknown {
   const controls = createControls({
-    claim: () => ({id: 0, starts: [], isBodyOpen: () => true}),
+    claim: () => ({id: 0, starts: [], readIsBodyOpen: () => true}),
     add: () => undefined
   });
   return (makeControl(controls, kind, options) as {readonly get: () => unknown}).get();

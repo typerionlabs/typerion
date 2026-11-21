@@ -443,9 +443,9 @@ function computeSharedModule(
       ? readRTypes(cell)
       : narrowPythonChoiceTypes(cell.source, pythonTypes?.get(cell.name) ?? EMPTY_SHARED_TYPES);
   const exported = cell.language === 'r' ? listRExports(cell.source) : listPythonExports(cell.source);
-  const isCode = (name: string): boolean =>
+  const readIsCode = (name: string): boolean =>
     typeByName.get(name) === R_ONLY || definitions?.get(name)?.isCode === true;
-  const shared = exported.filter(name => !isCode(name));
+  const shared = exported.filter(name => !readIsCode(name));
   const names = shared.filter(name => describeUnimportable(name) === undefined);
   const lines = names.map(
     name => `${SHARED_DECLARATION_PREFIX}${name}: ${typeByName.get(name) ?? 'unknown'};`
@@ -457,7 +457,7 @@ function computeSharedModule(
     text: lines.join('\n'),
     names,
     typeByName,
-    codeNames: [...new Set(exported.filter(isCode))]
+    codeNames: [...new Set(exported.filter(readIsCode))]
   };
   const language = LANGUAGE_NAMES[cell.language];
   const problems = shared.flatMap((name): readonly SourceProblem[] => {

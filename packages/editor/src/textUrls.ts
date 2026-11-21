@@ -19,7 +19,7 @@ const ENCODED_URL_PARTS = ['auth', 'hostname', 'pathname', 'search', 'hash'] as 
  */
 
 /** Static and live Markdown destinations share one policy, without loading the Markdown engine. */
-export function isSafeTextUrl(url: string): boolean {
+export function parseIsSafeTextUrl(url: string): boolean {
   for (let index = 0; index < url.length; index += 1) {
     const codeUnit = url.charCodeAt(index);
     if (

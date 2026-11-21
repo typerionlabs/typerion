@@ -39,7 +39,7 @@ type GroupProps<Value> = {
 type PillsProps = {
   groupId: string;
   options: readonly PillOption[];
-  isPicked: (option: PillOption) => boolean;
+  readIsPicked: (option: PillOption) => boolean;
   onFlip: (option: PillOption, isPicked: boolean) => void;
   inputType: 'radio' | 'checkbox';
 };
@@ -106,7 +106,7 @@ function SinglePills({groupId, options, value, onChange, availability}: GroupPro
       groupId={groupId}
       options={options}
       inputType="radio"
-      isPicked={option => option.value === value}
+      readIsPicked={option => option.value === value}
       onFlip={option => pick(option.value)}
     />
   );
@@ -144,13 +144,13 @@ function MultiplePills({groupId, options, value, onChange, availability}: GroupP
       groupId={groupId}
       options={options}
       inputType="checkbox"
-      isPicked={option => value.includes(option.value)}
+      readIsPicked={option => value.includes(option.value)}
       onFlip={(option, isPicked) => flip(new Map([[option.value, isPicked]]))}
     />
   );
 }
 
-function Pills({groupId, options, isPicked, onFlip, inputType}: PillsProps) {
+function Pills({groupId, options, readIsPicked, onFlip, inputType}: PillsProps) {
   const classes = choicePills();
   return (
     <div className={classes.pills}>
@@ -162,7 +162,7 @@ function Pills({groupId, options, isPicked, onFlip, inputType}: PillsProps) {
             type={inputType}
             name={inputType === 'radio' ? groupId : undefined}
             value={option.value}
-            checked={isPicked(option)}
+            checked={readIsPicked(option)}
             onChange={event => onFlip(option, event.currentTarget.checked)}
           />
           <span className={classes.face}>

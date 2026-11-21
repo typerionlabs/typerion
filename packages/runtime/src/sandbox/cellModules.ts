@@ -26,7 +26,7 @@ export type ExecutionSelection = {
   readonly execute: readonly string[];
   readonly heldCells: readonly string[];
   readonly rootNames: ReadonlySet<string>;
-  readonly hasFinished: (name: string) => boolean;
+  readonly readHasFinished: (name: string) => boolean;
 };
 
 /*
@@ -204,7 +204,7 @@ export function listCellImports(javascript: string): readonly string[] | undefin
 export function planRerun(
   cells: readonly {readonly name: string; readonly cellImports: readonly string[] | undefined}[],
   causes: ReadonlyMap<string, RerunCause>,
-  isHidden: (cellName: string) => boolean
+  checkIsHidden: (cellName: string) => boolean
 ): {readonly toRun: ReadonlySet<string>; readonly stale: ReadonlySet<string>} {
   const reached = new Map<string, RerunCause>();
   const stale = new Set<string>();
@@ -217,7 +217,7 @@ export function planRerun(
     if (!reasons.includes('tick')) {
       continue;
     }
-    if (isHidden(name)) {
+    if (checkIsHidden(name)) {
       stale.add(name);
       continue;
     }
@@ -308,7 +308,7 @@ function checkNeedsPrivateExecution(
   selection: ExecutionSelection,
   blocked: ReadonlySet<string>
 ): boolean {
-  return !selection.rootNames.has(name) && !blocked.has(name) && !selection.hasFinished(name);
+  return !selection.rootNames.has(name) && !blocked.has(name) && !selection.readHasFinished(name);
 }
 
 function checkExecutionReader(

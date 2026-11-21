@@ -137,7 +137,7 @@ describe('checkImportDiscovery', () => {
     expect(startSession).toHaveBeenCalledTimes(1);
 
     const dispose = vi.spyOn(first.value, 'dispose');
-    vi.spyOn(first.value, 'hasCrashed').mockReturnValue(true);
+    vi.spyOn(first.value, 'readHasCrashed').mockReturnValue(true);
     check.mockRejectedValueOnce(new Error('Session crashed'));
 
     await expect(compilers.checkImportDiscovery(files)).rejects.toThrow('Session crashed');

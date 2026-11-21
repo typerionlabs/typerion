@@ -65,7 +65,7 @@ test('a saver is settled only with nothing unsaved: no edit waiting, no save goi
   );
   expect(closed.checkIsSettled()).toBe(false);
   const pending = createDraftSaver(
-    {...createFakeStore([]), isCreationPending: () => true},
+    {...createFakeStore([]), readIsCreationPending: () => true},
     OPENING,
     () => undefined,
     () => true
@@ -321,7 +321,7 @@ test('reverting during an in-flight save journals and then saves the revert', as
 });
 
 test('a locally held notebook starts in saving state while creation is unconfirmed', () => {
-  const store = {...createFakeStore([]), isCreationPending: () => true};
+  const store = {...createFakeStore([]), readIsCreationPending: () => true};
   const onState = vi.fn();
   const saver = createDraftSaver(store, OPENING, onState, () => true);
   saver.start();
@@ -332,7 +332,7 @@ test('an unconfirmed creation cannot produce a saved snapshot until the store co
   let isPending = true;
   const store = {
     ...createFakeStore([]),
-    isCreationPending: (id: string) => id === OPENING.id && isPending
+    readIsCreationPending: (id: string) => id === OPENING.id && isPending
   };
   const saver = createDraftSaver(
     store,
@@ -349,7 +349,7 @@ test('an unconfirmed creation cannot produce a saved snapshot until the store co
 test('a creation pending when a write finishes cannot be reported as a confirmed snapshot', async () => {
   const pending = createDeferred<SaveAnswer>();
   let isPending = false;
-  const store = {...createFakeStore([]), isCreationPending: () => isPending};
+  const store = {...createFakeStore([]), readIsCreationPending: () => isPending};
   store.save.mockReturnValueOnce(pending.promise);
   const saver = createDraftSaver(
     store,

@@ -190,7 +190,7 @@ export function listenForChartLimits(
     state.latestRequest = requestId;
     const source = frame.contentWindow;
     const generation = state.generation;
-    const isCurrent = (): boolean =>
+    const readIsCurrent = (): boolean =>
       !state.isReleased &&
       state.generation === generation &&
       state.latestRequest === requestId &&
@@ -199,13 +199,13 @@ export function listenForChartLimits(
       readFigure() === figure;
     const answer = async (): Promise<void> => {
       const reply = await computeChartRedrawReply(figure, chartId, () => onLimits(chartId, limits));
-      if (!isCurrent()) {
+      if (!readIsCurrent()) {
         return;
       }
       if (reply.redraw !== undefined) {
         onRedraw(reply.redraw);
       }
-      if (isCurrent()) {
+      if (readIsCurrent()) {
         source?.postMessage(
           {channel: RUNTIME_CHANNEL, type: 'show-chart-redraw', requestId, chartId, ...reply},
           sandboxOrigin

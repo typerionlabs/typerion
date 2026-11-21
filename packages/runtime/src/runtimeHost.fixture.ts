@@ -19,7 +19,7 @@ export type Runtime = {
   readonly frame: HTMLIFrameElement;
   readonly host: RuntimeHost;
   readonly messages: readonly RuntimeMessage[];
-  readonly waitFor: (isWanted: (message: RuntimeMessage) => boolean) => Promise<RuntimeMessage>;
+  readonly waitFor: (checkIsWanted: (message: RuntimeMessage) => boolean) => Promise<RuntimeMessage>;
 };
 
 export type CellResult = Extract<
@@ -63,7 +63,7 @@ export function startRuntime(
   document.body.append(frame);
   const messages: RuntimeMessage[] = [];
   const waiters: {
-    readonly isWanted: (message: RuntimeMessage) => boolean;
+    readonly checkIsWanted: (message: RuntimeMessage) => boolean;
     readonly resolve: (message: RuntimeMessage) => void;
   }[] = [];
   const host = createRuntimeHost(
@@ -71,7 +71,7 @@ export function startRuntime(
     sandboxOrigin,
     message => {
       messages.push(message);
-      for (const waiter of waiters.filter(candidate => candidate.isWanted(message))) {
+      for (const waiter of waiters.filter(candidate => candidate.checkIsWanted(message))) {
         waiters.splice(waiters.indexOf(waiter), 1);
         waiter.resolve(message);
       }
@@ -91,12 +91,12 @@ export function startRuntime(
     frame,
     host,
     messages,
-    waitFor: isWanted => {
-      const arrived = messages.find(isWanted);
+    waitFor: checkIsWanted => {
+      const arrived = messages.find(checkIsWanted);
       if (arrived !== undefined) {
         return Promise.resolve(arrived);
       }
-      return new Promise(resolve => waiters.push({isWanted, resolve}));
+      return new Promise(resolve => waiters.push({checkIsWanted: checkIsWanted, resolve}));
     }
   };
 }

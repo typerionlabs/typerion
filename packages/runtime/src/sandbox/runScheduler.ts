@@ -41,9 +41,9 @@ export function createRunScheduler<Step extends SchedulableStep, Context, Lane e
 }): {
   readonly add: (context: Context, steps: readonly Step[]) => Promise<void>;
   readonly has: (predicate: (context: Context, step: Step) => boolean) => boolean;
-  readonly hasQueued: (predicate: (context: Context, step: Step) => boolean) => boolean;
+  readonly findHasQueued: (predicate: (context: Context, step: Step) => boolean) => boolean;
   readonly readQueued: () => readonly {readonly context: Context; readonly step: Step}[];
-  readonly prune: (shouldDrop: (context: Context, step: Step) => boolean) => void;
+  readonly prune: (checkShouldDrop: (context: Context, step: Step) => boolean) => void;
 } {
   const entries: Entry<Step, Context>[] = [];
   const busyLanes = new Set<Lane>();
@@ -81,7 +81,7 @@ export function createRunScheduler<Step extends SchedulableStep, Context, Lane e
     });
   }
 
-  function hasConflict(entry: Entry<Step, Context>, earlier: Entry<Step, Context>): boolean {
+  function computeHasConflict(entry: Entry<Step, Context>, earlier: Entry<Step, Context>): boolean {
     if (checkIsConflict(entry.step, earlier.step)) {
       return true;
     }
@@ -141,9 +141,9 @@ export function createRunScheduler<Step extends SchedulableStep, Context, Lane e
           return (
             index !== -1 &&
             entry.state === 'queued' &&
-            !entries.slice(0, index).some(earlier => hasConflict(entry, earlier)) &&
+            !entries.slice(0, index).some(earlier => computeHasConflict(entry, earlier)) &&
             entry.state === 'queued' &&
-            (findBlocker(entry) !== undefined || canStart(entry))
+            (findBlocker(entry) !== undefined || computeCanStart(entry))
           );
         });
         if (candidate === undefined && version !== dispatchState.version) {
@@ -156,7 +156,7 @@ export function createRunScheduler<Step extends SchedulableStep, Context, Lane e
         if (blocker !== undefined) {
           skip(candidate, blocker);
         } else {
-          // canStart claims a lane before selecting an entry.
+          // `computeCanStart` claims a lane before selecting an entry.
           const lane = lanes.get(candidate);
           if (lane !== undefined) {
             lanes.delete(candidate);
@@ -170,7 +170,7 @@ export function createRunScheduler<Step extends SchedulableStep, Context, Lane e
   }
 
   const lanes = new Map<Entry<Step, Context>, Lane>();
-  function canStart(entry: Entry<Step, Context>): boolean {
+  function computeCanStart(entry: Entry<Step, Context>): boolean {
     try {
       const lane = hooks.readLane(entry.step);
       if (entry.state !== 'queued') {
@@ -213,17 +213,17 @@ export function createRunScheduler<Step extends SchedulableStep, Context, Lane e
         entry =>
           (entry.state === 'queued' || entry.state === 'running') && predicate(entry.context, entry.step)
       ),
-    hasQueued: predicate =>
+    findHasQueued: predicate =>
       entries.some(entry => entry.state === 'queued' && predicate(entry.context, entry.step)),
     readQueued: () =>
       entries.filter(entry => entry.state === 'queued').map(({context, step}) => ({context, step})),
-    prune: shouldDrop => {
+    prune: checkShouldDrop => {
       try {
         for (let index = entries.length - 1; index >= 0; index -= 1) {
           const entry = entries[index];
           if (
             entry?.state === 'queued' &&
-            shouldDrop(entry.context, entry.step) &&
+            checkShouldDrop(entry.context, entry.step) &&
             entry.state === 'queued'
           ) {
             end(entry);

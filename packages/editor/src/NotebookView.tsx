@@ -2578,18 +2578,18 @@ function retainDataHeldTargets(
   plan: RunPlan,
   request: RunRequest
 ): void {
-  const isData = (name: string): boolean =>
+  const findIsData = (name: string): boolean =>
     notebook.cells.some(cell => cell.name === name && cell.language === 'data');
   if (plan.kind === 'run') {
     for (const name of plan.satOut) {
-      if (isData(plan.waitingOnByCell.get(name) ?? name)) {
+      if (findIsData(plan.waitingOnByCell.get(name) ?? name)) {
         checking.heldDataTargets.add(name);
       }
     }
     return;
   }
   const cause = plan.cause;
-  if (cause?.kind !== 'type-errors' || !cause.cellNames.every(isData)) {
+  if (cause?.kind !== 'type-errors' || !cause.cellNames.every(findIsData)) {
     return;
   }
   retainDataBlockedRequest(checking, notebook, request);

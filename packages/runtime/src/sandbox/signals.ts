@@ -131,7 +131,7 @@ export function computed<T>(
     if (state.hasValue && state.checkedEpoch === graph.epoch) {
       return;
     }
-    if (!state.hasValue || hasChangedDependency(consumer.reads)) {
+    if (!state.hasValue || readHasChangedDependency(consumer.reads)) {
       state.checkedEpoch = graph.epoch;
       recompute();
     }
@@ -208,7 +208,7 @@ export function effect(run: () => void | (() => void)): () => void {
 
   const execute = (): void => {
     state.isQueued = false;
-    if (consumer.isDisposed || (state.hasRun && !hasChangedDependency(consumer.reads))) {
+    if (consumer.isDisposed || (state.hasRun && !readHasChangedDependency(consumer.reads))) {
       return;
     }
     if (consumer.isDisposed) {
@@ -472,7 +472,7 @@ function readCurrentVersion(source: Source): number {
 }
 
 /** A source that throws counts as changed. */
-function hasChangedDependency(reads: ReadonlyMap<Source, number>): boolean {
+function readHasChangedDependency(reads: ReadonlyMap<Source, number>): boolean {
   for (const [source, seenVersion] of reads) {
     try {
       source.refresh();

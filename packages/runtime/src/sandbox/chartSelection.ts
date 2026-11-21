@@ -69,13 +69,13 @@ export function createChartPick({
   bindingId,
   source,
   options,
-  isCurrent
+  readIsCurrent
 }: {
   readonly placer: ControlPlacer;
   readonly bindingId: string;
   readonly source: ChartPickSource;
   readonly options: ChartPickOptions;
-  readonly isCurrent: () => boolean;
+  readonly readIsCurrent: () => boolean;
 }): ChartPickBinding {
   const isPoint = options.pick === 'point' || options.pick === 'points';
   if (isPoint && source.kind === 'spec' && !checkHoldsRows(source.spec)) {
@@ -96,7 +96,7 @@ export function createChartPick({
   const axes = signal<readonly ChartPickAxis[] | undefined>(readNamedAxes());
   const state = {isDisposed: false};
   const controller = new AbortController();
-  const checkIsCurrent = (): boolean => !state.isDisposed && isCurrent();
+  const checkIsCurrent = (): boolean => !state.isDisposed && readIsCurrent();
   const readStart = (candidates: readonly ControlValue[]): readonly ChartPickPart[] => {
     for (const candidate of candidates) {
       if (v.is(chartPickValueSchema, candidate)) {

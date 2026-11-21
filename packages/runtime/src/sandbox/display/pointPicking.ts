@@ -112,7 +112,7 @@ export function attachPointPicking(
       indexes.add(point.index);
       selected.set(point.series, indexes);
     }
-    const isPicked = (mark: HoverMark): boolean =>
+    const readIsPicked = (mark: HoverMark): boolean =>
       mark.point !== undefined && selected.get(mark.point.series)?.has(mark.point.index) === true;
     for (const element of state.marked) {
       element.removeAttribute('data-mark-picked');
@@ -123,12 +123,12 @@ export function attachPointPicking(
       for (const [index, shape] of shapes.entries()) {
         const mark = marks[index];
         if (shape !== undefined && mark !== undefined) {
-          const attribute = isPicked(mark) ? 'data-mark-picked' : 'data-mark-unpicked';
+          const attribute = readIsPicked(mark) ? 'data-mark-picked' : 'data-mark-unpicked';
           shape.setAttribute(attribute, '');
         }
       }
     }
-    placeRings(marks.filter((mark, index) => shapes[index] === undefined && isPicked(mark)));
+    placeRings(marks.filter((mark, index) => shapes[index] === undefined && readIsPicked(mark)));
   };
 
   const placeRings = (marks: readonly HoverMark[]): void => {

@@ -342,7 +342,7 @@ export function createCompileTools(
   };
   /** A request the session couldn't serve leaves it as it was. Only a crash ends it. */
   const dropCrashed = (current: TypeScriptSession): void => {
-    if (!current.hasCrashed()) {
+    if (!current.readHasCrashed()) {
       return;
     }
     disposeCrashed(current);
@@ -372,7 +372,7 @@ export function createCompileTools(
     return discoverySession;
   };
   const dropDiscovery = (current: TypeScriptSession): void => {
-    if (!current.hasCrashed()) {
+    if (!current.readHasCrashed()) {
       return;
     }
     disposeCrashed(current);

@@ -15,7 +15,7 @@ type Frame = {
 };
 
 type TraceReader = {
-  readonly isStill: () => boolean;
+  readonly readIsStill: () => boolean;
   readonly snapshot: () => readonly Frame[];
   readonly stop: () => void;
 };
@@ -297,7 +297,7 @@ async function traceSlide(page: Page, act: () => Promise<void>): Promise<readonl
       nextFrame = requestAnimationFrame(step);
     };
     browser.drawerTrace = {
-      isStill: () => performance.now() - stillSince > slideMs,
+      readIsStill: () => performance.now() - stillSince > slideMs,
       snapshot: () => [...frames],
       stop: () => cancelAnimationFrame(nextFrame)
     };
@@ -311,7 +311,7 @@ async function traceSlide(page: Page, act: () => Promise<void>): Promise<readonl
       requestAnimationFrame(() => sampled.resolve());
       return sampled.promise;
     });
-    await page.waitForFunction(() => (window as DrawerWindow).drawerTrace?.isStill() === true);
+    await page.waitForFunction(() => (window as DrawerWindow).drawerTrace?.readIsStill() === true);
     return await page.evaluate(() => {
       const trace = (window as DrawerWindow).drawerTrace;
       if (trace === undefined) {

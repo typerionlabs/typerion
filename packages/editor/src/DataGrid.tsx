@@ -1285,7 +1285,7 @@ function useGridDocument(
   function discardPending(): void {
     setPending('none');
   }
-  function isPendingRow(row: number): boolean {
+  function computeIsPendingRow(row: number): boolean {
     return pending === 'shown' && row === rowCount - 1;
   }
 
@@ -1315,7 +1315,7 @@ function useGridDocument(
     restore,
     showPending,
     discardPending,
-    isPendingRow
+    computeIsPendingRow: computeIsPendingRow
   };
 }
 
@@ -1465,7 +1465,7 @@ function useGridEditing(
     navigation.select(edit.position, 'focus');
   }
   function advance(edit: Editing, draft: string, move: 'next' | 'down' | 'previous' | 'up'): void {
-    const isPendingBlank = document.isPendingRow(edit.position.row) && draft === '';
+    const isPendingBlank = document.computeIsPendingRow(edit.position.row) && draft === '';
     commit(edit, draft);
     const columnCount = readMoveColumnCount(document.records, edit.position, move);
     if (move === 'previous' || move === 'up') {
@@ -2054,7 +2054,7 @@ function useGridInput(
     if (move === 'next') {
       const advance = computeAdvance(focus, 'next', doc.rowCount, columnCount);
       if (advance.kind === 'grow') {
-        if (!doc.isPendingRow(focus.row)) {
+        if (!doc.computeIsPendingRow(focus.row)) {
           event.preventDefault();
           addRow();
           navigation.select(advance.position, 'focus');
@@ -2182,7 +2182,7 @@ function useGridInput(
       navigation.select({row: doc.rowCount - 1, column: focus.column}, 'focus');
       return;
     }
-    if (!isPrintableKey(event) || event.key === ' ') {
+    if (!checkIsPrintableKey(event) || event.key === ' ') {
       return;
     }
     event.preventDefault();
@@ -2527,7 +2527,7 @@ function useGridVimCommands(
   function deleteVimRows(count: number, register: VimRegisterModule): void {
     const rows = readRows(count);
     if (rows === undefined) {
-      if (doc.isPendingRow(focus.row)) {
+      if (doc.computeIsPendingRow(focus.row)) {
         doc.discardPending();
       }
       navigation.select(focus, readOwnedFocusIntent(gridRef.current, 'focus'));
@@ -2882,7 +2882,7 @@ function readGridShortcut(
   }
   return undefined;
 }
-function isPrintableKey(event: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey'>): boolean {
+function checkIsPrintableKey(event: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey'>): boolean {
   return event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey;
 }
 function readFieldAction(
@@ -2898,7 +2898,7 @@ function readFieldAction(
     case 'Escape':
       return 'cancel';
     default:
-      return isPrintableKey(event) ? 'type' : undefined;
+      return checkIsPrintableKey(event) ? 'type' : undefined;
   }
 }
 function readEditAction(

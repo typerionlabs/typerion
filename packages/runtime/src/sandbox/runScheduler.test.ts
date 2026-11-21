@@ -38,11 +38,11 @@ describe('run scheduler', () => {
     const second = h.scheduler.add({id: 'second', epoch: 'new'}, [step('reset', 'r')]);
     const consumer = (_context: Context, item: Step): boolean => item.name === 'consumer';
     expect(h.scheduler.has(consumer)).toBe(true);
-    expect(h.scheduler.hasQueued(consumer)).toBe(true);
+    expect(h.scheduler.findHasQueued(consumer)).toBe(true);
     expect(h.events).toEqual(['start first:input']);
     await h.settle('first:input');
     expect(h.scheduler.has(consumer)).toBe(true);
-    expect(h.scheduler.hasQueued(consumer)).toBe(false);
+    expect(h.scheduler.findHasQueued(consumer)).toBe(false);
     expect(h.events.at(-1)).toBe('start first:consumer');
     await h.settle('first:consumer');
     expect(h.scheduler.has(consumer)).toBe(false);

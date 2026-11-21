@@ -118,7 +118,7 @@ async function blockLocalNetwork(
 ): Promise<ReadonlyMap<string, HostRefusal>> {
   const check = createLocalNetworkCheck(allowed);
   const refused = new Map<string, HostRefusal>();
-  const isRefused = async (url: URL): Promise<boolean> => {
+  const checkIsRefused = async (url: URL): Promise<boolean> => {
     const reason = await check(url);
     if (reason !== undefined) {
       refused.set(url.hostname, reason);
@@ -126,7 +126,7 @@ async function blockLocalNetwork(
     return reason !== undefined;
   };
   await context.route('**/*', async route => {
-    if (await isRefused(new URL(route.request().url()))) {
+    if (await checkIsRefused(new URL(route.request().url()))) {
       await route.abort('blockedbyclient');
       return;
     }
@@ -136,7 +136,7 @@ async function blockLocalNetwork(
   await context.routeWebSocket(
     url => !allowed.includes(url.origin),
     async socket => {
-      if (await isRefused(new URL(socket.url()))) {
+      if (await checkIsRefused(new URL(socket.url()))) {
         await socket.close();
         return;
       }

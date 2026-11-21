@@ -239,7 +239,7 @@ function readTypeStarKeyword(node: SyntaxNode, source: string): SyntaxNode | nul
 }
 
 function readImportSpecifier(node: SyntaxNode, source: string): string | undefined {
-  if (!isImportSpecifier(node)) {
+  if (!checkIsImportSpecifier(node)) {
     return undefined;
   }
   const quote = source[node.from];
@@ -250,7 +250,7 @@ function readImportSpecifier(node: SyntaxNode, source: string): string | undefin
   return listTypeScriptImports(`import(${literal});`)?.[0]?.specifier;
 }
 
-function isImportSpecifier(node: SyntaxNode): boolean {
+function checkIsImportSpecifier(node: SyntaxNode): boolean {
   const parent = node.parent;
   if (parent === null) {
     return false;

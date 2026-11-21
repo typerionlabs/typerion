@@ -762,10 +762,10 @@ function computeBlankLines(source: string): Uint8Array {
   return blankLineAt;
 }
 
-function computeNextOffsets(source: string, isWanted: (character: string) => boolean): Int32Array {
+function computeNextOffsets(source: string, checkIsWanted: (character: string) => boolean): Int32Array {
   const next = new Int32Array(source.length + 1).fill(source.length);
   for (let index = source.length - 1; index >= 0; index -= 1) {
-    next[index] = isWanted(source[index] ?? '') ? index : readAt(next, index + 1);
+    next[index] = checkIsWanted(source[index] ?? '') ? index : readAt(next, index + 1);
   }
   return next;
 }

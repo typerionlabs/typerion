@@ -169,7 +169,7 @@ function createTsrsChecker(module: WasmModule): TypeScriptChecker {
           })),
         rename: (path, position, newName) => guard(() => renameOrRefuse(session, path, position, newName)),
         declarations: paths => new Map(Object.entries(guard(() => session.declarations([...paths])))),
-        hasCrashed: () => isCrashed,
+        readHasCrashed: () => isCrashed,
         dispose: () => {
           session.dispose();
         }

@@ -383,7 +383,7 @@ function computeSelections(
  */
 function readSharedSubplots(plot: PlottedElement): readonly {readonly xref: string; readonly yref: string}[] {
   const layout = plot._fullLayout as Readonly<Record<string, unknown>>;
-  const isShared = (name: string, first: string): boolean => {
+  const computeIsShared = (name: string, first: string): boolean => {
     const axis = layout[name.replace(/^([xy])/, '$1axis')] as {readonly matches?: unknown} | undefined;
     return name === first || axis?.matches === first;
   };
@@ -391,7 +391,7 @@ function readSharedSubplots(plot: PlottedElement): readonly {readonly xref: stri
     const [, xref = 'x', yref = 'y'] = /^(x\d*)(y\d*)$/.exec(subplot) ?? [];
     return {xref, yref};
   });
-  const shared = named.filter(({xref, yref}) => isShared(xref, 'x') && isShared(yref, 'y'));
+  const shared = named.filter(({xref, yref}) => computeIsShared(xref, 'x') && computeIsShared(yref, 'y'));
   if (shared.length === 0) {
     return [{xref: 'x', yref: 'y'}];
   }

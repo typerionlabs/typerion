@@ -80,7 +80,7 @@ export function CellEditor({
     view?.relabel(computeEditorLabel(cell.name, cell.language));
   }, [view, cell.name, cell.language]);
 
-  const isCurrent = useEffectEvent(() => readSource() === checkedSource);
+  const readIsCurrent = useEffectEvent(() => readSource() === checkedSource);
   // The latest links' fix, read when a tooltip's button is pressed, so new links don't redraw underlines.
   const applyFixRef = useRef(links.onApplyFix);
   useLayoutEffect(() => {
@@ -88,7 +88,7 @@ export function CellEditor({
   });
   const hasFixes = links.onApplyFix !== undefined;
   useEffect(() => {
-    if (view !== undefined && isCurrent()) {
+    if (view !== undefined && readIsCurrent()) {
       view.showProblems(
         problems,
         hasFixes ? (problem, fix) => applyFixRef.current?.(problem, fix) : undefined

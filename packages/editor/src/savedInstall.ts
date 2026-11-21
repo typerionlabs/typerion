@@ -197,13 +197,13 @@ function useRestore(page: InstallPage, restore: NotebookRestore | undefined): vo
 function computeCellChanges(live: readonly Cell[], saved: readonly Cell[]): CellChanges {
   const liveByName = new Map(live.map(cell => [cell.name, cell]));
   const savedNames = new Set(saved.map(cell => cell.name));
-  const isRecast = (cell: Cell): boolean => {
+  const computeIsRecast = (cell: Cell): boolean => {
     const before = liveByName.get(cell.name);
     return before !== undefined && checkIsRecast(before, cell);
   };
   const removed = new Set([
     ...live.filter(cell => !savedNames.has(cell.name)).map(cell => cell.name),
-    ...saved.filter(isRecast).map(cell => cell.name)
+    ...saved.filter(computeIsRecast).map(cell => cell.name)
   ]);
   return {
     removed,

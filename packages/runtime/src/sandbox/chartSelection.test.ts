@@ -37,7 +37,7 @@ test('restores a point into the new rows but rejects retired and foreign figure 
       specJson: JSON.stringify({data: {values: rows}, encoding: {x: {field: 'day'}}})
     },
     options: {pick: 'point', label: 'Day'},
-    isCurrent: () => true
+    readIsCurrent: () => true
   });
   await first.ready;
   session.endBody();
@@ -68,7 +68,7 @@ test('restores a point into the new rows but rejects retired and foreign figure 
       specJson: JSON.stringify({data: {values: changed}, encoding: {x: {field: 'day'}}})
     },
     options: {pick: 'point', label: 'Day'},
-    isCurrent: () => true
+    readIsCurrent: () => true
   });
   await next.ready;
   nextSession.endBody();
@@ -91,7 +91,7 @@ test('an empty points pick retains the source columns needed by SQL', async () =
     bindingId: 'empty',
     source: {kind: 'spec', spec: {data: {values: rows}}, specJson: JSON.stringify({data: {values: rows}})},
     options: {pick: 'points'},
-    isCurrent: () => true
+    readIsCurrent: () => true
   });
   await binding.ready;
   const picked = binding.value.get() as {readonly rows: readonly unknown[]};
@@ -109,7 +109,7 @@ test('point picks retain captured row order and source dates after the author re
     bindingId: 'captured',
     source: {kind: 'spec', spec, specJson: JSON.stringify(spec)},
     options: {pick: 'point'},
-    isCurrent: () => true
+    readIsCurrent: () => true
   });
   rows.reverse();
   await binding.ready;
@@ -133,7 +133,7 @@ test('points preserve captured row identities, order, and column metadata', asyn
     bindingId: 'points',
     source: {kind: 'spec', spec: {data: {values: rows}}, specJson: JSON.stringify({data: {values: rows}})},
     options: {pick: 'points'},
-    isCurrent: () => true
+    readIsCurrent: () => true
   });
   await binding.ready;
   session.endBody();
@@ -180,7 +180,7 @@ test('retains category authority independently of the discovered domain', async 
     bindingId: 'category',
     source: {kind: 'spec', spec, specJson},
     options: {pick: 'x', label: 'Named'},
-    isCurrent: () => true
+    readIsCurrent: () => true
   });
   await binding.ready;
   session.endBody();
@@ -248,7 +248,7 @@ test('independent color domains admit every view and keep the first swatch for s
     bindingId: 'independent',
     source: {kind: 'spec', spec, specJson: JSON.stringify(spec)},
     options: {pick: 'color'},
-    isCurrent: () => true
+    readIsCurrent: () => true
   });
   try {
     await binding.ready;

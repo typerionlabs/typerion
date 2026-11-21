@@ -171,7 +171,7 @@ export function createBrowserStore(): NotebookStore {
       }
       // A page that went away may hold unsaved work under this id, which a new notebook would bury. Checked
       // last before the add, so a journal written while storage opened is still seen.
-      if (hasJournalForCreate(id)) {
+      if (readHasJournalForCreate(id)) {
         throw new StoreRefusal('This browser already has unsaved work for a notebook with this id.');
       }
       const added: Draft = {id, text, title, editedAt: Date.now(), version: 1};
@@ -322,7 +322,7 @@ function retiredKey(id: string): string {
 }
 
 /** A create must not bury a journal it cannot read or enumerate. */
-function hasJournalForCreate(id: string): boolean {
+function readHasJournalForCreate(id: string): boolean {
   try {
     const prefix = `${JOURNAL_PREFIX}${id}:`;
     return Array.from({length: localStorage.length}, (_, index) => localStorage.key(index)).some(key =>

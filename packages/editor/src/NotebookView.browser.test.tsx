@@ -43,7 +43,7 @@ vi.mock('#/textRendering.ts', {spy: true});
 type CheckAnswer = Awaited<ReturnType<NotebookChecker['check']>>;
 
 type HeldCheck = {
-  readonly canHold: (notebook: Notebook) => boolean;
+  readonly checkCanHold: (notebook: Notebook) => boolean;
   readonly release: Promise<CheckAnswer | undefined>;
   readonly onAnswer: (answer: CheckAnswer) => void;
 };
@@ -158,7 +158,7 @@ vi.mock('@typerionlabs/compiler/browser', async original => {
         ...checker,
         check: (...args: Parameters<NotebookChecker['check']>) => {
           const held = checkDelivery.current;
-          const isHeld = held?.canHold(args[0]) ?? false;
+          const isHeld = held?.checkCanHold(args[0]) ?? false;
           if (isHeld) {
             checkDelivery.current = undefined;
           }
@@ -2242,7 +2242,8 @@ function holdDataCheck(
   const answer = createDeferred<CheckAnswer>();
   const release = createDeferred<CheckAnswer | undefined>();
   const held: HeldCheck = {
-    canHold: notebook => notebook.cells.some(cell => cell.name === cellName && cell.source.includes(source)),
+    checkCanHold: notebook =>
+      notebook.cells.some(cell => cell.name === cellName && cell.source.includes(source)),
     release: release.promise,
     onAnswer: answer.resolve
   };

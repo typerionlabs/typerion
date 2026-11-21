@@ -23,7 +23,7 @@ const CELL_READ_PATTERN = /(?<![\w.])cell\.([a-z][a-z0-9_]*):::?/g;
 /** A string, `"…"` or `'…'`, or a comment, `#…` to the line's end. */
 const STRING_OR_COMMENT_PATTERN = /"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|#[^\n]*/g;
 
-/** How much of the code before a string `isKept` is shown, which is enough to name the call it's in. */
+/** How much of the code before a string `checkIsKept` is shown, which is enough to name the call it's in. */
 const KEPT_CONTEXT_LENGTH = 64;
 
 /*
@@ -56,16 +56,16 @@ export function listRCellImports(source: string): readonly string[] {
 
 /**
  * `source` with each string and comment blanked to spaces, so what reads as code there is code, and
- * every place stays where it was. A string `isKept` is given the code just before, which it can keep.
+ * every place stays where it was. A string `checkIsKept` is given the code just before, which it can keep.
  */
 export function blankRStringsAndComments(
   source: string,
-  isKept: (before: string) => boolean = () => false
+  checkIsKept: (before: string) => boolean = () => false
 ): string {
   return source.replace(STRING_OR_COMMENT_PATTERN, (match, offset: number) => {
     const isString = !match.startsWith('#');
     const before = source.slice(Math.max(0, offset - KEPT_CONTEXT_LENGTH), offset);
-    return isString && isKept(before) ? match : ' '.repeat(match.length);
+    return isString && checkIsKept(before) ? match : ' '.repeat(match.length);
   });
 }
 

@@ -267,17 +267,17 @@ type CellRun = {
   readonly execution: ExecutionAuthority;
   readonly language: CellLanguage;
   readonly beginBody: () => void;
-  readonly hasBodyBegun: () => boolean;
-  readonly hasBodyEnded: () => boolean;
+  readonly readHasBodyBegun: () => boolean;
+  readonly readHasBodyEnded: () => boolean;
   readonly bodyBegun: Promise<void>;
   readonly abandon: () => void;
-  readonly isAbandoned: () => boolean;
+  readonly readIsAbandoned: () => boolean;
   readonly readModule: (specifier: string) => Readonly<Record<string, unknown>>;
   readonly endBody: () => void;
   readonly prepareDisplay: () => Promise<void>;
   readonly stopEffects: () => void;
   readonly throwIfFailed: () => void;
-  readonly hasFinished: () => boolean;
+  readonly readHasFinished: () => boolean;
   readonly markFinished: () => void;
   readonly dispose: () => void;
   readonly controls: ControlSession;
@@ -846,7 +846,7 @@ function createCellConsole(cellName: string): Console {
     LOG_LEVELS.map(level => [
       level,
       (...values: unknown[]) => {
-        if (cellRun !== undefined && runByCell.get(cellName) === cellRun && !cellRun.isAbandoned()) {
+        if (cellRun !== undefined && runByCell.get(cellName) === cellRun && !cellRun.readIsAbandoned()) {
           queueLog(cellName, cellRun.generation, level, values);
         }
       }
@@ -1040,7 +1040,7 @@ function acceptControlMove(
 
 /** @sideEffect Keeps a native cell's moved value and runs its body again, which reads it. */
 function acceptNativeValueMove(cellName: string, cellRun: CellRun): void {
-  if (cellRun.hasBodyEnded()) {
+  if (cellRun.readHasBodyEnded()) {
     keptControlsByCell.set(cellName, cellRun.controls.keep());
   }
   queueRerun(cellName, 'change');
@@ -1054,7 +1054,7 @@ function acceptFileControlMove(
   if (!checkIsFileChoice(message.value)) {
     return;
   }
-  if (cellRun.hasBodyEnded()) {
+  if (cellRun.readHasBodyEnded()) {
     keptControlsByCell.set(message.cellName, cellRun.controls.keep());
   }
   if (checkNeedsFileBodyRun(cellRun)) {
@@ -1068,7 +1068,7 @@ function checkIsFileChoice(value: ControlValue): value is Extract<ControlValue, 
 
 /** Native readers and unfinished script bodies must evaluate again to consume moved file bytes. */
 function checkNeedsFileBodyRun(cellRun: CellRun): boolean {
-  return checkIsNativeLanguage(cellRun.language) || !cellRun.hasFinished();
+  return checkIsNativeLanguage(cellRun.language) || !cellRun.readHasFinished();
 }
 
 function checkIsNativeLanguage(language: CellLanguage): language is LaneLanguage {
@@ -1337,7 +1337,7 @@ function readChartOwner(message: ChartQuery): CellRun | undefined {
 function checkIsCurrentChartGeneration(owner: CellRun, message: ChartQuery): boolean {
   return (
     owner.language === 'python' &&
-    !owner.isAbandoned() &&
+    !owner.readIsAbandoned() &&
     owner.generation === message.generation &&
     generationByCell.get(message.cellName) === message.generation
   );
@@ -1867,7 +1867,7 @@ function readNotebookExecution(
     execute: pending.execute,
     heldCells: pending.heldCells,
     rootNames,
-    hasFinished: checkHasFinishedCell
+    readHasFinished: checkHasFinishedCell
   };
   return planExecution(steps, selection);
 }
@@ -2072,7 +2072,7 @@ function finishExecutionBatch(batch: ExecutionBatch): void {
 
 /** @sideEffect Consumes queued auxiliary bodies covered by an explicit same-incarnation execution. */
 function consumeCoveredQueuedSteps(execution: ExecutionAuthority, steps: readonly ExecutableStep[]): void {
-  if (!runScheduler.hasQueued(batch => batch.mode !== 'source')) {
+  if (!runScheduler.findHasQueued(batch => batch.mode !== 'source')) {
     return;
   }
   const names = new Set(steps.map(step => step.name));
@@ -2106,9 +2106,11 @@ function checkHasAuxiliaryCoverage(
   const matches = (batch: ExecutionBatch, pending: ExecutableStep): boolean =>
     checkIsScheduledBody(execution, step, batch, pending);
   if (mode === 'remount') {
-    return runScheduler.hasQueued((batch, pending) => batch.mode === 'remount' && matches(batch, pending));
+    return runScheduler.findHasQueued(
+      (batch, pending) => batch.mode === 'remount' && matches(batch, pending)
+    );
   }
-  return mode === 'start' ? runScheduler.has(matches) : runScheduler.hasQueued(matches);
+  return mode === 'start' ? runScheduler.has(matches) : runScheduler.findHasQueued(matches);
 }
 
 function checkIsScheduledBody(
@@ -2496,7 +2498,7 @@ async function runLaneCell(execution: ExecutionAuthority, step: LaneStep): Promi
 }
 
 function checkIsCurrentNativeRun(cellName: string, owner: CellRun): boolean {
-  return runByCell.get(cellName) === owner && !owner.isAbandoned();
+  return runByCell.get(cellName) === owner && !owner.readIsAbandoned();
 }
 
 /** @sideEffect Accepts native declarations, validates the result, and publishes its owned module. */
@@ -2696,7 +2698,7 @@ function admitNativeChart(
     ),
     source: chart.source,
     options: call.options,
-    isCurrent: () => owner.hasFinished() && !owner.isAbandoned()
+    readIsCurrent: () => owner.readHasFinished() && !owner.readIsAbandoned()
   });
   if (result.kind === 'failed') {
     binding.dispose();
@@ -3207,7 +3209,7 @@ function readOwnedStep(cellName: string): CellStep | undefined {
 /** @sideEffect Stops owned effects and pending display discovery until the cell publishes. */
 function stopPendingScriptCell(cellName: string): void {
   const cellRun = runByCell.get(cellName);
-  if (cellRun === undefined || cellRun.hasFinished()) {
+  if (cellRun === undefined || cellRun.readHasFinished()) {
     return;
   }
   cellRun.stopEffects();
@@ -3467,7 +3469,7 @@ function finishCellModule(
   );
   const pendingControlChanges: {readonly controlId: number; readonly value: ControlValue}[] = [];
   cellRun.watchControls((controlId, value) => {
-    if (!cellRun.hasFinished()) {
+    if (!cellRun.readHasFinished()) {
       pendingControlChanges.push({controlId, value});
       return;
     }
@@ -3595,7 +3597,7 @@ async function tryCellModule(
   try {
     return await importing;
   } catch (error) {
-    if (cellRun.isAbandoned() || !checkIsBeforeBody(error, cellRun)) {
+    if (cellRun.readIsAbandoned() || !checkIsBeforeBody(error, cellRun)) {
       throw error;
     }
     return undefined;
@@ -3638,7 +3640,7 @@ function readFileOwner(step: TypeScriptStep): FileOwner {
 
 /** A parse or link error, which comes before any of the cell's body runs. */
 function checkIsBeforeBody(error: unknown, cellRun: CellRun): boolean {
-  return error instanceof SyntaxError && !cellRun.hasBodyBegun();
+  return error instanceof SyntaxError && !cellRun.readHasBodyBegun();
 }
 
 /**
@@ -3818,14 +3820,14 @@ function createCellRun(
       }
       body.resolve();
     },
-    hasBodyBegun: () => state.tracking !== undefined,
+    readHasBodyBegun: () => state.tracking !== undefined,
     readLeakedGlobals: () => state.leakedGlobals,
-    hasBodyEnded: () => state.isBodyDone,
+    readHasBodyEnded: () => state.isBodyDone,
     bodyBegun,
     abandon: () => {
       state.isAbandoned = true;
     },
-    isAbandoned: () => state.isAbandoned,
+    readIsAbandoned: () => state.isAbandoned,
     readModule: specifier => {
       const values = modules[specifier];
       if (values === undefined) {
@@ -3841,7 +3843,7 @@ function createCellRun(
         throw state.failure.error;
       }
     },
-    hasFinished: () => state.isFinished,
+    readHasFinished: () => state.isFinished,
     markFinished: () => {
       state.isFinished = true;
     },
@@ -3996,12 +3998,12 @@ function createRunViewParts(
     reducedMotion,
     face,
     selectChart: (figureText, options, source) => {
-      const isCurrent = (): boolean =>
+      const readIsCurrent = (): boolean =>
         !state.isDisposed &&
         !state.isStopped &&
         !state.isAbandoned &&
         generationByCell.get(cellName) === generation;
-      if (!isCurrent()) {
+      if (!readIsCurrent()) {
         throw new Error(`cell:${cellName}'s run ended before it drew its chart.`);
       }
       const binding = createChartPick({
@@ -4009,7 +4011,7 @@ function createRunViewParts(
         bindingId: readChartBindingId(cellName, figureText, options, 'every-run'),
         source,
         options,
-        isCurrent
+        readIsCurrent: readIsCurrent
       });
       preparation.ready = binding.ready;
       return binding;
@@ -4053,7 +4055,7 @@ function releaseUnusedChartIdentity(cellName: string, controls: readonly Control
  */
 function readCellRun(cellName: string, runKey: number): CellRun {
   const cellRun = runByCell.get(cellName);
-  if (cellRun?.key !== runKey || cellRun.isAbandoned()) {
+  if (cellRun?.key !== runKey || cellRun.readIsAbandoned()) {
     throw new Error(`cell:${cellName}'s run ended before its modules arrived.`);
   }
   return cellRun;
@@ -4106,7 +4108,7 @@ function checkIsCoveredTick(
   return (
     cause === 'tick' &&
     execution !== undefined &&
-    runScheduler.hasQueued((batch, step) => batch.execution === execution && step.name === name)
+    runScheduler.findHasQueued((batch, step) => batch.execution === execution && step.name === name)
   );
 }
 

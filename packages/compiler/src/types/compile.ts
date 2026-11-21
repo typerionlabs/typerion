@@ -214,7 +214,7 @@ export type TypeScriptSession = {
    * Whether a call ended the session, as against failing one request it couldn't serve, such as text
    * holding a NUL. Every call throws once it has.
    */
-  readonly hasCrashed: () => boolean;
+  readonly readHasCrashed: () => boolean;
   readonly dispose: () => void;
 };
 

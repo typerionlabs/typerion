@@ -2499,14 +2499,14 @@ async function runShared(cells: readonly RunCell[]): Promise<{
   return {runtime, from, results: since().flatMap(message => readCellResult(message) ?? []), since};
 }
 
-/** The first message since `from` that `isWanted`, as it arrives. */
+/** The first message since `from` that `checkIsWanted`, as it arrives. */
 function waitSince(
   runtime: Runtime,
   from: number,
-  isWanted: (message: RuntimeMessage) => boolean
+  checkIsWanted: (message: RuntimeMessage) => boolean
 ): Promise<RuntimeMessage> {
   const seen = new Set(runtime.messages.slice(0, from));
-  return runtime.waitFor(message => !seen.has(message) && isWanted(message));
+  return runtime.waitFor(message => !seen.has(message) && checkIsWanted(message));
 }
 
 function readExports(result: CellResult | undefined): readonly (readonly [string, string])[] {

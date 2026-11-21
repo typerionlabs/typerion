@@ -20,7 +20,7 @@ type SilentWorker = CheckerWorker & {
   readonly sent: readonly CheckerRequest[];
   readonly reply: (reply: CheckerReply) => void;
   readonly die: () => void;
-  readonly isTerminated: () => boolean;
+  readonly readIsTerminated: () => boolean;
 };
 
 /*
@@ -352,7 +352,7 @@ export const exact: 42 = answer;
         kind: 'unanswered',
         message: 'The checker made no progress for 60 seconds.'
       });
-      expect(silent.isTerminated()).toBe(true);
+      expect(silent.readIsTerminated()).toBe(true);
     } finally {
       vi.useRealTimers();
     }
@@ -372,7 +372,7 @@ export const exact: 42 = answer;
       silent.reply({kind: 'crashed', id: 0, message: 'Done at last.'});
 
       expect(await held).toEqual({kind: 'crashed', message: 'Done at last.'});
-      expect(silent.isTerminated()).toBe(false);
+      expect(silent.readIsTerminated()).toBe(false);
     } finally {
       vi.useRealTimers();
     }
@@ -1320,7 +1320,7 @@ number: int = "not an integer"
     stopped.dispose();
 
     expect(await held).toEqual({kind: 'unanswered', message: 'The checker was stopped.'});
-    expect(silent.isTerminated()).toBe(true);
+    expect(silent.readIsTerminated()).toBe(true);
   });
 });
 
@@ -1422,6 +1422,6 @@ function createSilentWorker(): SilentWorker {
     die: () => {
       events.dispatchEvent(new Event('error'));
     },
-    isTerminated: () => isTerminated
+    readIsTerminated: () => isTerminated
   };
 }

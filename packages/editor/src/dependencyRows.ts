@@ -88,7 +88,7 @@ export function computePackageRows(
   );
   const resolved = ECOSYSTEMS.flatMap(source =>
     Object.entries(lock.resolved[source] ?? {})
-      .filter(([name]) => !hasPin(lock.packages, source, name))
+      .filter(([name]) => !findHasPin(lock.packages, source, name))
       .map(([name, pin]): PackageRow => ({
         source,
         name,
@@ -102,7 +102,7 @@ export function computePackageRows(
       }))
   );
   const failed = (check?.packageFailures ?? [])
-    .filter(entry => !hasPin(lock.packages, entry.ecosystem, entry.name))
+    .filter(entry => !findHasPin(lock.packages, entry.ecosystem, entry.name))
     .map((entry): PackageRow => ({
       source: entry.ecosystem,
       name: entry.name,
@@ -190,7 +190,7 @@ function normalizeName(source: PackageRow['source'], name: string): string {
   return name;
 }
 
-function hasPin(tables: LockTables, source: LockEcosystem, name: string): boolean {
+function findHasPin(tables: LockTables, source: LockEcosystem, name: string): boolean {
   return Object.keys(tables[source] ?? {}).some(
     key => normalizeName(source, key) === normalizeName(source, name)
   );

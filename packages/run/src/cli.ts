@@ -108,10 +108,10 @@ function readArgs(
   }
   const files = given.filter(arg => !arg.startsWith('-'));
   const flags = given.filter(arg => arg.startsWith('-'));
-  const isKnown = (flag: string): boolean => flag === JSON_FLAG || flag.startsWith(TIMEOUT_FLAG);
+  const parseIsKnown = (flag: string): boolean => flag === JSON_FLAG || flag.startsWith(TIMEOUT_FLAG);
   const timeoutS = readTimeout(flags);
   const [file] = files;
-  if (file === undefined || files.length > 1 || !flags.every(isKnown) || timeoutS === undefined) {
+  if (file === undefined || files.length > 1 || !flags.every(parseIsKnown) || timeoutS === undefined) {
     return {kind: 'wrong'};
   }
   return {kind: 'run', file, isJson: flags.includes(JSON_FLAG), timeoutS};

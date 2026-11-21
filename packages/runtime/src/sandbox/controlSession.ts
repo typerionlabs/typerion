@@ -128,7 +128,7 @@ export function createControlSession(
     state.claimed = undefined;
   };
 
-  const isBodyOpen = (): boolean => !state.isBodyDone;
+  const readIsBodyOpen = (): boolean => !state.isBodyDone;
   const placer: ControlPlacer = {
     claim: (kind, label) => {
       if (state.isBodyDone) {
@@ -143,7 +143,11 @@ export function createControlSession(
       const occurrence = records.filter(record => record.label === label).length;
       const entry = findKept(entries, kind, label, label === undefined ? id : occurrence);
       state.claimed = entry;
-      return {id, starts: entry === undefined ? NO_STARTS : listStarts(entry), isBodyOpen};
+      return {
+        id,
+        starts: entry === undefined ? NO_STARTS : listStarts(entry),
+        readIsBodyOpen: readIsBodyOpen
+      };
     },
     add: record => {
       records.push(record);
@@ -168,7 +172,7 @@ export function createControlSession(
         return {
           id,
           starts: state.claimed === undefined ? NO_STARTS : listStarts(state.claimed),
-          isBodyOpen: () => false
+          readIsBodyOpen: () => false
         };
       },
       add: placer.add
@@ -233,7 +237,7 @@ export function createControlSession(
             return {
               id: descriptor.id,
               starts,
-              isBodyOpen: () => false
+              readIsBodyOpen: () => false
             };
           },
           add: placer.add
@@ -405,14 +409,14 @@ export function makeControl(
  */
 export function createImportedPlacer(
   own: ControlPlacer,
-  isOwnBodyOpen: () => boolean,
+  readIsOwnBodyOpen: () => boolean,
   readRunning: () => ControlPlacer | undefined,
   notebook: string
 ): ControlPlacer {
   const state: {target: ControlPlacer} = {target: own};
   return {
     claim: (kind, label) => {
-      state.target = isOwnBodyOpen() ? own : (readRunning() ?? refuseOutsideRun(notebook));
+      state.target = readIsOwnBodyOpen() ? own : (readRunning() ?? refuseOutsideRun(notebook));
       return state.target.claim(kind, label);
     },
     add: record => state.target.add(record)

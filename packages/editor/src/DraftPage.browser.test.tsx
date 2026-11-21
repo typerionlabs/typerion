@@ -261,7 +261,7 @@ test('creation confirmation updates the mounted draft state through its store su
   const observed = vi.fn();
   const selected: NotebookStore = {
     ...host.store,
-    isCreationPending: id => id === OTHER_ID && isPending,
+    readIsCreationPending: id => id === OTHER_ID && isPending,
     subscribe: listener => {
       listeners.add(listener);
       const unsubscribe = host.store.subscribe(listener);

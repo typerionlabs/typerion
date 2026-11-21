@@ -97,7 +97,7 @@ export function RangeSlider({
     unit,
     className: classes.thumb,
     isDisabled,
-    isDragHeld: drag.isHeld,
+    readIsDragHeld: drag.readIsHeld,
     moveEnd
   };
   return (
@@ -165,7 +165,7 @@ function RangeThumb({
   unit,
   className,
   isDisabled,
-  isDragHeld,
+  readIsDragHeld,
   moveEnd
 }: {
   rangeEnd: End;
@@ -177,13 +177,13 @@ function RangeThumb({
   unit: string | undefined;
   className: string;
   isDisabled: boolean;
-  isDragHeld: () => boolean;
+  readIsDragHeld: () => boolean;
   moveEnd: (end: End, moved: number) => void;
 }) {
   const {locale} = useLocale();
   const valueText = joinUnit(formatControlValue(own, locale), unit);
   const availability = isDisabled ? 'disabled' : 'enabled';
-  const canAcceptNativeChange = useTouchOwnership(inputRef, availability);
+  const readCanAcceptNativeChange = useTouchOwnership(inputRef, availability);
   useValueText(inputRef, valueText);
   useEarlyInput(
     id,
@@ -214,7 +214,7 @@ function RangeThumb({
       suppressHydrationWarning
       onChange={event => {
         // A drag the track follows moves the thumbs itself.
-        if (!isDisabled && !isDragHeld() && canAcceptNativeChange()) {
+        if (!isDisabled && !readIsDragHeld() && readCanAcceptNativeChange()) {
           moveEnd(rangeEnd, computeNativeValue(track, Number(event.currentTarget.value)));
         }
       }}
@@ -366,7 +366,7 @@ function useThumbDrag({
   useEffect(() => () => dragRef.current?.release(), []);
   return {
     isDragging,
-    isHeld: (): boolean => dragRef.current !== undefined,
+    readIsHeld: (): boolean => dragRef.current !== undefined,
     trackHandlers: {
       onPointerDown: (event: PointerEvent<HTMLDivElement>): void => {
         if (isDisabled || event.button !== 0) {

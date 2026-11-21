@@ -274,10 +274,10 @@ function checkPublicTargets(
   ownerByModule: ReadonlyMap<string, string>,
   entries: ReadonlySet<string>
 ): boolean {
-  const isPublicTarget = (target: string): boolean =>
+  const computeIsPublicTarget = (target: string): boolean =>
     modules.has(target) && (!ownerByModule.has(target) || entries.has(target));
   return [graph.imports, ...graph.notebooks.map(notebook => notebook.imports)].every(map =>
-    Object.values(map).every(isPublicTarget)
+    Object.values(map).every(computeIsPublicTarget)
   );
 }
 

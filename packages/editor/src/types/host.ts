@@ -113,7 +113,7 @@ export type NotebookStore = {
    * The store holds this notebook, but its creation is not yet confirmed. Notify `subscribe` when this
    * changes. Omitted means never pending.
    */
-  readonly isCreationPending?: (id: string) => boolean;
+  readonly readIsCreationPending?: (id: string) => boolean;
   readonly open: (id: string) => Promise<NotebookOpening | undefined>;
   /** Reads canonical source and version without adopting or deleting recovery journals. */
   readonly readSaved: (id: string) => Promise<NotebookOpening | undefined>;

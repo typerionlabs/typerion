@@ -52,7 +52,7 @@ type SvgZoomMap = NonNullable<SvgFigure['zoom']>;
 type PendingRedraw = {
   readonly requestId: number;
   readonly chartId: number;
-  readonly isCurrent: () => boolean;
+  readonly readIsCurrent: () => boolean;
   readonly resolve: (redraw: ChartRedraw | undefined) => void;
 };
 
@@ -445,10 +445,10 @@ function draw(display: FigureValue, theme: FrameTheme): Promise<void> {
   state.shown += 1;
   const token = state.shown;
   state.isPending = true;
-  const isCurrent = (): boolean => token === state.shown;
-  return drawFigure(display, theme, isCurrent).then(
+  const readIsCurrent = (): boolean => token === state.shown;
+  return drawFigure(display, theme, readIsCurrent).then(
     () => {
-      if (!isCurrent()) {
+      if (!readIsCurrent()) {
         return;
       }
       state.isPending = false;
@@ -456,7 +456,7 @@ function draw(display: FigureValue, theme: FrameTheme): Promise<void> {
       reportSize();
     },
     (error: unknown) => {
-      if (!isCurrent()) {
+      if (!readIsCurrent()) {
         return;
       }
       console.error('The figure could not be drawn.', error);
@@ -468,26 +468,30 @@ function draw(display: FigureValue, theme: FrameTheme): Promise<void> {
 }
 
 /** @sideEffect Releases the last figure, and draws this one into the frame. */
-async function drawFigure(display: FigureValue, theme: FrameTheme, isCurrent: () => boolean): Promise<void> {
+async function drawFigure(
+  display: FigureValue,
+  theme: FrameTheme,
+  readIsCurrent: () => boolean
+): Promise<void> {
   applyViewTheme(document, theme);
   // A figure drawn again keeps the reader's focus on it.
   const focus = document.activeElement === root ? 'restore' : 'preserve';
   releaseFigure();
   await chartFont;
-  if (!isCurrent()) {
+  if (!readIsCurrent()) {
     return;
   }
-  const release = await drawKind(display, theme, isCurrent);
-  commitFigure(release, isCurrent, focus);
+  const release = await drawKind(display, theme, readIsCurrent);
+  commitFigure(release, readIsCurrent, focus);
 }
 
 /** @sideEffect Releases a retired draw, or publishes the current figure and restores its focus. */
 function commitFigure(
   release: (() => void) | undefined,
-  isCurrent: () => boolean,
+  readIsCurrent: () => boolean,
   focus: 'restore' | 'preserve'
 ): void {
-  if (!isCurrent()) {
+  if (!readIsCurrent()) {
     release?.();
     return;
   }
@@ -514,17 +518,20 @@ function releaseFigure(): void {
 async function drawKind(
   display: FigureValue,
   theme: FrameTheme,
-  isCurrent: () => boolean
+  readIsCurrent: () => boolean
 ): Promise<(() => void) | undefined> {
-  const picking = createFigurePicking(display.pick, isCurrent);
+  const picking = createFigurePicking(display.pick, readIsCurrent);
   if (display.kind === 'svg') {
-    return drawSvg(display, picking, createFigureZooming(isCurrent), isCurrent);
+    return drawSvg(display, picking, createFigureZooming(readIsCurrent), readIsCurrent);
   }
-  const interactions: FigureInteractions = {picking, zoom: createFigureZooming(isCurrent)};
+  const interactions: FigureInteractions = {picking, zoom: createFigureZooming(readIsCurrent)};
   if (display.kind === 'plotly') {
-    return rememberPlotlyDrawing(await showPlotly(root, display, theme, isCurrent, interactions), isCurrent);
+    return rememberPlotlyDrawing(
+      await showPlotly(root, display, theme, readIsCurrent, interactions),
+      readIsCurrent
+    );
   }
-  return showVegaLite(root, display, theme, isCurrent, interactions);
+  return showVegaLite(root, display, theme, readIsCurrent, interactions);
 }
 
 /** @sideEffect Owns the native drawing's gesture listeners and shared reset callback. */
@@ -532,14 +539,14 @@ function drawSvg(
   display: SvgFigure,
   picking: FigurePicking | undefined,
   zooming: FigureInteractions['zoom'],
-  isCurrent: () => boolean
+  readIsCurrent: () => boolean
 ): (() => void) | undefined {
   const release = showSvg(root, display, picking);
   if (display.zoom === undefined) {
     return release;
   }
   try {
-    const releaseZoom = drawSvgZoom(display, picking, zooming, isCurrent);
+    const releaseZoom = drawSvgZoom(display, picking, zooming, readIsCurrent);
     return () => {
       releaseZoom();
       release?.();
@@ -555,7 +562,7 @@ function drawSvgZoom(
   display: SvgFigure,
   picking: FigurePicking | undefined,
   zooming: FigureInteractions['zoom'],
-  isCurrent: () => boolean
+  readIsCurrent: () => boolean
 ): () => void {
   const svg = root.querySelector('svg');
   if (svg === null || display.zoom === undefined) {
@@ -566,7 +573,7 @@ function drawSvgZoom(
     const zoom = attachSvgZoom(root, display.zoom, {
       showHint: createGestureHint(root),
       onLimits: limits =>
-        requestChartRedraw(display, limits, () => isCurrent() && !zoom.checkHasPendingGesture()),
+        requestChartRedraw(display, limits, () => readIsCurrent() && !zoom.checkHasPendingGesture()),
       isPicked: picking !== undefined
     });
     zooming.onReady(zoom.reset);
@@ -620,9 +627,9 @@ function postChartLimits(pending: PendingRedraw, limits: ChartLimits | undefined
 function requestChartRedraw(
   display: SvgFigure,
   limits: ChartLimits | undefined,
-  isCurrent: () => boolean
+  readIsCurrent: () => boolean
 ): Promise<ChartRedraw | undefined> {
-  if (!isCurrent()) {
+  if (!readIsCurrent()) {
     return Promise.resolve(undefined);
   }
   const {chartId} = display;
@@ -632,7 +639,9 @@ function requestChartRedraw(
   retireChartRedraw();
   state.nextRedraw += 1;
   const requestId = state.nextRedraw;
-  return new Promise(resolve => postChartLimits({requestId, chartId, isCurrent, resolve}, limits));
+  return new Promise(resolve =>
+    postChartLimits({requestId, chartId, readIsCurrent: readIsCurrent, resolve}, limits)
+  );
 }
 
 /** @sideEffect Retires a replaced drawing's pending answer without changing its current drawing. */
@@ -691,7 +700,7 @@ function readCurrentRedrawChart(
 ): {readonly display: SvgFigure; readonly theme: FrameTheme} | undefined {
   const current = state.latest;
   if (
-    !pending.isCurrent() ||
+    !pending.readIsCurrent() ||
     current?.display.kind !== 'svg' ||
     current.display.chartId !== pending.chartId
   ) {
@@ -731,19 +740,19 @@ function showRedrawFailure(reason: string): void {
   reportSize();
 }
 
-function createFigureZooming(isCurrent: () => boolean): FigureInteractions['zoom'] {
+function createFigureZooming(readIsCurrent: () => boolean): FigureInteractions['zoom'] {
   return {
     onReady: reset => {
-      if (isCurrent()) {
+      if (readIsCurrent()) {
         state.resetZoom = () => {
-          if (isCurrent()) {
+          if (readIsCurrent()) {
             return reset();
           }
         };
       }
     },
     onZoom: isZoomed => {
-      if (isCurrent()) {
+      if (readIsCurrent()) {
         postZoom(isZoomed);
       }
     }
@@ -820,7 +829,7 @@ function checkHasSamePlotlyInks(
 
 function createFigurePicking(
   binding: FigureValue['pick'],
-  isCurrent: () => boolean
+  readIsCurrent: () => boolean
 ): FigurePicking | undefined {
   if (binding === undefined) {
     return undefined;
@@ -829,13 +838,13 @@ function createFigurePicking(
     binding,
     readPick: () => state.pick,
     onReady: show => {
-      if (isCurrent()) {
+      if (readIsCurrent()) {
         state.showPick = show;
         show(state.pick);
       }
     },
     onPick: pick => {
-      if (!isCurrent() || readBindingId(state.latest?.display) !== binding.bindingId) {
+      if (!readIsCurrent() || readBindingId(state.latest?.display) !== binding.bindingId) {
         return;
       }
       state.pick = pick;
@@ -857,12 +866,12 @@ function createFigurePicking(
 /** @sideEffect Retains only the current graph's title-wrap reader. */
 function rememberPlotlyDrawing(
   drawing: PlotlyDrawing | undefined,
-  isCurrent: () => boolean
+  readIsCurrent: () => boolean
 ): (() => void) | undefined {
   if (drawing === undefined) {
     return undefined;
   }
-  if (isCurrent()) {
+  if (readIsCurrent()) {
     state.checkIsTitleRewrapped = drawing.checkIsTitleRewrapped;
   }
   return drawing.release;

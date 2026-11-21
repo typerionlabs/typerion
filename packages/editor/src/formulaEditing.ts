@@ -97,13 +97,13 @@ export async function completeLatexCommand(context: CompletionContext): Promise<
  * no closing dollar yet, so it's also read as if one closed it there.
  */
 function checkIsInFormula(source: string, position: number): boolean {
-  const isIn = (text: string) =>
+  const findIsIn = (text: string) =>
     listTextFormulas(text).some(
       ({formula, offset}) => position >= offset + formula.texFrom && position <= offset + formula.texTo
     );
   const before = source.slice(0, position);
   const after = source.slice(position);
-  return isIn(source) || CLOSINGS.some(closing => isIn(`${before}${closing}${after}`));
+  return findIsIn(source) || CLOSINGS.some(closing => findIsIn(`${before}${closing}${after}`));
 }
 
 function computeHighlights(formulas: readonly PlacedFormula[]): DecorationSet {

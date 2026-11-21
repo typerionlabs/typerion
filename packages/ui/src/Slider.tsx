@@ -176,7 +176,7 @@ function useSliderInput({
   }, [isDisabled]);
   useEffect(() => () => releaseRef.current?.(), []);
   const availability = isDisabled ? 'disabled' : 'enabled';
-  const canAcceptNativeChange = useTouchOwnership(inputRef, availability);
+  const readCanAcceptNativeChange = useTouchOwnership(inputRef, availability);
   const {locale} = useLocale();
   const valueText = joinUnit(formatControlValue(value, locale), unit);
   useValueText(inputRef, valueText);
@@ -275,7 +275,7 @@ function useSliderInput({
     },
     onNativeChange: (event: ChangeEvent<HTMLInputElement>): void => {
       // The custom touch drag sends its own values.
-      if (!isDisabled && touchRef.current === undefined && canAcceptNativeChange()) {
+      if (!isDisabled && touchRef.current === undefined && readCanAcceptNativeChange()) {
         onChange?.(computeNativeValue(track, Number(event.currentTarget.value)));
       }
     }

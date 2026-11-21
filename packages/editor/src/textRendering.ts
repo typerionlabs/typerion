@@ -9,7 +9,7 @@ import type {
   TextSlot,
   TextValueKey
 } from '#/textTemplate.ts';
-import {isSafeTextUrl, normalizeTextUrl} from '#/textUrls.ts';
+import {parseIsSafeTextUrl, normalizeTextUrl} from '#/textUrls.ts';
 
 /*
  * Types.
@@ -105,9 +105,9 @@ export async function renderTextTemplate(
   const prefix = computeMarkerPrefix([decodedSource, renderer.normalizeLinkText(decodedSource)]);
   const markerPattern = new RegExp(`${prefix}([0-9]+)end`, 'g');
   const protectedPrefix = `%${prefix.charCodeAt(0).toString(16)}${prefix.slice(1)}`;
-  renderer.validateLink = isSafeTextUrl;
+  renderer.validateLink = parseIsSafeTextUrl;
   renderer.normalizeLink = url => {
-    if (url.includes(prefix) || !isSafeTextUrl(url)) {
+    if (url.includes(prefix) || !parseIsSafeTextUrl(url)) {
       return url;
     }
     // Punycode can synthesize marker spellings absent from the authored Unicode hostname.

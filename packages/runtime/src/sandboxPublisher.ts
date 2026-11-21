@@ -79,7 +79,11 @@ export function createSandboxPublisher(): Plugin {
           await rename(publication.stageDir, publication.outputDir);
           return;
         } catch (error) {
-          if (!hasCode(error, 'EEXIST') && !hasCode(error, 'ENOTEMPTY') && !hasCode(error, 'ENOTDIR')) {
+          if (
+            !checkHasCode(error, 'EEXIST') &&
+            !checkHasCode(error, 'ENOTEMPTY') &&
+            !checkHasCode(error, 'ENOTDIR')
+          ) {
             throw error;
           }
         }
@@ -133,6 +137,6 @@ async function listFiles(root: string, directory = root): Promise<string[]> {
   return files.flat();
 }
 
-function hasCode(error: unknown, code: string): boolean {
+function checkHasCode(error: unknown, code: string): boolean {
   return error instanceof Error && 'code' in error && error.code === code;
 }

@@ -26,7 +26,7 @@ const packageStoreUrlSchema = v.pipe(
   v.string(),
   v.maxLength(MAX_TEXT_LENGTH),
   v.check(
-    isBaseAddress,
+    parseIsBaseAddress,
     'A package store is an https address, or http on a loopback host, with no credentials, query or fragment.'
   )
 );
@@ -68,7 +68,7 @@ export function parsePackageStores(
  * loopback host), with no credentials, query or fragment. A trailing slash is optional, since readers
  * add the folder they need after dropping one.
  */
-function isBaseAddress(value: string): boolean {
+function parseIsBaseAddress(value: string): boolean {
   const url = URL.parse(value);
   if (url === null || url.username !== '' || url.password !== '' || /[?#]/.test(value)) {
     return false;

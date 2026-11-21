@@ -169,7 +169,7 @@ describe('planExecution', () => {
     execute: ['middle', 'lower'],
     heldCells: [],
     rootNames: new Set(cells.map(cell => cell.name)),
-    hasFinished: () => true
+    readHasFinished: () => true
   };
 
   test('retains finished inputs and unrelated bodies but refuses a stale non-held reader', () => {
@@ -203,7 +203,7 @@ describe('planExecution', () => {
       execute: ['root'],
       heldCells: [],
       rootNames: new Set(['root']),
-      hasFinished: name => finished.includes(name)
+      readHasFinished: name => finished.includes(name)
     });
     expect(executed).toEqual(new Set(expected));
   });
@@ -218,7 +218,7 @@ describe('planExecution', () => {
       execute: ['left'],
       heldCells: [],
       rootNames: new Set(['left', 'right']),
-      hasFinished: () => false
+      readHasFinished: () => false
     };
     expect(() => planExecution(expanded, captured)).toThrow('cell:right must execute');
     expect(planExecution(expanded, {...captured, heldCells: ['right']})).toEqual(

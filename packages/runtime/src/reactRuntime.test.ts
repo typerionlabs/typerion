@@ -150,7 +150,7 @@ report = text => {
       expect(failure?.type === 'cell-failed' && failure.error).toContain(
         `\`${missing}\` has no pinned module`
       );
-      expect(runtime.messages.some(message => hasLog(message, 'React mounted'))).toBe(false);
+      expect(runtime.messages.some(message => findHasLog(message, 'React mounted'))).toBe(false);
     },
     REACT_TEST_TIMEOUT_MS
   );
@@ -177,7 +177,7 @@ report = text => {
       expect(failure?.type === 'cell-failed' && failure.error).toMatch(
         /`react-dom@[^`]+` couldn't load from esm\.sh/
       );
-      expect(runtime.messages.some(message => hasLog(message, 'React mounted'))).toBe(false);
+      expect(runtime.messages.some(message => findHasLog(message, 'React mounted'))).toBe(false);
     },
     REACT_TEST_TIMEOUT_MS
   );
@@ -199,7 +199,7 @@ async function addViewFrame(cellName: string): Promise<void> {
   await loaded;
 }
 
-function hasLog(message: RuntimeMessage, text: string): boolean {
+function findHasLog(message: RuntimeMessage, text: string): boolean {
   return (
     message.type === 'cell-log' &&
     message.name === 'controls' &&
@@ -209,5 +209,5 @@ function hasLog(message: RuntimeMessage, text: string): boolean {
 
 /** @sideEffect Registers a wait on the controls producer that survives panel retirement. */
 async function waitForLog(runtime: Runtime, text: string, since = 0): Promise<void> {
-  await runtime.waitFor(message => runtime.messages.indexOf(message) >= since && hasLog(message, text));
+  await runtime.waitFor(message => runtime.messages.indexOf(message) >= since && findHasLog(message, text));
 }

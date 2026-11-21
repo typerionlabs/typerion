@@ -88,7 +88,7 @@ test('uses captured native rows and rejects stale or foreign selection authority
     bindingId: 'current',
     source: chart.source,
     options: chart.call.options,
-    isCurrent: () => state.current
+    readIsCurrent: () => state.current
   });
   await binding.ready;
   session.endBody();
@@ -120,7 +120,7 @@ test('SVG country picks keep row identity and reject incomplete projection metad
     bindingId: 'map',
     source: chart.source,
     options: chart.call.options,
-    isCurrent: () => true
+    readIsCurrent: () => true
   });
   await binding.ready;
   session.endBody();
