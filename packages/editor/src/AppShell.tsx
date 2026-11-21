@@ -211,12 +211,18 @@ function useNotebookGroups(host: EditorHost, currentId: string | undefined): rea
     owner.revision
   ]);
   const notebooks = useQueries({
-    queries: groups.map((group, index) => ({
-      queryKey: keys[index]!,
-      queryFn: group.store.list,
-      retry: retryUnlessRefused,
-      placeholderData: !isDefault && isHydrated ? () => group.store.readKeptList() : undefined
-    }))
+    queries: groups.map((group, index) => {
+      const query = {
+        queryKey: keys[index]!,
+        queryFn: group.store.list,
+        retry: retryUnlessRefused,
+        placeholderData: !isDefault && isHydrated ? () => group.store.readKeptList() : undefined
+      };
+      if (group.initialNotebooks === undefined) {
+        return query;
+      }
+      return {...query, initialData: group.initialNotebooks, refetchOnMount: false};
+    })
   });
   useEffect(() => {
     const unsubscribes = activeOwnership.groups.map(owner =>

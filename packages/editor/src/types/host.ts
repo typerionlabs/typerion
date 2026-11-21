@@ -161,6 +161,8 @@ export type NotebookGroup = {
   readonly store: NotebookStore;
   readonly edit: (id: string) => string;
   readonly hideWhenEmpty?: boolean;
+  /** Serializable rows already loaded for this group, used on the server and during hydration. */
+  readonly initialNotebooks?: readonly NotebookSummary[];
   /** A defined key admits only a matching `{ownerKey, entries}` cache. */
   readonly ownerKey: string | undefined;
 };

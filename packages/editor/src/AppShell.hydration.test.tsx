@@ -1,9 +1,13 @@
 import '#/index.css';
 import {moveMouse} from '@typerionlabs/ui/testing/pointer';
+import {act} from 'react';
 import {expect, test} from 'vitest';
 import {page, userEvent} from 'vitest/browser';
 
+import {createDeferred} from '#/async.fixture.ts';
+import {createMemoryHost} from '#/host.fixture.ts';
 import {renderEarlyShell} from '#/shellHydration.fixture.tsx';
+import type {NotebookSummary} from '#/types/host.ts';
 
 /*
  * Constants.
@@ -15,6 +19,34 @@ const PAGE_TRIGGER_SELECTOR = 'header[data-page-bar] [data-sidebar-toggle]';
 /*
  * Tests.
  */
+
+test('an empty kept list stays quiet until loading confirms it is empty', async () => {
+  const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const pending = createDeferred<readonly NotebookSummary[]>();
+  const shell = await renderEarlyShell({
+    viewport: {width: 1280, height: 900},
+    storedChoice: 'open',
+    host: {
+      ...base,
+      notebookGroups: [
+        {
+          key: 'pending',
+          label: 'Pending',
+          ownerKey: undefined,
+          edit: base.paths.edit,
+          store: {...base.store, readKeptList: () => [], list: () => pending.promise}
+        }
+      ]
+    }
+  });
+  expect(shell.container.textContent).not.toContain('Your notebooks show up here.');
+  await shell.hydrate();
+  await expect.element(page.getByText('Your notebooks show up here.')).not.toBeInTheDocument();
+  await act(async () => {
+    pending.resolve([]);
+  });
+  await expect.element(page.getByText('Your notebooks show up here.')).toBeVisible();
+});
 
 test('a drawer opened before hydration returns focus to its visible page trigger after native handoff', async () => {
   const shell = await renderEarlyShell();

@@ -28,6 +28,45 @@ const IMPORTED_ID = 'imported';
  * Tests.
  */
 
+test('initial group rows render without a mount fetch, then follow store changes', async () => {
+  await prepareShell(DESKTOP, 'open');
+  const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const initialNotebooks = [{id: SAMPLE_ID, title: 'Already loaded', editedAt: 0}];
+  const list = vi.fn(async () => [{id: SAMPLE_ID, title: 'Updated notebook', editedAt: 1}]);
+  const listeners = new Set<() => void>();
+  const host: EditorHost = {
+    ...base,
+    notebookGroups: [
+      {
+        key: 'seeded',
+        label: 'Seeded',
+        ownerKey: undefined,
+        edit: base.paths.edit,
+        initialNotebooks,
+        store: {
+          ...base.store,
+          list,
+          subscribe: listener => {
+            listeners.add(listener);
+            return () => {
+              listeners.delete(listener);
+            };
+          }
+        }
+      }
+    ]
+  };
+  const screen = await render(<GroupedShell host={host} queryClient={new QueryClient()} />);
+  await expect.element(screen.getByRole('link', {name: 'Already loaded', exact: true})).toBeVisible();
+  expect(list).not.toHaveBeenCalled();
+  await act(async () => {
+    for (const listener of listeners) {
+      listener();
+    }
+  });
+  await expect.element(screen.getByRole('link', {name: 'Updated notebook', exact: true})).toBeVisible();
+});
+
 test('a first-visit sidebar stays closed until its button or lasting shortcut toggles the stored column', async () => {
   await prepareShell(DESKTOP, 'closed');
   const screen = await render(<ShellPage currentId={undefined} />);
