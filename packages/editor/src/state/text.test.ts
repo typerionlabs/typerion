@@ -19,6 +19,14 @@ import {computeTextNoteReferenceId} from '#/textAnchors.ts';
 import {renderTextTemplate} from '#/textRendering.ts';
 
 /*
+ * Store.
+ */
+
+function createStore() {
+  return configureStore({reducer: combineSlices(notebookSlice, textSlice, cellsSlice)});
+}
+
+/*
  * Tests.
  */
 
@@ -268,10 +276,6 @@ test('prototype-named text metadata has no inherited entry and derives real note
 /*
  * Helpers.
  */
-
-function createStore() {
-  return configureStore({reducer: combineSlices(notebookSlice, textSlice, cellsSlice)});
-}
 
 function makeNotebook(cells: readonly Cell[], references = ''): Notebook {
   return {
