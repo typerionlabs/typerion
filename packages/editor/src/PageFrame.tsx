@@ -66,6 +66,8 @@ export function PageFrame({
           {actions.map(action => (
             <ActionButton key={action.id} action={action} emphasis="secondary" />
           ))}
+        </div>
+        <div className={barEnd({fold})}>
           {modes !== undefined && (
             <ModeSwitch mode={modes.mode} onModeChange={modes.onModeChange} isDisabled={modes.isDisabled} />
           )}
@@ -351,7 +353,13 @@ const barTitle = css({overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 
 const FAILED_BAR = '[data-page-bar]:has([data-save-state="failed"]) &';
 
 const barEnd = cva({
-  base: {display: 'flex', alignItems: 'center', gap: 'pageBar.gap', flex: 'none'},
+  base: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 'pageBar.gap',
+    flex: 'none',
+    '&:empty': {display: 'none'}
+  },
   variants: {
     fold: {
       none: {},
