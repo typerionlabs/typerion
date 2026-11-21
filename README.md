@@ -374,8 +374,9 @@ supplement; production adds the dependency inventory. Notices are not stored in 
 
 Edit and Preview share the same running notebook. Switching with the mode control or Mod+E keeps
 module values and chosen controls. Preview shows an article, without cell editors or Sources.
-The draft bar places Run all and Dependencies before the mode switch, then the host's primary action
-and theme. Preview omits the two edit-only controls without moving the remaining controls.
+The draft bar places Run all and Dependencies in a separate group before the mode switch, then the
+host's primary action and theme. Preview omits the two edit-only controls without resizing or moving
+the remaining controls' group.
 The cell menu's Code and Output choices persist in the notebook: an omitted `read` shows output,
 `read: []` shows neither, and `read: ['code']` shows source without starting that body. A displayed
 output can still run hidden inputs it needs.
