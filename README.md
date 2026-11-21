@@ -1369,6 +1369,11 @@ reason on its info button.
 The same action callbacks serve the bar and its folded menu. Hosts extend navigation, settings,
 the sidebar corner and front-page content through the existing slots.
 
+`PageHeading` keeps a readable description measure. Home pages use `ledeWrap="natural"` so desktop
+descriptions break between sentences rather than balancing their line lengths. Notebook descriptions
+remain balanced. `MenuItem.iconTone="muted"` uses `text.muted` for only the leading glyph, preserving
+the label, trailing glyph and destructive row tone.
+
 Draft hosts can fill `slots.draftAction` and `slots.draftPanel`. The action uses the existing bar and
 folded menu. The panel owns its responsive layout and focus. Their `DraftActionApi` reads the current
 notebook on demand, outside render, and reports check and run readiness. `runAll()` waits for admission,

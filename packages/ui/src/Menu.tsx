@@ -29,7 +29,7 @@ import type {MenuVariant} from '#styled-system/recipes/index.js';
 export type MenuProps<T extends object> = Omit<AriaMenuProps<T>, 'className' | 'style'> &
   Pick<PopoverProps, 'placement' | 'isOpen' | 'onOpenChange' | 'triggerRef'>;
 
-export type MenuItemProps<T extends object> = Pick<MenuVariant, 'tone'> &
+export type MenuItemProps<T extends object> = Pick<MenuVariant, 'tone' | 'iconTone'> &
   Omit<AriaMenuItemProps<T>, 'className' | 'style' | 'children' | 'textValue'> & {
     /** Also what typing its first letters finds. */
     children: string;
@@ -75,6 +75,7 @@ export function Menu<T extends object>({
 /** A row of a menu. In a section with a `selectionMode`, the chosen row ends in a check. */
 export function MenuItem<T extends object>({
   tone,
+  iconTone,
   labelOverflow,
   icon,
   lead = 'none',
@@ -82,12 +83,12 @@ export function MenuItem<T extends object>({
   children,
   ...props
 }: MenuItemProps<T>) {
-  const classes = menu({tone, labelOverflow});
+  const classes = menu({tone, iconTone, labelOverflow});
   return (
     <AriaMenuItem {...props} className={classes.item} textValue={children}>
       {({isSelected}) => (
         <>
-          {icon !== undefined && <Icon glyph={icon} />}
+          {icon !== undefined && <Icon glyph={icon} className={classes.icon} />}
           {icon === undefined && lead === 'icon-room' && <span className={classes.iconRoom} />}
           <span className={classes.label}>{children}</span>
           {isSelected && <Icon glyph={checkGlyph} className={classes.check} />}

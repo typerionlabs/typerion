@@ -6,7 +6,18 @@ import {POPOVER_PANEL} from '#/recipes/popoverPanel.ts';
 export const menuRecipe = defineSlotRecipe({
   className: 'menu',
   jsx: ['Menu', 'MenuItem', 'MenuSection', 'MenuSeparator'],
-  slots: ['popover', 'list', 'item', 'label', 'iconRoom', 'trailing', 'heading', 'separator', 'check'],
+  slots: [
+    'popover',
+    'list',
+    'item',
+    'label',
+    'icon',
+    'iconRoom',
+    'trailing',
+    'heading',
+    'separator',
+    'check'
+  ],
   base: {
     popover: {
       ...POPOVER_PANEL,
@@ -85,6 +96,10 @@ export const menuRecipe = defineSlotRecipe({
     }
   },
   variants: {
+    iconTone: {
+      default: {},
+      muted: {icon: {color: 'text.muted'}}
+    },
     // A label that is data, such as a username, may end in an ellipsis. An action's label wraps, so
     // it reads in full.
     labelOverflow: {
@@ -97,5 +112,5 @@ export const menuRecipe = defineSlotRecipe({
       danger: {item: {color: 'danger'}}
     }
   },
-  defaultVariants: {labelOverflow: 'wraps', tone: 'default'}
+  defaultVariants: {iconTone: 'default', labelOverflow: 'wraps', tone: 'default'}
 });

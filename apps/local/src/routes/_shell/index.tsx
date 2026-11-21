@@ -28,6 +28,7 @@ function Home() {
           <PageHeading
             title="Typerion"
             lede={`${SITE_DESCRIPTION} Your local drafts stay in this browser’s storage.`}
+            ledeWrap="natural"
             mark={<BrandMark size={TITLE_MARK_SIZE} />}
           />
           <OpenNotebookFile host={host} />
