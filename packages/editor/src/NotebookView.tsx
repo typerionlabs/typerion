@@ -1,6 +1,6 @@
 import type {CellEdit, CellSpan} from '@typerionlabs/compiler';
 import type {CheckOutcome} from '@typerionlabs/compiler/browser';
-import type {Cell, Notebook} from '@typerionlabs/format';
+import type {Cell, Notebook, ViewShell} from '@typerionlabs/format';
 import type {DataSettings} from '@typerionlabs/format/data';
 import {parseBibtex} from '@typerionlabs/format/references';
 import type {
@@ -99,6 +99,7 @@ import {
 } from '#/state/dependencies.ts';
 import {
   cellFieldsChanged,
+  cellShellChanged,
   cellSourceSet,
   dataCellChanged,
   listShapeCells,
@@ -131,6 +132,7 @@ import type {CellEditorLinks, CitationSources} from '#/types/source.ts';
 import {useNotebookDownload} from '#/useNotebookDownload.tsx';
 import {useNotebookRuntime} from '#/useNotebookRuntime.ts';
 import {useRunAllAction} from '#/useRunAllAction.ts';
+import {ViewCellEditors} from '#/ViewCellEditors.tsx';
 import {css, cva} from '#styled-system/css/index.js';
 
 /*
@@ -270,7 +272,8 @@ type NotebookCellProps = {
   row: CellRow;
   mode: NotebookMode;
   readSource: () => string;
-  onDataChange: (source: string, settings: DataSettings) => void;
+  /** Edits from a source surface that isn't one cell's code: a data cell's grid, or a view's shell. */
+  sourceChanges: SourceChanges;
   onRevealProblem: (problem: CellProblem) => void;
   onRevealCellError: (cellName: string) => void;
   runs: RunStore;
@@ -292,6 +295,11 @@ type NotebookCellProps = {
     onTemplateChange: (template: PreparedTextTemplate | undefined) => void;
   };
   runtimeActions: CellRuntimeActions;
+};
+
+type SourceChanges = {
+  readonly onData: (source: string, settings: DataSettings) => void;
+  readonly onShell: (part: keyof ViewShell, text: string) => void;
 };
 
 type ArticleSnapshot = {
@@ -598,8 +606,13 @@ export function NotebookView({
   };
 
   const handleSourceChange = (cellName: string, source: string): void => {
-    const checking = checkingRef.current;
     sourcesRef.current.set(cellName, source);
+    noteCellEdit(cellName);
+  };
+
+  /** Marks the cell edited since its run, and saves and checks the notebook. */
+  const noteCellEdit = (cellName: string): void => {
+    const checking = checkingRef.current;
     checking.lastEditByCell.set(cellName, checking.editCount + 1);
     dispatch(cellEdited(cellName));
     noteCellsChange();
@@ -921,12 +934,18 @@ export function NotebookView({
     <NotebookCell
       row={row}
       mode={mode}
-      onDataChange={(source, settings) => {
-        dispatch(dataCellChanged({id: row.id, source, settings}));
-        handleSourceChange(cell.name, source);
-        scheduleDataRun(checkingRef.current, row.id, readCurrentRows, names => {
-          void runNotebook(undefined, 'edit', names);
-        });
+      sourceChanges={{
+        onData: (source, settings) => {
+          dispatch(dataCellChanged({id: row.id, source, settings}));
+          handleSourceChange(cell.name, source);
+          scheduleDataRun(checkingRef.current, row.id, readCurrentRows, names => {
+            void runNotebook(undefined, 'edit', names);
+          });
+        },
+        onShell: (part, text) => {
+          dispatch(cellShellChanged({id: row.id, part, text}));
+          noteCellEdit(cell.name);
+        }
       }}
       onRevealProblem={problem => revealCell(cell.name, {from: problem.from, to: problem.to})}
       onRevealCellError={revealCellError}
@@ -1225,7 +1244,7 @@ function NotebookCell({
   row,
   mode,
   readSource,
-  onDataChange,
+  sourceChanges,
   onRevealProblem,
   onRevealCellError,
   runs,
@@ -1259,7 +1278,7 @@ function NotebookCell({
       ]),
       readSource,
       sourceLinks,
-      onDataChange,
+      sourceChanges,
       setDataActions
     );
   return (
@@ -1731,12 +1750,25 @@ function computeCellSource(
   checked: CheckedCell | undefined,
   readSource: () => string,
   links: CellEditorLinks,
-  onDataChange: (source: string, settings: DataSettings) => void,
+  changes: SourceChanges,
   onActionsChange: (actions: DataGridActions | undefined) => void
 ): ReactNode {
   if (cell.language === 'data') {
     return (
-      <DataCellBody cell={cell} onChange={onDataChange} links={links} onActionsChange={onActionsChange} />
+      <DataCellBody cell={cell} onChange={changes.onData} links={links} onActionsChange={onActionsChange} />
+    );
+  }
+  if (cell.shell !== undefined) {
+    return (
+      <ViewCellEditors
+        cell={cell}
+        shell={cell.shell}
+        readSource={readSource}
+        problems={checked?.problems ?? NO_PROBLEMS}
+        checkedSource={checked?.source}
+        links={links}
+        onShellChange={changes.onShell}
+      />
     );
   }
   return (

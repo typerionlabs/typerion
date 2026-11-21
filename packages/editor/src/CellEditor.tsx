@@ -379,7 +379,16 @@ function checkIsLongNotebook(state: EditorState): boolean {
 }
 
 function computeEditorLabel(cellName: string, language: CellEditorLanguage): string {
-  return language === 'bibtex' ? 'Notebook sources' : `Source of cell ${cellName}`;
+  switch (language) {
+    case 'bibtex':
+      return 'Notebook sources';
+    case 'html':
+      return `HTML shell of cell ${cellName}`;
+    case 'css':
+      return `CSS shell of cell ${cellName}`;
+    default:
+      return `Source of cell ${cellName}`;
+  }
 }
 
 function computeEntrySpan(source: string, entry: VimEntry): {readonly from: number; readonly to: number} {

@@ -1,0 +1,82 @@
+/*
+ * A view cell's HTML and CSS, edited in the editor's tabs beside its code.
+ */
+
+import {expect, test} from '@playwright/test';
+import type {Page} from '@playwright/test';
+import {replayLibraryFeeds} from '@typerionlabs/library/replays';
+
+import {gotoHydrated} from './page.fixture.ts';
+
+/*
+ * Constants.
+ */
+
+/** The stars article, whose `glow` view draws a canvas its CSS caps at 560 px wide. */
+const STARS_PATH = '/examples/stars';
+
+const GLOW_VIEW = 'iframe[title="View of cell glow"]';
+
+/** Narrower than the article's own cap and than a phone's column, so only the edit explains it. */
+const EDITED_WIDTH_PX = 200;
+
+const EDITED_CSS = `canvas { max-width: ${EDITED_WIDTH_PX}px; }`;
+
+/** A library article prepares its notebook on its first visit, which a cold dev server takes a while. */
+const PREPARE_MS = 90_000;
+
+/** How long one view may take to run and draw. */
+const DRAW_MS = 60_000;
+
+/*
+ * Tests.
+ */
+
+test.beforeEach(({page}) => replayLibraryFeeds(page));
+
+test("an author edits a view's CSS in its tab, the view redraws with it, and a reload keeps it", async ({
+  page,
+  isMobile
+}) => {
+  await editACopy(page, isMobile);
+  const glow = page.getByRole('article', {name: 'Cell glow', exact: true});
+  const canvas = page.frameLocator(GLOW_VIEW).locator('canvas');
+  await expect(canvas).toBeVisible({timeout: DRAW_MS});
+
+  await glow.getByText('CSS', {exact: true}).click();
+  const editor = glow.getByRole('textbox', {name: 'CSS shell of cell glow', exact: true});
+  await expect(editor).toBeVisible();
+  await editor.fill(EDITED_CSS);
+  await expect(page.getByText('Saved', {exact: true})).toBeVisible();
+  await glow.getByRole('button', {name: 'Run cell glow', exact: true}).click();
+
+  await expect.poll(() => readWidth(page), {timeout: DRAW_MS}).toBeLessThanOrEqual(EDITED_WIDTH_PX);
+
+  await page.reload();
+  await glow.getByText('CSS', {exact: true}).click();
+  await expect(editor).toHaveText(EDITED_CSS);
+  await expect.poll(() => readWidth(page), {timeout: DRAW_MS}).toBeLessThanOrEqual(EDITED_WIDTH_PX);
+});
+
+/*
+ * Helpers.
+ */
+
+/** @sideEffect Opens the stars article and takes Edit a copy, which opens its draft in the editor. */
+async function editACopy(page: Page, isMobile: boolean): Promise<void> {
+  await gotoHydrated(page, STARS_PATH);
+  await expect(page.locator(GLOW_VIEW)).toBeAttached({timeout: PREPARE_MS});
+  // A phone's page bar folds its actions into one menu.
+  if (isMobile) {
+    await page.getByRole('button', {name: 'More actions'}).click();
+    await page.getByRole('menuitem', {name: 'Edit a copy'}).click();
+  } else {
+    await page.getByRole('button', {name: 'Edit a copy'}).click();
+  }
+  await expect(page).toHaveURL(/\/drafts\/[^/]+\/edit$/);
+}
+
+async function readWidth(page: Page): Promise<number> {
+  const box = await page.frameLocator(GLOW_VIEW).locator('canvas').boundingBox();
+  return box?.width ?? Number.POSITIVE_INFINITY;
+}

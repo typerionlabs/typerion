@@ -5,7 +5,7 @@
 
 import {createEntityAdapter, createSelector, createSlice} from '@reduxjs/toolkit';
 import type {EntityState, PayloadAction} from '@reduxjs/toolkit';
-import type {Cell, Lock, LockEntry, Notebook, ReadPart} from '@typerionlabs/format';
+import type {Cell, Lock, LockEntry, Notebook, ReadPart, ViewShell} from '@typerionlabs/format';
 import {findExportsCell} from '@typerionlabs/format/cells';
 import type {DataSettings} from '@typerionlabs/format/data';
 
@@ -225,6 +225,17 @@ export const notebookSlice = createSlice({
         rowsAdapter.updateOne(state.rows, {id, changes: {cell: {...cell, ...kept}}});
       }
     },
+    /** One part of a view cell's shell, as its editor has it. A cell without a shell keeps having none. */
+    cellShellChanged: (
+      state,
+      action: PayloadAction<{readonly id: string; readonly part: keyof ViewShell; readonly text: string}>
+    ) => {
+      const {id, part, text} = action.payload;
+      const row = state.rows.entities[id];
+      if (row?.cell.shell !== undefined) {
+        row.cell.shell = {...row.cell.shell, [part]: text};
+      }
+    },
     /** Prose follows typing. External edits also update code that has no mounted editor. */
     cellSourceSet: (state, action: PayloadAction<{readonly id: string; readonly source: string}>) => {
       const row = state.rows.entities[action.payload.id];
@@ -260,6 +271,7 @@ export const {
   cellRenamed,
   cellSourceSet,
   cellFieldsChanged,
+  cellShellChanged,
   dataCellChanged
 } = notebookSlice.actions;
 

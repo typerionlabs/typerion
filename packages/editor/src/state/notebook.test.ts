@@ -8,6 +8,7 @@ import {
   cellMoved,
   cellRemoved,
   cellRenamed,
+  cellShellChanged,
   dataCellChanged,
   listShapeCells,
   notebookLaidOut,
@@ -202,6 +203,20 @@ test('a data edit changes CSV and settings atomically while retaining notebook a
     ...settings,
     name: 'measurements'
   });
+});
+
+test("a view's CSS edit keeps its HTML and saves into the notebook file", () => {
+  const view = {...computeCell('glow'), shell: {html: '<canvas data-view></canvas>', css: 'canvas {}'}};
+  const notebook = {...NOTEBOOK, preview: undefined, cells: [view]};
+  const opened = notebookSlice.reducer(
+    undefined,
+    notebookLaidOut({id: 'glow', openingId: 'test-opening', notebook})
+  );
+  const css = 'canvas { max-width: 200px; }';
+  const edited = notebookSlice.reducer(opened, cellShellChanged({id: 'glow', part: 'css', text: css}));
+  const saved = readNotebookFile(writeNotebookFile({...notebook, cells: listShapeCells(edited)}));
+
+  expect(saved.notebook?.cells).toEqual([{...view, shell: {html: view.shell.html, css}}]);
 });
 
 test('a replaced Python closure removes old dependencies without changing other ecosystem pins', () => {

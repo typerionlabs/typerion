@@ -11,6 +11,8 @@ import {
   completionKeymap
 } from '@codemirror/autocomplete';
 import {defaultKeymap, history, historyKeymap, indentWithTab} from '@codemirror/commands';
+import {css as cssLanguage} from '@codemirror/lang-css';
+import {html} from '@codemirror/lang-html';
 import {javascript} from '@codemirror/lang-javascript';
 import {markdown} from '@codemirror/lang-markdown';
 import {python} from '@codemirror/lang-python';
@@ -72,8 +74,8 @@ export type CellEditorView = CellSourceView & {
   readonly destroy: () => void;
 };
 
-/** BibTeX edits notebook sources, but is not a notebook cell language. */
-export type CellEditorLanguage = CellLanguage | 'bibtex';
+/** BibTeX edits notebook sources, and HTML and CSS a view cell's shell. None is a cell language. */
+export type CellEditorLanguage = CellLanguage | 'bibtex' | 'html' | 'css';
 
 type BibtexPhase = 'outside' | 'opening' | 'key' | 'afterKey' | 'field' | 'value';
 
@@ -444,6 +446,12 @@ function computeGrammar(language: CellEditorLanguage) {
   }
   if (language === 'bibtex') {
     return [bibtexLanguage, proseHighlighting];
+  }
+  if (language === 'html') {
+    return html();
+  }
+  if (language === 'css') {
+    return cssLanguage();
   }
   return [];
 }
