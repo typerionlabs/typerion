@@ -157,14 +157,14 @@ export function SidebarContents({
 }
 
 function SettingsCorner() {
-  const {openSettings} = useApp();
+  const {host, openSettings} = useApp();
   const isHydrated = useIsHydrated();
   return (
     <IconButton
       glyph={settingsGlyph}
       label="Settings"
       isDisabled={!isHydrated}
-      variant="quiet"
+      variant={host.slots?.corner === undefined ? 'quiet' : 'secondary'}
       onPress={event => {
         // A drawer still sliding in moves under this press, and focus must not scroll it.
         if (event.target instanceof HTMLElement) {
@@ -529,11 +529,23 @@ const row = css({
   gap: 'row.gap',
   paddingBlock: 'row.block',
   fontSize: 'row',
-  '&[data-current="true"]': {fontWeight: 'current'},
+  borderRadius: 'row',
+  paddingInlineStart: 'row.inline',
+  _nativeHover: {bgGradient: 'hoverTint'},
+  _active: {bgGradient: 'pressedTint'},
+  '&[data-current="true"]': {
+    bgGradient: 'pressedTint',
+    _nativeHover: {bgGradient: 'pressedTint'}
+  },
   '& > a': {
     display: 'block',
     flex: '1',
     minWidth: 'none',
+    cursor: 'default',
+    color: 'text',
+    textDecoration: 'none',
+    _visited: {color: 'text'},
+    _hover: {textDecoration: 'none'},
     overflow: 'hidden',
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',

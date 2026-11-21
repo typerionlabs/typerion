@@ -1,6 +1,6 @@
 import {useMutation} from '@tanstack/react-query';
 import type {UseMutationResult} from '@tanstack/react-query';
-import {Button, FileField, FileTrigger, useIsHydrated} from '@typerionlabs/ui';
+import {Button, downloadGlyph, FileField, FileTrigger, Icon, useIsHydrated} from '@typerionlabs/ui';
 import {useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState} from 'react';
 import type {ReactNode, RefObject} from 'react';
 
@@ -80,6 +80,7 @@ export function OpenNotebookFile({
           aria-describedby={problem !== undefined ? problemId : undefined}
           onPress={requestPicker}
         >
+          <Icon glyph={downloadGlyph} size="label" />
           Open notebook
         </Button>
         <OpenNotebookFeedback

@@ -148,6 +148,8 @@ notebooks remain usable.
 The sidebar starts closed. Its top-left button opens the notebooks column on a desktop or a temporary
 drawer on a phone. The browser remembers the desktop choice. Theme stays in the top bar, and page
 actions fold into More actions when the bar narrows.
+Notebook rows keep link navigation, including opening in a new tab, with neutral text and a soft tint
+for hover and the current notebook. Open notebook uses the same tray icon as file selection.
 
 Each notebook's More menu offers Delete…, which asks first. Keep it leaves the notebook untouched.
 Deleting the notebook currently open returns home; deleting another leaves the current page alone.
