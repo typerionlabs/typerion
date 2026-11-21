@@ -815,7 +815,8 @@ function checkIsRecordedControl(
 /**
  * A reader's move on a recorded control, which the page sends once the live run has made the control.
  * The control shows it from the start, so it never flips back. One the live control can't take is
- * dropped, and the control shows its own value. A run that drew the move acknowledges it.
+ * dropped, and the control shows its own value. A run that drew the move acknowledges it. Recorded
+ * chart bindings belong to the recording, so a retained pick takes its first live binding.
  * @sideEffect Drops a refused or acknowledged move from `sent`.
  */
 function drawEarlyMove(
@@ -824,11 +825,18 @@ function drawEarlyMove(
   sent: Map<string, ControlValue>,
   key: string
 ): ControlDescriptor {
-  if (!checkIsControlValue(control, value)) {
+  const move =
+    control.kind === 'chartPick' && typeof value === 'object' && 'pick' in value
+      ? {...value, bindingId: control.bindingId}
+      : value;
+  if (!checkIsControlValue(control, move)) {
     sent.delete(key);
     return control;
   }
-  const drawn = applyControlValue(control, value);
+  if (move !== value) {
+    sent.set(key, move);
+  }
+  const drawn = applyControlValue(control, move);
   if (JSON.stringify(drawn) === JSON.stringify(control)) {
     sent.delete(key);
   }

@@ -109,11 +109,14 @@ Use 3-line section blocks, sentence case with a period:
 Order, omitting unused sections and never adding empty ones:
 
 1. **Types.**, **Constants.**, **Schemas.**, **Inferred types.**
-2. The entry: **Components.**, **Styles.**, **Recipes.**, **Config.**, **Script.**, or the exported
+2. The entry: **Components.**, **Styles.**, **Recipes.**, **Config.**, **Script.**, **Store.** (a
+   store's setup), **Slice.** (a slice, with **Selectors.** directly below it), or the exported
    factory or function.
-3. **Helpers.**: exported helpers first, then private ones, always last.
+3. **Hooks.**: every hook the module defines. A hook never sits under **Helpers.**
+4. **Helpers.**: exported helpers first, then private ones, always last.
 
-A lean single-export file needs no sections. Leave a blank line before and after each block.
+A lean single-export file needs no sections. A blank line sits above and below every section block,
+so a block never touches code.
 
 - **Tests:** a module with logic has one colocated `{module}.test.ts`, with sections Types.,
   Constants., Tests., Helpers. A module that needs both a Node and a browser suite adds
@@ -139,8 +142,16 @@ A lean single-export file needs no sections. Leave a blank line before and after
 
 ## Naming
 
-- Booleans and predicates read as questions: `isOpen`, `hasError`, `canPublish`, `checkInside()`.
-  `compute…` for calculated values.
+- **Boolean values** start with `is`, `has`, `can` or `should`: `isOpen`, `hasError`, `canPublish`.
+  Never a bare adjective or state noun (`enabled`, `open`).
+- **Those words name values, never functions.** A function starts with a verb, and one that returns
+  a boolean follows it with the question: `checkIsOpen()`, `readHasJournal()`, `computeIsOverBudget()`,
+  `parseIsEnabled()`, `selectIsOpen`, `useIsOnline`. The one exception is a type guard:
+  `isCell(value): value is Cell`.
+- **Pick the verb for what the function does.** For example, `check` inspects, `compute` or `calc`
+  works a value out, `read` fetches, `parse` interprets and `find` searches. Use any of these where
+  it fits, and any other verb that says it better: the list is neither required nor complete. What to
+  avoid is reaching for one verb, such as `check`, out of habit when another describes the function.
 - Name a thing for what it is, not where it lives.
 - Context-readable locals: `cellId`, not `id` or `x`, outside tiny scopes.
 - A `.tsx` whose entry is a component is PascalCase, named for that component. Framework-named files

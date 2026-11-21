@@ -65,6 +65,23 @@ const SLIDER: ControlDescriptor = {
   isReversed: false
 };
 
+const YEARS: Extract<ControlDescriptor, {kind: 'chartPick'}> = {
+  kind: 'chartPick',
+  id: 0,
+  label: 'Years',
+  bindingId: 'recorded-years',
+  axes: [
+    {
+      kind: 'category',
+      channel: 'x',
+      title: 'Years',
+      categories: Array.from({length: 35}, (_, index) => 1992 + index),
+      isOrdered: true
+    }
+  ],
+  value: [{kind: 'all'}]
+};
+
 const SLIDER_SNAPSHOT: ControlSnapshot = {
   kind: 'slider',
   id: 0,
@@ -848,6 +865,52 @@ describe('a move on a recorded control before its live run', () => {
     const live = applyRuntimeMessage(twice, finishedWithState([SLIDER], [SLIDER_SNAPSHOT]));
 
     expect(live.cells.get('a')?.controls).toEqual([{...SLIDER, value: 3}]);
+  });
+
+  test('rebinds an early chart range to its first live chart and sends it only once', () => {
+    const pick = [
+      {kind: 'categories', categories: Array.from({length: 15}, (_, index) => 2002 + index)}
+    ] as const;
+    const moved = sendControlValue(recordCell([YEARS]), 'a', 0, {bindingId: YEARS.bindingId, pick});
+    const control = {...YEARS, bindingId: 'live-years'};
+    const snapshot: ControlSnapshot = {
+      kind: 'chartPick',
+      id: 0,
+      label: 'Years',
+      exportName: 'years',
+      value: {bindingId: control.bindingId, pick: control.value}
+    };
+    const message = finishedWithState([control], [snapshot]);
+
+    const live = applyRuntimeMessage(moved, message);
+    const value = {bindingId: control.bindingId, pick};
+
+    expect(live.cells.get('a')?.controls).toEqual([{...control, value: pick}]);
+    expect(live.cells.get('a')?.controlState).toEqual([{...snapshot, value}]);
+    expect(listMovesToSend(moved, live, message)).toEqual([{cellName: 'a', controlId: 0, value}]);
+    const acknowledged = applyRuntimeMessage(
+      live,
+      finishedWithState([{...control, value: pick}], [{...snapshot, value}])
+    );
+    expect(acknowledged.sent.has('a#0')).toBe(false);
+    expect(listMovesToSend(live, acknowledged, message)).toEqual([]);
+  });
+
+  test('drops an early chart range the live chart no longer contains', () => {
+    const moved = sendControlValue(recordCell([YEARS]), 'a', 0, {
+      bindingId: YEARS.bindingId,
+      pick: [{kind: 'categories', categories: [2002, 2016]}]
+    });
+    const control = {
+      ...YEARS,
+      bindingId: 'live-years',
+      axes: [{...YEARS.axes[0]!, categories: [2025, 2026]}]
+    };
+    const message = finishedWithState([control], []);
+    const live = applyRuntimeMessage(moved, message);
+
+    expect(live.cells.get('a')?.controls).toEqual([control]);
+    expect(listMovesToSend(moved, live, message)).toEqual([]);
   });
 
   test('drops a move whose control the live run no longer makes, and shows the live controls', () => {

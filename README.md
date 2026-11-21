@@ -571,6 +571,10 @@ given that record as `record` shows it before its runtime exists, each frame's b
 height. `readFramePagesText()` from `@typerionlabs/runtime/pages` is the text a host hashes for
 `frameCssHash`.
 
+A control change made while a record is showing stays visible and reaches the cell after its first
+live run. Chart picks follow the same handoff, using the live chart's binding and accepting only picks
+its axes can hold.
+
 `shootPageCard(page, {previewCell})` from `@typerionlabs/run/card` shoots a page's preview card, set
 on a 1200 by 630 card of the page's own surface color, as a PNG and a WebP in base64. A `previewCell`
 the page shows is the card: a text cell whole, a data cell's table without its search and paging, any
