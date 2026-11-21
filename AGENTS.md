@@ -148,9 +148,10 @@ so a block never touches code.
   a boolean follows it with the question: `checkIsOpen()`, `readHasJournal()`, `computeIsOverBudget()`,
   `parseIsEnabled()`, `selectIsOpen`, `useIsOnline`. The one exception is a type guard:
   `isCell(value): value is Cell`.
-- **Pick the verb for what the function does.** `check` inspects, `compute` or `calc` works a value
-  out, `read` fetches, `parse` interprets, `find` searches. None of them is a default: never put
-  `check` or `compute` in front of every function.
+- **Pick the verb for what the function does.** For example, `check` inspects, `compute` or `calc`
+  works a value out, `read` fetches, `parse` interprets and `find` searches. Use any of these where
+  it fits, and any other verb that says it better: the list is neither required nor complete. What to
+  avoid is reaching for one verb, such as `check`, out of habit when another describes the function.
 - Name a thing for what it is, not where it lives.
 - Context-readable locals: `cellId`, not `id` or `x`, outside tiny scopes.
 - A `.tsx` whose entry is a component is PascalCase, named for that component. Framework-named files
