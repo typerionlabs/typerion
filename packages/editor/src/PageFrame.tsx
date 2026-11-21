@@ -63,16 +63,13 @@ export function PageFrame({
       <header ref={barRef} className={bar} data-page-bar>
         <BarStart title={title} titleMenu={titleMenu} status={status} shell={shell} />
         <div className={barEnd({fold})}>
+          {actions.map(action => (
+            <ActionButton key={action.id} action={action} emphasis="secondary" />
+          ))}
           {modes !== undefined && (
             <ModeSwitch mode={modes.mode} onModeChange={modes.onModeChange} isDisabled={modes.isDisabled} />
           )}
-          {controls.map(action => (
-            <ActionButton
-              key={action.id}
-              action={action}
-              emphasis={action === primary ? 'primary' : 'quiet'}
-            />
-          ))}
+          {primary !== undefined && <ActionButton action={primary} emphasis="primary" />}
           <ThemeToggle />
         </div>
         {fold !== 'none' && (
@@ -150,7 +147,7 @@ function BesidePage({beside, children}: {beside: ReactNode; children: ReactNode}
   );
 }
 
-function ActionButton({action, emphasis}: {action: PageAction; emphasis: 'primary' | 'quiet'}) {
+function ActionButton({action, emphasis}: {action: PageAction; emphasis: 'primary' | 'secondary'}) {
   const props = {
     isDisabled: action.isDisabled,
     isPending: action.isPending,

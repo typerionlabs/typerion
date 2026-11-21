@@ -10,6 +10,7 @@ import {applyRuntimeLoad} from '#/runStates.ts';
 import {createRunStore} from '#/runStore.ts';
 import type {RunStore} from '#/runStore.ts';
 import {pressRunAll, renderRunnablePage} from '#/runtimePage.fixture.tsx';
+import type {NotebookMode} from '#/types/chrome.ts';
 import {useRunAllAction} from '#/useRunAllAction.ts';
 
 /*
@@ -59,6 +60,17 @@ test('Run all and its key wait for the runtime, and say they are loading meanwhi
   runs.update(run => applyRuntimeLoad(run, 'ready'));
 
   await expect.element(screen.getByRole('button', {name: 'Run all'})).toBeEnabled();
+  await userEvent.keyboard('{ControlOrMeta>}{Shift>}{Enter}{/Shift}{/ControlOrMeta}');
+  expect(onRunAll).toHaveBeenCalledOnce();
+});
+
+test('Preview disables the edit-mode run shortcut and restores it on returning to Edit', async () => {
+  const onRunAll = vi.fn();
+  const runs = createReadyRuns();
+  const screen = await render(<RunAction onRunAll={onRunAll} runs={runs} mode="read" />);
+  await userEvent.keyboard('{ControlOrMeta>}{Shift>}{Enter}{/Shift}{/ControlOrMeta}');
+  expect(onRunAll).not.toHaveBeenCalled();
+  await screen.rerender(<RunAction onRunAll={onRunAll} runs={runs} mode="edit" />);
   await userEvent.keyboard('{ControlOrMeta>}{Shift>}{Enter}{/Shift}{/ControlOrMeta}');
   expect(onRunAll).toHaveBeenCalledOnce();
 });
@@ -176,8 +188,16 @@ throw new Error('Retry this run.');
  * Helpers.
  */
 
-function RunAction({onRunAll, runs}: {onRunAll: () => void; runs: RunStore}) {
-  const action = useRunAllAction(onRunAll, runs);
+function RunAction({
+  onRunAll,
+  runs,
+  mode = 'edit'
+}: {
+  onRunAll: () => void;
+  runs: RunStore;
+  mode?: NotebookMode;
+}) {
+  const action = useRunAllAction(onRunAll, runs, mode);
   return (
     <IconButton
       glyph={action.glyph!}

@@ -2,7 +2,7 @@ import {useQuery} from '@tanstack/react-query';
 import {readNotebookFile, writeNotebookFile} from '@typerionlabs/format';
 import type {Notebook} from '@typerionlabs/format';
 import {parseBibtex} from '@typerionlabs/format/references';
-import {Button, ButtonLink, Notice, useIsSidePanelSheet} from '@typerionlabs/ui';
+import {Button, ButtonLink, Notice, packageGlyph, useIsSidePanelSheet} from '@typerionlabs/ui';
 import {useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState} from 'react';
 import type {ReactNode, RefObject} from 'react';
 import {flushSync} from 'react-dom';
@@ -696,14 +696,20 @@ function DraftFrame({
   );
   const actions = [
     ...(frame.actions ?? []),
-    {
-      id: 'dependencies',
-      label: dependencies.label,
-      onAction: () => {
-        const next = open === 'dependencies' ? undefined : 'dependencies';
-        dispatch(draftPanelChanged(next));
-      }
-    }
+    ...(frame.modes?.mode === 'read'
+      ? []
+      : [
+          {
+            id: 'dependencies',
+            label: dependencies.label,
+            glyph: packageGlyph,
+            shape: 'icon' as const,
+            onAction: () => {
+              const next = open === 'dependencies' ? undefined : 'dependencies';
+              dispatch(draftPanelChanged(next));
+            }
+          }
+        ])
   ];
   return <PageFrame {...frame} actions={actions} primary={action ?? frame.primary} beside={beside} />;
 }

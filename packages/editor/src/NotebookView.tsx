@@ -854,7 +854,12 @@ export function NotebookView({
   useRunRecordings({runs, frameKey, readNotebook, readRows: readCurrentRows, noteRecording});
 
   const {titleRef, focusTitle} = useTitleFocus(mode, presentation.onModeChange, checkingRef);
-  const pageActions = useNotebookActions(readNotebook, () => void runNotebook(undefined, 'press'), runs);
+  const pageActions = useNotebookActions(
+    readNotebook,
+    () => void runNotebook(undefined, 'press'),
+    runs,
+    mode
+  );
 
   // The cells' chrome starts afresh with each notebook, before its first check lands.
   useNotebookLifetime(
@@ -1594,11 +1599,15 @@ function useDraftObservation(): DraftObserver {
 function useNotebookActions(
   readNotebook: () => Notebook,
   onRunAll: () => void,
-  runs: RunStore
+  runs: RunStore,
+  mode: NotebookMode
 ): {readonly actions: readonly PageAction[]; readonly dialog: ReactNode} {
   const download = useNotebookDownload(readNotebook);
-  const runAllAction = useRunAllAction(onRunAll, runs);
-  return {actions: [download.action, runAllAction], dialog: download.dialog};
+  const runAllAction = useRunAllAction(onRunAll, runs, mode);
+  return {
+    actions: mode === 'edit' ? [download.action, runAllAction] : [download.action],
+    dialog: download.dialog
+  };
 }
 
 async function runCheckedNotebook(

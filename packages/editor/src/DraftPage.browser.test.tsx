@@ -320,6 +320,53 @@ test('a host-owned opening note stays dismissed through edits, saving and presen
   await expect.element(screen.getByRole('complementary', {name: 'Opening note'})).not.toBeInTheDocument();
 });
 
+test('edit-only controls precede the mode switch and leave the remaining controls fixed in Preview', async () => {
+  await resizeViewport(DESKTOP_WIDTH);
+  const host: EditorHost = {
+    ...createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN}),
+    slots: {draftAction: () => ({id: 'publish', label: 'Publish', onAction: () => undefined})}
+  };
+  const screen = await render(<Page host={host} queryClient={new QueryClient()} id={OTHER_ID} />);
+  const run = screen.getByRole('button', {name: /^Run all/});
+  const dependencies = screen.getByRole('button', {name: 'Dependencies', exact: true});
+  const mode = screen.getByRole('radiogroup', {name: 'Mode'});
+  const publish = screen.getByRole('button', {name: 'Publish', exact: true});
+  const theme = screen.getByRole('button', {name: /mode$/});
+  await expect.element(dependencies).toBeVisible();
+  expect(dependencies.element().textContent).toBe('');
+  expect(dependencies.element().getBoundingClientRect().right).toBeLessThan(
+    mode.element().getBoundingClientRect().left
+  );
+  expect(dependencies.element().getBoundingClientRect().left).toBeGreaterThan(
+    run.element().getBoundingClientRect().right
+  );
+  expect(mode.element().getBoundingClientRect().right).toBeLessThan(
+    publish.element().getBoundingClientRect().left
+  );
+  expect(publish.element().getBoundingClientRect().right).toBeLessThan(
+    theme.element().getBoundingClientRect().left
+  );
+  const fixed = [mode, publish, theme].map(control => control.element().getBoundingClientRect().left);
+  await screen.getByRole('radio', {name: 'Preview', exact: true}).click();
+  await expect.element(screen.getByRole('radio', {name: 'Preview', exact: true})).toBeChecked();
+  await expect.element(run).not.toBeInTheDocument();
+  await expect.element(dependencies).not.toBeInTheDocument();
+  expect([mode, publish, theme].map(control => control.element().getBoundingClientRect().left)).toEqual(
+    fixed
+  );
+
+  await page.viewport(SMALLEST_WIDTH, VIEWPORT_HEIGHT);
+  await screen.getByRole('button', {name: 'More actions'}).click();
+  await expect.element(screen.getByRole('menuitem', {name: /^Run all/})).not.toBeInTheDocument();
+  await expect
+    .element(screen.getByRole('menuitem', {name: 'Dependencies', exact: true}))
+    .not.toBeInTheDocument();
+  await screen.getByRole('menuitemradio', {name: 'Edit', exact: true}).click();
+  await screen.getByRole('button', {name: 'More actions'}).click();
+  await expect.element(screen.getByRole('menuitem', {name: /^Run all/})).toBeVisible();
+  await expect.element(screen.getByRole('menuitem', {name: 'Dependencies', exact: true})).toBeVisible();
+});
+
 test('the standalone title menu follows edits and deletes only the selected store notebook', async () => {
   const selected = createClosedPageStore();
   const {id: notebookId} = await selected.create();

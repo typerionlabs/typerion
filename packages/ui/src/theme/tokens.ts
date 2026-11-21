@@ -628,7 +628,8 @@ export const semanticTokens = defineSemanticTokens({
     pageBar: {
       inline: {value: '{spacing.4}'},
       block: {value: '{spacing.1.6}'},
-      gap: {value: '{spacing.2}'}
+      gap: {value: '{spacing.2}'},
+      titleGap: {value: '{spacing.1}'}
     },
     floating: {gap: {value: '{spacing.2}'}},
     control: {

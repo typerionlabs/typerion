@@ -5,7 +5,7 @@ import {playGlyph, useIsHydrated} from '@typerionlabs/ui';
 import {checkIsPageCovered} from '#/lib/appHotkeys.ts';
 import {useRunValue} from '#/runStore.ts';
 import type {RunStore} from '#/runStore.ts';
-import type {PageAction} from '#/types/chrome.ts';
+import type {NotebookMode, PageAction} from '#/types/chrome.ts';
 
 /*
  * Constants.
@@ -15,12 +15,13 @@ import type {PageAction} from '#/types/chrome.ts';
 const RUN_ALL_HOTKEY = 'Mod+Shift+Enter' satisfies HotkeyChord;
 
 /**
- * Runs every cell by its bar action or key, unless a dialog covers the page. Both wait for the page to
- * hydrate and the runtime to say it's ready, and say so meanwhile.
+ * Runs every cell by its edit-mode bar action or key, unless a dialog covers the page. Both wait for
+ * the page to hydrate and the runtime to say it's ready, and say so meanwhile.
  */
-export function useRunAllAction(onRunAll: () => void, runs: RunStore): PageAction {
+export function useRunAllAction(onRunAll: () => void, runs: RunStore, mode: NotebookMode): PageAction {
   const isReady = useRunValue(runs, run => run.load === 'ready');
-  const canRun = useIsHydrated() && isReady;
+  const isHydrated = useIsHydrated();
+  const canRun = mode === 'edit' && isHydrated && isReady;
   useHotkey(
     RUN_ALL_HOTKEY,
     () => {

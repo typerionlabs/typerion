@@ -60,6 +60,28 @@ test('a truncating label held wider than its button keeps its first letter in vi
   );
 });
 
+test('a truncating label keeps accented capitals and descenders inside its clip', async () => {
+  const label = 'Égypt typography';
+  const screen = await render(
+    <Button labelOverflow="truncates">
+      <span>{label}</span>
+    </Button>
+  );
+  await document.fonts.ready;
+  const text = readChild(screen.getByRole('button', {name: label}).element(), 'first');
+  const style = getComputedStyle(text);
+  const context = document.createElement('canvas').getContext('2d')!;
+  context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+  const ink = context.measureText(label);
+  for (let ancestor: Element | null = text; ancestor !== null; ancestor = ancestor.parentElement) {
+    if (getComputedStyle(ancestor).overflowY !== 'visible') {
+      expect(ancestor.getBoundingClientRect().height).toBeGreaterThanOrEqual(
+        ink.actualBoundingBoxAscent + ink.actualBoundingBoxDescent
+      );
+    }
+  }
+});
+
 /*
  * Helpers.
  */

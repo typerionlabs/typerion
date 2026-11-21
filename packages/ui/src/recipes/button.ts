@@ -206,7 +206,8 @@ export const buttonRecipe = defineRecipe({
         minWidth: '0',
         overflow: 'hidden',
         whiteSpace: 'nowrap',
-        '& > :not(svg)': {minWidth: '0', overflow: 'hidden', textOverflow: 'ellipsis'}
+        // Clip only across the row, so the control's tight leading never cuts accented letters or descenders.
+        '& > :not(svg)': {minWidth: '0', overflowX: 'clip', overflowY: 'visible', textOverflow: 'ellipsis'}
       }
     },
     // `danger` is for an action that destroys, such as a delete a confirmation asks about.
