@@ -6,6 +6,7 @@
 import {PALETTE} from '@typerionlabs/ui/palette';
 
 import {PRESS_SLOP} from '#/sandbox/display/chartPicking.ts';
+
 /*
  * Constants.
  */

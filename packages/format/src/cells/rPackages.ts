@@ -61,9 +61,11 @@ const BUILT_IN_PACKAGES: ReadonlySet<string> = new Set([
   'typerion',
   'webr'
 ]);
+
 /*
  * Helpers.
  */
+
 /**
  * The CRAN packages an R cell uses, each once: none of R's own, no cell, which reads as `cell.x::`, and
  * no notebook it imports, which reads as `typerion.lab.fits::`.

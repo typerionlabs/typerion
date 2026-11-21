@@ -140,6 +140,7 @@ const BAR_WALKS = SAVE_STATES.flatMap(state =>
 /*
  * Tests.
  */
+
 test('a page keeps its column centered on a wide window, with more room above it than on a phone', async () => {
   const previous = {width: window.innerWidth, height: window.innerHeight};
   onTestFinished(() => page.viewport(previous.width, previous.height));

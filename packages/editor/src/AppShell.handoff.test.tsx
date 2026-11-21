@@ -13,6 +13,7 @@ type HandoffFrame = {
   readonly doubled: readonly string[];
   readonly missed: readonly string[];
 };
+
 /*
  * Constants.
  */

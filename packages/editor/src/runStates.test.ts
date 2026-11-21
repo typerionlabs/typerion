@@ -1384,6 +1384,7 @@ describe('retained execution signatures', () => {
 /*
  * Helpers.
  */
+
 function readFileSnapshotValue(
   snapshots: readonly ControlSnapshot[],
   exportName: string

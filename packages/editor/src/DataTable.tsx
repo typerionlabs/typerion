@@ -113,6 +113,7 @@ type TableView = ShownPage & {
 };
 
 type FrozenCell = {readonly 'data-frozen'?: 'inner' | 'edge'; readonly style?: CSSProperties};
+
 /*
  * Constants.
  */

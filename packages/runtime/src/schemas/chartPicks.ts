@@ -113,6 +113,7 @@ export const displayPickSchema = withMetadataBudget(
   }),
   'display'
 );
+
 /*
  * Inferred types.
  */
