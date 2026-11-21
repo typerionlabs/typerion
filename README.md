@@ -595,6 +595,13 @@ other cell its figure, or whole with none. Without one, or when the page doesn't
 the page's first figure, or its first code cell that printed or exported something, or its title and
 summary. It draws on a canvas in the page's own browser, so it needs no image library.
 
+`bun run cards:write data-cells sql-cells` reshoots only the named notebooks from
+`TYPERION_CARDS_ORIGIN`, in light and dark, at 1200 and 640 pixels wide. The writer honors each
+notebook's `preview` cell and scrolls its opening output into view before waiting for deferred
+figures, diagrams and fonts. A text-only notebook keeps a text card. Every card size stays a
+separate file, including pictures smaller than Vite's inline limit, so only the shown theme's
+first row preloads and pictures below it remain lazy.
+
 `computeTextSha256` from `@typerionlabs/format/hash` computes the lowercase SHA-256 of exact UTF-8
 asset or build text, including line endings. It does not replace the separate source and CSS hashes.
 

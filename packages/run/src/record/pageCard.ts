@@ -53,7 +53,7 @@ const MAX_UPSCALE = 2;
 const FIGURE_FRAMES = 'iframe[title^="View of cell "], iframe[title^="Figure of cell "]';
 
 /** A formula set on its own line, or a diagram, which a page draws in place rather than in a frame. */
-const IN_PAGE_FIGURES = '.katex-display, .diagram svg';
+const IN_PAGE_FIGURES = '.katex-display, .diagram img';
 
 /** The cells a reader page shows, as code, output or both. */
 const SHOWN_CELLS = 'li[data-reader-section]';

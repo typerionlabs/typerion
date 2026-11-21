@@ -160,6 +160,24 @@ test('code whose colors never come is shot as it stands', async () => {
   expect(shown).toContain('purple');
 });
 
+test('a diagram rendered as an image opens the card without its surrounding prose', async () => {
+  const drawing = `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="150"><rect width="300" height="150" fill="${toCss('green')}"/></svg>`;
+  const page = await openPage(
+    cellItem(
+      'diagram',
+      `<div data-text-prose=""><p style="${block('orange', 160)}">A diagram follows.</p>
+        <div class="diagram"><img alt="Diagram" src="data:image/svg+xml,${encodeURIComponent(drawing)}" /></div>
+      </div>`
+    )
+  );
+
+  const shown = await readShownPaints(page, {});
+
+  expect(shown).toContain('green');
+  expect(shown).not.toContain('orange');
+  expect(shown).not.toContain('pink');
+});
+
 test('with no figure and no code that printed, the card is the title and summary', async () => {
   const page = await openPage(
     cellItem('intro', `<div data-text-prose="" style="${block('orange', 160)}"></div>`)

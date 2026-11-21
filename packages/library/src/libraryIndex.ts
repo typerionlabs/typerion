@@ -38,18 +38,14 @@ export type LibrarySpecifier = {readonly specifier: string; readonly detail: str
 
 /**
  * Each preview card's address, by its path from here. A bundler names each file by its content, so a
- * browser keeps it without asking again and a new card is a new address. A full-size card is always its
- * own file, never inlined, since a link preview fetches it by an absolute address. `tools/library-builds`
- * writes the cards.
+ * browser keeps it without asking again and a new card is a new address. Every size stays a separate
+ * file, so lazy pictures never enter the page's scripts. `tools/library-builds` writes the cards.
  */
-const CARD_URLS: Readonly<Record<string, string>> = {
-  ...import.meta.glob<string>('./cards/**/*.narrow.webp', {eager: true, query: '?url', import: 'default'}),
-  ...import.meta.glob<string>(['./cards/**/*.webp', '!./cards/**/*.narrow.webp'], {
-    eager: true,
-    query: '?url&no-inline',
-    import: 'default'
-  })
-};
+const CARD_URLS: Readonly<Record<string, string>> = import.meta.glob<string>('./cards/**/*.webp', {
+  eager: true,
+  query: '?url&no-inline',
+  import: 'default'
+});
 
 /** The width the smaller copy of each card is shot at, and the full size's. */
 const NARROW_CARD_WIDTH = 640;

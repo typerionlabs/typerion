@@ -8,6 +8,8 @@
 
 import {mkdirSync, writeFileSync} from 'node:fs';
 
+import {readNotebookFile} from '@typerionlabs/format';
+import {readLibraryNotebook} from '@typerionlabs/library';
 import {replayLibraryFeeds} from '@typerionlabs/library/replays';
 import {shootPageCard} from '@typerionlabs/run/card';
 import {chromium} from 'playwright-core';
@@ -39,6 +41,7 @@ const SETTLE_MS = 2000;
 const ONLY_NAMES: readonly string[] = process.argv.slice(2);
 
 const FIGURE_FRAMES = 'iframe[title^="View of cell "], iframe[title^="Figure of cell "]';
+const OPENING_FIGURES = 'li[data-reader-section] :is(figure[data-output-card], .diagram, .katex-display)';
 
 /*
  * Script.
@@ -55,6 +58,11 @@ const notebooks = listNamedNotebooks(ONLY_NAMES);
 const browser = await chromium.launch({headless: true});
 try {
   for (const node of notebooks) {
+    const snapshot = await readLibraryNotebook(node.workspace, node.name);
+    const notebook = snapshot === undefined ? undefined : readNotebookFile(snapshot.source).notebook;
+    if (notebook === undefined) {
+      throw new Error(`${node.workspace}/${node.name} isn't a readable notebook.`);
+    }
     for (const theme of THEMES) {
       const context = await browser.newContext({
         viewport: VIEWPORT,
@@ -64,8 +72,8 @@ try {
       const page = await context.newPage();
       await replayLibraryFeeds(page);
       await page.goto(new URL(`/${node.workspace}/${node.name}`, origin).href);
-      await waitForOpening(page);
-      const card = await shootPageCard(page);
+      await waitForOpening(page, notebook.preview);
+      const card = await shootPageCard(page, {previewCell: notebook.preview});
       if (card === undefined) {
         throw new Error(`${node.workspace}/${node.name} shows nothing a card could open with.`);
       }
@@ -91,27 +99,47 @@ try {
  */
 
 /**
- * Waits for what the card opens with: the page's first frame once it has drawn, or a page with no frame
- * once it has read.
+ * Reaches the chosen output before waiting for it, since a recorded figure loads only near the screen.
  * @sideEffect Waits on the page.
  */
-async function waitForOpening(page: Page): Promise<void> {
+async function waitForOpening(page: Page, previewCell: string | undefined): Promise<void> {
   await page.getByRole('heading', {level: 1}).waitFor();
-  const frame = page.locator(FIGURE_FRAMES).first();
-  const hasFrame = await frame
+  const selector =
+    previewCell === undefined
+      ? OPENING_FIGURES
+      : `li[data-reader-section][data-cell=${JSON.stringify(previewCell)}]`;
+  const opening = page.locator(selector).first();
+  const hasOpening = await opening
     .waitFor({state: 'attached', timeout: SETTLE_MS * 5})
     .then(() => true)
     .catch(() => false);
-  if (hasFrame) {
-    // A cell runs once a reader reaches it, and its frame may sit below the first screen.
-    await frame.scrollIntoViewIfNeeded();
-    // A frame has drawn once it reports its height to the page, which sets it on the frame.
+  if (hasOpening) {
+    await opening.scrollIntoViewIfNeeded();
     await page.waitForFunction(
-      selector =>
-        /--(?:view|frame)-height:\s*\d/.test(document.querySelector(selector)?.getAttribute('style') ?? ''),
-      FIGURE_FRAMES,
+      selector => {
+        const element = document.querySelector(selector);
+        if (element === null) {
+          return false;
+        }
+        const pending = '[data-pending="true"], .diagram:not([data-state="drawn"])';
+        return !element.matches(pending) && element.querySelector(pending) === null;
+      },
+      selector,
       {timeout: FIGURE_MS}
     );
+    const frame = opening.locator(FIGURE_FRAMES).first();
+    if ((await frame.count()) > 0) {
+      await frame.waitFor({state: 'visible', timeout: FIGURE_MS});
+      await page.waitForFunction(
+        element => /--(?:view|frame)-height:\s*\d/.test(element?.getAttribute('style') ?? ''),
+        await frame.elementHandle(),
+        {timeout: FIGURE_MS}
+      );
+    }
+    await opening.evaluate(async element => {
+      await Promise.all([...element.querySelectorAll('img')].map(image => image.decode()));
+    });
   }
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
   await page.waitForTimeout(SETTLE_MS);
 }
