@@ -32,6 +32,7 @@
     },
     "./leaving-page": "./src/lib/leavingPage.ts",
     "./linked-definition": "./src/linkedDefinition.ts",
+    "./node-not-found": "./src/NodeNotFoundNote.tsx",
     "./notebook-copy": "./src/notebookCopy.ts",
     "./page-title": "./src/lib/pageTitle.ts",
     "./panda/*": "./dist/panda/*",

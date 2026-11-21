@@ -1,4 +1,5 @@
 import {PageFrame, PageHeading} from '@typerionlabs/editor/app';
+import {NODE_NOT_FOUND_TITLE, NodeNotFoundNote} from '@typerionlabs/editor/node-not-found';
 import {ButtonLink} from '@typerionlabs/ui';
 import type {ReactNode} from 'react';
 
@@ -10,9 +11,6 @@ import {css} from '#styled-system/css/index.js';
 
 /** What an address no page answers is called, in its bar, its heading and its tab. */
 export const PAGE_NOT_FOUND_TITLE = "This page doesn't exist";
-
-/** What a library address that holds nothing is called, in the same three places. */
-export const NODE_NOT_FOUND_TITLE = 'No such node';
 
 /*
  * Components.
@@ -31,7 +29,7 @@ export function PageNotFound() {
 export function NodeNotFound({address}: {address: string}) {
   return (
     <NotFoundFrame title={NODE_NOT_FOUND_TITLE}>
-      Nothing lives at <code>{address}</code>. The home page lists every node.
+      <NodeNotFoundNote address={address} />
     </NotFoundFrame>
   );
 }

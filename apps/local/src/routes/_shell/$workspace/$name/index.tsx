@@ -1,9 +1,10 @@
 import {createFileRoute, notFound, redirect} from '@tanstack/react-router';
 import {LibraryPage} from '@typerionlabs/editor/app';
+import {NODE_NOT_FOUND_TITLE} from '@typerionlabs/editor/node-not-found';
 import {computePageTitle} from '@typerionlabs/editor/page-title';
 import {computeLinkPreviewHead} from '@typerionlabs/library/link-preview';
 
-import {NODE_NOT_FOUND_TITLE, NodeNotFound} from '#/PageNotFound.tsx';
+import {NodeNotFound} from '#/PageNotFound.tsx';
 import {readLibrarySearch} from '#/schemas/librarySearch.ts';
 
 /*
