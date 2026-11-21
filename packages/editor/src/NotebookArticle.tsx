@@ -562,7 +562,7 @@ const articleColumn = css({
 const cellList = css({
   display: 'flex',
   flexDirection: 'column',
-  gap: 'notebook',
+  gap: 'notebook.cells',
   listStyleType: 'none',
   margin: 'none',
   padding: 'none',
