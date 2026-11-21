@@ -398,6 +398,12 @@ Omitting the groups or passing an empty list keeps the single **Notebooks** list
 `host.store` still receives New and Open. A row's optional `status` supplies an accessible dot using
 `accent`, `warning` or `muted`; `description` supplies extra context announced with the row.
 
+A group's optional `initialNotebooks` is a serializable list of `NotebookSummary` rows already loaded
+by the host. It seeds that group's query on the server and during hydration, without a mount refetch.
+Store subscriptions and later query refreshes still update the rows. Pass only rows for the group's
+current owner and store. Omitting it keeps the existing browser-loaded behavior. An empty-state
+sentence appears only after a confirmed empty result, never for loading or placeholder rows.
+
 Give each group an explicit `ownerKey`. When defined, its store's `keptListStorageKey` must hold
 `{ownerKey, entries}` with that exact key; another owner's cache never paints. An undefined
 `ownerKey` uses the existing bare-array cache for this browser's own list. Kept entries contain only

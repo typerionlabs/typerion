@@ -624,7 +624,7 @@ function computeNotebookListProblem(
 }
 
 function computeNotebookListEmpty(notebooks: UseQueryResult<readonly NotebookSummary[], Error>) {
-  if (notebooks.data?.length !== 0) {
+  if (!notebooks.isSuccess || notebooks.isPlaceholderData || notebooks.data.length !== 0) {
     return undefined;
   }
   return <p className={emptyLine}>Your notebooks show up here.</p>;
