@@ -75,6 +75,16 @@ const PAGE_HEADING = 'header:has(> h1)';
 
 const WHITE: Rgb = {red: 255, green: 255, blue: 255};
 
+/** Frame edges belong to the reader page, not the picture drawn on the card's own surface. */
+const CAPTURE_STYLE = `
+  [data-output-card] {
+    outline: none !important;
+    border-color: transparent !important;
+    border-radius: 0 !important;
+    box-shadow: 0 0 0 1px var(--typerion-card-capture-surface) !important;
+  }
+`;
+
 /*
  * Helpers.
  */
@@ -95,8 +105,10 @@ export async function shootPageCard(
   const {figure, anchor} = opening;
   await figure.scrollIntoViewIfNeeded();
   await waitForCodeColors(page);
-  const shot = (await figure.screenshot({type: 'png'})).toString('base64');
   const surface = await readSurface(figure);
+  // A same-surface halo keeps fractional screenshot bounds from including the page behind the frame.
+  const style = `${CAPTURE_STYLE} :root { --typerion-card-capture-surface: rgb(${surface.red} ${surface.green} ${surface.blue}); }`;
+  const shot = (await figure.screenshot({type: 'png', style})).toString('base64');
   const canvas = await page.context().newPage();
   try {
     const image = await canvas.evaluate(readPixels, shot);

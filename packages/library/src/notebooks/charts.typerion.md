@@ -2,7 +2,7 @@
 typerion: 1
 title: "Charts"
 summary: "One pick across chart libraries and languages, with zoom, pan and 3D."
-preview: "vega"
+preview: "series-plotly"
 ---
 
 <!-- cell intro -->

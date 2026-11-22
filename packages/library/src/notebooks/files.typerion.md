@@ -2,6 +2,7 @@
 typerion: 1
 title: "Files"
 summary: "A reader's own file, read in the browser by each language's own tools."
+preview: "palette"
 ---
 
 <!-- cell intro -->

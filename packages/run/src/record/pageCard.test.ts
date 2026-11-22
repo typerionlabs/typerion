@@ -66,6 +66,26 @@ test('a preview cell the page does not show gives way to the first figure', asyn
   expect(shown).not.toContain('blue');
 });
 
+test('a frame card keeps its content without the surrounding inset edge', async () => {
+  const page = await openPage(
+    cellItem(
+      'gauge',
+      `<figure data-output-card="" style="margin:0;width:300px;border-radius:10px;overflow:hidden;outline:8px solid ${toCss('green')};outline-offset:-8px">
+        ${frame('View of cell gauge', 'blue')}
+      </figure>`
+    )
+  );
+
+  const shown = await readShownPaints(page, {previewCell: 'gauge'});
+
+  expect(shown).toContain('blue');
+  expect(shown).not.toContain('green');
+  const outline = await page
+    .locator('[data-output-card]')
+    .evaluate(element => getComputedStyle(element).outlineStyle);
+  expect(outline).toBe('solid');
+});
+
 test('a preview text cell is shot whole, formula and words together', async () => {
   const page = await openPage(
     [
