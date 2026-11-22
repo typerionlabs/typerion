@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "notebookHash": "8c3beb49f59a6f809b6e5b6c2ca95ba20c9693e4cbb0dcfd9d69ed4a1e5584d7",
-  "frameCssHash": "eb1711af9b606cb62152db324deeedad0550dcf7506d3c6feb3234d3c7ba931d",
+  "notebookHash": "ba4b79bd0058daf004b89d9fc054ede911c08bec1b9a4f0219785b7bf162e2cc",
+  "frameCssHash": "775f48eb9db286a925437d27448e2609131280e51776c66503978e8eeac6f113",
   "cells": [
     [
       "missions",
@@ -182,6 +182,283 @@
       }
     ],
     [
+      "busiest",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "busiest",
+            "preview": "\"Mars, with 4 missions\""
+          },
+          {
+            "name": "earliest",
+            "preview": "\"Venus\""
+          }
+        ],
+        "controls": []
+      }
+    ],
+    [
+      "revisited",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "rows",
+            "preview": "[{target: \"Mars\", missions: 4}, {target: \"Venus\", missions: 3}, {target: \"Jupiter\", missions: 2}, {target: \"Mercury\", m…",
+            "isExpandable": true
+          }
+        ],
+        "controls": [],
+        "display": {
+          "kind": "table",
+          "columns": [
+            {
+              "name": "target",
+              "align": "start"
+            },
+            {
+              "name": "missions",
+              "align": "end"
+            }
+          ],
+          "rows": [
+            [
+              "Mars",
+              "4"
+            ],
+            [
+              "Venus",
+              "3"
+            ],
+            [
+              "Jupiter",
+              "2"
+            ],
+            [
+              "Mercury",
+              "2"
+            ]
+          ],
+          "rowCount": 4,
+          "whole": "95c970f2124b744509dfa31acf6c5b1ce411add3dbcb830857bda7ff0765035c"
+        }
+      }
+    ],
+    [
+      "planets",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "distances",
+            "preview": "[{planet: \"Mercury\", au: 0.39}, {planet: \"Venus\", au: 0.72}, {planet: \"Mars\", au: 1.52}, {planet: \"Jupiter\", au: 5.2}, …",
+            "isExpandable": true
+          }
+        ],
+        "controls": []
+      }
+    ],
+    [
+      "farthest",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "rows",
+            "preview": "[{mission: \"Voyager 2\", target: \"Neptune\", au: 30.07}, {mission: \"Cassini\", target: \"Saturn\", au: 9.58}, {mission: \"Gal…",
+            "isExpandable": true
+          }
+        ],
+        "controls": [],
+        "display": {
+          "kind": "table",
+          "columns": [
+            {
+              "name": "mission",
+              "align": "start"
+            },
+            {
+              "name": "target",
+              "align": "start"
+            },
+            {
+              "name": "au",
+              "align": "end"
+            }
+          ],
+          "rows": [
+            [
+              "Voyager 2",
+              "Neptune",
+              "30.07"
+            ],
+            [
+              "Cassini",
+              "Saturn",
+              "9.58"
+            ],
+            [
+              "Galileo",
+              "Jupiter",
+              "5.2"
+            ],
+            [
+              "Juno",
+              "Jupiter",
+              "5.2"
+            ],
+            [
+              "Viking 1",
+              "Mars",
+              "1.52"
+            ]
+          ],
+          "rowCount": 5,
+          "whole": "049b0fd9eef0ce2d2c60bc7a60cd6defc96689a2bdb89d5340361bc8979e57c9"
+        }
+      }
+    ],
+    [
+      "controls",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "kinds",
+            "preview": "signal [\"orbiter\", \"rover\"]"
+          },
+          {
+            "name": "since",
+            "preview": "signal 1970"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "slider",
+            "id": 0,
+            "label": "Launched since",
+            "min": 1960,
+            "max": 2020,
+            "step": 5,
+            "value": 1970,
+            "defaultValue": 1970,
+            "scale": "linear",
+            "isReversed": false
+          },
+          {
+            "kind": "multiselect",
+            "id": 1,
+            "label": "Kinds",
+            "options": [
+              {
+                "value": "flyby",
+                "label": "flyby"
+              },
+              {
+                "value": "lander",
+                "label": "lander"
+              },
+              {
+                "value": "orbiter",
+                "label": "orbiter"
+              },
+              {
+                "value": "rover",
+                "label": "rover"
+              }
+            ],
+            "value": [
+              "orbiter",
+              "rover"
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      "chosen",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "rows",
+            "preview": "[{mission: \"Magellan\", kind: \"orbiter\", launched: 1989-05-04T00:00:00.000Z}, {mission: \"Galileo\", kind: \"orbiter\", laun…",
+            "isExpandable": true
+          }
+        ],
+        "controls": [],
+        "display": {
+          "kind": "table",
+          "columns": [
+            {
+              "name": "mission",
+              "align": "start"
+            },
+            {
+              "name": "kind",
+              "align": "start"
+            },
+            {
+              "name": "launched",
+              "align": "start"
+            }
+          ],
+          "rows": [
+            [
+              "Magellan",
+              "orbiter",
+              "1989-05-04"
+            ],
+            [
+              "Galileo",
+              "orbiter",
+              "1989-10-18"
+            ],
+            [
+              "Cassini",
+              "orbiter",
+              "1997-10-15"
+            ],
+            [
+              "MESSENGER",
+              "orbiter",
+              "2004-08-03"
+            ],
+            [
+              "Juno",
+              "orbiter",
+              "2011-08-05"
+            ],
+            [
+              "Curiosity",
+              "rover",
+              "2011-11-26"
+            ],
+            [
+              "Perseverance",
+              "rover",
+              "2020-07-30"
+            ]
+          ],
+          "rowCount": 7,
+          "whole": "52df75de78e9e3b0311ce51f532c29cd23ceb50780db671bdc551e52c4631abc"
+        }
+      }
+    ],
+    [
       "per-planet",
       {
         "logs": [],
@@ -329,283 +606,6 @@
       }
     ],
     [
-      "planets",
-      {
-        "logs": [],
-        "omittedLogs": 0,
-        "status": "finished",
-        "exports": [
-          {
-            "name": "distances",
-            "preview": "[{planet: \"Mercury\", au: 0.39}, {planet: \"Venus\", au: 0.72}, {planet: \"Mars\", au: 1.52}, {planet: \"Jupiter\", au: 5.2}, …",
-            "isExpandable": true
-          }
-        ],
-        "controls": []
-      }
-    ],
-    [
-      "farthest",
-      {
-        "logs": [],
-        "omittedLogs": 0,
-        "status": "finished",
-        "exports": [
-          {
-            "name": "rows",
-            "preview": "[{mission: \"Voyager 2\", target: \"Neptune\", au: 30.07}, {mission: \"Cassini\", target: \"Saturn\", au: 9.58}, {mission: \"Gal…",
-            "isExpandable": true
-          }
-        ],
-        "controls": [],
-        "display": {
-          "kind": "table",
-          "columns": [
-            {
-              "name": "mission",
-              "align": "start"
-            },
-            {
-              "name": "target",
-              "align": "start"
-            },
-            {
-              "name": "au",
-              "align": "end"
-            }
-          ],
-          "rows": [
-            [
-              "Voyager 2",
-              "Neptune",
-              "30.07"
-            ],
-            [
-              "Cassini",
-              "Saturn",
-              "9.58"
-            ],
-            [
-              "Galileo",
-              "Jupiter",
-              "5.2"
-            ],
-            [
-              "Juno",
-              "Jupiter",
-              "5.2"
-            ],
-            [
-              "Viking 1",
-              "Mars",
-              "1.52"
-            ]
-          ],
-          "rowCount": 5,
-          "whole": "049b0fd9eef0ce2d2c60bc7a60cd6defc96689a2bdb89d5340361bc8979e57c9"
-        }
-      }
-    ],
-    [
-      "revisited",
-      {
-        "logs": [],
-        "omittedLogs": 0,
-        "status": "finished",
-        "exports": [
-          {
-            "name": "rows",
-            "preview": "[{target: \"Mars\", missions: 4}, {target: \"Venus\", missions: 3}, {target: \"Jupiter\", missions: 2}, {target: \"Mercury\", m…",
-            "isExpandable": true
-          }
-        ],
-        "controls": [],
-        "display": {
-          "kind": "table",
-          "columns": [
-            {
-              "name": "target",
-              "align": "start"
-            },
-            {
-              "name": "missions",
-              "align": "end"
-            }
-          ],
-          "rows": [
-            [
-              "Mars",
-              "4"
-            ],
-            [
-              "Venus",
-              "3"
-            ],
-            [
-              "Jupiter",
-              "2"
-            ],
-            [
-              "Mercury",
-              "2"
-            ]
-          ],
-          "rowCount": 4,
-          "whole": "95c970f2124b744509dfa31acf6c5b1ce411add3dbcb830857bda7ff0765035c"
-        }
-      }
-    ],
-    [
-      "controls",
-      {
-        "logs": [],
-        "omittedLogs": 0,
-        "status": "finished",
-        "exports": [
-          {
-            "name": "kinds",
-            "preview": "signal [\"orbiter\", \"rover\"]"
-          },
-          {
-            "name": "since",
-            "preview": "signal 1970"
-          }
-        ],
-        "controls": [
-          {
-            "kind": "slider",
-            "id": 0,
-            "label": "Launched since",
-            "min": 1960,
-            "max": 2020,
-            "step": 5,
-            "value": 1970,
-            "defaultValue": 1970,
-            "scale": "linear",
-            "isReversed": false
-          },
-          {
-            "kind": "multiselect",
-            "id": 1,
-            "label": "Kinds",
-            "options": [
-              {
-                "value": "flyby",
-                "label": "flyby"
-              },
-              {
-                "value": "lander",
-                "label": "lander"
-              },
-              {
-                "value": "orbiter",
-                "label": "orbiter"
-              },
-              {
-                "value": "rover",
-                "label": "rover"
-              }
-            ],
-            "value": [
-              "orbiter",
-              "rover"
-            ]
-          }
-        ]
-      }
-    ],
-    [
-      "chosen",
-      {
-        "logs": [],
-        "omittedLogs": 0,
-        "status": "finished",
-        "exports": [
-          {
-            "name": "rows",
-            "preview": "[{mission: \"Magellan\", kind: \"orbiter\", launched: 1989-05-04T00:00:00.000Z}, {mission: \"Galileo\", kind: \"orbiter\", laun…",
-            "isExpandable": true
-          }
-        ],
-        "controls": [],
-        "display": {
-          "kind": "table",
-          "columns": [
-            {
-              "name": "mission",
-              "align": "start"
-            },
-            {
-              "name": "kind",
-              "align": "start"
-            },
-            {
-              "name": "launched",
-              "align": "start"
-            }
-          ],
-          "rows": [
-            [
-              "Magellan",
-              "orbiter",
-              "1989-05-04"
-            ],
-            [
-              "Galileo",
-              "orbiter",
-              "1989-10-18"
-            ],
-            [
-              "Cassini",
-              "orbiter",
-              "1997-10-15"
-            ],
-            [
-              "MESSENGER",
-              "orbiter",
-              "2004-08-03"
-            ],
-            [
-              "Juno",
-              "orbiter",
-              "2011-08-05"
-            ],
-            [
-              "Curiosity",
-              "rover",
-              "2011-11-26"
-            ],
-            [
-              "Perseverance",
-              "rover",
-              "2020-07-30"
-            ]
-          ],
-          "rowCount": 7,
-          "whole": "52df75de78e9e3b0311ce51f532c29cd23ceb50780db671bdc551e52c4631abc"
-        }
-      }
-    ],
-    [
-      "busiest",
-      {
-        "logs": [],
-        "omittedLogs": 0,
-        "status": "finished",
-        "exports": [
-          {
-            "name": "busiest",
-            "preview": "\"Mars, with 4 missions\""
-          },
-          {
-            "name": "earliest",
-            "preview": "\"Venus\""
-          }
-        ],
-        "controls": []
-      }
-    ],
-    [
       "in-python",
       {
         "logs": [
@@ -629,9 +629,11 @@
   "omitted": [
     "intro",
     "asking",
-    "joining",
+    "reading",
     "chaining",
+    "joining",
     "values",
-    "reading"
+    "picking",
+    "python-reading"
   ]
 }
