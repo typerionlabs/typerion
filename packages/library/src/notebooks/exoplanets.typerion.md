@@ -123,7 +123,7 @@ import math
 from typing import TypedDict
 
 import polars as pl
-from typerion.astronomy.constants import ASTRONOMICAL_UNIT, SOLAR_LUMINOSITY
+from typerion.astronomy.constants import ASTRONOMICAL_UNIT, NOMINAL_SOLAR_LUMINOSITY
 from typerion.physics.constants import STEFAN_BOLTZMANN_CONSTANT
 from cell.catalogue import planets
 
@@ -151,7 +151,7 @@ class System(TypedDict):
 
 def warm_distance_au(luminosity: float, kelvin: float) -> float:
     """Where a planet keeping (1 - ALBEDO) of the light, and glowing from its whole surface, is at kelvin."""
-    watts = luminosity * SOLAR_LUMINOSITY
+    watts = luminosity * NOMINAL_SOLAR_LUMINOSITY
     metres = math.sqrt((1 - ALBEDO) * watts / (16 * math.pi * STEFAN_BOLTZMANN_CONSTANT * kelvin**4))
     return metres / ASTRONOMICAL_UNIT
 

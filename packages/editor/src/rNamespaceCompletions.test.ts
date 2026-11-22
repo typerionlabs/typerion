@@ -8,7 +8,7 @@ import {readRNamespaceCompletions} from '#/rNamespaceCompletions.ts';
 
 const SHARED = new Map<string, readonly string[]>([
   ['cell:fetch-users', ['users', 'count']],
-  ['typerion:math/constants', ['PHI', 'TAU']]
+  ['typerion:math/constants', ['GOLDEN_RATIO', 'TAU']]
 ]);
 
 /*
@@ -33,7 +33,7 @@ describe('readRNamespaceCompletions', () => {
 
     expect(
       readRNamespaceCompletions(source, source.length, readShared)?.items.map(item => item.label)
-    ).toEqual(['PHI', 'TAU']);
+    ).toEqual(['GOLDEN_RATIO', 'TAU']);
   });
 
   it('offers nothing in a string or a comment, or for a namespace the check never found', () => {

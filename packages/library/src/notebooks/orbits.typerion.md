@@ -12,7 +12,7 @@ later showed how all three follow from gravity. The figures below explore these 
 to show the eight planets' approximate positions over time.
 
 ```ts {#kepler read=""}
-import {ASTRONOMICAL_UNIT, JULIAN_YEAR, SOLAR_MASS_PARAMETER} from 'typerion:astronomy/constants';
+import {ASTRONOMICAL_UNIT, JULIAN_YEAR, NOMINAL_SOLAR_MASS_PARAMETER} from 'typerion:astronomy/constants';
 
 const NEWTON_STEPS = 30;
 const NEWTON_TOLERANCE = 1e-12;
@@ -51,7 +51,7 @@ export function computeSpeedRatio(eccentricity: number): number {
 /** A planet's year, in years, at a distance in astronomical units: Newton's form of Kepler's third law. */
 export function computePeriodYears(semiMajorAxisAu: number): number {
   const metres = semiMajorAxisAu * ASTRONOMICAL_UNIT;
-  return (2 * Math.PI * Math.sqrt(metres ** 3 / SOLAR_MASS_PARAMETER)) / JULIAN_YEAR;
+  return (2 * Math.PI * Math.sqrt(metres ** 3 / NOMINAL_SOLAR_MASS_PARAMETER)) / JULIAN_YEAR;
 }
 ```
 

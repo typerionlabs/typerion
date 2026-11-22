@@ -147,7 +147,7 @@ test(
         imports: {'typerion:examples/ratios': 'entry'},
         importsByCell: {constants: ['typerion:examples/ratios']},
         modules: [
-          {specifier: 'math', javascript: 'export const PHI = 1.618033988749895;', imports: []},
+          {specifier: 'math', javascript: 'export const GOLDEN_RATIO = 1.618033988749895;', imports: []},
           {specifier: 'source', javascript: 'export const base = 2;', imports: []},
           {
             specifier: 'entry',
@@ -166,7 +166,7 @@ test(
                 module: nativeModule,
                 cell: {name: 'ratio'},
                 language: 'r',
-                source: "#' @export\nratio <- typerion.math.constants::PHI + cell.source::base",
+                source: "#' @export\nratio <- typerion.math.constants::GOLDEN_RATIO + cell.source::base",
                 imports: ['cell:source', 'typerion:math/constants']
               }
             ],

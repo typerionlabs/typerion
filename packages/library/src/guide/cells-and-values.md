@@ -180,22 +180,22 @@ title: 'The golden ratio'
 ---
 
 ```ts {#ratio read="code output"}
-import {PHI} from 'typerion:math/constants';
+import {GOLDEN_RATIO} from 'typerion:math/constants';
 
-export const squared = PHI * PHI;
+export const squared = GOLDEN_RATIO * GOLDEN_RATIO;
 ```
 
 ```python {#check}
-from typerion.math.constants import PHI
+from typerion.math.constants import GOLDEN_RATIO
 
-difference = PHI * PHI - (PHI + 1)
+difference = GOLDEN_RATIO * GOLDEN_RATIO - (GOLDEN_RATIO + 1)
 
 __all__ = ['difference']
 ```
 
 ```r {#rounded}
 #' @export
-rounded <- round(typerion.math.constants::PHI, 3)
+rounded <- round(typerion.math.constants::GOLDEN_RATIO, 3)
 ```
 ````
 
