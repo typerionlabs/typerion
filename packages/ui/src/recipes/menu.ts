@@ -96,10 +96,6 @@ export const menuRecipe = defineSlotRecipe({
     }
   },
   variants: {
-    iconTone: {
-      default: {},
-      muted: {icon: {color: 'text.muted'}}
-    },
     // A label that is data, such as a username, may end in an ellipsis. An action's label wraps, so
     // it reads in full.
     labelOverflow: {
@@ -112,5 +108,5 @@ export const menuRecipe = defineSlotRecipe({
       danger: {item: {color: 'danger'}}
     }
   },
-  defaultVariants: {iconTone: 'default', labelOverflow: 'wraps', tone: 'default'}
+  defaultVariants: {labelOverflow: 'wraps', tone: 'default'}
 });

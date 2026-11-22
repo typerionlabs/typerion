@@ -367,6 +367,30 @@ test('edit-only controls precede the mode switch and leave the remaining control
   await expect.element(screen.getByRole('menuitem', {name: 'Dependencies', exact: true})).toBeVisible();
 });
 
+test.each([DESKTOP_WIDTH, SMALLEST_WIDTH])(
+  'at %i px the title has even visible hover padding and keeps its status gap',
+  async width => {
+    await resizeViewport(width);
+    const host = createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN});
+    const screen = await render(<Page host={host} queryClient={new QueryClient()} id={OTHER_ID} />);
+    const field = screen.getByRole('textbox', {name: 'Title'});
+    await expect.element(field).toBeVisible();
+    for (const title of ['Orbits', 'Copy of TypeScript imports and typography']) {
+      await userEvent.fill(field, title);
+      const button = screen.getByRole('button', {name: title, exact: true}).element();
+      const box = button.getBoundingClientRect();
+      const label = button.firstElementChild!.getBoundingClientRect();
+      const chevron = button.lastElementChild!.getBoundingClientRect();
+      const visibleEnd = box.right - chevron.right + chevron.width / 3;
+      expect(Math.abs(label.left - box.left - visibleEnd)).toBeLessThanOrEqual(EDGE_SLOP_PX);
+      const status = readPageBar(screen).element().querySelector('[data-save-state]')!;
+      expect(status.getBoundingClientRect().left - box.right).toBeGreaterThanOrEqual(
+        Number.parseFloat(getComputedStyle(readPageBar(screen).element()).columnGap) - EDGE_SLOP_PX
+      );
+    }
+  }
+);
+
 test('the standalone title menu follows edits and deletes only the selected store notebook', async () => {
   const selected = createClosedPageStore();
   const {id: notebookId} = await selected.create();

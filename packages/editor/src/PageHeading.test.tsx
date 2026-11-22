@@ -52,6 +52,34 @@ for (const summary of [SUMMARY, '']) {
   );
 }
 
+test.each([1280, 1440, 1920, 390])(
+  'at %i px a full-width description wraps only at its column edge',
+  async width => {
+    const previous = {width: window.innerWidth, height: window.innerHeight};
+    onTestFinished(() => page.viewport(previous.width, previous.height));
+    await page.viewport(width, HEIGHT);
+    const lede =
+      'Interactive notebooks in your browser, with cells in TypeScript, Python, R, SQL and more. Your local drafts stay in this browser’s storage.';
+    const screen = await render(<PageHeading title="Typerion" lede={lede} ledeWidth="full" />);
+    await document.fonts.ready;
+    const description = screen.container.querySelector('p')!;
+    const column = description.parentElement!;
+    expect(description.getBoundingClientRect().width).toBe(column.getBoundingClientRect().width);
+    const range = document.createRange();
+    range.selectNodeContents(description);
+    const lines = new Set([...range.getClientRects()].map(box => box.top));
+    if (width === 390) {
+      expect(lines.size).toBeGreaterThan(1);
+    } else {
+      expect(lines.size).toBe(1);
+    }
+    await screen.rerender(<PageHeading title="Typerion" lede={lede} />);
+    if (width !== 390) {
+      expect(description.getBoundingClientRect().width).toBeLessThan(column.getBoundingClientRect().width);
+    }
+  }
+);
+
 /*
  * Helpers.
  */

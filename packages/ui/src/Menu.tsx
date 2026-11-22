@@ -29,7 +29,7 @@ import type {MenuVariant} from '#styled-system/recipes/index.js';
 export type MenuProps<T extends object> = Omit<AriaMenuProps<T>, 'className' | 'style'> &
   Pick<PopoverProps, 'placement' | 'isOpen' | 'onOpenChange' | 'triggerRef'>;
 
-export type MenuItemProps<T extends object> = Pick<MenuVariant, 'tone' | 'iconTone'> &
+export type MenuItemProps<T extends object> = Pick<MenuVariant, 'tone'> &
   Omit<AriaMenuItemProps<T>, 'className' | 'style' | 'children' | 'textValue'> & {
     /** Also what typing its first letters finds. */
     children: string;
@@ -75,7 +75,6 @@ export function Menu<T extends object>({
 /** A row of a menu. In a section with a `selectionMode`, the chosen row ends in a check. */
 export function MenuItem<T extends object>({
   tone,
-  iconTone,
   labelOverflow,
   icon,
   lead = 'none',
@@ -83,7 +82,7 @@ export function MenuItem<T extends object>({
   children,
   ...props
 }: MenuItemProps<T>) {
-  const classes = menu({tone, iconTone, labelOverflow});
+  const classes = menu({tone, labelOverflow});
   return (
     <AriaMenuItem {...props} className={classes.item} textValue={children}>
       {({isSelected}) => (
