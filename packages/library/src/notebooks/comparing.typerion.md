@@ -6,12 +6,16 @@ preview: "legend-altair"
 ---
 
 <!-- cell intro -->
-How big things are beside each other: bars and small multiples for magnitude, a sorted bar for ranking, and
-a diverging bar for deviation, as the Financial Times' Visual Vocabulary groups them. Each is drawn in
-every language whose chart library draws it, with hover details, "Show data" and the keyboard, and a
-pick where a pick means something. [Charts](/examples/charts) shows how a pick works.
+Draw charts that compare counts, rank values and show differences from an average in TypeScript,
+Python and R. Start with [Charts](/examples/charts) if you have not used `chart` or a pick before.
 
-The data is Seattle's weather through 2025, from Open-Meteo's historical archive [@openMeteo].
+The examples use Vega-Lite in TypeScript, Altair in Python and ggplot2 in R.
+The first section also shows the same counts with Matplotlib, Plotly and lattice.
+Each passes a library's chart to `chart`, which adds the pick and **Show data**.
+
+The `days` data cell holds Seattle's weather through 2025, from Open-Meteo's historical archive
+[@openMeteo]: `day`, the daily high in °C, precipitation in mm as `rain`, and a grouped weather code as
+`kind`. Each chart imports the same rows.
 
 ```csv {#days key=day set=kind read=""}
 day,high,rain,kind
@@ -390,8 +394,9 @@ How many days of each kind the year had, and each kind's highs through the year.
 <!-- cell bars -->
 ### Bars and legends
 
-The days of each kind, as bars, in every library: a click on a bar picks its kind, and Altair also picks
-from its legend.
+A bar chart compares the number of days in each `kind`.
+Vega-Lite, Altair and ggplot2 count the rows in the chart; the other examples calculate the counts first.
+Click a bar to pick its kind. Altair's `color` pick also lets you pick kinds from its legend.
 
 ```ts {#bars-vega read="code output"}
 import {chart} from 'typerion:view';
@@ -413,17 +418,6 @@ export const vegaBars = chart(
 );
 ```
 
-```r {#bars-ggplot read="code output"}
-library(ggplot2)
-
-days <- cell.days::rows
-days$kind <- factor(days$kind, levels = c("clear", "cloudy", "wet", "snow"))
-ggplot_bars <- typerion::chart(
-  ggplot(days, aes(kind)) + geom_bar() + labs(x = "Kind", y = "Days"),
-  pick = "x", label = "Kinds, ggplot2"
-)
-```
-
 ```python {#legend-altair read="code output"}
 import altair as alt
 from typerion.view import chart
@@ -438,6 +432,17 @@ altair_legend = chart(alt.Chart(alt.Data(values=values)).mark_bar().encode(
     pick='color', label='Kinds, Altair legend')
 
 __all__ = ['altair_legend']
+```
+
+```r {#bars-ggplot read="code output"}
+library(ggplot2)
+
+days <- cell.days::rows
+days$kind <- factor(days$kind, levels = c("clear", "cloudy", "wet", "snow"))
+ggplot_bars <- typerion::chart(
+  ggplot(days, aes(kind)) + geom_bar() + labs(x = "Kind", y = "Days"),
+  pick = "x", label = "Kinds, ggplot2"
+)
 ```
 
 ```python {#kinds-matplotlib read="code output"}
@@ -482,8 +487,9 @@ lattice_kinds <- typerion::chart(
 <!-- cell multiples -->
 ### Small multiples
 
-Each kind of day's highs through the year, in a panel of its own, on one scale. A drag in any panel picks
-the same days in all of them.
+Small multiples put each kind of day in its own panel, with shared date and temperature scales.
+The `facet` encoding or `facet_wrap` splits the rows into panels.
+Drag in one panel to pick the same date range across that chart's panels.
 
 ```ts {#panels-vega read="code output"}
 import {chart} from 'typerion:view';
@@ -543,8 +549,10 @@ The months in order of their rain.
 <!-- cell ranked -->
 ### Sorted bar
 
-Each month's rain, wettest first. A click on a bar picks its month, and a drag picks the months it
-crosses.
+Rank months by total rain: sum `rain` for each month, then sort the bars from wettest to driest.
+Vega-Lite and Altair sort the month axis with `'-x'`; R uses `reorder(month, rain)`.
+In edit mode, reverse that sort to put the driest month first.
+Click a bar to pick its month, or drag across bars to pick several.
 
 ```ts {#ranked-vega read="code output"}
 import {chart} from 'typerion:view';
@@ -604,8 +612,9 @@ The months above and below the year's average high.
 <!-- cell diverging -->
 ### Diverging bar
 
-How far each month's average high was from the year's, above or below it. A click on a bar picks its
-month.
+A diverging bar shows how far each month's average high is above or below the average of all daily
+highs that year. Calculate the annual mean before grouping the days into months, then subtract it from
+each monthly mean. Bars below zero mark cooler months. Click a bar to pick its month.
 
 ```ts {#diverging-vega read="code output"}
 import {chart} from 'typerion:view';
@@ -620,8 +629,8 @@ export const vegaDiverging = chart(
     height: 180,
     data: {values: rows.map(({day, high}) => ({month: MONTHS[Number(day.slice(5, 7)) - 1], high}))},
     transform: [
-      {aggregate: [{op: 'mean', field: 'high', as: 'average'}], groupby: ['month']},
-      {joinaggregate: [{op: 'mean', field: 'average', as: 'year'}]},
+      {joinaggregate: [{op: 'mean', field: 'high', as: 'year'}]},
+      {aggregate: [{op: 'mean', field: 'high', as: 'average'}], groupby: ['month', 'year']},
       {calculate: 'datum.average - datum.year', as: 'difference'}
     ],
     mark: 'bar',
@@ -641,10 +650,10 @@ from cell.days import rows
 
 MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 values = [{'month': MONTHS[int(row['day'][5:7]) - 1], 'high': row['high']} for row in rows]
-altair_diverging = chart(alt.Chart(alt.Data(values=values)).transform_aggregate(
-    average='mean(high)', groupby=['month'],
-).transform_joinaggregate(
-    year='mean(average)',
+altair_diverging = chart(alt.Chart(alt.Data(values=values)).transform_joinaggregate(
+    year='mean(high)',
+).transform_aggregate(
+    average='mean(high)', groupby=['month', 'year'],
 ).transform_calculate(
     difference='datum.average - datum.year',
 ).mark_bar().encode(
@@ -662,7 +671,7 @@ library(ggplot2)
 days <- cell.days::rows
 days$month <- factor(month.abb[as.integer(format(as.Date(days$day), "%m"))], levels = month.abb)
 months <- aggregate(high ~ month, data = days, FUN = mean)
-months$difference <- months$high - mean(months$high)
+months$difference <- months$high - mean(days$high)
 ggplot_diverging <- typerion::chart(
   ggplot(months, aes(month, difference)) + geom_col() + labs(x = "Month", y = "Above the year's average (°C)"),
   pick = "x", label = "Months, ggplot2"
