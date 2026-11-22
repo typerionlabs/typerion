@@ -1,7 +1,7 @@
 ---
 typerion: 1
 title: "Text cells"
-summary: "Everything a text cell can write, with an example of each."
+summary: "What a text cell can write, with working examples."
 preview: "formulas"
 ---
 

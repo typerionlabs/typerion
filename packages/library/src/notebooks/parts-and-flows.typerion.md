@@ -1,7 +1,7 @@
 ---
 typerion: 1
 title: "Parts and flows"
-summary: "Donuts, waffles, treemaps, sunbursts, waterfalls, trees, funnels and Sankeys, in every language."
+summary: "Donuts, waffles, treemaps, sunbursts, waterfalls, trees, funnels and Sankeys."
 ---
 
 <!-- cell intro -->

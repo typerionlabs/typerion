@@ -13,7 +13,7 @@ const meta = {
   args: {
     href: '#charts',
     title: 'Charts',
-    description: 'A chart as an input, picked from the same way in every chart library and language.'
+    description: 'One pick across chart libraries and languages, with zoom, pan and 3D.'
   },
   parameters: {controls: {include: ['title', 'description']}},
   render: args => (
@@ -22,7 +22,7 @@ const meta = {
       <Card
         href="#text-cells"
         title="Text cells"
-        description="Everything a text cell can write, with an example of each."
+        description="What a text cell can write, with working examples."
         preview={<Preview />}
       />
       <Card href="#constants" title="Mathematical constants" />

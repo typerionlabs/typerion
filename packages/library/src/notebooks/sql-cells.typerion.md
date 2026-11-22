@@ -1,7 +1,7 @@
 ---
 typerion: 1
 title: "SQL cells"
-summary: "Everything a SQL cell can ask, of every kind of table, with an example of each."
+summary: "Queries over cell tables and live values, with typed results."
 preview: "by-target"
 ---
 

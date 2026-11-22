@@ -1,7 +1,7 @@
 ---
 typerion: 1
 title: "Data cells"
-summary: "Everything a data cell can hold, with an example of each."
+summary: "What a data cell can hold, with working examples."
 preview: "planets"
 ---
 

@@ -12,18 +12,18 @@ export const INDEX_SECTIONS: readonly IndexSection[] = [
       {
         href: '/examples/charts',
         title: 'Charts',
-        summary: 'A chart as an input, picked from the same way in every chart library and language.',
+        summary: 'One pick across chart libraries and languages, with zoom, pan and 3D.',
         preview: {light: computePreview('#f3f4f8', '#2f6fb3'), dark: computePreview('#0c0e14', '#6ba6e0')}
       },
       {
         href: '/examples/typescript-imports',
         title: 'TypeScript imports',
-        summary: 'Every module a TypeScript cell can import, with an example of each.'
+        summary: 'What a TypeScript cell can import, with working examples.'
       },
       {
         href: '/examples/python-imports',
         title: 'Python imports',
-        summary: 'Every module a Python cell can import, with an example of each.'
+        summary: 'What a Python cell can import, with working examples.'
       }
     ]
   },

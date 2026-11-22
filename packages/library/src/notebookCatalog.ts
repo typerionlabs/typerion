@@ -34,7 +34,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.typescriptImports,
     section: 'start',
     title: 'TypeScript imports',
-    summary: 'Every module a TypeScript cell can import, with an example of each.',
+    summary: 'What a TypeScript cell can import, with working examples.',
     load: () => import('#/notebooks/typescript-imports.typerion.md?raw')
   },
   {
@@ -42,7 +42,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.pythonImports,
     section: 'start',
     title: 'Python imports',
-    summary: 'Every module a Python cell can import, with an example of each.',
+    summary: 'What a Python cell can import, with working examples.',
     load: () => import('#/notebooks/python-imports.typerion.md?raw')
   },
   {
@@ -50,7 +50,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.rImports,
     section: 'start',
     title: 'R imports',
-    summary: 'Everything an R cell can read and show, with an example of each.',
+    summary: 'What an R cell can read and show, with working examples.',
     load: () => import('#/notebooks/r-imports.typerion.md?raw')
   },
   {
@@ -58,7 +58,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.textCells,
     section: 'cells',
     title: 'Text cells',
-    summary: 'Everything a text cell can write, with an example of each.',
+    summary: 'What a text cell can write, with working examples.',
     load: () => import('#/notebooks/text-cells.typerion.md?raw')
   },
   {
@@ -66,7 +66,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.dataCells,
     section: 'cells',
     title: 'Data cells',
-    summary: 'Everything a data cell can hold, with an example of each.',
+    summary: 'What a data cell can hold, with working examples.',
     load: () => import('#/notebooks/data-cells.typerion.md?raw')
   },
   {
@@ -74,7 +74,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.sqlCells,
     section: 'cells',
     title: 'SQL cells',
-    summary: 'Everything a SQL cell can ask, of every kind of table, with an example of each.',
+    summary: 'Queries over cell tables and live values, with typed results.',
     load: () => import('#/notebooks/sql-cells.typerion.md?raw')
   },
   {
@@ -82,7 +82,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.diagrams,
     section: 'cells',
     title: 'Diagrams',
-    summary: 'Everything a diagram can show, in Mermaid and Graphviz, with an example of each.',
+    summary: 'Sequences, flowcharts and graphs, in Mermaid and Graphviz.',
     load: () => import('#/notebooks/diagrams.typerion.md?raw')
   },
   {
@@ -146,8 +146,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.partsAndFlows,
     section: 'chart-types',
     title: 'Parts and flows',
-    summary:
-      'Donuts, waffles, treemaps, sunbursts, waterfalls, trees, funnels and Sankeys, in every language.',
+    summary: 'Donuts, waffles, treemaps, sunbursts, waterfalls, trees, funnels and Sankeys.',
     load: () => import('#/notebooks/parts-and-flows.typerion.md?raw')
   },
   {

@@ -1,7 +1,7 @@
 ---
 typerion: 1
 title: "Diagrams"
-summary: "Everything a diagram can show, in Mermaid and Graphviz, with an example of each."
+summary: "Sequences, flowcharts and graphs, in Mermaid and Graphviz."
 ---
 
 <!-- cell intro -->

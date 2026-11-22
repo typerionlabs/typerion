@@ -14,7 +14,7 @@ import {computePointAlong, hoverMouse, moveMouse, pressMouse, releaseMouse} from
  * Constants.
  */
 
-const DESCRIPTION = 'A chart as an input, picked from the same way in every chart library and language.';
+const DESCRIPTION = 'One pick across chart libraries and languages, with zoom, pan and 3D.';
 
 /** Two cards side by side need twice `card.min`, 22rem, and the grid's gap between them. */
 const TWO_COLUMN_WIDTH = 2 * 22 * 16 + 12;

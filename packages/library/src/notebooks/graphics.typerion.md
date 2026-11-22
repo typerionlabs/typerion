@@ -264,7 +264,7 @@ effect(() => {
   track.material.color.set(ink);
   fill.material.color.set(ink);
   fill.geometry.dispose();
-  fill.geometry = new THREE.TorusGeometry(RADIUS, TUBE, 24, 96, (Math.max(level.get(), 0.5) / 100) * Math.PI * 2);
+  fill.geometry = new THREE.TorusGeometry(RADIUS, TUBE, 24, 96, (level.get() / 100) * Math.PI * 2);
   const {width, height} = size.get();
   renderer.setSize(width, height, false);
   camera.aspect = width / height;

@@ -1,7 +1,7 @@
 ---
 typerion: 1
 title: "TypeScript imports"
-summary: "Every module a TypeScript cell can import, with an example of each."
+summary: "What a TypeScript cell can import, with working examples."
 ---
 
 <!-- cell intro -->
