@@ -59,7 +59,7 @@ const PREPARED_LIMIT = 32;
 /**
  * The prepared articles for library addresses, with `prepare` reading each notebook's build. Each notebook
  * is kept once prepared, per hash. Only a settled preparation is kept: a host such as a Workers isolate
- * shares this across requests, and a promise left pending by a cancelled request would hang every later
+ * shares this across requests, and a promise left pending by a canceled request would hang every later
  * one. So requests made while a notebook first prepares each prepare it, which costs a repeat of its
  * build and record reads, and a failed preparation is tried again by the next request.
  */

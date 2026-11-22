@@ -4,9 +4,9 @@ A Jupyter (`.ipynb`) or marimo (`.py`) notebook becomes a Typerion notebook by r
 cell, into a `.typerion.md` file. Keep the author's code, prose and order. Change only what Typerion
 does another way, and tell the author what you changed and what couldn't come across.
 
-Convert only what you're free to adapt. Keep the original's licence and credit its author in a last
-text cell: a link to the original, its author, its licence, and what you changed, which some licences
-ask for. If the licence forbids derivatives, tell the author rather than convert it.
+Convert only what you're free to adapt. Keep the original's license and credit its author in a last
+text cell: a link to the original, its author, its license, and what you changed, which some licenses
+ask for. If the license forbids derivatives, tell the author rather than convert it.
 
 An `.ipynb` file holds each cell's last outputs too, often images far larger than the code, so read
 only each cell's `cell_type` and `source`. Save the file first, then read it with a command of its own,

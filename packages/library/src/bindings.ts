@@ -37,7 +37,7 @@ export function writeConstantsPythonStub(set: ConstantsSet): string {
 }
 
 /**
- * Resolves the library's own addresses, a constants set or a catalogued notebook, without depending
+ * Resolves the library's own addresses, a constants set or a cataloged notebook, without depending
  * on a host. Any other address is missing, which the compiler names.
  */
 export function createLibraryResolver(): DependencyResolver {

@@ -208,7 +208,7 @@ such as `typerion:physics/constants`. Number presentation shares `@typerionlabs/
 controls and prose, with exact precision for catalog values.
 
 The library also holds notebooks another notebook imports by address. The first is
-`typerion:examples/stars`. The local app and both CLIs resolve only these catalogued addresses, so any
+`typerion:examples/stars`. The local app and both CLIs resolve only these cataloged addresses, so any
 other notebook address stays the compiler's named error.
 Python and R cells in imported notebooks can read core's built-in data. They do not inherit the
 importing notebook's private data files or locked overrides of built-in files.
@@ -864,7 +864,7 @@ A donut with one data row per slice keeps the complete row, and its fill categor
 Use `pick = "points"` for several marks in any of these libraries. Its `$rows` data frame retains
 native types and chart order, including complete source rows for a donut with one row per slice.
 
-For ggplot2's discrete colour or fill groups, use `pick = "color"`. Native legend entries, mark
+For ggplot2's discrete color or fill groups, use `pick = "color"`. Native legend entries, mark
 clicks and category controls share the same choice. A drag across violins selects every group
 it crosses. Base R and lattice keep axis picks and explain how to use ggplot2 for a color pick.
 

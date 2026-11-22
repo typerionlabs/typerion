@@ -1,4 +1,4 @@
-/** Shared identities keep the light address list and the loaded catalogue in step. */
+/** Shared identities keep the light address list and the loaded catalog in step. */
 export const CATALOG_ADDRESSES = Object.freeze({
   typescriptImports: Object.freeze({workspace: 'examples', name: 'typescript-imports'}),
   pythonImports: Object.freeze({workspace: 'examples', name: 'python-imports'}),

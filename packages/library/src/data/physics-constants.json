@@ -31,7 +31,7 @@
       "value": 5.670374419e-8,
       "unit": "W/(m2.K4)",
       "source": "CODATA 2022, exact, to 10 digits",
-      "description": "The power a black body radiates per square metre, divided by its temperature to the fourth power.",
+      "description": "The power a black body radiates per square meter, divided by its temperature to the fourth power.",
       "cites": "codata2022"
     },
     {

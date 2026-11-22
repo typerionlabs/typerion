@@ -66,9 +66,9 @@ function writeSource(source: SourceRecord): string {
   const link = referenceLink(source);
   const linked = link === undefined ? title : `[${title}](${link})`;
   const venue = source.venue === undefined ? '' : ` ${endSentence(source.venue)}`;
-  const licence = source.licence === undefined ? '' : ` ${endSentence(source.licence)}`;
+  const license = source.licence === undefined ? '' : ` ${endSentence(source.licence)}`;
   const note = source.note === undefined ? '' : ` ${source.note}`;
-  return `- [${source.key}] ${prefix}(${source.year ?? 'n.d.'}). ${linked}${venue}${licence}${note}`;
+  return `- [${source.key}] ${prefix}(${source.year ?? 'n.d.'}). ${linked}${venue}${license}${note}`;
 }
 
 function referenceLink(source: SourceRecord): string | undefined {
