@@ -5,11 +5,11 @@ summary: "Kepler's three laws, and how the planets move around the Sun."
 ---
 
 <!-- cell intro -->
-In 1609 Johannes Kepler published what years of Tycho Brahe's measurements of Mars had forced on him:
-planets do not move in circles. They move in ellipses, with the Sun off-centre, and they speed up as they
-come in close. Ten years later he found a third rule tying every planet's year to its distance from the
-Sun. Newton later showed all three follow from one law of gravity. Here they are, each in a picture,
-ending with the eight planets where they really are.
+In 1609 Johannes Kepler published two laws of planetary motion based on Tycho Brahe's measurements of
+Mars. Planets follow ellipses, with the Sun at a focus, and move faster when they are closer to it.
+Ten years later he published a third law relating a planet's year to the size of its orbit. Newton
+later showed how all three follow from gravity. The figures below explore these laws, then use them
+to show the eight planets' approximate positions over time.
 
 ```ts {#kepler read=""}
 import {ASTRONOMICAL_UNIT, JULIAN_YEAR, SOLAR_MASS_PARAMETER} from 'typerion:astronomy/constants';
@@ -58,16 +58,16 @@ export function computePeriodYears(semiMajorAxisAu: number): number {
 <!-- cell equal-areas -->
 ## Ellipses, and equal areas
 
-Kepler's first law is the shape: the orbit is an ellipse, and the Sun sits at one of its two foci, not
-at the centre. The slider stretches it. At 0 it is a circle. At 0.9 it is as drawn-out as many comets'
-orbits, though the planets' own are all nearly round. To place the planet at each moment, the picture
-solves Kepler's equation, $M = E - e \sin E$, where $M$ grows evenly with time and $E$ is the planet's
-angle round the ellipse's centre.
+Kepler's first law describes the orbit's shape: an ellipse with the Sun at one of its two foci.
+Move **Eccentricity** to stretch the orbit. At 0 it is a circle. At 0.9 it is as elongated as many
+comets' orbits, though the planets' own are all nearly round. To locate the planet at each moment, the
+figure solves Kepler's equation, $M = E - e \sin E$, where $M$ grows evenly with time and $E$ is the
+eccentric anomaly, an angle used to locate the planet on the ellipse.
 
-His second law is the speed. A line from the Sun to the planet sweeps out equal areas in equal times.
-The shaded slices are the planet's year cut into twelve equal times, and the picture holds them equal in
-area however you stretch the orbit. Near the Sun a slice is short and wide, so the planet must cover
-more of its path to fill it, and it moves faster. Far out the slices are long and thin, and it crawls.
+The second law describes how the speed changes. A line from the Sun to the planet sweeps out equal
+areas in equal times. The figure divides the planet's year into twelve equal intervals and shades
+alternate slices. Near the Sun, each slice is short and wide: the planet covers more of its path in
+the same time, so it moves faster. Farther out, the slices are long and narrow, and it moves more slowly.
 
 ```ts {#orbit}
 import {play, slider} from 'typerion:input';
@@ -145,7 +145,7 @@ legend([
   {ink: 'blue', label: 'the planet, and every other twelfth of its year'},
   {ink: 'grey', label: 'its orbit'}
 ]);
-caption('One orbit, cut into twelve equal times. The shaded slices change shape as the orbit stretches, never area.');
+caption('One orbit divided into twelve equal time intervals. Each shaded slice has the same area, even as Eccentricity changes its shape.');
 ```
 
 ```html {for=orbit}
@@ -159,7 +159,8 @@ canvas {
 ```
 
 <!-- cell speed-ratio -->
-The readout says by how much faster, and the shape alone fixes it:
+The readout compares the speed nearest the Sun with the speed farthest away. Their ratio depends on
+the eccentricity:
 
 $$\frac{v_\text{nearest}}{v_\text{farthest}} = \frac{1 + e}{1 - e}, \quad e = ${cell.orbit.eccentricity}$$
 
@@ -200,19 +201,21 @@ export function computeMeasuredYears(planet: Planet): number {
 <!-- cell third-law -->
 ## A year for every distance
 
-Kepler's third law ties the two together: a planet's year, squared, grows as its distance, cubed,
-$T^2 \propto a^3$. On log scales that is a straight line, and every planet sits on it, from Mercury's 88
-days to Neptune's 165 years. Newton turned the rule into a number, from nothing but the Sun's mass and
-the law of gravity:
+Kepler's third law relates the size of an orbit to the length of its year: $T^2 \propto a^3$.
+Here $a$ is the semimajor axis, half the ellipse's longest diameter. On log scales, the relation is a
+straight line, with the planets lying close to it, from Mercury's 88 days to Neptune's 165 years.
+Newton's law of gravity gives the period below when the planet's mass is negligible beside the Sun's:
 
 $$T = 2\pi \sqrt{\frac{a^3}{G M_\odot}}$$
 
-The line here is that formula, and it matches the years JPL measures [@standish1992, Table 1] to within
-0.07% for all eight. Jupiter is off by 0.045%, and its own mass explains it: Jupiter is heavy enough to swing
-the Sun around a little, which shortens its year by about 0.05%. Uranus and Neptune are off by a little
-more, for reasons this simple picture leaves out.
+The line follows this formula. It agrees with periods derived from JPL's fitted longitude rates
+[@standish1992, Table 1] to within 0.07% for all eight planets. Jupiter differs by 0.045%. Its mass
+helps explain the difference: both Jupiter and the Sun orbit their shared centre of mass, shortening
+the year by about 0.05% compared with a negligible-mass planet. Uranus and Neptune differ a little
+more, so this simple model does not account for every departure.
 
-Drag the slider anywhere between the planets and the readout gives the year a planet there would have.
+Move **Distance from the Sun** between the planets. The readout gives the year for an orbit of that
+size in this model.
 
 ```ts {#periods}
 import {slider} from 'typerion:input';
@@ -291,11 +294,11 @@ function formatYears(years: number): string {
 }
 
 legend([
-  {ink: 'blue', label: 'the planets, as JPL measures them'},
+  {ink: 'blue', label: 'the planets, from JPL’s fitted rates'},
   {ink: 'grey', label: 'Kepler’s third law, from the Sun’s mass alone'},
   {ink: 'orange', label: 'the distance the slider picks'}
 ]);
-caption('Each planet’s year against its distance from the Sun, on log scales, beside the line the third law draws.');
+caption('Orbital period against semimajor axis on log scales. The planets lie close to the line predicted from the Sun’s mass alone.');
 ```
 
 ```html {for=periods}
@@ -311,11 +314,11 @@ canvas {
 <!-- cell outro -->
 ## Nearly flat
 
-Turn the view edge-on and the orbits almost line up: the planets were born from one spinning disc, and
-they still move in nearly its plane. Mercury tilts most, by 7°. The outer planets are slow: Neptune,
-found in 1846, finished its first orbit since then only in 2011. Pick Outer and speed the clock up to
-watch it go round. Each motion here is the ellipse from the first picture, at its own size and speed, set by the
-line in the second.
+The period chart compares orbital sizes and years. The next view adds the orbits' tilts: drag it
+edge-on to see how nearly they share a plane, inherited from the spinning disc in which the planets
+formed. Mercury tilts most, by 7°. Neptune, discovered in 1846, completed its first orbit since then
+in 2011. Select **Outer** and increase **Years per second** to follow it. The ellipses use the same
+geometry as the first figure, with sizes, tilts and motion taken from JPL's fitted elements and rates.
 
 ```ts {#system}
 import * as THREE from 'three';
@@ -696,7 +699,7 @@ legend([
   {ink: 'blue', label: 'each planet, and its year so far'},
   {ink: 'grey', label: 'their orbits'}
 ]);
-caption('The planets on their real, tilted orbits since 1846, when Neptune was found. Each trail is a planet’s current year. Drag to turn the view.');
+caption('Approximate planetary positions from 1846, when Neptune was discovered. Each trail shows progress through a planet’s current year. Drag to compare the orbital tilts.');
 ```
 
 ```html {for=system}
