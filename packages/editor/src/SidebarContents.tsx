@@ -562,7 +562,8 @@ const row = css({
       bgGradient: 'nestedTint',
       _highContrast: {
         backgroundColor: 'accent',
-        '& > a': {color: 'onAccent', _visited: {color: 'onAccent'}}
+        // System highlight text must not get a canvas-colored plate.
+        '& > a': {color: 'onAccent', forcedColorAdjust: 'none', _visited: {color: 'onAccent'}}
       }
     },
     _highContrast: {
