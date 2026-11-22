@@ -6,9 +6,14 @@ preview: "react"
 ---
 
 <!-- cell intro -->
-One slider, one count, and a view in each of five ways of building a page. Every view follows both
-values: its Count button adds one, and Halve halves the slider, so whichever view you use, the others
-follow. Nothing below is special to its framework but the few lines that connect a signal to it.
+Connect a Typerion signal to a view in React, the plain DOM, Vue, Solid or lit-html.
+These examples assume you know TypeScript, HTML and CSS, plus the framework you want to use.
+
+## Shared signals
+
+Every view below imports the same `level` and `count` signals from this cell.
+Move **Level**, then click **Count** or **Halve** in any view: all five views follow the change.
+`get()` reads a signal's value, and `set()` changes it. **Halve** rounds to a whole percentage.
 
 ```ts {#level read="code output"}
 import {slider} from 'typerion:input';
@@ -18,6 +23,13 @@ import {signal} from 'typerion:signal';
 export const level = slider({label: 'Level', min: 0, max: 100, value: 64, step: 1, unit: '%'});
 export const count = signal(0);
 ```
+
+<!-- cell react-bridge -->
+## React
+
+`useSignal` reads a signal inside a component and renders that component again when the value changes.
+`mount` renders the component into the view shell's `<div data-view>`.
+Open the **HTML** and **CSS** tabs to see the shell and its styles; copy those with the TypeScript.
 
 ```ts {#react read="code output"}
 import {mount, useSignal} from 'typerion:react';
@@ -91,6 +103,13 @@ button {
 }
 ```
 
+<!-- cell dom-bridge -->
+## The plain DOM
+
+An `effect` tracks the signals it reads and runs again when either value changes.
+Here it updates the bar, number and count button without running the whole cell again.
+The click handlers write to the same signals with `set()`.
+
 ```ts {#dom read="code output"}
 import {effect} from 'typerion:signal';
 import {caption, view} from 'typerion:view';
@@ -110,7 +129,7 @@ const counter = view.querySelector('.count');
 view.querySelector('.halve')?.addEventListener('click', () => level.set(Math.round(level.get() / 2)));
 counter?.addEventListener('click', () => count.set(count.get() + 1));
 
-// An effect runs again whenever the slider moves, and sets only what changed.
+// Keep signal reads inside the effect so the cell's DOM is created only once.
 effect(() => {
   const value = level.get();
   bar?.style.setProperty('width', `${value}%`);
@@ -169,6 +188,12 @@ button {
   font: inherit;
 }
 ```
+
+<!-- cell vue-bridge -->
+## Vue
+
+An `effect` copies both Typerion signals into Vue refs, which the render function reads through `.value`.
+The second `effect` returns a cleanup function so Vue unmounts when this cell runs again.
 
 ```ts {#vue read="code output"}
 import {createApp, h, shallowRef} from 'vue';
@@ -247,6 +272,13 @@ button {
 }
 ```
 
+<!-- cell solid-bridge -->
+## Solid
+
+The same bridge uses Solid's `createSignal` for local state.
+This example uses `solid-js/html` templates: passing the `value` and `clicks` accessor functions keeps their contents reactive.
+The cleanup calls the disposer returned by `render`.
+
 ```ts {#solid read="code output"}
 import {createSignal} from 'solid-js';
 import html from 'solid-js/html';
@@ -324,6 +356,12 @@ button {
 }
 ```
 
+<!-- cell lit-bridge -->
+## lit-html
+
+Call `render` inside an `effect` to update a template when either signal changes.
+lit-html updates the changed parts of the DOM, and its `@click` bindings write back to the shared signals.
+
 ```ts {#lit read="code output"}
 import {html, render} from 'lit-html';
 import {effect} from 'typerion:signal';
@@ -398,10 +436,12 @@ button {
 <!-- cell adding-one -->
 ## Adding a framework
 
-React needs a module of its own because a hook has to be called inside a component, so the host
-ships `typerion:react`. Every other framework here took the slider the same way: a value of its own,
-kept in step by an `effect`, and an `effect` whose cleanup unmounts it when the cell runs again.
-Another framework takes the same few lines, with nothing added to the host.
+Import a browser-compatible npm package by name and mount it into the shell's `data-view` element.
+Use an `effect` to pass Typerion signal values to its update API or local state.
+If it needs an unmount or dispose call, return that call in an effect's cleanup function, as Vue and Solid do above.
+
+In edit mode, run the Vue or Solid cell again, then click **Count**.
+Its view should appear once and still share the count with the other views.
 
 ```toml {.lock}
 [npm]

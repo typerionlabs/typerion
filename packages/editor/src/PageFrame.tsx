@@ -16,6 +16,7 @@ import {
   ThemeToggle,
   themeDarkGlyph,
   themeLightGlyph,
+  useIntentPreparation,
   useShownTheme
 } from '@typerionlabs/ui';
 import type {MenuSectionProps} from '@typerionlabs/ui';
@@ -176,7 +177,9 @@ function BesidePage({beside, children}: {beside: ReactNode; children: ReactNode}
 }
 
 function ActionButton({action, emphasis}: {action: PageAction; emphasis: 'primary' | 'secondary'}) {
+  const intent = useIntentPreparation(action.isDisabled === true ? undefined : action.onPrepare);
   const props = {
+    ...intent,
     isDisabled: action.isDisabled,
     isPending: action.isPending,
     onPress: ({target}: {readonly target: Element}) => action.onAction(readAnchor(target)),
@@ -279,6 +282,9 @@ function BarOverflow({
               icon={action.glyph}
               lead="icon-room"
               isDisabled={action.isDisabled === true || action.isPending === true}
+              onFocus={action.onPrepare}
+              onHoverStart={action.onPrepare}
+              onPressStart={action.onPrepare}
               onAction={() =>
                 defer(() => {
                   const current = actionsRef.current.find(candidate => candidate.id === action.id);
