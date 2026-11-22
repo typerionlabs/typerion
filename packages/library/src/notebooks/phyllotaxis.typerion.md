@@ -170,29 +170,37 @@ the simple fractions. This illustrates the model's geometry, not how a plant cho
 
 ```ts {#arms}
 import {RADIANS_PER_DEGREE} from 'typerion:math/constants';
-import {canvas} from 'typerion:view';
+import {canvas, view} from 'typerion:view';
 import {COMPARISON_ANGLES} from 'cell:comparison';
 import {computeSeeds, drawSeeds} from 'cell:seeds';
 
 const SEEDS = 300;
 
-const CAPTION_HEIGHT = 48;
+const captions = view.ownerDocument.querySelectorAll('.captions span');
+for (const [index, {caption}] of COMPARISON_ANGLES.entries()) {
+  captions[index]!.textContent = caption;
+}
 
 canvas(({context, width, height, ink}) => {
   const panelWidth = width / COMPARISON_ANGLES.length;
-  const radius = Math.min(panelWidth, height - CAPTION_HEIGHT) / 2;
+  const radius = Math.min(panelWidth, height) / 2;
   context.fillStyle = ink;
-  // The canvas shows at under half its size on a phone, so the caption is set large.
-  context.font = '30px system-ui, sans-serif';
-  context.textAlign = 'center';
-  for (const [index, {degrees, caption}] of COMPARISON_ANGLES.entries()) {
+  for (const [index, {degrees}] of COMPARISON_ANGLES.entries()) {
     const centreX = panelWidth * (index + 0.5);
     drawSeeds(context, computeSeeds(SEEDS, degrees * RADIANS_PER_DEGREE), centreX, radius, radius);
-    context.fillText(caption, centreX, height - 12);
   }
 });
 ```
 
 ```html {for=arms}
-<canvas data-view width="960" height="400"></canvas>
+<canvas data-view width="960" height="320"></canvas>
+<div class="captions"><span></span><span></span><span></span></div>
+```
+
+```css {for=arms}
+.captions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  text-align: center;
+}
 ```

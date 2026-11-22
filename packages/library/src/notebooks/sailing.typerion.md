@@ -1083,7 +1083,7 @@ legend([
   {ink: INK.push, label: 'push on the sail'}
 ]);
 caption(
-  'Drag the slider to point the bow. The arrows are the wind and the dots the water. The sail turns the wind aside, and the push it gets back is across the wind, nowhere near the bow.'
+  'Drag the slider to point the bow. The arrows are the wind and the dots the water. At upwind headings, the sail turns the wind aside and gets a push mostly across the boat, not along the bow.'
 );
 
 // What the picture is saying right now, set by the drawing and shown by the host as text.
@@ -1178,11 +1178,11 @@ const clock = play({label: 'sailing', autoplay: true});
 legend([
   {ink: INK.sideways, label: 'the air presses the sail'},
   {ink: INK.keel, label: 'the water presses the keel'},
-  {ink: INK.forward, label: 'the net push'},
+  {ink: INK.forward, label: 'push along the boat'},
   {ink: INK.water, label: 'the water, as the hull meets it'}
 ]);
 caption(
-  'The push on the sail, split across the boat and along it. Across, the air presses the sail and the water presses the keel back as hard, and they cancel. Along, nothing cancels, so the net push drives the bow.'
+  'Across the boat, the sail and keel forces cancel. The green arrow shows the sail’s push along the boat. Hull drag, not drawn, balances it at a steady speed.'
 );
 
 // What the picture is saying right now, set by the drawing and shown by the host as text.
@@ -1208,9 +1208,8 @@ canvas(scene => {
   drawParticles(scene, motion.particles, scene.color(INK.water), PARTICLE_ALPHA);
   drawBoat(scene, frame, sailing, BOAT_PIXELS);
 
-  // The squeeze. The sideways part of the sail's push arrives at the cloth from windward, the water's
-  // answer arrives at the keel from leeward, each drawn as the press it is, and their net push leaves
-  // the bow. Head to wind or dead downwind nothing presses sideways, and only the last arrow shows.
+  // The sideways forces balance. The last arrow shows the sail's component along the boat, leaving
+  // out the hull drag that balances it at a steady speed.
   const leeward = scale(perpendicular(sailing.heading), Math.sign(sailing.sideways));
   const press = Math.abs(sailing.sideways) * PUSH_PIXELS_PER_UNIT;
   const sailCentre = computeSailCentre(frame, sailing, BOAT_PIXELS);
@@ -1232,9 +1231,9 @@ function describe(sailing: Sailing): readonly string[] {
     return ['the sail flaps, nothing presses sideways', 'in irons, blown astern'];
   }
   if (sailing.forward <= 0) {
-    return ['the sail only part full, its net push aft', 'blown astern'];
+    return ['the sail only part full, its push along the boat points aft', 'blown astern'];
   }
-  return [`net push: ${computeShare(sailing.forward, Math.hypot(sailing.forward, sailing.sideways))}% of the sail's push`];
+  return [`push along the boat: ${computeShare(sailing.forward, Math.hypot(sailing.forward, sailing.sideways))}% of the sail's push`];
 }
 ```
 
@@ -1281,8 +1280,8 @@ ${cell.keelNumbers.keelSentence}
 
 The water flowing past the hull shows another part of the balance. A real boat usually points a few
 degrees to windward of its path through the water. This sideways slip, or *leeway*, gives the keel
-an angle to the flow so it can produce lift. Like the sail, it is a wing, but in a fluid eight
-hundred times denser. Here the small angle is set by hand for the drawing, not calculated from the
+an angle to the flow so it can produce lift. Like the sail, it is a wing, but in a fluid about 800
+times denser than air. Here the small angle is set by hand for the drawing, not calculated from the
 sideways force.
 
 The view from above also hides *heeling*, the boat's lean. The sideways forces act high on the sail

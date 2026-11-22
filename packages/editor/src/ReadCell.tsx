@@ -335,7 +335,7 @@ function ReadProblems({
   return (
     <>
       {problems.length > 0 && (
-        <ul className={problemList} aria-label="Cell problems">
+        <ul className={`${codeArea} ${problemList}`} aria-label="Cell problems">
           {problems.map(problem => (
             <li key={`${problem.from}:${problem.code}:${problem.message}`}>
               {problem.line}:{problem.column} {problem.message}
@@ -455,7 +455,12 @@ const controlsArea = css({
 });
 const hiddenFrame = css({srOnly: true, pointerEvents: 'none'});
 const actions = css({display: 'flex', gap: 'cell.gap'});
-const problemList = css({paddingInline: 'output', fontSize: 'note', color: 'danger'});
+const problemList = css({
+  paddingInline: 'output',
+  fontSize: 'note',
+  color: 'danger',
+  overflowWrap: 'anywhere'
+});
 const notice = css({paddingInline: 'output', fontSize: 'note', color: 'warning'});
 const errorText = css({
   padding: 'output.error',
