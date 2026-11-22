@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "notebookHash": "83337a81631ece0c0cbb28880142b412cc5ff2047c1a8ebb5c82508de547ae15",
+  "notebookHash": "f0c0d6382937049e5304f552219024ae8197422620e661f37b0334aadf038d0d",
   "frameCssHash": "775f48eb9db286a925437d27448e2609131280e51776c66503978e8eeac6f113",
   "cells": [
     [
@@ -233,7 +233,7 @@
             "label": "push on the sail"
           }
         ],
-        "caption": "Drag the slider to point the bow. The arrows are the wind and the dots the water. The sail turns the wind aside, and the push it gets back is across the wind, nowhere near the bow.",
+        "caption": "Drag the slider to point the bow. The arrows are the wind and the dots the water. At upwind headings, the sail turns the wind aside and gets a push mostly across the boat, not along the bow.",
         "readout": "the wind's push on the sail points 73° off the bow",
         "sizing": {
           "view": [
@@ -300,15 +300,15 @@
           },
           {
             "ink": "green",
-            "label": "the net push"
+            "label": "push along the boat"
           },
           {
             "ink": "blue",
             "label": "the water, as the hull meets it"
           }
         ],
-        "caption": "The push on the sail, split across the boat and along it. Across, the air presses the sail and the water presses the keel back as hard, and they cancel. Along, nothing cancels, so the net push drives the bow.",
-        "readout": "net push: 29% of the sail's push",
+        "caption": "Across the boat, the sail and keel forces cancel. The green arrow shows the sail’s push along the boat. Hull drag, not drawn, balances it at a steady speed.",
+        "readout": "push along the boat: 29% of the sail's push",
         "sizing": {
           "view": [
             {
