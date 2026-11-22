@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "notebookHash": "3abff78e9b8274f040065ade33b18368336198aaafcd006841386e6bad96a940",
+  "notebookHash": "d30c5b17b6395d71284546d08ef4e149e1af864837ed652808a755420bc1d68f",
   "frameCssHash": "775f48eb9db286a925437d27448e2609131280e51776c66503978e8eeac6f113",
   "cells": [
     [
@@ -159,8 +159,8 @@
             "preview": "[Function computeMiddle]"
           },
           {
-            "name": "computeSailCentre",
-            "preview": "[Function computeSailCentre]"
+            "name": "computeSailCenter",
+            "preview": "[Function computeSailCenter]"
           },
           {
             "name": "drawArrow",

@@ -11,7 +11,7 @@ This article uses a saved copy of its composite table: Polars reads the data, Du
 SQL, and Altair plots the results. The final figure compares a star's planets with a simple estimate
 of where temperatures could allow liquid water.
 
-```python {#catalogue read="code output"}
+```python {#catalog read="code output"}
 import polars as pl
 from typerion.view import table
 
@@ -21,7 +21,7 @@ planet_count: int = planets.height
 first_year: int = planets.select(pl.col('disc_year').min()).item()
 
 __all__ = ['planets', 'planet_count', 'first_year']
-# Every planet, which a reader can search, sort and page. Polars does it over the whole catalogue.
+# Every planet, which a reader can search, sort and page. Polars does it over the whole catalog.
 table(planets.select(
     planet='pl_name',
     star='hostname',
@@ -34,14 +34,14 @@ table(planets.select(
 ```
 
 <!-- cell count -->
-This snapshot contains ${cell.catalogue.planet_count} planets, with discovery years starting in
-${cell.catalogue.first_year}. The bars below group discoveries by year and method. Most are recent,
+This snapshot contains ${cell.catalog.planet_count} planets, with discovery years starting in
+${cell.catalog.first_year}. The bars below group discoveries by year and method. Most are recent,
 and most were found by transits. Select a range with **Years** to filter the mass-radius plot that follows.
 
 ```sql {#by-year columns="year:number method:text found:number" read=code}
 -- SQL says this one best: the planets found each year, by how they were found.
 select disc_year as year, discoverymethod as method, count(*) as found
-from cell.catalogue.planets
+from cell.catalog.planets
 group by all
 order by year, method
 ```
@@ -77,7 +77,7 @@ import altair as alt
 import polars as pl
 from typerion.input import choice, slider
 from typerion.view import chart
-from cell.catalogue import planets
+from cell.catalog import planets
 from cell.discoveries import years
 
 method = choice(options=['Transit', 'Radial Velocity'], value='Transit', label='Found by')
@@ -125,7 +125,7 @@ from typing import TypedDict
 import polars as pl
 from typerion.astronomy.constants import ASTRONOMICAL_UNIT, NOMINAL_SOLAR_LUMINOSITY
 from typerion.physics.constants import STEFAN_BOLTZMANN_CONSTANT
-from cell.catalogue import planets
+from cell.catalog import planets
 
 # How much of its star's light a planet reflects. The Earth's is about 0.3.
 ALBEDO = 0.3
@@ -152,8 +152,8 @@ class System(TypedDict):
 def warm_distance_au(luminosity: float, kelvin: float) -> float:
     """Where a planet keeping (1 - ALBEDO) of the light, and glowing from its whole surface, is at kelvin."""
     watts = luminosity * NOMINAL_SOLAR_LUMINOSITY
-    metres = math.sqrt((1 - ALBEDO) * watts / (16 * math.pi * STEFAN_BOLTZMANN_CONSTANT * kelvin**4))
-    return metres / ASTRONOMICAL_UNIT
+    meters = math.sqrt((1 - ALBEDO) * watts / (16 * math.pi * STEFAN_BOLTZMANN_CONSTANT * kelvin**4))
+    return meters / ASTRONOMICAL_UNIT
 
 
 def describe(host: str) -> System:
@@ -249,7 +249,7 @@ canvas(({context, width, height, color}) => {
     context.beginPath();
     context.arc(x, middle, radius, 0, Math.PI * 2);
     context.fill();
-    // Names alternate above and below, so close neighbours stay readable.
+    // Names alternate above and below, so close neighbors stay readable.
     context.fillStyle = color('grey');
     // A planet named for its star shows only its letter. Some, such as KOI-351's, carry another name.
     const label = planet.name.startsWith(system.host) ? planet.name.slice(system.host.length).trim() : planet.name;
@@ -320,6 +320,6 @@ describe the archive and its links to the published research behind these planet
   year = {2025},
   doi = {10.3847/psj/ade3c2},
   url = {https://doi.org/10.3847/psj/ade3c2},
-  licence = {CC BY 4.0}
+  license = {CC BY 4.0}
 }
 ```

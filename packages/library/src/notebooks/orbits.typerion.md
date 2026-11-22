@@ -50,8 +50,8 @@ export function computeSpeedRatio(eccentricity: number): number {
 
 /** A planet's year, in years, at a distance in astronomical units: Newton's form of Kepler's third law. */
 export function computePeriodYears(semiMajorAxisAu: number): number {
-  const metres = semiMajorAxisAu * ASTRONOMICAL_UNIT;
-  return (2 * Math.PI * Math.sqrt(metres ** 3 / NOMINAL_SOLAR_MASS_PARAMETER)) / JULIAN_YEAR;
+  const meters = semiMajorAxisAu * ASTRONOMICAL_UNIT;
+  return (2 * Math.PI * Math.sqrt(meters ** 3 / NOMINAL_SOLAR_MASS_PARAMETER)) / JULIAN_YEAR;
 }
 ```
 
@@ -92,12 +92,12 @@ readout(said);
 canvas(({context, width, height, color}) => {
   const e = eccentricity.get();
   const minor = Math.sqrt(1 - e ** 2);
-  // The largest ellipse that fits: the Sun sits at a focus, so the ellipse is centred off the Sun.
+  // The largest ellipse that fits: the Sun sits at a focus, so the ellipse is centered off the Sun.
   const scale = Math.min((width - MARGIN * 2) / 2, (height - MARGIN * 2) / (2 * minor));
-  const centreX = width / 2;
-  const centreY = height / 2;
-  const sunX = centreX + e * scale;
-  const toCanvas = ([x, y]: readonly [number, number]) => [sunX + x * scale, centreY - y * scale] as const;
+  const centerX = width / 2;
+  const centerY = height / 2;
+  const sunX = centerX + e * scale;
+  const toCanvas = ([x, y]: readonly [number, number]) => [sunX + x * scale, centerY - y * scale] as const;
   const at = (fraction: number) => toCanvas(placeInOrbit(1, e, solveEccentricAnomaly(fraction * Math.PI * 2, e)));
 
   // Every other equal time, shaded: the slices differ in shape but not in area.
@@ -105,7 +105,7 @@ canvas(({context, width, height, color}) => {
   context.globalAlpha = 0.16;
   for (let wedge = 0; wedge < WEDGES; wedge += 2) {
     context.beginPath();
-    context.moveTo(sunX, centreY);
+    context.moveTo(sunX, centerY);
     for (let step = 0; step <= WEDGE_STEPS; step += 1) {
       const [x, y] = at((wedge + step / WEDGE_STEPS) / WEDGES);
       context.lineTo(x, y);
@@ -118,12 +118,12 @@ canvas(({context, width, height, color}) => {
   context.strokeStyle = color('grey');
   context.lineWidth = 2;
   context.beginPath();
-  context.ellipse(centreX, centreY, scale, scale * minor, 0, 0, Math.PI * 2);
+  context.ellipse(centerX, centerY, scale, scale * minor, 0, 0, Math.PI * 2);
   context.stroke();
 
   context.fillStyle = color('orange');
   context.beginPath();
-  context.arc(sunX, centreY, SUN_RADIUS, 0, Math.PI * 2);
+  context.arc(sunX, centerY, SUN_RADIUS, 0, Math.PI * 2);
   context.fill();
 
   const [planetX, planetY] = at(time.get() / ORBIT_SECONDS);
@@ -180,7 +180,7 @@ export type Planet = {
 
 // JPL's Keplerian elements, Table 1 of "Approximate Positions of the Planets" (Standish), for the
 // mean ecliptic and equinox of J2000. A work of the US government, so in the public domain. The Earth's
-// row is the Earth-Moon barycentre.
+// row is the Earth-Moon barycenter.
 export const planets: readonly Planet[] = [
   {name: 'Mercury', semiMajorAxisAu: 0.38709927, eccentricity: 0.20563593, inclination: 7.00497902, meanLongitude: 252.2503235, meanLongitudePerCentury: 149472.67411175, perihelionLongitude: 77.45779628, ascendingNodeLongitude: 48.33076593},
   {name: 'Venus', semiMajorAxisAu: 0.72333566, eccentricity: 0.00677672, inclination: 3.39467605, meanLongitude: 181.9790995, meanLongitudePerCentury: 58517.81538729, perihelionLongitude: 131.60246718, ascendingNodeLongitude: 76.67984255},
@@ -210,7 +210,7 @@ $$T = 2\pi \sqrt{\frac{a^3}{G M_\odot}}$$
 
 The line follows this formula. It agrees with periods derived from JPL's fitted longitude rates
 [@standish1992, Table 1] to within 0.07% for all eight planets. Jupiter differs by 0.045%. Its mass
-helps explain the difference: both Jupiter and the Sun orbit their shared centre of mass, shortening
+helps explain the difference: both Jupiter and the Sun orbit their shared center of mass, shortening
 the year by about 0.05% compared with a negligible-mass planet. Uranus and Neptune differ a little
 more, so this simple model does not account for every departure.
 
@@ -396,18 +396,18 @@ view.append(renderer.domElement);
 
 // Every planet is built once, in astronomical units, and the picked sets show or hide them. The
 // system is scaled to fit what is shown, so a pick zooms while the view keeps the reader's turn.
-const [orange, blue, grey] = [readInk('orange'), readInk('blue'), readInk('grey')];
+const [orange, blue, gray] = [readInk('orange'), readInk('blue'), readInk('grey')];
 const scene = new THREE.Scene();
 const system = new THREE.Group();
 scene.add(system);
 const disc = drawDisc();
 system.add(makeDot(orange, SUN_DOT));
 const trailMaterial = new LineMaterial({linewidth: TRAIL_WIDTH, vertexColors: true});
-// The trail fades from the orbit's grey where this year began to the planet's blue where it is now.
-const trailColors = Array.from({length: TRAIL_POINTS + 1}, (_, index) => grey.clone().lerp(blue, index / TRAIL_POINTS).toArray()).flat();
+// The trail fades from the orbit's gray where this year began to the planet's blue where it is now.
+const trailColors = Array.from({length: TRAIL_POINTS + 1}, (_, index) => gray.clone().lerp(blue, index / TRAIL_POINTS).toArray()).flat();
 const bodies = planets.map(planet => {
   const points = Array.from({length: ORBIT_POINTS + 1}, (_, index) => placeInSpace(planet, solveEccentricAnomaly((index / ORBIT_POINTS) * Math.PI * 2, planet.eccentricity)));
-  const orbit = new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), new THREE.LineBasicMaterial({color: grey}));
+  const orbit = new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), new THREE.LineBasicMaterial({color: gray}));
   const trail = new LineGeometry();
   trail.setPositions(new Float32Array((TRAIL_POINTS + 1) * 3));
   trail.setColors(trailColors);
@@ -438,7 +438,7 @@ const VIEW_DISTANCE = camera.position.length();
 camera.up.set(0, 0, 1);
 camera.lookAt(0, 0, 0);
 // A turntable, as orrery viewers turn: all the way round, and from straight above to edge-on, with
-// the Sun at the centre and north always up, so the reader never loses their bearings.
+// the Sun at the center and north always up, so the reader never loses their bearings.
 const controls = new OrbitControls(camera, renderer.domElement);
 // The controls own the canvas's cursor, so they draw the grab, and a stylesheet's would lose to them.
 controls.cursorStyle = 'grab';
@@ -460,10 +460,10 @@ const render = (): void => {
   const centuriesFromElements = (FIRST_YEAR + elapsedYears - ELEMENTS_YEAR) / 100;
   for (const {planet, marker, trail, lapLine} of bodies) {
     // How far round its orbit the planet has gone since the first year, and so how far through its current year.
-    const travelled = planet.meanLongitudePerCentury * (elapsedYears / 100) * RADIANS_PER_DEGREE;
-    const thisYear = travelled % (Math.PI * 2);
+    const traveled = planet.meanLongitudePerCentury * (elapsedYears / 100) * RADIANS_PER_DEGREE;
+    const thisYear = traveled % (Math.PI * 2);
     const secondsIntoYear = ((thisYear / (Math.PI * 2)) * computeMeasuredYears(planet)) / untrack(() => speed.get());
-    lapLine.material.opacity = travelled < Math.PI * 2 ? 0 : Math.max(0, 1 - secondsIntoYear / LAP_FADE_SECONDS);
+    lapLine.material.opacity = traveled < Math.PI * 2 ? 0 : Math.max(0, 1 - secondsIntoYear / LAP_FADE_SECONDS);
     lapLine.visible = marker.visible && lapLine.material.opacity > 0;
     const meanAnomaly = (planet.meanLongitude - planet.perihelionLongitude + planet.meanLongitudePerCentury * centuriesFromElements) * RADIANS_PER_DEGREE;
     const startAnomaly = meanAnomaly - thisYear;
@@ -619,7 +619,7 @@ function writeTrail(trail: LineGeometry, points: readonly THREE.Vector3[]): void
  * Sets each name just outside its planet, on the side facing away from the Sun, so it glides round
  * with the planet rather than jumping from side to side, and never covers the Sun. A name straight
  * out from the Sun on the right starts at the planet, one on the left ends there, and one above or
- * below is centred over it, with every angle between blending smoothly. A name that would cover one
+ * below is centered over it, with every angle between blending smoothly. A name that would cover one
  * already placed is left out, the outer planets' first, so the crowded middle of the whole system
  * reads as planets rather than a knot of words.
  */
@@ -736,7 +736,7 @@ canvas {
   year = {1992},
   howpublished = {NASA JPL Solar System Dynamics},
   url = {https://ssd.jpl.nasa.gov/planets/approx_pos.html},
-  licence = {Public domain, as a work of the US government},
+  license = {Public domain, as a work of the US government},
   note = {Published by JPL with the authors' permission.}
 }
 

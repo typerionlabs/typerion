@@ -17,7 +17,7 @@ import {LIBRARY_NODES, LIBRARY_SECTIONS, readLibraryNotebook} from '#/notebookCa
  * The published hash of the stars notebook, which an importer's lock pins. Any rewrite of the file,
  * such as a formatter's, changes it.
  */
-const STARS_SHA256 = 'e21710ce51425582c00c04df9511380ee559dd0eeadb24af8091b1c9d51504fa';
+const STARS_SHA256 = '516ac47f48b469ddfbf6007e3c09ef556ad8395db11c144bc64e9895692ad9b4';
 
 /** The original's cells, with its star data as the data cell `catalog` reads. */
 const STARS_CELLS = [

@@ -6,14 +6,14 @@ summary: "The golden angle, and why sunflower seeds spiral."
 
 <!-- cell intro -->
 This model builds a sunflower-like pattern by placing seeds one at a time, working outward from
-the centre. Each seed sits at the same angle from the seed before it. Keep the outward spacing
+the center. Each seed sits at the same angle from the seed before it. Keep the outward spacing
 fixed and change that angle to see how it shapes the pattern.
 
 ```ts {#seeds read=""}
 export type Seed = {
   readonly x: number;
   readonly y: number;
-  /** The seed's index, from the centre out. */
+  /** The seed's index, from the center out. */
   readonly index: number;
 };
 
@@ -33,8 +33,8 @@ export function computeSeeds(count: number, angle: number): readonly Seed[] {
 export function drawSeeds(
   context: CanvasRenderingContext2D,
   seeds: readonly Seed[],
-  centreX: number,
-  centreY: number,
+  centerX: number,
+  centerY: number,
   radius: number
 ): void {
   const scale = (radius / Math.sqrt(seeds.length)) * 0.95;
@@ -42,7 +42,7 @@ export function drawSeeds(
   for (const seed of seeds) {
     const size = (1.5 + 3.5 * (seed.index / seeds.length)) * dotScale;
     context.beginPath();
-    context.arc(centreX + seed.x * scale, centreY + seed.y * scale, size, 0, Math.PI * 2);
+    context.arc(centerX + seed.x * scale, centerY + seed.y * scale, size, 0, Math.PI * 2);
     context.fill();
   }
 }
@@ -186,8 +186,8 @@ canvas(({context, width, height, ink}) => {
   const radius = Math.min(panelWidth, height) / 2;
   context.fillStyle = ink;
   for (const [index, {degrees}] of COMPARISON_ANGLES.entries()) {
-    const centreX = panelWidth * (index + 0.5);
-    drawSeeds(context, computeSeeds(SEEDS, degrees * RADIANS_PER_DEGREE), centreX, radius, radius);
+    const centerX = panelWidth * (index + 0.5);
+    drawSeeds(context, computeSeeds(SEEDS, degrees * RADIANS_PER_DEGREE), centerX, radius, radius);
   }
 });
 ```

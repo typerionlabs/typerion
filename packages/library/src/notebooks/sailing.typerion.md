@@ -252,8 +252,8 @@ const DOT_ALPHA = 0.3;
 const DOT_TAIL_SECONDS = 0.5;
 const MAST_RADIUS = 6;
 /**
- * The hull is wood: grey and then orange washed over the page, which reads as brown, dark in the dark
- * theme and pale in the light one. Brown is a dull orange, so the grey is what keeps it from reading
+ * The hull is wood: gray and then orange washed over the page, which reads as brown, dark in the dark
+ * theme and pale in the light one. Brown is a dull orange, so the gray is what keeps it from reading
  * as the orange push arrow. Its edge is the same two washes, stronger. No ink is brown: a brown light
  * enough to read on the dark page is a yellow, and one dark enough to be brown on the light page sits
  * too close to green for a reader with deuteranopia. The sail and mast stay in the text ink.
@@ -283,7 +283,7 @@ export type WindMotion = {
   readonly seconds?: number;
   /** Canvas pixels of drift per second. Unset, a row drifts by in `WIND_DRIFT_SECONDS`. */
   readonly pixelsPerSecond?: number;
-  /** Where the canvas centre is in the world, in pixels, for a view that follows the boat. */
+  /** Where the canvas center is in the world, in pixels, for a view that follows the boat. */
   readonly camera?: Vector;
 };
 
@@ -464,7 +464,7 @@ function computeHullDegrees(sailing: Boat): number {
   return sailing.headingDegrees - Math.sign(sailing.headingDegrees) * sailing.leewayDegrees;
 }
 
-/** The bow, as a world point relative to the boat's centre, where an arrow leaving the boat starts. */
+/** The bow, as a world point relative to the boat's center, where an arrow leaving the boat starts. */
 export function computeBow(frame: Frame, sailing: Boat, lengthPixels: number): Vector {
   return scale(fromHeading(computeHullDegrees(sailing)), lengthPixels / 2 / frame.pixelsPerUnit);
 }
@@ -555,11 +555,11 @@ export function drawBoat(scene: Scene, frame: Frame, sailing: Boat, lengthPixels
 
 function drawHull(scene: Scene, frame: Frame, sailing: Boat, lengthPixels: number): void {
   const {context} = scene;
-  const centre = frame.origin;
+  const center = frame.origin;
   const half = lengthPixels / 2;
   const beam = lengthPixels * 0.32;
   context.save();
-  context.translate(centre.x, centre.y);
+  context.translate(center.x, center.y);
   context.rotate(computeHullDegrees(sailing) * RADIANS_PER_DEGREE);
   context.beginPath();
   context.moveTo(0, -half);
@@ -661,7 +661,7 @@ function computeBellyPixels(sailing: Boat, lengthPixels: number): number {
  * boat. A quadratic curve passes halfway between its chord and its control point, so the cloth sits
  * one belly to leeward of the boom's midpoint.
  */
-export function computeSailCentre(frame: Frame, sailing: Boat, lengthPixels: number): Vector {
+export function computeSailCenter(frame: Frame, sailing: Boat, lengthPixels: number): Vector {
   const boom = computeSailDirection(sailing);
   const chordMiddle = add(
     scale(fromHeading(computeHullDegrees(sailing)), lengthPixels * MAST_SHARE),
@@ -723,12 +723,12 @@ function cSqrt(a: Complex): Complex {
  * a frame along the chord, and speeds canvas pixels per second.
  */
 export type Foil = {
-  readonly centre: Vector;
+  readonly center: Vector;
   /** The chord direction on the canvas, toward the trailing edge, and its perpendicular. */
   readonly along: Vector;
   readonly across: Vector;
   readonly mapConstant: number;
-  readonly circleCentre: Complex;
+  readonly circleCenter: Complex;
   readonly circleRadius: number;
   /** Where the trailing edge sits in the circle's plane. */
   readonly trailingEdge: Complex;
@@ -751,15 +751,15 @@ const PARTICLE_LONGEST_STEP = 8;
 const PREFILL_STEP_SECONDS = 0.05;
 
 /** A hull: an ellipse `halfLength` by `halfBeam`, with the stern, which lies `sternward`, as its trailing edge. */
-function buildEllipseFoil(centre: Vector, sternward: Vector, halfLength: number, halfBeam: number, stream: Vector): Foil {
+function buildEllipseFoil(center: Vector, sternward: Vector, halfLength: number, halfBeam: number, stream: Vector): Foil {
   const along = unit(sternward);
   const circleRadius = (halfLength + halfBeam) / 2;
   const shape: FoilShape = {
-    centre,
+    center,
     along,
     across: perpendicular(along),
     mapConstant: Math.sqrt(halfLength * halfLength - halfBeam * halfBeam) / 2,
-    circleCentre: {re: 0, im: 0},
+    circleCenter: {re: 0, im: 0},
     circleRadius,
     trailingEdge: {re: circleRadius, im: 0}
   };
@@ -770,7 +770,7 @@ function buildEllipseFoil(centre: Vector, sternward: Vector, halfLength: number,
 function finishFoil(shape: FoilShape, stream: Vector): Foil {
   const local = {re: dot(stream, shape.along), im: dot(stream, shape.across)};
   const streamAngle = Math.atan2(local.im, local.re);
-  const edge = cSubtract(shape.trailingEdge, shape.circleCentre);
+  const edge = cSubtract(shape.trailingEdge, shape.circleCenter);
   const streamSpeed = cAbs(local);
   const circulation = 4 * Math.PI * streamSpeed * shape.circleRadius * Math.sin(streamAngle - Math.atan2(edge.im, edge.re));
   return {...shape, streamSpeed, streamAngle, circulation};
@@ -787,15 +787,15 @@ export function computeHullFoil(frame: Frame, sailing: Boat, lengthPixels: numbe
 
 /** The point in the circle's plane behind a canvas point: of the map's two roots, the one outside the circle. */
 function toCirclePlane(foil: Foil, point: Vector): Complex {
-  const offset = subtract(point, foil.centre);
+  const offset = subtract(point, foil.center);
   const z = {re: dot(offset, foil.along), im: dot(offset, foil.across)};
   const root = cSqrt(cSubtract(cMultiply(z, z), {re: 4 * foil.mapConstant * foil.mapConstant, im: 0}));
   const outer = {re: (z.re + root.re) / 2, im: (z.im + root.im) / 2};
   const inner = {re: (z.re - root.re) / 2, im: (z.im - root.im) / 2};
   // Of the two, exactly one lies outside the circle, unless the point is inside the body, when the
   // nearer the circle will do: the body reports one value throughout.
-  const outerDistance = cAbs(cSubtract(outer, foil.circleCentre));
-  const innerDistance = cAbs(cSubtract(inner, foil.circleCentre));
+  const outerDistance = cAbs(cSubtract(outer, foil.circleCenter));
+  const innerDistance = cAbs(cSubtract(inner, foil.circleCenter));
   if (outerDistance >= foil.circleRadius) {
     return outer;
   }
@@ -812,7 +812,7 @@ function computeBodyLevel(foil: Foil): number {
 
 /** The stream function at a canvas point: constant along a streamline, so its contours are the flow. */
 function computeStreamFunction(foil: Foil, point: Vector): number {
-  const zeta = cSubtract(toCirclePlane(foil, point), foil.circleCentre);
+  const zeta = cSubtract(toCirclePlane(foil, point), foil.circleCenter);
   const radius = cAbs(zeta);
   if (radius <= foil.circleRadius) {
     return computeBodyLevel(foil);
@@ -825,7 +825,7 @@ function computeStreamFunction(foil: Foil, point: Vector): number {
 /** The flow at a canvas point, in canvas pixels per second. */
 function computeFlowVelocity(foil: Foil, point: Vector): Vector {
   const mapped = toCirclePlane(foil, point);
-  const zeta = cSubtract(mapped, foil.circleCentre);
+  const zeta = cSubtract(mapped, foil.circleCenter);
   const radiusSquared = {re: foil.circleRadius * foil.circleRadius, im: 0};
   const stream = cSubtract(cFromAngle(-foil.streamAngle), cDivide(cMultiply(radiusSquared, cFromAngle(foil.streamAngle)), cMultiply(zeta, zeta)));
   const swirl = cDivide({re: 0, im: foil.circulation / (2 * Math.PI)}, zeta);
@@ -837,7 +837,7 @@ function computeFlowVelocity(foil: Foil, point: Vector): Vector {
 }
 
 function checkIsInside(foil: Foil, point: Vector): boolean {
-  return cAbs(cSubtract(toCirclePlane(foil, point), foil.circleCentre)) < foil.circleRadius;
+  return cAbs(cSubtract(toCirclePlane(foil, point), foil.circleCenter)) < foil.circleRadius;
 }
 
 /** Which corners of a grid cell a contour separates, as pairs of the edges it crosses: top 0, right 1, bottom 2, left 3. */
@@ -1065,7 +1065,7 @@ import {add, angleBetween, scale, unit} from 'cell:vectors';
 import type {Vector} from 'cell:vectors';
 import {computeSailing, LUFF_DEGREES} from 'cell:forces';
 import type {Sailing} from 'cell:forces';
-import {CLOTH_CLEARANCE, computeSailCentre, drawArrow, drawBoat, drawWater, drawWind, INK} from 'cell:drawing';
+import {CLOTH_CLEARANCE, computeSailCenter, drawArrow, drawBoat, drawWater, drawWind, INK} from 'cell:drawing';
 
 const BOAT_PIXELS = 230;
 const PIXELS_PER_UNIT = 11;
@@ -1109,9 +1109,9 @@ canvas(scene => {
   drawBoat(scene, frame, sailing, BOAT_PIXELS);
 
   // The push leaves from just past the cloth, so the arrow meets the sail rather than lying across it.
-  const sailCentre = computeSailCentre(frame, sailing, BOAT_PIXELS);
+  const sailCenter = computeSailCenter(frame, sailing, BOAT_PIXELS);
   const push = scale(sailing.push, PUSH_PIXELS_PER_UNIT);
-  const pushStart = add(sailCentre, scale(unit(push), CLOTH_CLEARANCE));
+  const pushStart = add(sailCenter, scale(unit(push), CLOTH_CLEARANCE));
   drawArrow(scene, frame, pushStart, add(pushStart, push), scene.color(INK.push));
 
   status.set(describe(sailing).join('\n'));
@@ -1161,7 +1161,7 @@ import {canvas, caption, legend, readout} from 'typerion:view';
 import {add, perpendicular, scale} from 'cell:vectors';
 import {computeSailing, computeShare} from 'cell:forces';
 import type {Sailing} from 'cell:forces';
-import {advanceParticles, buildStreamlines, CLOTH_CLEARANCE, computeBow, computeHullFoil, computeSailCentre, drawArrow, drawBoat, drawParticles, drawStreamlines, EMPTY_PARTICLES, INK} from 'cell:drawing';
+import {advanceParticles, buildStreamlines, CLOTH_CLEARANCE, computeBow, computeHullFoil, computeSailCenter, drawArrow, drawBoat, drawParticles, drawStreamlines, EMPTY_PARTICLES, INK} from 'cell:drawing';
 import type {Particles, Streamlines} from 'cell:drawing';
 
 const BOAT_PIXELS = 230;
@@ -1212,8 +1212,8 @@ canvas(scene => {
   // out the hull drag that balances it at a steady speed.
   const leeward = scale(perpendicular(sailing.heading), Math.sign(sailing.sideways));
   const press = Math.abs(sailing.sideways) * PUSH_PIXELS_PER_UNIT;
-  const sailCentre = computeSailCentre(frame, sailing, BOAT_PIXELS);
-  const airEnd = add(sailCentre, scale(leeward, -CLOTH_CLEARANCE));
+  const sailCenter = computeSailCenter(frame, sailing, BOAT_PIXELS);
+  const airEnd = add(sailCenter, scale(leeward, -CLOTH_CLEARANCE));
   drawArrow(scene, frame, add(airEnd, scale(leeward, -press)), airEnd, scene.color(INK.sideways));
   const waterEnd = scale(leeward, CLOTH_CLEARANCE);
   drawArrow(scene, frame, add(waterEnd, scale(leeward, press)), waterEnd, scene.color(INK.keel));
@@ -1345,7 +1345,7 @@ type Straight = {
 };
 type Arc = {
   readonly kind: 'arc';
-  readonly centre: Vector;
+  readonly center: Vector;
   readonly radius: number;
   readonly startAngle: number;
   /** Signed, in radians. Positive runs clockwise on the canvas. */
@@ -1392,9 +1392,9 @@ function planCorners(sailing: Sailing): readonly Vector[] | undefined {
   }
   const halfWidth = across / (2 * (legs - 1));
   const corners = Array.from({length: legs - 1}, (_, index) => {
-    const travelled = halfWidth * (2 * index + 1);
+    const traveled = halfWidth * (2 * index + 1);
     const side = index % 2 === 0 ? 1 : -1;
-    return {x: side * halfWidth, y: START_Y - travelled / slope};
+    return {x: side * halfWidth, y: START_Y - traveled / slope};
   });
   return [start, ...corners, harbor];
 }
@@ -1423,14 +1423,14 @@ function buildCourse(corners: readonly Vector[], pixelsPerSecond: number): Cours
     const entry = add(corner, scale(inbound, -trim));
     const exit = add(corner, scale(outbound, trim));
     const inside = Math.sign(dot(perpendicular(inbound), outbound));
-    const centre = add(entry, scale(perpendicular(inbound), inside * radius));
-    const startAngle = Math.atan2(entry.y - centre.y, entry.x - centre.x);
-    const endAngle = Math.atan2(exit.y - centre.y, exit.x - centre.x);
+    const center = add(entry, scale(perpendicular(inbound), inside * radius));
+    const startAngle = Math.atan2(entry.y - center.y, entry.x - center.x);
+    const endAngle = Math.atan2(exit.y - center.y, exit.x - center.x);
     const sweep = wrapAngle(endAngle - startAngle);
     // The arc is shorter than the two half-legs it replaces, but it takes their time.
     const arc = {
       kind: 'arc' as const,
-      centre,
+      center,
       radius,
       startAngle,
       sweep,
@@ -1497,7 +1497,7 @@ function locate(course: Course, distance: number): {readonly at: Vector; readonl
     return {at: add(piece.from, scale(tangent, along)), tangent};
   }
   const angle = piece.startAngle + piece.sweep * (along / piece.length);
-  const at = add(piece.centre, {x: Math.cos(angle) * piece.radius, y: Math.sin(angle) * piece.radius});
+  const at = add(piece.center, {x: Math.cos(angle) * piece.radius, y: Math.sin(angle) * piece.radius});
   // Along the arc, the position's derivative is the radial turned a quarter turn, run backward for
   // a negative sweep.
   const radial = {x: Math.cos(angle), y: Math.sin(angle)};
@@ -1559,7 +1559,7 @@ canvas(scene => {
   const course = planCourse(sailing);
   const arrival = course === undefined ? Infinity : course.seconds;
   const now = Math.min(seconds, arrival);
-  const travelled = course === undefined ? 0 : computeDistance(course, now);
+  const traveled = course === undefined ? 0 : computeDistance(course, now);
   if (course !== undefined) {
     context.strokeStyle = scene.color(INK.forward);
     context.lineWidth = 2;
@@ -1567,10 +1567,10 @@ canvas(scene => {
     tracePath(context, course, computeLength(course));
     context.globalAlpha = 1;
     context.lineWidth = 3;
-    tracePath(context, course, travelled);
+    tracePath(context, course, traveled);
   }
 
-  const here = course === undefined ? locateAdrift(sailing, seconds) : locate(course, travelled);
+  const here = course === undefined ? locateAdrift(sailing, seconds) : locate(course, traveled);
   const headingDegrees = course === undefined ? tack.get() : toHeadingDegrees(here.tangent);
   drawBoat(scene, {origin: here.at, pixelsPerUnit: 1}, computeSailing(headingDegrees), BOAT_PIXELS);
   context.restore();
@@ -1770,7 +1770,7 @@ import type {Scene} from 'typerion:view';
 import {add, length, scale, subtract, unit} from 'cell:vectors';
 import type {Vector} from 'cell:vectors';
 import {best, computeAt, computeHullDrag} from 'cell:forces';
-import {CLOTH_CLEARANCE, computeMiddle, computeSailCentre, drawArrow, drawBoat, drawWake, drawWater, drawWind, EMPTY_TRAIL, extendTrail, INK, LABEL_FONT, toFollowingCanvas, toHeadingDegrees} from 'cell:drawing';
+import {CLOTH_CLEARANCE, computeMiddle, computeSailCenter, drawArrow, drawBoat, drawWake, drawWater, drawWind, EMPTY_TRAIL, extendTrail, INK, LABEL_FONT, toFollowingCanvas, toHeadingDegrees} from 'cell:drawing';
 import type {Camera, Trail} from 'cell:drawing';
 
 /** A small boat on a fixed camera, so the whole voyage from the start to the harbor fits the canvas. */
@@ -1785,8 +1785,8 @@ const LONGEST_STEP_SECONDS = 0.1;
 const HARBOR_DISTANCE = 80;
 const HARBOR_RADIUS = 4;
 const HARBOR_DOT = 9;
-/** The start sits this far below the canvas centre, which puts the harbor near the top. */
-const START_BELOW_CENTRE = 280;
+/** The start sits this far below the canvas center, which puts the harbor near the top. */
+const START_BELOW_CENTER = 280;
 /** The autopilot's angle off the wind, the best one on the curve, and how far from the line to the harbor it lets the boat stray. */
 const TACK_DEGREES = best.headingDegrees;
 const LANE_HALF_WIDTH = 30;
@@ -1835,7 +1835,7 @@ caption(
 
 /** The camera holds still, with the start low on the canvas and the harbor straight up from it. */
 function computeCamera(picture: {readonly width: number; readonly height: number}): Camera {
-  return {origin: {x: picture.width / 2, y: picture.height / 2 + START_BELOW_CENTRE}, boat: {x: 0, y: 0}, pixelsPerUnit: PIXELS_PER_UNIT};
+  return {origin: {x: picture.width / 2, y: picture.height / 2 + START_BELOW_CENTER}, boat: {x: 0, y: 0}, pixelsPerUnit: PIXELS_PER_UNIT};
 }
 
 /** A fresh voyage at the start. Every voyage begins on autopilot, and the reader takes over by dragging. */
@@ -1974,9 +1974,9 @@ function draw(scene: Scene, voyage: Voyage): void {
   drawHarbor(scene);
   drawBoat(scene, frame, sailing, BOAT_PIXELS);
 
-  const sailCentre = computeSailCentre(frame, sailing, BOAT_PIXELS);
+  const sailCenter = computeSailCenter(frame, sailing, BOAT_PIXELS);
   const push = scale(sailing.push, PUSH_PIXELS_PER_UNIT);
-  const pushStart = add(sailCentre, scale(unit(push), CLOTH_CLEARANCE));
+  const pushStart = add(sailCenter, scale(unit(push), CLOTH_CLEARANCE));
   drawArrow(scene, frame, pushStart, add(pushStart, push), scene.color(INK.push));
   status.set(describe(voyage));
 }

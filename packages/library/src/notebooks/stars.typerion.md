@@ -14,40 +14,40 @@ an eye combines that light into a color, and what that color tells us about a st
 ```ts {#light read=""}
 import {SECOND_RADIATION_CONSTANT, WIEN_WAVELENGTH_CONSTANT} from 'typerion:physics/constants';
 
-const METRES_PER_NANOMETRE = 1e-9;
-/** The span of wavelengths an eye sees, in nanometres, and the step its color is summed in. */
+const METERS_PER_NANOMETER = 1e-9;
+/** The span of wavelengths an eye sees, in nanometers, and the step its color is summed in. */
 export const VISIBLE_FROM = 380;
 export const VISIBLE_TO = 750;
 const SUM_STEP = 5;
 
-/** A black body's spectral radiance at a wavelength in nanometres, by Planck's law, up to a constant. */
-export function computeGlow(nanometres: number, kelvin: number): number {
-  const metres = nanometres * METRES_PER_NANOMETRE;
-  return 1 / (metres ** 5 * Math.expm1(SECOND_RADIATION_CONSTANT / (metres * kelvin)));
+/** A black body's spectral radiance at a wavelength in nanometers, by Planck's law, up to a constant. */
+export function computeGlow(nanometers: number, kelvin: number): number {
+  const meters = nanometers * METERS_PER_NANOMETER;
+  return 1 / (meters ** 5 * Math.expm1(SECOND_RADIATION_CONSTANT / (meters * kelvin)));
 }
 
-/** Where a black body glows brightest, in nanometres, by Wien's law. */
+/** Where a black body glows brightest, in nanometers, by Wien's law. */
 export function computePeak(kelvin: number): number {
-  return WIEN_WAVELENGTH_CONSTANT / kelvin / METRES_PER_NANOMETRE;
+  return WIEN_WAVELENGTH_CONSTANT / kelvin / METERS_PER_NANOMETER;
 }
 
 /**
  * How strongly each of the eye's three standard responses sees a wavelength: the CIE 1931 color
  * matching functions, as Wyman, Sloan and Shirley fit them in 2013.
  */
-function computeResponse(nanometres: number): readonly [number, number, number] {
+function computeResponse(nanometers: number): readonly [number, number, number] {
   return [
-    1.056 * lobe(nanometres, 599.8, 0.0264, 0.0323) +
-      0.362 * lobe(nanometres, 442.0, 0.0624, 0.0374) -
-      0.065 * lobe(nanometres, 501.1, 0.049, 0.0382),
-    0.821 * lobe(nanometres, 568.8, 0.0213, 0.0247) + 0.286 * lobe(nanometres, 530.9, 0.0613, 0.0322),
-    1.217 * lobe(nanometres, 437.0, 0.0845, 0.0278) + 0.681 * lobe(nanometres, 459.0, 0.0385, 0.0725)
+    1.056 * lobe(nanometers, 599.8, 0.0264, 0.0323) +
+      0.362 * lobe(nanometers, 442.0, 0.0624, 0.0374) -
+      0.065 * lobe(nanometers, 501.1, 0.049, 0.0382),
+    0.821 * lobe(nanometers, 568.8, 0.0213, 0.0247) + 0.286 * lobe(nanometers, 530.9, 0.0613, 0.0322),
+    1.217 * lobe(nanometers, 437.0, 0.0845, 0.0278) + 0.681 * lobe(nanometers, 459.0, 0.0385, 0.0725)
   ];
 }
 
-function lobe(nanometres: number, centre: number, left: number, right: number): number {
-  const width = nanometres < centre ? left : right;
-  return Math.exp(-((width * (nanometres - centre)) ** 2) / 2);
+function lobe(nanometers: number, center: number, left: number, right: number): number {
+  const width = nanometers < center ? left : right;
+  return Math.exp(-((width * (nanometers - center)) ** 2) / 2);
 }
 
 /** A color the eye sees, as a CSS color at full brightness: the screen's sRGB, IEC 61966-2-1. */
@@ -67,8 +67,8 @@ function toScreen([x, y, z]: readonly [number, number, number]): string {
 }
 
 /** The color of light of one wavelength, as near as a screen can show it. */
-export function computeWavelengthColor(nanometres: number): string {
-  return toScreen(computeResponse(nanometres));
+export function computeWavelengthColor(nanometers: number): string {
+  return toScreen(computeResponse(nanometers));
 }
 
 /**
@@ -91,9 +91,9 @@ const glowColors = new Map<number, string>();
 
 function sumGlowColor(kelvin: number): string {
   const sum: [number, number, number] = [0, 0, 0];
-  for (let nanometres = VISIBLE_FROM; nanometres <= VISIBLE_TO; nanometres += SUM_STEP) {
-    const glow = computeGlow(nanometres, kelvin);
-    const response = computeResponse(nanometres);
+  for (let nanometers = VISIBLE_FROM; nanometers <= VISIBLE_TO; nanometers += SUM_STEP) {
+    const glow = computeGlow(nanometers, kelvin);
+    const response = computeResponse(nanometers);
     sum[0] += glow * response[0];
     sum[1] += glow * response[1];
     sum[2] += glow * response[2];
@@ -102,14 +102,14 @@ function sumGlowColor(kelvin: number): string {
 }
 
 /** The band of the spectrum a wavelength falls in, as the article names it. */
-export function nameBand(nanometres: number): string {
-  if (nanometres < VISIBLE_FROM) {
+export function nameBand(nanometers: number): string {
+  if (nanometers < VISIBLE_FROM) {
     return 'the ultraviolet, beyond violet';
   }
-  if (nanometres > VISIBLE_TO) {
+  if (nanometers > VISIBLE_TO) {
     return 'the infrared, beyond red';
   }
-  const band = BANDS.find(candidate => nanometres < candidate.below);
+  const band = BANDS.find(candidate => nanometers < candidate.below);
   return `the ${band?.name ?? 'red'}`;
 }
 
@@ -160,7 +160,7 @@ export const temperature = slider({
   unit: 'K',
   scale: 'log'
 });
-/** Where the glow is brightest, in whole nanometres, for the text to show. */
+/** Where the glow is brightest, in whole nanometers, for the text to show. */
 export const peak = computed(() => Math.round(computePeak(temperature.get())));
 
 const FROM_NM = 50;
@@ -178,12 +178,12 @@ canvas(({context, width, height, color}) => {
   const plotWidth = width - MARGIN * 2;
   const floor = height - MARGIN;
   const top = MARGIN + SWATCH_RADIUS;
-  const xOf = (nanometres: number) => MARGIN + ((nanometres - FROM_NM) / (TO_NM - FROM_NM)) * plotWidth;
+  const xOf = (nanometers: number) => MARGIN + ((nanometers - FROM_NM) / (TO_NM - FROM_NM)) * plotWidth;
 
   // The visible band in its own colors, the slice of the spectrum an eye sees.
-  for (let nanometres = VISIBLE_FROM; nanometres < VISIBLE_TO; nanometres += 2) {
-    context.fillStyle = computeWavelengthColor(nanometres);
-    context.fillRect(xOf(nanometres), floor + 6, xOf(nanometres + 2) - xOf(nanometres) + 0.5, 10);
+  for (let nanometers = VISIBLE_FROM; nanometers < VISIBLE_TO; nanometers += 2) {
+    context.fillStyle = computeWavelengthColor(nanometers);
+    context.fillRect(xOf(nanometers), floor + 6, xOf(nanometers + 2) - xOf(nanometers) + 0.5, 10);
   }
 
   // Scaling each curve to its own peak makes its shape comparable. Total emission per unit surface
@@ -192,12 +192,12 @@ canvas(({context, width, height, color}) => {
   const tallest = computeGlow(Math.min(Math.max(peak, FROM_NM), TO_NM), kelvin);
   context.beginPath();
   for (let step = 0; step <= SAMPLES; step += 1) {
-    const nanometres = FROM_NM + ((TO_NM - FROM_NM) * step) / SAMPLES;
-    const y = floor - (computeGlow(nanometres, kelvin) / tallest) * (floor - top);
+    const nanometers = FROM_NM + ((TO_NM - FROM_NM) * step) / SAMPLES;
+    const y = floor - (computeGlow(nanometers, kelvin) / tallest) * (floor - top);
     if (step === 0) {
-      context.moveTo(xOf(nanometres), y);
+      context.moveTo(xOf(nanometers), y);
     } else {
-      context.lineTo(xOf(nanometres), y);
+      context.lineTo(xOf(nanometers), y);
     }
   }
   context.strokeStyle = color('orange');
@@ -1871,7 +1871,7 @@ rightAscensionHours,declinationDegrees,apparentMagnitude,absoluteMagnitude,color
 ```ts {#catalog read=""}
 import {rows} from 'cell:bright-stars';
 
-/** One star of the catalogue, as the article uses it. */
+/** One star of the catalog, as the article uses it. */
 export type Star = {
   readonly rightAscensionHours: number;
   readonly declinationDegrees: number;
@@ -1906,7 +1906,7 @@ export const stars: readonly Star[] = rows.map(({rightAscensionHours, declinatio
 ## One color, every brightness
 
 The **Hertzsprung–Russell diagram**, after the comparison table below, places stars from the HYG
-catalogue [@hygDatabase] by temperature across the page and brightness up the side. It compares how
+catalog [@hygDatabase] by temperature across the page and brightness up the side. It compares how
 bright they would look from the same distance, rather than from Earth. A band runs from hot, bright
 stars at the top left toward the Sun near the bottom: these stars fuse hydrogen in their cores.
 A separate group at the right is cool but bright. The band continues below the Sun toward cooler,
@@ -1914,7 +1914,7 @@ fainter stars, mostly absent from this bright-star sample.
 
 Use the diagram's Temperature slider to highlight a narrow band and compare its stars' brightnesses.
 Similar colors need not mean similar brightnesses. In the black-body model, the total radiation
-emitted per square metre grows as the fourth power of temperature, $\sigma T^4$. Multiplying by
+emitted per square meter grows as the fourth power of temperature, $\sigma T^4$. Multiplying by
 surface area gives a star's total luminosity, $L = 4\pi R^2 \sigma T^4$. At the same temperature, a
 larger star therefore emits more light. The diagram uses visible brightness rather than total
 luminosity, but the size contrast explains its cool, bright giants. Aldebaran is 45 times the Sun's
@@ -1958,7 +1958,7 @@ import {computeGlowColor} from 'cell:light';
 import {stars} from 'cell:catalog';
 import type {Star} from 'cell:catalog';
 
-/** The axes reach a tidy hundred kelvin, or a whole magnitude, past the catalogue's farthest stars. */
+/** The axes reach a tidy hundred kelvin, or a whole magnitude, past the catalog's farthest stars. */
 const KELVIN_STEP = 100;
 /** Room past the farthest stars, as a share of their temperature or in magnitudes, so their dots show whole. */
 const EDGE_SHARE = 0.03;
@@ -1989,7 +1989,7 @@ const BRIGHTEST = Math.floor(Math.min(...magnitudes) - EDGE_MAGNITUDES);
 const DIMMEST = Math.ceil(Math.max(...magnitudes) + EDGE_MAGNITUDES);
 const MARGIN = 44;
 const DOT_RADIUS = 3;
-/** The Sun's absolute visual magnitude, for its place among the stars. Willmer 2018, arXiv:1804.07788, in the Vega system the catalogue uses. */
+/** The Sun's absolute visual magnitude, for its place among the stars. Willmer 2018, arXiv:1804.07788, in the Vega system the catalog uses. */
 const SUN_ABSOLUTE_MAGNITUDE = 4.81;
 const SUN_RING = 11;
 /** The night drawn under the Sun's ring and name, so they stand clear of the white stars around it. */
@@ -2013,13 +2013,13 @@ canvas(({context, width, height, color}) => {
   const yOf = (magnitude: number) => MARGIN + ((magnitude - BRIGHTEST) / (DIMMEST - BRIGHTEST)) * (bottom - MARGIN);
 
   // The stars are lights, so they are drawn on the night, in either theme: on a white page the
-  // white-hot ones, the Sun's neighbours, would vanish.
+  // white-hot ones, the Sun's neighbors, would vanish.
   context.fillStyle = 'black';
   context.fillRect(MARGIN, MARGIN, right - MARGIN, bottom - MARGIN);
 
-  const centre = band.get();
-  const from = centre * (1 - BAND_SHARE);
-  const to = centre * (1 + BAND_SHARE);
+  const center = band.get();
+  const from = center * (1 - BAND_SHARE);
+  const to = center * (1 + BAND_SHARE);
   context.fillStyle = BAND_TINT;
   context.fillRect(xOf(to), MARGIN, xOf(from) - xOf(to), bottom - MARGIN);
 
@@ -2036,7 +2036,7 @@ canvas(({context, width, height, color}) => {
   }
   context.restore();
 
-  // The Sun, which is too close to be in a catalogue of the night sky, for scale.
+  // The Sun, which is too close to be in a catalog of the night sky, for scale.
   const sunX = xOf(NOMINAL_SOLAR_EFFECTIVE_TEMPERATURE);
   const sunY = yOf(SUN_ABSOLUTE_MAGNITUDE);
   context.beginPath();
@@ -2122,7 +2122,7 @@ canvas {
 ## Looking up
 
 The diagram separates color from brightness; the sky view below puts the same stars back in their
-constellations. Orion starts in the centre, outlined in faint lines. It is a familiar evening sight
+constellations. Orion starts in the center, outlined in faint lines. It is a familiar evening sight
 in the northern winter. Betelgeuse, at about 3,600 K, is cooler than the Sun and hundreds of times
 wider. Rigel, at about 12,000 K, is hotter, and 109 times wider [@przybilla2006]. Their light reaches
 us from hundreds of light years away. The view uses the catalog's color-based temperatures, not
@@ -2227,10 +2227,10 @@ const labels = NAMED.map(({name, side}) => {
   return {at: new THREE.Vector3(...toDirection(...findPlace(name))), side, label};
 });
 
-// The camera sits at the centre of the sky and turns, rather than circling outside it.
+// The camera sits at the center of the sky and turns, rather than circling outside it.
 const camera = new THREE.PerspectiveCamera(FIELD_OF_VIEW_DEGREES, 4 / 3, 0.001, 10);
 const ahead = new THREE.Vector3(...toDirection(ORION.hours, ORION.degrees));
-// Where the camera starts: just behind the centre, looking through it at Orion.
+// Where the camera starts: just behind the center, looking through it at Orion.
 const home = ahead.clone().multiplyScalar(-0.01);
 camera.position.copy(home);
 // Orbit controls keep the horizon level, which a sky seen from inside needs. Arcball would let it roll.
@@ -2388,8 +2388,8 @@ export function temperatureSlider(value: number, label = 'Temperature') {
   title = {{HYG} Star Database, version 4.0},
   howpublished = {Codeberg},
   url = {https://codeberg.org/astronexus/hyg},
-  licence = {CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/},
-  note = {Data adapted from it are shared under the same licence.}
+  license = {CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/},
+  note = {Data adapted from it are shared under the same license.}
 }
 
 @article{ballesteros2012,
