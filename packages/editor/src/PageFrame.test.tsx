@@ -166,6 +166,26 @@ test('a standalone page renders its title menu in place of the wordmark', async 
   await expect.element(screen.getByRole('link', {name: 'Typerion'})).not.toBeInTheDocument();
 });
 
+test('a home page can omit its bar title without changing its heading or document title', async () => {
+  const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const onPageTitleChange = vi.fn();
+  const screen = await render(
+    <ShellContext value={SHUT_SHELL}>
+      <Frame
+        width={PHONE.width}
+        host={{...host, onPageTitleChange}}
+        title="Typerion"
+        barTitle="hidden"
+        heading={<h1>Typerion</h1>}
+      />
+    </ShellContext>
+  );
+  expect(screen.container.querySelector('[data-page-bar]')?.textContent).not.toContain('Typerion');
+  await expect.element(screen.getByRole('heading', {name: 'Typerion'})).toBeVisible();
+  expect(onPageTitleChange).toHaveBeenCalledWith('Typerion');
+  await expect.element(screen.getByRole('button', {name: 'Open sidebar', exact: true})).toBeVisible();
+});
+
 test('actions fold by the bar width and keep their order, state and callbacks', async () => {
   const previousTheme = localStorage.getItem(THEME_STORAGE_KEY);
   onTestFinished(() => {

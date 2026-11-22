@@ -1381,6 +1381,7 @@ the page error visible. Loads cancelled while leaving never pull the reader back
 Creation and navigation failures use the existing copy error.
 
 `AppShell` owns the sidebar; `PageFrame` owns the page's single main landmark, title and actions.
+Home uses `barTitle="hidden"` to omit the visible bar title while keeping its document title and heading.
 Its optional `modes` supplies Edit and Preview, which join the actions in **More actions** when the
 bar narrows. Draft titles keep their start and truncate their end.
 Its optional `status` sits after the title menu; a draft fills it with whether its edits are saved and
@@ -1388,6 +1389,12 @@ when it was last edited. The status folds by the room available, and a folded fa
 reason on its info button.
 The same action callbacks serve the bar and its folded menu. Hosts extend navigation, settings,
 the sidebar corner and front-page content through the existing slots.
+
+`DeferredShell` from `@typerionlabs/editor/reader` reserves the same shell and sidebar opener in server
+markup, loading its `Sidebar` component only when the column or drawer opens. The lazy host passes
+the supplied `DeferredSidebarProps` to `AppShell.sidebarMount`. The sidebar mounts into the reserved
+navigation landmark, so opening it never remounts the reader or its running cells. The host supplies
+its script renderer through `Script`, just as it does for `AppShell`.
 
 `PageHeading` keeps a readable description measure. Home pages use `ledeWrap="natural"` so desktop
 descriptions break between sentences rather than balancing their line lengths. Notebook descriptions

@@ -27,6 +27,8 @@ export type PageAction = {
 
 export type PageFrameProps = {
   readonly title: string;
+  /** Keeps the document title while omitting its visible copy in the bar. */
+  readonly barTitle?: 'visible' | 'hidden';
   /** Replaces the plain bar title without changing the page heading. */
   readonly titleMenu?: ReactNode;
   /** Where the page's edits stand, such as a draft's saves, beside its title. */

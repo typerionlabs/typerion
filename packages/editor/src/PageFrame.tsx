@@ -40,6 +40,7 @@ type MenuSelection = Parameters<NonNullable<MenuSectionProps<object>['onSelectio
 /** The page's sole main landmark, with its own sticky bar and editable heading. */
 export function PageFrame({
   title,
+  barTitle: titleVisibility = 'visible',
   titleMenu,
   status,
   heading,
@@ -61,19 +62,14 @@ export function PageFrame({
   return (
     <main className={frame}>
       <header ref={barRef} className={bar} data-page-bar>
-        <BarStart title={title} titleMenu={titleMenu} status={status} shell={shell} />
-        <div className={barEnd({fold})}>
-          {actions.map(action => (
-            <ActionButton key={action.id} action={action} emphasis="secondary" />
-          ))}
-        </div>
-        <div className={barEnd({fold})}>
-          {modes !== undefined && (
-            <ModeSwitch mode={modes.mode} onModeChange={modes.onModeChange} isDisabled={modes.isDisabled} />
-          )}
-          {primary !== undefined && <ActionButton action={primary} emphasis="primary" />}
-          <ThemeToggle />
-        </div>
+        <BarStart
+          title={title}
+          barTitle={titleVisibility}
+          titleMenu={titleMenu}
+          status={status}
+          shell={shell}
+        />
+        <BarControls actions={actions} modes={modes} primary={primary} fold={fold} />
         {fold !== 'none' && (
           <BarOverflow key={pathname} actions={controls} modes={modes} barRef={barRef} fold={fold} />
         )}
@@ -88,13 +84,43 @@ export function PageFrame({
   );
 }
 
+function BarControls({
+  actions,
+  modes,
+  primary,
+  fold
+}: {
+  actions: readonly PageAction[];
+  modes: PageModes | undefined;
+  primary: PageAction | undefined;
+  fold: Fold;
+}) {
+  return (
+    <>
+      <div className={barEnd({fold})}>
+        {actions.map(action => (
+          <ActionButton key={action.id} action={action} emphasis="secondary" />
+        ))}
+      </div>
+      <div className={barEnd({fold})}>
+        {modes !== undefined && (
+          <ModeSwitch mode={modes.mode} onModeChange={modes.onModeChange} isDisabled={modes.isDisabled} />
+        )}
+        {primary !== undefined && <ActionButton action={primary} emphasis="primary" />}
+        <ThemeToggle />
+      </div>
+    </>
+  );
+}
+
 /** The bar's start: the way home, then what names the page and how its saves stand. */
 function BarStart({
   title,
+  barTitle: titleVisibility,
   titleMenu,
   status,
   shell
-}: Pick<PageFrameProps, 'title' | 'titleMenu' | 'status'> & {shell: 'in-shell' | 'alone'}) {
+}: Pick<PageFrameProps, 'title' | 'barTitle' | 'titleMenu' | 'status'> & {shell: 'in-shell' | 'alone'}) {
   const {host} = useApp();
   if (shell === 'alone') {
     return (
@@ -115,7 +141,7 @@ function BarStart({
     <div className={barStart}>
       <SidebarToggle placement="page" />
       <BarName titleMenu={titleMenu} status={status} />
-      {titleMenu === undefined && <span className={barTitle}>{title}</span>}
+      {titleMenu === undefined && titleVisibility !== 'hidden' && <span className={barTitle}>{title}</span>}
     </div>
   );
 }
