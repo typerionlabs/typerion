@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "notebookHash": "15d112641bda4028a7a39cc39ff681feaac0024afbeabdd38e57184a972d3e56",
+  "notebookHash": "9f0ebe859bebaa486525b71020d7df896c6f335d5fa2e1aebbdcb8a26cafa267",
   "frameCssHash": "775f48eb9db286a925437d27448e2609131280e51776c66503978e8eeac6f113",
   "cells": [
     [
@@ -791,7 +791,15 @@
   ],
   "omitted": [
     "intro",
-    "notebooks",
-    "rules"
+    "clock-control",
+    "button-control",
+    "rules",
+    "chart-controls",
+    "date-picks",
+    "reader-file",
+    "table-picks",
+    "packages",
+    "language-bridge",
+    "notebooks"
   ]
 }

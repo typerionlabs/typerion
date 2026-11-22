@@ -6,10 +6,16 @@ preview: "dice"
 ---
 
 <!-- cell intro -->
-Every module a Python cell can import, with its code. Most cells follow one amount, which the gauge's
-slider sets. Move it and watch the cells below run again. A chart here is an input. The chart notebooks draw every kind of
-chart in every language: [Over time and spread](/examples/over-time-and-spread), [Comparing](/examples/comparing),
-[Parts and flows](/examples/parts-and-flows) and [Maps](/examples/maps).
+Use Python imports to connect controls to displays and reuse values from other cells or notebooks.
+You need basic Python; choose **Edit a copy** to change the examples.
+
+## Controls and values
+
+Import `typerion.input` as `ui` for controls and `svg` from `typerion.view` for an SVG display.
+Each control returns its current value, and changing it runs the cell again.
+
+Move **amount** to change the gauge, turn off **Fill the gauge** to dim it, or choose another
+**ink**. The `data-ink` attributes make the SVG follow the page theme.
 
 ```python {#gauge read="code output"}
 import math
@@ -56,6 +62,11 @@ svg(f'''<svg viewBox="0 0 {SIZE} {SIZE}" width="240" role="img" aria-label="A ga
 </svg>''')
 ```
 
+<!-- cell clock-control -->
+`play` returns elapsed seconds. Start **seconds**, then pause or restart it to move the clock's
+hand. Each tick runs the Python cell again; a TypeScript drawing can animate without rerunning
+its whole cell.
+
 ```python {#clock read="code output"}
 import math
 
@@ -82,6 +93,10 @@ svg(f'''<svg viewBox="0 0 {SIZE} {SIZE}" width="120" role="img" aria-label="A cl
     stroke="currentColor" stroke-width="3" stroke-linecap="round" />
 </svg>''')
 ```
+
+<!-- cell button-control -->
+`button` returns a count of presses, starting at zero. Press **Roll the die** to run the next cell
+with a new count. That count seeds the random generator, so the same count produces the same face.
 
 ```python {#dice read="code output"}
 import random
@@ -119,6 +134,18 @@ svg(f'''<svg viewBox="0 0 {SIZE} {SIZE}" width="120" role="img" aria-label="A di
 </svg>''')
 ```
 
+<!-- cell rules -->
+## Import earlier cells
+
+A Python cell shares the names in `__all__`. A later cell imports them with
+`from cell.<name> import ...`, writing dashes in a cell name as underscores.
+Here, `cell.gauge` supplies the amount and fill state, while `typerion.math.constants` supplies
+`PHI`, the golden ratio, from a constants set.
+
+Choose **Today** and **Rest days** to change the week used by the charts below. Today gets the
+slider's amount; each day away divides it by another power of `PHI`, and a rest day gets zero.
+The `Day` type hint describes the rows that a later TypeScript cell reads.
+
 ```python {#week read="code output"}
 from typing import TypedDict
 
@@ -140,8 +167,6 @@ class Day(TypedDict):
     amount: int
 
 
-# Today has the slider's amount, each day away from today φ times less, and a rest day none. The golden
-# ratio comes from a constants node.
 week: list[Day] = [
     {'day': day, 'amount': 0 if day in rest_days else round(amount / PHI ** abs(index - WEEKDAYS.index(today)))}
     for index, day in enumerate(WEEKDAYS)
@@ -153,6 +178,19 @@ print(f'φ is {PHI:.6f}')
 
 __all__ = ['today', 'week', 'summary']
 ```
+
+<!-- cell chart-controls -->
+## Controls that change a chart
+
+This cell imports the week's rows and uses Altair to build a chart for `typerion.view.chart`.
+Try **Amount band**: bars within its two values stay opaque. **Daily goal** moves the dashed line.
+
+Change **Title** or add **Notes** under the day labels. **Week of** dates the bars from that week's
+Monday, and **Away** outlines the days in its date range. **Reminder** uses your local time, while
+**Bar color** sets the bars' color.
+
+With `pick='x'`, `chart` also returns the reader's pick. Click a bar, drag across several, or use
+the day checkboxes. The `picks` cell below reads the chosen categories.
 
 ```python {#entry read="code output"}
 from datetime import timedelta
@@ -229,6 +267,13 @@ day_pick = chart(alt.layer(bars, rule, data=alt.Data(values=days)).properties(
 __all__ = ['band', 'goal', 'title', 'notes', 'start', 'away', 'reminder', 'bar_color', 'day_pick']
 ```
 
+<!-- cell date-picks -->
+## Pick a date range
+
+The running total uses a time axis, so its pick is a pair of dates. Drag across the chart or change
+the dates in its control. Compare `span_days` in the `picks` cell with `chart_days`, the bar chart's
+category labels.
+
 ```python {#running read="code output"}
 import altair as alt
 from datetime import timedelta
@@ -253,6 +298,12 @@ span = chart(alt.Chart(alt.Data(values=rows)).mark_area(line=True, opacity=0.4).
 __all__ = ['span']
 ```
 
+<!-- cell reader-file -->
+## Read a file
+
+Choose a small text file and check its line count below. `ui.file` returns a path-like file that
+`open` can read, or `None` before you choose one.
+
 ```python {#upload read="code output"}
 import typerion.input as ui
 
@@ -267,6 +318,17 @@ __all__ = ['lines']
 
 <!-- cell upload-lines -->
 Lines in the file: ${cell.upload.lines}.
+
+<!-- cell table-picks -->
+## Pick table rows
+
+Polars turns the week's rows into a data frame. `table` displays it and, with `select='many'`,
+returns the selected rows as another Polars frame with the same columns.
+
+Select **Wednesday**, then move **amount**. The `day` key keeps the selection on Wednesday as
+its amount changes. The next cell reads both the table and chart picks: look at `picked_days`
+and `picked_amount` for the table, `chart_days` for the bars, and `span_days` for the date range.
+An empty table selection means no rows; an unselected chart axis means its whole extent.
 
 ```python {#table read="code output"}
 import polars as pl
@@ -301,6 +363,15 @@ span_days = [day.isoformat() for day in span.range or ()]
 __all__ = ['picked_days', 'picked_amount', 'chart_days', 'span_days']
 ```
 
+<!-- cell packages -->
+## Import a package
+
+Packages load when a cell imports them. Polars and Altair use Pyodide's builds; Pint installs
+from a pure-Python wheel on PyPI, pinned in this notebook's lock.
+
+This cell converts the gauge's share of a two-liter bottle into cups. Move **amount** and check
+`volume`, which also appears in the text below.
+
 ```python {#units read="code output"}
 import pint
 from cell.gauge import amount
@@ -314,6 +385,13 @@ volume = f'{bottle.to(units.cup):.1f}'
 __all__ = ['volume']
 ```
 
+<!-- cell language-bridge -->
+## Share data with TypeScript
+
+TypeScript imports Python data with the same `cell:<name>` syntax it uses for TypeScript cells.
+The `week` rows arrive as plain data, typed from the Python hints, so this cell needs no `.get()`.
+It finds the day with the largest amount and runs again when the Python week changes.
+
 ```ts {#busiest read="code output"}
 import {week} from 'cell:week';
 
@@ -322,22 +400,29 @@ export const busiest = week.reduce((best, day) => (day.amount > best.amount ? da
 ```
 
 <!-- cell text -->
-## Python values in text
+## Live values in text
 
-A text cell reads a Python cell's values as it reads TypeScript's, as `cell.<name>.<export>`: the slider
-is at ${cell.gauge.amount}% and today is ${cell.week.today}, so the summary is "${cell.week.summary}",
-the busiest day is ${cell.busiest.busiest.day}, and
-the gauge's share of a 2 L bottle is ${cell.units.volume}. A citation, written as pandoc writes one, cites a source from the notebook's
-own list [@oeis], numbered among the sources the article ends with.
+A text cell needs no imports: `${cell.<name>.<export>}` reads an earlier export. Write the cell
+name in camel case and leave the export's name unchanged.
+
+Move **amount** or change **Today**: the slider is at ${cell.gauge.amount}% and today is
+${cell.week.today}, so the summary is "${cell.week.summary}". The busiest day is
+${cell.busiest.busiest.day}, and the gauge's share of a 2 L bottle is ${cell.units.volume}.
+
+Write a citation as `[@oeis]` to cite the notebook's own source list [@oeis].
 
 <!-- cell notebooks -->
-## Importing a notebook
+## Import another notebook
 
-A Python cell imports another notebook as `typerion.<workspace>.<notebook>`, and gets what that
-notebook shares in the code cell it ends with, its **Notebook exports**. The exoplanets notebook works
-out in Python how far from a star a planet is as warm as the Earth, and shares the function. The stars
-notebook is TypeScript, so only its data crosses: the temperatures it measured, keyed by star, and its
-catalogue of bright stars. Only the cells each export needs come with it.
+Import another notebook's exports cell, its last code cell, with
+`typerion.<workspace>.<notebook>`. Only the cells needed by those exports run with the import.
+
+[The colors of stars](/examples/stars) is written in TypeScript. Python can read its data,
+including the measured temperature for Rigel, while its TypeScript functions stay in TypeScript.
+
+[Exoplanets](/examples/exoplanets) exports the Python function `warm_distance_au`. The final
+example combines that function with the stars catalog to compute a distance for each of six stars.
+Change `EARTH_KELVIN` to compare distances for another target temperature.
 
 ```python {#rigel read="code output"}
 from typerion.examples.stars import measuredByName
@@ -368,14 +453,6 @@ table([
     for star in brightest
 ])
 ```
-
-<!-- cell rules -->
-## The rules
-
-A Python cell shares what its `__all__` lists, and another cell imports it as `cell.<name>`, with
-dashes as underscores. A cell runs again when a control it declares moves or a cell it imports runs
-again. Python redraws a figure by running its cell, so smooth drawing belongs in a TypeScript view,
-which reads Python's values as data. Open **Edit** to change any of it.
 
 ```bibtex {.references}
 @misc{oeis,
