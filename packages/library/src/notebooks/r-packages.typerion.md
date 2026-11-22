@@ -6,9 +6,11 @@ preview: "kinds"
 ---
 
 <!-- cell intro -->
-An R cell loads a package with `library()`, and the host installs it from webR's build of CRAN the
-first time a cell uses it. Each cell below is one kind of package: a small one, a heavy one, and one
-webR can't provide. Each reads the same year of Seattle's days.
+Load browser-built R packages with `library()`, with no install command. These examples assume you
+know R and how to read another cell's exports with `cell.name::export`.
+
+The examples read the `days` data cell, which holds a year of Seattle weather. Its `rain` column is
+daily rainfall in millimeters. Choose **Edit a copy** to see the data and try changes.
 
 ```csv {#days key=day set=kind read=""}
 day,high,rain,kind
@@ -379,27 +381,38 @@ day,high,rain,kind
 2025-12-31,5.7,0.0,cloudy
 ```
 
+<!-- cell weekdays-intro -->
+## Load a package
+
+`lubridate` turns dates into weekday labels. `library(lubridate)` installs it automatically from
+webR's browser build of CRAN. The cell then prints the mean daily rainfall for each weekday.
+
+In edit mode, replace `mean` with `sum` to see total rainfall for each weekday instead.
+
 ```r {#weekdays read="code output"}
 library(lubridate)
 
-# A small package, which installs in a moment the first time a cell loads it.
 days <- cell.days::rows
 weekday <- wday(ymd(days$day), label = TRUE, week_start = 1)
 round(tapply(days$rain, weekday, mean), 1)
 ```
 
+<!-- cell kinds-intro -->
+## A package with dependencies
+
+Loading `dplyr` also installs the packages it depends on. The cell groups the same weather rows by
+`kind` and prints each category's day count and average daily high temperature. The bar chart uses the
+day counts, drawn with base R's `barplot`.
+
 ```r {#kinds read="code output"}
 library(dplyr)
 
-# A heavy package: dplyr and what it needs are about 7 MB, which a reader downloads the first time
-# they run this cell, and never again.
 counts <- cell.days::rows |>
   group_by(kind) |>
   summarise(days = n(), average_high = round(mean(high), 1)) |>
   arrange(desc(days))
 counts
 
-# dplyr's summary feeds base R's plot, so the picture installs no extra package.
 typerion::chart({
   par(mar = c(4, 4, 3, 1))
   barplot(counts$days, names.arg = counts$kind, xlab = "Kind", ylab = "Days",
@@ -407,19 +420,26 @@ typerion::chart({
 }, alt = "The number of Seattle days of each kind in 2025", width = 7, height = 3)
 ```
 
+<!-- cell columns-intro -->
+## A package that can't load
+
+The next cell deliberately fails: webR's build of CRAN does not provide `arrow`. Its error names the
+package that could not load, so `arrow_table` never runs. A package that wraps compiled code needs a
+browser build before an R cell can use it.
+
 ```r {#columns read="code output"}
 library(arrow)
 
-# arrow wraps Apache Arrow's C++ library, which webR's build of CRAN doesn't have, so it can't run in
-# a browser. The cell says so when it runs.
 arrow_table(cell.days::rows)
 ```
 
 <!-- cell rules -->
-## What the host does for every package
+## Version pins and available builds
 
-It installs a package and what it needs from webR's build of CRAN, which holds most of CRAN, built for
-the browser. The editor pins each package's version in the notebook's lock after its first run, so a
-notebook runs the same code tomorrow, and it tells the author when a cell's packages are heavy. webR's
-build keeps only each package's newest version, so a pin it no longer has stops the cell and says which.
-Base R needs nothing: a model, a test or a chart from R's own functions installs nothing at all.
+The editor records package versions in the notebook's lock after they load. It uses those pins on
+later runs and checks downloaded packages against their file hashes. If a pinned build is unavailable,
+the cell stops with a package error.
+
+Use `library(lubridate)` or `lubridate::wday` to load the package. Typerion refuses `install.packages` and
+`webr::install` because it manages installation and the lock itself. Base R functions need no
+package installation, including the `barplot` used above.

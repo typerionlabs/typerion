@@ -6,10 +6,11 @@ preview: "months"
 ---
 
 <!-- cell intro -->
-A Python cell imports a package by name, and the host finds it the first time the cell runs. Each
-cell below is one kind of package: one from Pyodide's own build, one pure-Python wheel from PyPI, one
-imported by a name its project doesn't share, and one that can't run in a browser. Each reads the same
-year of Seattle's days.
+Import Python packages by name, with no install command, and use their results in later cells.
+These examples assume you know Python imports and how to import another cell's exports.
+
+The examples read the `days` data cell, which holds a year of Seattle weather. Its `rain` column is
+daily rainfall in millimeters. Choose **Edit a copy** to see the data and try changes.
 
 ```csv {#days key=day set=kind read=""}
 day,high,rain,kind
@@ -380,6 +381,13 @@ day,high,rain,kind
 2025-12-31,5.7,0.0,cloudy
 ```
 
+<!-- cell months-intro -->
+## A package from Pyodide
+
+`pandas` comes from Pyodide's browser build, so `import pandas as pd` is enough to load it.
+The cell groups rainfall by month and draws the three largest totals as bars. It also exports those
+totals as `wettest` for the summary below.
+
 ```python {#months read="code output"}
 import pandas as pd
 from cell.days import rows
@@ -411,13 +419,20 @@ svg(f'<svg viewBox="0 0 520 210" role="img" aria-label="Seattle’s three wettes
 __all__ = ['wettest']
 ```
 
+<!-- cell spell-intro -->
+## A package from PyPI
+
+`humanize` comes from PyPI as a pure-Python wheel. Typerion finds and installs it when the cell imports
+it. Here, `naturaldelta` formats the longest run of days with no rain as a duration.
+
+In edit mode, change `row['rain'] == 0` to `row['rain'] < 1` to include days with less than 1 mm of rain.
+
 ```python {#spell read="code output"}
 from datetime import timedelta
 
 import humanize
 from cell.days import rows
 
-# Pyodide has no humanize, so it installs from PyPI, as any package with a pure-Python wheel does.
 streak = longest = 0
 for row in rows:
     streak = streak + 1 if row['rain'] == 0 else 0
@@ -427,37 +442,42 @@ dry_spell = humanize.naturaldelta(timedelta(days=longest))
 __all__ = ['dry_spell']
 ```
 
+<!-- cell summary-intro -->
+## A module with a different project name
+
+PyYAML's import name is `yaml`. Pyodide's package catalog maps that module to its project, so the
+import still loads the right package.
+
+This cell combines `wettest` and `dry_spell` from the previous two cells. `print` writes the YAML
+summary to the cell's log, shown below the code.
+
 ```python {#summary read="code output"}
 import yaml
 from cell.months import wettest
 from cell.spell import dry_spell
 
-# PyYAML's module is yaml. Pyodide's build knows which project holds each module it has.
 print(yaml.safe_dump({'wettest months': wettest, 'longest dry spell': dry_spell}, sort_keys=False))
 ```
 
 <!-- cell torch -->
 ## A package that can't load
 
-PyTorch is compiled code, and neither Pyodide's build nor PyPI has a pure-Python wheel of it, so it
-can't run in a browser. The editor marks the import while you type, before anything runs:
+PyTorch needs compiled code that Pyodide does not provide. Its PyPI release has no pure-Python wheel,
+so Typerion refuses it.
 
-```python
-import torch
-```
-
-> `torch` 2.15.0 has no pure-Python wheel on PyPI, so it cannot run in the browser.
+To see the error, type `import torch` in a Python code cell in your copy. The editor marks the import
+before you run it and explains that the package cannot run in the browser.
 
 <!-- cell rules -->
-## What the host does for every package
+## Version pins and project names
 
-It looks for a package in Pyodide's build first, then for a pure-Python wheel on PyPI. A package from
-Pyodide's build comes at the version Typerion's Python ships with. A package from PyPI is pinned in the
-notebook's lock on its first import, so the notebook runs the same code tomorrow, and its types come
-from the wheel's own sources. An import that can't run says why at the import line.
+Packages from Pyodide use the versions bundled with Typerion's Python. For PyPI packages, the notebook's
+lock records versions and file hashes for the package and its dependencies. The checker reads types
+from the wheel's Python sources.
 
-Not yet: a PyPI package imported by a name its project doesn't share, as only Pyodide's build maps
-those, and pins for a wheel's own dependencies, which install at their newest version.
+In edit mode, open **Dependencies** to see the PyPI pins. If a PyPI project's name differs from its
+import name, use **Add** under **Python** to find and pin the project first. Typerion can then find
+the import in that wheel.
 
 ```toml {.lock}
 [pypi]

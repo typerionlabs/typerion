@@ -5,10 +5,11 @@ summary: "Every module a TypeScript cell can import, with an example of each."
 ---
 
 <!-- cell intro -->
-Every module a cell can import, with its code. Most cells follow one amount, which the gauge's
-slider sets. Move it and watch which cells redraw in place and which run again. A chart here is an input. The chart notebooks draw every kind of
-chart in every language: [Over time and spread](/examples/over-time-and-spread), [Comparing](/examples/comparing),
-[Parts and flows](/examples/parts-and-flows) and [Maps](/examples/maps).
+Use TypeScript imports to connect controls to displays and reuse values from other cells or
+notebooks. You need basic TypeScript; choose **Edit a copy** to change the examples.
+
+The first cell imports `INKS`, the theme's ink names, and `view`, this cell's `data-view` element.
+Change the page theme to see the swatches resolve to different colors.
 
 ```ts {#inks read="code output"}
 import {caption, INKS, view} from 'typerion:view';
@@ -54,6 +55,19 @@ li::before {
   background: currentColor;
 }
 ```
+
+<!-- cell controls -->
+## Controls and signals
+
+Each control from `typerion:input` returns a signal. Read its current value with `.get()`, and
+share it with later cells using `export`.
+
+Move **amount** to change the gauge, turn off **Fill the gauge** to dim it, or choose another
+**ink**. Play **clock** to turn the hand; **Random amount** changes the slider from code.
+Moving **amount** also stops the clock.
+
+The HTML fence gives `canvas` its `<canvas data-view>` element. Its drawing reads the signals
+inside a callback, so a control change redraws the gauge without running the whole cell.
 
 ```ts {#gauge read="code output"}
 import {button, choice, play, slider, toggle} from 'typerion:input';
@@ -139,6 +153,20 @@ canvas {
 }
 ```
 
+<!-- cell rules -->
+## Import earlier cells
+
+Import an earlier cell's exports with `cell:<name>`. This cell reads `amount` and `isFilled` from
+`cell:gauge`, then uses `computed` to derive a summary and a week of amounts.
+`PHI`, the golden ratio, comes from the constants set `typerion:math/constants`.
+
+Choose **Today** and **Rest days** to change the week used by the charts below. Today gets the
+slider's amount; each day away divides it by another power of `PHI`, and a rest day gets zero.
+
+A signal read at the top level makes the whole cell run again when it changes. Read it inside an
+`effect` or a drawing, and only that part runs again. Here, `effect` counts summary changes in
+`changes`; `untrack` lets it read the count without making that count another trigger.
+
 ```ts {#signals read="code output"}
 import {choice, multiselect} from 'typerion:input';
 import {PHI} from 'typerion:math/constants';
@@ -161,10 +189,6 @@ export const changes = signal(0);
 // Derived from the inputs. A cell that reads it at its top level runs again when the inputs move.
 export const summary = computed(() => (isFilled.get() ? `${amount.get()}% filled` : 'an empty gauge'));
 
-// The week: today has the slider's amount, each day away from today has φ times less, and a rest day
-// has none. The golden
-// ratio comes from a constants node, another node in the workspace, imported by its path. Hover PHI
-// for its value, unit, and source.
 export const week = computed(() => {
   const today = WEEKDAYS.indexOf(weekday.get());
   const rest = restDays.get();
@@ -181,6 +205,19 @@ effect(() => {
   changes.set(untrack(() => changes.get()) + 1);
 });
 ```
+
+<!-- cell chart-controls -->
+## Controls that change a chart
+
+The next cell reads `week` and draws it with `chart` from `typerion:view`. Try **Amount band**:
+bars within its two values stay opaque. **Daily goal** moves the dashed line.
+
+Change **Title** or add **Notes** under the day labels. **Week of** dates the bars from that week's
+Monday, and **Away** outlines the days in its date range. **Reminder** uses your local time, while
+**Bar color** sets the bars' color.
+
+With `{pick: 'x'}`, the chart also returns a signal of the reader's pick. Click a bar, drag across
+several, or use the day checkboxes. The `picks` cell below reads the chosen categories.
 
 ```ts {#entry read="code output"}
 import {color, date, datetime, number, slider, text} from 'typerion:input';
@@ -268,6 +305,13 @@ export const dayPick = chart(
 );
 ```
 
+<!-- cell date-picks -->
+## Pick a date range
+
+The running total uses a time axis, so its pick is a pair of dates. Drag across the chart or change
+the dates in its control. Compare `spanDays` in the `picks` cell with `chartDays`, the bar chart's
+category labels.
+
 ```ts {#running read="code output"}
 import {chart} from 'typerion:view';
 import {week} from 'cell:signals';
@@ -299,19 +343,75 @@ export const span = chart(
 );
 ```
 
-<!-- cell text -->
-## Live values in text
+<!-- cell reader-file -->
+## Read a file
 
-A text cell is Markdown with `${…}` holes, and it has no imports: a hole reads a cell's exports as
-`cell.<name>.<export>`, the name in camel case. A hole given a signal follows it: the slider is at
-${cell.gauge.amount}% and today is ${cell.signals.weekday}. A hole that reads a signal, like
-${cell.gauge.amount.get() * 2}, is a top-level read, so this whole cell runs again when the slider moves.
-Either way the summary is "${cell.signals.summary}", and the effect in the signals cell has run
-${cell.signals.changes} times.
+Choose a small text file and check its line count below. `file` returns a signal of a browser `File`;
+`isEmpty` lets this example show zero before you choose one.
 
-A citation is written as pandoc writes one, `[@oeis]`, and cites a source from the notebook's own list
-[@oeis], numbered among the sources the article ends with. A constant's source is on its own page, so
-importing PHI cites nothing.
+```ts {#upload read="code output"}
+import {file} from 'typerion:input';
+
+// A file the reader chooses, which never leaves their browser, as the browser's own File. isEmpty
+// says whether there is one yet. A cell that calls get() before there is one waits for one.
+export const upload = file({accept: ['.txt', '.csv', '.md']});
+
+// Each line ends at a line break, as Python's splitlines and R's readLines count them, so an empty
+// file has none.
+const text = upload.isEmpty ? '' : await upload.get().text();
+const parts = text.split(/\r\n|\n|\r/);
+export const lines = parts.at(-1) === '' ? parts.length - 1 : parts.length;
+```
+
+<!-- cell upload-lines -->
+Lines in the file: ${cell.upload.lines}.
+
+<!-- cell table-picks -->
+## Pick table rows
+
+`table` shows the week's rows and returns a signal of selected rows when `select` is set.
+Select **Wednesday**, then move **amount**. The `day` key keeps the selection on Wednesday as
+its amount changes.
+
+The next cell reads both the table and chart picks. Look at `pickedDays` and `pickedAmount` for
+the selected table rows, `chartDays` for the bar chart, and `spanDays` for the date range.
+An empty table selection means no rows; an unselected chart axis means its whole extent.
+
+```ts {#table read="code output"}
+import {table} from 'typerion:view';
+import {week} from 'cell:signals';
+
+// Rows of objects are a table, a column per key, which a reader can sort, filter and page. With
+// select, the reader picks rows too, and the table returns a signal of the picks. The key keeps a pick
+// on its day while the slider changes the amounts.
+export const picked = table(week.get(), {select: 'many', key: 'day'});
+```
+
+```ts {#picks read="code output"}
+import {picked} from 'cell:table';
+import {dayPick} from 'cell:entry';
+import {span} from 'cell:running';
+
+// The picks are the table's own rows, typed as they are, so day is a weekday and amount a number.
+// Read at the top level, so this cell runs again with every pick.
+const days = picked.get();
+export const pickedDays = days.map(({day}) => day);
+export const pickedAmount = days.reduce((sum, {amount}) => sum + amount, 0);
+
+// A chart's pick is in the chart's own units: the week chart's days as it labels them, and the running
+// total's days as Dates. Nothing picked means everything.
+export const chartDays = dayPick.get().categories ?? [];
+export const spanDays = (span.get().range ?? []).map(day => day.toISOString().slice(0, 10));
+```
+
+<!-- cell packages -->
+## Import a package
+
+`d3-format` is an npm package, fetched from esm.sh and pinned in the notebook's lock. Its `format`
+function formats the percentages beside these SVG bars.
+
+This cell reads `week` at the top level, so moving **amount** runs the cell again and replaces its
+figure. Compare that with the gauge's drawing callback, which redraws in place.
 
 ```ts {#bars read="code output"}
 import {format} from 'd3-format';
@@ -343,49 +443,12 @@ ${rows.join('\n')}
 </svg>`);
 ```
 
-```ts {#upload read="code output"}
-import {file} from 'typerion:input';
+<!-- cell view-environment -->
+## Read the view's environment
 
-// A file the reader chooses, which never leaves their browser, as the browser's own File. isEmpty
-// says whether there is one yet. A cell that calls get() before there is one waits for one.
-export const upload = file({accept: ['.txt', '.csv', '.md']});
-
-// Each line ends at a line break, as Python's splitlines and R's readLines count them, so an empty
-// file has none.
-const text = upload.isEmpty ? '' : await upload.get().text();
-const parts = text.split(/\r\n|\n|\r/);
-export const lines = parts.at(-1) === '' ? parts.length - 1 : parts.length;
-```
-
-<!-- cell upload-lines -->
-Lines in the file: ${cell.upload.lines}.
-
-```ts {#table read="code output"}
-import {table} from 'typerion:view';
-import {week} from 'cell:signals';
-
-// Rows of objects are a table, a column per key, which a reader can sort, filter and page. With
-// select, the reader picks rows too, and the table returns a signal of the picks. The key keeps a pick
-// on its day while the slider changes the amounts.
-export const picked = table(week.get(), {select: 'many', key: 'day'});
-```
-
-```ts {#picks read="code output"}
-import {picked} from 'cell:table';
-import {dayPick} from 'cell:entry';
-import {span} from 'cell:running';
-
-// The picks are the table's own rows, typed as they are, so day is a weekday and amount a number.
-// Read at the top level, so this cell runs again with every pick.
-const days = picked.get();
-export const pickedDays = days.map(({day}) => day);
-export const pickedAmount = days.reduce((sum, {amount}) => sum + amount, 0);
-
-// A chart's pick is in the chart's own units: the week chart's days as it labels them, and the running
-// total's days as Dates. Nothing picked means everything.
-export const chartDays = dayPick.get().categories ?? [];
-export const spanDays = (span.get().range ?? []).map(day => day.toISOString().slice(0, 10));
-```
+Scroll this display into view, then change the page theme. Its `effect` reads the environment
+signals from `typerion:view`: the theme, reduced-motion preference, visibility and view size.
+It updates the `data-view` element when those signals change.
 
 ```ts {#environment read="code output"}
 import {effect} from 'typerion:signal';
@@ -432,15 +495,31 @@ dd {
 }
 ```
 
-<!-- cell notebooks -->
-## Importing a notebook
+<!-- cell text -->
+## Live values in text
 
-A notebook imports another by its path, as it imports a constants node, and gets what the other
-shares in the code cell it ends with, its **Notebook exports**. The stars notebook shares the
-function that gives the color a body glows at a temperature. Only the cells that function needs come
-with it, not the charts the stars notebook draws with it. Hover `computeGlowColor` for its type, or
-go to its definition to open the stars notebook where it is written. A Python notebook's data crosses
-too, typed from its hints: the planetary systems the exoplanets notebook works out with Polars.
+A text cell reads earlier exports with `${cell.<name>.<export>}` and needs no imports. Write the
+cell name in camel case, so `star-colors` becomes `starColors`; leave the export's name unchanged.
+
+A placeholder given a signal follows it: the slider is at ${cell.gauge.amount}% and today is
+${cell.signals.weekday}. Calling `.get()` inside a placeholder is a top-level read, so this whole
+text cell runs again when the slider moves: twice the amount is ${cell.gauge.amount.get() * 2}.
+The summary is "${cell.signals.summary}". The effect's run count is ${cell.signals.changes}.
+
+Write a citation as `[@oeis]` to cite the notebook's own source list [@oeis]. Importing `PHI`
+does not add a citation; its source belongs to the constants set.
+
+<!-- cell notebooks -->
+## Import another notebook
+
+Import another notebook's exports cell, its last code cell, with `typerion:<workspace>/<notebook>`.
+Only the cells needed by those exports run with the import.
+
+[The colors of stars](/examples/stars) exports `computeGlowColor`, a TypeScript function that
+computes a glow color for a temperature. Change a value in `KELVINS` to try it here.
+
+[Exoplanets](/examples/exoplanets) exports Python data as well as a Python function.
+TypeScript can read its `systems` data, as the final table shows; the function stays in Python.
 
 ```ts {#star-colors read="code output"}
 import {computeGlowColor} from 'typerion:examples/stars';
@@ -500,14 +579,6 @@ table(
   }))
 );
 ```
-
-<!-- cell rules -->
-## The one rule
-
-The cells above import from the cells before them with `cell:<name>`, and a cell owns what it
-exports. The rule for reading a signal: **read it at the top level and the cell runs again; read it
-inside an effect or a drawing and only that runs again.** The text, the bars and the chart run again.
-The gauge and the environment redraw. Open **Edit** to change any of it.
 
 ```bibtex {.references}
 @misc{oeis,
