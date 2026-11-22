@@ -20,7 +20,7 @@ export function SidebarToggle({placement}: {placement: 'page' | 'sidebar' | 'dra
   const toggle = (
     <NativeIconButton
       glyph={placement === 'sidebar' ? sidebarHideGlyph : sidebarShowGlyph}
-      label={isExpanded ? SIDEBAR_CHROME.closeLabel : SIDEBAR_CHROME.openLabel}
+      label={placement === 'sidebar' || isExpanded ? SIDEBAR_CHROME.closeLabel : SIDEBAR_CHROME.openLabel}
       shortcut={SIDEBAR_HOTKEY}
       variant={placement === 'sidebar' ? 'secondary' : 'quiet'}
       beforeHydration="external"

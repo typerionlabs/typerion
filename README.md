@@ -1397,10 +1397,12 @@ the sidebar corner and front-page content through the existing slots.
 An action's optional `onPrepare` loads its surface without opening it. `PageFrame` calls it on pointer
 enter, focus, touch start and post-paint idle, and folded menu items prepare on intent too. Hosts can
 use `useIntentPreparation` from `ui` for the same scheduling on their own controls.
+`createLazyPart` and `useLazyPart` from `ui` share prepared code without a new Suspense delay on opening.
 
 `DeferredShell` from `@typerionlabs/editor/reader` reserves the shell and opener in server markup.
 Its `Sidebar` component prepares on opener intent or post-paint idle, including the host's notebook
 queries. Opening before preparation finishes shows static skeleton rows and a spoken status.
+The skeleton's close control stays usable and keeps keyboard focus when the contents arrive.
 The host puts `READER_SHELL_HEAD_SCRIPT` in its document head, and passes `DeferredSidebarProps` to
 `AppShell.sidebarMount`. The sidebar mounts into the reserved navigation landmark, so opening it never
 remounts the reader or its running cells. The host supplies its script renderer through `Script`,

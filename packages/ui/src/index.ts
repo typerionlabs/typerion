@@ -91,6 +91,7 @@ export {Icon} from '#/Icon.tsx';
 export type {Glyph, IconProps} from '#/Icon.tsx';
 export {IconButton} from '#/IconButton.tsx';
 export type {IconButtonProps} from '#/IconButton.tsx';
+export {createLazyPart, useLazyPart} from '#/lazyPart.ts';
 export {LOCALE_PENDING_SCRIPT} from '#/localeMark.ts';
 export {Link} from '#/Link.tsx';
 export type {LinkProps} from '#/Link.tsx';
