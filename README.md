@@ -150,6 +150,7 @@ column, that one browser preference applies everywhere, including after a reload
 reserves its width before the page draws. Blocked storage falls back to the page's default. Phones
 always start with their temporary drawer closed. Theme stays in the top bar, and page actions fold
 into More actions when the bar narrows.
+Pressing a sidebar toggle moves focus to its visible counterpart. Mod+B keeps focus in the page.
 The sidebar wordmark uses uppercase display text centered beside its mark, and its collapse button
 keeps a visible border.
 Notebook and action rows share 0.9 rem text, 0.45 rem vertical padding, a 0.6 rem leading inset and

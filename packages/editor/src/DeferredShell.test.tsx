@@ -11,8 +11,14 @@ import {createDeferred} from '#/async.fixture.ts';
 import {DeferredShell} from '#/DeferredShell.tsx';
 import type {DeferredSidebarProps} from '#/DeferredShell.tsx';
 import {createMemoryHost} from '#/host.fixture.ts';
-import {SHELL_SCRIPT} from '#/shellScript.ts';
+import {SHELL_SCRIPT, SIDEBAR_CHROME} from '#/shellScript.ts';
 import {SidebarToggle} from '#/SidebarToggle.tsx';
+
+/*
+ * Constants.
+ */
+
+const DESKTOP = {width: 1280, height: 900};
 
 /*
  * Tests.
@@ -46,14 +52,14 @@ test.each(['pointer', 'keyboard'] as const)(
   'a %s press before the sidebar is ready opens it with a skeleton until its contents arrive',
   async input => {
     const previous = {width: window.innerWidth, height: window.innerHeight};
-    const stored = localStorage.getItem('typerion:sidebar');
+    const stored = localStorage.getItem(SIDEBAR_CHROME.storageKey);
     const choice = document.documentElement.dataset.sidebar;
     onTestFinished(async () => {
       await page.viewport(previous.width, previous.height);
       if (stored === null) {
-        localStorage.removeItem('typerion:sidebar');
+        localStorage.removeItem(SIDEBAR_CHROME.storageKey);
       } else {
-        localStorage.setItem('typerion:sidebar', stored);
+        localStorage.setItem(SIDEBAR_CHROME.storageKey, stored);
       }
       if (choice === undefined) {
         delete document.documentElement.dataset.sidebar;
@@ -61,8 +67,8 @@ test.each(['pointer', 'keyboard'] as const)(
         document.documentElement.dataset.sidebar = choice;
       }
     });
-    await page.viewport(1280, 900);
-    localStorage.removeItem('typerion:sidebar');
+    await page.viewport(DESKTOP.width, DESKTOP.height);
+    localStorage.removeItem(SIDEBAR_CHROME.storageKey);
     document.documentElement.dataset.sidebar = 'closed';
     const pending = createDeferred<{default: typeof Sidebar}>();
     const screen = await render(
@@ -99,7 +105,7 @@ test.each(['hover', 'focus', 'touch', 'idle'] as const)(
   async intent => {
     const previous = {width: window.innerWidth, height: window.innerHeight};
     const choice = document.documentElement.dataset.sidebar;
-    const stored = localStorage.getItem('typerion:sidebar');
+    const stored = localStorage.getItem(SIDEBAR_CHROME.storageKey);
     const idle: {run?: IdleRequestCallback} = {};
     vi.spyOn(window, 'requestIdleCallback').mockImplementation(callback => {
       idle.run = callback;
@@ -110,9 +116,9 @@ test.each(['hover', 'focus', 'touch', 'idle'] as const)(
       vi.restoreAllMocks();
       await page.viewport(previous.width, previous.height);
       if (stored === null) {
-        localStorage.removeItem('typerion:sidebar');
+        localStorage.removeItem(SIDEBAR_CHROME.storageKey);
       } else {
-        localStorage.setItem('typerion:sidebar', stored);
+        localStorage.setItem(SIDEBAR_CHROME.storageKey, stored);
       }
       if (choice === undefined) {
         delete document.documentElement.dataset.sidebar;
@@ -120,8 +126,8 @@ test.each(['hover', 'focus', 'touch', 'idle'] as const)(
         document.documentElement.dataset.sidebar = choice;
       }
     });
-    await page.viewport(1280, 900);
-    localStorage.setItem('typerion:sidebar', 'closed');
+    await page.viewport(DESKTOP.width, DESKTOP.height);
+    localStorage.setItem(SIDEBAR_CHROME.storageKey, 'closed');
     document.documentElement.dataset.sidebar = 'closed';
     const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
     const list = vi.spyOn(host.store, 'list');
@@ -139,6 +145,7 @@ test.each(['hover', 'focus', 'touch', 'idle'] as const)(
         <header data-page-bar>
           <SidebarToggle placement="page" />
         </header>
+        <input aria-label="Reader note" />
       </DeferredShell>
     );
     const trigger = screen.getByRole('button', {name: 'Open sidebar', exact: true});
@@ -164,6 +171,11 @@ test.each(['hover', 'focus', 'touch', 'idle'] as const)(
     await expect.element(sidebar.getByRole('status')).not.toBeInTheDocument();
     if (intent === 'focus') {
       await expect.element(sidebar.getByRole('button', {name: 'Close sidebar', exact: true})).toHaveFocus();
+      const note = screen.getByRole('textbox', {name: 'Reader note'});
+      note.element().focus();
+      await userEvent.keyboard('{ControlOrMeta>}b{/ControlOrMeta}');
+      await expect.element(sidebar).not.toBeVisible();
+      await expect.element(note).toHaveFocus();
     }
   }
 );

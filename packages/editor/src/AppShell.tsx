@@ -12,7 +12,7 @@ import {watchControlAnchors} from '#/lib/controlAnchors.ts';
 import {NOTEBOOKS_QUERY_KEY} from '#/lib/notebookList.ts';
 import {ShellContext} from '#/shellContext.ts';
 import {ShellLayout} from '#/ShellLayout.tsx';
-import {SHELL_SCRIPT, SIDEBAR_CHROME, SIDEBAR_HOTKEY} from '#/shellScript.ts';
+import {focusSidebarToggle, SHELL_SCRIPT, SIDEBAR_CHROME, SIDEBAR_HOTKEY} from '#/shellScript.ts';
 import {SidebarContents} from '#/SidebarContents.tsx';
 import {useAppDispatch, useAppSelector, useAppStore} from '#/state/app.ts';
 import type {AppState} from '#/state/app.ts';
@@ -270,14 +270,13 @@ function useNotebookGroups(host: EditorHost, currentId: string | undefined): rea
 function toggleShell(store: Store<AppState>): void {
   const current = store.getState().chrome;
   if (current.mode === 'column') {
+    const activeElement = document.activeElement ?? undefined;
     store.dispatch(sidebarToggled());
-    const focusTarget =
-      current.sidebar === 'closed'
-        ? document
-            .getElementById(SIDEBAR_CHROME.sidebarId)
-            ?.querySelector<HTMLElement>('[data-sidebar-toggle]')
-        : document.querySelector<HTMLElement>('[data-page-bar] [data-sidebar-toggle]');
-    focusTarget?.focus({preventScroll: true});
+    focusSidebarToggle(
+      SIDEBAR_CHROME.sidebarId,
+      current.sidebar === 'closed' ? 'open' : 'closed',
+      activeElement
+    );
     return;
   }
   store.dispatch(current.isDrawerOpen ? drawerClosed() : drawerOpened());
