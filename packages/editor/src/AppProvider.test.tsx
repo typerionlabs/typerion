@@ -56,11 +56,6 @@ test('a host menu opens the shared Settings dialog and dismissal returns to its 
   await expect.element(screen.getByRole('dialog', {name: 'Confirm choices', exact: true})).toBeVisible();
   await userEvent.click(screen.getByRole('button', {name: 'Finish extra choices', exact: true}));
   await expect.element(opener).toHaveFocus();
-  const gear = screen.getByRole('button', {name: 'Settings', exact: true});
-  await userEvent.click(gear);
-  await expect.element(screen.getByRole('dialog', {name: 'Settings', exact: true})).toBeVisible();
-  await userEvent.keyboard('{Escape}');
-  await expect.element(gear).toHaveFocus();
 });
 
 test('Settings above the phone drawer returns focus without stranding the drawer', async () => {

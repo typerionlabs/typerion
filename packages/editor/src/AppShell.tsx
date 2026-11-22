@@ -4,11 +4,14 @@ import {useQueries, useQueryClient} from '@tanstack/react-query';
 import {useIsHydrated} from '@typerionlabs/ui';
 import {lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState} from 'react';
 import type {ReactNode} from 'react';
+import {createPortal} from 'react-dom';
 
 import {useApp} from '#/AppProvider.tsx';
+import type {DeferredSidebarProps} from '#/DeferredShell.tsx';
 import {watchControlAnchors} from '#/lib/controlAnchors.ts';
 import {NOTEBOOKS_QUERY_KEY} from '#/lib/notebookList.ts';
 import {ShellContext} from '#/shellContext.ts';
+import {ShellLayout} from '#/ShellLayout.tsx';
 import {SHELL_SCRIPT, SIDEBAR_CHROME, SIDEBAR_HOTKEY} from '#/shellScript.ts';
 import {SidebarContents} from '#/SidebarContents.tsx';
 import {useAppDispatch, useAppSelector, useAppStore} from '#/state/app.ts';
@@ -27,7 +30,6 @@ import {
 import {retryUnlessRefused} from '#/storeRefusal.ts';
 import type {EditorHost, NotebookGroup, NotebookStore} from '#/types/host.ts';
 import type {SidebarNotebookGroup} from '#/types/sidebar.ts';
-import {css} from '#styled-system/css/index.js';
 
 /*
  * Types.
@@ -59,14 +61,21 @@ const SidebarDrawer = lazy(() =>
  */
 
 /** The notebooks column or phone drawer around a page whose `PageFrame` owns its main landmark. */
-export function AppShell({currentId, children}: {currentId: string | undefined; children: ReactNode}) {
+export function AppShell({
+  currentId,
+  sidebarMount,
+  children
+}: {
+  currentId: string | undefined;
+  sidebarMount?: DeferredSidebarProps;
+  children: ReactNode;
+}) {
   const {host} = useApp();
   const store = useAppStore();
   const dispatch = useAppDispatch();
   const groups = useNotebookGroups(host, currentId);
   const isSidebarShown = useAppSelector(selectIsSidebarShown);
   const isDrawerOpen = useAppSelector(selectIsDrawerOpen);
-  const hasDrawer = useAppSelector(selectHasDrawer);
   const mode = useAppSelector(selectShellMode);
   const previousId = useRef(currentId);
   const Script = host.Script;
@@ -83,98 +92,76 @@ export function AppShell({currentId, children}: {currentId: string | undefined; 
   const closeDrawer = (): void => {
     dispatch(drawerClosed());
   };
-  const toggleSidebar = (): void => {
-    const current = store.getState().chrome;
-    if (current.mode === 'column') {
-      dispatch(sidebarToggled());
-      return;
-    }
-    dispatch(current.isDrawerOpen ? drawerClosed() : drawerOpened());
-  };
+  const toggleSidebar = (): void => toggleShell(store);
   useHotkey(SIDEBAR_HOTKEY, toggleSidebar);
+  const onChromeChange = sidebarMount?.onChromeChange;
+  useEffect(() => {
+    onChromeChange?.({
+      isSidebarShown,
+      isDrawerOpen,
+      mode,
+      toggleSidebar: () => toggleShell(store),
+      closeDrawer: () => {
+        store.dispatch(drawerClosed());
+      }
+    });
+  }, [onChromeChange, isSidebarShown, isDrawerOpen, mode, store]);
 
   return (
     <ShellContext value={{isSidebarShown, isDrawerOpen, mode, toggleSidebar, closeDrawer}}>
-      <div className={shell}>
-        <div className={sidebarTrack}>
-          <nav id={SIDEBAR_CHROME.sidebarId} className={sidebar} aria-label="Your notebooks">
-            <SidebarContents placement="sidebar" currentId={currentId} groups={groups} />
-          </nav>
-        </div>
-        <div className={content} suppressHydrationWarning>
-          {children}
-        </div>
-      </div>
-      {hasDrawer && (
-        <Suspense>
-          <SidebarDrawer
-            key={currentId}
-            isOpen={isDrawerOpen}
-            onOpenChange={isOpen => dispatch(isOpen ? drawerOpened() : drawerClosed())}
-            onTakeOver={() => retireEarlyDrawer(document)}
-            currentId={currentId}
-            groups={groups}
-          />
-        </Suspense>
-      )}
-      <Script>{SHELL_SCRIPT}</Script>
+      <ShellBody currentId={currentId} groups={groups} sidebarMount={sidebarMount}>
+        {children}
+      </ShellBody>
+      <ShellDrawer currentId={currentId} groups={groups} />
+      {sidebarMount === undefined && <Script>{SHELL_SCRIPT}</Script>}
     </ShellContext>
   );
 }
 
-/*
- * Styles.
- */
+function ShellBody({
+  currentId,
+  groups,
+  sidebarMount,
+  children
+}: {
+  currentId: string | undefined;
+  groups: readonly SidebarNotebookGroup[];
+  sidebarMount: DeferredSidebarProps | undefined;
+  children: ReactNode;
+}) {
+  const sidebar = <SidebarContents placement="sidebar" currentId={currentId} groups={groups} />;
+  if (sidebarMount !== undefined) {
+    return createPortal(sidebar, sidebarMount.target);
+  }
+  return <ShellLayout sidebar={sidebar}>{children}</ShellLayout>;
+}
 
-const shell = css({sidebar: {display: 'flex', alignItems: 'flex-start'}});
-const sidebarTrack = css({
-  display: 'contents',
-  ':root[data-sidebar-drawer] &': {
-    position: 'fixed',
-    inset: 'none',
-    zIndex: 'earlySheet',
-    display: 'flex',
-    overflowX: 'auto',
-    overflowY: 'hidden',
-    overscrollBehaviorX: 'contain',
-    scrollbarWidth: 'none',
-    scrollSnapType: 'x mandatory',
-    _after: {content: '""', flex: 'none', width: 'sheetExit', scrollSnapAlign: 'end'}
+function ShellDrawer({
+  currentId,
+  groups
+}: {
+  currentId: string | undefined;
+  groups: readonly SidebarNotebookGroup[];
+}) {
+  const hasDrawer = useAppSelector(selectHasDrawer);
+  const isDrawerOpen = useAppSelector(selectIsDrawerOpen);
+  const dispatch = useAppDispatch();
+  if (!hasDrawer) {
+    return undefined;
   }
-});
-const sidebar = css({
-  display: 'none',
-  sidebar: {
-    position: 'sticky',
-    top: 'none',
-    flex: 'none',
-    boxSizing: 'border-box',
-    width: 'sidebar',
-    height: 'fullHeight',
-    flexDirection: 'column',
-    gap: 'sidebar.gap',
-    padding: 'sidebar',
-    backgroundColor: 'surface',
-    borderRightWidth: 'control',
-    borderRightStyle: 'solid',
-    borderRightColor: 'border'
-  },
-  _sidebarOpen: {sidebar: {display: 'flex'}},
-  ':root[data-sidebar-drawer] &': {
-    position: 'static',
-    display: 'flex',
-    flex: 'none',
-    flexDirection: 'column',
-    scrollSnapAlign: 'start',
-    boxSizing: 'border-box',
-    width: 'sheet',
-    height: 'fill',
-    gap: 'sidebar.gap',
-    padding: 'sidebar',
-    backgroundColor: 'surface'
-  }
-});
-const content = css({flex: '1', minWidth: 'none'});
+  return (
+    <Suspense>
+      <SidebarDrawer
+        key={currentId}
+        isOpen={isDrawerOpen}
+        onOpenChange={isOpen => dispatch(isOpen ? drawerOpened() : drawerClosed())}
+        onTakeOver={() => retireEarlyDrawer(document)}
+        currentId={currentId}
+        groups={groups}
+      />
+    </Suspense>
+  );
+}
 
 /*
  * Hooks.
@@ -278,6 +265,16 @@ function useNotebookGroups(host: EditorHost, currentId: string | undefined): rea
 /*
  * Helpers.
  */
+
+/** @sideEffect Toggles the current column or drawer in the shell store. */
+function toggleShell(store: Store<AppState>): void {
+  const current = store.getState().chrome;
+  if (current.mode === 'column') {
+    store.dispatch(sidebarToggled());
+    return;
+  }
+  store.dispatch(current.isDrawerOpen ? drawerClosed() : drawerOpened());
+}
 
 /** Keeps unchanged groups' query and pending-removal identities when another group changes. */
 function computeGroupOwnership(

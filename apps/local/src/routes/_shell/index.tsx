@@ -23,6 +23,7 @@ function Home() {
   return (
     <PageFrame
       title="Typerion"
+      barTitle="hidden"
       heading={
         <>
           <PageHeading
