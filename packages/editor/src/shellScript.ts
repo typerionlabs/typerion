@@ -60,27 +60,44 @@ export const SIDEBAR_CHROME = {
 } satisfies SidebarConfig;
 
 /** Pins the stored column width before the body paints, independently of client hydration. */
-export const SHELL_HEAD_SCRIPT = `(${initializeSidebar.toString()})(${JSON.stringify(SIDEBAR_CHROME.storageKey)});`;
+export const SHELL_HEAD_SCRIPT = `(${restoreSidebarChoice.toString()})(${JSON.stringify(SIDEBAR_CHROME.storageKey)}, "open");`;
+
+/** Published pages use the same preference, with a closed first-visit default. */
+export const READER_SHELL_HEAD_SCRIPT = `(${restoreSidebarChoice.toString()})(${JSON.stringify(SIDEBAR_CHROME.storageKey)}, "closed");`;
 
 /** Runs after the shell markup, before hydration. Theme and citation behavior keep their own owners. */
-export const SHELL_SCRIPT = `(${installSidebar.toString()})(${JSON.stringify(SIDEBAR_CHROME)}, ${checkIsSidebarHotkey.toString()}, ${checkIsSidebarKey.toString()});`;
+export const SHELL_SCRIPT = `(${installSidebar.toString()})(${JSON.stringify(SIDEBAR_CHROME)}, ${checkIsSidebarHotkey.toString()}, ${checkIsSidebarKey.toString()}, ${focusSidebarToggle.toString()});`;
 
 /*
  * Helpers.
  */
 
 /** @sideEffect Sets the first-paint column state from browser storage. */
-function initializeSidebar(storageKey: string): void {
+export function restoreSidebarChoice(storageKey: string, pageDefault: 'open' | 'closed'): void {
   const root = document.documentElement;
+  root.dataset.sidebarDefault = pageDefault;
   try {
-    if (window.localStorage.getItem(storageKey) === 'open') {
-      root.dataset.sidebar = 'open';
-    } else {
-      root.dataset.sidebar = 'closed';
-    }
+    const stored = window.localStorage.getItem(storageKey);
+    root.dataset.sidebar = stored === 'open' || stored === 'closed' ? stored : pageDefault;
   } catch {
-    root.dataset.sidebar = 'closed';
+    root.dataset.sidebar = pageDefault;
   }
+}
+
+/** @sideEffect Moves a focused sidebar toggle to its visible counterpart. */
+export function focusSidebarToggle(
+  sidebarId: string,
+  sidebar: 'open' | 'closed',
+  activeElement: Element | undefined
+): void {
+  if (!activeElement?.matches('[data-sidebar-toggle]')) {
+    return;
+  }
+  const focusTarget =
+    sidebar === 'open'
+      ? document.getElementById(sidebarId)?.querySelector<HTMLElement>('[data-sidebar-toggle]')
+      : document.querySelector<HTMLElement>('[data-page-bar] [data-sidebar-toggle]');
+  focusTarget?.focus({preventScroll: true});
 }
 
 function computeSidebarHotkey(): SidebarConfig['hotkey'] {
@@ -148,7 +165,8 @@ function checkIsSidebarKey(
 function installSidebar(
   config: SidebarConfig,
   checkHotkey: typeof checkIsSidebarHotkey,
-  checkKey: typeof checkIsSidebarKey
+  checkKey: typeof checkIsSidebarKey,
+  focusToggle: typeof focusSidebarToggle
 ): void {
   const root = document.documentElement;
   const column = window.matchMedia(config.columnQuery);
@@ -167,6 +185,7 @@ function installSidebar(
     }
   };
   const toggle = (): void => {
+    const activeElement = document.activeElement ?? undefined;
     const isOpening = root.dataset.sidebar !== 'open';
     if (isOpening) {
       root.dataset.sidebar = 'open';
@@ -179,6 +198,7 @@ function installSidebar(
       // The current page still works when storage is unavailable.
     }
     syncToggles();
+    focusToggle(config.sidebarId, isOpening ? 'open' : 'closed', activeElement);
   };
   const readIsEarlyDrawerOpen = (): boolean => root.dataset.sidebarDrawer === config.earlyDrawer;
   const readTrack = (): HTMLElement | undefined =>

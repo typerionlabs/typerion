@@ -21,11 +21,8 @@ const SIDEBAR_KEYS = [
  */
 
 test('desktop bootstrap persists real button and Mod+B changes before hydration adopts the open column', async () => {
-  const shell = await renderEarlyShell({viewport: DESKTOP, storedChoice: 'absent'});
+  const shell = await renderEarlyShell({viewport: DESKTOP, storedChoice: 'closed'});
   const sidebar = page.getByRole('navigation', {name: 'Your notebooks', includeHidden: true});
-  expect(localStorage.getItem(SIDEBAR_CHROME.storageKey)).toBeNull();
-  await expect.element(sidebar).not.toBeVisible();
-
   await page.getByRole('button', {name: 'Open sidebar', exact: true}).click();
   await expect.element(sidebar).toBeVisible();
   expect(localStorage.getItem(SIDEBAR_CHROME.storageKey)).toBe('open');
