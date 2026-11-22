@@ -2,6 +2,7 @@
 typerion: 1
 title: "Web graphics"
 summary: "Four ways to draw in a browser: Canvas 2D, SVG, PixiJS, and three.js."
+preview: "three"
 ---
 
 <!-- cell intro -->

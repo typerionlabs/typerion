@@ -2,6 +2,7 @@
 typerion: 1
 title: "Python imports"
 summary: "Every module a Python cell can import, with an example of each."
+preview: "dice"
 ---
 
 <!-- cell intro -->

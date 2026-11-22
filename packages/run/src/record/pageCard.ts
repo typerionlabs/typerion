@@ -136,8 +136,8 @@ export async function shootPageCard(
 
 /**
  * The preview cell's part a card shows, or `undefined` when the page doesn't show the cell. A text cell
- * is its words with any formula or diagram in them, so it is taken whole. A data cell is its table,
- * without the search and paging around it. Any other cell is its figure, or whole with none.
+ * is taken whole. A SQL cell is its query. A data cell is its table without search and paging. Any
+ * other cell is its figure, or whole with none.
  */
 async function findPreviewCell(page: Page, cellName: string | undefined): Promise<Opening | undefined> {
   if (cellName === undefined) {
@@ -155,6 +155,7 @@ async function findPreviewCell(page: Page, cellName: string | undefined): Promis
     return whole;
   }
   const parts = [
+    cell.locator('pre[aria-label="SQL source"] code'),
     cell.locator(FIGURE_FRAMES),
     cell.getByRole('group', {name: `Table of cell ${cellName}`, exact: true}).locator('table'),
     cell.locator(IN_PAGE_FIGURES)

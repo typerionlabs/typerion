@@ -2,13 +2,14 @@
 typerion: 1
 title: "Sailing upwind"
 summary: "Sails and keels, and how a boat makes its way against the wind."
+preview: "keel"
 ---
 
 <!-- cell intro -->
-The wind blows from the north. The harbor is to the north. A sailboat with no engine gets there
-anyway, and not by waiting for the wind to change. The sail is not a bag the wind pushes. It is a wing,
-and the boat is squeezed between two fluids. This is what that means, one arrow at a time: first the
-sail, then the keel, then the course, and at the end the helm is yours.
+The wind blows from the north, and the harbor lies to the north too. How can a sailboat get there
+without an engine? It sails at an angle to the wind, then turns and approaches from the other side.
+The sail and keel make this possible by acting on air and water. The diagrams below follow the
+forces on each, then show how to choose a course and steer it.
 
 ```ts {#vectors read=""}
 import {DEGREES_PER_RADIAN, RADIANS_PER_DEGREE} from 'typerion:math/constants';
@@ -1043,21 +1044,18 @@ export function drawParticles(scene: Scene, particles: Particles, color: string,
 <!-- cell a-sail-is-a-wing -->
 ## A sail is a wing
 
-The sail meets the wind the way a wing meets the air. The cloth is curved, and the wind has to go
-round it: over the outside of the curve the air hurries and presses less, along the inside it slows
-and presses more, and the sail is pushed toward the side that presses less. That is across the wind,
-with a little drag along it. The wind the sail meets is not quite the wind in the picture, since the
-boat is moving and so feels a breeze a little from ahead, the way a cyclist on a still day feels one in
-the face, but the push stays where it is: nowhere near the bow. The readout under the picture counts
-the degrees between them.
+A curved sail deflects the air flowing past it. Differences in pressure across the cloth produce
+lift across that airflow, while drag acts along it. Together they give the push shown by the orange
+arrow. The sail meets the *apparent wind*: the wind relative to the moving boat. As with a cyclist
+who feels a headwind on a still day, the boat's motion changes the airflow it feels. On an upwind
+heading, the resulting push is mostly across the boat. The readout below the diagram gives its angle
+off the bow.
 
-Turn the slider toward 0° and the push shrinks to nothing: the sail cannot hold a shape when the wind
-comes from almost ahead, so it flaps. Sailors call it luffing. What is left is the drag on loose
-cloth, and it blows the boat backwards. A boat caught like this, pointing at the wind and going the
-other way, is in irons, and getting out of them is the first thing a sailor learns. Turn the slider
-toward 180° and the sail stops being a wing and becomes a parachute, pushed along by drag alone. The
-wing is lost long before that: past a modest angle between cloth and wind the air cannot follow the curve and
-lets go of it, which is the stall every pilot is taught to fear.
+Move **Heading off the wind** toward 0° and the lift disappears. The sail flaps, or *luffs*, but
+drag remains and blows the boat backwards. A boat unable to sail away from a head-to-wind position
+is *in irons*. Move the slider toward 180° and the sail acts more like a parachute, driven by drag
+rather than lift. In a real sail, airflow can separate from the cloth when its angle to the airflow
+is too large, causing a stall. This model does not calculate that separation.
 
 ```ts {#wing}
 import {play, slider} from 'typerion:input';
@@ -1085,7 +1083,7 @@ legend([
   {ink: INK.push, label: 'push on the sail'}
 ]);
 caption(
-  'Drag the slider to point the bow. The arrows are the wind and the dots the water. The sail turns the wind aside, and the push it gets back is across the wind, nowhere near the bow.'
+  'Drag the slider to point the bow. The arrows are the wind and the dots the water. At upwind headings, the sail turns the wind aside and gets a push mostly across the boat, not along the bow.'
 );
 
 // What the picture is saying right now, set by the drawing and shown by the host as text.
@@ -1140,19 +1138,18 @@ canvas {
 <!-- cell the-squeeze -->
 ## The squeeze
 
-Any push can be read as two pushes, one across the boat and one along it, and on an upwind heading
-nearly all of the sail's push is across. The air presses the sail to leeward, the red arrow, and the boat starts to
-slide that way. But a hull slides easily along its length and very badly across it, and the keel, a
-fin under the water, makes that lopsidedness extreme. The water presses back on the keel, the purple
-arrow, as hard as the air presses on the sail, and the two cancel before the boat has slid a boat
-length.
+The next diagram splits the sail's push into components across and along the boat. On an upwind
+heading, most of it acts across the boat toward the leeward side, shown by the red arrow. The hull
+and its keel, a fin below the water, resist this sideways motion much more than motion along the
+hull. At a steady heading, the water's sideways force on the keel balances the sail's sideways force.
+The purple arrow shows that balance, not how quickly the boat reaches it.
 
-What neither fluid cancels is the small part of the push along the boat, the green arrow. That sliver
-moves the boat, and it moves it where the bow points, not where the wind blows.
+The green arrow shows the remaining component along the boat. It drives the boat forward, but the
+picture leaves out the hull's drag. At a steady speed, that drag balances the forward component too.
 
-It is a wet seed squeezed between finger and thumb. Neither presses forward, and the seed shoots out
-along the one way it is free to go. The air is the finger, the water is the thumb, and the boat is the
-seed.[^squeeze]
+An old analogy compares the boat to a wet seed squeezed between finger and thumb. The finger stands
+for the force on the sail, and the thumb for the water's resistance at the keel. The seed slips out
+along the direction in which it meets least resistance.[^squeeze]
 
 [^squeeze]: Explaining a boat as a squeezed seed is an old idea, going back at least to a 1927 *Model
 Engineer* article.
@@ -1181,11 +1178,11 @@ const clock = play({label: 'sailing', autoplay: true});
 legend([
   {ink: INK.sideways, label: 'the air presses the sail'},
   {ink: INK.keel, label: 'the water presses the keel'},
-  {ink: INK.forward, label: 'the net push'},
+  {ink: INK.forward, label: 'push along the boat'},
   {ink: INK.water, label: 'the water, as the hull meets it'}
 ]);
 caption(
-  'The push on the sail, split across the boat and along it. Across, the air presses the sail and the water presses the keel back as hard, and they cancel. Along, nothing cancels, so the net push drives the bow.'
+  'Across the boat, the sail and keel forces cancel. The green arrow shows the sail’s push along the boat. Hull drag, not drawn, balances it at a steady speed.'
 );
 
 // What the picture is saying right now, set by the drawing and shown by the host as text.
@@ -1211,9 +1208,8 @@ canvas(scene => {
   drawParticles(scene, motion.particles, scene.color(INK.water), PARTICLE_ALPHA);
   drawBoat(scene, frame, sailing, BOAT_PIXELS);
 
-  // The squeeze. The sideways part of the sail's push arrives at the cloth from windward, the water's
-  // answer arrives at the keel from leeward, each drawn as the press it is, and their net push leaves
-  // the bow. Head to wind or dead downwind nothing presses sideways, and only the last arrow shows.
+  // The sideways forces balance. The last arrow shows the sail's component along the boat, leaving
+  // out the hull drag that balances it at a steady speed.
   const leeward = scale(perpendicular(sailing.heading), Math.sign(sailing.sideways));
   const press = Math.abs(sailing.sideways) * PUSH_PIXELS_PER_UNIT;
   const sailCentre = computeSailCentre(frame, sailing, BOAT_PIXELS);
@@ -1235,9 +1231,9 @@ function describe(sailing: Sailing): readonly string[] {
     return ['the sail flaps, nothing presses sideways', 'in irons, blown astern'];
   }
   if (sailing.forward <= 0) {
-    return ['the sail only part full, its net push aft', 'blown astern'];
+    return ['the sail only part full, its push along the boat points aft', 'blown astern'];
   }
-  return [`net push: ${computeShare(sailing.forward, Math.hypot(sailing.forward, sailing.sideways))}% of the sail's push`];
+  return [`push along the boat: ${computeShare(sailing.forward, Math.hypot(sailing.forward, sailing.sideways))}% of the sail's push`];
 }
 ```
 
@@ -1282,22 +1278,23 @@ function describeKeel(): string {
 <!-- cell the-keel-says-no -->
 ${cell.keelNumbers.keelSentence}
 
-Two things the picture only hints at. The hull points a few degrees to windward of the way it
-moves, too few to see here, because water has to meet the keel at a slight angle before the keel
-presses back at all. That is the keel's lift, the same trick as the sail's, played in a fluid eight
-hundred times denser.
+The water flowing past the hull shows another part of the balance. A real boat usually points a few
+degrees to windward of its path through the water. This sideways slip, or *leeway*, gives the keel
+an angle to the flow so it can produce lift. Like the sail, it is a wing, but in a fluid about 800
+times denser than air. Here the small angle is set by hand for the drawing, not calculated from the
+sideways force.
 
-And the view from above hides a lean. The air presses high on the sail and the water low on the keel,
-so the pair also twist the boat over. That is heeling, the first thing a sailor feels when the push is
-mostly sideways.
+The view from above also hides *heeling*, the boat's lean. The sideways forces act high on the sail
+and low on the keel, so they tend to roll the boat. The diagram shows their directions, not that lean.
 
 <!-- cell getting-there -->
 ## Getting there
 
-So the boat moves where the bow points, and the bow can point to either side of the wind but never
-at it. The harbor is straight upwind. The answer is to go the wrong way twice: a leg to one
-side of the wind, a turn through it, a leg to the other side, each one gaining a little ground. Sailors
-call the turn a tack and the whole zigzag beating to windward. Press play below and watch.
+The boat can make progress on either side of the wind, even though it cannot sail straight into it.
+To reach the harbor, it alternates between these upwind legs. Turning the bow through the wind is
+*tacking*, and the zigzag course is *beating to windward*. Press play under the course below, then
+change **Tack angle**. Watch both the route and the dot on the graph that follows: they show how the
+chosen heading affects progress toward the harbor.
 
 ```ts {#beating}
 import {play, slider} from 'typerion:input';
@@ -1735,35 +1732,35 @@ function describeCourse(): string {
 ```
 
 <!-- cell the-best-angle -->
-What a sailor cares about is not the boat's speed but the part of it that points at the
-harbor, the speed *made good*. Point too close to the wind and the sail barely fills. Point too far off
-and the boat is fast but mostly going sideways. ${cell.courseNumbers.courseSentence} The curve above
-shows the whole trade, the ground gained toward the harbor at every angle, and its peak is that best
-angle. Left of the peak the curve dips under the line, where a boat in irons is losing ground, and it
-touches the line again on a beam reach, where all the speed is sideways.
+For an upwind destination, speed matters only insofar as it brings the boat closer. That component
+is its speed *made good*. Point too close to the wind and the sail barely fills. Point too far off
+and more of the boat's speed carries it across the wind rather than toward the harbor.
+${cell.courseNumbers.courseSentence} The graph above shows this tradeoff across the model's headings.
+Its peak marks the best angle. Near head-to-wind, the curve falls below the horizontal zero line
+because the boat is blown astern. It crosses that line again on a beam reach, when the boat moves
+across the wind without gaining ground upwind.
 
-The right half of the curve has a surprise in it. Running dead downwind the boat is a parachute, and
-a slow one. Point a little off dead downwind and the sail becomes a wing again, and a boat heading
-away from the harbor at an angle can lose ground a little faster than one running straight from it. Racing
-crews zigzag downwind too.
+The curve also shows a downwind tradeoff. At dead downwind the model relies on drag. A little off
+that heading, lift contributes too, and the boat can travel away from the harbor faster despite
+sailing at an angle to it. Racing crews may zigzag downwind for the same reason: progress toward
+their destination matters more than taking the shortest path.
 
 <!-- cell take-the-helm -->
 ## Take the helm
 
-This is all of it at once. The autopilot does what a sailor does: a leg to one side of the wind, a
-tack through it, a leg to the other, and a last leg timed to land on the harbor. Watch the orange push
-stay stubbornly sideways the whole way, and the wake record the ground made good anyway.
+The next diagram adds acceleration and steering. The autopilot sails alternating upwind legs and
+tacks between them, aiming to reach the harbor. Watch how the orange force arrow changes through
+each turn, and compare it with the wake. On the upwind legs, the push is mostly sideways even while
+the boat gains ground toward the harbor.
 
-Then drag on the water and take the helm. The harbor is straight upwind, so you cannot point at it:
-too close to the wind the sail flaps, the boat is in irons, and the harbor gets further away. Pick a
-side, let the boat gather way, and when the harbor has drifted well off to one side, turn through the
-wind to the other. Turn too slowly and you will stall in irons halfway round, which is how most
-people's first tack goes. When you have had enough, hand the helm back to the autopilot.
+Drag on the water or move **Heading** to take the helm. Point too close to the wind and the sail
+luffs. If the boat loses its forward speed, it can begin drifting away from the harbor. Choose a
+heading to either side, let it gather speed, then turn through the wind onto the other tack. Spending
+too long head-to-wind can leave it in irons. Choose **Autopilot** under **Helm** to hand back control.
 
-Nothing in the picture pushes toward the harbor. The air presses the sail sideways, the water presses
-the keel back, and the sliver left over goes where the bow points, which is never at the harbor and
-always a little nearer to it. That is the whole trick, and it carried people against the wind for
-centuries before anyone could say why.
+The wake records the result of those choices. A successful upwind leg brings the boat closer without
+pointing straight at the harbor. The sail supplies a forward component of force, and the keel
+resists the much larger sideways component. Steering links those legs into a route to the destination.
 
 ```ts {#helm}
 import {choice, play, slider} from 'typerion:input';
@@ -2054,14 +2051,13 @@ canvas {
 <!-- cell two-wings -->
 ## Two wings
 
-The keel was drawn above as a wall, and that is the half of it that fits in a diagram from above.
-Under the water it is a wing too, a slim one, and those few degrees of slip are the angle that wing
-needs to make its lift. The boat is two wings joined at the waterline, one in air and one in water,
-each leaning on a fluid the other cannot reach. Neither fluid pushes toward the harbor. Between them,
-the boat goes there.
+The keel diagram shows the water flowing around the hull, but the keel itself is a wing below the
+waterline. Leeway gives it the angle it needs to produce lift. Sail and keel therefore work as a
+pair: one deflects air, the other water. Their sideways forces balance during a steady upwind leg,
+while the sail's forward component balances hull drag at a steady speed.
 
-The model behind these diagrams is a toy: a flat plate of a sail, a hull that drags with the square of
-its speed, a keel that gives nothing away but a few degrees of slip set by hand. Real sails are better
-wings than this and real hulls heel,
-which is why a real boat points higher and goes faster than the curve says. The shape of the answer
-is the same.
+These diagrams use a toy model: a flat-plate sail, hull drag proportional to speed squared, and a
+small leeway angle set by hand for the drawing. The calculated path follows the heading rather than
+including that slip. Real sails and hulls have more complicated behavior, including stall and
+heeling, so the curve is not a prediction of a real boat's speed or best heading. It illustrates
+the force balance and the choice of course that make upwind sailing possible.

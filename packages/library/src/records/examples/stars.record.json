@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "notebookHash": "b03403ee738b0e86647fd7b54ecfeffccf6f91ebccce40c397a9bc3e74ba7e9d",
-  "frameCssHash": "eb1711af9b606cb62152db324deeedad0550dcf7506d3c6feb3234d3c7ba931d",
+  "notebookHash": "0381a45724899c5b0ddc8bbb5a407092ec933bc4048c4306baa3c2c319bd335b",
+  "frameCssHash": "775f48eb9db286a925437d27448e2609131280e51776c66503978e8eeac6f113",
   "cells": [
     [
       "light",
@@ -57,7 +57,7 @@
             "label": "where it is brightest"
           }
         ],
-        "caption": "A black body's glow across the spectrum, the band an eye sees in color, and the color it looks.",
+        "caption": "A black body's spectrum, scaled to its peak. The colored strip marks visible wavelengths; the circle shows their combined color.",
         "readout": "brightest at 502 nm, in the green",
         "sizing": {
           "view": [
@@ -278,17 +278,17 @@
         "exports": [
           {
             "name": "byKey",
-            "preview": "{Betelgeuse: {name: \"Betelgeuse\", kelvin: 3600}, Rigel: {name: \"Rigel\", kelvin: 12100}}",
+            "preview": "{Betelgeuse: {name: \"Betelgeuse\", kelvin: 3600}, Rigel: {name: \"Rigel\", kelvin: 12000}}",
             "isExpandable": true
           },
           {
             "name": "byName",
-            "preview": "{Betelgeuse: {name: \"Betelgeuse\", kelvin: 3600}, Rigel: {name: \"Rigel\", kelvin: 12100}}",
+            "preview": "{Betelgeuse: {name: \"Betelgeuse\", kelvin: 3600}, Rigel: {name: \"Rigel\", kelvin: 12000}}",
             "isExpandable": true
           },
           {
             "name": "rows",
-            "preview": "[{name: \"Betelgeuse\", kelvin: 3600}, {name: \"Rigel\", kelvin: 12100}]",
+            "preview": "[{name: \"Betelgeuse\", kelvin: 3600}, {name: \"Rigel\", kelvin: 12000}]",
             "isExpandable": true
           }
         ],
@@ -312,11 +312,11 @@
             ],
             [
               "Rigel",
-              "12100"
+              "12000"
             ]
           ],
           "rowCount": 2,
-          "whole": "8205ed2413e11f592442480725b91ea8fee57e9a33a8ae0f6723f1669b2f713d"
+          "whole": "0f2807a3147e4e5f7803b6ec9648b37e4ef7d96221b56275f06e514fe3922658"
         }
       }
     ],
@@ -353,11 +353,11 @@
             [
               "Rigel",
               "10516",
-              "12100"
+              "12000"
             ]
           ],
           "rowCount": 2,
-          "whole": "8e33909bd35cd73efa4878661121cb465c7573d17be0b45e23e1f36137f77a2c"
+          "whole": "f47eafc7a9a2e03e32295443ee2b365b2ca877bceaeafbddc21efd4d5abb5ff5"
         }
       }
     ],
@@ -366,7 +366,7 @@
       {
         "logs": [],
         "omittedLogs": 0,
-        "caption": "Stars brighter than magnitude 5, by temperature and by how bright each would look from 10 parsecs, each in the color its temperature gives it, with the band of temperatures the slider picks out. Data: the HYG database, CC BY-SA 4.0.",
+        "caption": "Stars of magnitude 5 or brighter, compared at 10 parsecs and colored by their estimated temperatures. The slider highlights a temperature band. Data: the HYG database, CC BY-SA 4.0.",
         "readout": "33 stars from 5,570 to 6,030 K\nthe brightest, Wezen, outshines the dimmest 48,000 times over",
         "sizing": {
           "view": [
@@ -456,7 +456,7 @@
           },
           {
             "name": "measuredByName",
-            "preview": "{Betelgeuse: {name: \"Betelgeuse\", kelvin: 3600}, Rigel: {name: \"Rigel\", kelvin: 12100}}",
+            "preview": "{Betelgeuse: {name: \"Betelgeuse\", kelvin: 3600}, Rigel: {name: \"Rigel\", kelvin: 12000}}",
             "isExpandable": true
           },
           {

@@ -114,7 +114,10 @@ async function waitForOpening(page: Page, previewCell: string | undefined): Prom
     .then(() => true)
     .catch(() => false);
   if (hasOpening) {
-    await opening.scrollIntoViewIfNeeded();
+    await opening.evaluate(element => {
+      const output = element.querySelector('figure[data-output-card], .diagram, .katex-display') ?? element;
+      output.scrollIntoView({block: 'center'});
+    });
     await page.waitForFunction(
       selector => {
         const element = document.querySelector(selector);

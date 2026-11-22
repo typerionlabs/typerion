@@ -124,6 +124,28 @@ test('a preview data cell is its table, without the search beside it', async () 
   expect(shown).not.toContain('red');
 });
 
+test('a preview SQL cell shows its highlighted query instead of its result or figure', async () => {
+  const page = await openPage(
+    cellItem(
+      'query',
+      `<pre aria-label="SQL source" data-highlight="done" style="${block('purple', 120)}">
+          <code style="${block('teal', 80)}"></code>
+        </pre>
+        <div role="group" aria-label="Table of cell query">
+          <table><tbody><tr><td style="${block('green', 120)}"></td></tr></tbody></table>
+        </div>
+        ${frame('Figure of cell query', 'blue')}`
+    )
+  );
+
+  const shown = await readShownPaints(page, {previewCell: 'query'});
+
+  expect(shown).toContain('teal');
+  expect(shown).not.toContain('purple');
+  expect(shown).not.toContain('green');
+  expect(shown).not.toContain('blue');
+});
+
 test('with no figure, the first code cell that printed opens the card, ahead of an earlier text cell', async () => {
   const page = await openPage(
     [

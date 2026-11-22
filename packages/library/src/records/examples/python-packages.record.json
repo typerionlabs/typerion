@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "notebookHash": "03b2dea31f91d43138099652be753d53a11700e452aa70c3fb933a315f393ee4",
-  "frameCssHash": "eb1711af9b606cb62152db324deeedad0550dcf7506d3c6feb3234d3c7ba931d",
+  "notebookHash": "9dc03425e18a7dad549f6211cd1eec706b058f9b8da4b0395ab4013aafdf0e8d",
+  "frameCssHash": "775f48eb9db286a925437d27448e2609131280e51776c66503978e8eeac6f113",
   "cells": [
     [
       "days",
@@ -119,6 +119,20 @@
       {
         "logs": [],
         "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 95.063,
+              "slope": 0.40385
+            },
+            {
+              "fromWidth": 1000,
+              "height": 418.141,
+              "slope": 0
+            }
+          ]
+        },
         "status": "finished",
         "exports": [
           {
@@ -127,7 +141,11 @@
             "isExpandable": true
           }
         ],
-        "controls": []
+        "controls": [],
+        "display": {
+          "kind": "figure",
+          "hash": "91184b80864a12a62868e192b911dce0c32780eb56488076489d17e981c9f1aa"
+        }
       }
     ],
     [

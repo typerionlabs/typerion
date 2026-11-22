@@ -5,13 +5,13 @@ summary: "The past day's earthquakes, fetched from USGS, checked, tabulated and 
 ---
 
 <!-- cell intro -->
-An API call is plain TypeScript. This notebook fetches the past day's earthquakes from the
-[US Geological Survey (USGS)](https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php),
-checks the response with valibot, and shares the same rows with a table and a chart.
+This notebook uses TypeScript to fetch the past day's earthquakes from the
+[US Geological Survey (USGS)](https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php).
+It checks the response with valibot, then passes the same rows to a table and a chart.
 
-USGS updates this public-domain feed every minute, and needs no key. The notebook fetches it once
-each time it runs, so opening it again brings the latest events. Magnitudes and locations are
-preliminary and may change.
+USGS updates this public-domain feed every minute. No API key is needed. The notebook fetches
+it once per run rather than polling for updates. Treat magnitudes and locations as preliminary:
+USGS may revise them as more data arrives.
 
 ```ts {#config read="code output"}
 export const FEED_URL = 'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson';
@@ -92,8 +92,9 @@ export const earthquakes = feed.features.map(({id, properties, geometry}) => ({
 <!-- cell latest -->
 ## The past day
 
-${cell.series.earthquakes.length} events in the feed generated at ${cell.fetchEarthquakes.generated.toISOString()}.
-Blank magnitudes and places are missing values from USGS, not zeroes or invented locations.
+The feed generated at ${cell.fetchEarthquakes.generated.toISOString()} contains ${cell.series.earthquakes.length} events.
+In the table below, blank magnitudes and places mean USGS supplied no value, not a zero or an
+invented location. Read the event details in the table, then compare magnitudes over time in the chart.
 
 ```ts {#earthquake-table read="code output"}
 import {table} from 'typerion:view';
@@ -130,8 +131,9 @@ chart({
 Data: [US Geological Survey, Earthquake Hazards Program](https://earthquake.usgs.gov/),
 [all earthquakes in the past day](https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson).
 USGS-authored data is [in the public domain](https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits).
-This notebook converts event times from milliseconds to UTC timestamps and extracts the fields above.
-The table keeps every event. The chart leaves out events whose magnitude is missing.
+The notebook converts event times from milliseconds to UTC timestamps and extracts the fields
+shown in the table. Each point in the chart represents an event with a reported magnitude.
+Events without a magnitude remain in the table but are omitted from the chart.
 
 ```toml {.lock}
 [npm]

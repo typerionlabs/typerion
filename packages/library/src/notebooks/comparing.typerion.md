@@ -2,7 +2,7 @@
 typerion: 1
 title: "Comparing"
 summary: "Bars, small multiples, and ranked and diverging bars, in every language."
-preview: "panels-vega"
+preview: "legend-altair"
 ---
 
 <!-- cell intro -->

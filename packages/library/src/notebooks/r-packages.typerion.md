@@ -2,6 +2,7 @@
 typerion: 1
 title: "R packages"
 summary: "Three kinds of R package a cell can load from webR's build of CRAN, from small to missing."
+preview: "kinds"
 ---
 
 <!-- cell intro -->
@@ -392,10 +393,18 @@ library(dplyr)
 
 # A heavy package: dplyr and what it needs are about 7 MB, which a reader downloads the first time
 # they run this cell, and never again.
-cell.days::rows |>
+counts <- cell.days::rows |>
   group_by(kind) |>
   summarise(days = n(), average_high = round(mean(high), 1)) |>
   arrange(desc(days))
+counts
+
+# dplyr's summary feeds base R's plot, so the picture installs no extra package.
+typerion::chart({
+  par(mar = c(4, 4, 3, 1))
+  barplot(counts$days, names.arg = counts$kind, xlab = "Kind", ylab = "Days",
+          main = "Seattle’s days of 2025 by kind")
+}, alt = "The number of Seattle days of each kind in 2025", width = 7, height = 3)
 ```
 
 ```r {#columns read="code output"}

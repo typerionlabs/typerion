@@ -394,6 +394,7 @@ Preview and reader pages give code, views, outputs and controls separate rounded
 sit inside the code card. Small gaps group a cell's sections, with a larger gap before the next cell.
 Text cells remain prose. Frame cards draw their edges inside the card without taking layout space,
 so the frame and its recorded sizer keep the same dimensions.
+Checker problems wrap within the code column, inset to match the value card below.
 
 Link to a visible cell with `#cell-<name>`, such as `[Settings](#cell-settings)`. Edit, Preview and
 the reader leave the destination below the page bar, with room for touch controls as well.
@@ -600,8 +601,8 @@ its axes can hold.
 
 `shootPageCard(page, {previewCell})` from `@typerionlabs/run/card` shoots a page's preview card, set
 on a 1200 by 630 card of the page's own surface color, as a PNG and a WebP in base64. A `previewCell`
-the page shows is the card: a text cell whole, a data cell's table without its search and paging, any
-other cell its figure, or whole with none. Without one, or when the page doesn't show it, the card is
+the page shows is the card: a text cell whole, a SQL cell's highlighted query, a data cell's table
+without its search and paging, any other cell its figure, or whole with none. Without one, or when the page doesn't show it, the card is
 the page's first figure, or its first code cell that printed or exported something, or its title and
 summary. Frame edges and rounded clipping are hidden only during capture, so the picture shows
 the content on the card's own surface. It draws on a canvas in the page's own browser, so it needs no
