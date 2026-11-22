@@ -6,10 +6,10 @@ preview: "sizes"
 ---
 
 <!-- cell intro -->
-The NASA Exoplanet Archive [@nasaExoplanetArchive] lists every planet found round another star and
-confirmed. This article reads that list in Python: Polars for the table, DuckDB for the questions SQL
-asks best, and Altair to draw them. It ends with one star's planets, and the band round it where water
-could be liquid.
+The NASA Exoplanet Archive [@nasaExoplanetArchive] catalogs confirmed planets beyond the Solar System.
+This article uses a saved copy of its composite table: Polars reads the data, DuckDB groups it with
+SQL, and Altair plots the results. The final figure compares a star's planets with a simple estimate
+of where temperatures could allow liquid water.
 
 ```python {#catalogue read="code output"}
 import polars as pl
@@ -34,9 +34,9 @@ table(planets.select(
 ```
 
 <!-- cell count -->
-That is ${cell.catalogue.planet_count} planets, the first found in
-${cell.catalogue.first_year}. Counted by year and by how each was found, most are recent, and most were
-seen crossing their star.
+This snapshot contains ${cell.catalogue.planet_count} planets, with discovery years starting in
+${cell.catalogue.first_year}. The bars below group discoveries by year and method. Most are recent,
+and most were found by transits. Select a range with **Years** to filter the mass-radius plot that follows.
 
 ```sql {#by-year columns="year:number method:text found:number" read=code}
 -- SQL says this one best: the planets found each year, by how they were found.
@@ -63,11 +63,14 @@ __all__ = ['years']
 ```
 
 <!-- cell transits -->
-## Most planets cross their star
+## Most discoveries came from transits
 
-A planet that passes in front of its star dims it a little, once a year of its own, and that dip is how
-most of the list was found. Its depth gives the planet's size, and the star's wobble gives its mass.
-Together they say what a planet is made of: rock and iron stay small for their mass, gas swells.
+A transit dims a star as a planet crosses in front of it, repeating each orbit. Its depth gives the
+planet's radius relative to the star. Radial velocity measures the star's wobble and constrains the
+planet's mass, often only its minimum mass. Mass and radius help distinguish compact rock-and-iron
+planets from larger, gas-rich ones. The composite table also includes calculated values, so this plot
+is not independent evidence of composition. Compare **Transit** and **Radial Velocity** under **Found by**,
+and use **Stars up to** to set the maximum stellar temperature.
 
 ```python {#sizes read="code output"}
 import altair as alt
@@ -106,14 +109,14 @@ chart(alt.Chart(drawn, title=f'{shown.height} planets, mass against radius').mar
 <!-- cell water -->
 ## Where water could be liquid
 
-A planet warms until it glows away as much heat as its star gives it. By the Stefan-Boltzmann law, a
-planet that reflects a share $A$ of the light of a star of brightness $L$ settles at a temperature $T$ at
-a distance
+The mass-radius plot describes the planets' sizes. Their temperatures require a different model:
+balance absorbed starlight against heat radiated over the whole planet. Using the Stefan-Boltzmann
+law, a planet reflecting a fraction $A$ of a star's luminosity $L$ has equilibrium temperature $T$ at distance
 
 $$d = \sqrt{\frac{(1 - A)\,L}{16 \pi \sigma T^4}}$$
 
-With $A = 0.3$, water's boiling and freezing points give the inner and outer edges of a band where it
-could be liquid.
+With $A = 0.3$, water's boiling and freezing points at Earth's sea-level pressure define the band's
+inner and outer edges. This model leaves out atmospheres and does not establish whether water is present.
 
 ```python {#zone read="code output"}
 import math
@@ -184,9 +187,10 @@ __all__ = ['systems', 'sun_inner_au', 'sun_outer_au', 'warm_distance_au']
 ```
 
 <!-- cell band -->
-Round the Sun the band runs from $d_\text{inner} = ${cell.zone.sun_inner_au}\,\text{au}$ to
-$d_\text{outer} = ${cell.zone.sun_outer_au}\,\text{au}$, so the Earth, at 1 au, sits just outside it: this simple estimate leaves out the greenhouse warming that
-keeps the Earth's oceans liquid. Pick a star to see its planets against its own band.
+For the Sun, this estimate gives a band from $d_\text{inner} = ${cell.zone.sun_inner_au}\,\text{au}$ to
+$d_\text{outer} = ${cell.zone.sun_outer_au}\,\text{au}$. Earth, at 1 au, lies outside it because the model
+omits greenhouse warming. Choose a **Star** below to compare its planets with its band. The dashed line
+marks Earth's distance from the Sun, not a boundary of the band.
 
 ```ts {#explorer}
 import {choice} from 'typerion:input';
@@ -269,7 +273,7 @@ legend([
   {ink: 'blue', label: 'the planets, sized by radius'},
   {ink: 'grey', label: 'the Earth’s distance from the Sun'}
 ]);
-caption('A star’s planets by their distance from it, on a log scale, and the band this simple estimate gives water.');
+caption('Orbital distances on a log scale, with the temperature band from the simplified model. Dot sizes reflect planet radii.');
 ```
 
 ```html {for=explorer}
@@ -291,9 +295,10 @@ __all__ = ['warm_distance_au', 'systems']
 ```
 
 <!-- cell outro -->
-TRAPPIST-1's planets all sit closer to their star than Mercury to the Sun, yet some are in its band: a
-cool, dim star moves the band in. The archive itself is described by Christiansen and others
-[@christiansen2025], and every planet in it rests on the papers that found it.
+In the default view, TRAPPIST-1's planets orbit closer to their star than Mercury does to the Sun,
+yet some fall within the model's band. Its low luminosity brings the band closer in. That is a
+temperature comparison, not evidence of liquid water. Christiansen and others [@christiansen2025]
+describe the archive and its links to the published research behind these planets.
 
 ```bibtex {.references}
 @misc{nasaExoplanetArchive,
