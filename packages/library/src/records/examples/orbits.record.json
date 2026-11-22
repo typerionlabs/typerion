@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "notebookHash": "72ec6b4a647e10549e5bb7e38c9d1f82d8b310d7ac69e128070860ac1dc125aa",
-  "frameCssHash": "eb1711af9b606cb62152db324deeedad0550dcf7506d3c6feb3234d3c7ba931d",
+  "notebookHash": "85fcd29dba5f419d3d6a170d98f8f4e7ca5717e1de60aa2e8ad80a22847d2680",
+  "frameCssHash": "775f48eb9db286a925437d27448e2609131280e51776c66503978e8eeac6f113",
   "cells": [
     [
       "kepler",
@@ -49,7 +49,7 @@
             "label": "its orbit"
           }
         ],
-        "caption": "One orbit, cut into twelve equal times. The shaded slices change shape as the orbit stretches, never area.",
+        "caption": "One orbit divided into twelve equal time intervals. Each shaded slice has the same area, even as Eccentricity changes its shape.",
         "readout": "closest to the Sun it moves 4.00 times as fast as when farthest",
         "sizing": {
           "view": [
@@ -144,7 +144,7 @@
         "legend": [
           {
             "ink": "blue",
-            "label": "the planets, as JPL measures them"
+            "label": "the planets, from JPL’s fitted rates"
           },
           {
             "ink": "grey",
@@ -155,7 +155,7 @@
             "label": "the distance the slider picks"
           }
         ],
-        "caption": "Each planet’s year against its distance from the Sun, on log scales, beside the line the third law draws.",
+        "caption": "Orbital period against semimajor axis on log scales. The planets lie close to the line predicted from the Sun’s mass alone.",
         "readout": "a planet 1.00 au from the Sun goes round in 1.00 years",
         "sizing": {
           "view": [
@@ -219,7 +219,7 @@
             "label": "their orbits"
           }
         ],
-        "caption": "The planets on their real, tilted orbits since 1846, when Neptune was found. Each trail is a planet’s current year. Drag to turn the view.",
+        "caption": "Approximate planetary positions from 1846, when Neptune was discovered. Each trail shows progress through a planet’s current year. Drag to compare the orbital tilts.",
         "readout": "the planets in Jan 1846",
         "sizing": {
           "view": [
