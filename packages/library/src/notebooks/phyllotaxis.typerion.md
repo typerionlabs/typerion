@@ -5,9 +5,9 @@ summary: "The golden angle, and why sunflower seeds spiral."
 ---
 
 <!-- cell intro -->
-A sunflower grows its seeds one at a time at the centre of the head. Each new seed pushes the
-older ones outward, and each one sits turned by the same angle from the seed before it. That one
-angle decides the whole pattern. Try changing it.
+This model builds a sunflower-like pattern by placing seeds one at a time, working outward from
+the centre. Each seed sits at the same angle from the seed before it. Keep the outward spacing
+fixed and change that angle to see how it shapes the pattern.
 
 ```ts {#seeds read=""}
 export type Seed = {
@@ -19,7 +19,7 @@ export type Seed = {
 
 /**
  * Vogel's model: seed n sits at radius √n, turned n times by the divergence angle. The golden angle
- * packs them with no gaps and no straight lines.
+ * spreads the seeds around the head rather than lining them up on a few rays.
  */
 export function computeSeeds(count: number, angle: number): readonly Seed[] {
   return Array.from({length: count}, (_, index) => {
@@ -29,7 +29,7 @@ export function computeSeeds(count: number, angle: number): readonly Seed[] {
   });
 }
 
-/** Draws seeds into a circle of the given radius, filling it whatever their count. */
+/** Draws seeds at a scale that fits their outer edge within the given radius. */
 export function drawSeeds(
   context: CanvasRenderingContext2D,
   seeds: readonly Seed[],
@@ -51,9 +51,9 @@ export function drawSeeds(
 <!-- cell what-the-angle-does -->
 ## What the angle does
 
-Press **play** below and watch the angle swing one degree either side of the golden angle. The seeds
-slide into straight arms, then back into the even packing, then into arms curving the other way. A
-sunflower that got its angle wrong by a degree would leave gaps.
+Press **Play sweep** below to vary the drawing's angle by one degree either side of the slider's
+setting. At the golden angle, the seeds spread evenly. A degree away, they form more distinct arms
+with gaps between them. Watch the arms change direction as the sweep passes through the golden angle.
 
 ```ts {#spiral}
 import {DEGREES_PER_RADIAN, GOLDEN_ANGLE, RADIANS_PER_DEGREE} from 'typerion:math/constants';
@@ -134,10 +134,11 @@ export const phi = PHI;
 ```
 
 <!-- cell what-you-see -->
-Each seed sits ${cell.spiral.angle}° round from the one before,
-${cell.stats.turnFraction.toFixed(4)} of a full turn. The slider's default,
-${cell.stats.goldenDegrees.toFixed(3)}°, is the **golden angle**: a full turn divided by φ², imported
-from `typerion:math/constants`. Right now the slider is ${cell.stats.offsetText}.
+Rounded to whole degrees, **Angle between seeds** is ${cell.spiral.angle}°,
+${cell.stats.turnFraction.toFixed(4)} of a full turn. Its default,
+${cell.stats.goldenDegrees.toFixed(3)}°, is the **golden angle** rounded for the slider: a full turn
+divided by φ², imported from `typerion:math/constants`. The slider is ${cell.stats.offsetText}.
+During the sweep, the readout beneath the drawing shows the changing angle.
 
 ```ts {#comparison read=""}
 /** Three angles that tell the story: two simple fractions of a turn, and the golden angle. */
@@ -152,18 +153,20 @@ export const COMPARISON_ANGLES = [
 ## Why the golden angle
 
 When the angle is a simple fraction of a turn, the seeds line up. A third of a turn puts every third
-seed on the same ray, so three straight arms grow and the space between them goes to waste. Three
-eighths of a turn makes eight arms. Any fraction with a small denominator makes arms, and every
-angle is *close* to some fraction, so arms always start to form at some size.
+seed on the same ray, making three straight arms with empty space between them. Three eighths of
+a turn makes eight arms. These are the first patterns in the comparison below. An angle close to
+a fraction with a small denominator can produce similar arms as the seed count grows.
 
-The golden angle is the angle that stays farthest from every simple fraction for the longest. That is a
-property of φ = ${cell.stats.phi.toFixed(6)}, the golden ratio: its continued fraction is all ones, which
-makes it the hardest number to approximate with a fraction, and a full turn divided by φ² inherits that.
-Seeds placed by it never find a ray to share. Each new seed lands in the largest gap left by the ones
-before it, which is why the head fills evenly however many seeds it grows.
+The golden angle resists close approximation by simple fractions. It comes from
+φ = ${cell.stats.phi.toFixed(6)}, the golden ratio, whose continued fraction is all ones. This makes
+it hard to approximate accurately with fractions whose denominators are small, a property inherited
+by a full turn divided by φ². In the ideal model, seed directions never repeat exactly. Successive
+directions split the largest angular gaps. Together with the outward spacing, this gives the even
+spread seen above. The dots still leave spaces: even spacing is not the same as solid packing.
 
-Nudge the slider above by a tenth of a degree and the arms come back. The plant does not know any of
-this. It only has to keep doing the same thing, and the same thing happens to be the best thing.
+Nudge **Angle between seeds** above by a tenth of a degree and look for more distinct arms.
+Then compare the patterns below: the golden angle spreads seeds between the rays left empty by
+the simple fractions. This illustrates the model's geometry, not how a plant chooses its angle.
 
 ```ts {#arms}
 import {RADIANS_PER_DEGREE} from 'typerion:math/constants';
