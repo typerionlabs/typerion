@@ -269,7 +269,14 @@ function NotebookDeletionDialog({
 /** Holds the trigger without a box of its own, so the trigger lays out as if it stood alone. */
 const triggerSlotStyle = css({display: 'contents'});
 
-const resultAnchor = css({position: 'relative', display: 'inline-flex', minWidth: 'none'});
+const resultAnchor = css({
+  position: 'relative',
+  display: 'inline-flex',
+  alignItems: 'center',
+  '&[data-has-result]': {gap: 'control.gap'},
+  minWidth: 'none',
+  maxWidth: 'fill'
+});
 const resultText = css({
   minWidth: 'none',
   overflow: 'hidden',
@@ -278,24 +285,25 @@ const resultText = css({
 });
 const actionResult = cva({
   base: {
-    position: 'absolute',
-    insetBlock: 'none',
     display: 'flex',
+    minWidth: 'none',
     alignItems: 'center',
     fontSize: 'caption',
     color: 'text.muted',
     whiteSpace: 'nowrap',
-    maxWidth: 'var(--notebook-menu-result-room)',
-    zIndex: 'popup',
     pointerEvents: 'none'
   },
   variants: {
     side: {
-      before: {insetInlineEnd: 'below', marginInlineEnd: 'control.gap', backgroundColor: 'surface'},
+      before: {order: -1},
       after: {
+        position: 'absolute',
+        insetBlock: 'none',
         insetInlineStart: 'below',
-        marginInlineStart: 'control.gap',
-        backgroundColor: 'page',
+        marginInlineStart: 'pageBar.gap',
+        maxWidth: 'var(--notebook-menu-result-room)',
+        fontSize: 'status',
+        zIndex: 'popup',
         narrowDown: {
           insetBlockStart: 'below',
           insetBlockEnd: 'auto',
@@ -313,8 +321,8 @@ const actionResult = cva({
  */
 
 /**
- * Keeps a transient note within its bar or row without changing their layout.
- * @sideEffect Measures feedback room and observes its boundary.
+ * Keeps a title-menu note clear of the bar's controls.
+ * @sideEffect Measures the bar's remaining room and observes its boundary.
  */
 function useMenuResultBoundary(
   anchorRef: RefObject<HTMLSpanElement | null>,
@@ -322,7 +330,7 @@ function useMenuResultBoundary(
   side: 'before' | 'after'
 ) {
   useLayoutEffect(() => {
-    if (result === undefined) {
+    if (result === undefined || side === 'before') {
       return;
     }
     const anchor = anchorRef.current;
@@ -330,8 +338,7 @@ function useMenuResultBoundary(
     if (anchor === null || note === undefined || note === null) {
       throw new Error('The notebook menu feedback anchor is missing.');
     }
-    const selector = side === 'before' ? 'li' : '[data-page-bar]';
-    const boundary = anchor.closest(selector) ?? document.documentElement;
+    const boundary = anchor.closest('[data-page-bar]') ?? document.documentElement;
     const update = (): void => {
       const bounds = boundary.getBoundingClientRect();
       const target = anchor.getBoundingClientRect();
@@ -339,26 +346,16 @@ function useMenuResultBoundary(
       const boundaryStyle = window.getComputedStyle(boundary);
       const noteStyle = window.getComputedStyle(note);
       const isRtl = boundaryStyle.direction === 'rtl';
-      const boundaryStart = isRtl ? -bounds.right : bounds.left;
       const boundaryEnd = isRtl ? -bounds.left : bounds.right;
       const anchorStart = isRtl ? -target.right : target.left;
       const anchorEnd = isRtl ? -target.left : target.right;
-      let room: number;
-      if (side === 'before') {
-        room =
-          anchorStart -
-          boundaryStart -
-          Number.parseFloat(boundaryStyle.paddingInlineStart) -
-          Number.parseFloat(noteStyle.marginInlineEnd);
-      } else {
-        const isBelow = noteBounds.top >= target.bottom;
-        const start = isBelow ? anchorStart : anchorEnd;
-        room =
-          boundaryEnd -
-          start -
-          Number.parseFloat(boundaryStyle.paddingInlineEnd) -
-          Number.parseFloat(noteStyle.marginInlineStart);
-      }
+      const isBelow = noteBounds.top >= target.bottom;
+      const start = isBelow ? anchorStart : anchorEnd;
+      const room =
+        boundaryEnd -
+        start -
+        Number.parseFloat(boundaryStyle.paddingInlineEnd) -
+        Number.parseFloat(noteStyle.marginInlineStart);
       anchor.style.setProperty('--notebook-menu-result-room', `${Math.max(0, room)}px`);
     };
     update();

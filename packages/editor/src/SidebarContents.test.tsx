@@ -546,6 +546,39 @@ test.each(['light', 'dark'])('the selected row answers hover without changing it
   expect(row.getBoundingClientRect().toJSON()).toEqual(restingBox);
 });
 
+test.each(['selected', 'unselected'] as const)(
+  'a %s row reserves copy confirmation space instead of covering its title',
+  async selection => {
+    await prepareSidebar();
+    const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+    const host: EditorHost = {
+      ...base,
+      slots: {
+        notebookMenuActions: () => [{id: 'copy', label: 'Copy link', onAction: () => 'Link copied'}]
+      },
+      notebookGroups: [
+        {key: 'local', label: 'Local', store: base.store, edit: base.paths.edit, ownerKey: undefined}
+      ]
+    };
+    host.navigate(selection === 'selected' ? host.paths.edit(SAMPLE_ID) : '/');
+    const screen = await render(<Route host={host} />);
+    const link = screen.getByRole('link', {name: SAMPLE_ID, exact: true});
+    await userEvent.hover(link);
+    const row = link.element().closest('li')!;
+    const before = row.getBoundingClientRect().toJSON();
+    await screen.getByRole('button', {name: `More for ${SAMPLE_ID}`}).click();
+    await screen.getByRole('menuitem', {name: 'Copy link'}).click();
+    const status = row.querySelector<HTMLElement>('[role="status"]')!;
+    await expect.element(status).toHaveTextContent('Link copied');
+    const note = status.getBoundingClientRect();
+    const title = link.element().getBoundingClientRect();
+    expect(note.left).toBeGreaterThanOrEqual(title.right);
+    expect(note.right).toBeLessThanOrEqual(row.getBoundingClientRect().right);
+    expect(getComputedStyle(status).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+    expect(row.getBoundingClientRect().toJSON()).toEqual(before);
+  }
+);
+
 /*
  * Helpers.
  */

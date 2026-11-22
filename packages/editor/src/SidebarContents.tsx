@@ -493,7 +493,10 @@ const brandRow = css({
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'space-between',
-  gap: 'sidebar.gap'
+  gap: 'sidebar.gap',
+  '& button': {color: 'text.muted', _highContrast: {color: 'text'}},
+  _nativeHover: {'& button': {color: 'text'}},
+  _focusWithin: {'& button': {color: 'text'}}
 });
 const brandLink = css({
   '& > a': {
@@ -554,7 +557,9 @@ const row = css({
   fontSize: 'row',
   borderRadius: 'row',
   paddingInlineStart: 'row.inline',
-  _nativeHover: {bgGradient: 'hoverTint'},
+  '& > span button': {color: 'text.muted', _highContrast: {color: 'text'}},
+  _nativeHover: {bgGradient: 'hoverTint', '& > span button': {color: 'text'}},
+  _focusWithin: {'& > span button': {color: 'text'}},
   _active: {bgGradient: 'pressedTint'},
   '&[data-current="true"]': {
     bgGradient: 'pressedTint',
@@ -563,7 +568,8 @@ const row = css({
       _highContrast: {
         backgroundColor: 'accent',
         // System highlight text must not get a canvas-colored plate.
-        '& > a': {color: 'onAccent', forcedColorAdjust: 'none', _visited: {color: 'onAccent'}}
+        '& > a': {color: 'onAccent', forcedColorAdjust: 'none', _visited: {color: 'onAccent'}},
+        '& button, & [role="status"]': {color: 'onAccent', forcedColorAdjust: 'none'}
       }
     },
     _highContrast: {

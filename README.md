@@ -446,10 +446,11 @@ Notebook titles and descriptions keep their line boxes between Edit and Preview,
 description. Ordinary page headings omit an empty description.
 
 An action may return or resolve to a short string. Core shows it by that menu's trigger for a few
-seconds and announces it once, without moving the row. On narrow screens, title-menu results sit
-directly below the trigger. Long results truncate within the bar or row. A newer action clears the
-previous result. Late results from an earlier action or a retired menu stay silent. Returning nothing
-shows nothing.
+seconds and announces it once. A row reserves space for the note beside its menu, truncating the title
+rather than covering it. A title-menu result briefly replaces the entire save status without moving
+the bar. On narrow screens, it sits directly below the trigger. Long results truncate within the bar
+or row. A newer action clears the previous result. Late results from an earlier action or a retired
+menu stay silent. Returning nothing shows nothing.
 
 `slots.notebookMenuNote(notebook, store)` supplies a short heading above the actions in both menus.
 It receives the notebook's `id`, current `title` and actual store. Omit it or return `undefined` for no
@@ -1411,8 +1412,10 @@ just as it does for `AppShell`.
 
 `PageHeading` keeps a readable description measure. Home pages use `ledeWidth="full"` to fill the
 same column as their cards and wrap only when the column is narrower than the description.
-Notebook descriptions keep their capped, balanced lines. Menu glyphs, labels and trailing arrows
-share the row's ink, including brand glyphs.
+Notebook descriptions keep their capped, balanced lines. Leading menu glyphs, including brand glyphs,
+keep the row's ink. Trailing icons use `text.muted` at rest and the row's ink on hover or focus.
+More contrast and forced colors keep the row's ink at rest too. Sidebar collapse and row-menu controls
+follow the same muted-at-rest rule without changing their visibility or touch targets.
 
 Draft hosts can fill `slots.draftAction` and `slots.draftPanel`. The action uses the existing bar and
 folded menu. The panel owns its responsive layout and focus. Their `DraftActionApi` reads the current
