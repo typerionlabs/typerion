@@ -22,7 +22,7 @@ export function SidebarToggle({placement}: {placement: 'page' | 'sidebar' | 'dra
       glyph={placement === 'sidebar' ? sidebarHideGlyph : sidebarShowGlyph}
       label={isExpanded ? SIDEBAR_CHROME.closeLabel : SIDEBAR_CHROME.openLabel}
       shortcut={SIDEBAR_HOTKEY}
-      variant="quiet"
+      variant={placement === 'sidebar' ? 'secondary' : 'quiet'}
       beforeHydration="external"
       data-sidebar-toggle=""
       aria-controls={isColumn ? SIDEBAR_CHROME.sidebarId : undefined}

@@ -524,6 +524,28 @@ test('an empty hidden group stays hidden after its live list loads', async () =>
   expect(document.querySelector('section[hidden]')).not.toBeNull();
 });
 
+test.each(['light', 'dark'])('the selected row answers hover without changing its box in %s', async theme => {
+  await prepareSidebar();
+  const previousTheme = document.documentElement.className;
+  document.documentElement.classList.remove('light', 'dark');
+  document.documentElement.classList.add(theme);
+  onTestFinished(() => {
+    document.documentElement.className = previousTheme;
+  });
+  const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  host.navigate(host.paths.edit(SAMPLE_ID));
+  const screen = await render(<Route host={host} />);
+  const link = screen.getByRole('link', {name: SAMPLE_ID, exact: true});
+  await expect.element(link).toHaveAttribute('aria-current', 'page');
+  const row = link.element().closest('li')!;
+  await userEvent.hover(screen.getByRole('heading', {name: host.paths.edit(SAMPLE_ID)}));
+  const restingTint = getComputedStyle(row).backgroundImage;
+  const restingBox = row.getBoundingClientRect().toJSON();
+  await userEvent.hover(link);
+  expect(getComputedStyle(row).backgroundImage).not.toBe(restingTint);
+  expect(row.getBoundingClientRect().toJSON()).toEqual(restingBox);
+});
+
 /*
  * Helpers.
  */

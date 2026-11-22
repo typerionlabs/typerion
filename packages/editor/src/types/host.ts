@@ -190,6 +190,7 @@ export type EditorHost = {
   readonly Script: ComponentType<{children: string}>;
   readonly slots?: DraftSlots & {
     readonly routes?: readonly {readonly label: string; readonly href: string; readonly glyph?: Glyph}[];
+    /** Replaces the default Settings corner. Provides its own path to Settings. */
     readonly corner?: ReactNode;
     readonly frontPage?: ReactNode;
     /** The body of a draft whose store has no opening. */

@@ -94,7 +94,7 @@ export function SidebarContents({
     <>
       <div className={brandRow}>
         <span className={brandLink}>
-          <Link href={host.paths.home}>
+          <Link href={host.paths.home} aria-label="Typerion">
             <BrandMark size={BRAND_MARK_SIZE} />
             <span>Typerion</span>
           </Link>
@@ -148,23 +148,20 @@ export function SidebarContents({
           ))}
         </div>
       )}
-      <div className={corner}>
-        {host.slots?.corner}
-        <SettingsCorner />
-      </div>
+      <div className={corner}>{host.slots?.corner ?? <SettingsCorner />}</div>
     </>
   );
 }
 
 function SettingsCorner() {
-  const {host, openSettings} = useApp();
+  const {openSettings} = useApp();
   const isHydrated = useIsHydrated();
   return (
     <IconButton
       glyph={settingsGlyph}
       label="Settings"
       isDisabled={!isHydrated}
-      variant={host.slots?.corner === undefined ? 'quiet' : 'secondary'}
+      variant="quiet"
       onPress={event => {
         // A drawer still sliding in moves under this press, and focus must not scroll it.
         if (event.target instanceof HTMLElement) {
@@ -220,7 +217,13 @@ function NotebookRows({
       {computeNotebookListEmpty(notebooks)}
       {notebooks.isPending ? (
         <>
-          <ul id={listId} aria-busy dangerouslySetInnerHTML={{__html: ''}} suppressHydrationWarning />
+          <ul
+            className={rows}
+            id={listId}
+            aria-busy
+            dangerouslySetInnerHTML={{__html: ''}}
+            suppressHydrationWarning
+          />
           {storageKey !== undefined && (
             <>
               <template id={templateId}>
@@ -243,7 +246,7 @@ function NotebookRows({
           )}
         </>
       ) : (
-        <ul ref={list} onKeyDown={moveBetweenRows}>
+        <ul className={rows} ref={list} onKeyDown={moveBetweenRows}>
           {notebooks.data?.map(summary => (
             <li className={row} key={summary.id} data-current={summary.id === currentId}>
               <Link
@@ -372,7 +375,13 @@ function GroupedNotebookList({
   if (notebooks.isPending) {
     return (
       <>
-        <ul id={listId} aria-busy dangerouslySetInnerHTML={{__html: ''}} suppressHydrationWarning />
+        <ul
+          className={rows}
+          id={listId}
+          aria-busy
+          dangerouslySetInnerHTML={{__html: ''}}
+          suppressHydrationWarning
+        />
         {storageKey !== undefined && (
           <>
             <template id={templateId}>
@@ -407,7 +416,7 @@ function GroupedNotebookList({
     );
   }
   return (
-    <ul ref={list} onKeyDown={moveBetweenRows}>
+    <ul className={rows} ref={list} onKeyDown={moveBetweenRows}>
       {notebooks.data?.map(summary => (
         <GroupedNotebookRow
           key={summary.id}
@@ -490,10 +499,12 @@ const brandLink = css({
   '& > a': {
     display: 'inline-flex',
     alignItems: 'center',
-    gap: 'pageBar.gap',
+    gap: 'sidebar.brandGap',
     fontFamily: 'heading',
     fontSize: 'pageBrand',
     letterSpacing: 'pageBrand',
+    textTransform: 'uppercase',
+    whiteSpace: 'nowrap',
     color: 'text',
     textDecoration: 'none',
     _pointerCoarse: {minHeight: 'touchTarget'}
@@ -502,8 +513,19 @@ const brandLink = css({
 const actions = css({
   display: 'flex',
   flexDirection: 'column',
-  gap: 'row.gap',
-  '& button': {justifyContent: 'flex-start'}
+  gap: 'sidebar.rowGap',
+  '& button': {
+    justifyContent: 'flex-start',
+    gap: 'row.gap',
+    fontSize: 'row',
+    fontWeight: 'inherit',
+    lineHeight: 'body',
+    paddingBlock: 'row.block',
+    paddingInline: 'row.inline',
+    borderStyle: 'none',
+    borderRadius: 'row',
+    '& svg': {width: 'icon', height: 'icon'}
+  }
 });
 const routes = css({display: 'flex', flexDirection: 'column', gap: 'row.gap'});
 const routeLink = css({
@@ -523,11 +545,12 @@ const listHeading = css({
   fontWeight: 'current',
   color: 'text.muted'
 });
+const rows = css({display: 'flex', flexDirection: 'column', gap: 'sidebar.rowGap'});
 const row = css({
   display: 'flex',
   alignItems: 'center',
   gap: 'row.gap',
-  paddingBlock: 'row.block',
+  paddingInlineEnd: 'sidebar.rowEnd',
   fontSize: 'row',
   borderRadius: 'row',
   paddingInlineStart: 'row.inline',
@@ -535,12 +558,25 @@ const row = css({
   _active: {bgGradient: 'pressedTint'},
   '&[data-current="true"]': {
     bgGradient: 'pressedTint',
-    _nativeHover: {bgGradient: 'pressedTint'}
+    _nativeHover: {
+      bgGradient: 'nestedTint',
+      _highContrast: {
+        backgroundColor: 'accent',
+        '& > a': {color: 'onAccent', _visited: {color: 'onAccent'}}
+      }
+    },
+    _highContrast: {
+      outlineWidth: 'control',
+      outlineStyle: 'solid',
+      outlineColor: 'text',
+      outlineOffset: 'sidebar.focusRing'
+    }
   },
   '& > a': {
     display: 'block',
     flex: '1',
     minWidth: 'none',
+    paddingBlock: 'row.block',
     cursor: 'default',
     color: 'text',
     textDecoration: 'none',
@@ -557,6 +593,8 @@ const groupHeading = css({
   alignItems: 'center',
   gap: 'row.gap',
   paddingBlock: 'row.headingTop',
+  paddingInline: 'row.inline',
+  '& > svg': {width: 'icon', height: 'icon'},
   fontSize: 'row.heading',
   fontWeight: 'current',
   color: 'text.muted'

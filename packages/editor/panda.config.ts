@@ -92,7 +92,14 @@ export default defineConfig({
             bottom: {value: '{sizes.16}'},
             gap: {value: '{spacing.6}'}
           },
-          sidebar: {DEFAULT: {value: '{spacing.3}'}, gap: {value: '{spacing.3}'}},
+          sidebar: {
+            DEFAULT: {value: '{spacing.3}'},
+            gap: {value: '{spacing.3}'},
+            brandGap: {value: '{spacing.1.6}'},
+            rowGap: {value: '{spacing.0.5}'},
+            rowEnd: {value: '{spacing.1}'},
+            focusRing: {value: '{spacing.focusRing.inside}'}
+          },
           notebook: {DEFAULT: {value: '{spacing.4}'}, cells: {value: '{spacing.6}'}},
           table: {
             gap: {value: '{spacing.1.6}'},

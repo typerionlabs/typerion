@@ -148,8 +148,14 @@ notebooks remain usable.
 The sidebar starts closed. Its top-left button opens the notebooks column on a desktop or a temporary
 drawer on a phone. The browser remembers the desktop choice. Theme stays in the top bar, and page
 actions fold into More actions when the bar narrows.
-Notebook rows keep link navigation, including opening in a new tab, with neutral text and a soft tint
-for hover and the current notebook. Open notebook uses the same tray icon as file selection.
+The sidebar wordmark uses uppercase display text centered beside its mark, and its collapse button
+keeps a visible border.
+Notebook and action rows share 0.9 rem text, 0.45 rem vertical padding, a 0.6 rem leading inset and
+2 px gaps. Section icons align with action icons. Notebook links still open in a new tab. The current
+notebook has a soft tint that deepens on hover without changing its size. Touch rows stay at least
+44 px tall. Open notebook uses the same tray icon as file selection.
+Hosts that replace the sidebar corner provide Settings there. Without a replacement, the local app
+keeps its Settings button.
 
 Each notebook's More menu offers Delete…, which asks first. Keep it leaves the notebook untouched.
 Deleting the notebook currently open returns home; deleting another leaves the current page alone.
