@@ -54,6 +54,19 @@ test('every framework writes the shared slider back and follows it without resta
     await expectMeters(page, level);
     await expect(slider).toHaveValue(String(level));
     await expectBodyRuns(runtime, originalBodyRuns);
+    const counter = frame.contentFrame().getByRole('button', {name: `Count: ${index}`, exact: true});
+    await waitForViewInput(frame, counter);
+    await counter.click();
+    for (const framework of FRAMEWORKS) {
+      await expect(
+        page.frameLocator(`iframe[title="View of cell ${framework}"]`).getByRole('button', {
+          name: `Count: ${index + 1}`,
+          exact: true
+        })
+      ).toBeVisible();
+    }
+    await expectMeters(page, level);
+    await expectBodyRuns(runtime, originalBodyRuns);
   }
 
   await slider.fill(String(SLIDER_LEVEL));

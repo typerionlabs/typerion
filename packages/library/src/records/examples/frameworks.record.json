@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "notebookHash": "f8adf1462c833a353a2a438d527e8648402f21f24ee79dfa3d47de4e0f006e60",
-  "frameCssHash": "eb1711af9b606cb62152db324deeedad0550dcf7506d3c6feb3234d3c7ba931d",
+  "notebookHash": "3ab005f6671bcc134caafe7123226fc582c317b2ce286fedd3bb0ba34f818e78",
+  "frameCssHash": "775f48eb9db286a925437d27448e2609131280e51776c66503978e8eeac6f113",
   "cells": [
     [
       "level",
@@ -10,6 +10,10 @@
         "omittedLogs": 0,
         "status": "finished",
         "exports": [
+          {
+            "name": "count",
+            "preview": "signal 0"
+          },
           {
             "name": "level",
             "preview": "signal 64"
@@ -42,12 +46,12 @@
           "view": [
             {
               "fromWidth": 200,
-              "height": 68,
+              "height": 124,
               "slope": 0
             },
             {
               "fromWidth": 1000,
-              "height": 68,
+              "height": 124,
               "slope": 0
             }
           ]
@@ -67,12 +71,12 @@
           "view": [
             {
               "fromWidth": 200,
-              "height": 68,
+              "height": 124,
               "slope": 0
             },
             {
               "fromWidth": 1000,
-              "height": 68,
+              "height": 124,
               "slope": 0
             }
           ]
@@ -92,12 +96,12 @@
           "view": [
             {
               "fromWidth": 200,
-              "height": 68,
+              "height": 124,
               "slope": 0
             },
             {
               "fromWidth": 1000,
-              "height": 68,
+              "height": 124,
               "slope": 0
             }
           ]
@@ -117,12 +121,12 @@
           "view": [
             {
               "fromWidth": 200,
-              "height": 68,
+              "height": 124,
               "slope": 0
             },
             {
               "fromWidth": 1000,
-              "height": 68,
+              "height": 124,
               "slope": 0
             }
           ]
@@ -142,12 +146,12 @@
           "view": [
             {
               "fromWidth": 200,
-              "height": 68,
+              "height": 124,
               "slope": 0
             },
             {
               "fromWidth": 1000,
-              "height": 68,
+              "height": 124,
               "slope": 0
             }
           ]

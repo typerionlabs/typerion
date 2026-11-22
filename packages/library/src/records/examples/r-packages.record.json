@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "notebookHash": "e64496d2bd36b217f25c8b2b23809de6b458a6ff1b66475ae5fdf1b8391147d5",
-  "frameCssHash": "eb1711af9b606cb62152db324deeedad0550dcf7506d3c6feb3234d3c7ba931d",
+  "notebookHash": "b516fa517e3bee5d864ea8bec0be15edfdf0029b8cb5db96f02938996cca25e1",
+  "frameCssHash": "775f48eb9db286a925437d27448e2609131280e51776c66503978e8eeac6f113",
   "cells": [
     [
       "days",
@@ -239,9 +239,32 @@
           }
         ],
         "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 99.422,
+              "slope": 0.42858
+            },
+            {
+              "fromWidth": 696,
+              "height": 312,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 312,
+              "slope": 0
+            }
+          ]
+        },
         "status": "finished",
         "exports": [],
-        "controls": []
+        "controls": [],
+        "display": {
+          "kind": "figure",
+          "hash": "ac2716452c074969bc934086363066346f2bd1fbf36121c78c88ff6aab28cf64"
+        }
       }
     ],
     [

@@ -2,6 +2,7 @@
 typerion: 1
 title: "Python packages"
 summary: "Four kinds of Python package a cell can import, from Pyodide's build, PyPI, or nowhere."
+preview: "months"
 ---
 
 <!-- cell intro -->
@@ -382,12 +383,30 @@ day,high,rain,kind
 ```python {#months read="code output"}
 import pandas as pd
 from cell.days import rows
+from typerion.view import svg
 
 # pandas comes from Pyodide's own build, compiled for the browser, with numpy under it.
 days = pd.DataFrame(rows)
 days['month'] = pd.to_datetime(days['day']).dt.month_name()
 totals = days.groupby('month', sort=False)['rain'].sum().nlargest(3).round(1)
 wettest = {month: float(rain) for month, rain in totals.items()}
+
+# The same pandas summary supplies the labels and bar lengths, with no plotting package to install.
+BAR_WIDTH = 320
+ROW_HEIGHT = 56
+LABEL_WIDTH = 125
+MAX_RAIN = float(totals.max())
+bars = ''.join(
+    f'<text x="0" y="{index * ROW_HEIGHT + 26}" fill="currentColor">{month}</text>'
+    f'<rect data-ink="blue" x="{LABEL_WIDTH}" y="{index * ROW_HEIGHT + 6}" '
+    f'width="{float(rain) / MAX_RAIN * BAR_WIDTH:.1f}" height="30" rx="4" fill="currentColor" />'
+    f'<text x="{LABEL_WIDTH + float(rain) / MAX_RAIN * BAR_WIDTH + 8:.1f}" '
+    f'y="{index * ROW_HEIGHT + 26}" fill="currentColor">{rain:.1f}</text>'
+    for index, (month, rain) in enumerate(totals.items())
+)
+svg(f'<svg viewBox="0 0 520 210" role="img" aria-label="Seattle’s three wettest months, rainfall in millimeters">'
+    f'<text x="0" y="24" fill="currentColor">Seattle’s wettest months · rain (mm)</text>'
+    f'<g transform="translate(0 40)" font-size="18">{bars}</g></svg>')
 
 __all__ = ['wettest']
 ```

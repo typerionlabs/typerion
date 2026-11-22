@@ -2,7 +2,7 @@
 typerion: 1
 title: "Exoplanets"
 summary: "The planets of other stars, read with Polars and DuckDB, and where water could be liquid."
-preview: "discoveries"
+preview: "sizes"
 ---
 
 <!-- cell intro -->

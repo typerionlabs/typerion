@@ -2,6 +2,7 @@
 typerion: 1
 title: "Sailing upwind"
 summary: "Sails and keels, and how a boat makes its way against the wind."
+preview: "keel"
 ---
 
 <!-- cell intro -->

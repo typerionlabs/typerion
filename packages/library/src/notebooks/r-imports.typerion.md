@@ -2,6 +2,7 @@
 typerion: 1
 title: "R imports"
 summary: "Everything an R cell can read and show, with an example of each."
+preview: "entry"
 ---
 
 <!-- cell intro -->

@@ -2,35 +2,42 @@
 typerion: 1
 title: "Web UI frameworks"
 summary: "React, Vue, Solid and lit-html, beside the plain DOM, all following one slider."
+preview: "react"
 ---
 
 <!-- cell intro -->
-One slider, and a view in each of five ways of building a page. Every view follows the slider, and
-every button halves it, so whichever view you use, the others follow. Nothing below is special to
-its framework but the few lines that connect a signal to it.
+One slider, one count, and a view in each of five ways of building a page. Every view follows both
+values: its Count button adds one, and Halve halves the slider, so whichever view you use, the others
+follow. Nothing below is special to its framework but the few lines that connect a signal to it.
 
 ```ts {#level read="code output"}
 import {slider} from 'typerion:input';
+import {signal} from 'typerion:signal';
 
-/** The one value every view below reads, and every button writes. */
+/** The values every view below reads and writes. */
 export const level = slider({label: 'Level', min: 0, max: 100, value: 64, step: 1, unit: '%'});
+export const count = signal(0);
 ```
 
 ```ts {#react read="code output"}
 import {mount, useSignal} from 'typerion:react';
 import {caption} from 'typerion:view';
-import {level} from 'cell:level';
+import {count, level} from 'cell:level';
 
 function Meter() {
   // The component renders again when the slider moves. The cell does not run again.
   const value = useSignal(level);
+  const clicks = useSignal(count);
   return (
-    <div className="meter">
-      <div className="track">
-        <div className="bar" data-ink="blue" style={{width: `${value}%`}} />
+    <div className="example">
+      <button onClick={() => count.set(count.get() + 1)}>Count: {clicks}</button>
+      <div className="meter">
+        <div className="track">
+          <div className="bar" data-ink="blue" style={{width: `${value}%`}} />
+        </div>
+        <output>{value}</output>
+        <button onClick={() => level.set(Math.round(value / 2))}>Halve</button>
       </div>
-      <output>{value}</output>
-      <button onClick={() => level.set(Math.round(value / 2))}>Halve</button>
     </div>
   );
 }
@@ -44,8 +51,16 @@ caption('React, through typerion:react: useSignal reads the slider, and mount re
 ```
 
 ```css {for=react}
+.example {
+  display: grid;
+  justify-items: start;
+  width: 100%;
+  max-width: 32rem;
+  gap: 12px;
+}
 .meter {
   display: flex;
+  width: 100%;
   align-items: center;
   gap: 12px;
 }
@@ -79,16 +94,21 @@ button {
 ```ts {#dom read="code output"}
 import {effect} from 'typerion:signal';
 import {caption, view} from 'typerion:view';
-import {level} from 'cell:level';
+import {count, level} from 'cell:level';
 
-view.innerHTML = `<div class="meter">
-  <div class="track"><div class="bar" data-ink="orange"></div></div>
-  <output></output>
-  <button>Halve</button>
+view.innerHTML = `<div class="example">
+  <button class="count">Count: 0</button>
+  <div class="meter">
+    <div class="track"><div class="bar" data-ink="orange"></div></div>
+    <output></output>
+    <button class="halve">Halve</button>
+  </div>
 </div>`;
 const bar = view.querySelector<HTMLElement>('.bar');
 const number = view.querySelector('output');
-view.querySelector('button')?.addEventListener('click', () => level.set(Math.round(level.get() / 2)));
+const counter = view.querySelector('.count');
+view.querySelector('.halve')?.addEventListener('click', () => level.set(Math.round(level.get() / 2)));
+counter?.addEventListener('click', () => count.set(count.get() + 1));
 
 // An effect runs again whenever the slider moves, and sets only what changed.
 effect(() => {
@@ -96,6 +116,9 @@ effect(() => {
   bar?.style.setProperty('width', `${value}%`);
   if (number !== null) {
     number.textContent = String(value);
+  }
+  if (counter !== null) {
+    counter.textContent = `Count: ${count.get()}`;
   }
 });
 
@@ -107,8 +130,16 @@ caption('No framework: the DOM, and an effect that updates it.');
 ```
 
 ```css {for=dom}
+.example {
+  display: grid;
+  justify-items: start;
+  width: 100%;
+  max-width: 32rem;
+  gap: 12px;
+}
 .meter {
   display: flex;
+  width: 100%;
   align-items: center;
   gap: 12px;
 }
@@ -143,20 +174,25 @@ button {
 import {createApp, h, shallowRef} from 'vue';
 import {effect} from 'typerion:signal';
 import {caption, view} from 'typerion:view';
-import {level} from 'cell:level';
+import {count, level} from 'cell:level';
 
 // A Vue ref that follows the slider, so Vue renders again when it moves.
 const value = shallowRef(0);
+const clicks = shallowRef(0);
 effect(() => {
   value.value = level.get();
+  clicks.value = count.get();
 });
 
 const app = createApp({
   render: () =>
-    h('div', {class: 'meter'}, [
-      h('div', {class: 'track'}, [h('div', {class: 'bar', 'data-ink': 'green', style: {width: `${value.value}%`}})]),
-      h('output', value.value),
-      h('button', {onClick: () => level.set(Math.round(value.value / 2))}, 'Halve')
+    h('div', {class: 'example'}, [
+      h('button', {onClick: () => count.set(count.get() + 1)}, `Count: ${clicks.value}`),
+      h('div', {class: 'meter'}, [
+        h('div', {class: 'track'}, [h('div', {class: 'bar', 'data-ink': 'green', style: {width: `${value.value}%`}})]),
+        h('output', value.value),
+        h('button', {onClick: () => level.set(Math.round(value.value / 2))}, 'Halve')
+      ])
     ])
 });
 app.mount(view);
@@ -171,8 +207,16 @@ caption('Vue, with a ref that an effect keeps in step with the slider.');
 ```
 
 ```css {for=vue}
+.example {
+  display: grid;
+  justify-items: start;
+  width: 100%;
+  max-width: 32rem;
+  gap: 12px;
+}
 .meter {
   display: flex;
+  width: 100%;
   align-items: center;
   gap: 12px;
 }
@@ -209,19 +253,24 @@ import html from 'solid-js/html';
 import {render} from 'solid-js/web';
 import {effect} from 'typerion:signal';
 import {caption, view} from 'typerion:view';
-import {level} from 'cell:level';
+import {count, level} from 'cell:level';
 
 // A Solid signal that follows the slider. Solid updates only the parts that read it.
 const [value, setValue] = createSignal(0);
+const [clicks, setClicks] = createSignal(0);
 effect(() => {
   setValue(level.get());
+  setClicks(count.get());
 });
 
 const dispose = render(
-  () => html`<div class="meter">
-    <div class="track"><div class="bar" data-ink="violet" style=${() => `width: ${value()}%`}></div></div>
-    <output>${value}</output>
-    <button onClick=${() => level.set(Math.round(value() / 2))}>Halve</button>
+  () => html`<div class="example">
+    <button onClick=${() => count.set(count.get() + 1)}>Count: ${clicks}</button>
+    <div class="meter">
+      <div class="track"><div class="bar" data-ink="violet" style=${() => `width: ${value()}%`}></div></div>
+      <output>${value}</output>
+      <button onClick=${() => level.set(Math.round(value() / 2))}>Halve</button>
+    </div>
   </div>`,
   view
 );
@@ -235,8 +284,16 @@ caption('Solid, with a signal of its own that an effect keeps in step with the s
 ```
 
 ```css {for=solid}
+.example {
+  display: grid;
+  justify-items: start;
+  width: 100%;
+  max-width: 32rem;
+  gap: 12px;
+}
 .meter {
   display: flex;
+  width: 100%;
   align-items: center;
   gap: 12px;
 }
@@ -271,16 +328,20 @@ button {
 import {html, render} from 'lit-html';
 import {effect} from 'typerion:signal';
 import {caption, view} from 'typerion:view';
-import {level} from 'cell:level';
+import {count, level} from 'cell:level';
 
 // lit-html renders the template again whenever the slider moves, and changes only what differs.
 effect(() => {
   const value = level.get();
+  const clicks = count.get();
   render(
-    html`<div class="meter">
-      <div class="track"><div class="bar" data-ink="red" style="width: ${value}%"></div></div>
-      <output>${value}</output>
-      <button @click=${() => level.set(Math.round(value / 2))}>Halve</button>
+    html`<div class="example">
+      <button @click=${() => count.set(count.get() + 1)}>Count: ${clicks}</button>
+      <div class="meter">
+        <div class="track"><div class="bar" data-ink="red" style="width: ${value}%"></div></div>
+        <output>${value}</output>
+        <button @click=${() => level.set(Math.round(value / 2))}>Halve</button>
+      </div>
     </div>`,
     view
   );
@@ -294,8 +355,16 @@ caption('lit-html, the templates under Lit, rendered from an effect.');
 ```
 
 ```css {for=lit}
+.example {
+  display: grid;
+  justify-items: start;
+  width: 100%;
+  max-width: 32rem;
+  gap: 12px;
+}
 .meter {
   display: flex;
+  width: 100%;
   align-items: center;
   gap: 12px;
 }
