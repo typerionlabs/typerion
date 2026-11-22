@@ -163,7 +163,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.stars,
     section: 'articles',
     title: 'The colors of stars',
-    summary: "Light from heat, and why a star's color is its temperature.",
+    summary: "How heat shapes starlight, and what a star's color tells us.",
     load: () => import('#/notebooks/stars.typerion.md?raw')
   },
   {
