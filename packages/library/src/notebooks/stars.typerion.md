@@ -1930,7 +1930,7 @@ by color alone. Keep these limits in mind when reading the diagram that follows.
 ```csv {#measured key=name read=""}
 name,kelvin
 Betelgeuse,3600
-Rigel,12100
+Rigel,12000
 ```
 
 ```ts {#compared}
@@ -2124,9 +2124,9 @@ canvas {
 The diagram separates color from brightness; the sky view below puts the same stars back in their
 constellations. Orion starts in the centre, outlined in faint lines. It is a familiar evening sight
 in the northern winter. Betelgeuse, at about 3,600 K, is cooler than the Sun and hundreds of times
-wider. Rigel, at about 12,000 K, is hotter, and 74 times wider. Their light reaches us from hundreds
-of light years away. The view uses the catalogue's color-based temperatures, not the spectroscopic
-estimates above. Drag to explore, then choose Back to Orion to return.
+wider. Rigel, at about 12,000 K, is hotter, and 109 times wider [@przybilla2006]. Their light reaches
+us from hundreds of light years away. The view uses the catalog's color-based temperatures, not
+the spectroscopic estimates above. Drag to explore, then choose Back to Orion to return.
 
 ```ts {#sky}
 import * as THREE from 'three';
@@ -2419,7 +2419,7 @@ export function temperatureSlider(value: number, label = 'Temperature') {
   year = {2006},
   doi = {10.1051/0004-6361:20053832},
   url = {https://doi.org/10.1051/0004-6361:20053832},
-  note = {Rigel's surface temperature, 12,100 K, from its spectrum.}
+  note = {Rigel's surface temperature, 12,000 K, and radius, 109 solar radii, from Table 2.}
 }
 
 ```
