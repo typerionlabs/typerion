@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "notebookHash": "b9c2fef79109470a0c273ff472c0ea985b81b91f6d165bf84277b2affdf6b51d",
-  "frameCssHash": "eb1711af9b606cb62152db324deeedad0550dcf7506d3c6feb3234d3c7ba931d",
+  "notebookHash": "52ac7aecf628d4ce3213b8f3f545ec128bb892fe1e9c00442f790caf7f68bd37",
+  "frameCssHash": "775f48eb9db286a925437d27448e2609131280e51776c66503978e8eeac6f113",
   "cells": [
     [
       "inks",
@@ -522,56 +522,6 @@
       }
     ],
     [
-      "text",
-      {
-        "logs": [],
-        "omittedLogs": 0,
-        "text": [
-          "40",
-          "Wednesday",
-          "80",
-          "40% filled",
-          "1"
-        ],
-        "status": "finished",
-        "exports": [],
-        "controls": []
-      }
-    ],
-    [
-      "bars",
-      {
-        "logs": [],
-        "omittedLogs": 0,
-        "sizing": {
-          "display": [
-            {
-              "fromWidth": 200,
-              "height": 131.797,
-              "slope": 0.61251
-            },
-            {
-              "fromWidth": 504,
-              "height": 318,
-              "slope": 0
-            },
-            {
-              "fromWidth": 1000,
-              "height": 318,
-              "slope": 0
-            }
-          ]
-        },
-        "status": "finished",
-        "exports": [],
-        "controls": [],
-        "display": {
-          "kind": "figure",
-          "hash": "09125a0e7f859184f7838f6accdc7fc8f67d948ed0d6fbdb0661cb873e609036"
-        }
-      }
-    ],
-    [
       "upload",
       {
         "logs": [],
@@ -719,6 +669,39 @@
       }
     ],
     [
+      "bars",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 131.797,
+              "slope": 0.61251
+            },
+            {
+              "fromWidth": 504,
+              "height": 318,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 318,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [],
+        "controls": [],
+        "display": {
+          "kind": "figure",
+          "hash": "09125a0e7f859184f7838f6accdc7fc8f67d948ed0d6fbdb0661cb873e609036"
+        }
+      }
+    ],
+    [
       "environment",
       {
         "logs": [],
@@ -747,6 +730,23 @@
             }
           ]
         },
+        "status": "finished",
+        "exports": [],
+        "controls": []
+      }
+    ],
+    [
+      "text",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "text": [
+          "40",
+          "Wednesday",
+          "80",
+          "40% filled",
+          "1"
+        ],
         "status": "finished",
         "exports": [],
         "controls": []
@@ -875,7 +875,14 @@
   ],
   "omitted": [
     "intro",
-    "notebooks",
-    "rules"
+    "controls",
+    "rules",
+    "chart-controls",
+    "date-picks",
+    "reader-file",
+    "table-picks",
+    "packages",
+    "view-environment",
+    "notebooks"
   ]
 }

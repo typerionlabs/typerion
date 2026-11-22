@@ -6,8 +6,13 @@ preview: "three"
 ---
 
 <!-- cell intro -->
-One slider, and a ring filled to its level, drawn four ways: the browser's canvas, SVG, PixiJS, and
-three.js. Nothing below is special to its tool but the few lines that connect the slider to it.
+Draw a signal-driven ring with Canvas 2D, SVG, PixiJS or three.js.
+These examples assume you know TypeScript, HTML and CSS, plus the drawing API you want to use.
+
+## A shared signal
+
+Move **Level** to compare how the four rings respond.
+Each drawing imports the same slider from this cell and reads its current percentage with `level.get()`.
 
 ```ts {#level read="code output"}
 import {slider} from 'typerion:input';
@@ -15,6 +20,16 @@ import {slider} from 'typerion:input';
 /** The one value every ring below is filled to. */
 export const level = slider({label: 'Level', min: 0, max: 100, value: 64, step: 1, unit: '%'});
 ```
+
+<!-- cell canvas-drawing -->
+## Canvas 2D
+
+`canvas` redraws when a signal read inside its callback changes.
+Typerion supplies the drawing dimensions and theme colors, clears the canvas and handles pixel density.
+This callback paints the faint track first, then the filled arc.
+
+Open the **HTML** tab to see the view shell's `<canvas data-view>`, and **CSS** to see its sizing.
+Copy those with the TypeScript when you reuse the example.
 
 ```ts {#canvas read="code output"}
 import {canvas, caption} from 'typerion:view';
@@ -55,6 +70,13 @@ canvas {
   margin-inline: auto;
 }
 ```
+
+<!-- cell svg-drawing -->
+## SVG
+
+Create the circles once in the view shell's `<div data-view>`, then update the filled circle's `stroke-dasharray` inside an `effect`.
+`pathLength="100"` lets the dash length use the slider's percentage directly.
+The shell's CSS sets the stroke color and width.
 
 ```ts {#svg read="code output"}
 import {effect} from 'typerion:signal';
@@ -98,6 +120,16 @@ circle {
 }
 ```
 
+<!-- cell pixi-drawing -->
+## PixiJS
+
+Import `pixi.js` by name; Typerion loads the npm package.
+PixiJS creates its own canvas, so this cell uses `size` to resize it and `theme` to refresh its color.
+The `effect` tracks those signals along with `level`, then calls `app.render()` after drawing the ring.
+
+`autoStart: false` keeps PixiJS's animation loop stopped between changes.
+The cleanup returned by the first `effect` destroys the application when the cell runs again.
+
 ```ts {#pixi read="code output"}
 import {Application, Graphics} from 'pixi.js';
 import {effect} from 'typerion:signal';
@@ -125,7 +157,7 @@ effect(() => () => app.destroy(true));
 const ring = new Graphics();
 app.stage.addChild(ring);
 
-// The ring takes an ink, read off the view, which wears it, each time the theme flips.
+// Read the theme color again when `theme` changes.
 view.dataset.ink = 'green';
 effect(() => {
   theme.get();
@@ -167,6 +199,13 @@ canvas {
   height: 100%;
 }
 ```
+
+<!-- cell three-drawing -->
+## three.js
+
+The same `size` and `theme` signals feed a 3D scene with a camera and lights.
+Its `effect` rebuilds the filled arc and renders the scene when the slider changes.
+Drag the ring to turn it, then scroll over it to zoom: `ArcballControls` renders again when the camera moves.
 
 ```ts {#three read="code output"}
 import * as THREE from 'three';
@@ -257,12 +296,10 @@ canvas:active {
 ```
 
 <!-- cell choosing -->
-## Side by side
+## Change a drawing
 
-The canvas and SVG come with the browser, and PixiJS and three.js are packages. The canvas cell
-paints pixels and paints the whole ring again when the slider moves. The SVG cell writes two
-circles once and changes one attribute after that. PixiJS and three.js make their own canvas, so
-their cells size it from `size` and read their color again when `theme` flips.
+In edit mode, change `TRACK_ALPHA` in the Canvas 2D cell from `0.15` to `0.3` and run that cell.
+Only the blue ring's faint track becomes darker. Move **Level** again to check that all four drawings still follow it.
 
 ```toml {.lock}
 [npm]

@@ -1,18 +1,26 @@
+import {useLayoutEffect} from 'react';
 import type {ReactNode, Ref} from 'react';
 
-import {SIDEBAR_CHROME} from '#/shellScript.ts';
+import {restoreSidebarChoice, SIDEBAR_CHROME} from '#/shellScript.ts';
 import {css} from '#styled-system/css/index.js';
 
 /** Keeps the sidebar's geometry independent of when its contents load. */
 export function ShellLayout({
   sidebar,
   sidebarRef,
+  sidebarDefault = 'open',
   children
 }: {
   sidebar: ReactNode;
   sidebarRef?: Ref<HTMLElement>;
+  sidebarDefault?: 'open' | 'closed';
   children: ReactNode;
 }) {
+  useLayoutEffect(() => {
+    if (document.documentElement.dataset.sidebarDefault !== sidebarDefault) {
+      restoreSidebarChoice(SIDEBAR_CHROME.storageKey, sidebarDefault);
+    }
+  }, [sidebarDefault]);
   return (
     <div className={shell}>
       <div className={sidebarTrack}>

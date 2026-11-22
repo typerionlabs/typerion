@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "notebookHash": "618c71a203d7aca629c1344786392d06a759475d2e4d5d82ad8ccabf4cc7038b",
+  "notebookHash": "4908dd777fba33e46ec9957207b3827c4f782f38fd2f2cbbebf5a2d2d425090e",
   "frameCssHash": "775f48eb9db286a925437d27448e2609131280e51776c66503978e8eeac6f113",
   "cells": [
     [
@@ -150,6 +150,10 @@
   ],
   "omitted": [
     "intro",
+    "canvas-drawing",
+    "svg-drawing",
+    "pixi-drawing",
+    "three-drawing",
     "choosing"
   ]
 }
