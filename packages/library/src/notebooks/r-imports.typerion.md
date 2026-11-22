@@ -6,10 +6,17 @@ preview: "entry"
 ---
 
 <!-- cell intro -->
-Everything an R cell can read and show, with its code. Most cells follow one amount, which the gauge's
-slider sets. Move it and watch the cells below run again. A chart here is an input. The chart notebooks draw every kind of
-chart in every language: [Over time and spread](/examples/over-time-and-spread), [Comparing](/examples/comparing),
-[Parts and flows](/examples/parts-and-flows) and [Maps](/examples/maps).
+Use R imports to connect controls to displays and reuse values from other cells or notebooks.
+You need basic R; choose **Edit a copy** to change the examples.
+
+## Controls and values
+
+Use the `typerion::` namespace for controls and displays. It distinguishes Typerion's functions
+from base R functions such as `text` and `table`.
+
+Each control returns its current value, and changing it runs the cell again. Move **amount** to
+change the gauge, turn off **Fill the gauge** to dim it, or choose another **ink**.
+The `data-ink` attributes make the SVG follow the page theme.
 
 ```r {#gauge shares="amount:number is_filled:boolean ink:string" read="code output"}
 SIZE <- 200
@@ -52,6 +59,11 @@ typerion::svg(sprintf(
 ))
 ```
 
+<!-- cell clock-control -->
+`play` returns elapsed seconds. Start **seconds**, then pause or restart it to move the clock's
+hand. Each tick runs the R cell again; a TypeScript drawing can animate without rerunning its
+whole cell.
+
 ```r {#clock shares="" read="code output"}
 SECONDS <- 10
 SIZE <- 120
@@ -71,6 +83,10 @@ typerion::svg(sprintf(
   SIZE, seconds, SIZE / 2, HAND + 8, SIZE / 2 + HAND * cos(angle), SIZE / 2 + HAND * sin(angle)
 ))
 ```
+
+<!-- cell button-control -->
+`button` returns a count of presses, starting at zero. Press **Roll the die** to run the next cell
+with a new count. That count seeds the random generator, so the same count produces the same face.
 
 ```r {#dice shares="" read="code output"}
 SIZE <- 120
@@ -104,6 +120,18 @@ typerion::svg(sprintf(
 ))
 ```
 
+<!-- cell cell-imports -->
+## Import earlier cells
+
+An R cell shares each name marked `#' @export`. A later R cell reads it as
+`cell.<name>::<export>`, writing dashes in a cell name as underscores.
+Here, `cell.gauge` supplies the amount and fill state, while `typerion.math.constants` supplies
+`PHI`, the golden ratio, from a constants set.
+
+Choose **Today** and **Rest days** to change the week used by the charts below. Today gets the
+slider's amount; each day away divides it by another power of `PHI`, and a rest day gets zero.
+The exported `week` is a data frame that later R cells read directly.
+
 ```r {#week shares="today:string week:{day:string;amount:number}[] headline:string" read="code output"}
 WEEKDAYS <- c("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 
@@ -113,8 +141,6 @@ today <- typerion::choice(options = WEEKDAYS, value = "Wednesday", label = "Toda
 # Any number of options, or none, as chips that each turn on and off. Its value is the picks.
 rest_days <- typerion::multiselect(options = WEEKDAYS, value = c("Saturday", "Sunday"), label = "Rest days")
 
-# Another cell's shared names read as cell.<name>::<export>, as a package's do. The golden ratio comes
-# from a constants node, read the same way.
 amount <- cell.gauge::amount
 phi <- typerion.math.constants::PHI
 
@@ -128,6 +154,19 @@ headline <- if (cell.gauge::is_filled) paste0(amount, "% filled") else "an empty
 # What a cell prints goes to its log.
 cat(sprintf("φ is %.6f\n", phi))
 ```
+
+<!-- cell chart-controls -->
+## Controls that change a chart
+
+This cell imports the week's data frame and draws a base R plot with `typerion::chart`.
+Try **Amount band**: bars within its two values stay opaque. **Daily goal** moves the dashed line.
+
+Change **Title** or add **Notes** under the day labels. **Week of** supplies a `Date` and dates the
+bars from that week's Monday; **Away** supplies a pair of dates and outlines those days.
+**Reminder** supplies a `POSIXct` in your local time, while **Bar color** sets the bars' color.
+
+With `pick = "x"`, `chart` also returns the reader's pick. Click a bar, drag across several, or use
+the day checkboxes. The `picks` cell below reads the chosen categories.
 
 ```r {#entry shares="band:number[] goal:number title:string notes:string start:Date away:Date[] reminder:Date bar_color:string day_pick:import('typerion:view').Pick<string>" read="code output"}
 # A pair for a slider's value draws two thumbs, and returns a pair that always reads low then high. Its
@@ -205,6 +244,13 @@ day_pick <- typerion::chart({
 }, pick = "x", label = "Days")
 ```
 
+<!-- cell date-picks -->
+## Pick a date range
+
+The running total uses a time axis, so its pick is a pair of dates. Drag across the chart or change
+the dates in its control. Compare `span_days` in the `picks` cell with `chart_days`, the bar chart's
+category labels.
+
 ```r {#running shares=span:import('typerion:view').Pick<Date> read="code output"}
 week <- cell.week::week
 start <- cell.entry::start
@@ -219,6 +265,12 @@ span <- typerion::chart(
 )
 ```
 
+<!-- cell reader-file -->
+## Read a file
+
+Choose a small text file and check its line count below. `typerion::file` returns a path that
+`readLines` can read, or `NULL` before you choose one.
+
 ```r {#upload shares=lines:number read="code output"}
 # A file the reader chooses, which never leaves their browser, as a path that readLines and read.csv
 # read. It is NULL until there is one.
@@ -230,6 +282,17 @@ lines <- if (is.null(upload)) 0 else length(readLines(upload, warn = FALSE))
 
 <!-- cell upload-lines -->
 Lines in the file: ${cell.upload.lines}.
+
+<!-- cell table-picks -->
+## Pick table rows
+
+`typerion::table` displays a data frame and, with `select = "many"`, returns the selected rows as
+another data frame with the same columns.
+
+Select **Wednesday**, then move **amount**. The `day` key keeps the selection on Wednesday as
+its amount changes. The next cell reads both the table and chart picks: look at `picked_days`
+and `picked_amount` for the table, `chart_days` for the bars, and `span_days` for the date range.
+An empty table selection means no rows; an unselected chart axis means its whole extent.
 
 ```r {#table shares="frame:{day:string;amount:number;share:number}[] picked:{day:string;amount:number;share:number}[]" read="code output"}
 # typerion::table shows a data frame, which a reader can sort and page. It's written with typerion::
@@ -261,6 +324,15 @@ chart_days <- as.list(cell.entry::day_pick$categories)
 span_days <- as.list(format(cell.running::span$range))
 ```
 
+<!-- cell packages -->
+## Import a package
+
+`library(glue)` loads a package from webR's build of CRAN. Packages load when a cell uses them;
+the notebook's lock records their versions.
+
+This cell converts the gauge's share of a two-liter bottle into cups. Move **amount** and check
+`volume`, which also appears in the text below.
+
 ```r {#bottle shares=volume:string read="code output"}
 library(glue)
 
@@ -272,9 +344,17 @@ litres <- cell.gauge::amount / 100 * 2
 volume <- as.character(glue("{format(litres * CUPS_PER_LITRE, digits = 2)} cups"))
 ```
 
+<!-- cell r-objects -->
+## Share an R model
+
+R cells can share whole models with other R cells. This cell fits stopping distance against speed
+in R's built-in `cars` data and prints confidence intervals for the fitted coefficients.
+The next cell imports `fit` to predict stopping distances at three speeds.
+
+Change a speed in `speeds` to try the prediction. Other languages can read the resulting data,
+while the model itself stays in R.
+
 ```r {#model shares="fit:R slope:number" read="code output"}
-# What R is for, with nothing to install: a straight line through how far cars took to stop by how
-# fast they went, from the cars data R comes with, and how sure the fit is of it.
 #' @export
 fit <- lm(dist ~ speed, data = cars)
 #' @export
@@ -287,6 +367,15 @@ round(confint(fit), 2)
 speeds <- data.frame(speed = c(10, 20, 30))
 typerion::table(cbind(speeds, round(predict(cell.model::fit, speeds, interval = "confidence"), 1)))
 ```
+
+<!-- cell language-bridge -->
+## Share data with TypeScript
+
+TypeScript imports R data with the same `cell:<name>` syntax it uses for TypeScript cells.
+The `week` data frame arrives as plain rows, so this cell needs no `.get()`.
+It finds the day with the largest amount and runs again when the R week changes.
+
+The chart after it reads `frame` from the R table cell and draws its `share` column as percentages.
 
 ```ts {#busiest read="code output"}
 import {week} from 'cell:week';
@@ -313,18 +402,30 @@ chart({
 ```
 
 <!-- cell text -->
-## R values in text
+## Live values in text
 
-A text cell reads an R cell's values as it reads TypeScript's, as `cell.<name>.<export>`: the slider
-is at ${cell.gauge.amount}% and today is ${cell.week.today}, so the gauge reads "${cell.week.headline}",
-the busiest day is ${cell.busiest.busiest.day}, and the gauge's share of a 2 L bottle is
-${cell.bottle.volume}. Each mile an hour faster added ${cell.model.slope} feet to a car's stop.
+A text cell needs no imports: `${cell.<name>.<export>}` reads an earlier export. Write the cell
+name in camel case and leave the export's name unchanged.
+
+Move **amount** or change **Today**: the slider is at ${cell.gauge.amount}% and today is
+${cell.week.today}, so the gauge reads "${cell.week.headline}". The busiest day is
+${cell.busiest.busiest.day}, and the gauge's share of a 2 L bottle is ${cell.bottle.volume}.
+
+In the fitted line, each additional mile per hour added ${cell.model.slope} feet to the predicted
+stopping distance.
 
 <!-- cell rules -->
-## The rules
+## Import another notebook
 
-An R cell shares each name marked `#' @export`, and another R cell reads it as `cell.<name>::<export>`,
-with dashes as underscores. Data crosses to TypeScript and Python cells, and a function or a model stays
-with R cells. A cell runs again when a control it declares moves or a cell it reads runs again. R
-redraws a figure by running its cell, so smooth drawing belongs in a TypeScript view, which reads R's
-values as data. Open **Edit** to change any of it.
+Read another notebook's exports cell, its last code cell, with
+`typerion.<workspace>.<notebook>::<export>`. Only the cells needed by those exports run with the import.
+
+[The colors of stars](/examples/stars) is written in TypeScript. R can read its data,
+including the measured temperature for Rigel, while its TypeScript functions stay in TypeScript.
+Change `"Rigel"` to `"Betelgeuse"` to read another entry.
+
+```r {#rigel shares="" read="code output"}
+star <- "Rigel"
+kelvin <- typerion.examples.stars::measuredByName[[star]][["kelvin"]]
+cat(sprintf("%s measures %s K.\n", star, format(kelvin, big.mark = ",")))
+```
