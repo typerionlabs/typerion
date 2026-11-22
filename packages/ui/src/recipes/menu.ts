@@ -44,7 +44,9 @@ export const menuRecipe = defineSlotRecipe({
       borderRadius: 'row',
       cursor: 'default',
       outline: 'none',
-      _hover: {bgGradient: 'hoverTint'},
+      '--menu-trailing-ink': 'token(colors.text.muted)',
+      _hover: {bgGradient: 'hoverTint', '--menu-trailing-ink': 'currentColor'},
+      _focus: {'--menu-trailing-ink': 'currentColor'},
       _focusVisible: {
         outlineWidth: 'focusRing',
         outlineStyle: 'solid',
@@ -92,7 +94,10 @@ export const menuRecipe = defineSlotRecipe({
       display: 'flex',
       flex: 'none',
       marginInlineStart: 'auto',
-      paddingInlineStart: 'menu.trailing'
+      paddingInlineStart: 'menu.trailing',
+      color: 'var(--menu-trailing-ink)',
+      _highContrast: {color: 'inherit'},
+      _moreContrast: {color: 'inherit'}
     }
   },
   variants: {

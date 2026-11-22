@@ -1,4 +1,5 @@
 import type {Meta, StoryObj} from '@storybook/react-vite';
+import {userEvent, within} from 'storybook/test';
 
 import {Button} from '#/Button.tsx';
 import {closeGlyph, newTabGlyph, settingsGlyph} from '#/glyphs.tsx';
@@ -50,6 +51,14 @@ export const Open: Story = {play: context => clickFirst(context, 'button')};
 
 /** Opened from the keyboard, which rings the first row. */
 export const OpenByKeyboard: Story = {play: openByKeyboard};
+
+/** The trailing arrow takes the row's ink only while that row is active. */
+export const TrailingIconHovered: Story = {
+  play: async context => {
+    await clickFirst(context, 'button');
+    await userEvent.hover(within(document.body).getByRole('menuitem', {name: 'Open in a new tab'}));
+  }
+};
 
 /** A label with no break in it, such as a username: wrapped in full, or cut to one line. */
 export const LongLabel: StoryObj<{labelOverflow: 'wraps' | 'truncates'}> = {

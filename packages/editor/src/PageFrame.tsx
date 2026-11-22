@@ -378,7 +378,9 @@ const barName = css({
   alignItems: 'center',
   gap: 'pageBar.gap',
   flex: '1 1 0',
-  minWidth: 'none'
+  minWidth: 'none',
+  // Keep its room while the title menu reports, so the bar never moves and two statuses never run together.
+  '&:has([data-has-result]) > [data-save-state]': {visibility: 'hidden'}
 });
 const barTitle = css({overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'text'});
 /** A bar whose save failed, whose end folds sooner so the failure's short form keeps its room. */

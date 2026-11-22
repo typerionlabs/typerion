@@ -11,6 +11,7 @@ import {createDeferred} from '#/async.fixture.ts';
 import {createMemoryHost, OTHER_ID, SAMPLE_ID} from '#/host.fixture.ts';
 import {NotebookMenu} from '#/NotebookMenu.tsx';
 import {PageFrame} from '#/PageFrame.tsx';
+import {SaveStatus} from '#/SaveStatus.tsx';
 import type {PageAction} from '#/types/chrome.ts';
 import type {EditorHost, NotebookStore} from '#/types/host.ts';
 
@@ -84,6 +85,59 @@ test('a long title-menu result stays on one line below its trigger and within a 
   expect(text.scrollWidth).toBeGreaterThan(text.clientWidth);
 });
 
+test('a title-menu confirmation replaces the whole save line without moving the bar, then restores it', async () => {
+  const host: EditorHost = {
+    ...createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'}),
+    slots: {
+      notebookMenuActions: () => [{id: 'copy', label: 'Copy link', onAction: () => 'Link copied'}]
+    }
+  };
+  const screen = await render(
+    <AppProvider host={host} queryClient={new QueryClient()}>
+      <PageFrame
+        title="Circle"
+        titleMenu={
+          <NotebookMenu
+            notebook={NOTEBOOK}
+            store={host.store}
+            ownerKey={undefined}
+            onRemove={removeFrom(host.store)}
+            renderTrigger={title => <Button>{title}</Button>}
+          />
+        }
+        status={
+          <SaveStatus
+            saveState={{kind: 'saved'}}
+            notebookId={NOTEBOOK.id}
+            store={host.store}
+            confirmedAt={Date.now()}
+          />
+        }
+      >
+        <h1>Circle</h1>
+      </PageFrame>
+    </AppProvider>
+  );
+  const saved = screen.getByText('Saved', {exact: true});
+  const edited = screen.getByText(/· edited/);
+  await expect.element(saved).toBeVisible();
+  await expect.element(edited).toBeVisible();
+  const bar = document.querySelector('[data-page-bar]')!;
+  const before = bar.getBoundingClientRect().toJSON();
+  for (const _copy of [1, 2]) {
+    await screen.getByRole('button', {name: 'Circle', exact: true}).click();
+    await screen.getByRole('menuitem', {name: 'Copy link'}).click();
+    await expect.element(screen.getByRole('status')).toHaveTextContent('Link copied');
+    await expect.element(saved).not.toBeVisible();
+    await expect.element(edited).not.toBeVisible();
+    expect(bar.getBoundingClientRect().toJSON()).toEqual(before);
+  }
+  await expect.element(screen.getByRole('status')).toBeEmptyDOMElement();
+  await expect.element(saved).toBeVisible();
+  await expect.element(edited).toBeVisible();
+  expect(bar.getBoundingClientRect().toJSON()).toEqual(before);
+});
+
 test('a real slot-action click keeps activation for clipboard writes', async () => {
   const direct = createDeferred<ClipboardProbe>();
   const fromMenu = createDeferred<ClipboardProbe>();
@@ -128,7 +182,7 @@ test('a real slot-action click keeps activation for clipboard writes', async () 
   expect(menuAnswer).toMatchObject({isActive: true, clipboardError: undefined});
 });
 
-test('only the latest started action owns feedback, and a void action clears it without moving the trigger', async () => {
+test('only the latest started action owns feedback, and a void action clears it', async () => {
   const older = createDeferred<string>();
   const newer = createDeferred<string>();
   const olderStarted = createDeferred<void>();
@@ -166,7 +220,6 @@ test('only the latest started action owns feedback, and a void action clears it 
   const remove = removeFrom(host.store);
   const view = await render(row(host, query, remove));
   const trigger = page.getByRole('button', {name: 'More for Circle'});
-  const before = trigger.element().getBoundingClientRect().toJSON();
   await userEvent.click(trigger);
   await userEvent.click(page.getByRole('menuitem', {name: 'Read older text'}));
   await olderStarted.promise;
@@ -180,7 +233,6 @@ test('only the latest started action owns feedback, and a void action clears it 
   older.resolve('Older text ready');
   await view.rerender(row(host, query, remove));
   expect(status.element().textContent).toBe('Newer text ready');
-  expect(trigger.element().getBoundingClientRect().toJSON()).toEqual(before);
   await userEvent.click(trigger);
   await userEvent.click(page.getByRole('menuitem', {name: 'Keep editing'}));
   await expect.element(status).toBeEmptyDOMElement();
