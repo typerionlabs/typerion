@@ -47,7 +47,7 @@
     {
       "name": "stats",
       "language": "ts",
-      "source": "import {DEGREES_PER_RADIAN, GOLDEN_ANGLE, PHI} from 'typerion:math/constants';\nimport {angle} from 'cell:spiral';\n\nexport const goldenDegrees = GOLDEN_ANGLE * DEGREES_PER_RADIAN;\n\n/** The turn between seeds as a fraction of a full circle. */\nexport const turnFraction = angle.get() / 360;\n\n/** How far the slider sits from the golden angle, in degrees. */\nexport const offset = angle.get() - goldenDegrees;\n\n/** Where the slider is, relative to the golden angle, as prose. */\nexport const offsetText =\n  Math.abs(offset) < 0.0005\n    ? 'exactly there'\n    : `${Math.abs(offset).toFixed(3)}° ${offset > 0 ? 'above' : 'below'} it`;\n\nexport const phi = PHI;",
+      "source": "import {DEGREES_PER_RADIAN, GOLDEN_ANGLE, GOLDEN_RATIO} from 'typerion:math/constants';\nimport {angle} from 'cell:spiral';\n\nexport const goldenDegrees = GOLDEN_ANGLE * DEGREES_PER_RADIAN;\n\n/** The turn between seeds as a fraction of a full circle. */\nexport const turnFraction = angle.get() / 360;\n\n/** How far the slider sits from the golden angle, in degrees. */\nexport const offset = angle.get() - goldenDegrees;\n\n/** Where the slider is, relative to the golden angle, as prose. */\nexport const offsetText =\n  Math.abs(offset) < 0.0005\n    ? 'exactly there'\n    : `${Math.abs(offset).toFixed(3)}° ${offset > 0 ? 'above' : 'below'} it`;\n\nexport const phi = GOLDEN_RATIO;",
       "read": [],
       "classes": [],
       "attributes": [],

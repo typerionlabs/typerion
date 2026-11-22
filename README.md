@@ -988,8 +988,8 @@ Python imports a constants set at its dotted path, such as
 `from typerion.astronomy.constants import ASTRONOMICAL_UNIT`. Its captured JavaScript module evaluates
 once, and its named exports cross into Python through the same value model as another cell's values.
 Rebinding an imported name leaves the constants set unchanged.
-R reads the same named exports as a namespace, such as `typerion.math.constants::PHI`, through the
-same cross-language value path.
+R reads the same named exports as a namespace, such as `typerion.math.constants::GOLDEN_RATIO`, through
+the same cross-language value path.
 
 Holds and explicit starts name root cells. Shared private prerequisites run once when an admitted
 root needs them and remain owned while any remaining root, including a held root, needs them.

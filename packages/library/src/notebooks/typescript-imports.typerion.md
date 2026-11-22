@@ -158,10 +158,10 @@ canvas {
 
 Import an earlier cell's exports with `cell:<name>`. This cell reads `amount` and `isFilled` from
 `cell:gauge`, then uses `computed` to derive a summary and a week of amounts.
-`PHI`, the golden ratio, comes from the constants set `typerion:math/constants`.
+`GOLDEN_RATIO`, the golden ratio, comes from the constants set `typerion:math/constants`.
 
 Choose **Today** and **Rest days** to change the week used by the charts below. Today gets the
-slider's amount; each day away divides it by another power of `PHI`, and a rest day gets zero.
+slider's amount; each day away divides it by another power of `GOLDEN_RATIO`, and a rest day gets zero.
 
 A signal read at the top level makes the whole cell run again when it changes. Read it inside an
 `effect` or a drawing, and only that part runs again. Here, `effect` counts summary changes in
@@ -169,7 +169,7 @@ A signal read at the top level makes the whole cell run again when it changes. R
 
 ```ts {#signals read="code output"}
 import {choice, multiselect} from 'typerion:input';
-import {PHI} from 'typerion:math/constants';
+import {GOLDEN_RATIO} from 'typerion:math/constants';
 import {computed, effect, signal, untrack} from 'typerion:signal';
 import {amount, isFilled} from 'cell:gauge';
 
@@ -194,7 +194,7 @@ export const week = computed(() => {
   const rest = restDays.get();
   return WEEKDAYS.map((day, index) => ({
     day,
-    amount: rest.includes(day) ? 0 : Math.round(amount.get() / PHI ** Math.abs(index - today))
+    amount: rest.includes(day) ? 0 : Math.round(amount.get() / GOLDEN_RATIO ** Math.abs(index - today))
   }));
 });
 
@@ -506,7 +506,7 @@ ${cell.signals.weekday}. Calling `.get()` inside a placeholder is a top-level re
 text cell runs again when the slider moves: twice the amount is ${cell.gauge.amount.get() * 2}.
 The summary is "${cell.signals.summary}". The effect's run count is ${cell.signals.changes}.
 
-Write a citation as `[@oeis]` to cite the notebook's own source list [@oeis]. Importing `PHI`
+Write a citation as `[@oeis]` to cite the notebook's own source list [@oeis]. Importing `GOLDEN_RATIO`
 does not add a citation; its source belongs to the constants set.
 
 <!-- cell notebooks -->

@@ -33,47 +33,47 @@
       "description": "The year astronomy measures time and light years in."
     },
     {
-      "name": "SOLAR_LUMINOSITY",
+      "name": "NOMINAL_SOLAR_LUMINOSITY",
       "value": 3.828e26,
       "unit": "W",
       "source": "IAU 2015 Resolution B3, nominal",
-      "description": "The Sun's power, as a standard to measure other stars by.",
+      "description": "The Sun's nominal power, as a standard to measure other stars by.",
       "cites": "iau2015ResolutionB3"
     },
     {
-      "name": "SOLAR_RADIUS",
+      "name": "NOMINAL_SOLAR_RADIUS",
       "value": 695700000.0,
       "unit": "m",
       "source": "IAU 2015 Resolution B3, nominal",
-      "description": "The Sun's radius, as a standard to measure other stars by.",
+      "description": "The Sun's nominal radius, as a standard to measure other stars by.",
       "cites": "iau2015ResolutionB3"
     },
     {
-      "name": "SOLAR_EFFECTIVE_TEMPERATURE",
+      "name": "NOMINAL_SOLAR_EFFECTIVE_TEMPERATURE",
       "value": 5772,
       "unit": "K",
       "source": "IAU 2015 Resolution B3, nominal",
-      "description": "The temperature of a black body with the Sun's radius and luminosity.",
+      "description": "The nominal temperature of a black body with the Sun's radius and luminosity.",
       "cites": "iau2015ResolutionB3"
     },
     {
-      "name": "SOLAR_MASS_PARAMETER",
+      "name": "NOMINAL_SOLAR_MASS_PARAMETER",
       "value": 1.3271244e20,
       "unit": "m3/s2",
       "source": "IAU 2015 Resolution B3, nominal",
-      "description": "The Sun's mass times the gravitational constant, known far more precisely than either alone.",
+      "description": "The Sun's nominal mass times the gravitational constant, known far more precisely than either alone.",
       "cites": "iau2015ResolutionB3"
     },
     {
-      "name": "EARTH_MASS_PARAMETER",
+      "name": "NOMINAL_EARTH_MASS_PARAMETER",
       "value": 398600400000000.0,
       "unit": "m3/s2",
       "source": "IAU 2015 Resolution B3, nominal",
-      "description": "The Earth's mass times the gravitational constant.",
+      "description": "The Earth's nominal mass times the gravitational constant.",
       "cites": "iau2015ResolutionB3"
     },
     {
-      "name": "ZERO_POINT_LUMINOSITY",
+      "name": "BOLOMETRIC_ZERO_POINT_LUMINOSITY",
       "value": 3.0128e28,
       "unit": "W",
       "source": "IAU 2015 Resolution B2, exact",

@@ -36,7 +36,7 @@ Typerion's functions are in the `typerion` namespace. Write `typerion::` every t
 - A cell shows one face: a second `typerion::table`, `typerion::chart` or `typerion::svg` in the same
   cell is an error, so give each its own cell.
 - `typerion.<workspace>.<notebook>::<name>` reads another notebook's exports, such as
-  `typerion.math.constants::PHI`.
+  `typerion.math.constants::GOLDEN_RATIO`.
 
 A cell reads a URL as R does anywhere, as `read.csv(url)`, from a server that lets other sites read
 it. See `files-and-data`.

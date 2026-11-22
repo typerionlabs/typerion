@@ -18,20 +18,26 @@ const SOURCES: readonly SourceRecord[] = [
 
 const CONSTANTS: readonly ConstantEntry[] = [
   {
-    name: 'PHI',
+    name: 'GOLDEN_RATIO',
     value: '1.618033988749895',
     description: 'The golden ratio.',
     source: 'OEIS A001622',
     cites: 'codata'
   },
   {
-    name: 'EULER_GAMMA',
+    name: 'EULER_MASCHERONI_CONSTANT',
     value: '0.5772156649015329',
     description: 'The Euler constant.',
     source: 'OEIS A001620',
     cites: 'oeis'
   },
-  {name: 'APERY', value: '1.2020569031595942', description: 'ζ(3).', source: 'OEIS A002117', cites: 'codata'},
+  {
+    name: 'APERY_CONSTANT',
+    value: '1.2020569031595942',
+    description: 'ζ(3).',
+    source: 'OEIS A002117',
+    cites: 'codata'
+  },
   {name: 'TAU', value: '6.283185307179586', description: 'A full turn.', source: 'definition'}
 ];
 
@@ -46,7 +52,9 @@ test('the values cite their sources by number in the order they first cite them,
 
   await expect
     .element(screen.getByRole('group', {name: 'TypeScript source'}))
-    .toHaveTextContent("import {PHI, EULER_GAMMA, APERY, TAU} from 'typerion:math/constants';");
+    .toHaveTextContent(
+      "import {GOLDEN_RATIO, EULER_MASCHERONI_CONSTANT, APERY_CONSTANT, TAU} from 'typerion:math/constants';"
+    );
   const constants = screen.getByRole('list', {name: 'Constants'}).getByRole('listitem');
   await expect.element(constants.nth(0).getByRole('link', {name: 'Source 1'})).toBeVisible();
   await expect.element(constants.nth(1).getByRole('link', {name: 'Source 2'})).toBeVisible();

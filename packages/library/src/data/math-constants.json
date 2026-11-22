@@ -17,7 +17,7 @@
       "description": "The degrees in one radian. Multiply an angle the Math functions return by it for degrees."
     },
     {
-      "name": "PHI",
+      "name": "GOLDEN_RATIO",
       "value": 1.618033988749895,
       "unit": "1",
       "source": "OEIS A001622",
@@ -33,7 +33,7 @@
       "cites": "oeis"
     },
     {
-      "name": "EULER_GAMMA",
+      "name": "EULER_MASCHERONI_CONSTANT",
       "value": 0.5772156649015329,
       "unit": "1",
       "source": "OEIS A001620",
@@ -41,7 +41,7 @@
       "cites": "oeis"
     },
     {
-      "name": "CATALAN",
+      "name": "CATALAN_CONSTANT",
       "value": 0.915965594177219,
       "unit": "1",
       "source": "OEIS A006752",
@@ -49,7 +49,7 @@
       "cites": "oeis"
     },
     {
-      "name": "APERY",
+      "name": "APERY_CONSTANT",
       "value": 1.2020569031595942,
       "unit": "1",
       "source": "OEIS A002117",

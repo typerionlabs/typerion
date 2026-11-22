@@ -57,7 +57,7 @@ test('lists imported notebooks and constants with where each comes from, and ope
   await openNotebookText(page, 'nodes.typerion.md', NOTEBOOK);
   await rewriteSource(
     page,
-    "import {computeGlowColor} from 'typerion:examples/stars';\nimport {PHI} from 'typerion:math/constants';\nexport const value = [computeGlowColor, PHI];"
+    "import {computeGlowColor} from 'typerion:examples/stars';\nimport {GOLDEN_RATIO} from 'typerion:math/constants';\nexport const value = [computeGlowColor, GOLDEN_RATIO];"
   );
   await expect(page.getByRole('status').filter({hasText: /^No type errors · \d+ ms$/})).toBeVisible({
     timeout: CHECK_MS

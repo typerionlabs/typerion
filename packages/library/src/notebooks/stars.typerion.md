@@ -145,7 +145,7 @@ Compare 15,000 K with 30,000 K: the peak moves, but the circle changes little. E
 an infinitely hot black body, the color would be only a little bluer.
 
 ```ts {#glow}
-import {SOLAR_EFFECTIVE_TEMPERATURE} from 'typerion:astronomy/constants';
+import {NOMINAL_SOLAR_EFFECTIVE_TEMPERATURE} from 'typerion:astronomy/constants';
 import {slider} from 'typerion:input';
 import {computed, signal} from 'typerion:signal';
 import {canvas, caption, legend, readout} from 'typerion:view';
@@ -155,7 +155,7 @@ export const temperature = slider({
   label: 'Temperature',
   min: 2000,
   max: 30000,
-  value: SOLAR_EFFECTIVE_TEMPERATURE,
+  value: NOMINAL_SOLAR_EFFECTIVE_TEMPERATURE,
   step: 1,
   unit: 'K',
   scale: 'log'
@@ -1950,7 +1950,7 @@ table(
 ```
 
 ```ts {#diagram}
-import {SOLAR_EFFECTIVE_TEMPERATURE} from 'typerion:astronomy/constants';
+import {NOMINAL_SOLAR_EFFECTIVE_TEMPERATURE} from 'typerion:astronomy/constants';
 import {slider} from 'typerion:input';
 import {signal} from 'typerion:signal';
 import {canvas, caption, readout} from 'typerion:view';
@@ -2037,7 +2037,7 @@ canvas(({context, width, height, color}) => {
   context.restore();
 
   // The Sun, which is too close to be in a catalogue of the night sky, for scale.
-  const sunX = xOf(SOLAR_EFFECTIVE_TEMPERATURE);
+  const sunX = xOf(NOMINAL_SOLAR_EFFECTIVE_TEMPERATURE);
   const sunY = yOf(SUN_ABSOLUTE_MAGNITUDE);
   context.beginPath();
   context.arc(sunX, sunY, SUN_RING, 0, Math.PI * 2);

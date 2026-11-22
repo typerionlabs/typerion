@@ -140,17 +140,17 @@ svg(f'''<svg viewBox="0 0 {SIZE} {SIZE}" width="120" role="img" aria-label="A di
 A Python cell shares the names in `__all__`. A later cell imports them with
 `from cell.<name> import ...`, writing dashes in a cell name as underscores.
 Here, `cell.gauge` supplies the amount and fill state, while `typerion.math.constants` supplies
-`PHI`, the golden ratio, from a constants set.
+`GOLDEN_RATIO`, the golden ratio, from a constants set.
 
 Choose **Today** and **Rest days** to change the week used by the charts below. Today gets the
-slider's amount; each day away divides it by another power of `PHI`, and a rest day gets zero.
+slider's amount; each day away divides it by another power of `GOLDEN_RATIO`, and a rest day gets zero.
 The `Day` type hint describes the rows that a later TypeScript cell reads.
 
 ```python {#week read="code output"}
 from typing import TypedDict
 
 import typerion.input as ui
-from typerion.math.constants import PHI
+from typerion.math.constants import GOLDEN_RATIO
 from cell.gauge import amount, is_filled
 
 WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
@@ -168,13 +168,13 @@ class Day(TypedDict):
 
 
 week: list[Day] = [
-    {'day': day, 'amount': 0 if day in rest_days else round(amount / PHI ** abs(index - WEEKDAYS.index(today)))}
+    {'day': day, 'amount': 0 if day in rest_days else round(amount / GOLDEN_RATIO ** abs(index - WEEKDAYS.index(today)))}
     for index, day in enumerate(WEEKDAYS)
 ]
 summary: str = f'{amount}% filled' if is_filled else 'an empty gauge'
 
 # print writes to the cell's log.
-print(f'φ is {PHI:.6f}')
+print(f'φ is {GOLDEN_RATIO:.6f}')
 
 __all__ = ['today', 'week', 'summary']
 ```

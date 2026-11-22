@@ -113,7 +113,7 @@ canvas {
 ```
 
 ```ts {#stats read=""}
-import {DEGREES_PER_RADIAN, GOLDEN_ANGLE, PHI} from 'typerion:math/constants';
+import {DEGREES_PER_RADIAN, GOLDEN_ANGLE, GOLDEN_RATIO} from 'typerion:math/constants';
 import {angle} from 'cell:spiral';
 
 export const goldenDegrees = GOLDEN_ANGLE * DEGREES_PER_RADIAN;
@@ -130,7 +130,7 @@ export const offsetText =
     ? 'exactly there'
     : `${Math.abs(offset).toFixed(3)}° ${offset > 0 ? 'above' : 'below'} it`;
 
-export const phi = PHI;
+export const phi = GOLDEN_RATIO;
 ```
 
 <!-- cell what-you-see -->

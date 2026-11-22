@@ -14,7 +14,7 @@ const NOTEBOOK = readCells([
     'report',
     [
       'total <- nrow(cell.fetch_users::users)',
-      'phi <- typerion.math.constants::PHI',
+      'phi <- typerion.math.constants::GOLDEN_RATIO',
       'label = paste("total", total)',
       'later <- rnorm(total)'
     ].join('\n')
@@ -35,8 +35,8 @@ describe('answerRDefinition', () => {
   });
 
   it('goes from a name another notebook shares to that notebook', () => {
-    expect(answerRDefinition(NOTEBOOK, 'report', at('PHI'))).toEqual([
-      {kind: 'node', specifier: 'typerion:math/constants', name: 'PHI'}
+    expect(answerRDefinition(NOTEBOOK, 'report', at('GOLDEN_RATIO'))).toEqual([
+      {kind: 'node', specifier: 'typerion:math/constants', name: 'GOLDEN_RATIO'}
     ]);
   });
 

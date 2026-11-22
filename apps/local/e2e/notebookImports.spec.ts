@@ -62,7 +62,7 @@ __all__ = ['au', 'sigma']
 
 \`\`\`r {#ratio}
 #' @export
-phi <- typerion.math.constants::PHI
+phi <- typerion.math.constants::GOLDEN_RATIO
 \`\`\`
 `;
 
