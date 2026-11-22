@@ -60,7 +60,10 @@ export const SIDEBAR_CHROME = {
 } satisfies SidebarConfig;
 
 /** Pins the stored column width before the body paints, independently of client hydration. */
-export const SHELL_HEAD_SCRIPT = `(${initializeSidebar.toString()})(${JSON.stringify(SIDEBAR_CHROME.storageKey)});`;
+export const SHELL_HEAD_SCRIPT = `(${restoreSidebarChoice.toString()})(${JSON.stringify(SIDEBAR_CHROME.storageKey)}, "open");`;
+
+/** Published pages use the same preference, with a closed first-visit default. */
+export const READER_SHELL_HEAD_SCRIPT = `(${restoreSidebarChoice.toString()})(${JSON.stringify(SIDEBAR_CHROME.storageKey)}, "closed");`;
 
 /** Runs after the shell markup, before hydration. Theme and citation behavior keep their own owners. */
 export const SHELL_SCRIPT = `(${installSidebar.toString()})(${JSON.stringify(SIDEBAR_CHROME)}, ${checkIsSidebarHotkey.toString()}, ${checkIsSidebarKey.toString()});`;
@@ -70,16 +73,14 @@ export const SHELL_SCRIPT = `(${installSidebar.toString()})(${JSON.stringify(SID
  */
 
 /** @sideEffect Sets the first-paint column state from browser storage. */
-function initializeSidebar(storageKey: string): void {
+export function restoreSidebarChoice(storageKey: string, pageDefault: 'open' | 'closed'): void {
   const root = document.documentElement;
+  root.dataset.sidebarDefault = pageDefault;
   try {
-    if (window.localStorage.getItem(storageKey) === 'open') {
-      root.dataset.sidebar = 'open';
-    } else {
-      root.dataset.sidebar = 'closed';
-    }
+    const stored = window.localStorage.getItem(storageKey);
+    root.dataset.sidebar = stored === 'open' || stored === 'closed' ? stored : pageDefault;
   } catch {
-    root.dataset.sidebar = 'closed';
+    root.dataset.sidebar = pageDefault;
   }
 }
 
@@ -179,6 +180,10 @@ function installSidebar(
       // The current page still works when storage is unavailable.
     }
     syncToggles();
+    const focusTarget = isOpening
+      ? document.getElementById(config.sidebarId)?.querySelector<HTMLElement>('[data-sidebar-toggle]')
+      : document.querySelector<HTMLElement>('[data-page-bar] [data-sidebar-toggle]');
+    focusTarget?.focus({preventScroll: true});
   };
   const readIsEarlyDrawerOpen = (): boolean => root.dataset.sidebarDrawer === config.earlyDrawer;
   const readTrack = (): HTMLElement | undefined =>

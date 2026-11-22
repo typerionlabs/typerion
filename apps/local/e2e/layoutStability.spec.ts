@@ -129,10 +129,10 @@ test('Edit and Preview keep the heading and bar controls still in both direction
         bar.getByRole('button', {name: /^(Light|Dark) mode$/})
       ];
   const boxes = await Promise.all(controls.map(control => control.boundingBox()));
-  // Cell chrome deliberately changes between modes. Only the shared heading and bar stay identical.
+  // Preview removes editor-only actions, so the title and save status can use the room they leave.
   await page.evaluate(startMeasurement, {
     selectors: HEADING_ANCHORS,
-    shiftScope: '[data-page-bar], main h1, main h1 + p'
+    shiftScope: 'main h1, main h1 + p'
   });
   await settlePaint(page);
   await choosePreview(page);

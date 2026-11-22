@@ -1,4 +1,5 @@
-import {Suspense, useEffect, useState} from 'react';
+import {useIntentPreparation} from '@typerionlabs/ui';
+import {Suspense, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import type {ComponentType, ReactNode} from 'react';
 
 import {ShellContext} from '#/shellContext.ts';
@@ -6,6 +7,7 @@ import {ShellLayout} from '#/ShellLayout.tsx';
 import {SHELL_SCRIPT, SIDEBAR_CHROME} from '#/shellScript.ts';
 import {SidebarToggle} from '#/SidebarToggle.tsx';
 import type {ShellChrome} from '#/types/chrome.ts';
+import {css} from '#styled-system/css/index.js';
 
 /*
  * Types.
@@ -21,7 +23,7 @@ export type DeferredSidebarProps = {
  * Components.
  */
 
-/** Reserves the shell and opener on the server without loading the app host until the sidebar opens. */
+/** Reserves reader geometry while preparing the app host outside the first-load bundle. */
 export function DeferredShell({
   Sidebar,
   Script,
@@ -32,8 +34,10 @@ export function DeferredShell({
   children: ReactNode;
 }) {
   const [target, setTarget] = useState<HTMLElement>();
-  const [hasOpened, setHasOpened] = useState(false);
+  const [hasPrepared, setHasPrepared] = useState(false);
   const [chrome, setChrome] = useState<ShellChrome>();
+  const prepareSidebar = (): void => setHasPrepared(true);
+  useIntentPreparation(prepareSidebar);
   useEffect(() => {
     const root = document.documentElement;
     const column = window.matchMedia(SIDEBAR_CHROME.columnQuery);
@@ -42,7 +46,7 @@ export function DeferredShell({
         (column.matches && root.dataset.sidebar === 'open') ||
         root.dataset.sidebarDrawer === SIDEBAR_CHROME.earlyDrawer
       ) {
-        setHasOpened(true);
+        setHasPrepared(true);
       }
     };
     observe();
@@ -54,7 +58,6 @@ export function DeferredShell({
       column.removeEventListener('change', observe);
     };
   }, []);
-  const requestSidebar = (): void => setHasOpened(true);
   return (
     <ShellContext
       value={
@@ -62,25 +65,20 @@ export function DeferredShell({
           isSidebarShown: false,
           isDrawerOpen: false,
           mode: 'column',
-          toggleSidebar: requestSidebar,
-          closeDrawer: requestSidebar
+          toggleSidebar: prepareSidebar,
+          closeDrawer: prepareSidebar,
+          prepareSidebar
         }
       }
     >
       <ShellLayout
+        sidebarDefault="closed"
         sidebarRef={element => setTarget(element ?? undefined)}
-        sidebar={
-          chrome === undefined ? (
-            <>
-              <SidebarToggle placement="sidebar" />
-              {hasOpened && <p role="status">Opening sidebar…</p>}
-            </>
-          ) : undefined
-        }
+        sidebar={chrome === undefined ? <SidebarSkeleton /> : undefined}
       >
         {children}
       </ShellLayout>
-      {hasOpened && target !== undefined && (
+      {hasPrepared && target !== undefined && (
         <Suspense>
           <Sidebar target={target} onChromeChange={setChrome} />
         </Suspense>
@@ -89,3 +87,69 @@ export function DeferredShell({
     </ShellContext>
   );
 }
+
+function SidebarSkeleton() {
+  const headerRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const header = headerRef.current;
+    const sidebar = header?.closest('nav');
+    return () => {
+      if (header?.contains(document.activeElement) && window.matchMedia(SIDEBAR_CHROME.columnQuery).matches) {
+        queueMicrotask(() =>
+          sidebar?.querySelector<HTMLElement>('[data-sidebar-toggle]')?.focus({preventScroll: true})
+        );
+      }
+    };
+  }, []);
+  return (
+    <>
+      <div ref={headerRef} className={skeletonHeader}>
+        <span aria-hidden="true" className={skeletonLine} />
+        <SidebarToggle placement="sidebar" />
+      </div>
+      <span role="status" className={screenReaderOnly}>
+        Opening sidebar…
+      </span>
+      <div aria-hidden="true" className={skeletonRows}>
+        <span className={skeletonRow} />
+        <span className={skeletonRow} />
+      </div>
+      <div aria-hidden="true" className={skeletonRows}>
+        <span className={skeletonLine} />
+        <span className={skeletonRow} />
+        <span className={skeletonRow} />
+        <span className={skeletonRow} />
+      </div>
+      <div aria-hidden="true" className={skeletonFoot}>
+        <span className={skeletonRow} />
+      </div>
+    </>
+  );
+}
+
+/*
+ * Styles.
+ */
+
+const screenReaderOnly = css({srOnly: true});
+const skeletonHeader = css({
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  gap: 'sidebar.gap'
+});
+const skeletonRows = css({display: 'flex', flexDirection: 'column', gap: 'sidebar.rowGap'});
+const skeletonRow = css({
+  display: 'block',
+  height: 'control.md',
+  backgroundColor: 'border',
+  borderRadius: 'row'
+});
+const skeletonLine = css({
+  display: 'block',
+  width: 'menu',
+  height: 'icon',
+  backgroundColor: 'border',
+  borderRadius: 'row'
+});
+const skeletonFoot = css({marginTop: 'auto'});

@@ -95,7 +95,7 @@ export function AppShell({
   const toggleSidebar = (): void => toggleShell(store);
   useHotkey(SIDEBAR_HOTKEY, toggleSidebar);
   const onChromeChange = sidebarMount?.onChromeChange;
-  useEffect(() => {
+  useLayoutEffect(() => {
     onChromeChange?.({
       isSidebarShown,
       isDrawerOpen,
@@ -271,6 +271,13 @@ function toggleShell(store: Store<AppState>): void {
   const current = store.getState().chrome;
   if (current.mode === 'column') {
     store.dispatch(sidebarToggled());
+    const focusTarget =
+      current.sidebar === 'closed'
+        ? document
+            .getElementById(SIDEBAR_CHROME.sidebarId)
+            ?.querySelector<HTMLElement>('[data-sidebar-toggle]')
+        : document.querySelector<HTMLElement>('[data-page-bar] [data-sidebar-toggle]');
+    focusTarget?.focus({preventScroll: true});
     return;
   }
   store.dispatch(current.isDrawerOpen ? drawerClosed() : drawerOpened());

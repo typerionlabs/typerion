@@ -1,12 +1,13 @@
 import {QueryClient} from '@tanstack/react-query';
 import {lazy} from 'react';
 import {renderToString} from 'react-dom/server';
-import {expect, onTestFinished, test, vi} from 'vitest';
+import {beforeAll, expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {page, userEvent} from 'vitest/browser';
 
 import {AppProvider} from '#/AppProvider.tsx';
 import {AppShell} from '#/AppShell.tsx';
+import {createDeferred} from '#/async.fixture.ts';
 import {DeferredShell} from '#/DeferredShell.tsx';
 import type {DeferredSidebarProps} from '#/DeferredShell.tsx';
 import {createMemoryHost} from '#/host.fixture.ts';
@@ -16,6 +17,13 @@ import {SidebarToggle} from '#/SidebarToggle.tsx';
 /*
  * Tests.
  */
+
+beforeAll(() => {
+  const script = document.createElement('script');
+  script.textContent = SHELL_SCRIPT;
+  document.head.appendChild(script);
+  script.remove();
+});
 
 test('the server renders the reader sidebar opener without loading its contents', () => {
   const load = vi.fn(async () => ({default: Sidebar}));
@@ -33,6 +41,132 @@ test('the server renders the reader sidebar opener without loading its contents'
   expect(load).not.toHaveBeenCalled();
   expect(container.querySelector('nav')?.textContent).not.toContain('New notebook');
 });
+
+test.each(['pointer', 'keyboard'] as const)(
+  'a %s press before the sidebar is ready opens it with a skeleton until its contents arrive',
+  async input => {
+    const previous = {width: window.innerWidth, height: window.innerHeight};
+    const stored = localStorage.getItem('typerion:sidebar');
+    const choice = document.documentElement.dataset.sidebar;
+    onTestFinished(async () => {
+      await page.viewport(previous.width, previous.height);
+      if (stored === null) {
+        localStorage.removeItem('typerion:sidebar');
+      } else {
+        localStorage.setItem('typerion:sidebar', stored);
+      }
+      if (choice === undefined) {
+        delete document.documentElement.dataset.sidebar;
+      } else {
+        document.documentElement.dataset.sidebar = choice;
+      }
+    });
+    await page.viewport(1280, 900);
+    localStorage.removeItem('typerion:sidebar');
+    document.documentElement.dataset.sidebar = 'closed';
+    const pending = createDeferred<{default: typeof Sidebar}>();
+    const screen = await render(
+      <DeferredShell Sidebar={lazy(() => pending.promise)} Script={Script}>
+        <header data-page-bar>
+          <SidebarToggle placement="page" />
+        </header>
+      </DeferredShell>
+    );
+    const trigger = screen.getByRole('button', {name: 'Open sidebar', exact: true});
+    if (input === 'keyboard') {
+      trigger.element().focus();
+      await userEvent.keyboard('{Enter}');
+    } else {
+      await trigger.click();
+    }
+    const sidebar = screen.getByRole('navigation', {name: 'Your notebooks'});
+    await expect.element(sidebar).toBeVisible();
+    const status = sidebar.getByRole('status');
+    await expect.element(status).toHaveTextContent('Opening sidebar…');
+    expect(status.element().getBoundingClientRect().width).toBeLessThanOrEqual(1);
+    await expect.element(sidebar.getByRole('button', {name: 'New notebook'})).not.toBeInTheDocument();
+    pending.resolve({default: Sidebar});
+    await expect.element(sidebar.getByRole('button', {name: 'New notebook'})).toBeVisible();
+    await expect.element(status).not.toBeInTheDocument();
+    if (input === 'keyboard') {
+      await expect.element(sidebar.getByRole('button', {name: 'Close sidebar', exact: true})).toHaveFocus();
+    }
+  }
+);
+
+test.each(['hover', 'focus', 'touch', 'idle'] as const)(
+  '%s prepares the hidden sidebar and its notebook list without opening it',
+  async intent => {
+    const previous = {width: window.innerWidth, height: window.innerHeight};
+    const choice = document.documentElement.dataset.sidebar;
+    const stored = localStorage.getItem('typerion:sidebar');
+    const idle: {run?: IdleRequestCallback} = {};
+    vi.spyOn(window, 'requestIdleCallback').mockImplementation(callback => {
+      idle.run = callback;
+      return 1;
+    });
+    vi.spyOn(window, 'cancelIdleCallback').mockImplementation(() => undefined);
+    onTestFinished(async () => {
+      vi.restoreAllMocks();
+      await page.viewport(previous.width, previous.height);
+      if (stored === null) {
+        localStorage.removeItem('typerion:sidebar');
+      } else {
+        localStorage.setItem('typerion:sidebar', stored);
+      }
+      if (choice === undefined) {
+        delete document.documentElement.dataset.sidebar;
+      } else {
+        document.documentElement.dataset.sidebar = choice;
+      }
+    });
+    await page.viewport(1280, 900);
+    localStorage.setItem('typerion:sidebar', 'closed');
+    document.documentElement.dataset.sidebar = 'closed';
+    const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+    const list = vi.spyOn(host.store, 'list');
+    const SidebarContents = lazy(async () => ({
+      default: (props: DeferredSidebarProps) => (
+        <AppProvider host={host} queryClient={new QueryClient()}>
+          <AppShell currentId={undefined} sidebarMount={props}>
+            {undefined}
+          </AppShell>
+        </AppProvider>
+      )
+    }));
+    const screen = await render(
+      <DeferredShell Sidebar={SidebarContents} Script={Script}>
+        <header data-page-bar>
+          <SidebarToggle placement="page" />
+        </header>
+      </DeferredShell>
+    );
+    const trigger = screen.getByRole('button', {name: 'Open sidebar', exact: true});
+    if (intent === 'hover') {
+      await userEvent.hover(trigger);
+    } else if (intent === 'focus') {
+      trigger.element().focus();
+    } else if (intent === 'touch') {
+      trigger.element().dispatchEvent(new Event('touchstart', {bubbles: true}));
+    } else {
+      await vi.waitFor(() => expect(idle.run).toBeDefined());
+      idle.run!({didTimeout: false, timeRemaining: () => 50});
+    }
+    await vi.waitFor(() => expect(list).toHaveBeenCalledOnce());
+    const sidebar = screen.getByRole('navigation', {name: 'Your notebooks', includeHidden: true});
+    await expect.element(sidebar).not.toBeVisible();
+    if (intent === 'focus') {
+      await userEvent.keyboard('{Enter}');
+    } else {
+      await trigger.click();
+    }
+    await expect.element(sidebar.getByRole('button', {name: 'New notebook'})).toBeVisible();
+    await expect.element(sidebar.getByRole('status')).not.toBeInTheDocument();
+    if (intent === 'focus') {
+      await expect.element(sidebar.getByRole('button', {name: 'Close sidebar', exact: true})).toHaveFocus();
+    }
+  }
+);
 
 test('opening the deferred sidebar keeps the reader mounted and hands the drawer to the app', async () => {
   const previous = {width: window.innerWidth, height: window.innerHeight};
@@ -58,10 +192,6 @@ test('opening the deferred sidebar keeps the reader mounted and hands the drawer
     </DeferredShell>
   );
   const input = screen.getByRole('textbox', {name: 'Reader note'}).element();
-  const script = document.createElement('script');
-  script.textContent = SHELL_SCRIPT;
-  document.head.appendChild(script);
-  script.remove();
   await userEvent.click(screen.getByRole('button', {name: 'Open sidebar', exact: true}));
   const drawer = page.getByRole('dialog', {name: 'Your notebooks', exact: true});
   await expect.element(drawer).toBeVisible();

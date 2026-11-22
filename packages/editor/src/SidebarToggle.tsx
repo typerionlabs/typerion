@@ -45,7 +45,16 @@ export function SidebarToggle({placement}: {placement: 'page' | 'sidebar' | 'dra
     />
   );
   if (placement === 'page') {
-    return <span className={pageToggle}>{toggle}</span>;
+    return (
+      <span
+        className={pageToggle}
+        onPointerEnter={shell.prepareSidebar}
+        onFocus={shell.prepareSidebar}
+        onTouchStart={shell.prepareSidebar}
+      >
+        {toggle}
+      </span>
+    );
   }
   return (
     <>

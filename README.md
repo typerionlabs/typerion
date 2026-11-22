@@ -145,9 +145,11 @@ journal is left untouched, and opening uses another readable journal or the save
 draft text reports its line and offers a download rather than opening an empty notebook. Other
 notebooks remain usable.
 
-The sidebar starts closed. Its top-left button opens the notebooks column on a desktop or a temporary
-drawer on a phone. The browser remembers the desktop choice. Theme stays in the top bar, and page
-actions fold into More actions when the bar narrows.
+The sidebar starts open in the app and closed on published pages. Once a person toggles the desktop
+column, that one browser preference applies everywhere, including after a reload. The pre-paint script
+reserves its width before the page draws. Blocked storage falls back to the page's default. Phones
+always start with their temporary drawer closed. Theme stays in the top bar, and page actions fold
+into More actions when the bar narrows.
 The sidebar wordmark uses uppercase display text centered beside its mark, and its collapse button
 keeps a visible border.
 Notebook and action rows share 0.9 rem text, 0.45 rem vertical padding, a 0.6 rem leading inset and
@@ -1391,12 +1393,17 @@ when it was last edited. The status folds by the room available, and a folded fa
 reason on its info button.
 The same action callbacks serve the bar and its folded menu. Hosts extend navigation, settings,
 the sidebar corner and front-page content through the existing slots.
+An action's optional `onPrepare` loads its surface without opening it. `PageFrame` calls it on pointer
+enter, focus, touch start and post-paint idle, and folded menu items prepare on intent too. Hosts can
+use `useIntentPreparation` from `ui` for the same scheduling on their own controls.
 
-`DeferredShell` from `@typerionlabs/editor/reader` reserves the same shell and sidebar opener in server
-markup, loading its `Sidebar` component only when the column or drawer opens. The lazy host passes
-the supplied `DeferredSidebarProps` to `AppShell.sidebarMount`. The sidebar mounts into the reserved
-navigation landmark, so opening it never remounts the reader or its running cells. The host supplies
-its script renderer through `Script`, just as it does for `AppShell`.
+`DeferredShell` from `@typerionlabs/editor/reader` reserves the shell and opener in server markup.
+Its `Sidebar` component prepares on opener intent or post-paint idle, including the host's notebook
+queries. Opening before preparation finishes shows static skeleton rows and a spoken status.
+The host puts `READER_SHELL_HEAD_SCRIPT` in its document head, and passes `DeferredSidebarProps` to
+`AppShell.sidebarMount`. The sidebar mounts into the reserved navigation landmark, so opening it never
+remounts the reader or its running cells. The host supplies its script renderer through `Script`,
+just as it does for `AppShell`.
 
 `PageHeading` keeps a readable description measure. Home pages use `ledeWidth="full"` to fill the
 same column as their cards and wrap only when the column is narrower than the description.

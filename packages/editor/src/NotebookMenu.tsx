@@ -99,6 +99,9 @@ export function NotebookMenu(props: NotebookMenuProps) {
         lead="icon-room"
         tone={tone}
         isDisabled={action.isDisabled === true || action.isPending === true}
+        onFocus={action.onPrepare}
+        onHoverStart={action.onPrepare}
+        onPressStart={action.onPrepare}
         onAction={() =>
           defer(() => activateMenuAction(currentActions.current, action.id, scope, triggerSlot.current))
         }

@@ -155,3 +155,4 @@ export type {TooltipProps} from '#/Tooltip.tsx';
 export {ValueTree} from '#/ValueTree.tsx';
 export type {ValueSeparator, ValueTreeNode, ValueTreeProps} from '#/types/valueTree.ts';
 export {useIsHydrated} from '#/useIsHydrated.ts';
+export {useIntentPreparation} from '#/useIntentPreparation.ts';

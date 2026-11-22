@@ -21,6 +21,8 @@ export type PageAction = {
   readonly isPending?: boolean;
   /** A menu the action opens over the page, whose control stays active while it is open. */
   readonly menu?: {readonly isOpen: boolean};
+  /** Prepares the action's surface without opening it. */
+  readonly onPrepare?: () => void;
   /** `anchor` is the control pressed: the action's own button, or the narrow bar's ⋮ that held it. */
   readonly onAction: (anchor: HTMLElement) => void;
 };
@@ -49,4 +51,5 @@ export type ShellChrome = {
   readonly mode: 'column' | 'drawer';
   readonly toggleSidebar: () => void;
   readonly closeDrawer: () => void;
+  readonly prepareSidebar?: () => void;
 };
