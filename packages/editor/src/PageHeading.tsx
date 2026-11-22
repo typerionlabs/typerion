@@ -12,7 +12,7 @@ export function PageHeading({
   lede,
   mark,
   lines = 'text',
-  ledeWrap = 'balanced'
+  ledeWidth = 'reading'
 }: {
   readonly title: string;
   readonly lede: string;
@@ -23,7 +23,7 @@ export function PageHeading({
    * Preview moves none of its text. A page with nothing to edit sets its text on the column.
    */
   readonly lines?: 'text' | 'fields';
-  readonly ledeWrap?: 'balanced' | 'natural';
+  readonly ledeWidth?: 'reading' | 'full';
 }) {
   const lineClass = lines === 'fields' ? pageHeading.line : undefined;
   return (
@@ -33,7 +33,7 @@ export function PageHeading({
         <span className={lineClass}>{describeTitle(title)}</span>
       </h1>
       {(lede !== '' || lines === 'fields') && (
-        <p className={pageHeading.lede} data-wrap={ledeWrap}>
+        <p className={pageHeading.lede} data-width={ledeWidth}>
           <span className={lineClass}>{lede}</span>
         </p>
       )}
@@ -71,7 +71,7 @@ export const pageHeading = {
     color: 'text.muted',
     overflowWrap: 'break-word',
     textWrap: 'balance',
-    '&[data-wrap=natural]': {textWrap: 'pretty'}
+    '&[data-width=full]': {maxWidth: 'unset', textWrap: 'wrap'}
   }),
   /** A line's box: outdented by its padding and edged like a field, so its text sits where a field's does. */
   line: css({

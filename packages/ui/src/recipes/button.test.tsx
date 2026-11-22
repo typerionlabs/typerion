@@ -65,6 +65,7 @@ test('a truncating label keeps accented capitals and descenders inside its clip'
   const screen = await render(
     <Button labelOverflow="truncates">
       <span>{label}</span>
+      <Icon glyph={checkGlyph} />
     </Button>
   );
   await document.fonts.ready;
