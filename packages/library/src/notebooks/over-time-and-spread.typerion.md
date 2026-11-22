@@ -6,13 +6,16 @@ preview: "calendar-vega"
 ---
 
 <!-- cell intro -->
-How the weather moved through 2025 and how it spread: lines, areas and a calendar for change over time,
-histograms, box plots, violins and densities for distribution, and scatters, contours and hexbins for
-correlation, as the Financial Times' Visual Vocabulary groups them. Each is drawn in every language whose
-chart library draws it, with hover details, "Show data" and the keyboard, and a pick where a pick means
-something. [Charts](/examples/charts) shows how a pick works.
+Draw charts for change over time, distributions and relationships in TypeScript, Python and R.
+Start with [Charts](/examples/charts) if you have not used `chart` or a pick before.
 
-The data is Seattle's weather through 2025, from Open-Meteo's historical archive [@openMeteo].
+Each example passes a library's chart to `chart`: Vega-Lite in TypeScript, Altair in Python and ggplot2
+in R, with Observable Plot and Matplotlib for the contour and hexbin examples. Read the versions in
+your language together, or compare how the libraries draw the same data.
+
+The `days` data cell holds Seattle's weather through 2025, from Open-Meteo's historical archive
+[@openMeteo]: `day`, the daily high in °C, precipitation in mm as `rain`, and a grouped weather code as
+`kind`. Each chart imports the same rows. Hover for details, or choose **Show data** to inspect them.
 
 ```csv {#days key=day set=kind read=""}
 day,high,rain,kind
@@ -391,7 +394,9 @@ The year's weather day by day: its highs, its rain as it added up, and every day
 <!-- cell lines -->
 ### Line
 
-Each day's high through the year, a point a day joined in order. A drag across it picks a range of days.
+A line joins each day's high in date order. Map `day` to the horizontal axis and `high` to the vertical
+axis, then pass the chart to `chart` with `pick: 'x'` (`pick='x'` in Python or `pick = "x"` in R).
+Drag across a chart to pick a date range.
 
 ```ts {#line-vega read="code output"}
 import {chart} from 'typerion:view';
@@ -442,8 +447,9 @@ ggplot_line <- typerion::chart(
 <!-- cell areas -->
 ### Area
 
-The year's rain as it added up, day by day: the dry summer is the flat stretch. A drag picks a range of
-days.
+An area shows rain accumulating through the year, with flatter stretches when little rain fell.
+Vega-Lite and Altair use a windowed sum of `rain`; R uses `cumsum`. Plot that total against `day`,
+then drag across the chart to pick a date range.
 
 ```ts {#rain-vega read="code output"}
 import {chart} from 'typerion:view';
@@ -498,9 +504,9 @@ ggplot_rain <- typerion::chart(
 <!-- cell heatmaps -->
 ### Calendar heat map
 
-Every day's high in 2025, a row for each month and a column for each day of it. Summer's warm band runs
-from June into September, and early February's cold snap crosses the first half of its row. A click or a
-tap on a day picks it, and another lets it go, so a reader can pick several days to compare.
+Color shows each day's high, with months as rows and days of the month as columns.
+Vega-Lite and Altair extract those date parts in the encoding; R creates `date` and `month` columns.
+With `pick: 'points'`, click or tap a day to pick it, then click it again to remove it from the pick.
 
 ```ts {#calendar-vega read="code output"}
 import {chart} from 'typerion:view';
@@ -561,8 +567,9 @@ How the year's highs spread: in bins, in boxes, as violins, and as a smooth curv
 <!-- cell histograms -->
 ### Histogram
 
-How many days reached each high, in bins of 2 °C. A drag across the bars picks whole bins, and a click
-picks one.
+A histogram counts days in 2 °C bins. Vega-Lite and Altair set the bin's `step`; ggplot2 sets
+`binwidth`. In edit mode, change that value to `4` to see how wider bins hide detail.
+Drag across the bars to pick a range of highs, or click a bar to pick its bin.
 
 ```ts {#highs-vega read="code output"}
 import {chart} from 'typerion:view';
@@ -613,8 +620,9 @@ ggplot_highs <- typerion::chart(
 <!-- cell boxes -->
 ### Box plot
 
-Each kind of day's highs: the middle half in the box, the median across it, and the rest out to the
-whiskers. A click on a box picks its kind, and a drag picks the kinds it crosses.
+A box plot compares highs by kind of day: the box holds the middle half, and its line marks the median.
+These examples extend the whiskers to the minimum and maximum with `extent: 'min-max'` or `coef = Inf`.
+Click a box to pick its kind, or drag across boxes to pick several.
 
 ```ts {#kinds-vega read="code output"}
 import {chart} from 'typerion:view';
@@ -665,8 +673,9 @@ ggplot_kinds <- typerion::chart(
 <!-- cell violins -->
 ### Violin
 
-Each kind of day's highs, as the shape of how many days reached each. A click on a violin, or on its
-kind in the legend, picks its kind, and a drag picks the kinds it crosses.
+A violin shows an estimated density of highs for each kind of day: wider parts mean highs are more
+concentrated there. Vega-Lite and Altair calculate a density per `kind`; ggplot2 uses `geom_violin`.
+The `color` pick selects kinds through the chart or its legend.
 
 ```ts {#violins-vega read="code output"}
 import {chart} from 'typerion:view';
@@ -724,8 +733,9 @@ ggplot_violins <- typerion::chart(
 <!-- cell densities -->
 ### Density
 
-How the year's highs spread, as a smooth curve rather than a histogram's bins. A drag across it picks a
-range of highs.
+A density curve smooths the distribution of all daily highs. Compare its shape with the histogram
+above: the vertical axis measures density, rather than days per bin. Vega-Lite and Altair use a
+`density` transform; ggplot2 uses `geom_density`. Drag to pick a range of highs.
 
 ```ts {#density-vega read="code output"}
 import {chart} from 'typerion:view';
@@ -778,12 +788,14 @@ ggplot_density <- typerion::chart(
 <!-- cell correlation -->
 ## Correlation
 
-How two things move together: each day's rain against its high, and how many days reached each high at each time of year.
+Compare two measurements with points, then use contours or hexagons to reveal where observations
+cluster. The scatter uses high and rain; the remaining examples use day of the year and high.
 
 <!-- cell scatters -->
 ### Scatter
 
-Each day's rain against its high: the wettest days are cool ones. A drag picks the days in a box.
+A scatter places each day at its high and rain amount. Map `high` to the horizontal axis and `rain`
+to the vertical axis. With the `xy` pick, drag a box to pick ranges on both axes.
 
 ```ts {#scatter-vega read="code output"}
 import {chart} from 'typerion:view';
@@ -833,10 +845,13 @@ ggplot_scatter <- typerion::chart(
 <!-- cell contours -->
 ### Contour
 
-How many days reached each high at each time of year, as a map's contours: the year's arch of warmth, its
-crowded middle brightest. A drag picks a box of days and highs. Vega-Lite draws no contours, so TypeScript
-draws them with Observable Plot, which also draws a 2D density, its contours estimated from the days
-themselves.
+Contours join areas with similar counts of days by time of year and high.
+The first Observable Plot example, Matplotlib and ggplot2 count days in a 12-by-10 grid before drawing
+contours. Their bin boundaries and contour levels differ, so compare the overall pattern.
+
+The second Observable Plot example estimates a smooth 2D density directly from the days.
+Its color scale measures density rather than counts. Each chart uses an `xy` pick: drag a box to
+pick ranges of days and highs.
 
 ```ts {#contour-plot read="code output"}
 import * as Plot from '@observablehq/plot';
@@ -935,8 +950,10 @@ ggplot_contour <- typerion::chart(
 <!-- cell hexbins -->
 ### Hexbin
 
-The same days and highs counted in hexagons, so each cell says how many days fell in it. A drag picks a
-box of days and highs. Vega-Lite draws no hexagons, so TypeScript draws them with Observable Plot.
+Hexagons group nearby days and highs, with color showing the count in each hexagon.
+These examples use Observable Plot, Matplotlib and ggplot2, with a different bin size in each.
+In edit mode, change `binWidth`, `gridsize` or `binwidth` to compare coarse and fine groupings.
+Drag a box to pick ranges on both axes.
 
 ```ts {#hexbin-plot read="code output"}
 import * as Plot from '@observablehq/plot';
