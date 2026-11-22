@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "notebookHash": "75c37cacfbcd2877f87f5161540eb78517b13b58ca212fb7c68eb6a752fbce68",
-  "frameCssHash": "eb1711af9b606cb62152db324deeedad0550dcf7506d3c6feb3234d3c7ba931d",
+  "notebookHash": "e869a121eac6cbc415ab167482ffd769ac17b94660363114a68298073d47f810",
+  "frameCssHash": "775f48eb9db286a925437d27448e2609131280e51776c66503978e8eeac6f113",
   "cells": [
     [
       "planets",
@@ -179,7 +179,6 @@
     "live",
     "dense",
     "divisors",
-    "moons-intro",
-    "choosing"
+    "moons-intro"
   ]
 }

@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "notebookHash": "ebe9ca0599014eb39cf070fd8e2cbf359086c40d9e15f254101235349de6a0ba",
-  "frameCssHash": "eb1711af9b606cb62152db324deeedad0550dcf7506d3c6feb3234d3c7ba931d",
+  "notebookHash": "b70c5e4c1717981fe5776a4e022b0802f2ac16c647f53fa88d600c81e499cab0",
+  "frameCssHash": "775f48eb9db286a925437d27448e2609131280e51776c66503978e8eeac6f113",
   "cells": [
     [
       "days",
@@ -663,6 +663,63 @@
       }
     ],
     [
+      "tree-plot",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 112,
+              "slope": 0.5
+            },
+            {
+              "fromWidth": 664,
+              "height": 344,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 344,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [
+          {
+            "name": "plotTree",
+            "preview": "signal {isPicked: false, rows: []}"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Nodes, Plot",
+            "axes": [
+              {
+                "kind": "points",
+                "channel": "points",
+                "title": "Nodes, Plot"
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ],
+            "rowCount": 19
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "ade8f2de477d09bd65c30ea07b2d15f0e2c56e107b9db3a91770d792809fb7de"
+        }
+      }
+    ],
+    [
       "waterfall-vega",
       {
         "logs": [],
@@ -893,63 +950,6 @@
         "display": {
           "kind": "figure",
           "hash": "866e0dfa16b912efb9135afe1bb7b818c3f06435dfe9bb3f71f79ea4af05de3a"
-        }
-      }
-    ],
-    [
-      "tree-plot",
-      {
-        "logs": [],
-        "omittedLogs": 0,
-        "sizing": {
-          "display": [
-            {
-              "fromWidth": 200,
-              "height": 112,
-              "slope": 0.5
-            },
-            {
-              "fromWidth": 664,
-              "height": 344,
-              "slope": 0
-            },
-            {
-              "fromWidth": 1000,
-              "height": 344,
-              "slope": 0
-            }
-          ]
-        },
-        "status": "finished",
-        "exports": [
-          {
-            "name": "plotTree",
-            "preview": "signal {isPicked: false, rows: []}"
-          }
-        ],
-        "controls": [
-          {
-            "kind": "chartPick",
-            "id": 0,
-            "label": "Nodes, Plot",
-            "axes": [
-              {
-                "kind": "points",
-                "channel": "points",
-                "title": "Nodes, Plot"
-              }
-            ],
-            "value": [
-              {
-                "kind": "all"
-              }
-            ],
-            "rowCount": 19
-          }
-        ],
-        "display": {
-          "kind": "figure",
-          "hash": "ade8f2de477d09bd65c30ea07b2d15f0e2c56e107b9db3a91770d792809fb7de"
         }
       }
     ],
@@ -1247,8 +1247,8 @@
     "waffles",
     "treemaps",
     "sunbursts",
-    "waterfalls",
     "trees",
+    "waterfalls",
     "flow",
     "funnels",
     "sankeys"

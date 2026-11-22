@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "notebookHash": "503a8dd3c2e57157b0126a1b1d53f456681265a44919147cc4f520e34576abf1",
+  "notebookHash": "82a774eb92e6d92771e368639517252a526fb8e68df5906d3038ca5f2d5961e5",
   "frameCssHash": "775f48eb9db286a925437d27448e2609131280e51776c66503978e8eeac6f113",
   "cells": [
     [
@@ -173,64 +173,6 @@
       }
     ],
     [
-      "bars-ggplot",
-      {
-        "logs": [],
-        "omittedLogs": 0,
-        "sizing": {
-          "display": [
-            {
-              "fromWidth": 200,
-              "height": 137.141,
-              "slope": 0.64286
-            },
-            {
-              "fromWidth": 696,
-              "height": 456,
-              "slope": 0
-            },
-            {
-              "fromWidth": 1000,
-              "height": 456,
-              "slope": 0
-            }
-          ]
-        },
-        "status": "finished",
-        "exports": [],
-        "controls": [
-          {
-            "kind": "chartPick",
-            "id": 0,
-            "label": "Kinds, ggplot2",
-            "axes": [
-              {
-                "kind": "category",
-                "channel": "x",
-                "title": "Kinds, ggplot2",
-                "categories": [
-                  "clear",
-                  "cloudy",
-                  "wet",
-                  "snow"
-                ],
-                "isOrdered": false
-              }
-            ],
-            "value": [
-              {
-                "kind": "all"
-              }
-            ]
-          }
-        ],
-        "display": {
-          "kind": "figure",
-          "hash": "d1448786c542bd3a52fe02394510a9c4c7c39145751834e8f495eba6fdae1d93"
-        }
-      }
-    ],
-    [
       "legend-altair",
       {
         "logs": [],
@@ -302,6 +244,64 @@
         "display": {
           "kind": "figure",
           "hash": "1eaca64a623803675ee0e0dae0407204af887fc9f81b076d9ec98ebea25c8348"
+        }
+      }
+    ],
+    [
+      "bars-ggplot",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 137.141,
+              "slope": 0.64286
+            },
+            {
+              "fromWidth": 696,
+              "height": 456,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 456,
+              "slope": 0
+            }
+          ]
+        },
+        "status": "finished",
+        "exports": [],
+        "controls": [
+          {
+            "kind": "chartPick",
+            "id": 0,
+            "label": "Kinds, ggplot2",
+            "axes": [
+              {
+                "kind": "category",
+                "channel": "x",
+                "title": "Kinds, ggplot2",
+                "categories": [
+                  "clear",
+                  "cloudy",
+                  "wet",
+                  "snow"
+                ],
+                "isOrdered": false
+              }
+            ],
+            "value": [
+              {
+                "kind": "all"
+              }
+            ]
+          }
+        ],
+        "display": {
+          "kind": "figure",
+          "hash": "d1448786c542bd3a52fe02394510a9c4c7c39145751834e8f495eba6fdae1d93"
         }
       }
     ],
@@ -961,7 +961,7 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "4ff536ea72012537aa366239cffaa3446bd35d3930c7dc486172014ac82570e7"
+          "hash": "1ce15098d21aff3a6e5ae07d1bed551e117823b0c4b9edb7d570c95775fdabeb"
         }
       }
     ],
@@ -1028,7 +1028,7 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "c30a09aff531c9e07f6262a5bc7662c33225da397fd3453a5febb0a20e3c3389"
+          "hash": "2389ceae22d6d4980f925dd921ed5f045c6a7d8e0b4d008caffae81fbcb4341b"
         }
       }
     ],
@@ -1094,7 +1094,7 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "0d905a29e986c55418a56e238eedc5cd25e0f244fc4d1d76af618808e7968dd4"
+          "hash": "dc6cb4c79b39822968d8190fd6a4597c1c7180d3cdcd948b8104bb6b9e5f9777"
         }
       }
     ]

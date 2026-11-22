@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "notebookHash": "d7ef6970108362bd65d4d3f2ead61bde1babdf462d12503db9f20bd9dca97c90",
+  "notebookHash": "0130213df0163de56c5724a9bb16cdc135b43157497deffcfabacf1a059280ac",
   "frameCssHash": "775f48eb9db286a925437d27448e2609131280e51776c66503978e8eeac6f113",
   "cells": [
     [
@@ -835,10 +835,35 @@
         "exports": [],
         "controls": []
       }
+    ],
+    [
+      "rigel",
+      {
+        "logs": [
+          {
+            "level": "log",
+            "text": "Rigel measures 12,000 K."
+          }
+        ],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [],
+        "controls": []
+      }
     ]
   ],
   "omitted": [
     "intro",
+    "clock-control",
+    "button-control",
+    "cell-imports",
+    "chart-controls",
+    "date-picks",
+    "reader-file",
+    "table-picks",
+    "packages",
+    "r-objects",
+    "language-bridge",
     "rules"
   ]
 }

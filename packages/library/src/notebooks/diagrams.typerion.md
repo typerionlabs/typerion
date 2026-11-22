@@ -5,14 +5,17 @@ summary: "Everything a diagram can show, in Mermaid and Graphviz, with an exampl
 ---
 
 <!-- cell intro -->
-A diagram is a fenced block in a text cell, written in Mermaid or Graphviz. Each diagram below shows its
-source above what it draws.
+Draw diagrams in text cells and put live values in their labels. Start with
+[Text cells](/examples/text-cells) if Markdown fences or live values are new to you.
+
+Use Mermaid for sequences and flowcharts, or Graphviz for dense graphs. Each example shows its
+source above the diagram.
 
 <!-- cell sequence -->
 ## A sequence, in Mermaid
 
-Mermaid draws many kinds of diagram that Graphviz can't, such as this sequence of what happens when you
-open a published notebook like this one.
+A sequence diagram shows messages in order. Here a reader searches a recorded table and changes a
+control before those cells have run live.
 
 <!-- cell opening {read="code output"} -->
 ```mermaid
@@ -21,21 +24,29 @@ sequenceDiagram
   participant Page
   participant Sandbox
   Reader->>Page: Opens a notebook
-  Page-->>Reader: Text, diagrams and values, ready
-  Page->>Sandbox: Runs the built code
-  Sandbox-->>Page: Live values
-  Reader->>Page: Searches a table
-  Page-->>Reader: Rows, published whole
-  Reader->>Page: Moves a Python slider
-  Page->>Sandbox: Starts Python, if not yet
+  Page-->>Reader: Text, recorded output and controls
+  Reader->>Page: Searches a recorded table
+  Page->>Page: Fetches the whole-table file on first query
+  Page-->>Reader: Matching rows
+  Reader->>Page: Changes a control before its cell runs
+  Page->>Page: Keeps the change
+  Page->>Sandbox: Runs cells needed for reading
+  Note over Sandbox: Starts Python if a cell needs it
+  Sandbox-->>Page: Live output with the kept change
 ```
 
 <!-- cell opening-notes -->
-The page arrives with its text, diagrams and values already in place, rendered ahead of time, and
-every figure holds its size from the first paint, so nothing moves as live values arrive. The
-notebook's code runs in a sandbox, on an origin of its own, apart from the page. Python starts only
-for a notebook with a Python cell: early on a fast connection once the page is idle, and otherwise
-when a reader reaches for it.
+The page arrives with recorded values and controls, plus figure sizes that reserve space while
+drawings load. Cell code runs on the sandbox's separate origin as cells approach the screen or other
+cells need their exports.
+
+A recorded table can answer a search before its cell runs live. On its first query, the page fetches
+the whole table as a file and searches it locally. Later queries reuse that file.
+
+A control change made before its cell runs stays visible and is applied when the live control is ready.
+Python starts when a cell needs it, including through an imported notebook.
+On a fast connection with data saving off, the page can prepare Python after load and idle when a
+Python-dependent section approaches.
 
 ```csv {#planets key=name set=kind}
 name,kind,rings,moons
@@ -69,7 +80,7 @@ export const moons = Object.fromEntries(
 ## Live values, in Mermaid
 
 A label can hold a live value, as a sentence can. Each count below comes from the cell above, so the
-diagram follows the table. Open **Edit** and untick a planet's rings to watch it change.
+diagram follows the table. Choose **Edit a copy** and uncheck Saturn's `rings` to watch both counts change.
 
 <!-- cell pipeline {read="code output"} -->
 ```mermaid
@@ -113,10 +124,9 @@ digraph {
 <!-- cell moons-intro -->
 ## Live values, in Graphviz
 
-The planets again, grouped by kind, each with its known moons from the table, as of June 2026 [@jupiterMoons; @saturnMoons; @uranusMoons;
-@neptuneMoons]. The planets and groups
-are written in the fence, and only the labels are live. Graphviz redraws a graph in a few
-milliseconds, so open **Edit**, change a moon count in the table, and the graph follows.
+The planets are grouped by kind, with their known moons as of June 2026 [@jupiterMoons; @saturnMoons; @uranusMoons; @neptuneMoons].
+The nodes and groups are written in the fence, while the labels read the table through `cell.counts.moons`.
+In **Edit a copy**, change Saturn's moon count and watch its label follow.
 
 <!-- cell moons {read="code output"} -->
 ```dot
@@ -140,14 +150,6 @@ digraph {
     Uranus -> Neptune }
 }
 ```
-
-<!-- cell choosing -->
-## When to reach for which
-
-- **Mermaid** for most diagrams, and for its many kinds: sequences, flowcharts, timelines, Gantt
-  charts and more.
-- **Graphviz** when a graph gets big or dense, or its values change quickly, since it lays out a graph
-  in a few milliseconds.
 
 ```bibtex {.references}
 @misc{jupiterMoons,

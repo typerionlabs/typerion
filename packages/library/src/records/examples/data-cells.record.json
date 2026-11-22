@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "notebookHash": "ca586eabc9cc87158fb9633abb0a8f712e6d9cc243f188361e5005ce02620d24",
-  "frameCssHash": "eb1711af9b606cb62152db324deeedad0550dcf7506d3c6feb3234d3c7ba931d",
+  "notebookHash": "1cae97cac7f7d3481e82aeccb3bb18262c014c1ba894eccfe5edd562ec206b03",
+  "frameCssHash": "775f48eb9db286a925437d27448e2609131280e51776c66503978e8eeac6f113",
   "cells": [
     [
       "planets",
@@ -112,6 +112,30 @@
           "rowCount": 8,
           "whole": "af21747ebf397ffee1b333e56adffc1bedc003afa8f32c38683629b2b2532628"
         }
+      }
+    ],
+    [
+      "lookups",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "ringed",
+            "preview": "[\"Jupiter\", \"Saturn\", \"Uranus\", \"Neptune\"]",
+            "isExpandable": true
+          },
+          {
+            "name": "saturnKind",
+            "preview": "\"gas giant\""
+          },
+          {
+            "name": "saturnMoons",
+            "preview": "293"
+          }
+        ],
+        "controls": []
       }
     ],
     [
@@ -226,30 +250,6 @@
           ],
           "whole": "af21747ebf397ffee1b333e56adffc1bedc003afa8f32c38683629b2b2532628"
         }
-      }
-    ],
-    [
-      "lookups",
-      {
-        "logs": [],
-        "omittedLogs": 0,
-        "status": "finished",
-        "exports": [
-          {
-            "name": "ringed",
-            "preview": "[\"Jupiter\", \"Saturn\", \"Uranus\", \"Neptune\"]",
-            "isExpandable": true
-          },
-          {
-            "name": "saturnKind",
-            "preview": "\"gas giant\""
-          },
-          {
-            "name": "saturnMoons",
-            "preview": "293"
-          }
-        ],
-        "controls": []
       }
     ],
     [
@@ -485,7 +485,9 @@
   "omitted": [
     "intro",
     "reading",
+    "picking",
     "following",
+    "kind-reading",
     "python",
     "r",
     "sql",

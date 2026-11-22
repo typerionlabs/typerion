@@ -6,9 +6,11 @@ preview: "planets"
 ---
 
 <!-- cell intro -->
-A data cell is a small table you type into. Other cells read it like any other cell, by its name and
-its columns. This one holds the eight planets: what kind each is, its known moons as of June 2026 [@jupiterMoons; @saturnMoons; @uranusMoons; @neptuneMoons],
-whether it has rings, and when it was discovered, left blank for the planets known since antiquity.
+Create a typed table in a data cell, then read its rows from TypeScript, Python, R or SQL.
+The examples assume you know how a cell imports another cell's exports.
+
+This table holds the eight planets: their kinds, known moons as of June 2026 [@jupiterMoons; @saturnMoons; @uranusMoons; @neptuneMoons],
+rings and discovery dates. A blank date means the planet was known since antiquity.
 
 ```csv {#planets key=name set=kind read=output}
 name,kind,moons,rings,discovered
@@ -22,6 +24,30 @@ Uranus,ice giant,29,true,1781-03-13
 Neptune,ice giant,16,true,1846-09-23
 ```
 
+<!-- cell reading -->
+## Reading rows and keys
+
+A cell imports the whole table as `rows`. The data cell's `key=name` also provides `byName`, so
+`byName.Saturn` reads Saturn's row, and `set=kind` limits that column to the kinds in the table.
+
+Columns keep their types: `moons` is a number, `rings` is a boolean and `discovered` is a date.
+A blank date is `undefined` in TypeScript.
+
+```ts {#lookups read="code output"}
+import {byName, rows} from 'cell:planets';
+
+// A name the table doesn't hold, such as byName.Saturnn, is an error here.
+export const saturnMoons = byName.Saturn.moons;
+export const saturnKind = byName.Saturn.kind;
+
+export const ringed = rows.filter(planet => planet.rings).map(planet => planet.name);
+```
+<!-- cell picking -->
+## Picking rows
+
+Use `table(rows, {select: 'many', key: 'name'})` to let a reader pick planets. The key keeps each
+pick on its planet when a value changes. Select Saturn here, then look at the chart below.
+
 ```ts {#picker read="code output"}
 import {table} from 'typerion:view';
 import {rows} from 'cell:planets';
@@ -31,28 +57,14 @@ import {rows} from 'cell:planets';
 export const picked = table(rows, {select: 'many', key: 'name'});
 ```
 
-<!-- cell reading -->
-## Reading it
-
-A cell imports the table's `rows`, or one planet by its name from `byName`. Each column keeps what it
-holds: moons are numbers, rings are checked or not, and a discovery is a date, or nothing at all.
-
-```ts {#lookups read="code output"}
-import {byName, rows} from 'cell:planets';
-
-// A name the table doesn't hold, such as byName.Saturnn, is an error here.
-export const saturnMoons = byName.Saturn.moons;
-export const saturnKind = byName.Saturn.kind;
-
-// A checkbox reads as true or false.
-export const ringed = rows.filter(planet => planet.rings).map(planet => planet.name);
-```
 
 <!-- cell following -->
 ## A chart from the rows
 
-The chart reads every row. Change a value and the chart follows, with no Run. Open **Edit** to try it.
-Pick planets in the table above, and the chart shows them in full color and the rest muted.
+The chart reads the table's rows and the reader's picks. Selected planets stay in full color while
+the others fade. With no planets selected, every bar stays in full color.
+
+In **Edit a copy**, change Saturn's moon count in the grid and watch its bar follow without pressing **Run**.
 
 ```ts {#moons read="code output"}
 import {chart} from 'typerion:view';
@@ -97,6 +109,10 @@ export const kinds = chart(
   {pick: 'color', label: 'Kinds'}
 );
 ```
+<!-- cell kind-reading -->
+Choose **gas giant** under the chart to total the moons of that kind. The cell below reads
+`kinds.get()` and uses `contains` to keep the matching rows. Clear the pick to include every kind.
+
 
 ```ts {#kind-moons read="code output"}
 import {rows} from 'cell:planets';
@@ -112,8 +128,8 @@ export const moonsOfKinds = rows.filter(({kind}) => pick.contains(kind)).reduce(
 <!-- cell python -->
 ## From Python
 
-Python reads the same table, by the same names. A row is a dictionary of its columns, and a blank is
-`None`.
+Python reads `rows` as a list of dictionaries and `byName` as a dictionary of rows. A blank date is
+`None`. This example totals the gas giants' moons and reads Uranus's discovery year.
 
 ```python {#giants read="code output"}
 from cell.planets import byName, rows
@@ -131,7 +147,8 @@ __all__ = ['gas_giant_moons']
 <!-- cell r -->
 ## From R
 
-R reads the same table as a data frame, by the same names, and a blank is `NA`.
+R reads `rows` as a data frame, with `NA` for a blank date. This example counts the ringed planets
+and groups the moon counts by kind.
 
 ```r {#ringed shares="" read="code output"}
 planets <- cell.planets::rows
@@ -145,8 +162,8 @@ typerion::table(aggregate(moons ~ kind, data = planets, FUN = sum))
 <!-- cell sql -->
 ## From SQL
 
-A SQL cell names the table as `cell.planets`, and DuckDB answers the question in the browser. Its
-result is a table too, typed by its columns for the cells that read it.
+A SQL cell reads the table as `cell.planets`. This query counts planets, moons and ringed planets
+by kind. [SQL cells](/examples/sql-cells) shows joins and queries controlled by a reader.
 
 ```sql {#by-kind columns="kind:text planets:number moons:number ringed:number" read="code output"}
 select kind, count(*) as planets, sum(moons) as moons, count(*) filter (where rings) as ringed
@@ -158,13 +175,16 @@ order by moons desc
 <!-- cell filling -->
 ## Filling one in
 
-- **Paste** rows from a spreadsheet straight into the grid.
-- **Import table** in the cell's ⋯ menu adds a CSV or TSV file's rows, and **Export CSV** saves the table
-  as a file.
-- **A value that doesn't fit,** such as a word among numbers, is marked in the grid, and the cells that
-  read the table wait for it. Fix the value, or change the column's type from its header.
-- **A big table,** of thousands of rows, is better kept as a data file beside the notebook. The grid
-  says so when a table grows that large.
+Open **Edit a copy** to work in the grid.
+
+- Paste rows from a spreadsheet into the grid.
+- Choose **Import table…** in the cell's ⋯ menu to replace the table or append rows from CSV or TSV.
+  **Export CSV** saves it as a file.
+- A value that does not fit its column's type is marked in the grid. Cells that read the table wait
+  until you fix it or change the type from the column header.
+
+A notebook cannot carry separate data files yet. For a larger table, read a public URL that permits
+cross-origin requests, or let the reader choose a file as in [Files](/examples/files).
 
 ```bibtex {.references}
 @misc{jupiterMoons,

@@ -6,16 +6,24 @@ preview: "palette"
 ---
 
 <!-- cell intro -->
-A reader's own file, read in the browser. Choose one, or drop it on the box, and the cells below read
-it with their language's own tools. The file never leaves your browser: nothing is uploaded, and a reload
-forgets it.
+Read a reader's CSV, text file or photo with TypeScript, Python or R. The examples assume you know
+how to import another cell and draw a table or chart in your language.
+
+Choose a file or drop it on a file control. These examples read it in your browser without uploading
+it, and a reload clears the choice.
 
 <!-- cell csv-intro -->
 ## A table of your own
 
-Choose a CSV or a TSV in any of the three languages. Until you do, each reads the sample below, the
-rain in Bergen month by month. The chart draws the first column against the first column of numbers, a
-bar for each of the first 60 rows, and the summary describes every column, so any table works.
+Each language has its own file control. Choose a CSV or TSV in the example you want to try.
+Until you do, it uses a bundled sample of monthly rain in Bergen.
+
+Each example shows the table, a chart and a SQL summary. The chart uses the first column for labels
+and the first numeric column for bars, showing at most 60 rows.
+If the table has no rows or no numeric column, the example prints a message instead.
+
+Try a file with columns `label,amount` and two rows, `First,3` and `Second,7`.
+The chart should show two bars, and the summary should describe both columns.
 
 ```csv {#sample key=month read=""}
 month,rain_mm,rainy_days
@@ -36,8 +44,8 @@ Dec,265,21
 <!-- cell ts-intro -->
 ### TypeScript
 
-`file` gives the browser's own `File`, and d3-dsv parses its text. `isEmpty` says whether there is one
-yet, so the sample can stand in.
+`file` returns a signal holding the browser's `File`. Check `isEmpty` to use the sample until a file
+is chosen, then read the file with `.get()` and parse its text with d3-dsv.
 
 ```ts {#ts-csv read="code output"}
 import {csvParse, tsvParse} from 'd3-dsv';
@@ -112,10 +120,16 @@ select column_name as column, column_type as type, min, max, approx_unique as di
 from (summarize select * from cell.ts_csv.rows)
 ```
 
+<!-- cell summary-reading -->
+DuckDB's `summarize` describes each column. Here `distinct` is an approximate count and `blank` is
+the percentage of missing values, so `0` means no values are missing.
+
+
 <!-- cell py-intro -->
 ### Python
 
-`ui.file` gives a path, so pandas reads it as it reads any file. It is `None` until there is one.
+`ui.file` returns a path-like file that pandas can read directly, or `None` before a choice.
+This example detects commas or tabs and keeps nullable whole-number columns as integers.
 
 ```py {#py-csv read="code output"}
 import pandas as pd
@@ -168,8 +182,8 @@ from (summarize select * from cell.py_csv.frame)
 <!-- cell r-intro -->
 ### R
 
-`typerion::file` gives a path too, so `read.csv` reads it. It is `NULL` until there is one, and
-`$name`, `$size` and `$type` describe the file.
+`typerion::file` returns a path that `read.csv` can read, or `NULL` before a choice.
+Its `$name`, `$size` and `$type` describe the file. Here the filename's `.tsv` extension selects tabs.
 
 ```r {#r-csv read="code output"}
 csv <- typerion::file(accept = c(".csv", ".tsv"))
@@ -215,8 +229,11 @@ from (summarize select * from cell.r_csv.frame)
 <!-- cell text-intro -->
 ## Words in a text
 
-Choose a text file, such as notes or a chapter, to count its words and see the ones it uses most. This
-one has no sample, so it waits for yours.
+Choose a text file to count all its words and list the ten most frequent words of at least four
+characters. Try `Rain rain sunshine and clouds.`: the count is five, and `rain` appears twice.
+
+This example has no sample. Calling `.get()` on an empty TypeScript file control waits for a file,
+so the dependent text waits too.
 
 ```ts {#words read="code output"}
 import {file} from 'typerion:input';
@@ -250,8 +267,9 @@ Words in it: ${cell.words.wordCount}.
 <!-- cell palette-intro -->
 ## The colors of a photo
 
-Choose a photo, or take one on a phone, to find its main colors. Pillow redraws it in just those colors,
-and the slider sets how many. Until you choose one, it is Greg's cat.
+Choose a JPEG, PNG or WebP photo, or take one on a phone, to find its main colors.
+Move **Colors** to change how many colors Pillow uses to redraw it. Until you choose a photo,
+the example uses the sample cat.
 
 ```py {#palette read="code output"}
 import base64

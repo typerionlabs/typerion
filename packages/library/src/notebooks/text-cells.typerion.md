@@ -6,8 +6,11 @@ preview: "formulas"
 ---
 
 <!-- cell intro -->
-Each cell shows its Markdown above what a reader sees. Move the slider and watch the values in the
-text, and in the formula, follow it.
+Write text cells that combine Markdown with values from the cells above them. The examples use a
+TypeScript cell's exports, so start with [TypeScript imports](/examples/typescript-imports) if those are new to you.
+
+Each text cell shows its Markdown above the rendered text. Move **Radius** and watch the values in
+the sentence and formula change.
 
 ```ts {#circle read="code output"}
 import {slider} from 'typerion:input';
@@ -28,8 +31,8 @@ Text is Markdown: **bold**, *italic*, `code`, [links](https://commonmark.org), a
 <!-- cell values {read="code output"} -->
 ## Values
 
-A cell above is `cell.<name>`, and its exports are typed. A value follows its cell as it runs: a circle
-of radius ${cell.circle.radius} cm has an area of ${cell.circle.area} cm².
+Write a live value as `${cell.<name>.<export>}` to read an export from a cell above. Here `circle`
+exports `radius` and `area`: a circle of radius ${cell.circle.radius} cm has an area of ${cell.circle.area} cm².
 
 <!-- cell formulas {read="code output"} -->
 ## Formulas
@@ -44,9 +47,11 @@ A dollar before a number stays money: it costs $5.
 <!-- cell sources {read="code output"} -->
 ## Sources and notes
 
-A citation, written as pandoc writes one, cites a source from the notebook's own list, or several
-separated by semicolons: π's digits run on without end, and never repeat [@oeisPi; @niven1947]. A
-note[^aside] is numbered, and listed under the cell that defines it.
+Write `[@key]` to cite an entry in the notebook's BibTeX sources, or separate several keys with
+semicolons: π's digits run on without end and never repeat [@oeisPi; @niven1947].
+
+A note[^aside] is numbered and listed under the cell that defines it. Write its definition as
+`[^aside]:` followed by the note's text.
 
 [^aside]: An aside that would break the sentence.
 

@@ -5,20 +5,18 @@ summary: "Each country's population on a map, in Vega-Lite, Altair and ggplot2, 
 ---
 
 <!-- cell intro -->
-Where things are: each country's population on a map of the world, drawn in every language whose chart
-library draws maps, Vega-Lite, Altair and ggplot2, as the Financial Times' Visual Vocabulary's spatial
-charts. Each has hover details, "Show data" and the keyboard, and a click or a tap picks countries, which
-a query lists. [Charts](/examples/charts) shows how a pick works.
+Draw a population map in TypeScript, Python and R, then use picked countries in a SQL query.
+Start with [Charts](/examples/charts) if you have not used `chart` or a pick before.
+
+The examples pass Vega-Lite, Altair and ggplot2 charts to `chart`.
+Each uses the same population rows and country shapes, so a pick can feed the same query.
 
 <!-- cell spatial -->
-## Spatial
+## Country data
 
-<!-- cell maps -->
-### Map
-
-Each country's population, from Natural Earth's estimates [@naturalEarth], on its 1:110 million shapes.
-Hover or tap a country for its name and population, and click or tap countries to pick them. The query
-under the maps lists every country picked on any of the three.
+The `countries` data cell holds names, continents and population estimates from Natural Earth
+[@naturalEarth]. Its rows match the countries and territories in the 1:110 million shapes used here.
+The map's coverage follows that shape file.
 
 ```csv {#countries key=country set=continent read=""}
 country,continent,population
@@ -201,6 +199,22 @@ Zimbabwe,Africa,14645468
 eSwatini,Africa,1148130
 ```
 
+<!-- cell maps -->
+## Draw and pick countries
+
+The shapes come from `/data/countries-110m.json`, a TopoJSON file served by Typerion.
+Vega-Lite and Altair look up each `country` in the shapes' `properties.name`.
+R reads the shapes with `sf`, splits them at the dateline and merges them with the population rows.
+When adapting the example to another dataset, match the names on both sides of that join.
+
+Color uses a logarithmic population scale, so equal steps in color represent ratios rather than
+equal numbers of people. All three maps use an Equal Earth projection.
+Hover for a country's name and population, or choose **Show data** to inspect the rows.
+
+With the `points` pick, click or tap countries to toggle them in the pick.
+The SQL query below the maps combines picks from all three with `union`, which removes duplicates,
+then sorts by population. Pick the same country on two maps to see that it appears only once.
+
 ```ts {#world-vega read="code output"}
 import {chart} from 'typerion:view';
 import {rows} from 'cell:countries';
@@ -280,14 +294,6 @@ order by population desc
 ```
 
 ```bibtex {.references}
-@misc{openMeteo,
-  author = {{Open-Meteo}},
-  title = {Historical Weather API},
-  year = {2026},
-  url = {https://open-meteo.com/en/docs/historical-weather-api},
-  licence = {CC BY 4.0}
-}
-
 @misc{naturalEarth,
   author = {{Natural Earth}},
   title = {Admin 0 – Countries, 1:110m},

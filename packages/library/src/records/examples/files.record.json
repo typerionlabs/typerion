@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "notebookHash": "c6d836c281ba22c85d2171988084dc59545a49ed6d489355b19eeefea4cfd5b3",
+  "notebookHash": "00e4ba760432849bfb6049ded3e397eb7596b0587688f5cb2260a5e8c5f0a519",
   "frameCssHash": "775f48eb9db286a925437d27448e2609131280e51776c66503978e8eeac6f113",
   "cells": [
     [
@@ -809,6 +809,7 @@
     "intro",
     "csv-intro",
     "ts-intro",
+    "summary-reading",
     "py-intro",
     "r-intro",
     "text-intro",

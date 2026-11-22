@@ -6,16 +6,16 @@ preview: "series-plotly"
 ---
 
 <!-- cell intro -->
-A chart can be an input. Pick a stretch of it, by dragging across it or with the controls under it,
-and the cells that read the pick run again with it. The pick is in the data's own units, days here,
-in every language and every chart library, so a cell reads it the same way whichever library drew
-the chart.
+Make a chart an input, then use its pick to filter another cell's data. The examples assume you can
+import a cell's rows and draw a chart in TypeScript, Python or R.
+
+Drag across a chart or use the controls under it to pick values in the data's own units.
+Cells that read the pick run again when it changes.
 
 The data is a year of Seattle's weather, 2025, from Open-Meteo's historical archive [@openMeteo]: each
-day's high, its rain, and its kind, which is Open-Meteo's weather code, grouped. The same year is drawn
-as every kind of chart in [Over time and spread](/examples/over-time-and-spread),
-[Comparing](/examples/comparing) and [Parts and flows](/examples/parts-and-flows), and
-[Maps](/examples/maps) draws the world.
+day's high in °C, rain in millimeters and weather code grouped into `clear`, `cloudy`, `wet` or `snow`.
+For examples organized by chart type, see [Over time and spread](/examples/over-time-and-spread),
+[Comparing](/examples/comparing), [Parts and flows](/examples/parts-and-flows) and [Maps](/examples/maps).
 
 ```csv {#days key=day set=kind read=""}
 day,high,rain,kind
@@ -387,11 +387,14 @@ day,high,rain,kind
 ```
 
 <!-- cell libraries -->
-## One pick, every library
+## Picking a date range
 
-Each chart below draws the same highs, and each picks a range of days the same way: drag across the
-chart, or set the dates under it. Each library is written as its authors write it, with one word more,
-`pick`.
+These charts draw the same daily highs with independent picks. Drag across one or set its dates
+to select a range. In TypeScript, pass `{pick: 'x'}` as an options object. Python uses `pick='x'`,
+and R uses `pick = "x"`.
+
+The examples use each library's own chart object. Typerion reads its axes so the range contains
+dates in every language.
 
 ```ts {#vega read="code output"}
 import {chart} from 'typerion:view';
@@ -486,8 +489,11 @@ ggplot_days <- typerion::chart(
 <!-- cell across -->
 ## A pick across languages
 
-The ggplot2 chart above is drawn in R, and its pick crosses to TypeScript and SQL like any value it
-shares: TypeScript reads it as a `Pick<Date>`, and SQL reads its range after `between`.
+The **Days, ggplot2** pick supplies a date range to TypeScript and SQL. Set that chart's start date to
+July 1 and end date to July 31: `pickedDays` below becomes 31, and the query groups those days by weather kind.
+
+TypeScript reads this R export as a `Pick<Date>` and filters with `contains`. SQL reads the same
+range after `between`. Other charts' date picks are independent and do not change these results.
 
 ```ts {#warmest read="code output"}
 import {rows} from 'cell:days';
@@ -511,8 +517,9 @@ order by days desc
 <!-- cell categories -->
 ## Categories
 
-A chart of categories picks categories: click a bar, or drag across several, and the pills under it pick
-the same way by keyboard. Nothing picked means every kind.
+On a category axis, `pick: 'x'` selects categories. Click a bar or drag across several, or use the
+controls under the chart. Choose **clear** to show its days in the table below.
+With nothing selected, the table includes every kind.
 
 ```ts {#kinds read="code output"}
 import {chart} from 'typerion:view';
@@ -551,10 +558,12 @@ table(rows.filter(({kind}) => pick.contains(kind)));
 <!-- cell series -->
 ## Series
 
-Each day's rain against its high, a series for each kind of day. The pills under each chart pick its
-series, each with a dot in the series' color, and a click on a legend's entry picks one too in Vega-Lite,
-Matplotlib and ggplot2. Plotly's legend still hides a series, as Plotly's does. The query under the
-charts reads the kinds picked on the ggplot2 chart.
+Use `pick: 'color'` to select series by name. Each chart plots daily rain against the high, with a
+series for each kind of day. The controls under each chart select its series.
+
+In Vega-Lite, Matplotlib and ggplot2, clicking a legend entry also selects a series.
+Plotly's legend hides a series instead, so use its controls below the chart to make a pick.
+Choose **wet** under **Kinds, ggplot2** and the query below returns only that kind.
 
 ```ts {#series-vega read="code output"}
 import {chart} from 'typerion:view';
@@ -637,9 +646,12 @@ order by days desc
 <!-- cell one-day -->
 ## One mark
 
-A chart picks one mark when its author asks for `pick: 'point'`. Click or tap a mark, or step to it
-with the arrow keys and press Enter, and click it again to let it go. "Show data" picks the same mark by
-its row. Until a reader picks, nothing is picked.
+Use `pick: 'point'` to select one mark and read its `row`. Until a reader picks, there is no row.
+Click or tap a mark, or navigate with the arrow keys and press Enter. Select it again to clear it.
+
+Open **Show data** on the Vega-Lite chart and select a day's row: `picked` below shows its date
+and rain. The Python example picks a month's rain, while the R example picks a month's mean high
+and passes that month's date to SQL.
 
 ```ts {#rain read="code output"}
 import {chart} from 'typerion:view';
@@ -769,10 +781,11 @@ chart(figure, alt="Seattle's rain against its high, each day of 2025, drawn with
 ```
 
 <!-- cell way-out -->
-## Any library at all
+## A custom 3D view
 
-A chart from any npm package draws in a TypeScript cell, fed by any language's cell, with Typerion's
-controls beside it. Here a Python cell lays out each day of the year, and three.js draws it in 3D.
+A browser-compatible npm package can draw in a TypeScript view without using `chart`.
+Here Python turns the weather into 3D coordinates, and three.js draws them.
+Move **Turn** to rotate the scene.
 
 ```python {#cloud read="code output"}
 from cell.days import rows
@@ -865,10 +878,11 @@ canvas {
 <!-- cell plotly -->
 ## Plotly's own extras
 
-Plotly draws through `chart` too, in Python and R, in the same look, and brings what only it has. Its
-lasso picks days themselves rather than a stretch of them: lasso a few, or tick them under Show data,
-and each comes back as a row with its day, which joins it to the data in the table below. Plotly draws
-in 3D as well.
+Plotly supports picking several marks with `pick='points'`. Use its lasso or select rows under
+**Show data**: the table below shows the chosen days with their weather.
+The `hover_data=['day']` option keeps each day's identifier in the picked row so Python can join it back to the table.
+
+The next example uses Plotly's 3D chart. Drag it to rotate the view.
 
 ```python {#lasso read="code output"}
 import pandas as pd
@@ -919,9 +933,8 @@ chart(figure, alt="Seattle's 2025 in 3D, each day's high and rain along the year
 <!-- cell plotly-r -->
 ## Plotly in R
 
-R's plotly turns a ggplot into a Plotly chart with one call, `ggplotly()`, which keeps ggplot2's look
-and adds Plotly's hover and pick. Its packages are heavy, about 50 MB more than ggplot2's the first
-time, so it comes last.
+R's `ggplotly()` converts a ggplot into a Plotly chart with hover details and a pick.
+Here `dynamicTicks = TRUE` preserves the date axis as the chart zooms, so `pick = "x"` returns a date range.
 
 ```r {#ggplotly shares="" read="code output"}
 library(ggplot2)
