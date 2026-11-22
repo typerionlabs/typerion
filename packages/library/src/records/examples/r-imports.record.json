@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "notebookHash": "f46fc349352adc87197f571bd85763e3866789fd4d22c52cc01f26bdfd5e9bd9",
+  "notebookHash": "0130213df0163de56c5724a9bb16cdc135b43157497deffcfabacf1a059280ac",
   "frameCssHash": "775f48eb9db286a925437d27448e2609131280e51776c66503978e8eeac6f113",
   "cells": [
     [
@@ -842,7 +842,7 @@
         "logs": [
           {
             "level": "log",
-            "text": "Rigel measures 12,100 K."
+            "text": "Rigel measures 12,000 K."
           }
         ],
         "omittedLogs": 0,

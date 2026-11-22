@@ -5,10 +5,29 @@ summary: "Five kinds of JavaScript library a cell can import, from a 3D renderer
 ---
 
 <!-- cell intro -->
-Any package on npm imports by name. The host fetches it from esm.sh at an exact version, gives the
-editor its types, and runs it in the notebook's sandbox. Each cell below is one kind of library: a 3D
-renderer, a charting toolkit, a styling library, one built on WebAssembly, and one with no types at
-all. None of them needs anything from its author but the import.
+Import browser-compatible npm packages directly into TypeScript cells, with no install command.
+These examples assume you know TypeScript's `import` and `export` syntax.
+
+## An import and a function call
+
+`hash-wasm` computes a SHA-256 digest using WebAssembly in the sandbox. A cell can `await` the result
+and export it like any other value. Choose **Edit a copy**, change `'typerion'` to `'hello'`, and run
+the cell to see a different digest.
+
+```ts {#digest read="code output"}
+import {sha256} from 'hash-wasm';
+
+export const digest = await sha256('typerion');
+```
+
+<!-- cell cube-intro -->
+## A package with a view
+
+`three` draws a 3D scene, and `ArcballControls` comes from the package's `addons` subpath. Drag the
+cube to turn it.
+
+The HTML tab supplies `<div data-view>`, which the code reads as `view` from `typerion:view`. The
+package draws inside that element, with the CSS tab setting its shape.
 
 ```ts {#cube read="code output"}
 import * as THREE from 'three';
@@ -73,6 +92,12 @@ canvas:active {
 }
 ```
 
+<!-- cell axis-intro -->
+## A package with a control
+
+`d3` draws an SVG axis inside the view. Move **Decades** to change its upper limit: at 3, the axis runs
+from 1 to 1,000. The `effect` reads the slider's signal and redraws the axis when it changes.
+
 ```ts {#axis read="code output"}
 import {axisBottom, scaleLog, select} from 'd3';
 import {slider} from 'typerion:input';
@@ -105,6 +130,12 @@ svg {
 }
 ```
 
+<!-- cell badge-intro -->
+## A package that writes CSS
+
+`goober` returns a class name for the CSS in `css`. Applying that class to a span gives the badge its
+rounded border. The HTML tab supplies the paragraph that holds it, and the CSS tab centers it.
+
 ```ts {#badge read="code output"}
 import {css} from 'goober';
 import {view} from 'typerion:view';
@@ -135,28 +166,28 @@ p {
 }
 ```
 
-```ts {#digest read="code output"}
-import {sha256} from 'hash-wasm';
+<!-- cell sound-intro -->
+## A package without types
 
-// hash-wasm runs SHA-256 in WebAssembly, which it compiles in the sandbox.
-export const digest = await sha256('typerion');
-```
+`jsfxr` generates sound parameters in `coin`; this cell does not play audio. Its import has a warning
+because the checker cannot find type declarations. The cell still runs, but the checker treats the
+package's values as `any` and cannot catch mistakes in how you use them.
 
 ```ts {#sound read="code output"}
 import {sfxr} from 'jsfxr';
 
-// jsfxr has no types, on npm or anywhere else. The editor says so at the import and treats its values
-// as any, and the cell runs anyway.
 export const coin = sfxr.generate('pickupCoin');
 ```
 
 <!-- cell rules -->
-## What the host does for every package
+## Version pins and types
 
-It pins the version on first import, so a notebook runs the same code tomorrow. It finds the types
-esm.sh names, then those a package's types package maps to a subpath, and warns where there are none.
-It loads every package after the page has painted, so a heavy library never holds up the page,
-only its own cell and the cells after it.
+Typerion fetches npm packages from esm.sh and records their exact versions in the notebook's lock.
+In edit mode, open **Dependencies** to see the pins for these examples.
+
+The editor loads declarations from the package or its types package, including declarations for
+subpaths such as `three/addons/controls/ArcballControls.js`. When neither supplies types, it shows the
+warning demonstrated by `jsfxr`.
 
 ```toml {.lock}
 [npm]

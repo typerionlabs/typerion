@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "notebookHash": "9dc03425e18a7dad549f6211cd1eec706b058f9b8da4b0395ab4013aafdf0e8d",
+  "notebookHash": "f64888bc2672b208226ebff8b8cfb3f72e4763d17801e71c42ace256bf7b3a33",
   "frameCssHash": "775f48eb9db286a925437d27448e2609131280e51776c66503978e8eeac6f113",
   "cells": [
     [
@@ -201,6 +201,9 @@
   ],
   "omitted": [
     "intro",
+    "months-intro",
+    "spell-intro",
+    "summary-intro",
     "torch",
     "rules"
   ]

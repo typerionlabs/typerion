@@ -504,7 +504,7 @@ cell name in camel case, so `star-colors` becomes `starColors`; leave the export
 A placeholder given a signal follows it: the slider is at ${cell.gauge.amount}% and today is
 ${cell.signals.weekday}. Calling `.get()` inside a placeholder is a top-level read, so this whole
 text cell runs again when the slider moves: twice the amount is ${cell.gauge.amount.get() * 2}.
-The summary is "${cell.signals.summary}", and the effect has run ${cell.signals.changes} times.
+The summary is "${cell.signals.summary}". The effect's run count is ${cell.signals.changes}.
 
 Write a citation as `[@oeis]` to cite the notebook's own source list [@oeis]. Importing `PHI`
 does not add a citation; its source belongs to the constants set.
