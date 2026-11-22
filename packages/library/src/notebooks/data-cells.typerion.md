@@ -193,7 +193,7 @@ cross-origin requests, or let the reader choose a file as in [Files](/examples/f
   year = {2026},
   publisher = {Wikipedia},
   url = {https://en.wikipedia.org/wiki/Moons_of_Jupiter},
-  licence = {CC BY-SA 4.0}
+  license = {CC BY-SA 4.0}
 }
 
 @misc{saturnMoons,
@@ -202,7 +202,7 @@ cross-origin requests, or let the reader choose a file as in [Files](/examples/f
   year = {2026},
   publisher = {Wikipedia},
   url = {https://en.wikipedia.org/wiki/Moons_of_Saturn},
-  licence = {CC BY-SA 4.0}
+  license = {CC BY-SA 4.0}
 }
 
 @misc{uranusMoons,
@@ -211,7 +211,7 @@ cross-origin requests, or let the reader choose a file as in [Files](/examples/f
   year = {2026},
   publisher = {Wikipedia},
   url = {https://en.wikipedia.org/wiki/Moons_of_Uranus},
-  licence = {CC BY-SA 4.0}
+  license = {CC BY-SA 4.0}
 }
 
 @misc{neptuneMoons,
@@ -220,7 +220,7 @@ cross-origin requests, or let the reader choose a file as in [Files](/examples/f
   year = {2026},
   publisher = {Wikipedia},
   url = {https://en.wikipedia.org/wiki/Moons_of_Neptune},
-  licence = {CC BY-SA 4.0}
+  license = {CC BY-SA 4.0}
 }
 
 ```

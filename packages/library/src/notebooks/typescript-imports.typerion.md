@@ -86,7 +86,7 @@ export const amount = slider({min: 0, max: 100, value: 40, step: 0.01, unit: '%'
 export const isFilled = toggle({value: true, label: 'Fill the gauge'});
 
 // A handful of options is a row of chips, which wraps on a narrow phone rather than hiding one. The
-// options are the inks above, less the grey the gauge keeps for its hand.
+// options are the inks above, less the gray the gauge keeps for its hand.
 export const ink = choice({options: INKS.filter(name => name !== 'grey'), value: 'blue'});
 
 // Seconds elapsed while playing, with play and restart buttons. It starts over after ten seconds.
@@ -119,7 +119,7 @@ effect(() => {
 // The drawing runs again whenever a signal it read changes, the frame resizes, or the theme flips, in
 // place, without running the cell again.
 canvas(({context, width, height, color}) => {
-  const centre = {x: width / 2, y: height / 2};
+  const center = {x: width / 2, y: height / 2};
   const radius = Math.min(width, height) / 2 - RING_WIDTH;
   const fraction = amount.get() / 100;
   context.lineWidth = RING_WIDTH;
@@ -127,7 +127,7 @@ canvas(({context, width, height, color}) => {
   context.strokeStyle = color(ink.get());
   context.globalAlpha = isFilled.get() ? 1 : 0.2;
   context.beginPath();
-  context.arc(centre.x, centre.y, radius, -Math.PI / 2, -Math.PI / 2 + fraction * Math.PI * 2);
+  context.arc(center.x, center.y, radius, -Math.PI / 2, -Math.PI / 2 + fraction * Math.PI * 2);
   context.stroke();
   context.globalAlpha = 1;
 
@@ -135,8 +135,8 @@ canvas(({context, width, height, color}) => {
   context.lineWidth = 4;
   context.strokeStyle = color('grey');
   context.beginPath();
-  context.moveTo(centre.x, centre.y);
-  context.lineTo(centre.x + Math.cos(turn) * (radius - RING_WIDTH), centre.y + Math.sin(turn) * (radius - RING_WIDTH));
+  context.moveTo(center.x, center.y);
+  context.lineTo(center.x + Math.cos(turn) * (radius - RING_WIDTH), center.y + Math.sin(turn) * (radius - RING_WIDTH));
   context.stroke();
 
   words.set(`${amount.get()}% in ${ink.get()}`);
@@ -587,7 +587,7 @@ table(
   year = {2026},
   publisher = {OEIS Foundation Inc.},
   url = {https://oeis.org},
-  licence = {CC BY-SA 4.0}
+  license = {CC BY-SA 4.0}
 }
 ```
 

@@ -165,15 +165,15 @@ effect(() => {
   const {width} = size.get();
   const trackWidth = width * TRACK_FRACTION;
   const radius = width / 2 - trackWidth;
-  const centre = width / 2;
+  const center = width / 2;
   app.renderer.resize(width, width);
   // An arc joins on from wherever the pen last stopped, so the pen moves to its start first.
   ring
     .clear()
-    .circle(centre, centre, radius)
+    .circle(center, center, radius)
     .stroke({width: trackWidth, color: ink, alpha: TRACK_ALPHA})
-    .moveTo(centre, centre - radius)
-    .arc(centre, centre, radius, START, START + (level.get() / 100) * Math.PI * 2)
+    .moveTo(center, center - radius)
+    .arc(center, center, radius, START, START + (level.get() / 100) * Math.PI * 2)
     .stroke({width: trackWidth, color: ink});
   app.render();
 });
@@ -235,7 +235,7 @@ const track = new THREE.Mesh(
   new THREE.MeshStandardMaterial({transparent: true, opacity: TRACK_OPACITY})
 );
 const fill = new THREE.Mesh(new THREE.TorusGeometry(RADIUS, TUBE, 24, 96), new THREE.MeshStandardMaterial());
-// A torus's arc starts on the right and runs anticlockwise. Turned a quarter and seen from behind, it
+// A torus's arc starts on the right and runs counterclockwise. Turned a quarter and seen from behind, it
 // starts at the top and runs clockwise, like the rings above.
 const ring = new THREE.Group().add(track, fill);
 ring.rotation.set(TILT, Math.PI, Math.PI / 2);

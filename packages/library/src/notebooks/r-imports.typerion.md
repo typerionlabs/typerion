@@ -338,10 +338,10 @@ library(glue)
 
 # A package installs from webR's build of CRAN the first time a cell uses it, and the notebook pins it
 # to that version.
-CUPS_PER_LITRE <- 4.22675
-litres <- cell.gauge::amount / 100 * 2
+CUPS_PER_LITER <- 4.22675
+liters <- cell.gauge::amount / 100 * 2
 #' @export
-volume <- as.character(glue("{format(litres * CUPS_PER_LITRE, digits = 2)} cups"))
+volume <- as.character(glue("{format(liters * CUPS_PER_LITER, digits = 2)} cups"))
 ```
 
 <!-- cell r-objects -->

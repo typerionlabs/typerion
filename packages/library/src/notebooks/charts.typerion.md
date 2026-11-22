@@ -957,7 +957,7 @@ plotly_days <- typerion::chart(
   title = {Historical Weather API},
   year = {2026},
   url = {https://open-meteo.com/en/docs/historical-weather-api},
-  licence = {CC BY 4.0}
+  license = {CC BY 4.0}
 }
 ```
 

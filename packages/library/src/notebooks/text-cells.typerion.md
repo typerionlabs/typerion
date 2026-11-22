@@ -62,7 +62,7 @@ A note[^aside] is numbered and listed under the cell that defines it. Write its 
   year = {2026},
   publisher = {OEIS Foundation Inc.},
   url = {https://oeis.org/A000796},
-  licence = {CC BY-SA 4.0}
+  license = {CC BY-SA 4.0}
 }
 
 @article{niven1947,

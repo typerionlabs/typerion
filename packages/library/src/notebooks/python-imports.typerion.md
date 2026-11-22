@@ -461,7 +461,7 @@ table([
   year = {2026},
   publisher = {OEIS Foundation Inc.},
   url = {https://oeis.org},
-  licence = {CC BY-SA 4.0}
+  license = {CC BY-SA 4.0}
 }
 
 ```

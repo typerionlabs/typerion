@@ -158,7 +158,7 @@ digraph {
   year = {2026},
   publisher = {Wikipedia},
   url = {https://en.wikipedia.org/wiki/Moons_of_Jupiter},
-  licence = {CC BY-SA 4.0}
+  license = {CC BY-SA 4.0}
 }
 
 @misc{saturnMoons,
@@ -167,7 +167,7 @@ digraph {
   year = {2026},
   publisher = {Wikipedia},
   url = {https://en.wikipedia.org/wiki/Moons_of_Saturn},
-  licence = {CC BY-SA 4.0}
+  license = {CC BY-SA 4.0}
 }
 
 @misc{uranusMoons,
@@ -176,7 +176,7 @@ digraph {
   year = {2026},
   publisher = {Wikipedia},
   url = {https://en.wikipedia.org/wiki/Moons_of_Uranus},
-  licence = {CC BY-SA 4.0}
+  license = {CC BY-SA 4.0}
 }
 
 @misc{neptuneMoons,
@@ -185,7 +185,7 @@ digraph {
   year = {2026},
   publisher = {Wikipedia},
   url = {https://en.wikipedia.org/wiki/Moons_of_Neptune},
-  licence = {CC BY-SA 4.0}
+  license = {CC BY-SA 4.0}
 }
 
 ```

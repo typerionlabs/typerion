@@ -299,6 +299,6 @@ order by population desc
   title = {Admin 0 – Countries, 1:110m},
   year = {2026},
   url = {https://www.naturalearthdata.com/downloads/110m-cultural-vectors/},
-  licence = {Public domain}
+  license = {Public domain}
 }
 ```
