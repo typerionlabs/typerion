@@ -80,6 +80,41 @@ test('keeps a last-good formula during invalid editing and recovers without losi
   await vi.waitFor(() => expect(screen.container.querySelector('math')?.textContent).toContain('y'));
 });
 
+test('live numbers stay on the display formula baseline as their values change', async () => {
+  const source = '$$A = ${radius}^2 = ${area}$$';
+  const prepared = await renderTextTemplate(source);
+  const screen = await render(
+    <TextProse source={source} prepared={prepared} output={captureTextOutput(source, ['3', '28.3'])} />
+  );
+  await vi.waitFor(() => {
+    const formula = screen.container.querySelector('.katex');
+    expect(formula === null ? '' : getComputedStyle(formula).fontFamily).toContain('KaTeX');
+  });
+  await document.fonts.ready;
+  for (const values of [
+    ['3', '28.3'],
+    ['6', '113.1']
+  ]) {
+    await screen.rerender(
+      <TextProse source={source} prepared={prepared} output={captureTextOutput(source, values)} />
+    );
+    await vi.waitFor(() => {
+      const formula = screen.container.querySelector('.katex-html');
+      const equals = formula?.querySelectorAll('.mrel').item(1);
+      const numbers = formula?.querySelectorAll('.live-value');
+      expect(numbers?.length).toBe(2);
+      if (equals === null || equals === undefined || numbers === undefined) {
+        throw new Error('The formula has not rendered.');
+      }
+      for (const number of numbers) {
+        expect(
+          Math.abs(number.getBoundingClientRect().bottom - equals.getBoundingClientRect().bottom)
+        ).toBeLessThan(3);
+      }
+    });
+  }
+});
+
 test('real diagram images retain their last good drawing on errors and expose a readable problem', async () => {
   const screen = await render(
     <main>

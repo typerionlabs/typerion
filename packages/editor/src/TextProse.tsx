@@ -606,7 +606,7 @@ const prose = css({
   },
   '& table': {display: 'block', overflowX: 'auto', borderCollapse: 'collapse'},
   '& th, & td': {padding: 'field.block', borderWidth: 'control', borderStyle: 'solid', borderColor: 'border'},
-  '& .live-value': {fontVariantNumeric: 'tabular-nums', whiteSpace: 'pre-wrap'},
+  '& data.live-value': {fontVariantNumeric: 'tabular-nums', whiteSpace: 'pre-wrap'},
   '& :where([data-pending=true])': {color: 'text.muted'},
   '& .formula[data-stale=true], & .diagram[data-state=stale]': {opacity: 'busy'},
   '& .math-error, & .math-problem, & .diagram-problem, & .text-problem': {color: 'danger'},
