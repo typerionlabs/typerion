@@ -5,6 +5,27 @@ imports them by the cell's name. Values cross languages as data: numbers, string
 lists, records and tables. A function or a model stays in its own language. A cell imports only
 from cells above it.
 
+## How cells run
+
+Opening a notebook starts a run, and an article may wait to run cells farther down until you reach them.
+In Edit, choose Run for a cell or Run all for the notebook.
+Press Command+Enter on a Mac or Ctrl+Enter elsewhere in a cell's editor to run that cell.
+A code edit waits for a run and shows "edited since", while opening Preview also runs pending edits.
+Data-grid edits run automatically.
+
+Running a cell also reruns the cells that import from it, directly or through other cells, in dependency
+order. Changed or unrun inputs run first, while unchanged inputs and unrelated cells keep their results.
+A cell imports only from cells above it, so the dependency graph has no cycles.
+
+Changing a control reruns cells that read its signal at the top level, followed by the cells that import
+from them. In TypeScript, a read inside an effect or drawing reruns only that part.
+Python and R controls rerun their own cell, and imported signals arrive as current values in Python,
+R and SQL.
+
+When a cell cannot run, its previous result stays visible and its status says why.
+Treat imported values as read-only: another cell can mutate a shared object in place without updating
+the producing cell's display.
+
 ## TypeScript
 
 `export` a value, and `import {x} from 'cell:<name>'` in a later cell. A signal read at the top level
@@ -205,9 +226,3 @@ rounded <- round(typerion.math.constants::GOLDEN_RATIO, 3)
 
 A published notebook can import at most 32 notebooks and 2 MB of their code. A notebook that was
 published and is gone reads `typerion:<workspace>/<notebook> is no longer available.` at its import.
-
-## When a cell runs again
-
-A TypeScript cell runs again when a signal it reads at its top level changes, or a cell it imports
-runs again. A Python or R cell runs again when a control it declares moves, or a cell it reads runs
-again. Nothing else runs it: there is no Run button for readers, and no hidden state.

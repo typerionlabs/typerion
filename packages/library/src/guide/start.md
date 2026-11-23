@@ -26,7 +26,8 @@ say how.
 
 ## What to know first
 
-- A cell shares values only by exporting them, and a later cell imports them. See `cells-and-values`.
+- A cell shares values only by exporting them, and a later cell imports them. See `cells-and-values`
+  for How cells run, including code edits and controls.
 - A control is a value. `slider(…)` is a signal in TypeScript, and the number itself in Python and R.
 - A chart can be an input: a reader's pick flows to the cells that read it.
 - Python and R run in the browser, through Pyodide and webR, so only packages built for it load.
