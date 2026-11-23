@@ -1495,6 +1495,11 @@ runtime and app first when using it directly. The dev-mode specs skip these buil
 including the large notebook's layout shifts while it scrolls, so the root `e2e` runs `e2e:built`
 after them. A skip is not budget coverage.
 
+`layoutStability.spec.ts` checks browser errors directly, since Vite forwards them to the terminal
+in development but preview does not. Its shift diagnostics use a text node's containing element
+for markup and scoped measurements, with shift times and before/after rectangles in the attachment.
+Both `e2e` and `e2e:built` run it, including status rechecks and a returning Preview.
+
 `e2e:runtime-files` runs the shared runtime files spec on its own dev server, with
 `VITE_RUNTIME_FILES_ORIGIN` set to `runtime.localhost` at the port after the sandboxes'. The local
 dev server serves that origin itself whenever the variable names one under `localhost`. It starts at

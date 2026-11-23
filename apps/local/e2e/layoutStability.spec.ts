@@ -1,4 +1,4 @@
-import {expect, test} from '@playwright/test';
+import {expect, test as base} from '@playwright/test';
 import type {Page} from '@playwright/test';
 
 import {choosePreview, gotoHydrated, openNotebookText, waitForHydration} from './page.fixture.ts';
@@ -8,7 +8,12 @@ import {choosePreview, gotoHydrated, openNotebookText, waitForHydration} from '.
  */
 
 type Box = {x: number; y: number; width: number; height: number};
-type Shift = {value: number; recentInput: boolean; sources: string[]};
+type Shift = {
+  value: number;
+  recentInput: boolean;
+  time: number;
+  sources: {markup: string; before: Box; after: Box}[];
+};
 type Measurement = {
   first?: Box[];
   last?: Box[];
@@ -84,10 +89,27 @@ const VISIBLE_OFFSET = -40;
  * Tests.
  */
 
+const test = base.extend<{pageConsole: void}>({
+  pageConsole: [
+    async ({page}, use) => {
+      const errors = new Set<string>();
+      page.on('pageerror', error => errors.add(error.message));
+      page.on('console', message => {
+        if (message.type() === 'error') {
+          errors.add(message.text());
+        }
+      });
+      await use();
+      expect([...errors]).toEqual([]);
+    },
+    {auto: true}
+  ]
+});
+
 test('opening a notebook keeps its first painted anchors still through editor hydration', async ({page}) => {
   await gotoHydrated(page, '/');
   const held = Promise.withResolvers<void>();
-  await page.route('**/cellEditorView.ts*', async route => {
+  await page.route(/\/cellEditorView(?:\.ts|-[^/]+\.js)(?:\?|$)/, async route => {
     await held.promise;
     await route.continue();
   });
@@ -200,6 +222,37 @@ test('a partially visible cell keeps its offset while the long notebook finishes
   await expectStable(page);
 });
 
+test('rechecks keep the status still and Preview keeps its returning cells still', async ({page}) => {
+  await openNotebookText(page, 'layout.typerion.md', NOTEBOOK);
+  await expect(page.getByText(/^No type errors · \d+ ms$/)).toBeVisible();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await settlePaint(page);
+  const status = 'main p[role="status"]';
+  await page.evaluate(startMeasurement, {
+    selectors: [status],
+    shiftScope: status
+  });
+  const editor = page.getByRole('textbox', {name: 'Source of cell first', exact: true});
+  await editor.click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.insertText('const answer = missing;\nvoid answer;');
+  await expect(page.getByText(/^1 type error · \d+ ms$/)).toBeVisible();
+  await editor.click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.insertText('const answer = 43;\nvoid answer;');
+  await expect(page.getByText(/^No type errors · \d+ ms$/)).toBeVisible();
+  await settlePaint(page);
+  await expectStable(page);
+  await choosePreview(page);
+  await settlePaint(page);
+  await page.addInitScript(startMeasurement, {selectors: [status, '#cell-first', '#cell-after']});
+  await page.reload();
+  await waitForHydration(page);
+  await expect(page.getByText(/^No type errors · \d+ ms$/)).toBeVisible();
+  await settlePaint(page);
+  await expectStable(page);
+});
+
 /*
  * Helpers.
  */
@@ -248,15 +301,15 @@ function startMeasurement({selectors, shiftScope}: {selectors: string[]; shiftSc
           const shift = entry as PerformanceEntry & {
             value: number;
             hadRecentInput: boolean;
-            sources: {node?: Element}[];
+            sources: {node: Node | null; previousRect: DOMRectReadOnly; currentRect: DOMRectReadOnly}[];
           };
+          // Chromium can attribute a shift to text, whose containing element supplies scope and markup.
+          const sources = shift.sources.map(({node}) =>
+            node instanceof Element ? node : node?.parentElement
+          );
           if (
             state.first === undefined ||
-            (shiftScope !== undefined &&
-              !shift.sources.some(
-                source =>
-                  source.node?.closest(shiftScope) !== null && source.node?.closest(shiftScope) !== undefined
-              ))
+            (shiftScope !== undefined && !sources.some(source => Boolean(source?.closest(shiftScope))))
           ) {
             continue;
           }
@@ -265,7 +318,12 @@ function startMeasurement({selectors, shiftScope}: {selectors: string[]; shiftSc
             {
               value: shift.value,
               recentInput: shift.hadRecentInput,
-              sources: shift.sources.map(source => source.node?.outerHTML.slice(0, 300) ?? '')
+              time: shift.startTime,
+              sources: sources.map((source, index) => ({
+                markup: source?.outerHTML.slice(0, 300) ?? '',
+                before: shift.sources[index]!.previousRect.toJSON() as Box,
+                after: shift.sources[index]!.currentRect.toJSON() as Box
+              }))
             }
           ];
         }
