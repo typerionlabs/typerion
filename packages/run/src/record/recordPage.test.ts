@@ -1,3 +1,6 @@
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
+
 import {PAGE_RECORDER} from '@typerionlabs/runtime/page-recorder';
 import {chromium} from 'playwright-core';
 import {expect, onTestFinished, test, vi} from 'vite-plus/test';
@@ -11,6 +14,12 @@ import type {FrameSizing} from '#/record/recordPage.ts';
 
 /** Short, so a run that never ends passes its timeout at once. */
 const RUN_TIMEOUT_MS = 200;
+
+/** Long enough for browser startup, but shorter than the recorder's unfinished deadline. */
+const EXIT_TIMEOUT_MS = 15_000;
+const CHILD_RUN_TIMEOUT_MS = 60_000;
+
+const runFile = promisify(execFile);
 
 /**
  * A cell whose top shows on a short screen, with its figure under tall code, so scrolling to the cell
@@ -28,6 +37,37 @@ const TALL_CELL_PAGE = `<body style="margin: 0">
 /*
  * Tests.
  */
+
+test('a completed recorder closes its browser and exits without waiting for its run deadline', async () => {
+  const entry = new URL('./recordPage.ts', import.meta.url).href;
+  const script = `
+    import {chromium} from 'playwright-core';
+    import {PAGE_RECORDER} from '@typerionlabs/runtime/page-recorder';
+    import {recordPage} from ${JSON.stringify(entry)};
+    const browser = await chromium.launch({headless: true});
+    try {
+      const page = await browser.newPage();
+      await page.evaluate(name => {
+        window[name] = {
+          ran: Promise.resolve(),
+          finish: async () => ({manifest: {}, assets: [], stuck: []})
+        };
+      }, PAGE_RECORDER);
+      const record = await recordPage(page, {runTimeoutMs: ${CHILD_RUN_TIMEOUT_MS}});
+      console.log(JSON.stringify(record));
+    } finally {
+      await browser.close();
+    }
+  `;
+
+  const {stdout} = await runFile(
+    process.execPath,
+    ['--experimental-strip-types', '--input-type=module', '--eval', script],
+    {timeout: EXIT_TIMEOUT_MS}
+  );
+
+  expect(JSON.parse(stdout)).toEqual({manifest: {}, assets: [], stuck: [], unsized: []});
+});
 
 test('a run still going at its timeout is recorded as it stands, and passes on which cells were stuck', async () => {
   const browser = await chromium.launch({headless: true});
