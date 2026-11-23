@@ -9,7 +9,7 @@ export const skeletonRecipe = defineRecipe({
     position: 'relative',
     flexShrink: 0,
     width: 'var(--skeleton-width, 100%)',
-    height: 'var(--skeleton-height, 1lh)',
+    height: '1lh',
     opacity: '0',
     animation: 'ty-appear token(durations.0) linear calc(2 * token(durations.appearDelay)) forwards',
     _before: {
@@ -22,6 +22,16 @@ export const skeletonRecipe = defineRecipe({
     }
   },
   variants: {
+    width: {
+      menu: {width: 'menu'},
+      icon: {width: 'icon'},
+      'control.md': {width: 'control.md'}
+    },
+    height: {
+      'file.lines': {height: 'file.lines'},
+      icon: {height: 'icon'},
+      'control.md': {height: 'control.md'}
+    },
     shape: {
       line: {},
       block: {},

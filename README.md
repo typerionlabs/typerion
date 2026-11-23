@@ -298,8 +298,9 @@ Use a skeleton only when the answer is unknown, its shape is known and the wait 
 (about 300 ms). Shorter waits show nothing special.
 
 `Skeleton` from `@typerionlabs/ui` draws a `line`, `block` or `row`. Lines inherit the text's font
-and line height. `width` and `height` accept size tokens; `fraction` accepts `half`, `twoThirds` or
-`threeQuarters`. Rows compose shapes. `motion="none"` disables the gentle opacity pulse, as reduced motion
+and line height. `width` accepts `menu`, `icon` or `control.md`; `height` accepts `file.lines`, `icon`
+or `control.md`. Omit them to fill the parent at one text line. `fraction` accepts `half`, `twoThirds`
+or `threeQuarters`. Rows compose shapes. `motion="none"` disables the opacity pulse, as reduced motion
 does automatically. Existing `border` and `row` tokens supply the color and radius in every mode.
 Shapes reserve their boxes immediately but become visible only after 300 ms.
 
