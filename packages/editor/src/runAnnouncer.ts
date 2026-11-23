@@ -8,7 +8,7 @@
 import type {RuntimeMessage} from '@typerionlabs/runtime';
 import {announce} from '@typerionlabs/ui';
 
-import type {NotebookRun} from '#/runStates.ts';
+import type {CellRun, NotebookRun} from '#/runStates.ts';
 import type {RunStore} from '#/runStore.ts';
 
 /*
@@ -28,7 +28,7 @@ type RunTally = {
   isSuperseded: boolean;
   /** The opening run's wait for the page to go quiet once it ends, which each cell settling restarts. */
   quiet: ReturnType<typeof setTimeout> | undefined;
-  readonly ran: Map<string, number>;
+  readonly ran: Map<string, CellRun>;
   readonly failed: Set<string>;
   readonly skipped: Set<string>;
 };
@@ -249,7 +249,10 @@ function countCell(
   if (message.type === 'cell-failed' && run.cells.get(name)?.stop === 'stopped') {
     return;
   }
-  tally.ran.set(name, message.durationMs);
+  const cell = run.cells.get(name);
+  if (cell !== undefined) {
+    tally.ran.set(name, cell);
+  }
   if (message.type === 'cell-finished') {
     state.spokenFailures.delete(name);
     return;
@@ -315,11 +318,7 @@ function describeEnd(tally: RunTally): string | undefined {
   return `${cells} failed: ${listNames([...tally.failed])}.`;
 }
 
-/**
- * One sentence for a pressed run. A lone cell that ran says what its status says, as the person knows
- * which cell they pressed. A lone failure names its cell. More cells give a count, then the failures by
- * name, then the cells left out because one failed.
- */
+/** A pressed run names its lone cell's outcome, or counts the run and names its first failure. */
 function describeRun({ran, failed, skipped}: RunTally): string | undefined {
   const skippedText = describeSkipped(skipped.size, ran.size === 0 ? 'alone' : 'after');
   const [only] = ran.size === 1 ? ran : [];
@@ -328,11 +327,19 @@ function describeRun({ran, failed, skipped}: RunTally): string | undefined {
   return parts.length === 0 ? undefined : parts.join(' ');
 }
 
-function describeLoneCell(
-  [cellName, durationMs]: readonly [string, number],
-  failed: ReadonlySet<string>
-): string {
-  return failed.has(cellName) ? describeFailure(cellName) : `Ran in ${Math.round(durationMs)} ms.`;
+function describeLoneCell([cellName, cell]: readonly [string, CellRun], failed: ReadonlySet<string>): string {
+  if (failed.has(cellName)) {
+    const firstLine = cell.error?.split(/\r?\n/, 1)[0]?.trim();
+    return firstLine ? `Cell ${cellName} failed: ${firstLine}` : describeFailure(cellName);
+  }
+  const lines = cell.logs.length + cell.omittedLogs;
+  if (lines > 0) {
+    return `Cell ${cellName} ran. ${lines} console ${lines === 1 ? 'line' : 'lines'}.`;
+  }
+  if (cell.exports.length > 0) {
+    return `Cell ${cellName} ran. Exports ${cell.exports.map(value => value.name).join(', ')}.`;
+  }
+  return `Cell ${cellName} ran.`;
 }
 
 /** Two cells or more, as one is a lone cell, or `undefined` for none. */
@@ -343,7 +350,7 @@ function describeRanCells(count: number, failed: ReadonlySet<string>): string | 
   if (failed.size === 0) {
     return `${count} cells ran.`;
   }
-  return `${count} cells ran, ${failed.size} failed: ${listNames([...failed])}.`;
+  return `${count} cells ran, ${failed.size} failed. First failure: ${failed.values().next().value}.`;
 }
 
 function describeSkipped(count: number, place: 'alone' | 'after'): string | undefined {

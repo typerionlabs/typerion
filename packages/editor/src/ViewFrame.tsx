@@ -27,6 +27,7 @@ type Surface = {
   readonly key: number;
   readonly cellName: string;
   readonly height: number | undefined;
+  readonly accessibleName?: string | undefined;
   readonly pageText: PageText;
 };
 type SurfacePhase = 'live' | 'waiting' | 'previous';
@@ -96,28 +97,23 @@ export function ViewFrame({
   if (current !== surfaces) {
     setSurfaces(current);
   }
-  const hasMoreContrast = useMediaQuery(MORE_CONTRAST);
-  const inks = hasMoreContrast ? MORE_CONTRAST_INK_COLORS : INK_COLORS;
   const figureRef = useReservedHeight(
     {kind: 'view', mode: placeholder === 'run-hint' ? 'edit' : 'read', cellName},
     RESERVED_HEIGHT,
     surfaces.live.height,
     sizing
   );
-  const reportHeight = (key: number, height: number): void => {
-    setSurfaces(current =>
-      current.live.key === key && current.live.height !== height
-        ? {...current, live: {...current.live, height}}
-        : current
-    );
+  const reportHeight = (key: number, height: number, accessibleName: string | undefined): void => {
+    setSurfaces(current => retainViewReport(current, {key, height, accessibleName}));
   };
   const previousHeight = surfaces.previous?.height;
   const {legend, readout, caption} = surfaces.previous?.pageText ?? pageText;
   const stackStyle = {
     '--previous-view-height': previousHeight === undefined ? undefined : `${previousHeight}px`
   } as CSSProperties;
+  const figureName = `${surfaces.live.accessibleName ?? 'View'}. Cell ${cellName}.`;
   return (
-    <figure ref={figureRef} className={figure}>
+    <figure ref={figureRef} className={figure} aria-label={figureName}>
       <div className={picture} data-output-card="" {...HELD_OUTPUT}>
         <div className={surfaceStack} style={stackStyle}>
           {surfaces.previous !== undefined && (
@@ -146,29 +142,34 @@ export function ViewFrame({
             reportedHeight={surfaces.live.height}
           />
         </div>
-        {legend.length > 0 && (
-          <ul className={legendList} aria-label={`Legend of cell ${cellName}`}>
-            {legend.map(entry => (
-              <li
-                key={`${entry.ink}:${entry.label}`}
-                className={legendEntry}
-                style={
-                  {
-                    '--ink': `light-dark(${inks[entry.ink].light}, ${inks[entry.ink].dark})`
-                  } as CSSProperties
-                }
-              >
-                {entry.label}
-              </li>
-            ))}
-          </ul>
-        )}
+        <ViewLegend cellName={cellName} entries={legend} />
       </div>
       {readout !== undefined && <ViewReadout cellName={cellName} text={readout} />}
       {controls}
       {/* Held from the start, so a late caption never moves the page. */}
       <figcaption className={captionText}>{caption}</figcaption>
     </figure>
+  );
+}
+
+function ViewLegend({cellName, entries}: {cellName: string; entries: PageText['legend']}) {
+  const hasMoreContrast = useMediaQuery(MORE_CONTRAST);
+  const inks = hasMoreContrast ? MORE_CONTRAST_INK_COLORS : INK_COLORS;
+  if (entries.length === 0) {
+    return undefined;
+  }
+  return (
+    <ul className={legendList} aria-label={`Legend of cell ${cellName}`}>
+      {entries.map(entry => (
+        <li
+          key={`${entry.ink}:${entry.label}`}
+          className={legendEntry}
+          style={{'--ink': `light-dark(${inks[entry.ink].light}, ${inks[entry.ink].dark})`} as CSSProperties}
+        >
+          {entry.label}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -185,7 +186,7 @@ function ViewSurface({
   cellName: string;
   sandboxOrigin: string;
   placeholder: ViewPlaceholder;
-  onHeight: (key: number, height: number) => void;
+  onHeight: (key: number, height: number, accessibleName: string | undefined) => void;
 }) {
   const frameRef = useRef<HTMLIFrameElement>(null);
   const reportHeight = useEffectEvent(onHeight);
@@ -196,7 +197,9 @@ function ViewSurface({
     }
     const theme = readFrameTheme();
     frame.src = computeFrameUrl('view', sandboxOrigin, {appOrigin: window.location.origin, theme});
-    return listenForFrameHeight(frame, sandboxOrigin, reported => reportHeight(surface.key, reported));
+    return listenForFrameHeight(frame, sandboxOrigin, (reported, {accessibleName}) =>
+      reportHeight(surface.key, reported, accessibleName)
+    );
   }, [sandboxOrigin, surface.key]);
   useEffect(() => {
     if (phase !== 'live') {
@@ -325,6 +328,20 @@ const legendEntry = css({
 /*
  * Helpers.
  */
+
+function retainViewReport(
+  surfaces: Surfaces,
+  report: Pick<Surface, 'key' | 'height' | 'accessibleName'>
+): Surfaces {
+  const current = surfaces.live;
+  if (
+    current.key !== report.key ||
+    (current.height === report.height && current.accessibleName === report.accessibleName)
+  ) {
+    return surfaces;
+  }
+  return {...surfaces, live: {...current, ...report}};
+}
 
 /** A renamed cell gets a distinct window. Its previous document stays until a successful output commit. */
 function computeSurfaces(

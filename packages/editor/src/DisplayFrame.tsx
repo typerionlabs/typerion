@@ -128,7 +128,7 @@ export function DisplayFrame({
 }) {
   const frameDocument = useFrameDocument(sandboxOrigin);
   const {frame, generation, isLoaded, reloadFrame} = frameDocument;
-  const height = useDisplayHeight({frame, sandboxOrigin, generation});
+  const {height, accessibleName} = useDisplayHeight({frame, sandboxOrigin, generation});
   // A chart's height follows its width alone, so the editor and a reader share one remembered height.
   const figureRef = useReservedHeight(
     {kind: 'display', mode: 'read', cellName},
@@ -137,7 +137,13 @@ export function DisplayFrame({
     sizing
   );
   const isNear = useNearScreenFrame(figureRef);
-  const drawing = useDrawing(display, isNear, onLoadFigure);
+  const {figure: drawing, isUnavailable} = useDrawing(display, isNear, onLoadFigure);
+  const words = describeFigure(cellName, {
+    height,
+    name: accessibleName,
+    hasData: display.data !== undefined,
+    isUnavailable
+  });
   const redrawReport = useChartRedraw({
     frame,
     sandboxOrigin,
@@ -170,13 +176,15 @@ export function DisplayFrame({
 
   const failure = readFailure(isUndrawn, load);
   if (failure !== undefined) {
-    return <NotDrawn failure={failure} onRetry={retry} />;
+    return <NotDrawn cellName={cellName} failure={failure} onRetry={retry} />;
   }
   return (
     <>
       <figure
         ref={figureRef}
         className={figure}
+        aria-label={words.name}
+        aria-description={words.description}
         data-output-card=""
         data-pending={height === undefined}
         {...HELD_OUTPUT}
@@ -196,16 +204,28 @@ export function DisplayFrame({
 }
 
 /** Why the figure isn't there. A library that didn't load gets Retry, and a failed draw fails again. */
-function NotDrawn({failure, onRetry}: {failure: 'draw' | 'load'; onRetry: () => void}) {
+function NotDrawn({
+  cellName,
+  failure,
+  onRetry
+}: {
+  cellName: string;
+  failure: 'draw' | 'load';
+  onRetry: () => void;
+}) {
   if (failure === 'draw') {
     return (
-      <div className={problem} role="alert">
+      <div className={problem} role="alert" aria-label={`Figure of cell ${cellName} couldn’t be drawn.`}>
         <p>The chart couldn’t be drawn.</p>
       </div>
     );
   }
   return (
-    <div className={problem} role="alert">
+    <div
+      className={problem}
+      role="alert"
+      aria-label={`Figure of cell ${cellName}: the chart’s library couldn’t load.`}
+    >
       <p>The chart’s library couldn’t load.</p>
       <p>
         <Button size="sm" onPress={onRetry}>
@@ -247,11 +267,7 @@ function FrameContent({
           onLoad={acknowledgeLoad}
         />
       )}
-      {height === undefined && (
-        <p className={placeholder} role="status">
-          Loading the figure…
-        </p>
-      )}
+      {height === undefined && <p className={placeholder}>Loading the figure…</p>}
       <RecordedHeight sizingKey={`${cellName}:display`} sizing={sizing} reportedHeight={height} />
     </>
   );
@@ -342,8 +358,10 @@ function useDrawing(
   display: FigureValue | DeferredFigure,
   isNear: boolean,
   onLoadFigure: LoadRecordedFigure | undefined
-): FigureValue | undefined {
-  const [loaded, setLoaded] = useState<{readonly hash: string; readonly figure: FigureValue} | undefined>();
+): {readonly figure: FigureValue | undefined; readonly isUnavailable: boolean} {
+  const [loaded, setLoaded] = useState<
+    {readonly hash: string; readonly figure: FigureValue | undefined} | undefined
+  >();
   const hash = display.kind === 'figure' ? display.hash : undefined;
   if (hash !== undefined && onLoadFigure === undefined) {
     throw new Error('A deferred recorded figure needs a way to load its drawing.');
@@ -355,7 +373,7 @@ function useDrawing(
     // Cleared when the figure changes or the frame leaves, so a stale answer is dropped.
     const request = {isCurrent: true};
     void onLoadFigure(hash).then(figure => {
-      if (request.isCurrent && figure !== undefined) {
+      if (request.isCurrent) {
         setLoaded({hash, figure});
       }
     });
@@ -364,9 +382,12 @@ function useDrawing(
     };
   }, [hash, isNear, onLoadFigure]);
   if (display.kind !== 'figure') {
-    return display;
+    return {figure: display, isUnavailable: false};
   }
-  return loaded?.hash === display.hash ? loaded.figure : undefined;
+  if (loaded?.hash !== display.hash) {
+    return {figure: undefined, isUnavailable: false};
+  }
+  return {figure: loaded.figure, isUnavailable: loaded.figure === undefined};
 }
 
 /** @sideEffect Posts the drawing into the loaded frame, and again as it, its redraw or the theme changes. */
@@ -419,16 +440,18 @@ function useDisplayHeight({
   readonly frame: HTMLIFrameElement | null;
   readonly sandboxOrigin: string;
   readonly generation: number;
-}): number | undefined {
+}): {readonly height: number | undefined; readonly accessibleName: string | undefined} {
   const [height, setHeight] = useState<number | undefined>(undefined);
+  const [accessibleName, setAccessibleName] = useState<string | undefined>();
   useEffect(() => {
     if (frame === null) {
       return undefined;
     }
-    const stopHeight = listenForFrameHeight(frame, sandboxOrigin, (reported, {isPending}) => {
+    const stopHeight = listenForFrameHeight(frame, sandboxOrigin, (reported, {isPending, accessibleName}) => {
       // Only a drawn figure replaces the remembered box and becomes the next visit's height.
       if (!isPending) {
         setHeight(reported);
+        setAccessibleName(accessibleName);
       }
     });
     const stopShortcuts = listenForFrameShortcuts(frame, sandboxOrigin);
@@ -439,7 +462,7 @@ function useDisplayHeight({
       stopPointer();
     };
   }, [frame, sandboxOrigin, generation]);
-  return height;
+  return {height, accessibleName};
 }
 
 /** @sideEffect Retains only the current live figure's successful redraw and frame listener. */
@@ -706,6 +729,28 @@ function useDisplayFailure({
 /*
  * Helpers.
  */
+
+function describeFigure(
+  cellName: string,
+  report: {
+    readonly height: number | undefined;
+    readonly name: string | undefined;
+    readonly hasData: boolean;
+    readonly isUnavailable: boolean;
+  }
+): {readonly name: string; readonly description: string | undefined} {
+  const description = report.hasData ? 'Use Show data to read the chart’s values.' : undefined;
+  if (report.isUnavailable) {
+    return {
+      name: `Recorded figure of cell ${cellName} is unavailable. Waiting for its live run.`,
+      description
+    };
+  }
+  if (report.height === undefined) {
+    return {name: `Loading figure of cell ${cellName}`, description};
+  }
+  return {name: `${report.name ?? 'Figure'}. Cell ${cellName}.`, description};
+}
 
 function computeRedrawnFigure(
   display: FigureValue,

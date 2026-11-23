@@ -135,6 +135,10 @@ test(
 
     await waitForHeight(screen.getByTitle('Figure of cell sketch'));
     await waitForHeight(screen.getByTitle('Figure of cell rain'));
+    await expect.element(screen.getByRole('figure', {name: 'SVG figure. Cell sketch.'})).toBeInTheDocument();
+    const rain = screen.getByRole('figure', {name: 'bar chart of Rain by Day. Cell rain.'});
+    await expect.element(rain).toBeInTheDocument();
+    await expect.element(rain).toHaveAccessibleDescription('Use Show data to read the chart’s values.');
   },
   TEST_TIMEOUT_MS
 );
@@ -203,6 +207,9 @@ test('a figure opens at the height it last drew at here, with its loading line i
   const second = await render(frame());
   const figure = second.container.querySelector('figure');
   await expect.element(second.getByText('Loading the figure…')).toBeVisible();
+  await expect
+    .element(second.getByRole('figure', {name: 'Loading figure of cell sketch'}))
+    .toBeInTheDocument();
   await vi.waitFor(() => expect(figure?.getBoundingClientRect().height).toBe(333));
   await expect.element(second.getByTitle('Figure of cell sketch')).toBeInTheDocument();
   expect(second.getByTitle('Figure of cell sketch').element().getBoundingClientRect().height).toBe(333);
@@ -376,6 +383,13 @@ test('a deferred figure whose drawing can’t be had keeps its box and loading l
 
   await expect.element(screen.getByText('Loading the figure…')).toBeVisible();
   expect(screen.container.querySelector('figure')?.getBoundingClientRect().height).toBe(RECORDED_HEIGHT);
+  await expect
+    .element(
+      screen.getByRole('figure', {
+        name: 'Recorded figure of cell unloaded is unavailable. Waiting for its live run.'
+      })
+    )
+    .toBeInTheDocument();
 });
 
 test('a live figure in a deferred one’s place wins, and its drawing arriving late never shows', async () => {
@@ -487,6 +501,54 @@ test('a new figure with a reused chart ID never inherits the previous runtime’
       bodyText: expect.stringContaining('Replacement figure')
     });
 });
+
+test(
+  'an authored figure description wins over generated chart names',
+  async () => {
+    const figures: readonly Runtime.FigureValue[] = [
+      {
+        kind: 'svg',
+        markup:
+          '<svg viewBox="0 0 100 100"><desc>Rain above the valley</desc><circle cx="50" cy="50" r="20"/></svg>'
+      },
+      {
+        kind: 'vega-lite',
+        specJson: JSON.stringify({
+          description: 'Rain above the valley',
+          title: 'Weather',
+          data: {values: [{x: 1, y: 2}]},
+          mark: 'point',
+          encoding: {x: {field: 'x', type: 'quantitative'}, y: {field: 'y', type: 'quantitative'}}
+        })
+      },
+      {
+        kind: 'plotly',
+        plotlyVersion: '4.1.1',
+        alt: 'Rain above the valley',
+        figureJson: JSON.stringify({data: [{x: [1, 2], y: [2, 3]}], layout: {title: {text: 'Weather'}}})
+      }
+    ];
+    for (const display of figures) {
+      const screen = await render(
+        <DisplayFrame
+          cellName="weather"
+          sandboxOrigin={`http://runnable.localhost:${SANDBOX_PORT}`}
+          display={display}
+          picking={undefined}
+          renderFoot={() => undefined}
+        />
+      );
+      await expect
+        .element(screen.getByRole('figure', {name: 'Rain above the valley. Cell weather.'}), {
+          timeout: LOAD_TIMEOUT_MS
+        })
+        .toBeInTheDocument();
+      expect(screen.getByText('Loading the figure…').query()).toBeNull();
+      await screen.unmount();
+    }
+  },
+  TEST_TIMEOUT_MS
+);
 
 /*
  * Helpers.

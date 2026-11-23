@@ -439,10 +439,8 @@ export function computePlotlyName(
   }
   const authored = readAuthoredLayout(layout);
   const words = readTitleText(authored).replace(TITLE_MARKUP, ' ').replace(/\s+/g, ' ').trim();
-  if (words === '') {
-    return computeDrawnName(authored, traces);
-  }
-  return words;
+  const drawn = computeDrawnName(authored, traces);
+  return words === '' ? drawn : `${words}. ${drawn}`;
 }
 
 /** A figure's name from what its first trace draws, for one with no alt and no title. */
@@ -456,7 +454,9 @@ function computeDrawnName(layout: PlotlyLayout, traces: readonly unknown[]): str
   if (flow !== undefined) {
     return flow;
   }
-  return computeAxesName(readAxisTitle(layout.xaxis), readAxisTitle(layout.yaxis));
+  const type = typeof trace.type === 'string' ? trace.type : 'scatter';
+  const axes = computeAxesName(readAxisTitle(layout.xaxis), readAxisTitle(layout.yaxis));
+  return axes === 'Chart' ? `${type} chart` : `${type} chart ${axes.slice('Chart '.length)}`;
 }
 
 function readAxisTitle(axis: unknown): string | undefined {

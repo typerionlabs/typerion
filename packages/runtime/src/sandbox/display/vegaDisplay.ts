@@ -181,17 +181,23 @@ export function checkIsNarrow(): boolean {
   return document.documentElement.clientWidth < NARROW_WIDTH;
 }
 
-/** The spec's description, else its title's words, else its axes' names. */
-export function computeChartName(spec: Record<string, unknown>): string {
+/** An authored description wins over the chart's title, mark and axes. */
+function computeChartName(spec: Record<string, unknown>): string {
   if (typeof spec.description === 'string' && spec.description.trim() !== '') {
     return spec.description;
   }
   const title = checkIsRecord(spec.title) ? spec.title.text : spec.title;
   const words = Array.isArray(title) ? title.join(' ') : title;
-  if (typeof words === 'string' && words.trim() !== '') {
-    return words.trim();
-  }
-  return computeAxesName(readEncodingName(spec, 'x'), readEncodingName(spec, 'y'));
+  const titleText = typeof words === 'string' ? words.trim() : '';
+  const detail = describeChartKind(spec);
+  return titleText === '' ? detail : `${titleText}. ${detail}`;
+}
+
+function describeChartKind(spec: Record<string, unknown>): string {
+  const mark = checkIsRecord(spec.mark) ? spec.mark.type : spec.mark;
+  const markText = typeof mark === 'string' ? `${mark} chart` : 'Chart';
+  const axes = computeAxesName(readEncodingName(spec, 'x'), readEncodingName(spec, 'y'));
+  return axes === 'Chart' ? markText : `${markText} ${axes.slice('Chart '.length)}`;
 }
 
 /**

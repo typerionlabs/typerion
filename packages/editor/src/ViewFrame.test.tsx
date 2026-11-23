@@ -116,6 +116,44 @@ const PHYSICAL_E_KEYS = [
  */
 
 test(
+  'view figures name canvases, SVG and images without hiding their authored content',
+  async () => {
+    const views = [
+      ['<canvas data-view width="200" height="100"></canvas>', 'Canvas'],
+      ['<svg data-view viewBox="0 0 200 100"><title>The river</title></svg>', 'The river'],
+      [
+        '<img data-view width="200" height="100" alt="The valley" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aX1sAAAAASUVORK5CYII=">',
+        'The valley'
+      ]
+    ];
+    for (const [html, name] of views) {
+      const screen = await renderRunnablePage(`---
+typerion: 1
+title: Named views
+summary: ""
+---
+
+\`\`\`ts {#sketch}
+import {view} from 'typerion:view';
+void view;
+\`\`\`
+
+\`\`\`html {for=sketch}
+${html}
+\`\`\`
+`);
+      await expect
+        .element(screen.getByRole('figure', {name: `${name}. Cell sketch.`}), {
+          timeout: LOAD_TIMEOUT_MS
+        })
+        .toBeInTheDocument();
+      await screen.unmount();
+    }
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
   'a view cell draws in its own frame, as tall as what it shows, with its legend, readout, controls and caption in its figure',
   async () => {
     const screen = await renderRunnablePage(NOTEBOOK);

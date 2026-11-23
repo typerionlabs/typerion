@@ -979,7 +979,9 @@ export const viewSizeMessageSchema = v.strictObject({
    * True while a display frame is still drawing, such as while its chart library loads, so its height
    * is not yet the figure's. A view frame never sends it.
    */
-  isPending: v.optional(v.boolean())
+  isPending: v.optional(v.boolean()),
+  /** A drawn figure's name, read inside the sandbox and exposed as text by the host. */
+  accessibleName: v.optional(v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH)))
 });
 
 /** A focused frame may request only these three nonprivileged app commands. */

@@ -20,7 +20,6 @@ it('shows pending, first failure and stale failure as readable output with escap
     {drawing: {svg: '<svg viewBox="0 0 1 1"></svg>'}, isStale: true, problem: 'New source is invalid'}
   ]);
   expect(stale).toContain('data-state="stale"');
-  expect(stale).toContain('alt="Diagram"');
   expect(stale).toContain('New source is invalid');
   expect(stale).not.toContain('<svg');
 });

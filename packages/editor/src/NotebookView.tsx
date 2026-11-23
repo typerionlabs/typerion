@@ -745,6 +745,13 @@ export function NotebookView({
     }
     if (reportedReason !== undefined && active.trigger === 'press') {
       dispatch(runBlocked({cellName: active.pressedIn, reason: reportedReason}));
+      const errors = readShownErrors(selectRows(store.getState()), store.getState().cells.entities, {
+        text,
+        queryProblems,
+        packageProblems,
+        diagramProblems
+      });
+      announce(describeBlockedRun(plan, reportedReason, errors));
     }
   };
 
@@ -1224,7 +1231,11 @@ function CheckLine({
   const settled = `${line.heard ?? ''}${line.timing}`;
   return (
     <>
-      <p className={checkLine({tone: line.tone})} role="status">
+      <p
+        className={checkLine({tone: line.tone})}
+        role="status"
+        aria-live={runNotice === undefined ? undefined : 'off'}
+      >
         <span className={heardOnly}>{line.heard}</span>
         <span aria-hidden>{line.wait ?? settled}</span>
       </p>
@@ -1817,6 +1828,15 @@ function useNotebookOpening(
 /*
  * Helpers.
  */
+
+function describeBlockedRun(plan: RunPlan, reason: string, problems: readonly CellProblem[]): string {
+  const errors = problems.filter(problem => problem.isTypeError).length;
+  if (plan.kind !== 'blocked' || errors === 0) {
+    return reason;
+  }
+  const count = errors === 1 ? '1 type error' : `${errors} type errors`;
+  return `Run stopped. ${count}.`;
+}
 
 function readOpenRows(
   state: EditorState,

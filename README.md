@@ -1518,6 +1518,19 @@ The notebook's check line reserves one line before its first result. Its visible
 left edge through pending states, results and changing timing digits. A separate live outcome omits
 timings, so routine rechecks with the same outcome stay quiet for screen readers.
 
+An explicit Run announces one polite outcome without moving focus. A single cell names its console
+line count, exports or first error line. A run with several cells counts the cells that ran and failed
+and names the first failure. A blocked run announces its type-error count, including on repeated
+presses. Successful control reruns and recorded output becoming live stay quiet. New control-driven
+failures still name the failed cell once.
+
+Figures expose their cell name and the drawing's accessible name outside the sandbox. Authored chart
+descriptions, Plotly alt text and SVG descriptions take precedence over generated names. Otherwise
+charts use the titles, axes and mark kinds their readers know. A chart with data points to Show data.
+Views name their canvas, SVG or image, and diagrams name their kind unless Mermaid supplies accessible
+words. Loading and failed figures have words without changing their visible layout. The notebook
+format has no dedicated figure-description field.
+
 ## Scripts
 
 The local workspace also provides `e2e:built` and `preview`. Run

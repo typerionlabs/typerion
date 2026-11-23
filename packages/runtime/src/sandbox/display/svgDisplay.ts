@@ -30,7 +30,7 @@ export function showSvg(
   picking?: FigurePicking
 ): (() => void) | undefined {
   root.replaceChildren(parseSvgMarkup(display.markup, root.ownerDocument));
-  const name = nameSvg(root.querySelector('svg'));
+  const name = nameSvg(root.querySelector('svg'), display.marks !== undefined ? 'Chart' : 'SVG figure');
   if (display.marksError !== undefined) {
     root.append(createMarksNote(root.ownerDocument, display.marksError));
   }
@@ -88,9 +88,25 @@ function createMarksNote(document: Document, reason: string): HTMLElement {
  * named nothing.
  * @sideEffect Sets the SVG's `aria-label` when it has none.
  */
-function nameSvg(svg: SVGSVGElement | null): string {
-  const name = svg?.getAttribute('aria-label') ?? computeAxesName(svg?.dataset.axisX, svg?.dataset.axisY);
+function nameSvg(svg: SVGSVGElement | null, fallback: string): string {
+  const referenced = svg
+    ?.getAttribute('aria-labelledby')
+    ?.split(/\s+/)
+    .map(id => svg.ownerDocument.getElementById(id)?.textContent ?? '')
+    .join(' ')
+    .trim();
+  const authored =
+    referenced ??
+    svg?.getAttribute('aria-label') ??
+    svg?.querySelector('desc')?.textContent.trim() ??
+    svg?.querySelector('title')?.textContent.trim();
+  const hasAxes = svg?.dataset.axisX !== undefined || svg?.dataset.axisY !== undefined;
+  const axes = hasAxes ? computeAxesName(svg?.dataset.axisX, svg?.dataset.axisY) : fallback;
+  const name = authored === undefined || authored === '' ? axes : authored;
   svg?.setAttribute('aria-label', name);
+  if (!svg?.hasAttribute('role')) {
+    svg?.setAttribute('role', 'img');
+  }
   return name;
 }
 

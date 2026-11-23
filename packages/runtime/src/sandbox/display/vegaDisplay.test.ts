@@ -1,11 +1,6 @@
 import {describe, expect, test} from 'vite-plus/test';
 
-import {
-  checkHasScaleBoundInterval,
-  computeChartName,
-  parseSpec,
-  useUtcForDays
-} from '#/sandbox/display/vegaDisplay.ts';
+import {checkHasScaleBoundInterval, parseSpec, useUtcForDays} from '#/sandbox/display/vegaDisplay.ts';
 
 /*
  * Constants.
@@ -97,15 +92,5 @@ describe('useUtcForDays', () => {
       {mark: 'line', encoding: {x: {...day, scale: {type: 'utc'}}}},
       {mark: 'point', encoding: {x: {...day, scale: {type: 'time'}}}}
     ]);
-  });
-});
-
-describe('computeChartName', () => {
-  test('names a chart by its description, then its title, then its axes', () => {
-    expect(computeChartName({description: 'Rain', title: 'Weather'})).toBe('Rain');
-    expect(computeChartName({title: {text: ['Rain', 'by day']}})).toBe('Rain by day');
-    expect(
-      computeChartName({layer: [{encoding: {x: {field: 'day'}, y: {field: 'average_high', title: 'High'}}}]})
-    ).toBe('Chart of High by Day');
   });
 });

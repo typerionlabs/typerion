@@ -10,6 +10,7 @@ import {createDeferred} from '#/async.fixture.ts';
 import {CellMenu} from '#/CellMenu.tsx';
 import {DraftTitleMenu} from '#/DraftTitleMenu.tsx';
 import {createMemoryHost, SAMPLE_ID} from '#/host.fixture.ts';
+import {recordLiveSpeech} from '#/liveSpeech.fixture.ts';
 import {NotebookMenu} from '#/NotebookMenu.tsx';
 
 /*
@@ -92,3 +93,37 @@ test.each(['cell', 'title', 'row'] as const)(
     await userEvent.keyboard('{Escape}');
   }
 );
+
+test('a cell menu has no blank status and speaks each new delete confirmation politely', async () => {
+  const onDelete = vi.fn();
+  const screen = await render(
+    <CellMenu
+      cellName="config"
+      notebookExports={undefined}
+      actions={{
+        onRename: vi.fn(),
+        onAddBelow: vi.fn(),
+        onMoveUp: undefined,
+        onMoveDown: undefined,
+        onDelete,
+        readParts: ['output'],
+        onReadPartsChange: vi.fn(),
+        isPreview: false,
+        onTogglePreview: vi.fn()
+      }}
+    />
+  );
+  expect(screen.container.querySelector('[role="status"]')).toBeNull();
+  const speech = recordLiveSpeech();
+  for (const attempt of [1, 2]) {
+    await userEvent.click(screen.getByRole('button', {name: 'Actions for cell config'}));
+    await userEvent.click(page.getByRole('menuitem', {name: 'Delete', exact: true}));
+    await expect
+      .poll(() => speech.read().filter(text => text === 'Press again to delete.').length)
+      .toBe(attempt);
+    await userEvent.keyboard('{Escape}');
+    await expect.poll(() => speech.read().filter(text => text === 'Delete cancelled.').length).toBe(attempt);
+  }
+  speech.stop();
+  expect(onDelete).not.toHaveBeenCalled();
+});

@@ -171,6 +171,5 @@ describe('Plotly figure model', () => {
       font: {size: 20, family: 'Author font', color: 'purple'}
     });
     expect(drawn.margin).toMatchObject({l: 40, r: 40, b: 30});
-    expect(computePlotlyName(layout, undefined, [])).toBe('alpha beta');
   });
 });

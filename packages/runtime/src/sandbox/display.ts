@@ -30,6 +30,7 @@ import type {
   SvgAxisMap,
   SvgPickMap
 } from '#/schemas/displays.ts';
+import {MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
 import {displayFrameMessageSchema, RUNTIME_CHANNEL} from '#/schemas/messages.ts';
 import type {DisplayFrameMessage, FrameTheme} from '#/schemas/messages.ts';
 import {CHART_FONT_STACK} from '#/theme.ts';
@@ -793,7 +794,19 @@ function reportSize(): void {
   const settled = readSettledHeight(document);
   const height = settled ?? 0;
   const isPending = state.isPending || settled === undefined;
-  window.parent.postMessage({channel: RUNTIME_CHANNEL, type: 'view-size', height, isPending}, parentOrigin);
+  const accessibleName = isPending ? undefined : readFigureName();
+  window.parent.postMessage(
+    {channel: RUNTIME_CHANNEL, type: 'view-size', height, isPending, accessibleName},
+    parentOrigin
+  );
+}
+
+/** The drawing already owns its library's name, so the host never parses figure markup or specs. */
+function readFigureName(): string {
+  const drawing = root.querySelector('[role="graphics-document"], svg, img, canvas');
+  const name =
+    root.getAttribute('aria-label') ?? drawing?.getAttribute('aria-label') ?? drawing?.getAttribute('alt');
+  return (name ?? 'Figure').slice(0, MAX_TEXT_LENGTH);
 }
 
 function checkIsSamePlotly(before: PlotlyFigure, after: FigureValue): boolean {

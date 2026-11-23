@@ -167,7 +167,10 @@ export function fillTextTemplate(
         return `<code class="math-error">${escapeHtml(slot.formulaError)}</code>`;
       }
       if ('diagram' in slot) {
-        return formatDiagram(diagrams[diagramIndices.get(slotIndex) ?? -1]);
+        return formatDiagram(
+          diagrams[diagramIndices.get(slotIndex) ?? -1],
+          fillDiagram(slot.diagram, values)
+        );
       }
       return formatReferenceSlot(slot, marks, anchorPrefix);
     });
@@ -444,7 +447,7 @@ function formatTextAnchor(
   return `<a${id} class="${options.className}" href="#${escapeHtml(encodeURIComponent(targetId))}" data-text-target="${escapeHtml(targetId)}"${citation} aria-label="${escapeHtml(options.label)}">${escapeHtml(text)}</a>`;
 }
 
-function formatDiagram(shown: ShownDiagram | undefined): string {
+function formatDiagram(shown: ShownDiagram | undefined, diagram: FilledDiagram): string {
   if (shown?.drawing === undefined) {
     return '<div class="diagram" data-state="pending" role="status">Drawing diagram…</div>';
   }
@@ -457,5 +460,22 @@ function formatDiagram(shown: ShownDiagram | undefined): string {
       : `<p class="diagram-problem" role="status">${escapeHtml(shown.problem)}</p>`;
   // An image document isolates generated CSS and IDs from the trusted application.
   const image = `data:image/svg+xml,${encodeURIComponent(shown.drawing.svg)}`;
-  return `<div class="diagram" data-state="${shown.isStale ? 'stale' : 'drawn'}"><img alt="Diagram" src="${escapeHtml(image)}"></div>${problem}`;
+  return `<div class="diagram" data-state="${shown.isStale ? 'stale' : 'drawn'}"><img alt="${escapeHtml(describeDiagram(diagram))}" src="${escapeHtml(image)}"></div>${problem}`;
+}
+
+function describeDiagram(diagram: FilledDiagram): string {
+  const kind = diagram.language === 'dot' ? 'Graphviz' : readMermaidKind(diagram.source);
+  const authored =
+    /^\s*accDescr\s*:\s*(.+)$/m.exec(diagram.source)?.[1] ??
+    /^\s*accDescr\s*\{([\s\S]*?)\}/m.exec(diagram.source)?.[1]?.trim() ??
+    /^\s*accTitle\s*:\s*(.+)$/m.exec(diagram.source)?.[1];
+  return authored ?? `${kind} diagram`;
+}
+
+function readMermaidKind(source: string): string {
+  const kind =
+    /^\s*(flowchart|graph|sequenceDiagram|classDiagram|stateDiagram(?:-v2)?|erDiagram|journey|gantt|pie|mindmap|timeline|sankey-beta|xychart(?:-beta)?|block(?:-beta)?|packet(?:-beta)?|architecture-beta|kanban|quadrantChart|requirementDiagram|gitGraph|C4\w+)/m.exec(
+      source
+    )?.[1];
+  return kind ?? 'Mermaid';
 }

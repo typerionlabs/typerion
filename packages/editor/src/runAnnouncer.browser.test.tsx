@@ -2,6 +2,7 @@ import axe from 'axe-core';
 import {expect, test} from 'vitest';
 import {page, userEvent} from 'vitest/browser';
 
+import {createDeferred} from '#/async.fixture.ts';
 import {recordLiveSpeech} from '#/liveSpeech.fixture.ts';
 import type {LiveSpeech} from '#/liveSpeech.fixture.ts';
 import {pressRunAll, renderRunnablePage} from '#/runtimePage.fixture.tsx';
@@ -74,10 +75,10 @@ test(
 
     expect(
       await speakDuring(() => userEvent.click(page.getByRole('button', {name: 'Run cell chart'})))
-    ).toEqual(['Cell chart failed. 1 skipped.']);
+    ).toEqual(['Cell chart failed: Error: No chart today. 1 skipped.']);
     expect(
       await speakDuring(() => userEvent.click(page.getByRole('button', {name: 'Run cell apart'})))
-    ).toEqual([expect.stringMatching(/^Ran in \d+ ms\.$/)]);
+    ).toEqual(['Cell apart ran. Exports four.']);
     expect((await axe.run(document.body)).violations).toEqual([]);
   },
   TEST_TIMEOUT_MS
@@ -88,7 +89,9 @@ test(
   async () => {
     await openSettled(ONE_FAILURE, 4);
 
-    expect(await speakDuring(pressRunAll)).toEqual(['3 cells ran, 1 failed: chart. 1 skipped.']);
+    expect(await speakDuring(pressRunAll)).toEqual([
+      '3 cells ran, 1 failed. First failure: chart. 1 skipped.'
+    ]);
   },
   TEST_TIMEOUT_MS
 );
@@ -105,7 +108,7 @@ test(
     const failing = recordLiveSpeech();
     await openSettled(THREE_FAILURES, 4);
     expect(await settleSpeech(failing)).toEqual(['No type errors', '3 cells failed: chart, map and table.']);
-    expect(await speakDuring(pressRunAll)).toEqual(['4 cells ran, 3 failed: chart, map and table.']);
+    expect(await speakDuring(pressRunAll)).toEqual(['4 cells ran, 3 failed. First failure: chart.']);
   },
   TEST_TIMEOUT_MS
 );
@@ -155,6 +158,48 @@ test(
     await expect.poll(() => readHeldCount(), {timeout: LOAD_TIMEOUT_MS}).toBe(5);
 
     expect((await settleSpeech(speech)).filter(said => said.startsWith('Waiting'))).toEqual([]);
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'repeated identical single-cell runs name their console and exports without moving focus',
+  async () => {
+    await openSettled(
+      notebookOf([
+        ['answer', 'console.log(42);'],
+        ['total', 'export const total = 42;']
+      ]),
+      2
+    );
+    const run = page.getByRole('button', {name: 'Run cell answer'});
+    for (const attempt of [1, 2]) {
+      expect(await speakDuring(() => userEvent.click(run)), `run ${attempt}`).toEqual([
+        'Cell answer ran. 1 console line.'
+      ]);
+      await expect.element(run).toHaveFocus();
+    }
+    expect(
+      await speakDuring(() => userEvent.click(page.getByRole('button', {name: 'Run cell total'})))
+    ).toEqual(['Cell total ran. Exports total.']);
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'each blocked press speaks its type error count once, including repeated presses',
+  async () => {
+    await renderRunnablePage(notebookOf([['bad', "export const value: number = 'wrong';"]]));
+    await expect.element(page.getByText(/^1 type error · \d+ ms$/), {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
+    const quiet = createDeferred<void>();
+    setTimeout(quiet.resolve, LISTEN_MS);
+    await quiet.promise;
+    for (const attempt of [1, 2]) {
+      expect(
+        await speakDuring(() => userEvent.click(page.getByRole('button', {name: 'Run cell bad'}))),
+        `run ${attempt}`
+      ).toEqual(['Run stopped. 1 type error.']);
+    }
   },
   TEST_TIMEOUT_MS
 );

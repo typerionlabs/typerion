@@ -665,7 +665,7 @@ test(
       [
         '```ts {#stars}\nexport const count = 42;\n```',
         '<!-- cell tally -->\nThe sky holds ${cell.stars.count} stars.',
-        '```ts {#chart}\nexport const drawn = 1;\n```'
+        '```ts {#chart}\nimport {svg} from "typerion:view";\nsvg(\'<svg viewBox="0 0 2 1"><desc>Live star chart</desc></svg>\');\n```'
       ].join('\n\n')
     );
     const record = recordOf(
@@ -686,7 +686,11 @@ test(
         'chart',
         {
           ...RECORDED_CELL,
-          display: {kind: 'svg', markup: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 1"/>'},
+          display: {
+            kind: 'svg',
+            markup:
+              '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 1"><desc>Recorded star chart</desc></svg>'
+          },
           sizing: {
             display: [
               {fromWidth: 0, height: 100, slope: 0},
@@ -726,6 +730,9 @@ test(
     );
     await expect.element(live.getByText('The sky holds 42 stars.'), {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
     await expect.element(live.getByRole('cell', {name: 'Vega', exact: true})).not.toBeInTheDocument();
+    await expect
+      .element(live.getByRole('figure', {name: 'Live star chart. Cell chart.'}), {timeout: LOAD_TIMEOUT_MS})
+      .toBeInTheDocument();
     speech.stop();
     expect(speech.read()).toEqual([]);
   },

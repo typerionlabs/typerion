@@ -37,8 +37,8 @@ afterEach(() => {
 });
 
 test('a pressed run of one cell says what its status says, or names the cell that failed', () => {
-  expect(hearRun('summary', [['first', 'finished']])).toEqual(['Ran in 8 ms.']);
-  expect(hearRun('summary', [['chart', 'failed']])).toEqual(['Cell chart failed.']);
+  expect(hearRun('summary', [['first', 'finished']])).toEqual(['Cell first ran.']);
+  expect(hearRun('summary', [['chart', 'failed']])).toEqual(['Cell chart failed: No chart today.']);
 });
 
 test('a pressed run of many cells says one summary when it ends, naming its failures', () => {
@@ -50,7 +50,7 @@ test('a pressed run of many cells says one summary when it ends, naming its fail
 
   expect(hearRun('summary', cells)).toEqual(['3 cells ran.']);
   expect(hearRun('summary', [...cells, ['chart', 'failed'], ['after', 'skipped']])).toEqual([
-    '4 cells ran, 1 failed: chart. 1 skipped.'
+    '4 cells ran, 1 failed. First failure: chart. 1 skipped.'
   ]);
   expect(
     hearRun('summary', [
@@ -60,7 +60,7 @@ test('a pressed run of many cells says one summary when it ends, naming its fail
       ['more', 'failed'],
       ['first', 'finished']
     ])
-  ).toEqual(['5 cells ran, 4 failed: chart, map, table and 1 more.']);
+  ).toEqual(['5 cells ran, 4 failed. First failure: chart.']);
   expect(hearRun('summary', [['after', 'skipped']])).toEqual(['1 cell skipped.']);
   expect(hearRun('summary', [])).toEqual([]);
 });
@@ -71,7 +71,7 @@ test('a cell that reports twice in one run counts once, by its last outcome', ()
       ['chart', 'failed'],
       ['chart', 'failed']
     ])
-  ).toEqual(['Cell chart failed.']);
+  ).toEqual(['Cell chart failed: No chart today.']);
   expect(
     hearRun('summary', [
       ['chart', 'failed'],
@@ -126,13 +126,13 @@ test('the run that opens a notebook says nothing, and a stopped cell or an impor
       ['chart', 'stopped'],
       ['first', 'finished']
     ])
-  ).toEqual(['Ran in 8 ms.']);
+  ).toEqual(['Cell first ran.']);
   expect(
     hearRun('summary', [
       ['typerion:examples/stars/light', 'failed'],
       ['first', 'finished']
     ])
-  ).toEqual(['Ran in 8 ms.']);
+  ).toEqual(['Cell first ran.']);
 });
 
 test('a run a newer one supersedes says nothing as it ends, and the newer one says its own summary', () => {
@@ -144,7 +144,7 @@ test('a run a newer one supersedes says nothing as it ends, and the newer one sa
   finish(runs, 1);
   finish(runs, 2);
 
-  expect(spoken).toEqual(['Ran in 8 ms.']);
+  expect(spoken).toEqual(['Cell first ran.']);
 });
 
 test('a run a newer one superseded stays quiet after someone acts, as Run all, then Run, then a move', () => {
@@ -158,7 +158,7 @@ test('a run a newer one superseded stays quiet after someone acts, as Run all, t
   report(runs, 1, [['chart', 'failed']]);
   finish(runs, 1);
 
-  expect(spoken).toEqual(['Ran in 8 ms.']);
+  expect(spoken).toEqual(['Cell apart ran.']);
 });
 
 test('the run a page opens with names the cells that failed as it ends, and says nothing when clean', () => {

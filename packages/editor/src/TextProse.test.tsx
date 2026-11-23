@@ -121,17 +121,36 @@ test('real diagram images retain their last good drawing on errors and expose a 
       <TextProse source={'```dot\ndigraph { a -> b }\n```'} />
     </main>
   );
-  await expect.element(screen.getByRole('img', {name: 'Diagram'})).toBeVisible();
-  const first = screen.getByRole('img', {name: 'Diagram'}).element().getAttribute('src');
+  await expect.element(screen.getByRole('img', {name: 'Graphviz diagram'})).toBeVisible();
+  const first = screen.getByRole('img', {name: 'Graphviz diagram'}).element().getAttribute('src');
   await screen.rerender(
     <main>
       <TextProse source={'```dot\ndigraph { a -> }\n```'} />
     </main>
   );
   await expect.element(screen.getByRole('status')).toBeVisible();
-  expect(screen.getByRole('img', {name: 'Diagram'}).element().getAttribute('src')).toBe(first);
+  expect(screen.getByRole('img', {name: 'Graphviz diagram'}).element().getAttribute('src')).toBe(first);
   expect((await axe.run(screen.container)).violations).toEqual([]);
 }, 30_000);
+
+test('diagram names use their kind unless the author supplied accessible words', async () => {
+  for (const [source, name] of [
+    ['```mermaid\nflowchart LR\nA --> B\n```', 'flowchart diagram'],
+    [
+      '```mermaid\nflowchart LR\naccDescr: Water flows from the spring to the sea\nA --> B\n```',
+      'Water flows from the spring to the sea'
+    ]
+  ]) {
+    const screen = await render(
+      <main>
+        <TextProse source={source} />
+      </main>
+    );
+    await expect.element(screen.getByRole('img', {name}), {timeout: 30_000}).toBeVisible();
+    expect((await axe.run(screen.container)).violations).toEqual([]);
+    await screen.unmount();
+  }
+}, 60_000);
 
 test('a mismatched prepared template is never displayed as the current source', async () => {
   const prepared = await renderTextTemplate('Wrong notebook');

@@ -25,7 +25,7 @@ describe('real diagram drawing', () => {
       expect(drawing.svg).toContain('Start');
       const template = await renderTextTemplate(`\`\`\`${language}\n${source}\n\`\`\``);
       const html = fillTextTemplate(template, undefined, undefined, [{drawing, isStale: false}]);
-      expect(html).toContain('<img alt="Diagram" src="data:image/svg+xml,');
+      expect(html).toContain('src="data:image/svg+xml,');
       expect(html).not.toContain('<svg');
     },
     30_000

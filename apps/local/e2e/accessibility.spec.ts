@@ -9,7 +9,13 @@ import {fileURLToPath} from 'node:url';
 import {expect, test} from '@playwright/test';
 import type {Page} from '@playwright/test';
 
-import {choosePreview, gotoHydrated, openSidebar, waitForHydration} from './page.fixture.ts';
+import {
+  choosePreview,
+  gotoHydrated,
+  openNotebookText,
+  openSidebar,
+  waitForHydration
+} from './page.fixture.ts';
 
 /*
  * Types.
@@ -114,6 +120,47 @@ for (const colorScheme of COLOR_SCHEMES) {
     expect(await readViolations(page)).toEqual([]);
   });
 }
+
+test('a run speaks its outcome and a drawn chart has a name in Edit and Preview', async ({page}) => {
+  await openNotebookText(
+    page,
+    'spoken.typerion.md',
+    `---
+typerion: 1
+title: Spoken outcomes
+summary: ""
+---
+
+\`\`\`ts {#answer}
+console.log(42);
+\`\`\`
+
+\`\`\`ts {#weather}
+import {chart} from 'typerion:view';
+chart({
+  $schema: 'https://vega.github.io/schema/vega-lite/v6.json',
+  title: 'Daily rain',
+  data: {values: [{day: 'Mon', rain: 3}, {day: 'Tue', rain: 1}]},
+  mark: 'bar',
+  encoding: {x: {field: 'day', type: 'nominal'}, y: {field: 'rain', type: 'quantitative'}}
+});
+\`\`\`
+`
+  );
+  await expect(page.getByText(/^No type errors · \d+ ms$/)).toBeVisible();
+  const run = page.getByRole('button', {name: 'Run cell answer', exact: true});
+  await run.click();
+  const polite = page.locator('[role="log"][aria-live="polite"]');
+  await expect(polite).toContainText('Cell answer ran. 1 console line.');
+  await expect(run).toBeFocused();
+  const chart = page.getByRole('figure', {name: 'Daily rain. bar chart of Rain by Day. Cell weather.'});
+  await expect(chart).toBeVisible();
+  await expect(chart).toHaveAccessibleDescription('Use Show data to read the chart’s values.');
+  expect(await chart.ariaSnapshot()).toContain('Daily rain');
+  await choosePreview(page);
+  await expect(chart).toBeVisible();
+  await page.screenshot({path: test.info().outputPath('spoken-figures.png'), fullPage: true});
+});
 
 /*
  * Helpers.

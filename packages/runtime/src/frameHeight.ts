@@ -62,7 +62,7 @@ const FRESH_GUARD: GrowthGuard = {
 export function listenForFrameHeight(
   frame: HTMLIFrameElement,
   sandboxOrigin: string,
-  onHeight: (height: number, report: {readonly isPending: boolean}) => void
+  onHeight: (height: number, report: {readonly isPending: boolean; readonly accessibleName?: string}) => void
 ): () => void {
   const state: {guard: GrowthGuard; second: {startedAt: number; count: number}} = {
     guard: FRESH_GUARD,
@@ -90,7 +90,10 @@ export function listenForFrameHeight(
       {height: parsed.output.height, at: now},
       window.innerHeight
     );
-    onHeight(state.guard.height ?? 0, {isPending: parsed.output.isPending ?? false});
+    onHeight(state.guard.height ?? 0, {
+      isPending: parsed.output.isPending ?? false,
+      accessibleName: parsed.output.accessibleName
+    });
   };
   window.addEventListener('message', handleMessage);
   return () => window.removeEventListener('message', handleMessage);

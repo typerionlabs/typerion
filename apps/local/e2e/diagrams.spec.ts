@@ -42,7 +42,7 @@ test('the diagrams example fills its Mermaid and Graphviz labels with live value
 /** The text of every diagram on the page, in page order. */
 async function readDrawnText(page: Page): Promise<string> {
   const sources = await page
-    .getByRole('img', {name: 'Diagram'})
+    .getByRole('img', {name: /diagram$/})
     .evaluateAll(images => images.map(image => image.getAttribute('src') ?? ''));
   return sources
     .filter(source => source.startsWith(SVG_IMAGE_PREFIX))

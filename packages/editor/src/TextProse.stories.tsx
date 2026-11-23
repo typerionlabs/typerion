@@ -63,7 +63,7 @@ export const RichText: Story = {
   play: async ({canvasElement}) => {
     const canvas = within(canvasElement);
     await canvas.findByRole('heading', {name: 'A live notebook'});
-    await waitFor(() => expect(canvas.getAllByRole('img', {name: 'Diagram'})).toHaveLength(2), {
+    await waitFor(() => expect(canvas.getAllByRole('img', {name: /diagram$/})).toHaveLength(2), {
       timeout: 30_000
     });
   }

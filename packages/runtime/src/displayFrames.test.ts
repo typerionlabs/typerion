@@ -617,7 +617,7 @@ describe('a display frame', () => {
     CHART_TEST_TIMEOUT_MS
   );
 
-  test('shows an SVG that runs nothing, in its inks, named for a screen reader', async () => {
+  test('shows an SVG in its inks without running its markup', async () => {
     const runtime = startRuntime();
     const frame = await addDisplayFrame('light');
 
@@ -634,7 +634,6 @@ describe('a display frame', () => {
           link: doc.querySelector('a').getAttribute('href'),
           circles: doc.querySelectorAll('circle').length,
           fill: doc.defaultView.getComputedStyle(doc.querySelector('circle')).fill,
-          name: svg.getAttribute('aria-label')
         };
       }`
     );
@@ -645,8 +644,7 @@ describe('a display frame', () => {
       handler: null,
       link: null,
       circles: 1,
-      fill: BLUE_INK_LIGHT,
-      name: 'Chart'
+      fill: BLUE_INK_LIGHT
     });
   });
 
@@ -673,7 +671,6 @@ describe('a display frame', () => {
           return {
             bars: doc.querySelectorAll('.mark-rect.role-mark path').length,
             font: doc.querySelector('.role-axis-label text').getAttribute('font-family'),
-            name: root.getAttribute('aria-label'),
             hover: doc.querySelector('[data-hover-tip]').textContent
           };
         }`
@@ -682,7 +679,6 @@ describe('a display frame', () => {
       expect(seen).toEqual({
         bars: 3,
         font: expect.stringMatching(/^'Typerion Sans'/),
-        name: 'Chart of Rain by Day',
         hover: 'Day: Tue\nRain: 1.25'
       });
     },

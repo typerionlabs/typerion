@@ -1,5 +1,6 @@
 import type {ReadPart} from '@typerionlabs/format';
 import {
+  announce,
   addGlyph,
   downloadGlyph,
   exportGlyph,
@@ -22,7 +23,6 @@ import {useEffect, useId, useState} from 'react';
 import type {NotebookExports} from '#/notebookExports.ts';
 import {ExportsCard} from '#/NotebookExportsBadge.tsx';
 import type {DataGridActions} from '#/types/dataGrid.ts';
-import {css} from '#styled-system/css/index.js';
 
 /*
  * Types.
@@ -75,7 +75,6 @@ export function CellMenu({
   const isHydrated = useIsHydrated();
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const [exportsAnchor, setExportsAnchor] = useState<HTMLElement | null>(null);
-  const [announcement, setAnnouncement] = useState('');
   const buttonId = useId();
   // A cell that stops being the exports cell closes the card, so it never reopens unasked.
   if (notebookExports === undefined && exportsAnchor !== null) {
@@ -89,7 +88,7 @@ export function CellMenu({
     }
     const timer = window.setTimeout(() => {
       setIsConfirmingDelete(false);
-      setAnnouncement('Delete cancelled.');
+      announce('Delete cancelled.');
     }, DELETE_CONFIRM_MS);
     return () => window.clearTimeout(timer);
   }, [isConfirmingDelete]);
@@ -122,7 +121,7 @@ export function CellMenu({
     }
     if (key === 'delete' && !isConfirmingDelete) {
       setIsConfirmingDelete(true);
-      setAnnouncement('Press again to delete.');
+      announce('Press again to delete.');
       return;
     }
     setIsConfirmingDelete(false);
@@ -155,7 +154,7 @@ export function CellMenu({
         onOpenChange={isOpen => {
           if (!isOpen && isConfirmingDelete) {
             setIsConfirmingDelete(false);
-            setAnnouncement('Delete cancelled.');
+            announce('Delete cancelled.');
           }
         }}
       >
@@ -251,18 +250,9 @@ export function CellMenu({
           <ExportsCard names={notebookExports.names} importText={notebookExports.importText} />
         </Popover>
       )}
-      <span className={announcementOnly} role="status">
-        {announcement}
-      </span>
     </>
   );
 }
-
-/*
- * Styles.
- */
-
-const announcementOnly = css({srOnly: true});
 
 /*
  * Helpers.
