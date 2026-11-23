@@ -639,6 +639,8 @@ readouts, SQL replay and complete table assets remain outside this producer.
 A library article's record is kept beside its build. `records:write` records each one from a served
 app into `packages/library/src/records/<workspace>/`: `<name>.record.json` is the manifest,
 `<name>/figures/` holds its figures and `<name>/tables/` its whole tables, each named by its hash.
+The writer closes Chromium and exits after the last record is written. Its run deadline is canceled
+when the cells finish or the page fails, so it cannot hold a completed command open.
 `readLibraryRecord(workspace, name)` from `@typerionlabs/library/records` answers the stored manifest
 and a reader of its figures, which a host reads with `readRecordedView` against the identity
 `computeReaderBuildRecording(source, text, framePagesText)` from `@typerionlabs/editor/schemas`

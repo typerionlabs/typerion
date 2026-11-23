@@ -7,6 +7,8 @@
  * test runner's plain Node loads it as it is.
  */
 
+import {setTimeout as delay} from 'node:timers/promises';
+
 import {PAGE_RECORDER} from '@typerionlabs/runtime/page-recorder';
 import type {PageRecorder, RecordedPage} from '@typerionlabs/runtime/page-recorder';
 import type {RecordedCellSizing} from '@typerionlabs/runtime/recording';
@@ -136,10 +138,15 @@ export async function recordPage(
       throw new Error('The page never began recording: it shows no reader that knows what it records.');
     });
   // Past the timeout the page records what finished, and leaves the rest for its readers to run.
-  await Promise.race([
-    page.evaluate(name => (window as unknown as RecorderWindow)[name]?.ran, PAGE_RECORDER),
-    new Promise<void>(resolve => setTimeout(resolve, options.runTimeoutMs))
-  ]);
+  const deadline = new AbortController();
+  try {
+    await Promise.race([
+      page.evaluate(name => (window as unknown as RecorderWindow)[name]?.ran, PAGE_RECORDER),
+      delay(options.runTimeoutMs, undefined, {signal: deadline.signal})
+    ]);
+  } finally {
+    deadline.abort();
+  }
   const {sizingByCell, unsized} = await measureFrames(page);
   const record = await page.evaluate(
     ([name, entries]) => {
