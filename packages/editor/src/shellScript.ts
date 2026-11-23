@@ -62,8 +62,8 @@ export const SIDEBAR_CHROME = {
 /** Pins the stored column width before the body paints, independently of client hydration. */
 export const SHELL_HEAD_SCRIPT = `(${restoreSidebarChoice.toString()})(${JSON.stringify(SIDEBAR_CHROME.storageKey)}, "open");`;
 
-/** Published pages use the same preference, with a closed first-visit default. */
-export const READER_SHELL_HEAD_SCRIPT = `(${restoreSidebarChoice.toString()})(${JSON.stringify(SIDEBAR_CHROME.storageKey)}, "closed");`;
+/** A root reader default must not overwrite an app page's choice when head scripts replay at hydration. */
+export const READER_SHELL_HEAD_SCRIPT = `if (!document.documentElement.hasAttribute("data-sidebar-default")) { (${restoreSidebarChoice.toString()})(${JSON.stringify(SIDEBAR_CHROME.storageKey)}, "closed"); }`;
 
 /** Runs after the shell markup, before hydration. Theme and citation behavior keep their own owners. */
 export const SHELL_SCRIPT = `(${installSidebar.toString()})(${JSON.stringify(SIDEBAR_CHROME)}, ${checkIsSidebarHotkey.toString()}, ${checkIsSidebarKey.toString()}, ${focusSidebarToggle.toString()});`;

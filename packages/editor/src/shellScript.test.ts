@@ -12,6 +12,7 @@ test.each([
 ] as const)('$page uses the stored choice or its page default before paint', ({script, fallback}) => {
   preserveSidebar();
   for (const stored of ['open', 'closed', undefined, 'invalid']) {
+    delete document.documentElement.dataset.sidebarDefault;
     if (stored === undefined) {
       localStorage.removeItem(SIDEBAR_CHROME.storageKey);
     } else {
@@ -29,6 +30,7 @@ test.each([
   {script: READER_SHELL_HEAD_SCRIPT, fallback: 'closed'}
 ] as const)('blocked storage falls back to $fallback without failing', ({script, fallback}) => {
   preserveSidebar();
+  delete document.documentElement.dataset.sidebarDefault;
   vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
     throw new DOMException('Storage is blocked.', 'SecurityError');
   });
@@ -37,6 +39,21 @@ test.each([
   });
   runScript(script);
   expect(document.documentElement.dataset.sidebar).toBe(fallback);
+});
+
+test('replaying the reader bootstrap keeps the app default and an explicit stored choice', () => {
+  preserveSidebar();
+  for (const choice of ['open', 'closed', undefined]) {
+    if (choice === undefined) {
+      localStorage.removeItem(SIDEBAR_CHROME.storageKey);
+    } else {
+      localStorage.setItem(SIDEBAR_CHROME.storageKey, choice);
+    }
+    runScript(SHELL_HEAD_SCRIPT);
+    runScript(READER_SHELL_HEAD_SCRIPT);
+    expect(document.documentElement.dataset.sidebar).toBe(choice ?? 'open');
+    expect(document.documentElement.dataset.sidebarDefault).toBe('open');
+  }
 });
 
 /*

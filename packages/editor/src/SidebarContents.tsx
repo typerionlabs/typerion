@@ -496,7 +496,7 @@ const brandRow = css({
   gap: 'sidebar.gap',
   '& button': {color: 'text.muted', _highContrast: {color: 'text'}},
   _nativeHover: {'& button': {color: 'text'}},
-  _focusWithin: {'& button': {color: 'text'}}
+  '&:has(:focus-visible)': {'& button': {color: 'text'}}
 });
 const brandLink = css({
   '& > a': {

@@ -147,9 +147,10 @@ notebooks remain usable.
 
 The sidebar starts open in the app and closed on published pages. Once a person toggles the desktop
 column, that one browser preference applies everywhere, including after a reload. The pre-paint script
-reserves its width before the page draws. Blocked storage falls back to the page's default. Phones
-always start with their temporary drawer closed. Theme stays in the top bar, and page actions fold
-into More actions when the bar narrows.
+reserves its width before the page draws. Blocked storage falls back to the page's default.
+Replaying the reader's root bootstrap during hydration preserves an app page's already chosen default.
+Phones always start with their temporary drawer closed. Theme stays in the top bar, and page actions
+fold into More actions when the bar narrows.
 Pressing a sidebar toggle moves focus to its visible counterpart. Mod+B keeps focus in the page.
 The sidebar wordmark uses uppercase display text centered beside its mark, and its collapse button
 keeps a visible border.
@@ -1415,7 +1416,8 @@ same column as their cards and wrap only when the column is narrower than the de
 Notebook descriptions keep their capped, balanced lines. Leading menu glyphs, including brand glyphs,
 keep the row's ink. Trailing icons use `text.muted` at rest and the row's ink on hover or focus.
 More contrast and forced colors keep the row's ink at rest too. Sidebar collapse and row-menu controls
-follow the same muted-at-rest rule without changing their visibility or touch targets.
+follow the same muted-at-rest rule without changing their visibility or touch targets. The sidebar
+header brightens on keyboard focus, so pointer focus does not change its ink during drawer handoff.
 
 Draft hosts can fill `slots.draftAction` and `slots.draftPanel`. The action uses the existing bar and
 folded menu. The panel owns its responsive layout and focus. Their `DraftActionApi` reads the current
