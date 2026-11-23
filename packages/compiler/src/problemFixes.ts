@@ -66,12 +66,7 @@ function computeNativeShareFix(
   owner: string,
   name: string
 ): readonly ProblemFix[] {
-  if (
-    module.language !== 'py' ||
-    module.hasDynamicExports ||
-    module.names.includes(name) ||
-    module.codeNames.includes(name)
-  ) {
+  if (module.language !== 'py' || module.hasDynamicExports || module.exportedNames.includes(name)) {
     return [];
   }
   return [{kind: 'share', title: `Add ${name} to __all__ in ${owner}`, cell: owner, name}];

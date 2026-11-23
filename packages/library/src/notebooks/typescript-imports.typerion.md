@@ -8,6 +8,10 @@ summary: "What a TypeScript cell can import, with working examples."
 Use TypeScript imports to connect controls to displays and reuse values from other cells or
 notebooks. You need basic TypeScript; choose **Edit a copy** to change the examples.
 
+Opening this notebook starts a run. In Edit, a code change waits for **Run** or **Run all** and is
+marked **edited since**. Press **Command+Enter** on a Mac or **Ctrl+Enter** elsewhere to run the
+focused cell. See [How cells run](/guide/cells-and-values.md) for the execution rules and limits.
+
 The first cell imports `INKS`, the theme's ink names, and `view`, this cell's `data-view` element.
 Change the page theme to see the swatches resolve to different colors.
 

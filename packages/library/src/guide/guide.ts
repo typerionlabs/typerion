@@ -80,8 +80,8 @@ export const GUIDE_TOPICS: readonly GuideTopic[] = Object.freeze([
   {
     id: 'cells-and-values',
     title: 'Cells and values',
-    summary: 'How cells share values, in and across TypeScript, Python, R, text and SQL.',
-    when: 'When one cell uses a value another cell makes.'
+    summary: 'How cells run and share values, in and across TypeScript, Python, R, text and SQL.',
+    when: 'When running cells, editing code or using a value another cell makes.'
   },
   {
     id: 'typescript',

@@ -31,6 +31,8 @@ export type NotebookProgram = {
     readonly path: string;
     readonly text: string;
     readonly names: readonly string[];
+    /** Every declared export, including names TypeScript cannot import. */
+    readonly exportedNames: readonly string[];
     readonly hasDynamicExports: boolean;
     readonly typeByName: ReadonlyMap<string, string>;
     /** The names the cell shares as code, such as a function, which stay with its own language. */
@@ -461,6 +463,7 @@ function computeSharedModule(
     path: `${CELLS_DIR}/${cell.name}.ts`,
     text: lines.join('\n'),
     names,
+    exportedNames: exported,
     hasDynamicExports: exports.isDynamic,
     typeByName,
     codeNames: [...new Set(exported.filter(readIsCode))]

@@ -110,6 +110,31 @@ describe('the fixes a problem offers', () => {
   );
 
   it(
+    'never offers to export a Python name that TypeScript cannot represent',
+    async () => {
+      const notebook = readNotebookFile(`---
+typerion: 1
+---
+\`\`\`py {#producer}
+delete = 2; __all__ = ['delete']
+\`\`\`
+\`\`\`ts {#use}
+import {delete as value} from 'cell:producer';
+export const x = value;
+\`\`\`
+`).notebook;
+      if (notebook === undefined) {
+        throw new Error('Expected the notebook to read.');
+      }
+      const {problems} = await buildNotebook(await loadCompileTools(), notebook, async () => ({
+        kind: 'missing'
+      }));
+      expect(readFixes(problems, 'use', 'ts2305')).toEqual([]);
+    },
+    BUILD_MS
+  );
+
+  it(
     'offers only the approved kinds, in plain words, whatever else the checkers suggest',
     async () => {
       const notebook = readNotebookFile(OTHER_FIXES_SOURCE).notebook;
