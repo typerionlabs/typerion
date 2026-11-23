@@ -1,0 +1,47 @@
+import {defineRecipe} from '@pandacss/dev';
+
+/** Decorative pending shapes inherit their replacement's text metrics and reserve its box. */
+export const skeletonRecipe = defineRecipe({
+  className: 'skeleton',
+  jsx: ['Skeleton'],
+  base: {
+    display: 'block',
+    position: 'relative',
+    flexShrink: 0,
+    width: 'var(--skeleton-width, 100%)',
+    height: 'var(--skeleton-height, 1lh)',
+    opacity: '0',
+    animation: 'ty-appear token(durations.0) linear calc(2 * token(durations.appearDelay)) forwards',
+    _before: {
+      content: '""',
+      position: 'absolute',
+      inset: '0',
+      backgroundColor: 'border',
+      borderRadius: 'row',
+      forcedColorAdjust: 'none'
+    }
+  },
+  variants: {
+    shape: {
+      line: {},
+      block: {},
+      row: {
+        display: 'flex',
+        alignItems: 'center',
+        gap: 'row.gap',
+        height: 'auto',
+        _before: {content: 'none'}
+      }
+    },
+    motion: {
+      pulse: {
+        _before: {
+          animation: 'ty-breathe token(durations.pulse) ease-in-out infinite',
+          _motionReduce: {animation: 'none'}
+        }
+      },
+      none: {}
+    }
+  },
+  defaultVariants: {shape: 'line', motion: 'pulse'}
+});

@@ -26,6 +26,7 @@ import {searchFieldRecipe} from './src/recipes/searchField.ts';
 import {segmentedControlRecipe} from './src/recipes/segmentedControl.ts';
 import {sheetRecipe} from './src/recipes/sheet.ts';
 import {sidePanelRecipe} from './src/recipes/sidePanel.ts';
+import {skeletonRecipe} from './src/recipes/skeleton.ts';
 import {sliderRecipe} from './src/recipes/slider.ts';
 import {spinnerRecipe} from './src/recipes/spinner.ts';
 import {switchControlRecipe} from './src/recipes/switchControl.ts';
@@ -127,6 +128,7 @@ export default defineConfig({
       icon: iconRecipe,
       link: linkRecipe,
       resetWord: resetWordRecipe,
+      skeleton: skeletonRecipe,
       themeToggle: themeToggleRecipe
     },
     slotRecipes: {

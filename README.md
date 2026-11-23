@@ -290,6 +290,26 @@ Visual tooltips repeat the control's name or description. Screen readers receive
 Repeated cell and notebook-row menu buttons keep their accessible names without visual tooltips.
 `IconButton` uses `tooltip="none"` for this case. Other icon buttons show their name by default.
 
+## Skeletons and cached content
+
+Prefer real content from a cache, a recording or a finished load, and refresh behind it.
+When the answer is known to be empty, show the existing empty state, never a skeleton.
+Use a skeleton only when the answer is unknown, its shape is known and the wait is noticeable
+(about 300 ms). Shorter waits show nothing special.
+
+`Skeleton` from `@typerionlabs/ui` draws a `line`, `block` or `row`. Lines inherit the text's font
+and line height. `width` and `height` accept size tokens; `fraction` accepts `half`, `twoThirds` or
+`threeQuarters`. Rows compose shapes. `motion="none"` disables the gentle opacity pulse, as reduced motion
+does automatically. Existing `border` and `row` tokens supply the color and radius in every mode.
+Shapes reserve their boxes immediately but become visible only after 300 ms.
+
+Shapes are decorative and hidden from assistive technology. Mark the loading content container
+`aria-busy`, and keep announcements only where the design already announces them. An indeterminate
+progress bar would add a second named loading widget rather than describe the region being updated.
+Each component owns its pending form, built from the same layout rules as its real form.
+Test that swapping pending for real moves no shared box by more than 1 px. Unknown notebook
+content cannot reserve its final height, but its column width and known title can stay fixed.
+
 ## Checkbox and radio controls
 
 `Checkbox` and `Radio` from `@typerionlabs/ui` keep their drawn size while touch press areas reach

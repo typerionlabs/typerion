@@ -164,6 +164,10 @@ so a block never touches code.
 We use **Panda CSS v2** exactly as its docs recommend. When a choice isn't covered here, follow
 Panda's docs; don't invent a pattern.
 
+- **Prefer real cached or recorded content.** Use a skeleton only for an unknown answer with a
+  noticeable wait, and the empty state when emptiness is known. Each component owns its pending
+  form, shares its real layout rules and tests that the swap moves nothing.
+
 - **Tokens:** a palette under `theme.tokens`, plus role-named semantic tokens with a value for every
   mode (`_dark`, `_osDark`, `_highContrast`, `_moreContrast`). Whole alternative palettes use `themes`
   and `defineThemeContract`. A new raw value is a design-system change and goes in the tokens.

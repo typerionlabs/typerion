@@ -125,6 +125,8 @@ export {Sheet} from '#/Sheet.tsx';
 export type {SheetProps} from '#/Sheet.tsx';
 export {SidePanel, useIsSidePanelSheet} from '#/SidePanel.tsx';
 export type {SidePanelProps} from '#/SidePanel.tsx';
+export {Skeleton} from '#/Skeleton.tsx';
+export type {SkeletonProps} from '#/Skeleton.tsx';
 export {Slider} from '#/Slider.tsx';
 export type {SliderProps} from '#/Slider.tsx';
 export type {SliderScale} from '#/sliderScale.ts';
