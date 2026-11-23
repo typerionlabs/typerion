@@ -61,6 +61,7 @@ async function readFirstLoad(request: APIRequestContext, path: string): Promise<
       return gzipSync(await script.body()).length;
     })
   );
+  console.info(path, {preloads: hrefs.length, gzipBytes: sizes.reduce((total, size) => total + size, 0)});
   return {preloads: hrefs.length, gzipKb: sizes.reduce((total, size) => total + size, 0) / KB};
 }
 

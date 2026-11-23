@@ -203,7 +203,12 @@ function useNotebookGroups(host: EditorHost, currentId: string | undefined): rea
         queryKey: keys[index]!,
         queryFn: group.store.list,
         retry: retryUnlessRefused,
-        placeholderData: !isDefault && isHydrated ? () => group.store.readKeptList() : undefined
+        placeholderData: isHydrated
+          ? () => {
+              const kept = group.store.readKeptList();
+              return group.ownerKey !== undefined && kept.length === 0 ? undefined : kept;
+            }
+          : undefined
       };
       if (group.initialNotebooks === undefined) {
         return query;

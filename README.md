@@ -1435,6 +1435,16 @@ The host puts `READER_SHELL_HEAD_SCRIPT` in its document head, and passes `Defer
 remounts the reader or its running cells. The host supplies its script renderer through `Script`,
 just as it does for `AppShell`.
 
+App lists draw cached rows while refreshing and keep them beside a refresh error. Known-empty
+local lists show the empty state at once. An uncached account list uses delayed skeleton rows.
+Opening a draft keeps its listed title in the page bar and heading while blocks reserve its cell
+column. A local or cached opening that finishes within the delay never paints those blocks.
+
+`DeferredShell.sidebarPreview` can show `SidebarPreview` with viewer-checked groups while the app
+host's code loads. Each group's `notebooks` is cached content, a known-empty array, or `undefined`
+for an unknown list. Cached titles are native links in the same row layout as the full sidebar.
+The host owns cache selection and identity checks. Private summaries stay in the browser.
+
 `PageHeading` keeps a readable description measure. Home pages use `ledeWidth="full"` to fill the
 same column as their cards and wrap only when the column is narrower than the description.
 Notebook descriptions keep their capped, balanced lines. Leading menu glyphs, including brand glyphs,

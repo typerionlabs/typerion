@@ -36,6 +36,57 @@ const TITLE_FIELD = 'textarea[aria-label="Title"]';
 
 beforeEach(resetBrowserStore);
 
+test('a known empty local list shows its empty state while storage is still being read', async () => {
+  await prepareSidebar();
+  const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const pending = createDeferred<readonly []>();
+  const host = {...base, store: {...base.store, list: () => pending.promise}};
+  const screen = await render(<Route host={host} />);
+  await expect.element(screen.getByText('Your notebooks show up here.')).toBeVisible();
+  expect(screen.container.querySelector('[data-sidebar-pending]')).toBeNull();
+  pending.resolve([]);
+});
+
+test('cached rows survive a failed refresh instead of becoming a skeleton or empty list', async () => {
+  await prepareSidebar();
+  const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const refresh = createDeferred<readonly []>();
+  const kept = [{id: 'kept', title: 'Cached observations', editedAt: 1}];
+  const host = {...base, store: {...base.store, list: () => refresh.promise, readKeptList: () => kept}};
+  const screen = await render(<Route host={host} />);
+  const region = screen.getByRole('region', {name: 'Notebooks', exact: true});
+  await expect.element(region.getByRole('link', {name: 'Cached observations'})).toBeVisible();
+  refresh.reject(new StoreRefusal('The list could not refresh.'));
+  await expect.element(region.getByRole('alert')).toHaveTextContent('The list could not refresh.');
+  await expect.element(region.getByRole('link', {name: 'Cached observations'})).toBeVisible();
+  expect(region.element().querySelector('[data-sidebar-pending]')).toBeNull();
+});
+
+test('an unknown account list reserves rows until its answer arrives', async () => {
+  await prepareSidebar();
+  const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const answer = createDeferred<readonly []>();
+  const host = {
+    ...base,
+    notebookGroups: [
+      {
+        key: 'account',
+        label: 'Your account notebooks',
+        ownerKey: 'owner-a',
+        edit: base.paths.edit,
+        store: {...base.store, list: () => answer.promise}
+      }
+    ]
+  };
+  const screen = await render(<Route host={host} />);
+  const region = screen.getByRole('region', {name: 'Your account notebooks'});
+  await expect.element(region).toHaveAttribute('aria-busy', 'true');
+  expect(region.element().querySelector('[data-sidebar-pending]')).not.toBeNull();
+  answer.resolve([]);
+  await expect.element(region.getByText('Your notebooks show up here.')).toBeVisible();
+  expect(region.element().querySelector('[data-sidebar-pending]')).toBeNull();
+});
+
 test('New notebook honors a changing creation policy', async () => {
   const store = createBrowserStore();
   const original = await store.create();

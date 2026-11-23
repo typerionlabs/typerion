@@ -20,7 +20,7 @@ import {createBrowserStore} from '#/createBrowserStore.ts';
 import {FOLLOW_QUIET_MS} from '#/draftFollow.ts';
 import {DraftPage} from '#/DraftPage.tsx';
 import {SAVE_DELAY_MS} from '#/draftSaver.ts';
-import {createMemoryHost, OTHER_ID, SAMPLE_ID} from '#/host.fixture.ts';
+import {createMemoryHost, OTHER_ID, SAMPLE_ID, SAMPLE_OPENING} from '#/host.fixture.ts';
 import {expectViewFrameText} from '#/runtimePage.fixture.tsx';
 import {SANDBOX_PORT} from '#/sandbox.fixture.ts';
 import {createFollowedHost, withCellSource} from '#/savedInstall.fixture.ts';
@@ -232,6 +232,40 @@ const DRAFT_NAME = 'mine';
 /*
  * Tests.
  */
+
+test('a slow opening keeps its cached title fixed while unknown cells wait', async () => {
+  await resizeViewport(DESKTOP_WIDTH);
+  const base = createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN});
+  const opened = createDeferred<typeof SAMPLE_OPENING>();
+  const host = {
+    ...base,
+    store: {
+      ...base.store,
+      open: () => opened.promise,
+      readKeptList: () => [{id: SAMPLE_ID, title: 'Circle', editedAt: 1}]
+    }
+  };
+  const query = new QueryClient();
+  onTestFinished(() => query.clear());
+  const screen = await render(<Page host={host} queryClient={query} id={SAMPLE_ID} />);
+  const pendingTitle = screen.getByRole('heading', {name: 'Circle', exact: true});
+  await expect.element(pendingTitle).toBeVisible();
+  const box = pendingTitle.element().getBoundingClientRect();
+  await expect
+    .element(screen.getByRole('region', {name: 'Notebook cells'}))
+    .toHaveAttribute('aria-busy', 'true');
+  opened.resolve(SAMPLE_OPENING);
+  await expect.element(screen.getByRole('textbox', {name: 'Title', exact: true})).toHaveValue('Circle');
+  await expect.element(screen.getByRole('region', {name: 'Notebook cells'})).not.toBeInTheDocument();
+  const loadedBox = screen
+    .getByRole('textbox', {name: 'Title', exact: true})
+    .element()
+    .closest('h1')!
+    .getBoundingClientRect();
+  for (const axis of ['x', 'y', 'width', 'height'] as const) {
+    expect(Math.abs(box[axis] - loadedBox[axis]), axis).toBeLessThanOrEqual(1);
+  }
+});
 
 test('a draft first paints text as prose rather than a differently sized Markdown source', async () => {
   const host = createMemoryHost({

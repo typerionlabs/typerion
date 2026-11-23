@@ -16,10 +16,28 @@ import type {KeyboardEvent, RefObject} from 'react';
 import {useApp} from '#/AppProvider.tsx';
 import {NewNotebookButton} from '#/NewNotebookButton.tsx';
 import {OpenNotebookFile} from '#/OpenNotebookFile.tsx';
+import {SidebarPendingRows} from '#/SidebarPendingRows.tsx';
+import {
+  brandRow,
+  brandLink,
+  actions,
+  routes,
+  routeLink,
+  corner,
+  notebooksSection,
+  listHeading,
+  rows,
+  row,
+  groupHeading,
+  groupRow,
+  statusDot,
+  screenReaderOnly,
+  emptyLine,
+  problem
+} from '#/sidebarStyles.ts';
 import {SidebarToggle} from '#/SidebarToggle.tsx';
 import type {EditorHost, NotebookGroup, NotebookStore, NotebookSummary} from '#/types/host.ts';
 import type {SidebarNotebookGroup} from '#/types/sidebar.ts';
-import {css, cva} from '#styled-system/css/index.js';
 
 /*
  * Types.
@@ -187,6 +205,7 @@ function NotebookRows({
   problemId: string;
 }) {
   const {host} = useApp();
+  const isHydrated = useIsHydrated();
   const headingId = useId();
   const listId = useId();
   const templateId = useId();
@@ -209,7 +228,7 @@ function NotebookRows({
     throw new Error('Notebook edit paths must retain the notebook id for the saved sidebar rows.');
   }
   return (
-    <section className={notebooksSection} aria-labelledby={headingId}>
+    <section className={notebooksSection} aria-labelledby={headingId} aria-busy={notebooks.isPending}>
       <h2 className={listHeading} id={headingId}>
         Notebooks
       </h2>
@@ -247,7 +266,7 @@ function NotebookRows({
         </>
       ) : (
         <ul className={rows} ref={list} onKeyDown={moveBetweenRows}>
-          {notebooks.data?.map(summary => (
+          {(notebooks.data ?? (isHydrated ? host.store.readKeptList() : [])).map(summary => (
             <li className={row} key={summary.id} data-current={summary.id === currentId}>
               <Link
                 href={host.paths.edit(summary.id)}
@@ -309,6 +328,7 @@ function GroupedNotebookRows({
       ref={section}
       id={sectionId}
       aria-labelledby={headingId}
+      aria-busy={notebooks.isPending}
       hidden={isHidden}
       suppressHydrationWarning
     >
@@ -366,6 +386,7 @@ function GroupedNotebookList({
 }) {
   const {host} = useApp();
   const {group, notebooks} = entry;
+  const isHydrated = useIsHydrated();
   const storageKey = group.store.keptListStorageKey;
   const editPath = group.edit(PATH_ID_MARKER);
   if (storageKey !== undefined && !editPath.includes(PATH_ID_MARKER)) {
@@ -382,6 +403,7 @@ function GroupedNotebookList({
           dangerouslySetInnerHTML={{__html: ''}}
           suppressHydrationWarning
         />
+        {isHydrated && <SidebarPendingRows />}
         {storageKey !== undefined && (
           <>
             <template id={templateId}>
@@ -417,7 +439,7 @@ function GroupedNotebookList({
   }
   return (
     <ul className={rows} ref={list} onKeyDown={moveBetweenRows}>
-      {notebooks.data?.map(summary => (
+      {(notebooks.data ?? (isHydrated ? group.store.readKeptList() : [])).map(summary => (
         <GroupedNotebookRow
           key={summary.id}
           summary={summary}
@@ -484,171 +506,6 @@ function NotebookRowMenuStandIn() {
     <IconButton glyph={moreHorizontalGlyph} label="Notebook actions" variant="quiet" size="sm" isDisabled />
   );
 }
-
-/*
- * Styles.
- */
-
-const brandRow = css({
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  gap: 'sidebar.gap',
-  '& button': {color: 'text.muted', _highContrast: {color: 'text'}},
-  _nativeHover: {'& button': {color: 'text'}},
-  '&:has(:focus-visible)': {'& button': {color: 'text'}}
-});
-const brandLink = css({
-  '& > a': {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: 'sidebar.brandGap',
-    fontFamily: 'heading',
-    fontSize: 'pageBrand',
-    letterSpacing: 'pageBrand',
-    textTransform: 'uppercase',
-    whiteSpace: 'nowrap',
-    color: 'text',
-    textDecoration: 'none',
-    _pointerCoarse: {minHeight: 'touchTarget'}
-  }
-});
-const actions = css({
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 'sidebar.rowGap',
-  '& button': {
-    justifyContent: 'flex-start',
-    gap: 'row.gap',
-    fontSize: 'row',
-    fontWeight: 'inherit',
-    lineHeight: 'body',
-    paddingBlock: 'row.block',
-    paddingInline: 'row.inline',
-    borderStyle: 'none',
-    borderRadius: 'row',
-    '& svg': {width: 'icon', height: 'icon'}
-  }
-});
-const routes = css({display: 'flex', flexDirection: 'column', gap: 'row.gap'});
-const routeLink = css({
-  '& > a': {display: 'flex', alignItems: 'center', gap: 'row.gap', _pointerCoarse: {minHeight: 'touchTarget'}}
-});
-const corner = css({
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'flex-end',
-  gap: 'sidebar.gap',
-  marginTop: 'auto'
-});
-const notebooksSection = css({minHeight: 'none', flex: '1', overflowY: 'auto'});
-const listHeading = css({
-  paddingBlock: 'row.headingTop',
-  fontSize: 'row.heading',
-  fontWeight: 'current',
-  color: 'text.muted'
-});
-const rows = css({display: 'flex', flexDirection: 'column', gap: 'sidebar.rowGap'});
-const row = css({
-  display: 'flex',
-  alignItems: 'center',
-  gap: 'row.gap',
-  paddingInlineEnd: 'sidebar.rowEnd',
-  fontSize: 'row',
-  borderRadius: 'row',
-  paddingInlineStart: 'row.inline',
-  '& > span button': {color: 'text.muted', _highContrast: {color: 'text'}},
-  _nativeHover: {bgGradient: 'hoverTint', '& > span button': {color: 'text'}},
-  _focusWithin: {'& > span button': {color: 'text'}},
-  _active: {bgGradient: 'pressedTint'},
-  '&[data-current="true"]': {
-    bgGradient: 'pressedTint',
-    _nativeHover: {
-      bgGradient: 'nestedTint',
-      _highContrast: {
-        backgroundColor: 'accent',
-        // System highlight text must not get a canvas-colored plate.
-        '& > a': {color: 'onAccent', forcedColorAdjust: 'none', _visited: {color: 'onAccent'}},
-        '& button, & [role="status"]': {color: 'onAccent', forcedColorAdjust: 'none'}
-      }
-    },
-    _highContrast: {
-      outlineWidth: 'control',
-      outlineStyle: 'solid',
-      outlineColor: 'text',
-      outlineOffset: 'sidebar.focusRing'
-    }
-  },
-  '& > a': {
-    display: 'block',
-    flex: '1',
-    minWidth: 'none',
-    paddingBlock: 'row.block',
-    cursor: 'default',
-    color: 'text',
-    textDecoration: 'none',
-    _visited: {color: 'text'},
-    _hover: {textDecoration: 'none'},
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
-    _pointerCoarse: {display: 'flex', alignItems: 'center', minHeight: 'touchTarget'}
-  }
-});
-const groupHeading = css({
-  display: 'flex',
-  alignItems: 'center',
-  gap: 'row.gap',
-  paddingBlock: 'row.headingTop',
-  paddingInline: 'row.inline',
-  '& > svg': {width: 'icon', height: 'icon'},
-  fontSize: 'row.heading',
-  fontWeight: 'current',
-  color: 'text.muted'
-});
-const groupRow = css({
-  position: 'relative',
-  '@media (hover: hover) and (pointer: fine)': {
-    '& > span:last-child:not([data-has-result])': {visibility: 'hidden'},
-    '&:hover > span:last-child, &:focus-within > span:last-child, &:has([aria-expanded="true"]) > span:last-child':
-      {visibility: 'visible'},
-    '&:hover [data-tone], &:focus-within [data-tone], &:has([aria-expanded="true"]) [data-tone], &:has([data-has-result]) [data-tone]':
-      {
-        visibility: 'hidden'
-      }
-  }
-});
-const statusDot = cva({
-  base: {
-    position: 'absolute',
-    insetInlineEnd: 'none',
-    top: 'floating.center',
-    width: 'control.sm',
-    height: 'control.sm',
-    transform: 'translateY(-50%)',
-    display: 'grid',
-    placeItems: 'center',
-    pointerEvents: 'none',
-    _before: {
-      content: '""',
-      width: 'radio.dot',
-      height: 'radio.dot',
-      borderRadius: 'circle',
-      backgroundColor: 'currentColor'
-    },
-    _pointerCoarse: {visibility: 'hidden'}
-  },
-  variants: {
-    tone: {
-      accent: {color: 'accent'},
-      warning: {color: 'warning'},
-      muted: {color: 'text.muted'}
-    }
-  }
-});
-const screenReaderOnly = css({srOnly: true});
-const emptyLine = css({fontSize: 'row', color: 'text.muted'});
-const problem = css({fontSize: 'hint', color: 'danger'});
 
 /*
  * Hooks.
@@ -751,7 +608,7 @@ function computeNotebookListProblem(
 }
 
 function computeNotebookListEmpty(notebooks: UseQueryResult<readonly NotebookSummary[], Error>) {
-  if (!notebooks.isSuccess || notebooks.isPlaceholderData || notebooks.data.length !== 0) {
+  if (!notebooks.isSuccess || notebooks.data.length !== 0) {
     return undefined;
   }
   return <p className={emptyLine}>Your notebooks show up here.</p>;

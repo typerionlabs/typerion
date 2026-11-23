@@ -1,10 +1,12 @@
-import {useIntentPreparation} from '@typerionlabs/ui';
+import {Skeleton, useIntentPreparation} from '@typerionlabs/ui';
 import {Suspense, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import type {ComponentType, ReactNode} from 'react';
 
 import {ShellContext} from '#/shellContext.ts';
 import {ShellLayout} from '#/ShellLayout.tsx';
 import {SHELL_SCRIPT, SIDEBAR_CHROME} from '#/shellScript.ts';
+import {SidebarPendingRows} from '#/SidebarPendingRows.tsx';
+import {actions, brandRow, corner, listHeading, notebooksSection} from '#/sidebarStyles.ts';
 import {SidebarToggle} from '#/SidebarToggle.tsx';
 import type {ShellChrome} from '#/types/chrome.ts';
 import {css} from '#styled-system/css/index.js';
@@ -27,10 +29,12 @@ export type DeferredSidebarProps = {
 export function DeferredShell({
   Sidebar,
   Script,
+  sidebarPreview,
   children
 }: {
   Sidebar: ComponentType<DeferredSidebarProps>;
   Script: ComponentType<{children: string}>;
+  sidebarPreview?: ReactNode;
   children: ReactNode;
 }) {
   const [target, setTarget] = useState<HTMLElement>();
@@ -74,7 +78,7 @@ export function DeferredShell({
       <ShellLayout
         sidebarDefault="closed"
         sidebarRef={element => setTarget(element ?? undefined)}
-        sidebar={chrome === undefined ? <SidebarSkeleton /> : undefined}
+        sidebar={chrome === undefined ? <SidebarSkeleton preview={sidebarPreview} /> : undefined}
       >
         {children}
       </ShellLayout>
@@ -88,7 +92,7 @@ export function DeferredShell({
   );
 }
 
-function SidebarSkeleton() {
+function SidebarSkeleton({preview}: {preview: ReactNode}) {
   const headerRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const header = headerRef.current;
@@ -103,25 +107,31 @@ function SidebarSkeleton() {
   }, []);
   return (
     <>
-      <div ref={headerRef} className={skeletonHeader}>
-        <span aria-hidden="true" className={skeletonLine} />
+      <div ref={headerRef} className={brandRow}>
+        <Skeleton width="menu" />
         <SidebarToggle placement="sidebar" />
       </div>
       <span role="status" className={screenReaderOnly}>
         Opening sidebar…
       </span>
-      <div aria-hidden="true" className={skeletonRows}>
-        <span className={skeletonRow} />
-        <span className={skeletonRow} />
+      <div aria-hidden="true" className={actions}>
+        <span data-pending-action>
+          <Skeleton fraction="twoThirds" />
+        </span>
+        <span data-pending-action>
+          <Skeleton fraction="half" />
+        </span>
       </div>
-      <div aria-hidden="true" className={skeletonRows}>
-        <span className={skeletonLine} />
-        <span className={skeletonRow} />
-        <span className={skeletonRow} />
-        <span className={skeletonRow} />
-      </div>
-      <div aria-hidden="true" className={skeletonFoot}>
-        <span className={skeletonRow} />
+      {preview ?? (
+        <section className={notebooksSection} aria-busy="true">
+          <h2 className={listHeading}>
+            <Skeleton width="menu" />
+          </h2>
+          <SidebarPendingRows />
+        </section>
+      )}
+      <div aria-hidden="true" className={corner}>
+        <Skeleton shape="block" width="control.md" height="control.md" className={skeletonFoot} />
       </div>
     </>
   );
@@ -132,24 +142,4 @@ function SidebarSkeleton() {
  */
 
 const screenReaderOnly = css({srOnly: true});
-const skeletonHeader = css({
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  gap: 'sidebar.gap'
-});
-const skeletonRows = css({display: 'flex', flexDirection: 'column', gap: 'sidebar.rowGap'});
-const skeletonRow = css({
-  display: 'block',
-  height: 'control.md',
-  backgroundColor: 'border',
-  borderRadius: 'row'
-});
-const skeletonLine = css({
-  display: 'block',
-  width: 'menu',
-  height: 'icon',
-  backgroundColor: 'border',
-  borderRadius: 'row'
-});
-const skeletonFoot = css({marginTop: 'auto'});
+const skeletonFoot = css({_pointerCoarse: {height: 'touchTarget', width: 'touchTarget'}});

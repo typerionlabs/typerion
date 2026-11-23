@@ -12,6 +12,7 @@ import {DependenciesPanel, useDependencies} from '#/DependenciesPanel.tsx';
 import {DraftConflict} from '#/DraftConflict.tsx';
 import {computeFollowAuthor, createDraftFollow} from '#/draftFollow.ts';
 import type {DraftFollow, FollowOutcome} from '#/draftFollow.ts';
+import {DraftPending} from '#/DraftPending.tsx';
 import {createDraftReplacement} from '#/draftReplacement.ts';
 import {computeOpeningState, createDraftSaver, INACTIVE_DRAFT} from '#/draftSaver.ts';
 import type {DraftSaver, SaveState} from '#/draftSaver.ts';
@@ -181,11 +182,7 @@ function DraftPageContent({
     retry: retryUnlessRefused
   });
   if (opening.isPending) {
-    return (
-      <PageFrame title="Opening notebook">
-        <p className={pageNote}>Opening the notebook…</p>
-      </PageFrame>
-    );
+    return <DraftPending title={store.readKeptList().find(notebook => notebook.id === id)?.title} />;
   }
   if (opening.isError) {
     return (
