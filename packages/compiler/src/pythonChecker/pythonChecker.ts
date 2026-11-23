@@ -1,5 +1,5 @@
 import type {Cell} from '@typerionlabs/format';
-import {readNativeNotebookSpecifier} from '@typerionlabs/format/cells';
+import {readNativeNotebookSpecifier, readPythonExports} from '@typerionlabs/format/cells';
 import {STANDARD_PYTHON_MODULES} from '@typerionlabs/python/stdlib';
 
 import {askPythonLanguage, askPythonSymbol} from '#/pythonChecker/pythonLanguage.ts';
@@ -371,7 +371,7 @@ function checkIsLeftOut(
 /** Sharing the name a cell keeps to itself, from that cell. */
 function readShareFixes(message: string, project: PythonProject): readonly ProblemFix[] {
   const member = readMissingMember(message, project);
-  if (member === undefined || member.isShared) {
+  if (member === undefined || member.isShared || member.hasDynamicExports) {
     return [];
   }
   const {owner, name} = member;
@@ -429,6 +429,9 @@ function rewordUnshared(message: string, project: PythonProject): string | undef
   if (member === undefined || member.isShared) {
     return undefined;
   }
+  if (member.hasDynamicExports) {
+    return `The checker cannot determine cell ${member.owner}'s exports because its \`__all__\` is computed. Use a literal list or tuple of names.`;
+  }
   return `The cell ${member.owner} does not share \`${member.name}\`. Add it to that cell's \`__all__\` to share it.`;
 }
 
@@ -476,7 +479,14 @@ function checkIsUntypedModule(module: string, project: PythonProject): boolean {
 function readMissingMember(
   message: string,
   project: PythonProject
-): {readonly owner: string; readonly name: string; readonly isShared: boolean} | undefined {
+):
+  | {
+      readonly owner: string;
+      readonly name: string;
+      readonly isShared: boolean;
+      readonly hasDynamicExports: boolean;
+    }
+  | undefined {
   const [, module, name] = MISSING_CELL_MEMBER.exec(message) ?? [];
   const owner = module === undefined ? undefined : project.cellNameByModule.get(module);
   if (owner === undefined || name === undefined) {
@@ -485,7 +495,9 @@ function readMissingMember(
   const isShared = [...project.sharedNames.values()].some(
     shared => shared.cellName === owner && shared.name === name
   );
-  return {owner, name, isShared};
+  const path = project.sourcePathByCell.get(owner);
+  const source = path === undefined ? '' : (project.files.get(path) ?? '');
+  return {owner, name, isShared, hasDynamicExports: readPythonExports(source).isDynamic};
 }
 
 /**

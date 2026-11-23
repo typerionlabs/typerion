@@ -1,5 +1,5 @@
 import type {Cell} from '@typerionlabs/format';
-import {listPythonExports, listRExports} from '@typerionlabs/format/cells';
+import {readPythonExports, listRExports} from '@typerionlabs/format/cells';
 
 import type {EmittedModule} from '#/emittedJavaScript.ts';
 import type {PreparedNotebookImports} from '#/notebookImportBuild.ts';
@@ -151,7 +151,8 @@ function finishValueExports(
 
 function readCellInput(cell: Cell, module: EmittedModule | undefined): CatalogInput | undefined {
   if (cell.language === 'py') {
-    return {names: listPythonExports(cell.source), stars: []};
+    const exports = readPythonExports(cell.source);
+    return exports.isDynamic ? undefined : {names: exports.names, stars: []};
   }
   if (cell.language === 'r') {
     return {names: listRExports(cell.source), stars: []};

@@ -14,3 +14,9 @@ test("a name another language shares is found at its assignment, its `def`, or R
   expect(findShareDefinition(source, 'Fit')).toEqual({from: 47, to: 50});
   expect(findShareDefinition(source, 'missing')).toBeUndefined();
 });
+
+test('finds annotated assignments after semicolons at authored positions', () => {
+  const source = 'text = "; b: int = 0"; from cell.a import a; b: int = a + 1';
+  const from = source.lastIndexOf('b:');
+  expect(findShareDefinition(source, 'b')).toEqual({from, to: from + 1});
+});

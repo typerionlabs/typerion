@@ -1001,12 +1001,18 @@ function placeCellDiagnostics(
       const from = mapOffset(Math.max(diagnostic.pos, 0));
       const range = computeRange(lineStarts, from, Math.max(from, mapOffset(diagnostic.end)));
       const described = describeDiagnostic(diagnostic);
+      const owner = /Module '"cell:([^"]+)"' (?:declares|has no exported member)/.exec(diagnostic.text)?.[1];
+      const hasDynamicExports = layout.sharedModules.some(
+        shared => shared.cell === owner && shared.hasDynamicExports
+      );
       const problem: CompileProblem = {
         kind: 'cell',
         cell: cell.name,
         range,
         ...described,
-        message: describeTypeScriptCodeImport(diagnostic.text, layout, imports) ?? described.message
+        message: hasDynamicExports
+          ? `The checker cannot determine cell ${owner}'s exports because its \`__all__\` is computed. Use a literal list or tuple of names.`
+          : (describeTypeScriptCodeImport(diagnostic.text, layout, imports) ?? described.message)
       };
       // A text cell's code is copied into its module, so a fix's edits there don't map back as they are.
       return module.kind === 'source'

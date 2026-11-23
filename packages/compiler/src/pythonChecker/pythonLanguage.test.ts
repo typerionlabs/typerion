@@ -375,6 +375,16 @@ describe('native Python diagnostics', () => {
     ).toEqual([]);
   });
 
+  it('distinguishes computed exports from a missing Python member and offers no share fix', async () => {
+    const checker = await readChecker();
+    const producer = pythonCell('producer', 'helper = 1\nnames = ["helper"]\n__all__ = names\n');
+    const consumer = pythonCell('consumer', 'from cell.producer import helper\n');
+    const problems = await checker.readProblems([producer, consumer]);
+    const problem = problems.find(each => each.cell === 'consumer');
+    expect(problem?.message).toContain('cannot determine cell producer');
+    expect(problem?.fixes).toBeUndefined();
+  });
+
   it('reports every type error and a missing cell, in ty words with the rule, but not untyped packages', async () => {
     const checker = await readChecker();
     const cells = [

@@ -40,6 +40,10 @@ reaches TypeScript as `unknown`. Another Python cell gets the object itself, suc
 and other languages get its rows. A TypeScript signal arrives as its current value, and the cell runs
 again when it moves.
 
+The checker reads literal lists or tuples in `__all__`, including multiline forms and statements
+separated by semicolons. It follows reassignment, literal concatenation, `+=`, `append` and `extend`.
+If code computes the names, the checker says it cannot determine the exports.
+
 ````markdown
 ---
 typerion: 1

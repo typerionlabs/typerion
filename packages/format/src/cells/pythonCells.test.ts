@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vite-plus/test';
 
-import {findPythonExportName, listPythonExports} from '#/cells/pythonCells.ts';
+import {findPythonExportName, listPythonExports, readPythonExports} from '#/cells/pythonCells.ts';
 
 /*
  * Constants.
@@ -20,13 +20,38 @@ const CATASTROPHIC_MS = 3000;
  */
 
 describe('listPythonExports', () => {
-  it("reads `__all__`'s names in order, from a list or a tuple", () => {
-    expect(listPythonExports('rows = []\n__all__ = [\'rows\', "cutoff"]')).toEqual(['rows', 'cutoff']);
-    expect(listPythonExports("__all__ = (\n    'rows',\n)")).toEqual(['rows']);
+  it.each([
+    "from cell.a import a; b: int = a + 1; __all__ = ['b']",
+    'b = 2; __all__ = ["b"]; print(b)',
+    "b = 2; __all__ = ('b',)",
+    "b = 2; __all__ = [\n'b', # public\n]",
+    "b = 2; __all__: list[str] = ['b',]",
+    "b = 2; __all__ = []; __all__ += ['b']",
+    "b = 2; __all__ = (); __all__ += ('b',)",
+    "b = 2; __all__ = []; __all__.append('b')",
+    "b = 2; __all__ = []; __all__.extend(['b'])",
+    "b = 2; __all__ = ['old']; __all__ = ['b']",
+    String.raw`b = 2; __all__ = ['\u0062']`,
+    "b = 2; __all__ = [r'b']",
+    "b = 2; __all__ = [] + ['b']",
+    "b = 2; __all__ = ['''b''']"
+  ])('reads the final Python exports in %s', source => {
+    expect(readPythonExports(source)).toEqual({names: ['b'], isDynamic: false});
   });
 
-  it('shares nothing without an `__all__` at the start of a line', () => {
-    expect(listPythonExports("rows = []\n    __all__ = ['rows']")).toEqual([]);
+  it.each([
+    '__all__ = compute_names()',
+    "__all__ = ['b'] + extras",
+    "__all__ = ['b']; __all__.append(name)",
+    "__all__ = ['b']; __all__.remove('b')",
+    "if condition: __all__ = ['b']",
+    '__all__ = [name for name in names]'
+  ])('reports exports that require execution in %s', source => {
+    expect(readPythonExports(source)).toEqual({names: [], isDynamic: true});
+  });
+
+  it('ignores strings, comments and ordinary code without exports', () => {
+    expect(listPythonExports(`value = "__all__ = ['fake']"\n# __all__ = ["fake"]`)).toEqual([]);
   });
 
   it('scans a megabyte of unclosed `__all__` lines in linear time', () => {
@@ -44,8 +69,8 @@ describe('findPythonExportName', () => {
   });
 
   it('finds no single place in an `__all__` a rename could not follow', () => {
-    expect(findPythonExportName("__all__ = ['rows'] + ['more']", 'rows')).toBeUndefined();
-    expect(findPythonExportName("__all__ = ['rows',  # kept\n]", 'rows')).toBeUndefined();
+    expect(findPythonExportName('__all__ = names', 'rows')).toBeUndefined();
+    expect(findPythonExportName("__all__ = ['rows',  # kept\n]", 'rows')).toEqual({from: 12, to: 16});
     expect(findPythonExportName("__all__ = ['rows', 'rows']", 'rows')).toBeUndefined();
     expect(findPythonExportName("__all__ = ['cutoff']", 'rows')).toBeUndefined();
     expect(findPythonExportName('rows = []', 'rows')).toBeUndefined();
