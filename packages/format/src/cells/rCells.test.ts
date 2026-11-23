@@ -34,6 +34,11 @@ describe('listRExports', () => {
     expect(listRExports(source)).toEqual(['model', 'odd name', 'count']);
   });
 
+  it('exports the tagged definition when several R statements share a line', () => {
+    expect(listRExports("#' @export\nvalue <- c('a', \"b\"); private <- 2")).toEqual(['value']);
+    expect(listRExports("#' @export\nvalue <- c(\n'a',\n\"b\"\n)\nprivate <- 2")).toEqual(['value']);
+  });
+
   it('shares nothing for an `@export` tag that a blank line cuts off from its definition', () => {
     expect(listRExports("#' @export\n\ncount <- 3")).toEqual([]);
   });

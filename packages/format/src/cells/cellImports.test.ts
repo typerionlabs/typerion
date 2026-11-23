@@ -9,21 +9,31 @@ import {listPythonCellImports, listRCellImports} from '#/cells/cellImports.ts';
 describe('listPythonCellImports', () => {
   test('reads sibling import forms while leaving unrelated modules and quoted text alone', () => {
     expect(
-      listPythonCellImports(
-        [
-          'from cell.fetch_users import rows',
-          '  import cell.totals',
-          'from cell.fetch_users import (count,)',
-          'from cellar import wine',
-          "text = 'from cell.quoted import nothing'",
-          'import cell.first_pass, cell.second as second, numpy',
-          'from cell import third, fourth_step as fourth',
-          'from cell import (',
-          '    fifth,',
-          ')'
-        ].join('\n')
+      new Set(
+        listPythonCellImports(
+          [
+            'from cell.fetch_users import rows',
+            '  import cell.totals',
+            'from cell.fetch_users import (count,)',
+            'from cellar import wine',
+            "text = 'from cell.quoted import nothing'",
+            'import cell.first_pass, cell.second as second, numpy',
+            'from cell import third, fourth_step as fourth',
+            'from cell import (',
+            '    fifth,',
+            ')'
+          ].join('\n')
+        )
       )
-    ).toEqual(['fetch-users', 'third', 'fourth-step', 'fifth', 'totals', 'first-pass', 'second']);
+    ).toEqual(new Set(['fetch-users', 'totals', 'first-pass', 'second', 'third', 'fourth-step', 'fifth']));
+  });
+
+  test('reads dependencies after semicolons without reading quoted or commented imports', () => {
+    expect(
+      listPythonCellImports(
+        'prefix = 1; from cell.a import a; import cell.b\ntext = "; import cell.fake"\n# import cell.comment'
+      )
+    ).toEqual(['a', 'b']);
   });
 });
 

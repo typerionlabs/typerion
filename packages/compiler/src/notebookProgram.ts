@@ -1,5 +1,5 @@
 import type {Cell, RCell} from '@typerionlabs/format';
-import {listPythonExports, listRExports, R_ONLY} from '@typerionlabs/format/cells';
+import {readPythonExports, listRExports, R_ONLY} from '@typerionlabs/format/cells';
 
 import {BUILT_IN_MODULE_TYPES} from '#/builtInModules.ts';
 import {compileDataCell} from '#/dataCells.ts';
@@ -31,6 +31,7 @@ export type NotebookProgram = {
     readonly path: string;
     readonly text: string;
     readonly names: readonly string[];
+    readonly hasDynamicExports: boolean;
     readonly typeByName: ReadonlyMap<string, string>;
     /** The names the cell shares as code, such as a function, which stay with its own language. */
     readonly codeNames: readonly string[];
@@ -442,7 +443,11 @@ function computeSharedModule(
     cell.language === 'r'
       ? readRTypes(cell)
       : narrowPythonChoiceTypes(cell.source, pythonTypes?.get(cell.name) ?? EMPTY_SHARED_TYPES);
-  const exported = cell.language === 'r' ? listRExports(cell.source) : listPythonExports(cell.source);
+  const exports =
+    cell.language === 'r'
+      ? {names: listRExports(cell.source), isDynamic: false}
+      : readPythonExports(cell.source);
+  const exported = exports.names;
   const readIsCode = (name: string): boolean =>
     typeByName.get(name) === R_ONLY || definitions?.get(name)?.isCode === true;
   const shared = exported.filter(name => !readIsCode(name));
@@ -456,6 +461,7 @@ function computeSharedModule(
     path: `${CELLS_DIR}/${cell.name}.ts`,
     text: lines.join('\n'),
     names,
+    hasDynamicExports: exports.isDynamic,
     typeByName,
     codeNames: [...new Set(exported.filter(readIsCode))]
   };

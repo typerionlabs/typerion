@@ -1,72 +1,207 @@
+import type {SyntaxNode} from '@lezer/common';
+import {parser} from '@lezer/python';
+
+/*
+ * Types.
+ */
+
+type ExportName = {readonly name: string; readonly from: number; readonly to: number};
+
 /*
  * Constants.
  */
 
-/** `__all__ = [` or `(` at the start of a line: the one way a Python cell shares names. */
-const ALL_OPENER_PATTERN = /^__all__\s*=\s*[[(]/m;
+const IDENTIFIER_PATTERN = /^[_\p{ID_Start}][_\p{ID_Continue}]*$/u;
+const STRING_PATTERN = /^(r|u)?('''|"""|'|")([\s\S]*)\2$/i;
+const ESCAPE_PATTERN = /\\(?:x([\da-f]{2})|u([\da-f]{4})|U([\da-f]{8})|([0-7]{1,3})|\r?\n)/gi;
 
-const ALL_CLOSER_PATTERN = /[\])]/;
+/** The final literal exports, or an explicit unknown when code computes or mutates the list. */
+export function readPythonExports(source: string): {
+  readonly names: readonly string[];
+  readonly isDynamic: boolean;
+} {
+  const names = readExportNames(source);
+  return {names: names?.map(entry => entry.name) ?? [], isDynamic: names === undefined};
+}
 
-const QUOTED_NAME_PATTERN = /['"]([A-Za-z_][A-Za-z0-9_]*)['"]/g;
-
-/** What may follow a plain `__all__`'s closer on its line: room, then perhaps a comment. */
-const PLAIN_TAIL_PATTERN = /^[ \t]*(?:#.*)?$/;
-
-/** One item of a plain `__all__`: a name in matching quotes, and room around it. */
-const PLAIN_ITEM_PATTERN = /^(\s*)(['"])([A-Za-z_][A-Za-z0-9_]*)\2\s*$/;
-
-/**
- * The names a Python cell shares: those its first `__all__` lists, in order. No `__all__`, or one never
- * closed, shares nothing.
- */
+/** Names shared by literal assignments and updates, in Python's execution order. */
 export function listPythonExports(source: string): readonly string[] {
-  const opener = ALL_OPENER_PATTERN.exec(source);
-  if (opener === null) {
-    return [];
+  return readPythonExports(source).names;
+}
+
+/** The unique literal token for a shared name, when renaming it needs no computation. */
+export function findPythonExportName(source: string, name: string): {from: number; to: number} | undefined {
+  const names = readExportNames(source)?.filter(entry => entry.name === name);
+  const only = names?.[0];
+  if (names?.length !== 1 || only === undefined || source.slice(only.from, only.to) !== name) {
+    return undefined;
   }
-  const rest = source.slice(opener.index + opener[0].length);
-  const end = rest.search(ALL_CLOSER_PATTERN);
-  if (end === -1) {
-    return [];
+  return {from: only.from, to: only.to};
+}
+
+/*
+ * Helpers.
+ */
+
+function readExportNames(source: string): readonly ExportName[] | undefined {
+  return readNodeExports(source, parser.parse(source).topNode, []);
+}
+
+function readNodeExports(
+  source: string,
+  node: SyntaxNode,
+  previous: readonly ExportName[] | undefined
+): readonly ExportName[] | undefined {
+  if (['String', 'Comment', 'FormatString'].includes(node.name)) {
+    return previous;
   }
-  return [...rest.slice(0, end).matchAll(QUOTED_NAME_PATTERN)].flatMap(match =>
-    match[1] === undefined ? [] : [match[1]]
+  const first = node.firstChild;
+  if (['AssignStatement', 'UpdateStatement'].includes(node.name) && checkIsAllName(source, first)) {
+    return readAssignmentExports(source, node, previous);
+  }
+  if (node.name === 'CallExpression' && checkIsAllMember(source, first)) {
+    return readCallExports(source, node, previous);
+  }
+  if (node.name === 'VariableName' && checkIsAllName(source, node)) {
+    return undefined;
+  }
+  return [...listChildren(node)].reduce<readonly ExportName[] | undefined>(
+    (names, child) => readNodeExports(source, child, names),
+    previous
   );
 }
 
-/**
- * Where `__all__` lists `name`, inside its quotes, when `__all__` is a plain list or tuple of quoted
- * names that lists it once. Anything else, such as a comment, a sum or a repeat, has no single place.
- */
-export function findPythonExportName(source: string, name: string): {from: number; to: number} | undefined {
-  const opener = ALL_OPENER_PATTERN.exec(source);
-  if (opener === null) {
+function checkIsAllName(source: string, node: SyntaxNode | null): boolean {
+  return node?.name === 'VariableName' && source.slice(node.from, node.to).normalize('NFKC') === '__all__';
+}
+
+function checkIsAllMember(source: string, node: SyntaxNode | null): boolean {
+  return node?.name === 'MemberExpression' && checkIsAllName(source, node.firstChild);
+}
+
+function readAssignmentExports(
+  source: string,
+  node: SyntaxNode,
+  previous: readonly ExportName[] | undefined
+): readonly ExportName[] | undefined {
+  if (!checkIsTopLevel(node)) {
     return undefined;
   }
-  const bodyStart = opener.index + opener[0].length;
-  const end = source.slice(bodyStart).search(ALL_CLOSER_PATTERN);
-  if (end === -1) {
+  const children = [...listChildren(node)];
+  const operator = children.findIndex(child => child.name === 'AssignOp' || child.name === 'UpdateOp');
+  const value = children[operator + 1];
+  if (operator < 0 || value === undefined || operator + 2 !== children.length) {
     return undefined;
   }
-  const tail = source.slice(bodyStart + end + 1).split('\n', 1)[0] ?? '';
-  if (!PLAIN_TAIL_PATTERN.test(tail)) {
+  const names = readLiteralNames(source, value);
+  if (node.name === 'AssignStatement') {
+    return names;
+  }
+  const token = children[operator]!;
+  return source.slice(token.from, token.to) === '+=' && previous !== undefined && names !== undefined
+    ? [...previous, ...names]
+    : undefined;
+}
+
+function readCallExports(
+  source: string,
+  node: SyntaxNode,
+  previous: readonly ExportName[] | undefined
+): readonly ExportName[] | undefined {
+  if (!checkIsTopLevel(node.parent ?? node) || previous === undefined) {
     return undefined;
   }
-  const places: {item: string; itemStart: number; match: RegExpExecArray | null}[] = [];
-  let itemStart = bodyStart;
-  // A running offset keeps a long `__all__` linear.
-  for (const item of source.slice(bodyStart, bodyStart + end).split(',')) {
-    places.push({item, itemStart, match: PLAIN_ITEM_PATTERN.exec(item)});
-    itemStart += item.length + 1;
+  const member = node.firstChild!;
+  const method = member.lastChild!;
+  const args = node.lastChild!;
+  const values = [...listChildren(args)].filter(child => !['(', ')', ',', 'Comment'].includes(child.name));
+  const value = values[0];
+  if (value === undefined || values.length !== 1) {
+    return undefined;
   }
-  const isPlain = places.every(
-    ({item, match}, index) => match !== null || (index === places.length - 1 && item.trim() === '')
+  const added = readCallNames(source, value, source.slice(method.from, method.to));
+  return added === undefined ? undefined : [...previous, ...added];
+}
+
+function readCallNames(source: string, value: SyntaxNode, method: string): readonly ExportName[] | undefined {
+  if (method === 'append') {
+    const name = readLiteralName(source, value);
+    return name === undefined ? undefined : [name];
+  }
+  return method === 'extend' ? readLiteralNames(source, value) : undefined;
+}
+
+function checkIsTopLevel(node: SyntaxNode): boolean {
+  const parent = node.parent;
+  return parent?.name === 'Script' || (parent?.name === 'StatementGroup' && checkIsTopLevel(parent));
+}
+
+function readLiteralNames(source: string, node: SyntaxNode): readonly ExportName[] | undefined {
+  if (node.name === 'BinaryExpression') {
+    return readConcatenatedNames(source, node);
+  }
+  if (node.name !== 'ArrayExpression' && node.name !== 'TupleExpression') {
+    return undefined;
+  }
+  const values = [...listChildren(node)].filter(
+    child => !['[', ']', '(', ')', ',', 'Comment'].includes(child.name)
   );
-  const named = places.filter(({match}) => match?.[3] === name);
-  const [only] = named;
-  if (!isPlain || named.length !== 1 || only?.match === null || only === undefined) {
+  const names = values.map(child => readLiteralName(source, child));
+  return names.every(name => name !== undefined) ? names : undefined;
+}
+
+function readConcatenatedNames(source: string, node: SyntaxNode): readonly ExportName[] | undefined {
+  const [left, operator, right] = [...listChildren(node)];
+  if (
+    left === undefined ||
+    right === undefined ||
+    operator === undefined ||
+    source.slice(operator.from, operator.to) !== '+'
+  ) {
     return undefined;
   }
-  const from = only.itemStart + (only.match[1]?.length ?? 0) + 1;
-  return {from, to: from + name.length};
+  const before = readLiteralNames(source, left);
+  const after = readLiteralNames(source, right);
+  return before === undefined || after === undefined ? undefined : [...before, ...after];
+}
+
+function readLiteralName(source: string, node: SyntaxNode): ExportName | undefined {
+  if (node.name !== 'String') {
+    return undefined;
+  }
+  const match = STRING_PATTERN.exec(source.slice(node.from, node.to));
+  if (match === null) {
+    return undefined;
+  }
+  const [, prefix = '', quote = '', body = ''] = match;
+  const name = prefix.toLowerCase() === 'r' ? body : body.replace(ESCAPE_PATTERN, decodeEscape);
+  if (!IDENTIFIER_PATTERN.test(name)) {
+    return undefined;
+  }
+  const from = node.from + prefix.length + quote.length;
+  return {name, from, to: node.to - quote.length};
+}
+
+function decodeEscape(
+  _whole: string,
+  hex: string | undefined,
+  unicode: string | undefined,
+  wide: string | undefined,
+  octal: string | undefined
+): string {
+  const digits = hex ?? unicode ?? wide;
+  if (digits !== undefined) {
+    const codepoint = Number.parseInt(digits, 16);
+    return codepoint <= 0x10ffff ? String.fromCodePoint(codepoint) : '\\';
+  }
+  return octal === undefined ? '' : String.fromCodePoint(Number.parseInt(octal, 8));
+}
+
+function* listChildren(node: SyntaxNode): Generator<SyntaxNode> {
+  const cursor = node.cursor();
+  if (cursor.firstChild()) {
+    do {
+      yield cursor.node;
+    } while (cursor.nextSibling());
+  }
 }

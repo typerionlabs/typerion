@@ -113,6 +113,30 @@ test('a draft that imports examples/stars runs its Python and R cells beside the
   await page.screenshot({path: testInfo.outputPath('ran.png'), fullPage: true});
 });
 
+test('TypeScript imports a Python export written after semicolons', async ({page}) => {
+  test.setTimeout(NATIVE_TEST_MS);
+  await openNotebookText(
+    page,
+    'one-line-python.typerion.md',
+    `---
+typerion: 1
+---
+\`\`\`ts {#a}
+export const a = 1;
+\`\`\`
+\`\`\`python {#b}
+from cell.a import a; b: int = a + 1; __all__ = ['b']
+\`\`\`
+\`\`\`ts {#x}
+import {b} from 'cell:b'; export const x = b * 2;
+\`\`\`
+`
+  );
+  await expect(readExports(page, 'b')).toContainText('2', {timeout: NATIVE_RUN_MS});
+  await expect(readExports(page, 'x')).toContainText('4', {timeout: NATIVE_RUN_MS});
+  await expect(page.getByRole('status').filter({has: page.getByText(/^No type errors/)})).toBeVisible();
+});
+
 test('Python and R read the library astronomy, physics and math constants', async ({page}, testInfo) => {
   test.setTimeout(NATIVE_TEST_MS);
   await gotoHydrated(page, '/');

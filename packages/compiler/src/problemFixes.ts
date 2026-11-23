@@ -58,10 +58,23 @@ function computeShareFixes(message: string, layout: NotebookProgram): readonly P
     return [{kind: 'share', title: `Export ${name} from ${owner}`, cell: owner, name}];
   }
   const module = layout.sharedModules.find(candidate => candidate.cell === owner);
-  if (module?.language === 'py' && !module.codeNames.includes(name)) {
-    return [{kind: 'share', title: `Add ${name} to __all__ in ${owner}`, cell: owner, name}];
+  return module === undefined ? [] : computeNativeShareFix(module, owner, name);
+}
+
+function computeNativeShareFix(
+  module: NotebookProgram['sharedModules'][number],
+  owner: string,
+  name: string
+): readonly ProblemFix[] {
+  if (
+    module.language !== 'py' ||
+    module.hasDynamicExports ||
+    module.names.includes(name) ||
+    module.codeNames.includes(name)
+  ) {
+    return [];
   }
-  return [];
+  return [{kind: 'share', title: `Add ${name} to __all__ in ${owner}`, cell: owner, name}];
 }
 
 /** An import fix's title, naming what it imports, or none for any other kind of fix. */

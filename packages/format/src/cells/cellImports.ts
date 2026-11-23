@@ -1,3 +1,5 @@
+import {parser} from '@lezer/python';
+
 /*
  * Constants.
  */
@@ -32,17 +34,19 @@ const KEPT_CONTEXT_LENGTH = 64;
 
 /** The cells a Python cell imports, by name, each once, in each way Python can import a module. */
 export function listPythonCellImports(source: string): readonly string[] {
-  const fromModules = [...source.matchAll(FROM_CELL_PATTERN)].map(match => match[1]);
-  const fromPackage = [...source.matchAll(FROM_PACKAGE_PATTERN)].flatMap(match =>
-    listImportedItems(match[1]).map(item => IMPORTED_NAME_PATTERN.exec(item)?.[1])
-  );
-  const plain = [...source.matchAll(PLAIN_IMPORT_PATTERN)].flatMap(match =>
-    listImportedItems(match[1]).map(item => CELL_MODULE_PATTERN.exec(item)?.[1])
-  );
-  const modules = [...fromModules, ...fromPackage, ...plain].flatMap(module =>
-    module === undefined ? [] : [module.replaceAll('_', '-')]
-  );
-  return [...new Set(modules)];
+  const modules = new Set<string>();
+  parser.parse(source).iterate({
+    enter(node) {
+      if (node.name !== 'ImportStatement') {
+        return;
+      }
+      for (const name of listPythonStatementImports(source.slice(node.from, node.to))) {
+        modules.add(name);
+      }
+      return false;
+    }
+  });
+  return [...modules];
 }
 
 /** The cells an R cell reads, by name, each once, in the order it first reads them. */
@@ -67,6 +71,20 @@ export function blankRStringsAndComments(
     const before = source.slice(Math.max(0, offset - KEPT_CONTEXT_LENGTH), offset);
     return isString && checkIsKept(before) ? match : ' '.repeat(match.length);
   });
+}
+
+function listPythonStatementImports(source: string): readonly string[] {
+  const fromModules = [...source.matchAll(FROM_CELL_PATTERN)].map(match => match[1]);
+  const fromPackage = [...source.matchAll(FROM_PACKAGE_PATTERN)].flatMap(match =>
+    listImportedItems(match[1]).map(item => IMPORTED_NAME_PATTERN.exec(item)?.[1])
+  );
+  const plain = [...source.matchAll(PLAIN_IMPORT_PATTERN)].flatMap(match =>
+    listImportedItems(match[1]).map(item => CELL_MODULE_PATTERN.exec(item)?.[1])
+  );
+  const modules = [...fromModules, ...fromPackage, ...plain].flatMap(module =>
+    module === undefined ? [] : [module.replaceAll('_', '-')]
+  );
+  return [...new Set(modules)];
 }
 
 function listImportedItems(list: string | undefined): readonly string[] {

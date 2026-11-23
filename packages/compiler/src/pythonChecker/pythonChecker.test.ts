@@ -115,8 +115,7 @@ describe('Python authored definitions', () => {
       pythonCell('mixed', 'from math import pi as value\nvalue = 2\n__all__ = ["value"]\n'),
       pythonCell('missing', '__all__ = ["value"]\n'),
       pythonCell('unresolved-alias', 'from missing_package import value as alias\n__all__ = ["alias"]\n'),
-      pythonCell('unshared', 'value = 1\n'),
-      pythonCell('later-marker', '__all__ = []\nvalue = 1\n__all__ = ["value"]\n')
+      pythonCell('unshared', 'value = 1\n')
     ];
     expect(await checker.readDefinitions(cells)).toEqual(new Map());
   });

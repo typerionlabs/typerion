@@ -62,7 +62,7 @@ describe("a Python cell's rename", () => {
 
   it("says why it renames nothing: no symbol, a cell, the language, or an `__all__` it can't follow", async () => {
     const checker = await readChecker();
-    const crowded = "rows = [1]\n__all__ = ['rows'] + ['more']\n";
+    const crowded = "rows = [1]\n__all__ = ['rows', 'rows']\n";
     const notebook = notebookOf([cell('owner', crowded), cell('reader', READER)]);
 
     expect(refusalOf(rename(checker, notebook, 'reader', READER.indexOf('from') + 1, 'x'))).toBe(

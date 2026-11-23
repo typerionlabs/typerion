@@ -393,6 +393,43 @@ describe.shuffle('buildNotebook', () => {
     }
   );
 
+  it.each([
+    "from cell.a import a; b: int = a + 1; __all__ = ['b']",
+    "from cell.a import a; b: int = a + 1; __all__ = []; __all__.append('b')",
+    "from cell.a import a; b: int = a + 1; __all__ = []; __all__ += ['b']"
+  ])('checks a TypeScript reader of Python statements on one line: %s', async source => {
+    const notebook = readFencedNotebook([
+      '```ts {#a}\nexport const a = 1;\n```',
+      `\`\`\`py {#b}\n${source}\n\`\`\``,
+      "```ts {#x}\nimport {b} from 'cell:b'; export const x: number = b * 2;\n```"
+    ]);
+    const result = await buildNotebook(tools, notebook, resolveNode);
+    expect(result.problems).toEqual([]);
+    expect(result.built?.valueExportsByCell.get('b')).toEqual({names: ['b'], completeness: 'complete'});
+  });
+
+  it('explains computed Python exports without proposing a duplicate export', async () => {
+    const notebook = readPythonNotebook(
+      [['producer', 'b = 2\nnames = ["b"]\n__all__ = names']],
+      "import {b} from 'cell:producer'; export const x = b * 2;"
+    );
+    const result = await buildNotebook(tools, notebook, resolveNode);
+    const missing = result.problems.find(problem => problem.kind === 'cell' && problem.cell === 'use');
+    expect(missing).toMatchObject({message: expect.stringContaining('cannot determine cell producer')});
+    expect(missing?.fixes).toBeUndefined();
+  });
+
+  it.each(['select 2 as b;', 'SELECT\n2 AS "b"', "select 'a;b' as b"])(
+    'checks the fixed rows export for SQL layout: %s',
+    async query => {
+      const notebook = readFencedNotebook([
+        `\`\`\`sql {#query}\n${query}\n\`\`\``,
+        "```ts {#use}\nimport {rows} from 'cell:query'; export const count = rows.length;\n```"
+      ]);
+      expect((await buildNotebook(tools, notebook, resolveNode)).problems).toEqual([]);
+    }
+  );
+
   it('builds every cell beside a cell whose own errors stop it, and names only the stopped cells', async () => {
     const notebook = readFencedNotebook([
       "```ts {#broken}\nexport const count: number = 'many';\n```",
