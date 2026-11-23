@@ -310,6 +310,8 @@ progress bar would add a second named loading widget rather than describe the re
 Each component owns its pending form, built from the same layout rules as its real form.
 Test that swapping pending for real moves no shared box by more than 1 px. Unknown notebook
 content cannot reserve its final height, but its column width and known title can stay fixed.
+`DraftPending` from `@typerionlabs/editor/app` shares that pending form with hosts that check access
+before mounting the editor. Give it the notebook id and its store so it can show the known list title.
 
 ## Checkbox and radio controls
 
