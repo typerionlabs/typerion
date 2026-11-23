@@ -5,7 +5,9 @@ import {QueryClient} from '@tanstack/react-query';
 import {readNotebookFile, writeNotebookFile} from '@typerionlabs/format';
 import type {Cell, Notebook} from '@typerionlabs/format';
 import {Button, Sheet, SidePanel} from '@typerionlabs/ui';
-import {StrictMode, useEffect, useEffectEvent, useState} from 'react';
+import {act, StrictMode, useEffect, useEffectEvent, useState} from 'react';
+import {hydrateRoot} from 'react-dom/client';
+import {renderToString} from 'react-dom/server';
 import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import type {RenderResult} from 'vitest-browser-react';
@@ -264,6 +266,50 @@ test('a slow opening keeps its cached title fixed while unknown cells wait', asy
     .getBoundingClientRect();
   for (const axis of ['x', 'y', 'width', 'height'] as const) {
     expect(Math.abs(box[axis] - loadedBox[axis]), axis).toBeLessThanOrEqual(1);
+  }
+});
+
+test('a browser-cached title hydrates without replacing the server tree or moving its reserved heading', async () => {
+  const base = createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN});
+  const opened = createDeferred<typeof SAMPLE_OPENING>();
+  const host = {
+    ...base,
+    store: {
+      ...base.store,
+      open: () => opened.promise,
+      readKeptList: () => [{id: SAMPLE_ID, title: 'Circle', editedAt: 1}]
+    }
+  };
+  const serverQuery = new QueryClient();
+  const clientQuery = new QueryClient();
+  const tree = (queryClient: QueryClient) => <Page host={host} queryClient={queryClient} id={SAMPLE_ID} />;
+  const container = document.createElement('div');
+  container.innerHTML = renderToString(tree(serverQuery));
+  document.body.append(container);
+  const before = container.querySelector('h1')!.getBoundingClientRect();
+  const recovered = {error: undefined as unknown};
+  const previousAct: unknown = Reflect.get(globalThis, 'IS_REACT_ACT_ENVIRONMENT');
+  Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true);
+  const root = await act(async () =>
+    hydrateRoot(container, tree(clientQuery), {
+      onRecoverableError: error => {
+        recovered.error = error;
+      }
+    })
+  );
+  onTestFinished(async () => {
+    await act(async () => root.unmount());
+    Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', previousAct);
+    container.remove();
+    serverQuery.clear();
+    clientQuery.clear();
+  });
+  const title = page.getByRole('heading', {name: 'Circle', exact: true});
+  await expect.element(title).toBeVisible();
+  const after = title.element().getBoundingClientRect();
+  expect(recovered.error).toBeUndefined();
+  for (const axis of ['x', 'y', 'width', 'height'] as const) {
+    expect(Math.abs(before[axis] - after[axis]), axis).toBeLessThanOrEqual(1);
   }
 });
 

@@ -182,7 +182,7 @@ function DraftPageContent({
     retry: retryUnlessRefused
   });
   if (opening.isPending) {
-    return <DraftPending title={store.readKeptList().find(notebook => notebook.id === id)?.title} />;
+    return <DraftPending notebookId={id} store={store} />;
   }
   if (opening.isError) {
     return (
