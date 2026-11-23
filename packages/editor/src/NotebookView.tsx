@@ -737,7 +737,7 @@ export function NotebookView({
         : holdFrozenRuns(admitted, runtimeSession.runningRecord.readFrozenCells());
     let reportedReason = reason;
     if (admission !== undefined && runtime !== undefined) {
-      const runId = startAdmittedRun(checked, admission, sources, active, runtime);
+      const runId = startAdmittedRun(checked, admission, sources, active, runtime, pressedReason);
       if (runId === undefined) {
         return;
       }
@@ -761,7 +761,8 @@ export function NotebookView({
     plan: RunAdmission,
     sources: RunSources,
     active: RunRequest,
-    runtime: RuntimeHost
+    runtime: RuntimeHost,
+    pressedReason: string | undefined
   ): number | undefined => {
     const checking = checkingRef.current;
     const executed = new Set(plan.executed);
@@ -788,9 +789,11 @@ export function NotebookView({
     if (runId === undefined) {
       return;
     }
+    // Coalesced edits keep their failure-only voice when the pressed cell is refused.
+    const speech = pressedReason === undefined ? SPEECH_BY_TRIGGER[active.trigger] : 'failures';
     readRunAnnouncer(runs).expect({
       runId,
-      speech: SPEECH_BY_TRIGGER[active.trigger],
+      speech,
       cellNames: new Set(checked.notebook.cells.map(cell => cell.name))
     });
     dispatch(

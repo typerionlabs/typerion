@@ -76,10 +76,37 @@ test(
     expect(
       await speakDuring(() => userEvent.click(page.getByRole('button', {name: 'Run cell chart'})))
     ).toEqual(['Cell chart failed: Error: No chart today. 1 skipped.']);
+    await expect
+      .element(
+        page.getByRole('article', {name: 'Cell chart'}).getByRole('group', {name: 'Error of cell chart'})
+      )
+      .toMatchTextContent(/No chart today\./);
     expect(
       await speakDuring(() => userEvent.click(page.getByRole('button', {name: 'Run cell apart'})))
     ).toEqual(['Cell apart ran. Exports four.']);
     expect((await axe.run(document.body)).violations).toEqual([]);
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'a Markdown runtime error is spoken once per press and stays readable in prose and editing modes',
+  async () => {
+    await openSettled(
+      notebookOf([
+        ['source', "export function fail(): number { throw new Error('The live expression failed.'); }"]
+      ]) + '\n<!-- cell text -->\n\nReadable ${cell.source.fail()}\n',
+      2
+    );
+    const text = page.getByRole('article', {name: 'Cell text'});
+    const error = text.getByRole('group', {name: 'Error of cell text'});
+    await expect.element(error).toMatchTextContent(/The live expression failed\./);
+    expect(await speakDuring(pressRunAll)).toEqual(['2 cells ran, 1 failed. First failure: text.']);
+    await userEvent.click(text.getByRole('button', {name: 'Edit text of cell text'}));
+    await expect.element(text.getByRole('textbox', {name: 'Source of cell text'})).toBeVisible();
+    await expect.element(error).toMatchTextContent(/The live expression failed\./);
+    expect(await speakDuring(pressRunAll)).toEqual(['2 cells ran, 1 failed. First failure: text.']);
+    await expect.element(error).toMatchTextContent(/The live expression failed\./);
   },
   TEST_TIMEOUT_MS
 );

@@ -912,6 +912,7 @@ test('Markdown preview follows controlled edits without replacing CodeMirror or 
 });
 
 test('Markdown keeps readable check, blocked-run and runtime errors in prose and editing modes', async () => {
+  editorLoading.resolve();
   const problem: CellProblem = {
     from: 0,
     to: 1,
@@ -931,15 +932,27 @@ test('Markdown keeps readable check, blocked-run and runtime errors in prose and
     />
   );
   await expect.element(screen.getByRole('heading', {name: 'Readable prose'})).toBeVisible();
-  await expect.element(screen.getByText('Unknown live value')).toBeVisible();
-  await expect.element(screen.getByRole('alert')).toHaveTextContent('Another run is active.');
-  await expect.element(screen.getByText('The live expression failed.')).toBeVisible();
+  await expect
+    .element(screen.getByRole('list', {name: 'Type errors'}))
+    .toMatchTextContent(/Unknown live value/);
+  await expect
+    .element(screen.getByRole('note', {name: 'Run stopped for cell text'}))
+    .toHaveTextContent('Another run is active.');
+  await expect
+    .element(screen.getByRole('group', {name: 'Error of cell text'}))
+    .toHaveTextContent('The live expression failed.');
 
   await userEvent.click(screen.getByRole('button', {name: 'Edit text of cell text'}));
   await waitForEditor(screen.container);
-  await expect.element(screen.getByText('Unknown live value')).toBeVisible();
-  await expect.element(screen.getByRole('alert')).toHaveTextContent('Another run is active.');
-  await expect.element(screen.getByText('The live expression failed.')).toBeVisible();
+  await expect
+    .element(screen.getByRole('list', {name: 'Type errors'}))
+    .toMatchTextContent(/Unknown live value/);
+  await expect
+    .element(screen.getByRole('note', {name: 'Run stopped for cell text'}))
+    .toHaveTextContent('Another run is active.');
+  await expect
+    .element(screen.getByRole('group', {name: 'Error of cell text'}))
+    .toHaveTextContent('The live expression failed.');
 });
 
 test('Markdown forwards notebook-global marks and stable cell anchors in article and preview modes', async () => {

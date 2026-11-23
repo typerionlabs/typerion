@@ -205,7 +205,7 @@ function CellOutputArea({
     <section className={output} aria-label={`Output of cell ${cellName}`} {...HELD_OUTPUT}>
       <span className={outputLabel}>Output</span>
       {runBlock !== undefined && (
-        <p className={outputNotice} role="note">
+        <p className={outputNotice} role="note" aria-label={`Run stopped for cell ${cellName}`}>
           {runBlock}
         </p>
       )}
@@ -372,7 +372,7 @@ function renderTextRunOutput(
   return (
     <>
       {runBlock !== undefined && (
-        <p className={outputNotice} role="note">
+        <p className={outputNotice} role="note" aria-label={`Run stopped for cell ${cellName}`}>
           {runBlock}
         </p>
       )}

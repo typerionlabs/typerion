@@ -24,6 +24,7 @@ import {DraftPage} from '#/DraftPage.tsx';
 import {SAVE_DELAY_MS} from '#/draftSaver.ts';
 import {EditorProvider} from '#/EditorProvider.tsx';
 import {createMemoryHost} from '#/host.fixture.ts';
+import {recordLiveSpeech} from '#/liveSpeech.fixture.ts';
 import {NotebookView} from '#/NotebookView.tsx';
 import {PageFrame} from '#/PageFrame.tsx';
 import {prepareArticleText} from '#/readerPreparation.ts';
@@ -2029,8 +2030,13 @@ export const value = rows.reduce((sum, row) => sum + row.amount, 0) * factor;
     await expect.element(screen.getByRole('slider', {name: 'Amount'})).toHaveValue('7');
     expect(readExport('reader', 'runs')).toBe(runsBeforeHold);
     expect(readExport('reader', 'value')).toBe('1');
+    const speech = recordLiveSpeech();
+    onTestFinished(speech.stop);
     await userEvent.click(page.getByRole('button', {name: 'Run cell reader', exact: true}));
-    await expect.element(reader.getByRole('alert')).toBeVisible();
+    const refusal = reader.getByRole('note', {name: 'Run stopped for cell reader'});
+    const reason = 'Fix the values that don’t fit in cell data first.';
+    await expect.element(refusal).toHaveTextContent(reason);
+    await expect.poll(() => speech.read()).toEqual([reason]);
 
     await replaceSource('upper', upperSource.replace('rows.length', 'rows.length * 2'));
     expect(readExport('upper', 'factor')).toBe('1');
@@ -2041,7 +2047,8 @@ export const value = rows.reduce((sum, row) => sum + row.amount, 0) * factor;
     await waitForExport('reader', 'runs', String(Number(runsBeforeHold) + 1));
     await expect.element(screen.getByRole('slider', {name: 'Amount'})).toHaveValue('7');
     await expect.element(readStatus('reader')).not.toHaveAttribute('title', 'Waiting on data');
-    await expect.element(reader.getByRole('alert')).not.toBeInTheDocument();
+    await expect.element(refusal).not.toBeInTheDocument();
+    expect(speech.read().filter(said => said === reason)).toEqual([reason]);
   },
   TEST_TIMEOUT_MS
 );
@@ -2163,6 +2170,8 @@ test(
     const held = holdDataCheck('first-data', 'first,3');
     await queueDataEdit(screen.getByRole('grid', {name: 'Data of cell first-data'}), '3');
     expect((await held.answer).kind).toBe('checked');
+    const speech = recordLiveSpeech();
+    onTestFinished(speech.stop);
     await userEvent.click(page.getByRole('button', {name: 'Run cell broken', exact: true}));
     await queueDataEdit(screen.getByRole('grid', {name: 'Data of cell second-data'}), '4');
     held.release(undefined);
@@ -2171,14 +2180,19 @@ test(
     await waitForExport('second-reader', 'value', '4');
     await waitForExport('first-reader', 'runs', '2');
     await waitForExport('second-reader', 'runs', '2');
-    const report = screen.getByRole('article', {name: 'Cell broken'}).getByRole('alert');
-    await expect.element(report).toBeVisible();
+    const report = screen
+      .getByRole('article', {name: 'Cell broken'})
+      .getByRole('note', {name: 'Run stopped for cell broken'});
+    const reason = 'Fix the type errors in cell broken first.';
+    await expect.element(report).toHaveTextContent(reason);
+    await expect.poll(() => speech.read()).toEqual([reason]);
     expect(readExport('apart', 'runs')).toBe('1');
 
     await editDataAmount(screen.getByRole('grid', {name: 'Data of cell first-data'}), '5');
     await waitForExport('first-reader', 'value', '5');
     await waitForExport('first-reader', 'runs', '3');
-    await expect.element(report).toBeVisible();
+    await expect.element(report).toHaveTextContent(reason);
+    expect(speech.read()).toEqual([reason]);
     expect(readExport('second-reader', 'runs')).toBe('2');
     expect(readExport('apart', 'runs')).toBe('1');
   },

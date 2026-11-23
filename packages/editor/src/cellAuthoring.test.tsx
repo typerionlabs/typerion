@@ -3,7 +3,7 @@ import {QueryClient} from '@tanstack/react-query';
 import {readNotebookFile} from '@typerionlabs/format';
 import type {Notebook} from '@typerionlabs/format';
 import {parseCsv} from '@typerionlabs/format/data';
-import {expect, test, vi} from 'vitest';
+import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {userEvent} from 'vitest/browser';
 
@@ -12,6 +12,7 @@ import {createCellAuthoring} from '#/cellAuthoring.ts';
 import {DraftPage} from '#/DraftPage.tsx';
 import {SAVE_DELAY_MS} from '#/draftSaver.ts';
 import {createMemoryHost} from '#/host.fixture.ts';
+import {recordLiveSpeech} from '#/liveSpeech.fixture.ts';
 import {pressRunAll} from '#/runtimePage.fixture.tsx';
 import {SANDBOX_PORT} from '#/sandbox.fixture.ts';
 import {notebookLaidOut, selectRows} from '#/state/notebook.ts';
@@ -248,18 +249,19 @@ test(
       )
     );
 
+    const speech = recordLiveSpeech();
+    onTestFinished(speech.stop);
     await userEvent.click(screen.getByRole('button', {name: 'Actions for cell use'}));
     await userEvent.click(screen.getByRole('menuitem', {name: 'Delete'}));
     await expect.element(screen.getByRole('menuitem', {name: 'Press again to delete'})).toBeVisible();
-    await expect
-      .poll(() => [...document.querySelectorAll('[role="status"]')].map(status => status.textContent))
-      .toContain('Press again to delete.');
+    await expect.poll(() => speech.read()).toEqual(['Press again to delete.']);
     await userEvent.keyboard('{Escape}');
-    await expect
-      .poll(() => [...document.querySelectorAll('[role="status"]')].map(status => status.textContent))
-      .toContain('Delete cancelled.');
+    await expect.poll(() => speech.read()).toEqual(['Press again to delete.', 'Delete cancelled.']);
     await userEvent.click(screen.getByRole('button', {name: 'Actions for cell use'}));
     await userEvent.click(screen.getByRole('menuitem', {name: 'Delete'}));
+    await expect
+      .poll(() => speech.read())
+      .toEqual(['Press again to delete.', 'Delete cancelled.', 'Press again to delete.']);
     expect(screen.getByRole('article', {name: 'Cell use'}).query()).not.toBeNull();
     await userEvent.click(screen.getByRole('menuitem', {name: 'Press again to delete'}));
 

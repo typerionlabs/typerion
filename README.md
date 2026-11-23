@@ -1523,6 +1523,11 @@ line count, exports or first error line. A run with several cells counts the cel
 and names the first failure. A blocked run announces its type-error count, including on repeated
 presses. Successful control reruns and recorded output becoming live stay quiet. New control-driven
 failures still name the failed cell once.
+Refusal reasons remain in a named note in the cell, and runtime errors in a named error group, without
+another live announcement. Both remain readable in a text cell's prose and editing modes.
+Data work coalesced with a refused cell run announces only new failures, not a second success summary.
+Cell deletion announces “Press again to delete.” once per attempt and keeps the menu open with that
+confirmation as its visible action. Canceling announces “Delete cancelled.”
 
 Figures expose their cell name and the drawing's accessible name outside the sandbox. Authored chart
 descriptions, Plotly alt text and SVG descriptions take precedence over generated names. Otherwise
