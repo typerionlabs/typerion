@@ -1480,6 +1480,10 @@ refusal disables the file field and shows its reason.
 A store may supply `readIsCreationPending(id)` while a new notebook awaits confirmation. Notify
 `subscribe` when it changes. Omitting this callback means no creation is pending.
 
+The notebook's check line reserves one line before its first result. Its visible sentence keeps one
+left edge through pending states, results and changing timing digits. A separate live outcome omits
+timings, so routine rechecks with the same outcome stay quiet for screen readers.
+
 ## Scripts
 
 The local workspace also provides `e2e:built` and `preview`. Run

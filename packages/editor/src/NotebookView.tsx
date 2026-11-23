@@ -1221,11 +1221,12 @@ function CheckLine({
   const cells = useEditorSelector(state => state.cells.entities);
   const load = useRunValue(runs, run => run.load);
   const line = computeCheckLine(check, uncaught ?? runNotice, readShownErrors(rows, cells, added), load);
+  const settled = `${line.heard ?? ''}${line.timing}`;
   return (
     <>
       <p className={checkLine({tone: line.tone})} role="status">
-        <span className={line.wait === undefined ? undefined : heardOnly}>{line.heard}</span>
-        <span aria-hidden>{line.wait ?? line.timing}</span>
+        <span className={heardOnly}>{line.heard}</span>
+        <span aria-hidden>{line.wait ?? settled}</span>
       </p>
       {check.kind === 'unanswered' && (
         <Button size="sm" onPress={onCheckAgain}>
@@ -1380,13 +1381,14 @@ const stalePreview = css({
   color: 'text.muted'
 });
 
-/** The outcome a check line keeps for screen readers while it shows what it waits for. */
+/** Only a changed outcome is announced, while the visible sentence keeps one stable starting point. */
 const heardOnly = css({srOnly: true});
 
 const checkLine = cva({
   base: {
     flex: '1 1 0',
     minWidth: 'none',
+    minHeight: 'statusLine',
     paddingInline: 'cell.inline',
     fontSize: 'note',
     color: 'text.muted',

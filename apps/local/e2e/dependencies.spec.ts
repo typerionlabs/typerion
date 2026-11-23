@@ -59,7 +59,9 @@ test('lists imported notebooks and constants with where each comes from, and ope
     page,
     "import {computeGlowColor} from 'typerion:examples/stars';\nimport {GOLDEN_RATIO} from 'typerion:math/constants';\nexport const value = [computeGlowColor, GOLDEN_RATIO];"
   );
-  await expect(page.getByRole('status').filter({hasText: /^No type errors · \d+ ms$/})).toBeVisible({
+  await expect(
+    page.getByRole('status').filter({has: page.getByText(/^No type errors · \d+ ms$/)})
+  ).toBeVisible({
     timeout: CHECK_MS
   });
   await openDependencies(page, /^Dependencies/);

@@ -38,7 +38,9 @@ test('a checker that failed to load once checks afresh when a cell is run', asyn
   await expect(page.getByRole('button', {name: 'Check again', exact: true})).toBeVisible();
 
   await page.getByRole('button', {name: 'Run cell cell-1'}).click();
-  await expect(page.getByRole('status').filter({hasText: /^No type errors · \d+ ms$/})).toBeVisible();
+  await expect(
+    page.getByRole('status').filter({has: page.getByText(/^No type errors · \d+ ms$/)})
+  ).toBeVisible();
   await expect(page.getByRole('button', {name: 'Check again', exact: true})).toHaveCount(0);
 });
 

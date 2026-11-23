@@ -238,7 +238,7 @@ test('a notebook whose effects React closes and reopens, as strict mode does, st
     checked.resolve(successfulCheck(checked.notebook));
   }
 
-  await expect.element(screen.getByText('No type errors')).toBeVisible();
+  await expect.element(screen.getByRole('status').filter({hasText: 'No type errors'})).toBeVisible();
   await vi.waitFor(() => expect(state.runtimes.at(-1)?.host.run).toHaveBeenCalledTimes(1));
   for (const runtime of state.runtimes.slice(0, -1)) {
     expect(runtime.host.run).not.toHaveBeenCalled();
@@ -419,7 +419,7 @@ test('Preview keeps its captured author draft when the pending check fills its P
     }
   });
 
-  await expect.element(screen.getByText('No type errors', {exact: true})).toBeVisible();
+  await expect.element(screen.getByRole('status').filter({hasText: 'No type errors'})).toBeVisible();
   await expect.element(mode.getByRole('radio', {name: 'Preview', exact: true})).toBeChecked();
 });
 
@@ -790,11 +790,9 @@ test("a missing R package reads as 1 error on the notebook's line and its cell's
 
   const header = screen.getByRole('article', {name: 'Cell plot'}).getByRole('status').first();
   await expect.element(header).toHaveAttribute('title', '1 error');
-  await vi.waitFor(() =>
-    expect([...document.querySelectorAll('p[role="status"]')].map(line => line.textContent)).toContain(
-      '1 error'
-    )
-  );
+  await expect
+    .element(document.querySelector<HTMLElement>('p[role="status"] > [aria-hidden="true"]'))
+    .toHaveTextContent('1 error');
   const runs = vi.mocked(host.run).mock.calls.length;
   await pressRunAll();
   await vi.waitFor(() => expect(host.run).toHaveBeenCalledTimes(runs + 1));
@@ -815,11 +813,9 @@ test('a diagram Mermaid cannot read reads as an error at its line, in the proble
   // The cell's line 5 is the diagram's line 2.
   const problems = cell.getByRole('list', {name: 'Type errors'});
   await expect.element(problems).toHaveTextContent('5:1Mermaid can’t read line 2 of this diagram.');
-  await vi.waitFor(() =>
-    expect([...document.querySelectorAll('p[role="status"]')].map(line => line.textContent)).toContain(
-      '1 error'
-    )
-  );
+  await expect
+    .element(document.querySelector<HTMLElement>('p[role="status"] > [aria-hidden="true"]'))
+    .toHaveTextContent('1 error');
 
   await userEvent.click(cell.getByRole('button', {name: 'Edit text of cell notes'}));
   await vi.waitFor(() =>

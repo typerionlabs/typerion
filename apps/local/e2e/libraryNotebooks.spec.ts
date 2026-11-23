@@ -100,7 +100,9 @@ for (const fileName of (await readdir(NOTEBOOKS)).filter(name => NOTEBOOK_FILE.t
     expect(network.length === 0 ? [] : [...network, ...failedRequests], NETWORK_MESSAGE).toEqual([]);
     expect(reasons).toEqual([]);
     if (fileName === 'charts.typerion.md') {
-      await expect(page.getByRole('status').filter({hasText: /^No type errors · \d+ ms$/})).toBeVisible();
+      await expect(
+        page.getByRole('status').filter({has: page.getByText(/^No type errors · \d+ ms$/)})
+      ).toBeVisible();
     }
   });
 }

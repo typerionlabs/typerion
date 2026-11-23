@@ -259,7 +259,7 @@ test(
     });
     const screen = await renderRunnablePage(notebookWithCell('torture', RESTING_SOURCE));
     const editor = screen.getByRole('textbox', {name: 'Source of cell torture', exact: true});
-    const line = screen.getByRole('status').filter({hasText: /^No type errors · \d+ ms$/});
+    const line = screen.getByRole('status').filter({has: page.getByText(/^No type errors · \d+ ms$/)});
     await expect.element(line, {timeout: FIRST_CHECK_MS}).toBeVisible();
     await vi.waitFor(() => readEditorView('torture'));
     const region = line.element();
@@ -1032,7 +1032,9 @@ test(
 
     await replaceSource('renamed', "export const broken: number = 'not a number';");
     await pressRunAll();
-    await expect.element(page.getByText('Fix type errors in 1 cell to run')).toBeVisible();
+    await expect
+      .element(page.getByRole('status').filter({hasText: 'Fix type errors in 1 cell to run'}))
+      .toBeVisible();
     expect(readExport('renamed', 'seen')).toBe('7');
     await replaceSource('renamed', SLIDER_SOURCE);
     await pressRunAll();
@@ -1625,11 +1627,15 @@ test(
     );
 
     await expect
-      .element(screen.getByText("The runtime couldn't load."), {timeout: RUNTIME_LOAD_MS + LOAD_MARGIN_MS})
+      .element(screen.getByRole('status').filter({hasText: "The runtime couldn't load."}), {
+        timeout: RUNTIME_LOAD_MS + LOAD_MARGIN_MS
+      })
       .toBeVisible();
     await userEvent.click(screen.getByRole('button', {name: 'Retry runtime'}));
 
-    await expect.element(screen.getByText("The runtime couldn't load.")).not.toBeInTheDocument();
+    await expect
+      .element(screen.getByRole('status').filter({hasText: "The runtime couldn't load."}))
+      .not.toBeInTheDocument();
     await expect.element(screen.getByRole('button', {name: 'Retry runtime'})).not.toBeInTheDocument();
   },
   RUNTIME_LOAD_MS * 2

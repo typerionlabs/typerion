@@ -37,10 +37,14 @@ test('a new notebook checks and runs a TypeScript cell in its sandbox, and a rel
   const source = page.locator('.cm-content[aria-label="Source of cell cell-1"]');
   await source.click();
   await page.keyboard.type(MISTYPED_SOURCE);
-  await expect(page.getByRole('status').filter({hasText: /^1 type error · \d+ ms$/})).toBeVisible();
+  await expect(
+    page.getByRole('status').filter({has: page.getByText(/^1 type error · \d+ ms$/)})
+  ).toBeVisible();
   await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.type(CELL_SOURCE);
-  await expect(page.getByRole('status').filter({hasText: /^No type errors · \d+ ms$/})).toBeVisible();
+  await expect(
+    page.getByRole('status').filter({has: page.getByText(/^No type errors · \d+ ms$/)})
+  ).toBeVisible();
 
   await page.getByRole('button', {name: 'Run cell cell-1'}).click();
   const exports = page.getByRole('group', {name: 'Exports'});
@@ -54,7 +58,9 @@ test('a new notebook checks and runs a TypeScript cell in its sandbox, and a rel
   await expect(source).toHaveText(CELL_SOURCE, {timeout: EDITOR_LOAD_MS});
   // A reload is this page coming back, never another tab's change to choose against.
   await expect(page.getByRole('alert')).toHaveCount(0);
-  await expect(page.getByRole('status').filter({hasText: /^No type errors · \d+ ms$/})).toBeVisible();
+  await expect(
+    page.getByRole('status').filter({has: page.getByText(/^No type errors · \d+ ms$/)})
+  ).toBeVisible();
   const savedSidebar = await openSidebar(page);
   await expect(savedSidebar.locator(`a[href="${notebookPath}"]`)).toHaveAttribute('aria-current', 'page');
   await page.screenshot({path: testInfo.outputPath('reloaded.png'), fullPage: true});

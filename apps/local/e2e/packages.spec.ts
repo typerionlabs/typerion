@@ -33,7 +33,9 @@ test('npm library kinds retain their drawing, CSS, WebAssembly and types', async
   const sound = page.getByRole('article', {name: 'Cell sound', exact: true});
   await expect(sound.getByRole('list', {name: 'Type errors'})).toContainText('has no type declarations');
   await expect(sound.getByRole('region', {name: 'Output of cell sound'})).toContainText('coin');
-  await expect(page.getByRole('status').filter({hasText: /^No type errors · \d+ ms$/})).toBeVisible();
+  await expect(
+    page.getByRole('status').filter({has: page.getByText(/^No type errors · \d+ ms$/)})
+  ).toBeVisible();
   for (const [name, selector] of Object.entries(VISUALS)) {
     const frame = page.locator(`iframe[title="View of cell ${name}"]`);
     await frame.scrollIntoViewIfNeeded();
