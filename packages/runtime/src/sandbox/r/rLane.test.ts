@@ -1515,6 +1515,61 @@ attached <- require(name, character.only = TRUE, quietly = TRUE)`
 
 describe('R charts, with webR live from its CDN', () => {
   test(
+    'ggplot rectangles expose authored waterfall and funnel rows at their drawn centers',
+    async () => {
+      const {runtime, results} = await runShared([
+        {
+          name: 'waterfall',
+          language: 'r',
+          source: `library(ggplot2)
+steps <- data.frame(Month = factor(c("Jan", "Feb"), levels = c("Jan", "Feb")),
+  High = c(7, 5), Change = c(7, -2), Step = c("Start", "Fall"))
+typerion::chart(ggplot(steps, aes(x = Month, ymin = High - Change, ymax = High, fill = Step)) +
+  geom_rect(width = 0.9), pick = "x")`
+        },
+        {
+          name: 'funnel',
+          language: 'r',
+          source: `library(ggplot2)
+steps <- data.frame(Step = factor(c("All", "Dry"), levels = c("Dry", "All")), Days = c(365, 200))
+typerion::chart(ggplot(steps, aes(y = Step, xmin = -Days / 2, xmax = Days / 2)) +
+  geom_rect(height = 0.9) + scale_x_continuous(NULL, breaks = NULL) + labs(y = NULL), pick = "y")`
+        }
+      ]);
+      expect(readMarks(readSvgDisplay(results, 'waterfall')).map(mark => mark.lines)).toEqual([
+        ['Month: Jan', 'High: 7', 'Change: 7', 'Step: Start'],
+        ['Month: Feb', 'High: 5', 'Change: -2', 'Step: Fall']
+      ]);
+      expect(await queryChartTable(runtime, 'waterfall')).toMatchObject({
+        rows: [
+          ['Jan', '7', '7', 'Start'],
+          ['Feb', '5', '-2', 'Fall']
+        ]
+      });
+      expect(readMarks(readSvgDisplay(results, 'funnel')).map(mark => mark.lines)).toEqual([
+        ['Step: All', 'Days: 365'],
+        ['Step: Dry', 'Days: 200']
+      ]);
+      expect(await queryChartTable(runtime, 'funnel')).toMatchObject({
+        rows: [
+          ['All', '365'],
+          ['Dry', '200']
+        ]
+      });
+      for (const name of ['waterfall', 'funnel']) {
+        for (const mark of readMarks(readSvgDisplay(results, name))) {
+          if (mark.box === undefined) {
+            throw new Error('The rectangle lost its drawn bounds.');
+          }
+          expect(mark.x).toBeCloseTo((mark.box[0] + mark.box[2]) / 2);
+          expect(mark.y).toBeCloseTo((mark.box[1] + mark.box[3]) / 2);
+        }
+      }
+    },
+    WEBR_PACKAGES_TIMEOUT_MS
+  );
+
+  test(
     'ggplot boxes publish their five drawn statistics instead of refusing backing data',
     async () => {
       const {runtime, results} = await runShared([

@@ -883,10 +883,7 @@ def _matplotlib_projection(figure, include_marks=False, clipped=False, value_mod
         return _matplotlib_rows_3d(ax), {'marksError': "Details aren't available for this 3D chart."}
     if (ax.images or any(type(patch).__name__ != 'Rectangle' or patch.get_angle() != 0
                          or patch.get_data_transform() != ax.transData for patch in ax.patches)
-            or any(not (hasattr(collection, 'levels') and hasattr(collection, 'filled'))
-                   and (type(collection).__name__ not in ('PathCollection', 'PolyCollection')
-                        or collection.get_offset_transform() != ax.transData)
-                   for collection in ax.collections)):
+            or any(not _check_collection_projection(collection, ax) for collection in ax.collections)):
         raise _ChartDataRefused("This chart's data can't be shown: its plotted geometry isn't supported.")
 
     titles = (ax.get_xlabel() or 'x', ax.get_ylabel() or 'y')
@@ -939,6 +936,23 @@ def _matplotlib_projection(figure, include_marks=False, clipped=False, value_mod
         return rows, marks
     except Exception:
         return rows, {'marksError': "This chart's details can't be shown: its plotted geometry couldn't be read."}
+
+
+def _check_collection_projection(collection, axis):
+    if hasattr(collection, 'levels') and hasattr(collection, 'filled'):
+        return True
+    if type(collection).__name__ not in ('PathCollection', 'PolyCollection'):
+        return False
+    offsets = collection.get_offset_transform()
+    if offsets == axis.transData:
+        return True
+    # Hexbin centers are data coordinates. Its polygon carries the translation separately.
+    from matplotlib.transforms import AffineDeltaTransform
+    return (type(collection).__name__ == 'PolyCollection'
+            and axis.transData.is_affine
+            and collection.get_transform() == axis.transData
+            and isinstance(offsets, AffineDeltaTransform)
+            and offsets == AffineDeltaTransform(axis.transData))
 
 
 def _hover_digits(values):
