@@ -1512,6 +1512,10 @@ refusal disables the file field and shows its reason.
 A store may supply `readIsCreationPending(id)` while a new notebook awaits confirmation. Notify
 `subscribe` when it changes. Omitting this callback means no creation is pending.
 
+The notebook's check line reserves one line before its first result. Its visible sentence keeps one
+left edge through pending states, results and changing timing digits. A separate live outcome omits
+timings, so routine rechecks with the same outcome stay quiet for screen readers.
+
 ## Scripts
 
 The local workspace also provides `e2e:built` and `preview`. Run
@@ -1522,6 +1526,11 @@ through Vite preview with its configured sandboxes on the next port. `preview` s
 runtime and app first when using it directly. The dev-mode specs skip these built-only cases,
 including the large notebook's layout shifts while it scrolls, so the root `e2e` runs `e2e:built`
 after them. A skip is not budget coverage.
+
+`layoutStability.spec.ts` checks browser errors directly, since Vite forwards them to the terminal
+in development but preview does not. Its shift diagnostics use a text node's containing element
+for markup and scoped measurements, with shift times and before/after rectangles in the attachment.
+Both `e2e` and `e2e:built` run it, including status rechecks and a returning Preview.
 
 `e2e:runtime-files` runs the shared runtime files spec on its own dev server, with
 `VITE_RUNTIME_FILES_ORIGIN` set to `runtime.localhost` at the port after the sandboxes'. The local

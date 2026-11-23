@@ -61,7 +61,9 @@ test("a query's TypeScript table shows its type, goes to its cell, and renames i
 }) => {
   test.setTimeout(DUCKDB_READY_MS * 2);
   await openNotebookText(page, 'distances.typerion.md', NOTEBOOK);
-  await expect(page.getByRole('status').filter({hasText: /^No type errors · \d+ ms$/})).toBeVisible({
+  await expect(
+    page.getByRole('status').filter({has: page.getByText(/^No type errors · \d+ ms$/)})
+  ).toBeVisible({
     timeout: DUCKDB_READY_MS
   });
   const hover = page.locator('.cm-tooltip-hover');
@@ -85,7 +87,9 @@ test("a query's TypeScript table shows its type, goes to its cell, and renames i
   await field.press('Enter');
   await expect(sourceOf(page, 'planets')).toContainText('export const gaps');
   await expect(sourceOf(page, 'farthest')).toContainText('from cell.planets.gaps order by');
-  await expect(page.getByRole('status').filter({hasText: /^No type errors · \d+ ms$/})).toBeVisible({
+  await expect(
+    page.getByRole('status').filter({has: page.getByText(/^No type errors · \d+ ms$/)})
+  ).toBeVisible({
     timeout: DUCKDB_READY_MS
   });
 
@@ -101,7 +105,9 @@ test("a query's run records its columns, which its reader's hover and completion
 }) => {
   test.setTimeout(DUCKDB_READY_MS * 2);
   await openNotebookText(page, 'farthest.typerion.md', COLUMNS_NOTEBOOK);
-  await expect(page.getByRole('status').filter({hasText: /^No type errors · \d+ ms$/})).toBeVisible({
+  await expect(
+    page.getByRole('status').filter({has: page.getByText(/^No type errors · \d+ ms$/)})
+  ).toBeVisible({
     timeout: DUCKDB_READY_MS
   });
   const hover = page.locator('.cm-tooltip-hover');

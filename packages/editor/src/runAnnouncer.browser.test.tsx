@@ -148,7 +148,7 @@ test(
     const speech = recordLiveSpeech();
     const screen = await renderRunnablePage(HELD_BY_ONE);
     await expect
-      .element(screen.getByRole('status').filter({hasText: /^1 type error · \d+ ms$/}), {
+      .element(screen.getByRole('status').filter({has: page.getByText(/^1 type error · \d+ ms$/)}), {
         timeout: LOAD_TIMEOUT_MS
       })
       .toBeVisible();
@@ -167,7 +167,7 @@ test(
 async function openSettled(text: string, cellCount: number): Promise<ReturnType<typeof renderRunnablePage>> {
   const screen = await renderRunnablePage(text);
   await expect
-    .element(screen.getByRole('status').filter({hasText: /^No type errors · \d+ ms$/}), {
+    .element(screen.getByRole('status').filter({has: page.getByText(/^No type errors · \d+ ms$/)}), {
       timeout: LOAD_TIMEOUT_MS
     })
     .toBeVisible();
