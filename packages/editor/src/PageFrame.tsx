@@ -374,6 +374,7 @@ const barStart = css({
   marginInline: 'calc(-1 * (token(borderWidths.focusRing) + token(spacing.focusRing.offset)))'
 });
 const barName = css({
+  anchorScope: '--save-status-word, --save-status-start',
   display: 'flex',
   alignItems: 'center',
   gap: 'pageBar.gap',

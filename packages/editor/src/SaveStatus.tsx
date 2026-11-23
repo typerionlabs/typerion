@@ -91,7 +91,7 @@ export function SaveStatus({
         <span className={wordsRoom}>
           <span className={failureWhole}>{sentence}</span>
           <span className={failureShort}>
-            <span>{FAILURE_SHORT}</span>
+            <span className={failureWord}>{FAILURE_SHORT}</span>
             <IconButton
               glyph={infoGlyph}
               activeGlyph={infoFilledGlyph}
@@ -191,7 +191,8 @@ const status = cva({
     minWidth: 'none',
     fontSize: 'status',
     color: 'text.muted',
-    whiteSpace: 'nowrap'
+    whiteSpace: 'nowrap',
+    anchorName: '--save-status-start'
   },
   variants: {tone: {quiet: {}, failure: {color: 'danger'}}}
 });
@@ -206,7 +207,7 @@ const labelWord = cva({
   base: {gridArea: '1 / 1', justifySelf: 'end'},
   variants: {
     shown: {
-      current: {},
+      current: {anchorName: '--save-status-word'},
       reserved: {visibility: 'hidden', _before: {content: 'attr(data-word)'}}
     }
   }
@@ -266,6 +267,7 @@ const timeMeasure = css({
 
 const failureWhole = css({
   display: 'block',
+  anchorName: '--save-status-word',
   width: 'contentMax',
   '@saveStatusRoom/saveStatusFitsDown': {display: 'none'}
 });
@@ -276,6 +278,8 @@ const failureShort = css({
   gap: 'saveStatus',
   '@saveStatusRoom/saveStatusFitsDown': {display: 'inline-flex'}
 });
+
+const failureWord = css({anchorName: '--save-status-word'});
 
 /*
  * Hooks.

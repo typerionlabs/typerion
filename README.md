@@ -449,10 +449,11 @@ description. Ordinary page headings omit an empty description.
 
 An action may return or resolve to a short string. Core shows it by that menu's trigger for a few
 seconds and announces it once. A row reserves space for the note beside its menu, truncating the title
-rather than covering it. A title-menu result briefly replaces the entire save status without moving
-the bar. On narrow screens, it sits directly below the trigger. Long results truncate within the bar
-or row. A newer action clears the previous result. Late results from an earlier action or a retired
-menu stay silent. Returning nothing shows nothing.
+rather than covering it. A title-menu result briefly replaces the entire save status at the replaced
+word's text origin and baseline, without moving the bar. Save words stay tight against the edited time.
+Without a save status, a narrow screen puts the result below its trigger. Long results truncate within
+the bar or row. A newer action clears the previous result. Late results from an earlier action or a
+retired menu stay silent. Returning nothing shows nothing.
 
 `slots.notebookMenuNote(notebook, store)` supplies a short heading above the actions in both menus.
 It receives the notebook's `id`, current `title` and actual store. Omit it or return `undefined` for no

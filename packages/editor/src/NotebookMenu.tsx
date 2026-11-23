@@ -10,6 +10,7 @@ import {
   useIsHydrated
 } from '@typerionlabs/ui';
 import {useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject} from 'react';
+import {createPortal} from 'react-dom';
 
 import {useApp} from '#/AppProvider.tsx';
 import type {AppContextValue} from '#/AppProvider.tsx';
@@ -174,16 +175,34 @@ function NotebookMenuFeedback({
   readonly side: 'before' | 'after';
 }) {
   const anchor = useRef<HTMLSpanElement>(null);
-  useMenuResultBoundary(anchor, result, side);
+  const noteRef = useRef<HTMLSpanElement>(null);
+  const [statusParent, setStatusParent] = useState<HTMLElement>();
+  // CSS anchors must precede their positioned note, while the title menu precedes the save status.
+  useLayoutEffect(() => {
+    const status = anchor.current?.closest('[data-page-bar]')?.querySelector('[data-save-state]');
+    if (side === 'after') {
+      setStatusParent(status?.parentElement ?? undefined);
+      return;
+    }
+    setStatusParent(undefined);
+  }, [result, side]);
+  useMenuResultBoundary(anchor, noteRef, result, side, statusParent);
   if (!isEnabled) {
     return children;
   }
+  const note = (
+    <span
+      ref={noteRef}
+      role="status"
+      className={actionResult({side: statusParent === undefined ? side : 'status'})}
+    >
+      {result !== undefined && <span className={resultText}>{result}</span>}
+    </span>
+  );
   return (
     <span ref={anchor} className={resultAnchor} data-has-result={result === undefined ? undefined : ''}>
       {children}
-      <span role="status" className={actionResult({side})}>
-        {result !== undefined && <span className={resultText}>{result}</span>}
-      </span>
+      {statusParent === undefined ? note : createPortal(note, statusParent)}
     </span>
   );
 }
@@ -296,6 +315,16 @@ const actionResult = cva({
   variants: {
     side: {
       before: {order: -1},
+      status: {
+        position: 'absolute',
+        insetInlineStart:
+          'anchor(--save-status-word start, anchor(--save-status-start start, token(spacing.none)))',
+        insetBlockStart:
+          'anchor(--save-status-word top, anchor(--save-status-start top, token(spacing.none)))',
+        maxWidth: 'var(--notebook-menu-result-room)',
+        fontSize: 'status',
+        zIndex: 'popup'
+      },
       after: {
         position: 'absolute',
         insetBlock: 'none',
@@ -326,44 +355,37 @@ const actionResult = cva({
  */
 function useMenuResultBoundary(
   anchorRef: RefObject<HTMLSpanElement | null>,
+  noteRef: RefObject<HTMLSpanElement | null>,
   result: string | undefined,
-  side: 'before' | 'after'
+  side: 'before' | 'after',
+  statusParent: HTMLElement | undefined
 ) {
   useLayoutEffect(() => {
     if (result === undefined || side === 'before') {
       return;
     }
     const anchor = anchorRef.current;
-    const note = anchor?.querySelector<HTMLElement>('[role="status"]');
-    if (anchor === null || note === undefined || note === null) {
+    const note = noteRef.current;
+    if (anchor === null || note === null) {
       throw new Error('The notebook menu feedback anchor is missing.');
     }
-    const boundary = anchor.closest('[data-page-bar]') ?? document.documentElement;
+    const boundary = statusParent ?? anchor.closest('[data-page-bar]') ?? document.documentElement;
     const update = (): void => {
       const bounds = boundary.getBoundingClientRect();
-      const target = anchor.getBoundingClientRect();
       const noteBounds = note.getBoundingClientRect();
       const boundaryStyle = window.getComputedStyle(boundary);
-      const noteStyle = window.getComputedStyle(note);
       const isRtl = boundaryStyle.direction === 'rtl';
       const boundaryEnd = isRtl ? -bounds.left : bounds.right;
-      const anchorStart = isRtl ? -target.right : target.left;
-      const anchorEnd = isRtl ? -target.left : target.right;
-      const isBelow = noteBounds.top >= target.bottom;
-      const start = isBelow ? anchorStart : anchorEnd;
-      const room =
-        boundaryEnd -
-        start -
-        Number.parseFloat(boundaryStyle.paddingInlineEnd) -
-        Number.parseFloat(noteStyle.marginInlineStart);
-      anchor.style.setProperty('--notebook-menu-result-room', `${Math.max(0, room)}px`);
+      const noteStart = isRtl ? -noteBounds.right : noteBounds.left;
+      const room = boundaryEnd - noteStart - Number.parseFloat(boundaryStyle.paddingInlineEnd);
+      note.style.setProperty('--notebook-menu-result-room', `${Math.max(0, room)}px`);
     };
     update();
     const observer = new ResizeObserver(update);
     observer.observe(boundary);
     observer.observe(anchor);
     return () => observer.disconnect();
-  }, [anchorRef, result, side]);
+  }, [anchorRef, noteRef, result, side, statusParent]);
 }
 
 /** @sideEffect Retires dialogs and queued operations with their menu owner. */
