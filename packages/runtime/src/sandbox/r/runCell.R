@@ -1214,6 +1214,18 @@
   native_ggplot_points <- function(value, read) {
     if (!length(read$built$data) || !length(value$layers)) return(NULL)
     layer <- read$built$data[[1]]
+    is_rect <- identical(class(value$layers[[1]]$geom)[[1]], "GeomRect") &&
+      inherits(value$layers[[1]]$stat, "StatIdentity") &&
+      all(c("xmin", "xmax", "ymin", "ymax") %in% names(layer))
+    data <- NULL
+    if (is_rect) {
+      data <- value$layers[[1]]$data
+      if (!is.data.frame(data)) data <- value$data
+      if (!is.data.frame(data) || nrow(data) != nrow(layer)) return(NULL)
+      # Rectangle bounds are computed positions. Their authored rows carry the meaningful values.
+      layer$x <- (layer$xmin + layer$xmax) / 2
+      layer$y <- (layer$ymin + layer$ymax) / 2
+    }
     is_box <- inherits(value$layers[[1]]$geom, "GeomBoxplot") &&
       all(c("lower", "middle", "upper", "ymin", "ymax") %in% names(layer))
     is_violin <- inherits(value$layers[[1]]$geom, "GeomViolin")
@@ -1239,6 +1251,9 @@
       }, numeric(1)))
     }
     points <- list(x = values("x", layer$x), y = values("y", layer$y), panel = panels)
+    if (is_rect) {
+      points$data <- lapply(data, function(column) if (is.factor(column)) as.character(column) else column)
+    }
     layout <- read$built$layout$layout
     facets <- setdiff(names(layout), c("PANEL", "ROW", "COL", "SCALE_X", "SCALE_Y", "AXIS_X", "AXIS_Y", "COORD"))
     points$facets <- stats::setNames(lapply(facets, function(name) as.character(layout[[name]][panels])), facets)
@@ -1445,7 +1460,7 @@
     if (is.null(points)) return(list(error = refusal))
     if (length(points$x) != length(points$y)) return(list(error = refusal))
     value_titles <- if (is.null(points$summary)) read$axes$y$title else names(points$summary)
-    titles <- c(read$axes$x$title, value_titles, names(points$facets))
+    titles <- if (is.null(points$data)) c(read$axes$x$title, value_titles, names(points$facets)) else names(points$data)
     if (any(vapply(titles, native_utf16_length, numeric(1)) > read_native_chart_caps()$line)) {
       return(list(error = "This chart's column names exceed the text limit."))
     }
@@ -1476,7 +1491,8 @@
     marks_error <- if (count > caps$count) "This chart has too many marks to show details." else NULL
     value_places <- if (is.null(points$summary)) digits(c(points$y, unlist(points$y_span))) else
       vapply(points$summary, digits, numeric(1))
-    places <- c(digits(points$x), value_places)
+    places <- if (is.null(points$data)) c(digits(points$x), value_places) else
+      vapply(points$data, function(column) if (is.numeric(column)) digits(column) else 0, numeric(1))
     blanks <- rep(FALSE, length(titles))
     total <- 0
     for (index in seq_len(count)) {
@@ -1485,7 +1501,11 @@
       finite <- c(is.finite(x), is.finite(y))
       ends <- if (is.null(points$panel)) read else read$by_panel[[points$panel[[index]]]]
       axes <- if (is.null(ends$axes)) read$axes else ends$axes
-      values <- list(if (finite[1]) word(axes$x, x) else NULL, if (finite[2]) word(axes$y, y) else NULL)
+      values <- if (is.null(points$data)) {
+        list(if (finite[1]) word(axes$x, x) else NULL, if (finite[2]) word(axes$y, y) else NULL)
+      } else {
+        lapply(points$data, function(column) column[[index]])
+      }
       if (!is.null(points$summary)) {
         values <- c(values[1], lapply(points$summary, function(column) {
           at <- column[[index]]
@@ -1504,7 +1524,7 @@
         span <- c(points$spans$from[[index]], points$spans$to[[index]])
         values[1] <- list(if (all(is.finite(span))) paste(word(axes$x, span[1]), "\u2013", word(axes$x, span[2])) else NULL)
       }
-      values <- c(values, lapply(points$facets, function(facet) facet[[index]]))
+      if (is.null(points$data)) values <- c(values, lapply(points$facets, function(facet) facet[[index]]))
       blanks <- blanks | vapply(values, function(item) is.null(item) || is.na(item), logical(1))
       rows[[index]] <- stats::setNames(values, titles)
       if (!all(finite)) {
@@ -1544,6 +1564,12 @@
       marks[[index]] <- mark
     }
     columns <- lapply(seq_along(titles), function(i) {
+      if (!is.null(points$data)) {
+        column <- points$data[[i]]
+        type <- if (inherits(column, c("Date", "POSIXct"))) "date" else if (is.numeric(column)) "number" else
+          if (is.logical(column)) "boolean" else "text"
+        return(list(name = titles[[i]], type = type, hasBlank = blanks[[i]]))
+      }
       if (i > 1 + length(value_titles) || (i == 1 && !is.null(points$spans)) ||
           (i == 2 && !is.null(points$y_span))) {
         return(list(name = titles[[i]], type = "text", hasBlank = blanks[[i]]))

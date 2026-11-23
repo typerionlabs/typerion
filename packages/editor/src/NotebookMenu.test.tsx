@@ -8,6 +8,7 @@ import {page, userEvent} from 'vitest/browser';
 
 import {AppProvider} from '#/AppProvider.tsx';
 import {createDeferred} from '#/async.fixture.ts';
+import type {SaveState} from '#/draftSaver.ts';
 import {createMemoryHost, OTHER_ID, SAMPLE_ID} from '#/host.fixture.ts';
 import {NotebookMenu} from '#/NotebookMenu.tsx';
 import {PageFrame} from '#/PageFrame.tsx';
@@ -35,55 +36,83 @@ const CLIPBOARD_PROBE_TEXT = 'Typerion menu clipboard guard';
 const NARROW_RESULT_VIEWPORT = {width: 320, height: 844};
 const LONG_ACTION_RESULT =
   'Saved text ready for a notebook with a deliberately long title that stays inside the bar.';
+const SAVE_CASES: readonly {state: SaveState; confirmedAt: number | undefined}[] = [
+  {state: {kind: 'saving'}, confirmedAt: 1},
+  {state: {kind: 'saved'}, confirmedAt: undefined},
+  {state: {kind: 'saved'}, confirmedAt: 1},
+  {state: {kind: 'conflict', current: 'v2', problem: undefined}, confirmedAt: 1},
+  {state: {kind: 'failed', message: 'Storage is full.', retry: 'later'}, confirmedAt: 1}
+];
 
 /*
  * Tests.
  */
 
-test('a long title-menu result stays on one line below its trigger and within a narrow bar', async () => {
-  const previous = {width: window.innerWidth, height: window.innerHeight};
-  onTestFinished(() => page.viewport(previous.width, previous.height));
-  await page.viewport(NARROW_RESULT_VIEWPORT.width, NARROW_RESULT_VIEWPORT.height);
-  const host: EditorHost = {
-    ...createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'}),
-    slots: {
-      notebookMenuActions: () => [{id: 'read', label: 'Read saved text', onAction: () => LONG_ACTION_RESULT}]
+test.each(['none', 'saved'] as const)(
+  'a long title-menu result fits a narrow bar with %s status',
+  async saveStatus => {
+    const previous = {width: window.innerWidth, height: window.innerHeight};
+    onTestFinished(() => page.viewport(previous.width, previous.height));
+    await page.viewport(NARROW_RESULT_VIEWPORT.width, NARROW_RESULT_VIEWPORT.height);
+    const host: EditorHost = {
+      ...createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'}),
+      slots: {
+        notebookMenuActions: () => [
+          {id: 'read', label: 'Read saved text', onAction: () => LONG_ACTION_RESULT}
+        ]
+      }
+    };
+    const screen = await render(
+      <AppProvider host={host} queryClient={new QueryClient()}>
+        <PageFrame
+          title="Circle"
+          titleMenu={
+            <NotebookMenu
+              notebook={NOTEBOOK}
+              store={host.store}
+              ownerKey={undefined}
+              onRemove={removeFrom(host.store)}
+              renderTrigger={title => <Button>{title}</Button>}
+            />
+          }
+          status={
+            saveStatus === 'saved' ? (
+              <SaveStatus
+                saveState={{kind: 'saved'}}
+                notebookId={NOTEBOOK.id}
+                store={host.store}
+                confirmedAt={Date.now()}
+              />
+            ) : undefined
+          }
+        >
+          <h1>Circle</h1>
+        </PageFrame>
+      </AppProvider>
+    );
+    const trigger = screen.getByRole('button', {name: 'Circle', exact: true});
+    await userEvent.click(trigger);
+    await userEvent.click(screen.getByRole('menuitem', {name: 'Read saved text'}));
+    const status = screen.getByRole('status');
+    await expect.element(status).toHaveTextContent(LONG_ACTION_RESULT);
+    await expect.element(status).toBeVisible();
+    const bar = document.querySelector('[data-page-bar]')!.getBoundingClientRect();
+    const target = trigger.element().getBoundingClientRect();
+    const note = status.element().getBoundingClientRect();
+    if (saveStatus === 'none') {
+      expect(note.top).toBeGreaterThanOrEqual(target.bottom);
+    } else {
+      const controls = Array.from(document.querySelectorAll('[data-page-bar] button'));
+      const endControl = controls.at(-1)!;
+      expect(note.right).toBeLessThanOrEqual(endControl.getBoundingClientRect().left);
     }
-  };
-  const screen = await render(
-    <AppProvider host={host} queryClient={new QueryClient()}>
-      <PageFrame
-        title="Circle"
-        titleMenu={
-          <NotebookMenu
-            notebook={NOTEBOOK}
-            store={host.store}
-            ownerKey={undefined}
-            onRemove={removeFrom(host.store)}
-            renderTrigger={title => <Button>{title}</Button>}
-          />
-        }
-      >
-        <h1>Circle</h1>
-      </PageFrame>
-    </AppProvider>
-  );
-  const trigger = screen.getByRole('button', {name: 'Circle', exact: true});
-  await userEvent.click(trigger);
-  await userEvent.click(screen.getByRole('menuitem', {name: 'Read saved text'}));
-  const status = screen.getByRole('status');
-  await expect.element(status).toHaveTextContent(LONG_ACTION_RESULT);
-  await expect.element(status).toBeVisible();
-  const bar = document.querySelector('[data-page-bar]')!.getBoundingClientRect();
-  const target = trigger.element().getBoundingClientRect();
-  const note = status.element().getBoundingClientRect();
-  expect(note.top).toBeGreaterThanOrEqual(target.bottom);
-  expect(note.left).toBeGreaterThanOrEqual(bar.left);
-  expect(note.right).toBeLessThanOrEqual(bar.right);
-  expect(note.height).toBeLessThanOrEqual(target.height);
-  const text = status.element().firstElementChild!;
-  expect(text.scrollWidth).toBeGreaterThan(text.clientWidth);
-});
+    expect(note.left).toBeGreaterThanOrEqual(bar.left);
+    expect(note.right).toBeLessThanOrEqual(bar.right);
+    expect(note.height).toBeLessThanOrEqual(target.height);
+    const text = status.element().firstElementChild!;
+    expect(text.scrollWidth).toBeGreaterThan(text.clientWidth);
+  }
+);
 
 test('a title-menu confirmation replaces the whole save line without moving the bar, then restores it', async () => {
   const host: EditorHost = {
@@ -137,6 +166,114 @@ test('a title-menu confirmation replaces the whole save line without moving the 
   await expect.element(edited).toBeVisible();
   expect(bar.getBoundingClientRect().toJSON()).toEqual(before);
 });
+
+test.each([
+  {width: 1280, theme: 'light'},
+  {width: 1280, theme: 'dark'},
+  {width: 390, theme: 'light'},
+  {width: 390, theme: 'dark'}
+])(
+  'every save state and title confirmation share their text origin at $width px in $theme',
+  async ({width, theme}) => {
+    const previous = {width: window.innerWidth, height: window.innerHeight};
+    const className = document.documentElement.className;
+    onTestFinished(async () => {
+      document.documentElement.className = className;
+      await page.viewport(previous.width, previous.height);
+    });
+    await page.viewport(width, 844);
+    document.documentElement.classList.remove('light', 'dark');
+    document.documentElement.classList.add(theme);
+    for (const {state, confirmedAt} of SAVE_CASES) {
+      const host: EditorHost = {
+        ...createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'}),
+        slots: {
+          notebookMenuActions: () => [{id: 'copy', label: 'Copy link', onAction: () => 'Link copied'}]
+        }
+      };
+      const screen = await render(
+        <AppProvider host={host} queryClient={new QueryClient()}>
+          <PageFrame
+            title="Circle"
+            titleMenu={
+              <NotebookMenu
+                notebook={NOTEBOOK}
+                store={host.store}
+                ownerKey={undefined}
+                onRemove={removeFrom(host.store)}
+                renderTrigger={title => <Button>{title}</Button>}
+              />
+            }
+            status={
+              <SaveStatus
+                saveState={state}
+                notebookId={NOTEBOOK.id}
+                store={host.store}
+                confirmedAt={confirmedAt}
+              />
+            }
+          >
+            <h1>Circle</h1>
+          </PageFrame>
+        </AppProvider>
+      );
+      const status = screen.container.querySelector('[data-save-state]')!;
+      const shown = Array.from(status.querySelectorAll('span')).find(
+        element =>
+          (element.textContent ?? '').trim() !== '' &&
+          element.children.length === 0 &&
+          element.getBoundingClientRect().width > 0 &&
+          getComputedStyle(element).visibility === 'visible'
+      )!;
+      const before = shown.getBoundingClientRect();
+      const style = getComputedStyle(shown);
+      if (state.kind === 'saved' && confirmedAt !== undefined) {
+        const edited = screen
+          .getByText(/· edited/)
+          .element()
+          .getBoundingClientRect();
+        expect(edited.left - before.right).toBeGreaterThanOrEqual(0);
+        expect(edited.left - before.right).toBeLessThanOrEqual(3);
+        const reserved = status.querySelector('[data-word="Saving…"]')!.getBoundingClientRect();
+        expect(before.right).toBe(reserved.right);
+        expect(before.left).toBeGreaterThan(reserved.left);
+      }
+      const bar = screen.container.querySelector('[data-page-bar]')!;
+      const controls = Array.from(bar.querySelectorAll('button')).filter(button => !status.contains(button));
+      const controlBoxes = controls.map(control => control.getBoundingClientRect().toJSON());
+      const barBox = bar.getBoundingClientRect().toJSON();
+      const trigger = screen.getByRole('button', {name: 'Circle', exact: true});
+      await userEvent.hover(trigger);
+      expect(shown.getBoundingClientRect().left).toBe(before.left);
+      await userEvent.click(trigger);
+      await userEvent.click(screen.getByRole('menuitem', {name: 'Copy link'}));
+      const result = screen.getByRole('status');
+      await expect.element(result).toHaveTextContent('Link copied');
+      const words = result.element().firstElementChild!;
+      for (const target of [trigger, screen.getByRole('heading', {name: 'Circle'})]) {
+        await userEvent.hover(target);
+        const after = words.getBoundingClientRect();
+        expect(Math.abs(after.left - before.left)).toBeLessThanOrEqual(1);
+        expect(after.top).toBe(before.top);
+        expect(after.height).toBe(before.height);
+        expect(getComputedStyle(words).fontSize).toBe(style.fontSize);
+        if (state.kind !== 'failed') {
+          expect(getComputedStyle(words).color).toBe(style.color);
+        }
+        expect(bar.getBoundingClientRect().toJSON()).toEqual(barBox);
+        expect(controls.map(control => control.getBoundingClientRect().toJSON())).toEqual(controlBoxes);
+      }
+      if (state.kind === 'saved' && confirmedAt !== undefined) {
+        await expect.element(result).toBeEmptyDOMElement();
+        await expect.element(shown).toBeVisible();
+        expect(shown.getBoundingClientRect().toJSON()).toEqual(before.toJSON());
+        expect(bar.getBoundingClientRect().toJSON()).toEqual(barBox);
+        expect(controls.map(control => control.getBoundingClientRect().toJSON())).toEqual(controlBoxes);
+      }
+      await screen.unmount();
+    }
+  }
+);
 
 test('a real slot-action click keeps activation for clipboard writes', async () => {
   const direct = createDeferred<ClipboardProbe>();

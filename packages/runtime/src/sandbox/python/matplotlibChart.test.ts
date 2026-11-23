@@ -797,6 +797,55 @@ __all__ = ['outcome']`
   );
 
   test(
+    'hexbin details retain bin centers and counts without accepting unrelated offset transforms',
+    async () => {
+      const runtime = startRuntime();
+      await runAndWait(runtime, [
+        {
+          name: 'hexagons',
+          language: 'python',
+          source: `from matplotlib.figure import Figure
+from typerion.view import chart
+figure = Figure()
+axes = figure.subplots()
+bins = axes.hexbin([1, 1, 3, 3, 3], [2, 2, 4, 4, 4], gridsize=(2, 2), mincnt=1)
+figure.colorbar(bins, ax=axes, label='Days')
+axes.set_xlabel('Day')
+axes.set_ylabel('High')
+chart(figure, pick='xy')`
+        },
+        {
+          name: 'shifted',
+          language: 'python',
+          source: `from matplotlib.figure import Figure
+from matplotlib.transforms import Affine2D
+from typerion.view import chart
+figure = Figure()
+axes = figure.subplots()
+bins = axes.hexbin([1, 3], [2, 4], gridsize=(2, 2), mincnt=1)
+bins.set_offset_transform(Affine2D().translate(20, 30))
+chart(figure)`
+        }
+      ]);
+      const figure = readSvgFigure(runtime, 'hexagons');
+      expect(readMarks(figure).map(mark => mark.lines)).toEqual([
+        ['Day: 1', 'High: 2', 'Days: 2'],
+        ['Day: 3', 'High: 4', 'Days: 3']
+      ]);
+      expect(
+        await runtime.host.queryTable('hexagons', {...RUNTIME_RECEIPT_QUERY, pageSize: 10})
+      ).toMatchObject({
+        rows: [
+          ['1', '2', '2'],
+          ['3', '4', '3']
+        ]
+      });
+      expect(readSvgFigure(runtime, 'shifted').dataError).toContain("geometry isn't supported");
+    },
+    PYODIDE_TEST_TIMEOUT_MS
+  );
+
+  test(
     'a chart backs its figure with every plotted value, and still draws when two columns share a name',
     async () => {
       const runtime = startRuntime();
