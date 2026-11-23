@@ -100,38 +100,53 @@ typerion::chart(
 ${PLOTLY_LOCK.replace('[pypi]', '[npm]\n"@observablehq/plot" = "0.6.17"\n\n[pypi]')}
 `;
 
-for (const name of ['vega', 'plot', 'matplotlib', 'plotly-python', 'ggplot', 'plotly-r', 'base', 'lattice']) {
-  test(`${name} speaks weather marks in the same words and shows all plotted data`, async ({page}) => {
-    test.setTimeout(NATIVE_TEST_MS);
-    await openNotebookText(page, 'native-chart-marks.typerion.md', NOTEBOOK);
-    await page.getByRole('button', {name: `Run cell ${name}`, exact: true}).click();
-    const output = page.getByRole('region', {name: `Output of cell ${name}`});
-    const chart = page.frameLocator(`iframe[title="Figure of cell ${name}"]`).locator('[data-display]');
-    // Earlier data output can grow while the native lane starts, so reach the figure once it exists.
-    await output.locator('figure').scrollIntoViewIfNeeded({timeout: FIRST_RUN_MS});
-    await expect(chart).toHaveAttribute('tabindex', '0', {timeout: FIRST_RUN_MS});
-    await chart.focus();
-    await page.keyboard.press('Home');
-    await expect(chart.locator('[data-hover-said]')).toHaveText(
-      'Day: Jan 01, 2025, High (°C): 7.2. 1 of 365.'
-    );
-    await page.keyboard.press('ArrowRight');
-    await expect(chart.locator('[data-hover-said]')).toHaveText(
-      'Day: Jan 02, 2025, High (°C): 7.1. 2 of 365.'
-    );
-    await page.keyboard.press('End');
-    await expect(chart.locator('[data-hover-said]')).toHaveText(
-      'Day: Dec 31, 2025, High (°C): 5.7. 365 of 365.'
-    );
+for (const timezoneId of ['America/Los_Angeles', 'Pacific/Auckland']) {
+  test.describe(`calendar days in ${timezoneId}`, () => {
+    test.use({timezoneId});
 
-    await output.getByRole('button', {name: 'Show data', exact: true}).click();
-    const table = output.getByRole('group', {name: `Table of cell ${name}`});
-    await expect(table.getByRole('status')).toContainText('365', {timeout: FIRST_RUN_MS});
-    await expect(table.getByRole('row').filter({hasText: '2025-01-01'})).toContainText('7.2');
-    await table.getByRole('searchbox', {name: `Search Table of cell ${name}`}).fill('2025-12-31');
-    await expect(table.getByRole('row').filter({hasText: '2025-12-31'})).toContainText('5.7', {
-      timeout: FIRST_RUN_MS
-    });
+    for (const name of [
+      'vega',
+      'plot',
+      'matplotlib',
+      'plotly-python',
+      'ggplot',
+      'plotly-r',
+      'base',
+      'lattice'
+    ]) {
+      test(`${name} speaks weather marks in the same words and shows all plotted data`, async ({page}) => {
+        test.setTimeout(NATIVE_TEST_MS);
+        await openNotebookText(page, 'native-chart-marks.typerion.md', NOTEBOOK);
+        await page.getByRole('button', {name: `Run cell ${name}`, exact: true}).click();
+        const output = page.getByRole('region', {name: `Output of cell ${name}`});
+        const chart = page.frameLocator(`iframe[title="Figure of cell ${name}"]`).locator('[data-display]');
+        // Earlier data output can grow while the native lane starts, so reach the figure once it exists.
+        await output.locator('figure').scrollIntoViewIfNeeded({timeout: FIRST_RUN_MS});
+        await expect(chart).toHaveAttribute('tabindex', '0', {timeout: FIRST_RUN_MS});
+        await chart.focus();
+        await page.keyboard.press('Home');
+        await expect(chart.locator('[data-hover-said]')).toHaveText(
+          'Day: Jan 01, 2025, High (°C): 7.2. 1 of 365.'
+        );
+        await page.keyboard.press('ArrowRight');
+        await expect(chart.locator('[data-hover-said]')).toHaveText(
+          'Day: Jan 02, 2025, High (°C): 7.1. 2 of 365.'
+        );
+        await page.keyboard.press('End');
+        await expect(chart.locator('[data-hover-said]')).toHaveText(
+          'Day: Dec 31, 2025, High (°C): 5.7. 365 of 365.'
+        );
+
+        await output.getByRole('button', {name: 'Show data', exact: true}).click();
+        const table = output.getByRole('group', {name: `Table of cell ${name}`});
+        await expect(table.getByRole('status')).toContainText('365', {timeout: FIRST_RUN_MS});
+        await expect(table.getByRole('row').filter({hasText: '2025-01-01'})).toContainText('7.2');
+        await table.getByRole('searchbox', {name: `Search Table of cell ${name}`}).fill('2025-12-31');
+        await expect(table.getByRole('row').filter({hasText: '2025-12-31'})).toContainText('5.7', {
+          timeout: FIRST_RUN_MS
+        });
+      });
+    }
   });
 }
 

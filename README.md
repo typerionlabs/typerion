@@ -725,6 +725,8 @@ For every chart, Escape or moving focus away hides the details without resetting
 reading position.
 Calendar-day details use the same words across libraries, including a two-digit day:
 `Day: Jan 01, 2025`. Observable Plot and Plotly share the runtime's UTC date formatter.
+Vega-Lite and Altair also keep plain ISO days in UTC in explicitly listed tooltips, even when the day
+is not drawn on an axis. Date axes, picks and **Show data** keep the same calendar day in every time zone.
 
 SVG pick maps can carry shared-axis panels, whole-bin boundaries and drawn legend metadata. Category
 order follows the visible legend. Each retained Matplotlib redraw carries fresh mark details or a
