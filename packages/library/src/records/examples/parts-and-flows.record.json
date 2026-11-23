@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "51366686058b1691b6407ff4972f0fe4b8da039e1ea519a2e6d414ca7113d938",
-  "frameCssHash": "775f48eb9db286a925437d27448e2609131280e51776c66503978e8eeac6f113",
+  "frameCssHash": "6c49be73f393d524d4057e5f2cef36ff3c24f5b80d9ec069543c63ae2ece4283",
   "cells": [
     [
       "days",
@@ -886,27 +886,17 @@
           "display": [
             {
               "fromWidth": 200,
-              "height": 175.141,
-              "slope": 0.64284
-            },
-            {
-              "fromWidth": 348,
-              "height": 270.281,
-              "slope": -3.10937
-            },
-            {
-              "fromWidth": 352,
-              "height": 257.844,
-              "slope": 0.6429
+              "height": 137.141,
+              "slope": 0.64286
             },
             {
               "fromWidth": 696,
-              "height": 479,
+              "height": 456,
               "slope": 0
             },
             {
               "fromWidth": 1000,
-              "height": 479,
+              "height": 456,
               "slope": 0
             }
           ]
@@ -949,7 +939,7 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "866e0dfa16b912efb9135afe1bb7b818c3f06435dfe9bb3f71f79ea4af05de3a"
+          "hash": "0408f9b3113479aeee3aa4018e534be13149b73a7e2dec053406a31dc94586fc"
         }
       }
     ],
@@ -1094,27 +1084,17 @@
           "display": [
             {
               "fromWidth": 200,
-              "height": 175.141,
-              "slope": 0.64284
-            },
-            {
-              "fromWidth": 348,
-              "height": 270.281,
-              "slope": -3.10937
-            },
-            {
-              "fromWidth": 352,
-              "height": 257.844,
-              "slope": 0.6429
+              "height": 137.141,
+              "slope": 0.64286
             },
             {
               "fromWidth": 696,
-              "height": 479,
+              "height": 456,
               "slope": 0
             },
             {
               "fromWidth": 1000,
-              "height": 479,
+              "height": 456,
               "slope": 0
             }
           ]
@@ -1149,7 +1129,7 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "58d9d5d57466b0ec1bdc3332ca76bc780ec49fa0df5292f86f94a0feb1cf5fc5"
+          "hash": "72c91b75efb9ea3a93a39a2b54312805f488be79d95235979ef6f1f0605fc2a3"
         }
       }
     ],

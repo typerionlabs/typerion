@@ -195,8 +195,8 @@ export function computeChartName(spec: Record<string, unknown>): string {
 }
 
 /**
- * A field of plain days on a time axis, whose scale is left to Vega-Lite, reads on UTC: Vega parses a
- * bare day as midnight UTC, and on a local scale it would sit on the day before west of Greenwich.
+ * Plain ISO days keep their calendar day on axes and in explicit tooltips. Vega otherwise formats
+ * midnight UTC in the reader's local time, which can show the previous day.
  */
 export function useUtcForDays(spec: Record<string, unknown>): Record<string, unknown> {
   const rows = readSpecRows(spec);
@@ -208,14 +208,24 @@ export function useUtcForDays(spec: Record<string, unknown>): Record<string, unk
       const value: unknown = checkIsRecord(row) ? row[field] : undefined;
       return typeof value === 'string' && DAY_PATTERN.test(value);
     });
-  const rewriteEntry = (entry: unknown): unknown => {
+  const rewriteEntry = (entry: unknown, channel: string): unknown => {
+    if (Array.isArray(entry)) {
+      return entry.map(field => rewriteEntry(field, channel));
+    }
     const isDays =
       checkIsRecord(entry) &&
       entry.type === 'temporal' &&
       entry.timeUnit === undefined &&
-      !(checkIsRecord(entry.scale) && entry.scale.type !== undefined) &&
       checkHoldsDays(entry.field);
-    return isDays ? {...entry, scale: {...readRecord(entry.scale), type: 'utc'}} : entry;
+    if (!isDays) {
+      return entry;
+    }
+    if (channel === 'tooltip') {
+      return {...entry, timeUnit: 'utcyearmonthdate'};
+    }
+    return checkIsRecord(entry.scale) && entry.scale.type !== undefined
+      ? entry
+      : {...entry, scale: {...readRecord(entry.scale), type: 'utc'}};
   };
   const rewrite = (node: unknown): unknown => {
     if (!checkIsRecord(node)) {
@@ -228,7 +238,7 @@ export function useUtcForDays(spec: Record<string, unknown>): Record<string, unk
       return {...node, ...views};
     }
     const encoding = Object.fromEntries(
-      Object.entries(node.encoding).map(([channel, entry]) => [channel, rewriteEntry(entry)])
+      Object.entries(node.encoding).map(([channel, entry]) => [channel, rewriteEntry(entry, channel)])
     );
     return {...node, encoding, ...views};
   };

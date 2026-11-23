@@ -145,6 +145,42 @@ test('heat map details swap cells without closing and hide immediately outside t
   await closures.dispose();
 });
 
+for (const timezoneId of ['America/Los_Angeles', 'Pacific/Auckland']) {
+  test.describe(`date-only details in ${timezoneId}`, () => {
+    test.use({timezoneId});
+
+    test('an explicit temporal tooltip keeps January 1 by pointer and keyboard', async ({page}) => {
+      await openChart(
+        page,
+        'ts',
+        `import {chart} from 'typerion:view';
+chart({
+  $schema: 'https://vega.github.io/schema/vega-lite/v6.json',
+  data: {values: [{day: '2025-01-01', high: 7.2, rain: 1.4}]},
+  mark: 'point',
+  encoding: {
+    x: {field: 'high', type: 'quantitative'},
+    y: {field: 'rain', type: 'quantitative'},
+    tooltip: [{field: 'day', type: 'temporal', title: 'Day'}, {field: 'high'}, {field: 'rain'}]
+  }
+});`
+      );
+      const frame = page.frameLocator('iframe[title="Figure of cell drawing"]');
+      const mark = frame.locator('.mark-symbol.role-mark path');
+      const tip = frame.locator('[data-hover-tip]');
+      await expect(mark).toHaveCount(1, {timeout: LOAD_MS});
+      await mark.hover();
+      await expect(tip).toContainText('Jan 01, 2025');
+      await expect(tip).toContainText('7.2');
+      await expect(tip).toContainText('1.4');
+      const chart = frame.locator('[data-hover-focus]');
+      await chart.focus();
+      await chart.press('Home');
+      await expect(tip).toContainText('Jan 01, 2025');
+    });
+  });
+}
+
 /*
  * Helpers.
  */
