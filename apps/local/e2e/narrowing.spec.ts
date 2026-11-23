@@ -56,6 +56,8 @@ for (const sidebar of ['open', 'closed'] as const) {
     await openNotebookText(page, 'narrowing.typerion.md', NOTEBOOK);
     if (sidebar === 'open') {
       await openSidebar(page);
+    } else {
+      await page.getByRole('button', {name: 'Close sidebar', exact: true}).click();
     }
     await expect(page.locator('.cm-content[aria-label="Source of cell first"]')).toBeVisible();
     const first = await readLayouts(page);

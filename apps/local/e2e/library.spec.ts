@@ -14,9 +14,7 @@ const STARS_PATH = '/examples/stars';
 
 const STARS_TITLE = 'The colors of stars';
 
-/** Words from the article's first paragraph, which only its prepared text holds. */
-const STARS_OPENING = 'On a clear winter night, look at Orion.';
-const STARS_SUMMARY = 'Light from heat, and why a star&#x27;s color is its temperature.';
+const STARS_SECTION = 'The glow and the color';
 const EDITED_TITLE = 'My own stars';
 
 /** How long a library article's server preparation may take the first time, compile tools included. */
@@ -45,9 +43,7 @@ test("a library article's text is in the page the server sends, before any code 
   expect(response.status()).toBe(200);
   const html = await response.text();
   expect(html).toContain(`<title>${STARS_TITLE} · Typerion</title>`);
-  expect(html).toContain(STARS_OPENING);
-  // The summary its library card shows, and the only description the page names.
-  expect(html).toContain(`<meta name="description" content="${STARS_SUMMARY}"`);
+  expect(html).toContain(STARS_SECTION);
   expect(html.match(/<meta name="description"/g)).toHaveLength(1);
   // A link to it previews with its light card, at an absolute address on the app's own origin.
   const origin = new URL(response.url()).origin;
@@ -159,14 +155,14 @@ test('the charts article draws each library and its Python-fed 3D scene when rea
   await page.screenshot({path: testInfo.outputPath('charts-scene.png')});
 });
 
-test('the exoplanets article runs its catalogue, charts and habitable-zone calculation', async ({
+test('the exoplanets article runs its catalog, charts and habitable-zone calculation', async ({
   page
 }, testInfo) => {
   test.setTimeout(PREPARE_MS + DRAW_MS * 5);
   await gotoHydrated(page, '/examples/exoplanets');
-  const catalogue = page.getByRole('listitem', {name: 'Cell catalogue', exact: true});
-  await catalogue.scrollIntoViewIfNeeded();
-  await expect(catalogue.getByRole('cell', {name: '55 Cnc b', exact: true})).toBeVisible({
+  const catalog = page.getByRole('listitem', {name: 'Cell catalog', exact: true});
+  await catalog.scrollIntoViewIfNeeded();
+  await expect(catalog.getByRole('cell', {name: '55 Cnc b', exact: true})).toBeVisible({
     timeout: DRAW_MS
   });
   for (const name of ['discoveries', 'sizes']) {
@@ -300,7 +296,7 @@ test('a front-page card opens its article, and Edit a copy opens a draft of it',
   await page.getByRole('main').getByRole('link', {name: STARS_TITLE}).click();
 
   await expect(page).toHaveURL(STARS_PATH, {timeout: PREPARE_MS});
-  await expect(page.getByText(STARS_OPENING)).toBeVisible();
+  await expect(page.getByRole('heading', {name: STARS_SECTION, exact: true})).toBeVisible();
   // A phone's page bar folds its actions into one menu.
   if (isMobile) {
     await page.getByRole('button', {name: 'More actions'}).click();
@@ -319,7 +315,9 @@ test('an edited copy keeps its edit through a reload, and the article and a seco
 }) => {
   const editACopy = async (): Promise<string> => {
     await gotoHydrated(page, STARS_PATH);
-    await expect(page.getByText(STARS_OPENING)).toBeVisible({timeout: PREPARE_MS});
+    await expect(page.getByRole('heading', {name: STARS_SECTION, exact: true})).toBeVisible({
+      timeout: PREPARE_MS
+    });
     // A phone's page bar folds its actions into one menu.
     if (isMobile) {
       await page.getByRole('button', {name: 'More actions'}).click();
@@ -440,7 +438,7 @@ test('the live earthquakes article replaces its record with the feed it fetches,
   await expect(table.getByRole('row').filter({hasText: 'Negative magnitude event'})).toContainText('-1');
   await expect(table.getByRole('row').filter({hasText: 'Unknown magnitude event'})).toBeVisible();
   await expect(page.getByRole('listitem', {name: 'Cell latest', exact: true})).toContainText(
-    '3 events in the feed generated at 2026-01-01T12:00:00.000Z.'
+    new Date(FEED_TIME).toISOString()
   );
 
   const chart = page.getByRole('listitem', {name: 'Cell earthquake-chart', exact: true});

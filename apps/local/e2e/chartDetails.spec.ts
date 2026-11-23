@@ -140,7 +140,7 @@ test('heat map details swap cells without closing and hide immediately outside t
   await expect(tip).toContainText('Tue');
   await expect(tip).toBeVisible();
   expect(await closures.evaluate(state => state.count)).toBe(0);
-  await page.getByRole('button', {name: 'Open sidebar', exact: true}).hover();
+  await page.locator('[data-page-bar]').hover();
   await expect(tip).toBeHidden({timeout: 50});
   await closures.dispose();
 });

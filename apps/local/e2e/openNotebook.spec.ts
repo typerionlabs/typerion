@@ -349,7 +349,7 @@ test('a Jupyter notebook chosen on the front page says how to convert it, and op
   expect(await guide.text()).toMatch(/^# Converting a notebook\n/);
 
   // Reading the drafts above never made the database, so the app still makes its own on its first draft.
-  await page.getByRole('button', {name: 'New notebook', exact: true}).click();
+  await page.getByRole('main').getByRole('button', {name: 'New notebook', exact: true}).click();
   await expect.poll(() => readDrafts(page)).toHaveLength(1);
 });
 
