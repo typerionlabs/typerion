@@ -29,12 +29,10 @@ export type DeferredSidebarProps = {
 export function DeferredShell({
   Sidebar,
   Script,
-  sidebarPreview,
   children
 }: {
   Sidebar: ComponentType<DeferredSidebarProps>;
   Script: ComponentType<{children: string}>;
-  sidebarPreview?: ReactNode;
   children: ReactNode;
 }) {
   const [target, setTarget] = useState<HTMLElement>();
@@ -78,7 +76,7 @@ export function DeferredShell({
       <ShellLayout
         sidebarDefault="closed"
         sidebarRef={element => setTarget(element ?? undefined)}
-        sidebar={chrome === undefined ? <SidebarSkeleton preview={sidebarPreview} /> : undefined}
+        sidebar={chrome === undefined ? <SidebarSkeleton /> : undefined}
       >
         {children}
       </ShellLayout>
@@ -92,7 +90,7 @@ export function DeferredShell({
   );
 }
 
-function SidebarSkeleton({preview}: {preview: ReactNode}) {
+function SidebarSkeleton() {
   const headerRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const header = headerRef.current;
@@ -122,14 +120,12 @@ function SidebarSkeleton({preview}: {preview: ReactNode}) {
           <Skeleton fraction="half" />
         </span>
       </div>
-      {preview ?? (
-        <section className={notebooksSection} aria-busy="true">
-          <h2 className={listHeading}>
-            <Skeleton width="menu" />
-          </h2>
-          <SidebarPendingRows />
-        </section>
-      )}
+      <section className={notebooksSection} aria-busy="true">
+        <h2 className={listHeading}>
+          <Skeleton width="menu" />
+        </h2>
+        <SidebarPendingRows />
+      </section>
       <div aria-hidden="true" className={corner}>
         <Skeleton shape="block" width="control.md" height="control.md" className={skeletonFoot} />
       </div>

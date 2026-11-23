@@ -12,11 +12,3 @@ export type SidebarNotebookGroup = {
 
 /** A sentence a notebook list shows about what is wrong, and the id that names it. */
 export type ListProblem = {readonly message: string; readonly id: string};
-
-/** The loaded rows and layout a deferred sidebar can show without its app host. */
-export type SidebarPreviewGroup = Pick<
-  NotebookGroup,
-  'key' | 'label' | 'glyph' | 'info' | 'edit' | 'hideWhenEmpty'
-> & {
-  readonly notebooks: readonly NotebookSummary[] | undefined;
-};
