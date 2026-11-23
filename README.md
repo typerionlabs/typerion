@@ -784,7 +784,8 @@ The host refuses excess pending redraws before sending more work. Wait for an ac
 finish before requesting another.
 
 A figure also has **Show data**: a row for every value its first plot draws, from its lines, points,
-bars and contours, or a 3D plot's lines and points. Columns take the axis labels, with a series column
+bars, contours and linear-axis hexbins, or a 3D plot's lines and points. Hexbin rows give each bin's
+center and its colorbar value. Columns take the axis labels, with a series column
 when the plot has several or a legend, and a colorbar's label for its values. Every row is kept. A
 plot whose columns would share a name still draws, and **Show data** says which name.
 
@@ -847,6 +848,9 @@ ggplot2 boxes expose one summary row per group: Max, Q3, Median, Q1 and Min of t
 Max and Min are the drawn whisker ends, excluding outliers. Violins expose one span per group,
 not the density samples along their outlines. Keyboard details and **Show data** use these same
 summaries, with facet columns kept for each panel.
+
+Rectangles from `geom_rect()` expose their authored rows, as waterfalls and funnels do. Their hover
+and keyboard details sit at each rectangle's center, and a pointer can read the whole rectangle.
 
 Bind a reader's axis choice with `pick = "x"`, `"y"` or `"xy"`:
 

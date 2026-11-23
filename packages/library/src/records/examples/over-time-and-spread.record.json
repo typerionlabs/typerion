@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "bbc681096b0018a021a12873f08876af034958a402423ababcf964ed01dbc433",
-  "frameCssHash": "775f48eb9db286a925437d27448e2609131280e51776c66503978e8eeac6f113",
+  "frameCssHash": "6c49be73f393d524d4057e5f2cef36ff3c24f5b80d9ec069543c63ae2ece4283",
   "cells": [
     [
       "days",
@@ -2005,37 +2005,17 @@
           "display": [
             {
               "fromWidth": 200,
-              "height": 142.359,
-              "slope": 0.37165
-            },
-            {
-              "fromWidth": 228,
-              "height": 152.766,
-              "slope": -3.37891
-            },
-            {
-              "fromWidth": 232,
-              "height": 139.25,
-              "slope": 0.37141
-            },
-            {
-              "fromWidth": 428,
-              "height": 212.047,
-              "slope": -3.37891
-            },
-            {
-              "fromWidth": 432,
-              "height": 198.531,
-              "slope": 0.37145
+              "height": 89.359,
+              "slope": 0.37144
             },
             {
               "fromWidth": 696,
-              "height": 296.594,
+              "height": 273.594,
               "slope": 0
             },
             {
               "fromWidth": 1000,
-              "height": 296.594,
+              "height": 273.594,
               "slope": 0
             }
           ]
@@ -2085,7 +2065,7 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "b7ec5d3ebb3300df8b8dde2dd49d81dd56f95f6055e5b8f4315c4bcb6a79d94f"
+          "hash": "6102bf04f75e8447768b546a31ade0b39417a437503b0dba80956ab779b9659f"
         }
       }
     ],
