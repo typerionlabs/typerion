@@ -244,6 +244,10 @@ test('rechecks keep the status still and Preview keeps its returning cells still
   await settlePaint(page);
   await expectStable(page);
   await choosePreview(page);
+  await expect(page.getByRole('group', {name: 'TypeScript source', exact: true})).toHaveAttribute(
+    'data-highlight',
+    'done'
+  );
   await settlePaint(page);
   await page.addInitScript(startMeasurement, {selectors: [status, '#cell-first', '#cell-after']});
   await page.reload();
