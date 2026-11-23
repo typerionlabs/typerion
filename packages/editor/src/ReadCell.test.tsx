@@ -4,6 +4,7 @@ import {render} from 'vitest-browser-react';
 
 import {idleRuntime} from '#/notebookArticle.fixture.tsx';
 import {ReadCell} from '#/ReadCell.tsx';
+import {IDLE_RUN} from '#/runStates.ts';
 import type {ReaderCell, ReaderProblem} from '#/types/reader.ts';
 
 /*
@@ -44,4 +45,59 @@ test.each([1600, 390])('every reader cell wraps problems inside its code column 
     expect(box.right).toBe(code.right);
     expect(problems.scrollWidth).toBeLessThanOrEqual(problems.clientWidth);
   }
+});
+
+test.each([1280, 390])('reader value and console cards share the code edges at %i px', async width => {
+  const runtime = idleRuntime();
+  runtime.runs.update(run => ({
+    ...run,
+    cells: new Map([
+      [
+        'answer',
+        {
+          ...IDLE_RUN,
+          status: 'finished',
+          exports: [{name: 'answer', preview: '{value: 42}', isExpandable: true}],
+          logs: [{level: 'info', text: 'Computed answer'}]
+        }
+      ]
+    ])
+  }));
+  const screen = await render(
+    <ol style={{width}}>
+      <ReadCell
+        entry={{
+          id: 'answer',
+          cell: {
+            name: 'answer',
+            language: 'ts',
+            source: 'export const answer = {value: 42};',
+            read: ['code', 'output']
+          }
+        }}
+        prepared={undefined}
+        marks={{citations: new Map(), notes: new Map()}}
+        problems={PROBLEMS}
+        runtime={runtime}
+      />
+    </ol>
+  );
+  const cell = screen.getByRole('listitem', {name: 'Cell answer', exact: true}).element();
+  const code = cell.firstElementChild!.getBoundingClientRect();
+  await expect.element(screen.getByRole('treegrid', {name: 'Values of cell answer'})).toBeVisible();
+  await expect.element(screen.getByRole('list', {name: 'Console output'})).toBeVisible();
+  for (const card of cell.lastElementChild!.children) {
+    const box = card.getBoundingClientRect();
+    expect(box.left).toBe(code.left);
+    expect(box.right).toBe(code.right);
+  }
+  runtime.runs.update(run => ({
+    ...run,
+    cells: new Map([['answer', {...IDLE_RUN, status: 'failed', error: 'The computation failed.'}]])
+  }));
+  const error = screen.getByRole('group', {name: 'Error of cell answer', exact: true});
+  await expect.element(error).toBeVisible();
+  const errorBox = error.element().getBoundingClientRect();
+  expect(errorBox.left).toBe(code.left);
+  expect(errorBox.right).toBe(code.right);
 });

@@ -397,8 +397,17 @@ const sectionCard = {
   _moreContrast: {borderWidth: 'control.more'}
 } as const;
 
+/** Every non-prose cell section uses the code column's outer edges. */
+const cellColumn = {
+  width: 'fill',
+  maxWidth: 'splitColumn',
+  marginInline: 'auto',
+  minWidth: 'none'
+} as const;
+
 const codeCard = css(sectionCard, {overflow: 'hidden', backgroundColor: 'code.bg'});
-const paddedCard = css(sectionCard, {padding: 'output'});
+// Cards share figures' outer edges. Padding belongs inside each card, not beside its border.
+const paddedCard = css(sectionCard, {padding: 'output', marginInline: '-output'});
 
 const cellSection = css({
   position: 'relative',
@@ -423,21 +432,13 @@ const cellSection = css({
     }
   }
 });
-const codeArea = css({
-  width: 'fill',
-  maxWidth: 'splitColumn',
-  marginInline: 'auto',
-  minWidth: 'none'
-});
+const codeArea = css(cellColumn);
 const outputArea = css({
   ...heldOutputStyles,
-  width: 'fill',
-  maxWidth: 'splitColumn',
-  marginInline: 'auto',
+  ...cellColumn,
   display: 'flex',
   flexDirection: 'column',
   gap: 'output.gap',
-  minWidth: 'none',
   paddingInline: 'output'
 });
 const proseArea = css({
@@ -461,8 +462,9 @@ const problemList = css({
   color: 'danger',
   overflowWrap: 'anywhere'
 });
-const notice = css({paddingInline: 'output', fontSize: 'note', color: 'warning'});
+const notice = css(cellColumn, {paddingInline: 'output', fontSize: 'note', color: 'warning'});
 const errorText = css({
+  ...cellColumn,
   padding: 'output.error',
   borderLeftWidth: 'tonedEdge',
   borderLeftStyle: 'solid',
