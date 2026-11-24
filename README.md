@@ -1502,6 +1502,7 @@ Panels, sheets and dialogs focus their first available control on opening. Confi
 Cancel, before the destructive action. Focus rings also cover native script-restored focus, so closing
 an overlay visibly returns to its opener. A panel heading keeps a ring when updated content moves
 focus there.
+A focused control's name tooltip dismisses with its enclosing overlay on the same Escape press.
 
 `Sheet`'s optional `onExited` callback runs once per close after the overlay is removed, including
 with reduced motion. Unmounting an open sheet or widening it into a panel does not report a close.

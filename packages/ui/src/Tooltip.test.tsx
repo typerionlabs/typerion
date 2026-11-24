@@ -1,4 +1,5 @@
 import axe from 'axe-core';
+import {useState} from 'react';
 import {expect, onTestFinished, test} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {page, userEvent} from 'vitest/browser';
@@ -6,6 +7,7 @@ import {page, userEvent} from 'vitest/browser';
 import {Button} from '#/Button.tsx';
 import {closeGlyph} from '#/glyphs.tsx';
 import {IconButton} from '#/IconButton.tsx';
+import {SidePanel} from '#/SidePanel.tsx';
 import {Tooltip} from '#/Tooltip.tsx';
 import {TOOLTIP_DELAY_MS} from '#/tooltipLoad.ts';
 
@@ -84,6 +86,16 @@ test('a visible name tooltip keeps the named control and the whole page accessib
   expect((await axe.run(document.body)).violations).toEqual([]);
 });
 
+test('one Escape dismisses both the focused Close tooltip and its enclosing panel', async () => {
+  const screen = await render(<PanelWithTooltip />);
+  await userEvent.keyboard('{Tab}{Enter}');
+  await expect.element(screen.getByRole('button', {name: 'Close panel'})).toHaveFocus();
+  await expect.element(screen.getByRole('tooltip', {includeHidden: true})).toBeInTheDocument();
+  await userEvent.keyboard('{Escape}');
+  await expect.element(screen.getByRole('region', {name: 'Tools'})).not.toBeInTheDocument();
+  await expect.element(screen.getByRole('button', {name: 'Tools'})).toHaveFocus();
+});
+
 /*
  * Helpers.
  */
@@ -95,6 +107,18 @@ function HeldTooltip({isDisabled}: {isDisabled: boolean}) {
         <Button aria-label="Run cell a">Run</Button>
       </Tooltip>
       <button type="button">After</button>
+    </>
+  );
+}
+
+function PanelWithTooltip() {
+  const [isOpen, setIsOpen] = useState(false);
+  return (
+    <>
+      <Button onPress={() => setIsOpen(true)}>Tools</Button>
+      <SidePanel title="Tools" isOpen={isOpen} onClose={() => setIsOpen(false)}>
+        <p>Notebook tools.</p>
+      </SidePanel>
     </>
   );
 }
