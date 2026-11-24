@@ -4,6 +4,7 @@ import {render} from 'vitest-browser-react';
 import {userEvent} from 'vitest/browser';
 
 import {createDeferred} from '#/async.fixture.ts';
+import type {CellRun} from '#/runStates.ts';
 import {useValueInspection, ValueInspector} from '#/ValueInspector.tsx';
 
 /*
@@ -42,6 +43,24 @@ const HOURS: InspectedLevel = {
 /*
  * Tests.
  */
+
+test('only page-element exports receive a view note, not strings that resemble markup', async () => {
+  const onInspect = vi.fn<Inspect>();
+  const screen = await render(
+    <Inspector
+      revision={1}
+      onInspect={onInspect}
+      exports={[
+        {name: 'chart', preview: '<svg>', isPageElement: true},
+        {name: 'markup', preview: '"<svg>"'}
+      ]}
+    />
+  );
+  await expect.element(screen.getByText(/view\.append\(chart\)/)).toBeVisible();
+  await expect.element(screen.getByText(/view\.append\(markup\)/)).not.toBeInTheDocument();
+  expect(screen.container.querySelector('svg, form')).toBeNull();
+  expect(onInspect).not.toHaveBeenCalled();
+});
 
 test('opens a level per press, asking the runtime for each by its path, and counts what a level left out', async () => {
   const onInspect = vi.fn<Inspect>(async (_cell, _name, path) => (path.length === 0 ? TOP : HOURS));
@@ -209,7 +228,7 @@ function Inspector({
 }: {
   revision: number;
   onInspect: Inspect;
-  exports?: typeof FORECAST;
+  exports?: CellRun['exports'];
   runtimeLoad?: RuntimeLoad;
 }) {
   const inspection = useValueInspection(onInspect, runtimeLoad);

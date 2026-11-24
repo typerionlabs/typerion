@@ -20,6 +20,10 @@ that installs it.
   `webr::install` are refused, since a package installs itself on first use. A package with no browser
   build stops the cell and says so. Base R needs nothing.
 
+Exporting a page element shares the value without drawing it. Import `view` from `typerion:view`
+and add the element to the cell's view to show it, such as `view.append(chart)`. The HTML tab
+supplies the view's element, as in the JavaScript packages notebook.
+
 ````markdown
 ---
 typerion: 1

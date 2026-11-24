@@ -4259,9 +4259,26 @@ function stopCellRun(cellName: string): void {
  */
 function describeExport(exportName: string, value: unknown): ExportPreview {
   const preview = describeExportPreview(exportName, value);
+  if (checkIsPageElement(value)) {
+    return {name: exportName, preview, isPageElement: true};
+  }
   return checkIsExpandable(value)
     ? {name: exportName, preview, isExpandable: true}
     : {name: exportName, preview};
+}
+
+/** A package may create its elements in the cell's view, whose window owns their constructors. */
+function checkIsPageElement(value: unknown): boolean {
+  try {
+    const owner = readNodeWindow(value);
+    return value instanceof owner.Element || value instanceof owner.DocumentFragment;
+  } catch {
+    return false;
+  }
+}
+
+function readNodeWindow(value: unknown): typeof globalThis {
+  return (value as {readonly ownerDocument?: Document} | undefined)?.ownerDocument?.defaultView ?? globalThis;
 }
 
 /**

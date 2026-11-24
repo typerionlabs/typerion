@@ -1,7 +1,13 @@
 import {expect, test} from '@playwright/test';
 import type {Locator, Page} from '@playwright/test';
 
-import {gotoHydrated, LANGUAGE_LOAD_MS, openNotebookText, waitForHydration} from './page.fixture.ts';
+import {
+  choosePreview,
+  gotoHydrated,
+  LANGUAGE_LOAD_MS,
+  openNotebookText,
+  waitForHydration
+} from './page.fixture.ts';
 
 /*
  * Constants.
@@ -34,6 +40,45 @@ const RECORDED_ARTICLE = '/examples/data-cells';
 /*
  * Tests.
  */
+
+test('exported Plot and Inputs elements explain the view without drawing, in edit and read mode', async ({
+  page
+}) => {
+  await openNotebookText(
+    page,
+    'elements.typerion.md',
+    HEADER +
+      `
+\`\`\`ts {#chart read="output"}
+import * as Plot from "@observablehq/plot";
+import * as Inputs from "@observablehq/inputs";
+export const table = [{name: "A", amount: 3}, {name: "B", amount: 7}];
+export const chart = Plot.plot({marks: [Plot.barY(table, {x: "name", y: "amount"})]});
+export const multiplier = Inputs.range([1, 10], {value: 2, label: "Multiplier"});
+export const fragment = document.createDocumentFragment();
+fragment.append(document.createElement("button"));
+const frame = document.createElement("iframe");
+document.body.append(frame);
+export const foreign = frame.contentDocument!.createElement("span");
+frame.remove();
+export const markup = "<svg>";
+\`\`\`
+`
+  );
+  await runCell(page, 'chart');
+  const cell = page.getByRole('listitem', {name: 'Cell chart', exact: true});
+  for (const name of ['chart', 'multiplier', 'fragment', 'foreign']) {
+    await expect(cell.getByText(new RegExp(`view\\.append\\(${name}\\)`))).toBeVisible();
+  }
+  await expect(cell.getByText(/view\.append\(markup\)/)).toHaveCount(0);
+  await expect(cell.locator('iframe')).toHaveCount(0);
+  await choosePreview(page);
+  const values = page.getByLabel('Values of cell chart', {exact: true}).filter({visible: true});
+  for (const name of ['chart', 'multiplier', 'fragment', 'foreign']) {
+    await expect(values).toContainText(`view.append(${name})`);
+  }
+  await expect(cell.locator('iframe')).toHaveCount(0);
+});
 
 test('a TypeScript object, a Python dict and an R list open level by level, and stay open through a rerun', async ({
   page
