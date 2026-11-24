@@ -5,7 +5,8 @@ import {userEvent} from 'vitest/browser';
 
 import {createDeferred} from '#/async.fixture.ts';
 import type {CellRun} from '#/runStates.ts';
-import {useValueInspection, ValueInspector} from '#/ValueInspector.tsx';
+import {useValueInspection} from '#/valueInspection.ts';
+import {ValueInspector} from '#/ValueInspector.tsx';
 
 /*
  * Types.
