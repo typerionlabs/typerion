@@ -30,7 +30,7 @@ Typerion's domain terms. Use them in code, comments and commits.
 - **Frame:** a cell's iframe on the sandbox origin, where its display draws.
 - **Signal:** a value that can change in place. Reading one makes a cell re-run when it changes.
 - **Control:** an input a cell declares, such as a slider, menu or date, whose value is a signal.
-- **Display:** what a cell shows, made by one helper call: `table`, `chart`, `svg` or `canvas`.
+- **Display:** what a cell shows: a table, chart, SVG or canvas.
 - **Pick:** a reader's selection in a chart or table, readable by other cells as typed rows.
 - **Checker:** the type-checker for a notebook's TypeScript, Python and R cells. It runs in the editor and
   as `@typerionlabs/check`.

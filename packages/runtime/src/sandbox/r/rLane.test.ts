@@ -1515,6 +1515,95 @@ attached <- require(name, character.only = TRUE, quietly = TRUE)`
 
 describe('R charts, with webR live from its CDN', () => {
   test(
+    'plain R printing captures plots, metadata, and ordinary console output',
+    async () => {
+      const point =
+        'ggplot(data.frame(Kind = 1:3, Value = c(3, 7, 5)), aes(Kind, Value)) + geom_point() + labs(title = "Plain R")';
+      const sources = [
+        [
+          'explicit',
+          `library(ggplot2)\np <- ${point}\nprevious_theme <- theme_get()\nprint(p)\nstopifnot(identical(theme_get(), previous_theme))`
+        ],
+        ['visible', `library(ggplot2)\n${point}`],
+        ['loop', `library(ggplot2)\np <- ${point}\nfor (i in 1) print(p)`],
+        ['function', `library(ggplot2)\nf <- function() { print(${point}); invisible(NULL) }\nf()`],
+        ['base', 'plot(1:3, c(3, 7, 5), xlab = "Kind", ylab = "Value")\npoints(2, 7, col = "red")'],
+        ['histogram', 'hist(c(1, 1, 2, 3), main = "Histogram")'],
+        ['bars', 'barplot(c(A = 3, B = 7, C = 5), ylab = "Value")'],
+        [
+          'lattice',
+          'lattice::xyplot(Value ~ Kind, data.frame(Kind = 1:3, Value = c(3, 7, 5)), main = "Plain R")'
+        ],
+        ['console', 'plot(1:3)\nprint(data.frame(value = 42))'],
+        [
+          'layered',
+          `library(ggplot2)\np <- ${point} + geom_smooth(method = "lm", se = FALSE)\nbase::print(p)`
+        ],
+        ['sized', `library(ggplot2)\ndev.new(width = 7, height = 3)\n${point}`],
+        ['closed', 'plot(1:3)\ndev.off()'],
+        ['helper-after-plain', 'plot(1:3)\ntyperion::chart(plot(3:1))'],
+        ['plain-after-helper', 'typerion::chart(plot(3:1))\nplot(1:3)'],
+        ['helper', `library(ggplot2)\ntyperion::chart(${point})`],
+        ['unprinted', `library(ggplot2)\np <- ${point}`],
+        ['twice', 'plot(1:3)\nplot(3:1)'],
+        ['two-prints', `library(ggplot2)\np <- ${point}\nprint(p)\nprint(p)`],
+        ['table-after', 'plot(1:3)\ntyperion::table(data.frame(value = 42))'],
+        ['table-before', 'typerion::table(data.frame(value = 42))\nplot(1:3)'],
+        ['failed', 'plot(1:3)\nstop("drawing failed")'],
+        ['after-failure', 'plot(1:3, main = "After failure")']
+      ] as const;
+      const {results, since} = await runShared(
+        sources.map(([name, source]) => ({name, language: 'r', source}))
+      );
+      for (const name of [
+        'explicit',
+        'visible',
+        'loop',
+        'function',
+        'base',
+        'histogram',
+        'bars',
+        'lattice',
+        'console',
+        'after-failure',
+        'layered',
+        'sized'
+      ]) {
+        expect(readChart(results, name)).toContain('<text');
+      }
+      for (const name of ['explicit', 'visible', 'loop', 'function', 'lattice']) {
+        expect(readMarks(readSvgDisplay(results, name)).map(mark => mark.lines)).toEqual([
+          ['Kind: 1', 'Value: 3'],
+          ['Kind: 2', 'Value: 7'],
+          ['Kind: 3', 'Value: 5']
+        ]);
+      }
+      expect(readChart(results, 'explicit')).toContain(CATEGORY_COLORS[0]);
+      expect(readMarks(readSvgDisplay(results, 'explicit'))).toEqual(
+        readMarks(readSvgDisplay(results, 'helper'))
+      );
+      expect(readChart(results, 'sized')).toContain('viewBox="0 0 504 216"');
+      expect(readFailure(results, 'closed')).toContain('Leave it open, or use typerion::chart()');
+      for (const name of ['helper-after-plain', 'plain-after-helper']) {
+        expect(readFailure(results, name)).toContain('Put the second chart in its own cell.');
+      }
+      const unprinted = results.find(result => result.name === 'unprinted');
+      expect(unprinted?.type).toBe('cell-finished');
+      expect(unprinted && 'display' in unprinted ? unprinted.display : undefined).toBeUndefined();
+      for (const name of ['twice', 'two-prints']) {
+        expect(readFailure(results, name)).toContain('Put the second chart in its own cell.');
+      }
+      expect(readFailure(results, 'table-after')).toContain('Put the table in its own cell.');
+      expect(readFailure(results, 'table-before')).toContain('Put the chart in its own cell.');
+      expect(readFailure(results, 'failed')).toContain('drawing failed');
+      expect(
+        since().some(message => message.type === 'cell-log' && JSON.stringify(message).includes('42'))
+      ).toBe(true);
+    },
+    WEBR_PACKAGES_TIMEOUT_MS
+  );
+
+  test(
     'ggplot rectangles expose authored waterfall and funnel rows at their drawn centers',
     async () => {
       const {runtime, results} = await runShared([

@@ -427,6 +427,9 @@
         withCallingHandlers({
           shown <- withVisible(eval(expr, env))
           if (shown$visible) print(shown$value)
+          if (!is.null(plain$device) && isTRUE(plain$capture$has_extra)) {
+            stop("This cell already shows a chart. Put the second chart in its own cell.", call. = FALSE)
+          }
         }, message = function(m) {
           cat(conditionMessage(m), file = stderr())
           invokeRestart("muffleMessage")
@@ -887,6 +890,10 @@
     found$classes <- list()
     found$plots <- 0L
     hook <- function() {
+      if (!isTRUE(plain$is_helper) && identical(plain$device, device) &&
+          (found$plots > 0L || !is.null(plain$value))) {
+        found$has_extra <- TRUE
+      }
       if (grDevices::dev.cur() != device) {
         return(invisible(NULL))
       }
@@ -1588,8 +1595,110 @@
   shown$chart <- NULL
   shown$svg <- NULL
 
+  plain <- new.env(parent = emptyenv())
+  plain$device <- NULL
+  plain$is_helper <- FALSE
+
+  # @sideEffect Opens the same SVG device for ordinary R drawing as the chart helper uses.
+  start_plain_device <- function(width = svg_width, height = svg_height, ...) {
+    refuse_face("chart")
+    webr::eval_js("globalThis.typerionSvg.arm()")
+    webr::canvas(width = round(width * points_per_inch), height = round(height * points_per_inch), bg = "transparent")
+    graphics::par(ylbias = r_line_bias)
+    grDevices::dev.control("enable")
+    plain$device <- grDevices::dev.cur()
+    plain$height <- height
+    plain$capture <- start_native_axis_capture(plain$device)
+    plain$value <- NULL
+    invisible(NULL)
+  }
+
+  # @sideEffect Keeps the object that supplies a printed chart's data, labels and authored theme.
+  prepare_plain_print <- function(value, frame) {
+    if (isTRUE(plain$is_helper) || !inherits(value, c("ggplot", "trellis", "recordedplot", "htmlwidget"))) return(value)
+    if (inherits(value, "htmlwidget")) {
+      stop("This widget cannot draw through print(). Use typerion::chart() for a Plotly chart.", call. = FALSE)
+    }
+    if (is.null(plain$device) || !is.null(plain$value) || plain$capture$plots > 0L) {
+      refuse_face("chart")
+      start_plain_device()
+    }
+    plain$restore_ggplot <- use_ggplot_theme()
+    plain$restore_lattice <- use_lattice_theme()
+    if (inherits(value, "ggplot")) {
+      value <- border_holed_regions(value)
+      value$theme <- ggplot2::complete_theme(value$theme)
+    }
+    plain$value <- value
+    plain$print_frame <- frame
+    value
+  }
+
+  # @sideEffect Restores print-scoped themes without letting a nested print end the outer one's scope.
+  finish_plain_print <- function(frame) {
+    if (!identical(frame, plain$print_frame)) return(invisible(NULL))
+    plain$print_frame <- NULL
+    if (is.function(plain$restore_ggplot)) plain$restore_ggplot()
+    if (is.function(plain$restore_lattice)) plain$restore_lattice()
+    plain$restore_ggplot <- NULL
+    plain$restore_lattice <- NULL
+    invisible(NULL)
+  }
+
+  # @sideEffect Closes a cell's graphics device and restores its temporary theme, even after an error.
+  stop_plain_device <- function() {
+    if (is.null(plain$device)) return(invisible(NULL))
+    device <- plain$device
+    plain$device <- NULL
+    tryCatch({
+      plain$capture$stop()
+      finish_plain_print(plain$print_frame)
+    }, finally = {
+      if (device %in% grDevices::dev.list()) grDevices::dev.off(device)
+    })
+    invisible(NULL)
+  }
+
+  # @sideEffect Publishes ordinary drawing through the helper's figure and chart-reader contract.
+  finish_plain_plot <- function() {
+    if (is.null(plain$device)) return(invisible(NULL))
+    on.exit(stop_plain_device())
+    if (!(plain$device %in% grDevices::dev.list())) {
+      stop("The plot's graphics device was closed before its figure could be read. Leave it open, or use typerion::chart().", call. = FALSE)
+    }
+    grDevices::dev.set(plain$device)
+    recorded <- grDevices::recordPlot()
+    if (is.null(recorded[[1]])) {
+      if (!is.null(plain$value)) {
+        stop("The printed plot drew no figure. Use typerion::chart() with a supported base, lattice or ggplot2 plot.", call. = FALSE)
+      }
+      return(invisible(NULL))
+    }
+    drawn <- tryCatch(
+      native_chart_drawn(plain$value, recorded, plain$capture, plain$height),
+      error = function(error) list(error = paste0("This chart's details cannot be read: ", conditionMessage(error)))
+    )
+    publish_native_chart(plain$value, recorded, drawn)
+  }
+
+  # @sideEffect Installs cell-scoped capture without changing ordinary R visibility or print dispatch.
+  start_plain_capture <- function() {
+    previous <- options(device = start_plain_device)
+    plain$is_helper <- FALSE
+    suppressMessages(trace("print",
+      tracer = quote(x <- .typerion$prepare_plain_print(x, environment())),
+      exit = quote(.typerion$finish_plain_print(environment())), print = FALSE, where = baseenv()))
+    function() {
+      tryCatch(stop_plain_device(), finally = {
+        suppressMessages(untrace("print", where = baseenv()))
+        options(previous)
+      })
+    }
+  }
+
   # @sideEffect Enforces one display face across the native R view helpers.
   refuse_face <- function(asked) {
+    if (!isTRUE(plain$is_helper)) finish_plain_plot()
     current <- if (!is.null(shown$chart)) "chart" else if (!is.null(shown$svg)) "svg" else
       if (isTRUE(table_bridge$active)) "table" else NULL
     if (is.null(current)) return(invisible(NULL))
@@ -1629,6 +1738,11 @@
       stop("A pick's label must be a string.", call. = FALSE)
     }
     if (is.null(pick) && !is.null(label)) stop("chart's label requires a pick.", call. = FALSE)
+    # Publishing runs below the authored call, where its assignment's implicit label is no longer visible.
+    if (!is.null(pick) && is.null(label) && identical(parent.frame(), reader$env) &&
+        identical(sys.call(), reader$call)) {
+      label <- reader$binding
+    }
     channels <- if (is.null(pick)) character() else if (identical(pick, "xy")) c("x", "y") else pick
     if (!(is.numeric(width) && length(width) == 1 && width > 0 && is.numeric(height) && length(height) == 1 && height > 0)) {
       stop(paste0(chart_name, "'s width and height are inches, such as width = 7, height = 3."), call. = FALSE)
@@ -1642,6 +1756,9 @@
     device <- grDevices::dev.cur()
     restore_theme <- use_ggplot_theme()
     on.exit(restore_theme(), add = TRUE)
+    is_outer_helper <- plain$is_helper
+    plain$is_helper <- TRUE
+    on.exit(plain$is_helper <- is_outer_helper, add = TRUE)
     restore_lattice <- function() NULL
     value <- NULL
     drawn <- NULL
@@ -1694,10 +1811,15 @@
       kept <- value_control("chartPick", list(pick = pick, label = label), chart = chart)
       return(native_point_pick(chart, kept, pick))
     }
-    is_point_pick <- !is.null(pick) && pick %in% c("point", "points")
     if (is.null(recorded[[1]])) {
       stop(paste0(chart_name, " takes a plot: draw one, as ", chart_name, "(plot(x, y)) does, or pass a ggplot."), call. = FALSE)
     }
+    publish_native_chart(value, recorded, drawn, alt, pick, label)
+  }
+
+  # @sideEffect Publishes a drawn plot and, when requested, binds its native pick.
+  publish_native_chart <- function(value, recorded, drawn, alt = NULL, pick = NULL, label = NULL) {
+    is_point_pick <- !is.null(pick) && pick %in% c("point", "points")
     # Drawn on no background, with its black as the page's text color, so a chart follows the page
     # between light and dark. A ggplot whose theme paints its own background keeps its own colors on it.
     is_inked <- !(inherits(value, "ggplot") && paints_background(value))
@@ -2359,7 +2481,14 @@
     # The cell reads its notebook's files by their lock paths, from the folder that holds them.
     relink_data(folder)
     setwd(folder)
+    restore_capture <- start_plain_capture()
+    on.exit(restore_capture(), add = TRUE)
     failed <- evaluate(code, env)
+    if (!is.null(failed)) return(file_outcome(failed))
+    failed <- tryCatch({
+      finish_plain_plot()
+      NULL
+    }, error = function(error) list(error = describe("Error", error)))
     if (!is.null(failed)) return(file_outcome(failed))
     missing <- exports[!vapply(exports, exists, logical(1), envir = env, inherits = FALSE)]
     if (length(missing) > 0) {

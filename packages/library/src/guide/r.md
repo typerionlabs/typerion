@@ -3,8 +3,19 @@
 An R cell runs in webR, in the reader's browser. A cell shares each name marked `#' @export` above it,
 and another R cell reads it as `cell.<name>::<export>`, with a cell name's dashes as underscores:
 `cell.fetch_users::rows`. TypeScript and Python cells import it as data, and a data frame reaches them
-as rows. What a cell prints goes to its log. Leave out the fence's `shares=`, which Typerion writes
-after a run. See `cells-and-values`.
+as rows. Printed text and data frames go to the log. Printed plots become figures. Leave out the
+fence's `shares=`, which Typerion writes after a run. See `cells-and-values`.
+
+## Plain R plots
+
+Draw with `plot()`, `hist()` or `barplot()` as in R. A ggplot2 or lattice object draws when printed:
+write `print(p)`, or leave a visible `p` as the last expression. Inside a loop or function, call
+`print(p)` explicitly. Assigning `p <- ggplot(...)` alone does not draw it.
+
+These figures use the same theme, chart reader, details and **Show data** as `typerion::chart()`,
+where the plot's geometry can be read. Use the helper when a reader's pick needs to feed another cell,
+for custom alternative text, or for Plotly. `dev.new(width = 7, height = 3)` sets a plain figure's size
+in inches before drawing.
 
 ## The functions
 
@@ -33,8 +44,9 @@ Typerion's functions are in the `typerion` namespace. Write `typerion::` every t
   `"color"` reads a ggplot2 legend, so a base, lattice or plotly chart takes every pick but `"color"`.
   See `charts`.
 - `typerion::svg(markup)` shows an SVG figure.
-- A cell shows one face: a second `typerion::table`, `typerion::chart` or `typerion::svg` in the same
-  cell is an error, so give each its own cell.
+- A cell shows one figure or interactive table. A second plot, `typerion::table` or `typerion::svg`
+  is an error, so give each its own cell. A plot and `print(frame)` can share a cell: the data frame
+  goes to the log.
 - `typerion.<workspace>.<notebook>::<name>` reads another notebook's exports, such as
   `typerion.math.constants::GOLDEN_RATIO`.
 

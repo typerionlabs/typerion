@@ -213,10 +213,8 @@ if (nrow(shown) == 0) {
 } else if (is.na(measure)) {
   cat("This table has no column of numbers to chart.\n")
 } else {
-  typerion::chart({
-    par(mar = c(3, 4, 1, 1))
-    barplot(shown[[measure]], names.arg = as.character(shown[[1]]), ylab = measure)
-  })
+  par(mar = c(3, 4, 1, 1))
+  barplot(shown[[measure]], names.arg = as.character(shown[[1]]), ylab = measure)
 }
 ```
 

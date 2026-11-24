@@ -158,7 +158,8 @@ cat(sprintf("φ is %.6f\n", phi))
 <!-- cell chart-controls -->
 ## Controls that change a chart
 
-This cell imports the week's data frame and draws a base R plot with `typerion::chart`.
+This cell imports the week's data frame and draws a base R plot. Plain `barplot()` draws a figure
+on its own. Here `typerion::chart()` also returns the reader's day pick for the cells below.
 Try **Amount band**: bars within its two values stay opaque. **Daily goal** moves the dashed line.
 
 Change **Title** or add **Notes** under the day labels. **Week of** supplies a `Date` and dates the

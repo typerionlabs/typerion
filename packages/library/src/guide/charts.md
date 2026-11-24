@@ -1,8 +1,8 @@
 # Charts
 
-Draw a chart with `chart`, in each language's own library, written as its authors write it. Typerion
-fills in the look: fonts, colors, tooltips and the keyboard. Say only what carries meaning: the data,
-the marks, the scales and the order.
+Draw in each language's own library, written as its authors write it. Typerion fills in the look:
+fonts, colors, tooltips and the keyboard. Say only what carries meaning: the data, the marks, the
+scales and the order.
 
 ## What draws in each language
 
@@ -15,8 +15,9 @@ the marks, the scales and the order.
   and **Show data**.
 - **Python: Matplotlib, Altair and Plotly.** `chart(figure, alt=…, pick=…, label=…)` from
   `typerion.view`, drawn in the page's theme. `alt` names it for a screen reader, or its titles do.
-- **R:** base, lattice, ggplot2 and plotly. `typerion::chart(plot, alt = …, width = …, height = …,
-  pick = …)`.
+- **R:** draw base graphics normally. Print a lattice or ggplot2 object with `print(p)` or a visible
+  last expression. Use `typerion::chart(plot, alt = …, width = …, height = …, pick = …)` for picks
+  that feed other cells, custom alternative text, or Plotly.
 
 A cell shows one face, so a second chart, table or figure in the same cell is an error: put each in its
 own cell.
@@ -25,7 +26,8 @@ own cell.
 
 - **TypeScript: Vega-Lite.** `chart(spec, {pick})` from `typerion:view`.
 - **Python: Altair.** `chart(altair_chart, pick=…)` from `typerion.view`.
-- **R: ggplot2.** `typerion::chart(ggplot(…), pick = …)`.
+- **R: ggplot2.** A visible `ggplot(…) + geom_…()` draws directly. Use
+  `typerion::chart(ggplot(…), pick = …)` to feed a pick to another cell.
 
 Each takes every pick. The others draw through `chart` too, for an author who knows them.
 

@@ -68,7 +68,8 @@ chart(figure)
 library(ggplot2)
 days <- cell.days::rows
 days$day <- as.Date(days$day)
-typerion::chart(ggplot(days, aes(day, high)) + geom_line() + labs(x = "Day", y = "High (°C)"))
+p <- ggplot(days, aes(day, high)) + geom_line() + labs(x = "Day", y = "High (°C)")
+print(p)
 \`\`\`
 
 \`\`\`r {#plotly-r}
@@ -82,19 +83,16 @@ typerion::chart(layout(plot_ly(days, x = ~day, y = ~high, type = "scatter", mode
 
 \`\`\`r {#base}
 days <- cell.days::rows
-typerion::chart({
-  par(mar = c(4, 4, 1, 1))
-  plot(as.Date(days$day), days$high, type = "l", xlab = "Day", ylab = "High (°C)")
-}, width = 7, height = 2.2)
+dev.new(width = 7, height = 2.2)
+par(mar = c(4, 4, 1, 1))
+plot(as.Date(days$day), days$high, type = "l", xlab = "Day", ylab = "High (°C)")
 \`\`\`
 
 \`\`\`r {#lattice}
 days <- cell.days::rows
 days$day <- as.Date(days$day)
-typerion::chart(
-  lattice::xyplot(high ~ day, data = days, type = "l", xlab = "Day", ylab = "High (°C)"),
-  width = 7, height = 2.2
-)
+dev.new(width = 7, height = 2.2)
+lattice::xyplot(high ~ day, data = days, type = "l", xlab = "Day", ylab = "High (°C)")
 \`\`\`
 
 ${PLOTLY_LOCK.replace('[pypi]', '[npm]\n"@observablehq/plot" = "0.6.17"\n\n[pypi]')}

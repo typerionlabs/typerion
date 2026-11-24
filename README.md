@@ -872,11 +872,16 @@ selection through the usual chart-pick API. Plotly's separate CDN basemap remain
 Use `typerion::svg(markup)` to show an authored SVG document through the shared SVG renderer.
 An SVG, chart or table occupies the cell's one display face.
 
-`typerion::chart(plot(...))`, `typerion::chart(lattice::xyplot(...))` and
-`typerion::chart(ggplot(...))` draw native SVG with keyboard, hover and tap details for projected
-points or bars. **Show data** keeps all projected rows, including real dates and axis labels.
+Plain `plot()`, `hist()` and `barplot()` draw native SVG. A ggplot2 or lattice object draws through
+`print(p)` or a visible last expression, including explicit prints inside loops and functions.
+Assignment alone does not draw. These figures use the same chart reader, keyboard, hover and tap
+details as `typerion::chart()`. **Show data** keeps all projected rows, including real dates and labels.
 A detail-limit refusal does not discard those rows. Unsupported native geometry still draws,
 with an explanation when its details or backing data cannot be read.
+`typerion::chart()` still adds picks that feed other cells, custom alternative text and Plotly.
+Plain figures default to 7 by 4.5 inches. Call `dev.new(width = 7, height = 3)` before drawing to
+choose a different size. Two plots or a plot and `typerion::table()` get the one-face error.
+A plot and `print(frame)` work together: the data frame goes to the log.
 
 ggplot2 and lattice use the page's category palette by default. ggplot2 draws without its own
 background so page inks work in light and dark. Authored themes, geom defaults and lattice

@@ -401,8 +401,8 @@ round(tapply(days$rain, weekday, mean), 1)
 ## A package with dependencies
 
 Loading `dplyr` also installs the packages it depends on. The cell groups the same weather rows by
-`kind` and prints each category's day count and average daily high temperature. The bar chart uses the
-day counts, drawn with base R's `barplot`.
+`kind` and prints each category's day count and average daily high temperature to the log. Plain
+base R's `barplot` draws the day counts as a figure, with no wrapper.
 
 ```r {#kinds read="code output"}
 library(dplyr)
@@ -413,11 +413,10 @@ counts <- cell.days::rows |>
   arrange(desc(days))
 counts
 
-typerion::chart({
-  par(mar = c(4, 4, 3, 1))
-  barplot(counts$days, names.arg = counts$kind, xlab = "Kind", ylab = "Days",
-          main = "Seattle’s days of 2025 by kind")
-}, alt = "The number of Seattle days of each kind in 2025", width = 7, height = 3)
+dev.new(width = 7, height = 3)
+par(mar = c(4, 4, 3, 1))
+barplot(counts$days, names.arg = counts$kind, xlab = "Kind", ylab = "Days",
+        main = "Seattle’s days of 2025 by kind")
 ```
 
 <!-- cell columns-intro -->
