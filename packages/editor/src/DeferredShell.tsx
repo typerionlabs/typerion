@@ -5,6 +5,7 @@ import type {ComponentType, ReactNode} from 'react';
 import {ShellContext} from '#/shellContext.ts';
 import {ShellLayout} from '#/ShellLayout.tsx';
 import {SHELL_SCRIPT, SIDEBAR_CHROME} from '#/shellScript.ts';
+import {SidebarBrand} from '#/SidebarBrand.tsx';
 import {SidebarPendingRows} from '#/SidebarPendingRows.tsx';
 import {actions, brandRow, corner, listHeading, notebooksSection} from '#/sidebarStyles.ts';
 import {SidebarToggle} from '#/SidebarToggle.tsx';
@@ -106,13 +107,13 @@ function SidebarSkeleton() {
   return (
     <>
       <div ref={headerRef} className={brandRow}>
-        <Skeleton width="menu" />
+        <SidebarBrand />
         <SidebarToggle placement="sidebar" />
       </div>
       <span role="status" className={screenReaderOnly}>
         Opening sidebar…
       </span>
-      <div aria-hidden="true" className={actions}>
+      <div aria-hidden="true" inert className={actions}>
         <span data-pending-action>
           <Skeleton fraction="twoThirds" />
         </span>
@@ -121,9 +122,7 @@ function SidebarSkeleton() {
         </span>
       </div>
       <section className={notebooksSection} aria-busy="true">
-        <h2 className={listHeading}>
-          <Skeleton width="menu" />
-        </h2>
+        <h2 className={listHeading}>Notebooks</h2>
         <SidebarPendingRows />
       </section>
       <div aria-hidden="true" className={corner}>

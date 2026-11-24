@@ -8,6 +8,7 @@ export const skeletonRecipe = defineRecipe({
     display: 'block',
     position: 'relative',
     flexShrink: 0,
+    pointerEvents: 'none',
     width: 'var(--skeleton-width, 100%)',
     height: '1lh',
     opacity: '0',

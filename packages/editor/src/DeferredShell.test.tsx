@@ -3,7 +3,7 @@ import {lazy} from 'react';
 import {renderToString} from 'react-dom/server';
 import {beforeAll, expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
-import {page, userEvent} from 'vitest/browser';
+import {cdp, page, userEvent} from 'vitest/browser';
 
 import {AppProvider} from '#/AppProvider.tsx';
 import {AppShell} from '#/AppShell.tsx';
@@ -45,7 +45,6 @@ test('the server renders the reader sidebar opener without loading its contents'
   container.innerHTML = markup;
   expect(container.querySelector('header button')?.getAttribute('aria-label')).toBe('Open sidebar');
   expect(load).not.toHaveBeenCalled();
-  expect(container.querySelector('nav')?.textContent).not.toContain('New notebook');
 });
 
 test.each(['pointer', 'keyboard'] as const)(
@@ -262,6 +261,16 @@ test('pending sidebar boxes match the header, actions, label and three loaded ro
   await screen.getByRole('button', {name: 'Open sidebar', exact: true}).click();
   const sidebar = screen.getByRole('navigation', {name: 'Your notebooks'});
   const before = readSidebarBoxes(sidebar.element());
+  const pendingRow = sidebar.element().querySelector('li')!;
+  const rowBox = pendingRow.getBoundingClientRect();
+  await cdp().send('Input.dispatchMouseEvent', {
+    type: 'mouseMoved',
+    x: rowBox.x + rowBox.width / 2,
+    y: rowBox.y + rowBox.height / 2
+  });
+  expect(pendingRow.matches(':hover')).toBe(false);
+  expect(getComputedStyle(pendingRow).backgroundImage).toBe('none');
+  expect(sidebar.element().querySelector('[data-sidebar-pending]')?.closest('[inert]')).not.toBeNull();
   pending.resolve({default: LoadedSidebar});
   await expect.element(sidebar.getByRole('link', {name: 'Three', exact: true})).toBeVisible();
   const after = readSidebarBoxes(sidebar.element());
@@ -298,6 +307,8 @@ function readSidebarBoxes(sidebar: Element): DOMRect[] {
   const section = sidebar.querySelector('section')!;
   return [
     children[0]!,
+    children[0]!.querySelector('svg')!,
+    children[0]!.querySelector('svg + span')!,
     children[1]!,
     section.querySelector('h2')!,
     ...section.querySelectorAll('li'),

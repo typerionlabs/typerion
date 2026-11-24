@@ -2,7 +2,7 @@ import '#/index.css';
 import axe from 'axe-core';
 import {afterEach, expect, test} from 'vitest';
 import {render} from 'vitest-browser-react';
-import {cdp} from 'vitest/browser';
+import {cdp, userEvent} from 'vitest/browser';
 
 import {Skeleton} from '#/Skeleton.tsx';
 
@@ -59,4 +59,22 @@ test('reduced motion stops the pulse without removing reserved block and row geo
   expect(getComputedStyle(row).display).toBe('flex');
   expect(block.getBoundingClientRect().width).toBe(16);
   expect(block.getBoundingClientRect().height).toBe(16);
+});
+
+test('pending rows exclude descendants from pointer targeting, focus and assistive technology', async () => {
+  const screen = await render(
+    <main>
+      <button>Before</button>
+      <Skeleton shape="row">
+        <button>Unknown action</button>
+      </Skeleton>
+      <button>After</button>
+    </main>
+  );
+  const pending = screen.container.querySelector('[aria-hidden]') as HTMLElement;
+  expect(getComputedStyle(pending).pointerEvents).toBe('none');
+  await screen.getByRole('button', {name: 'Before', exact: true}).click();
+  await userEvent.keyboard('{Tab}');
+  await expect.element(screen.getByRole('button', {name: 'After', exact: true})).toHaveFocus();
+  expect(screen.getByRole('button', {name: 'Unknown action'}).query()).toBeNull();
 });

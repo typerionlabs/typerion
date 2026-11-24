@@ -32,6 +32,7 @@ export function Skeleton({shape, width, fraction, height, motion, className, chi
   return (
     <span
       aria-hidden="true"
+      inert
       className={cx(
         skeleton({shape, width: fraction === undefined ? width : undefined, height, motion}),
         className

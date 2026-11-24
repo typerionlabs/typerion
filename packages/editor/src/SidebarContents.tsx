@@ -1,6 +1,5 @@
 import type {UseQueryResult} from '@tanstack/react-query';
 import {
-  BrandMark,
   Icon,
   IconButton,
   Link,
@@ -16,10 +15,10 @@ import type {KeyboardEvent, RefObject} from 'react';
 import {useApp} from '#/AppProvider.tsx';
 import {NewNotebookButton} from '#/NewNotebookButton.tsx';
 import {OpenNotebookFile} from '#/OpenNotebookFile.tsx';
+import {SidebarBrand} from '#/SidebarBrand.tsx';
 import {SidebarPendingRows} from '#/SidebarPendingRows.tsx';
 import {
   brandRow,
-  brandLink,
   actions,
   routes,
   routeLink,
@@ -78,8 +77,6 @@ type RemovedNotebookFocus = {
  * Constants.
  */
 
-const BRAND_MARK_SIZE = 22;
-
 /** Up and Down move from row to row, without wrapping at either end. */
 const ROW_STEPS: Readonly<Record<string, 1 | -1>> = {ArrowDown: 1, ArrowUp: -1};
 const PATH_ID_MARKER = 'typerionidmarker';
@@ -111,12 +108,7 @@ export function SidebarContents({
   return (
     <>
       <div className={brandRow}>
-        <span className={brandLink}>
-          <Link href={host.paths.home} aria-label="Typerion">
-            <BrandMark size={BRAND_MARK_SIZE} />
-            <span>Typerion</span>
-          </Link>
-        </span>
+        <SidebarBrand home={host.paths.home} />
         <SidebarToggle placement={placement} />
       </div>
       <div className={actions}>

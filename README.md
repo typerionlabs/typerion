@@ -304,7 +304,12 @@ or `threeQuarters`. Rows compose shapes. `motion="none"` disables the opacity pu
 does automatically. Existing `border` and `row` tokens supply the color and radius in every mode.
 Shapes reserve their boxes immediately but become visible only after 300 ms.
 
-Shapes are decorative and hidden from assistive technology. Mark the loading content container
+Shapes are inert, ignore pointer events and are hidden from assistive technology. A pending row's
+container must also be inert so its loaded-row hover, focus and pressed styles cannot activate.
+Draw the brand, section label and working sidebar toggle immediately. New notebook and Open notebook
+stay as shapes until their code can accept a press. A known control must work when it looks ready,
+not ignore a press or flash disabled during code loading. Unknown notebook titles and host-specific
+corner content also use shapes. Mark the loading content container
 `aria-busy`, and keep announcements only where the design already announces them. An indeterminate
 progress bar would add a second named loading widget rather than describe the region being updated.
 Each component owns its pending form, built from the same layout rules as its real form.

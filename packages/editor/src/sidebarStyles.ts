@@ -14,7 +14,7 @@ const brandRow = css({
   '&:has(:focus-visible)': {'& button': {color: 'text'}}
 });
 const brandLink = css({
-  '& > a': {
+  '& > :is(a, span)': {
     display: 'inline-flex',
     alignItems: 'center',
     gap: 'sidebar.brandGap',
