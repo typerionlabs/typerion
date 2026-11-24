@@ -1590,7 +1590,7 @@ test(
         <DraftPage id="runnable" />
       </AppProvider>
     );
-    await userEvent.click(screen.getByRole('radio', {name: 'Preview', exact: true}).element());
+    await userEvent.click(screen.getByRole('radio', {name: 'Preview', exact: true}));
     await pressRunAll();
 
     await expect
