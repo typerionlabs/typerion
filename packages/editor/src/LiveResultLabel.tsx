@@ -1,4 +1,4 @@
-import {useEffect, useLayoutEffect, useState} from 'react';
+import {useEffect, useId, useLayoutEffect, useRef, useState} from 'react';
 
 import type {CellRun} from '#/runStates.ts';
 import {BUSY_DELAY_MS} from '#/statusSettler.ts';
@@ -8,17 +8,18 @@ import type {PreparedTemplate} from '#/types/reader.ts';
  * Components.
  */
 
-/** Loads with live output while the result's content stays mounted. */
-export function LiveResultLabel({
+/**
+ * Loads with live output while the result's content stays mounted.
+ * @sideEffect Sets its output region's accessible description and outdated mark.
+ */
+export default function LiveResultLabel({
   run,
   reason,
   textSource,
   prepared,
   turn,
   label,
-  className,
-  descriptionId,
-  onDescription
+  className
 }: {
   readonly run: CellRun;
   readonly reason: string | undefined;
@@ -27,21 +28,33 @@ export function LiveResultLabel({
   readonly turn: 'queued' | 'not queued';
   readonly label: 'heading' | 'overlay';
   readonly className: string;
-  readonly descriptionId: string;
-  readonly onDescription: (description: string | undefined) => void;
 }) {
+  const labelRef = useRef<HTMLSpanElement>(null);
+  const descriptionId = useId();
   const isPending = run.status === 'running' || turn === 'queued';
   const pendingReason = useHasSlowRun(isPending) ? 'Running again' : undefined;
   const description = describeResultOutput(run, reason, pendingReason, textSource, prepared);
+  const defaultLabel = label === 'heading' ? 'Output' : undefined;
   useLayoutEffect(() => {
-    onDescription(description);
-  }, [description, onDescription]);
-  if (description === undefined && label === 'overlay') {
-    return undefined;
-  }
+    const output = labelRef.current?.parentElement;
+    if (output === undefined || output === null) {
+      throw new Error('The result label needs its output region.');
+    }
+    if (description === undefined) {
+      output.removeAttribute('aria-describedby');
+      output.removeAttribute('data-outdated');
+    } else {
+      output.setAttribute('aria-describedby', descriptionId);
+      output.setAttribute('data-outdated', '');
+    }
+    return () => {
+      output.removeAttribute('aria-describedby');
+      output.removeAttribute('data-outdated');
+    };
+  }, [description, descriptionId]);
   return (
-    <span id={descriptionId} className={className} data-placement={label} title={description}>
-      {description ?? 'Output'}
+    <span ref={labelRef} id={descriptionId} className={className} data-placement={label} title={description}>
+      {description ?? defaultLabel}
     </span>
   );
 }

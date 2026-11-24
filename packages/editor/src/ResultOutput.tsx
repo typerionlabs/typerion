@@ -1,4 +1,4 @@
-import {lazy, Suspense, useId, useState} from 'react';
+import {lazy, Suspense} from 'react';
 import type {ReactNode} from 'react';
 
 import {HELD_OUTPUT} from '#/lib/controlAnchors.ts';
@@ -10,9 +10,7 @@ import {css, cx} from '#styled-system/css/index.js';
  * Constants.
  */
 
-const LiveResultLabel = lazy(() =>
-  import('#/LiveResultLabel.tsx').then(module => ({default: module.LiveResultLabel}))
-);
+const LiveResultLabel = lazy(() => import('#/LiveResultLabel.tsx'));
 
 /*
  * Components.
@@ -40,19 +38,10 @@ export function ResultOutput({
   readonly className?: string;
   readonly children: ReactNode;
 }) {
-  const descriptionId = useId();
-  const [description, setDescription] = useState<string>();
   const hasLiveResult = run.completedRevision > 0 && !run.isRecorded;
-  const shownDescription = hasLiveResult ? description : undefined;
   const pendingLabel = label === 'heading' ? <span className={resultLabel}>Output</span> : undefined;
   return (
-    <section
-      className={cx(result, className)}
-      aria-label={`Output of cell ${cellName}`}
-      aria-describedby={shownDescription === undefined ? undefined : descriptionId}
-      {...HELD_OUTPUT}
-      data-outdated={shownDescription === undefined ? undefined : ''}
-    >
+    <section className={cx(result, className)} aria-label={`Output of cell ${cellName}`} {...HELD_OUTPUT}>
       {hasLiveResult ? (
         <Suspense fallback={pendingLabel}>
           <LiveResultLabel
@@ -63,8 +52,6 @@ export function ResultOutput({
             turn={turn}
             label={label}
             className={resultLabel}
-            descriptionId={descriptionId}
-            onDescription={setDescription}
           />
         </Suspense>
       ) : (
