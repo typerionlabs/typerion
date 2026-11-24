@@ -34,8 +34,36 @@ const LIB_RESPONSES = {
  * Tests.
  */
 
+describe('checkTypeScript', () => {
+  it('refreshes transitive import faces from current source rather than the previous check', async () => {
+    const checker = await loadTsrsChecker(await readFile(TSRS_WASM_URL));
+    const startSession = vi.fn(checker.startSession);
+    const compilers = readCompilers(createCompileTools({startSession}, createFakeFetch({})));
+    const base = computeBaseFiles({packages: new Map(), declarationFiles: new Map(), revision: ''});
+    const files = new Map([
+      ['/notebook/cells/source.ts', 'export const data = {old:1};'],
+      ['/notebook/cells/forward.ts', "import {data} from 'cell:source'; export const derived = data;"],
+      ['/notebook/cells/reader.ts', "import {derived} from 'cell:forward'; export const seen = derived.old;"]
+    ]);
+    try {
+      expect((await compilers.checkTypeScript(base, files)).diagnostics).toEqual([]);
+      files.set('/notebook/cells/source.ts', 'export const data = {next:{n:1}};');
+      files.set('/notebook/cells/reader.ts', "import {derived} from 'cell:forward'; derived.next.n = 2;");
+      const checked = await compilers.checkTypeScript(base, files);
+      expect(checked.diagnostics.map(diagnostic => diagnostic.code)).toEqual([2540]);
+      expect(checked.diagnostics[0]?.fileName).toBe('/notebook/cells/reader.ts');
+    } finally {
+      for (const result of startSession.mock.results) {
+        if (result.type === 'return') {
+          result.value.dispose();
+        }
+      }
+    }
+  });
+});
+
 describe('checkImportDiscovery', () => {
-  it('keeps language requests on the checked notebook and reuses both compiler sessions', async () => {
+  it('keeps language requests on the checked notebook while discovery reads another program', async () => {
     const checker = await loadTsrsChecker(await readFile(TSRS_WASM_URL));
     const startSession = vi.fn(checker.startSession);
     const fetchFile = vi.fn(createFakeFetch({}));
@@ -60,7 +88,6 @@ describe('checkImportDiscovery', () => {
       );
 
     await compilers.checkTypeScript(base, files);
-    expect(startSession).toHaveBeenCalledTimes(1);
     const before = readLanguage();
     const discoveryFiles = new Map([
       [path, "import type {ReactNode} from 'typerion:react';\nexport const box = <div>Hi</div>;"]
@@ -75,7 +102,6 @@ describe('checkImportDiscovery', () => {
     expect(before.definitions.map(location => location.path)).toEqual([libraryPath]);
     expect(during).toEqual(before);
     expect(readLanguage()).toEqual(before);
-    expect(startSession).toHaveBeenCalledTimes(2);
     expect(
       discovery.diagnostics.some(
         diagnostic => diagnostic.code === 2307 && diagnostic.text.includes("'typerion:react'")

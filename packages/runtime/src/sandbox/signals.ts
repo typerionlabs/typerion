@@ -3,6 +3,8 @@
  * graph's bookkeeping.
  */
 
+import {freezeOwnedData} from '#/sandbox/ownedData.ts';
+
 /*
  * Types.
  */
@@ -60,8 +62,13 @@ const graph: {
   reportEffectError: error => console.error(error)
 };
 
+/**
+ * Plain-data payloads become snapshots at creation and each replacement.
+ * @sideEffect Freezes payloads and registers reactive state.
+ */
 export function signal<T>(initial: T, options?: {readonly equals?: (a: T, b: T) => boolean}): StateSignal<T> {
   const equals = options?.equals ?? Object.is;
+  freezeOwnedData([initial]);
   const state = {value: initial};
   const handle: StateSignal<T> = {
     get() {
@@ -72,6 +79,7 @@ export function signal<T>(initial: T, options?: {readonly equals?: (a: T, b: T) 
       if (equals(state.value, next)) {
         return;
       }
+      freezeOwnedData([next]);
       state.value = next;
       node.version += 1;
       graph.epoch += 1;
@@ -83,6 +91,10 @@ export function signal<T>(initial: T, options?: {readonly equals?: (a: T, b: T) 
   return handle;
 }
 
+/**
+ * Plain-data results become snapshots on each recomputation.
+ * @sideEffect Registers lazy reactive state and freezes computed results.
+ */
 export function computed<T>(
   compute: () => T,
   options?: {readonly equals?: (a: T, b: T) => boolean}
@@ -106,6 +118,7 @@ export function computed<T>(
     consumer.reads = new Map();
     try {
       const next = runAs(consumer, compute);
+      freezeOwnedData([next]);
       if (!state.hasValue || !equals(state.value as T, next)) {
         state.value = next;
         state.hasValue = true;

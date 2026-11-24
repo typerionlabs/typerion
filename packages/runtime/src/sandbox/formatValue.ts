@@ -3,6 +3,8 @@
  * `postMessage`.
  */
 
+import {describeOwnedDataError} from '#/sandbox/ownedData.ts';
+
 /*
  * Constants.
  */
@@ -46,9 +48,10 @@ export function formatError(error: unknown, cellNameByModuleUrl: ReadonlyMap<str
   }
   // Chromium's stack starts with the error's name and message, and Firefox's and WebKit's are the frames
   // alone, so the message goes first wherever the stack lacks it.
-  const heading = `${error.name}: ${error.message}`;
+  const originalHeading = `${error.name}: ${error.message}`;
+  const heading = `${error.name}: ${describeOwnedDataError(error)}`;
   const stack = error.stack ?? '';
-  const frames = (stack.startsWith(heading) ? stack.slice(heading.length) : stack)
+  const frames = (stack.startsWith(originalHeading) ? stack.slice(originalHeading.length) : stack)
     .split('\n')
     .map(line => nameCellFrame(line, cellNameByModuleUrl))
     .filter(line => line.trim() !== '' && !checkIsRuntimeFrame(line));

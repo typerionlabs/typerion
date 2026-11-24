@@ -23,8 +23,23 @@ Python and R controls rerun their own cell, and imported signals arrive as curre
 R and SQL.
 
 When a cell cannot run, its previous result stays visible, marked “From an earlier run”, and its status says why.
-Treat imported values as read-only: another cell can mutate a shared object in place without updating
-the producing cell's display.
+
+A value belongs to the cell that made it. Other cells can read it. To change it, make your own copy.
+In TypeScript, imported data is deeply read-only. Plain objects and arrays are frozen when their cell
+finishes, including data-cell and SQL rows and the JavaScript data converted from Python and R.
+You can build and change your own data while your cell runs.
+
+Controls and signals stay live through their methods. Their plain-data contents are protected too:
+replace a value with `.set()` rather than changing what `.get()` returns.
+
+This protects data, not every kind of state. Typed arrays, Map, Set, Date, class instances, functions,
+page elements, File, Blob and objects with getters or setters are not frozen. Native Python and R
+objects and SQL session state keep their existing behavior.
+
+Protecting new data is limited to 100,000 plain objects and arrays with 500,000 own properties per
+publication. A larger result fails with a request to share less data. Already protected data can pass
+through without another walk. The rule applies when older published notebooks run too.
+Their recorded output needs no migration.
 
 ## TypeScript
 

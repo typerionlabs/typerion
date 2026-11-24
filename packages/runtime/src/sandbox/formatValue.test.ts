@@ -1,6 +1,7 @@
 import {describe, expect, test} from 'vite-plus/test';
 
 import {formatError, formatPreview} from '#/sandbox/formatValue.ts';
+import {freezeOwnedData} from '#/sandbox/ownedData.ts';
 
 /*
  * Tests.
@@ -27,6 +28,22 @@ describe('formatPreview', () => {
 });
 
 describe('formatError', () => {
+  test('explains an actual frozen write with the ownership rule and fix', () => {
+    const data = {n: 1};
+    freezeOwnedData([data]);
+    try {
+      data.n = 2;
+      throw new Error('The write should fail.');
+    } catch (error) {
+      const message = formatError(error, new Map());
+      expect(message).toContain('TypeError:');
+      expect(message).toContain(
+        'Imported values belong to the cell that made them. Copy the value to change it.'
+      );
+    }
+    expect(data.n).toBe(1);
+  });
+
   test("names a frame in a cell's module by its cell, and drops the runtime's own", () => {
     const error = new Error('boom');
     error.stack = [

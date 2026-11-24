@@ -65,6 +65,7 @@
     "packages/compiler": {
       "name": "@typerionlabs/compiler",
       "dependencies": {
+        "@lezer/javascript": "1.5.6",
         "@lezer/python": "1.1.19",
         "@typerionlabs/format": "workspace:*",
         "@typerionlabs/python": "workspace:*",
