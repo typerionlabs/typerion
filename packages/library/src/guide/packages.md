@@ -6,7 +6,8 @@ or PyPI pin keeps its file's SHA-256, and a file that changed since it was pinne
 that installs it.
 
 - **TypeScript:** any npm package, fetched from esm.sh, with its types for the editor and the check.
-  Write `'d3@7'` to choose a version. A package with no types still runs, and its values are untyped.
+  Write `'d3@7'` to choose a version, without an `npm:` prefix. JSR, Node built-ins and URL imports
+  are not supported. A package with no types still runs, and its values are untyped.
 - **Python:** Pyodide's own build first, such as NumPy, pandas and Matplotlib, at the version
   Typerion's Python ships with. Any other package is a pure-Python wheel from PyPI, which the editor
   pins the first time a cell imports it. The check can't look PyPI up, so until the pin is in the
