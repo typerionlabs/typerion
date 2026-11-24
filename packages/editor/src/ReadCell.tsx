@@ -192,6 +192,7 @@ function ReadOutput({
       cellName={cell.name}
       run={run}
       textSource={cell.language === 'md' ? cell.source : undefined}
+      prepared={prepared}
       turn={turn}
       reason={reason}
       label="overlay"

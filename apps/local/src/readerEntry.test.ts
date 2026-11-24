@@ -80,12 +80,19 @@ test.each(['standalone', 'paired'] as const)(
 );
 
 test(
-  "a reader's first load carries no recorder, which only a page being recorded loads",
+  "a reader's first load carries no recorder or import parser",
   async () => {
     const entry = fileURLToPath(import.meta.resolve('@typerionlabs/editor/reader'));
     const chunks = await buildReaderChunks(entry, 'standalone');
     const modules = readReaderModules(chunks, entry, 'firstLoad');
-    expect([...modules].filter(moduleId => RECORDER_MODULES.test(moduleId))).toEqual([]);
+    expect(
+      [...modules].filter(
+        moduleId =>
+          RECORDER_MODULES.test(moduleId) ||
+          moduleId.endsWith('/packages/editor/src/runCellImports.ts') ||
+          /\/node_modules\/(?:\.bun\/[^/]+\/node_modules\/)?markdown-it\//.test(moduleId)
+      )
+    ).toEqual([]);
   },
   BUILD_TIMEOUT_MS
 );

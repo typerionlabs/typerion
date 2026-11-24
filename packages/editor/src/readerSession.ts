@@ -72,6 +72,7 @@ export function runReaderProgram(
     readonly cells: readonly string[];
     readonly signatureByCell: ReadonlyMap<string, string>;
     readonly sources?: readonly Cell[];
+    readonly resultImports?: ReadonlyMap<string, readonly string[]>;
   }
 ): number | undefined {
   const runtime = session.runtimeRef.current;
@@ -87,7 +88,7 @@ export function runReaderProgram(
   const spellings = dependencies === undefined ? undefined : computeImportSpellings(dependencies);
   session.runs.update(current => {
     const prepared = prepareRunSources(
-      prepareResultInputs(current, runId, cells, execution?.sources),
+      prepareResultInputs(current, runId, execution?.resultImports, execution?.sources),
       runId,
       sources,
       spellings

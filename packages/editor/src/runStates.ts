@@ -40,7 +40,7 @@ export type CellRun = {
   readonly startedAtMs: number | undefined;
   /** Advances only when the runtime commits a successful output, not on reader moves or failures. */
   readonly completedRevision: number;
-  /** A version's recorded result stays current through its first live run. */
+  /** A version's recorded result stays unmarked until a live result replaces it. */
   readonly isRecorded: boolean;
   /** The checked inputs behind the last successful result, retained through failures. */
   readonly resultInputs: ResultInputs | undefined;

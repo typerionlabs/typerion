@@ -1,10 +1,10 @@
-import {listTextPlaceholders} from '@typerionlabs/format/cells';
 import {useEffect, useId, useState} from 'react';
 import type {ReactNode} from 'react';
 
 import {HELD_OUTPUT} from '#/lib/controlAnchors.ts';
 import type {CellRun} from '#/runStates.ts';
 import {BUSY_DELAY_MS} from '#/statusSettler.ts';
+import type {PreparedTemplate} from '#/types/reader.ts';
 import {css, cx} from '#styled-system/css/index.js';
 
 /*
@@ -17,6 +17,7 @@ export function ResultOutput({
   run,
   reason,
   textSource,
+  prepared,
   turn = 'not queued',
   label,
   className,
@@ -26,6 +27,7 @@ export function ResultOutput({
   readonly run: CellRun;
   readonly reason?: string | undefined;
   readonly textSource?: string | undefined;
+  readonly prepared?: PreparedTemplate | undefined;
   readonly turn?: 'queued' | 'not queued';
   readonly label: 'heading' | 'overlay';
   readonly className?: string;
@@ -34,7 +36,7 @@ export function ResultOutput({
   const descriptionId = useId();
   const isPending = (run.status === 'running' || turn === 'queued') && run.completedRevision > 0;
   const pendingReason = useHasSlowRun(isPending) ? 'Running again' : undefined;
-  const description = describeResultOutput(run, reason, pendingReason, textSource);
+  const description = describeResultOutput(run, reason, pendingReason, textSource, prepared);
   return (
     <section
       className={cx(result, className)}
@@ -43,15 +45,11 @@ export function ResultOutput({
       {...HELD_OUTPUT}
       data-outdated={description === undefined ? undefined : ''}
     >
-      <span
-        id={descriptionId}
-        className={resultLabel}
-        data-placement={label}
-        aria-hidden={description === undefined && label === 'overlay' ? true : undefined}
-        title={description}
-      >
-        {description ?? 'Output'}
-      </span>
+      {(description !== undefined || label === 'heading') && (
+        <span id={descriptionId} className={resultLabel} data-placement={label} title={description}>
+          {description ?? 'Output'}
+        </span>
+      )}
       {children}
     </section>
   );
@@ -123,9 +121,10 @@ function describeResultOutput(
   run: CellRun,
   reason: string | undefined,
   pendingReason: string | undefined,
-  textSource: string | undefined
+  textSource: string | undefined,
+  prepared: PreparedTemplate | undefined
 ): string | undefined {
-  if (!checkHasRetainedResult(run, textSource)) {
+  if (!checkHasRetainedResult(run, textSource, prepared)) {
     return undefined;
   }
   const outdated = describeEarlierResult(run, reason) ?? pendingReason;
@@ -133,8 +132,12 @@ function describeResultOutput(
 }
 
 /** Prose can render its current source without using any previous run values. */
-function checkHasRetainedResult(run: CellRun, textSource: string | undefined): boolean {
-  if (run.completedRevision === 0 && !run.isRecorded) {
+function checkHasRetainedResult(
+  run: CellRun,
+  textSource: string | undefined,
+  prepared: PreparedTemplate | undefined
+): boolean {
+  if (run.completedRevision === 0 || run.isRecorded) {
     return false;
   }
   if (
@@ -145,9 +148,37 @@ function checkHasRetainedResult(run: CellRun, textSource: string | undefined): b
   ) {
     return true;
   }
-  return listTextPlaceholders(textSource).some(
-    placeholder => run.text?.expressions.includes(placeholder.expression.trim()) === true
-  );
+  return checkHasTextResult(run.text?.expressions, prepared);
+}
+
+function checkHasTextResult(
+  expressions: readonly string[] | undefined,
+  prepared: PreparedTemplate | undefined
+): boolean {
+  if (expressions === undefined) {
+    return false;
+  }
+  if (prepared === undefined) {
+    return expressions.length > 0;
+  }
+  return prepared.slots.some(slot => checkHasResultExpression(slot, expressions));
+}
+
+function checkHasResultExpression(
+  slot: PreparedTemplate['slots'][number],
+  expressions: readonly string[]
+): boolean {
+  if ('value' in slot) {
+    return expressions.includes(slot.value.expression);
+  }
+  if ('formula' in slot) {
+    return slot.formula.expressions.some(value => expressions.includes(value.expression));
+  }
+  if ('diagram' in slot || 'attribute' in slot) {
+    const parts = 'diagram' in slot ? slot.diagram.parts : slot.attribute.parts;
+    return parts.some(part => typeof part !== 'string' && expressions.includes(part.expression));
+  }
+  return false;
 }
 
 function describeEarlierResult(run: CellRun, reason: string | undefined): string | undefined {

@@ -1,7 +1,5 @@
 import type {Cell} from '@typerionlabs/format';
-import type {RunCell} from '@typerionlabs/runtime';
 
-import {collectClosure, listCellReads} from '#/runHolds.ts';
 import type {CellRun, NotebookRun} from '#/runStates.ts';
 
 /*
@@ -38,15 +36,15 @@ export function trackResultSources(run: NotebookRun, cells: readonly Cell[]): No
 export function prepareResultInputs(
   run: NotebookRun,
   runId: number,
-  cells: readonly RunCell[],
+  imports: ReadonlyMap<string, readonly string[]> | undefined,
   sources: readonly Cell[] | undefined
 ): NotebookRun {
-  if (sources === undefined) {
+  if (sources === undefined || imports === undefined) {
     return run;
   }
   const inputs = {
     sources: readResultSources(sources),
-    imports: new Map(cells.map(cell => [cell.name, listCellReads(cell)]))
+    imports
   };
   return {...run, resultInputsByRun: new Map(run.resultInputsByRun).set(runId, inputs)};
 }
@@ -68,9 +66,16 @@ function describeChangedResult(
   if (inputs === undefined) {
     return undefined;
   }
-  const names = collectClosure([name], candidate => inputs.imports.get(candidate) ?? []);
-  for (const input of names) {
+  const visited = new Set<string>();
+  const pending = [name];
+  while (pending.length > 0) {
+    const input = pending.pop();
+    if (input === undefined || visited.has(input)) {
+      continue;
+    }
+    visited.add(input);
     if (inputs.sources.get(input) === sources.get(input)) {
+      pending.push(...(inputs.imports.get(input) ?? []));
       continue;
     }
     if (!sources.has(input)) {

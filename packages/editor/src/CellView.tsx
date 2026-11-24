@@ -329,6 +329,7 @@ function TextCellView(
             cellName={cellName}
             run={run}
             textSource={sourceCell.source}
+            prepared={props.prepared}
             reason={readCellResultReason(props)}
             turn={props.turn}
             label="heading"
@@ -344,6 +345,7 @@ function TextCellView(
             cellName={cellName}
             run={run}
             textSource={sourceCell.source}
+            prepared={props.prepared}
             reason={readCellResultReason(props)}
             turn={props.turn}
             label="overlay"

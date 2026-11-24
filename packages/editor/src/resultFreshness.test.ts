@@ -2,6 +2,7 @@ import type {Cell} from '@typerionlabs/format';
 import {expect, test} from 'vitest';
 
 import {prepareResultInputs, trackResultSources} from '#/resultFreshness.ts';
+import {listCellReads} from '#/runHolds.ts';
 import {applyRuntimeMessage, NO_RUN} from '#/runStates.ts';
 import type {NotebookRun} from '#/runStates.ts';
 
@@ -80,7 +81,7 @@ function prepare(cells: readonly Cell[], run: NotebookRun, runId: number): Noteb
   return prepareResultInputs(
     trackResultSources(run, cells),
     runId,
-    cells.map(cell => ({name: cell.name, javascript: cell.source})),
+    new Map(cells.map(cell => [cell.name, listCellReads({name: cell.name, javascript: cell.source})])),
     cells
   );
 }
