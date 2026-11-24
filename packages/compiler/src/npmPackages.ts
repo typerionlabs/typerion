@@ -69,6 +69,10 @@ export function relabelPackageFailures(
     const specifier = MISSING_MODULE_PROBLEM_CODES.has(problem.code)
       ? readQuotedName(problem.message)
       : undefined;
+    const guidance = specifier === undefined ? undefined : describeUnsupportedImport(specifier);
+    if (guidance !== undefined) {
+      return {...problem, code: 'unsupported-import', message: guidance};
+    }
     const reason = specifier === undefined ? undefined : failures.get(specifier);
     if (specifier === undefined || reason === undefined) {
       return problem;
@@ -200,6 +204,22 @@ function describeTypesWarning(
       code: 'package-types-truncated',
       message: `The type declarations for '${specifier}' are larger than Typerion reads for one package, so some went unread. Some of its types may be missing or \`any\`.`
     };
+  }
+  return undefined;
+}
+
+function describeUnsupportedImport(specifier: string): string | undefined {
+  if (specifier.startsWith('npm:')) {
+    return `Import the package by name: '${specifier.slice('npm:'.length)}', without 'npm:'.`;
+  }
+  if (specifier.startsWith('jsr:')) {
+    return 'JSR imports are not supported. Import a browser-compatible npm package by name instead.';
+  }
+  if (specifier.startsWith('node:')) {
+    return 'Node built-ins are not available in the browser. Import a browser-compatible npm package by name instead.';
+  }
+  if (/^https?:\/\//.test(specifier)) {
+    return 'Import a browser-compatible npm package by name, not a URL.';
   }
   return undefined;
 }

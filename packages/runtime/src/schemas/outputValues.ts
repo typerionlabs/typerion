@@ -47,7 +47,8 @@ const isExpandableSchema = v.optional(v.literal(true));
 const exportPreviewSchema = v.strictObject({
   name: textSchema,
   preview: textSchema,
-  isExpandable: isExpandableSchema
+  isExpandable: isExpandableSchema,
+  isPageElement: v.optional(v.literal(true))
 });
 
 /** The length is checked first, so a forged list of millions costs nothing to refuse. */

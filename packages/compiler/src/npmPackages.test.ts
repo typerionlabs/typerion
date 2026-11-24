@@ -1,7 +1,12 @@
 import type {Cell, Lock} from '@typerionlabs/format';
 import {describe, expect, it} from 'vite-plus/test';
 
-import {computeLockAdditions, computePackageWarnings, listPackageSpecifiers} from '#/npmPackages.ts';
+import {
+  computeLockAdditions,
+  computePackageWarnings,
+  listPackageSpecifiers,
+  relabelPackageFailures
+} from '#/npmPackages.ts';
 import type {ResolvedPackage, TypeAcquisition} from '#/typeAcquisition.ts';
 
 /*
@@ -30,6 +35,34 @@ describe('listPackageSpecifiers', () => {
 
   it('does not imply React for ordinary imports', () => {
     expect(listPackageSpecifiers(['typerion:view', 'typerion:physics/constants', 'clsx'])).toEqual(['clsx']);
+  });
+});
+
+describe('unsupported import schemes', () => {
+  it('distinguishes registry, Node and URL imports without changing ordinary missing modules', () => {
+    const specifiers = [
+      'npm:@observablehq/plot',
+      'jsr:@std/path',
+      'node:fs',
+      'https://example.com/a.js',
+      'cell:missing'
+    ];
+    const problems = relabelPackageFailures(
+      specifiers.map(specifier => ({
+        kind: 'notebook',
+        severity: 'error',
+        code: 'ts2307',
+        message: `Cannot find module '${specifier}' or its corresponding type declarations.`
+      })),
+      computeAcquisition([], {})
+    );
+    expect(problems.map(problem => problem.code)).toEqual([
+      'unsupported-import',
+      'unsupported-import',
+      'unsupported-import',
+      'unsupported-import',
+      'ts2307'
+    ]);
   });
 });
 

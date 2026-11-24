@@ -1,7 +1,6 @@
 /*
  * The fixes a TypeScript cell's problem offers, in the editor's words: an import of the name it lacks,
- * from the language service, and sharing a name another cell keeps to itself. Only these kinds are
- * offered, each titled in plain words, since a title is read aloud and shown as a button's text alone.
+ * sharing a name another cell keeps to itself, and removing an npm registry prefix.
  */
 
 import type {NotebookProgram, ProgramCell} from '#/notebookProgram.ts';
@@ -17,6 +16,10 @@ const IMPORT_TITLE_PATTERN = /^(?:Add|Update) import from "([^"]+)"$/;
 
 /** The quoted name in a diagnostic's message, such as `secret` in "Cannot find name 'secret'.". */
 const QUOTED_NAME_PATTERN = /'([^']+)'/;
+
+const NPM_PREFIX = 'npm:';
+
+const MISSING_IMPORT_CODES: ReadonlySet<number> = new Set([2307, 2882]);
 
 /** TypeScript's messages for an import of a name another cell declares but doesn't share. */
 const UNSHARED_NAME_PATTERN =
@@ -44,7 +47,33 @@ export function computeTypeScriptFixes(
     const edits = fix.edits.map(edit => ({...computeSpan(cell.source, edit.range), insert: edit.newText}));
     return [{kind: 'edit', title, edits}];
   });
-  return [...computeShareFixes(diagnostic.text, layout), ...serviceFixes];
+  return [
+    ...computeRegistryFixes(diagnostic, cell, name),
+    ...computeShareFixes(diagnostic.text, layout),
+    ...serviceFixes
+  ];
+}
+
+function computeRegistryFixes(
+  diagnostic: TypeScriptDiagnostic,
+  cell: ProgramCell,
+  specifier: string | undefined
+): readonly ProblemFix[] {
+  if (!MISSING_IMPORT_CODES.has(diagnostic.code) || specifier?.startsWith(NPM_PREFIX) !== true) {
+    return [];
+  }
+  const written = cell.source.slice(diagnostic.pos, diagnostic.end);
+  if (written !== `'${specifier}'` && written !== `"${specifier}"`) {
+    return [];
+  }
+  const from = diagnostic.pos + 1;
+  return [
+    {
+      kind: 'edit',
+      title: "Remove 'npm:'",
+      edits: [{from, to: from + NPM_PREFIX.length, insert: ''}]
+    }
+  ];
 }
 
 /** Sharing the name a message says another cell keeps to itself, in that cell's language's words. */

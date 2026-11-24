@@ -707,6 +707,42 @@ test("a query's first run checks its columns but saves nothing, and the next edi
   expect((await host.store.readSaved('unrecorded'))?.savedText).toContain('{#launches columns=target:text}');
 });
 
+test('runtime recordings cannot postpone a paused source edit indefinitely', async () => {
+  const screen = await render(
+    <Page
+      host={createMemoryHost({
+        sandboxOrigin: SANDBOX_ORIGIN,
+        notebooks: {unrecorded: UNRECORDED_QUERY_NOTEBOOK}
+      })}
+      queryClient={new QueryClient()}
+      id="unrecorded"
+    />
+  );
+  await vi.waitFor(() => expect(state.checks).toHaveLength(1));
+  state.checks[0]!.resolve(successfulCheck(state.checks[0]!.notebook));
+  const runtime = state.runtimes[0]!;
+  await vi.waitFor(() => expect(runtime.host.run).toHaveBeenCalledTimes(1));
+  await userEvent.click(await readEditor('note'));
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+  try {
+    await userEvent.keyboard('{End} ');
+    const recordingIntervalMs = 100;
+    const answerBudgetMs = 1000;
+    for (let elapsedMs = 0; elapsedMs < answerBudgetMs; elapsedMs += recordingIntervalMs) {
+      runtime.report(
+        finishedQuery(elapsedMs % (recordingIntervalMs * 2) === 0 ? LAUNCH_COLUMNS : WIDENED_LAUNCH_COLUMNS)
+      );
+      vi.advanceTimersByTime(recordingIntervalMs);
+    }
+    const checked = state.checks.at(-1)!;
+    expect(checked.notebook.cells.find(cell => cell.name === 'note')?.source).toBe('export const note = 1; ');
+    checked.resolve(successfulCheck(checked.notebook));
+  } finally {
+    vi.useRealTimers();
+  }
+  await expect.element(screen.getByRole('status').filter({hasText: 'No type errors'})).toBeVisible();
+});
+
 test("an edited query's late run saves its columns after the edit's own save, so the file never keeps older ones", async () => {
   const host = createMemoryHost({
     sandboxOrigin: SANDBOX_ORIGIN,

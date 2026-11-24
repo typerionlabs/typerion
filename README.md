@@ -1348,6 +1348,9 @@ Escape, then Tab, to move on, even when Escape also dismisses a completion or la
 Each editor has an accessible description and a quiet keyboard-focus hint. Its hint reserves its
 space so entering or leaving the editor does not move the cells below it.
 
+Source edits check once typing pauses, even while cells are still running. Recorded R types and SQL
+columns update immediately, with batched redraws that leave the pending source check on schedule.
+
 Cell headers keep their height and control positions while renaming or when the run status changes
 width. Names and status share a baseline, with badge capitals centred beside them.
 

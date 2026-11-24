@@ -125,16 +125,23 @@ export function ValueInspector({
       }
     }
   };
-  const nodes = run.exports.map(entry =>
-    computeValueNode(
+  const nodes = run.exports.flatMap(entry => {
+    const id = computeId(entry.name, []);
+    const node = computeValueNode(
       {levels, notes: NOTES_BY_LOAD[runtimeLoad]},
-      computeId(entry.name, []),
+      id,
       entry.name,
       '=',
       entry.preview,
       entry.isExpandable
-    )
-  );
+    );
+    return entry.isPageElement === true
+      ? [
+          node,
+          computeNote(id, `A page element. Add it to the cell's view to show it: view.append(${entry.name}).`)
+        ]
+      : [node];
+  });
   // An effect event, so only a new run, the runtime coming up, or the inspector showing again asks,
   // never a new answer. Only the levels a reader sees ask: an open row under a closed one, or under an
   // export the run no longer has, waits until shown.

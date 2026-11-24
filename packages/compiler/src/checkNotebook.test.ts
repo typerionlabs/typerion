@@ -84,6 +84,40 @@ const fetchNotFound: typeof fetch = () => Promise.resolve(new Response(undefined
  */
 
 describe('checkNotebook', () => {
+  it('guides an Observable notebook to package-name imports', async () => {
+    const source = `---
+typerion: 1
+---
+\`\`\`ts {#chart}
+import * as Plot from "npm:@observablehq/plot";
+import * as Inputs from "npm:@observablehq/inputs";
+export const table = [{name: "A", amount: 3}, {name: "B", amount: 7}];
+export const chart = Plot.plot({marks: [Plot.barY(table, {x: "name", y: "amount"})]});
+export const multiplier = Inputs.range([1, 10], {value: 2, label: "Multiplier"});
+\`\`\`
+`;
+    const {problems, built} = await checkNotebook(
+      await loadCompileTools(),
+      source,
+      async () => ({kind: 'missing'}),
+      loadNoRParser
+    );
+    expect(problems.map(({cell, severity}) => ({cell, severity}))).toEqual([
+      {cell: 'chart', severity: 'error'},
+      {cell: 'chart', severity: 'error'}
+    ]);
+    const edits = built!.build.problems
+      .flatMap(problem => problem.fixes ?? [])
+      .flatMap(fix => (fix.kind === 'edit' ? fix.edits : []))
+      .toSorted((left, right) => right.from - left.from);
+    const original = built!.notebook.cells[0]!.source;
+    const corrected = edits.reduce(
+      (text, edit) => text.slice(0, edit.from) + edit.insert + text.slice(edit.to),
+      original
+    );
+    expect(corrected).toBe(original.replaceAll('npm:', ''));
+  });
+
   it('reports a lock fence written without braces as a warning at its line, which the check and run commands print', async () => {
     const source =
       '---\ntyperion: 1\n---\n\n```ts {#a}\nexport const a = 1;\n```\n\n```toml .lock\n[npm]\naxios = "1.20.0"\n```\n';
