@@ -1,3 +1,4 @@
+import {SHOULD_AUTOBATCH} from '@reduxjs/toolkit';
 import type {CellEdit, CellSpan} from '@typerionlabs/compiler';
 import type {CheckOutcome} from '@typerionlabs/compiler/browser';
 import type {Cell, Notebook, ViewShell} from '@typerionlabs/format';
@@ -568,13 +569,16 @@ export function NotebookView({
   const noteRecording = (rowId: string, cell: Cell): void => {
     const checking = checkingRef.current;
     const before = selectShape(store.getState(), notebookId)?.rows;
-    dispatch(cellFieldsChanged({id: rowId, cell}));
+    // Keep every recording readable immediately without redrawing the notebook for each result.
+    dispatch({...cellFieldsChanged({id: rowId, cell}), meta: {[SHOULD_AUTOBATCH]: true}});
     const after = selectShape(store.getState(), notebookId)?.rows;
     if (before !== undefined && after !== undefined && after !== before) {
       checking.recordedRows.set(after, before);
     }
-    window.clearTimeout(checking.timer);
-    checking.timer = window.setTimeout(() => void checkNow(), CHECK_DELAY_MS);
+    // Run results must not keep postponing a paused source edit's check.
+    if (checking.timer === undefined) {
+      checking.timer = window.setTimeout(() => void checkNow(), CHECK_DELAY_MS);
+    }
     onEdit(readNotebook, 'recording');
   };
 

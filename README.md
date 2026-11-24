@@ -1342,6 +1342,9 @@ imports. TypeScript source and Markdown's live `${…}` expressions have hover, 
 help, definition and reference navigation, and symbol rename. Plain prose and literal code stay outside
 the language service.
 
+Source edits check once typing pauses, even while cells are still running. Recorded R types and SQL
+columns update immediately, with batched redraws that leave the pending source check on schedule.
+
 Cell headers keep their height and control positions while renaming or when the run status changes
 width. Names and status share a baseline, with badge capitals centred beside them.
 
