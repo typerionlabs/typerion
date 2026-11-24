@@ -1,4 +1,5 @@
 import {Button, TabBar} from '@typerionlabs/ui';
+import {lazy, Suspense} from 'react';
 import type {ReactNode} from 'react';
 
 import {BlockerName} from '#/BlockerName.tsx';
@@ -22,9 +23,21 @@ import {useRunValue} from '#/runStore.ts';
 import {TextProse} from '#/TextProse.tsx';
 import type {TextMarks} from '#/textTemplate.ts';
 import type {ArticleCell, PreparedTemplate, ReaderProblem, ReaderRuntime} from '#/types/reader.ts';
-import {useValueInspection, ValueInspector} from '#/ValueInspector.tsx';
-import type {ValueInspection} from '#/ValueInspector.tsx';
+import {useValueInspection} from '#/valueInspection.ts';
+import type {ValueInspection} from '#/valueInspection.ts';
 import {css} from '#styled-system/css/index.js';
+
+/*
+ * Constants.
+ */
+
+const ValueInspector = lazy(() =>
+  import('#/ValueInspector.tsx').then(module => ({default: module.ValueInspector}))
+);
+
+/*
+ * Components.
+ */
 
 /**
  * One live cell, without an editing surface or author controls, as an article and Preview show it. A
@@ -248,12 +261,14 @@ function ReadRunResult({
       {figure}
       {cell.language !== 'md' && showsValues && run.exports.length > 0 && (
         <div className={paddedCard}>
-          <ValueInspector
-            cellName={cell.name}
-            run={run}
-            label={`Values of cell ${cell.name}`}
-            inspection={inspection}
-          />
+          <Suspense>
+            <ValueInspector
+              cellName={cell.name}
+              run={run}
+              label={`Values of cell ${cell.name}`}
+              inspection={inspection}
+            />
+          </Suspense>
         </div>
       )}
       {run.logs.length > 0 && (

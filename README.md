@@ -1472,6 +1472,9 @@ The host puts `READER_SHELL_HEAD_SCRIPT` in its document head, and passes `Defer
 remounts the reader or its running cells. The host supplies its script renderer through `Script`,
 just as it does for `AppShell`.
 
+Reader cells load value inspection separately, only when they have exports to show. Open rows stay
+with the cell output so loading the inspector never resets their state.
+
 App lists draw cached rows while refreshing and keep them beside a refresh error. Known-empty
 local lists show the empty state at once. An uncached account list uses delayed skeleton rows.
 Opening a draft keeps its listed title in the page bar and heading while blocks reserve its cell
