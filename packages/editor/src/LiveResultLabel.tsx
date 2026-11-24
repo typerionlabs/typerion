@@ -3,7 +3,7 @@ import {useEffect, useId, useLayoutEffect, useRef, useState} from 'react';
 import type {CellRun} from '#/runStates.ts';
 import {BUSY_DELAY_MS} from '#/statusSettler.ts';
 import type {PreparedTemplate} from '#/types/reader.ts';
-import {css, cx} from '#styled-system/css/index.js';
+import {css} from '#styled-system/css/index.js';
 
 /*
  * Components.
@@ -57,7 +57,7 @@ export default function LiveResultLabel({
     <span
       ref={labelRef}
       id={descriptionId}
-      className={cx(className, liveLabel)}
+      className={`${className} ${liveLabel}`}
       data-placement={label}
       title={description}
     >
