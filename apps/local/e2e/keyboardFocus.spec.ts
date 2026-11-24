@@ -63,10 +63,13 @@ test('keyboard-only visitors can find and leave panels, modes, dialogs and cell 
   await page.keyboard.press('Shift+Tab');
   await expect(edit).toBeFocused();
   await page.keyboard.press('ArrowRight');
+  await expect(edit).toBeChecked();
+  await page.keyboard.press('Space');
   await expect(preview).toBeChecked();
   await expect(preview).toBeFocused();
   await expectVisibleFocus(page);
   await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('Enter');
   await expect(edit).toBeChecked();
   await expectVisibleFocus(page);
 

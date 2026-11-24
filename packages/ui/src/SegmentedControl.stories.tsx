@@ -32,7 +32,7 @@ type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
 
-/** Keyboard focus rings the chosen option, and the arrow keys move the choice. */
+/** Arrows move keyboard focus. Space or Enter selects the focused option. */
 export const Focused: Story = {play: focusByKeyboard};
 
 /** Icons alone, each named by its tooltip, which gives the key that switches too. */

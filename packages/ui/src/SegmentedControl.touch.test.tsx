@@ -4,7 +4,9 @@ import {expect, test} from 'vitest';
 import {render} from 'vitest-browser-react';
 
 import {editGlyph, previewGlyph} from '#/glyphs.tsx';
+import {tapFinger} from '#/pointer.fixture.ts';
 import {SegmentedControl} from '#/SegmentedControl.tsx';
+import {TOOLTIP_DELAY_MS} from '#/tooltipLoad.ts';
 
 /*
  * Types.
@@ -52,11 +54,22 @@ test('under a finger, an option shown as its icon alone reaches a full target bo
     <SegmentedControl label="Mode" show="icon" options={MODES} selected="edit" onChange={() => undefined} />
   );
 
-  const face = screen.getByRole('radio', {name: 'Preview'}).element().closest('label')!;
+  const face = screen.getByRole('radio', {name: 'Preview'}).element();
   const reach = getComputedStyle(face, '::after');
 
   expect(Number.parseFloat(reach.width)).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
   expect(Number.parseFloat(reach.height)).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
+});
+
+test('tapping either mode icon selects it without leaving a tooltip on screen', async () => {
+  const screen = await render(<ModeChoice />);
+  for (const {label} of MODES.toReversed()) {
+    const option = screen.getByRole('radio', {name: label});
+    await tapFinger(option.element());
+    await expect.element(option).toBeChecked();
+    await new Promise<void>(resolve => setTimeout(resolve, TOOLTIP_DELAY_MS * 2));
+    expect(screen.getByRole('tooltip', {includeHidden: true}).query()).toBeNull();
+  }
 });
 
 /*
@@ -66,4 +79,9 @@ test('under a finger, an option shown as its icon alone reaches a full target bo
 function ThemeChoice() {
   const [theme, setTheme] = useState<Theme>('system');
   return <SegmentedControl label="Appearance" options={THEMES} selected={theme} onChange={setTheme} />;
+}
+
+function ModeChoice() {
+  const [mode, setMode] = useState<'edit' | 'preview'>('edit');
+  return <SegmentedControl label="Mode" show="icon" options={MODES} selected={mode} onChange={setMode} />;
 }

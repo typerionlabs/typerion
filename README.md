@@ -1450,6 +1450,9 @@ Creation and navigation failures use the existing copy error.
 Home uses `barTitle="hidden"` to omit the visible bar title while keeping its document title and heading.
 Its optional `modes` supplies Edit and Preview, which join the actions in **More actions** when the
 bar narrows. Draft titles keep their start and truncate their end.
+Segmented choices keep selection unchanged during Tab and arrow-key navigation. Space or Enter selects
+the focused option. Icon-only choices show their name and shortcut on hover and keyboard focus, never touch.
+A focused choice keeps focus while it is temporarily unavailable, but cannot change the selection.
 Its optional `status` sits after the title menu; a draft fills it with whether its edits are saved and
 when it was last edited. The status folds by the room available, and a folded failure keeps its full
 reason on its info button.

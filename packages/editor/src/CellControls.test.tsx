@@ -365,8 +365,8 @@ test('dates draw as date pickers, a clock as its glyphs, and an option with the 
   expect(play.element().textContent).toBe('');
   expect(play.element().querySelector('svg')).not.toBeNull();
   expect(screen.getByRole('button', {name: 'Restart Clock'}).element().querySelector('svg')).not.toBeNull();
-  const go = screen.getByRole('radio', {name: 'Go'}).element().closest('label');
-  expect(go?.querySelector('svg')).not.toBeNull();
+  const go = screen.getByRole('radio', {name: 'Go'}).element();
+  expect(go.querySelector('svg')).not.toBeNull();
 });
 
 test('a chart date twin clips boundary days to the actual time extent', async () => {
