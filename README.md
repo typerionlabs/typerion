@@ -1342,9 +1342,13 @@ imports. TypeScript source and Markdown's live `${…}` expressions have hover, 
 help, definition and reference navigation, and symbol rename. Plain prose and literal code stay outside
 the language service.
 
-Edit and Preview use a radio-group keyboard model: Tab enters at the selected mode and leaves without
-changing it. Arrow keys select another mode. Code and Markdown editors use Tab to indent. Press
-Escape, then Tab, to move on, even when Escape also dismisses a completion or language popup.
+Edit and Preview use a single-select toggle group. Tab enters and leaves without changing the mode.
+Arrow keys move focus. Space or Enter selects the focused mode. Icon-only choices show their name
+and shortcut on hover and keyboard focus, never touch. A focused choice keeps focus while it is
+temporarily unavailable, but cannot change the selection.
+
+Code and Markdown editors use Tab to indent. Press Escape, then Tab, to move on, even when Escape
+also dismisses a completion or language popup.
 Each editor has an accessible description and a quiet keyboard-focus hint. Its hint reserves its
 space so entering or leaving the editor does not move the cells below it.
 
@@ -1450,9 +1454,6 @@ Creation and navigation failures use the existing copy error.
 Home uses `barTitle="hidden"` to omit the visible bar title while keeping its document title and heading.
 Its optional `modes` supplies Edit and Preview, which join the actions in **More actions** when the
 bar narrows. Draft titles keep their start and truncate their end.
-Segmented choices keep selection unchanged during Tab and arrow-key navigation. Space or Enter selects
-the focused option. Icon-only choices show their name and shortcut on hover and keyboard focus, never touch.
-A focused choice keeps focus while it is temporarily unavailable, but cannot change the selection.
 Its optional `status` sits after the title menu; a draft fills it with whether its edits are saved and
 when it was last edited. The status folds by the room available, and a folded failure keeps its full
 reason on its info button.

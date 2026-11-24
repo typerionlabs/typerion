@@ -73,10 +73,7 @@ test('authored cell links and a reopened fragment clear the page bar in Edit and
       if (isMobile) {
         await choosePreview(page);
       } else {
-        await page
-          .getByRole('radio', {name: 'Preview', exact: true})
-          .locator('xpath=ancestor::label')
-          .click();
+        await page.getByRole('radio', {name: 'Preview', exact: true}).click();
       }
     }
     for (const [label, target] of [
@@ -95,7 +92,7 @@ test('authored cell links and a reopened fragment clear the page bar in Edit and
     await page.getByRole('menuitemradio', {name: 'Edit', exact: true}).click();
     await expect(page.getByRole('radio', {name: 'Edit', exact: true, includeHidden: true})).toBeChecked();
   } else {
-    await page.getByRole('radio', {name: 'Edit', exact: true}).locator('xpath=ancestor::label').click();
+    await page.getByRole('radio', {name: 'Edit', exact: true}).click();
   }
   await gotoHydrated(page, `${address}#cell-target-code`);
   await expect(page.getByRole('article', {name: 'Cell target-code', exact: true})).toContainText('answer');
