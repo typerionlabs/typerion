@@ -1,5 +1,7 @@
 import {defineSlotRecipe} from '@pandacss/dev';
 
+import {OVERLAY_FOCUS_RING} from '#/theme/overlayFocus.ts';
+
 /** A dialog over a dimmed page, as every confirmation and the settings are drawn. */
 export const dialogRecipe = defineSlotRecipe({
   className: 'dialog',
@@ -33,7 +35,8 @@ export const dialogRecipe = defineSlotRecipe({
       flexDirection: 'column',
       gap: 'dialog.gap',
       padding: 'dialog',
-      outline: 'none'
+      outline: 'none',
+      ...OVERLAY_FOCUS_RING
     },
     heading: {
       margin: '0',

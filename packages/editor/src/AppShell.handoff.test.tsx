@@ -72,7 +72,7 @@ test('the native drawer still takes over with focus in it when nothing marks the
   await expect.element(drawer).not.toBeInTheDocument();
 });
 
-test('a press after keyboard focus in the early drawer leaves focus on the native drawer itself', async () => {
+test('a press after keyboard focus in the early drawer lands on the native drawer’s first control', async () => {
   const shell = await renderEarlyShell();
   holdOffInert(shell.container);
   await userEvent.tab();
@@ -86,7 +86,9 @@ test('a press after keyboard focus in the early drawer leaves focus on the nativ
   expect(document.documentElement.dataset.sidebarDrawer).toBe('early');
   await page.elementLocator(earlyNav).click({position: BLANK_SPOT});
   await expect.poll(() => document.documentElement.dataset.sidebarDrawer).toBeUndefined();
-  await expect.element(page.getByRole('dialog', {name: 'Your notebooks'})).toHaveFocus();
+  await expect
+    .element(page.getByRole('dialog', {name: 'Your notebooks'}).getByRole('button', {name: 'Close sidebar'}))
+    .toHaveFocus();
 });
 
 test('a drawer closed during the handoff slides in when it opens again', async () => {

@@ -1,4 +1,5 @@
 import '#/index.css';
+import axe from 'axe-core';
 import {useState} from 'react';
 import {Sheet as AriaSheet, SheetContent, SheetOverlay} from 'react-aria-components';
 import {expect, onTestFinished, test, vi} from 'vitest';
@@ -38,12 +39,18 @@ const CORNER_INSET_PX = 8;
 test('a sheet takes focus as it starts to slide, so Escape closes it before it has arrived', async () => {
   const screen = await render(<DrawerDemo onEntered={undefined} />);
 
-  await userEvent.click(screen.getByRole('button', {name: 'Notebooks'}));
-  await expect.element(screen.getByRole('dialog', {name: 'Your notebooks'})).toHaveFocus();
+  await userEvent.keyboard('{Tab}{Enter}');
+  const close = screen.getByRole('button', {name: 'Close notebooks'});
+  await expect.element(close).toHaveFocus();
+  expect(getComputedStyle(close.element()).outlineStyle).toBe('solid');
+  expect((await axe.run(screen.getByRole('dialog').element())).violations).toEqual([]);
   await userEvent.keyboard('{Escape}');
 
   await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
   await expect.element(screen.getByRole('button', {name: 'Notebooks'})).toHaveFocus();
+  expect(getComputedStyle(screen.getByRole('button', {name: 'Notebooks'}).element()).outlineStyle).toBe(
+    'solid'
+  );
 });
 
 test('a sheet says once it has slid in, flush with its edge', async () => {
@@ -106,7 +113,7 @@ test.each(['no-preference', 'reduce'] as const)(
     for (const expected of [[false], [false, false]]) {
       await userEvent.click(screen.getByRole('button', {name: 'Notebooks'}));
       const dialog = screen.getByRole('dialog', {name: 'Your notebooks'});
-      await expect.element(dialog).toHaveFocus();
+      await expect.element(screen.getByRole('button', {name: 'Close notebooks'})).toHaveFocus();
       content = dialog.element();
       await userEvent.keyboard('{Escape}');
       await expect.element(dialog).not.toBeInTheDocument();
@@ -119,7 +126,7 @@ test('unmounting an open sheet does not report a close', async () => {
   const onExited = vi.fn();
   const screen = await render(<DrawerDemo onEntered={undefined} onExited={onExited} />);
   await userEvent.click(screen.getByRole('button', {name: 'Notebooks'}));
-  await expect.element(screen.getByRole('dialog', {name: 'Your notebooks'})).toHaveFocus();
+  await expect.element(screen.getByRole('button', {name: 'Close notebooks'})).toHaveFocus();
 
   await screen.unmount();
 
@@ -135,7 +142,7 @@ test('widening an open responsive sheet does not report a close', async () => {
   const onExited = vi.fn();
   const screen = await render(<ResponsiveDrawerDemo onExited={onExited} />);
   await userEvent.click(screen.getByRole('button', {name: 'Notebooks'}));
-  await expect.element(screen.getByRole('dialog', {name: 'Your notebooks'})).toHaveFocus();
+  await expect.element(screen.getByRole('button', {name: 'Close notebooks'})).toHaveFocus();
 
   await page.viewport(WIDE.width, WIDE.height);
   await expect.element(screen.getByText('Panel beside the page')).toBeInTheDocument();

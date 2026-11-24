@@ -1,5 +1,7 @@
 import {defineSlotRecipe} from '@pandacss/dev';
 
+import {OVERLAY_FOCUS_RING} from '#/theme/overlayFocus.ts';
+
 /*
  * Constants.
  */
@@ -49,7 +51,8 @@ export const sidePanelRecipe = defineSlotRecipe({
       margin: '0',
       fontSize: 'sidePanelHeading',
       fontWeight: 'sidePanelHeading',
-      outline: 'none'
+      outline: 'none',
+      ...OVERLAY_FOCUS_RING
     },
     actions: {display: 'flex', flexWrap: 'wrap', gap: 'control.gap'},
     body: {display: 'flex', flexDirection: 'column', gap: 'sidePanel.gap'}

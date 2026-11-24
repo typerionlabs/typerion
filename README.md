@@ -1342,6 +1342,12 @@ imports. TypeScript source and Markdown's live `${…}` expressions have hover, 
 help, definition and reference navigation, and symbol rename. Plain prose and literal code stay outside
 the language service.
 
+Edit and Preview use a radio-group keyboard model: Tab enters at the selected mode and leaves without
+changing it. Arrow keys select another mode. Code and Markdown editors use Tab to indent. Press
+Escape, then Tab, to move on, even when Escape also dismisses a completion or language popup.
+Each editor has an accessible description and a quiet keyboard-focus hint. Its hint reserves its
+space so entering or leaving the editor does not move the cells below it.
+
 Cell headers keep their height and control positions while renaming or when the run status changes
 width. Names and status share a baseline, with badge capitals centred beside them.
 
@@ -1491,6 +1497,11 @@ so no layout returns as the window narrows.
 `SidePanel` keeps its original opener across responsive layout changes. Closing its sheet returns
 focus after the overlay leaves the document. A pushing or covering panel returns focus as it closes,
 unless the reader has moved focus elsewhere.
+
+Panels, sheets and dialogs focus their first available control on opening. Confirmations start on
+Cancel, before the destructive action. Focus rings also cover native script-restored focus, so closing
+an overlay visibly returns to its opener. A panel heading keeps a ring when updated content moves
+focus there.
 
 `Sheet`'s optional `onExited` callback runs once per close after the overlay is removed, including
 with reduced motion. Unmounting an open sheet or widening it into a panel does not report a close.

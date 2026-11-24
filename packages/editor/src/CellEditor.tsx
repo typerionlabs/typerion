@@ -4,6 +4,7 @@ import {flushSync} from 'react-dom';
 
 import type {CellEditorLanguage, CellEditorView} from '#/cellEditorView.ts';
 import type {CellProblem} from '#/cellProblems.ts';
+import {EditorKeyboardHint, EDITOR_KEYBOARD_HINT_ID} from '#/EditorKeyboardHint.tsx';
 import {useKeyBindings} from '#/keyBindings.ts';
 import {createNearScreenObserver} from '#/lib/nearScreen.ts';
 import {computeTypedCharacters, splitCharacters} from '#/standInTyping.ts';
@@ -97,14 +98,17 @@ export function CellEditor({
   }, [view, problems, hasFixes]);
 
   return (
-    <div className={editorHost} ref={hostRef} aria-busy={isLoadingBindings}>
-      {view === undefined && (
-        <EditorStandIn
-          source={cell.source}
-          label={computeEditorLabel(cell.name, cell.language)}
-          language={cell.language}
-        />
-      )}
+    <div className={editorHost} data-cell-editor="" aria-busy={isLoadingBindings}>
+      <div ref={hostRef}>
+        {view === undefined && (
+          <EditorStandIn
+            source={cell.source}
+            label={computeEditorLabel(cell.name, cell.language)}
+            language={cell.language}
+          />
+        )}
+      </div>
+      <EditorKeyboardHint placement="inline" />
       {isLoadingBindings && (
         <p className={standIn} role="status">
           Loading Vim key bindings…
@@ -146,6 +150,7 @@ function EditorStandIn({
         tabIndex={0}
         role="region"
         aria-label={label}
+        aria-describedby={EDITOR_KEYBOARD_HINT_ID}
         data-language={language}
       >
         <code>{source}</code>
@@ -162,7 +167,17 @@ function EditorStandIn({
  * The browser keeps the scroll still around an anchor node as layout changes. A node of the stand-in
  * could be that anchor, and its removal would move the page by the editor's height, so none may be.
  */
-const editorHost = css({minWidth: 'none', backgroundColor: 'code.bg', overflowAnchor: 'none'});
+const editorHost = css({
+  minWidth: 'none',
+  backgroundColor: 'code.bg',
+  overflowAnchor: 'none',
+  '&:has(.cm-content:focus-visible, [data-editor-stand-in]:focus-visible)': {
+    outlineWidth: 'focusRing',
+    outlineStyle: 'solid',
+    outlineColor: 'focusRing',
+    outlineOffset: 'calc(-1 * {spacing.focusRing.offset})'
+  }
+});
 
 const standIn = css({
   display: 'flex',

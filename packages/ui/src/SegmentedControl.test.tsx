@@ -52,6 +52,28 @@ test('Tab into the control keeps the choice, and the arrow keys choose the optio
   expect(onChange).toHaveBeenCalledWith('dark');
 });
 
+test('Tab through the icon toolbar leaves the mode unchanged in both directions', async () => {
+  const onChange = vi.fn();
+  const screen = await render(
+    <>
+      <Button>Before</Button>
+      <SegmentedControl label="Mode" show="icon" options={MODES} selected="edit" onChange={onChange} />
+      <Button>After</Button>
+    </>
+  );
+  await userEvent.keyboard('{Tab}{Tab}');
+  await expect.element(screen.getByRole('radio', {name: 'Edit'})).toHaveFocus();
+  await userEvent.keyboard('{Tab}');
+  await expect.element(screen.getByRole('button', {name: 'After'})).toHaveFocus();
+  await userEvent.keyboard('{Shift>}{Tab}{/Shift}');
+  await expect.element(screen.getByRole('radio', {name: 'Edit'})).toHaveFocus();
+  await userEvent.keyboard('{Shift>}{Tab}{/Shift}');
+  await expect.element(screen.getByRole('button', {name: 'Before'})).toHaveFocus();
+  expect(onChange).not.toHaveBeenCalled();
+  await expect.element(screen.getByRole('radio', {name: 'Edit'})).toBeChecked();
+  expect((await axe.run(screen.container)).violations).toEqual([]);
+});
+
 test('an unavailable choice leaves the native tab order and reads as unavailable without hover', async () => {
   const screen = await render(
     <>
@@ -158,7 +180,7 @@ test('options shown as icons are squares, each named, and a hover shows the name
     />
   );
   const preview = screen.getByRole('radio', {name: 'Preview'});
-  const box = preview.element().getBoundingClientRect();
+  const box = preview.element().closest('label')!.getBoundingClientRect();
   expect(box.width).toBe(box.height);
 
   // A real mouse crosses the page on its way, so React Aria knows it's a mouse before it arrives.

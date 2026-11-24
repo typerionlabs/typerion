@@ -1,7 +1,7 @@
 import type {HotkeyChord} from '@tanstack/react-hotkeys';
 import {useLayoutEffect, useRef} from 'react';
 import type {RefObject} from 'react';
-import {ToggleButton, ToggleButtonGroup} from 'react-aria-components';
+import {Radio, RadioGroup} from 'react-aria-components';
 
 import {Icon} from '#/Icon.tsx';
 import type {Glyph} from '#/Icon.tsx';
@@ -49,28 +49,20 @@ export function SegmentedControl<Id extends string>(props: SegmentedControlProps
   const classes = segmentedControl({show: props.show});
   const shortcut = props.show === 'icon' ? props.shortcut : undefined;
   const ariaShortcuts = computeAriaShortcuts(shortcut);
-  // As in a radio group, Tab reaches the chosen option
-  // alone and the arrow keys choose the option they move to.
-  const choose = (id: Id) => {
-    if (id !== selected) {
-      onChange(id);
-    }
-  };
   return (
-    <ToggleButtonGroup
+    <RadioGroup
       ref={groupRef}
       className={classes.track}
       aria-label={label}
       isDisabled={props.isDisabled}
       // React Aria passes only the attributes it knows, which leaves out `aria-keyshortcuts`.
       render={groupProps => <div {...groupProps} aria-keyshortcuts={ariaShortcuts} />}
-      selectionMode="single"
-      disallowEmptySelection
-      selectedKeys={[selected]}
-      onSelectionChange={keys => {
-        const chosen = props.options.find(option => keys.has(option.id));
+      orientation="horizontal"
+      value={selected}
+      onChange={value => {
+        const chosen = props.options.find(option => option.id === value);
         if (chosen !== undefined) {
-          choose(chosen.id);
+          onChange(chosen.id);
         }
       }}
     >
@@ -78,35 +70,24 @@ export function SegmentedControl<Id extends string>(props: SegmentedControlProps
       {props.show === 'icon' &&
         props.options.map(option => (
           <Tooltip key={option.id} label={option.label} shortcut={shortcut}>
-            <ToggleButton
-              id={option.id}
+            <Radio
+              value={option.id}
               className={classes.segment}
               aria-label={option.label}
               data-segment={option.id}
-              excludeFromTabOrder={option.id !== selected}
-              onFocus={() => choose(option.id)}
-              // The tooltip repeats the name, so it never describes the option too.
-              render={buttonProps => <button {...buttonProps} aria-describedby={undefined} />}
             >
               <Icon glyph={option.icon} />
-            </ToggleButton>
+            </Radio>
           </Tooltip>
         ))}
       {props.show !== 'icon' &&
         props.options.map(option => (
-          <ToggleButton
-            key={option.id}
-            id={option.id}
-            className={classes.segment}
-            data-segment={option.id}
-            excludeFromTabOrder={option.id !== selected}
-            onFocus={() => choose(option.id)}
-          >
+          <Radio key={option.id} value={option.id} className={classes.segment} data-segment={option.id}>
             {option.icon !== undefined && <Icon glyph={option.icon} />}
             {option.label}
-          </ToggleButton>
+          </Radio>
         ))}
-    </ToggleButtonGroup>
+    </RadioGroup>
   );
 }
 

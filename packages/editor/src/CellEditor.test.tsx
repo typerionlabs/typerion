@@ -669,6 +669,38 @@ test('relabeling preserves the editor’s text, history and current diagnostic r
   expect(current.source).toBe(props.cell.source);
 });
 
+test.each(['ts', 'md'] as const)(
+  'a %s editor shows its escape hint without moving the next control',
+  async language => {
+    const screen = await render(
+      <Provider store={createEditorStore()}>
+        <CellEditor
+          cell={{name: 'hinted', language, source: SOURCE}}
+          readSource={() => SOURCE}
+          problems={[]}
+          checkedSource={undefined}
+          links={IDLE_LINKS}
+        />
+        <button type="button">Next control</button>
+      </Provider>
+    );
+    const editor = screen.getByRole('textbox', {name: 'Source of cell hinted'});
+    await expect.element(editor).toBeVisible();
+    const hint = screen.getByText('Escape, then Tab to leave the editor.');
+    const next = screen.getByRole('button', {name: 'Next control'});
+    const before = next.element().getBoundingClientRect().toJSON();
+    await expect.element(hint).not.toBeVisible();
+    await userEvent.keyboard('{Tab}');
+    await expect.element(editor).toHaveFocus();
+    await expect.element(hint).toBeVisible();
+    expect(next.element().getBoundingClientRect().toJSON()).toEqual(before);
+    await userEvent.keyboard('{Escape}{Tab}');
+    await expect.element(next).toHaveFocus();
+    await expect.element(hint).not.toBeVisible();
+    expect(next.element().getBoundingClientRect().toJSON()).toEqual(before);
+  }
+);
+
 /*
  * Components.
  */
