@@ -351,7 +351,9 @@ export const ready = true;
     const view = screen.getByTitle('View of cell drawing', {exact: true});
     await expectViewFrameText(view, 'Selected store frame');
     expect(new URL((view.element() as HTMLIFrameElement).src).origin).toBe(selectedOrigin);
-    await screen.getByRole('radio', {name: 'Preview', exact: true}).click();
+    await userEvent.click(
+      screen.getByRole('radio', {name: 'Preview', exact: true}).element().closest('label')!
+    );
     await expect
       .element(screen.getByRole('textbox', {name: 'Source of cell drawing'}))
       .not.toBeInTheDocument();
@@ -879,7 +881,9 @@ window.parent.postMessage({type: ${JSON.stringify(bodyMessage)}, identity}, ${JS
     await waitForExport('controls', 'seen', '7');
 
     const mode = page.getByRole('radiogroup', {name: 'Mode', exact: true});
-    await userEvent.click(mode.getByRole('radio', {name: 'Preview', exact: true}));
+    await userEvent.click(
+      mode.getByRole('radio', {name: 'Preview', exact: true}).element().closest('label')!
+    );
     await expect
       .element(page.getByRole('textbox', {name: 'Source of cell controls'}))
       .not.toBeInTheDocument();
@@ -898,7 +902,7 @@ window.parent.postMessage({type: ${JSON.stringify(bodyMessage)}, identity}, ${JS
 
     await nudgeAmount(1);
     await expect.element(page.getByRole('slider', {name: 'Amount'})).toHaveValue('8');
-    await userEvent.click(mode.getByRole('radio', {name: 'Edit', exact: true}));
+    await userEvent.click(mode.getByRole('radio', {name: 'Edit', exact: true}).element().closest('label')!);
     await waitForExport('controls', 'seen', '8');
     await expect.element(page.getByRole('slider', {name: 'Amount'})).toHaveValue('8');
     await nudgeAmount(-1);
@@ -926,7 +930,9 @@ test(
     );
     await waitForExport('words', 'echoed', JSON.stringify('saved'));
     const mode = screen.getByRole('radiogroup', {name: 'Mode', exact: true});
-    await userEvent.click(mode.getByRole('radio', {name: 'Preview', exact: true}));
+    await userEvent.click(
+      mode.getByRole('radio', {name: 'Preview', exact: true}).element().closest('label')!
+    );
     const field = screen.getByRole('textbox', {name: 'Note', exact: true});
     await expect.element(field).toHaveValue('saved');
     await userEvent.click(field);
@@ -981,7 +987,9 @@ test(
       .poll(readSavedCells, {timeout: LOAD_TIMEOUT_MS})
       .toEqual(notebook.cells.map(cell => ({...cell, read: []})));
     const mode = screen.getByRole('radiogroup', {name: 'Mode', exact: true});
-    await userEvent.click(mode.getByRole('radio', {name: 'Preview', exact: true}));
+    await userEvent.click(
+      mode.getByRole('radio', {name: 'Preview', exact: true}).element().closest('label')!
+    );
     await expect
       .element(screen.getByRole('textbox', {name: 'Source of cell controls'}))
       .not.toBeInTheDocument();
@@ -990,26 +998,30 @@ test(
       .element(screen.getByLabelText('Values of cell controls', {exact: true}))
       .not.toBeInTheDocument();
 
-    await userEvent.click(mode.getByRole('radio', {name: 'Edit', exact: true}));
+    await userEvent.click(mode.getByRole('radio', {name: 'Edit', exact: true}).element().closest('label')!);
     await userEvent.click(screen.getByRole('button', {name: 'Actions for cell controls'}));
     await userEvent.click(screen.getByRole('menuitemcheckbox', {name: 'Code', exact: true}));
     await userEvent.keyboard('{Escape}');
     await expect
       .poll(readSavedCells, {timeout: LOAD_TIMEOUT_MS})
       .toEqual(notebook.cells.map(cell => ({...cell, read: ['code']})));
-    await userEvent.click(mode.getByRole('radio', {name: 'Preview', exact: true}));
+    await userEvent.click(
+      mode.getByRole('radio', {name: 'Preview', exact: true}).element().closest('label')!
+    );
     const code = screen.getByRole('group', {name: 'TypeScript source', exact: true});
     await expect.element(code).toBeVisible();
     expect(code.element().textContent).toBe(SLIDER_SOURCE);
     await expect.element(screen.getByRole('slider', {name: 'Amount'})).not.toBeInTheDocument();
 
-    await userEvent.click(mode.getByRole('radio', {name: 'Edit', exact: true}));
+    await userEvent.click(mode.getByRole('radio', {name: 'Edit', exact: true}).element().closest('label')!);
     await userEvent.click(screen.getByRole('button', {name: 'Actions for cell controls'}));
     await userEvent.click(screen.getByRole('menuitemcheckbox', {name: 'Output', exact: true}));
     await userEvent.click(screen.getByRole('menuitemcheckbox', {name: 'Code', exact: true}));
     await userEvent.keyboard('{Escape}');
     await expect.poll(readSavedCells, {timeout: LOAD_TIMEOUT_MS}).toEqual(notebook.cells);
-    await userEvent.click(mode.getByRole('radio', {name: 'Preview', exact: true}));
+    await userEvent.click(
+      mode.getByRole('radio', {name: 'Preview', exact: true}).element().closest('label')!
+    );
     await expect.element(screen.getByRole('slider', {name: 'Amount'})).toHaveValue('7');
   },
   TEST_TIMEOUT_MS
@@ -1590,7 +1602,9 @@ test(
         <DraftPage id="runnable" />
       </AppProvider>
     );
-    await screen.getByRole('radio', {name: 'Preview', exact: true}).click();
+    await userEvent.click(
+      screen.getByRole('radio', {name: 'Preview', exact: true}).element().closest('label')!
+    );
     await pressRunAll();
 
     await expect
@@ -1602,7 +1616,7 @@ test(
         })
       });
     const pinned = await readSavedCranPins(host.store);
-    await screen.getByRole('radio', {name: 'Edit', exact: true}).click();
+    await userEvent.click(screen.getByRole('radio', {name: 'Edit', exact: true}).element().closest('label')!);
     await expect.poll(readRunStamp, {timeout: LOAD_TIMEOUT_MS}).toMatch(RUN_STAMP);
     const firstStamp = readRunStamp();
     await pressRunAll();

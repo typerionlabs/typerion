@@ -52,7 +52,8 @@ test('under a finger, an option shown as its icon alone reaches a full target bo
     <SegmentedControl label="Mode" show="icon" options={MODES} selected="edit" onChange={() => undefined} />
   );
 
-  const reach = getComputedStyle(screen.getByRole('radio', {name: 'Preview'}).element(), '::after');
+  const face = screen.getByRole('radio', {name: 'Preview'}).element().closest('label')!;
+  const reach = getComputedStyle(face, '::after');
 
   expect(Number.parseFloat(reach.width)).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
   expect(Number.parseFloat(reach.height)).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);

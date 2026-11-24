@@ -49,7 +49,7 @@ test('the sidebar gear opens local appearance and editor settings, and every dis
   expect(localStorage.getItem(STORAGE_KEY)).toBe('vim');
   const appearance = screen.getByRole('radiogroup', {name: 'Appearance', exact: true});
   const dark = appearance.getByRole('radio', {name: 'Dark', exact: true});
-  await userEvent.click(dark);
+  await userEvent.click(dark.element().closest('label')!);
   await expect.element(dark).toBeChecked();
   const result = await axe.run(document.body);
   expect(result.violations.map(({id, nodes}) => ({id, targets: nodes.map(node => node.target)}))).toEqual([]);

@@ -52,7 +52,10 @@ export async function waitForHydration(page: Page): Promise<void> {
 export async function choosePreview(page: Page): Promise<void> {
   const modeGroup = page.getByRole('radiogroup', {name: 'Mode', exact: true});
   if (await modeGroup.isVisible()) {
-    await modeGroup.getByRole('radio', {name: 'Preview', exact: true}).click();
+    await modeGroup
+      .getByRole('radio', {name: 'Preview', exact: true})
+      .locator('xpath=ancestor::label')
+      .click();
   } else {
     await page.getByRole('button', {name: 'More actions', exact: true}).click();
     await page.getByRole('menuitemradio', {name: 'Preview', exact: true}).click();

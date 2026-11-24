@@ -98,7 +98,7 @@ test('the pill sits evenly inset under the chosen option, and slides only when t
   await expect.poll(() => readUnevenness(track, pill)).toBeLessThanOrEqual(TOLERANCE_PX);
   expect(pill.hasAttribute('data-slide')).toBe(false);
 
-  await userEvent.click(screen.getByRole('radio', {name: 'Dark'}));
+  await userEvent.click(screen.getByText('Dark', {exact: true}));
 
   expect(pill.hasAttribute('data-slide')).toBe(true);
   await expect.poll(() => readUnevenness(track, pill)).toBeLessThanOrEqual(TOLERANCE_PX);
@@ -128,7 +128,9 @@ test('a moving pill keeps inactive text readable while its native transition is 
   await userEvent.hover(document.body);
   const light = screen.getByRole('radio', {name: 'Light'});
   const dark = screen.getByRole('radio', {name: 'Dark'});
-  const inactiveColor = getComputedStyle(dark.element()).color;
+  const lightFace = light.element().closest('label')!;
+  const darkFace = dark.element().closest('label')!;
+  const inactiveColor = getComputedStyle(darkFace).color;
   const track = screen.getByRole('radiogroup', {name: 'Appearance'}).element();
   const pill = readPill(track);
   const restingBox = pill.getBoundingClientRect();
@@ -139,7 +141,7 @@ test('a moving pill keeps inactive text readable while its native transition is 
   });
   expect((await axe.run(screen.container)).violations).toEqual([]);
 
-  await userEvent.click(dark);
+  await userEvent.click(darkFace);
   const motions = pill.getAnimations();
   const transform = motions.find(
     animation => animation instanceof CSSTransition && animation.transitionProperty === 'transform'
@@ -154,7 +156,7 @@ test('a moving pill keeps inactive text readable while its native transition is 
   await expect.element(light).not.toBeChecked();
   await expect.element(dark).toBeChecked();
   const pausedBox = pill.getBoundingClientRect();
-  const lightBox = light.element().getBoundingClientRect();
+  const lightBox = lightFace.getBoundingClientRect();
   const labelCenter = lightBox.left + lightBox.width / 2;
   expect(Math.abs(pausedBox.left - restingBox.left)).toBeLessThanOrEqual(TOLERANCE_PX);
   expect(pausedBox.left).toBeLessThan(labelCenter);
@@ -165,7 +167,7 @@ test('a moving pill keeps inactive text readable while its native transition is 
     animation.finish();
   }
   await Promise.all(motions.map(animation => animation.finished));
-  await expect.poll(() => getComputedStyle(light.element()).color).toBe(inactiveColor);
+  await expect.poll(() => getComputedStyle(lightFace).color).toBe(inactiveColor);
 });
 
 test('options shown as icons are squares, each named, and a hover shows the name and the shortcut', async () => {
@@ -185,7 +187,7 @@ test('options shown as icons are squares, each named, and a hover shows the name
 
   // A real mouse crosses the page on its way, so React Aria knows it's a mouse before it arrives.
   await userEvent.hover(document.body);
-  await userEvent.hover(preview);
+  await userEvent.hover(preview.element().closest('label')!);
 
   await expect
     .element(screen.getByRole('tooltip', {includeHidden: true}))

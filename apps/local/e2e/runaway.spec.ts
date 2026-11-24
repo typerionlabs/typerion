@@ -123,6 +123,7 @@ test('a silent frame restarts without its executing cell and holds it on the nex
   await page
     .getByRole('radiogroup', {name: 'Mode', exact: true})
     .getByRole('radio', {name: 'Edit', exact: true})
+    .locator('xpath=ancestor::label')
     .click();
   await page.reload();
   await expect(page.getByRole('article', {name: 'Cell deep', exact: true})).toContainText(FROZEN_NOTICE, {

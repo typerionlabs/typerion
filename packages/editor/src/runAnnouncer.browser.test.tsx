@@ -301,7 +301,7 @@ async function openPreview(): Promise<void> {
     .getByRole('radiogroup', {name: 'Mode', exact: true})
     .getByRole('radio', {name: 'Preview'});
   if (radio.query() !== null) {
-    await userEvent.click(radio);
+    await userEvent.click(radio.element().closest('label')!);
     return;
   }
   await userEvent.click(page.getByRole('button', {name: 'More actions', exact: true}));
