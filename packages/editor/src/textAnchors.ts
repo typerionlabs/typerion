@@ -37,7 +37,7 @@ export function followTextAnchor(event: MouseEvent, root: HTMLElement): void {
     target.tabIndex = -1;
   }
   target.focus({preventScroll: true});
-  target.scrollIntoView({block: 'nearest'});
+  target.scrollIntoView({block: link.classList.contains('note-backlink') ? 'start' : 'nearest'});
 }
 
 /** Whether same-document navigation should replace this browser activation. */

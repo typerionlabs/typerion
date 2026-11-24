@@ -184,9 +184,12 @@ export function fillTextTemplate(
       formatTextAnchor(reference.targetId, '↩', {className: 'note-backlink', label: reference.label})
     );
     const targetId = computeTextMarkId('note', number, marks.idPrefix);
-    return [
-      `<li id="${escapeHtml(targetId)}" value="${number}" tabindex="-1">${fill(note.html)} ${backlinks.join(' ')}</li>`
-    ];
+    const noteHtml = fill(note.html);
+    const returnLinks = backlinks.join(' ');
+    const body = /<\/p>\s*$/.test(noteHtml)
+      ? noteHtml.replace(/<\/p>\s*$/, () => ` ${returnLinks}</p>`)
+      : `${noteHtml} ${returnLinks}`;
+    return [`<li id="${escapeHtml(targetId)}" value="${number}" tabindex="-1">${body}</li>`];
   });
   const notesHtml = notes.length === 0 ? '' : `<ol class="notes" aria-label="Notes">${notes.join('')}</ol>`;
   const html = (parts === 'notes' ? '' : fill(template.html)) + notesHtml;

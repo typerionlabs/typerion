@@ -87,6 +87,21 @@ it('creates local note backlinks only for actual anchors, not references flatten
   }
 });
 
+it('keeps return links in prose without putting them inside a trailing code block', async () => {
+  const template = await renderTextTemplate('See [^n].\n\n[^n]: A note with *emphasis*.');
+  const marks = {citations: new Map<string, number>(), notes: new Map([['n', 1]])};
+  const rendered = new DOMParser().parseFromString(fillTextTemplate(template, undefined, marks), 'text/html');
+  const paragraph = rendered.querySelector('ol.notes > li > p');
+  expect(paragraph?.textContent).toBe('A note with emphasis. ↩');
+  expect(paragraph?.querySelector('a.note-backlink')?.getAttribute('href')).toBe(
+    `#${rendered.querySelector('a.note-reference')?.id}`
+  );
+  const codeNote = await renderTextTemplate('See [^n].\n\n[^n]: A paragraph.\n```text\nLiteral block\n```');
+  const code = new DOMParser().parseFromString(fillTextTemplate(codeNote, undefined, marks), 'text/html');
+  expect(code.querySelector('ol.notes pre')?.textContent).toBe('Literal block\n');
+  expect(code.querySelector('ol.notes > li > a.note-backlink')?.previousElementSibling?.tagName).toBe('PRE');
+});
+
 it('emits one globally owned note definition while backlinks reach the real references in both cells', async () => {
   const first = await renderTextTemplate('First [^n].\n\n[^n]: The winning note cites [@winner].');
   const second = await renderTextTemplate('Second [^n].\n\n[^n]: The losing note cites [@loser].');

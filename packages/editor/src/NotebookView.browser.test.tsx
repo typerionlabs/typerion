@@ -512,15 +512,15 @@ Second [^n].
       throw new Error('The rendering failure fixture must contain both Markdown cells.');
     }
     const screen = await renderRunnablePage(writeNotebookFile(parsed.notebook));
-    await expect.element(screen.getByText('First definition.')).toBeVisible();
-    await expect.element(screen.getByText('Second definition.')).not.toBeInTheDocument();
+    await expect.element(screen.getByText(/^First definition\./)).toBeVisible();
+    await expect.element(screen.getByText(/^Second definition\./)).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', {name: 'Edit text of cell first'}));
     const editor = screen.getByRole('textbox', {name: 'Source of cell first'});
     await expect.element(editor).toBeVisible();
     await vi.waitFor(() =>
       expect(screen.container.querySelector('.cm-content[aria-label="Source of cell first"]')).not.toBeNull()
     );
-    await expect.element(screen.getByText('First definition.')).toBeVisible();
+    await expect.element(screen.getByText(/^First definition\./)).toBeVisible();
     const original = await vi.importActual<{renderTextTemplate: typeof renderTextTemplate}>(
       '#/textRendering.ts'
     );
@@ -549,14 +549,14 @@ Second [^n].
     });
     await userEvent.fill(editor, failedSource);
     await started.promise;
-    await expect.element(screen.getByText('First definition.')).toBeVisible();
+    await expect.element(screen.getByText(/^First definition\./)).toBeVisible();
     pending.resolve();
     await expect
       .element(screen.getByText('This text can’t be rendered. Its Markdown source is shown below.'))
       .toBeVisible();
-    await expect.element(screen.getByText('First definition.')).not.toBeInTheDocument();
+    await expect.element(screen.getByText(/^First definition\./)).not.toBeInTheDocument();
     await expect
-      .element(screen.getByText('Second definition.'), {timeout: METADATA_PUBLICATION_TIMEOUT_MS})
+      .element(screen.getByText(/^Second definition\./), {timeout: METADATA_PUBLICATION_TIMEOUT_MS})
       .toBeVisible();
     const note = screen.getByRole('link', {name: 'Note 1', exact: true}).element();
     const targetId = decodeURIComponent(note.getAttribute('href')?.slice(1) ?? '');
@@ -569,10 +569,10 @@ Second [^n].
         timeout: METADATA_PUBLICATION_TIMEOUT_MS
       })
       .toBe(recoveredSource);
-    await expect.element(screen.getByText('Second definition.')).toBeVisible();
+    await expect.element(screen.getByText(/^Second definition\./)).toBeVisible();
     pendingRecovery.resolve();
-    await expect.element(screen.getByText('Recovered definition.')).toBeVisible();
-    await expect.element(screen.getByText('Second definition.')).not.toBeInTheDocument();
+    await expect.element(screen.getByText(/^Recovered definition\./)).toBeVisible();
+    await expect.element(screen.getByText(/^Second definition\./)).not.toBeInTheDocument();
   },
   TEST_TIMEOUT_MS
 );

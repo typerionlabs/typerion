@@ -1152,7 +1152,7 @@ for the force on the sail, and the thumb for the water's resistance at the keel.
 along the direction in which it meets least resistance.[^squeeze]
 
 [^squeeze]: Explaining a boat as a squeezed seed is an old idea, going back at least to a 1927 *Model
-Engineer* article.
+Engineer* article [@kappa1927].
 
 ```ts {#keel}
 import {play, slider} from 'typerion:input';
@@ -2061,3 +2061,14 @@ small leeway angle set by hand for the drawing. The calculated path follows the 
 including that slip. Real sails and hulls have more complicated behavior, including stall and
 heeling, so the curve is not a prediction of a real boat's speed or best heading. It illustrates
 the force balance and the choice of course that make upwind sailing possible.
+
+```bibtex {.references}
+@article{kappa1927,
+  author = {Kappa},
+  title = {Model Yacht Designing: The Keel},
+  journal = {The Model Engineer and Light Machinery Review},
+  year = {1927},
+  pages = {138--140},
+  url = {https://usvmyg.org/archives/the-model-engineer-and-amateur-electrician-1927/}
+}
+```
