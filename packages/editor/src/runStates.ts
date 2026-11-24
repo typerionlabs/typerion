@@ -20,7 +20,6 @@ import type {RecordedCellSizing} from '@typerionlabs/runtime/recording';
 import {MAX_LOG_ENTRIES} from '@typerionlabs/runtime/schemas';
 
 import {applyControlValue} from '#/controlValues.ts';
-import {completeResultInputs} from '#/resultFreshness.ts';
 import type {ResultInputs} from '#/resultFreshness.ts';
 import {FROZEN_NOTICE, LOST_NOTICE} from '#/runningRecord.ts';
 import type {TextRunOutput} from '#/textTemplate.ts';
@@ -582,6 +581,44 @@ export function sendControlValue(
   }
   const sent = new Map(run.sent).set(controlKey(cellName, controlId), value);
   return setControlValue({...run, sent}, cellName, controlId, value);
+}
+
+/** Why a result's captured inputs differ from the current sources, if they do. */
+export function describeChangedResult(
+  name: string,
+  inputs: ResultInputs | undefined,
+  sources: ReadonlyMap<string, string>
+): string | undefined {
+  if (inputs === undefined) {
+    return undefined;
+  }
+  const visited = new Set<string>();
+  const pending = [name];
+  while (pending.length > 0) {
+    const input = pending.pop();
+    if (input === undefined || visited.has(input)) {
+      continue;
+    }
+    visited.add(input);
+    if (inputs.sources.get(input) === sources.get(input)) {
+      pending.push(...(inputs.imports.get(input) ?? []));
+      continue;
+    }
+    if (!sources.has(input)) {
+      return `${input} was deleted`;
+    }
+    return input === name ? 'Source changed since this ran' : `${input} changed since this ran`;
+  }
+  return undefined;
+}
+
+/** A successful body owns its captured inputs. A later edit remains out of date. */
+function completeResultInputs(run: NotebookRun, runId: number, name: string, cell: CellRun): CellRun {
+  const resultInputs = run.resultInputsByRun.get(runId) ?? cell.resultInputs;
+  if (resultInputs === undefined) {
+    return cell;
+  }
+  return {...cell, resultInputs, outdated: describeChangedResult(name, resultInputs, run.resultSources)};
 }
 
 /** A body's positional reads can differ from the live fields after export-identity rebinding. */

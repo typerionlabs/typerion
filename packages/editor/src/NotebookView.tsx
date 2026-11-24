@@ -63,11 +63,11 @@ import {
   restoreReaderState,
   runReaderProgram
 } from '#/readerSession.ts';
-import {trackResultSources} from '#/resultFreshness.ts';
+import {prepareResultInputs, trackResultSources} from '#/resultFreshness.ts';
 import {useRPackageProblems} from '#/rPackageChecks.ts';
 import {readRunAnnouncer} from '#/runAnnouncer.ts';
 import type {RunSpeech} from '#/runAnnouncer.ts';
-import {holdFrozenRuns, listCellReads} from '#/runHolds.ts';
+import {holdFrozenRuns} from '#/runHolds.ts';
 import {listCellsEditedSince, planRun} from '#/runPlan.ts';
 import type {RunAdmission, RunPlan, RunTargets} from '#/runPlan.ts';
 import {useRunRecordings} from '#/runRecordings.ts';
@@ -790,8 +790,7 @@ export function NotebookView({
       {
         cells: plan.executed,
         signatureByCell: plan.signatureByCell,
-        sources: checked.notebook.cells,
-        resultImports: new Map(cells.map(cell => [cell.name, listCellReads(cell)]))
+        resultInputs: prepareResultInputs(cells, checked.notebook.cells)
       }
     );
     if (runId === undefined) {

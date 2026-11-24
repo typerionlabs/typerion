@@ -2,7 +2,6 @@ import type {Cell} from '@typerionlabs/format';
 import {expect, test} from 'vitest';
 
 import {prepareResultInputs, trackResultSources} from '#/resultFreshness.ts';
-import {listCellReads} from '#/runHolds.ts';
 import {applyRuntimeMessage, NO_RUN} from '#/runStates.ts';
 import type {NotebookRun} from '#/runStates.ts';
 
@@ -78,12 +77,12 @@ function makeCell(name: string, source: string): Cell {
 }
 
 function prepare(cells: readonly Cell[], run: NotebookRun, runId: number): NotebookRun {
-  return prepareResultInputs(
-    trackResultSources(run, cells),
-    runId,
-    new Map(cells.map(cell => [cell.name, listCellReads({name: cell.name, javascript: cell.source})])),
+  const tracked = trackResultSources(run, cells);
+  const inputs = prepareResultInputs(
+    cells.map(cell => ({name: cell.name, javascript: cell.source})),
     cells
   );
+  return {...tracked, resultInputsByRun: new Map(tracked.resultInputsByRun).set(runId, inputs)};
 }
 
 function finishAll(run: NotebookRun, runId: number): NotebookRun {

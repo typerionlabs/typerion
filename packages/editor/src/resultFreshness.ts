@@ -1,6 +1,9 @@
 import type {Cell} from '@typerionlabs/format';
+import type {RunCell} from '@typerionlabs/runtime';
 
-import type {CellRun, NotebookRun} from '#/runStates.ts';
+import {listCellReads} from '#/runHolds.ts';
+import {describeChangedResult} from '#/runStates.ts';
+import type {NotebookRun} from '#/runStates.ts';
 
 /*
  * Types.
@@ -33,57 +36,11 @@ export function trackResultSources(run: NotebookRun, cells: readonly Cell[]): No
 }
 
 /** Captures the checked program, not edits made while its check or execution was pending. */
-export function prepareResultInputs(
-  run: NotebookRun,
-  runId: number,
-  imports: ReadonlyMap<string, readonly string[]> | undefined,
-  sources: readonly Cell[] | undefined
-): NotebookRun {
-  if (sources === undefined || imports === undefined) {
-    return run;
-  }
-  const inputs = {
+export function prepareResultInputs(cells: readonly RunCell[], sources: readonly Cell[]): ResultInputs {
+  return {
     sources: readResultSources(sources),
-    imports
+    imports: new Map(cells.map(cell => [cell.name, listCellReads(cell)]))
   };
-  return {...run, resultInputsByRun: new Map(run.resultInputsByRun).set(runId, inputs)};
-}
-
-/** A successful body owns its captured inputs. A later edit remains out of date. */
-export function completeResultInputs(run: NotebookRun, runId: number, name: string, cell: CellRun): CellRun {
-  const resultInputs = run.resultInputsByRun.get(runId) ?? cell.resultInputs;
-  if (resultInputs === undefined) {
-    return cell;
-  }
-  return {...cell, resultInputs, outdated: describeChangedResult(name, resultInputs, run.resultSources)};
-}
-
-function describeChangedResult(
-  name: string,
-  inputs: ResultInputs | undefined,
-  sources: ReadonlyMap<string, string>
-): string | undefined {
-  if (inputs === undefined) {
-    return undefined;
-  }
-  const visited = new Set<string>();
-  const pending = [name];
-  while (pending.length > 0) {
-    const input = pending.pop();
-    if (input === undefined || visited.has(input)) {
-      continue;
-    }
-    visited.add(input);
-    if (inputs.sources.get(input) === sources.get(input)) {
-      pending.push(...(inputs.imports.get(input) ?? []));
-      continue;
-    }
-    if (!sources.has(input)) {
-      return `${input} was deleted`;
-    }
-    return input === name ? 'Source changed since this ran' : `${input} changed since this ran`;
-  }
-  return undefined;
 }
 
 function readResultSources(cells: readonly Cell[]): ReadonlyMap<string, string> {
