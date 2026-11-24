@@ -629,9 +629,9 @@ given that record as `record` shows it before its runtime exists, each frame's b
 height. `readFramePagesText()` from `@typerionlabs/runtime/pages` is the text a host hashes for
 `frameCssHash`.
 
-Recorded results stay unmarked until live results replace them. Retained live output is marked from
-captured dependency names and prepared prose slots, without loading import or Markdown parsers.
-Current reader output adds no caption.
+Recorded results stay unmarked until live results replace them. Result labels load at that handoff,
+without remounting output. Retained live output is marked from captured dependency names and prepared
+prose slots, without loading import or Markdown parsers. Current reader output adds no caption.
 
 A control change made while a record is showing stays visible and reaches the cell after its first
 live run. Chart picks follow the same handoff, using the live chart's binding and accepting only picks
