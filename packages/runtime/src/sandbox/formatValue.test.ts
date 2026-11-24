@@ -44,6 +44,29 @@ describe('formatError', () => {
     expect(data.n).toBe(1);
   });
 
+  test('explains a frozen write thrown by a view realm', () => {
+    const frame = document.createElement('iframe');
+    document.body.append(frame);
+    try {
+      const foreign = frame.contentWindow as unknown as typeof globalThis;
+      const rows = foreign.Array.of(1);
+      freezeOwnedData([rows]);
+      try {
+        rows.push(2);
+        throw new Error('The write should fail.');
+      } catch (error) {
+        const message = formatError(error, new Map());
+        expect(message).toContain('TypeError:');
+        expect(message).toContain(
+          'Imported values belong to the cell that made them. Copy the value to change it.'
+        );
+      }
+      expect(rows).toEqual([1]);
+    } finally {
+      frame.remove();
+    }
+  });
+
   test("names a frame in a cell's module by its cell, and drops the runtime's own", () => {
     const error = new Error('boom');
     error.stack = [

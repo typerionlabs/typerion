@@ -43,7 +43,8 @@ describe('owned plain data', () => {
       }).toThrow(TypeError);
       expect(() => {
         rows.push(row);
-      }).toThrow(TypeError);
+      }).toThrow();
+      expect(rows).toHaveLength(1);
     } finally {
       frame.remove();
     }

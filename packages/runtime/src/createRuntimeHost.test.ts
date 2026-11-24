@@ -1391,7 +1391,15 @@ export const paints = globalThis.viewPaints = (globalThis.viewPaints ?? 0) + 1;`
             name: 'upstream',
             javascript: `import {slider} from 'typerion:input';
 import {effect} from 'typerion:signal';
-globalThis.remountCounts ??= {upstream: 0, other: 0, paints: 0, stops: 0, viewStops: 0};
+// Opaque instrumentation can count callbacks after the producer finishes.
+class RemountCounts {
+  upstream = 0;
+  other = 0;
+  paints = 0;
+  stops = 0;
+  viewStops = 0;
+}
+globalThis.remountCounts ??= new RemountCounts();
 globalThis.remountCounts.upstream += 1;
 export const counts = globalThis.remountCounts;
 export const identity = {};

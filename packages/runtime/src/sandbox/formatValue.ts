@@ -43,7 +43,7 @@ export function formatLogArgument(value: unknown): string {
 
 /** The stack keeps the cells' own frames and drops the runtime's, which only Typerion wrote. */
 export function formatError(error: unknown, cellNameByModuleUrl: ReadonlyMap<string, string>): string {
-  if (!(error instanceof Error)) {
+  if (!isError(error)) {
     return `Thrown: ${inspect(error, 0, new Set())}`;
   }
   // Chromium's stack starts with the error's name and message, and Firefox's and WebKit's are the frames
@@ -56,6 +56,17 @@ export function formatError(error: unknown, cellNameByModuleUrl: ReadonlyMap<str
     .map(line => nameCellFrame(line, cellNameByModuleUrl))
     .filter(line => line.trim() !== '' && !checkIsRuntimeFrame(line));
   return [heading, ...frames].join('\n');
+}
+
+/** A view's error has the same native brand but different constructors. Avoid authored tag getters. */
+function isError(value: unknown): value is Error {
+  return (
+    value instanceof Error ||
+    (typeof value === 'object' &&
+      value !== null &&
+      !(Symbol.toStringTag in value) &&
+      Object.prototype.toString.call(value) === '[object Error]')
+  );
 }
 
 function nameCellFrame(line: string, cellNameByModuleUrl: ReadonlyMap<string, string>): string {

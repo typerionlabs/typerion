@@ -68,7 +68,7 @@ export function freezeCellExports(namespace: Readonly<Record<string, unknown>>):
 /** Browser engines word failed frozen writes differently, but authors get the same rule and fix. */
 export function describeOwnedDataError(error: Error): string {
   if (
-    error instanceof TypeError &&
+    error.name === 'TypeError' &&
     /read.?only|not extensible|(?:Cannot|Unable to) (?:add|define|delete) property/i.test(error.message)
   ) {
     return `${error.message} ${OWNERSHIP_MESSAGE}`;
