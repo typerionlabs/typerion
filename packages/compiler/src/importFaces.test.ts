@@ -51,21 +51,22 @@ settings.n = 7;`,
   it('preserves tuples, generics, type exports, callables and constructors', async () => {
     const result = await checkSources(checker, {
       'cells/source': `export type Box<T> = {value:T};
+export const Box = {n:1};
 export class Item<T> {constructor(public value:T) {}}
 export function identity<T>(value:T):T {return value;}
 export const tuple: [string, {n:number}?] = ['first', {n:1}];
 export const factory = Object.fromEntries([['a', {n:1}]]);
 export const boxes: Box<{n:number}>[] = [{value:{n:1}}];`,
-      'cells/reader': `import {Item, identity, tuple, factory, boxes} from 'cell:source';
-import type {Box} from 'cell:source';
+      'cells/reader': `import {Item, identity, tuple, factory, boxes, Box} from 'cell:source';
 export const item: Item<string> = new Item(identity('hello'));
 export const box: Box<number> = {value:1};
 export const head: string = tuple[0];
 tuple[1]!.n = 2;
 factory.a.n = 2;
-boxes[0].value.n = 2;`
+boxes[0].value.n = 2;
+Box.n = 2;`
     });
-    expect(result.diagnostics.map(diagnostic => diagnostic.code)).toEqual([2540, 2540, 2540]);
+    expect(result.diagnostics.map(diagnostic => diagnostic.code)).toEqual([2540, 2540, 2540, 2540]);
   });
 
   it('protects aliases, re-exports and declared native snapshots', async () => {
@@ -77,6 +78,30 @@ boxes[0].value.n = 2;`
 data.nested.n = 2; rows[0].n = 2;`
     });
     expect(result.diagnostics.map(diagnostic => diagnostic.code)).toEqual([2540, 2540]);
+  });
+
+  it('protects destructured and default data in JSX modules without changing type or callable exports', async () => {
+    const result = await checkSources(checker, {
+      'node_modules/react/jsx-runtime.d': 'export namespace JSX {interface IntrinsicElements {div: {}}}',
+      'cells/source.tsx': `export const element = <div />;
+export const {nested: data} = {nested: {n:1}};
+const local = {n:2};
+export {local as renamed};
+export type Shape = {n:number};
+export {type Shape as Alias};
+export const date = new Date();
+export const callable = Object.assign(<T,>(value:T) => value, {n:1});
+export default {n:3};`,
+      'cells/reader': `import original, {data, renamed, date, callable} from 'cell:source';
+import type {Alias} from 'cell:source';
+export const own: Alias = {n:4};
+date.setFullYear(2026);
+callable.n = callable(2);
+data.n = 2;
+renamed.n = 3;
+original.n = 4;`
+    });
+    expect(result.diagnostics.map(diagnostic => diagnostic.code)).toEqual([2540, 2540, 2540]);
   });
 
   it('protects handle payloads without rejecting their setters or private copies', async () => {
@@ -129,7 +154,12 @@ async function checkSources(checker: TypeScriptChecker, sources: Readonly<Record
   try {
     return await readCompilers(tools).checkTypeScript(
       BASE,
-      new Map(Object.entries(sources).map(([path, source]) => [`/notebook/${path}.ts`, source]))
+      new Map(
+        Object.entries(sources).map(([path, source]) => [
+          `/notebook/${path.endsWith('.tsx') ? path : `${path}.ts`}`,
+          source
+        ])
+      )
     );
   } finally {
     for (const session of sessions) {

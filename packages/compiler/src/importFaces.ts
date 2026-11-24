@@ -1,29 +1,30 @@
 import {parser} from '@lezer/javascript';
+import {checkHasTypeScriptDefaultExport, listTypeScriptImports} from '@typerionlabs/format/cells';
 
 import type {TypeScriptDiagnostic} from '#/types/compile.ts';
+
+/*
+ * Types.
+ */
+
+type ImportFaceSource = {
+  readonly source: string;
+  readonly imports: readonly string[];
+  face: string | undefined;
+};
+
+type SyntaxNode = ReturnType<typeof declarationParser.parse>['topNode'];
+
+type FaceExport = {readonly name: string; readonly isProtected: boolean};
 
 /*
  * Constants.
  */
 
-const declarationParser = parser.configure({dialect: 'ts'});
+const declarationParser = parser.configure({dialect: 'ts jsx'});
 const SOURCE_ROOT = '/notebook/';
-const EMITTED_ROOT = `${SOURCE_ROOT}out/`;
 const FACE_ROOT = `${SOURCE_ROOT}import-faces/`;
 const IMPORT_TYPE = '__TyperionImportedData';
-const PRIMITIVE_TYPES: ReadonlySet<string> = new Set([
-  'number',
-  'string',
-  'boolean',
-  'bigint',
-  'symbol',
-  'null',
-  'undefined',
-  'void',
-  'never',
-  'unknown',
-  'any'
-]);
 
 /** Callable state is opaque. Managed handles instead expose read-only payloads through `get`. */
 const READONLY_TYPE = `type ${IMPORT_TYPE}<T> =
@@ -46,28 +47,26 @@ const ASSIGNMENT_CODES: ReadonlySet<number> = new Set([2322, 2345, 2769]);
  * Helpers.
  */
 
-/** Check-only declarations leave the producer's implementation and executable exports untouched. */
-export function computeImportFaces(
-  declarations: ReadonlyMap<string, string>,
-  sources: ReadonlyMap<string, string>
-): ReadonlyMap<string, string> {
-  return new Map(
-    [...declarations].flatMap(([path, source]) => {
-      if (!path.startsWith(EMITTED_ROOT)) {
-        return [];
+/**
+ * Source-derived faces defer export types to the real module, without declaration emit.
+ * @sideEffect Caches faces by source text until their file leaves the notebook.
+ */
+export function createImportFaces() {
+  const cache = new Map<string, ImportFaceSource>();
+  return (sources: ReadonlyMap<string, string>): ReadonlyMap<string, string> => {
+    const imported = syncImportFaceSources(cache, sources);
+    const faces = new Map<string, string>();
+    for (const stem of imported) {
+      const path = [`${stem}.ts`, `${stem}.tsx`].find(candidate => sources.has(candidate));
+      const cached = path === undefined ? undefined : cache.get(path);
+      if (cached === undefined || path === undefined) {
+        continue;
       }
-      const relative = path.slice(EMITTED_ROOT.length);
-      if (!relative.startsWith('cells/') && !relative.startsWith('deps/')) {
-        return [];
-      }
-      const stem = `${SOURCE_ROOT}${relative.slice(0, -'.d.ts'.length)}`;
-      const original = sources.get(`${stem}.ts`) ?? sources.get(`${stem}.tsx`) ?? '';
-      const declared = new Set(listLocalNames(source));
-      const privateNames = listLocalNames(original).filter(name => !declared.has(name));
-      const locals = privateNames.map(name => `declare const ${name}: unknown;`).join('\n');
-      return [[`${FACE_ROOT}${relative}`, `${protectVariableTypes(source)}\n${locals}\nexport {};\n`]];
-    })
-  );
+      cached.face ??= computeImportFace(path, cached.source);
+      faces.set(`${FACE_ROOT}${stem.slice(SOURCE_ROOT.length)}.d.ts`, cached.face);
+    }
+    return faces;
+  };
 }
 
 /** Keeps the checker's explanation and drops only untyped callback noise inside its rejected call. */
@@ -125,30 +124,136 @@ function readDiagnosticText(diagnostic: TypeScriptDiagnostic): string {
   return [diagnostic.text, ...(diagnostic.messageChain ?? []).map(readDiagnosticText)].join('\n');
 }
 
-function protectVariableTypes(source: string): string {
-  const spans: {readonly from: number; readonly to: number}[] = [];
-  declarationParser.parse(source).iterate({
-    enter(ref) {
-      if (ref.name !== 'VariableDeclaration') {
-        return;
-      }
-      for (const annotation of ref.node.getChildren('TypeAnnotation')) {
-        if (!PRIMITIVE_TYPES.has(source.slice(annotation.from + 1, annotation.to).trim())) {
-          spans.push({from: annotation.from + 1, to: annotation.to});
-        }
-      }
-      return false;
+function computeImportFace(path: string, source: string): string {
+  const module = JSON.stringify(path.replace(/\.tsx?$/, ''));
+  const root = declarationParser.parse(source).topNode;
+  const variables = new Set(listVariableNames(source, root));
+  const exports: FaceExport[] = [];
+  for (let statement = root.firstChild; statement !== null; statement = statement.nextSibling) {
+    if (statement.name === 'ExportDeclaration') {
+      exports.push(...listStatementExports(source, statement, variables));
     }
-  });
-  if (spans.length === 0) {
-    return source;
+  }
+  const protectedNames = new Set(exports.filter(entry => entry.isProtected).map(entry => entry.name));
+  const forwarded = [`export * from ${module};`];
+  if (checkHasTypeScriptDefaultExport(source) && !protectedNames.has('default')) {
+    forwarded.push(`export {default} from ${module};`);
   }
   const typeName = findTypeName(source);
-  const pieces = spans.map(({from, to}, index) => {
-    const previousEnd = index === 0 ? 0 : (spans[index - 1]?.to ?? 0);
-    return `${source.slice(previousEnd, from)} ${typeName}<${source.slice(from, to).trim()}>`;
+  const protectedExports = [...protectedNames].map((name, index) => {
+    const local = `${typeName}Value${index}`;
+    // Merged type/value exports must retain both namespaces.
+    if (exports.some(entry => entry.name === name && !entry.isProtected)) {
+      forwarded.push(`import type {${JSON.stringify(name)} as ${local}} from ${module};`);
+    }
+    return `declare const ${local}: ${typeName}<typeof import(${module})[${JSON.stringify(name)}]>;\nexport {${local} as ${JSON.stringify(name)}};`;
   });
-  return `${pieces.join('')}${source.slice(spans.at(-1)?.to ?? 0)}\n${READONLY_TYPE.replaceAll(IMPORT_TYPE, typeName)}\n`;
+  const locals = listLocalNames(source)
+    .filter(name => !exports.some(entry => entry.name === name))
+    .map(name => `declare const ${name}: unknown;`);
+  return [...forwarded, ...protectedExports, ...locals, READONLY_TYPE.replaceAll(IMPORT_TYPE, typeName)].join(
+    '\n'
+  );
+}
+
+/** @sideEffect Refreshes changed sources and retires removed files from `cache`. */
+function syncImportFaceSources(
+  cache: Map<string, ImportFaceSource>,
+  sources: ReadonlyMap<string, string>
+): ReadonlySet<string> {
+  for (const path of cache.keys()) {
+    if (!sources.has(path)) {
+      cache.delete(path);
+    }
+  }
+  const imported = new Set<string>();
+  for (const [path, source] of sources) {
+    if (cache.get(path)?.source !== source) {
+      cache.set(path, {source, imports: listImportedPaths(source), face: undefined});
+    }
+    for (const dependency of cache.get(path)!.imports) {
+      imported.add(dependency);
+    }
+  }
+  return imported;
+}
+
+function listImportedPaths(source: string): readonly string[] {
+  return (listTypeScriptImports(source) ?? []).flatMap(({specifier}) => {
+    if (specifier.startsWith('cell:')) {
+      return [`${SOURCE_ROOT}cells/${specifier.slice('cell:'.length)}`];
+    }
+    if (specifier.startsWith('typerion:')) {
+      return [`${SOURCE_ROOT}deps/${specifier.slice('typerion:'.length)}`];
+    }
+    return [];
+  });
+}
+
+function listVariableNames(source: string, root: SyntaxNode): readonly string[] {
+  const names: string[] = [];
+  for (let statement = root.firstChild; statement !== null; statement = statement.nextSibling) {
+    const declaration = unwrapDeclaration(statement);
+    if (declaration.name === 'VariableDeclaration') {
+      names.push(...listLocalNames(source.slice(declaration.from, declaration.to)));
+    }
+  }
+  return names;
+}
+
+function listStatementExports(
+  source: string,
+  statement: SyntaxNode,
+  variables: ReadonlySet<string>
+): readonly FaceExport[] {
+  const declaration = unwrapDeclaration(statement);
+  if (statement.getChild('default') !== null) {
+    return [
+      {
+        name: 'default',
+        isProtected: declaration.name !== 'FunctionDeclaration' && declaration.name !== 'ClassDeclaration'
+      }
+    ];
+  }
+  if (declaration.name === 'VariableDeclaration') {
+    return listLocalNames(source.slice(declaration.from, declaration.to)).map(name => ({
+      name,
+      isProtected: true
+    }));
+  }
+  const declaredName = declaration.getChild('VariableDefinition') ?? declaration.getChild('TypeDefinition');
+  if (declaredName !== null) {
+    return [{name: source.slice(declaredName.from, declaredName.to), isProtected: false}];
+  }
+  const namespace = statement.getChild('VariableName');
+  if (statement.getChild('Star') !== null && namespace !== null) {
+    return [{name: source.slice(namespace.from, namespace.to), isProtected: true}];
+  }
+  return listGroupExports(source, statement, variables);
+}
+
+function listGroupExports(
+  source: string,
+  statement: SyntaxNode,
+  variables: ReadonlySet<string>
+): readonly FaceExport[] {
+  const exports: FaceExport[] = [];
+  const group = statement.getChild('ExportGroup');
+  for (let name = group?.firstChild; name != null; name = name.nextSibling) {
+    if (name.name !== 'VariableName') {
+      continue;
+    }
+    const local = source.slice(name.from, name.to);
+    const alias = name.nextSibling?.name === 'as' ? name.nextSibling.nextSibling : undefined;
+    exports.push({
+      name: alias == null ? local : source.slice(alias.from, alias.to),
+      isProtected: statement.getChild('type') === null && variables.has(local)
+    });
+    if (alias != null) {
+      name = alias;
+    }
+  }
+  return exports;
 }
 
 function findTypeName(source: string): string {
@@ -192,7 +297,7 @@ function listLocalNames(source: string): readonly string[] {
   return [...names];
 }
 
-function unwrapDeclaration(node: ReturnType<typeof declarationParser.parse>['topNode']) {
+function unwrapDeclaration(node: SyntaxNode) {
   if (node.name === 'ExportDeclaration' || node.name === 'AmbientDeclaration') {
     for (let child = node.firstChild; child !== null; child = child.nextSibling) {
       if (child.name.endsWith('Declaration')) {

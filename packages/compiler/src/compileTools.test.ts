@@ -40,13 +40,17 @@ describe('checkTypeScript', () => {
     const startSession = vi.fn(checker.startSession);
     const compilers = readCompilers(createCompileTools({startSession}, createFakeFetch({})));
     const base = computeBaseFiles({packages: new Map(), declarationFiles: new Map(), revision: ''});
-    const files = new Map([
-      ['/notebook/cells/source.ts', 'export const data = {old:1};'],
-      ['/notebook/cells/forward.ts', "import {data} from 'cell:source'; export const derived = data;"],
-      ['/notebook/cells/reader.ts', "import {derived} from 'cell:forward'; export const seen = derived.old;"]
-    ]);
+    const files = new Map([['/notebook/cells/source.ts', 'export const data = {old:1};']]);
     try {
       expect((await compilers.checkTypeScript(base, files)).diagnostics).toEqual([]);
+      files.set(
+        '/notebook/cells/forward.ts',
+        "import {data} from 'cell:source'; export const derived = data;"
+      );
+      files.set('/notebook/cells/reader.ts', "import {derived} from 'cell:forward'; derived.old = 2;");
+      expect(
+        (await compilers.checkTypeScript(base, files)).diagnostics.map(diagnostic => diagnostic.code)
+      ).toEqual([2540]);
       files.set('/notebook/cells/source.ts', 'export const data = {next:{n:1}};');
       files.set('/notebook/cells/reader.ts', "import {derived} from 'cell:forward'; derived.next.n = 2;");
       const checked = await compilers.checkTypeScript(base, files);

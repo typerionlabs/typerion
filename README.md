@@ -570,6 +570,12 @@ Python exports use the checked types found with TypeScript import stubs. The com
 those types through later language crossings, and editor queries reuse the latest checked types.
 Exports without a representable checked type remain `unknown`.
 
+TypeScript imports from cells and notebooks expose deeply read-only data while producer-local
+construction stays mutable. Check-only import faces refer lazily to the real exports' types and are
+cached by source text, only for modules another cell imports. Checking emits no extra declarations
+and uses the same TypeScript session as navigation. Navigation and native-language stubs read the
+authored modules rather than the read-only faces.
+
 ## Published definition positions
 
 A successful `buildNotebook` result includes `built.definitionPositionsByCell`: a map from raw cell

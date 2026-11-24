@@ -3,7 +3,7 @@ import type {PythonPackageResolver, PythonProjectFinder} from '@typerionlabs/pyt
 import {normalizePythonPackageName} from '@typerionlabs/python/names';
 
 import {createCdnClient} from '#/cdnClient.ts';
-import {computeImportFaces, describeImportWrites} from '#/importFaces.ts';
+import {createImportFaces, describeImportWrites} from '#/importFaces.ts';
 import {BUILT_IN_MODULES_PATH, computeBaseFiles, PROGRAM_ROOT} from '#/notebookProgram.ts';
 import type {BaseFiles} from '#/notebookProgram.ts';
 import {createTypeAcquisition} from '#/typeAcquisition.ts';
@@ -158,16 +158,7 @@ export function createCompileTools(
     | undefined;
   const openFiles = new Map<string, string>();
   const faceFiles = new Map<string, string>();
-  // Source declarations and navigation must never inherit a previous check's import faces.
-  const language: {
-    session: TypeScriptSession | undefined;
-    key: string | undefined;
-    files: Map<string, string>;
-  } = {
-    session: undefined,
-    key: undefined,
-    files: new Map()
-  };
+  const computeImportFaces = createImportFaces();
   // `let` because a crash replaces the discovery session.
   let discoverySession: TypeScriptSession | undefined;
   const discoveryFiles = new Map<string, string>();
@@ -355,16 +346,6 @@ export function createCompileTools(
     session = {key: base.key, session: current, base};
     return current;
   };
-  const readLanguageSession = (base: BaseFiles): TypeScriptSession => {
-    if (language.session !== undefined && language.key !== base.key) {
-      language.session.dispose();
-      language.session = undefined;
-      language.files.clear();
-    }
-    language.session ??= checker.startSession(PROGRAM_ROOT, base.files);
-    language.key = base.key;
-    return language.session;
-  };
   /** A request the session couldn't serve leaves it as it was. Only a crash ends it. */
   const dropCrashed = (current: TypeScriptSession): void => {
     if (!current.readHasCrashed()) {
@@ -376,29 +357,20 @@ export function createCompileTools(
       openFiles.clear();
       faceFiles.clear();
     }
-    if (language.session === current) {
-      language.session = undefined;
-      language.files.clear();
-    }
   };
   const checkTypeScript = async (
     base: BaseFiles,
     files: ReadonlyMap<string, string>
   ): Promise<TypeScriptCheck> => {
     const current = readSession(base);
-    const source = readLanguageSession(base);
     try {
       syncOpenFiles(current, openFiles, files);
-      syncOpenFiles(source, language.files, files);
-      const declarations =
-        files.size === 0 ? new Map<string, string>() : source.declarations([...files.keys()]);
-      const faces = computeImportFaces(declarations, files);
+      const faces = computeImportFaces(files);
       syncOpenFiles(current, faceFiles, faces);
       const checked = await current.check(computeCheckPaths(files));
       return {...checked, diagnostics: describeImportWrites(checked.diagnostics, files)};
     } catch (error) {
       dropCrashed(current);
-      dropCrashed(source);
       throw error;
     }
   };
@@ -451,10 +423,15 @@ export function createCompileTools(
         declarationFiles: acquisition.getFiles(),
         revision: acquisition.getRevision()
       });
-    const current = readLanguageSession(base);
+    const current = readSession(base);
     const files = computeFiles(openFiles);
     try {
-      syncOpenFiles(current, language.files, files);
+      // Navigation and native stubs read authored types, not the check-only import view.
+      for (const path of faceFiles.keys()) {
+        current.close(path);
+        faceFiles.delete(path);
+      }
+      syncOpenFiles(current, openFiles, files);
       return ask(current, files);
     } catch (error) {
       dropCrashed(current);
