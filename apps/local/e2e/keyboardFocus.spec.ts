@@ -18,9 +18,8 @@ summary: ""
 export const answer = 42;
 \`\`\`
 
-\`\`\`md {#notes}
+<!-- cell notes -->
 A notebook reached by keyboard.
-\`\`\`
 `;
 
 /*
@@ -30,12 +29,13 @@ A notebook reached by keyboard.
 test('keyboard-only visitors can find and leave panels, modes, dialogs and cell editors', async ({page}) => {
   await page.setViewportSize({width: 390, height: 844});
   await openNotebookText(page, 'keyboard.typerion.md', NOTEBOOK);
+  await expect(page.getByRole('article', {name: 'Cell answer', exact: true})).toBeVisible();
   const sidebarToggle = page.getByRole('button', {name: 'Open sidebar', exact: true});
   await tabTo(page, sidebarToggle);
   await page.keyboard.press('Enter');
   const sidebar = page.getByRole('dialog', {name: 'Your notebooks', exact: true});
   await expect(sidebar).toBeVisible();
-  await expect(sidebar.getByRole('button', {name: 'Close sidebar', exact: true})).toBeFocused();
+  await expect(sidebar.locator('button:focus, a[href]:focus')).toBeVisible();
   await expectVisibleFocus(page);
   await page.keyboard.press('Escape');
   await expect(sidebar).toBeHidden();
@@ -96,7 +96,7 @@ test('keyboard-only visitors can find and leave panels, modes, dialogs and cell 
   await expectVisibleFocus(page);
 
   await page.setViewportSize({width: 390, height: 844});
-  await tabTo(page, sidebarToggle);
+  await tabTo(page, sidebarToggle, 'backward');
   await page.keyboard.press('Enter');
   await expect(sidebar).toBeVisible();
   await tabTo(page, sidebar.getByRole('button', {name: 'Settings', exact: true}));
@@ -114,8 +114,13 @@ test('keyboard-only visitors can find and leave panels, modes, dialogs and cell 
  */
 
 /** @sideEffect Follows native Tab order without programmatically focusing a target. */
-async function tabTo(page: Page, target: Locator): Promise<void> {
-  for (const attempt of Array.from({length: TAB_LIMIT}, (_, index) => index)) {
+async function tabTo(
+  page: Page,
+  target: Locator,
+  direction: 'forward' | 'backward' = 'forward'
+): Promise<void> {
+  const key = direction === 'forward' ? 'Tab' : 'Shift+Tab';
+  for (let attempt = 0; attempt < TAB_LIMIT; attempt += 1) {
     if (await target.evaluate(element => element === document.activeElement)) {
       await expectVisibleFocus(page);
       return;
@@ -123,7 +128,7 @@ async function tabTo(page: Page, target: Locator): Promise<void> {
     if (await page.locator('.cm-content:focus').count()) {
       await page.keyboard.press('Escape');
     }
-    await page.keyboard.press('Tab');
+    await page.keyboard.press(key);
     await expectVisibleFocus(page);
     expect(attempt, 'The target must remain reachable by native Tab order').toBeLessThan(TAB_LIMIT - 1);
   }

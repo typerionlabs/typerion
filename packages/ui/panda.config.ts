@@ -68,8 +68,9 @@ export default defineConfig({
       // device that can't hover from ever drawing it. A press shows past a hover.
       hover: {'@media (hover: hover)': {'&[data-hovered]:not([data-pressed])': '@slot'}},
       focus: '&[data-focused]',
-      // Native focus also covers script-restored focus that React Aria has not marked.
-      focusVisible: '&:is([data-focus-visible], :focus-visible)',
+      // React Aria may load after a press. Native focus decides a focused control's ring, while
+      // wrappers around focused inputs keep React Aria's state.
+      focusVisible: '&:is(:focus-visible, [data-focus-visible]:not(:focus))',
       // A native element's hover, for a control that must work before React Aria's code loads. Gated
       // the same way, so a tap never leaves it stuck on.
       nativeHover: {'@media (hover: hover)': {'&:hover': '@slot'}},
