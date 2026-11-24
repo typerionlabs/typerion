@@ -35,6 +35,7 @@ replace a value with `.set()` rather than changing what `.get()` returns.
 This protects data, not every kind of state. Typed arrays, Map, Set, Date, class instances, functions,
 page elements, File, Blob and objects with getters or setters are not frozen. Native Python and R
 objects and SQL session state keep their existing behavior.
+Objects that reject inspection or freezing are outside this guarantee too.
 
 Protecting new data is limited to 100,000 plain objects and arrays with 500,000 own properties per
 publication. A larger result fails with a request to share less data. Already protected data can pass

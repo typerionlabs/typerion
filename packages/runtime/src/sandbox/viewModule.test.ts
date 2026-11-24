@@ -93,6 +93,7 @@ describe('createViewModule', () => {
       },
       {pick: 'point'}
     );
+    second.value = 9;
     session.endBody();
     session.finish({picked});
     expect(
@@ -102,7 +103,6 @@ describe('createViewModule', () => {
       })
     ).toBe(true);
     expect(picked.get()).toMatchObject({row: second});
-    second.value = 9;
     const data = face.readTable();
     expect(data).toBeDefined();
     if (data === undefined) {

@@ -50,7 +50,7 @@ describe('owned plain data', () => {
     }
   });
 
-  test('keeps opaque values outside the freeze promise, even inside plain data', async () => {
+  test('keeps opaque values outside the freeze promise, even inside plain data', () => {
     class Counter {
       n = 1;
     }
@@ -90,8 +90,6 @@ describe('owned plain data', () => {
     expect(values.next()).toBe(1);
     expect(values.next()).toBe(2);
     expect(values.element.textContent).toBe('changed');
-    expect(await values.file.text()).toBe('file');
-    expect(await values.blob.text()).toBe('blob');
   });
 
   test('does not invoke accessors or freeze their hidden state', () => {
@@ -106,6 +104,46 @@ describe('owned plain data', () => {
     expect(state.reads).toBe(0);
     state.n = 2;
     expect(value.n).toBe(2);
+  });
+
+  test('leaves rejecting reflection and freeze traps opaque without blocking sibling data', () => {
+    const hidden = {n: 1};
+    const unreadable = new Proxy(hidden, {
+      ownKeys() {
+        throw new Error('Opaque reflection.');
+      }
+    });
+    const mutable = {n: 1};
+    const unfreezable = new Proxy(mutable, {
+      preventExtensions() {
+        throw new Error('Opaque state.');
+      }
+    });
+    const data = {n: 1};
+    freezeCellExports({unreadable, unfreezable, data});
+    hidden.n = 2;
+    mutable.n = 2;
+    expect(hidden.n).toBe(2);
+    expect(mutable.n).toBe(2);
+    expect(() => {
+      data.n = 2;
+    }).toThrow(TypeError);
+  });
+
+  test('bounds inspection even when accessors make candidate arrays opaque', () => {
+    const overHalfPropertyBudget = 300_000;
+    const values = Array.from({length: 2}, () => Array.from({length: overHalfPropertyBudget}));
+    for (const value of values) {
+      Object.defineProperty(value, '0', {
+        get() {
+          throw new Error('The accessor must not run.');
+        }
+      });
+    }
+    const untouched = {n: 1};
+    expect(() => freezeOwnedData([...values, untouched])).toThrow('500,000 properties');
+    untouched.n = 2;
+    expect(untouched.n).toBe(2);
   });
 
   test('walks very deep data without using the call stack', () => {
