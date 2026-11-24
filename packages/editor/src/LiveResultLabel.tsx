@@ -3,6 +3,7 @@ import {useEffect, useId, useLayoutEffect, useRef, useState} from 'react';
 import type {CellRun} from '#/runStates.ts';
 import {BUSY_DELAY_MS} from '#/statusSettler.ts';
 import type {PreparedTemplate} from '#/types/reader.ts';
+import {css, cx} from '#styled-system/css/index.js';
 
 /*
  * Components.
@@ -53,11 +54,32 @@ export default function LiveResultLabel({
     };
   }, [description, descriptionId]);
   return (
-    <span ref={labelRef} id={descriptionId} className={className} data-placement={label} title={description}>
+    <span
+      ref={labelRef}
+      id={descriptionId}
+      className={cx(className, liveLabel)}
+      data-placement={label}
+      title={description}
+    >
       {description ?? defaultLabel}
     </span>
   );
 }
+
+/*
+ * Styles.
+ */
+
+const liveLabel = css({
+  '&[data-placement=overlay]': {
+    position: 'absolute',
+    insetBlockStart: 'none',
+    insetInlineStart: 'output',
+    maxWidth: 'calc(100% - 2 * {spacing.output})',
+    transform: 'translateY(-50%)',
+    backgroundColor: 'surface'
+  }
+});
 
 /*
  * Hooks.
@@ -103,7 +125,7 @@ function checkHasRetainedResult(
   textSource: string | undefined,
   prepared: PreparedTemplate | undefined
 ): boolean {
-  if (run.completedRevision === 0 || run.isRecorded) {
+  if (run.completedRevision === 0) {
     return false;
   }
   if (

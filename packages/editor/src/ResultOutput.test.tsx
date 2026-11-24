@@ -27,7 +27,7 @@ const GOOD = applyRuntimeMessage(NO_RUN, {
  */
 
 test('a published record stays unmarked until a successful live result replaces it', async () => {
-  const recorded = {...GOOD, completedRevision: 0, isRecorded: true};
+  const recorded = {...GOOD, completedRevision: 0};
   const draw = (run: CellRun) => (
     <ResultOutput cellName="a" run={run} label="overlay">
       <p>110</p>

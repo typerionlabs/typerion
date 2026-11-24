@@ -38,7 +38,7 @@ export function ResultOutput({
   readonly className?: string;
   readonly children: ReactNode;
 }) {
-  const hasLiveResult = run.completedRevision > 0 && !run.isRecorded;
+  const hasLiveResult = run.completedRevision > 0;
   const pendingLabel = label === 'heading' ? <span className={resultLabel}>Output</span> : undefined;
   return (
     <section className={cx(result, className)} aria-label={`Output of cell ${cellName}`} {...HELD_OUTPUT}>
@@ -87,13 +87,5 @@ const resultLabel = css({
   color: 'text.muted',
   whiteSpace: 'nowrap',
   overflow: 'hidden',
-  textOverflow: 'ellipsis',
-  '&[data-placement=overlay]': {
-    position: 'absolute',
-    insetBlockStart: 'none',
-    insetInlineStart: 'output',
-    maxWidth: 'calc(100% - 2 * {spacing.output})',
-    transform: 'translateY(-50%)',
-    backgroundColor: 'surface'
-  }
+  textOverflow: 'ellipsis'
 });

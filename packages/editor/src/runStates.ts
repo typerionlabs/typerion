@@ -39,8 +39,6 @@ export type CellRun = {
   readonly startedAtMs: number | undefined;
   /** Advances only when the runtime commits a successful output, not on reader moves or failures. */
   readonly completedRevision: number;
-  /** A version's recorded result stays unmarked until a live result replaces it. */
-  readonly isRecorded: boolean;
   /** The checked inputs behind the last successful result, retained through failures. */
   readonly resultInputs: ResultInputs | undefined;
   readonly outdated: string | undefined;
@@ -167,7 +165,6 @@ export const IDLE_RUN: CellRun = {
   status: 'idle',
   startedAtMs: undefined,
   completedRevision: 0,
-  isRecorded: false,
   resultInputs: undefined,
   outdated: undefined,
   durationMs: undefined,
@@ -369,7 +366,6 @@ export function applyRuntimeMessage(run: NotebookRun, message: RuntimeMessage): 
           completeResultInputs(run, message.runId, message.name, {
             ...settleNext(cell),
             status: 'finished',
-            isRecorded: false,
             startedAtMs: undefined,
             completedRevision: cell.completedRevision + 1,
             durationMs: message.durationMs,

@@ -64,7 +64,6 @@ function computeRecordedCell(snapshot: RecordedCellSnapshot, textSource: CellRun
   if (snapshot.status === 'finished') {
     return {
       ...shared,
-      isRecorded: true,
       exports: [...snapshot.exports],
       controls: reviveRecordedControls(snapshot.controls),
       display: snapshot.display === undefined ? undefined : reviveRecordedDisplay(snapshot.display)
