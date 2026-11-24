@@ -1,24 +1,14 @@
-import type {InspectedLevel, RuntimeHost, RuntimeLoad} from '@typerionlabs/runtime';
+import type {InspectedLevel, RuntimeLoad} from '@typerionlabs/runtime';
 import {ValueTree} from '@typerionlabs/ui';
 import type {ValueSeparator, ValueTreeNode} from '@typerionlabs/ui';
 import {useEffect, useEffectEvent, useRef, useState} from 'react';
 
 import type {CellRun} from '#/runStates.ts';
+import type {ValueInspection} from '#/valueInspection.ts';
 
 /*
  * Types.
  */
-
-/**
- * What an inspector needs from the cell around it, which keeps the open rows so they outlast the
- * inspector itself, as when a failed run shows no exports for a while.
- */
-export type ValueInspection = {
-  readonly runtimeLoad: RuntimeLoad;
-  readonly expandedIds: ReadonlySet<string>;
-  readonly onExpandedChange: (expandedIds: ReadonlySet<string>) => void;
-  readonly onInspect: RuntimeHost['inspectValue'];
-};
 
 /**
  * What the inspector last heard of one open level: the runtime's answer, `waiting` while no runtime
@@ -125,16 +115,23 @@ export function ValueInspector({
       }
     }
   };
-  const nodes = run.exports.map(entry =>
-    computeValueNode(
+  const nodes = run.exports.flatMap(entry => {
+    const id = computeId(entry.name, []);
+    const node = computeValueNode(
       {levels, notes: NOTES_BY_LOAD[runtimeLoad]},
-      computeId(entry.name, []),
+      id,
       entry.name,
       '=',
       entry.preview,
       entry.isExpandable
-    )
-  );
+    );
+    return entry.isPageElement === true
+      ? [
+          node,
+          computeNote(id, `A page element. Add it to the cell's view to show it: view.append(${entry.name}).`)
+        ]
+      : [node];
+  });
   // An effect event, so only a new run, the runtime coming up, or the inspector showing again asks,
   // never a new answer. Only the levels a reader sees ask: an open row under a closed one, or under an
   // export the run no longer has, waits until shown.
@@ -149,19 +146,6 @@ export function ValueInspector({
   return (
     <ValueTree aria-label={label} nodes={nodes} expandedIds={expandedIds} onExpandedChange={changeExpanded} />
   );
-}
-
-/*
- * Hooks.
- */
-
-/** The open rows of a cell's inspector, kept by the cell's output, which outlasts any one run's exports. */
-export function useValueInspection(
-  onInspect: RuntimeHost['inspectValue'],
-  runtimeLoad: RuntimeLoad
-): ValueInspection {
-  const [expandedIds, setExpandedIds] = useState<ReadonlySet<string>>(new Set());
-  return {runtimeLoad, expandedIds, onExpandedChange: setExpandedIds, onInspect};
 }
 
 /*

@@ -17,8 +17,15 @@ const EDITOR_KEYBOARD_HINT =
  * Components.
  */
 
-/** Every editor on the page is described by this one hidden line. */
-export function EditorKeyboardHint() {
+/** Describes every editor once, with a quiet reminder beside the editor that has keyboard focus. */
+export function EditorKeyboardHint({placement = 'description'}: {placement?: 'description' | 'inline'}) {
+  if (placement === 'inline') {
+    return (
+      <p className={inlineHint} aria-hidden="true">
+        Escape, then Tab to leave the editor.
+      </p>
+    );
+  }
   return (
     <p className={hint} id={EDITOR_KEYBOARD_HINT_ID}>
       {EDITOR_KEYBOARD_HINT}
@@ -31,3 +38,16 @@ export function EditorKeyboardHint() {
  */
 
 const hint = css({srOnly: true});
+
+const inlineHint = css({
+  margin: 'none',
+  paddingInline: 'code',
+  paddingBlock: 'control.gap',
+  color: 'text.muted',
+  fontFamily: 'body',
+  fontSize: 'hint',
+  visibility: 'hidden',
+  '[data-cell-editor]:has(.cm-content:focus-visible, [data-editor-stand-in]:focus-visible) > &': {
+    visibility: 'visible'
+  }
+});

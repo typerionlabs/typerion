@@ -40,7 +40,7 @@ test('Edit and Preview switch from a field, but their shortcut leaves a native m
   await userEvent.click(screen.getByRole('textbox', {name: 'Draft source'}));
   await userEvent.keyboard(MODE_KEYS);
   await expect.element(edit).toBeChecked();
-  await userEvent.click(preview);
+  await userEvent.click(preview.element());
   await expect.element(preview).toBeChecked();
   expect((await axe.run(screen.container)).violations).toEqual([]);
 });

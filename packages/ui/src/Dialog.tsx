@@ -2,6 +2,7 @@ import type {ReactNode} from 'react';
 import {Dialog as AriaDialog, Heading, Modal, ModalOverlay} from 'react-aria-components';
 
 import {Button} from '#/Button.tsx';
+import {handleOverlayFocus} from '#/overlayFocus.ts';
 import {PendingLabel} from '#/Spinner.tsx';
 import {dialog} from '#styled-system/recipes/index.js';
 
@@ -99,7 +100,11 @@ function DialogFrame({
       isKeyboardDismissDisabled={isBusy}
     >
       <Modal className={classes.modal}>
-        <AriaDialog className={classes.dialog} role={role}>
+        <AriaDialog
+          className={classes.dialog}
+          role={role}
+          render={props => <section {...props} onFocusCapture={handleOverlayFocus} />}
+        >
           <Heading slot="title" className={classes.heading}>
             {title}
           </Heading>

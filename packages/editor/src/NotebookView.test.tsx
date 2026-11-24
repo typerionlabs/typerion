@@ -387,7 +387,7 @@ test('Preview keeps its captured author draft when the pending check fills its P
   const screen = await render(<Page host={host} queryClient={new QueryClient()} id="packages" />);
   await vi.waitFor(() => expect(state.checks).toHaveLength(1));
   const mode = screen.getByRole('radiogroup', {name: 'Mode', exact: true});
-  await userEvent.click(mode.getByRole('radio', {name: 'Preview', exact: true}));
+  await userEvent.click(mode.getByRole('radio', {name: 'Preview', exact: true}).element());
   const pin = {
     version: '4.16.0',
     sha256: '353eb2f34c09d098b2880eee8bef21832eae6d174f48c5762fff7e5fcb74d01d'
@@ -790,7 +790,7 @@ test("a recording by Preview's own run is no change by the author, so Preview op
     runtime.report(finishedQuery(WIDENED_LAUNCH_COLUMNS));
     return 1;
   });
-  await userEvent.click(mode.getByRole('radio', {name: 'Preview', exact: true}));
+  await userEvent.click(mode.getByRole('radio', {name: 'Preview', exact: true}).element());
   await vi.waitFor(() => {
     for (const checked of state.checks) {
       checked.resolve(successfulCheck(checked.notebook));

@@ -393,9 +393,9 @@ test('a host-owned opening note stays dismissed through edits, saving and presen
   await expect
     .poll(async () => (await host.store.readSaved(OTHER_ID))?.savedText)
     .toContain('After the opening note');
-  await screen.getByRole('radio', {name: 'Preview', exact: true}).click();
+  await userEvent.click(screen.getByRole('radio', {name: 'Preview', exact: true}).element());
   await expect.element(screen.getByRole('radio', {name: 'Preview', exact: true})).toBeChecked();
-  await screen.getByRole('radio', {name: 'Edit', exact: true}).click();
+  await userEvent.click(screen.getByRole('radio', {name: 'Edit', exact: true}).element());
   await expect.element(screen.getByRole('textbox', {name: 'Title'})).toHaveValue('After the opening note');
   await expect.element(screen.getByRole('complementary', {name: 'Opening note'})).not.toBeInTheDocument();
 });
@@ -427,7 +427,7 @@ test('edit-only controls precede the mode switch and leave the remaining control
     theme.element().getBoundingClientRect().left
   );
   const fixed = [mode, publish, theme].map(control => control.element().getBoundingClientRect().left);
-  await screen.getByRole('radio', {name: 'Preview', exact: true}).click();
+  await userEvent.click(screen.getByRole('radio', {name: 'Preview', exact: true}).element());
   await expect.element(screen.getByRole('radio', {name: 'Preview', exact: true})).toBeChecked();
   await expect.element(run).not.toBeInTheDocument();
   await expect.element(dependencies).not.toBeInTheDocument();
@@ -1678,7 +1678,7 @@ test('title focus preserves an editing selection and reveals Edit from Preview w
   expect((title.element() as HTMLTextAreaElement).selectionStart).toBe(2);
   expect((title.element() as HTMLTextAreaElement).selectionEnd).toBe(5);
   await screen.getByRole('button', {name: 'Focus after answer'}).click();
-  await screen.getByRole('radio', {name: 'Preview', exact: true}).click();
+  await userEvent.click(screen.getByRole('radio', {name: 'Preview', exact: true}).element());
   await expect.element(screen.getByRole('radio', {name: 'Preview', exact: true})).toBeChecked();
   await expect.element(title).not.toBeInTheDocument();
   answer.resolve();
@@ -1797,7 +1797,7 @@ test('beside the open sidebar, no cell control or line of prose sits under an op
     .poll(() => computeRightmost(readLineBoxes(findProse(screen.container))))
     .toBeLessThanOrEqual(readLeftEdge(panel) + EDGE_SLOP_PX);
 
-  await screen.getByRole('radio', {name: 'Preview', exact: true}).click();
+  await userEvent.click(screen.getByRole('radio', {name: 'Preview', exact: true}).element());
   await expect.element(screen.getByRole('radio', {name: 'Preview', exact: true})).toBeChecked();
   await expect
     .poll(() => computeRightmost(readLineBoxes(findProse(screen.container))))
@@ -1812,7 +1812,7 @@ test('opening and closing a side panel hands focus back to its opener and keeps 
   const opener = screen.getByRole('button', {name: TOOLS_LABEL, exact: true});
 
   const panel = await openToolsPanel(screen);
-  await expect.element(screen.getByRole('heading', {name: TOOLS_TITLE})).toHaveFocus();
+  await expect.element(screen.getByRole('button', {name: CLOSE_PANEL_LABEL})).toHaveFocus();
   await expect
     .poll(() => topCell.element().getBoundingClientRect().right)
     .toBeLessThanOrEqual(readLeftEdge(panel) + EDGE_SLOP_PX);
@@ -1889,10 +1889,10 @@ test('mode changes and a real side panel keep the fixed bar controls in place', 
     expect(readFixedBarBoxes(screen.container)).toEqual(before);
   };
 
-  await preview.click();
+  await userEvent.click(preview.element());
   await expect.element(preview).toBeChecked();
   expectFixedBar();
-  await edit.click();
+  await userEvent.click(edit.element());
   await expect.element(edit).toBeChecked();
   expectFixedBar();
   await expect.element(prose).toBeVisible();
@@ -1914,17 +1914,17 @@ test('mode changes and a real side panel keep the fixed bar controls in place', 
   expect(prose.element().getBoundingClientRect().width).toBe(proseBefore.width);
 
   await openToolsPanel(screen);
-  await preview.click();
+  await userEvent.click(preview.element());
   await expect.element(preview).toBeChecked();
   expectFixedBar();
-  await edit.click();
+  await userEvent.click(edit.element());
   await expect.element(edit).toBeChecked();
   expectFixedBar();
   await screen.getByRole('button', {name: CLOSE_PANEL_LABEL}).click();
   await expect.element(screen.getByRole('region', {name: TOOLS_TITLE})).not.toBeInTheDocument();
   expectFixedBar();
   await openToolsPanel(screen);
-  await expect.element(screen.getByRole('heading', {name: TOOLS_TITLE})).toHaveFocus();
+  await expect.element(screen.getByRole('button', {name: CLOSE_PANEL_LABEL})).toHaveFocus();
   await userEvent.keyboard('{Escape}');
   await expect.element(screen.getByRole('region', {name: TOOLS_TITLE})).not.toBeInTheDocument();
   expectFixedBar();
@@ -2126,7 +2126,7 @@ function findPageBar(container: Element): Element {
 function readBarLayout(bar: Element): {width: number; starts: number[]} {
   return {
     width: Math.round(bar.getBoundingClientRect().width),
-    starts: [...bar.querySelectorAll('button, [role="radio"]')].map(control =>
+    starts: [...bar.querySelectorAll('button, [data-segment]')].map(control =>
       Math.round(control.getBoundingClientRect().left)
     )
   };

@@ -2,6 +2,7 @@ import {useEffect, useEffectEvent, useLayoutEffect, useRef} from 'react';
 import type {ReactNode, RefObject} from 'react';
 import {Sheet as AriaSheet, SheetContent, SheetOverlay} from 'react-aria-components';
 
+import {focusOverlayControl, handleOverlayFocus} from '#/overlayFocus.ts';
 import {sheet} from '#styled-system/recipes/index.js';
 
 /*
@@ -123,6 +124,7 @@ export function Sheet({
           className={classes.content}
           aria-label={'text' in label ? label.text : undefined}
           aria-labelledby={'headingId' in label ? label.headingId : undefined}
+          render={props => <section {...props} onFocusCapture={handleOverlayFocus} />}
         >
           {children}
           {onExited !== undefined && (
@@ -229,7 +231,7 @@ function useCover({
   useEffect(() => {
     const content = contentRef.current;
     if (isOpen && !isCovered && content !== null && !content.contains(document.activeElement)) {
-      content.focus({preventScroll: true});
+      focusOverlayControl(content);
     }
   }, [isOpen, isCovered, contentRef]);
   useLayoutEffect(() => {

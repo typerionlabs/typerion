@@ -1,6 +1,8 @@
 import type {HotkeyChord} from '@tanstack/react-hotkeys';
+import {useContext, useEffect} from 'react';
 import type {ReactNode} from 'react';
-import {TooltipTrigger} from 'react-aria-components';
+import {TooltipTrigger, TooltipTriggerStateContext} from 'react-aria-components';
+import {flushSync} from 'react-dom';
 
 import {TOOLTIP_DELAY_MS, useTooltipPopup} from '#/tooltipLoad.ts';
 import {tooltip} from '#styled-system/recipes/index.js';
@@ -32,8 +34,30 @@ export function Tooltip({label, shortcut, isDisabled, children}: TooltipProps) {
     <span className={tooltip().anchor} onPointerEnter={startLoad} onFocus={startLoad}>
       <TooltipTrigger delay={TOOLTIP_DELAY_MS} isDisabled={isDisabled}>
         {children}
+        <TooltipEscape />
         {Popup !== undefined && <Popup label={label} shortcut={shortcut} kind="name" />}
       </TooltipTrigger>
     </span>
   );
+}
+
+/**
+ * React Aria consumes Escape at document capture. Close the tooltip before that listener so the same
+ * key can still dismiss the enclosing panel or dialog.
+ */
+function TooltipEscape() {
+  const state = useContext(TooltipTriggerStateContext);
+  useEffect(() => {
+    if (state === null || !state.isOpen) {
+      return undefined;
+    }
+    const dismiss = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        flushSync(() => state.close(true));
+      }
+    };
+    window.addEventListener('keydown', dismiss, true);
+    return () => window.removeEventListener('keydown', dismiss, true);
+  }, [state]);
+  return null;
 }

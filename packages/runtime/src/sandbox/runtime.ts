@@ -4262,9 +4262,35 @@ function stopCellRun(cellName: string): void {
  */
 function describeExport(exportName: string, value: unknown): ExportPreview {
   const preview = describeExportPreview(exportName, value);
+  if (checkIsPageElement(value)) {
+    return {name: exportName, preview, isPageElement: true};
+  }
   return checkIsExpandable(value)
     ? {name: exportName, preview, isExpandable: true}
     : {name: exportName, preview};
+}
+
+function checkIsPageElement(value: unknown): boolean {
+  if (!isNode(value)) {
+    return false;
+  }
+  try {
+    return value.nodeType === Node.ELEMENT_NODE || value.nodeType === Node.DOCUMENT_FRAGMENT_NODE;
+  } catch {
+    return false;
+  }
+}
+
+/** Native node checks still work after an element's originating iframe is removed. */
+function isNode(value: unknown): value is Node {
+  try {
+    if (!(value as Node | undefined)?.nodeType) {
+      return false;
+    }
+    return Node.prototype.isSameNode.call(value, value as Node);
+  } catch {
+    return false;
+  }
 }
 
 /**

@@ -5,6 +5,7 @@ import {breakpoints} from '#/breakpoints.ts';
 import {closeGlyph} from '#/glyphs.tsx';
 import {IconButton} from '#/IconButton.tsx';
 import {useMediaQuery} from '#/lib/mediaQuery.ts';
+import {focusOverlayControl} from '#/overlayFocus.ts';
 import {Sheet} from '#/Sheet.tsx';
 import {sidePanel} from '#styled-system/recipes/index.js';
 
@@ -36,8 +37,8 @@ const SHEET_QUERY = `(width < ${breakpoints.panelSheet})`;
  */
 
 /**
- * A labelled region that pushes or covers the page. Its heading takes focus as it opens, Escape closes
- * it, Tab carries on into the page, and focus returns to its opener unless the reader has moved on.
+ * A labeled region that pushes or covers the page. Its first control takes focus as it opens, Escape
+ * closes it, Tab carries on into the page, and focus returns to its opener unless the reader moved on.
  * Below the sheet breakpoint it uses the sheet's modal focus instead.
  */
 export function SidePanel({title, isOpen, onClose, actions, children}: SidePanelProps) {
@@ -96,7 +97,9 @@ function BesidePanel({
   const classes = sidePanel();
   const sectionRef = useRef<HTMLElement>(null);
   useEffect(() => {
-    sectionRef.current?.querySelector<HTMLElement>(`[id="${headingId}"]`)?.focus({preventScroll: true});
+    if (sectionRef.current !== null) {
+      focusOverlayControl(sectionRef.current);
+    }
   }, [headingId]);
   const closeOnEscape = (event: KeyboardEvent<HTMLElement>): void => {
     if (event.key === 'Escape' && !event.defaultPrevented) {

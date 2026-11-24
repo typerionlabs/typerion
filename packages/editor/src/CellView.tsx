@@ -42,8 +42,9 @@ import {TextProse} from '#/TextProse.tsx';
 import type {PreparedTextTemplate, TextMarks} from '#/textTemplate.ts';
 import type {DataGridActions} from '#/types/dataGrid.ts';
 import type {CellEditorLinks, CellSourceView} from '#/types/source.ts';
-import {useValueInspection, ValueInspector} from '#/ValueInspector.tsx';
-import type {ValueInspection} from '#/ValueInspector.tsx';
+import {useValueInspection} from '#/valueInspection.ts';
+import type {ValueInspection} from '#/valueInspection.ts';
+import {ValueInspector} from '#/ValueInspector.tsx';
 import {css, cva} from '#styled-system/css/index.js';
 import {token} from '#styled-system/tokens/index.js';
 

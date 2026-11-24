@@ -97,6 +97,9 @@ const SOURCE_MODES: Readonly<Partial<Record<CellEditorLanguage, CompletionSource
   md: 'markdown'
 };
 
+/** Matches CodeMirror's escape hatch while language and Vim handlers consume Escape first. */
+const TAB_ESCAPE_MS = 2_000;
+
 const liveRegionClass = css({srOnly: true});
 
 const bibtexParser: StreamParser<BibtexState> = {
@@ -197,11 +200,19 @@ export function createCellEditorView(options: {
         // Editable content is focusable already. Saying so lets accessibility checks see that the
         // scrolling editor is reachable by keyboard.
         EditorView.contentAttributes.of({tabindex: '0', 'aria-describedby': EDITOR_KEYBOARD_HINT_ID}),
+        EditorView.domEventObservers({
+          keydown: (event, editorView) => {
+            if (event.key === 'Escape' && !event.isComposing) {
+              editorView.setTabFocusMode(TAB_ESCAPE_MS);
+            }
+          }
+        }),
         // Code keeps its lines, so a long one scrolls sideways while it's typed. Once the author moves on
         // in the page, at any width, the cell shows each line's start again, which on a phone would
         // otherwise stay scrolled away. A switch to another window or app leaves the line where it was.
         EditorView.domEventHandlers({
           blur: (_event, editorView) => {
+            editorView.setTabFocusMode(false);
             if (editorView.dom.ownerDocument.hasFocus()) {
               editorView.scrollDOM.scrollLeft = 0;
             }

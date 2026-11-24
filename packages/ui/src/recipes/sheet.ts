@@ -1,5 +1,7 @@
 import {defineSlotRecipe} from '@pandacss/dev';
 
+import {OVERLAY_FOCUS_RING} from '#/theme/overlayFocus.ts';
+
 /** A sheet over the whole window from one edge, and the content it scrolls. */
 export const sheetRecipe = defineSlotRecipe({
   className: 'sheet',
@@ -16,7 +18,8 @@ export const sheetRecipe = defineSlotRecipe({
       padding: 'sheet',
       overflowY: 'auto',
       color: 'text',
-      outline: 'none'
+      outline: 'none',
+      ...OVERLAY_FOCUS_RING
     }
   }
 });

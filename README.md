@@ -1342,6 +1342,16 @@ imports. TypeScript source and Markdown's live `${…}` expressions have hover, 
 help, definition and reference navigation, and symbol rename. Plain prose and literal code stay outside
 the language service.
 
+Edit and Preview use a single-select toggle group. Tab enters and leaves without changing the mode.
+Arrow keys move focus. Space or Enter selects the focused mode. Icon-only choices show their name
+and shortcut on hover and keyboard focus, never touch. A focused choice keeps focus while it is
+temporarily unavailable, but cannot change the selection.
+
+Code and Markdown editors use Tab to indent. Press Escape, then Tab, to move on, even when Escape
+also dismisses a completion or language popup.
+Each editor has an accessible description and a quiet keyboard-focus hint. Its hint reserves its
+space so entering or leaving the editor does not move the cells below it.
+
 Source edits check once typing pauses, even while cells are still running. Recorded R types and SQL
 columns update immediately, with batched redraws that leave the pending source check on schedule.
 
@@ -1463,6 +1473,9 @@ The host puts `READER_SHELL_HEAD_SCRIPT` in its document head, and passes `Defer
 remounts the reader or its running cells. The host supplies its script renderer through `Script`,
 just as it does for `AppShell`.
 
+Reader cells load value inspection separately, only when they have exports to show. Open rows stay
+with the cell output so loading the inspector never resets their state.
+
 App lists draw cached rows while refreshing and keep them beside a refresh error. Known-empty
 local lists show the empty state at once. An uncached account list uses delayed skeleton rows.
 Opening a draft keeps its listed title in the page bar and heading while blocks reserve its cell
@@ -1494,6 +1507,12 @@ so no layout returns as the window narrows.
 `SidePanel` keeps its original opener across responsive layout changes. Closing its sheet returns
 focus after the overlay leaves the document. A pushing or covering panel returns focus as it closes,
 unless the reader has moved focus elsewhere.
+
+Panels, sheets and dialogs focus their first available control on opening. Confirmations start on
+Cancel, before the destructive action. Focus rings also cover native script-restored focus, so closing
+an overlay visibly returns to its opener. A panel heading keeps a ring when updated content moves
+focus there.
+A focused control's name tooltip dismisses with its enclosing overlay on the same Escape press.
 
 `Sheet`'s optional `onExited` callback runs once per close after the overlay is removed, including
 with reduced motion. Unmounting an open sheet or widening it into a panel does not report a close.

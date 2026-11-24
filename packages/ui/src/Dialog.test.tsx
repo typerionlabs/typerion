@@ -1,4 +1,5 @@
 import '#/index.css';
+import axe from 'axe-core';
 import {useState} from 'react';
 import {expect, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
@@ -15,13 +16,17 @@ test('a dialog takes focus as it opens, and Escape gives it back to what opened 
   const screen = await render(<SettingsDemo isBusy={false} />);
   const opener = screen.getByRole('button', {name: 'Settings'});
 
-  await userEvent.click(opener);
+  await userEvent.keyboard('{Tab}{Enter}');
   await expect.element(screen.getByRole('dialog', {name: 'Settings'})).toBeVisible();
-  await expect.element(screen.getByRole('dialog')).toHaveFocus();
+  const done = screen.getByRole('button', {name: 'Done'});
+  await expect.element(done).toHaveFocus();
+  expect(getComputedStyle(done.element()).outlineStyle).toBe('solid');
+  expect((await axe.run(screen.getByRole('dialog').element())).violations).toEqual([]);
   await userEvent.keyboard('{Escape}');
 
   await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
   await expect.element(opener).toHaveFocus();
+  expect(getComputedStyle(opener.element()).outlineStyle).toBe('solid');
 });
 
 test('a busy dialog stays open through Escape', async () => {
@@ -37,6 +42,7 @@ test('a busy dialog stays open through Escape', async () => {
 test('an alert dialog closes from its cancel, and leaves its action to close it', async () => {
   const onAction = vi.fn();
   const onOpenChange = vi.fn();
+  await userEvent.keyboard('{Tab}');
   const screen = await render(
     <AlertDialog
       title="Delete “Orbits”?"
@@ -53,6 +59,11 @@ test('an alert dialog closes from its cancel, and leaves its action to close it'
   );
 
   await expect.element(screen.getByRole('alertdialog', {name: 'Delete “Orbits”?'})).toBeVisible();
+  await expect.element(screen.getByRole('button', {name: 'Keep it'})).toHaveFocus();
+  expect(getComputedStyle(screen.getByRole('button', {name: 'Keep it'}).element()).outlineStyle).toBe(
+    'solid'
+  );
+  expect((await axe.run(screen.getByRole('alertdialog').element())).violations).toEqual([]);
   await expect.element(screen.getByRole('alert')).toHaveTextContent('It couldn’t be deleted. Try again.');
   await userEvent.click(screen.getByRole('button', {name: 'Delete'}));
   expect(onAction).toHaveBeenCalledOnce();

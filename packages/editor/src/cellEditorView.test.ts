@@ -106,21 +106,31 @@ test('F2 in an R cell opens the rename field, which says why its names stay as t
   await vi.waitFor(() => expect(parent.querySelector('.cm-typerion-rename p')?.textContent).toBe(refusal));
 });
 
-test('an editor names how to leave it, and Escape then Tab leaves it rather than indenting', async () => {
-  const {view, parent} = mount(OPENED);
-  // A text field, which WebKit's Tab reaches by default as it doesn't a button.
-  const next = document.createElement('input');
-  next.setAttribute('aria-label', 'Next');
-  parent.after(next);
-  onTestFinished(() => next.remove());
-  view.focus();
+test.each(['ts', 'md'] as const)(
+  '%s editors leave on the first Escape then Tab, including when completion consumes Escape',
+  async language => {
+    const {view, parent} = mount(OPENED, createService(), language);
+    const next = document.createElement('input');
+    next.setAttribute('aria-label', 'Next');
+    parent.after(next);
+    onTestFinished(() => next.remove());
+    view.focus();
+    startCompletion(view);
+    await expect.poll(() => completionStatus(view.state)).toBe('active');
 
-  expect(view.contentDOM.getAttribute('aria-describedby')).toBe(EDITOR_KEYBOARD_HINT_ID);
-  await userEvent.keyboard('{Escape}{Tab}');
+    expect(view.contentDOM.getAttribute('aria-describedby')).toBe(EDITOR_KEYBOARD_HINT_ID);
+    await userEvent.keyboard('{Escape}{Tab}');
 
-  expect(document.activeElement).toBe(next);
-  expect(view.state.doc.toString()).toBe(OPENED);
-});
+    expect(document.activeElement).toBe(next);
+    expect(view.state.doc.toString()).toBe(OPENED);
+    view.focus();
+    await userEvent.keyboard('{Tab}');
+    expect(view.hasFocus).toBe(true);
+    expect(view.state.doc.toString()).not.toBe(OPENED);
+    await userEvent.keyboard('{Escape}{Tab}');
+    expect(document.activeElement).toBe(next);
+  }
+);
 
 test('a hover low on a phone screen opens inside the screen and the cell, in every engine', async () => {
   await page.viewport(PHONE_WIDTH, PHONE_HEIGHT);

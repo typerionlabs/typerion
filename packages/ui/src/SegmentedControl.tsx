@@ -1,6 +1,6 @@
 import type {HotkeyChord} from '@tanstack/react-hotkeys';
 import {useLayoutEffect, useRef} from 'react';
-import type {RefObject} from 'react';
+import type {ComponentProps, RefObject} from 'react';
 import {ToggleButton, ToggleButtonGroup} from 'react-aria-components';
 
 import {Icon} from '#/Icon.tsx';
@@ -37,7 +37,7 @@ export type SegmentedControlProps<Id extends string> = {
 
 /**
  * A choice of one among a few options on a recessed track, the chosen one raised on a pill that slides
- * to each new choice. The arrow keys move the choice, as in a group of radios.
+ * to each new choice. Arrows move focus. Space or Enter selects the focused option.
  */
 export function SegmentedControl<Id extends string>(props: SegmentedControlProps<Id>) {
   const {label, selected, onChange} = props;
@@ -49,13 +49,6 @@ export function SegmentedControl<Id extends string>(props: SegmentedControlProps
   const classes = segmentedControl({show: props.show});
   const shortcut = props.show === 'icon' ? props.shortcut : undefined;
   const ariaShortcuts = computeAriaShortcuts(shortcut);
-  // As in a radio group, Tab reaches the chosen option
-  // alone and the arrow keys choose the option they move to.
-  const choose = (id: Id) => {
-    if (id !== selected) {
-      onChange(id);
-    }
-  };
   return (
     <ToggleButtonGroup
       ref={groupRef}
@@ -64,13 +57,14 @@ export function SegmentedControl<Id extends string>(props: SegmentedControlProps
       isDisabled={props.isDisabled}
       // React Aria passes only the attributes it knows, which leaves out `aria-keyshortcuts`.
       render={groupProps => <div {...groupProps} aria-keyshortcuts={ariaShortcuts} />}
+      orientation="horizontal"
       selectionMode="single"
       disallowEmptySelection
       selectedKeys={[selected]}
       onSelectionChange={keys => {
         const chosen = props.options.find(option => keys.has(option.id));
         if (chosen !== undefined) {
-          choose(chosen.id);
+          onChange(chosen.id);
         }
       }}
     >
@@ -83,10 +77,7 @@ export function SegmentedControl<Id extends string>(props: SegmentedControlProps
               className={classes.segment}
               aria-label={option.label}
               data-segment={option.id}
-              excludeFromTabOrder={option.id !== selected}
-              onFocus={() => choose(option.id)}
-              // The tooltip repeats the name, so it never describes the option too.
-              render={buttonProps => <button {...buttonProps} aria-describedby={undefined} />}
+              render={buttonProps => <SegmentFace {...buttonProps} />}
             >
               <Icon glyph={option.icon} />
             </ToggleButton>
@@ -99,14 +90,25 @@ export function SegmentedControl<Id extends string>(props: SegmentedControlProps
             id={option.id}
             className={classes.segment}
             data-segment={option.id}
-            excludeFromTabOrder={option.id !== selected}
-            onFocus={() => choose(option.id)}
+            render={buttonProps => <SegmentFace {...buttonProps} />}
           >
             {option.icon !== undefined && <Icon glyph={option.icon} />}
             {option.label}
           </ToggleButton>
         ))}
     </ToggleButtonGroup>
+  );
+}
+
+/** React Aria blocks activation while an unavailable choice keeps focus and leaves the tab order. */
+function SegmentFace({disabled: isDisabled, ...props}: ComponentProps<'button'>) {
+  return (
+    <button
+      {...props}
+      aria-describedby={undefined}
+      aria-disabled={isDisabled || undefined}
+      tabIndex={isDisabled ? -1 : props.tabIndex}
+    />
   );
 }
 
