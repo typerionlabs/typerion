@@ -5,6 +5,7 @@ import type {ControlValue, RunCell, RunDependencies, RuntimeHost, TableMatch} fr
 import type {PickOutcome} from '#/DataTable.tsx';
 import {computeImportSpellings} from '#/importSpellings.ts';
 import {withRunAnnouncer} from '#/lib/runAnnouncerLoad.ts';
+import {prepareResultInputs} from '#/resultFreshness.ts';
 import {
   pickTableMatch,
   pickTableRows,
@@ -70,6 +71,7 @@ export function runReaderProgram(
   execution?: {
     readonly cells: readonly string[];
     readonly signatureByCell: ReadonlyMap<string, string>;
+    readonly sources?: readonly Cell[];
   }
 ): number | undefined {
   const runtime = session.runtimeRef.current;
@@ -84,7 +86,12 @@ export function runReaderProgram(
   }
   const spellings = dependencies === undefined ? undefined : computeImportSpellings(dependencies);
   session.runs.update(current => {
-    const prepared = prepareRunSources(current, runId, sources, spellings);
+    const prepared = prepareRunSources(
+      prepareResultInputs(current, runId, cells, execution?.sources),
+      runId,
+      sources,
+      spellings
+    );
     return execution === undefined
       ? prepared
       : prepareRunSignatures(prepared, runId, execution.signatureByCell, execution.cells);

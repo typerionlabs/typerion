@@ -580,9 +580,17 @@ test('a cell kept out of a run for an error above waits on it with its last outp
     runId: 1,
     name: 'reader'
   });
+  const skipped = applyRuntimeMessage(held, {
+    channel: CHANNEL,
+    type: 'cell-skipped',
+    runId: 1,
+    name: 'reader',
+    blockedBy: 'other'
+  });
 
   expect(held.cells.get('reader')).toMatchObject({status: 'finished', display, waitingOn: 'stars'});
   expect(reached.cells.get('reader')?.waitingOn).toBeUndefined();
+  expect(skipped.cells.get('reader')).toMatchObject({display, waitingOn: undefined, blockedBy: 'other'});
 });
 
 test('a log past its cap drops its oldest lines and counts them', () => {
@@ -603,7 +611,7 @@ test('a log past its cap drops its oldest lines and counts them', () => {
   expect(cell?.omittedLogs).toBe(3);
 });
 
-test('a failed run drops the exports of the run before, which no longer hold', () => {
+test('a failed replacement retains the last successful exports as earlier output', () => {
   const run = applyAll([
     {
       channel: CHANNEL,
@@ -614,10 +622,24 @@ test('a failed run drops the exports of the run before, which no longer hold', (
       exports: [{name: 'answer', preview: '42'}],
       controls: []
     },
+    started(1),
+    {
+      channel: CHANNEL,
+      type: 'cell-log',
+      name: 'a',
+      entries: [{level: 'warn', text: 'Failure detail'}],
+      omitted: 0
+    },
     {channel: CHANNEL, type: 'cell-failed', runId: 1, name: 'a', durationMs: 1, error: 'Boom'}
   ]);
 
-  expect(run.cells.get('a')).toMatchObject({status: 'failed', exports: [], error: 'Boom'});
+  expect(run.cells.get('a')).toMatchObject({
+    status: 'failed',
+    exports: [{name: 'answer', preview: '42'}],
+    completedRevision: 1,
+    logs: [{level: 'warn', text: 'Failure detail'}],
+    error: 'Boom'
+  });
 });
 
 test("a control the cell's code moved is drawn at its new value", () => {

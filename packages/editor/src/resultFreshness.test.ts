@@ -1,0 +1,102 @@
+import type {Cell} from '@typerionlabs/format';
+import {expect, test} from 'vitest';
+
+import {prepareResultInputs, trackResultSources} from '#/resultFreshness.ts';
+import {applyRuntimeMessage, NO_RUN} from '#/runStates.ts';
+import type {NotebookRun} from '#/runStates.ts';
+
+/*
+ * Constants.
+ */
+
+const CELLS = [
+  makeCell('a', 'export const a = 1;'),
+  makeCell('b', 'import {a} from "cell:a"; export const b = a * 2;'),
+  makeCell('c', 'import {b} from "cell:b"; export const c = b + 1;'),
+  makeCell('apart', 'export const apart = 1;')
+];
+
+/*
+ * Tests.
+ */
+
+test('an edit marks its own result and transitive readers, but not an independent result', () => {
+  const first = finishAll(prepare(CELLS, NO_RUN, 0), 0);
+  const changed = trackResultSources(first, [makeCell('a', 'export const a = 2;'), ...CELLS.slice(1)]);
+  expect(changed.cells.get('a')?.outdated).toBe('Source changed since this ran');
+  expect(changed.cells.get('b')?.outdated).toBe('a changed since this ran');
+  expect(changed.cells.get('c')?.outdated).toBe('a changed since this ran');
+  expect(changed.cells.get('apart')?.outdated).toBeUndefined();
+  expect(trackResultSources(changed, CELLS).cells.get('c')?.outdated).toBeUndefined();
+});
+
+test('deleting an input marks readers using the imports of the result still on screen', () => {
+  const first = finishAll(prepare(CELLS, NO_RUN, 0), 0);
+  const deleted = trackResultSources(first, CELLS.slice(1));
+  expect(deleted.cells.get('b')?.outdated).toBe('a was deleted');
+  expect(deleted.cells.get('c')?.outdated).toBe('a was deleted');
+});
+
+test('a data type edit invalidates readers even when the CSV text is unchanged', () => {
+  const data: Cell = {
+    ...makeCell('a', 'a\n1'),
+    language: 'data',
+    key: undefined,
+    set: [],
+    types: [{name: 'a', type: 'number'}]
+  };
+  const cells = [data, ...CELLS.slice(1)];
+  const first = finishAll(prepare(cells, NO_RUN, 0), 0);
+  const changed = trackResultSources(first, [
+    {...data, types: [{name: 'a', type: 'text'}]},
+    ...CELLS.slice(1)
+  ]);
+  expect(changed.cells.get('b')?.outdated).toBe('a changed since this ran');
+  expect(changed.cells.get('c')?.outdated).toBe('a changed since this ran');
+});
+
+test('a good run clears covered changes but cannot clear an edit made during its check or run', () => {
+  const first = finishAll(prepare(CELLS, NO_RUN, 0), 0);
+  const changed = [makeCell('a', 'export const a = 2;'), ...CELLS.slice(1)];
+  const admitted = prepare(changed, trackResultSources(first, changed), 1);
+  const newer = trackResultSources(admitted, [makeCell('a', 'export const a = 3;'), ...CELLS.slice(1)]);
+  const oldAnswer = finishAll(newer, 1);
+  expect(oldAnswer.cells.get('c')?.outdated).toBe('a changed since this ran');
+  const latest = [makeCell('a', 'export const a = 3;'), ...CELLS.slice(1)];
+  const current = finishAll(prepare(latest, oldAnswer, 2), 2);
+  expect(current.cells.get('a')?.outdated).toBeUndefined();
+  expect(current.cells.get('c')?.outdated).toBeUndefined();
+});
+
+/*
+ * Helpers.
+ */
+
+function makeCell(name: string, source: string): Cell {
+  return {name, language: 'ts', source, shell: undefined, read: undefined, classes: [], attributes: []};
+}
+
+function prepare(cells: readonly Cell[], run: NotebookRun, runId: number): NotebookRun {
+  return prepareResultInputs(
+    trackResultSources(run, cells),
+    runId,
+    cells.map(cell => ({name: cell.name, javascript: cell.source})),
+    cells
+  );
+}
+
+function finishAll(run: NotebookRun, runId: number): NotebookRun {
+  return CELLS.reduce(
+    (current, cell) =>
+      applyRuntimeMessage(current, {
+        channel: 'typerion-runtime',
+        type: 'cell-finished',
+        runId,
+        name: cell.name,
+        durationMs: 1,
+        exports: [{name: cell.name, preview: '2'}],
+        controls: []
+      }),
+    run
+  );
+}

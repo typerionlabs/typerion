@@ -57,6 +57,7 @@ test.each([1280, 390])('reader value and console cards share the code edges at %
         {
           ...IDLE_RUN,
           status: 'finished',
+          completedRevision: 1,
           exports: [{name: 'answer', preview: '{value: 42}', isExpandable: true}],
           logs: [{level: 'info', text: 'Computed answer'}]
         }
@@ -84,9 +85,13 @@ test.each([1280, 390])('reader value and console cards share the code edges at %
   );
   const cell = screen.getByRole('listitem', {name: 'Cell answer', exact: true}).element();
   const code = cell.firstElementChild!.getBoundingClientRect();
-  await expect.element(screen.getByRole('treegrid', {name: 'Values of cell answer'})).toBeVisible();
-  await expect.element(screen.getByRole('list', {name: 'Console output'})).toBeVisible();
-  for (const card of cell.lastElementChild!.children) {
+  const values = screen.getByRole('treegrid', {name: 'Values of cell answer'});
+  const consoleOutput = screen.getByRole('list', {name: 'Console output'});
+  await expect.element(values).toBeVisible();
+  await expect.element(consoleOutput).toBeVisible();
+  const output = screen.getByRole('region', {name: 'Output of cell answer'}).element();
+  for (const content of [values, consoleOutput]) {
+    const card = [...output.children].find(candidate => candidate.contains(content.element()))!;
     const box = card.getBoundingClientRect();
     expect(box.left).toBe(code.left);
     expect(box.right).toBe(code.right);

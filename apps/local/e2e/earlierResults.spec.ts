@@ -1,0 +1,90 @@
+import {expect, test} from '@playwright/test';
+import type {Page} from '@playwright/test';
+
+import {choosePreview, openNotebookText} from './page.fixture.ts';
+
+/*
+ * Constants.
+ */
+
+const GOOD_SOURCE = 'export const mean: number = 110;\nconsole.log(`mean: ${mean} ms`);';
+const NOTEBOOK = `---
+typerion: 1
+title: Earlier results
+summary: ''
+---
+
+\`\`\`ts {#a}
+${GOOD_SOURCE}
+\`\`\`
+
+\`\`\`ts {#b}
+import {mean} from 'cell:a';
+export const doubled = mean * 2;
+\`\`\`
+`;
+
+/*
+ * Tests.
+ */
+
+test('a type error labels the last good exports and console in Edit and Preview', async ({page}) => {
+  await openGoodRun(page);
+  await replaceProducerSource(page, GOOD_SOURCE.replace('110', '"wrong"'));
+  await page.getByRole('button', {name: 'Run cell a', exact: true}).click();
+  await expect(page.getByRole('note', {name: 'Run stopped for cell a'})).toContainText('Fix the type errors');
+  const output = page.getByRole('region', {name: 'Output of cell a', exact: true});
+  await expect(output).toHaveAttribute('data-outdated');
+  await expect(output).toHaveAccessibleDescription(/^From an earlier run/);
+  await expect(output.getByRole('group', {name: 'Exports', exact: true})).toContainText('110');
+  await expect(output).toContainText('mean: 110 ms');
+  await expect(page.getByRole('region', {name: 'Output of cell b', exact: true})).toHaveAttribute(
+    'data-outdated'
+  );
+  await choosePreview(page);
+  await expect(output).toHaveAttribute('data-outdated');
+  await expect(output.getByText(/^From an earlier run/)).toBeVisible();
+});
+
+test('editing a producer labels its unchanged reader until a successful run replaces both results', async ({
+  page
+}) => {
+  await openGoodRun(page);
+  const output = page.getByRole('region', {name: 'Output of cell b', exact: true});
+  await expect(output).not.toHaveAttribute('data-outdated');
+  const before = await output.getByRole('group', {name: 'Exports', exact: true}).boundingBox();
+  await replaceProducerSource(page, GOOD_SOURCE.replace('110', '120'));
+  await expect(output).toHaveAccessibleDescription('From an earlier run · a changed since this ran');
+  await expect(output.getByRole('group', {name: 'Exports', exact: true})).toContainText('220');
+  expect(await output.getByRole('group', {name: 'Exports', exact: true}).boundingBox()).toEqual(before);
+  await page.getByRole('button', {name: 'Run cell a', exact: true}).click();
+  await expect(output.getByRole('group', {name: 'Exports', exact: true})).toContainText('240');
+  await expect(output).not.toHaveAttribute('data-outdated');
+  await expect(page.getByRole('region', {name: 'Output of cell a', exact: true})).not.toHaveAttribute(
+    'data-outdated'
+  );
+  await choosePreview(page);
+  await expect(output).not.toHaveAttribute('data-outdated');
+});
+
+/*
+ * Helpers.
+ */
+
+async function openGoodRun(page: Page): Promise<void> {
+  await openNotebookText(page, 'earlier.typerion.md', NOTEBOOK);
+  await expect(
+    page
+      .getByRole('article', {name: 'Cell b', exact: true})
+      .getByRole('group', {name: 'Exports', exact: true})
+  ).toContainText('220', {timeout: 60_000});
+  await expect(page.locator('.cm-content[aria-label="Source of cell a"]')).toBeVisible();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+}
+
+/** @sideEffect Replaces CodeMirror's document through its native selection and typing. */
+async function replaceProducerSource(page: Page, source: string): Promise<void> {
+  await page.locator('.cm-content[aria-label="Source of cell a"]').click();
+  await page.keyboard.press('ControlOrMeta+A');
+  await page.keyboard.insertText(source);
+}

@@ -16,6 +16,7 @@ import {useCellRunWithFileWait} from '#/lib/fileWait.ts';
 import {OutputBoundary} from '#/OutputBoundary.tsx';
 import {ReadCodeBlock} from '#/ReadCodeBlock.tsx';
 import {DEFAULT_READ_PARTS} from '#/readPresentation.ts';
+import {ResultOutput} from '#/ResultOutput.tsx';
 import type {CellRun} from '#/runStates.ts';
 import {useRunValue} from '#/runStore.ts';
 import {TextProse} from '#/TextProse.tsx';
@@ -48,7 +49,7 @@ export function ReadCell({
 }) {
   const {cell, id} = entry;
   const anchor = useCellAnchor<HTMLLIElement>(cell.name);
-  const {run, fileWait} = useCellRunWithFileWait(runtime.runs, cell.name);
+  const {run, turn, fileWait} = useCellRunWithFileWait(runtime.runs, cell.name);
   const parts = cell.read ?? DEFAULT_READ_PARTS;
   const showsCode = parts.includes('code') || markedLine !== undefined;
   const showsOutput = parts.includes('output');
@@ -81,6 +82,8 @@ export function ReadCell({
           prepared={prepared}
           marks={marks}
           run={run}
+          turn={turn}
+          reason={problems.length > 0 ? 'Fix errors to run again' : undefined}
           runtime={runtime}
           renderView={renderView}
           canStop={canStop}
@@ -137,6 +140,8 @@ function ReadOutput({
   prepared,
   marks,
   run,
+  turn,
+  reason,
   runtime,
   renderView,
   canStop
@@ -145,6 +150,8 @@ function ReadOutput({
   readonly prepared: PreparedTemplate | undefined;
   readonly marks: TextMarks;
   readonly run: CellRun;
+  readonly turn: 'queued' | 'not queued';
+  readonly reason: string | undefined;
   readonly runtime: ReaderRuntime;
   readonly renderView: ((controls: ReactNode) => ReactNode) | undefined;
   readonly canStop: boolean;
@@ -181,7 +188,15 @@ function ReadOutput({
     useRunValue(runtime.runs, notebookRun => notebookRun.load)
   );
   return (
-    <div className={outputArea} {...HELD_OUTPUT}>
+    <ResultOutput
+      cellName={cell.name}
+      run={run}
+      textSource={cell.language === 'md' ? cell.source : undefined}
+      turn={turn}
+      reason={reason}
+      label="overlay"
+      className={outputArea}
+    >
       <OutputBoundary
         cellName={cell.name}
         drawnFrom={[
@@ -206,7 +221,7 @@ function ReadOutput({
         />
       </OutputBoundary>
       <ReadRunActions cellName={cell.name} run={run} canStop={canStop} runtime={runtime} />
-    </div>
+    </ResultOutput>
   );
 }
 
@@ -224,7 +239,7 @@ function ReadRunResult({
   readonly showsValues: boolean;
   readonly inspection: ValueInspection;
 }) {
-  if (cell.language !== 'md' && (run.status === 'idle' || run.status === 'skipped')) {
+  if (cell.language !== 'md' && run.status === 'idle' && run.completedRevision === 0) {
     return undefined;
   }
   return (

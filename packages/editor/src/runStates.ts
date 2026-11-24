@@ -20,6 +20,8 @@ import type {RecordedCellSizing} from '@typerionlabs/runtime/recording';
 import {MAX_LOG_ENTRIES} from '@typerionlabs/runtime/schemas';
 
 import {applyControlValue} from '#/controlValues.ts';
+import {completeResultInputs} from '#/resultFreshness.ts';
+import type {ResultInputs} from '#/resultFreshness.ts';
 import {FROZEN_NOTICE, LOST_NOTICE} from '#/runningRecord.ts';
 import type {TextRunOutput} from '#/textTemplate.ts';
 
@@ -38,6 +40,11 @@ export type CellRun = {
   readonly startedAtMs: number | undefined;
   /** Advances only when the runtime commits a successful output, not on reader moves or failures. */
   readonly completedRevision: number;
+  /** A version's recorded result stays current through its first live run. */
+  readonly isRecorded: boolean;
+  /** The checked inputs behind the last successful result, retained through failures. */
+  readonly resultInputs: ResultInputs | undefined;
+  readonly outdated: string | undefined;
   readonly durationMs: number | undefined;
   readonly exports: Extract<RuntimeMessage, {type: 'cell-finished'}>['exports'];
   /** The global names the last run's body made, which the cell asks to share with `export` instead. */
@@ -113,6 +120,8 @@ type RunSignatures =
 
 export type NotebookRun = {
   readonly cells: ReadonlyMap<string, CellRun>;
+  readonly resultSources: ReadonlyMap<string, string>;
+  readonly resultInputsByRun: ReadonlyMap<number, ResultInputs>;
   /** How an author would write each imported module the latest admitted run captured. */
   readonly spellingByModule: ReadonlyMap<string, string>;
   /** Queued requests may reach the same cell with different expression orders. */
@@ -159,6 +168,9 @@ export const IDLE_RUN: CellRun = {
   status: 'idle',
   startedAtMs: undefined,
   completedRevision: 0,
+  isRecorded: false,
+  resultInputs: undefined,
+  outdated: undefined,
   durationMs: undefined,
   exports: [],
   leakedGlobals: [],
@@ -185,6 +197,8 @@ export const IDLE_RUN: CellRun = {
 
 export const NO_RUN: NotebookRun = {
   cells: new Map(),
+  resultSources: new Map(),
+  resultInputsByRun: new Map(),
   spellingByModule: new Map(),
   sourcesByRun: new Map(),
   lastRunSignatureByCell: new Map(),
@@ -241,9 +255,12 @@ export function prepareRunSignatures(
 export function retainRunSources(run: NotebookRun, retainedRunIds: ReadonlySet<number>): NotebookRun {
   const sourcesByRun = retainRunManifests(run.sourcesByRun, retainedRunIds);
   const signaturesByRun = retainRunManifests(run.signaturesByRun, retainedRunIds);
-  return sourcesByRun === run.sourcesByRun && signaturesByRun === run.signaturesByRun
+  const resultInputsByRun = retainRunManifests(run.resultInputsByRun, retainedRunIds);
+  return sourcesByRun === run.sourcesByRun &&
+    signaturesByRun === run.signaturesByRun &&
+    resultInputsByRun === run.resultInputsByRun
     ? run
-    : {...run, sourcesByRun, signaturesByRun};
+    : {...run, sourcesByRun, signaturesByRun, resultInputsByRun};
 }
 
 /** Pending bodies satisfy later requests' unchanged inputs without executing those inputs twice. */
@@ -349,25 +366,28 @@ export function applyRuntimeMessage(run: NotebookRun, message: RuntimeMessage): 
     case 'cell-finished': {
       const previous = readPreviousControls(run, message.name);
       return drawSentControls(
-        updateCell(run, message.name, cell => ({
-          ...settleNext(cell),
-          status: 'finished',
-          startedAtMs: undefined,
-          completedRevision: cell.completedRevision + 1,
-          durationMs: message.durationMs,
-          exports: message.exports,
-          leakedGlobals: [],
-          error: undefined,
-          blockedBy: undefined,
-          waitingForFile: undefined,
-          controls: message.controls,
-          controlState: keepLiveRecoveryState(
-            cell.controlState,
-            message.controlState ?? [],
-            message.controls
-          ),
-          display: message.display
-        })),
+        updateCell(run, message.name, cell =>
+          completeResultInputs(run, message.runId, message.name, {
+            ...settleNext(cell),
+            status: 'finished',
+            isRecorded: false,
+            startedAtMs: undefined,
+            completedRevision: cell.completedRevision + 1,
+            durationMs: message.durationMs,
+            exports: message.exports,
+            leakedGlobals: [],
+            error: undefined,
+            blockedBy: undefined,
+            waitingForFile: undefined,
+            controls: message.controls,
+            controlState: keepLiveRecoveryState(
+              cell.controlState,
+              message.controlState ?? [],
+              message.controls
+            ),
+            display: message.display
+          })
+        ),
         message.name,
         previous
       );
@@ -380,7 +400,6 @@ export function applyRuntimeMessage(run: NotebookRun, message: RuntimeMessage): 
         startedAtMs: undefined,
         stop: cell.stop === 'asked' ? 'stopped' : 'none',
         durationMs: message.durationMs,
-        exports: [],
         leakedGlobals: [],
         error: message.error,
         blockedBy: undefined,
@@ -393,8 +412,7 @@ export function applyRuntimeMessage(run: NotebookRun, message: RuntimeMessage): 
                 cell.controlState,
                 message.controlState,
                 message.controls ?? cell.controls
-              ),
-        display: undefined
+              )
       }));
       if (message.controls === undefined) {
         return failed;
@@ -404,15 +422,17 @@ export function applyRuntimeMessage(run: NotebookRun, message: RuntimeMessage): 
     case 'cell-skipped':
       // The runtime keeps a table's picks while its cell can't run, so they hold here too.
       return updateCell(run, message.name, cell => ({
-        ...IDLE_RUN,
+        ...cell,
+        next: undefined,
         status: 'skipped',
-        completedRevision: cell.completedRevision,
+        controls: [],
+        startedAtMs: undefined,
+        error: undefined,
+        waitingOn: undefined,
+        stop: 'none',
         blockedBy: readBlocker(run, message.blockedBy),
         waitingForFile: message.waitingForFile,
-        picks: cell.picks,
-        controlState: cell.controlState,
-        textSource: readRequestTextSource(run, message, cell),
-        text: cell.text
+        textSource: readRequestTextSource(run, message, cell)
       }));
     case 'cell-text':
       return updateCell(run, message.name, cell => {

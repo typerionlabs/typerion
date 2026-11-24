@@ -63,6 +63,7 @@ import {
   restoreReaderState,
   runReaderProgram
 } from '#/readerSession.ts';
+import {trackResultSources} from '#/resultFreshness.ts';
 import {useRPackageProblems} from '#/rPackageChecks.ts';
 import {readRunAnnouncer} from '#/runAnnouncer.ts';
 import type {RunSpeech} from '#/runAnnouncer.ts';
@@ -506,6 +507,7 @@ export function NotebookView({
     window.clearTimeout(checking.timer);
     checking.timer = undefined;
     const snapshot = readNotebook();
+    runs.update(current => trackResultSources(current, snapshot.cells));
     const sources = new Map(snapshot.cells.map(cell => [cell.name, cell.source]));
     const {openings} = checking;
     if (!checkReadsSameInputs(checking.latest?.notebook, snapshot)) {
@@ -549,6 +551,7 @@ export function NotebookView({
   /** Saves the notebook, and checks it once typing pauses. */
   const noteCellsChange = (): void => {
     const checking = checkingRef.current;
+    runs.update(current => trackResultSources(current, readNotebook().cells));
     presentation.noteEdit();
     checking.editCount += 1;
     dispatch(dependenciesChecked(undefined));
@@ -784,7 +787,7 @@ export function NotebookView({
       notebookId,
       checked.notebook.lock.data,
       plan.satOut,
-      {cells: plan.executed, signatureByCell: plan.signatureByCell}
+      {cells: plan.executed, signatureByCell: plan.signatureByCell, sources: checked.notebook.cells}
     );
     if (runId === undefined) {
       return;

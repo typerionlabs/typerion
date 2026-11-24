@@ -22,7 +22,7 @@ from them. In TypeScript, a read inside an effect or drawing reruns only that pa
 Python and R controls rerun their own cell, and imported signals arrive as current values in Python,
 R and SQL.
 
-When a cell cannot run, its previous result stays visible and its status says why.
+When a cell cannot run, its previous result stays visible, marked “From an earlier run”, and its status says why.
 Treat imported values as read-only: another cell can mutate a shared object in place without updating
 the producing cell's display.
 

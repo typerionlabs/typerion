@@ -32,6 +32,7 @@ import type {NotebookExports} from '#/notebookExports.ts';
 import {NotebookExportsBadge} from '#/NotebookExportsBadge.tsx';
 import {OutputBoundary} from '#/OutputBoundary.tsx';
 import {PackageCostNote} from '#/PackageCostNote.tsx';
+import {ResultOutput} from '#/ResultOutput.tsx';
 import type {CellRun, PackageCost} from '#/runStates.ts';
 import {useRuntimeLoad} from '#/runtimeLoadContext.tsx';
 import type {ChangeMark} from '#/state/cells.ts';
@@ -161,6 +162,8 @@ export function CellView(props: {
         <CellOutputArea
           cellName={sourceCell.name}
           run={run}
+          reason={readCellResultReason(props)}
+          turn={props.turn}
           runBlock={runBlock}
           fileWait={fileWait}
           renderView={renderView}
@@ -178,6 +181,8 @@ export function CellView(props: {
 function CellOutputArea({
   cellName,
   run,
+  reason,
+  turn,
   runBlock,
   fileWait,
   renderView,
@@ -187,6 +192,8 @@ function CellOutputArea({
   onInspectValue
 }: {
   readonly cellName: string;
+  readonly reason: string | undefined;
+  readonly turn: 'queued' | 'not queued' | undefined;
   readonly run: CellRun;
   readonly runBlock: string | undefined;
   readonly fileWait: string | undefined;
@@ -202,8 +209,14 @@ function CellOutputArea({
       <CellControls cellName={cellName} controls={run.controls} onChange={onControlChange} />
     );
   return (
-    <section className={output} aria-label={`Output of cell ${cellName}`} {...HELD_OUTPUT}>
-      <span className={outputLabel}>Output</span>
+    <ResultOutput
+      cellName={cellName}
+      run={run}
+      reason={reason}
+      turn={turn}
+      label="heading"
+      className={output}
+    >
       {runBlock !== undefined && (
         <p className={outputNotice} role="note" aria-label={`Run stopped for cell ${cellName}`}>
           {runBlock}
@@ -222,7 +235,7 @@ function CellOutputArea({
       </OutputBoundary>
       {/* Last, so the output an author already sees never moves when the note arrives after a rerun. */}
       <PackageCostNote cost={packageCost} />
-    </section>
+    </ResultOutput>
   );
 }
 
@@ -312,28 +325,44 @@ function TextCellView(
             {renderSource({...links, onRun: finishEditing, onViewChange: handleViewChange})}
             <ProblemList problems={problems} onReveal={onRevealProblem} onApplyFix={links.onApplyFix} />
           </div>
-          <section className={output} aria-label={`Output of cell ${cellName}`} {...HELD_OUTPUT}>
-            <span className={outputLabel}>Output</span>
+          <ResultOutput
+            cellName={cellName}
+            run={run}
+            textSource={sourceCell.source}
+            reason={readCellResultReason(props)}
+            turn={props.turn}
+            label="heading"
+            className={output}
+          >
             {prose}
             {runOutput}
-          </section>
+          </ResultOutput>
         </div>
       ) : (
         <div className={textBody}>
-          {/* The header's Edit is the accessible control. A prose tap is only a pointer convenience. */}
-          <div
-            className={heldProse}
-            {...HELD_OUTPUT}
-            onClick={event => {
-              if (!(event.target instanceof Element) || event.target.closest('a') === null) {
-                startEditing();
-              }
-            }}
+          <ResultOutput
+            cellName={cellName}
+            run={run}
+            textSource={sourceCell.source}
+            reason={readCellResultReason(props)}
+            turn={props.turn}
+            label="overlay"
           >
-            {prose}
-          </div>
-          <ProblemList problems={problems} onReveal={onRevealProblem} onApplyFix={links.onApplyFix} />
-          {runOutput}
+            {/* The header's Edit is the accessible control. A prose tap is only a pointer convenience. */}
+            <div
+              className={heldProse}
+              {...HELD_OUTPUT}
+              onClick={event => {
+                if (!(event.target instanceof Element) || event.target.closest('a') === null) {
+                  startEditing();
+                }
+              }}
+            >
+              {prose}
+            </div>
+            <ProblemList problems={problems} onReveal={onRevealProblem} onApplyFix={links.onApplyFix} />
+            {runOutput}
+          </ResultOutput>
         </div>
       )}
     </article>
@@ -708,16 +737,14 @@ function CellOutput({
       </>
     );
   }
-  if (run.status === 'skipped') {
-    return (
-      <p className={outputNotice}>
-        Skipped because <BlockerName blockedBy={run.blockedBy} /> did not finish.
-      </p>
-    );
-  }
   const error = readOutputError(run);
   return (
     <div className={outputBody} {...HELD_OUTPUT}>
+      {run.status === 'skipped' && (
+        <p className={outputNotice}>
+          Skipped because <BlockerName blockedBy={run.blockedBy} /> did not finish.
+        </p>
+      )}
       {error !== undefined && <CellError cellName={cellName} error={error} />}
       {figure}
       <RunExports cellName={cellName} run={run} figure={figure} inspection={inspection} />
@@ -998,8 +1025,6 @@ const output = css({
   }
 });
 
-const outputLabel = css({fontSize: 'caption', color: 'text.muted'});
-
 const outputBody = css({
   ...heldOutputStyles,
   display: 'flex',
@@ -1054,6 +1079,15 @@ function useSettledStatus(status: CellStatus, runStatus: CellRun['status']): Cel
 /*
  * Helpers.
  */
+function readCellResultReason(props: CellViewProps): string | undefined {
+  if (props.problems.some(problem => problem.severity === 'error')) {
+    return 'Fix errors to run again';
+  }
+  if (props.run.resultInputs !== undefined) {
+    return undefined;
+  }
+  return props.edits === 'edited' ? 'Source changed since this ran' : undefined;
+}
 
 function computeDataMenuActions(
   language: CellLanguage,
