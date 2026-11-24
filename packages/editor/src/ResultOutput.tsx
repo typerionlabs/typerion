@@ -107,8 +107,6 @@ const resultLabel = css({
     insetInlineStart: 'output',
     maxWidth: 'calc(100% - 2 * {spacing.output})',
     transform: 'translateY(-50%)',
-    backgroundColor: 'surface',
-    visibility: 'hidden',
-    '[data-outdated] > &': {visibility: 'visible'}
+    backgroundColor: 'surface'
   }
 });

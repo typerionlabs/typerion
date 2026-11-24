@@ -2,7 +2,6 @@ import type {Cell} from '@typerionlabs/format';
 import type {RunCell} from '@typerionlabs/runtime';
 
 import {listCellReads} from '#/runHolds.ts';
-import {describeChangedResult} from '#/runStates.ts';
 import type {NotebookRun} from '#/runStates.ts';
 
 /*
@@ -13,6 +12,12 @@ import type {NotebookRun} from '#/runStates.ts';
 export type ResultInputs = {
   readonly sources: ReadonlyMap<string, string>;
   readonly imports: ReadonlyMap<string, readonly string[]>;
+  /** Keeps source comparison in the editor that captured these inputs. */
+  readonly describeChanged: (
+    name: string,
+    inputs: ResultInputs,
+    sources: ReadonlyMap<string, string>
+  ) => string | undefined;
 };
 
 /*
@@ -39,8 +44,37 @@ export function trackResultSources(run: NotebookRun, cells: readonly Cell[]): No
 export function prepareResultInputs(cells: readonly RunCell[], sources: readonly Cell[]): ResultInputs {
   return {
     sources: readResultSources(sources),
-    imports: new Map(cells.map(cell => [cell.name, listCellReads(cell)]))
+    imports: new Map(cells.map(cell => [cell.name, listCellReads(cell)])),
+    describeChanged: describeChangedResult
   };
+}
+
+function describeChangedResult(
+  name: string,
+  inputs: ResultInputs | undefined,
+  sources: ReadonlyMap<string, string>
+): string | undefined {
+  if (inputs === undefined) {
+    return undefined;
+  }
+  const visited = new Set<string>();
+  const pending = [name];
+  while (pending.length > 0) {
+    const input = pending.pop();
+    if (input === undefined || visited.has(input)) {
+      continue;
+    }
+    visited.add(input);
+    if (inputs.sources.get(input) === sources.get(input)) {
+      pending.push(...(inputs.imports.get(input) ?? []));
+      continue;
+    }
+    if (!sources.has(input)) {
+      return `${input} was deleted`;
+    }
+    return input === name ? 'Source changed since this ran' : `${input} changed since this ran`;
+  }
+  return undefined;
 }
 
 function readResultSources(cells: readonly Cell[]): ReadonlyMap<string, string> {
