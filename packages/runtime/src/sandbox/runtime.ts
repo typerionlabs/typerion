@@ -4267,18 +4267,27 @@ function describeExport(exportName: string, value: unknown): ExportPreview {
     : {name: exportName, preview};
 }
 
-/** A package may create its elements in the cell's view, whose window owns their constructors. */
 function checkIsPageElement(value: unknown): boolean {
+  if (!isNode(value)) {
+    return false;
+  }
   try {
-    const owner = readNodeWindow(value);
-    return value instanceof owner.Element || value instanceof owner.DocumentFragment;
+    return value.nodeType === Node.ELEMENT_NODE || value.nodeType === Node.DOCUMENT_FRAGMENT_NODE;
   } catch {
     return false;
   }
 }
 
-function readNodeWindow(value: unknown): typeof globalThis {
-  return (value as {readonly ownerDocument?: Document} | undefined)?.ownerDocument?.defaultView ?? globalThis;
+/** Native node checks still work after an element's originating iframe is removed. */
+function isNode(value: unknown): value is Node {
+  try {
+    if (!(value as Node | undefined)?.nodeType) {
+      return false;
+    }
+    return Node.prototype.isSameNode.call(value, value as Node);
+  } catch {
+    return false;
+  }
 }
 
 /**

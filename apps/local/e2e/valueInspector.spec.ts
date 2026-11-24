@@ -66,7 +66,7 @@ export const markup = "<svg>";
 `
   );
   await runCell(page, 'chart');
-  const cell = page.getByRole('listitem', {name: 'Cell chart', exact: true});
+  const cell = page.getByRole('article', {name: 'Cell chart', exact: true});
   for (const name of ['chart', 'multiplier', 'fragment', 'foreign']) {
     await expect(cell.getByText(new RegExp(`view\\.append\\(${name}\\)`))).toBeVisible();
   }
@@ -77,7 +77,9 @@ export const markup = "<svg>";
   for (const name of ['chart', 'multiplier', 'fragment', 'foreign']) {
     await expect(values).toContainText(`view.append(${name})`);
   }
-  await expect(cell.locator('iframe')).toHaveCount(0);
+  await expect(page.getByRole('listitem', {name: 'Cell chart', exact: true}).locator('iframe')).toHaveCount(
+    0
+  );
 });
 
 test('a TypeScript object, a Python dict and an R list open level by level, and stay open through a rerun', async ({
