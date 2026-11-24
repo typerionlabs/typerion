@@ -388,9 +388,11 @@ scroll within their paragraph or list item.
 Use `$…$` or `$$…$$` for formulas, `[^note]` with a `[^note]: …` definition for static notes, and
 `[@source]` for citations. Edit the notebook's BibTeX in Sources after its cells. Activate a citation
 while authoring to focus Sources and select its exact BibTeX entry; the editor announces the source key.
-In reading mode, citations still navigate to the source list. Note ownership and citation numbering
-follow the notebook's cell order. Live strings remain text, not Markdown, HTML, TeX or diagram
-instructions.
+In reading mode, only cited BibTeX entries form the Sources list. A footnote that mentions a publication
+needs a `[@source]` citation to include it there. Footnote return arrows follow the last prose sentence
+and jump back below the page bar. Opening a note-reference fragment uses the same clearance.
+Note ownership and citation numbering follow the notebook's cell order. Live strings remain text,
+not Markdown, HTML, TeX or diagram instructions.
 Reference syntax inside a Markdown link label stays literal, so the authored link keeps its whole label
 and destination.
 
