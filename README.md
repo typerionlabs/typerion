@@ -1609,6 +1609,9 @@ Clear the default macOS cache with `rm -rf "$HOME/Library/Caches/typerion-test-a
 Linux cache with `rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/typerion-test-assets"`. With an override,
 delete that directory instead. The next fill or test run recreates it.
 
+Persistent runtime-file profiles use Mockttp over the same cache to retain Chromium's real HTTP cache.
+Their generated certificate is trusted only in that browser process. Upstream downloads verify TLS.
+
 ## Scripts
 
 The local workspace also provides `e2e:built` and `preview`. Run
