@@ -18,7 +18,7 @@ export const unit = 'm';
 ```ts {#area}
 import {radius, unit} from 'cell:circle';
 import {rows} from 'cell:planets';
-import {speedOfLight} from 'typerion:physics/constants';
+import {speedOfLight} from 'typerion:constants/physics';
 
 const spare = 1;
 function helper(): void {}

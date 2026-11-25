@@ -5,7 +5,7 @@ summary: ''
 ---
 
 ```ts {#light}
-import {speedOfLight} from 'typerion:physics/constants';
+import {speedOfLight} from 'typerion:constants/physics';
 
 export const label: string = speedOfLight;
 ```

@@ -21,7 +21,7 @@ describe('listPackageSpecifiers', () => {
         'react',
         'react-dom/client',
         'typerion:signal',
-        'typerion:physics/constants',
+        'typerion:constants/physics',
         'cell:earlier',
         './local.ts',
         'node:fs',
@@ -34,7 +34,7 @@ describe('listPackageSpecifiers', () => {
   });
 
   it('does not imply React for ordinary imports', () => {
-    expect(listPackageSpecifiers(['typerion:view', 'typerion:physics/constants', 'clsx'])).toEqual(['clsx']);
+    expect(listPackageSpecifiers(['typerion:view', 'typerion:constants/physics', 'clsx'])).toEqual(['clsx']);
   });
 });
 

@@ -12,7 +12,7 @@ The sail and keel make this possible by acting on air and water. The diagrams be
 forces on each, then show how to choose a course and steer it.
 
 ```ts {#vectors read=""}
-import {DEGREES_PER_RADIAN, RADIANS_PER_DEGREE} from 'typerion:math/constants';
+import {DEGREES_PER_RADIAN, RADIANS_PER_DEGREE} from 'typerion:constants/math';
 
 /** A direction and size on the water. `x` points east and `y` north, so up on the page is north. */
 export type Vector = {readonly x: number; readonly y: number};
@@ -60,7 +60,7 @@ export function angleBetween(a: Vector, b: Vector): number {
 ```
 
 ```ts {#forces read=""}
-import {RADIANS_PER_DEGREE} from 'typerion:math/constants';
+import {RADIANS_PER_DEGREE} from 'typerion:constants/math';
 import {add, angleBetween, dot, fromHeading, perpendicular, scale, unit} from 'cell:vectors';
 import type {Vector} from 'cell:vectors';
 
@@ -195,7 +195,7 @@ export function computeShare(part: number, whole: number): string {
 ```
 
 ```ts {#drawing read=""}
-import {DEGREES_PER_RADIAN, RADIANS_PER_DEGREE} from 'typerion:math/constants';
+import {DEGREES_PER_RADIAN, RADIANS_PER_DEGREE} from 'typerion:constants/math';
 import type {InkName, Scene} from 'typerion:view';
 import {add, angleBetween, dot, fromHeading, length, perpendicular, scale, subtract, unit} from 'cell:vectors';
 import type {Vector} from 'cell:vectors';

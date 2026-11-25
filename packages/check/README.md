@@ -84,8 +84,8 @@ The exit code is the same as without `--json`.
 
 ## Standard constants
 
-Imports from `typerion:math/constants`, `typerion:physics/constants` and
-`typerion:astronomy/constants` are type-checked against their bundled numeric values, without a fetch.
+Imports from `typerion:constants/math`, `typerion:constants/physics` and
+`typerion:constants/astronomy` are type-checked against their bundled numeric values, without a fetch.
 Other notebooks remain unchecked as described below.
 
 ## Python cells

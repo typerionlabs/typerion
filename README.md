@@ -207,7 +207,7 @@ numeric TypeScript bindings, Python stubs and Markdown rendering. Published cons
 are append-only. The physics set includes `STANDARD_GRAVITY`, exactly `9.80665` m/s².
 
 The local app and check CLI resolve these three constants modules when checking TypeScript imports,
-such as `typerion:physics/constants`. Number presentation shares `@typerionlabs/format/numbers` with
+such as `typerion:constants/physics`. Number presentation shares `@typerionlabs/format/numbers` with
 controls and prose, with exact precision for catalog values.
 
 The library also holds notebooks another notebook imports by address. The first is
@@ -1088,10 +1088,10 @@ controls, effects and view. Forwarding and constants modules share native module
 becoming cells or emitting body events.
 
 Python imports a constants set at its dotted path, such as
-`from typerion.astronomy.constants import ASTRONOMICAL_UNIT`. Its captured JavaScript module evaluates
+`from typerion.constants.astronomy import ASTRONOMICAL_UNIT`. Its captured JavaScript module evaluates
 once, and its named exports cross into Python through the same value model as another cell's values.
 Rebinding an imported name leaves the constants set unchanged.
-R reads the same named exports as a namespace, such as `typerion.math.constants::GOLDEN_RATIO`, through
+R reads the same named exports as a namespace, such as `typerion.constants.math::GOLDEN_RATIO`, through
 the same cross-language value path.
 
 Holds and explicit starts name root cells. Shared private prerequisites run once when an admitted

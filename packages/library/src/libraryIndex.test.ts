@@ -30,8 +30,8 @@ test("each library node is a card at its own address, under its section's headin
     [
       {
         kind: 'constants',
-        workspace: 'math',
-        name: 'constants',
+        workspace: 'constants',
+        name: 'math',
         section: 'libraries',
         title: 'Math',
         summary: 'Pi.'
@@ -46,8 +46,8 @@ test("each library node is a card at its own address, under its section's headin
       },
       {
         kind: 'constants',
-        workspace: 'physics',
-        name: 'constants',
+        workspace: 'constants',
+        name: 'physics',
         section: 'libraries',
         title: 'Physics',
         summary: 'c.'
@@ -70,8 +70,8 @@ test("each library node is a card at its own address, under its section's headin
     {
       heading: 'Libraries',
       cards: [
-        {href: '/math/constants', title: 'Math', summary: 'Pi.', preview: undefined},
-        {href: '/physics/constants', title: 'Physics', summary: 'c.', preview: undefined}
+        {href: '/constants/math', title: 'Math', summary: 'Pi.', preview: undefined},
+        {href: '/constants/physics', title: 'Physics', summary: 'c.', preview: undefined}
       ]
     }
   ]);
@@ -79,10 +79,10 @@ test("each library node is a card at its own address, under its section's headin
 
 test("an import being typed lists the library by the PoC's rule, so scattered letters still find a node", () => {
   const nodes = LIBRARY_NODES.filter(
-    node => (node.workspace === 'examples' && node.name === 'stars') || node.workspace === 'physics'
+    node => (node.workspace === 'examples' && node.name === 'stars') || node.name === 'physics'
   );
   const search = (query: string) => searchLibraryNodes(nodes, query).map(entry => entry.specifier);
-  const both = ['typerion:examples/stars', 'typerion:physics/constants'];
+  const both = ['typerion:examples/stars', 'typerion:constants/physics'];
 
   expect(search('typerion:stars')).toEqual(both);
   expect(search('typ')).toEqual(both);
@@ -112,7 +112,7 @@ test("a library notebook's link previews with its light card, and a set of const
     type: 'image/webp',
     alt: 'The opening view of Stars'
   });
-  expect(readLibraryPreviewCard({workspace: 'physics', name: 'constants', title: 'Physics'})).toBeUndefined();
+  expect(readLibraryPreviewCard({workspace: 'constants', name: 'physics', title: 'Physics'})).toBeUndefined();
   expect(readLibraryPreviewCard({workspace: '@milo', name: 'tides', title: 'Tides'})).toBeUndefined();
 });
 

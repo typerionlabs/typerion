@@ -15,14 +15,14 @@ describe('listTypeScriptImports', () => {
   it('reads every form of import and re-export, in order', () => {
     const source = [
       "import {radius} from 'cell:circle';",
-      'import type {Unit} from "typerion:physics/constants";',
+      'import type {Unit} from "typerion:constants/physics";',
       "import 'cell:setup';",
       "export {g} from 'typerion:physics/gravity';",
       "const later = await import('typerion:math/primes');"
     ].join('\n');
     expect(listTypeScriptImports(source)?.map(entry => entry.specifier)).toEqual([
       'cell:circle',
-      'typerion:physics/constants',
+      'typerion:constants/physics',
       'cell:setup',
       'typerion:physics/gravity',
       'typerion:math/primes'

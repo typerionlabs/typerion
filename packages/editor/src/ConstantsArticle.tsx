@@ -40,7 +40,7 @@ export function ConstantsArticle({
   constants,
   sources
 }: {
-  /** What a notebook imports the set by, such as `typerion:math/constants`. */
+  /** What a notebook imports the set by, such as `typerion:constants/math`. */
   readonly specifier: string;
   readonly constants: readonly ConstantEntry[];
   readonly sources: readonly SourceRecord[];

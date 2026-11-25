@@ -346,7 +346,7 @@ test('an edited copy keeps its edit through a reload, and the article and a seco
 });
 
 test('a constants set shows its values and the sources they rest on', async ({page}) => {
-  await gotoHydrated(page, '/math/constants');
+  await gotoHydrated(page, '/constants/math');
 
   const constants = page.getByRole('list', {name: 'Constants'});
   await expect(constants.getByRole('listitem').first()).toBeVisible();

@@ -118,7 +118,7 @@ describe('typerion-check', () => {
     const directory = mkdtempSync(join(tmpdir(), 'typerion-library-check-'));
     const file = join(directory, 'gravity.typerion.md');
     const prefix =
-      "---\ntyperion: 1\n---\n```ts {#use}\nimport {STANDARD_GRAVITY} from 'typerion:physics/constants';\n";
+      "---\ntyperion: 1\n---\n```ts {#use}\nimport {STANDARD_GRAVITY} from 'typerion:constants/physics';\n";
     try {
       writeFileSync(file, `${prefix}export const gravity: 9.80665 = STANDARD_GRAVITY;\n\`\`\`\n`);
       const valid = await runCheck([file, '--json']);

@@ -55,7 +55,7 @@ const CASES = readdirSync(FIXTURES)
 
 /** The nodes the fixtures import, as the library would resolve them. */
 const NODES: ReadonlyMap<string, DependencyResolution> = new Map([
-  ['typerion:physics/constants', {kind: 'found', source: 'export const speedOfLight = 299_792_458;\n'}],
+  ['typerion:constants/physics', {kind: 'found', source: 'export const speedOfLight = 299_792_458;\n'}],
   ['typerion:physics/broken', {kind: 'found', source: "export const g: number = '9.8';\n"}],
   ['typerion:physics/offline', {kind: 'failed', reason: 'the library is out of reach.'}]
 ]);
@@ -965,7 +965,7 @@ describe.shuffle('buildNotebook', () => {
   ])('checks a JSX cell against a resolved node export as $type', async ({type, codes}) => {
     const notebook = readNotebook(
       [
-        "import {speedOfLight} from 'typerion:physics/constants';",
+        "import {speedOfLight} from 'typerion:constants/physics';",
         `export const light: ${type} = speedOfLight;`,
         'export const box = <div>{light}</div>;'
       ].join('\n')
@@ -975,7 +975,7 @@ describe.shuffle('buildNotebook', () => {
 
     expect(result.problems.map(problem => problem.code)).toEqual(codes);
     if (codes.length === 0) {
-      expect(result.built?.javascriptByCell.get('cell-1')).toContain('typerion:physics/constants');
+      expect(result.built?.javascriptByCell.get('cell-1')).toContain('typerion:constants/physics');
     }
   });
 
@@ -1010,8 +1010,8 @@ describe.shuffle('buildNotebook', () => {
     const resolve = vi.fn(resolveNode);
     const notebook = readNotebook(
       [
-        "export {speedOfLight} from 'typerion:physics/constants';",
-        "export const load = () => import('typerion:physics/constants');",
+        "export {speedOfLight} from 'typerion:constants/physics';",
+        "export const load = () => import('typerion:constants/physics');",
         "export const box = <div>{'Ready'}</div>;"
       ].join('\n')
     );
@@ -1020,13 +1020,13 @@ describe.shuffle('buildNotebook', () => {
 
     expect(resolve).toHaveBeenCalledTimes(1);
     expect(result.problems).toEqual([]);
-    expect(result.built?.javascriptByCell.get('cell-1')).toContain('typerion:physics/constants');
+    expect(result.built?.javascriptByCell.get('cell-1')).toContain('typerion:constants/physics');
   });
 
   it('resolves a literal template dynamic import in lexer-unreadable JSX', async () => {
     const notebook = readNotebook(
       [
-        'export const load = () => import(`typerion:physics/constants`);',
+        'export const load = () => import(`typerion:constants/physics`);',
         "export const box = <div>{'Ready'}</div>;"
       ].join('\n')
     );
@@ -1600,7 +1600,7 @@ describe.shuffle('buildNotebook', () => {
       const notebook = readNotebook(
         [
           `// ${directive}`,
-          "import {speedOfLight} from 'typerion:physics/constants';",
+          "import {speedOfLight} from 'typerion:constants/physics';",
           'export const box = <div>{speedOfLight}</div>;'
         ].join('\n')
       );
@@ -1608,7 +1608,7 @@ describe.shuffle('buildNotebook', () => {
       const result = await buildNotebook(tools, notebook, resolveNode);
 
       expect(result.problems).toEqual([]);
-      expect(result.built?.javascriptByCell.get('cell-1')).toContain('typerion:physics/constants');
+      expect(result.built?.javascriptByCell.get('cell-1')).toContain('typerion:constants/physics');
     }
   );
 
@@ -1929,7 +1929,7 @@ describe('buildNotebook across builds', () => {
   it('keeps checked node types available while a repeated JSX build waits for its resolver', async () => {
     const tools = await loadCompileTools({fetch: createFakeFetch(ESM_SH_RESPONSES)});
     const source = [
-      "import {speedOfLight} from 'typerion:physics/constants';",
+      "import {speedOfLight} from 'typerion:constants/physics';",
       'export const box = <div>{speedOfLight}</div>;'
     ].join('\n');
     const notebook = readNotebook(source);
