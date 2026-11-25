@@ -379,7 +379,7 @@ const barName = css({
   anchorScope: '--save-status-word, --save-status-start',
   display: 'flex',
   alignItems: 'center',
-  gap: 'pageBar.gap',
+  gap: 'none',
   flex: '1 1 0',
   minWidth: 'none',
   // Keep its room while the title menu reports, so the bar never moves and two statuses never run together.

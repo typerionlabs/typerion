@@ -449,7 +449,7 @@ test('edit-only controls precede the mode switch and leave the remaining control
 });
 
 test.each([DESKTOP_WIDTH, SMALLEST_WIDTH])(
-  'at %i px the title has even visible hover padding and keeps its status gap',
+  'at %i px the title has even visible hover padding',
   async width => {
     await resizeViewport(width);
     const host = createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN});
@@ -464,10 +464,6 @@ test.each([DESKTOP_WIDTH, SMALLEST_WIDTH])(
       const chevron = button.lastElementChild!.getBoundingClientRect();
       const visibleEnd = box.right - chevron.right + chevron.width / 3;
       expect(Math.abs(label.left - box.left - visibleEnd)).toBeLessThanOrEqual(EDGE_SLOP_PX);
-      const status = readPageBar(screen).element().querySelector('[data-save-state]')!;
-      expect(status.getBoundingClientRect().left - box.right).toBeGreaterThanOrEqual(
-        Number.parseFloat(getComputedStyle(readPageBar(screen).element()).columnGap) - EDGE_SLOP_PX
-      );
     }
   }
 );

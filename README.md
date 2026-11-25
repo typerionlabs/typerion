@@ -1485,6 +1485,7 @@ bar narrows. Draft titles keep their start and truncate their end.
 Its optional `status` sits after the title menu; a draft fills it with whether its edits are saved and
 when it was last edited. The status folds by the room available, and a folded failure keeps its full
 reason on its info button.
+The title menu and save line share a compact row. A menu confirmation keeps the save word's origin.
 The same action callbacks serve the bar and its folded menu. Hosts extend navigation, settings,
 the sidebar corner and front-page content through the existing slots.
 An action's optional `onPrepare` loads its surface without opening it. `PageFrame` calls it on pointer
