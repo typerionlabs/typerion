@@ -169,14 +169,14 @@ test.each([
   {why: 'R alone', cells: [cell('alone', 'r', 'answer <- 2')]},
   {
     why: 'a constants set',
-    cells: [cell('light', 'ts', "import {speedOfLight} from 'typerion:physics/constants';")]
+    cells: [cell('light', 'ts', "import {speedOfLight} from 'typerion:constants/physics';")]
   }
 ])('$why never starts Python', async ({cells}) => {
   setConnection(FAST);
   const onPreload = vi.fn();
   const imports: ReaderImports = {
     imports: {},
-    importsByCell: {light: ['typerion:physics/constants']},
+    importsByCell: {light: ['typerion:constants/physics']},
     modules: [],
     notebooks: []
   };

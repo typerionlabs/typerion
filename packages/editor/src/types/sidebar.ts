@@ -8,6 +8,7 @@ export type SidebarNotebookGroup = {
   readonly currentId: string | undefined;
   readonly notebooks: UseQueryResult<readonly NotebookSummary[], Error>;
   readonly onRemove: (id: string) => Promise<void>;
+  readonly removalProblem?: string;
 };
 
 /** A sentence a notebook list shows about what is wrong, and the id that names it. */

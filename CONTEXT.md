@@ -54,5 +54,5 @@ Typerion's domain terms. Use them in code, comments and commits.
 
 - **Library:** Typerion's standard library: the constants sets every notebook can import.
 - **Constants set:** a named set of published constants, each with its value, unit, meaning and
-  source, imported as `typerion:<set>/constants`.
+  source, imported as `typerion:constants/<set>`.
 - **Guide:** the instructions that teach agents to write, check and run notebooks.

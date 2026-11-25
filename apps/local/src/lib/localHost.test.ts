@@ -13,6 +13,6 @@ test("a library notebook's address names the definition asked for, and a constan
     '/examples/stars?definition=computeGlowColor'
   );
   expect(node?.('typerion:examples/stars', undefined)).toBe('/examples/stars');
-  expect(node?.('typerion:physics/constants', 'speedOfLight')).toBe('/physics/constants');
+  expect(node?.('typerion:constants/physics', 'speedOfLight')).toBe('/constants/physics');
   expect(node?.('typerion:examples/nowhere', 'name')).toBeUndefined();
 });

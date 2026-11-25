@@ -24,7 +24,7 @@ export const CATALOG_ADDRESSES = Object.freeze({
   forecast: Object.freeze({workspace: 'examples', name: 'forecast'}),
   frameworks: Object.freeze({workspace: 'examples', name: 'frameworks'}),
   graphics: Object.freeze({workspace: 'examples', name: 'graphics'}),
-  math: Object.freeze({workspace: 'math', name: 'constants'}),
-  physics: Object.freeze({workspace: 'physics', name: 'constants'}),
-  astronomy: Object.freeze({workspace: 'astronomy', name: 'constants'})
+  math: Object.freeze({workspace: 'constants', name: 'math'}),
+  physics: Object.freeze({workspace: 'constants', name: 'physics'}),
+  astronomy: Object.freeze({workspace: 'constants', name: 'astronomy'})
 });

@@ -113,8 +113,8 @@ describe('Python cells, with Pyodide live from its CDN', () => {
           name: 'constants',
           language: 'python',
           source: [
-            'from typerion.astronomy.constants import ASTRONOMICAL_UNIT',
-            'from typerion.physics.constants import STEFAN_BOLTZMANN_CONSTANT',
+            'from typerion.constants.astronomy import ASTRONOMICAL_UNIT',
+            'from typerion.constants.physics import STEFAN_BOLTZMANN_CONSTANT',
             'au = ASTRONOMICAL_UNIT',
             'sigma = STEFAN_BOLTZMANN_CONSTANT',
             "__all__ = ['au', 'sigma']"
@@ -124,11 +124,11 @@ describe('Python cells, with Pyodide live from its CDN', () => {
       const runId = runtime.host.run(cells, undefined, {
         dependencies: {
           imports: {
-            'typerion:astronomy/constants': 'astronomy',
-            'typerion:physics/constants': 'physics'
+            'typerion:constants/astronomy': 'astronomy',
+            'typerion:constants/physics': 'physics'
           },
           importsByCell: {
-            constants: ['typerion:astronomy/constants', 'typerion:physics/constants']
+            constants: ['typerion:constants/astronomy', 'typerion:constants/physics']
           },
           modules: [
             {

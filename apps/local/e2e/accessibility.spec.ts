@@ -61,7 +61,7 @@ const LIBRARY_PATHS = [
   '/examples/charts',
   '/examples/r-imports',
   '/examples/python-imports',
-  '/math/constants'
+  '/constants/math'
 ] as const;
 
 /** A library article's first visit prepares it on the server, compile tools included. */

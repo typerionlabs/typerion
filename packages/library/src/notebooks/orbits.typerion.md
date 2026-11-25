@@ -12,7 +12,7 @@ later showed how all three follow from gravity. The figures below explore these 
 to show the eight planets' approximate positions over time.
 
 ```ts {#kepler read=""}
-import {ASTRONOMICAL_UNIT, JULIAN_YEAR, NOMINAL_SOLAR_MASS_PARAMETER} from 'typerion:astronomy/constants';
+import {ASTRONOMICAL_UNIT, JULIAN_YEAR, NOMINAL_SOLAR_MASS_PARAMETER} from 'typerion:constants/astronomy';
 
 const NEWTON_STEPS = 30;
 const NEWTON_TOLERANCE = 1e-12;

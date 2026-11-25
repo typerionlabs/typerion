@@ -139,7 +139,7 @@ svg(f'''<svg viewBox="0 0 {SIZE} {SIZE}" width="120" role="img" aria-label="A di
 
 A Python cell shares the names in `__all__`. A later cell imports them with
 `from cell.<name> import ...`, writing dashes in a cell name as underscores.
-Here, `cell.gauge` supplies the amount and fill state, while `typerion.math.constants` supplies
+Here, `cell.gauge` supplies the amount and fill state, while `typerion.constants.math` supplies
 `GOLDEN_RATIO`, the golden ratio, from a constants set.
 
 Choose **Today** and **Rest days** to change the week used by the charts below. Today gets the
@@ -150,7 +150,7 @@ The `Day` type hint describes the rows that a later TypeScript cell reads.
 from typing import TypedDict
 
 import typerion.input as ui
-from typerion.math.constants import GOLDEN_RATIO
+from typerion.constants.math import GOLDEN_RATIO
 from cell.gauge import amount, is_filled
 
 WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']

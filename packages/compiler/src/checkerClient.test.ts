@@ -34,7 +34,7 @@ summary: ''
 ---
 
 \`\`\`ts {#speed}
-import {speedOfLight} from 'typerion:physics/constants';
+import {speedOfLight} from 'typerion:constants/physics';
 
 export const doubled: number = speedOfLight * 2;
 \`\`\`
@@ -286,7 +286,7 @@ export const exact: 42 = answer;
 
     expect(
       outcome.kind === 'checked' ? outcome.result.problems.map(problem => problem.message) : outcome
-    ).toEqual(["Couldn't load typerion:physics/constants: The library is offline."]);
+    ).toEqual(["Couldn't load typerion:constants/physics: The library is offline."]);
   });
 
   it('answers a check whose compilers failed to load as crashed, and loads them again for the next', async () => {
@@ -540,7 +540,7 @@ moons <- data.frame(name = 'Io')
 \`\`\`
 
 \`\`\`ts {#constants}
-export {speedOfLight} from 'typerion:physics/constants';
+export {speedOfLight} from 'typerion:constants/physics';
 \`\`\`
 
 \`\`\`sql {#reads}
@@ -562,7 +562,7 @@ select * from cell.frames.moons where 1 < $cell.constants.speedOfLight
 
     expect(reasons).toEqual([
       '`moons` is named in R cell `frames`, and R names can’t be renamed, since a name in R can also be a column.',
-      "It comes from `typerion:physics/constants`, which this notebook can't change."
+      "It comes from `typerion:constants/physics`, which this notebook can't change."
     ]);
   });
 

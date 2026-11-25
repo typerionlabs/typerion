@@ -8,7 +8,7 @@ import {readRNamespaceCompletions} from '#/rNamespaceCompletions.ts';
 
 const SHARED = new Map<string, readonly string[]>([
   ['cell:fetch-users', ['users', 'count']],
-  ['typerion:math/constants', ['GOLDEN_RATIO', 'TAU']]
+  ['typerion:constants/math', ['GOLDEN_RATIO', 'TAU']]
 ]);
 
 /*
@@ -29,7 +29,7 @@ describe('readRNamespaceCompletions', () => {
   });
 
   it('lists what another notebook shares after `typerion.<path>::` or `:::`', () => {
-    const source = 'x <- typerion.math.constants:::';
+    const source = 'x <- typerion.constants.math:::';
 
     expect(
       readRNamespaceCompletions(source, source.length, readShared)?.items.map(item => item.label)

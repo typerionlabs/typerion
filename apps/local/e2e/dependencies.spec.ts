@@ -55,7 +55,7 @@ test('lists imported notebooks and constants with where each comes from, and ope
   await openNotebookText(page, 'nodes.typerion.md', NOTEBOOK);
   await rewriteSource(
     page,
-    "import {computeGlowColor} from 'typerion:examples/stars';\nimport {GOLDEN_RATIO} from 'typerion:math/constants';\nexport const value = [computeGlowColor, GOLDEN_RATIO];"
+    "import {computeGlowColor} from 'typerion:examples/stars';\nimport {GOLDEN_RATIO} from 'typerion:constants/math';\nexport const value = [computeGlowColor, GOLDEN_RATIO];"
   );
   await expect(
     page.getByRole('status').filter({has: page.getByText(/^No type errors · \d+ ms$/)})
@@ -74,10 +74,10 @@ test('lists imported notebooks and constants with where each comes from, and ope
     'href',
     '/examples/stars'
   );
-  await expect(row('math/constants')).toContainText('Comes with Typerion');
-  await expect(row('math/constants').getByRole('link', {name: 'Open math/constants'})).toHaveAttribute(
+  await expect(row('constants/math')).toContainText('Comes with Typerion');
+  await expect(row('constants/math').getByRole('link', {name: 'Open constants/math'})).toHaveAttribute(
     'href',
-    '/math/constants'
+    '/constants/math'
   );
 });
 

@@ -33,6 +33,21 @@ export const addGlyph: Glyph = (
   </>
 );
 
+/** Nucleo Sharp's `external-link`. */
+export const externalLinkGlyph: Glyph = (
+  <>
+    <path
+      d="M4.99991 21L14.9999 11L14.5 11.5"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="square"
+      fill="none"
+    />
+    <path d="M9 11H15V17" stroke="currentColor" strokeWidth="2" strokeLinecap="square" fill="none" />
+    <path d="M21 23H7.24414L9.24414 21H19V3H5V16.7598L3 18.7598V1H21V23Z" fill="currentColor" />
+  </>
+);
+
 /** Bluesky's logo, Nucleo social-media's `bluesky`, drawn in a 32 by 32 box and scaled to fit. */
 export const blueskyGlyph: Glyph = (
   <g transform="scale(0.75)" fill="currentColor">
