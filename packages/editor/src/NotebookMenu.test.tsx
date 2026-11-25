@@ -502,7 +502,7 @@ test("a host's empty heading and consequence keep the default words, so the dial
   await expect.element(dialog.getByText("You can't get it back.", {exact: true})).toBeVisible();
 });
 
-test('confirming removes the notebook while a pending deletion cannot be dismissed', async () => {
+test('confirming closes the dialog before the removal finishes', async () => {
   const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
   const gate = createDeferred<void>();
   onTestFinished(() => gate.resolve());
@@ -514,13 +514,10 @@ test('confirming removes the notebook while a pending deletion cannot be dismiss
   );
   await openDelete();
   await userEvent.click(page.getByRole('button', {name: 'Delete', exact: true}));
-  await expect.element(page.getByRole('button', {name: 'Keep it'})).toBeDisabled();
-  await userEvent.keyboard('{Escape}');
-  await expect.element(page.getByRole('alertdialog')).toBeVisible();
+  await expect.element(page.getByRole('alertdialog')).not.toBeInTheDocument();
   expect(await host.store.open(SAMPLE_ID)).toBeDefined();
   gate.resolve();
-  await expect.element(page.getByRole('alertdialog')).not.toBeInTheDocument();
-  expect(await host.store.open(SAMPLE_ID)).toBeUndefined();
+  await expect.poll(() => host.store.open(SAMPLE_ID)).toBeUndefined();
 });
 
 test('a failed deletion keeps the notebook and allows a retry', async () => {
@@ -532,6 +529,7 @@ test('a failed deletion keeps the notebook and allows a retry', async () => {
   await userEvent.click(page.getByRole('button', {name: 'Delete', exact: true}));
   await expect.element(page.getByRole('alert')).toHaveTextContent('Storage is unavailable.');
   expect(await host.store.open(SAMPLE_ID)).toEqual(original);
+  await openDelete();
   await userEvent.click(page.getByRole('button', {name: 'Delete', exact: true}));
   await expect.element(page.getByRole('alertdialog')).not.toBeInTheDocument();
   expect(await host.store.open(SAMPLE_ID)).toBeUndefined();

@@ -207,7 +207,7 @@ function NotebookMenuFeedback({
   );
 }
 
-/** Keeps failed deletions retryable within one owner's confirmation. */
+/** The confirmation retires immediately while the shell keeps a failed removal visible. */
 function NotebookDeletionDialog({
   notebookId,
   heading,
@@ -223,7 +223,6 @@ function NotebookDeletionDialog({
   onOpenChange: (isOpen: boolean) => void;
   onRemove: NotebookMenuProps['onRemove'];
 }) {
-  const [isBusy, setIsBusy] = useState(false);
   const [problem, setProblem] = useState<string | undefined>();
   const pending = useRef(false);
   const isMounted = useRef(false);
@@ -239,8 +238,8 @@ function NotebookDeletionDialog({
       return;
     }
     pending.current = true;
-    setIsBusy(true);
     setProblem(undefined);
+    onOpenChange(false);
     let hasFailed = false;
     let failure: unknown;
     try {
@@ -253,37 +252,42 @@ function NotebookDeletionDialog({
       return;
     }
     pending.current = false;
-    setIsBusy(false);
     if (hasFailed) {
       setProblem(failure instanceof Error ? failure.message : 'Could not delete this notebook. Try again.');
       return;
     }
-    onOpenChange(false);
   };
 
   return (
-    <AlertDialog
-      title={heading}
-      isOpen={isOpen}
-      onOpenChange={isNextOpen => {
-        setProblem(undefined);
-        onOpenChange(isNextOpen);
-      }}
-      isBusy={isBusy}
-      problem={problem}
-      cancelLabel="Keep it"
-      actionLabel="Delete"
-      tone="danger"
-      onAction={() => void remove()}
-    >
-      {consequence}
-    </AlertDialog>
+    <>
+      {problem !== undefined && (
+        <p className={deletionProblem} role="alert">
+          {problem}
+        </p>
+      )}
+      <AlertDialog
+        title={heading}
+        isOpen={isOpen}
+        onOpenChange={isNextOpen => {
+          setProblem(undefined);
+          onOpenChange(isNextOpen);
+        }}
+        cancelLabel="Keep it"
+        actionLabel="Delete"
+        tone="danger"
+        onAction={() => void remove()}
+      >
+        {consequence}
+      </AlertDialog>
+    </>
   );
 }
 
 /*
  * Styles.
  */
+
+const deletionProblem = css({fontSize: 'hint', color: 'danger'});
 
 /** Holds the trigger without a box of its own, so the trigger lays out as if it stood alone. */
 const triggerSlotStyle = css({display: 'contents'});

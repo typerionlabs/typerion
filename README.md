@@ -167,6 +167,8 @@ rows already shown. Saving the open notebook may move it to the top immediately.
 relative order until the list is next loaded.
 
 Each notebook's More menu offers Delete…, which asks first. Keep it leaves the notebook untouched.
+Confirming closes the dialog and removes the row immediately. A failed deletion restores the row in its
+place and explains that the notebook was not deleted.
 Deleting the notebook currently open returns home; deleting another leaves the current page alone.
 An accepted deletion retires its active saves. Local journals also respect deleted notebooks in other
 tabs; refusing a deletion preserves the current edits.
