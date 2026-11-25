@@ -162,8 +162,13 @@ notebook has a soft tint that deepens on hover without changing its size. Touch 
 44 px tall. Open notebook uses the same tray icon as file selection.
 Hosts that replace the sidebar corner provide Settings there. Without a replacement, the local app
 keeps its Settings button.
+Notebook lists load most recently edited first. New notebooks join at the top without replacing the
+rows already shown. Saving the open notebook may move it to the top immediately. Other rows keep their
+relative order until the list is next loaded.
 
 Each notebook's More menu offers Delete…, which asks first. Keep it leaves the notebook untouched.
+Confirming closes the dialog and removes the row immediately. A failed deletion restores the row in its
+place and explains that the notebook was not deleted.
 Deleting the notebook currently open returns home; deleting another leaves the current page alone.
 An accepted deletion retires its active saves. Local journals also respect deleted notebooks in other
 tabs; refusing a deletion preserves the current edits.

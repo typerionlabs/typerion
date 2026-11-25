@@ -1,6 +1,6 @@
 import type {Store} from '@reduxjs/toolkit';
 import {useHotkey} from '@tanstack/react-hotkeys';
-import {useQueries, useQueryClient} from '@tanstack/react-query';
+import {replaceEqualDeep, useQueries, useQueryClient} from '@tanstack/react-query';
 import {useIsHydrated} from '@typerionlabs/ui';
 import {lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState} from 'react';
 import type {ReactNode} from 'react';
@@ -9,7 +9,7 @@ import {createPortal} from 'react-dom';
 import {useApp} from '#/AppProvider.tsx';
 import type {DeferredSidebarProps} from '#/DeferredShell.tsx';
 import {watchControlAnchors} from '#/lib/controlAnchors.ts';
-import {NOTEBOOKS_QUERY_KEY} from '#/lib/notebookList.ts';
+import {computeNotebookList, NOTEBOOKS_QUERY_KEY} from '#/lib/notebookList.ts';
 import {ShellContext} from '#/shellContext.ts';
 import {ShellLayout} from '#/ShellLayout.tsx';
 import {focusSidebarToggle, SHELL_SCRIPT, SIDEBAR_CHROME, SIDEBAR_HOTKEY} from '#/shellScript.ts';
@@ -28,7 +28,7 @@ import {
   sidebarToggled
 } from '#/state/chrome.ts';
 import {retryUnlessRefused} from '#/storeRefusal.ts';
-import type {EditorHost, NotebookGroup, NotebookStore} from '#/types/host.ts';
+import type {EditorHost, NotebookGroup, NotebookStore, NotebookSummary} from '#/types/host.ts';
 import type {SidebarNotebookGroup} from '#/types/sidebar.ts';
 
 /*
@@ -47,6 +47,11 @@ type GroupOwnership = {
   readonly revision: number;
   readonly groups: readonly GroupOwner[];
 };
+
+type NotebookRemovals = ReadonlyMap<
+  GroupOwner,
+  {readonly ids: ReadonlySet<string>; readonly problem: string | undefined}
+>;
 
 /*
  * Constants.
@@ -170,6 +175,7 @@ function ShellDrawer({
 /** @sideEffect Subscribes each group to its own notebook changes. */
 function useNotebookGroups(host: EditorHost, currentId: string | undefined): readonly SidebarNotebookGroup[] {
   const {drafts} = useApp();
+  const [removals, setRemovals] = useState<NotebookRemovals>(new Map());
   const listId = useId();
   const queryClient = useQueryClient();
   const isHydrated = useIsHydrated();
@@ -203,17 +209,32 @@ function useNotebookGroups(host: EditorHost, currentId: string | undefined): rea
         queryKey: keys[index]!,
         queryFn: group.store.list,
         retry: retryUnlessRefused,
+        structuralSharing: (previous: unknown, next: unknown) =>
+          replaceEqualDeep(
+            previous,
+            computeNotebookList(
+              previous as readonly NotebookSummary[] | undefined,
+              next as readonly NotebookSummary[],
+              currentId !== undefined && group.edit(currentId) === pathname ? currentId : undefined
+            )
+          ),
         placeholderData: isHydrated
           ? () => {
               const kept = group.store.readKeptList();
-              return group.ownerKey !== undefined && kept.length === 0 ? undefined : kept;
+              return group.ownerKey !== undefined && kept.length === 0
+                ? undefined
+                : computeNotebookList(undefined, kept, undefined);
             }
           : undefined
       };
       if (group.initialNotebooks === undefined) {
         return query;
       }
-      return {...query, initialData: group.initialNotebooks, refetchOnMount: false};
+      return {
+        ...query,
+        initialData: computeNotebookList(undefined, group.initialNotebooks, undefined),
+        refetchOnMount: false
+      };
     })
   });
   useEffect(() => {
@@ -244,18 +265,45 @@ function useNotebookGroups(host: EditorHost, currentId: string | undefined): rea
   return groups.map((group, index) => {
     const owner = activeOwnership.groups[index]!;
     const query = notebooks[index]!;
+    const readCurrent = () => {
+      const current = live.current;
+      return current?.host === host && current.groups.includes(owner) ? current : undefined;
+    };
     return {
       group,
       currentId:
         isDefault || (currentId !== undefined && group.edit(currentId) === pathname) ? currentId : undefined,
-      notebooks: query,
+      notebooks:
+        query.data === undefined
+          ? query
+          : {...query, data: query.data.filter(row => !removals.get(owner)?.ids.has(row.id))},
+      removalProblem: removals.get(owner)?.problem,
       onRemove: async id => {
-        if (live.current?.host !== host || !live.current.groups.includes(owner)) {
+        if (readCurrent() === undefined) {
           throw new Error('Deleting a notebook needs its current app shell.');
         }
-        await drafts.remove(group.store, id);
-        const current = live.current;
-        if (current?.host !== host || !current.groups.includes(owner)) {
+        setRemovals(previous => {
+          const next = new Map(previous);
+          next.set(owner, {ids: new Set([...(previous.get(owner)?.ids ?? []), id]), problem: undefined});
+          return next;
+        });
+        try {
+          await drafts.remove(group.store, id);
+        } catch (error) {
+          if (readCurrent() !== undefined) {
+            setRemovals(previous => {
+              const next = new Map(previous);
+              const ids = new Set(previous.get(owner)?.ids);
+              ids.delete(id);
+              const detail = error instanceof Error ? ` ${error.message}` : '';
+              next.set(owner, {ids, problem: `The notebook wasn't deleted.${detail}`});
+              return next;
+            });
+          }
+          throw error;
+        }
+        const current = readCurrent();
+        if (current === undefined) {
           return;
         }
         if (group.edit(id) === current.pathname) {
