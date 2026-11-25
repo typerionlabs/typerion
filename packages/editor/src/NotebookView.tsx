@@ -668,6 +668,11 @@ export function NotebookView({
     reveal: revealCell,
     readCellName,
     readSharedNames: specifier => checkingRef.current.sharedNames.get(specifier),
+    readFrameColumns: (cellName, exportName) => {
+      const run = runs.read().cells.get(cellName);
+      const columns = run?.exports.find(entry => entry.name === exportName)?.columns;
+      return columns === undefined ? undefined : {names: columns, isStale: run?.outdated !== undefined};
+    },
     askR: (cellName, question, options) =>
       runtimeRef.current?.askR(cellName, question, options) ?? Promise.resolve(undefined),
     prepareNodeNavigation

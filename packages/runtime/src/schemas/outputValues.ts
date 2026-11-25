@@ -1,6 +1,7 @@
 import * as v from 'valibot';
 
 import {MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
+import {MAX_TABLE_COLUMNS} from '#/schemas/tables.ts';
 import {INK_NAMES} from '#/theme.ts';
 
 /*
@@ -48,7 +49,15 @@ const exportPreviewSchema = v.strictObject({
   name: textSchema,
   preview: textSchema,
   isExpandable: isExpandableSchema,
-  isPageElement: v.optional(v.literal(true))
+  isPageElement: v.optional(v.literal(true)),
+  /** Native frame schema from the successful run, including frames with no rows. */
+  columns: v.optional(
+    v.pipe(
+      v.custom<readonly unknown[]>(input => Array.isArray(input) && input.length <= MAX_TABLE_COLUMNS),
+      v.array(textSchema),
+      v.readonly()
+    )
+  )
 });
 
 /** The length is checked first, so a forged list of millions costs nothing to refuse. */
