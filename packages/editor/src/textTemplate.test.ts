@@ -63,7 +63,7 @@ it('keeps exact citation keys as inert metadata while preserving reader anchor t
   expect(document.querySelector('tag')).toBeNull();
 });
 
-it('creates local note backlinks only for actual anchors, not references flattened into image alt text', async () => {
+it('keeps adjacent notes quiet without turning image-alt references into anchors', async () => {
   const source =
     '![Chart [^n]](data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7)\n\nSee [^n].\n\n[^n]: Explanation.';
   const template = await renderTextTemplate(source);
@@ -78,31 +78,30 @@ it('creates local note backlinks only for actual anchors, not references flatten
   const references = [...rendered.querySelectorAll<HTMLAnchorElement>('a.note-reference')];
   expect(rendered.querySelector('img')?.getAttribute('alt')).toBe('Chart [^n]');
   expect(references.map(reference => reference.id)).toEqual(['plot-note-ref-1-2']);
-  const backlinks = [...rendered.querySelectorAll<HTMLAnchorElement>('a.note-backlink')];
-  expect(backlinks).toHaveLength(1);
-  for (const backlink of backlinks) {
-    const href = backlink.getAttribute('href') ?? '';
-    expect(href).toBe('#plot-note-ref-1-2');
-    expect(rendered.getElementById(decodeURIComponent(href.slice(1)))).toBe(references[0]);
-  }
+  expect(rendered.querySelector('a.note-backlink')).toBeNull();
 });
 
-it('keeps return links in prose without putting them inside a trailing code block', async () => {
+it('keeps separate note-list returns in prose and outside trailing code blocks', async () => {
   const template = await renderTextTemplate('See [^n].\n\n[^n]: A note with *emphasis*.');
   const marks = {citations: new Map<string, number>(), notes: new Map([['n', 1]])};
-  const rendered = new DOMParser().parseFromString(fillTextTemplate(template, undefined, marks), 'text/html');
-  const paragraph = rendered.querySelector('ol.notes > li > p');
-  expect(paragraph?.textContent).toBe('A note with emphasis. ↩');
-  expect(paragraph?.querySelector('a.note-backlink')?.getAttribute('href')).toBe(
-    `#${rendered.querySelector('a.note-reference')?.id}`
+  const rendered = new DOMParser().parseFromString(
+    fillTextTemplate(template, undefined, marks, [], 'text', 'notes'),
+    'text/html'
   );
+  const paragraph = rendered.querySelector('ol.notes > li > p');
+  const backlink = rendered.querySelector('a.note-backlink');
+  expect(backlink?.parentElement).toBe(paragraph);
+  expect(backlink?.getAttribute('href')).toBe('#text-note-ref-1-1');
   const codeNote = await renderTextTemplate('See [^n].\n\n[^n]: A paragraph.\n```text\nLiteral block\n```');
-  const code = new DOMParser().parseFromString(fillTextTemplate(codeNote, undefined, marks), 'text/html');
+  const code = new DOMParser().parseFromString(
+    fillTextTemplate(codeNote, undefined, marks, [], 'text', 'notes'),
+    'text/html'
+  );
   expect(code.querySelector('ol.notes pre')?.textContent).toBe('Literal block\n');
   expect(code.querySelector('ol.notes > li > a.note-backlink')?.previousElementSibling?.tagName).toBe('PRE');
 });
 
-it('emits one globally owned note definition while backlinks reach the real references in both cells', async () => {
+it('emits one owned note and returns only to references in distant cells', async () => {
   const first = await renderTextTemplate('First [^n].\n\n[^n]: The winning note cites [@winner].');
   const second = await renderTextTemplate('Second [^n].\n\n[^n]: The losing note cites [@loser].');
   const idPrefix = 'book';
@@ -127,12 +126,8 @@ it('emits one globally owned note definition while backlinks reach the real refe
   expect(html).not.toContain('losing note');
   expect(html).not.toContain('@loser');
   const backlinks = [...rendered.querySelectorAll('a.note-backlink')];
-  expect(backlinks).toHaveLength(2);
-  for (const [index, backlink] of backlinks.entries()) {
-    const targetId = decodeURIComponent(backlink.getAttribute('href')?.slice(1) ?? '');
-    expect(targetId).toBe(targets[index]);
-    expect(rendered.getElementById(targetId)?.classList.contains('note-reference')).toBe(true);
-  }
+  expect(backlinks.map(backlink => backlink.getAttribute('href'))).toEqual([`#${targets[1]}`]);
+  expect(rendered.getElementById(targets[1]!)?.classList.contains('note-reference')).toBe(true);
   expect(second.marks).toMatchObject([
     {kind: 'note-reference', id: 'n'},
     {kind: 'note-definition', definitionIndex: 0},

@@ -1,8 +1,6 @@
-import {gzipSync} from 'node:zlib';
-
 import type {Locator, Page} from '@playwright/test';
 
-import {openNotebookText} from './page.fixture.ts';
+import {openNotebookText, waitForHydration} from './page.fixture.ts';
 import {expect, test} from './test.fixture.ts';
 
 /*
@@ -158,13 +156,6 @@ test('pins a TypeScript package before any import, and the later import keeps th
 test('finds the webR build of an R package without starting R and refuses a built-in or missing package', async ({
   page
 }) => {
-  await page.route('https://repo.r-wasm.org/**/PACKAGES.gz', route =>
-    route.fulfill({
-      body: gzipSync('Package: glue\nVersion: 1.8.1\n'),
-      headers: {'access-control-allow-origin': '*'},
-      contentType: 'application/gzip'
-    })
-  );
   // A notebook shows R's section once it has an R cell or an R pin, and a pin needs no R to start.
   const pinned = NOTEBOOK.replace(/\n$/, '\n\n```toml {.lock}\n[cran]\ncli = "3.6.5"\n```\n');
   await openNotebookText(page, 'r-manual.typerion.md', pinned);
@@ -250,6 +241,7 @@ function readOpener(page: Page): Locator {
 
 /** @sideEffect Opens the panel from the control named `name`, through a phone's menu when folded. */
 async function openDependencies(page: Page, name: string | RegExp): Promise<void> {
+  await waitForHydration(page);
   if (!checkIsPhone()) {
     await page.getByRole('button', {name, exact: true}).click();
     return;
@@ -281,14 +273,8 @@ async function rewriteSource(page: Page, source: string): Promise<void> {
   await page.keyboard.insertText(source);
 }
 
-/** @sideEffect Answers all package requests locally, including the runtime module. */
+/** @sideEffect Supplies contrasting module types to exercise candidate-version checks. */
 async function routePackages(page: Page): Promise<void> {
-  await page.route('https://data.jsdelivr.com/v1/packages/npm/**', route =>
-    route.fulfill({
-      json: {versions: [{version: VERSION}, {version: '3.0.0'}, {version: '2.0.0'}]},
-      headers: {'access-control-allow-origin': '*'}
-    })
-  );
   await page.route('https://esm.sh/**', async route => {
     const url = new URL(route.request().url());
     if (url.pathname.includes('no-such-package-for-typerion')) {

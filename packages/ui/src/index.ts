@@ -17,6 +17,8 @@ export {ChoicePills} from '#/ChoicePills.tsx';
 export type {ChoicePillsProps, PillOption} from '#/ChoicePills.tsx';
 export {ColorPicker} from '#/ColorPicker.tsx';
 export type {ColorPickerProps} from '#/ColorPicker.tsx';
+export {CopyBlock} from '#/CopyBlock.tsx';
+export type {CopyBlockProps} from '#/CopyBlock.tsx';
 export {DatePicker, DateRangePicker} from '#/DatePicker.tsx';
 export type {DatePickerProps, DateRangePickerProps} from '#/DatePicker.tsx';
 export {AlertDialog, Dialog} from '#/Dialog.tsx';
@@ -72,6 +74,7 @@ export {
   renameGlyph,
   resetGlyph,
   restartGlyph,
+  robotGlyph,
   settingsGlyph,
   shareGlyph,
   shieldGlyph,
@@ -119,6 +122,8 @@ export {RangeSlider} from '#/RangeSlider.tsx';
 export type {RangeSliderProps, RangeValue} from '#/RangeSlider.tsx';
 export {SearchField} from '#/SearchField.tsx';
 export type {SearchFieldProps} from '#/SearchField.tsx';
+export {SectionNavigation} from '#/SectionNavigation.tsx';
+export type {NavigationSection} from '#/SectionNavigation.tsx';
 export {SegmentedControl} from '#/SegmentedControl.tsx';
 export type {SegmentedControlProps, SegmentOption} from '#/SegmentedControl.tsx';
 export {Sheet} from '#/Sheet.tsx';
@@ -132,6 +137,8 @@ export type {SliderProps} from '#/Slider.tsx';
 export type {SliderScale} from '#/sliderScale.ts';
 export {PendingLabel, Spinner} from '#/Spinner.tsx';
 export type {PendingLabelProps} from '#/Spinner.tsx';
+export {Steps} from '#/Steps.tsx';
+export type {Step} from '#/Steps.tsx';
 export {Switch} from '#/Switch.tsx';
 export type {SwitchProps} from '#/Switch.tsx';
 export {TabBar} from '#/TabBar.tsx';

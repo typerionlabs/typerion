@@ -412,6 +412,7 @@ test('edit-only controls precede the mode switch and leave the remaining control
   const mode = screen.getByRole('radiogroup', {name: 'Mode'});
   const publish = screen.getByRole('button', {name: 'Publish', exact: true});
   const theme = screen.getByRole('button', {name: /mode$/});
+  await expect.element(publish).toBeVisible();
   await expect.element(dependencies).toBeVisible();
   expect(dependencies.element().textContent).toBe('');
   expect(dependencies.element().getBoundingClientRect().right).toBeLessThan(
@@ -448,7 +449,7 @@ test('edit-only controls precede the mode switch and leave the remaining control
 });
 
 test.each([DESKTOP_WIDTH, SMALLEST_WIDTH])(
-  'at %i px the title has even visible hover padding and keeps its status gap',
+  'at %i px the title has even visible hover padding',
   async width => {
     await resizeViewport(width);
     const host = createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN});
@@ -463,10 +464,6 @@ test.each([DESKTOP_WIDTH, SMALLEST_WIDTH])(
       const chevron = button.lastElementChild!.getBoundingClientRect();
       const visibleEnd = box.right - chevron.right + chevron.width / 3;
       expect(Math.abs(label.left - box.left - visibleEnd)).toBeLessThanOrEqual(EDGE_SLOP_PX);
-      const status = readPageBar(screen).element().querySelector('[data-save-state]')!;
-      expect(status.getBoundingClientRect().left - box.right).toBeGreaterThanOrEqual(
-        Number.parseFloat(getComputedStyle(readPageBar(screen).element()).columnGap) - EDGE_SLOP_PX
-      );
     }
   }
 );
@@ -1826,9 +1823,12 @@ test('opening and closing a side panel hands focus back to its opener and keeps 
   await expect.element(topCell).toBeVisible();
   topCell.element().scrollIntoView({block: 'start'});
   const opener = screen.getByRole('button', {name: TOOLS_LABEL, exact: true});
+  await expect.element(opener).toHaveAttribute('aria-expanded', 'false');
+  await expect.element(opener).not.toHaveAttribute('aria-pressed');
 
   const panel = await openToolsPanel(screen);
   await expect.element(screen.getByRole('button', {name: CLOSE_PANEL_LABEL})).toHaveFocus();
+  await expect.element(opener).toHaveAttribute('aria-expanded', 'true');
   await expect
     .poll(() => topCell.element().getBoundingClientRect().right)
     .toBeLessThanOrEqual(readLeftEdge(panel) + EDGE_SLOP_PX);
@@ -1837,6 +1837,7 @@ test('opening and closing a side panel hands focus back to its opener and keeps 
   await screen.getByRole('button', {name: CLOSE_PANEL_LABEL}).click();
   await expect.element(screen.getByRole('region', {name: TOOLS_TITLE})).not.toBeInTheDocument();
   await expect.element(opener).toHaveFocus();
+  await expect.element(opener).toHaveAttribute('aria-expanded', 'false');
   expectTopInWindow(topCell.element());
 });
 
@@ -2005,10 +2006,7 @@ for (const {name, sidebar, width} of JUST_COVERING) {
     expect(getComputedStyle(panel).position).toBe('fixed');
     const page = screen.getByRole('main').element().getBoundingClientRect();
     expect(panel.getBoundingClientRect().left - page.left).toBeGreaterThanOrEqual(PAGE_BESIDE_PANEL_MIN_PX);
-    // A status that is a word stays whole, and the header around it fits its column.
     const header = screen.getByRole('article').first().element().querySelector('header')!;
-    const status = header.querySelector('[role="status"][title="Not run"]')!;
-    expect(status.scrollWidth).toBeLessThanOrEqual(status.clientWidth);
     expect(header.scrollWidth).toBeLessThanOrEqual(header.clientWidth);
 
     await resizeViewport(width - SHEET_STEP_PX, VIEWPORT_HEIGHT);

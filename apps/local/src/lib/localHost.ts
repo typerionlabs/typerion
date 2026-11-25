@@ -35,6 +35,10 @@ function usePathname(): string {
   return useRouterState({select: state => state.location.pathname});
 }
 
+function useHash(): string {
+  return useRouterState({select: state => state.location.hash});
+}
+
 /*
  * Helpers.
  */
@@ -50,6 +54,7 @@ export function createLocalHost(navigate: EditorHost['navigate']): EditorHost {
     paths: {home: '/', edit: id => `/drafts/${id}/edit`, node: readLibraryPath},
     navigate,
     usePathname,
+    useHash,
     // The server names only the pages it knows. A draft's
     // name lives in this browser, so the tab follows it here.
     onPageTitleChange: title => {

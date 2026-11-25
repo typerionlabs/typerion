@@ -98,6 +98,36 @@ export const ready = true;
 \`\`\`
 `;
 
+const CONTROLS_NOTEBOOK = `---
+typerion: 1
+title: Controls beside code
+summary: ""
+---
+
+\`\`\`ts {#sketch}
+import {slider, toggle, choice, play, button} from 'typerion:input';
+import {caption} from 'typerion:view';
+export const heading = slider({label: 'Heading off the wind', min: 0, max: 180, value: 45, unit: 'deg'});
+export const isFilled = toggle({label: 'Fill the gauge', value: true});
+export const ink = choice({label: 'Ink', options: ['blue', 'orange', 'green', 'red', 'violet'], value: 'blue'});
+export const clock = play({label: 'Sailing', duration: 10});
+export const roll = button({label: 'Random amount'});
+caption('A view with controls under it.');
+\`\`\`
+
+\`\`\`html {for=sketch}
+<div style="height: 120px">A drawing</div>
+\`\`\`
+`;
+
+const OUTPUT_INSET_PX = 12;
+const CONTROL_WIDTHS = [
+  {width: 1440, layout: 'split'},
+  {width: 960, layout: 'split'},
+  {width: 920, layout: 'stacked'},
+  {width: 390, layout: 'stacked'}
+] as const;
+
 const LOAD_TIMEOUT_MS = 30_000;
 
 const TEST_TIMEOUT_MS = 60_000;
@@ -182,6 +212,35 @@ test(
     expect(controls.compareDocumentPosition(captionText) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
     const frame = screen.getByTitle('View of cell sketch');
     await vi.waitFor(() => expect(frame.element().getBoundingClientRect().height).toBeGreaterThan(100));
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'view controls keep their inset as code and output cross the split boundary',
+  async () => {
+    await resizeViewport(DESKTOP_WIDTH);
+    const screen = await renderRunnablePage(CONTROLS_NOTEBOOK);
+    const controls = screen.getByRole('list', {name: 'Controls of cell sketch'});
+    await expect.element(controls, {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
+    const source = screen.container.querySelector('[data-cell-editor]')!;
+    const figure = controls.element().closest('figure')!;
+    for (const {width, layout} of CONTROL_WIDTHS) {
+      await page.viewport(width, 900);
+      await expect
+        .poll(() => {
+          const editor = source.getBoundingClientRect();
+          return figure.getBoundingClientRect().left >= editor.right ? 'split' : 'stacked';
+        })
+        .toBe(layout);
+      const bounds = figure.getBoundingClientRect();
+      for (const row of controls.element().children) {
+        const box = row.getBoundingClientRect();
+        expect(box.left - bounds.left).toBeGreaterThanOrEqual(OUTPUT_INSET_PX);
+        expect(bounds.right - box.right).toBeGreaterThanOrEqual(OUTPUT_INSET_PX);
+      }
+      expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
+    }
   },
   TEST_TIMEOUT_MS
 );

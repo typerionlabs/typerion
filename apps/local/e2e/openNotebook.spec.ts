@@ -239,11 +239,11 @@ test('offline Download captures live edits and all metadata, then its native fil
   await notebookPicker(page).setInputFiles(downloadPath);
   await expect(page).toHaveURL(EDIT_PATH);
   expect(page.url()).not.toBe(originalAddress);
-  await expect(page.getByRole('textbox', {name: 'Title', exact: true})).toHaveValue(EDITED_TITLE);
-  await expect(page.getByRole('textbox', {name: 'Description', exact: true})).toHaveValue(EDITED_SUMMARY);
   await expect(page.locator('.cm-content[aria-label="Source of cell answer"]')).toHaveText(LIVE_SOURCE, {
     timeout: EDITOR_LOAD_MS
   });
+  await expect(page.getByRole('textbox', {name: 'Title', exact: true})).toHaveValue(EDITED_TITLE);
+  await expect(page.getByRole('textbox', {name: 'Description', exact: true})).toHaveValue(EDITED_SUMMARY);
   const reopenedId = EDIT_PATH.exec(page.url())![1];
   const drafts = await readDrafts(page);
   expect(drafts).toHaveLength(2);
@@ -253,11 +253,11 @@ test('offline Download captures live edits and all metadata, then its native fil
   expect(await readNotebooks(page, [reopened!.text])).toEqual([expected]);
 
   await page.goto(originalAddress);
-  await expect(page.getByRole('textbox', {name: 'Title', exact: true})).toHaveValue(EDITED_TITLE);
-  await expect(page.getByRole('textbox', {name: 'Description', exact: true})).toHaveValue(EDITED_SUMMARY);
   await expect(page.locator('.cm-content[aria-label="Source of cell answer"]')).toHaveText(LIVE_SOURCE, {
     timeout: EDITOR_LOAD_MS
   });
+  await expect(page.getByRole('textbox', {name: 'Title', exact: true})).toHaveValue(EDITED_TITLE);
+  await expect(page.getByRole('textbox', {name: 'Description', exact: true})).toHaveValue(EDITED_SUMMARY);
 });
 
 test('a native download failure is readable, keeps the edited draft, and permits a successful retry', async ({

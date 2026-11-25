@@ -2537,7 +2537,12 @@ function publishLaneCell(
   const sharedNames = Object.keys(result.exports);
   freezeCellExports(result.exports);
   const exports = [
-    ...sharedNames.map(exportName => describeExport(exportName, result.exports[exportName])),
+    ...sharedNames.map(exportName => {
+      const value = result.exports[exportName];
+      const columns = Array.isArray(value) ? readTableColumns(value) : undefined;
+      const preview = describeExport(exportName, value);
+      return columns === undefined ? preview : {...preview, columns: columns.map(column => column.name)};
+    }),
     ...Object.entries(result.code).map(([exportName, type]) => ({
       name: exportName,
       preview: `${info.name} ${type}`

@@ -55,7 +55,7 @@ export function computeViewFrame(
 
 /** The table on the page, or the sandbox frame for a figure. */
 export function computeFigure(
-  cellName: string,
+  cell: Pick<ReaderCell, 'name' | 'language'>,
   run: CellRun,
   sandboxOrigin: string,
   figure: FigureValue | DeferredFigure | undefined,
@@ -71,7 +71,8 @@ export function computeFigure(
   if (run.display?.kind === 'table') {
     return (
       <DataTable
-        cellName={cellName}
+        cellName={cell.name}
+        numberPrecision={cell.language === 'data' ? 'source' : 'computed'}
         table={run.display}
         picks={run.picks}
         onQuery={tables.onQueryTable}
@@ -95,7 +96,7 @@ export function computeFigure(
   const chartControl = control?.kind === 'chartPick' ? control : undefined;
   return (
     <ChartData
-      cellName={cellName}
+      cellName={cell.name}
       sandboxOrigin={sandboxOrigin}
       figure={figure}
       sizing={run.sizing?.display}

@@ -160,7 +160,11 @@ function createExtendedHost(): EditorHost {
       draftNotice: OpeningNotice,
       notebookMenuNote: () => 'Kept in this example',
       settings: [
-        {label: 'Extra choices', render: ({onClose}) => <Button onPress={onClose}>Finish choices</Button>}
+        {
+          id: 'extra',
+          label: 'Extra choices',
+          render: ({onClose}) => <Button onPress={onClose}>Finish choices</Button>
+        }
       ]
     }
   };

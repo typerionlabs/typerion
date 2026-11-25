@@ -41,6 +41,42 @@ const RECORDED_ARTICLE = '/examples/data-cells';
  * Tests.
  */
 
+test('reference values keep their published digits in compact and expanded previews', async ({page}) => {
+  await openNotebookText(
+    page,
+    'reference-values.typerion.md',
+    HEADER +
+      `
+\`\`\`ts {#constants}
+import {STEFAN_BOLTZMANN_CONSTANT, SPEED_OF_LIGHT} from 'typerion:physics/constants';
+import {GOLDEN_RATIO} from 'typerion:math/constants';
+export const reference = {sigma: STEFAN_BOLTZMANN_CONSTANT, c: SPEED_OF_LIGHT, phi: GOLDEN_RATIO};
+\`\`\`
+`
+  );
+  const reference = readRow(page, 'constants', 'reference');
+  await expect(reference).toContainText('5.670374419 × 10⁻⁸');
+  await expect(reference).toContainText('299792458');
+  await expect(reference).toContainText('1.618033988749895');
+  await reference.click();
+  await expect(readRow(page, 'constants', 'sigma')).toContainText('5.670374419 × 10⁻⁸');
+  await expect(readRow(page, 'constants', 'phi')).toContainText('1.618033988749895');
+});
+
+test('authored data keeps its numeric precision in edit and read output', async ({page}) => {
+  await openNotebookText(
+    page,
+    'authored-precision.typerion.md',
+    HEADER + '\n```csv {#measured}\nvalue\n1.618033988749895\n5.670374419e-8\n```\n'
+  );
+  const values = page.getByRole('table').filter({visible: true}).getByRole('cell');
+  await expect(values.nth(0)).toHaveText('1.618033988749895');
+  await expect(values.nth(1)).toHaveText('5.670374419 × 10⁻⁸');
+  await choosePreview(page);
+  await expect(values.nth(0)).toHaveText('1.618033988749895');
+  await expect(values.nth(1)).toHaveText('5.670374419 × 10⁻⁸');
+});
+
 test('exported Plot and Inputs elements explain the view without drawing, in edit and read mode', async ({
   page
 }) => {

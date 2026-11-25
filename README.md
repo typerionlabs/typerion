@@ -319,6 +319,21 @@ Test that swapping pending for real moves no shared box by more than 1 px. Unkno
 content cannot reserve its final height, but its column width and known title can stay fixed.
 `DraftPending` from `@typerionlabs/editor/app` shares that pending form with hosts that check access
 before mounting the editor. Give it the notebook id and its store so it can show the known list title.
+Its title uses the menu trigger's typography from the start. A store's public summary cache can paint
+that title and reserve its edited-time text before hydration. Run all, Dependencies and the mode switch
+reserve their disabled forms while the notebook opens, and the save line reserves its room without
+claiming a save. Once its source is known, pass `notebook={{title, summary}}` to keep the heading through
+Markdown preparation.
+Per-tab heading snapshots keep unsaved titles and wrapping descriptions still on reload. Navigating
+away removes the snapshot, so a later visit uses fresh notebook metadata.
+
+## Progress steps
+
+`Steps` from `@typerionlabs/ui` shows a labeled, ordered list of `{label, state}` entries.
+States are `not-started`, `in-progress`, `done` and `failed`. A failed entry also requires a
+`message` explaining the failure and recovery. The current step uses React Aria's indeterminate
+progress pattern and `aria-current="step"`. Marker changes keep every row's geometry.
+The caller owns live announcements, so progress is spoken once rather than by two live regions.
 
 ## Checkbox and radio controls
 
@@ -384,6 +399,9 @@ Retirement stops its subscriptions and makes retained `display` functions reject
 Markdown cells show prose with live expressions such as `${cell.code.count}`. Edit opens the source
 and its preview; Done returns to prose. Editing keeps values matched by expression and occurrence
 until the next run supplies replacements.
+Text cells with live expressions keep their run status. Plain prose and literal code
+examples have no executable module, so their headers omit idle and completed run labels. Errors,
+active runs and waits remain visible, including after an expression is removed.
 On narrow screens, long words wrap, deep quotes stop indenting after three levels, and wide formulas
 scroll within their paragraph or list item.
 
@@ -391,8 +409,9 @@ Use `$…$` or `$$…$$` for formulas, `[^note]` with a `[^note]: …` definitio
 `[@source]` for citations. Edit the notebook's BibTeX in Sources after its cells. Activate a citation
 while authoring to focus Sources and select its exact BibTeX entry; the editor announces the source key.
 In reading mode, only cited BibTeX entries form the Sources list. A footnote that mentions a publication
-needs a `[@source]` citation to include it there. Footnote return arrows follow the last prose sentence
-and jump back below the page bar. Opening a note-reference fragment uses the same clearance.
+needs a `[@source]` citation to include it there. A note directly below its citing text has no return
+arrow. Notes listed separately keep returns to distant references, and Sources keeps its citation
+returns. Return links and note-reference fragments land below the page bar.
 Note ownership and citation numbering follow the notebook's cell order. Live strings remain text,
 not Markdown, HTML, TeX or diagram instructions.
 Reference syntax inside a Markdown link label stays literal, so the authored link keeps its whole label
@@ -419,6 +438,8 @@ module values and chosen controls. Preview shows an article, without cell editor
 The draft bar places Run all and Dependencies in a separate group before the mode switch, then the
 host's primary action and theme. Preview omits the two edit-only controls without resizing or moving
 the remaining controls' group.
+Edit mode splits code and output when the notebook column reaches 58 rem, and stacks output below
+code otherwise. Full-width views keep their controls inset from the pane's edges in either layout.
 The cell menu's Code and Output choices persist in the notebook: an omitted `read` shows output,
 `read: []` shows neither, and `read: ['code']` shows source without starting that body. A displayed
 output can still run hidden inputs it needs.
@@ -494,9 +515,32 @@ heading. The note is separate from the action list.
 `host.onPageTitleChange(title)` receives the live page title after client commit. The host formats and
 sets its document metadata. Core adds no suffix and calls nothing when the callback is absent.
 
-`AppProvider` owns one Settings dialog. Hosts call `useApp().openSettings()` from
-`@typerionlabs/editor/app` to open it from their own menus, with the same host settings sections as
-the sidebar gear.
+`AppProvider` owns one lazily loaded Settings dialog. Hosts call `useApp().openSettings()` from
+`@typerionlabs/editor/app` to open it from their own menus, with the same sections as the sidebar gear.
+General contains Appearance and Editor. On phones, Settings uses the same full-window sheet as the
+side panels, with a section list, Back and Done. Desktop sections fill the available height up to a
+readable maximum. Only the content column scrolls, with edge shadows indicating more content.
+`host.slots.settings` adds sections with a stable `id`, `label`, optional `glyph`, and `render({onClose})`.
+Two or more sections show a sidebar on desktop and a section list on phones, with one detail panel
+at a time. Link to `#settings/<id>` on any app page to open a section directly, or `#settings` for the
+default. Closing consumes the Settings fragment without changing the path or query.
+On phones, fragment navigation waits until the sheet has left, so browser scroll restoration cannot
+interrupt dismissal.
+Hosts keep `useHash()` reactive alongside `usePathname()`, so client-side navigation opens the same
+section as a direct visit. `useHash()` returns the fragment without `#`.
+
+`SectionNavigation` from `@typerionlabs/ui` wraps vertical React Aria tabs. Pass `selected: undefined`
+to show the first section on desktop and the section list on phones. Passing a section ID opens its
+detail on both. Section changes keep the same content window, and phone Back restores the chosen row.
+
+`CopyBlock` from `@typerionlabs/ui` shows selectable code or a prompt with a Copy button. Pass `text`,
+an optional `label` and `variant="primary"` for the page's main action. Long lines wrap on phones.
+Clipboard confirmation and the manual-copy fallback share one live status and reserved space, so
+neither changes the layout.
+
+Public pages outside `AppProvider` pass `homeHref` to `PageFrame`. They share the app's page bar,
+heading layout and theme control without creating notebook storage or an account session. Their route
+owns document metadata.
 
 `onPreferenceChange` reports explicit theme and key-binding edits only. Initial loading, system
 changes, cross-tab updates and `useApp().restorePreferences(snapshot)` stay silent.
@@ -1239,6 +1283,21 @@ The runtime's drop/recovery tests report their current wait and captured host me
 CSV data cells and Python/R workers preserve column types through nested values, including empty and
 all-null tables. JavaScript receives ordinary arrays, not table wrappers.
 
+Computed table numbers without an author format show non-integers with up to six significant digits
+and integers whole, without grouping. Use powers of ten below 10⁻⁶ and for non-integers at or above
+10⁹. Show `NaN` and `±Infinity` by name and missing table values blank.
+
+Numeric table cells are right-aligned with tabular figures. Titles keep the full value. Editing,
+authored text, sorting, search and picks keep the original. This applies to TypeScript, Python, R and
+SQL tables and charts' **Show data**. An explicit format supplied as text stays verbatim.
+
+Authored data cells and value-inspector previews keep every stored digit, including nested entries
+and imported constants. Inspector text has no precision provenance, so rounding it could hide a
+reference value's published digits.
+
+The display rule lives in `@typerionlabs/format/numbers`. Records keep their original full-precision
+text and use the same formatter when drawn, so presentation-only changes need no record regeneration.
+
 CSV column names such as `__proto__` keep their values without changing a row's prototype.
 Spreadsheet clipboard parsing keeps line breaks inside quoted fields and column names intact.
 
@@ -1370,6 +1429,18 @@ Python cells have native ty hover, completion and signature help, including loca
 `__all__`. Queries use the current source, standard library and already-checked package sources.
 They neither execute Python nor acquire packages. Completion edits refresh when the source changes.
 
+R and Python also complete frame columns from their exports' last successful run, including empty
+frames and explicit reads from earlier cells. Suggestions identify the last run and flag a recorded
+schema whose source or inputs changed. Running again replaces the schema. Unknown frames keep native
+completions, and known columns do not hide native methods or functions.
+
+R offers columns after `$`, in quoted `[[…]]`, and inside common dplyr and tidyr verbs, directly or after
+`%>%` and `|>`. Its existing webR session also supplies columns for local, unshared frames and built-ins
+such as `mtcars`. Python offers columns in `df["…"]`, `df.…`, `.loc` column strings, and common pandas
+and Polars column-taking calls, including `df.select(pl.col("…"))`. Python frames outside `__all__`,
+computed receivers, and schemas created by unevaluated transformations remain unknown. Completion
+neither executes those edits nor starts an interpreter or acquires packages.
+
 Check explains missing members of canonical Python cells with their owner's `__all__` contract.
 General Python body diagnostics, guidance for non-Python owners, and Python definition, reference
 and rename actions remain unavailable.
@@ -1465,6 +1536,7 @@ bar narrows. Draft titles keep their start and truncate their end.
 Its optional `status` sits after the title menu; a draft fills it with whether its edits are saved and
 when it was last edited. The status folds by the room available, and a folded failure keeps its full
 reason on its info button.
+The title menu and save line share a compact row. A menu confirmation keeps the save word's origin.
 The same action callbacks serve the bar and its folded menu. Hosts extend navigation, settings,
 the sidebar corner and front-page content through the existing slots.
 An action's optional `onPrepare` loads its surface without opening it. `PageFrame` calls it on pointer
@@ -1474,8 +1546,12 @@ use `useIntentPreparation` from `ui` for the same scheduling on their own contro
 
 `DeferredShell` from `@typerionlabs/editor/reader` reserves the shell and opener in server markup.
 Its `Sidebar` component prepares on opener intent or post-paint idle, including the host's notebook
-queries. Opening before preparation finishes shows static skeleton rows and a spoken status.
-The skeleton's close control stays usable and keeps keyboard focus when the contents arrive.
+queries. While the host is unavailable, its actions, group heading, notebook rows and corner use
+inert skeletons in their final layout boxes. The group heading stays unknown until the host supplies
+its label and icon. Every heading row reserves the info control's height, even without that control.
+The real brand and working close control remain visible, with a spoken loading
+status. The close control keeps keyboard focus when the contents arrive. Once the host is ready,
+actions are real and usable even while an uncached notebook list is still loading.
 The host puts `READER_SHELL_HEAD_SCRIPT` in its document head, and passes `DeferredSidebarProps` to
 `AppShell.sidebarMount`. The sidebar mounts into the reserved navigation landmark, so opening it never
 remounts the reader or its running cells. The host supplies its script renderer through `Script`,
@@ -1489,8 +1565,9 @@ local lists show the empty state at once. An uncached account list uses delayed 
 Opening a draft keeps its listed title in the page bar and heading while blocks reserve its cell
 column. A local or cached opening that finishes within the delay never paints those blocks.
 
-`PageHeading` keeps a readable description measure. Home pages use `ledeWidth="full"` to fill the
-same column as their cards and wrap only when the column is narrower than the description.
+`PageHeading` caps notebook descriptions at the font-independent `readableColumn` measure, so a
+fallback font cannot move the opening's geometry when the loaded heading replaces it. Home pages use
+`ledeWidth="full"` to fill the same column as their cards and wrap only at that column's edge.
 Notebook descriptions keep their capped, balanced lines. Leading menu glyphs, including brand glyphs,
 keep the row's ink. Trailing icons use `text.muted` at rest and the row's ink on hover or focus.
 More contrast and forced colors keep the row's ink at rest too. Sidebar collapse and row-menu controls
@@ -1530,8 +1607,11 @@ closes it nor leaves it short of its edge. A swipe, a wheel, Escape, a press out
 still close it.
 
 A control keeps its pressed look while a menu or popover anchored to it is open, on touch screens
-too. A control that opens a modal dialog or a sheet, such as the phone sidebar's toggle, returns to
-rest once the pointer leaves.
+too. Persistent panel toggles use `aria-pressed`: the notebook sidebar and Dependencies stay marked
+while their panel is open, including its phone sheet. An open-only host command uses `aria-expanded`
+and the shared selected treatment, so Publish's panel state cannot sound like a publishing state.
+Its primary treatment stays beneath the selected tint. Other modal triggers return to rest.
+`PageAction.isPressed` and `PageAction.isExpanded` carry these states to the shared button recipe.
 
 `slots.draftNotFound` replaces only a missing draft's body, not loading or read errors. It receives
 `DraftIdentity` with the notebook ID and the actual selected store, which may differ from `host.store`.
@@ -1588,12 +1668,35 @@ each app build under `apps/local/dist/e2e-built/<port>`, so two port pairs can r
 ## Test dependency cache
 
 `bun run test-assets` fills one cache shared by every worktree and both repositories. It warms
-the pinned Pyodide loader and wheel dependency closure and webR's core and lazy files: about
-97 MB for the current pins, before additional packages and DuckDB extensions. Python, runtime and
-editor browser suites and Playwright contexts answer dependency URLs from this cache. A miss logs
+the pinned Pyodide loader and wheel dependency closure, webR's core and lazy files, and the upstream
+requests in `tools/repo/src/testAssetUrls.fixture.ts`. That request list comes from the library's
+notebooks, recorded readers and native package fixtures, including DuckDB's engine and JSON extension,
+Python wheels, R archives, package-version catalogs and Vega and Plotly bundles. Fonts are served by
+the app itself. Dependency specs replay jsDelivr's npm release document and webR's package index from
+the same cache rather than querying live registries.
+
+Python, runtime and editor browser suites and Playwright contexts answer dependency URLs from this
+cache. A miss logs
 `[test-assets] network <url>`, downloads once under an inter-process lock, and atomically stores
-the complete response. Each consumer reports its network and cache counts. Unconfigured external
-HTTP(S) requests fail instead of escaping to the network.
+the complete response. Each consumer reports its network and cache counts and lists every miss at
+teardown. Playwright also lists the run's misses at the end. Unconfigured external HTTP(S) hosts fail
+instead of escaping to the network. Reserved fixture domains (`invalid`, `test`, `example`, `localhost`,
+`example.com`, `example.org` and `example.net`, including their subdomains) stay with the test's own
+routes and fetch behavior, never the dependency cache.
+Browser interception matches only HTTP(S), so webR's internal `blob:` transport never crosses the
+Playwright routing bridge.
+
+`TYPERION_TEST_ASSETS_MODE=fill` is the default. Set it to `strict` after filling to fail on a missing
+or corrupt entry without fetching. Both modes check cached bodies' SHA-256 before serving them.
+webR's versioned archive aliases may answer 403 instead of 404. The cache records those exact negative
+responses too, so archive fallback stays offline. Server outages are never recorded.
+Cache-contract tests fill their own temporary directories from stubbed responses, even when the real
+dependency consumers run strictly offline.
+
+When library or fixture imports change, trace the affected browser suites in `fill` mode, including
+`libraryNotebooks.spec.ts`. Use `--trace on` in Playwright or `--browser.trace on` in Vitest. Add the
+allowed upstream requests and reported misses to the request list, run the fill, then use a `strict`
+run to check that nothing still needs the network.
 
 The default directory is `~/Library/Caches/typerion-test-assets` on macOS, or
 `${XDG_CACHE_HOME:-$HOME/.cache}/typerion-test-assets` elsewhere. `TYPERION_TEST_ASSETS` overrides it
@@ -1628,7 +1731,8 @@ after them. A skip is not budget coverage.
 `layoutStability.spec.ts` checks browser errors directly, since Vite forwards them to the terminal
 in development but preview does not. Its shift diagnostics use a text node's containing element
 for markup and scoped measurements, with shift times and before/after rectangles in the attachment.
-Both `e2e` and `e2e:built` run it, including status rechecks and a returning Preview.
+Both `e2e` and `e2e:built` run it, including status rechecks, a returning Preview, and reloads of saved
+edits and recovered journals through delayed prose preparation.
 
 `e2e:runtime-files` runs the shared runtime files spec on its own dev server, with
 `VITE_RUNTIME_FILES_ORIGIN` set to `runtime.localhost` at the port after the sandboxes'. The local

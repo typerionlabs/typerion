@@ -41,6 +41,7 @@ import type {DraftObservation} from '#/draftReadiness.ts';
 import {EditorKeyboardHint} from '#/EditorKeyboardHint.tsx';
 import {useEditor} from '#/EditorProvider.tsx';
 import {createEditorRegistry, type EditorRegistry} from '#/editorRegistry.ts';
+import {useDraftHeadingSnapshot} from '#/lib/draftHeading.ts';
 import {useCellRunWithFileWait} from '#/lib/fileWait.ts';
 import {forgetFreshNotebook, useIsFreshNotebook} from '#/lib/freshNotebooks.ts';
 import {pinInstalledPackages} from '#/lib/pinInstalledPackages.ts';
@@ -127,7 +128,7 @@ import type {PreparedTextTemplate, TextMarks} from '#/textTemplate.ts';
 import type {NotebookMode, PageAction, PageFrameProps} from '#/types/chrome.ts';
 import type {DataGridActions} from '#/types/dataGrid.ts';
 import type {DraftCheckReadiness, DraftNotebookAccess, NotebookRestore} from '#/types/draftActions.ts';
-import type {NotebookStore} from '#/types/host.ts';
+import type {DraftIdentity, NotebookStore} from '#/types/host.ts';
 import type {CellLanguageService} from '#/types/language.ts';
 import type {ArticleCell, ArticleProblems, ArticleText, ReaderRuntime} from '#/types/reader.ts';
 import type {CellEditorLinks, CitationSources} from '#/types/source.ts';
@@ -469,7 +470,7 @@ export function NotebookView({
     openingId,
     sourceNavigation
   } = useNotebookDocument(
-    notebookId,
+    {notebookId, store: notebookStore},
     notebook,
     editors,
     runtimeSession.runtimeRef,
@@ -668,6 +669,11 @@ export function NotebookView({
     reveal: revealCell,
     readCellName,
     readSharedNames: specifier => checkingRef.current.sharedNames.get(specifier),
+    readFrameColumns: (cellName, exportName) => {
+      const run = runs.read().cells.get(cellName);
+      const columns = run?.exports.find(entry => entry.name === exportName)?.columns;
+      return columns === undefined ? undefined : {names: columns, isStale: run?.outdated !== undefined};
+    },
     askR: (cellName, question, options) =>
       runtimeRef.current?.askR(cellName, question, options) ?? Promise.resolve(undefined),
     prepareNodeNavigation
@@ -1337,7 +1343,7 @@ function NotebookCell({
       onControlChange={runtimeActions.onControlChange}
       onInspectValue={runtimeActions.onInspectValue}
       renderView={computeViewFrame(row.cell, run, sandboxOrigin, runtimeKey, 'run-hint')}
-      figure={computeFigure(cellName, run, sandboxOrigin, figure, runtimeActions)}
+      figure={computeFigure(row.cell, run, sandboxOrigin, figure, runtimeActions)}
       packageCost={readShownPackageCost(mode, row.cell.source, run.packageCost)}
     />
   );
@@ -1624,9 +1630,10 @@ function useSourceNavigation(source: string, text: NotebookText | undefined, edi
 /**
  * The authored notebook model and source navigation. Before the store opens this notebook, its
  * metadata and rows come from the opening document.
+ * @sideEffect Keeps the rendered heading for a reload.
  */
 function useNotebookDocument(
-  notebookId: string,
+  {notebookId, store: notebookStore}: DraftIdentity,
   notebook: Notebook,
   editors: EditorRegistry,
   runtime: RefObject<RuntimeHost | undefined>,
@@ -1645,6 +1652,7 @@ function useNotebookDocument(
   readonly references: string;
   readonly sourceNavigation: ReturnType<typeof useSourceNavigation>;
 } {
+  const {host} = useEditor();
   const textPrefix = useId();
   const shape = useEditorSelector(state => {
     const stored = selectShape(state, notebookId);
@@ -1659,6 +1667,7 @@ function useNotebookDocument(
     return selectText(state, notebookId, textPrefix) ?? openingText;
   });
   const document = shape ?? notebook;
+  useDraftHeadingSnapshot(host, notebookStore, notebookId, document);
   const references = document.references;
   const sourceNavigation = useSourceNavigation(references, text, editors);
   const rows = storedRows ?? computeOpeningRows(notebook);

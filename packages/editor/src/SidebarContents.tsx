@@ -13,6 +13,7 @@ import {lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState} fro
 import type {KeyboardEvent, RefObject} from 'react';
 
 import {useApp} from '#/AppProvider.tsx';
+import {isOwnedNotebookListCache} from '#/lib/notebookList.ts';
 import {NewNotebookButton} from '#/NewNotebookButton.tsx';
 import {OpenNotebookFile} from '#/OpenNotebookFile.tsx';
 import {SidebarBrand} from '#/SidebarBrand.tsx';
@@ -728,7 +729,7 @@ function computeGroupSnapshotScript(config: GroupSnapshotConfig): string {
     .replaceAll('<', '\\u003c')
     .replaceAll('\u2028', '\\u2028')
     .replaceAll('\u2029', '\\u2029');
-  return `(${drawGroupSnapshotRows.toString()})(${serialized}, ${drawSnapshotRows.toString()}, ${describeNotebookTitle.toString()}, ${checkIsSnapshotSummary.toString()}, ${readGroupSnapshotRows.toString()}, ${checkIsGroupSnapshotCache.toString()}, ${decorateGroupSnapshotRow.toString()}, ${checkIsSnapshotStatus.toString()});`;
+  return `(${drawGroupSnapshotRows.toString()})(${serialized}, ${drawSnapshotRows.toString()}, ${describeNotebookTitle.toString()}, ${checkIsSnapshotSummary.toString()}, ${readGroupSnapshotRows.toString()}, ${isOwnedNotebookListCache.toString()}, ${decorateGroupSnapshotRow.toString()}, ${checkIsSnapshotStatus.toString()});`;
 }
 
 /** @sideEffect Paints only the cache belonging to this group. */
@@ -738,7 +739,7 @@ function drawGroupSnapshotRows(
   describeTitle: typeof describeNotebookTitle,
   checkSummary: typeof checkIsSnapshotSummary,
   readRows: typeof readGroupSnapshotRows,
-  checkCache: typeof checkIsGroupSnapshotCache,
+  checkCache: typeof isOwnedNotebookListCache,
   decorateRow: typeof decorateGroupSnapshotRow,
   checkStatus: typeof checkIsSnapshotStatus
 ): void {
@@ -763,7 +764,7 @@ function drawGroupSnapshotRows(
 /** @sideEffect Reads only the cache belonging to the group's current owner. */
 function readGroupSnapshotRows(
   config: GroupSnapshotConfig,
-  checkCache: typeof checkIsGroupSnapshotCache
+  checkCache: typeof isOwnedNotebookListCache
 ): readonly unknown[] | undefined {
   try {
     const text = window.localStorage.getItem(config.storageKey);
@@ -775,20 +776,6 @@ function readGroupSnapshotRows(
   } catch {
     return undefined;
   }
-}
-
-function checkIsGroupSnapshotCache(
-  value: unknown,
-  ownerKey: string
-): value is {readonly entries: readonly unknown[]} {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'ownerKey' in value &&
-    value.ownerKey === ownerKey &&
-    'entries' in value &&
-    Array.isArray(value.entries)
-  );
 }
 
 /** @sideEffect Adds escaped status and description text to a painted row. */

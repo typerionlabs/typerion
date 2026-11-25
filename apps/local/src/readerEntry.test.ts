@@ -49,6 +49,8 @@ const SERVER_MODULES: readonly RegExp[] = [
 ];
 /** What takes a record of a page, and what reads one from storage, which no reader's page does itself. */
 const RECORDER_MODULES = /\/packages\/runtime\/src\/recording(?:Capture|Codec)\.ts$/;
+/** Settings opens on intent, never as part of an article's first load. */
+const SETTINGS_MODULES = /\/packages\/(?:editor\/src\/SettingsDialog|ui\/src\/SectionNavigation)\.tsx$/;
 const ARTICLE_ENTRY = fileURLToPath(new URL('../../../packages/editor/src/LibraryPage.tsx', import.meta.url));
 /** The library's own page, which a published notebook's reader never shows. */
 const LIBRARY_PAGE = /\/packages\/editor\/src\/LibraryPage\.tsx$/;
@@ -80,7 +82,7 @@ test.each(['standalone', 'paired'] as const)(
 );
 
 test(
-  "a reader's first load carries no recorder or import parser",
+  "a reader's first load carries no Settings, recorder or import parser",
   async () => {
     const entry = fileURLToPath(import.meta.resolve('@typerionlabs/editor/reader'));
     const chunks = await buildReaderChunks(entry, 'standalone');
@@ -89,6 +91,7 @@ test(
       [...modules].filter(
         moduleId =>
           RECORDER_MODULES.test(moduleId) ||
+          SETTINGS_MODULES.test(moduleId) ||
           moduleId.endsWith('/packages/editor/src/runCellImports.ts') ||
           /\/node_modules\/(?:\.bun\/[^/]+\/node_modules\/)?markdown-it\//.test(moduleId)
       )
@@ -102,7 +105,9 @@ test(
   async () => {
     const chunks = await buildReaderChunks(ARTICLE_ENTRY, 'standalone');
     const modules = readReaderModules(chunks, ARTICLE_ENTRY, 'firstLoad');
-    const forbidden = [...modules].filter(moduleId => SERVER_MODULES.some(pattern => pattern.test(moduleId)));
+    const forbidden = [...modules].filter(
+      moduleId => SETTINGS_MODULES.test(moduleId) || SERVER_MODULES.some(pattern => pattern.test(moduleId))
+    );
     expect(forbidden).toEqual([]);
   },
   BUILD_TIMEOUT_MS

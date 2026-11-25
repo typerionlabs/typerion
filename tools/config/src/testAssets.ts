@@ -37,7 +37,18 @@ const MAX_UNUSED_MS = 30 * DAY_MS;
 const ENTRY_PATTERN = /^[a-f0-9]{64}$/;
 const OMITTED_HEADERS = new Set(['content-encoding', 'content-length', 'transfer-encoding', 'set-cookie']);
 const HTTP_PROTOCOLS = new Set(['http:', 'https:']);
+/** Keep webR's synchronous `blob:` transport in the browser, outside the Playwright bridge. */
+const HTTP_REQUESTS = /^https?:\/\//;
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+const FIXTURE_DOMAINS = [
+  'invalid',
+  'test',
+  'example',
+  'localhost',
+  'example.com',
+  'example.org',
+  'example.net'
+];
 
 /** Wait for another cache filler, never retry a failed network request. */
 const LOCK_RETRIES = {retries: 120, minTimeout: 100, maxTimeout: 1000, factor: 1.1};
@@ -51,6 +62,8 @@ const proxyBrowsers = new WeakSet<Browser>();
  */
 
 const cacheRootSchema = v.pipe(v.string(), v.check(isAbsolute));
+
+const cacheModeSchema = v.picklist(['fill', 'strict']);
 
 const entrySchema = v.strictObject({
   url: v.string(),
@@ -87,16 +100,21 @@ export function createTestAssetCache(
     readonly root?: string;
     readonly fetchFile?: typeof fetch;
     readonly report?: (message: string) => void;
+    readonly mode?: 'fill' | 'strict';
   } = {}
 ): TestAssetCache {
   const root = join(options.root ?? readAssetsRoot(process.env), 'http-v1');
   const fetchFile = readFetchTransport(options.fetchFile ?? fetch);
   const report = options.report ?? console.log;
+  const mode = parseCacheMode(options.mode ?? process.env.TYPERION_TEST_ASSETS_MODE ?? 'fill');
   const pending = new Map<string, Promise<Asset>>();
   const downloads = new Set<string>();
   const hits = new Set<string>();
 
   async function read(url: string): Promise<Asset> {
+    if (!checkIsTestAsset(new URL(url))) {
+      throw new Error(`The test cache does not allow ${url}.`);
+    }
     const active = pending.get(url);
     if (active !== undefined) {
       return active;
@@ -117,6 +135,9 @@ export function createTestAssetCache(
         hits.add(url);
         return filled;
       }
+      if (mode === 'strict') {
+        throw new Error(`The strict offline test cache has no fixture for GET ${url}.`);
+      }
       downloads.add(url);
       report(`[test-assets] network ${url}`);
       const response = await fetchFile(url);
@@ -126,8 +147,8 @@ export function createTestAssetCache(
       );
       const finalUrl = response.url === '' ? url : response.url;
       const asset = {body, status: response.status, headers, finalUrl, isRedirected: response.redirected};
-      // Missing versioned archive aliases are stable too. Never preserve an outage as an asset.
-      if (response.ok || response.status === 404) {
+      // Negative archive responses are fixtures too, so alias fallback behaves the same offline.
+      if (checkIsRecordableTestAsset(url, response.status)) {
         const sha256 = digest(body);
         await mkdir(path, {recursive: true});
         await atomicWrite(join(path, sha256), body);
@@ -154,6 +175,9 @@ export function createTestAssetCache(
     /** @sideEffect Prints whether this consumer needed the network, including failed downloads. */
     report() {
       report(`[test-assets] ${downloads.size} network URLs, ${hits.size} cached URLs`);
+      for (const url of downloads) {
+        report(`[test-assets] miss ${url}`);
+      }
     },
     /** @sideEffect Removes responses unused for thirty days. */
     async prune() {
@@ -205,15 +229,20 @@ export async function cacheTestAssets({context}: {readonly context: BrowserConte
   }
   const cache = createTestAssetCache();
   caches.set(context, cache);
-  await context.route(checkIsExternalHttpUrl, async route => {
+  await context.route(HTTP_REQUESTS, async route => {
     const method = route.request().method();
     const url = new URL(route.request().url());
+    if (!checkIsExternalHttpUrl(url)) {
+      await route.fallback();
+      return;
+    }
     if ((method !== 'GET' && method !== 'HEAD') || !checkIsTestAsset(url)) {
       await route.abort('blockedbyclient');
       throw new Error(`The offline test cache has no fixture for ${method} ${url.href}.`);
     }
     const asset = await cache.read(route.request().url());
-    if (asset.finalUrl !== route.request().url()) {
+    // WebKit cannot fulfill redirects. These dependency responses carry their resolved body already.
+    if (asset.finalUrl !== route.request().url() && context.browser()?.browserType().name() !== 'webkit') {
       await route.fulfill({status: 307, headers: {...asset.headers, location: asset.finalUrl}});
       return;
     }
@@ -270,6 +299,7 @@ export function checkIsTestAsset(url: URL): boolean {
   return (
     url.protocol === 'https:' &&
     (url.hostname === 'cdn.jsdelivr.net' ||
+      url.hostname === 'data.jsdelivr.com' ||
       url.hostname === 'webr.r-wasm.org' ||
       url.hostname === 'repo.r-wasm.org' ||
       url.hostname === 'pypi.org' ||
@@ -279,12 +309,37 @@ export function checkIsTestAsset(url: URL): boolean {
   );
 }
 
+/** webR's archive store answers 403 for absent aliases. Replay that refusal, never a server outage. */
+export function checkIsRecordableTestAsset(url: string, status: number): boolean {
+  if ((status >= 200 && status < 300) || status === 404) {
+    return true;
+  }
+  if (status !== 403) {
+    return false;
+  }
+  const parsed = new URL(url);
+  return parsed.hostname === 'repo.r-wasm.org' && parsed.pathname.endsWith('.tgz');
+}
+
 function checkIsExternalHttpUrl(url: URL): boolean {
   return (
     HTTP_PROTOCOLS.has(url.protocol) &&
     !LOOPBACK_HOSTS.has(url.hostname) &&
-    !url.hostname.endsWith('.localhost')
+    !url.hostname.endsWith('.localhost') &&
+    !checkIsFixtureHost(url.hostname)
   );
+}
+
+function checkIsFixtureHost(hostname: string): boolean {
+  return FIXTURE_DOMAINS.some(domain => hostname === domain || hostname.endsWith(`.${domain}`));
+}
+
+function parseCacheMode(value: string): 'fill' | 'strict' {
+  const parsed = v.safeParse(cacheModeSchema, value);
+  if (!parsed.success) {
+    throw new Error('`TYPERION_TEST_ASSETS_MODE` must be `fill` or `strict`.');
+  }
+  return parsed.output;
 }
 
 /** @sideEffect Starts and shares one startup sweep per cache root. */

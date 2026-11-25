@@ -37,7 +37,7 @@ import {draftPanelChanged, selectDraftPanel} from '#/state/dependencies.ts';
 import {saveStateChanged, selectSaveState, sessionClosed} from '#/state/draft.ts';
 import {useEditorDispatch, useEditorSelector} from '#/state/store.ts';
 import {retryUnlessRefused} from '#/storeRefusal.ts';
-import type {PageFrameProps} from '#/types/chrome.ts';
+import type {PageAction, PageFrameProps} from '#/types/chrome.ts';
 import type {DraftActionApi, DraftNotebookAccess, NotebookRestore} from '#/types/draftActions.ts';
 import type {ChangeAuthor, NotebookChange, NotebookOpening, NotebookStore} from '#/types/host.ts';
 import type {ArticleText} from '#/types/reader.ts';
@@ -343,11 +343,7 @@ function DraftEditor({
     );
   }
   if (prepared.isPending) {
-    return (
-      <PageFrame title="Opening notebook">
-        <p className={pageNote}>Opening the notebook…</p>
-      </PageFrame>
-    );
+    return <DraftPending notebookId={opening.id} store={store} notebook={read.notebook} />;
   }
   if (prepared.isError) {
     return (
@@ -701,6 +697,7 @@ function DraftFrame({
             label: dependencies.label,
             glyph: packageGlyph,
             shape: 'icon' as const,
+            isPressed: open === 'dependencies',
             onAction: () => {
               const next = open === 'dependencies' ? undefined : 'dependencies';
               dispatch(draftPanelChanged(next));
@@ -708,7 +705,11 @@ function DraftFrame({
           }
         ])
   ];
-  return <PageFrame {...frame} actions={actions} primary={action ?? frame.primary} beside={beside} />;
+  const primary = computeDraftPrimary(action, frame.primary, {
+    isAvailable: Panel !== undefined,
+    isOpen: open === 'host'
+  });
+  return <PageFrame {...frame} actions={actions} primary={primary} beside={beside} />;
 }
 
 /*
@@ -785,6 +786,20 @@ function useSheetClosedByDrawer(isPanelOpen: boolean, close: () => void): void {
 /*
  * Helpers.
  */
+
+function computeDraftPrimary(
+  action: PageAction | undefined,
+  fallback: PageAction | undefined,
+  panel: {readonly isAvailable: boolean; readonly isOpen: boolean}
+): PageAction | undefined {
+  if (action === undefined) {
+    return fallback;
+  }
+  if (!panel.isAvailable) {
+    return action;
+  }
+  return {...action, isExpanded: panel.isOpen};
+}
 
 /** Code-only openings need no asynchronous renderer, including their server-rendered first paint. */
 function readOpeningText(notebook: Notebook | undefined): ArticleText | undefined {

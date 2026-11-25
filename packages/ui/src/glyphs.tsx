@@ -106,6 +106,34 @@ export const closeGlyph: Glyph = (
   </>
 );
 
+/** Nucleo Sharp's `shape-circle`. */
+export const circleGlyph: Glyph = (
+  <path
+    d="M12 22C17.5228 22 22 17.5228 22 12C22 6.47715 17.5228 2 12 2C6.47715 2 2 6.47715 2 12C2 17.5228 6.47715 22 12 22Z"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeMiterlimit="10"
+    strokeLinecap="square"
+    fill="none"
+  />
+);
+
+/** Nucleo Sharp's `triangle-warning`. */
+export const warningGlyph: Glyph = (
+  <>
+    <path
+      d="M13.3201 3H10.6801L1.5 18.5L2.5 21H21.5L22.5 18.5L13.3201 3Z"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeMiterlimit="10"
+      strokeLinecap="square"
+      fill="none"
+    />
+    <path d="M12 17H12.01" stroke="currentColor" strokeWidth="2" strokeLinecap="square" fill="none" />
+    <path d="M12 13V9" stroke="currentColor" strokeWidth="2" strokeLinecap="square" fill="none" />
+  </>
+);
+
 /** Nucleo Sharp's `cloud`. */
 export const cloudGlyph: Glyph = (
   <path
@@ -640,6 +668,25 @@ export const resetGlyph: Glyph = (
 
 /** Nucleo Sharp's `arrow-rotate-anticlockwise`. */
 export const restartGlyph: Glyph = resetGlyph;
+
+/** Nucleo Sharp's `robot`. */
+export const robotGlyph: Glyph = (
+  <>
+    <path d="M12 15V20" stroke="currentColor" strokeWidth="2" strokeLinecap="square" fill="none" />
+    <path d="M6 20V15H18V20" stroke="currentColor" strokeWidth="2" strokeLinecap="square" fill="none" />
+    <path d="M12 4V1" stroke="currentColor" strokeWidth="2" strokeLinecap="square" fill="none" />
+    <path
+      d="M22 4L2 4L2 20L22 20L22 4Z"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeMiterlimit="10"
+      strokeLinecap="square"
+      fill="none"
+    />
+    <rect x="7" y="8" width="3" height="3" fill="currentColor" />
+    <rect x="14" y="8" width="3" height="3" fill="currentColor" />
+  </>
+);
 
 /** Nucleo Sharp's `gear`. */
 export const settingsGlyph: Glyph = (

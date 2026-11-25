@@ -145,7 +145,11 @@ test('a page keeps its column centered on a wide window, with more room above it
   const previous = {width: window.innerWidth, height: window.innerHeight};
   onTestFinished(() => page.viewport(previous.width, previous.height));
   await page.viewport(WIDE.width, WIDE.height);
-  const wide = await render(<Frame width={WIDE.width} heading={<h1>Tide tables</h1>} />);
+  const wide = await render(
+    <PageFrame homeHref="https://app.example.test" title="Tide tables" heading={<h1>Tide tables</h1>}>
+      <p>Today's tides</p>
+    </PageFrame>
+  );
 
   expect(readOffset(wide.container, 'h1')).toEqual({
     left: (WIDE.width - COLUMN_PX) / 2 + EDGE_PX,
@@ -154,7 +158,11 @@ test('a page keeps its column centered on a wide window, with more room above it
   await wide.unmount();
 
   await page.viewport(PHONE.width, PHONE.height);
-  const phone = await render(<Frame width={PHONE.width} heading={<h1>Tide tables</h1>} />);
+  const phone = await render(
+    <PageFrame homeHref="https://app.example.test" title="Tide tables" heading={<h1>Tide tables</h1>}>
+      <p>Today's tides</p>
+    </PageFrame>
+  );
 
   expect(readOffset(phone.container, 'h1')).toEqual({left: EDGE_PX, top: PHONE_TOP_PX});
 });

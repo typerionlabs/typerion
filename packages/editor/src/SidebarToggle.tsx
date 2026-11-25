@@ -28,6 +28,7 @@ export function SidebarToggle({placement}: {placement: 'page' | 'sidebar' | 'dra
       aria-controls={isColumn ? SIDEBAR_CHROME.sidebarId : undefined}
       aria-haspopup={isColumn ? undefined : 'dialog'}
       aria-expanded={isColumn ? isExpanded : undefined}
+      aria-pressed={isExpanded}
       suppressHydrationWarning
       ref={element => {
         button.current = element ?? undefined;

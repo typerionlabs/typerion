@@ -2,6 +2,8 @@ import {describe, expect, test} from 'vite-plus/test';
 
 import {
   formatControlValue,
+  formatDisplayNumberText,
+  formatDisplayPreview,
   formatExactNumber,
   formatReadableNumber,
   readLatinDigits,
@@ -12,6 +14,63 @@ import {
 /*
  * Tests.
  */
+
+describe('formatDisplayNumberText', () => {
+  test.each([
+    ['1.2345678901234567', '1.23457'],
+    ['-12.3456789012345', '-12.3457'],
+    ['1234567890.1234567', '1.23457 × 10⁹'],
+    ['0.00000123456789', '0.00000123457'],
+    ['1.23456789e-7', '1.23457 × 10⁻⁷'],
+    ['5e-324', '5 × 10⁻³²⁴'],
+    ['999999.9999999', '1000000'],
+    ['1992', '1992'],
+    ['123456789012345678901234567890', '123456789012345678901234567890'],
+    ['1e+24', '1000000000000000000000000'],
+    ['0', '0'],
+    ['-0', '-0'],
+    ['NaN', 'NaN'],
+    ['Infinity', 'Infinity'],
+    ['-Infinity', '-Infinity'],
+    ['', ''],
+    ['1.2300000', '1.2300000'],
+    ['000123', '000123'],
+    ['1.23456789 kg', '1.23456789 kg'],
+    ['"1.23456789"', '"1.23456789"']
+  ])('shows %s as %s without changing authored text', (text, expected) => {
+    expect(formatDisplayNumberText(text, 'en-US')).toBe(expected);
+  });
+
+  test('uses locale digits and decimal marks without grouping or losing integer digits', () => {
+    expect(formatDisplayNumberText('1.23456789', 'de-DE')).toBe('1,23457');
+    expect(formatDisplayNumberText('12345678901234567890', 'de-DE')).toBe('12345678901234567890');
+    expect(formatDisplayNumberText('1.23456789e-7', 'ar-EG')).toBe('١٫٢٣٤٥٧ × 10⁻⁷');
+  });
+
+  test('source precision keeps reference values and authored decimals intact', () => {
+    expect(formatDisplayNumberText('5.670374419e-8', 'en-US', 'source')).toBe('5.670374419 × 10⁻⁸');
+    expect(formatDisplayNumberText('1.618033988749895', 'en-US', 'source')).toBe('1.618033988749895');
+    expect(formatDisplayNumberText('1.2300000', 'en-US', 'source')).toBe('1.2300000');
+  });
+});
+
+test('compact previews preserve source precision, strings, keys, dates and bigint', () => {
+  expect(
+    formatDisplayPreview(
+      '{mean: 1.2345678901234567, rows: [1.23456789e-12, "1.23456789", "say \\"1.23456789\\""], v1: 42n}',
+      'en-US'
+    )
+  ).toBe(
+    '{mean: 1.2345678901234567, rows: [1.23456789 × 10⁻¹², "1.23456789", "say \\"1.23456789\\""], v1: 42n}'
+  );
+  expect(formatDisplayPreview('2026-11-25T01:23:45.123Z', 'en-US')).toBe('2026-11-25T01:23:45.123Z');
+  expect(formatDisplayPreview('/1.2345678901234567/', 'en-US')).toBe('/1.2345678901234567/');
+  expect(formatDisplayPreview('Error: 1.2345678901234567', 'en-US')).toBe('Error: 1.2345678901234567');
+  expect(formatDisplayPreview('["1.2345678901234567…', 'en-US')).toBe('["1.2345678901234567…');
+  expect(formatDisplayPreview('{pattern: /(1.2345678901234567)/}', 'en-US')).toBe(
+    '{pattern: /(1.2345678901234567)/}'
+  );
+});
 
 describe('formatControlValue', () => {
   test('groups from five digits on, so a year reads whole', () => {

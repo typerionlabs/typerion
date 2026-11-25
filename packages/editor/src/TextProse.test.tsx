@@ -15,7 +15,7 @@ import {token} from '#styled-system/tokens/index.js';
  * Tests.
  */
 
-test('renders semantic prose, focusable citations, notes and working backlinks without axe violations', async () => {
+test('adjacent notes keep semantic reading order and focusable citations without return arrows or axe violations', async () => {
   const source = '## Results\n\n**Count:** ${count}. See [@paper] and note [^n].\n\n[^n]: A useful note.';
   const marks = {citations: new Map([['paper', 1]]), notes: new Map([['n', 1]])};
   const prepared = await renderTextTemplate(source);
@@ -44,11 +44,13 @@ test('renders semantic prose, focusable citations, notes and working backlinks w
   expect(location.href).toBe(originalUrl);
   expect(history.length).toBe(originalHistory);
   const note = screen.getByRole('link', {name: 'Note 1', exact: true});
-  await userEvent.click(note);
-  const backlink = screen.getByRole('link', {name: 'Back to note 1, reference 1'});
-  expect(
-    document.getElementById(decodeURIComponent(backlink.element().getAttribute('href')?.slice(1) ?? ''))
-  ).toBe(note.element());
+  note.element().focus();
+  await userEvent.keyboard('{Enter}');
+  expect(document.activeElement?.id).toBe('note-1');
+  expect(screen.getByRole('link', {name: 'Back to note 1, reference 1'}).query()).toBeNull();
+  expect(note.element().compareDocumentPosition(document.activeElement!)).toBe(
+    Node.DOCUMENT_POSITION_FOLLOWING
+  );
   expect((await axe.run(screen.container)).violations).toEqual([]);
 });
 

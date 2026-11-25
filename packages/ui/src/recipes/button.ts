@@ -44,6 +44,8 @@ const INSERT_ACTIVE = {color: 'accent', borderColor: 'accent'} as const;
 /** A menu or popover opened over the page, unlike a disclosure, which shows its content in place. */
 const OPENS_POPUP = '&[aria-haspopup]:not([aria-haspopup="false"])';
 
+const NATIVE_HOVER_AVAILABLE = '&:not(:disabled, [aria-pressed=true], [data-selected])';
+
 /** A disclosure that shows its content, or whose content holds a setting. */
 const DISCLOSURE_ACTIVE = '&:is([aria-expanded="true"], [data-set])';
 
@@ -90,7 +92,8 @@ export const buttonRecipe = defineRecipe({
     borderRadius: 'control',
     outline: 'none',
     _hover: {bgGradient: 'hoverTint'},
-    _pressed: PRESSED_BACKGROUND,
+    _pressed: heldFeedback(PRESSED_BACKGROUND),
+    _selected: heldFeedback(PRESSED_BACKGROUND),
     _expanded: expandedFeedback(PRESSED_BACKGROUND),
     _focusVisible: {
       outlineWidth: 'focusRing',
@@ -116,7 +119,8 @@ export const buttonRecipe = defineRecipe({
         // the system's text-on-highlight color. Its colors are system colors there already.
         _highContrast: {forcedColorAdjust: 'none'},
         _hover: {bgGradient: 'filledHoverTint'},
-        _pressed: FILLED_PRESSED_BACKGROUND,
+        _pressed: heldFeedback(FILLED_PRESSED_BACKGROUND),
+        _selected: heldFeedback(FILLED_PRESSED_BACKGROUND),
         _expanded: expandedFeedback(FILLED_PRESSED_BACKGROUND),
         ...DISABLED_FILL
       },
@@ -140,7 +144,8 @@ export const buttonRecipe = defineRecipe({
         borderColor: 'transparent',
         [ACTIVE_FACE]: {display: 'none'},
         _hover: {bgImage: 'none', ...ACTIVE_LOOK},
-        _pressed: INLINE_PRESSED_BACKGROUND,
+        _pressed: heldFeedback(INLINE_PRESSED_BACKGROUND),
+        _selected: heldFeedback({...INLINE_PRESSED_BACKGROUND, ...ACTIVE_LOOK}),
         _expanded: expandedFeedback(INLINE_PRESSED_BACKGROUND),
         _focusVisible: ACTIVE_LOOK,
         '[data-open] > &': ACTIVE_LOOK
@@ -170,7 +175,7 @@ export const buttonRecipe = defineRecipe({
     element: {
       aria: {},
       native: {
-        _nativeHover: {'&:not(:disabled)': {bgGradient: 'hoverTint'}},
+        _nativeHover: {[NATIVE_HOVER_AVAILABLE]: {bgGradient: 'hoverTint'}},
         '&:active:not(:disabled)': {bgGradient: 'pressedTint'},
         // A label for a file input under it takes the input's focus ring, since the input is the control.
         '&:focus-visible, input:focus-visible + &': {
@@ -253,7 +258,7 @@ export const buttonRecipe = defineRecipe({
       variant: 'primary',
       element: 'native',
       css: {
-        _nativeHover: {'&:not(:disabled)': {bgGradient: 'filledHoverTint'}},
+        _nativeHover: {[NATIVE_HOVER_AVAILABLE]: {bgGradient: 'filledHoverTint'}},
         '&:active:not(:disabled)': {bgGradient: 'filledPressedTint'}
       }
     },
@@ -327,11 +332,17 @@ export const buttonRecipe = defineRecipe({
  * unpressed, so hover must not replace the pressed tint while the overlay stays open.
  */
 function expandedFeedback<T extends {bgGradient: string} | {bgImage: 'none'}>(background: T) {
+  return {[OPENS_POPUP]: heldFeedback(background)};
+}
+
+/** A toggled panel stays marked even while the pointer returns to its trigger. */
+function heldFeedback<T extends {bgGradient: string} | {bgImage: 'none'}>(background: T) {
   return {
-    [OPENS_POPUP]: {
-      ...background,
-      _hover: background,
-      _nativeHover: {'&:not(:disabled)': background}
+    ...background,
+    _hover: background,
+    _nativeHover: {'&:not(:disabled)': background},
+    '&:is([aria-pressed=true], [data-selected])': {
+      _highContrast: {backgroundColor: 'accent', color: 'onAccent', forcedColorAdjust: 'none'}
     }
   };
 }

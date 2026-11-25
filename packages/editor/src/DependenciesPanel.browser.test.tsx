@@ -69,14 +69,17 @@ test('a host without slots gets the panel, Escape returns focus, and only Remove
   const {screen, host} = await openPanelDraft('core');
   const button = screen.getByRole('button', {name: 'Dependencies, 1 unused'});
   await expect.element(button, {timeout: CHECK_MS}).toBeVisible();
+  await expect.element(button).toHaveAttribute('aria-pressed', 'false');
   await button.click();
   const panel = screen.getByRole('region', {name: 'Dependencies', exact: true});
   await expect.element(panel.getByRole('button', {name: 'Close panel'})).toHaveFocus();
+  await expect.element(button).toHaveAttribute('aria-pressed', 'true');
   await expect.element(panel.getByText('Not imported by any cell', {exact: false})).toBeVisible();
   expect((await host.store.readSaved(ID))?.text).toContain('idle = "1.2.0"');
   await userEvent.keyboard('{Escape}');
   await expect.element(panel).not.toBeInTheDocument();
   await expect.element(button).toHaveFocus();
+  await expect.element(button).toHaveAttribute('aria-pressed', 'false');
   await button.click();
   await panel.getByRole('button', {name: 'Remove idle'}).click();
   await expect.element(panel.getByRole('listitem')).not.toBeInTheDocument();

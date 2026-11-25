@@ -10,6 +10,13 @@ import type {Cell, Notebook} from '@typerionlabs/format';
 import {findShareDefinition, readRNameAt} from '@typerionlabs/format/cells';
 import type {RAnswer, RQuestion} from '@typerionlabs/runtime';
 
+import {
+  computeFrameCompletions,
+  mergeFrameCompletions,
+  readFrameBinding,
+  readFrameContext
+} from '#/frameCompletion.ts';
+import type {FrameColumns, FrameContext} from '#/frameCompletion.ts';
 import {readRNamespaceCompletions} from '#/rNamespaceCompletions.ts';
 import {
   computeRCompletions,
@@ -57,6 +64,8 @@ export type LanguagePage = {
   ) => Promise<RAnswer | undefined>;
   /** The value names the cell or notebook at `specifier` shares, as the newest check found them. */
   readonly readSharedNames: (specifier: string) => readonly string[] | undefined;
+  /** Columns from a successful run, never inferred from unevaluated source. */
+  readonly readFrameColumns?: (cellName: string, exportName: string) => FrameColumns | undefined;
   /** Reserves a window during the gesture, before the checker finds an external definition. */
   readonly prepareNodeNavigation: () => {
     readonly open: (specifier: string, name: string | undefined) => string | undefined;
@@ -199,6 +208,42 @@ export function createNotebookLanguage(
         ? computeRSignatureHelp(call, answer.parameters)
         : undefined;
     };
+    const readRFrameColumns = async (context: FrameContext): Promise<FrameColumns | undefined> => {
+      const answer = await askR('complete', {kind: 'complete', token: `${context.target}$`, call: undefined});
+      if (answer?.kind !== 'complete' || answer.items.length === 0) {
+        return undefined;
+      }
+      return {names: answer.items.map(item => item.slice(item.lastIndexOf('$') + 1)), isStale: false};
+    };
+    const completeFrames = async (source: string, offset: number) => {
+      const cellName = readName();
+      const cell = readNotebook().cells.find(candidate => candidate.name === cellName);
+      if (!isFrameCell(cell)) {
+        return undefined;
+      }
+      const context = readFrameContext(source, offset, cell.language);
+      if (context === undefined) {
+        return undefined;
+      }
+      const binding = readFrameBinding(source, context.target, cell.language, cell.name);
+      const recorded = readPage().readFrameColumns?.(binding.cellName, binding.exportName);
+      const columns = recorded ?? (cell.language === 'r' ? await readRFrameColumns(context) : undefined);
+      return columns === undefined
+        ? undefined
+        : computeFrameCompletions(source, offset, cell.language, context, columns);
+    };
+    const completeNative = async (source: string, offset: number, triggerCharacter: string | undefined) => {
+      if (checkIsRCell()) {
+        return (
+          readRNamespaceCompletions(source, offset, readPage().readSharedNames) ??
+          readRTableCompletions(source, offset) ??
+          (await askRCompletions(source, offset))
+        );
+      }
+      const signal = startQuestion(cellId, 'complete');
+      const outcome = await checker.complete(ask(readName(), source, offset), {signal, triggerCharacter});
+      return outcome.kind === 'answered' ? outcome.value : undefined;
+    };
     return {
       hover: async (source, offset) => {
         const pinned = readPage().readPackageHover(readName(), source, offset);
@@ -214,18 +259,18 @@ export function createNotebookLanguage(
       },
       openPackage: selection => readPage().openPackage(selection),
       complete: async (source, offset, triggerCharacter) => {
-        if (checkIsRCell()) {
-          return (
-            readRNamespaceCompletions(source, offset, readPage().readSharedNames) ??
-            readRTableCompletions(source, offset) ??
-            (await askRCompletions(source, offset))
-          );
-        }
-        const signal = startQuestion(cellId, 'complete');
-        const outcome = await checker.complete(ask(readName(), source, offset), {signal, triggerCharacter});
-        return outcome.kind === 'answered' ? outcome.value : undefined;
+        const frames = await completeFrames(source, offset);
+        return mergeFrameCompletions(frames, await completeNative(source, offset, triggerCharacter));
       },
       resolve: async (source, item) => {
+        if (
+          item.data &&
+          typeof item.data === 'object' &&
+          'provider' in item.data &&
+          item.data.provider === 'frame-columns'
+        ) {
+          return undefined;
+        }
         if (checkIsRCell()) {
           return resolveRTableCompletion(source, item);
         }
@@ -412,4 +457,8 @@ function computeNotebookWith(notebook: Notebook, cellName: string, source: strin
 
 function readCellSource(notebook: Notebook, cellName: string): string | undefined {
   return notebook.cells.find(cell => cell.name === cellName)?.source;
+}
+
+function isFrameCell(cell: Cell | undefined): cell is Extract<Cell, {language: 'r' | 'py'}> {
+  return cell?.language === 'r' || cell?.language === 'py';
 }

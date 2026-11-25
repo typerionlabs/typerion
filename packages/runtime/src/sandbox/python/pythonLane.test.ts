@@ -73,6 +73,38 @@ afterEach(() => {
 // Each test downloads Pyodide from jsDelivr, so these need the network.
 describe('Python cells, with Pyodide live from its CDN', () => {
   test(
+    'a Python reader can change its private data without changing the producer or another reader',
+    async () => {
+      const runtime = startRuntime();
+      await runAndWait(runtime, [
+        {
+          name: 'owner',
+          language: 'python',
+          source: "rows = [{'n': 1}]\n__all__ = ['rows']"
+        },
+        {
+          name: 'writer',
+          language: 'python',
+          source: "from cell.owner import rows\nrows[0]['n'] = 9\n__all__ = ['rows']"
+        },
+        {
+          name: 'reader',
+          language: 'python',
+          source:
+            "from cell.owner import rows\nfrom cell.writer import rows as changed\nanswer = rows[0]['n'] * 10 + changed[0]['n']\n__all__ = ['answer']"
+        }
+      ]);
+      const results = runtime.messages.flatMap(message => {
+        const result = readCellResult(message);
+        return result === undefined ? [] : [result];
+      });
+      expect(results.map(result => result.type)).toEqual(['cell-finished', 'cell-finished', 'cell-finished']);
+      expect(readExports(results.find(result => result.name === 'reader'))).toEqual([['answer', '19']]);
+    },
+    PYODIDE_TEST_TIMEOUT_MS
+  );
+
+  test(
     'reads captured constants by exported name',
     async () => {
       const runtime = startRuntime();

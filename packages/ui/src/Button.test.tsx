@@ -327,6 +327,51 @@ for (const variant of ['primary', 'secondary', 'quiet'] as const) {
   });
 }
 
+for (const variant of ['quiet', 'primary'] as const) {
+  test.each([
+    {component: 'Button', signal: 'pressed'},
+    {component: 'NativeButton', signal: 'pressed'},
+    {component: 'Button', signal: 'expanded'},
+    {component: 'NativeButton', signal: 'expanded'}
+  ] as const)(
+    `$component keeps a ${variant} panel's $signal feedback through pointer return until it closes`,
+    async ({component, signal}) => {
+      const onPress = vi.fn();
+      const draw = (state: 'open' | 'closed') => {
+        const isOpen = state === 'open';
+        const attributes = {
+          'aria-pressed': signal === 'pressed' ? isOpen : undefined,
+          'aria-expanded': signal === 'expanded' ? isOpen : undefined,
+          'data-selected': signal === 'expanded' && isOpen ? true : undefined
+        };
+        return component === 'Button' ? (
+          <Button variant={variant} {...attributes} onPress={onPress}>
+            Panel
+          </Button>
+        ) : (
+          <NativeButton variant={variant} {...attributes} onPress={onPress}>
+            Panel
+          </NativeButton>
+        );
+      };
+      const screen = await render(draw('closed'));
+      const trigger = screen.getByRole('button', {name: 'Panel', exact: true});
+      const away = {x: window.innerWidth - VIEWPORT_INSET_PX, y: window.innerHeight - VIEWPORT_INSET_PX};
+      await moveMouse(away);
+      const closed = getComputedStyle(trigger.element()).backgroundImage;
+      await screen.rerender(draw('open'));
+      const pressed = getComputedStyle(trigger.element()).backgroundImage;
+      expect(pressed).not.toBe(closed);
+      await hoverMouse(trigger.element());
+      await expect.poll(() => getComputedStyle(trigger.element()).backgroundImage).toBe(pressed);
+      await moveMouse(away);
+      expect(getComputedStyle(trigger.element()).backgroundImage).toBe(pressed);
+      await screen.rerender(draw('closed'));
+      expect(getComputedStyle(trigger.element()).backgroundImage).toBe(closed);
+    }
+  );
+}
+
 /*
  * Helpers.
  */

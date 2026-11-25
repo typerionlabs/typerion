@@ -9,6 +9,7 @@ import {checkboxRecipe} from './src/recipes/checkbox.ts';
 import {chipRecipe} from './src/recipes/chip.ts';
 import {choicePillsRecipe} from './src/recipes/choicePills.ts';
 import {colorPickerRecipe} from './src/recipes/colorPicker.ts';
+import {copyBlockRecipe} from './src/recipes/copyBlock.ts';
 import {datePickerRecipe} from './src/recipes/datePicker.ts';
 import {dialogRecipe} from './src/recipes/dialog.ts';
 import {fileFieldRecipe} from './src/recipes/fileField.ts';
@@ -23,12 +24,14 @@ import {popoverRecipe} from './src/recipes/popover.ts';
 import {radioGroupRecipe} from './src/recipes/radioGroup.ts';
 import {resetWordRecipe} from './src/recipes/resetWord.ts';
 import {searchFieldRecipe} from './src/recipes/searchField.ts';
+import {sectionNavigationRecipe} from './src/recipes/sectionNavigation.ts';
 import {segmentedControlRecipe} from './src/recipes/segmentedControl.ts';
 import {sheetRecipe} from './src/recipes/sheet.ts';
 import {sidePanelRecipe} from './src/recipes/sidePanel.ts';
 import {skeletonRecipe} from './src/recipes/skeleton.ts';
 import {sliderRecipe} from './src/recipes/slider.ts';
 import {spinnerRecipe} from './src/recipes/spinner.ts';
+import {stepsRecipe} from './src/recipes/steps.ts';
 import {switchControlRecipe} from './src/recipes/switchControl.ts';
 import {tabBarRecipe} from './src/recipes/tabBar.ts';
 import {textFieldRecipe} from './src/recipes/textField.ts';
@@ -139,6 +142,7 @@ export default defineConfig({
       choicePills: choicePillsRecipe,
       colorPicker: colorPickerRecipe,
       datePicker: datePickerRecipe,
+      copyBlock: copyBlockRecipe,
       dialog: dialogRecipe,
       fileField: fileFieldRecipe,
       menu: menuRecipe,
@@ -149,11 +153,13 @@ export default defineConfig({
       popover: popoverRecipe,
       radioGroup: radioGroupRecipe,
       searchField: searchFieldRecipe,
+      sectionNavigation: sectionNavigationRecipe,
       segmentedControl: segmentedControlRecipe,
       sheet: sheetRecipe,
       sidePanel: sidePanelRecipe,
       slider: sliderRecipe,
       spinner: spinnerRecipe,
+      steps: stepsRecipe,
       switchControl: switchControlRecipe,
       tabBar: tabBarRecipe,
       textField: textFieldRecipe,
