@@ -528,6 +528,10 @@ an optional `label` and `variant="primary"` for the page's main action. Long lin
 Clipboard confirmation and the manual-copy fallback share one live status and reserved space, so
 neither changes the layout.
 
+Public pages outside `AppProvider` pass `homeHref` to `PageFrame`. They share the app's page bar,
+heading layout and theme control without creating notebook storage or an account session. Their route
+owns document metadata.
+
 `onPreferenceChange` reports explicit theme and key-binding edits only. Initial loading, system
 changes, cross-tab updates and `useApp().restorePreferences(snapshot)` stay silent.
 `useApp().readPreferences()` returns the page's chosen overrides. An omitted theme follows the

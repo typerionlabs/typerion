@@ -33,6 +33,8 @@ export type PageAction = {
 
 export type PageFrameProps = {
   readonly title: string;
+  /** Public pages outside `AppProvider` supply their home link and own their document metadata. */
+  readonly homeHref?: string;
   /** Keeps the document title while omitting its visible copy in the bar. */
   readonly barTitle?: 'visible' | 'hidden';
   /** Replaces the plain bar title without changing the page heading. */
