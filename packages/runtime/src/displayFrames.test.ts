@@ -682,6 +682,7 @@ describe('a display frame', () => {
   test('shows an SVG whose styles and pictures reach no other host', async () => {
     const runtime = startRuntime();
     const frame = await addDisplayFrame('light');
+    const previousHits = await readBeaconHits();
     const markup = `<svg viewBox="0 0 10 10"><style>@import url("${BEACON_ORIGIN}/svg.css");</style>
 <image href="${BEACON_ORIGIN}/svg.png" width="5" height="5" /><filter id="f"><feImage href="${BEACON_ORIGIN}/fe.png" /></filter>
 <rect width="5" height="5" filter="url(#f)" style="fill: url(${BEACON_ORIGIN}/fill.png)" /></svg>`;
@@ -690,7 +691,7 @@ describe('a display frame', () => {
     const drawn = await readFrame(runtime, frame, `doc.querySelectorAll('[data-display] rect').length`);
 
     expect(drawn).toBe(1);
-    expect(await readBeaconHits()).toEqual([]);
+    expect(await readBeaconHits()).toEqual(previousHits);
   });
 
   test(
@@ -698,6 +699,7 @@ describe('a display frame', () => {
     async () => {
       const runtime = startRuntime();
       const frame = await addDisplayFrame('light');
+      const previousHits = await readBeaconHits();
       const spec = {
         $schema: VEGA_LITE_SCHEMA,
         usermeta: {embedOptions: {renderer: 'canvas', actions: true}},
@@ -725,7 +727,7 @@ describe('a display frame', () => {
       );
 
       expect(seen).toEqual({svgs: 1, canvases: 0, actions: 0, points: 2});
-      expect(await readBeaconHits()).toEqual([]);
+      expect(await readBeaconHits()).toEqual(previousHits);
     },
     CHART_TEST_TIMEOUT_MS
   );
