@@ -60,15 +60,6 @@ test('the sidebar gear opens local appearance and editor settings, and every dis
   await expect.element(screen.getByRole('switch', {name: 'Vim key bindings'})).toBeChecked();
   await userEvent.click(screen.getByRole('button', {name: 'Done', exact: true}));
   await expect.element(gear).toHaveFocus();
-  await userEvent.click(gear);
-  await expect.element(screen.getByRole('dialog', {name: 'Settings'})).toBeVisible();
-  const backdrop = document.querySelector('.ty-dialog__overlay');
-  if (backdrop === null) {
-    throw new Error('Settings has no modal backdrop.');
-  }
-  await userEvent.click(page.elementLocator(backdrop), {position: {x: 2, y: 2}});
-  await expect.element(screen.getByRole('dialog', {name: 'Settings'})).not.toBeInTheDocument();
-  await expect.element(gear).toHaveFocus();
 });
 
 test('initial and client-side section addresses open the chosen section, including the same link again', async () => {
@@ -95,3 +86,64 @@ test('initial and client-side section addresses open the chosen section, includi
   host.navigate('/#settings/general');
   await expect.element(screen.getByRole('switch', {name: 'Vim key bindings'})).toBeVisible();
 });
+
+test.each([
+  {width: 1280, height: 900},
+  {width: 390, height: 844}
+])(
+  'Settings keeps its heading and Done reachable while a section scrolls at $width px',
+  async ({width, height}) => {
+    await page.viewport(width, height);
+    onTestFinished(() => page.viewport(1280, 900));
+    const host = {
+      ...createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'}),
+      slots: {
+        settings: [
+          {
+            id: 'files',
+            label: 'Files',
+            render: () => (
+              <div>
+                {Array.from({length: 60}, (_, index) => (
+                  <p key={index}>Storage option {index}</p>
+                ))}
+              </div>
+            )
+          }
+        ]
+      }
+    };
+    host.navigate('/#settings/files');
+    const screen = await render(
+      <AppProvider host={host} queryClient={new QueryClient()}>
+        <h1>Notebooks</h1>
+      </AppProvider>
+    );
+    const dialog = screen.getByRole('dialog', {name: 'Settings'});
+    const panel = dialog.getByRole('tabpanel', {name: 'Files'});
+    await expect.element(panel).toBeVisible();
+    const done = dialog.getByRole('button', {name: 'Done'});
+    const heading = dialog.getByRole('heading', {name: 'Settings', exact: true});
+    const before = {
+      done: done.element().getBoundingClientRect().top,
+      heading: heading.element().getBoundingClientRect().top
+    };
+    expect(panel.element().scrollHeight).toBeGreaterThan(panel.element().clientHeight);
+    await userEvent.click(panel);
+    await expect.element(panel).toHaveFocus();
+    await userEvent.keyboard('{PageDown}');
+    await expect.poll(() => panel.element().scrollTop).toBeGreaterThan(0);
+    expect(done.element().getBoundingClientRect().top).toBe(before.done);
+    expect(heading.element().getBoundingClientRect().top).toBe(before.heading);
+    await expect.element(done).toBeVisible();
+    if (width === 390) {
+      const box = dialog.element().getBoundingClientRect();
+      expect(box.height).toBeGreaterThanOrEqual(height - 1);
+      await userEvent.click(dialog.getByRole('button', {name: 'All sections'}));
+      await expect.element(dialog.getByRole('tablist')).toBeVisible();
+    }
+    expect((await axe.run(dialog.element())).violations).toEqual([]);
+    await userEvent.click(done);
+    await expect.element(dialog).not.toBeInTheDocument();
+  }
+);

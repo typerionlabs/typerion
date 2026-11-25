@@ -5,9 +5,11 @@ import {
   SectionNavigation,
   SegmentedControl,
   settingsGlyph,
+  Sheet,
   Switch,
   themeDarkGlyph,
   themeLightGlyph,
+  useIsSidePanelSheet,
   useShownTheme
 } from '@typerionlabs/ui';
 import type {SegmentOption} from '@typerionlabs/ui';
@@ -47,6 +49,41 @@ export function SettingsDialog({
   onSectionChange: (section: string | undefined) => void;
 }) {
   const hasSections = sections !== undefined && sections.length > 0;
+  const isSheet = useIsSidePanelSheet();
+  const headingId = useId();
+  const content = hasSections ? (
+    <SectionNavigation
+      label="Settings sections"
+      selected={selected}
+      onChange={onSectionChange}
+      sections={[
+        {id: 'general', label: 'General', glyph: settingsGlyph, children: <GeneralSettings />},
+        ...sections.map(extra => ({
+          id: extra.id,
+          label: extra.label,
+          glyph: extra.glyph,
+          children: extra.render({onClose: () => onOpenChange(false)})
+        }))
+      ]}
+    />
+  ) : (
+    <div className={sheetBody}>
+      <GeneralSettings />
+    </div>
+  );
+  if (isSheet) {
+    return (
+      <Sheet side="end" isOpen={isOpen} onOpenChange={onOpenChange} label={{headingId}}>
+        <h2 id={headingId} className={sheetHeading}>
+          Settings
+        </h2>
+        {content}
+        <div className={sheetActions}>
+          <Button slot="close">Done</Button>
+        </div>
+      </Sheet>
+    );
+  }
   return (
     <Dialog
       title="Settings"
@@ -55,24 +92,7 @@ export function SettingsDialog({
       onOpenChange={onOpenChange}
       actions={<Button slot="close">Done</Button>}
     >
-      {hasSections ? (
-        <SectionNavigation
-          label="Settings sections"
-          selected={selected}
-          onChange={onSectionChange}
-          sections={[
-            {id: 'general', label: 'General', glyph: settingsGlyph, children: <GeneralSettings />},
-            ...sections.map(extra => ({
-              id: extra.id,
-              label: extra.label,
-              glyph: extra.glyph,
-              children: extra.render({onClose: () => onOpenChange(false)})
-            }))
-          ]}
-        />
-      ) : (
-        <GeneralSettings />
-      )}
+      {content}
     </Dialog>
   );
 }
@@ -117,3 +137,14 @@ function GeneralSettings() {
 const section = css({display: 'flex', flexDirection: 'column', gap: 'field.gap', marginBlock: 'dialog.gap'});
 const sectionHeading = css({fontSize: 'label', fontWeight: 'settingHeading'});
 const settingHint = css({fontSize: 'hint', color: 'text.muted'});
+const sheetHeading = css({
+  fontFamily: 'heading',
+  fontSize: 'dialogHeading',
+  fontWeight: 'heading',
+  paddingBottom: 'dialog.gap',
+  borderBottomWidth: 'control',
+  borderBottomStyle: 'solid',
+  borderBottomColor: 'border'
+});
+const sheetBody = css({flex: '1', minHeight: 'none', overflowY: 'auto'});
+const sheetActions = css({display: 'flex', justifyContent: 'flex-end'});

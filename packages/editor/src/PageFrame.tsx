@@ -39,7 +39,24 @@ type Fold = 'none' | 'normal' | 'wide';
 type MenuSelection = Parameters<NonNullable<MenuSectionProps<object>['onSelectionChange']>>[0];
 
 /** The page's sole main landmark, with its own sticky bar and editable heading. */
-export function PageFrame({
+export function PageFrame({homeHref, ...props}: PageFrameProps) {
+  if (homeHref !== undefined) {
+    return <FrameLayout {...props} homeHref={homeHref} pathname={homeHref} shell="alone" />;
+  }
+  return <AppPageFrame {...props} />;
+}
+
+function AppPageFrame(props: PageFrameProps) {
+  const {host} = useApp();
+  const pathname = host.usePathname();
+  const shell = useContext(ShellContext) !== undefined ? 'in-shell' : 'alone';
+  useEffect(() => {
+    host.onPageTitleChange?.(props.title);
+  }, [host, props.title]);
+  return <FrameLayout {...props} homeHref={host.paths.home} pathname={pathname} shell={shell} />;
+}
+
+function FrameLayout({
   title,
   barTitle: titleVisibility = 'visible',
   titleMenu,
@@ -49,17 +66,14 @@ export function PageFrame({
   actions = NO_ACTIONS,
   primary,
   beside,
-  children
-}: PageFrameProps) {
-  const {host} = useApp();
-  const pathname = host.usePathname();
-  const shell = useContext(ShellContext) !== undefined ? 'in-shell' : 'alone';
+  children,
+  homeHref,
+  pathname,
+  shell
+}: PageFrameProps & {homeHref: string; pathname: string; shell: 'alone' | 'in-shell'}) {
   const barRef = useRef<HTMLElement>(null);
   const controls = primary === undefined ? actions : [...actions, primary];
   const fold = computeFold(controls.length, modes);
-  useEffect(() => {
-    host.onPageTitleChange?.(title);
-  }, [host, title]);
   return (
     <main className={frame}>
       <header ref={barRef} className={bar} data-page-bar>
@@ -69,6 +83,7 @@ export function PageFrame({
           titleMenu={titleMenu}
           status={status}
           shell={shell}
+          homeHref={homeHref}
         />
         <BarControls actions={actions} modes={modes} primary={primary} fold={fold} />
         {fold !== 'none' && (
@@ -120,16 +135,19 @@ function BarStart({
   barTitle: titleVisibility,
   titleMenu,
   status,
-  shell
-}: Pick<PageFrameProps, 'title' | 'barTitle' | 'titleMenu' | 'status'> & {shell: 'in-shell' | 'alone'}) {
-  const {host} = useApp();
+  shell,
+  homeHref
+}: Pick<PageFrameProps, 'title' | 'barTitle' | 'titleMenu' | 'status'> & {
+  shell: 'in-shell' | 'alone';
+  homeHref: string;
+}) {
   if (shell === 'alone') {
     return (
       <div className={barStart}>
         <BarName titleMenu={titleMenu} status={status} />
         {titleMenu === undefined && (
           <div className={wordmark}>
-            <Link href={host.paths.home}>
+            <Link href={homeHref}>
               <BrandMark size={BRAND_MARK_SIZE} />
               Typerion
             </Link>

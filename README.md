@@ -517,7 +517,9 @@ sets its document metadata. Core adds no suffix and calls nothing when the callb
 
 `AppProvider` owns one lazily loaded Settings dialog. Hosts call `useApp().openSettings()` from
 `@typerionlabs/editor/app` to open it from their own menus, with the same sections as the sidebar gear.
-General contains Appearance and Editor. With no host sections, the local dialog stays unchanged.
+General contains Appearance and Editor. On phones, Settings uses the same full-window sheet as the
+side panels, with a section list, Back and Done. Desktop sections fill the available height up to a
+readable maximum. Only the content column scrolls, with edge shadows indicating more content.
 `host.slots.settings` adds sections with a stable `id`, `label`, optional `glyph`, and `render({onClose})`.
 Two or more sections show a sidebar on desktop and a section list on phones, with one detail panel
 at a time. Link to `#settings/<id>` on any app page to open a section directly, or `#settings` for the
@@ -528,6 +530,15 @@ section as a direct visit. `useHash()` returns the fragment without `#`.
 `SectionNavigation` from `@typerionlabs/ui` wraps vertical React Aria tabs. Pass `selected: undefined`
 to show the first section on desktop and the section list on phones. Passing a section ID opens its
 detail on both. Section changes keep the same content window, and phone Back restores the chosen row.
+
+`CopyBlock` from `@typerionlabs/ui` shows selectable code or a prompt with a Copy button. Pass `text`,
+an optional `label` and `variant="primary"` for the page's main action. Long lines wrap on phones.
+Clipboard confirmation and the manual-copy fallback share one live status and reserved space, so
+neither changes the layout.
+
+Public pages outside `AppProvider` pass `homeHref` to `PageFrame`. They share the app's page bar,
+heading layout and theme control without creating notebook storage or an account session. Their route
+owns document metadata.
 
 `onPreferenceChange` reports explicit theme and key-binding edits only. Initial loading, system
 changes, cross-tab updates and `useApp().restorePreferences(snapshot)` stay silent.
