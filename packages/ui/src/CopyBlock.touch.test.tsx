@@ -5,7 +5,15 @@ import {page} from 'vitest/browser';
 
 import {CopyBlock} from '#/CopyBlock.tsx';
 
+/*
+ * Constants.
+ */
+
 const TOUCH_TARGET_PX = 44;
+
+/*
+ * Tests.
+ */
 
 test('the copy action reaches a finger at phone width', async () => {
   await page.viewport(320, 640);

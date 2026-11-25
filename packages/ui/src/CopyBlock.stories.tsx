@@ -2,6 +2,10 @@ import type {Meta, StoryObj} from '@storybook/react-vite';
 
 import {CopyBlock} from '#/CopyBlock.tsx';
 
+/*
+ * Constants.
+ */
+
 const meta = {
   component: CopyBlock,
   args: {
