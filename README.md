@@ -1479,7 +1479,8 @@ use `useIntentPreparation` from `ui` for the same scheduling on their own contro
 Its `Sidebar` component prepares on opener intent or post-paint idle, including the host's notebook
 queries. While the host is unavailable, its actions, group heading, notebook rows and corner use
 inert skeletons in their final layout boxes. The group heading stays unknown until the host supplies
-its label and icon. The real brand and working close control remain visible, with a spoken loading
+its label and icon. Every heading row reserves the info control's height, even without that control.
+The real brand and working close control remain visible, with a spoken loading
 status. The close control keeps keyboard focus when the contents arrive. Once the host is ready,
 actions are real and usable even while an uncached notebook list is still loading.
 The host puts `READER_SHELL_HEAD_SCRIPT` in its document head, and passes `DeferredSidebarProps` to

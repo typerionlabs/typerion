@@ -250,6 +250,7 @@ test.each(['default', 'grouped'] as const)(
                 key: 'local',
                 label: 'Local notebooks',
                 glyph: laptopGlyph,
+                info: 'Kept only in this browser.',
                 store,
                 edit: base.paths.edit,
                 ownerKey: undefined
