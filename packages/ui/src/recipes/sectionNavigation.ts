@@ -12,7 +12,10 @@ export const sectionNavigationRecipe = defineSlotRecipe({
       flex: '1',
       maxHeight: 'pct100',
       minHeight: '0',
-      panelSheet: {gridTemplateColumns: 'token(sizes.sectionNavigation.column) minmax(0, 1fr)'},
+      panelSheet: {
+        gridTemplateColumns:
+          'calc(token(sizes.sectionNavigation.column) + token(spacing.dialog)) minmax(0, 1fr)'
+      },
       '&[data-detail] > [role="tablist"]': {panelSheetDown: {display: 'none'}},
       '&:not([data-detail]) > :last-child': {panelSheetDown: {display: 'none'}}
     },
@@ -20,9 +23,12 @@ export const sectionNavigationRecipe = defineSlotRecipe({
       display: 'flex',
       flexDirection: 'column',
       gap: 'field.gap',
-      padding: 'focusRing.offset',
+      padding: 'sheet',
       overflowY: 'auto',
+      scrollbarGutter: 'stable',
       panelSheet: {
+        paddingInlineStart: 'dialog',
+        paddingBlock: 'dialog',
         paddingInlineEnd: 'dialog.gap',
         borderInlineEndWidth: 'control',
         borderInlineEndColor: 'border',
@@ -56,15 +62,21 @@ export const sectionNavigationRecipe = defineSlotRecipe({
       flexDirection: 'column',
       minWidth: '0',
       minHeight: '0',
-      gap: 'dialog.gap',
-      panelSheet: {paddingInlineStart: 'dialog'}
+      gap: 'dialog.gap'
     },
-    back: {display: 'flex', panelSheet: {display: 'none'}, '& button': {minHeight: 'touchTarget'}},
+    back: {
+      display: 'flex',
+      paddingInline: 'sheet',
+      paddingTop: 'dialog.gap',
+      panelSheet: {display: 'none'},
+      '& button': {minHeight: 'touchTarget'}
+    },
     panel: {
       flex: '1',
       minHeight: '0',
       overflowY: 'auto',
-      padding: 'focusRing.offset',
+      padding: 'sheet',
+      panelSheet: {padding: 'dialog'},
       outline: 'none',
       scrollbarGutter: 'stable',
       backgroundImage: 'token(gradients.scrollEdges)',
@@ -74,6 +86,6 @@ export const sectionNavigationRecipe = defineSlotRecipe({
         '100% token(sizes.scrollCover), 100% token(sizes.scrollCover), 100% token(sizes.scrollShadow), 100% token(sizes.scrollShadow)',
       backgroundPosition: 'center top, center bottom, center top, center bottom'
     },
-    heading: {fontSize: 'label', fontWeight: 'settingHeading', marginBottom: 'dialog.gap'}
+    heading: {fontSize: 'sidePanelHeading', fontWeight: 'settingHeading', marginBottom: 'dialog.gap'}
   }
 });

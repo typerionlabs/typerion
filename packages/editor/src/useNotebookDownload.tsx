@@ -1,6 +1,6 @@
 import {useMutation} from '@tanstack/react-query';
 import type {Notebook} from '@typerionlabs/format';
-import {Button, Dialog, downloadGlyph, useIsHydrated} from '@typerionlabs/ui';
+import {Dialog, downloadGlyph, useIsHydrated} from '@typerionlabs/ui';
 import type {ReactNode} from 'react';
 
 import {downloadNotebookText} from '#/lib/notebookDownload.ts';
@@ -40,7 +40,6 @@ export function useNotebookDownload(readNotebook: () => Notebook): {
             download.reset();
           }
         }}
-        actions={<Button slot="close">Close</Button>}
       >
         {download.isError && (
           <p>{download.error instanceof Error ? download.error.message : String(download.error)}</p>

@@ -539,9 +539,11 @@ sets its document metadata. Core adds no suffix and calls nothing when the callb
 
 `AppProvider` owns one lazily loaded Settings dialog. Hosts call `useApp().openSettings()` from
 `@typerionlabs/editor/app` to open it from their own menus, with the same sections as the sidebar gear.
-General contains Appearance and Editor. On phones, Settings uses the same full-window sheet as the
-side panels, with a section list, Back and Done. Desktop sections fill the available height up to a
-readable maximum. Only the content column scrolls, with edge shadows indicating more content.
+General contains Appearance and Editor. Settings keeps its title and close X in the header, without a
+Done footer. On phones it uses the same full-window sheet as the side panels, with a section list and
+Back. Desktop sections use a wider, taller frame up to a readable maximum. Only the content column
+scrolls, with edge shadows indicating more content. Its scrollbar reaches the frame's outer edge,
+with padding inside the scrolling area and a stable gutter on desktop and phone.
 `host.slots.settings` adds sections with a stable `id`, `label`, optional `glyph`, and `render({onClose})`.
 Two or more sections show a sidebar on desktop and a section list on phones, with one detail panel
 at a time. Link to `#settings/<id>` on any app page to open a section directly, or `#settings` for the
@@ -555,10 +557,18 @@ section as a direct visit. `useHash()` returns the fragment without `#`.
 to show the first section on desktop and the section list on phones. Passing a section ID opens its
 detail on both. Section changes keep the same content window, and phone Back restores the chosen row.
 
-`CopyBlock` from `@typerionlabs/ui` shows selectable code or a prompt with a Copy button. Pass `text`,
-an optional `label` and `variant="primary"` for the page's main action. Long lines wrap on phones.
-Clipboard confirmation and the manual-copy fallback share one live status and reserved space, so
-neither changes the layout.
+`Dialog` and `AlertDialog` from `@typerionlabs/ui` share a title-left, close-X-right header. The close
+control has a tooltip and is unavailable while busy. Action dialogs keep their real footer actions.
+Their bodies scroll at the frame's outer edge, with inside padding and a stable scrollbar gutter.
+Omit `Dialog.actions` when dismissal is its only action.
+
+`CopyBlock` from `@typerionlabs/ui` shows selectable code or a prompt with a copy icon at the right,
+centered for one line and top-aligned for multiple lines. Pass `text`, an optional accessible `label`
+and `variant="primary"` for the page's main action. Long lines wrap beside the icon on phones.
+After a successful copy, its glyph swaps to a check and its tooltip to “Copied” for two seconds, with
+no animation. `COPY_CONFIRMATION_MS` keeps that interval consistent across copy controls, including a
+host's Share action. Clipboard feedback uses one live status, and repeated copies each announce once.
+The manual-copy fallback remains selectable. Reserved feedback space keeps every state still.
 
 Public pages outside `AppProvider` pass `homeHref` to `PageFrame`. They share the app's page bar,
 heading layout and theme control without creating notebook storage or an account session. Their route

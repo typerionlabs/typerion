@@ -75,10 +75,17 @@ const CONTROLS_MS = 30_000;
  */
 
 for (const colorScheme of COLOR_SCHEMES) {
-  test(`in ${colorScheme}, the front page and a missing page pass axe`, async ({page}) => {
+  test(`in ${colorScheme}, the front page, Settings and a missing page pass axe`, async ({page}) => {
     await page.emulateMedia({colorScheme});
     await gotoHydrated(page, '/');
     expect(await readViolations(page)).toEqual([]);
+    const sidebar = await openSidebar(page);
+    await sidebar.getByRole('button', {name: 'Settings', exact: true}).click();
+    const settings = page.getByRole('dialog', {name: 'Settings', exact: true});
+    await expect(settings).toBeVisible();
+    expect(await readViolations(page)).toEqual([]);
+    await settings.getByRole('button', {name: 'Close dialog', exact: true}).click();
+    await expect(settings).toBeHidden();
 
     await page.goto('/no/such/page');
     await waitForHydration(page);

@@ -58,7 +58,7 @@ test('the sidebar gear opens local appearance and editor settings, and every dis
   await expect.element(gear).toHaveFocus();
   await userEvent.click(gear);
   await expect.element(screen.getByRole('switch', {name: 'Vim key bindings'})).toBeChecked();
-  await userEvent.click(screen.getByRole('button', {name: 'Done', exact: true}));
+  await userEvent.click(screen.getByRole('button', {name: 'Close dialog', exact: true}));
   await expect.element(gear).toHaveFocus();
 });
 
@@ -79,7 +79,7 @@ test('initial and client-side section addresses open the chosen section, includi
   await expect
     .element(dialog.getByRole('tabpanel', {name: 'Files'}).getByText('Choose file storage'))
     .toBeVisible();
-  await userEvent.click(dialog.getByRole('button', {name: 'Done'}));
+  await userEvent.click(dialog.getByRole('button', {name: 'Close dialog'}));
   await expect.element(dialog).not.toBeInTheDocument();
   host.navigate('/#settings/files');
   await expect.element(screen.getByRole('tabpanel', {name: 'Files'})).toBeVisible();
@@ -91,7 +91,7 @@ test.each([
   {width: 1280, height: 900},
   {width: 390, height: 844}
 ])(
-  'Settings keeps its heading and Done reachable while a section scrolls at $width px',
+  'Settings keeps its heading and close control reachable while a section scrolls at $width px',
   async ({width, height}) => {
     await page.viewport(width, height);
     onTestFinished(() => page.viewport(1280, 900));
@@ -122,20 +122,26 @@ test.each([
     const dialog = screen.getByRole('dialog', {name: 'Settings'});
     const panel = dialog.getByRole('tabpanel', {name: 'Files'});
     await expect.element(panel).toBeVisible();
-    const done = dialog.getByRole('button', {name: 'Done'});
+    const close = dialog.getByRole('button', {name: 'Close dialog'});
     const heading = dialog.getByRole('heading', {name: 'Settings', exact: true});
     const before = {
-      done: done.element().getBoundingClientRect().top,
+      close: close.element().getBoundingClientRect().top,
       heading: heading.element().getBoundingClientRect().top
     };
     expect(panel.element().scrollHeight).toBeGreaterThan(panel.element().clientHeight);
+    expect(
+      Math.abs(panel.element().getBoundingClientRect().right - dialog.element().getBoundingClientRect().right)
+    ).toBeLessThan(2);
+    expect(
+      panel.getByText('Storage option 0', {exact: true}).element().getBoundingClientRect().right
+    ).toBeLessThan(panel.element().getBoundingClientRect().right);
     await userEvent.click(panel);
     await expect.element(panel).toHaveFocus();
     await userEvent.keyboard('{PageDown}');
     await expect.poll(() => panel.element().scrollTop).toBeGreaterThan(0);
-    expect(done.element().getBoundingClientRect().top).toBe(before.done);
+    expect(close.element().getBoundingClientRect().top).toBe(before.close);
     expect(heading.element().getBoundingClientRect().top).toBe(before.heading);
-    await expect.element(done).toBeVisible();
+    await expect.element(close).toBeVisible();
     if (width === 390) {
       const box = dialog.element().getBoundingClientRect();
       expect(box.height).toBeGreaterThanOrEqual(height - 1);
@@ -143,7 +149,7 @@ test.each([
       await expect.element(dialog.getByRole('tablist')).toBeVisible();
     }
     expect((await axe.run(dialog.element())).violations).toEqual([]);
-    await userEvent.click(done);
+    await userEvent.click(close);
     await expect.element(dialog).not.toBeInTheDocument();
   }
 );

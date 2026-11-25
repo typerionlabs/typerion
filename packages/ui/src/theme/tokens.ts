@@ -199,6 +199,7 @@ export const tokens = defineTokens({
     14: {value: '3.5rem'},
     160: {value: '40rem'},
     176: {value: '44rem'},
+    192: {value: '48rem'},
     300: {value: '75rem'},
     px6: {value: '6px'},
     px30: {value: '30px'},
@@ -583,8 +584,8 @@ export const semanticTokens = defineSemanticTokens({
     tip: {value: '{sizes.64}'},
     sidePanel: {value: '{sizes.96}'},
     dialog: {value: '{sizes.128}'},
-    sectionedDialog: {value: '{sizes.176}'},
-    sectionedDialogHeight: {value: '{sizes.176}'},
+    sectionedDialog: {value: '{sizes.232}'},
+    sectionedDialogHeight: {value: '{sizes.192}'},
     scrollCover: {value: '{sizes.8}'},
     scrollShadow: {value: '{sizes.3}'},
     sectionNavigation: {
