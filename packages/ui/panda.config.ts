@@ -23,6 +23,7 @@ import {popoverRecipe} from './src/recipes/popover.ts';
 import {radioGroupRecipe} from './src/recipes/radioGroup.ts';
 import {resetWordRecipe} from './src/recipes/resetWord.ts';
 import {searchFieldRecipe} from './src/recipes/searchField.ts';
+import {sectionNavigationRecipe} from './src/recipes/sectionNavigation.ts';
 import {segmentedControlRecipe} from './src/recipes/segmentedControl.ts';
 import {sheetRecipe} from './src/recipes/sheet.ts';
 import {sidePanelRecipe} from './src/recipes/sidePanel.ts';
@@ -149,6 +150,7 @@ export default defineConfig({
       popover: popoverRecipe,
       radioGroup: radioGroupRecipe,
       searchField: searchFieldRecipe,
+      sectionNavigation: sectionNavigationRecipe,
       segmentedControl: segmentedControlRecipe,
       sheet: sheetRecipe,
       sidePanel: sidePanelRecipe,

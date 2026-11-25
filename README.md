@@ -384,6 +384,9 @@ Retirement stops its subscriptions and makes retained `display` functions reject
 Markdown cells show prose with live expressions such as `${cell.code.count}`. Edit opens the source
 and its preview; Done returns to prose. Editing keeps values matched by expression and occurrence
 until the next run supplies replacements.
+Text cells with live expressions keep their run status. Plain prose and literal code
+examples have no executable module, so their headers omit idle and completed run labels. Errors,
+active runs and waits remain visible, including after an expression is removed.
 On narrow screens, long words wrap, deep quotes stop indenting after three levels, and wide formulas
 scroll within their paragraph or list item.
 
@@ -494,9 +497,19 @@ heading. The note is separate from the action list.
 `host.onPageTitleChange(title)` receives the live page title after client commit. The host formats and
 sets its document metadata. Core adds no suffix and calls nothing when the callback is absent.
 
-`AppProvider` owns one Settings dialog. Hosts call `useApp().openSettings()` from
-`@typerionlabs/editor/app` to open it from their own menus, with the same host settings sections as
-the sidebar gear.
+`AppProvider` owns one lazily loaded Settings dialog. Hosts call `useApp().openSettings()` from
+`@typerionlabs/editor/app` to open it from their own menus, with the same sections as the sidebar gear.
+General contains Appearance and Editor. With no host sections, the local dialog stays unchanged.
+`host.slots.settings` adds sections with a stable `id`, `label`, optional `glyph`, and `render({onClose})`.
+Two or more sections show a sidebar on desktop and a section list on phones, with one detail panel
+at a time. Link to `#settings/<id>` on any app page to open a section directly, or `#settings` for the
+default. Closing consumes the Settings fragment without changing the path or query.
+Hosts keep `useHash()` reactive alongside `usePathname()`, so client-side navigation opens the same
+section as a direct visit. `useHash()` returns the fragment without `#`.
+
+`SectionNavigation` from `@typerionlabs/ui` wraps vertical React Aria tabs. Pass `selected: undefined`
+to show the first section on desktop and the section list on phones. Passing a section ID opens its
+detail on both. Section changes keep the same content window, and phone Back restores the chosen row.
 
 `onPreferenceChange` reports explicit theme and key-binding edits only. Initial loading, system
 changes, cross-tab updates and `useApp().restorePreferences(snapshot)` stay silent.
@@ -1474,8 +1487,12 @@ use `useIntentPreparation` from `ui` for the same scheduling on their own contro
 
 `DeferredShell` from `@typerionlabs/editor/reader` reserves the shell and opener in server markup.
 Its `Sidebar` component prepares on opener intent or post-paint idle, including the host's notebook
-queries. Opening before preparation finishes shows static skeleton rows and a spoken status.
-The skeleton's close control stays usable and keeps keyboard focus when the contents arrive.
+queries. While the host is unavailable, its actions, group heading, notebook rows and corner use
+inert skeletons in their final layout boxes. The group heading stays unknown until the host supplies
+its label and icon. Every heading row reserves the info control's height, even without that control.
+The real brand and working close control remain visible, with a spoken loading
+status. The close control keeps keyboard focus when the contents arrive. Once the host is ready,
+actions are real and usable even while an uncached notebook list is still loading.
 The host puts `READER_SHELL_HEAD_SCRIPT` in its document head, and passes `DeferredSidebarProps` to
 `AppShell.sidebarMount`. The sidebar mounts into the reserved navigation landmark, so opening it never
 remounts the reader or its running cells. The host supplies its script renderer through `Script`,

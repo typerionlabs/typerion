@@ -62,12 +62,17 @@ const corner = css({
   marginTop: 'auto'
 });
 const notebooksSection = css({minHeight: 'none', flex: '1', overflowY: 'auto'});
-const listHeading = css({
+/** An optional info control sets the heading row's height before its group is known. */
+const headingLayout = {
+  display: 'flex',
+  alignItems: 'center',
+  minHeight: 'calc(token(sizes.control.sm) + 2 * token(spacing.row.headingTop))',
   paddingBlock: 'row.headingTop',
   fontSize: 'row.heading',
   fontWeight: 'current',
   color: 'text.muted'
-});
+} as const;
+const listHeading = css(headingLayout);
 const rows = css({display: 'flex', flexDirection: 'column', gap: 'sidebar.rowGap'});
 const row = css({
   display: 'flex',
@@ -116,15 +121,10 @@ const row = css({
   }
 });
 const groupHeading = css({
-  display: 'flex',
-  alignItems: 'center',
+  ...headingLayout,
   gap: 'row.gap',
-  paddingBlock: 'row.headingTop',
   paddingInline: 'row.inline',
-  '& > svg': {width: 'icon', height: 'icon'},
-  fontSize: 'row.heading',
-  fontWeight: 'current',
-  color: 'text.muted'
+  '& > svg': {width: 'icon', height: 'icon'}
 });
 const groupRow = css({
   position: 'relative',

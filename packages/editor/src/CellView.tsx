@@ -1,4 +1,5 @@
 import type {Cell, CellLanguage} from '@typerionlabs/format';
+import {listTextPlaceholders} from '@typerionlabs/format/cells';
 import type {ControlValue, RuntimeHost} from '@typerionlabs/runtime';
 import {
   announce,
@@ -57,6 +58,14 @@ const STILL_RUNNING_STATUS: CellStatus = {
   shortText: 'Running…',
   shortKind: 'word',
   tone: 'busy',
+  isSilent: true
+};
+
+const QUIET_TEXT_STATUS: CellStatus = {
+  text: '',
+  shortText: '',
+  shortKind: 'word',
+  tone: 'muted',
   isSilent: true
 };
 
@@ -251,7 +260,6 @@ function TextCellView(
     problems,
     onRevealProblem,
     run,
-    edits,
     links,
     authoring,
     onStop,
@@ -293,7 +301,7 @@ function TextCellView(
     );
   const prose = renderTextProse(props, isEditing ? 'editing' : 'article');
   const runOutput = renderTextRunOutput(props, controls);
-  const textStatus = computeCellStatus(problems, run, edits, 'md', props.turn);
+  const textStatus = computeTextCellStatus(props);
   return (
     <article {...props.anchor} className={cell} aria-label={`Cell ${cellName}`}>
       <CellHeader
@@ -1082,6 +1090,23 @@ function useSettledStatus(status: CellStatus, runStatus: CellRun['status']): Cel
 /*
  * Helpers.
  */
+
+/** Text without live expressions has no executable module, but its errors still need attention. */
+function computeTextCellStatus({cell, problems, run, edits, turn, prepared}: CellViewProps): CellStatus {
+  const status = computeCellStatus(problems, run, edits, 'md', turn);
+  if (
+    (run.status !== 'idle' && run.status !== 'finished') ||
+    status.tone === 'error' ||
+    status.goesTo !== undefined ||
+    turn === 'queued'
+  ) {
+    return status;
+  }
+  const expressions =
+    prepared?.source === cell.source ? prepared.expressions : listTextPlaceholders(cell.source);
+  return expressions.length === 0 ? QUIET_TEXT_STATUS : status;
+}
+
 function readCellResultReason(props: CellViewProps): string | undefined {
   if (props.problems.some(problem => problem.severity === 'error')) {
     return 'Fix errors to run again';

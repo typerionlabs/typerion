@@ -14,6 +14,8 @@ export type DialogProps = {
   title: string;
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
+  /** A wider frame for a sidebar and its section. */
+  size?: 'standard' | 'sections';
   /** Why the last action failed, said above the buttons. */
   problem?: string;
   /** While busy, as while saving, neither Escape nor a press outside closes it. */
@@ -86,11 +88,12 @@ function DialogFrame({
   title,
   isOpen,
   onOpenChange,
+  size,
   isBusy = false,
   role,
   children
 }: Omit<DialogProps, 'actions'> & {role: 'dialog' | 'alertdialog'}) {
-  const classes = dialog();
+  const classes = dialog({size});
   return (
     <ModalOverlay
       className={classes.overlay}
