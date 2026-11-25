@@ -1,6 +1,13 @@
-import {generateCACertificate, generateSPKIFingerprint, getLocal} from 'mockttp';
+import {createRequire} from 'node:module';
+
+import type * as Mockttp from 'mockttp';
 
 import type {TestAssetCache} from '#/testAssets.ts';
+
+// Keep Mockttp's CommonJS built-ins on Node's loader rather than Playwright's ESM module cache.
+const {generateCACertificate, generateSPKIFingerprint, getLocal} = createRequire(import.meta.url)(
+  'mockttp'
+) as typeof Mockttp;
 
 /**
  * Preserves browser HTTP caching while serving dependency URLs from the machine cache.
@@ -29,7 +36,12 @@ export async function startTestAssetProxy({
       }
       const asset = await cache.read(url.href);
       // A replay is a fresh local response, not an expired copy of the CDN's headers.
-      const headers = {...asset.headers, date: new Date().toUTCString(), age: '0'};
+      const headers = {
+        ...asset.headers,
+        'access-control-allow-origin': '*',
+        date: new Date().toUTCString(),
+        age: '0'
+      };
       if (asset.finalUrl !== url.href) {
         return {statusCode: 307, headers: {...headers, location: asset.finalUrl}};
       }
