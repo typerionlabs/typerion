@@ -2,6 +2,8 @@
  * Types.
  */
 
+export type NumberPrecision = 'computed' | 'source';
+
 type NumberStyle = 'control' | 'prose' | 'exact' | 'display';
 type FormatStyle = NumberStyle | `${NumberStyle}-power` | 'plain' | 'digits' | 'whole';
 type NumberSymbols = {readonly decimal: string; readonly group: string};
@@ -84,10 +86,14 @@ export function formatExactNumber(value: number, locale: string): string {
 }
 
 /**
- * Unformatted numeric text keeps whole integers and six significant digits otherwise. Authored text
- * stays verbatim, including padded decimals, units and quoted strings.
+ * Computed numeric text keeps whole integers and six significant digits otherwise. Source values keep
+ * every stored digit. Authored text stays verbatim, including padded decimals, units and quoted strings.
  */
-export function formatDisplayNumberText(text: string, locale: string): string {
+export function formatDisplayNumberText(
+  text: string,
+  locale: string,
+  precision: NumberPrecision = 'computed'
+): string {
   const value = Number(text);
   if (text === '-0') {
     return text;
@@ -102,19 +108,19 @@ export function formatDisplayNumberText(text: string, locale: string): string {
   if (Number.isInteger(value)) {
     return readNumberFormat(locale, 'whole').format(value);
   }
-  return formatNumber(value, locale, 'display');
+  return formatNumber(value, locale, precision === 'source' ? 'exact' : 'display');
 }
 
-/** Compact previews round numeric tokens but leave quoted strings, identifiers and ISO dates intact. */
+/** Inspector previews have no precision provenance, so their numeric tokens keep every stored digit. */
 export function formatDisplayPreview(text: string, locale: string): string {
   if (!PREVIEW_COLLECTION.test(text)) {
-    return formatDisplayNumberText(text, locale);
+    return formatDisplayNumberText(text, locale, 'source');
   }
   return text.replace(PREVIEW_VALUES, token => {
     if (token.startsWith('"') || token.startsWith('/')) {
       return token;
     }
-    return formatDisplayNumberText(token, locale);
+    return formatDisplayNumberText(token, locale, 'source');
   });
 }
 

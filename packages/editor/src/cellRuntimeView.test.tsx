@@ -25,7 +25,7 @@ const PLOTTED: FigureValue = {
 
 test("an SVG chart backed by its plotted values offers its data, as a Vega chart's does", async () => {
   const screen = await render(
-    computeFigure('plot', IDLE_RUN, window.location.origin, PLOTTED, {
+    computeFigure({name: 'plot', language: 'ts'}, IDLE_RUN, window.location.origin, PLOTTED, {
       onQueryTable: vi.fn(async () => undefined),
       onRedrawChart: vi.fn(async () => undefined),
       onPickRows: vi.fn(() => 'refused' as const),
@@ -35,6 +35,37 @@ test("an SVG chart backed by its plotted values offers its data, as a Vega chart
   );
   await userEvent.click(screen.getByRole('button', {name: 'Show data'}));
   await expect.element(screen.getByRole('cell', {name: '3'})).toBeVisible();
+});
+
+test.each([
+  ['data', '1.618033988749895'],
+  ['ts', '1.61803']
+] as const)('%s tables keep the precision their source requires', async (language, expected) => {
+  const screen = await render(
+    computeFigure(
+      {name: 'values', language},
+      {
+        ...IDLE_RUN,
+        display: {
+          kind: 'table',
+          columns: [{name: 'value', align: 'end'}],
+          rows: [['1.618033988749895']],
+          rowCount: 1,
+          tableId: 0
+        }
+      },
+      window.location.origin,
+      undefined,
+      {
+        onQueryTable: vi.fn(async () => undefined),
+        onRedrawChart: vi.fn(async () => undefined),
+        onPickRows: vi.fn(() => 'refused' as const),
+        onMatchRows: vi.fn(() => 'refused' as const),
+        onControlChange: vi.fn()
+      }
+    )
+  );
+  await expect.element(screen.getByRole('cell')).toHaveTextContent(expected);
 });
 
 test('a console past its cap counts the lines it left out in groups of thousands', async () => {

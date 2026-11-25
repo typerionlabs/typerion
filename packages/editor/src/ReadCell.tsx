@@ -170,7 +170,7 @@ function ReadOutput({
   readonly canStop: boolean;
 }) {
   const {cell} = entry;
-  const figure = computeFigure(cell.name, run, runtime.sandboxOrigin, readFigure(run.display), {
+  const figure = computeFigure(cell, run, runtime.sandboxOrigin, readFigure(run.display), {
     onQueryTable: runtime.onQueryTable,
     onRedrawChart: runtime.onRedrawChart,
     onPickRows: rowIds => runtime.onPickRows(cell.name, rowIds),

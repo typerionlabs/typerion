@@ -46,15 +46,23 @@ describe('formatDisplayNumberText', () => {
     expect(formatDisplayNumberText('12345678901234567890', 'de-DE')).toBe('12345678901234567890');
     expect(formatDisplayNumberText('1.23456789e-7', 'ar-EG')).toBe('١٫٢٣٤٥٧ × 10⁻⁷');
   });
+
+  test('source precision keeps reference values and authored decimals intact', () => {
+    expect(formatDisplayNumberText('5.670374419e-8', 'en-US', 'source')).toBe('5.670374419 × 10⁻⁸');
+    expect(formatDisplayNumberText('1.618033988749895', 'en-US', 'source')).toBe('1.618033988749895');
+    expect(formatDisplayNumberText('1.2300000', 'en-US', 'source')).toBe('1.2300000');
+  });
 });
 
-test('compact previews preserve strings, keys, dates and bigint while rounding nested numbers', () => {
+test('compact previews preserve source precision, strings, keys, dates and bigint', () => {
   expect(
     formatDisplayPreview(
       '{mean: 1.2345678901234567, rows: [1.23456789e-12, "1.23456789", "say \\"1.23456789\\""], v1: 42n}',
       'en-US'
     )
-  ).toBe('{mean: 1.23457, rows: [1.23457 × 10⁻¹², "1.23456789", "say \\"1.23456789\\""], v1: 42n}');
+  ).toBe(
+    '{mean: 1.2345678901234567, rows: [1.23456789 × 10⁻¹², "1.23456789", "say \\"1.23456789\\""], v1: 42n}'
+  );
   expect(formatDisplayPreview('2026-11-25T01:23:45.123Z', 'en-US')).toBe('2026-11-25T01:23:45.123Z');
   expect(formatDisplayPreview('/1.2345678901234567/', 'en-US')).toBe('/1.2345678901234567/');
   expect(formatDisplayPreview('Error: 1.2345678901234567', 'en-US')).toBe('Error: 1.2345678901234567');

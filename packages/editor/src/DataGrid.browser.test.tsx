@@ -40,6 +40,15 @@ const ACTIONS: CellActions = {
   onDelete: () => undefined
 };
 
+test('authored numeric cells keep their stated precision outside the editing field', async () => {
+  const screen = await render(<Grid source={'value\n1.618033988749895\n5.670374419e-8\n1.2300000'} />);
+  expect(field(screen.container, 0, 0).textContent).toBe('1.618033988749895');
+  expect(field(screen.container, 1, 0).textContent).toBe('5.670374419 × 10⁻⁸');
+  expect(field(screen.container, 2, 0).textContent).toBe('1.2300000');
+  await userEvent.dblClick(field(screen.container, 1, 0));
+  await expect.element(screen.getByRole('textbox', {name: 'Value'})).toHaveValue('5.670374419e-8');
+});
+
 test('typing, Enter growth, cancellation and undo/redo preserve CSV and focus', async () => {
   const screen = await render(<Grid source={SOURCE} />);
   const count = field(screen.container, 0, 1);

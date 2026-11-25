@@ -1,4 +1,5 @@
 import {formatDisplayNumberText} from '@typerionlabs/format/numbers';
+import type {NumberPrecision} from '@typerionlabs/format/numbers';
 import type {DisplayValue, TableMatch, TablePage, TableQuery} from '@typerionlabs/runtime';
 import {
   Button,
@@ -151,6 +152,7 @@ export function DataTable(props: {
   cellName: string;
   table: TableDisplay;
   picks: TablePicks;
+  numberPrecision?: NumberPrecision;
   /** Content shown beside the search field, even when the table is too small to search. */
   besideSearch?: ReactNode;
   pickSource?: {
@@ -172,6 +174,7 @@ function ShapedTable({
   cellName,
   table,
   picks,
+  numberPrecision,
   besideSearch,
   pickSource,
   onQuery,
@@ -181,7 +184,7 @@ function ShapedTable({
   const label = `Table of cell ${cellName}`;
   const columnLabels = computeColumnLabels(table.columns);
   const [ask, setAsk] = useState(FIRST_ASK);
-  const [draft, setDraft] = useState<TableDraft>({search: '', filters: []});
+  const [draft, setDraft] = useTableDraft(ask, setAsk);
   const [pickProblem, setPickProblem] = useState<string | undefined>(undefined);
   const chrome = computeTableChrome(table.rowCount, table.columns.length);
   const selectionMode = pickSource?.mode;
@@ -189,23 +192,6 @@ function ShapedTable({
   const scrollRef = useRef<HTMLDivElement>(null);
   // A page's first row stands for the page, whose table a one-pick group draws afresh.
   const pageKey = shown.page.pageRowIds?.[0] ?? '';
-  // A search or a filter waits for typing to rest, and goes back to the first page.
-  useEffect(() => {
-    if (checkIsSettled(draft, ask)) {
-      return undefined;
-    }
-    const timer = window.setTimeout(
-      () =>
-        setAsk(current => ({
-          ...current,
-          search: draft.search,
-          filters: listActiveFilters(draft.filters),
-          pageIndex: 0
-        })),
-      TYPING_REST_MS
-    );
-    return () => window.clearTimeout(timer);
-  }, [draft, ask]);
   const setFilter = (column: string, filter: TableFilter | undefined): void =>
     setDraft(current => ({...current, filters: replaceFilter(current.filters, column, filter)}));
   // Removing a filter is one press, which asks at once.
@@ -305,6 +291,7 @@ function ShapedTable({
             <TableRows
               table={table}
               columns={freeze.columns}
+              numberPrecision={numberPrecision}
               selectionMode={selectionMode}
               page={shown.page}
               picks={picks}
@@ -617,6 +604,7 @@ function SortHeader({
 function TableRows({
   table,
   columns,
+  numberPrecision = 'computed',
   selectionMode,
   page,
   picks,
@@ -628,6 +616,7 @@ function TableRows({
 }: {
   table: TableDisplay;
   columns: readonly ShownColumn[];
+  numberPrecision: NumberPrecision | undefined;
   selectionMode: 'one' | 'many' | undefined;
   page: TablePage;
   picks: TablePicks;
@@ -722,7 +711,9 @@ function TableRows({
                 title={column.align === 'end' ? row[index] : undefined}
                 {...readFrozenCell(freeze, position, mode)}
               >
-                {column.align === 'end' ? formatDisplayNumberText(row[index] ?? '', locale) : row[index]}
+                {column.align === 'end'
+                  ? formatDisplayNumberText(row[index] ?? '', locale, numberPrecision)
+                  : row[index]}
               </td>
             ))}
           </tr>
@@ -1063,6 +1054,32 @@ const clearHolder = css({'&[data-hidden="true"]': {visibility: 'hidden'}});
 /*
  * Hooks.
  */
+
+/**
+ * A search or filter draft commits after typing rests, keeping paging and sorting current.
+ * @sideEffect Schedules query updates.
+ */
+function useTableDraft(ask: TableAsk, setAsk: (update: (current: TableAsk) => TableAsk) => void) {
+  const state = useState<TableDraft>({search: '', filters: []});
+  const [draft] = state;
+  useEffect(() => {
+    if (checkIsSettled(draft, ask)) {
+      return undefined;
+    }
+    const timer = window.setTimeout(
+      () =>
+        setAsk(current => ({
+          ...current,
+          search: draft.search,
+          filters: listActiveFilters(draft.filters),
+          pageIndex: 0
+        })),
+      TYPING_REST_MS
+    );
+    return () => window.clearTimeout(timer);
+  }, [draft, ask, setAsk]);
+  return state;
+}
 
 /**
  * The page to show for `ask`, which the display's own first page answers when it can, and the runtime

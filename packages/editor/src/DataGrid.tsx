@@ -770,7 +770,7 @@ function GridValue({
   readonly isCheckbox: boolean;
   readonly events: GridFieldEvents;
 }) {
-  const displayValue = column?.type === 'number' ? formatDisplayNumberText(value, 'en-US') : value;
+  const displayValue = column?.type === 'number' ? formatDisplayNumberText(value, 'en-US', 'source') : value;
   const restingValue = isCheckbox ? undefined : displayValue;
   return (
     <>

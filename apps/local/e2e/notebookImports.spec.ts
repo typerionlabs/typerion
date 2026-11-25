@@ -149,7 +149,7 @@ test('Python and R read the library astronomy, physics and math constants', asyn
       buffer: Buffer.from(CONSTANTS_NOTEBOOK)
     });
   await expect(readExports(page, 'constants')).toContainText('149597870700', {timeout: NATIVE_RUN_MS});
-  await expect(readExports(page, 'constants')).toContainText('5.670374419e-8');
+  await expect(readExports(page, 'constants')).toContainText('5.670374419 × 10⁻⁸');
   await expect(readExports(page, 'ratio')).toContainText('1.618033988749895', {timeout: NATIVE_RUN_MS});
   await page.screenshot({path: testInfo.outputPath('constants.png'), fullPage: true});
 });
