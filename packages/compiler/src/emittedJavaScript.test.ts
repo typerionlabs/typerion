@@ -26,14 +26,14 @@ describe('readEmittedModule', () => {
 
   it('reads literal dynamic templates without treating computed templates or template text as imports', () => {
     const javascript = [
-      'export const plain = () => import(`typerion:physics/constants`);',
+      'export const plain = () => import(`typerion:constants/physics`);',
       'export const escaped = () => import(`typerion:phys\\u0069cs/types`);',
       'export const computed = name => import(`typerion:physics/${name}`);',
       'export const text = `import("typerion:physics/lookalike")`;'
     ].join('\n');
 
     expect(readEmittedModule(javascript)?.importSpecifiers).toEqual([
-      'typerion:physics/constants',
+      'typerion:constants/physics',
       'typerion:physics/types'
     ]);
   });

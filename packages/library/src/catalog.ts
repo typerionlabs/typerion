@@ -1,9 +1,9 @@
 import * as v from 'valibot';
 
 import {CATALOG_ADDRESSES} from '#/catalogAddresses.ts';
-import astronomy from '#/data/astronomy-constants.json';
-import math from '#/data/math-constants.json';
-import physics from '#/data/physics-constants.json';
+import astronomy from '#/data/constants/astronomy.json';
+import math from '#/data/constants/math.json';
+import physics from '#/data/constants/physics.json';
 import {formatUnit} from '#/formatting.ts';
 import {ConstantsSetSchema} from '#/schemas/constants.ts';
 import type {ConstantDefinition, ConstantMatch, ConstantsSet} from '#/types/constants.ts';
@@ -62,7 +62,7 @@ function readBundledSet(
 ): ConstantsSet {
   const parsed = v.safeParse(ConstantsSetSchema, {...data, workspace, name});
   if (!parsed.success) {
-    throw new Error(`Invalid bundled ${workspace} constants: ${v.summarize(parsed.issues)}`);
+    throw new Error(`Invalid bundled ${workspace}/${name}: ${v.summarize(parsed.issues)}`);
   }
   const set = parsed.output;
   for (const constant of set.constants) {

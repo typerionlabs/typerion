@@ -16,7 +16,7 @@ const SOURCE = [
   '---',
   '',
   '```ts {#light}',
-  "import {speedOfLight} from 'typerion:physics/constants';",
+  "import {speedOfLight} from 'typerion:constants/physics';",
   "import {typo} from 'typerion:physics/typo';",
   "import {stars} from 'typerion:examples/stars';",
   '',
@@ -27,7 +27,7 @@ const SOURCE = [
 
 /** The library's answer for a constants set, a set it doesn't have, and a notebook outside it. */
 const resolveImports: ImportResolver = async specifier => {
-  if (specifier === 'typerion:physics/constants') {
+  if (specifier === 'typerion:constants/physics') {
     return {kind: 'found', source: 'export const speedOfLight = 299_792_458;\n'};
   }
   if (specifier === 'typerion:physics/typo') {
@@ -184,7 +184,7 @@ export const multiplier = Inputs.range([1, 10], {value: 2, label: "Multiplier"})
 
   it('prints nothing for an import nothing reads, which the editor only fades', async () => {
     const source =
-      "---\ntyperion: 1\n---\n\n```ts {#light}\nimport {speedOfLight} from 'typerion:physics/constants';\n\nexport const a = 1;\n```\n";
+      "---\ntyperion: 1\n---\n\n```ts {#light}\nimport {speedOfLight} from 'typerion:constants/physics';\n\nexport const a = 1;\n```\n";
 
     const {problems, built} = await checkNotebook(
       await loadCompileTools(),

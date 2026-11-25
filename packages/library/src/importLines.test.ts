@@ -30,11 +30,11 @@ describe('readLibraryImportLine', () => {
   });
 
   it('imports every constant of a set', async () => {
-    const names = readConstantsSet('math', 'constants')?.constants.map(constant => constant.name) ?? [];
+    const names = readConstantsSet('constants', 'math')?.constants.map(constant => constant.name) ?? [];
 
     expect(names.length).toBeGreaterThan(1);
-    expect(await readLibraryImportLine('math', 'constants')).toBe(
-      `import {${names.join(', ')}} from 'typerion:math/constants';`
+    expect(await readLibraryImportLine('constants', 'math')).toBe(
+      `import {${names.join(', ')}} from 'typerion:constants/math';`
     );
   });
 

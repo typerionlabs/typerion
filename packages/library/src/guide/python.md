@@ -19,7 +19,7 @@ cell's log. See `cells-and-values`.
     or `'many'`, returns the picks, as a frame of the same columns for a frame.
   - `svg(markup)` shows an SVG figure. `data-ink` on an element colors it from the theme.
 - `typerion.<workspace>.<notebook>` imports another notebook's exports, such as
-  `typerion.math.constants`.
+  `typerion.constants.math`.
 
 A cell reads the web as plain Python does: `pandas.read_csv(url)`, `requests`, `urllib`, or
 `await pyfetch(url)` from `pyodide.http`, since a cell may `await` at its top level. The server must let

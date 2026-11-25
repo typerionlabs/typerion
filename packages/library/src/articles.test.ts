@@ -15,9 +15,9 @@ const STARS = {workspace: 'examples', name: 'stars'};
 test('a constants set is its values as its article writes them, and an address the library lacks is none', async () => {
   const articles = createLibraryArticles({prepare: () => Promise.reject(new Error('Not a notebook.'))});
 
-  expect(await articles.read('physics', 'constants')).toMatchObject({
+  expect(await articles.read('constants', 'physics')).toMatchObject({
     kind: 'constants',
-    specifier: 'typerion:physics/constants',
+    specifier: 'typerion:constants/physics',
     entries: expect.arrayContaining([
       expect.objectContaining({name: 'SPEED_OF_LIGHT', value: '299792458 m/s'})
     ])

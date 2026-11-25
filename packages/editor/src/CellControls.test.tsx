@@ -291,7 +291,7 @@ test(
     const settings = screen.getByRole('dialog', {name: 'Settings', exact: true});
     await userEvent.click(settings.getByText('Vim key bindings', {exact: true}));
     await expect.element(settings.getByRole('switch', {name: 'Vim key bindings', exact: true})).toBeChecked();
-    await userEvent.click(settings.getByRole('button', {name: 'Done', exact: true}));
+    await userEvent.click(settings.getByRole('button', {name: 'Close dialog', exact: true}));
     await userEvent.click(screen.getByRole('textbox', {name: 'Source of cell words', exact: true}));
     await expect
       .poll(

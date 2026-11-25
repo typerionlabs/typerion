@@ -34,7 +34,7 @@ test("a card's link is named by its title alone and described by its description
   const screen = await render(
     <CardGrid label="Examples">
       <Card href="/examples/charts" title="Charts" description={DESCRIPTION} preview={<img alt="" />} />
-      <Card href="/math/constants" title="Mathematical constants" description="" />
+      <Card href="/constants/math" title="Mathematical constants" description="" />
     </CardGrid>
   );
   const charts = screen.getByRole('link', {name: 'Charts', exact: true});

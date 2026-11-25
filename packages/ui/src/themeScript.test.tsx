@@ -9,6 +9,7 @@ import {PALETTE} from '#/palette.ts';
 import {
   chooseTheme,
   computeNextThemeOverride,
+  createThemeScript,
   readThemeChoice,
   restoreThemeChoice,
   SHOWN_THEME_EXPRESSION,
@@ -190,6 +191,91 @@ test('a toggle while subscribed reaches its subscribers and is never kept for a 
   const later = vi.fn();
   onTestFinished(subscribeUserThemeChoices(later));
   expect(later).not.toHaveBeenCalled();
+});
+
+test.each(['light', 'dark'] as const)(
+  'a carried %s theme is applied and consumed before page code',
+  theme => {
+    const frame = document.createElement('iframe');
+    document.body.append(frame);
+    onTestFinished(() => frame.remove());
+    const browser = frame.contentWindow!;
+    browser.history.replaceState({entry: 'kept'}, '', `about:blank#overview&typerion-theme=${theme}`);
+    const script = browser.document.createElement('script');
+    script.textContent = createThemeScript({fragmentKey: 'typerion-theme'});
+    browser.document.head.append(script);
+    expect(browser.document.documentElement.className).toBe(theme);
+    expect(browser.localStorage.getItem(STORAGE_KEY)).toBe(theme);
+    expect(browser.location.hash).toBe('#overview');
+    expect(browser.history.state).toEqual({entry: 'kept'});
+  }
+);
+
+test('the final carried choice wins and every theme field is consumed', () => {
+  const frame = document.createElement('iframe');
+  document.body.append(frame);
+  onTestFinished(() => frame.remove());
+  const browser = frame.contentWindow!;
+  browser.history.replaceState(
+    undefined,
+    '',
+    'about:blank#overview&typerion-theme=light&typerion-theme=dark'
+  );
+  const script = browser.document.createElement('script');
+  script.textContent = createThemeScript({fragmentKey: 'typerion-theme'});
+  browser.document.head.append(script);
+  expect(browser.document.documentElement.className).toBe('dark');
+  expect(browser.location.hash).toBe('#overview');
+});
+
+test('a carried choice works with blocked storage and a nonce-only script policy', () => {
+  const frame = document.createElement('iframe');
+  document.body.append(frame);
+  onTestFinished(() => frame.remove());
+  const browser = frame.contentWindow!;
+  Object.defineProperty(browser, 'localStorage', {
+    get: () => {
+      throw new DOMException('Storage blocked', 'SecurityError');
+    }
+  });
+  browser.history.replaceState(undefined, '', 'about:blank#typerion-theme=dark');
+  const policy = browser.document.createElement('meta');
+  policy.httpEquiv = 'Content-Security-Policy';
+  policy.content = "script-src 'nonce-theme-test'";
+  browser.document.head.append(policy);
+  const script = browser.document.createElement('script');
+  script.nonce = 'theme-test';
+  script.textContent = createThemeScript({fragmentKey: 'typerion-theme'});
+  browser.document.head.append(script);
+  expect(browser.document.documentElement.className).toBe('dark');
+  expect(browser.location.hash).toBe('');
+});
+
+test('an unknown carried theme leaves the saved choice intact and removes only its field', () => {
+  const frame = document.createElement('iframe');
+  document.body.append(frame);
+  onTestFinished(() => frame.remove());
+  const browser = frame.contentWindow!;
+  browser.localStorage.setItem(STORAGE_KEY, 'dark');
+  browser.history.replaceState(undefined, '', 'about:blank#typerion-theme=sepia&overview');
+  const script = browser.document.createElement('script');
+  script.textContent = createThemeScript({fragmentKey: 'typerion-theme'});
+  browser.document.head.append(script);
+  expect(browser.document.documentElement.className).toBe('dark');
+  expect(browser.localStorage.getItem(STORAGE_KEY)).toBe('dark');
+  expect(browser.location.hash).toBe('#overview');
+});
+
+test('the default head script leaves theme fragments to the host', () => {
+  const frame = document.createElement('iframe');
+  document.body.append(frame);
+  onTestFinished(() => frame.remove());
+  const browser = frame.contentWindow!;
+  browser.localStorage.removeItem(STORAGE_KEY);
+  browser.history.replaceState(undefined, '', 'about:blank#typerion-theme=dark');
+  runHeadScript(browser.document);
+  expect(browser.document.documentElement.className).toBe('');
+  expect(browser.location.hash).toBe('#typerion-theme=dark');
 });
 
 /*

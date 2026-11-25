@@ -1,6 +1,7 @@
 import type {Meta, StoryObj} from '@storybook/react-vite';
 
 import {Link} from '#/Link.tsx';
+import {LinkProvider} from '#/LinkProvider.tsx';
 import {focusByKeyboard, hoverFirst} from '#/storybook.fixture.tsx';
 
 /*
@@ -12,9 +13,10 @@ const meta = {
   args: {href: '#notebooks', children: 'Your notebooks', variant: 'text', placement: 'inline'},
   argTypes: {
     variant: {control: 'inline-radio', options: ['text', 'prose']},
-    placement: {control: 'inline-radio', options: ['inline', 'standalone']}
+    placement: {control: 'inline-radio', options: ['inline', 'standalone']},
+    isNewTab: {control: 'boolean'}
   },
-  parameters: {controls: {include: ['children', 'variant', 'placement']}}
+  parameters: {controls: {include: ['children', 'variant', 'placement', 'isNewTab']}}
 } satisfies Meta<typeof Link>;
 
 export default meta;
@@ -22,6 +24,21 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
+
+export const NewTab: Story = {args: {href: 'https://example.com', children: 'Guide', isNewTab: true}};
+
+/** Copying keeps the plain address. Following the link adds the visit fragment. */
+export const PreparedDestination: Story = {
+  args: {href: 'https://example.com', children: 'Example site', isNewTab: true},
+  render: args => (
+    <LinkProvider
+      navigate={href => window.location.assign(href)}
+      prepareHref={href => `${href}#visit=storybook`}
+    >
+      <Link {...args} />
+    </LinkProvider>
+  )
+};
 
 /**
  * A short line's link, one in running text, which keeps its underline, and a standalone one, the

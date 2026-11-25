@@ -47,13 +47,13 @@ const CONSTANTS: readonly ConstantEntry[] = [
 
 test('the values cite their sources by number in the order they first cite them, and a source leads back', async () => {
   const screen = await render(
-    <ConstantsArticle specifier="typerion:math/constants" constants={CONSTANTS} sources={SOURCES} />
+    <ConstantsArticle specifier="typerion:constants/math" constants={CONSTANTS} sources={SOURCES} />
   );
 
   await expect
     .element(screen.getByRole('group', {name: 'TypeScript source'}))
     .toHaveTextContent(
-      "import {GOLDEN_RATIO, EULER_MASCHERONI_CONSTANT, APERY_CONSTANT, TAU} from 'typerion:math/constants';"
+      "import {GOLDEN_RATIO, EULER_MASCHERONI_CONSTANT, APERY_CONSTANT, TAU} from 'typerion:constants/math';"
     );
   const constants = screen.getByRole('list', {name: 'Constants'}).getByRole('listitem');
   await expect.element(constants.nth(0).getByRole('link', {name: 'Source 1'})).toBeVisible();
@@ -70,7 +70,7 @@ test('a value citing a source the set lacks fails loudly rather than drawing wit
   await expect(
     render(
       <ConstantsArticle
-        specifier="typerion:math/constants"
+        specifier="typerion:constants/math"
         constants={[{...CONSTANTS[0]!, cites: 'missing'}]}
         sources={SOURCES}
       />

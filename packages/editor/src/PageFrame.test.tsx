@@ -1,6 +1,6 @@
 import '#/index.css';
 import {QueryClient} from '@tanstack/react-query';
-import {Button, chooseTheme, Dialog, downloadGlyph, linkGlyph, playGlyph, shareGlyph} from '@typerionlabs/ui';
+import {chooseTheme, Dialog, downloadGlyph, linkGlyph, playGlyph, shareGlyph} from '@typerionlabs/ui';
 import {useState} from 'react';
 import type {ReactNode} from 'react';
 import {expect, onTestFinished, test, vi} from 'vitest';
@@ -297,7 +297,7 @@ test('a folded action opens a real dialog after the menu closes and returns focu
   await screen.getByRole('menuitem', {name: 'Publish'}).click();
   await expect.element(screen.getByRole('dialog', {name: 'Publish notebook'})).toBeVisible();
   await expect.element(screen.getByRole('menu')).not.toBeInTheDocument();
-  await screen.getByRole('button', {name: 'Close', exact: true}).click();
+  await screen.getByRole('button', {name: 'Close dialog', exact: true}).click();
   await expect.element(trigger).toHaveFocus();
 });
 
@@ -637,12 +637,7 @@ function DialogFrame() {
   const [isOpen, setIsOpen] = useState(false);
   return (
     <Frame width={420} primary={{id: 'publish', label: 'Publish', onAction: () => setIsOpen(true)}}>
-      <Dialog
-        title="Publish notebook"
-        isOpen={isOpen}
-        onOpenChange={setIsOpen}
-        actions={<Button slot="close">Close</Button>}
-      >
+      <Dialog title="Publish notebook" isOpen={isOpen} onOpenChange={setIsOpen}>
         Ready to publish.
       </Dialog>
     </Frame>

@@ -56,7 +56,7 @@ slide into straight arms, then back into the even packing, then into arms curvin
 sunflower that got its angle wrong by a degree would leave gaps.
 
 ```ts {#spiral}
-import {DEGREES_PER_RADIAN, GOLDEN_ANGLE, RADIANS_PER_DEGREE} from 'typerion:math/constants';
+import {DEGREES_PER_RADIAN, GOLDEN_ANGLE, RADIANS_PER_DEGREE} from 'typerion:constants/math';
 import {play, slider} from 'typerion:input';
 import {effect, signal} from 'typerion:signal';
 import {canvas, readout} from 'typerion:view';
@@ -113,7 +113,7 @@ canvas {
 ```
 
 ```ts {#stats read=""}
-import {DEGREES_PER_RADIAN, GOLDEN_ANGLE, GOLDEN_RATIO} from 'typerion:math/constants';
+import {DEGREES_PER_RADIAN, GOLDEN_ANGLE, GOLDEN_RATIO} from 'typerion:constants/math';
 import {angle} from 'cell:spiral';
 
 export const goldenDegrees = GOLDEN_ANGLE * DEGREES_PER_RADIAN;
@@ -137,7 +137,7 @@ export const phi = GOLDEN_RATIO;
 Each seed sits ${cell.spiral.angle}° round from the one before,
 ${cell.stats.turnFraction.toFixed(4)} of a full turn. The slider's default,
 ${cell.stats.goldenDegrees.toFixed(3)}°, is the **golden angle**: a full turn divided by φ², imported
-from `typerion:math/constants`. Right now the slider is ${cell.stats.offsetText}.
+from `typerion:constants/math`. Right now the slider is ${cell.stats.offsetText}.
 
 ```ts {#comparison read=""}
 /** Three angles that tell the story: two simple fractions of a turn, and the golden angle. */
@@ -166,7 +166,7 @@ Nudge the slider above by a tenth of a degree and the arms come back. The plant 
 this. It only has to keep doing the same thing, and the same thing happens to be the best thing.
 
 ```ts {#arms}
-import {RADIANS_PER_DEGREE} from 'typerion:math/constants';
+import {RADIANS_PER_DEGREE} from 'typerion:constants/math';
 import {canvas} from 'typerion:view';
 import {COMPARISON_ANGLES} from 'cell:comparison';
 import {computeSeeds, drawSeeds} from 'cell:seeds';

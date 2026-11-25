@@ -56,7 +56,7 @@ setting. At the golden angle, the seeds spread evenly. A degree away, they form 
 with gaps between them. Watch the arms change direction as the sweep passes through the golden angle.
 
 ```ts {#spiral}
-import {DEGREES_PER_RADIAN, GOLDEN_ANGLE, RADIANS_PER_DEGREE} from 'typerion:math/constants';
+import {DEGREES_PER_RADIAN, GOLDEN_ANGLE, RADIANS_PER_DEGREE} from 'typerion:constants/math';
 import {play, slider} from 'typerion:input';
 import {effect, signal} from 'typerion:signal';
 import {canvas, readout} from 'typerion:view';
@@ -113,7 +113,7 @@ canvas {
 ```
 
 ```ts {#stats read=""}
-import {DEGREES_PER_RADIAN, GOLDEN_ANGLE, GOLDEN_RATIO} from 'typerion:math/constants';
+import {DEGREES_PER_RADIAN, GOLDEN_ANGLE, GOLDEN_RATIO} from 'typerion:constants/math';
 import {angle} from 'cell:spiral';
 
 export const goldenDegrees = GOLDEN_ANGLE * DEGREES_PER_RADIAN;
@@ -137,7 +137,7 @@ export const phi = GOLDEN_RATIO;
 Rounded to whole degrees, **Angle between seeds** is ${cell.spiral.angle}°,
 ${cell.stats.turnFraction.toFixed(4)} of a full turn. Its default,
 ${cell.stats.goldenDegrees.toFixed(3)}°, is the **golden angle** rounded for the slider: a full turn
-divided by φ², imported from `typerion:math/constants`. The slider is ${cell.stats.offsetText}.
+divided by φ², imported from `typerion:constants/math`. The slider is ${cell.stats.offsetText}.
 During the sweep, the readout beneath the drawing shows the changing angle.
 
 ```ts {#comparison read=""}
@@ -169,7 +169,7 @@ Then compare the patterns below: the golden angle spreads seeds between the rays
 the simple fractions. This illustrates the model's geometry, not how a plant chooses its angle.
 
 ```ts {#arms}
-import {RADIANS_PER_DEGREE} from 'typerion:math/constants';
+import {RADIANS_PER_DEGREE} from 'typerion:constants/math';
 import {canvas, view} from 'typerion:view';
 import {COMPARISON_ANGLES} from 'cell:comparison';
 import {computeSeeds, drawSeeds} from 'cell:seeds';

@@ -10,7 +10,7 @@ import {readConstantsSet} from '#/catalog.ts';
  * Constants.
  */
 
-const PHYSICS = readConstantsSet('physics', 'constants');
+const PHYSICS = readConstantsSet('constants', 'physics');
 if (PHYSICS === undefined) {
   throw new Error('The physics constants set is missing.');
 }
@@ -23,17 +23,17 @@ const physics = PHYSICS;
 describe('library bindings', () => {
   it('resolves only exact published specifiers', async () => {
     const resolve = createLibraryResolver();
-    expect(await resolve('typerion:physics/constants')).toMatchObject({kind: 'found'});
+    expect(await resolve('typerion:constants/physics')).toMatchObject({kind: 'found'});
     expect(await resolve('typerion:examples/stars')).toMatchObject({kind: 'notebook'});
     for (const specifier of [
       'typerion:examples/stars/light',
       'typerion:Examples/stars',
       'typerion:examples/chart-types',
       'typerion:physics/missing',
-      'typerion:physics/constants/extra',
-      'typerion:/physics/constants',
-      'physics/constants',
-      'typerion:Physics/constants'
+      'typerion:constants/physics/extra',
+      'typerion:/constants/physics',
+      'constants/physics',
+      'typerion:constants/Physics'
     ]) {
       expect(await resolve(specifier)).toEqual({kind: 'missing'});
     }
@@ -42,12 +42,12 @@ describe('library bindings', () => {
   it('checks a real imported constant as its exact numeric value', async () => {
     const tools = await loadCompileTools();
     const source =
-      "import {STANDARD_GRAVITY} from 'typerion:physics/constants';\nexport const acceleration: 9.80665 = STANDARD_GRAVITY;\n";
+      "import {STANDARD_GRAVITY} from 'typerion:constants/physics';\nexport const acceleration: 9.80665 = STANDARD_GRAVITY;\n";
     const result = await buildNotebook(tools, readNotebook(source), createLibraryResolver());
     expect(result.problems).toEqual([]);
 
     const wrong = readNotebook(
-      "import {STANDARD_GRAVITY} from 'typerion:physics/constants';\nexport const acceleration: string = STANDARD_GRAVITY;\n"
+      "import {STANDARD_GRAVITY} from 'typerion:constants/physics';\nexport const acceleration: string = STANDARD_GRAVITY;\n"
     );
     const checked = await buildNotebook(tools, wrong, createLibraryResolver());
     expect(checked.problems).toEqual(

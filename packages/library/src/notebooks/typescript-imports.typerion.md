@@ -162,7 +162,7 @@ canvas {
 
 Import an earlier cell's exports with `cell:<name>`. This cell reads `amount` and `isFilled` from
 `cell:gauge`, then uses `computed` to derive a summary and a week of amounts.
-`GOLDEN_RATIO`, the golden ratio, comes from the constants set `typerion:math/constants`.
+`GOLDEN_RATIO`, the golden ratio, comes from the constants set `typerion:constants/math`.
 
 Choose **Today** and **Rest days** to change the week used by the charts below. Today gets the
 slider's amount; each day away divides it by another power of `GOLDEN_RATIO`, and a rest day gets zero.
@@ -173,7 +173,7 @@ A signal read at the top level makes the whole cell run again when it changes. R
 
 ```ts {#signals read="code output"}
 import {choice, multiselect} from 'typerion:input';
-import {GOLDEN_RATIO} from 'typerion:math/constants';
+import {GOLDEN_RATIO} from 'typerion:constants/math';
 import {computed, effect, signal, untrack} from 'typerion:signal';
 import {amount, isFilled} from 'cell:gauge';
 

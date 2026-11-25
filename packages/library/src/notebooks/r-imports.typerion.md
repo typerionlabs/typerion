@@ -125,7 +125,7 @@ typerion::svg(sprintf(
 
 An R cell shares each name marked `#' @export`. A later R cell reads it as
 `cell.<name>::<export>`, writing dashes in a cell name as underscores.
-Here, `cell.gauge` supplies the amount and fill state, while `typerion.math.constants` supplies
+Here, `cell.gauge` supplies the amount and fill state, while `typerion.constants.math` supplies
 `GOLDEN_RATIO`, the golden ratio, from a constants set.
 
 Choose **Today** and **Rest days** to change the week used by the charts below. Today gets the
@@ -142,7 +142,7 @@ today <- typerion::choice(options = WEEKDAYS, value = "Wednesday", label = "Toda
 rest_days <- typerion::multiselect(options = WEEKDAYS, value = c("Saturday", "Sunday"), label = "Rest days")
 
 amount <- cell.gauge::amount
-phi <- typerion.math.constants::GOLDEN_RATIO
+phi <- typerion.constants.math::GOLDEN_RATIO
 
 # Today has the slider's amount, each day away from today φ times less, and a rest day none.
 away <- abs(seq_along(WEEKDAYS) - match(today, WEEKDAYS))

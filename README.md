@@ -214,7 +214,7 @@ numeric TypeScript bindings, Python stubs and Markdown rendering. Published cons
 are append-only. The physics set includes `STANDARD_GRAVITY`, exactly `9.80665` m/s².
 
 The local app and check CLI resolve these three constants modules when checking TypeScript imports,
-such as `typerion:physics/constants`. Number presentation shares `@typerionlabs/format/numbers` with
+such as `typerion:constants/physics`. Number presentation shares `@typerionlabs/format/numbers` with
 controls and prose, with exact precision for catalog values.
 
 The library also holds notebooks another notebook imports by address. The first is
@@ -349,6 +349,19 @@ States are `not-started`, `in-progress`, `done` and `failed`. A failed entry als
 `message` explaining the failure and recovery. The current step uses React Aria's indeterminate
 progress pattern and `aria-current="step"`. Marker changes keep every row's geometry.
 The caller owns live announcements, so progress is spoken once rather than by two live regions.
+
+## Links
+
+`Link` from `@typerionlabs/ui` accepts `isNewTab`. It sets `target="_blank"` and `rel="noopener"`,
+adds an external-link glyph, and includes “opens in a new tab” in its accessible name.
+`LinkProvider` accepts `prepareHref(href): string` for click-time outgoing addresses. `Link` and
+`ButtonLink` use it for ordinary, modifier, middle-button and keyboard activation. Rendered and copied
+addresses stay unchanged. Return the original address for links that need no preparation.
+
+For a receiving site, `createThemeScript({fragmentKey})` replaces `THEME_SCRIPT` in the same head
+script slot. Its final matching fragment field pins `light` or `dark` before paint and is removed with
+`replaceState`. Other fragment fields, the query and history state survive. Unknown choices leave the
+saved theme intact. Without `fragmentKey`, the script leaves fragments alone.
 
 ## Checkbox and radio controls
 
@@ -532,9 +545,11 @@ sets its document metadata. Core adds no suffix and calls nothing when the callb
 
 `AppProvider` owns one lazily loaded Settings dialog. Hosts call `useApp().openSettings()` from
 `@typerionlabs/editor/app` to open it from their own menus, with the same sections as the sidebar gear.
-General contains Appearance and Editor. On phones, Settings uses the same full-window sheet as the
-side panels, with a section list, Back and Done. Desktop sections fill the available height up to a
-readable maximum. Only the content column scrolls, with edge shadows indicating more content.
+General contains Appearance and Editor. Settings keeps its title and close X in the header, without a
+Done footer. On phones it uses the same full-window sheet as the side panels, with a section list and
+Back. Desktop sections use a wider, taller frame up to a readable maximum. Only the content column
+scrolls, with edge shadows indicating more content. Its scrollbar reaches the frame's outer edge,
+with padding inside the scrolling area and a stable gutter on desktop and phone.
 `host.slots.settings` adds sections with a stable `id`, `label`, optional `glyph`, and `render({onClose})`.
 Two or more sections show a sidebar on desktop and a section list on phones, with one detail panel
 at a time. Link to `#settings/<id>` on any app page to open a section directly, or `#settings` for the
@@ -548,10 +563,18 @@ section as a direct visit. `useHash()` returns the fragment without `#`.
 to show the first section on desktop and the section list on phones. Passing a section ID opens its
 detail on both. Section changes keep the same content window, and phone Back restores the chosen row.
 
-`CopyBlock` from `@typerionlabs/ui` shows selectable code or a prompt with a Copy button. Pass `text`,
-an optional `label` and `variant="primary"` for the page's main action. Long lines wrap on phones.
-Clipboard confirmation and the manual-copy fallback share one live status and reserved space, so
-neither changes the layout.
+`Dialog` and `AlertDialog` from `@typerionlabs/ui` share a title-left, close-X-right header. The close
+control has a tooltip and is unavailable while busy. Action dialogs keep their real footer actions.
+Their bodies scroll at the frame's outer edge, with inside padding and a stable scrollbar gutter.
+Omit `Dialog.actions` when dismissal is its only action.
+
+`CopyBlock` from `@typerionlabs/ui` shows selectable code or a prompt with a copy icon at the right,
+centered for one line and top-aligned for multiple lines. Pass `text`, an optional accessible `label`
+and `variant="primary"` for the page's main action. Long lines wrap beside the icon on phones.
+After a successful copy, its glyph swaps to a check and its tooltip to “Copied” for two seconds, with
+no animation. `COPY_CONFIRMATION_MS` keeps that interval consistent across copy controls, including a
+host's Share action. Clipboard feedback uses one live status, and repeated copies each announce once.
+The manual-copy fallback remains selectable. Reserved feedback space keeps every state still.
 
 Public pages outside `AppProvider` pass `homeHref` to `PageFrame`. They share the app's page bar,
 heading layout and theme control without creating notebook storage or an account session. Their route
@@ -1103,10 +1126,10 @@ controls, effects and view. Forwarding and constants modules share native module
 becoming cells or emitting body events.
 
 Python imports a constants set at its dotted path, such as
-`from typerion.astronomy.constants import ASTRONOMICAL_UNIT`. Its captured JavaScript module evaluates
+`from typerion.constants.astronomy import ASTRONOMICAL_UNIT`. Its captured JavaScript module evaluates
 once, and its named exports cross into Python through the same value model as another cell's values.
 Rebinding an imported name leaves the constants set unchanged.
-R reads the same named exports as a namespace, such as `typerion.math.constants::GOLDEN_RATIO`, through
+R reads the same named exports as a namespace, such as `typerion.constants.math::GOLDEN_RATIO`, through
 the same cross-language value path.
 
 Holds and explicit starts name root cells. Shared private prerequisites run once when an admitted

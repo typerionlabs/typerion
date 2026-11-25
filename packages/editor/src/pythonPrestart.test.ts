@@ -65,10 +65,10 @@ test('plain prose outside the runtime graph does not hide Python cells', () => {
 test('a notebook importing only a constants set or a TypeScript notebook needs no Python', () => {
   const tables = notebook('typerion:lab/tables', 'ts', {});
   const cells = [
-    cell('light', 'ts', "import {speedOfLight} from 'typerion:physics/constants';"),
+    cell('light', 'ts', "import {speedOfLight} from 'typerion:constants/physics';"),
     cell('rows', 'ts', "import {rows} from 'typerion:lab/tables';")
   ];
-  const imports = graph({light: ['typerion:physics/constants'], rows: ['typerion:lab/tables']}, [tables]);
+  const imports = graph({light: ['typerion:constants/physics'], rows: ['typerion:lab/tables']}, [tables]);
 
   expect([...listPythonCells(cells, imports)]).toEqual([]);
   expect([...listPythonCells(cells, undefined)]).toEqual([]);

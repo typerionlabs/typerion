@@ -41,28 +41,28 @@ const PUBLISHED_VALUES: Readonly<Record<string, Readonly<Record<string, number>>
 
 describe('constants catalog', () => {
   it('preserves published names and values while allowing additions', () => {
-    for (const [workspace, values] of Object.entries(PUBLISHED_VALUES)) {
-      const set = readConstantsSet(workspace, 'constants');
+    for (const [subject, values] of Object.entries(PUBLISHED_VALUES)) {
+      const set = readConstantsSet('constants', subject);
       expect(set).toBeDefined();
       const actual = new Map(set?.constants.map(constant => [constant.name, constant.value]));
       for (const [name, value] of Object.entries(values)) {
         expect(actual.get(name)).toBe(value);
       }
     }
-    expect(readConstantsSet('physics', 'constants')?.constants).toContainEqual(
+    expect(readConstantsSet('constants', 'physics')?.constants).toContainEqual(
       expect.objectContaining({name: 'STANDARD_GRAVITY', value: 9.80665, unit: 'm/s2', cites: 'codata2022'})
     );
   });
 
   it('looks up exact addresses and protects shared data from mutation', () => {
-    const set = readConstantsSet('math', 'constants');
-    expect(set).toMatchObject({workspace: 'math', name: 'constants'});
-    expect(readConstantsSet('Math', 'constants')).toBeUndefined();
-    expect(readConstantsSet('math', 'other')).toBeUndefined();
+    const set = readConstantsSet('constants', 'math');
+    expect(set).toMatchObject({workspace: 'constants', name: 'math'});
+    expect(readConstantsSet('constants', 'Math')).toBeUndefined();
+    expect(readConstantsSet('constants', 'other')).toBeUndefined();
     expect(Reflect.set(CONSTANTS_SETS, '0', undefined)).toBe(false);
     expect(Reflect.set(set!.constants[0], 'value', 0)).toBe(false);
     expect(Reflect.set(set!.sources[0].authors, '0', 'changed')).toBe(false);
-    expect(readConstantsSet('math', 'constants')?.constants[0].value).toBe(0.017453292519943295);
+    expect(readConstantsSet('constants', 'math')?.constants[0].value).toBe(0.017453292519943295);
   });
 
   it('searches set text, names, units and descriptions without case sensitivity', () => {
@@ -76,7 +76,7 @@ describe('constants catalog', () => {
     expect(searchConstants('sunflower head')[0].constants.map(constant => constant.name)).toContain(
       'GOLDEN_ANGLE'
     );
-    expect(searchConstants('nominal solar values').map(match => match.set.workspace)).toEqual(['astronomy']);
+    expect(searchConstants('nominal solar values').map(match => match.set.name)).toEqual(['astronomy']);
     expect(searchConstants('not a constant or set')).toEqual([]);
   });
 

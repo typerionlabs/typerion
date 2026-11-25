@@ -2,6 +2,8 @@ import type {ReactNode} from 'react';
 import {Dialog as AriaDialog, Heading, Modal, ModalOverlay} from 'react-aria-components';
 
 import {Button} from '#/Button.tsx';
+import {closeGlyph} from '#/glyphs.tsx';
+import {IconButton} from '#/IconButton.tsx';
 import {handleOverlayFocus} from '#/overlayFocus.ts';
 import {dialog} from '#styled-system/recipes/index.js';
 
@@ -20,7 +22,7 @@ export type DialogProps = {
   /** While busy, as while saving, neither Escape nor a press outside closes it. */
   isBusy?: boolean;
   /** The buttons along its foot. A `Button` with `slot="close"` closes it. */
-  actions: ReactNode;
+  actions?: ReactNode;
   children: ReactNode;
 };
 
@@ -48,10 +50,8 @@ export type AlertDialogProps = Omit<DialogProps, 'actions'> & {
  */
 export function Dialog({actions, children, ...frame}: DialogProps) {
   return (
-    <DialogFrame {...frame} role="dialog">
+    <DialogFrame {...frame} actions={actions} role="dialog">
       {children}
-      {frame.problem !== undefined && <Problem problem={frame.problem} />}
-      <div className={dialog().actions}>{actions}</div>
     </DialogFrame>
   );
 }
@@ -66,17 +66,21 @@ export function AlertDialog({
   ...frame
 }: AlertDialogProps) {
   return (
-    <DialogFrame {...frame} role="alertdialog">
+    <DialogFrame
+      {...frame}
+      role="alertdialog"
+      actions={
+        <>
+          <Button slot="close" autoFocus isDisabled={frame.isBusy}>
+            {cancelLabel}
+          </Button>
+          <Button tone={tone} isPending={frame.isBusy} onPress={onAction}>
+            {actionLabel}
+          </Button>
+        </>
+      }
+    >
       <p>{children}</p>
-      {frame.problem !== undefined && <Problem problem={frame.problem} />}
-      <div className={dialog().actions}>
-        <Button slot="close" isDisabled={frame.isBusy}>
-          {cancelLabel}
-        </Button>
-        <Button tone={tone} isPending={frame.isBusy} onPress={onAction}>
-          {actionLabel}
-        </Button>
-      </div>
     </DialogFrame>
   );
 }
@@ -88,8 +92,10 @@ function DialogFrame({
   size,
   isBusy = false,
   role,
+  actions,
+  problem,
   children
-}: Omit<DialogProps, 'actions'> & {role: 'dialog' | 'alertdialog'}) {
+}: DialogProps & {role: 'dialog' | 'alertdialog'}) {
   const classes = dialog({size});
   return (
     <ModalOverlay
@@ -105,10 +111,23 @@ function DialogFrame({
           role={role}
           render={props => <section {...props} onFocusCapture={handleOverlayFocus} />}
         >
-          <Heading slot="title" className={classes.heading}>
-            {title}
-          </Heading>
-          {children}
+          <div className={classes.header}>
+            <Heading slot="title" className={classes.heading}>
+              {title}
+            </Heading>
+            <IconButton
+              glyph={closeGlyph}
+              label="Close dialog"
+              variant="quiet"
+              slot="close"
+              isDisabled={isBusy}
+            />
+          </div>
+          <div className={classes.body} tabIndex={0}>
+            {children}
+            {problem !== undefined && <Problem problem={problem} />}
+          </div>
+          {actions !== undefined && <div className={classes.actions}>{actions}</div>}
         </AriaDialog>
       </Modal>
     </ModalOverlay>

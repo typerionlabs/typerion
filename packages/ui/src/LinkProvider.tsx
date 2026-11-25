@@ -1,5 +1,5 @@
 import {createContext, use, useEffect, useRef} from 'react';
-import type {ComponentProps} from 'react';
+import type {ComponentProps, RefCallback} from 'react';
 import {RouterProvider} from 'react-aria-components';
 import type {LinkProps as AriaLinkProps} from 'react-aria-components';
 
@@ -13,6 +13,11 @@ export type LinkProviderProps = ComponentProps<typeof RouterProvider> & {
    * keyboard focus, or a press on it starts.
    */
   preload?: (href: string) => void;
+  /**
+   * Prepares a destination only while it is being activated, including keyboard and new-tab visits.
+   * The rendered and copied address stays unchanged.
+   */
+  prepareHref?: (href: string) => string;
 };
 
 /*
@@ -26,16 +31,19 @@ export type LinkProviderProps = ComponentProps<typeof RouterProvider> & {
 export const HOVER_INTENT_MS = 50;
 
 const PreloadContext = createContext<((href: string) => void) | undefined>(undefined);
+const PrepareHrefContext = createContext<((href: string) => string) | undefined>(undefined);
 
 /*
  * Components.
  */
 
 /** The one place an app wires its router, so every `Link` and `ButtonLink` inside navigates client-side. */
-export function LinkProvider({preload, ...props}: LinkProviderProps) {
+export function LinkProvider({preload, prepareHref, ...props}: LinkProviderProps) {
   return (
     <PreloadContext value={preload}>
-      <RouterProvider {...props} />
+      <PrepareHrefContext value={prepareHref}>
+        <RouterProvider {...props} />
+      </PrepareHrefContext>
     </PreloadContext>
   );
 }
@@ -43,6 +51,41 @@ export function LinkProvider({preload, ...props}: LinkProviderProps) {
 /*
  * Hooks.
  */
+
+/**
+ * Keeps native navigation, including modified clicks, while preparing its address at activation.
+ * @sideEffect Temporarily writes the anchor's `href` and registers activation listeners.
+ */
+export function useLinkActivation({
+  href,
+  isDisabled
+}: Pick<AriaLinkProps, 'isDisabled'> & {href: string}): RefCallback<HTMLAnchorElement> {
+  const prepareHref = use(PrepareHrefContext);
+  return anchor => {
+    if (anchor === null || isDisabled === true || prepareHref === undefined) {
+      return;
+    }
+    const pending: {timer?: ReturnType<typeof setTimeout>} = {};
+    const restore = () => anchor.setAttribute('href', href);
+    const activate = (event: MouseEvent) => {
+      if (event.defaultPrevented || (event.type === 'auxclick' && event.button !== 1)) {
+        return;
+      }
+      anchor.setAttribute('href', prepareHref(href));
+      // Native navigation reads the address after dispatch. A microtask can run before that read.
+      clearTimeout(pending.timer);
+      pending.timer = setTimeout(restore, 0);
+    };
+    anchor.addEventListener('click', activate, true);
+    anchor.addEventListener('auxclick', activate, true);
+    return () => {
+      clearTimeout(pending.timer);
+      restore();
+      anchor.removeEventListener('click', activate, true);
+      anchor.removeEventListener('auxclick', activate, true);
+    };
+  };
+}
 
 /**
  * A link's own intent handlers, each also preloading `href` through the provider. A disabled link, or one

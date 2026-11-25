@@ -53,8 +53,8 @@ title: Constants in Python and R
 ---
 
 \`\`\`python {#constants}
-from typerion.astronomy.constants import ASTRONOMICAL_UNIT
-from typerion.physics.constants import STEFAN_BOLTZMANN_CONSTANT
+from typerion.constants.astronomy import ASTRONOMICAL_UNIT
+from typerion.constants.physics import STEFAN_BOLTZMANN_CONSTANT
 au = ASTRONOMICAL_UNIT
 sigma = STEFAN_BOLTZMANN_CONSTANT
 __all__ = ['au', 'sigma']
@@ -62,7 +62,7 @@ __all__ = ['au', 'sigma']
 
 \`\`\`r {#ratio}
 #' @export
-phi <- typerion.math.constants::GOLDEN_RATIO
+phi <- typerion.constants.math::GOLDEN_RATIO
 \`\`\`
 `;
 

@@ -48,8 +48,8 @@ test('reference values keep their published digits in compact and expanded previ
     HEADER +
       `
 \`\`\`ts {#constants}
-import {STEFAN_BOLTZMANN_CONSTANT, SPEED_OF_LIGHT} from 'typerion:physics/constants';
-import {GOLDEN_RATIO} from 'typerion:math/constants';
+import {STEFAN_BOLTZMANN_CONSTANT, SPEED_OF_LIGHT} from 'typerion:constants/physics';
+import {GOLDEN_RATIO} from 'typerion:constants/math';
 export const reference = {sigma: STEFAN_BOLTZMANN_CONSTANT, c: SPEED_OF_LIGHT, phi: GOLDEN_RATIO};
 \`\`\`
 `
