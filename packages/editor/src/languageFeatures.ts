@@ -192,6 +192,10 @@ export function languageHover(service: CellLanguageService, highlighter: Highlig
             dom,
             destroy: () => {
               hoverWarmth.closedAt = performance.now();
+              view.dom.ownerDocument.documentElement.setAttribute(
+                'data-hover-warm-until',
+                String(hoverWarmth.closedAt + HOVER_WARM_MS)
+              );
             }
           };
         }

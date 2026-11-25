@@ -1,6 +1,6 @@
 import type {Locator, Page} from '@playwright/test';
 
-import {choosePreview, gotoHydrated, openNotebookText} from './page.fixture.ts';
+import {choosePreview, gotoHydrated, openNotebookText, waitForStillPage} from './page.fixture.ts';
 import {expect, test} from './test.fixture.ts';
 
 /*
@@ -15,8 +15,6 @@ type EngineRequests = {python: number; r: number};
 
 const ARTICLE = '/examples/data-cells';
 const SCREEN = {width: 1280, height: 400};
-/** Exceeds the idle-prestart timeout, so an unwanted download has time to begin. */
-const SETTLE_MS = 3500;
 const START_MS = 120_000;
 const PYTHON_URL = /\/pyodide\//;
 const R_URL = /^https:\/\/webr\.r-wasm\.org\//;
@@ -44,7 +42,7 @@ test('a library reader preloads only Python within three screen heights without 
     page.getByRole('listitem', {name: 'Cell planets', exact: true}).getByRole('table')
   ).toBeVisible();
   await positionPython(page, FAR_DISTANCE);
-  await page.waitForTimeout(SETTLE_MS);
+  await expect(page.locator('[data-python-prestart]')).toHaveAttribute('data-python-prestart', 'outside');
   expect(requests).toEqual({python: 0, r: 0});
 
   await positionPython(page, PRELOAD_DISTANCE);
@@ -68,7 +66,7 @@ test('a slow reader holds root Python and R while their upstream table runs, the
     timeout: START_MS
   });
   await positionPython(page, PRELOAD_DISTANCE);
-  await page.waitForTimeout(SETTLE_MS);
+  await expect(page.locator('[data-python-prestart]')).toHaveAttribute('data-python-prestart', 'held');
   expect(requests).toEqual({python: 0, r: 0});
 
   // The article's record shows each cell's output from the start, so only the runtime can say it ran.
@@ -196,4 +194,5 @@ async function positionPython(page: Page, screens: number): Promise<void> {
       behavior: 'instant'
     });
   }, screens);
+  await waitForStillPage(page);
 }

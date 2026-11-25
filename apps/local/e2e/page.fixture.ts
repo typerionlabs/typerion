@@ -97,3 +97,24 @@ export async function openSidebar(page: Page): Promise<Locator> {
   }
   return sidebar;
 }
+
+/** @sideEffect Waits for rendering to deliver scroll events, then for the browser's `scrollend`. */
+export async function waitForStillPage(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const settled = Promise.withResolvers<void>();
+    requestAnimationFrame(() => requestAnimationFrame(() => settled.resolve()));
+    return settled.promise;
+  });
+  await expect(page.locator('html')).not.toHaveAttribute('data-e2e-scrolling', {
+    timeout: test.info().timeout
+  });
+}
+
+/** @sideEffect Waits for all admitted runs, including superseded work, to leave the scheduler. */
+export async function waitForRuntimeIdle(page: Page): Promise<void> {
+  await expect(page.frameLocator('iframe[title="Notebook runtime"]').locator('html')).toHaveAttribute(
+    'data-runtime-state',
+    'idle',
+    {timeout: test.info().timeout}
+  );
+}

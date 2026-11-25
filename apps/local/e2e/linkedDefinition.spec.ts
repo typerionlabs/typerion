@@ -1,14 +1,7 @@
 import type {Page} from '@playwright/test';
 
-import {gotoHydrated} from './page.fixture.ts';
+import {gotoHydrated, waitForRuntimeIdle, waitForStillPage} from './page.fixture.ts';
 import {expect, test} from './test.fixture.ts';
-
-/*
- * Constants.
- */
-
-/** Long enough for the cells above to draw, which is when a page without scroll anchoring drifts. */
-const SETTLE_MS = 4_000;
 
 /*
  * Tests.
@@ -22,8 +15,9 @@ test('a link to a definition keeps its cell in view while the article above it d
   await expect(section).toBeInViewport();
   const top = await readTop(page);
 
-  // What's checked is that nothing moves, so the wait is the test.
-  await page.waitForTimeout(SETTLE_MS);
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await waitForRuntimeIdle(page);
+  await waitForStillPage(page);
 
   await expect(section).toBeInViewport();
   expect(Math.abs((await readTop(page)) - top)).toBeLessThan(2);

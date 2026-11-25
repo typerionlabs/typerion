@@ -81,9 +81,17 @@ export function watchPythonCells(
     }
     const observer = new IntersectionObserver(
       entries => {
-        if (entries.some(entry => entry.isIntersecting)) {
+        const isNear = entries.some(entry => entry.isIntersecting);
+        article.setAttribute('data-python-prestart', isNear ? 'scheduled' : 'outside');
+        if (isNear) {
           observer.disconnect();
-          handles.idle ??= view.requestIdleCallback(preload, {timeout: IDLE_TIMEOUT_MS});
+          handles.idle ??= view.requestIdleCallback(
+            () => {
+              article.setAttribute('data-python-prestart', 'started');
+              preload();
+            },
+            {timeout: IDLE_TIMEOUT_MS}
+          );
         }
       },
       {

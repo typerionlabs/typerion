@@ -9,8 +9,6 @@ import {expect, test} from './test.fixture.ts';
 
 const LOAD_MS = 300_000;
 const RERUN_MS = 60_000;
-/** Long enough that keys pressed as a pick's rerun finishes land while any redraw it starts is under way. */
-const SHAPES_DELAY_MS = 5_000;
 const MAPS = [
   {
     language: 'ts',
@@ -110,17 +108,22 @@ for (const map of MAPS) {
   test(`${map.language} countries take keys at once while a pick reruns the cell`, async ({page}) => {
     test.setTimeout(2 * LOAD_MS);
     const {chart, result} = await openMap(page, map);
-    // Slow shapes hold any redraw a pick's rerun starts, so the keys after it land while one is under way.
+    // Hold redraws until the keys have landed, without assuming how long either takes.
+    const shapes = Promise.withResolvers<void>();
     await page.route('**/data/countries-110m.json', async route => {
-      await new Promise(resolve => setTimeout(resolve, SHAPES_DELAY_MS));
+      await shapes.promise;
       await route.fallback();
     });
-    await chart.focus();
-    await page.keyboard.press('Home');
-    await page.keyboard.press('Enter');
-    await expect(result).toHaveText(map.first, {timeout: RERUN_MS});
-    for (const key of ['Escape', 'Home', 'ArrowRight', 'Enter']) {
-      await page.keyboard.press(key);
+    try {
+      await chart.focus();
+      await page.keyboard.press('Home');
+      await page.keyboard.press('Enter');
+      await expect(result).toHaveText(map.first, {timeout: RERUN_MS});
+      for (const key of ['Escape', 'Home', 'ArrowRight', 'Enter']) {
+        await page.keyboard.press(key);
+      }
+    } finally {
+      shapes.resolve();
     }
     // Escape let go of the first country, so only the second stays picked. Lost keys keep the first.
     await expect(chart.locator('[data-mark-picked]')).toHaveCount(1, {timeout: RERUN_MS});

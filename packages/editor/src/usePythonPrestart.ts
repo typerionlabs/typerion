@@ -41,9 +41,11 @@ export function usePythonPrestart(
       return undefined;
     }
     if (readConnectionSpeed() !== 'fast') {
-      return undefined;
+      article.setAttribute('data-python-prestart', 'held');
+      return () => article.removeAttribute('data-python-prestart');
     }
     const watch: {stop: () => void; isStopped: boolean} = {stop: () => undefined, isStopped: false};
+    article.setAttribute('data-python-prestart', 'watching');
     const start = (): void => {
       void import('#/pythonPrestart.ts').then(
         ({watchPythonCells}) => {
@@ -61,6 +63,7 @@ export function usePythonPrestart(
     }
     return () => {
       watch.isStopped = true;
+      article.removeAttribute('data-python-prestart');
       view.removeEventListener('load', start);
       watch.stop();
     };

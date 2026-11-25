@@ -30,8 +30,6 @@ const FRAME_VIEW_HEIGHT_PX = 120;
 const READY_MS = 90_000;
 /** Past the view's first height report, as in the PoC's settled-box observation. */
 const SETTLED_MS = 500;
-/** A held press outlives the PoC's one-second quiet-output retention. */
-const HELD_PAUSE_MS = 1500;
 const AFTER = 'More of the notebook, under the slider.\n\n'.repeat(40);
 const WORDS = computeWordsNotebook(MIN_WORDS, '');
 const FRAMED_WORDS = computeWordsNotebook(MAX_WORDS, `[data-view] {height: ${FRAME_VIEW_HEIGHT_PX}px;}`);
@@ -91,7 +89,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await page.mouse.move(box.x + THUMB_EDGE_PX, y, {steps: DRAG_STEPS});
       await expect(slider).toHaveValue(String(MIN_WORDS));
       await expect(readout).toHaveText('word');
-      await page.waitForTimeout(HELD_PAUSE_MS);
+      await expect(page.locator('html')).toHaveAttribute('data-control-quiet', '');
     } finally {
       await page.mouse.up();
     }
@@ -120,7 +118,7 @@ test('near the top of Edit, shrinking real prose does not move the held phone sl
     await page.mouse.move(box.x + THUMB_EDGE_PX, y, {steps: DRAG_STEPS});
     await expect(slider).toHaveValue(String(MIN_WORDS));
     await expect(words).toHaveText('word');
-    await page.waitForTimeout(HELD_PAUSE_MS);
+    await expect(page.locator('html')).toHaveAttribute('data-control-quiet', '');
     await page.screenshot({path: testInfo.outputPath('edit-held-shrink.png')});
   } finally {
     await page.mouse.up();

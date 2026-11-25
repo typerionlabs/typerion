@@ -55,7 +55,6 @@ picked <- typerion::chart(plot_ly(x = as.Date("2025-01-01") + 0:99, y = 0:99, ty
     isDate: true
   }
 ] as const;
-const HOLD_MS = 600;
 
 const NOTEBOOK = `---
 typerion: 1
@@ -399,7 +398,7 @@ async function dragRange(page: Page, pointer: 'touch' | 'mouse'): Promise<void> 
   if (pointer === 'touch') {
     const session = await page.context().newCDPSession(page);
     await session.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [{...start, id: 0}]});
-    await page.waitForTimeout(HOLD_MS);
+    await expect(figure(page, 'range').locator('[data-brushing]')).toBeAttached();
     for (let step = 1; step <= 8; step++) {
       await session.send('Input.dispatchTouchEvent', {
         type: 'touchMove',

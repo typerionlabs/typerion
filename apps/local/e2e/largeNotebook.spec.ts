@@ -2,7 +2,7 @@ import {writeFile} from 'node:fs/promises';
 
 import type {Page} from '@playwright/test';
 
-import {openNotebookText} from './page.fixture.ts';
+import {openNotebookText, waitForStillPage} from './page.fixture.ts';
 import {expect, test} from './test.fixture.ts';
 
 /*
@@ -65,8 +65,6 @@ const HOVER_SELECTOR = '.cm-tooltip-hover .cm-typerion-docs';
 const MEMBER_SELECTOR = '.cm-tooltip-autocomplete .cm-completionLabel';
 const SIGNATURE_SELECTOR = '.cm-typerion-signature';
 
-/** The PoC lets the prior pointer's warm window expire before its cold hover. */
-const COLD_HOVER_SETTLE_MS = 500;
 const WARMUP_PROPERTY = 'warmupOnly';
 const SECOND_PROPERTY = 'secondOnly';
 
@@ -84,7 +82,6 @@ const TYPING_CELL = 'cell-496';
 const TYPED_KEYS = ' // typed';
 const SCROLL_STEPS = 20;
 const SCROLL_STEP_PX = 700;
-const SCROLL_PAUSE_MS = 100;
 
 const ROUTE_CHUNK_PATTERN = /\/assets\/.*\.js$/;
 const RELOAD_KEY_PREFIX = 'tanstack_router_reload';
@@ -93,6 +90,7 @@ const RELOAD_KEY_PREFIX = 'tanstack_router_reload';
  * Tests.
  */
 
+// Gesture latency is the contract here. Work counts cannot detect a stalled answer.
 test('500 mixed cells answer checks and language gestures within their budgets', async ({page}, testInfo) => {
   test.setTimeout(TEST_READY_MS);
   const timings: Record<string, number | readonly number[]> = {};
@@ -121,7 +119,10 @@ test('500 mixed cells answer checks and language gestures within their budgets',
     const coldPoint = await pointOf(page, 'value0');
     const warmPoint = await pointOf(page, 'unit');
     await page.mouse.move(2, 2);
-    await page.waitForTimeout(COLD_HOVER_SETTLE_MS);
+    await expect(page.locator('.cm-tooltip-hover')).toHaveCount(0);
+    await page.waitForFunction(
+      () => performance.now() >= Number(document.documentElement.getAttribute('data-hover-warm-until') ?? 0)
+    );
     timings.coldHoverMs = await measure(
       page,
       {
@@ -194,6 +195,7 @@ test('500 mixed cells answer checks and language gestures within their budgets',
   }
 });
 
+// Main-thread task duration measures visible freezes, independently of the amount of completed work.
 test('maximum-count: PoC 500 mixed cells retain keys within main-thread task budgets', async ({
   page
 }, testInfo) => {
@@ -263,7 +265,7 @@ test('maximum-count: PoC 500 TypeScript cells scroll without filtered layout shi
     const startedAt = Date.now();
     for (let step = 0; step < SCROLL_STEPS; step += 1) {
       await page.mouse.wheel(0, SCROLL_STEP_PX);
-      await page.waitForTimeout(SCROLL_PAUSE_MS);
+      await waitForStillPage(page);
     }
     observations.wheelMs = Date.now() - startedAt;
     expect(await first.evaluate(cell => cell.getBoundingClientRect().top)).toBeLessThan(before);
@@ -281,7 +283,7 @@ test('maximum-count: PoC 500 TypeScript cells scroll without filtered layout shi
               ...measurementConditions(page),
               workload: '500 distinct TypeScript cells after the last real run'
             },
-            wheel: {steps: SCROLL_STEPS, pixels: SCROLL_STEP_PX, pauseMs: SCROLL_PAUSE_MS},
+            wheel: {steps: SCROLL_STEPS, pixels: SCROLL_STEP_PX, waitsFor: 'scrollend'},
             observations
           },
           undefined,

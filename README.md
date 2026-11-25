@@ -1574,6 +1574,9 @@ Views name their canvas, SVG or image, and diagrams name their kind unless Merma
 words. Loading and failed figures have words without changing their visible layout. The notebook
 format has no dedicated figure-description field.
 
+Dev e2e runs isolate Vite dependency caches and test artifacts by port. Built runs share app output
+and must run in sequence.
+
 ## Test dependency cache
 
 `bun run test-assets` fills one cache shared by every worktree and both repositories. It warms

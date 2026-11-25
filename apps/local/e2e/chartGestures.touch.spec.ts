@@ -1,6 +1,6 @@
 import type {Locator, Page} from '@playwright/test';
 
-import {choosePreview, LANGUAGE_LOAD_MS, openNotebookText} from './page.fixture.ts';
+import {choosePreview, LANGUAGE_LOAD_MS, openNotebookText, waitForStillPage} from './page.fixture.ts';
 import {expect, test} from './test.fixture.ts';
 
 /*
@@ -15,8 +15,6 @@ type Touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', points: readonly Po
  */
 
 const DRAW_MS = 30_000;
-const STILL_MS = 150;
-const HOLD_MS = 600;
 const GESTURE_STEPS = 8;
 const SWIPE_STEP_PX = 12;
 const PINCH_START_PX = 20;
@@ -261,23 +259,14 @@ async function pinch(page: Page, touch: Touch, at: Point): Promise<void> {
 async function heldBrush(page: Page, touch: Touch, at: Point): Promise<void> {
   const before = await page.evaluate(() => scrollY);
   await touch('touchStart', [{x: at.x - 60, y: at.y - 40}]);
-  await page.waitForTimeout(HOLD_MS);
+  await expect(
+    page.frameLocator('iframe[title="Figure of cell scatter"]').locator('[data-brushing]')
+  ).toBeAttached();
   for (let step = 1; step <= GESTURE_STEPS; step++) {
     await touch('touchMove', [{x: at.x - 60 + step * 15, y: at.y - 40 + step * 10}]);
   }
   await touch('touchEnd', []);
   expect(await page.evaluate(() => scrollY)).toBe(before);
-}
-
-/** @sideEffect Waits until a fresh touch will not merely stop a momentum scroll. */
-async function waitForStillPage(page: Page): Promise<void> {
-  await expect
-    .poll(async () => {
-      const at = await page.evaluate(() => scrollY);
-      await page.waitForTimeout(STILL_MS);
-      return (await page.evaluate(() => scrollY)) === at;
-    })
-    .toBe(true);
 }
 
 async function expectNoFrameScroll(html: Locator): Promise<void> {

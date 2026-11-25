@@ -23,8 +23,8 @@ const PREPARE_MS = 90_000;
 /** How far a finger swipes up over the view, in CSS pixels. */
 const SWIPE_PX = 240;
 
-/** How long a view's frame count is watched for. */
-const WATCH_MS = 1000;
+/** Observe work across browser paints rather than assume how many fit in one second. */
+const PAINT_SAMPLES = 60;
 
 /** A notebook whose view counts the frames it is given, with enough text after it to scroll it away. */
 const FRAMES_NOTEBOOK = `---
@@ -98,14 +98,25 @@ test('a view draws frames while it is on screen, and none once it is scrolled aw
   const count = page.frameLocator('iframe[title="View of cell frames"]').locator('[data-view]');
   await expect.poll(() => readCount(count), {timeout: PREPARE_MS}).toBeGreaterThan(0);
 
-  expect(await countFor(count)).toBeGreaterThan(0);
+  const initial = await readCount(count);
+  await expect.poll(() => readCount(count), {timeout: PREPARE_MS}).toBeGreaterThan(initial);
 
   await page.getByText('The end of the notebook.').scrollIntoViewIfNeeded();
   await expect(page.locator('iframe[title="View of cell frames"]')).not.toBeInViewport();
-  expect(await countFor(count)).toBe(0);
+  await expect(count).toHaveAttribute('data-view-hidden', '');
+  const hidden = await readCount(count);
+  await page.evaluate(async samples => {
+    for (let frame = 0; frame < samples; frame += 1) {
+      const paint = Promise.withResolvers<void>();
+      requestAnimationFrame(() => paint.resolve());
+      await paint.promise;
+    }
+  }, PAINT_SAMPLES);
+  expect(await readCount(count)).toBe(hidden);
 
   await page.locator('iframe[title="View of cell frames"]').scrollIntoViewIfNeeded();
-  await expect.poll(() => countFor(count)).toBeGreaterThan(0);
+  await expect(count).not.toHaveAttribute('data-view-hidden', '');
+  await expect.poll(() => readCount(count), {timeout: PREPARE_MS}).toBeGreaterThan(hidden);
 });
 
 /*
@@ -145,11 +156,4 @@ async function swipeUp(page: Page, from: {readonly x: number; readonly y: number
 
 async function readCount(count: Locator): Promise<number> {
   return Number(await count.textContent());
-}
-
-/** How many frames the view drew over `WATCH_MS`. */
-async function countFor(count: Locator): Promise<number> {
-  const start = await readCount(count);
-  await new Promise(settle => setTimeout(settle, WATCH_MS));
-  return (await readCount(count)) - start;
 }

@@ -563,8 +563,10 @@ const runScheduler = createRunScheduler<ExecutableStep, ExecutionBatch, CellLang
   readLane: readLanguage,
   checkHasConflict: checkHasExecutionConflict,
   runStep,
-  skipStep: skipScheduledStep
+  skipStep: skipScheduledStep,
+  onActivityChange: reportSchedulerActivity
 });
+reportSchedulerActivity('idle');
 
 const keptControlsByCell = new Map<string, readonly ControlSnapshot[]>();
 
@@ -962,6 +964,7 @@ function setVisible(cellName: string, isVisible: boolean): void {
 /** @sideEffect Updates visibility and schedules any stale body that becomes visible. */
 function applyCellVisibility(cellName: string, visibility: 'visible' | 'hidden'): void {
   readVisible(cellName).set(visibility === 'visible');
+  viewByCell.get(cellName)?.element.toggleAttribute('data-view-hidden', visibility === 'hidden');
   if (visibility === 'hidden') {
     hiddenCells.add(cellName);
     return;
@@ -3680,6 +3683,7 @@ async function mountCellView(execution: ExecutionAuthority, step: TypeScriptStep
     }
     rememberViewTheme(view.document);
     viewByCell.set(step.name, view);
+    view.element.toggleAttribute('data-view-hidden', hiddenCells.has(step.name));
     // After each mount, since writing a view's document drops its styles and listeners.
     packageStyles.attach(view.document);
     packageGlobals.attach(view);
@@ -4501,4 +4505,9 @@ function listImportedPackagePins(step: TypeScriptStep, execution: ExecutionAutho
 /** Cut to the cap a message holds, so a cell's huge error still reaches the host. */
 function describeError(error: unknown): string {
   return formatError(error, cellNameByModuleUrl).slice(0, MAX_ERROR_LENGTH);
+}
+
+/** @sideEffect Exposes actual queued and running work without a wall-clock settling guess. */
+function reportSchedulerActivity(activity: 'busy' | 'idle'): void {
+  document.documentElement.setAttribute('data-runtime-state', activity);
 }

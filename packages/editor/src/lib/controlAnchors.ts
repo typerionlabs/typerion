@@ -27,6 +27,7 @@ const CONTROLS_ATTRIBUTE = 'data-cell-controls';
 const OUTPUT_ATTRIBUTE = 'data-control-output';
 const HELD_ATTRIBUTE = 'data-control-held';
 const ANCHORING_ATTRIBUTE = 'data-control-anchoring';
+const QUIET_ATTRIBUTE = 'data-control-quiet';
 const HELD_HEIGHT = '--control-held-height';
 const CONTROLS_SELECTOR = `[${CONTROLS_ATTRIBUTE}]`;
 const CONTROL_ROW_SELECTOR = `${CONTROLS_SELECTOR} > li`;
@@ -134,6 +135,7 @@ function connectControlAnchors(document: Document): () => void {
       output.removeAttribute(HELD_ATTRIBUTE);
     }
     root.removeAttribute(ANCHORING_ATTRIBUTE);
+    root.removeAttribute(QUIET_ATTRIBUTE);
     // Restore the readout's own minimum before native scroll anchoring takes over.
     if (reason === 'settled' && current.anchor.isConnected) {
       keepInPlace(current);
@@ -168,7 +170,9 @@ function connectControlAnchors(document: Document): () => void {
     if (session === undefined) {
       return;
     }
-    if (!session.isPressed && window.performance.now() - session.lastActivity > SETTLE_MS) {
+    const isQuiet = window.performance.now() - session.lastActivity > SETTLE_MS;
+    root.toggleAttribute(QUIET_ATTRIBUTE, isQuiet);
+    if (!session.isPressed && isQuiet) {
       end('settled');
       return;
     }
@@ -178,6 +182,7 @@ function connectControlAnchors(document: Document): () => void {
   const resizes = new window.ResizeObserver(correct);
 
   const begin = (anchor: Element, kind: 'press' | 'input'): void => {
+    root.removeAttribute(QUIET_ATTRIBUTE);
     if (session !== undefined && !session.anchor.isConnected) {
       end('retired');
     }

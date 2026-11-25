@@ -11,7 +11,7 @@ import {readdirSync, readFileSync} from 'node:fs';
 import type {Locator, Page} from '@playwright/test';
 import {replayLibraryFeeds} from '@typerionlabs/library/replays';
 
-import {waitForHydration} from './page.fixture.ts';
+import {waitForHydration, waitForStillPage} from './page.fixture.ts';
 import {expect, test} from './test.fixture.ts';
 
 /*
@@ -64,9 +64,6 @@ const REPORT_MS = 10_000;
 
 /** How long an article's first server preparation may take, compile tools included. */
 const PREPARE_MS = 60_000;
-
-/** Past this, a page counts as having settled, with nothing more drawing in. */
-const SETTLE_MS = 1500;
 
 /**
  * The most a page's shifts may score in each phase. A math font that swaps in late moves a line of
@@ -291,7 +288,10 @@ async function waitForScreen(page: Page): Promise<void> {
     undefined,
     {timeout: DRAW_MS}
   );
-  await page.waitForTimeout(SETTLE_MS);
+  await Promise.all(
+    page.frames().map(frame => frame.evaluate(() => document.fonts.ready.then(() => undefined)))
+  );
+  await waitForStillPage(page);
 }
 
 /**

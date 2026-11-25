@@ -16,9 +16,6 @@ import type {NotebookStore} from '#/types/host.ts';
  * Constants.
  */
 
-/** Long enough for a second notice of one change to arrive, were one sent. */
-const LATE_NOTICE_MS = 50;
-
 /** The store's own limit on a transaction's wait to start. */
 const TRANSACTION_START_LIMIT_MS = 10_000;
 
@@ -615,9 +612,10 @@ test('a save held behind another tab’s transaction is given up as busy, and ne
 
 test('the kept list holds every draft, newest first, for a page to draw before IndexedDB answers', async () => {
   const store = createBrowserStore();
+  const editedAt = Date.now();
+  const now = vi.spyOn(Date, 'now').mockReturnValue(editedAt);
   const first = await store.create();
-  // A later millisecond, so the two can't tie.
-  await new Promise(resolve => setTimeout(resolve, 2));
+  now.mockReturnValue(editedAt + 1);
   const second = await store.create();
 
   expect(
@@ -716,16 +714,17 @@ test('a kept record whose id could not name a sandbox is never listed', async ()
 });
 
 test('a change is heard once in the tab that made it', async () => {
+  const postMessage = vi.spyOn(BroadcastChannel.prototype, 'postMessage');
   const store = createBrowserStore();
   const onChange = vi.fn();
   const stop = store.subscribe(onChange);
+  onTestFinished(stop);
 
   await store.create();
   await vi.waitFor(() => expect(onChange).toHaveBeenCalled());
-  await new Promise(resolve => setTimeout(resolve, LATE_NOTICE_MS));
-  stop();
 
   expect(onChange).toHaveBeenCalledTimes(1);
+  expect(postMessage).toHaveBeenCalledTimes(1);
 });
 
 test("a reload saves a closed page's journal once, so a later reload never offers its older text", async () => {

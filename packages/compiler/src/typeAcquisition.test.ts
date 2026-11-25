@@ -26,6 +26,7 @@ const TEST_PACKAGE_FILES = 8;
 const MAX_ACQUISITION_CHARS = 64_000_000;
 const MAX_PACKAGE_CHARS = 32_000_000;
 const MAX_CONCURRENT_REQUESTS = 32;
+const SIBLING_WALK_DELAY_MS = 50;
 
 const LIB_TYPES = 'https://esm.sh/lib@1.0.0/index.d.ts';
 
@@ -258,6 +259,7 @@ describe('createTypeAcquisition', () => {
   });
 
   it('records a package only once every walk has written its file, after a walk failed once', async () => {
+    vi.useFakeTimers();
     const head = {
       headers: {
         'x-esm-path': '/lib@1.0.0/es2022/lib.mjs',
@@ -281,7 +283,7 @@ describe('createTypeAcquisition', () => {
       const url = input instanceof Request ? input.url : input.toString();
       const response = await answer(input, init);
       if (url.endsWith('/slow.d.ts')) {
-        await new Promise(resolve => setTimeout(resolve, 50));
+        await new Promise(resolve => setTimeout(resolve, SIBLING_WALK_DELAY_MS));
       }
       if (url.endsWith('/b.d.ts') && !hasFailed) {
         hasFailed = true;
@@ -295,11 +297,18 @@ describe('createTypeAcquisition', () => {
     }) as typeof fetch;
     const acquisition = createAcquisition(failsOnce);
 
-    await acquisition.acquire(['lib']);
+    // Snapshot at completion so advancing fake time cannot hide an unfinished sibling walk.
+    const completed = acquisition.acquire(['lib']).then(() => ({
+      failures: acquisition.getFailures(),
+      hasPackage: acquisition.getPackages().has('lib'),
+      files: [...acquisition.getFiles().keys()].toSorted()
+    }));
+    await vi.runAllTimersAsync();
+    const state = await completed;
 
-    expect(acquisition.getFailures().get('lib')).toBeUndefined();
-    expect(acquisition.getPackages().has('lib')).toBe(true);
-    expect([...acquisition.getFiles().keys()].toSorted()).toEqual([
+    expect(state.failures.get('lib')).toBeUndefined();
+    expect(state.hasPackage).toBe(true);
+    expect(state.files).toEqual([
       '/esm.sh/lib@1.0.0/a.d.ts',
       '/esm.sh/lib@1.0.0/b.d.ts',
       '/esm.sh/lib@1.0.0/index.d.ts',

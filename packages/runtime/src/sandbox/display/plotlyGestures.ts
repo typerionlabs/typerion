@@ -126,6 +126,7 @@ export function attachPlotlyGestures(
   const cancelPress = (): void => {
     clearTimeout(state.press?.timer);
     state.press = undefined;
+    plot.removeAttribute('data-brushing');
   };
 
   const startBrush = async (current: Press): Promise<void> => {
@@ -140,6 +141,7 @@ export function attachPlotlyGestures(
     if (target !== null) {
       current.isStarted = true;
       target.dispatchEvent(toMouse('mousedown', current.x, current.y));
+      plot.setAttribute('data-brushing', '');
     }
   };
 

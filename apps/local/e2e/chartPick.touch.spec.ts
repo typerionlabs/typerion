@@ -1,6 +1,6 @@
 import type {Page} from '@playwright/test';
 
-import {openNotebookText} from './page.fixture.ts';
+import {openNotebookText, waitForStillPage} from './page.fixture.ts';
 import {expect, test} from './test.fixture.ts';
 
 /*
@@ -17,8 +17,6 @@ const CHART_MS = 60_000;
 const PICK_MS = 30_000;
 const SWIPE_STEPS = 8;
 const SWIPE_STEP_PX = 12;
-/** How long the page must hold still before a touch counts as a tap rather than a stop. */
-const STILL_MS = 150;
 const NOTEBOOK = `---
 typerion: 1
 title: Rain
@@ -207,15 +205,4 @@ async function createTouch(
       touchPoints: points.map((point, id) => ({...point, id}))
     });
   };
-}
-
-/** Waits until the page has stopped scrolling, since a touch on a page still scrolling only stops it. */
-async function waitForStillPage(page: Page): Promise<void> {
-  await expect
-    .poll(async () => {
-      const at = await page.evaluate(() => scrollY);
-      await page.waitForTimeout(STILL_MS);
-      return (await page.evaluate(() => scrollY)) === at;
-    })
-    .toBe(true);
 }

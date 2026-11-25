@@ -100,29 +100,36 @@ describe('createCdnClient', () => {
   });
 
   it('keeps no more than its limit of requests in flight', async () => {
-    const flight = {current: 0, most: 0};
-    const release: (() => void)[] = [];
+    const requestCount = 100;
+    const slots = Array.from({length: requestCount}, () => ({
+      started: createGate(),
+      release: createGate()
+    }));
+    const flight = {current: 0, most: 0, started: 0};
     const slow = (async () => {
+      const slot = slots[flight.started++];
+      if (slot === undefined) {
+        throw new Error('The client started more requests than were queued.');
+      }
       flight.current += 1;
       flight.most = Math.max(flight.most, flight.current);
-      await new Promise<void>(resolve => release.push(resolve));
+      slot.started.open();
+      await slot.release.promise;
       flight.current -= 1;
       return new Response('export {};');
     }) as typeof fetch;
     const client = createCdnClient(slow);
 
-    const files = Array.from({length: 100}, (_, index) =>
+    const files = Array.from({length: requestCount}, (_, index) =>
       client.getFile(`https://esm.sh/lib@1.0.0/f${index}.d.ts`, ACCEPT_ALL)
     );
-    const progress = {isSettled: false};
-    void Promise.all(files).then(() => {
-      progress.isSettled = true;
-    });
-    // A request reaches `fetch` a few ticks after its slot opens, so slots are freed until all settle.
-    while (!progress.isSettled) {
-      release.shift()?.();
-      await new Promise(resolve => setTimeout(resolve, 0));
+    await Promise.all(slots.slice(0, MAX_CONCURRENT_REQUESTS).map(slot => slot.started.promise));
+    expect(flight.current).toBe(MAX_CONCURRENT_REQUESTS);
+    for (const slot of slots) {
+      await slot.started.promise;
+      slot.release.open();
     }
+    await Promise.all(files);
 
     expect(flight.most).toBe(MAX_CONCURRENT_REQUESTS);
   });
@@ -148,3 +155,18 @@ describe('createCdnClient', () => {
     expect(await countFetches(new Set([FIRST_URL]))).toBe(1);
   });
 });
+
+/*
+ * Helpers.
+ */
+
+function createGate(): {readonly promise: Promise<void>; readonly open: () => void} {
+  const gate: {open?: () => void} = {};
+  const promise = new Promise<void>(resolve => {
+    gate.open = resolve;
+  });
+  if (gate.open === undefined) {
+    throw new Error('The promise did not provide its resolver.');
+  }
+  return {promise, open: gate.open};
+}

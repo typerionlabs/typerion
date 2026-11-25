@@ -129,6 +129,24 @@ describe('run scheduler', () => {
     await first;
   });
 
+  test('pruning queued work stays busy until the active step finishes', async () => {
+    const active = createBarrier<StepOutcome>();
+    const states: string[] = [];
+    const scheduler = createRunScheduler<Step, Context, string>({
+      readLane: item => item.lane,
+      checkHasConflict: () => false,
+      runStep: () => active.promise,
+      skipStep: () => undefined,
+      onActivityChange: activity => states.push(activity)
+    });
+    const batch = scheduler.add({id: 'first'}, [step('running', 'py'), step('queued', 'py')]);
+    scheduler.prune((_context, item) => item.name === 'queued');
+    expect(states).toEqual(['busy']);
+    active.resolve('finished');
+    await batch;
+    expect(states).toEqual(['busy', 'idle']);
+  });
+
   test('rejects after remaining steps settle and continues unrelated batches when hooks throw', async () => {
     const free = createBarrier<StepOutcome>();
     const events: string[] = [];

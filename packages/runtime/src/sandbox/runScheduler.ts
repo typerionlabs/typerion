@@ -38,6 +38,7 @@ export function createRunScheduler<Step extends SchedulableStep, Context, Lane e
   ) => boolean;
   readonly runStep: (context: Context, step: Step) => Promise<StepOutcome>;
   readonly skipStep: (context: Context, step: Step, blockedBy: string) => void;
+  readonly onActivityChange?: (activity: 'busy' | 'idle') => void;
 }): {
   readonly add: (context: Context, steps: readonly Step[]) => Promise<void>;
   readonly has: (predicate: (context: Context, step: Step) => boolean) => boolean;
@@ -66,6 +67,9 @@ export function createRunScheduler<Step extends SchedulableStep, Context, Lane e
       } else {
         entry.progress.resolve();
       }
+    }
+    if (entries.length === 0) {
+      hooks.onActivityChange?.('idle');
     }
   }
 
@@ -202,8 +206,12 @@ export function createRunScheduler<Step extends SchedulableStep, Context, Lane e
           remaining: steps.length,
           failure: undefined
         };
+        const wasIdle = entries.length === 0;
         entries.push(...steps.map(step => ({context, step, progress, state: 'queued' as const})));
         dispatchState.version += 1;
+        if (wasIdle) {
+          hooks.onActivityChange?.('busy');
+        }
       });
       dispatch();
       return promise;

@@ -83,7 +83,6 @@ const HOVER_DOCS = '.cm-tooltip-hover .cm-typerion-docs';
 const HOVER_TIMEOUT_MS = 10_000;
 const COLD_HOVER_MIN_MS = 190;
 const WARM_HOVER_MAX_MS = 150;
-const COLD_HOVER_SETTLE_MS = 500;
 const PASSING_POINTER_MS = 50;
 const HOVER_ANSWERED_MS = 2000;
 const OUTSIDE_CODE_POSITION = {x: 5, y: 5};
@@ -94,6 +93,7 @@ const OUTSIDE_CODE_POSITION = {x: 5, y: 5};
 
 test(
   'hovering a name shows its type and docs within the phone and keeps the next hover warm',
+  {timeout: TEST_TIMEOUT_MS},
   async () => {
     await page.viewport(PHONE_WIDTH, PHONE_HEIGHT);
     await openNotebook();
@@ -120,8 +120,7 @@ test(
     expect(warmMs).toBeLessThan(coldMs);
     expect(warmMs).toBeLessThan(WARM_HOVER_MAX_MS);
     console.info('HOVER_TIMINGS', JSON.stringify({coldMs, warmMs}));
-  },
-  TEST_TIMEOUT_MS
+  }
 );
 
 test(
@@ -441,7 +440,12 @@ test(
 /** @sideEffect Moves the pointer outside editors until their shared hover warmth expires. */
 async function coolPointerHover(): Promise<void> {
   await userEvent.hover(document.body, {position: OUTSIDE_CODE_POSITION});
-  await new Promise(resolve => setTimeout(resolve, COLD_HOVER_SETTLE_MS));
+  await expect
+    .poll(() => {
+      const expiresAt = Number(document.documentElement.getAttribute('data-hover-warm-until') ?? 0);
+      return performance.now() >= expiresAt;
+    })
+    .toBe(true);
 }
 
 /** @sideEffect Observes native pointer arrival and the matching hover's DOM. */

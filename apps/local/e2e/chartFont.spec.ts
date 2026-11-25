@@ -18,8 +18,6 @@ const FIT_TOLERANCE = 0.025;
 const LEGEND_PADDING = 8;
 const EDGE_TOLERANCE_PX = 3.5;
 
-/** Exposes any layout measured before the real chart faces arrive. */
-const FONT_DELAY_MS = 3000;
 const FONT_FILES = '**/fonts/typerion-sans-latin-*.woff2';
 const MAX_ERROR_TEXT = 300;
 
@@ -149,17 +147,28 @@ test('R and Matplotlib draw words at the widths their real renderers measured', 
 test('a Vega legend fits the actual chart font when its files arrive late', async ({page}, testInfo) => {
   test.setTimeout(VEGA_TEST_MS);
   const errors = collectErrors(page);
-  let hasDelayedFont = false;
+  const requested = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
   await page.route(FONT_FILES, async route => {
-    hasDelayedFont = true;
-    const delayed = Promise.withResolvers<void>();
-    setTimeout(() => delayed.resolve(), FONT_DELAY_MS);
-    await delayed.promise;
+    if (new URL(route.request().frame().url()).pathname !== '/display.html') {
+      await route.fallback();
+      return;
+    }
+    requested.resolve();
+    await release.promise;
     await route.fallback();
   });
-  await openNotebookText(page, 'delayed-font.typerion.md', VEGA_NOTEBOOK);
-  await runCell(page, 'vegafont');
-  const legend = figureOf(page, 'vegafont').locator('svg .role-legend').first();
+  const figure = figureOf(page, 'vegafont');
+  const legend = figure.locator('svg .role-legend').first();
+  try {
+    await openNotebookText(page, 'delayed-font.typerion.md', VEGA_NOTEBOOK);
+    await runCell(page, 'vegafont');
+    await requested.promise;
+    await expect(figure.locator('[data-display]')).toBeAttached();
+    await expect(legend).not.toBeAttached();
+  } finally {
+    release.resolve();
+  }
   await expect(legend).toBeAttached({timeout: FIRST_RUN_MS});
   await legend.evaluate(() => document.fonts.ready.then(() => undefined));
   const gap = await legend.evaluate(group => {
@@ -175,10 +184,9 @@ test('a Vega legend fits the actual chart font when its files arrive late', asyn
     return box.right - right;
   });
   expect(Math.abs(gap - LEGEND_PADDING)).toBeLessThan(EDGE_TOLERANCE_PX);
-  expect(hasDelayedFont).toBe(true);
   expect(errors).toEqual([]);
   await testInfo.attach('vega-font-padding', {
-    body: JSON.stringify({gap, hasDelayedFont}),
+    body: JSON.stringify({gap}),
     contentType: 'application/json'
   });
 });

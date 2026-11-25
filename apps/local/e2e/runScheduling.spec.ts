@@ -1,6 +1,6 @@
 import type {Locator, Page} from '@playwright/test';
 
-import {LANGUAGE_LOAD_MS, openNotebookText} from './page.fixture.ts';
+import {LANGUAGE_LOAD_MS, openNotebookText, waitForRuntimeIdle} from './page.fixture.ts';
 import {expect, test} from './test.fixture.ts';
 
 /*
@@ -11,7 +11,6 @@ type CellSource = {readonly language: 'ts' | 'py' | 'r'; readonly name: string; 
 type Move = {
   readonly sliderIndex: number;
   readonly key: 'ArrowRight' | 'ArrowLeft';
-  readonly delayMs: number;
 };
 
 /*
@@ -21,17 +20,13 @@ type Move = {
 /** Keeps an unrelated TypeScript run visibly ahead of Python. */
 const SLOW_SECONDS = 6;
 const RERUN_MS = 60_000;
-/** Watches for an older run taking back a settled value. */
-const SETTLE_MS = 3000;
 const DIAMOND_RUNS = 4;
-const DIAMOND_MOVE_MS = 300;
 const STRESS_MOVES = 24;
 const STRESS_SEED = 7;
 const RANDOM_MULTIPLIER = 1_103_515_245;
 const RANDOM_INCREMENT = 12_345;
 const RANDOM_MODULUS = 2_147_483_648;
 const RIGHT_PROBABILITY = 0.75;
-const MAX_MOVE_DELAY_MS = 250;
 
 const LEVEL_CELL: CellSource = {
   language: 'ts',
@@ -113,7 +108,7 @@ export const read = version;`
 
   await expect(exportsOf(reader)).toContainText(shown('read', 3), {timeout: RERUN_MS});
   await expect(exportsOf(source)).toContainText(shown('version', 3));
-  await page.waitForTimeout(SLOW_SECONDS * 1000 + SETTLE_MS);
+  await waitForRuntimeIdle(page);
   await expect(exportsOf(reader)).toContainText(shown('read', 3));
   await expect(exportsOf(source)).toContainText(shown('version', 3));
   expect([...errors]).toEqual([]);
@@ -173,11 +168,11 @@ export const pair = \`\${left_seen}|\${right_seen}\`;`
     for (const stamp of Array.from({length: DIAMOND_RUNS}, (_, index) => index + 1)) {
       await rewrite(page, 'top', stampSource(stamp));
       await page.keyboard.press('ControlOrMeta+Enter');
-      await page.waitForTimeout(DIAMOND_MOVE_MS);
+      await expect(exportsOf(cellOf(page, 'top'))).toContainText(shown('stamp', stamp));
     }
     const last = `${DIAMOND_RUNS}|${DIAMOND_RUNS}`;
     await expect(exportsOf(bottom)).toContainText(last, {timeout: RERUN_MS});
-    await page.waitForTimeout(SETTLE_MS);
+    await waitForRuntimeIdle(page);
     await expect(exportsOf(bottom)).toContainText(last);
     const seen = await watch.evaluate(observation => [...observation.seen]);
     expect(seen.length).toBeGreaterThan(1);
@@ -256,14 +251,21 @@ export const total = Number(hundreds) + Number(tens) + Number(c);`
       throw new Error(`Missing slider ${move.sliderIndex}.`);
     }
     await slider.focus();
+    const bounds = await slider.evaluate(element => {
+      const input = element as HTMLInputElement;
+      return {value: Number(input.value), min: Number(input.min), max: Number(input.max)};
+    });
     await page.keyboard.press(move.key);
-    await page.waitForTimeout(move.delayMs);
+    const direction = move.key === 'ArrowRight' ? 1 : -1;
+    await expect(slider).toHaveValue(
+      String(Math.max(bounds.min, Math.min(bounds.max, bounds.value + direction)))
+    );
   }
   const [a, b, c] = await Promise.all(sliders.map(async slider => Number(await slider.inputValue())));
   const expected = a! * 100 + b! * 10 + c!;
   expect(expected).toBeGreaterThan(0);
   await expect(exportsOf(total)).toContainText(shown('total', expected), {timeout: RERUN_MS * 2});
-  await page.waitForTimeout(SETTLE_MS);
+  await waitForRuntimeIdle(page);
   await expect(exportsOf(total)).toContainText(shown('total', expected));
   expect([...errors]).toEqual([]);
 });
@@ -353,8 +355,7 @@ function createMoves(seed: number, sliderCount: number): readonly Move[] {
           ...previous.moves,
           {
             sliderIndex: Math.floor((slider / RANDOM_MODULUS) * sliderCount),
-            key: direction / RANDOM_MODULUS < RIGHT_PROBABILITY ? 'ArrowRight' : 'ArrowLeft',
-            delayMs: Math.floor((delay / RANDOM_MODULUS) * MAX_MOVE_DELAY_MS)
+            key: direction / RANDOM_MODULUS < RIGHT_PROBABILITY ? 'ArrowRight' : 'ArrowLeft'
           }
         ]
       };

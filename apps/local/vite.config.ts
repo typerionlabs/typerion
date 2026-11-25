@@ -79,6 +79,7 @@ export default defineConfig({
     ]
   },
   plugins: [
+    isolateDependencyCache(),
     localServers(tailnet),
     textRenderingNotices(),
     pandacss(),
@@ -94,6 +95,16 @@ export default defineConfig({
 /*
  * Helpers.
  */
+
+/** The optimizer replaces its files, so simultaneous servers keep a cache per listening port. */
+function isolateDependencyCache(): Plugin {
+  return {
+    name: 'port-scoped-dependency-cache',
+    config(config) {
+      return {cacheDir: `node_modules/.vite/${config.server?.port ?? DEV_PORT}`};
+    }
+  };
+}
 
 /** Fonts and embedded Wasm carry notices beyond npm's package-level license inventory. */
 function textRenderingNotices(): Plugin {
