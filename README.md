@@ -74,6 +74,8 @@ The host relays a mouse's exit when the sandbox document misses its leave event.
 `graphics.spec.ts` moves the shared slider and compares rendered pixels for Canvas 2D, SVG, PixiJS
 and three.js. Its chart matrix checks pixels and current mark details for Vega-Lite, Observable Plot,
 Matplotlib, Altair, Python and R Plotly, ggplot2, base R and lattice on the same three projects.
+The ring baseline waits for consecutive identical captures before any input, so late code layout
+cannot turn a clipped viewport edge into a redraw failure. Repaint and restoration remain pixel-exact.
 
 Editor tests admit the installed KaTeX fonts even when dependencies are hoisted outside the workspace.
 The general filesystem restriction stays enabled.
