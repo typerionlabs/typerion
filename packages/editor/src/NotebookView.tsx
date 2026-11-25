@@ -1108,7 +1108,7 @@ export function NotebookView({
     actions: pageActions.actions,
     modes: {mode, onModeChange: presentation.onModeChange, isDisabled: presentation.isPreparing},
     children: (
-      <div className={notebookColumn} {...TYPING_REGION}>
+      <div className={notebookColumn} data-draft-cells {...TYPING_REGION}>
         <div className={statusRow}>
           <CheckLine
             runs={runs}

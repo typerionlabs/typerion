@@ -1,5 +1,6 @@
 import {useId, useLayoutEffect} from 'react';
 
+import {useDraftCellsSnapshot} from '#/lib/draftCells.ts';
 import type {EditorHost, NotebookStore} from '#/types/host.ts';
 
 /*
@@ -21,6 +22,7 @@ export function useDraftHeadingSnapshot(
 ): void {
   const pathname = host.usePathname();
   const key = computeDraftHeadingKey(host, store, notebookId, pathname);
+  useDraftCellsSnapshot(key);
   const owner = useId();
   useLayoutEffect(() => {
     if (key === undefined) {

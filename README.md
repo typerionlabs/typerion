@@ -319,13 +319,17 @@ Test that swapping pending for real moves no shared box by more than 1 px. Unkno
 content cannot reserve its final height, but its column width and known title can stay fixed.
 `DraftPending` from `@typerionlabs/editor/app` shares that pending form with hosts that check access
 before mounting the editor. Give it the notebook id and its store so it can show the known list title.
-Its title uses the menu trigger's typography from the start. A store's public summary cache can paint
-that title and reserve its edited-time text before hydration. Run all, Dependencies and the mode switch
-reserve their disabled forms while the notebook opens, and the save line reserves its room without
-claiming a save. Once its source is known, pass `notebook={{title, summary}}` to keep the heading through
-Markdown preparation.
-Per-tab heading snapshots keep unsaved titles and wrapping descriptions still on reload. Navigating
-away removes the snapshot, so a later visit uses fresh notebook metadata.
+Its known title and chevron appear together, in the menu trigger's final color and typography.
+A store's public summary cache can paint that title and reserve its edited-time text before hydration.
+Run all, Dependencies and the mode switch reserve their disabled forms while the notebook opens.
+Hosts reserve their primary control through `slots.pendingDraftAction`, without an editor action API.
+The save line reserves its room without claiming a save. Once its source is known, pass
+`notebook={{title, summary}}` to keep the heading through Markdown preparation.
+Per-tab heading snapshots keep unsaved titles and wrapping descriptions still on reload. A visual-only
+cell recording paints the known body before the editor loads, instead of flashing skeletons. It restores
+only safe text and layout, never executable content, resource URLs or editable controls. The stored
+notebook and recovery journal remain authoritative. Unknown bodies use the usual delayed skeletons.
+Navigating away removes these snapshots, so a later visit uses fresh notebook data.
 
 ## Progress steps
 
