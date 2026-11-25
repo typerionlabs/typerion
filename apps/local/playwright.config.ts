@@ -61,6 +61,7 @@ export default defineConfig({
         'heroGeometry.spec.ts',
         'dependencies.spec.ts',
         'editorPlace.spec.ts',
+        'testAssets.spec.ts',
         // Without scroll anchoring, a linked definition's cell stays put only as the page holds it.
         'linkedDefinition.spec.ts'
       ],
@@ -85,6 +86,7 @@ export default defineConfig({
         'nativePackages.spec.ts',
         'nativePackageLoad.spec.ts',
         'runaway.spec.ts',
+        'testAssets.spec.ts',
         // A recorder is one desktop Chromium.
         'recording.spec.ts',
         // A resting pointer, F12 and F2 are a desktop's. A touch

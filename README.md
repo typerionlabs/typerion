@@ -1612,6 +1612,7 @@ delete that directory instead. The next fill or test run recreates it.
 Local e2e browsers and persistent runtime-file profiles use Mockttp over the same cache to preserve
 the browser's native HTTP cache. Vitest contexts use route replay. Proxy certificates are trusted only
 by the test browser. Upstream downloads still verify TLS.
+Replays declare the decoded body length, so cached streaming reads retain every pinned byte.
 
 ## Scripts
 

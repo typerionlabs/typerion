@@ -47,7 +47,8 @@ export async function startTestAssetProxy({
       }
       return {
         statusCode: asset.status,
-        headers,
+        // Explicit framing keeps cached response streams complete after decoding the upstream bytes.
+        headers: {...headers, 'content-length': String(asset.body.byteLength)},
         body: request.method === 'HEAD' ? undefined : asset.body
       };
     });

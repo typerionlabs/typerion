@@ -2,6 +2,7 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "paths": {"#/*": ["./src/*"]},
     "types": ["node", "vite-plus/client"]
   },
   "include": ["src", "*.ts"]
