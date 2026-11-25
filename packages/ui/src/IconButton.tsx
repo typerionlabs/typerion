@@ -7,6 +7,7 @@ import type {ButtonLook} from '#/Button.tsx';
 import {Icon} from '#/Icon.tsx';
 import type {Glyph} from '#/Icon.tsx';
 import {computeAriaShortcuts} from '#/shortcuts.ts';
+import {ButtonProgress} from '#/Spinner.tsx';
 import {TipAnchor} from '#/Toggletip.tsx';
 import {Tooltip} from '#/Tooltip.tsx';
 import {button} from '#styled-system/recipes/index.js';
@@ -70,12 +71,17 @@ export function IconButton({
         <button {...buttonProps} aria-describedby={description} aria-keyshortcuts={ariaShortcuts} />
       )}
     >
-      {activeGlyph === undefined ? (
-        <Icon glyph={glyph} />
-      ) : (
+      {({isPending}) => (
         <>
-          <Icon glyph={glyph} size={INLINE_GLYPH_SIZES[size]} />
-          <Icon glyph={activeGlyph} size={INLINE_GLYPH_SIZES[size]} />
+          {activeGlyph === undefined ? (
+            <Icon glyph={glyph} />
+          ) : (
+            <>
+              <Icon glyph={glyph} size={INLINE_GLYPH_SIZES[size]} />
+              <Icon glyph={activeGlyph} size={INLINE_GLYPH_SIZES[size]} />
+            </>
+          )}
+          {isPending && <ButtonProgress />}
         </>
       )}
     </AriaButton>

@@ -12,7 +12,6 @@ import {
   MenuSeparator,
   MenuTrigger,
   moreVerticalGlyph,
-  PendingLabel,
   ThemeToggle,
   themeDarkGlyph,
   themeLightGlyph,
@@ -213,9 +212,7 @@ function ActionButton({action, emphasis}: {action: PageAction; emphasis: 'primar
   return (
     <Button {...props}>
       {action.glyph !== undefined && <Icon glyph={action.glyph} size="label" />}
-      <PendingLabel isPending={action.isPending === true} placement="trailing">
-        {action.label}
-      </PendingLabel>
+      {action.label}
     </Button>
   );
 }

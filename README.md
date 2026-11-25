@@ -297,6 +297,14 @@ Visual tooltips repeat the control's name or description. Screen readers receive
 Repeated cell and notebook-row menu buttons keep their accessible names without visual tooltips.
 `IconButton` uses `tooltip="none"` for this case. Other icon buttons show their name by default.
 
+## Pending buttons
+
+`Button` and `IconButton` use React Aria's `isPending`: the control stays focusable, ignores presses,
+and announces its named progress. After 150 ms, a centered spinner replaces the visible label or icon
+without changing the button's size. Fast actions keep their label and never flash a spinner.
+Use `pendingLabel` when the words change, such as `Signing in…`. Both labels size the button from the
+start. `PendingLabel` is for a text status outside a button.
+
 ## Skeletons and cached content
 
 Prefer real content from a cache, a recording or a finished load, and refresh behind it.

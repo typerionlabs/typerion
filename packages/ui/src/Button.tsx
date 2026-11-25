@@ -1,7 +1,8 @@
 import {Children} from 'react';
 import type {ComponentProps, ReactNode} from 'react';
-import {Button as AriaButton} from 'react-aria-components';
+import {Button as AriaButton, composeRenderProps} from 'react-aria-components';
 
+import {ButtonProgress} from '#/Spinner.tsx';
 import {cx} from '#styled-system/css/index.js';
 import {button} from '#styled-system/recipes/index.js';
 import type {ButtonVariant} from '#styled-system/recipes/index.js';
@@ -19,18 +20,51 @@ export type ButtonLook = {
 
 export type ButtonProps = ButtonLook &
   Pick<ButtonVariant, 'tone'> &
-  Omit<ComponentProps<typeof AriaButton>, 'className'> & {className?: string};
+  Omit<ComponentProps<typeof AriaButton>, 'className'> & {
+    className?: string;
+    /** Both labels contribute to the button's size before either state starts. */
+    pendingLabel?: ReactNode;
+  };
 
 /*
  * Components.
  */
 
 /** React Aria's button, so it works in any of its slots, such as a `TooltipTrigger`. */
-export function Button({variant, size, tone, labelOverflow, className, children, ...props}: ButtonProps) {
-  const label = typeof children === 'function' ? children : placeLabel(children, labelOverflow);
+export function Button({
+  variant,
+  size,
+  tone,
+  labelOverflow,
+  className,
+  children,
+  pendingLabel,
+  ...props
+}: ButtonProps) {
   return (
     <AriaButton {...props} className={cx(button({variant, size, tone, labelOverflow}), className)}>
-      {label}
+      {composeRenderProps(children, (content, {isPending}) => {
+        const label = (
+          <span data-button-label aria-hidden={pendingLabel !== undefined && isPending ? true : undefined}>
+            {placeLabel(content, labelOverflow)}
+          </span>
+        );
+        return (
+          <>
+            {pendingLabel === undefined ? (
+              label
+            ) : (
+              <span data-button-labels>
+                {label}
+                <span data-button-label aria-hidden={!isPending}>
+                  {pendingLabel}
+                </span>
+              </span>
+            )}
+            {isPending && <ButtonProgress />}
+          </>
+        );
+      })}
     </AriaButton>
   );
 }

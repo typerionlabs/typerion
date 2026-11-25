@@ -1,6 +1,5 @@
 import type {Meta, StoryObj} from '@storybook/react-vite';
 
-import {Button} from '#/Button.tsx';
 import {PendingLabel, Spinner} from '#/Spinner.tsx';
 import {Row} from '#/storybook.fixture.tsx';
 
@@ -15,14 +14,7 @@ const meta = {
   parameters: {controls: {include: ['isPending', 'placement', 'children']}},
   render: args => (
     <Row>
-      <Button variant="primary">
-        <PendingLabel {...args} />
-      </Button>
-      <span>
-        <PendingLabel isPending placement="leading">
-          Checking
-        </PendingLabel>
-      </span>
+      <PendingLabel {...args} />
       <Spinner />
     </Row>
   )

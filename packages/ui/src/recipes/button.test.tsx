@@ -34,8 +34,8 @@ test('a truncating button wider than its label and icon keeps the two centered t
   );
   const button = screen.getByRole('button', {name: 'Orbits'}).element();
   const content = readContentBox(button);
-  const first = readChild(button, 'first').getBoundingClientRect();
-  const last = readChild(button, 'last').getBoundingClientRect();
+  const first = screen.getByText('Orbits', {exact: true}).element().getBoundingClientRect();
+  const last = button.querySelector('svg')!.getBoundingClientRect();
 
   expect(Math.abs(first.left - content.left - (content.right - last.right))).toBeLessThanOrEqual(
     LAYOUT_SLACK_PX
@@ -55,9 +55,9 @@ test('a truncating label held wider than its button keeps its first letter in vi
   const button = screen.getByRole('button', {name: 'Orbits of the moons'}).element();
 
   expect(button.getBoundingClientRect().width).toBeLessThan(LABEL_FLOOR_PX);
-  expect(readChild(button, 'first').getBoundingClientRect().left).toBeGreaterThanOrEqual(
-    readContentBox(button).left - LAYOUT_SLACK_PX
-  );
+  expect(
+    screen.getByText('Orbits of the moons', {exact: true}).element().getBoundingClientRect().left
+  ).toBeGreaterThanOrEqual(readContentBox(button).left - LAYOUT_SLACK_PX);
 });
 
 test('a truncating label keeps accented capitals and descenders inside its clip', async () => {
@@ -69,7 +69,7 @@ test('a truncating label keeps accented capitals and descenders inside its clip'
     </Button>
   );
   await document.fonts.ready;
-  const text = readChild(screen.getByRole('button', {name: label}).element(), 'first');
+  const text = screen.getByText(label, {exact: true}).element();
   const style = getComputedStyle(text);
   const context = document.createElement('canvas').getContext('2d')!;
   context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
@@ -86,14 +86,6 @@ test('a truncating label keeps accented capitals and descenders inside its clip'
 /*
  * Helpers.
  */
-
-function readChild(button: Element, end: 'first' | 'last'): Element {
-  const child = end === 'first' ? button.firstElementChild : button.lastElementChild;
-  if (child === null) {
-    throw new Error('The button has no children.');
-  }
-  return child;
-}
 
 /** The button's box inside its border and padding, where its row lays out. */
 function readContentBox(button: Element): {left: number; right: number} {

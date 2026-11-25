@@ -12,12 +12,14 @@ const LONG_LABEL = 'Import PLACES from cell:a-notebook-cell-whose-name-is-long';
 
 const meta = {
   component: Button,
-  args: {children: 'Save', variant: 'secondary', size: 'md', isDisabled: false},
+  args: {children: 'Save', variant: 'secondary', size: 'md', isDisabled: false, isPending: false},
   argTypes: {
     variant: {control: 'inline-radio', options: ['primary', 'secondary', 'quiet', 'insert', 'chip', 'text']},
     size: {control: 'inline-radio', options: ['md', 'sm']}
   },
-  parameters: {controls: {include: ['children', 'variant', 'size', 'isDisabled']}}
+  parameters: {
+    controls: {include: ['children', 'pendingLabel', 'variant', 'size', 'isDisabled', 'isPending']}
+  }
 } satisfies Meta<typeof Button>;
 
 export default meta;
@@ -25,6 +27,12 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
+
+export const Pending: Story = {args: {isPending: true}};
+
+export const ChangingLabel: Story = {
+  args: {children: 'Sign in', pendingLabel: 'Signing in…', isPending: true}
+};
 
 /** Every look at both sizes, at rest and unavailable, and the danger tone for an action that destroys. */
 export const Looks: Story = {
