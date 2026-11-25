@@ -401,8 +401,9 @@ Use `$…$` or `$$…$$` for formulas, `[^note]` with a `[^note]: …` definitio
 `[@source]` for citations. Edit the notebook's BibTeX in Sources after its cells. Activate a citation
 while authoring to focus Sources and select its exact BibTeX entry; the editor announces the source key.
 In reading mode, only cited BibTeX entries form the Sources list. A footnote that mentions a publication
-needs a `[@source]` citation to include it there. Footnote return arrows follow the last prose sentence
-and jump back below the page bar. Opening a note-reference fragment uses the same clearance.
+needs a `[@source]` citation to include it there. A note directly below its citing text has no return
+arrow. Notes listed separately keep returns to distant references, and Sources keeps its citation
+returns. Return links and note-reference fragments land below the page bar.
 Note ownership and citation numbering follow the notebook's cell order. Live strings remain text,
 not Markdown, HTML, TeX or diagram instructions.
 Reference syntax inside a Markdown link label stays literal, so the authored link keeps its whole label
@@ -1261,6 +1262,18 @@ The runtime's drop/recovery tests report their current wait and captured host me
 CSV data cells and Python/R workers preserve column types through nested values, including empty and
 all-null tables. JavaScript receives ordinary arrays, not table wrappers.
 
+Without an author format, show non-integers with up to six significant digits and integers whole,
+without grouping. Use powers of ten below 10⁻⁶ and for non-integers at or above 10⁹. Show `NaN` and
+`±Infinity` by name and missing table values blank.
+
+Numeric table cells are right-aligned with tabular figures. Titles keep the full value. Editing,
+authored text, sorting, search and picks keep the original. This applies to TypeScript, Python, R and
+SQL tables, data cells, charts' **Show data**, and numeric value-inspector previews, including nested
+entries. An explicit format supplied as text stays verbatim.
+
+The display rule lives in `@typerionlabs/format/numbers`. Records keep their original full-precision
+text and use the same formatter when drawn, so presentation-only changes need no record regeneration.
+
 CSV column names such as `__proto__` keep their values without changing a row's prototype.
 Spreadsheet clipboard parsing keeps line breaks inside quoted fields and column names intact.
 
@@ -1391,6 +1404,18 @@ width. Names and status share a baseline, with badge capitals centred beside the
 Python cells have native ty hover, completion and signature help, including local names outside
 `__all__`. Queries use the current source, standard library and already-checked package sources.
 They neither execute Python nor acquire packages. Completion edits refresh when the source changes.
+
+R and Python also complete frame columns from their exports' last successful run, including empty
+frames and explicit reads from earlier cells. Suggestions identify the last run and flag a recorded
+schema whose source or inputs changed. Running again replaces the schema. Unknown frames keep native
+completions, and known columns do not hide native methods or functions.
+
+R offers columns after `$`, in quoted `[[…]]`, and inside common dplyr and tidyr verbs, directly or after
+`%>%` and `|>`. Its existing webR session also supplies columns for local, unshared frames and built-ins
+such as `mtcars`. Python offers columns in `df["…"]`, `df.…`, `.loc` column strings, and common pandas
+and Polars column-taking calls, including `df.select(pl.col("…"))`. Python frames outside `__all__`,
+computed receivers, and schemas created by unevaluated transformations remain unknown. Completion
+neither executes those edits nor starts an interpreter or acquires packages.
 
 Check explains missing members of canonical Python cells with their owner's `__all__` contract.
 General Python body diagnostics, guidance for non-Python owners, and Python definition, reference

@@ -156,6 +156,9 @@ test('all cross-cell backlinks match actual anchor IDs, including flattened occu
     .join('');
   for (const target of targets) {
     expect(html.split(`id="${target}"`)).toHaveLength(2);
+  }
+  expect(html).not.toContain(`href="#${targets[0]}"`);
+  for (const target of targets.slice(1)) {
     expect(html).toContain(`href="#${target}"`);
   }
   expect(html.split(`id="${computeTextMarkId('note', 1, 'book')}"`)).toHaveLength(2);

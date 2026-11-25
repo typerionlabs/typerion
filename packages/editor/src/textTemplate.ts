@@ -179,16 +179,14 @@ export function fillTextTemplate(
     if (number === undefined) {
       return [];
     }
-    const references = marks.noteBacklinks?.get(note.id) ?? localBacklinks.get(note.id) ?? [];
-    const backlinks = references.map(reference =>
-      formatTextAnchor(reference.targetId, '↩', {className: 'note-backlink', label: reference.label})
-    );
+    const references = marks.noteBacklinks?.get(note.id) ?? localBacklinks.byNote.get(note.id);
+    const backlinks = (references ?? [])
+      .filter(reference => parts === 'notes' || !localBacklinks.localTargets.has(reference.targetId))
+      .map(reference =>
+        formatTextAnchor(reference.targetId, '↩', {className: 'note-backlink', label: reference.label})
+      );
     const targetId = computeTextMarkId('note', number, marks.idPrefix);
-    const noteHtml = fill(note.html);
-    const returnLinks = backlinks.join(' ');
-    const body = /<\/p>\s*$/.test(noteHtml)
-      ? noteHtml.replace(/<\/p>\s*$/, () => ` ${returnLinks}</p>`)
-      : `${noteHtml} ${returnLinks}`;
+    const body = appendNoteReturnLinks(fill(note.html), backlinks.join(' '));
     return [`<li id="${escapeHtml(targetId)}" value="${number}" tabindex="-1">${body}</li>`];
   });
   const notesHtml = notes.length === 0 ? '' : `<ol class="notes" aria-label="Notes">${notes.join('')}</ol>`;
@@ -234,12 +232,15 @@ function collectNoteBacklinks(
   marks: TextMarks,
   anchorPrefix: string,
   shownDefinitions: ReadonlyMap<number, number>
-): ReadonlyMap<string, readonly {readonly targetId: string; readonly label: string}[]> {
+): {
+  readonly byNote: ReadonlyMap<string, readonly {readonly targetId: string; readonly label: string}[]>;
+  readonly localTargets: ReadonlySet<string>;
+} {
   const backlinks = new Map<string, {readonly targetId: string; readonly label: string}[]>();
+  const localTargets = new Set<string>();
   for (const mark of template.marks) {
     if (
       mark.kind !== 'note-reference' ||
-      marks.noteBacklinks?.has(mark.id) ||
       (mark.withinNote !== undefined && !shownDefinitions.has(mark.withinNote))
     ) {
       continue;
@@ -248,10 +249,12 @@ function collectNoteBacklinks(
     if (number === undefined) {
       continue;
     }
-    const reference = {
-      targetId: computeTextNoteReferenceId(anchorPrefix, number, mark.occurrence, marks.idPrefix),
-      label: `Back to note ${number}, reference ${mark.occurrence}`
-    };
+    const targetId = computeTextNoteReferenceId(anchorPrefix, number, mark.occurrence, marks.idPrefix);
+    localTargets.add(targetId);
+    if (marks.noteBacklinks?.has(mark.id)) {
+      continue;
+    }
+    const reference = {targetId, label: `Back to note ${number}, reference ${mark.occurrence}`};
     const references = backlinks.get(mark.id);
     if (references === undefined) {
       backlinks.set(mark.id, [reference]);
@@ -259,7 +262,18 @@ function collectNoteBacklinks(
       references.push(reference);
     }
   }
-  return backlinks;
+  return {byNote: backlinks, localTargets};
+}
+
+/** Distant returns stay in prose rather than entering a note's trailing code block. */
+function appendNoteReturnLinks(html: string, links: string): string {
+  if (links === '') {
+    return html;
+  }
+  if (/<\/p>\s*$/.test(html)) {
+    return html.replace(/<\/p>\s*$/, () => ` ${links}</p>`);
+  }
+  return `${html} ${links}`;
 }
 
 function fillAttribute(

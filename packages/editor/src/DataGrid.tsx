@@ -11,6 +11,7 @@ import {
   parsePastedText
 } from '@typerionlabs/format/data';
 import type {DataColumn, DataSettings, DataIssue} from '@typerionlabs/format/data';
+import {formatDisplayNumberText} from '@typerionlabs/format/numbers';
 import {
   Icon,
   chevronDownGlyph,
@@ -725,7 +726,7 @@ function GridField({
       aria-colindex={position.column + 2}
       aria-selected={checkIsInRange(selection.range, position.row, position.column)}
       aria-invalid={issue?.severity === 'error' ? true : undefined}
-      title={issue?.message}
+      title={issue?.message ?? value}
       tabIndex={checkIsFocused(selection.focus, position) ? 0 : -1}
       data-row={position.row}
       data-column={position.column}
@@ -769,6 +770,8 @@ function GridValue({
   readonly isCheckbox: boolean;
   readonly events: GridFieldEvents;
 }) {
+  const displayValue = column?.type === 'number' ? formatDisplayNumberText(value, 'en-US') : value;
+  const restingValue = isCheckbox ? undefined : displayValue;
   return (
     <>
       {isCheckbox && (
@@ -778,8 +781,11 @@ function GridValue({
           onToggle={() => events.onToggle(position)}
         />
       )}
-      {editing !== undefined && <EditInput editing={editing} type={column?.type} events={events} />}
-      {isCheckbox || editing !== undefined ? null : value}
+      {editing === undefined ? (
+        restingValue
+      ) : (
+        <EditInput editing={editing} type={column?.type} events={events} />
+      )}
     </>
   );
 }

@@ -1,7 +1,9 @@
+import {formatDisplayPreview} from '@typerionlabs/format/numbers';
 import type {ReactNode} from 'react';
 
 import {chevronRightGlyph} from '#/glyphs.tsx';
 import {Icon} from '#/Icon.tsx';
+import {SERVER_LOCALE} from '#/numberText.ts';
 import type {ValueSeparator} from '#/types/valueTree.ts';
 import {valueTree} from '#styled-system/recipes/index.js';
 
@@ -38,7 +40,9 @@ export function ValueRowContent({
       <span className={styles.label} data-separator={SEPARATOR_MARKS[separator]}>
         {label}
       </span>
-      <span className={styles.preview}>{preview}</span>
+      <span className={styles.preview} title={preview}>
+        {formatDisplayPreview(preview, SERVER_LOCALE)}
+      </span>
     </>
   );
 }
@@ -58,5 +62,5 @@ export function ValueChevron({isExpanded}: {isExpanded: boolean}) {
 
 /** A value row's name, read as the row shows it, since its key alone would hide its value. */
 export function computeValueRowName(label: string, separator: ValueSeparator, preview: string): string {
-  return `${label} ${separator} ${preview}`;
+  return `${label} ${separator} ${formatDisplayPreview(preview, SERVER_LOCALE)}`;
 }
