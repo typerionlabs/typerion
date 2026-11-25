@@ -1,6 +1,6 @@
 import type {Store} from '@reduxjs/toolkit';
 import {useHotkey} from '@tanstack/react-hotkeys';
-import {useQueries, useQueryClient} from '@tanstack/react-query';
+import {replaceEqualDeep, useQueries, useQueryClient} from '@tanstack/react-query';
 import {useIsHydrated} from '@typerionlabs/ui';
 import {lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState} from 'react';
 import type {ReactNode} from 'react';
@@ -9,7 +9,7 @@ import {createPortal} from 'react-dom';
 import {useApp} from '#/AppProvider.tsx';
 import type {DeferredSidebarProps} from '#/DeferredShell.tsx';
 import {watchControlAnchors} from '#/lib/controlAnchors.ts';
-import {NOTEBOOKS_QUERY_KEY} from '#/lib/notebookList.ts';
+import {computeNotebookList, NOTEBOOKS_QUERY_KEY} from '#/lib/notebookList.ts';
 import {ShellContext} from '#/shellContext.ts';
 import {ShellLayout} from '#/ShellLayout.tsx';
 import {focusSidebarToggle, SHELL_SCRIPT, SIDEBAR_CHROME, SIDEBAR_HOTKEY} from '#/shellScript.ts';
@@ -28,7 +28,7 @@ import {
   sidebarToggled
 } from '#/state/chrome.ts';
 import {retryUnlessRefused} from '#/storeRefusal.ts';
-import type {EditorHost, NotebookGroup, NotebookStore} from '#/types/host.ts';
+import type {EditorHost, NotebookGroup, NotebookStore, NotebookSummary} from '#/types/host.ts';
 import type {SidebarNotebookGroup} from '#/types/sidebar.ts';
 
 /*
@@ -203,17 +203,32 @@ function useNotebookGroups(host: EditorHost, currentId: string | undefined): rea
         queryKey: keys[index]!,
         queryFn: group.store.list,
         retry: retryUnlessRefused,
+        structuralSharing: (previous: unknown, next: unknown) =>
+          replaceEqualDeep(
+            previous,
+            computeNotebookList(
+              previous as readonly NotebookSummary[] | undefined,
+              next as readonly NotebookSummary[],
+              currentId !== undefined && group.edit(currentId) === pathname ? currentId : undefined
+            )
+          ),
         placeholderData: isHydrated
           ? () => {
               const kept = group.store.readKeptList();
-              return group.ownerKey !== undefined && kept.length === 0 ? undefined : kept;
+              return group.ownerKey !== undefined && kept.length === 0
+                ? undefined
+                : computeNotebookList(undefined, kept, undefined);
             }
           : undefined
       };
       if (group.initialNotebooks === undefined) {
         return query;
       }
-      return {...query, initialData: group.initialNotebooks, refetchOnMount: false};
+      return {
+        ...query,
+        initialData: computeNotebookList(undefined, group.initialNotebooks, undefined),
+        refetchOnMount: false
+      };
     })
   });
   useEffect(() => {
