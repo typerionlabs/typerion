@@ -384,6 +384,9 @@ Retirement stops its subscriptions and makes retained `display` functions reject
 Markdown cells show prose with live expressions such as `${cell.code.count}`. Edit opens the source
 and its preview; Done returns to prose. Editing keeps values matched by expression and occurrence
 until the next run supplies replacements.
+Text cells with live expressions keep their run status. Plain prose and literal code
+examples have no executable module, so their headers omit idle and completed run labels. Errors,
+active runs and waits remain visible, including after an expression is removed.
 On narrow screens, long words wrap, deep quotes stop indenting after three levels, and wide formulas
 scroll within their paragraph or list item.
 
@@ -1484,8 +1487,11 @@ use `useIntentPreparation` from `ui` for the same scheduling on their own contro
 
 `DeferredShell` from `@typerionlabs/editor/reader` reserves the shell and opener in server markup.
 Its `Sidebar` component prepares on opener intent or post-paint idle, including the host's notebook
-queries. Opening before preparation finishes shows static skeleton rows and a spoken status.
-The skeleton's close control stays usable and keeps keyboard focus when the contents arrive.
+queries. While the host is unavailable, its actions, group heading, notebook rows and corner use
+inert skeletons in their final layout boxes. The group heading stays unknown until the host supplies
+its label and icon. The real brand and working close control remain visible, with a spoken loading
+status. The close control keeps keyboard focus when the contents arrive. Once the host is ready,
+actions are real and usable even while an uncached notebook list is still loading.
 The host puts `READER_SHELL_HEAD_SCRIPT` in its document head, and passes `DeferredSidebarProps` to
 `AppShell.sidebarMount`. The sidebar mounts into the reserved navigation landmark, so opening it never
 remounts the reader or its running cells. The host supplies its script renderer through `Script`,

@@ -443,6 +443,26 @@ test('nonempty Markdown opens as prose and follows controlled current source wit
   expect(readSource).not.toHaveBeenCalled();
 });
 
+test('Markdown run status follows live expressions, not literal examples or a removed expression', async () => {
+  const literal = 'An example: `${value}`.\n\n```ts\n${value}\n```';
+  const live = 'A value: ${1 + 1}.';
+  const screen = await render(<TextCell source={literal} />);
+  const readStatus = () => screen.container.querySelector('header [role="status"]')?.getAttribute('title');
+  await expect.poll(readStatus).toBe('');
+
+  await screen.rerender(<TextCell source={live} />);
+  await expect.poll(readStatus).toBe('Not run');
+  await screen.rerender(<TextCell source={live} run={RAN_RUN} />);
+  await expect.poll(readStatus).toContain('Ran in');
+
+  await screen.rerender(<TextCell source={literal} run={RAN_RUN} />);
+  await expect.poll(readStatus).toBe('');
+  await screen.rerender(
+    <TextCell source={literal} run={{...IDLE_RUN, status: 'failed', error: 'The expression failed.'}} />
+  );
+  await expect.poll(readStatus).toBe('Failed');
+});
+
 test('a cell read mode leaves out says so in its header, and the mark stands still as the status changes', async () => {
   await holdViewport(DESKTOP_PX);
   const hidden: CellAuthoring = {...IDLE_AUTHORING, actions: {...IDLE_AUTHORING.actions, readParts: []}};
@@ -932,6 +952,7 @@ test('Markdown keeps readable check, blocked-run and runtime errors in prose and
     />
   );
   await expect.element(screen.getByRole('heading', {name: 'Readable prose'})).toBeVisible();
+  expect(screen.container.querySelector('header [role="status"]')?.getAttribute('title')).toBe('1 error');
   await expect
     .element(screen.getByRole('list', {name: 'Type errors'}))
     .toMatchTextContent(/Unknown live value/);
