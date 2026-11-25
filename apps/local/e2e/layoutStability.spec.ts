@@ -29,6 +29,12 @@ type LayoutWindow = Window & {layoutMeasurement?: Measurement};
  */
 
 const TITLE = 'Phyllotaxis, or why sunflower seeds spiral by the golden angle, seed after seed';
+const RESTORED_EDIT_AGE_MS = 2 * 60_000;
+const RESTORED_TITLE = 'An edited notebook restored after refresh';
+const RESTORED_SUMMARY =
+  'A description that wraps on a phone, kept through a saved or unsaved notebook refresh.';
+const KEPT_DRAFTS_KEY = 'typerion:drafts';
+const MAX_PENDING_SWAP_DRIFT_PX = 1;
 const NOTEBOOK = `---
 typerion: 1
 title: "${TITLE}"
@@ -130,6 +136,87 @@ test('opening a notebook keeps its first painted anchors still through editor hy
     held.resolve();
   }
 });
+
+for (const persistence of ['saved', 'journal'] as const) {
+  test(`a ${persistence} draft reload keeps its known heading and header controls through prose preparation`, async ({
+    page
+  }) => {
+    await openNotebookText(page, 'restored.typerion.md', NOTEBOOK);
+    const editor = page.getByRole('textbox', {name: 'Source of cell first', exact: true});
+    await expect(editor).toBeVisible();
+    await expect(page.getByText(/^No type errors · \d+ ms$/)).toBeVisible();
+    if (persistence === 'journal') {
+      await page.evaluate(() => {
+        IDBObjectStore.prototype.put = () => {
+          throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+        };
+      });
+    }
+    await editor.fill('const answer = 43;\nvoid answer;');
+    await page.getByRole('textbox', {name: 'Title', exact: true}).fill(RESTORED_TITLE);
+    await page.getByRole('textbox', {name: 'Description', exact: true}).fill(RESTORED_SUMMARY);
+    await editor.click();
+    if (persistence === 'saved') {
+      await expect
+        .poll(() =>
+          page.evaluate(
+            ({storageKey, title}) =>
+              localStorage.getItem(storageKey)?.includes(JSON.stringify(title)) ?? false,
+            {storageKey: KEPT_DRAFTS_KEY, title: RESTORED_TITLE}
+          )
+        )
+        .toBe(true);
+      await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
+      await page.clock.setFixedTime(new Date(Date.now() + RESTORED_EDIT_AGE_MS));
+    } else {
+      await expect(page.locator('[data-save-state="failed"]')).toBeVisible();
+      await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')));
+      expect(
+        await page.evaluate(() =>
+          Object.entries(localStorage).some(
+            ([key, value]) => key.startsWith('typerion:draft-journal:') && value.includes('answer = 43')
+          )
+        )
+      ).toBe(true);
+    }
+    await page.evaluate(() => window.scrollTo({top: 0, behavior: 'instant'}));
+    const bar = page.locator('[data-page-bar]');
+    const trigger = bar.getByRole('button', {name: RESTORED_TITLE, exact: true});
+    const titleWeight = await trigger.evaluate(element => getComputedStyle(element).fontWeight);
+    const held = Promise.withResolvers<void>();
+    await page.route(/\/textRendering(?:\.ts|-[^/]+\.js)(?:\?|$)/, async route => {
+      await held.promise;
+      await route.fallback();
+    });
+    await page.addInitScript(startMeasurement, {
+      selectors: [
+        '[data-page-bar]',
+        'main h1',
+        'main h1 + p',
+        '[data-draft-title]',
+        '[data-page-bar] [role="radiogroup"]',
+        '[data-page-bar] > div:last-child'
+      ],
+      shiftScope: '[data-page-bar], main h1, main h1 + p'
+    });
+    try {
+      await page.reload();
+      await expect(trigger).toBeVisible();
+      await expect(trigger).toBeDisabled();
+      await expect(trigger).toHaveCSS('font-weight', titleWeight);
+      await expect(page.getByRole('heading', {name: RESTORED_TITLE, exact: true})).toBeVisible();
+      await settlePaint(page);
+      held.resolve();
+      await expect(editor).toHaveText(/const answer = 43;\s*void answer;/);
+      await expect(trigger).toBeEnabled();
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      await settlePaint(page);
+      await expectStable(page, 'pending-swap');
+    } finally {
+      held.resolve();
+    }
+  });
+}
 
 test('Edit and Preview keep the heading and bar controls still in both directions', async ({
   page,
@@ -347,7 +434,7 @@ async function settlePaint(page: Page): Promise<void> {
 }
 
 /** @sideEffect Stops and reads the browser's layout measurements. */
-async function expectStable(page: Page): Promise<void> {
+async function expectStable(page: Page, precision: 'exact' | 'pending-swap' = 'exact'): Promise<void> {
   const measured = await page.evaluate(() => {
     const state = (window as LayoutWindow).layoutMeasurement;
     if (state === undefined) {
@@ -360,8 +447,27 @@ async function expectStable(page: Page): Promise<void> {
   await test
     .info()
     .attach('layout-measurement', {body: JSON.stringify(measured), contentType: 'application/json'});
-  expect(measured.first).toBeDefined();
-  expect(measured.last).toEqual(measured.first);
-  expect(measured.changes).toEqual([]);
+  const {first, last} = measured;
+  if (first === undefined || last === undefined) {
+    throw new Error('The measured anchors never painted together.');
+  }
+  if (precision === 'exact') {
+    expect(last).toEqual(first);
+    expect(measured.changes).toEqual([]);
+  } else {
+    expect(last).toHaveLength(first.length);
+    for (const [index, after] of last.entries()) {
+      expectPendingBox(first[index]!, after);
+    }
+    for (const {before, after} of measured.changes) {
+      expectPendingBox(before, after);
+    }
+  }
   expect(measured.shifts).toEqual([]);
+}
+
+function expectPendingBox(before: Box, after: Box): void {
+  for (const field of ['x', 'y', 'width', 'height'] as const) {
+    expect(Math.abs(after[field] - before[field]), field).toBeLessThanOrEqual(MAX_PENDING_SWAP_DRIFT_PX);
+  }
 }

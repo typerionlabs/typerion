@@ -319,6 +319,13 @@ Test that swapping pending for real moves no shared box by more than 1 px. Unkno
 content cannot reserve its final height, but its column width and known title can stay fixed.
 `DraftPending` from `@typerionlabs/editor/app` shares that pending form with hosts that check access
 before mounting the editor. Give it the notebook id and its store so it can show the known list title.
+Its title uses the menu trigger's typography from the start. A store's public summary cache can paint
+that title and reserve its edited-time text before hydration. Run all, Dependencies and the mode switch
+reserve their disabled forms while the notebook opens, and the save line reserves its room without
+claiming a save. Once its source is known, pass `notebook={{title, summary}}` to keep the heading through
+Markdown preparation.
+Per-tab heading snapshots keep unsaved titles and wrapping descriptions still on reload. Navigating
+away removes the snapshot, so a later visit uses fresh notebook metadata.
 
 ## Checkbox and radio controls
 
@@ -1640,7 +1647,8 @@ after them. A skip is not budget coverage.
 `layoutStability.spec.ts` checks browser errors directly, since Vite forwards them to the terminal
 in development but preview does not. Its shift diagnostics use a text node's containing element
 for markup and scoped measurements, with shift times and before/after rectangles in the attachment.
-Both `e2e` and `e2e:built` run it, including status rechecks and a returning Preview.
+Both `e2e` and `e2e:built` run it, including status rechecks, a returning Preview, and reloads of saved
+edits and recovered journals through delayed prose preparation.
 
 `e2e:runtime-files` runs the shared runtime files spec on its own dev server, with
 `VITE_RUNTIME_FILES_ORIGIN` set to `runtime.localhost` at the port after the sandboxes'. The local

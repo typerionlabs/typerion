@@ -94,6 +94,7 @@ const NODE_SUITES = [
   'src/runStates.test.ts',
   'src/runAnnouncer.test.ts',
   'src/lib/runAnnouncerLoad.test.ts',
+  'src/lib/notebookList.test.ts',
   'src/RecordedHeight.test.ts',
   'src/recordedRun.test.ts',
   'src/recordedTables.test.ts',

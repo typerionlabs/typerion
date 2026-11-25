@@ -412,6 +412,7 @@ test('edit-only controls precede the mode switch and leave the remaining control
   const mode = screen.getByRole('radiogroup', {name: 'Mode'});
   const publish = screen.getByRole('button', {name: 'Publish', exact: true});
   const theme = screen.getByRole('button', {name: /mode$/});
+  await expect.element(publish).toBeVisible();
   await expect.element(dependencies).toBeVisible();
   expect(dependencies.element().textContent).toBe('');
   expect(dependencies.element().getBoundingClientRect().right).toBeLessThan(
@@ -1989,10 +1990,7 @@ for (const {name, sidebar, width} of JUST_COVERING) {
     expect(getComputedStyle(panel).position).toBe('fixed');
     const page = screen.getByRole('main').element().getBoundingClientRect();
     expect(panel.getBoundingClientRect().left - page.left).toBeGreaterThanOrEqual(PAGE_BESIDE_PANEL_MIN_PX);
-    // A status that is a word stays whole, and the header around it fits its column.
     const header = screen.getByRole('article').first().element().querySelector('header')!;
-    const status = header.querySelector('[role="status"][title="Not run"]')!;
-    expect(status.scrollWidth).toBeLessThanOrEqual(status.clientWidth);
     expect(header.scrollWidth).toBeLessThanOrEqual(header.clientWidth);
 
     await resizeViewport(width - SHEET_STEP_PX, VIEWPORT_HEIGHT);

@@ -343,11 +343,7 @@ function DraftEditor({
     );
   }
   if (prepared.isPending) {
-    return (
-      <PageFrame title="Opening notebook">
-        <p className={pageNote}>Opening the notebook…</p>
-      </PageFrame>
-    );
+    return <DraftPending notebookId={opening.id} store={store} notebook={read.notebook} />;
   }
   if (prepared.isError) {
     return (

@@ -74,13 +74,16 @@ export function SaveStatus({
   saveState,
   notebookId,
   store,
-  confirmedAt
+  confirmedAt,
+  isPending = false
 }: {
   saveState: SaveState;
   notebookId: string;
   store: NotebookStore;
   /** When this page's last save landed, newer than a list's row until the list hears of it. */
   confirmedAt: number | undefined;
+  /** Reserves the save line without displaying a save claim while the notebook opens. */
+  isPending?: boolean;
 }) {
   const editedAt = computeNewer(useListedEditedAt(store, notebookId), confirmedAt);
 
@@ -107,7 +110,13 @@ export function SaveStatus({
     );
   }
   return (
-    <span className={status({tone: 'quiet'})} data-save-state={saveState.kind}>
+    <span
+      className={status({tone: 'quiet'})}
+      data-save-state={saveState.kind}
+      data-save-pending={isPending ? '' : undefined}
+      aria-hidden={isPending ? true : undefined}
+      inert={isPending}
+    >
       <span className={wordsRoom}>
         <span className={shownWords}>
           <SettledLabel saveState={saveState} content="shown" />
@@ -116,7 +125,7 @@ export function SaveStatus({
       <span className={wordsMeasure} aria-hidden inert>
         <SettledLabel saveState={saveState} content="measure" />
       </span>
-      {editedAt !== undefined && <EditedTime editedAt={editedAt} />}
+      {(editedAt !== undefined || isPending) && <EditedTime editedAt={editedAt} isPending={isPending} />}
     </span>
   );
 }
@@ -164,15 +173,23 @@ function SettledLabel({
  * How long ago the notebook was edited, and its unseen width, which its room is measured against. It
  * alone re-renders as the minutes pass.
  */
-function EditedTime({editedAt}: {editedAt: number}) {
+function EditedTime({editedAt, isPending}: {editedAt: number | undefined; isPending: boolean}) {
   const now = useMinuteClock();
-  const line = ` · ${computeEditedLine(editedAt, now)}`;
+  const line = ` · ${computeEditedLine(editedAt ?? now, now)}`;
   return (
     <>
       <span className={timeRoom}>
-        <span className={shownTime}>{line}</span>
+        <span className={shownTime} data-save-time="shown" suppressHydrationWarning={isPending}>
+          {line}
+        </span>
       </span>
-      <span className={timeMeasure} aria-hidden data-word={line} />
+      <span
+        className={timeMeasure}
+        aria-hidden
+        data-save-time="measure"
+        data-word={line}
+        suppressHydrationWarning={isPending}
+      />
     </>
   );
 }
@@ -192,7 +209,8 @@ const status = cva({
     fontSize: 'status',
     color: 'text.muted',
     whiteSpace: 'nowrap',
-    anchorName: '--save-status-start'
+    anchorName: '--save-status-start',
+    '&[data-save-pending]': {visibility: 'hidden'}
   },
   variants: {tone: {quiet: {}, failure: {color: 'danger'}}}
 });
@@ -376,6 +394,14 @@ function useMinuteClock(): number {
  * Helpers.
  */
 
+/** The pending line uses the live formatter before hydration, including an older cached edit time. */
+export function computeSaveTimePainterScript(): string {
+  const units = JSON.stringify(EDITED_UNITS, (_key, value: unknown) =>
+    value === Infinity ? Number.MAX_VALUE : value
+  );
+  return `(${createSaveTimePainter.toString()})(${computeEditedLine.toString()}, ${units})`;
+}
+
 /** The later of two times, either of which may be unknown. */
 function computeNewer(first: number | undefined, second: number | undefined): number | undefined {
   if (first === undefined || second === undefined) {
@@ -384,19 +410,42 @@ function computeNewer(first: number | undefined, second: number | undefined): nu
   return Math.max(first, second);
 }
 
+function createSaveTimePainter(computeLine: typeof computeEditedLine, units: readonly EditedUnit[]) {
+  const format = new Intl.RelativeTimeFormat(undefined, {numeric: 'auto'});
+  /** @sideEffect Paints the pending save time before hydration. */
+  return (root: HTMLElement | null, editedAt: number | undefined): void => {
+    if (root === null || editedAt === undefined) {
+      return;
+    }
+    const line = ` · ${computeLine(editedAt, Date.now(), units, format)}`;
+    for (const element of root.querySelectorAll<HTMLElement>('[data-save-time]')) {
+      if (element.dataset.saveTime === 'measure') {
+        element.dataset.word = line;
+      } else {
+        element.textContent = line;
+      }
+    }
+  };
+}
+
 /** The reserved words, and a conflict's when it's the state, stacked in one cell. */
 function readStackedKinds(kind: SettledKind): readonly SettledKind[] {
   return RESERVED_KINDS.includes(kind) ? RESERVED_KINDS : [...RESERVED_KINDS, kind];
 }
 
 /** How long ago a notebook was edited, as of `now`, in the reader's language: "edited 3 hours ago". */
-function computeEditedLine(editedAt: number, now: number): string {
+function computeEditedLine(
+  editedAt: number,
+  now: number,
+  units: readonly EditedUnit[] = EDITED_UNITS,
+  format: Intl.RelativeTimeFormat = EDITED_FORMAT
+): string {
   const age = Math.max(0, now - editedAt);
-  if (age < MINUTE_MS) {
+  if (age < units[0]!.ms) {
     return 'edited just now';
   }
-  const {unit, ms} = EDITED_UNITS.find(({ms, limit}) => age < ms * limit) ?? YEARS;
-  return `edited ${EDITED_FORMAT.format(-Math.floor(age / ms), unit)}`;
+  const {unit, ms} = units.find(({ms, limit}) => age < ms * limit) ?? units[units.length - 1]!;
+  return `edited ${format.format(-Math.floor(age / ms), unit)}`;
 }
 
 /** A failed save's whole sentence: the store's reason between what failed and that the edits are safe. */
