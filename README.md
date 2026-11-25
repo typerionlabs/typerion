@@ -1583,6 +1583,19 @@ local lists show the empty state at once. An uncached account list uses delayed 
 Opening a draft keeps its listed title in the page bar and heading while blocks reserve its cell
 column. A local or cached opening that finishes within the delay never paints those blocks.
 
+Notebook listings share the design system's `pageBody` frame: a centered 1200 px maximum, 16 px
+side padding, 32 px above the heading (20 px on phones), and 24 px between sections. `PageFrame`
+uses it directly. Public hosts use the same recipe and `PageHeading` from the reader entry, with
+`layout="listing"` and `ledeWidth="full"`. Listing titles reserve the same 44 px row with or without
+a brand mark. `Card` and `CardGrid` serve every notebook listing. The grid has two columns only when
+each can be at least 352 px wide, with a 12 px gap. Preview images reserve their aspect ratio before loading.
+
+In read mode, prose, standalone controls, and small tables start at the centered 704 px reading
+column's left edge. A table wider than that column expands symmetrically up to the visual column,
+then scrolls inside its own box. Figures keep their centered visual column. An article's title
+shares the reading column. A draft's title stays at the page edge in both Edit and Preview, so
+switching modes never moves it. Edit mode keeps its split source and output layout.
+
 `PageHeading` caps notebook descriptions at the font-independent `readableColumn` measure, so a
 fallback font cannot move the opening's geometry when the loaded heading replaces it. Home pages use
 `ledeWidth="full"` to fill the same column as their cards and wrap only at that column's edge.

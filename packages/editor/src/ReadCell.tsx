@@ -180,7 +180,7 @@ function ReadOutput({
   });
   const cellControls =
     run.controls.length === 0 ? undefined : (
-      <div className={paddedCard}>
+      <div className={controlsCard}>
         <CellControls
           cellName={cell.name}
           controls={run.controls}
@@ -258,7 +258,7 @@ function ReadRunResult({
   }
   return (
     <>
-      {figure}
+      <ReadFigure run={run}>{figure}</ReadFigure>
       {cell.language !== 'md' && showsValues && run.exports.length > 0 && (
         <div className={paddedCard}>
           <Suspense>
@@ -278,6 +278,13 @@ function ReadRunResult({
       )}
     </>
   );
+}
+
+function ReadFigure({run, children}: {readonly run: CellRun; readonly children: ReactNode}) {
+  if (run.display?.kind === 'table') {
+    return <div className={tableArea}>{children}</div>;
+  }
+  return children;
 }
 
 function ReadProse({
@@ -439,6 +446,19 @@ const cellColumn = {
 const codeCard = css(sectionCard, {overflow: 'hidden', backgroundColor: 'code.bg'});
 // Cards share figures' outer edges. Padding belongs inside each card, not beside its border.
 const paddedCard = css(sectionCard, {padding: 'output', marginInline: '-output'});
+const controlsCard = css(sectionCard, {padding: 'output'});
+
+/** Small tables start at the prose edge. Wider tables grow equally into the visual column's gutters. */
+const tableArea = css({
+  display: 'flex',
+  justifyContent: 'center',
+  minWidth: 'none',
+  '& > *': {
+    width: 'contentFit',
+    minWidth: 'min({sizes.fill}, {sizes.readableColumn})',
+    maxWidth: 'fill'
+  }
+});
 
 const cellSection = css({
   position: 'relative',
