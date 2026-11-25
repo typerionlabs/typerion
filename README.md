@@ -1253,6 +1253,18 @@ The runtime's drop/recovery tests report their current wait and captured host me
 CSV data cells and Python/R workers preserve column types through nested values, including empty and
 all-null tables. JavaScript receives ordinary arrays, not table wrappers.
 
+Without an author format, show non-integers with up to six significant digits and integers whole,
+without grouping. Use powers of ten below 10⁻⁶ and for non-integers at or above 10⁹. Show `NaN` and
+`±Infinity` by name and missing table values blank.
+
+Numeric table cells are right-aligned with tabular figures. Titles keep the full value. Editing,
+authored text, sorting, search and picks keep the original. This applies to TypeScript, Python, R and
+SQL tables, data cells, charts' **Show data**, and numeric value-inspector previews, including nested
+entries. An explicit format supplied as text stays verbatim.
+
+The display rule lives in `@typerionlabs/format/numbers`. Records keep their original full-precision
+text and use the same formatter when drawn, so presentation-only changes need no record regeneration.
+
 CSV column names such as `__proto__` keep their values without changing a row's prototype.
 Spreadsheet clipboard parsing keeps line breaks inside quoted fields and column names intact.
 

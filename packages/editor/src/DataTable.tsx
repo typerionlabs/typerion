@@ -1,3 +1,4 @@
+import {formatDisplayNumberText} from '@typerionlabs/format/numbers';
 import type {DisplayValue, TableMatch, TablePage, TableQuery} from '@typerionlabs/runtime';
 import {
   Button,
@@ -42,7 +43,6 @@ import {
   FIRST_ASK,
   joinSentences,
   listActiveFilters,
-  localizeNumberText,
   PAGE_SIZES,
   readQueryProblem,
   readReaderLocale,
@@ -716,8 +716,13 @@ function TableRows({
               </td>
             )}
             {columns.map(({column, index}, position) => (
-              <td key={column.name} data-align={column.align} {...readFrozenCell(freeze, position, mode)}>
-                {column.align === 'end' ? localizeNumberText(row[index] ?? '', locale) : row[index]}
+              <td
+                key={column.name}
+                data-align={column.align}
+                title={column.align === 'end' ? row[index] : undefined}
+                {...readFrozenCell(freeze, position, mode)}
+              >
+                {column.align === 'end' ? formatDisplayNumberText(row[index] ?? '', locale) : row[index]}
               </td>
             ))}
           </tr>

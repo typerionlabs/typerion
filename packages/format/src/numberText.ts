@@ -2,8 +2,8 @@
  * Types.
  */
 
-type NumberStyle = 'control' | 'prose' | 'exact';
-type FormatStyle = NumberStyle | `${NumberStyle}-power` | 'plain' | 'digits';
+type NumberStyle = 'control' | 'prose' | 'exact' | 'display';
+type FormatStyle = NumberStyle | `${NumberStyle}-power` | 'plain' | 'digits' | 'whole';
 type NumberSymbols = {readonly decimal: string; readonly group: string};
 type DigitReader = {readonly digits: string; readonly pattern: RegExp};
 
@@ -14,6 +14,11 @@ type DigitReader = {readonly digits: string; readonly pattern: RegExp};
 const POWER_ABOVE = 1e9;
 const POWER_BELOW = 1e-6;
 const EXACT_DIGITS = 17;
+const DISPLAY_DIGITS = 6;
+const INTEGER_TEXT = /^-?(0|[1-9]\d*)$/;
+const PREVIEW_COLLECTION = /^(?:[[{]|(?:Map\(\d+\)|Set\(\d+\)|\w+) \{)/;
+const PREVIEW_VALUES =
+  /"(?:[^"\\]|\\.)*(?:"|$)|\/(?:[^/\\]|\\.)*\/[a-z]*|(?<![\w.+/-])-?\d+(?:\.\d+)?(?:e[+-]?\d+)?(?![\w.+/-])/gu;
 const SAMPLE_NUMBER = 12_345.6;
 const LATIN_DIGITS = '0123456789';
 const TYPOGRAPHIC_MINUS = /^[\u2212\u2013]/;
@@ -45,10 +50,13 @@ const FORMAT_OPTIONS: Readonly<Record<FormatStyle, Intl.NumberFormatOptions>> = 
     useGrouping: 'min2'
   },
   exact: {maximumSignificantDigits: EXACT_DIGITS, useGrouping: false},
+  display: {maximumSignificantDigits: DISPLAY_DIGITS, useGrouping: false},
+  'display-power': {notation: 'scientific', maximumSignificantDigits: DISPLAY_DIGITS},
   'control-power': {notation: 'scientific', maximumSignificantDigits: 4},
   'prose-power': {notation: 'scientific', maximumSignificantDigits: 3},
   'exact-power': {notation: 'scientific', maximumSignificantDigits: EXACT_DIGITS},
   plain: {},
+  whole: {maximumFractionDigits: 0, useGrouping: false},
   digits: {useGrouping: false}
 };
 
@@ -73,6 +81,41 @@ export function formatReadableNumber(value: number, locale: string): string {
 /** Preserves a stored number's significant digits without grouping its whole part. */
 export function formatExactNumber(value: number, locale: string): string {
   return formatNumber(value, locale, 'exact');
+}
+
+/**
+ * Unformatted numeric text keeps whole integers and six significant digits otherwise. Authored text
+ * stays verbatim, including padded decimals, units and quoted strings.
+ */
+export function formatDisplayNumberText(text: string, locale: string): string {
+  const value = Number(text);
+  if (text === '-0') {
+    return text;
+  }
+  if (INTEGER_TEXT.test(text)) {
+    const integer = Number.isSafeInteger(value) ? value : BigInt(text);
+    return readNumberFormat(locale, 'whole').format(integer);
+  }
+  if (!Number.isFinite(value) || String(value) !== text) {
+    return text;
+  }
+  if (Number.isInteger(value)) {
+    return readNumberFormat(locale, 'whole').format(value);
+  }
+  return formatNumber(value, locale, 'display');
+}
+
+/** Compact previews round numeric tokens but leave quoted strings, identifiers and ISO dates intact. */
+export function formatDisplayPreview(text: string, locale: string): string {
+  if (!PREVIEW_COLLECTION.test(text)) {
+    return formatDisplayNumberText(text, locale);
+  }
+  return text.replace(PREVIEW_VALUES, token => {
+    if (token.startsWith('"') || token.startsWith('/')) {
+      return token;
+    }
+    return formatDisplayNumberText(token, locale);
+  });
 }
 
 /** Raises decimal digits and the minus sign while preserving other text. */
@@ -149,6 +192,7 @@ function formatPowerOfTen(value: number, locale: string, style: NumberStyle): st
   const exponent = readLatinDigits(
     parts
       .slice(separator + 1)
+      .filter(part => part.type !== 'literal')
       .map(part => part.value)
       .join(''),
     locale
