@@ -1646,18 +1646,23 @@ format has no dedicated figure-description field.
 the pinned Pyodide loader and wheel dependency closure, webR's core and lazy files, and the upstream
 requests in `tools/repo/src/testAssetUrls.fixture.ts`. That request list comes from the library's
 notebooks, recorded readers and native package fixtures, including DuckDB's engine and JSON extension,
-Python wheels, R archives and Vega and Plotly bundles. Fonts are served by the app itself.
+Python wheels, R archives, package-version catalogs and Vega and Plotly bundles. Fonts are served by
+the app itself. Dependency specs replay jsDelivr's npm release document and webR's package index from
+the same cache rather than querying live registries.
 
 Python, runtime and editor browser suites and Playwright contexts answer dependency URLs from this
 cache. A miss logs
 `[test-assets] network <url>`, downloads once under an inter-process lock, and atomically stores
 the complete response. Each consumer reports its network and cache counts and lists every miss at
 teardown. Playwright also lists the run's misses at the end. Unconfigured external HTTP(S) hosts fail
-instead of escaping to the network. Reserved fixture hosts (`*.test`, `example.*` and `*.example`)
-stay with the test's own routes, never the dependency cache.
+instead of escaping to the network. Reserved fixture domains (`invalid`, `test`, `example`, `localhost`,
+`example.com`, `example.org` and `example.net`, including their subdomains) stay with the test's own
+routes and fetch behavior, never the dependency cache.
 
 `TYPERION_TEST_ASSETS_MODE=fill` is the default. Set it to `strict` after filling to fail on a missing
 or corrupt entry without fetching. Both modes check cached bodies' SHA-256 before serving them.
+webR's versioned archive aliases may answer 403 instead of 404. The cache records those exact negative
+responses too, so archive fallback stays offline. Server outages are never recorded.
 
 When library or fixture imports change, trace the affected browser suites in `fill` mode, including
 `libraryNotebooks.spec.ts`. Use `--trace on` in Playwright or `--browser.trace on` in Vitest. Add the

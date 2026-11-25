@@ -5,7 +5,11 @@
 
 import {createHash} from 'node:crypto';
 
-import {createTestAssetCache, readAssetsRoot} from '@typerionlabs/config/testAssets';
+import {
+  checkIsRecordableTestAsset,
+  createTestAssetCache,
+  readAssetsRoot
+} from '@typerionlabs/config/testAssets';
 import type {PythonDistribution} from '@typerionlabs/python';
 import {
   PYODIDE_CORE_FILES,
@@ -56,7 +60,7 @@ export async function fillTestAssets(): Promise<void> {
         ...(await Promise.all(
           observedUrls.slice(offset, offset + MAX_DOWNLOADS).map(async url => {
             const asset = await cache.read(url);
-            if (asset.status !== 200 && asset.status !== 404) {
+            if (!checkIsRecordableTestAsset(url, asset.status)) {
               throw new Error(`${url} returned ${asset.status} while filling test assets.`);
             }
             return asset.body.byteLength;

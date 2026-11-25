@@ -3,7 +3,7 @@ import {mkdtemp, readdir, readFile, rm, utimes, writeFile} from 'node:fs/promise
 import {homedir, tmpdir} from 'node:os';
 import {join} from 'node:path';
 
-import {afterEach, expect, test, vi} from 'vite-plus/test';
+import {afterEach, beforeEach, expect, test, vi} from 'vite-plus/test';
 
 import {createTestAssetCache, installTestAssetFetch, readAssetsRoot} from '#/testAssets.ts';
 
@@ -19,6 +19,10 @@ const DAY_MS = 86_400_000;
 /*
  * Tests.
  */
+
+beforeEach(() => {
+  vi.stubEnv('TYPERION_TEST_ASSETS_MODE', 'fill');
+});
 
 afterEach(async () => {
   vi.unstubAllGlobals();
@@ -73,18 +77,26 @@ test('unconfigured internet origins fail closed while loopback fixture servers s
   vi.stubGlobal('fetch', fetchFile);
   const restore = installTestAssetFetch();
   try {
-    for (const url of ['http://unconfigured.invalid/asset.js', 'https://unconfigured.invalid/asset.js']) {
+    for (const url of ['http://unconfigured.com/asset.js', 'https://unconfigured.com/asset.js']) {
       await expect(fetch(url)).rejects.toThrow('The offline test cache has no fixture');
     }
     for (const url of [
       'http://fixture.localhost/asset.js',
-      'https://cdn.example.test/assets/beacon.js',
+      'https://other.invalid/data/stars.csv',
+      'https://invalid/asset.js',
+      'https://fixture.test/asset.js',
+      'https://test/asset.js',
+      'https://fixture.example/asset.js',
+      'https://example/asset.js',
       'https://example.com/asset.js',
-      'https://fixture.example/asset.js'
+      'https://cdn.example.com/asset.js',
+      'https://example.org/asset.js',
+      'https://cdn.example.org/asset.js',
+      'https://example.net/asset.js',
+      'https://cdn.example.net/asset.js'
     ]) {
       expect(await (await fetch(url)).text()).toBe('local fixture');
     }
-    expect(fetchFile).toHaveBeenCalledTimes(4);
   } finally {
     restore();
   }
@@ -104,6 +116,18 @@ test('a DuckDB extension miss fills once, lists the miss at teardown, and then w
   filling.report();
   expect(report).toHaveBeenCalledWith(`[test-assets] miss ${url}`);
   expect((await strict.read(url)).body.toString()).toBe(CONTENT);
+  expect(fetchFile).toHaveBeenCalledTimes(1);
+});
+
+test('a refused webR archive alias replays offline so the loader can try the canonical archive', async () => {
+  const root = await createRoot();
+  const url = 'https://repo.r-wasm.org/bin/emscripten/contrib/4.6/glue_1.8-1.tgz';
+  const fetchFile = vi.fn<typeof fetch>().mockResolvedValue(new Response('AccessDenied', {status: 403}));
+  const filling = createTestAssetCache({root, fetchFile, report: () => undefined});
+  await filling.read(url);
+  const strict = createTestAssetCache({root, fetchFile, mode: 'strict', report: () => undefined});
+  const replay = await strict.read(url);
+  expect([replay.status, replay.body.toString()]).toEqual([403, 'AccessDenied']);
   expect(fetchFile).toHaveBeenCalledTimes(1);
 });
 

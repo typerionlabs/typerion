@@ -38,6 +38,15 @@ const ENTRY_PATTERN = /^[a-f0-9]{64}$/;
 const OMITTED_HEADERS = new Set(['content-encoding', 'content-length', 'transfer-encoding', 'set-cookie']);
 const HTTP_PROTOCOLS = new Set(['http:', 'https:']);
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+const FIXTURE_DOMAINS = [
+  'invalid',
+  'test',
+  'example',
+  'localhost',
+  'example.com',
+  'example.org',
+  'example.net'
+];
 
 /** Wait for another cache filler, never retry a failed network request. */
 const LOCK_RETRIES = {retries: 120, minTimeout: 100, maxTimeout: 1000, factor: 1.1};
@@ -135,8 +144,8 @@ export function createTestAssetCache(
       );
       const finalUrl = response.url === '' ? url : response.url;
       const asset = {body, status: response.status, headers, finalUrl, isRedirected: response.redirected};
-      // Missing versioned archive aliases are stable too. Never preserve an outage as an asset.
-      if (response.ok || response.status === 404) {
+      // Negative archive responses are fixtures too, so alias fallback behaves the same offline.
+      if (checkIsRecordableTestAsset(url, response.status)) {
         const sha256 = digest(body);
         await mkdir(path, {recursive: true});
         await atomicWrite(join(path, sha256), body);
@@ -277,6 +286,7 @@ export function checkIsTestAsset(url: URL): boolean {
   return (
     url.protocol === 'https:' &&
     (url.hostname === 'cdn.jsdelivr.net' ||
+      url.hostname === 'data.jsdelivr.com' ||
       url.hostname === 'webr.r-wasm.org' ||
       url.hostname === 'repo.r-wasm.org' ||
       url.hostname === 'pypi.org' ||
@@ -284,6 +294,18 @@ export function checkIsTestAsset(url: URL): boolean {
       url.hostname === 'extensions.duckdb.org' ||
       url.hostname === 'esm.sh')
   );
+}
+
+/** webR's archive store answers 403 for absent aliases. Replay that refusal, never a server outage. */
+export function checkIsRecordableTestAsset(url: string, status: number): boolean {
+  if ((status >= 200 && status < 300) || status === 404) {
+    return true;
+  }
+  if (status !== 403) {
+    return false;
+  }
+  const parsed = new URL(url);
+  return parsed.hostname === 'repo.r-wasm.org' && parsed.pathname.endsWith('.tgz');
 }
 
 function checkIsExternalHttpUrl(url: URL): boolean {
@@ -296,13 +318,7 @@ function checkIsExternalHttpUrl(url: URL): boolean {
 }
 
 function checkIsFixtureHost(hostname: string): boolean {
-  return (
-    hostname === 'test' ||
-    hostname.endsWith('.test') ||
-    hostname === 'example' ||
-    hostname.endsWith('.example') ||
-    hostname.split('.').includes('example')
-  );
+  return FIXTURE_DOMAINS.some(domain => hostname === domain || hostname.endsWith(`.${domain}`));
 }
 
 function parseCacheMode(value: string): 'fill' | 'strict' {
