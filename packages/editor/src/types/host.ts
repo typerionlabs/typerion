@@ -184,6 +184,8 @@ export type EditorHost = {
   readonly navigate: (href: string, options?: {readonly replace?: boolean}) => void;
   /** The app's current route, kept reactive by its own router. */
   readonly usePathname: () => string;
+  /** The current URL fragment without `#`, kept reactive by the host's router. */
+  readonly useHash: () => string;
   /** Receives the page's live title after client commit for the host's document metadata. */
   readonly onPageTitleChange?: (title: string) => void;
   /** Executes trusted generated chrome scripts once, including during server rendering. */
@@ -230,6 +232,8 @@ export type EditorHost = {
      */
     readonly convertPrompt?: (other: OtherNotebook, origin: string) => string;
     readonly settings?: readonly {
+      readonly id: string;
+      readonly glyph?: Glyph;
       readonly label: string;
       readonly render: (section: {readonly onClose: () => void}) => ReactNode;
     }[];

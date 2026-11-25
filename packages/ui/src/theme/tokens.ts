@@ -576,6 +576,11 @@ export const semanticTokens = defineSemanticTokens({
     tip: {value: '{sizes.64}'},
     sidePanel: {value: '{sizes.96}'},
     dialog: {value: '{sizes.128}'},
+    sectionedDialog: {value: '{sizes.176}'},
+    sectionNavigation: {
+      column: {value: '{sizes.40}'},
+      height: {value: '{sizes.96}'}
+    },
     // React Aria's sheet slides out only while narrower than the window, and would stay mid-exit at its
     // full width, so it leaves a pixel.
     sheet: {value: '{sizes.pctLessPx}'},
