@@ -122,7 +122,9 @@ function SidebarSkeleton() {
         </span>
       </div>
       <section className={notebooksSection} aria-busy="true">
-        <h2 className={listHeading}>Notebooks</h2>
+        <h2 className={listHeading} aria-hidden="true" inert>
+          <Skeleton fraction="half" />
+        </h2>
         <SidebarPendingRows />
       </section>
       <div aria-hidden="true" className={corner}>

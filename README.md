@@ -1474,8 +1474,11 @@ use `useIntentPreparation` from `ui` for the same scheduling on their own contro
 
 `DeferredShell` from `@typerionlabs/editor/reader` reserves the shell and opener in server markup.
 Its `Sidebar` component prepares on opener intent or post-paint idle, including the host's notebook
-queries. Opening before preparation finishes shows static skeleton rows and a spoken status.
-The skeleton's close control stays usable and keeps keyboard focus when the contents arrive.
+queries. While the host is unavailable, its actions, group heading, notebook rows and corner use
+inert skeletons in their final layout boxes. The group heading stays unknown until the host supplies
+its label and icon. The real brand and working close control remain visible, with a spoken loading
+status. The close control keeps keyboard focus when the contents arrive. Once the host is ready,
+actions are real and usable even while an uncached notebook list is still loading.
 The host puts `READER_SHELL_HEAD_SCRIPT` in its document head, and passes `DeferredSidebarProps` to
 `AppShell.sidebarMount`. The sidebar mounts into the reserved navigation landmark, so opening it never
 remounts the reader or its running cells. The host supplies its script renderer through `Script`,

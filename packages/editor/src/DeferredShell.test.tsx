@@ -1,4 +1,5 @@
 import {QueryClient} from '@tanstack/react-query';
+import {laptopGlyph} from '@typerionlabs/ui';
 import {lazy} from 'react';
 import {renderToString} from 'react-dom/server';
 import {beforeAll, expect, onTestFinished, test, vi} from 'vitest';
@@ -13,6 +14,7 @@ import type {DeferredSidebarProps} from '#/DeferredShell.tsx';
 import {createMemoryHost} from '#/host.fixture.ts';
 import {SHELL_SCRIPT, SIDEBAR_CHROME} from '#/shellScript.ts';
 import {SidebarToggle} from '#/SidebarToggle.tsx';
+import type {EditorHost} from '#/types/host.ts';
 
 /*
  * Constants.
@@ -213,75 +215,96 @@ test('opening the deferred sidebar keeps the reader mounted and hands the drawer
   await expect.element(screen.getByRole('button', {name: 'Open sidebar', exact: true})).toHaveFocus();
 });
 
-test('pending sidebar boxes match the header, actions, label and three loaded rows within one pixel', async () => {
-  const previous = {width: window.innerWidth, height: window.innerHeight};
-  const choice = document.documentElement.dataset.sidebar;
-  const stored = localStorage.getItem(SIDEBAR_CHROME.storageKey);
-  onTestFinished(async () => {
-    await page.viewport(previous.width, previous.height);
-    if (stored === null) {
-      localStorage.removeItem(SIDEBAR_CHROME.storageKey);
-    } else {
-      localStorage.setItem(SIDEBAR_CHROME.storageKey, stored);
+test.each(['default', 'grouped'] as const)(
+  '%s pending sidebar boxes match the header, actions, label and three loaded rows within one pixel',
+  async grouping => {
+    const previous = {width: window.innerWidth, height: window.innerHeight};
+    const choice = document.documentElement.dataset.sidebar;
+    const stored = localStorage.getItem(SIDEBAR_CHROME.storageKey);
+    onTestFinished(async () => {
+      await page.viewport(previous.width, previous.height);
+      if (stored === null) {
+        localStorage.removeItem(SIDEBAR_CHROME.storageKey);
+      } else {
+        localStorage.setItem(SIDEBAR_CHROME.storageKey, stored);
+      }
+      if (choice === undefined) {
+        delete document.documentElement.dataset.sidebar;
+      } else {
+        document.documentElement.dataset.sidebar = choice;
+      }
+    });
+    await page.viewport(DESKTOP.width, DESKTOP.height);
+    localStorage.setItem(SIDEBAR_CHROME.storageKey, 'closed');
+    document.documentElement.dataset.sidebar = 'closed';
+    const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+    const summaries = ['One', 'Two', 'Three'].map(title => ({id: title, title, editedAt: 1}));
+    const store = {...base.store, list: async () => summaries, readKeptList: () => summaries};
+    const host: EditorHost = {
+      ...base,
+      store,
+      notebookGroups:
+        grouping === 'grouped'
+          ? [
+              {
+                key: 'local',
+                label: 'Local notebooks',
+                glyph: laptopGlyph,
+                store,
+                edit: base.paths.edit,
+                ownerKey: undefined
+              }
+            ]
+          : undefined
+    };
+    const query = new QueryClient();
+    onTestFinished(() => query.clear());
+    function LoadedSidebar(props: DeferredSidebarProps) {
+      return (
+        <AppProvider host={host} queryClient={query}>
+          <AppShell currentId={undefined} sidebarMount={props}>
+            {undefined}
+          </AppShell>
+        </AppProvider>
+      );
     }
-    if (choice === undefined) {
-      delete document.documentElement.dataset.sidebar;
-    } else {
-      document.documentElement.dataset.sidebar = choice;
-    }
-  });
-  await page.viewport(DESKTOP.width, DESKTOP.height);
-  localStorage.setItem(SIDEBAR_CHROME.storageKey, 'closed');
-  document.documentElement.dataset.sidebar = 'closed';
-  const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
-  const summaries = ['One', 'Two', 'Three'].map(title => ({id: title, title, editedAt: 1}));
-  const host = {...base, store: {...base.store, list: async () => summaries, readKeptList: () => summaries}};
-  const query = new QueryClient();
-  onTestFinished(() => query.clear());
-  function LoadedSidebar(props: DeferredSidebarProps) {
-    return (
-      <AppProvider host={host} queryClient={query}>
-        <AppShell currentId={undefined} sidebarMount={props}>
-          {undefined}
-        </AppShell>
-      </AppProvider>
+    const pending = createDeferred<{default: typeof LoadedSidebar}>();
+    const screen = await render(
+      <DeferredShell Sidebar={lazy(() => pending.promise)} Script={Script}>
+        <main>
+          <header data-page-bar>
+            <SidebarToggle placement="page" />
+          </header>
+          Reader
+        </main>
+      </DeferredShell>
     );
-  }
-  const pending = createDeferred<{default: typeof LoadedSidebar}>();
-  const screen = await render(
-    <DeferredShell Sidebar={lazy(() => pending.promise)} Script={Script}>
-      <main>
-        <header data-page-bar>
-          <SidebarToggle placement="page" />
-        </header>
-        Reader
-      </main>
-    </DeferredShell>
-  );
-  await screen.getByRole('button', {name: 'Open sidebar', exact: true}).click();
-  const sidebar = screen.getByRole('navigation', {name: 'Your notebooks'});
-  const before = readSidebarBoxes(sidebar.element());
-  const pendingRow = sidebar.element().querySelector('li')!;
-  const rowBox = pendingRow.getBoundingClientRect();
-  await cdp().send('Input.dispatchMouseEvent', {
-    type: 'mouseMoved',
-    x: rowBox.x + rowBox.width / 2,
-    y: rowBox.y + rowBox.height / 2
-  });
-  expect(pendingRow.matches(':hover')).toBe(false);
-  expect(getComputedStyle(pendingRow).backgroundImage).toBe('none');
-  expect(sidebar.element().querySelector('[data-sidebar-pending]')?.closest('[inert]')).not.toBeNull();
-  pending.resolve({default: LoadedSidebar});
-  await expect.element(sidebar.getByRole('link', {name: 'Three', exact: true})).toBeVisible();
-  const after = readSidebarBoxes(sidebar.element());
-  expect(before).toHaveLength(after.length);
-  for (const [index, box] of before.entries()) {
-    const next = after[index]!;
-    for (const axis of ['x', 'y', 'width', 'height'] as const) {
-      expect(Math.abs(box[axis] - next[axis]), `box ${index} ${axis}`).toBeLessThanOrEqual(1);
+    await screen.getByRole('button', {name: 'Open sidebar', exact: true}).click();
+    const sidebar = screen.getByRole('navigation', {name: 'Your notebooks'});
+    expect(sidebar.getByRole('heading').query()).toBeNull();
+    const before = readSidebarBoxes(sidebar.element());
+    const pendingRow = sidebar.element().querySelector('li')!;
+    const rowBox = pendingRow.getBoundingClientRect();
+    await cdp().send('Input.dispatchMouseEvent', {
+      type: 'mouseMoved',
+      x: rowBox.x + rowBox.width / 2,
+      y: rowBox.y + rowBox.height / 2
+    });
+    expect(pendingRow.matches(':hover')).toBe(false);
+    expect(getComputedStyle(pendingRow).backgroundImage).toBe('none');
+    expect(sidebar.element().querySelector('[data-sidebar-pending]')?.closest('[inert]')).not.toBeNull();
+    pending.resolve({default: LoadedSidebar});
+    await expect.element(sidebar.getByRole('link', {name: 'Three', exact: true})).toBeVisible();
+    const after = readSidebarBoxes(sidebar.element());
+    expect(before).toHaveLength(after.length);
+    for (const [index, box] of before.entries()) {
+      const next = after[index]!;
+      for (const axis of ['x', 'y', 'width', 'height'] as const) {
+        expect(Math.abs(box[axis] - next[axis]), `box ${index} ${axis}`).toBeLessThanOrEqual(1);
+      }
     }
   }
-});
+);
 
 /*
  * Helpers.
@@ -305,12 +328,13 @@ function Script({children}: {children: string}) {
 function readSidebarBoxes(sidebar: Element): DOMRect[] {
   const children = [...sidebar.children].filter(child => child.getAttribute('role') !== 'status');
   const section = sidebar.querySelector('section')!;
+  const heading = section.querySelector('h2')!;
   return [
     children[0]!,
     children[0]!.querySelector('svg')!,
     children[0]!.querySelector('svg + span')!,
     children[1]!,
-    section.querySelector('h2')!,
+    heading.parentElement?.tagName === 'DIV' ? heading.parentElement : heading,
     ...section.querySelectorAll('li'),
     children.at(-1)!
   ].map(element => element.getBoundingClientRect());
