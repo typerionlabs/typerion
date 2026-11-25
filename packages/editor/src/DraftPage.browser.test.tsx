@@ -896,6 +896,10 @@ test('a page going out of sight journals its latest edit, before typing rests', 
 });
 
 test("a notebook another tab saved over a closed tab's edits opens asking which to keep, and saves nothing", async () => {
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
   const savingTab = createBrowserStore();
   const {id} = await savingTab.create();
   const opened = await savingTab.open(id);
@@ -908,7 +912,7 @@ test("a notebook another tab saved over a closed tab's edits opens asking which 
 
   await expect.element(screen.getByRole('button', {name: 'Keep mine'})).toBeVisible();
   await expect.element(screen.getByRole('button', {name: 'Take theirs'})).toBeVisible();
-  await new Promise(resolve => setTimeout(resolve, SAVE_DELAY_MS * 2));
+  await vi.advanceTimersByTimeAsync(SAVE_DELAY_MS * 2);
   expect(save).not.toHaveBeenCalled();
   expect((await savingTab.open(id))?.savedText).toBe(`${opened!.text}\n`);
   const latest = (await savingTab.readSaved(id))!;
@@ -985,6 +989,10 @@ test('an editor with unsaved text takes nothing, and its save meets the conflict
 });
 
 test('the person’s own change elsewhere never follows, as before', async () => {
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
   const {id, agentTab, store, announce, saveAsAgent} = await createFollowedNotebook();
   const screen = await render(
     <Page
@@ -997,7 +1005,7 @@ test('the person’s own change elsewhere never follows, as before', async () =>
   await expect.element(title).toBeVisible();
   const saved = await saveAsAgent(REPLACEMENT_TITLE);
   announce({notebookId: id, version: saved});
-  await new Promise(resolve => setTimeout(resolve, SAVE_DELAY_MS * 3));
+  await vi.advanceTimersByTimeAsync(SAVE_DELAY_MS * 3);
   await expect.element(title).not.toHaveValue(REPLACEMENT_TITLE);
   await agentTab.remove(id);
 });
@@ -1302,6 +1310,10 @@ test('a rename opened while a followed version is being read stops its install, 
   }));
   await isReading.promise;
   await openRenameDraft(screen);
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
   read.resolve();
 
   await expectHeldBack(screen);
@@ -1349,6 +1361,10 @@ test('a rename opened while a version is read and then cancelled lets that versi
   // The saver is suspended while the follow reads, and a host's read still answers.
   expect(captured.api?.readNotebook().title).toBe(UNDER_A_TITLE);
   await openRenameDraft(screen);
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
   read.resolve();
   await expectHeldBack(screen);
 
@@ -2402,6 +2418,10 @@ async function renderUnderInstall() {
   const followed = createFollowedHost({id: UNDER_ID, text: UNDER_TEXT, sandboxOrigin: SANDBOX_ORIGIN});
   const screen = await render(<Page host={followed.host} queryClient={new QueryClient()} id={UNDER_ID} />);
   await expect.element(screen.getByRole('textbox', {name: 'Title'})).toBeVisible();
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
   return {followed, screen};
 }
 
@@ -2429,7 +2449,7 @@ function readGridCount(screen: RenderResult): HTMLElement {
  * @sideEffect Waits.
  */
 async function expectHeldBack(screen: RenderResult): Promise<void> {
-  await new Promise(resolve => setTimeout(resolve, FOLLOW_QUIET_MS * 3));
+  await vi.advanceTimersByTimeAsync(FOLLOW_QUIET_MS * 3);
   await expect.element(screen.getByRole('textbox', {name: 'Title'})).toHaveValue(UNDER_A_TITLE);
 }
 

@@ -5,7 +5,7 @@ import type {CheckOutcome} from '@typerionlabs/compiler/browser';
 import type {Notebook} from '@typerionlabs/format';
 import type * as RuntimeModule from '@typerionlabs/runtime';
 import {StrictMode} from 'react';
-import {beforeEach, expect, test, vi} from 'vitest';
+import {beforeEach, expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {page, userEvent} from 'vitest/browser';
 
@@ -679,6 +679,10 @@ test("a query's first run checks its columns but saves nothing, and the next edi
   const runtime = state.runtimes[0]!;
   await vi.waitFor(() => expect(runtime.host.run).toHaveBeenCalledTimes(1));
 
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
   runtime.report({
     channel: 'typerion-runtime',
     type: 'cell-finished',
@@ -693,8 +697,9 @@ test("a query's first run checks its columns but saves nothing, and the next edi
   expect(state.checks[1]!.notebook.cells.find(cell => cell.name === 'launches')).toMatchObject({
     columns: LAUNCH_COLUMNS
   });
-  await new Promise(resolve => setTimeout(resolve, SAVE_DELAY_MS * 2));
+  await vi.advanceTimersByTimeAsync(SAVE_DELAY_MS * 2);
   expect(save).not.toHaveBeenCalled();
+  vi.useRealTimers();
 
   const editor = await vi.waitFor(() => {
     const content = document.querySelector<HTMLElement>('.cm-content[aria-label="Source of cell note"]');
@@ -872,13 +877,17 @@ test('a saved SQL source renewal does not force DuckDB diagnostics', async () =>
   await vi.waitFor(() => expect(runtime.run).toHaveBeenCalledTimes(1));
   const installed = 'select launched from cell.missions';
 
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
   await saveAsAgent(notebook => withCellSource(notebook, 'launches', installed));
   await vi.waitFor(() => expect(state.checks).toHaveLength(2), {timeout: FOLLOW_QUIET_MS * 6});
   state.checks[1]!.resolve(successfulCheck(state.checks[1]!.notebook));
   await expect
     .element(page.getByRole('textbox', {name: 'Source of cell launches'}))
     .toHaveTextContent(installed);
-  await new Promise(resolve => setTimeout(resolve, FOLLOW_QUIET_MS));
+  await vi.advanceTimersByTimeAsync(FOLLOW_QUIET_MS);
 
   expect(runtime.checkSql).not.toHaveBeenCalled();
 });
@@ -896,13 +905,17 @@ test("a newer version saved into an R cell installs without reading webR's packa
   await vi.waitFor(() => expect(runtime.run).toHaveBeenCalledTimes(1));
   const installed = 'library(dplyr)\nlibrary(ggplot2)';
 
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
   await saveAsAgent(notebook => withCellSource(notebook, 'plot', installed));
   await vi.waitFor(() => expect(state.checks).toHaveLength(2), {timeout: FOLLOW_QUIET_MS * 6});
   state.checks[1]!.resolve(successfulCheck(state.checks[1]!.notebook));
   await expect
     .poll(() => document.querySelector('.cm-content[aria-label="Source of cell plot"]')?.textContent)
     .toContain('ggplot2');
-  await new Promise(resolve => setTimeout(resolve, FOLLOW_QUIET_MS));
+  await vi.advanceTimersByTimeAsync(FOLLOW_QUIET_MS);
 
   expect(runtime.checkRPackages).not.toHaveBeenCalled();
 });
@@ -927,6 +940,10 @@ test('two followers whose checks each pin the same package over an installed ver
   await vi.waitFor(() => expect(state.checks).toHaveLength(4), {timeout: FOLLOW_QUIET_MS * 6});
   const save = vi.spyOn(store, 'save');
 
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
   for (const checked of state.checks.slice(2)) {
     checked.resolve({kind: 'checked', result: {...successfulResult(checked.notebook), lockUpdates: PINNED}});
   }
@@ -937,7 +954,7 @@ test('two followers whose checks each pin the same package over an installed ver
   expect(answers).toEqual([answers[0], answers[0]]);
   expect(answers[0]).toMatchObject({kind: 'saved'});
   expect((await store.readSaved(OTHER_ID))?.savedText).toContain('numpy');
-  await new Promise(resolve => setTimeout(resolve, SAVE_DELAY_MS * 2));
+  await vi.advanceTimersByTimeAsync(SAVE_DELAY_MS * 2);
   expect(save).toHaveBeenCalledTimes(2);
   expect(page.getByRole('button', {name: 'Keep mine'}).query()).toBeNull();
 });

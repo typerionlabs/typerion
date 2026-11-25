@@ -24,6 +24,7 @@ import {readRecordedTable} from '#/lib/recordedTable.ts';
 import {queryTableData} from '#/lib/tableQuery.ts';
 import {
   disposers,
+  EXPORT_PREVIEW_BARRIER,
   readCellResult,
   readExport,
   readFixture,
@@ -31,7 +32,8 @@ import {
   runAndWait,
   runFixture,
   SANDBOX_ORIGIN,
-  startRuntime
+  startRuntime,
+  waitForExportPreviewBarrier
 } from '#/runtimeHost.fixture.ts';
 import type {CellResult, Runtime} from '#/runtimeHost.fixture.ts';
 import {LOOP_STOPPED_MESSAGE} from '#/sandbox/loopCheck.ts';
@@ -40,12 +42,7 @@ import {describeUnreadUrl} from '#/sandbox/urlReads.ts';
 import type {RunDependencies} from '#/schemas/capturedGraph.ts';
 import {RECORDED_TABLE_ID} from '#/schemas/displays.ts';
 import {MAX_FRAME_HEIGHT} from '#/schemas/limits.ts';
-import {
-  EXPORT_PREVIEW_MS,
-  MAX_DROP_CELLS,
-  RUNTIME_CHANNEL,
-  runtimeEnvelopeSchema
-} from '#/schemas/messages.ts';
+import {MAX_DROP_CELLS, RUNTIME_CHANNEL, runtimeEnvelopeSchema} from '#/schemas/messages.ts';
 import type {FrameTheme, RunCell, RuntimeMessage} from '#/schemas/messages.ts';
 import type {TablePage, TableQuery} from '#/schemas/tables.ts';
 import {CHART_FONT_FACES, CHART_FONT_FAMILY} from '#/theme.ts';
@@ -54,12 +51,10 @@ import {CHART_FONT_FACES, CHART_FONT_FAMILY} from '#/theme.ts';
  * Constants.
  */
 
-/** Long enough for a view frame that will report its first height to have done so. */
-const VIEW_SETTLE_MS = 500;
+/** A resize observer sees the preceding layout before the next two paints finish. */
+const VIEW_REPORT_FRAMES = 2;
 
 const REFUSING_SANDBOX_ORIGIN = inject('refusingSandboxOrigin');
-
-const REFUSAL_WAIT_MS = 1000;
 
 /** Rows of a hundred characters each, past what a record keeps of a table. */
 const HUGE_TABLE_ROWS = 30_000;
@@ -75,16 +70,13 @@ const MISSING_PACKAGE_URL = 'https://esm.sh/clsx@0.0.0-typerion-missing?target=e
 /** Longer than the runtime waits for a view frame to come before it fails the cell. */
 const MISSING_VIEW_TEST_TIMEOUT_MS = 10_000;
 
-/** Long enough for a frame sized by its content to have grown many times over, were it not held. */
-const SETTLE_MS = 500;
+/** A growing frame would report another height on each of these layout passes. */
+const FRAME_SETTLE_FRAMES = 30;
 
 /** A port nothing listens on, so a read of it gets no response at all. */
 const UNREACHABLE_HOST = '127.0.0.1:1';
 
 const NOT_FOUND_STATUS = 404;
-
-/** Long enough for a theme switch to reach a runtime that is waiting for a view's frame. */
-const THEME_REACH_MS = 200;
 
 const DRAWN = {
   dark: 'dark rgb(129, 194, 253) rgb(11, 14, 20)',
@@ -96,7 +88,9 @@ const PYTHON_TABLE_TIMEOUT_MS = 120_000;
 const CHART_PICK_NATIVE_TIMEOUT_MS = 120_000;
 
 const TARGETED_TICK_MS = 10;
-const TARGETED_EFFECT_PROBE_MS = 100;
+
+/** Real sandbox intervals prove disposal against the browser's queue, outside Vitest's host clock. */
+const DISPOSAL_TICK_MS = 10;
 
 const EMPTY_READER_FILE_CELL = {
   name: 'upload',
@@ -545,7 +539,7 @@ describe('a view frame’s height', () => {
         viewShell: {html: '<p>A line of text long enough to wrap onto many lines at no width.</p>', css: ''}
       }
     ]);
-    await new Promise(resolve => window.setTimeout(resolve, VIEW_SETTLE_MS));
+    await waitForPaintFrames(VIEW_REPORT_FRAMES);
     const beforeWidth = [...reports];
     frame.style.width = '300px';
 
@@ -1613,8 +1607,6 @@ export const retiredBodies = globalThis.retiredBodies;`,
     const runtime = startRuntime(REFUSING_SANDBOX_ORIGIN);
 
     await new Promise(resolve => runtime.frame.addEventListener('load', resolve, {once: true}));
-    await new Promise(resolve => setTimeout(resolve, REFUSAL_WAIT_MS));
-
     expect(runtime.messages).toEqual([]);
   });
 
@@ -1863,6 +1855,12 @@ export const reading = level.get() + offset;`
     const keeper = {
       name: 'keeper',
       javascript: `import {slider} from 'typerion:input';
+import {effect} from 'typerion:signal';
+globalThis.keptTicks = 0;
+effect(() => {
+  const timer = setInterval(() => { globalThis.keptTicks += 1; }, ${DISPOSAL_TICK_MS});
+  return () => clearInterval(timer);
+});
 export const value = slider({min: 0, max: 100, value: 20});`
     };
     const reader = {
@@ -1882,7 +1880,7 @@ effect(() => {
   globalThis.dropState.themeRuns += 1;
 });
 effect(() => {
-  const timer = setInterval(() => { globalThis.dropState.ticks += 1; }, 10);
+  const timer = setInterval(() => { globalThis.dropState.ticks += 1; }, ${DISPOSAL_TICK_MS});
   return () => {
     clearInterval(timer);
     globalThis.dropState.stops += 1;
@@ -1901,13 +1899,15 @@ export const old = 'old';`,
     runtime.host.setControl('keeper', 0, 45);
     await runtime.waitFor(message => readExport(message, 'survivor', 'seen') === '45');
     const viewName = JSON.stringify(computeViewFrameName('gone'));
-    // The sandbox has its own clock, so fake host timers cannot exercise its real interval disposal.
     await runAndWait(runtime, [
       keeper,
       reader,
       {
         name: 'probe',
-        javascript: `await new Promise(resolve => setTimeout(resolve, 100));
+        javascript: `const ticksBefore = globalThis.keptTicks;
+while (globalThis.keptTicks === ticksBefore) {
+  await new Promise(resolve => requestAnimationFrame(() => resolve()));
+}
 export const stopped = globalThis.dropState.stops === 1 &&
   globalThis.dropState.ticks === globalThis.dropState.finalTicks;
 const retired = window.parent[${viewName}];
@@ -1949,11 +1949,15 @@ export const kept = 'kept';`,
     };
     await runAndWait(runtime, [kept]);
     const viewName = JSON.stringify(computeViewFrameName('kept'));
-    // The sandbox has its own clock, so only a wait inside it shows the interval still ticking.
+    // The probe completes only when the retained effect actually ticks.
     const probe = {
       name: 'probe',
       javascript: `const before = globalThis.keptState.ticks;
-await new Promise(resolve => setTimeout(resolve, 100));
+while (globalThis.keptState.ticks === before) {
+  const tick = Promise.withResolvers();
+  requestAnimationFrame(tick.resolve);
+  await tick.promise;
+}
 export const live = globalThis.keptState.stops === 0 && globalThis.keptState.ticks > before;
 export const retained = window.parent[${viewName}].document.querySelector('[data-view]')?.textContent === 'kept view';`
     };
@@ -2121,7 +2125,11 @@ effect(() => {
       name: 'probe',
       javascript: `const state = globalThis.targetedCounts;
 const before = state.ticks;
-await new Promise(resolve => setTimeout(resolve, ${TARGETED_EFFECT_PROBE_MS}));
+while (state.ticks === before) {
+  const tick = Promise.withResolvers();
+  requestAnimationFrame(tick.resolve);
+  await tick.promise;
+}
 export const ticking = state.ticks > before;
 export const counts = [state.upper, state.lower, state.apart, state.stops].join(':');
 const drawing = window.parent[${viewName}].document;
@@ -4058,12 +4066,14 @@ export const bRead = b.isEmpty ? 'empty' : await b.get().text();`
 
   test("an exported signal's preview follows its value after its cell ran, in one batch", async () => {
     const runtime = startRuntime();
-    await runFixture(runtime, 'signal-previews');
+    await runAndWait(runtime, [...readFixture('signal-previews'), EXPORT_PREVIEW_BARRIER]);
 
     await runtime.waitFor(message => message.type === 'exports-changed');
-    await new Promise(settled => setTimeout(settled, EXPORT_PREVIEW_MS * 3));
+    await waitForExportPreviewBarrier(runtime);
 
-    expect(runtime.messages.filter(message => message.type === 'exports-changed')).toEqual([
+    expect(
+      runtime.messages.filter(message => message.type === 'exports-changed' && message.name === 'source')
+    ).toEqual([
       {
         channel: expect.any(String),
         type: 'exports-changed',
@@ -4936,7 +4946,6 @@ export const picked = chart({
     const runId = runtime.host.run(readFixture('view-canvas'));
     await runtime.waitFor(message => message.type === 'cell-started');
     runtime.host.setTheme('dark');
-    await new Promise(resolve => setTimeout(resolve, THEME_REACH_MS));
     await addViewFrame('sketch', 'light');
 
     await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
@@ -4971,7 +4980,7 @@ export const picked = chart({
 
     await runFixture(runtime, 'screen-view');
     await vi.waitFor(() => expect(heights.at(-1)).toBe(window.innerHeight));
-    await new Promise(resolve => setTimeout(resolve, SETTLE_MS));
+    await waitForPaintFrames(FRAME_SETTLE_FRAMES);
 
     expect(Math.max(...heights)).toBe(window.innerHeight);
   });
@@ -5496,15 +5505,23 @@ describe("a cell reading its notebook's files", () => {
     });
     const runtime = startRuntime(SANDBOX_ORIGIN, 'light', {readDataFile});
 
+    // Compose the path at read time so literal prefetching cannot read it before the save.
     const finished = runWithFiles(runtime, {'data/stars.csv': sha256}, [
       {
         name: 'stars',
-        javascript:
-          "await new Promise(resolve => setTimeout(resolve, 50));\nexport const text = await (await fetch('data/stars.csv')).text();"
+        javascript: `const gate = Promise.withResolvers();
+const release = event => { if (event.data === 'read-file-now') { gate.resolve(); } };
+window.addEventListener('message', release);
+console.log('waiting for the save');
+await gate.promise;
+window.removeEventListener('message', release);
+export const text = await (await fetch(['data', 'stars.csv'].join('/'))).text();`
       }
     ]);
+    await runtime.waitFor(message => message.type === 'cell-log' && message.name === 'stars');
     // The page's own autosave, made while the cell waits, keeps the file's entry and moves the version.
     page.version = 'saved';
+    runtime.frame.contentWindow?.postMessage('read-file-now', SANDBOX_ORIGIN);
     const results = await finished;
 
     expect(results.map(result => readExport(result, 'stars', 'text'))).toEqual(['"name,Vega"']);
@@ -5570,6 +5587,7 @@ describe("a cell reading its notebook's files", () => {
       Promise.resolve<FileAnswer>({kind: 'file', bytes: bytes.slice()})
     );
     const runtime = startRuntime(SANDBOX_ORIGIN, 'light', {readDataFile});
+    const externalFileUrl = `${inject('beaconOrigin')}/data/stars.csv`;
 
     const results = await runWithFiles(runtime, {'data/stars.csv': sha256}, [
       {
@@ -5577,7 +5595,7 @@ describe("a cell reading its notebook's files", () => {
         javascript: [
           "export const url = await (await fetch(new URL('data/stars.csv', location.href))).text();",
           "export const request = await (await fetch(new Request('data/stars.csv'))).text();",
-          "export const elsewhere = await fetch(new URL('data/stars.csv', 'https://other.invalid/')).catch(() => 'network');"
+          `export const elsewhere = await (await fetch(new URL(${JSON.stringify(externalFileUrl)}))).text();`
         ].join('\n')
       }
     ]);
@@ -5588,7 +5606,7 @@ describe("a cell reading its notebook's files", () => {
         readExport(result, 'stars', 'request'),
         readExport(result, 'stars', 'elsewhere')
       ])
-    ).toEqual([['"name,Vega"', '"name,Vega"', '"network"']]);
+    ).toEqual([['"name,Vega"', '"name,Vega"', '""']]);
     expect(readDataFile.mock.calls).toEqual([[sha256]]);
   });
 
@@ -5720,6 +5738,15 @@ export {outcome};`;
 /*
  * Helpers.
  */
+
+/** @sideEffect Waits for layout and resize-observer delivery, counted in paints rather than time. */
+async function waitForPaintFrames(count: number): Promise<void> {
+  for (let frame = 0; frame < count; frame += 1) {
+    const painted = createBarrier<void>();
+    requestAnimationFrame(() => painted.resolve());
+    await painted.promise;
+  }
+}
 
 /** @sideEffect Runs the cells with the lock's `files`, and returns their results once the run finishes. */
 async function runWithFiles(

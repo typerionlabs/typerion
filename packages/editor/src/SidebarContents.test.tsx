@@ -29,6 +29,7 @@ const DESKTOP = {width: 1280, height: 900};
 const PHONE = {width: 390, height: 844};
 const FIRST_EDITOR = '.cm-content[aria-label="Source of cell cell-1"]';
 const TITLE_FIELD = 'textarea[aria-label="Title"]';
+const EDITOR_READY_MS = 10_000;
 
 /*
  * Tests.
@@ -681,13 +682,16 @@ function readAnnouncements(): string[] {
 }
 
 async function waitForFirstEditor(): Promise<HTMLElement> {
-  return vi.waitFor(() => {
-    const found = document.querySelector<HTMLElement>(FIRST_EDITOR);
-    if (found === null) {
-      throw new Error('The notebook editor is not ready.');
-    }
-    return found;
-  });
+  return vi.waitFor(
+    () => {
+      const found = document.querySelector<HTMLElement>(FIRST_EDITOR);
+      if (found === null) {
+        throw new Error('The notebook editor is not ready.');
+      }
+      return found;
+    },
+    {timeout: EDITOR_READY_MS}
+  );
 }
 
 async function prepareSidebar(): Promise<void> {

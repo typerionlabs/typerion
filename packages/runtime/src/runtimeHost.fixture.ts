@@ -8,7 +8,7 @@ import {inject} from 'vite-plus/test';
 import {createRuntimeHost} from '#/createRuntimeHost.ts';
 import type {FileAnswer, RuntimeHost, RuntimeLoad} from '#/createRuntimeHost.ts';
 import {BROWSER_HOLDS_NO_FILES} from '#/dataFileSentences.ts';
-import type {FrameTheme, RuntimeMessage} from '#/schemas/messages.ts';
+import type {FrameTheme, RunCell, RuntimeMessage} from '#/schemas/messages.ts';
 import type {PackageStores} from '#/schemas/packageStores.ts';
 
 /*
@@ -40,6 +40,13 @@ const CAPTURED_GRAPH_FIXTURE = inject('capturedGraphFixture');
 
 /** Each test's teardowns, which its suite runs after each test. */
 export const disposers: (() => void)[] = [];
+
+/** A later independent preview marks completion of every already-queued preview timer. */
+export const EXPORT_PREVIEW_BARRIER: RunCell = {
+  name: 'preview-barrier',
+  javascript: `import {slider} from 'typerion:input';
+export const ready = slider({min: 0, max: 1, value: 0});`
+};
 
 /*
  * Helpers.
@@ -120,6 +127,17 @@ export function readFixture(fixtureName: string): (typeof BUILT_FIXTURES)[string
 export async function runAndWait(runtime: Runtime, cells: (typeof BUILT_FIXTURES)[string]): Promise<void> {
   const runId = runtime.host.run(cells);
   await runtime.waitFor(message => message.type === 'run-finished' && message.runId === runId);
+}
+
+/** @sideEffect Waits for an independent preview queued after the runtime's earlier preview work. */
+export async function waitForExportPreviewBarrier(runtime: Runtime): Promise<void> {
+  runtime.host.setControl(EXPORT_PREVIEW_BARRIER.name, 0, 1);
+  await runtime.waitFor(
+    message =>
+      message.type === 'exports-changed' &&
+      message.name === EXPORT_PREVIEW_BARRIER.name &&
+      message.exports.some(entry => entry.name === 'ready' && entry.preview === 'signal 1')
+  );
 }
 
 export function readFixturePackages(fixtureName: string): ReadonlyMap<string, string> {

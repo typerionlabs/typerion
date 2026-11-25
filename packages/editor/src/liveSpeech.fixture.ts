@@ -3,6 +3,8 @@
  * text that assistive tech can read, the way a polite region reports it.
  */
 
+import {vi} from 'vitest';
+
 /*
  * Types.
  */
@@ -19,6 +21,9 @@ export type LiveSpeech = {
 
 const LIVE_REGION = '[role="status"], [role="alert"], [role="log"], [aria-live]';
 
+/** Covers deferred polite announcements without making their latency a functional-test budget. */
+const SPEECH_OBSERVATION_MS = 1_500;
+
 /*
  * Helpers.
  */
@@ -34,19 +39,34 @@ export function recordLiveSpeech(root: Element = document.body): LiveSpeech {
   for (const region of root.querySelectorAll(LIVE_REGION)) {
     lastByRegion.set(region, readSpokenText(region));
   }
-  const observer = new MutationObserver(() => {
+  const observer = new MutationObserver(records => {
     for (const region of root.querySelectorAll(LIVE_REGION)) {
       const text = readSpokenText(region);
       const last = lastByRegion.get(region);
       lastByRegion.set(region, text);
       const added = readAddedText(last ?? '', text);
-      if (added !== '' && checkSpeaks(region, last)) {
+      if (added !== '' && checkHasSpeechMutation(region, records) && checkSpeaks(region, last)) {
         spoken.push(added);
       }
     }
   });
   observer.observe(root, {subtree: true, childList: true, characterData: true, attributes: true});
   return {read: () => spoken, stop: () => observer.disconnect()};
+}
+
+/** @sideEffect Advances deferred announcement timers while speech is observed. */
+export async function observeDeferredSpeech(): Promise<void> {
+  await vi.advanceTimersByTimeAsync(SPEECH_OBSERVATION_MS);
+}
+
+/** Removing an expired message changes a log's text without producing a new utterance. */
+function checkHasSpeechMutation(region: Element, records: readonly MutationRecord[]): boolean {
+  return records.some(record => {
+    if (record.type === 'childList' && record.addedNodes.length === 0) {
+      return false;
+    }
+    return region.contains(record.target) || [...record.addedNodes].some(node => node.contains(region));
+  });
 }
 
 /**

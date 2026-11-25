@@ -10,12 +10,12 @@ import {readRecordedView} from '@typerionlabs/runtime/recording';
 import type {RecordedCellSnapshot, RecordedViewSnapshot} from '@typerionlabs/runtime/recording';
 import {runtimeEnvelopeSchema} from '@typerionlabs/runtime/schemas';
 import * as v from 'valibot';
-import {expect, onTestFinished, test} from 'vitest';
+import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {commands, page, userEvent} from 'vitest/browser';
 
 import {claimPageReload} from '#/lib/pageReload.ts';
-import {recordLiveSpeech} from '#/liveSpeech.fixture.ts';
+import {observeDeferredSpeech, recordLiveSpeech} from '#/liveSpeech.fixture.ts';
 import {NotebookReader} from '#/NotebookReader.tsx';
 import type {ReaderBrowser} from '#/NotebookReader.tsx';
 import {NEWER_PAGE, READER_PAGE_VERSION} from '#/readerPage.ts';
@@ -40,8 +40,6 @@ const SILENT_SANDBOX_ORIGIN = 'http://silent.localhost:9';
 /** Room past the runtime's load time for the page to draw the sentence. */
 const LOAD_MARGIN_MS = 5000;
 
-/** How long a test listens after what it waits for, so a second utterance would be heard. */
-const LISTEN_MS = 1500;
 const REPLACEMENT_ORIGIN = `http://replacement-reader.localhost:${SANDBOX_PORT}`;
 const NEAR_SCREEN_GAP_PX = 200;
 const PAGE_ADDRESS = 'https://milo.example/notebooks/stars';
@@ -637,6 +635,10 @@ test(
 test(
   "a reader page names the cells that failed as it opens, once, and a cell a reader's move makes fail",
   async () => {
+    vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
     const source = await prepare(
       [
         sliderCell(5, 1),
@@ -659,8 +661,7 @@ test(
     await nudgeAmount(1);
     await expect.element(screen.getByText(/Out of range\./), {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
     await expect.poll(() => moving.read(), {timeout: LOAD_TIMEOUT_MS}).toEqual(['Cell limit failed.']);
-    // Long enough for a second voice, as the error text itself, to be heard if there were one.
-    await new Promise(resolve => setTimeout(resolve, LISTEN_MS));
+    await observeDeferredSpeech();
     moving.stop();
     expect(moving.read()).toEqual(['Cell limit failed.']);
   },
@@ -991,7 +992,7 @@ function waitForStart(cellName: string): Promise<void> {
       const heard = parsed.success ? parsed.output.event : undefined;
       if (heard?.type === 'cell-started' && heard.name === cellName) {
         window.removeEventListener('message', hear);
-        setTimeout(resolve);
+        requestAnimationFrame(() => resolve());
       }
     };
     window.addEventListener('message', hear);

@@ -1,5 +1,5 @@
 import '#/index.css';
-import {expect, test, vi} from 'vitest';
+import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 
 import {Button} from '#/Button.tsx';
@@ -20,6 +20,10 @@ const TIP = 'You have 100 notebooks, the most an account holds. Delete one to ma
  */
 
 test('a tap opens a toggletip, and the tap outside that closes it does nothing else', async () => {
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
   const onPressBehind = vi.fn();
   const screen = await render(
     <>
@@ -35,14 +39,6 @@ test('a tap opens a toggletip, and the tap outside that closes it does nothing e
   await tapFinger(screen.getByRole('button', {name: 'Run'}).element());
 
   await expect.element(screen.getByRole('tooltip', {includeHidden: true})).not.toBeInTheDocument();
-  await wait(PRESS_FALLBACK_MS);
+  await vi.advanceTimersByTimeAsync(PRESS_FALLBACK_MS);
   expect(onPressBehind).not.toHaveBeenCalled();
 });
-
-/*
- * Helpers.
- */
-
-function wait(ms: number): Promise<void> {
-  return new Promise(resolve => setTimeout(resolve, ms));
-}

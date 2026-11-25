@@ -152,24 +152,32 @@ test('a day picked from the calendar is sent at once, as an ISO day', async () =
 });
 
 test('a day typed past the max is marked invalid and not sent', async () => {
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
   const onChange = vi.fn();
   const screen = await render(<DatePicker {...LAUNCH} max="2026-10-28" onChange={onChange} />);
 
   await userEvent.click(screen.getByRole('spinbutton', {name: /day/}));
   await userEvent.keyboard('30');
-  await wait(TYPING_SETTLED_MS);
+  await vi.advanceTimersByTimeAsync(TYPING_SETTLED_MS);
 
   expect(onChange).not.toHaveBeenCalled();
   await expect.element(screen.getByRole('group', {name: 'Launch'})).toHaveAttribute('data-invalid');
 });
 
 test('a range typed end first is sent start then end', async () => {
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
   const onChange = vi.fn();
   const screen = await render(<DateRangePicker {...WEEK} onChange={onChange} />);
 
   await userEvent.click(screen.getByRole('spinbutton', {name: /day/}).first());
   await userEvent.keyboard('25');
-  await wait(TYPING_SETTLED_MS);
+  await vi.advanceTimersByTimeAsync(TYPING_SETTLED_MS);
 
   expect(onChange).toHaveBeenLastCalledWith(['2026-10-18', '2026-10-25']);
 });
@@ -194,6 +202,10 @@ test('a time in a fixed zone marks today as that zone has it', async () => {
 });
 
 test('a time typed into the hour its zone skips moves forward by that hour, as the clocks do', async () => {
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
   const onChange = vi.fn();
   const screen = await render(
     <DatePicker
@@ -207,7 +219,7 @@ test('a time typed into the hour its zone skips moves forward by that hour, as t
 
   await userEvent.click(screen.getByRole('spinbutton', {name: /hour/}));
   await userEvent.keyboard('{ArrowUp}');
-  await wait(TYPING_SETTLED_MS);
+  await vi.advanceTimersByTimeAsync(TYPING_SETTLED_MS);
 
   expect(onChange).toHaveBeenLastCalledWith('2026-03-08T03:30');
 });
@@ -267,6 +279,10 @@ for (const [kind, Picker] of [
   ['range', (props: {isDisabled?: boolean; onChange: () => void}) => <DateRangePicker {...WEEK} {...props} />]
 ] as const) {
   test(`a ${kind} typed then disabled and enabled before it settles sends nothing, even on leaving`, async () => {
+    vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
     const onChange = vi.fn();
     const screen = await render(<Picker onChange={onChange} />);
     const day = screen.getByRole('spinbutton', {name: /day/}).first();
@@ -275,7 +291,7 @@ for (const [kind, Picker] of [
     await userEvent.keyboard('20');
     await screen.rerender(<Picker onChange={onChange} isDisabled />);
     await screen.rerender(<Picker onChange={onChange} />);
-    await wait(TYPING_SETTLED_MS);
+    await vi.advanceTimersByTimeAsync(TYPING_SETTLED_MS);
     await userEvent.click(document.body);
 
     expect(onChange).not.toHaveBeenCalled();
@@ -476,10 +492,6 @@ function formatLongDay(day: string): string {
   return new Intl.DateTimeFormat('en-US', {dateStyle: 'long', timeZone: 'UTC'}).format(
     new Date(`${day}T00:00Z`)
   );
-}
-
-function wait(ms: number): Promise<void> {
-  return new Promise(resolve => setTimeout(resolve, ms));
 }
 
 /** The day with its own value, as a page keeps it. */

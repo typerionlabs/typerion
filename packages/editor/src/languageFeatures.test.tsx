@@ -128,12 +128,17 @@ test(
   async () => {
     await openNotebook();
     await coolPointerHover();
+    vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
     const word = await findWord('use', 'speed', 'last');
     await userEvent.hover(word.line, {position: word.position});
-    await new Promise(resolve => setTimeout(resolve, PASSING_POINTER_MS));
+    await vi.advanceTimersByTimeAsync(PASSING_POINTER_MS);
     await userEvent.hover(document.body, {position: OUTSIDE_CODE_POSITION});
-    await new Promise(resolve => setTimeout(resolve, HOVER_ANSWERED_MS));
+    await vi.advanceTimersByTimeAsync(HOVER_ANSWERED_MS);
     expect(document.querySelector(HOVER_DOCS)).toBeNull();
+    vi.useRealTimers();
 
     await userEvent.hover(word.line, {position: word.position});
     await expect

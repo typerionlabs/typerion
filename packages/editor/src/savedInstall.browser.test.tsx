@@ -93,6 +93,10 @@ test(
     const untouchedOutput = readExportsGroup('unrelated');
     await nudgeAmount(2);
     await waitForExport('controls', 'seen', '7');
+    vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
 
     await saveAsAgent(notebook => {
       const changed = withCellSource(notebook, 'changed', 'export const value = 2;');
@@ -113,7 +117,7 @@ test(
     expect(readExport('unrelated', 'identity')).toBe(identity);
     await expect.element(page.getByRole('slider', {name: 'Amount'})).toHaveValue('7');
     expect(readExport('controls', 'seen')).toBe('7');
-    await new Promise(resolve => setTimeout(resolve, SAVE_DELAY_MS * 2));
+    await vi.advanceTimersByTimeAsync(SAVE_DELAY_MS * 2);
     expect(save).not.toHaveBeenCalled();
   },
   TEST_TIMEOUT_MS
@@ -133,6 +137,10 @@ test(
       .toContain('also mine');
     const save = vi.spyOn(store, 'save');
     const installed = 'export const a = 2;';
+    vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
 
     const version = await saveAsAgent(notebook => withCellSource(notebook, 'first', installed));
     await expect.poll(() => readSource('first'), {timeout: FOLLOW_TIMEOUT_MS}).toBe(installed);
@@ -142,8 +150,9 @@ test(
     await userEvent.keyboard('{ControlOrMeta>}{Shift>}z{/Shift}{/ControlOrMeta}');
 
     expect(readSource('first')).toBe(installed);
-    await new Promise(resolve => setTimeout(resolve, SAVE_DELAY_MS * 2));
+    await vi.advanceTimersByTimeAsync(SAVE_DELAY_MS * 2);
     expect(save).not.toHaveBeenCalled();
+    vi.useRealTimers();
     await userEvent.click(readContent('second'));
     await userEvent.keyboard('{ControlOrMeta>}z{/ControlOrMeta}');
     expect(readSource('second')).toBe('export const b = 1;');
@@ -176,13 +185,18 @@ test(
     await expect.element(page.getByRole('textbox', {name: 'Source of cell first'})).not.toBeInTheDocument();
     const runtime = page.getByTitle('Notebook runtime').element();
     const reads = vi.spyOn(store, 'readSaved');
+    vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
 
     await saveAsAgent(notebook => withCellSource(notebook, 'second', readTallSource('second', 2)));
     await expect.poll(() => reads.mock.calls.length, {timeout: FOLLOW_TIMEOUT_MS}).toBeGreaterThan(0);
-    await new Promise(resolve => setTimeout(resolve, FOLLOW_QUIET_MS));
+    await vi.advanceTimersByTimeAsync(FOLLOW_QUIET_MS);
 
     await expectPreviewMode();
     expect(page.getByTitle('Notebook runtime').element()).toBe(runtime);
+    vi.useRealTimers();
     await selectMode('Edit');
     await expect
       .poll(() => readSource('second'), {timeout: LOAD_TIMEOUT_MS})
@@ -504,11 +518,16 @@ test(
       []
     );
     const reads = vi.spyOn(store, 'readSaved');
+    vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
     await saveAsAgent(notebook => withCellSource(notebook, 'first', 'export const first = 3;'));
     await expect.poll(() => reads.mock.calls.length, {timeout: FOLLOW_TIMEOUT_MS}).toBeGreaterThan(1);
-    await new Promise(resolve => setTimeout(resolve, FOLLOW_QUIET_MS));
+    await vi.advanceTimersByTimeAsync(FOLLOW_QUIET_MS);
     expect(countLines()).toBe(1);
     await expect.element(values.getByText('1', {exact: true})).toBeVisible();
+    vi.useRealTimers();
     await userEvent.click(line);
 
     await expect.element(values.getByText('3', {exact: true}), {timeout: LOAD_TIMEOUT_MS}).toBeVisible();

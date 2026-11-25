@@ -1,9 +1,8 @@
 import axe from 'axe-core';
-import {expect, test} from 'vitest';
-import {page, userEvent} from 'vitest/browser';
+import {afterEach, beforeEach, expect, test, vi} from 'vitest';
+import {commands, page, userEvent} from 'vitest/browser';
 
-import {createDeferred} from '#/async.fixture.ts';
-import {recordLiveSpeech} from '#/liveSpeech.fixture.ts';
+import {observeDeferredSpeech, recordLiveSpeech} from '#/liveSpeech.fixture.ts';
 import type {LiveSpeech} from '#/liveSpeech.fixture.ts';
 import {pressRunAll, renderRunnablePage} from '#/runtimePage.fixture.tsx';
 
@@ -15,9 +14,6 @@ import {pressRunAll, renderRunnablePage} from '#/runtimePage.fixture.tsx';
 const LOAD_TIMEOUT_MS = 60_000;
 
 const TEST_TIMEOUT_MS = 120_000;
-
-/** How long a test listens after what it waits for, so a late or second utterance would be heard. */
-const LISTEN_MS = 1500;
 
 /** `chart` fails, `after` reads it and is skipped, and `first` and `apart` run. */
 const ONE_FAILURE = notebookOf([
@@ -66,6 +62,14 @@ const HELD_BY_ONE = notebookOf([
  * Tests.
  */
 
+beforeEach(() => {
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 test(
   'opening a notebook speaks its check and the cells that failed, and a pressed cell that fails is named once',
   async () => {
@@ -84,6 +88,8 @@ test(
     expect(
       await speakDuring(() => userEvent.click(page.getByRole('button', {name: 'Run cell apart'})))
     ).toEqual(['Cell apart ran. Exports four.']);
+    // `axe` schedules its audit with the platform's timers.
+    vi.useRealTimers();
     expect((await axe.run(document.body)).violations).toEqual([]);
   },
   TEST_TIMEOUT_MS
@@ -218,9 +224,7 @@ test(
   async () => {
     await renderRunnablePage(notebookOf([['bad', "export const value: number = 'wrong';"]]));
     await expect.element(page.getByText(/^1 type error · \d+ ms$/), {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
-    const quiet = createDeferred<void>();
-    setTimeout(quiet.resolve, LISTEN_MS);
-    await quiet.promise;
+    await observeDeferredSpeech();
     for (const attempt of [1, 2]) {
       expect(
         await speakDuring(() => userEvent.click(page.getByRole('button', {name: 'Run cell bad'}))),
@@ -244,6 +248,8 @@ async function openSettled(text: string, cellCount: number): Promise<ReturnType<
     })
     .toBeVisible();
   await expect.poll(() => readSettledCount(), {timeout: LOAD_TIMEOUT_MS}).toBe(cellCount);
+  await commands.waitForRuntimeIdle();
+  await observeDeferredSpeech();
   return screen;
 }
 
@@ -265,7 +271,15 @@ function readHeldCount(): number {
 async function speakDuring(act: () => Promise<unknown>): Promise<readonly string[]> {
   const speech = recordLiveSpeech();
   await act();
-  await expect.poll(() => speech.read().length, {timeout: LOAD_TIMEOUT_MS}).toBeGreaterThan(0);
+  await expect
+    .poll(
+      async () => {
+        await observeDeferredSpeech();
+        return speech.read().length;
+      },
+      {timeout: LOAD_TIMEOUT_MS}
+    )
+    .toBeGreaterThan(0);
   return settleSpeech(speech);
 }
 
@@ -290,7 +304,7 @@ async function speakAfter(
 
 /** @sideEffect Listens a little longer, then stops recording. */
 async function settleSpeech(speech: LiveSpeech): Promise<readonly string[]> {
-  await new Promise(resolve => setTimeout(resolve, LISTEN_MS));
+  await observeDeferredSpeech();
   speech.stop();
   return speech.read();
 }

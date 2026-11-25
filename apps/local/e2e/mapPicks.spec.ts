@@ -108,6 +108,10 @@ for (const map of MAPS) {
   test(`${map.language} countries take keys at once while a pick reruns the cell`, async ({page}) => {
     test.setTimeout(2 * LOAD_MS);
     const {chart, result} = await openMap(page, map);
+    await chart.focus();
+    await page.keyboard.press('Home');
+    await page.keyboard.press('Enter');
+    await expect(result).toHaveText(map.first, {timeout: RERUN_MS});
     // Hold redraws until the keys have landed, without assuming how long either takes.
     const shapes = Promise.withResolvers<void>();
     await page.route('**/data/countries-110m.json', async route => {
@@ -115,10 +119,6 @@ for (const map of MAPS) {
       await route.fallback();
     });
     try {
-      await chart.focus();
-      await page.keyboard.press('Home');
-      await page.keyboard.press('Enter');
-      await expect(result).toHaveText(map.first, {timeout: RERUN_MS});
       for (const key of ['Escape', 'Home', 'ArrowRight', 'Enter']) {
         await page.keyboard.press(key);
       }

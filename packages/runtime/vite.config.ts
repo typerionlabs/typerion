@@ -148,7 +148,12 @@ export default defineConfig({
           browser: {
             enabled: true,
             provider: playwright(),
-            commands: {watchRequests, readRequests, cacheTestAssets, reportTestAssets},
+            commands: {
+              watchRequests,
+              readRequests,
+              cacheTestAssets,
+              reportTestAssets
+            },
             headless: true,
             screenshotFailures: false,
             instances: [

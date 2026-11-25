@@ -679,6 +679,10 @@ test('on a phone a timing gives way whole, its unit before its number, and is ne
 });
 
 test('at desktop width Run shows its word, and no tooltip repeats it', async () => {
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
   await holdViewport(DESKTOP_PX);
   const cell = {name: 'planets', language: 'ts' as const, source: 'export const a = 1;'};
   const screen = await render(
@@ -707,8 +711,7 @@ test('at desktop width Run shows its word, and no tooltip repeats it', async () 
   run.element().focus();
   await userEvent.keyboard('{Shift>}{Tab}{/Shift}{Tab}');
   await expect.element(run).toHaveFocus();
-  // Past the delay, so a tooltip that would open has opened.
-  await new Promise(resolve => setTimeout(resolve, TOOLTIP_WAIT_MS));
+  await vi.advanceTimersByTimeAsync(TOOLTIP_WAIT_MS);
 
   expect(screen.getByRole('tooltip', {includeHidden: true}).query()).toBeNull();
 });

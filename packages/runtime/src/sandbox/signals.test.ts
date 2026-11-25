@@ -1,4 +1,4 @@
-import {describe, expect, test} from 'vite-plus/test';
+import {describe, expect, test, vi} from 'vite-plus/test';
 
 import {beginTracking, computed, effect, setEffectErrorHandler, signal} from '#/sandbox/signals.ts';
 
@@ -248,7 +248,9 @@ describe('signals', () => {
     const pong = signal(0);
     const stops = [effect(() => pong.set(ping.get() + 1)), effect(() => ping.set(pong.get() + 1))];
 
-    await settle();
+    await vi.waitFor(() =>
+      expect(String(errors[0])).toContain('Effects kept setting signals for one another without settling')
+    );
     for (const stop of stops) {
       stop();
     }
@@ -262,6 +264,6 @@ describe('signals', () => {
  */
 
 /** Waits past the microtasks the effects run in. */
-function settle(): Promise<void> {
-  return new Promise(resolve => setTimeout(resolve));
+async function settle(): Promise<void> {
+  await Promise.resolve();
 }

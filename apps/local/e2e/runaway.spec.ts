@@ -1,5 +1,3 @@
-import {setTimeout as wait} from 'node:timers/promises';
-
 import {choosePreview, openNotebookText} from './page.fixture.ts';
 import {expect, test} from './test.fixture.ts';
 
@@ -63,6 +61,8 @@ test('a notebook whose last visit froze opens without that cell and runs the res
   page,
   context
 }) => {
+  const now = Date.now();
+  await page.clock.setFixedTime(now);
   const frozen = NOTEBOOK.replace(
     'function down(n: number): number {\n  return down(n + 1) + 1;\n}\nexport const deep = down(0);',
     'function spin(): Promise<void> {\n  return Promise.resolve().then(spin);\n}\nvoid spin();\nexport const deep = 0;'
@@ -77,7 +77,7 @@ test('a notebook whose last visit froze opens without that cell and runs the res
       return JSON.parse(localStorage.getItem(key)!).cells.includes('deep');
     })
   );
-  await wait(STUCK_WAIT_MS);
+  await page.clock.setFixedTime(now + STUCK_WAIT_MS);
   await page.close({runBeforeUnload: false});
   const reopened = await context.newPage();
   await reopened.goto(url);

@@ -1,7 +1,7 @@
 import '#/index.css';
 import {act, Component, useState} from 'react';
 import type {ReactNode} from 'react';
-import {expect, test, vi} from 'vitest';
+import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {userEvent} from 'vitest/browser';
 
@@ -52,6 +52,10 @@ test('a toggletip describes its control while closed, a click opens it at a meas
 });
 
 test('the click outside that closes a toggletip does nothing else, then or later', async () => {
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
   const onPressBehind = vi.fn();
   const screen = await render(
     <>
@@ -67,7 +71,7 @@ test('the click outside that closes a toggletip does nothing else, then or later
   await userEvent.click(screen.getByRole('button', {name: 'Run'}));
 
   await expect.element(screen.getByRole('tooltip', {includeHidden: true})).not.toBeInTheDocument();
-  await wait(PRESS_FALLBACK_MS);
+  await vi.advanceTimersByTimeAsync(PRESS_FALLBACK_MS);
   expect(onPressBehind).not.toHaveBeenCalled();
 });
 
@@ -164,8 +168,4 @@ class Caught extends Component<CaughtProps, {hasError: boolean}> {
   override render() {
     return this.state.hasError ? undefined : this.props.children;
   }
-}
-
-function wait(ms: number): Promise<void> {
-  return new Promise(resolve => setTimeout(resolve, ms));
 }

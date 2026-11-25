@@ -1605,9 +1605,13 @@ test(
     await userEvent.click(screen.getByRole('radio', {name: 'Edit', exact: true}).element());
     await expect.poll(readRunStamp, {timeout: LOAD_TIMEOUT_MS}).toMatch(RUN_STAMP);
     const firstStamp = readRunStamp();
+    vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
     await pressRunAll();
     await expect.poll(readRunStamp, {timeout: LOAD_TIMEOUT_MS}).not.toBe(firstStamp);
-    await new Promise(resolve => setTimeout(resolve, 2 * SAVE_DELAY_MS));
+    await vi.advanceTimersByTimeAsync(2 * SAVE_DELAY_MS);
 
     expect(await readSavedCranPins(host.store)).toEqual(pinned);
   },

@@ -1,7 +1,7 @@
 import '#/index.css';
 import {QueryClient} from '@tanstack/react-query';
 import {LinkProvider} from '@typerionlabs/ui';
-import {beforeEach, expect, onTestFinished, test} from 'vitest';
+import {beforeEach, expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import type {RenderResult} from 'vitest-browser-react';
 import {cdp, page} from 'vitest/browser';
@@ -9,7 +9,6 @@ import type {CDPSession, Locator} from 'vitest/browser';
 
 import {AppProvider} from '#/AppProvider.tsx';
 import {AppShell} from '#/AppShell.tsx';
-import {createDeferred} from '#/async.fixture.ts';
 import {resetBrowserStore} from '#/browserStore.fixture.ts';
 import {createBrowserStore} from '#/createBrowserStore.ts';
 import {createMemoryHost} from '#/host.fixture.ts';
@@ -38,6 +37,10 @@ const SHEET_EDGE_TOLERANCE_PX = 1;
 beforeEach(resetBrowserStore);
 
 test('a coarse refusal stays explained and prevents creation or a picker', async () => {
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
   const previousViewport = {width: window.innerWidth, height: window.innerHeight};
   const previousStoredChoice = localStorage.getItem(SIDEBAR_CHROME.storageKey);
   const previousChoice = document.documentElement.dataset.sidebar;
@@ -131,12 +134,11 @@ test('a coarse refusal stays explained and prevents creation or a picker', async
       protocol
     );
   }
-  const pressSettled = createDeferred<void>();
-  setTimeout(() => pressSettled.resolve(), PRESS_FALLBACK_MS);
-  await pressSettled.promise;
+  vi.advanceTimersByTime(PRESS_FALLBACK_MS);
   expect(hasOpenedPicker).toBe(false);
   expect(await store.list()).toEqual(before);
   await expect.element(homeHeading).toBeInTheDocument();
+  vi.useRealTimers();
 
   policy.refusal = undefined;
   for (const notify of listeners) {

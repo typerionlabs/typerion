@@ -1,5 +1,6 @@
-import {afterEach, describe, expect, test} from 'vite-plus/test';
+import {afterEach, describe, expect, test, vi} from 'vite-plus/test';
 
+import {createBarrier} from '#/barrier.fixture.ts';
 import {createStyleMirror} from '#/sandbox/packageStyles.ts';
 
 /*
@@ -33,7 +34,7 @@ describe('createStyleMirror', () => {
     const style = runtime.createElement('style');
     style.textContent = '.chart { color: red; }';
     runtime.head.append(style);
-    await waitForMirror();
+    await waitForMirror(view, ['.chart { color: red; }', VIEW_OWN_CSS]);
 
     expect(readHeadStyles(view)).toEqual(['.chart { color: red; }', VIEW_OWN_CSS]);
   });
@@ -50,7 +51,7 @@ describe('createStyleMirror', () => {
     const adopted = new (runtime.defaultView as Window & typeof globalThis).CSSStyleSheet();
     adopted.replaceSync('.adopted { color: green; }');
     runtime.adoptedStyleSheets = [adopted];
-    await waitForMirror();
+    await waitForMirror(early, ['.inserted { color: blue; }\n.adopted { color: green; }']);
     const late = addDocument();
     mirror.attach(late);
 
@@ -70,7 +71,7 @@ describe('createStyleMirror', () => {
     const style = runtime.createElement('style');
     style.textContent = '.later { color: blue; }';
     runtime.head.append(style);
-    await waitForMirror();
+    await waitForMirror(kept, ['.later { color: blue; }']);
 
     expect(readHeadStyles(gone)).toEqual([]);
     expect(readHeadStyles(kept)).toEqual(['.later { color: blue; }']);
@@ -86,7 +87,7 @@ describe('createStyleMirror, keeping views still', () => {
     link.rel = 'stylesheet';
     link.href = 'data:text/css,.linked{color:red}';
     runtime.head.append(link);
-    await waitForMirror();
+    await vi.waitFor(() => expect(Boolean(view.head.querySelector('link')?.sheet)).toBe(true));
     const mirrored = view.head.querySelector('link');
     const writes: MutationRecord[] = [];
     new MutationObserver(records => writes.push(...records)).observe(view.head, {
@@ -96,11 +97,11 @@ describe('createStyleMirror, keeping views still', () => {
     });
 
     runtime.body.append(runtime.createElement('div'));
-    await waitForMirror();
+    await Promise.resolve();
     const style = runtime.createElement('style');
     style.textContent = '.later { color: blue; }';
     runtime.head.append(style);
-    await waitForMirror();
+    await waitForMirror(view, ['.later { color: blue; }']);
 
     expect(view.head.querySelector('link')).toBe(mirrored);
     expect(writes.flatMap(record => [...record.removedNodes])).toEqual([]);
@@ -115,11 +116,11 @@ describe('createStyleMirror, keeping views still', () => {
     const style = runtime.createElement('style');
     style.textContent = '.first { color: red; }';
     runtime.head.append(style);
-    await waitForMirror();
+    await waitForMirror(view, ['.first { color: red; }']);
 
     frames.splice(frames.indexOf(frames[1] as HTMLIFrameElement), 1)[0]?.remove();
     style.textContent = '.second { color: blue; }';
-    await waitForMirror();
+    await waitForMirror(view, ['.first { color: red; }']);
 
     expect(readHeadStyles(view)).toEqual(['.first { color: red; }']);
   });
@@ -141,9 +142,12 @@ function addDocument(): Document {
   return frameDocument;
 }
 
-/** The mirror copies a microtask after a mutation observer hears the change, which is one itself. */
-function waitForMirror(): Promise<void> {
-  return new Promise(resolve => setTimeout(resolve, 0));
+/** Waits for the mirror's observable styles after mutation delivery. */
+async function waitForMirror(target: Document, expected: readonly string[]): Promise<void> {
+  const turn = createBarrier<void>();
+  queueMicrotask(() => turn.resolve());
+  await turn.promise;
+  await vi.waitFor(() => expect(readHeadStyles(target)).toEqual(expected));
 }
 
 function readHeadStyles(target: Document): readonly string[] {

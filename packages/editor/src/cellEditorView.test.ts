@@ -79,15 +79,12 @@ test('an install closes an open completion list, signature help and rename field
   await expect.poll(() => completionStatus(view.state)).toBe('active');
 
   editor.replaceSource(INSTALLED);
-  await settleEditor();
-
-  expect(completionStatus(view.state)).toBeNull();
-  expect(parent.querySelector('.cm-typerion-signature')).toBeNull();
+  await expect.poll(() => completionStatus(view.state)).toBeNull();
+  await expect.poll(() => parent.querySelector('.cm-typerion-signature')).toBeNull();
   openRenameAt(view, 7);
   await vi.waitFor(() => expect(parent.querySelector('.cm-typerion-rename')).not.toBeNull());
   editor.replaceSource(OPENED);
-  await settleEditor();
-  expect(parent.querySelector('.cm-typerion-rename')).toBeNull();
+  await expect.poll(() => parent.querySelector('.cm-typerion-rename')).toBeNull();
 });
 
 test('F2 in an R cell opens the rename field, which says why its names stay as they are', async () => {
@@ -261,15 +258,6 @@ function createService(): CellLanguageService {
     readImportableSpecifiers: vi.fn(() => []),
     cancel: vi.fn()
   } as unknown as CellLanguageService;
-}
-
-async function settleEditor(): Promise<void> {
-  await new Promise<void>(resolve => {
-    requestAnimationFrame(() => resolve());
-  });
-  await new Promise<void>(resolve => {
-    setTimeout(resolve, 0);
-  });
 }
 
 /** @sideEffect Opens the hover at the cursor, as `Mod-k Mod-i` does. */

@@ -105,12 +105,20 @@ test('a repeated CDN 403 names the package and manual Retry runs it', async ({pa
 });
 
 test('a waiting cell body is not mistaken for a stalled package', async ({page}) => {
+  await page.clock.install();
   await openNotebookText(
     page,
     'patient.typerion.md',
-    `---\ntyperion: 1\n---\n\n\`\`\`ts {#patient}\nawait new Promise(resolve => setTimeout(resolve, ${PATIENT_MS}));\nexport const waited = true;\n\`\`\`\n`
+    `---\ntyperion: 1\n---\n\n\`\`\`ts {#patient}\nconst held = new Promise(resolve => setTimeout(resolve, ${PATIENT_MS}));\nconsole.log('The body is waiting.');\nawait held;\nexport const waited = true;\n\`\`\`\n`
   );
   const original = await page.locator('iframe[title="Notebook runtime"]').elementHandle();
+  await expect(page.getByRole('region', {name: 'Output of cell patient'})).toContainText(
+    'The body is waiting.',
+    {
+      timeout: RUN_MS
+    }
+  );
+  await page.clock.runFor(PATIENT_MS);
   await expect(page.getByRole('region', {name: 'Output of cell patient'})).toContainText('true', {
     timeout: RUN_MS
   });

@@ -1,9 +1,8 @@
 import '#/index.css';
 import axe from 'axe-core';
-import {expect, test, vi} from 'vitest';
+import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 
-import {createDeferred} from '#/async.fixture.ts';
 import {ResultOutput} from '#/ResultOutput.tsx';
 import {IDLE_RUN} from '#/runStates.ts';
 import type {CellRun} from '#/runStates.ts';
@@ -61,6 +60,10 @@ test.each(STATES)(
 );
 
 test('a quick replacement never flashes a mark, while a slow replacement marks until success', async () => {
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
   const draw = (run: CellRun) => (
     <ResultOutput cellName="a" run={run} label="heading">
       <p>110</p>
@@ -80,12 +83,11 @@ test('a quick replacement never flashes a mark, while a slow replacement marks u
   try {
     await screen.rerender(draw({...GOOD, status: 'running'}));
     await screen.rerender(draw({...GOOD, completedRevision: 2}));
-    const quickWindow = createDeferred<void>();
-    window.setTimeout(() => quickWindow.resolve(), BUSY_DELAY_MS * 2);
-    await quickWindow.promise;
+    vi.advanceTimersByTime(BUSY_DELAY_MS * 2);
     expect(marks).toEqual(new Set());
     await screen.rerender(draw({...GOOD, status: 'running'}));
-    await vi.waitFor(() => expect(output).toHaveAttribute('data-outdated'));
+    vi.advanceTimersByTime(BUSY_DELAY_MS);
+    await expect.element(output).toHaveAttribute('data-outdated');
     expect(output).toHaveAccessibleDescription('From an earlier run · Running again');
     await screen.rerender(draw({...GOOD, completedRevision: 3}));
     expect(output).not.toHaveAttribute('data-outdated');

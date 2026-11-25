@@ -1,12 +1,11 @@
 import '#/index.css';
 import {QueryClient} from '@tanstack/react-query';
 import {downloadGlyph, IconButton, settingsGlyph} from '@typerionlabs/ui';
-import {expect, test, vi} from 'vitest';
+import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {page, userEvent} from 'vitest/browser';
 
 import {AppProvider} from '#/AppProvider.tsx';
-import {createDeferred} from '#/async.fixture.ts';
 import {CellMenu} from '#/CellMenu.tsx';
 import {DraftTitleMenu} from '#/DraftTitleMenu.tsx';
 import {createMemoryHost, SAMPLE_ID} from '#/host.fixture.ts';
@@ -70,14 +69,17 @@ test.each(['cell', 'title', 'row'] as const)(
     );
     await userEvent.keyboard('{Tab}');
     await expect.element(page.getByRole('tooltip', {includeHidden: true})).toBeInTheDocument();
+    vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
     const trigger = page.getByRole('button', {name: nameBySurface[surface], exact: true});
     trigger.element().focus();
     await userEvent.hover(trigger);
-    const delay = createDeferred<void>();
-    setTimeout(delay.resolve, TOOLTIP_WAIT_MS);
-    await delay.promise;
+    vi.advanceTimersByTime(TOOLTIP_WAIT_MS);
     await expect.element(trigger).toHaveAccessibleName(nameBySurface[surface]);
     await expect.poll(() => page.getByRole('tooltip', {includeHidden: true}).query()).toBeNull();
+    vi.useRealTimers();
     await userEvent.click(trigger);
     const labels =
       surface === 'cell'

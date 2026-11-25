@@ -327,5 +327,5 @@ function finishRun(run: Run, namespace: Readonly<Record<string, unknown>> = {}):
 
 /** Lets queued effects run. */
 async function settle(): Promise<void> {
-  await new Promise(resolve => setTimeout(resolve));
+  await Promise.resolve();
 }

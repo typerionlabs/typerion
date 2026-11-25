@@ -1,6 +1,6 @@
 import '#/index.css';
 import {useState} from 'react';
-import {expect, test} from 'vitest';
+import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 
 import {editGlyph, previewGlyph} from '#/glyphs.tsx';
@@ -62,12 +62,16 @@ test('under a finger, an option shown as its icon alone reaches a full target bo
 });
 
 test('tapping either mode icon selects it without leaving a tooltip on screen', async () => {
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
   const screen = await render(<ModeChoice />);
   for (const {label} of MODES.toReversed()) {
     const option = screen.getByRole('radio', {name: label});
     await tapFinger(option.element());
     await expect.element(option).toBeChecked();
-    await new Promise<void>(resolve => setTimeout(resolve, TOOLTIP_DELAY_MS * 2));
+    await vi.advanceTimersByTimeAsync(TOOLTIP_DELAY_MS * 2);
     expect(screen.getByRole('tooltip', {includeHidden: true}).query()).toBeNull();
   }
 });

@@ -1,8 +1,7 @@
 import '#/index.css';
-import {expect, test} from 'vitest';
+import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 
-import {createDeferred} from '#/async.fixture.ts';
 import {ResultOutput} from '#/ResultOutput.tsx';
 import {applyRuntimeMessage, IDLE_RUN, NO_RUN} from '#/runStates.ts';
 import type {CellRun} from '#/runStates.ts';
@@ -27,6 +26,10 @@ const GOOD = applyRuntimeMessage(NO_RUN, {
  */
 
 test('a published record stays unmarked until a successful live result replaces it', async () => {
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
   const recorded = {...GOOD, completedRevision: 0};
   const draw = (run: CellRun) => (
     <ResultOutput cellName="a" run={run} label="overlay">
@@ -38,9 +41,7 @@ test('a published record stays unmarked until a successful live result replaces 
   await expect.element(output).not.toHaveAttribute('data-outdated');
   expect(output.element().textContent).toBe('110');
   await screen.rerender(draw({...recorded, status: 'running'}));
-  const recordedWindow = createDeferred<void>();
-  window.setTimeout(() => recordedWindow.resolve(), BUSY_DELAY_MS * 2);
-  await recordedWindow.promise;
+  vi.advanceTimersByTime(BUSY_DELAY_MS * 2);
   await expect.element(output).not.toHaveAttribute('data-outdated');
   await screen.rerender(draw({...recorded, status: 'failed', error: 'Failed'}));
   await expect.element(output).not.toHaveAttribute('data-outdated');

@@ -1,6 +1,6 @@
 import axe from 'axe-core';
 import {useState} from 'react';
-import {expect, onTestFinished, test} from 'vitest';
+import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {page, userEvent} from 'vitest/browser';
 
@@ -41,12 +41,16 @@ test("an icon button's tooltip shows its shortcut, and the button names that key
 });
 
 test('a held-back tooltip stays closed on focus, and opens once it is let through', async () => {
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
   const screen = await render(<HeldTooltip isDisabled />);
   await userEvent.keyboard('{Tab}');
   await expect.element(screen.getByRole('button', {name: 'Run cell a'})).toHaveFocus();
-  // Past the delay, so a tooltip that would open has opened.
-  await new Promise(resolve => setTimeout(resolve, TOOLTIP_DELAY_MS * 2));
+  await vi.advanceTimersByTimeAsync(TOOLTIP_DELAY_MS * 2);
   expect(screen.getByRole('tooltip', {includeHidden: true}).query()).toBeNull();
+  vi.useRealTimers();
 
   await screen.rerender(<HeldTooltip isDisabled={false} />);
   await userEvent.keyboard('{Shift>}{Tab}{/Shift}{Tab}');

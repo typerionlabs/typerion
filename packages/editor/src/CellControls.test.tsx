@@ -146,9 +146,6 @@ export const length = contents.length;
 \${cell.upload.length}
 `;
 
-/** Past the text control's settle, so what was typed has gone to the cell. */
-const TEXT_SENT_MS = 400;
-
 /** Long enough for a playing clock to pass its first second. */
 const CLOCK_TIMEOUT_MS = 5000;
 
@@ -203,13 +200,12 @@ test(
     const field = screen.getByRole('textbox', {name: 'note'});
     await expect.element(field, {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
 
+    const output = screen.getByRole('region', {name: 'Output of cell words'});
     await userEvent.type(field, 'hel');
-    // Past the settle, so the cell hears "hel" and runs while the rest is typed.
-    await new Promise(resolve => setTimeout(resolve, TEXT_SENT_MS));
+    await waitForText(output, /echoed"hel"/, LOAD_TIMEOUT_MS);
     await userEvent.type(field, 'lo');
     await userEvent.tab();
 
-    const output = screen.getByRole('region', {name: 'Output of cell words'});
     await waitForText(output, /echoed"hello"/, LOAD_TIMEOUT_MS);
     await expect.element(field).toHaveValue('hello');
   },

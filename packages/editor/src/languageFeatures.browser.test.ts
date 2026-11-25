@@ -405,12 +405,16 @@ test.each([
   {host: 'a silent host', search: () => new Promise<never>(() => {})},
   {host: 'a rejecting host', search: () => Promise.reject(new Error('The catalogue is down.'))}
 ])('$host leaves the cells above and the built-ins in place, with no error', async ({search}) => {
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
   const view = mountSpecifierEditor(vi.fn(search));
 
   expect(startCompletion(view)).toBe(true);
 
   await expect.poll(() => readLabels(view)).toEqual(['cell:config', 'typerion:signal']);
-  await new Promise(resolve => setTimeout(resolve, PAST_PAUSE_MS));
+  await vi.advanceTimersByTimeAsync(PAST_PAUSE_MS);
   expect(readLabels(view)).toEqual(['cell:config', 'typerion:signal']);
 });
 

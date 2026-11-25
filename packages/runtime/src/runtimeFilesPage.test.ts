@@ -1,5 +1,6 @@
 import {afterEach, describe, expect, test, vi} from 'vite-plus/test';
 
+import {createBarrier} from '#/barrier.fixture.ts';
 import {OTHER_BYTES, PINNED_BYTES, copyBytes} from '#/runtimeFiles.fixture.ts';
 import type * as RuntimeFiles from '#/runtimeFiles.ts';
 import {RUNTIME_FILES_PORT_MESSAGE, RUNTIME_FILES_READY_MESSAGE} from '#/runtimeFiles.ts';
@@ -36,6 +37,8 @@ const ports: MessagePort[] = [];
 
 /** The page's own bound on requests waiting at once. */
 const MAX_WAITING_REQUESTS = 64;
+
+const PORT_DRAINED = 'test-port-drained';
 
 /*
  * Tests.
@@ -165,9 +168,17 @@ describe('startRuntimeFilesPage', () => {
     const framePorts = await Promise.all(
       Array.from({length: MAX_WAITING_REQUESTS + 1}, () => openPort(page))
     );
-    const waiting = framePorts.slice(1).map(port => askOn(port, {id: 1, key: 'webr/R.wasm'}));
-    // Every waiting request reaches the page before the one past the bound.
-    await new Promise(resolve => setTimeout(resolve, 50));
+    const admitted = createBarrier<void>();
+    const accepted = {count: 0};
+    const waiting = framePorts.slice(1).map(port =>
+      askOn(port, {id: 1, key: 'webr/R.wasm'}, () => {
+        accepted.count += 1;
+        if (accepted.count === MAX_WAITING_REQUESTS) {
+          admitted.resolve();
+        }
+      })
+    );
+    await admitted.promise;
     const refused = await askOn(framePorts[0] as MessagePort, {id: 1, key: 'webr/R.wasm'});
     expect(refused).toEqual([
       {id: 1, error: 'This page is answering too many requests to take webr/R.wasm.'}
@@ -253,7 +264,8 @@ async function openPort(page: Page): Promise<MessagePort> {
 /** Every answer to one request, through its last, which holds its bytes or why there are none. */
 function askOn(
   port: MessagePort,
-  request: {readonly id: number; readonly key: string}
+  request: {readonly id: number; readonly key: string},
+  onAccepted?: () => void
 ): Promise<RuntimeFileAnswer[]> {
   const answers: RuntimeFileAnswer[] = [];
   return new Promise(resolve => {
@@ -262,6 +274,9 @@ function askOn(
         return;
       }
       answers.push(event.data);
+      if ('accepted' in event.data) {
+        onAccepted?.();
+      }
       if ('bytes' in event.data || 'error' in event.data) {
         port.removeEventListener('message', onAnswer);
         resolve(answers);
@@ -284,15 +299,23 @@ function streamParts(parts: readonly Uint8Array[]): ReadableStream<Uint8Array> {
   });
 }
 
-/** The first answer on the channel, or undefined when none arrives within a short wait. */
+/** The first answer before a marker drains both directions of the port's message queue. */
 async function askOnce(channel: MessageChannel, request: object): Promise<unknown> {
-  const answer = await new Promise(resolve => {
-    setTimeout(() => resolve(undefined), 50);
-    channel.port2.addEventListener('message', event => resolve(event.data));
-    channel.port2.start();
-    channel.port2.postMessage(request);
+  const drained = createBarrier<void>();
+  const state: {answer: unknown} = {answer: undefined};
+  channel.port2.addEventListener('message', event => {
+    if (event.data === PORT_DRAINED) {
+      drained.resolve();
+    } else if (state.answer === undefined) {
+      state.answer = event.data;
+    }
   });
+  channel.port1.addEventListener('message', () => channel.port1.postMessage(PORT_DRAINED), {once: true});
+  channel.port1.start();
+  channel.port2.start();
+  channel.port2.postMessage(request);
+  await drained.promise;
   channel.port1.close();
   channel.port2.close();
-  return answer;
+  return state.answer;
 }

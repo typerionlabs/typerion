@@ -188,6 +188,8 @@ test('offline Download captures live edits and all metadata, then its native fil
   await chooseNotebook(page, NOTEBOOK_TEXT);
   await expect(page).toHaveURL(EDIT_PATH);
   await expectImportedEditor(page);
+  // The dev server loads result components separately from the editor.
+  await expect(page.getByRole('treegrid', {name: 'Exports of cell answer'})).toContainText('42');
   const originalAddress = page.url();
   const originalId = EDIT_PATH.exec(originalAddress)![1];
   const [opening] = await readNotebooks(page, [NOTEBOOK_TEXT]);

@@ -1,16 +1,19 @@
 import {afterEach, describe, expect, test} from 'vite-plus/test';
 
-import {disposers, runAndWait, startRuntime} from '#/runtimeHost.fixture.ts';
+import {
+  disposers,
+  EXPORT_PREVIEW_BARRIER,
+  runAndWait,
+  startRuntime,
+  waitForExportPreviewBarrier
+} from '#/runtimeHost.fixture.ts';
 import type {Runtime} from '#/runtimeHost.fixture.ts';
-import {EXPORT_PREVIEW_MS, MAX_CELL_TEXT_LENGTH, MAX_CELL_TEXT_VALUES} from '#/schemas/messages.ts';
+import {MAX_CELL_TEXT_LENGTH, MAX_CELL_TEXT_VALUES} from '#/schemas/messages.ts';
 import type {RunCell, RuntimeMessage} from '#/schemas/messages.ts';
 
 /*
  * Constants.
  */
-
-/** Independent sandbox work finishes after any export-preview timer scheduled by the failed origin. */
-const EXPORT_PREVIEW_BARRIER_MS = EXPORT_PREVIEW_MS * 2;
 
 const PRODUCER: RunCell = {
   name: 'values',
@@ -212,18 +215,15 @@ const object = {
 };
 export const value = computed(() => object);`
       },
-      {
-        name: 'barrier',
-        javascript: `await new Promise(resolve => setTimeout(resolve, ${EXPORT_PREVIEW_BARRIER_MS}));
-export const ready = true;`
-      }
+      EXPORT_PREVIEW_BARRIER
     ]);
+    await waitForExportPreviewBarrier(runtime);
 
     expect(runtime.messages.filter(message => message.type === 'cell-failed')).toMatchObject([
       {name: 'origin'}
     ]);
     expect(runtime.messages.filter(message => message.type === 'cell-finished')).toMatchObject([
-      {name: 'barrier', exports: [{name: 'ready', preview: 'true'}]}
+      {name: EXPORT_PREVIEW_BARRIER.name, exports: [{name: 'ready', preview: 'signal 0'}]}
     ]);
     expect(
       runtime.messages.filter(message => message.type === 'exports-changed' && message.name === 'origin')

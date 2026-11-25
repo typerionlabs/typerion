@@ -1,6 +1,6 @@
 import {Script} from 'node:vm';
 
-import {describe, expect, it} from 'vitest';
+import {describe, expect, it, vi} from 'vitest';
 
 import {computeSvgCanvasScript} from '#/sandbox/r/rSvgCanvas.ts';
 
@@ -168,14 +168,12 @@ describe('the chart font in the Worker', () => {
       "url('http://sandbox.test/fonts/typerion-sans-latin-600.woff2')"
     ]);
     expect(fontState()).toBe('loading');
-    await new Promise(resolve => setTimeout(resolve, 0));
-    expect(fontState()).toBe('ready');
+    await vi.waitFor(() => expect(fontState()).toBe('ready'));
   });
 
   it("says why it didn't load", async () => {
     const {fontState} = openDevice(Promise.reject(new Error('404')));
-    await new Promise(resolve => setTimeout(resolve, 0));
-    expect(fontState()).toBe("The chart font didn't load: Error: 404");
+    await vi.waitFor(() => expect(fontState()).toBe("The chart font didn't load: Error: 404"));
   });
 });
 

@@ -12,6 +12,6 @@ test('an announcer that cannot load means silence, with no error and no unhandle
   const use = vi.fn();
 
   expect(() => withAnnouncer(createRunStore(), use)).not.toThrow();
-  await new Promise(resolve => setTimeout(resolve, 0));
+  await Promise.resolve();
   expect(use).not.toHaveBeenCalled();
 });

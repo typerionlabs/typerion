@@ -1,5 +1,6 @@
 import {afterEach, describe, expect, test, vi} from 'vite-plus/test';
 
+import {createBarrier} from '#/barrier.fixture.ts';
 import {OTHER_BYTES, PINNED_BYTES, TEST_FILE, copyBytes} from '#/runtimeFiles.fixture.ts';
 import type * as RuntimeFiles from '#/runtimeFiles.ts';
 import {createRuntimeFileReader} from '#/sandbox/runtimeFileReader.ts';
@@ -22,6 +23,7 @@ const channels: MessageChannel[] = [];
  */
 
 afterEach(() => {
+  vi.useRealTimers();
   for (const channel of channels.splice(0)) {
     channel.port1.close();
     channel.port2.close();
@@ -89,9 +91,12 @@ describe('createRuntimeFileReader', () => {
   });
 
   test("falls back to the CDN when the page doesn't acknowledge in time, and asks it nothing more", async () => {
+    vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+    const sent = createBarrier<void>();
     const asked = vi.fn();
     const port = createPage(request => {
       asked(request);
+      sent.resolve();
       return [];
     });
     const onFallback = vi.fn();
@@ -101,14 +106,18 @@ describe('createRuntimeFileReader', () => {
       onFallback,
       ackTimeoutMs: 50
     });
-    expect(new Uint8Array(await reader.read('webr/R.wasm'))).toEqual(PINNED_BYTES);
+    const reading = reader.read('webr/R.wasm');
+    await sent.promise;
+    await vi.advanceTimersByTimeAsync(50);
+    expect(new Uint8Array(await reading)).toEqual(PINNED_BYTES);
     await reader.read('webr/R.wasm');
-    await new Promise(resolve => setTimeout(resolve, 10));
+    await vi.waitFor(() => expect(asked).toHaveBeenCalledTimes(1));
     expect(onFallback.mock.calls).toEqual([['webr/R.wasm', 'no answer within 50 ms']]);
     expect(asked).toHaveBeenCalledTimes(1);
   });
 
   test('waits for slow bytes, with no timer, once the page has acknowledged', async () => {
+    vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
     const channel = new MessageChannel();
     channels.push(channel);
     channel.port2.addEventListener('message', event => {
@@ -118,6 +127,7 @@ describe('createRuntimeFileReader', () => {
       setTimeout(() => channel.port2.postMessage({id, bytes: copyBytes(PINNED_BYTES)}), 1_000);
     });
     channel.port2.start();
+    const acknowledged = waitForPortMessage(channel.port1);
     const fetchUpstream = vi.fn(async () => copyBytes(PINNED_BYTES));
     const onFallback = vi.fn();
     // Wide enough that a loaded machine still delivers the acknowledgement inside it.
@@ -127,17 +137,22 @@ describe('createRuntimeFileReader', () => {
       onFallback,
       ackTimeoutMs: 500
     });
-    expect(new Uint8Array(await reader.read('webr/R.wasm'))).toEqual(PINNED_BYTES);
+    const reading = reader.read('webr/R.wasm');
+    await acknowledged;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(new Uint8Array(await reading)).toEqual(PINNED_BYTES);
     expect(fetchUpstream).not.toHaveBeenCalled();
     expect(onFallback).not.toHaveBeenCalled();
   });
 
   test('falls back to the CDN and stops asking when the page goes quiet after acknowledging', async () => {
+    vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
     const asked = vi.fn();
     const port = createPage(request => {
       asked(request);
       return [{id: request.id, accepted: true}];
     });
+    const acknowledged = waitForPortMessage(port);
     const onFallback = vi.fn();
     const reader = createRuntimeFileReader({
       port,
@@ -145,25 +160,28 @@ describe('createRuntimeFileReader', () => {
       onFallback,
       answerStallMs: 100
     });
-    expect(new Uint8Array(await reader.read('webr/R.wasm'))).toEqual(PINNED_BYTES);
+    const reading = reader.read('webr/R.wasm');
+    await acknowledged;
+    await vi.advanceTimersByTimeAsync(100);
+    expect(new Uint8Array(await reading)).toEqual(PINNED_BYTES);
     await reader.read('webr/R.wasm');
     expect(onFallback.mock.calls).toEqual([['webr/R.wasm', 'it stopped answering for 100 ms']]);
     expect(asked).toHaveBeenCalledTimes(1);
   });
 
   test('keeps waiting past the quiet window while the page reports progress', async () => {
+    vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+    const incoming = createBarrier<number>();
     const channel = new MessageChannel();
     channels.push(channel);
     channel.port2.addEventListener('message', event => {
       const {id} = event.data as RuntimeFileRequest;
       channel.port2.postMessage({id, accepted: true});
-      for (const delay of [60, 120, 180]) {
-        setTimeout(() => channel.port2.postMessage({id, progress: delay}), delay);
-      }
-      setTimeout(() => channel.port2.postMessage({id, bytes: copyBytes(PINNED_BYTES)}), 240);
+      incoming.resolve(id);
     });
     channel.port2.start();
     const fetchUpstream = vi.fn(async () => copyBytes(PINNED_BYTES));
+    const acknowledged = waitForPortMessage(channel.port1);
     const reader = createRuntimeFileReader({
       port: channel.port1,
       fetchUpstream,
@@ -171,7 +189,18 @@ describe('createRuntimeFileReader', () => {
       // Each gap between the page's messages is under it, and the whole read is over it.
       answerStallMs: 100
     });
-    expect(new Uint8Array(await reader.read('webr/R.wasm'))).toEqual(PINNED_BYTES);
+    const reading = reader.read('webr/R.wasm');
+    const id = await incoming.promise;
+    await acknowledged;
+    for (const progress of [60, 120, 180]) {
+      const delivered = waitForPortMessage(channel.port1);
+      await vi.advanceTimersByTimeAsync(60);
+      channel.port2.postMessage({id, progress});
+      await delivered;
+    }
+    await vi.advanceTimersByTimeAsync(60);
+    channel.port2.postMessage({id, bytes: copyBytes(PINNED_BYTES)});
+    expect(new Uint8Array(await reading)).toEqual(PINNED_BYTES);
     expect(fetchUpstream).not.toHaveBeenCalled();
   });
 
@@ -180,9 +209,9 @@ describe('createRuntimeFileReader', () => {
     channels.push(channel);
     channel.port2.addEventListener('message', event => {
       channel.port2.postMessage({id: (event.data as RuntimeFileRequest).id, accepted: true});
-      setTimeout(() => channel.port2.close(), 10);
     });
     channel.port2.start();
+    const acknowledged = waitForPortMessage(channel.port1);
     const onFallback = vi.fn();
     const reader = createRuntimeFileReader({
       port: channel.port1,
@@ -190,7 +219,10 @@ describe('createRuntimeFileReader', () => {
       onFallback,
       answerStallMs: 60_000
     });
-    expect(new Uint8Array(await reader.read('webr/R.wasm'))).toEqual(PINNED_BYTES);
+    const reading = reader.read('webr/R.wasm');
+    await acknowledged;
+    channel.port2.close();
+    expect(new Uint8Array(await reading)).toEqual(PINNED_BYTES);
     expect(onFallback.mock.calls).toEqual([['webr/R.wasm', 'its port closed']]);
   });
 
@@ -223,6 +255,13 @@ describe('createRuntimeFileReader', () => {
 /*
  * Helpers.
  */
+
+/** Waits for delivery before advancing the next virtual deadline. */
+function waitForPortMessage(port: MessagePort): Promise<void> {
+  const received = createBarrier<void>();
+  port.addEventListener('message', () => received.resolve(), {once: true});
+  return received.promise;
+}
 
 /** A page on the far end of a port, posting `answer`'s messages for each request. */
 function createPage(answer: (request: RuntimeFileRequest) => readonly unknown[]): MessagePort {

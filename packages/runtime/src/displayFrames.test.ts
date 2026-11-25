@@ -25,22 +25,16 @@ import type {FrameTheme} from '#/schemas/messages.ts';
  * Constants.
  */
 
-/**
- * Vega loads from jsDelivr, live, the first time a frame draws a chart, so these tests need the network
- * and fail offline.
- */
+/** Vega initializes its real parser and renderer before the first chart can draw. */
 const CHART_TEST_TIMEOUT_MS = 20_000;
 
 /** A figure as wide as its frame lets it be, so a frame with no width yet lays it out at no height. */
 const WIDE_SVG = '<svg viewBox="0 0 200 100" width="200" height="100"><rect width="200" height="100"/></svg>';
 
-const NEEDS_JSDELIVR = '(loads Vega live from jsDelivr)';
+const NEEDS_JSDELIVR = '(loads real Vega)';
 
 /** A host apart from the sandbox, which lists the requests it got. */
 const BEACON_ORIGIN = inject('beaconOrigin');
-
-/** Long enough for a figure's styles, pictures and data to have been fetched, were they allowed. */
-const FETCH_SETTLE_MS = 500;
 
 const VEGA_LITE_SCHEMA = 'https://vega.github.io/schema/vega-lite/v6.json';
 
@@ -693,7 +687,6 @@ describe('a display frame', () => {
 <rect width="5" height="5" filter="url(#f)" style="fill: url(${BEACON_ORIGIN}/fill.png)" /></svg>`;
 
     await showAndWait(frame, {kind: 'svg', markup}, 'light');
-    await new Promise(resolve => setTimeout(resolve, FETCH_SETTLE_MS));
     const drawn = await readFrame(runtime, frame, `doc.querySelectorAll('[data-display] rect').length`);
 
     expect(drawn).toBe(1);
@@ -720,7 +713,6 @@ describe('a display frame', () => {
       };
 
       await showAndWait(frame, {kind: 'vega-lite', specJson: JSON.stringify(spec)}, 'light');
-      await new Promise(resolve => setTimeout(resolve, FETCH_SETTLE_MS));
       const seen = await readFrame(
         runtime,
         frame,

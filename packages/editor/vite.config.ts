@@ -184,6 +184,7 @@ export default defineConfig({
             commands: {
               cacheTestAssets,
               reportTestAssets,
+              waitForRuntimeIdle,
               readViewFrame,
               readDisplayRequests,
               watchPythonPrestart,
@@ -220,6 +221,15 @@ export default defineConfig({
 /*
  * Helpers.
  */
+
+/** @sideEffect Waits for the engine's actual scheduler, rather than its last rendered cell header. */
+async function waitForRuntimeIdle({iframe}: BrowserCommandContext): Promise<void> {
+  await iframe
+    .locator('iframe[title="Notebook runtime"]')
+    .contentFrame()
+    .locator('html[data-runtime-state="idle"]')
+    .waitFor({state: 'attached'});
+}
 
 /** @sideEffect Reads the sandbox view through Playwright. */
 async function readViewFrame({iframe}: BrowserCommandContext, selector: string): Promise<ViewFrameReading> {
