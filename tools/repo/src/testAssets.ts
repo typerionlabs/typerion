@@ -15,6 +15,8 @@ import {
 } from '@typerionlabs/python/distribution';
 import {WEBR_HASHES, WEBR_LAZY_HASHES, WEBR_URL} from '@typerionlabs/runtime/runtime-assets';
 
+import {TEST_ASSET_URLS} from '#/testAssetUrls.fixture.ts';
+
 /*
  * Constants.
  */
@@ -23,6 +25,7 @@ import {WEBR_HASHES, WEBR_LAZY_HASHES, WEBR_URL} from '@typerionlabs/runtime/run
 const TEST_PYTHON_PACKAGES = ['matplotlib', 'micropip', 'numpy', 'pandas', 'polars', 'pyodide-http', 'six'];
 
 const BYTES_PER_MB = 1_000_000;
+const MAX_DOWNLOADS = 8;
 
 /** @sideEffect Downloads pinned runtime assets, prunes unused cache entries, and reports network use. */
 export async function fillTestAssets(): Promise<void> {
@@ -45,6 +48,22 @@ export async function fillTestAssets(): Promise<void> {
         encoding: 'base64' as const
       }))
     ];
+    const pinnedUrls = new Set(assets.map(asset => asset.url));
+    const observedUrls = TEST_ASSET_URLS.filter(url => !pinnedUrls.has(url));
+    const observed: number[] = [];
+    for (let offset = 0; offset < observedUrls.length; offset += MAX_DOWNLOADS) {
+      observed.push(
+        ...(await Promise.all(
+          observedUrls.slice(offset, offset + MAX_DOWNLOADS).map(async url => {
+            const asset = await cache.read(url);
+            if (asset.status !== 200 && asset.status !== 404) {
+              throw new Error(`${url} returned ${asset.status} while filling test assets.`);
+            }
+            return asset.body.byteLength;
+          })
+        ))
+      );
+    }
     const sizes = await Promise.all(
       assets.map(async asset => {
         const {body} = await cache.read(asset.url);
@@ -55,9 +74,9 @@ export async function fillTestAssets(): Promise<void> {
         return body.byteLength;
       })
     );
-    const total = sizes.reduce((sum, size) => sum + size, 0);
+    const total = [...sizes, ...observed].reduce((sum, size) => sum + size, 0);
     console.log(
-      `${assets.length} files, ${(total / BYTES_PER_MB).toFixed(1)} MB, in ${readAssetsRoot(process.env)}`
+      `${assets.length + observed.length} files, ${(total / BYTES_PER_MB).toFixed(1)} MB, in ${readAssetsRoot(process.env)}`
     );
   } finally {
     await cache.prune();

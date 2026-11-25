@@ -1640,9 +1640,13 @@ format has no dedicated figure-description field.
 ## Test dependency cache
 
 `bun run test-assets` fills one cache shared by every worktree and both repositories. It warms
-the pinned Pyodide loader and wheel dependency closure and webR's core and lazy files: about
-97 MB for the current pins, before additional packages. Python, runtime and editor browser suites
-and Playwright contexts answer dependency URLs from this cache. A miss logs
+the pinned Pyodide loader and wheel dependency closure, webR's core and lazy files, and the upstream
+requests in `tools/repo/src/testAssetUrls.fixture.ts`. That request list comes from the library's
+notebooks, recorded readers and native package fixtures, including DuckDB's engine and JSON extension,
+Python wheels, R archives and Vega and Plotly bundles. Fonts are served by the app itself.
+
+Python, runtime and editor browser suites and Playwright contexts answer dependency URLs from this
+cache. A miss logs
 `[test-assets] network <url>`, downloads once under an inter-process lock, and atomically stores
 the complete response. Each consumer reports its network and cache counts and lists every miss at
 teardown. Playwright also lists the run's misses at the end. Unconfigured external HTTP(S) hosts fail
@@ -1651,6 +1655,11 @@ stay with the test's own routes, never the dependency cache.
 
 `TYPERION_TEST_ASSETS_MODE=fill` is the default. Set it to `strict` after filling to fail on a missing
 or corrupt entry without fetching. Both modes check cached bodies' SHA-256 before serving them.
+
+When library or fixture imports change, trace the affected browser suites in `fill` mode, including
+`libraryNotebooks.spec.ts`. Use `--trace on` in Playwright or `--browser.trace on` in Vitest. Add the
+allowed upstream requests and reported misses to the request list, run the fill, then use a `strict`
+run to check that nothing still needs the network.
 
 The default directory is `~/Library/Caches/typerion-test-assets` on macOS, or
 `${XDG_CACHE_HOME:-$HOME/.cache}/typerion-test-assets` elsewhere. `TYPERION_TEST_ASSETS` overrides it
