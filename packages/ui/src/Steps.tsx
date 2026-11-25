@@ -28,7 +28,7 @@ export function Steps({label, steps}: {label: string; steps: readonly Step[]}) {
   const descriptionId = useId();
   return (
     <div className={styles.root}>
-      <ol aria-label={label} className={styles.list}>
+      <ol role="list" aria-label={label} className={styles.list}>
         {steps.map((step, index) => (
           <li
             key={step.label}
