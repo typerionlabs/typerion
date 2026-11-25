@@ -1,7 +1,7 @@
-import {expect, test} from '@playwright/test';
 import type {Page, Route} from '@playwright/test';
 
 import {openNotebookText} from './page.fixture.ts';
+import {expect, test} from './test.fixture.ts';
 
 /*
  * Constants.
@@ -58,7 +58,7 @@ test('a dropped package runs once from a fresh runtime', async ({page}) => {
       await route.abort('failed');
       return;
     }
-    await route.continue();
+    await route.fallback();
   });
   await openNotebookText(page, 'packages.typerion.md', NOTEBOOK);
   await expectAmount(page, '"1,234"');
@@ -73,7 +73,7 @@ test('a package that stops arriving runs from a fresh runtime', async ({page}) =
       held.route = route;
       return;
     }
-    await route.continue();
+    await route.fallback();
   });
   await openNotebookText(page, 'packages.typerion.md', NOTEBOOK);
   await expectAmount(page, '"1,234"');
@@ -89,7 +89,7 @@ test('a repeated CDN 403 names the package and manual Retry runs it', async ({pa
       await route.fulfill({status: 403});
       return;
     }
-    await route.continue();
+    await route.fallback();
   });
   await openNotebookText(page, 'packages.typerion.md', NOTEBOOK);
   const output = page.getByRole('region', {name: 'Output of cell amount'});
@@ -125,7 +125,7 @@ test('reader controls and picks survive automatic package recovery', async ({pag
       held.route = route;
       return;
     }
-    await route.continue();
+    await route.fallback();
   });
   await openNotebookText(page, 'reader.typerion.md', READER_NOTEBOOK);
   await expect.poll(() => held.route !== undefined).toBe(true);
@@ -149,7 +149,7 @@ test('reader controls and picks survive automatic package recovery', async ({pag
 async function routePackage(page: Page, handle: (route: Route) => Promise<void>): Promise<void> {
   await page.route(PACKAGE_URL, async route => {
     if (route.request().method() === 'HEAD') {
-      await route.continue();
+      await route.fallback();
       return;
     }
     await handle(route);

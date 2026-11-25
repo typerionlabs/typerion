@@ -8,11 +8,11 @@
 
 import {readdirSync, readFileSync} from 'node:fs';
 
-import {expect, test} from '@playwright/test';
 import type {Locator, Page} from '@playwright/test';
 import {replayLibraryFeeds} from '@typerionlabs/library/replays';
 
 import {waitForHydration} from './page.fixture.ts';
+import {expect, test} from './test.fixture.ts';
 
 /*
  * Types.

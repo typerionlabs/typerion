@@ -25,5 +25,8 @@
     "acorn": "8.19.0",
     "ky": "2.2.0",
     "valibot": "1.5.0"
+  },
+  "devDependencies": {
+    "@typerionlabs/config": "workspace:*"
   }
 }

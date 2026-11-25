@@ -1,4 +1,3 @@
-import {expect, test} from '@playwright/test';
 import type {Locator, Page} from '@playwright/test';
 
 import {
@@ -8,6 +7,7 @@ import {
   openNotebookText,
   waitForHydration
 } from './page.fixture.ts';
+import {expect, test} from './test.fixture.ts';
 
 /*
  * Constants.

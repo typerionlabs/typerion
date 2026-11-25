@@ -1574,6 +1574,33 @@ Views name their canvas, SVG or image, and diagrams name their kind unless Merma
 words. Loading and failed figures have words without changing their visible layout. The notebook
 format has no dedicated figure-description field.
 
+## Test dependency cache
+
+`bun run test-assets` fills one cache shared by every worktree and both repositories. It warms
+the pinned Pyodide loader and wheel dependency closure and webR's core and lazy files: about
+97 MB for the current pins, before additional packages. Python, runtime and editor browser suites
+and routed Playwright contexts answer dependency URLs from this cache. A miss logs
+`[test-assets] network <url>`, downloads once under an inter-process lock, and atomically stores
+the complete response. Each consumer reports its network and cache counts. Unconfigured external
+HTTP(S) requests fail instead of escaping to the network.
+
+The default directory is `~/Library/Caches/typerion-test-assets` on macOS, or
+`${XDG_CACHE_HOME:-$HOME/.cache}/typerion-test-assets` elsewhere. `TYPERION_TEST_ASSETS` overrides it
+with an absolute path, including an image directory such as `/opt/typerion-test-assets` on Fly.
+Fill that directory when building the image and mount or copy the same directory for the tests.
+Nothing from it belongs in Git or a product bundle.
+
+Persistent profiles in `runtimeFiles.spec.ts` retain the browser's own HTTP cache and direct CDN access.
+They are outside request routing, which would disable the HTTP cache they measure.
+
+Entries key the full upstream URL and verify the body's SHA-256 on every read. Runtime loaders
+also check their original content pins. Different pinned releases coexist. Package requests fill
+on demand, so the first run of a new package case can use the network. A warm run needs none.
+Each process automatically prunes responses unused for 30 days, skipping active readers and writers.
+Clear the default macOS cache with `rm -rf "$HOME/Library/Caches/typerion-test-assets"`, or the
+Linux cache with `rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/typerion-test-assets"`. With an override,
+delete that directory instead. The next fill or test run recreates it.
+
 ## Scripts
 
 The local workspace also provides `e2e:built` and `preview`. Run
@@ -1593,9 +1620,7 @@ Both `e2e` and `e2e:built` run it, including status rechecks and a returning Pre
 `e2e:runtime-files` runs the shared runtime files spec on its own dev server, with
 `VITE_RUNTIME_FILES_ORIGIN` set to `runtime.localhost` at the port after the sandboxes'. The local
 dev server serves that origin itself whenever the variable names one under `localhost`. It starts at
-once and downloads each pinned Python and R file in the background into
-`apps/local/node_modules/.cache/typerion-runtime-files`, checked against its pin, so with no network
-it serves what the cache holds and the app reads the rest from the CDNs.
+once and fills each pinned Python and R file from the shared machine cache above.
 `e2e:runtime-files:timing` runs the same spec's `@timing` cases alone. Each times three revisits with
 the shared origin served, three with it blocked and three with it unset, on a second dev server three
 ports above the first, and holds served to the unset path's budget. The ordinary `e2e` run skips both.
@@ -1615,6 +1640,6 @@ ports above the first, and holds served to the unset path's budget. The ordinary
 | `storybook`           | Serves the `ui` and editor Storybooks, composed into one at `127.0.0.1:6008`.                                                                                                                                                                                                                                                                                       |
 | `storybook:tailscale` | Runs `storybook`, and also serves every Storybook on this machine's tailnet.                                                                                                                                                                                                                                                                                        |
 | `test`                | Runs every workspace's `test` script, uncached.                                                                                                                                                                                                                                                                                                                     |
-| `test-assets`         | Downloads each language engine's pinned files, checked against their hashes, into `TYPERION_TEST_ASSETS` or `~/.cache/typerion-test-assets`.                                                                                                                                                                                                                        |
+| `test-assets`         | Fills and verifies the shared machine runtime cache, prunes entries unused for 30 days, and reports network use.                                                                                                                                                                                                                                                    |
 | `tsrs:build`          | Rebuilds the compiler's vendored tsrs from its pinned release and patch. `--check` compares instead.                                                                                                                                                                                                                                                                |
 | `typecheck`           | Runs every workspace's `typecheck` script, uncached.                                                                                                                                                                                                                                                                                                                |

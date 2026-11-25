@@ -1,6 +1,5 @@
-import {expect, test} from '@playwright/test';
-
 import {gotoHydrated} from './page.fixture.ts';
+import {expect, test} from './test.fixture.ts';
 
 /*
  * Tests.

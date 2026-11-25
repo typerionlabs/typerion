@@ -1,8 +1,8 @@
-import {expect, test} from '@playwright/test';
 import type {FrameLocator, Page} from '@playwright/test';
 import * as v from 'valibot';
 
 import {openNotebookText} from './page.fixture.ts';
+import {expect, test} from './test.fixture.ts';
 
 /*
  * Constants.
@@ -155,7 +155,7 @@ test('a Vega legend fits the actual chart font when its files arrive late', asyn
     const delayed = Promise.withResolvers<void>();
     setTimeout(() => delayed.resolve(), FONT_DELAY_MS);
     await delayed.promise;
-    await route.continue();
+    await route.fallback();
   });
   await openNotebookText(page, 'delayed-font.typerion.md', VEGA_NOTEBOOK);
   await runCell(page, 'vegafont');

@@ -2,11 +2,11 @@
  * A view cell's HTML and CSS, edited in the editor's tabs beside its code.
  */
 
-import {expect, test} from '@playwright/test';
 import type {Page} from '@playwright/test';
 import {replayLibraryFeeds} from '@typerionlabs/library/replays';
 
 import {gotoHydrated} from './page.fixture.ts';
+import {expect, test} from './test.fixture.ts';
 
 /*
  * Constants.

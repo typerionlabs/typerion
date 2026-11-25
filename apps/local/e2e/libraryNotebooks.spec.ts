@@ -7,11 +7,11 @@
 
 import {readdir, readFile} from 'node:fs/promises';
 
-import {expect, test} from '@playwright/test';
 import type {Page} from '@playwright/test';
 import {replayLibraryFeeds} from '@typerionlabs/library/replays';
 
 import {gotoHydrated, LANGUAGE_LOAD_MS} from './page.fixture.ts';
+import {expect, test} from './test.fixture.ts';
 
 /*
  * Constants.

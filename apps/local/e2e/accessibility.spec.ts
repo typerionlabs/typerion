@@ -6,7 +6,6 @@
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 
-import {expect, test} from '@playwright/test';
 import type {Page} from '@playwright/test';
 
 import {
@@ -16,6 +15,7 @@ import {
   openSidebar,
   waitForHydration
 } from './page.fixture.ts';
+import {expect, test} from './test.fixture.ts';
 
 /*
  * Types.

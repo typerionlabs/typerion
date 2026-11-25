@@ -15,6 +15,7 @@
     "./recorded-figures": "./src/recordedFigures.ts",
     "./recorded-tables": "./src/recordedTables.ts",
     "./recording": "./src/recording.ts",
+    "./runtime-assets": "./src/runtimeAssets.ts",
     "./runtime-files": "./src/runtimeFilesServing.ts",
     "./sandbox-config": "./src/sandboxConfig.ts",
     "./schemas": "./src/schemas/messages.ts",

@@ -3,10 +3,10 @@
  * again, or a Run, starts a fresh check rather than waiting on the one that went unanswered.
  */
 
-import {expect, test} from '@playwright/test';
 import type {Page} from '@playwright/test';
 
 import {gotoHydrated, openSidebar} from './page.fixture.ts';
+import {expect, test} from './test.fixture.ts';
 
 /*
  * Constants.
@@ -27,7 +27,7 @@ test('a checker that failed to load once checks afresh when a cell is run', asyn
   const failures = {left: 1};
   await page.route(CHECKER_WORKER, route => {
     if (failures.left === 0) {
-      return route.continue();
+      return route.fallback();
     }
     failures.left -= 1;
     return route.abort();

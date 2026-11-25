@@ -1,9 +1,9 @@
 import {writeFile} from 'node:fs/promises';
 
-import {expect, test} from '@playwright/test';
 import type {Page} from '@playwright/test';
 
 import {choosePreview, LANGUAGE_LOAD_MS, openNotebookText} from './page.fixture.ts';
+import {expect, test} from './test.fixture.ts';
 
 /*
  * Types.

@@ -3,10 +3,10 @@
  * drawn only while it is on screen.
  */
 
-import {expect, test} from '@playwright/test';
 import type {Locator, Page} from '@playwright/test';
 
 import {gotoHydrated} from './page.fixture.ts';
+import {expect, test} from './test.fixture.ts';
 
 /*
  * Constants.

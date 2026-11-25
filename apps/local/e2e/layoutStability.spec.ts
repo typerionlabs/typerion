@@ -1,7 +1,7 @@
-import {expect, test as base} from '@playwright/test';
 import type {Page} from '@playwright/test';
 
 import {choosePreview, gotoHydrated, openNotebookText, waitForHydration} from './page.fixture.ts';
+import {expect, test as base} from './test.fixture.ts';
 
 /*
  * Types.
@@ -111,7 +111,7 @@ test('opening a notebook keeps its first painted anchors still through editor hy
   const held = Promise.withResolvers<void>();
   await page.route(/\/cellEditorView(?:\.ts|-[^/]+\.js)(?:\?|$)/, async route => {
     await held.promise;
-    await route.continue();
+    await route.fallback();
   });
   await page.addInitScript(startMeasurement, {selectors: OPENING_ANCHORS});
   try {
@@ -186,7 +186,7 @@ test('a returning notebook reserves its first frame height before the sandbox ar
   const held = Promise.withResolvers<void>();
   await page.route('**/view.html*', async route => {
     await held.promise;
-    await route.continue();
+    await route.fallback();
   });
   await page.addInitScript(startMeasurement, {selectors: FRAME_ANCHORS});
   try {

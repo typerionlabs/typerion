@@ -1,4 +1,9 @@
-import {describe, expect, it} from 'vite-plus/test';
+import {mkdtemp, rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+
+import {installTestAssetFetch} from '@typerionlabs/config/testAssets';
+import {describe, expect, it, vi} from 'vite-plus/test';
 
 import {createCdnClient, readCdnUrl} from '#/cdnClient.ts';
 
@@ -44,6 +49,24 @@ describe('readCdnUrl', () => {
 });
 
 describe('createCdnClient', () => {
+  it('rejects cached declarations redirected outside esm.sh', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'typerion-cdn-cache-'));
+    const response = new Response('export {};');
+    Object.defineProperty(response, 'url', {value: 'https://untrusted.example/types.d.ts'});
+    vi.stubEnv('TYPERION_TEST_ASSETS', root);
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(response));
+    const restore = installTestAssetFetch();
+    try {
+      const client = createCdnClient(fetch);
+      expect(await client.getFile(FIRST_URL, ACCEPT_ALL)).toEqual({kind: 'absent'});
+    } finally {
+      restore();
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+      await rm(root, {recursive: true, force: true});
+    }
+  });
+
   it('stops reading a body once it passes the ceiling, whatever its length claims', async () => {
     const chunk = new Uint8Array(1_000_000);
     const pulled = {count: 0};

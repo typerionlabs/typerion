@@ -3,9 +3,10 @@
  * that comes back holds each cell's first result and each frame's height at any width.
  */
 
-import {expect, test} from '@playwright/test';
 import type {Page} from '@playwright/test';
 import {preparePageRecording, recordPage} from '@typerionlabs/run/record';
+
+import {expect, test} from './test.fixture.ts';
 
 /*
  * Types.

@@ -1,3 +1,5 @@
+import {fileURLToPath} from 'node:url';
+
 import {defineConfig, devices} from '@playwright/test';
 import {readE2ePort} from '@typerionlabs/config/testPorts';
 
@@ -36,6 +38,7 @@ export default defineConfig({
   testDir: 'e2e',
   outputDir: 'dist/e2e',
   globalSetup: './e2e/globalSetup.ts',
+  reporter: [['list'], [fileURLToPath(new URL('./e2e/testAssets.reporter.ts', import.meta.url))]],
   // Each browser's first check loads the checker's WebAssembly.
   timeout: 90_000,
   use: {baseURL: BASE_URL, trace: 'retain-on-failure'},

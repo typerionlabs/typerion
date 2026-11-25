@@ -1,8 +1,8 @@
-import {expect, test} from '@playwright/test';
 import type {Locator, Page} from '@playwright/test';
 
 import {LANGUAGE_LOAD_MS, openNotebookText} from './page.fixture.ts';
 import {PLOTLY_LOCK} from './plotly.fixture.ts';
+import {expect, test} from './test.fixture.ts';
 
 const RERUN_MS = 60_000;
 

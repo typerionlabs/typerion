@@ -1,18 +1,17 @@
 /*
  * The shared runtime files origin on this machine, when `VITE_RUNTIME_FILES_ORIGIN` names one under
  * `localhost`: the runtime's page, filled to take the app as its one parent, and each pinned Python and
- * R file at its served path. Each file downloads once into a cache beside the build, checked against
- * its pin, so a later start reads it from disk.
+ * R file at its served path. Files share the machine's content-checked dependency cache with the
+ * test runners, so worktrees never keep separate copies.
  */
 
-import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:http';
 import type {IncomingMessage, Server, ServerResponse} from 'node:http';
-import {dirname, join} from 'node:path';
-import {fileURLToPath} from 'node:url';
 
 import {computeTailnetOrigin} from '@typerionlabs/config/tailnet';
 import type {Tailnet} from '@typerionlabs/config/tailnet';
+import {createTestAssetCache} from '@typerionlabs/config/testAssets';
+import type {TestAssetCache} from '@typerionlabs/config/testAssets';
 import {computeSandboxPolicy, fillSandboxConfig, readSandboxFile} from '@typerionlabs/runtime/pages';
 import type {SandboxConfig} from '@typerionlabs/runtime/pages';
 import {
@@ -38,13 +37,6 @@ type ServedFile = {
 /*
  * Constants.
  */
-
-/**
- * Gitignored, so no runtime's bytes are ever committed, and outside `dist`, which a build empties.
- */
-const CACHE_DIR = fileURLToPath(
-  new URL('../../node_modules/.cache/typerion-runtime-files/', import.meta.url)
-);
 
 const LOCAL_HOSTNAME_SUFFIX = '.localhost';
 
@@ -109,7 +101,7 @@ export async function startRuntimeFilesServer(
   const server = createServer(handler);
   await listen(server, Number(port), APP_HOSTNAME, PURPOSE);
   const ipv6 = await listenIpv6(handler, Number(port), PURPOSE);
-  const downloads = fillPinnedFiles(files, options.cacheDir ?? CACHE_DIR);
+  const downloads = fillPinnedFiles(files, options.cacheDir);
   return {servers: ipv6 === undefined ? [server] : [server, ipv6], downloads};
 }
 
@@ -136,11 +128,12 @@ function readPage(config: SandboxConfig): ServedFile {
  * out, so the page answers that it has none.
  * @sideEffect Downloads each file the cache lacks, writes `files`, and warns of each failure.
  */
-async function fillPinnedFiles(files: Map<string, ServedFile>, cacheDir: string): Promise<void> {
+async function fillPinnedFiles(files: Map<string, ServedFile>, cacheDir: string | undefined): Promise<void> {
+  const cache = createTestAssetCache({root: cacheDir});
   await Promise.all(
     RUNTIME_FILES.map(async file => {
       try {
-        const content = await readCachedFile(file, cacheDir);
+        const content = await readCachedFile(file, cache);
         files.set(file.servedPath, {
           content,
           headers: {'Content-Type': 'application/octet-stream', 'Cache-Control': IMMUTABLE}
@@ -152,6 +145,7 @@ async function fillPinnedFiles(files: Map<string, ServedFile>, cacheDir: string)
       }
     })
   );
+  cache.report();
 }
 
 /** A built script or license beside the page. Its name holds its content's hash, so it never changes. */
@@ -168,23 +162,15 @@ function readBuiltFile(pathname: string): ServedFile | undefined {
  * @sideEffect Reads the cache, and downloads and writes a file it lacks or holds with other bytes.
  * @throws When the download doesn't match its pin.
  */
-async function readCachedFile(file: RuntimeFile, cacheDir: string): Promise<Buffer> {
-  const path = join(cacheDir, file.servedPath);
-  const cached = await readFile(path).catch(() => undefined);
-  if (cached !== undefined && (await checkHasPinnedHash(toArrayBuffer(cached), file))) {
-    return cached;
+async function readCachedFile(file: RuntimeFile, cache: TestAssetCache): Promise<Buffer> {
+  const {body, status} = await cache.read(file.url);
+  if (status !== 200) {
+    throw new Error(`${file.url} didn't download: it answered ${status}.`);
   }
-  const response = await fetch(file.url);
-  if (!response.ok) {
-    throw new Error(`${file.url} didn't download: it answered ${response.status}.`);
-  }
-  const bytes = await response.arrayBuffer();
-  if (!(await checkHasPinnedHash(bytes, file))) {
+  if (!(await checkHasPinnedHash(toArrayBuffer(body), file))) {
     throw new Error(`${file.url} isn't the file Typerion pinned.`);
   }
-  await mkdir(dirname(path), {recursive: true});
-  await writeFile(path, Buffer.from(bytes));
-  return Buffer.from(bytes);
+  return body;
 }
 
 function toArrayBuffer(bytes: Buffer): ArrayBuffer {

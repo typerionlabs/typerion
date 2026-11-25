@@ -1,11 +1,11 @@
 import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 
-import {expect, test} from '@playwright/test';
 import type {Page} from '@playwright/test';
 import type * as NotebookFormat from '@typerionlabs/format';
 
 import {gotoHydrated, openSidebar} from './page.fixture.ts';
+import {expect, test} from './test.fixture.ts';
 
 /*
  * Types.
@@ -534,7 +534,7 @@ test('a file picked before hydration is opened once when the page takes over', a
     if (route.request().resourceType() === 'script') {
       await scripts;
     }
-    await route.continue();
+    await route.fallback();
   });
   await page.goto('/', {waitUntil: 'commit'});
   await chooseNotebook(page, NOTEBOOK_TEXT);

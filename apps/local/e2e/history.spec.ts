@@ -3,10 +3,10 @@
  * front page into a notebook.
  */
 
-import {expect, test} from '@playwright/test';
 import type {Page} from '@playwright/test';
 
 import {gotoHydrated, openSidebar} from './page.fixture.ts';
+import {expect, test} from './test.fixture.ts';
 
 /*
  * Constants.

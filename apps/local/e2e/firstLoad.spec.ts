@@ -1,7 +1,8 @@
 import {gzipSync} from 'node:zlib';
 
-import {expect, test} from '@playwright/test';
 import type {APIRequestContext} from '@playwright/test';
+
+import {expect, test} from './test.fixture.ts';
 
 /*
  * Types.

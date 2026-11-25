@@ -1,7 +1,7 @@
-import {expect, test} from '@playwright/test';
 import * as v from 'valibot';
 
 import {choosePreview, openNotebookText, waitForHydration} from './page.fixture.ts';
+import {expect, test} from './test.fixture.ts';
 
 /*
  * Types.

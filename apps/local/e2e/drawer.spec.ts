@@ -1,7 +1,7 @@
-import {expect, test} from '@playwright/test';
 import type {Page} from '@playwright/test';
 
 import {gotoHydrated, openNotebookText, waitForHydration} from './page.fixture.ts';
+import {expect, test} from './test.fixture.ts';
 
 /*
  * Types.
@@ -181,7 +181,7 @@ test('keyboard focus on one of two same-titled notebooks moves to that notebook 
   const drawerCode = Promise.withResolvers<void>();
   await page.route(DRAWER_CODE_PATTERN, async route => {
     await drawerCode.promise;
-    await route.continue();
+    await route.fallback();
   });
   const code = await holdAppCode(page);
   try {
@@ -214,7 +214,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     const drawerCode = Promise.withResolvers<void>();
     await page.route(DRAWER_CODE_PATTERN, async route => {
       await drawerCode.promise;
-      await route.continue();
+      await route.fallback();
     });
     const code = await holdAppCode(page);
     try {

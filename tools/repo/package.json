@@ -10,10 +10,13 @@
   },
   "scripts": {
     "test": "vp test",
+    "test-assets": "vp build && node dist/testAssets.js",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
+    "@typerionlabs/config": "workspace:*",
     "@typerionlabs/python": "workspace:*",
+    "@typerionlabs/runtime": "workspace:*",
     "@typerionlabs/storybook": "workspace:*",
     "@types/bun": "1.4.4"
   }

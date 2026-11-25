@@ -1,7 +1,7 @@
-import {expect, test} from '@playwright/test';
 import type {Page} from '@playwright/test';
 
 import {gotoHydrated, openSidebar, waitForHydration} from './page.fixture.ts';
+import {expect, test} from './test.fixture.ts';
 
 /*
  * Constants.
@@ -79,7 +79,7 @@ test('the default sidebar paints its kept row before hydration without moving it
     if (route.request().resourceType() === 'script') {
       await gate.promise;
     }
-    await route.continue();
+    await route.fallback();
   });
   try {
     await page.goto(notebookPath, {waitUntil: 'commit'});

@@ -1,9 +1,9 @@
 import {readFile} from 'node:fs/promises';
 
-import {expect, test} from '@playwright/test';
 import type {JSHandle, Locator, Page} from '@playwright/test';
 
 import {openNotebookText} from './page.fixture.ts';
+import {expect, test} from './test.fixture.ts';
 
 /*
  * Constants.

@@ -5,8 +5,9 @@
  * `leavingPage.test.ts`, and this guards the navigation it serves.
  */
 
-import {expect, test} from '@playwright/test';
 import type {Page} from '@playwright/test';
+
+import {expect, test} from './test.fixture.ts';
 
 /*
  * Constants.
@@ -37,7 +38,7 @@ test('a front-page card clicked before the page hydrates opens its page, with no
   test.setTimeout(ATTEMPTS * 40_000);
   await page.route(SCRIPT_PATTERN, async route => {
     await new Promise(resolve => setTimeout(resolve, SCRIPT_DELAY_MS));
-    await route.continue();
+    await route.fallback();
   });
   for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
     await page.goto('/', {waitUntil: 'commit'});

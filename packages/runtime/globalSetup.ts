@@ -7,6 +7,7 @@ import {fileURLToPath} from 'node:url';
 import {buildNotebook, listBuiltInExports} from '@typerionlabs/compiler';
 import type {CompileTools} from '@typerionlabs/compiler';
 import {loadCompileTools} from '@typerionlabs/compiler/node';
+import {installTestAssetFetch} from '@typerionlabs/config/testAssets';
 import {readNotebookFile} from '@typerionlabs/format';
 import type {Cell} from '@typerionlabs/format';
 import {build} from 'vite-plus';
@@ -131,39 +132,45 @@ const BEACON_ANSWERS: ReadonlyMap<string, (response: ServerResponse) => void> = 
  * @sideEffect Writes `SANDBOX_DIR`, and starts two sandbox servers until the returned teardown.
  */
 export default async function setup(project: TestProject): Promise<() => Promise<void>> {
-  await build({configFile: VITE_CONFIG});
-  const tools = await loadCompileTools();
-  const fixtures = await buildFixtures(tools);
-  project.provide('capturedGraphFixture', await buildCapturedGraphFixture(tools));
-  project.provide('replacementGraphFixtures', await buildReplacementFixtures(tools));
-  project.provide('sqlGraphFixture', await buildSqlGraphFixture(tools));
-  project.provide('reactGraphFixture', await buildReactGraphFixture(tools));
-  project.provide('asyncGraphFixture', await buildAsyncGraphFixture(tools));
-  project.provide('controlGraphFixture', await buildControlGraphFixture(tools));
-  project.provide(
-    'builtFixtures',
-    Object.fromEntries(Object.entries(fixtures).map(([name, fixture]) => [name, fixture.cells]))
-  );
-  project.provide(
-    'fixturePackages',
-    Object.fromEntries(Object.entries(fixtures).map(([name, fixture]) => [name, fixture.packages]))
-  );
-  project.provide('declaredBuiltInExports', listBuiltInExports());
-  const {host, port} = project.config.api;
-  const testPageOrigin = `http://${String(host)}:${String(port)}`;
-  const servers = await Promise.all([
-    startSandbox({appOrigins: [testPageOrigin]}, {appOrigins: [testPageOrigin]}),
-    // Its policy lets the test page frame it, so only the page's own check of its tag can refuse it.
-    startSandbox({appOrigins: [OTHER_APP_ORIGIN]}, {appOrigins: [testPageOrigin]}),
-    startBeacon()
-  ]);
-  const [allowing, refusing, beacon] = servers;
-  project.provide('sandboxOrigin', allowing.origin);
-  project.provide('refusingSandboxOrigin', refusing.origin);
-  project.provide('beaconOrigin', beacon.origin);
-  return async () => {
-    await Promise.all(servers.map(server => server.close()));
-  };
+  const restoreFetch = installTestAssetFetch();
+  try {
+    await build({configFile: VITE_CONFIG});
+    const tools = await loadCompileTools();
+    const fixtures = await buildFixtures(tools);
+    project.provide('capturedGraphFixture', await buildCapturedGraphFixture(tools));
+    project.provide('replacementGraphFixtures', await buildReplacementFixtures(tools));
+    project.provide('sqlGraphFixture', await buildSqlGraphFixture(tools));
+    project.provide('reactGraphFixture', await buildReactGraphFixture(tools));
+    project.provide('asyncGraphFixture', await buildAsyncGraphFixture(tools));
+    project.provide('controlGraphFixture', await buildControlGraphFixture(tools));
+    project.provide(
+      'builtFixtures',
+      Object.fromEntries(Object.entries(fixtures).map(([name, fixture]) => [name, fixture.cells]))
+    );
+    project.provide(
+      'fixturePackages',
+      Object.fromEntries(Object.entries(fixtures).map(([name, fixture]) => [name, fixture.packages]))
+    );
+    project.provide('declaredBuiltInExports', listBuiltInExports());
+    const {host, port} = project.config.api;
+    const testPageOrigin = `http://${String(host)}:${String(port)}`;
+    const servers = await Promise.all([
+      startSandbox({appOrigins: [testPageOrigin]}, {appOrigins: [testPageOrigin]}),
+      // Its policy lets the test page frame it, so only the page's own check of its tag can refuse it.
+      startSandbox({appOrigins: [OTHER_APP_ORIGIN]}, {appOrigins: [testPageOrigin]}),
+      startBeacon()
+    ]);
+    const [allowing, refusing, beacon] = servers;
+    project.provide('sandboxOrigin', allowing.origin);
+    project.provide('refusingSandboxOrigin', refusing.origin);
+    project.provide('beaconOrigin', beacon.origin);
+    return async () => {
+      await Promise.all(servers.map(server => server.close())).finally(restoreFetch);
+    };
+  } catch (error) {
+    restoreFetch();
+    throw error;
+  }
 }
 
 /*

@@ -1,5 +1,6 @@
 import {fileURLToPath} from 'node:url';
 
+import {cacheTestAssets, reportTestAssets} from '@typerionlabs/config/testAssets';
 import {readEditorTestPort} from '@typerionlabs/config/testPorts';
 import type {Route} from 'playwright';
 import {defineConfig, searchForWorkspaceRoot} from 'vite-plus';
@@ -167,7 +168,7 @@ export default defineConfig({
           name: 'browser',
           include: ['src/**/*.test.{ts,tsx}'],
           exclude: NODE_SUITES,
-          setupFiles: ['./browserSetup.ts'],
+          setupFiles: ['@typerionlabs/config/testAssetSetup', './browserSetup.ts'],
           // One file at a time: files share the browser's one pointer and keyboard, so a click or key in
           // one file lands in another's page when they run together, as a first run's order lets them.
           fileParallelism: false,
@@ -179,6 +180,8 @@ export default defineConfig({
             enabled: true,
             provider: playwright(),
             commands: {
+              cacheTestAssets,
+              reportTestAssets,
               readViewFrame,
               readDisplayRequests,
               watchPythonPrestart,

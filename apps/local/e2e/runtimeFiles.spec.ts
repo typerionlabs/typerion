@@ -8,11 +8,12 @@ import {mkdtempSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 
-import {chromium, expect, test} from '@playwright/test';
+import {chromium, expect} from '@playwright/test';
 import type {BrowserContext, Page} from '@playwright/test';
 
 import {openNotebookText} from './page.fixture.ts';
 import {RUNTIME_FILES_HOST, RUNTIME_FILES_ORIGIN, UNSET_APP_URL} from './runtimeFiles.fixture.ts';
+import {test} from './test.fixture.ts';
 
 /*
  * Types.

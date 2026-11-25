@@ -163,7 +163,11 @@ export default defineConfig({
       },
       {
         // Vitest's `ProvidedContext` and `BrowserCommands` merge only with interfaces.
-        files: ['packages/runtime/globalSetup.ts', 'packages/editor/src/runtimePage.fixture.tsx'],
+        files: [
+          'packages/runtime/globalSetup.ts',
+          'packages/editor/src/runtimePage.fixture.tsx',
+          'tools/config/src/testAssetSetup.ts'
+        ],
         rules: {'typescript/consistent-type-definitions': 'off'}
       },
       {

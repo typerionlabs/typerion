@@ -1,7 +1,7 @@
-import {expect, test} from '@playwright/test';
 import type {Route} from '@playwright/test';
 
 import {openNotebookText} from './page.fixture.ts';
+import {expect, test} from './test.fixture.ts';
 
 /*
  * Constants.
@@ -34,7 +34,7 @@ test('a chart recovers a dropped library in a fresh frame', async ({page}) => {
       await route.abort('failed');
       return;
     }
-    await route.continue();
+    await route.fallback();
   });
   await openNotebookText(page, 'chart.typerion.md', NOTEBOOK);
   await expect(page.frameLocator('iframe[title="Figure of cell bars"]').locator('svg').first()).toBeVisible({
@@ -51,7 +51,7 @@ test('a chart recovers a library that stopped arriving in a fresh frame', async 
       held.route = route;
       return;
     }
-    await route.continue();
+    await route.fallback();
   });
   await openNotebookText(page, 'chart.typerion.md', NOTEBOOK);
   await expect(page.frameLocator('iframe[title="Figure of cell bars"]').locator('svg').first()).toBeVisible({
@@ -69,7 +69,7 @@ test('a chart whose CDN refuses twice offers Retry and then draws', async ({page
       await route.fulfill({status: 403});
       return;
     }
-    await route.continue();
+    await route.fallback();
   });
   await openNotebookText(page, 'chart.typerion.md', NOTEBOOK);
   const notice = page.getByRole('alert').filter({hasText: 'The chart’s library couldn’t load.'});

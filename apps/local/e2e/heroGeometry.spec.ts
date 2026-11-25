@@ -1,7 +1,7 @@
-import {expect, test} from '@playwright/test';
 import type {Locator} from '@playwright/test';
 
 import {choosePreview, openNotebookText} from './page.fixture.ts';
+import {expect, test} from './test.fixture.ts';
 
 /*
  * Constants.

@@ -1,7 +1,7 @@
-import {expect, test} from '@playwright/test';
 import type {Page} from '@playwright/test';
 
 import {LANGUAGE_LOAD_MS, openNotebookText, waitForHydration} from './page.fixture.ts';
+import {expect, test} from './test.fixture.ts';
 
 /*
  * Constants.

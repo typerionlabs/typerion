@@ -1,9 +1,9 @@
 import {fileURLToPath} from 'node:url';
 
-import {expect, test} from '@playwright/test';
 import type {FrameLocator, Page} from '@playwright/test';
 
 import {gotoHydrated, openNotebookText} from './page.fixture.ts';
+import {expect, test} from './test.fixture.ts';
 
 /*
  * Observable Plot through `chart`, as every other library: its marks' details under a mouse and the

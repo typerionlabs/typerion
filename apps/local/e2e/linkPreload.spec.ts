@@ -2,9 +2,8 @@
  * Pointing at a link readies its page, so the click that follows has less to fetch.
  */
 
-import {expect, test} from '@playwright/test';
-
 import {gotoHydrated, openSidebar} from './page.fixture.ts';
+import {expect, test} from './test.fixture.ts';
 
 /*
  * Constants.

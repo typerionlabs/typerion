@@ -3,6 +3,7 @@ import {createRequire} from 'node:module';
 import {basename, dirname, posix} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
+import {cacheTestAssets, reportTestAssets} from '@typerionlabs/config/testAssets';
 import {readRuntimeTestPort} from '@typerionlabs/config/testPorts';
 import {build, defineConfig} from 'vite-plus';
 import type {Plugin, Rolldown} from 'vite-plus';
@@ -140,11 +141,12 @@ export default defineConfig({
           include: ['src/**/*.test.ts'],
           exclude: NODE_SUITES,
           globalSetup: ['./globalSetup.ts'],
+          setupFiles: ['@typerionlabs/config/testAssetSetup'],
           api: {host: '127.0.0.1', port: TEST_PAGE_PORT, strictPort: true},
           browser: {
             enabled: true,
             provider: playwright(),
-            commands: {watchRequests, readRequests},
+            commands: {watchRequests, readRequests, cacheTestAssets, reportTestAssets},
             headless: true,
             screenshotFailures: false,
             instances: [

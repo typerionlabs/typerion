@@ -1,8 +1,7 @@
-import {expect, test} from '@playwright/test';
-
 import {SEATTLE_DAYS} from './nativeChartMarks.fixture.ts';
 import {openNotebookText} from './page.fixture.ts';
 import {PLOTLY_LOCK} from './plotly.fixture.ts';
+import {expect, test} from './test.fixture.ts';
 
 /** Each native language starts its kernel and chart packages on its first run. */
 const FIRST_RUN_MS = 240_000;

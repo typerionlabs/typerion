@@ -1,10 +1,10 @@
 import {readFile} from 'node:fs/promises';
 
-import {expect, test} from '@playwright/test';
 import type {Locator, Page, Route} from '@playwright/test';
 import {replayLibraryFeeds} from '@typerionlabs/library/replays';
 
 import {gotoHydrated} from './page.fixture.ts';
+import {expect, test} from './test.fixture.ts';
 
 /*
  * Constants.

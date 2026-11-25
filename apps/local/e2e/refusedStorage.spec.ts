@@ -3,10 +3,10 @@
  * and the pages that need no storage still work.
  */
 
-import {expect, test} from '@playwright/test';
 import type {Page} from '@playwright/test';
 
 import {gotoHydrated, openNotebookText, openSidebar} from './page.fixture.ts';
+import {expect, test} from './test.fixture.ts';
 
 /*
  * Constants.

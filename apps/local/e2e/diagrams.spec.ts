@@ -3,10 +3,10 @@
  * Graphviz, for a reader who never opens the editor.
  */
 
-import {expect, test} from '@playwright/test';
 import type {Page} from '@playwright/test';
 
 import {gotoHydrated} from './page.fixture.ts';
+import {expect, test} from './test.fixture.ts';
 
 /*
  * Constants.

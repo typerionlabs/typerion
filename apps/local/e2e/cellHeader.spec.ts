@@ -1,6 +1,5 @@
 import {writeFile} from 'node:fs/promises';
 
-import {expect, test} from '@playwright/test';
 import type {Locator} from '@playwright/test';
 
 import {
@@ -12,6 +11,7 @@ import {
 } from './inkCenter.fixture.ts';
 import type {Ink} from './inkCenter.fixture.ts';
 import {gotoHydrated} from './page.fixture.ts';
+import {expect, test} from './test.fixture.ts';
 
 /*
  * Constants.

@@ -1,7 +1,7 @@
-import {expect, test} from '@playwright/test';
 import type {Locator, Page} from '@playwright/test';
 
 import {openNotebookText} from './page.fixture.ts';
+import {expect, test} from './test.fixture.ts';
 
 /*
  * Constants.
@@ -113,7 +113,7 @@ for (const map of MAPS) {
     // Slow shapes hold any redraw a pick's rerun starts, so the keys after it land while one is under way.
     await page.route('**/data/countries-110m.json', async route => {
       await new Promise(resolve => setTimeout(resolve, SHAPES_DELAY_MS));
-      await route.continue();
+      await route.fallback();
     });
     await chart.focus();
     await page.keyboard.press('Home');

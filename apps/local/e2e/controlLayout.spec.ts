@@ -1,7 +1,7 @@
-import {expect, test} from '@playwright/test';
 import type {Locator, Page} from '@playwright/test';
 
 import {choosePreview, gotoHydrated} from './page.fixture.ts';
+import {expect, test} from './test.fixture.ts';
 
 /*
  * Types.

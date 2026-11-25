@@ -1,6 +1,5 @@
-import {expect, test} from '@playwright/test';
-
 import {LANGUAGE_LOAD_MS, openNotebookText} from './page.fixture.ts';
+import {expect, test} from './test.fixture.ts';
 
 /*
  * Constants.
@@ -45,7 +44,7 @@ test('a refused wheel names its pinned package, and the cell runs when downloads
     network.downloads += 1;
     // The checker reads the first wheel before the runtime installs it independently.
     if (network.downloads === 1 || network.isRestored) {
-      await route.continue();
+      await route.fallback();
       return;
     }
     await route.fulfill({status: 403});
@@ -69,7 +68,7 @@ test('a refused R archive names its package and version, and rerunning recovers'
   const network = {isRestored: false};
   await page.route(R_ARCHIVE_URL, async route => {
     if (network.isRestored) {
-      await route.continue();
+      await route.fallback();
       return;
     }
     await route.fulfill({status: 403});

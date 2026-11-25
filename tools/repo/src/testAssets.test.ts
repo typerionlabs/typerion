@@ -1,11 +1,8 @@
-import {homedir} from 'node:os';
-import {join} from 'node:path';
-
 import type {PythonBuiltinPackage} from '@typerionlabs/python';
 import {PYODIDE_CORE_FILES, PYODIDE_URL, PYODIDE_VERSION} from '@typerionlabs/python/distribution';
 import {expect, test} from 'vitest';
 
-import {listPyodideAssets, readAssetsRoot} from '#/testAssets.ts';
+import {listPyodideAssets} from '#/testAssets.ts';
 
 /*
  * Tests.
@@ -52,11 +49,6 @@ test('names a package the catalog lacks, whether asked for or depended on', () =
   expect(() => listPyodideAssets(distribution, ['pandas'])).toThrow(
     `Pyodide ${PYODIDE_VERSION}'s catalog has no package gone.`
   );
-});
-
-test('keeps the cache in the folder TYPERION_TEST_ASSETS names, else under the home folder', () => {
-  expect(readAssetsRoot({TYPERION_TEST_ASSETS: '/runs/assets'})).toBe('/runs/assets');
-  expect(readAssetsRoot({})).toBe(join(homedir(), '.cache', 'typerion-test-assets'));
 });
 
 /*
