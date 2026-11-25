@@ -74,14 +74,16 @@ export function createMemoryHost(options: {
     reducer: (pathname = '/', action) => (pathnameChanged.match(action) ? action.payload : pathname)
   });
   const subscribeToPathname = (onChange: () => void): (() => void) => route.subscribe(onChange);
-  const readPathname = (): string => route.getState();
+  const readPathname = (): string => new URL(route.getState(), MEMORY_ORIGIN).pathname;
+  const readHash = (): string => new URL(route.getState(), MEMORY_ORIGIN).hash.slice(1);
   return {
     store: createMemoryStore(options.notebooks ?? {}),
     paths: {home: '/', edit: id => `/drafts/${id}/edit`},
     navigate: href => {
-      route.dispatch(pathnameChanged(new URL(href, MEMORY_ORIGIN).pathname));
+      route.dispatch(pathnameChanged(href));
     },
     usePathname: () => useSyncExternalStore(subscribeToPathname, readPathname, readPathname),
+    useHash: () => useSyncExternalStore(subscribeToPathname, readHash, readHash),
     Script: ({children}) => createElement('script', {dangerouslySetInnerHTML: {__html: children}}),
     sandboxOrigin: () => options.sandboxOrigin,
     resolve: options.resolve ?? (() => Promise.resolve({kind: 'missing'})),

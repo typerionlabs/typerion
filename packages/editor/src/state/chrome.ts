@@ -12,13 +12,15 @@ const initialState: {
   hasDrawer: boolean;
   isSettingsOpen: boolean;
   hasOpenedSettings: boolean;
+  settingsSection: string | undefined;
 } = {
   sidebar: 'closed',
   mode: 'column',
   isDrawerOpen: false,
   hasDrawer: false,
   isSettingsOpen: false,
-  hasOpenedSettings: false
+  hasOpenedSettings: false,
+  settingsSection: undefined
 };
 
 /*
@@ -47,12 +49,16 @@ export const chromeSlice = createSlice({
     drawerClosed: state => {
       state.isDrawerOpen = false;
     },
-    settingsOpened: state => {
+    settingsOpened: (state, action: PayloadAction<string | undefined>) => {
       state.isSettingsOpen = true;
       state.hasOpenedSettings = true;
+      state.settingsSection = action.payload;
     },
     settingsClosed: state => {
       state.isSettingsOpen = false;
+    },
+    settingsSectionChanged: (state, action: PayloadAction<string | undefined>) => {
+      state.settingsSection = action.payload;
     },
     shellViewportChanged: (state, action: PayloadAction<'column' | 'drawer'>) => {
       state.mode = action.payload;
@@ -68,7 +74,8 @@ export const chromeSlice = createSlice({
     selectHasDrawer: state => state.hasDrawer,
     selectShellMode: state => state.mode,
     selectIsSettingsOpen: state => state.isSettingsOpen,
-    selectHasOpenedSettings: state => state.hasOpenedSettings
+    selectHasOpenedSettings: state => state.hasOpenedSettings,
+    selectSettingsSection: state => state.settingsSection
   }
 });
 
@@ -79,7 +86,8 @@ export const {
   drawerClosed,
   shellViewportChanged,
   settingsOpened,
-  settingsClosed
+  settingsClosed,
+  settingsSectionChanged
 } = chromeSlice.actions;
 
 /*
@@ -92,5 +100,6 @@ export const {
   selectHasDrawer,
   selectShellMode,
   selectIsSettingsOpen,
-  selectHasOpenedSettings
+  selectHasOpenedSettings,
+  selectSettingsSection
 } = chromeSlice.selectors;

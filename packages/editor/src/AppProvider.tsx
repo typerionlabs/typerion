@@ -26,8 +26,10 @@ import {
   drawerClosed,
   settingsClosed,
   settingsOpened,
+  settingsSectionChanged,
   selectHasOpenedSettings,
-  selectIsSettingsOpen
+  selectIsSettingsOpen,
+  selectSettingsSection
 } from '#/state/chrome.ts';
 import type {EditorHost} from '#/types/host.ts';
 import type {PreferenceChange, Preferences} from '#/types/preferences.ts';
@@ -73,7 +75,7 @@ export function AppProvider({
 }) {
   const [store] = useState(createAppStore);
   const [drafts] = useState(createDraftSessions);
-  const openSettings = useSettingsOpener(store);
+  const openSettings = useSettingsOpener(store, host);
   const notifyChange = useEffectEvent((change: PreferenceChange) => onPreferenceChange?.(change));
   const hasChangeObserver = onPreferenceChange !== undefined;
   const readPreferences = () => readBrowserPreferences(store, window);
@@ -117,8 +119,15 @@ export function useApp(): AppContextValue {
 }
 
 /** @sideEffect Defers Settings until the current focus scope retires. */
-function useSettingsOpener(store: AppStore): () => void {
+function useSettingsOpener(store: AppStore, host: EditorHost): () => void {
   const deferred = useRef<number | undefined>(undefined);
+  const hash = host.useHash();
+  useEffect(() => {
+    const address = /^settings(?:\/([^/]+))?$/.exec(hash);
+    if (address !== null) {
+      store.dispatch(settingsOpened(address[1]));
+    }
+  }, [hash, store]);
   useEffect(() => () => window.cancelAnimationFrame(deferred.current ?? 0), []);
   return () => {
     window.cancelAnimationFrame(deferred.current ?? 0);
@@ -136,8 +145,12 @@ function useSettingsOpener(store: AppStore): () => void {
  */
 
 function SettingsLayer({sections}: {sections: NonNullable<EditorHost['slots']>['settings']}) {
+  const {host} = useApp();
+  const pathname = host.usePathname();
+  const hash = host.useHash();
   const isOpen = useAppSelector(selectIsSettingsOpen);
   const hasOpened = useAppSelector(selectHasOpenedSettings);
+  const selected = useAppSelector(selectSettingsSection);
   const dispatch = useAppDispatch();
   if (!hasOpened) {
     return undefined;
@@ -146,7 +159,14 @@ function SettingsLayer({sections}: {sections: NonNullable<EditorHost['slots']>['
     <Suspense>
       <SettingsDialog
         isOpen={isOpen}
-        onOpenChange={next => dispatch(next ? settingsOpened() : settingsClosed())}
+        onOpenChange={next => {
+          dispatch(next ? settingsOpened() : settingsClosed());
+          if (!next && /^settings(?:\/|$)/.test(hash)) {
+            host.navigate(pathname + window.location.search, {replace: true});
+          }
+        }}
+        selected={selected}
+        onSectionChange={section => dispatch(settingsSectionChanged(section))}
         sections={sections}
       />
     </Suspense>

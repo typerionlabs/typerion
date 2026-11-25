@@ -44,6 +44,7 @@ test('the sidebar gear opens local appearance and editor settings, and every dis
   const gear = screen.getByRole('button', {name: 'Settings', exact: true});
   await userEvent.click(gear);
   await expect.element(screen.getByRole('dialog', {name: 'Settings'})).toBeVisible();
+  await expect.element(screen.getByRole('tablist')).not.toBeInTheDocument();
   await expect.element(screen.getByRole('switch', {name: 'Vim key bindings'})).not.toBeChecked();
   await userEvent.click(screen.getByText('Vim key bindings', {exact: true}));
   expect(localStorage.getItem(STORAGE_KEY)).toBe('vim');
@@ -68,4 +69,29 @@ test('the sidebar gear opens local appearance and editor settings, and every dis
   await userEvent.click(page.elementLocator(backdrop), {position: {x: 2, y: 2}});
   await expect.element(screen.getByRole('dialog', {name: 'Settings'})).not.toBeInTheDocument();
   await expect.element(gear).toHaveFocus();
+});
+
+test('initial and client-side section addresses open the chosen section, including the same link again', async () => {
+  const host = {
+    ...createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'}),
+    slots: {
+      settings: [{id: 'files', label: 'Files', render: () => <p>Choose file storage</p>}]
+    }
+  };
+  host.navigate('/#settings/files');
+  const screen = await render(
+    <AppProvider host={host} queryClient={new QueryClient()}>
+      <h1>Notebooks</h1>
+    </AppProvider>
+  );
+  const dialog = screen.getByRole('dialog', {name: 'Settings'});
+  await expect
+    .element(dialog.getByRole('tabpanel', {name: 'Files'}).getByText('Choose file storage'))
+    .toBeVisible();
+  await userEvent.click(dialog.getByRole('button', {name: 'Done'}));
+  await expect.element(dialog).not.toBeInTheDocument();
+  host.navigate('/#settings/files');
+  await expect.element(screen.getByRole('tabpanel', {name: 'Files'})).toBeVisible();
+  host.navigate('/#settings/general');
+  await expect.element(screen.getByRole('switch', {name: 'Vim key bindings'})).toBeVisible();
 });

@@ -52,5 +52,11 @@ export const dialogRecipe = defineSlotRecipe({
       gap: 'dialog.actions',
       paddingTop: 'dialog.actionsTop'
     }
+  },
+  variants: {
+    size: {
+      standard: {},
+      sections: {modal: {maxWidth: 'sectionedDialog'}}
+    }
   }
 });

@@ -72,6 +72,7 @@ export {
   renameGlyph,
   resetGlyph,
   restartGlyph,
+  robotGlyph,
   settingsGlyph,
   shareGlyph,
   shieldGlyph,
@@ -119,6 +120,8 @@ export {RangeSlider} from '#/RangeSlider.tsx';
 export type {RangeSliderProps, RangeValue} from '#/RangeSlider.tsx';
 export {SearchField} from '#/SearchField.tsx';
 export type {SearchFieldProps} from '#/SearchField.tsx';
+export {SectionNavigation} from '#/SectionNavigation.tsx';
+export type {NavigationSection} from '#/SectionNavigation.tsx';
 export {SegmentedControl} from '#/SegmentedControl.tsx';
 export type {SegmentedControlProps, SegmentOption} from '#/SegmentedControl.tsx';
 export {Sheet} from '#/Sheet.tsx';

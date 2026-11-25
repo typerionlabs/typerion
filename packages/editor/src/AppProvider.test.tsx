@@ -31,6 +31,7 @@ test('a host menu opens the shared Settings dialog and dismissal returns to its 
       corner: <SettingsMenu />,
       settings: [
         {
+          id: 'extra',
           label: 'Extra choices',
           render: ({onClose}: {onClose: () => void}) => <HostSettings onClose={onClose} />
         }
@@ -51,6 +52,7 @@ test('a host menu opens the shared Settings dialog and dismissal returns to its 
   await userEvent.click(opener);
   await userEvent.click(screen.getByRole('menuitem', {name: 'Open settings', exact: true}));
   await expect.element(screen.getByRole('dialog', {name: 'Settings', exact: true})).toBeVisible();
+  await userEvent.click(screen.getByRole('tab', {name: 'Extra choices', exact: true}));
   await expect.element(screen.getByText('Host settings content', {exact: true})).toBeVisible();
   await userEvent.click(screen.getByRole('button', {name: 'Confirm extra choices', exact: true}));
   await expect.element(screen.getByRole('dialog', {name: 'Confirm choices', exact: true})).toBeVisible();

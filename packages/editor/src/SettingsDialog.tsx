@@ -2,7 +2,9 @@ import {
   Button,
   chooseTheme,
   Dialog,
+  SectionNavigation,
   SegmentedControl,
+  settingsGlyph,
   Switch,
   themeDarkGlyph,
   themeLightGlyph,
@@ -17,32 +19,71 @@ import {keyBindingsChanged} from '#/state/preferences.ts';
 import type {EditorHost} from '#/types/host.ts';
 import {css} from '#styled-system/css/index.js';
 
+/*
+ * Constants.
+ */
+
 const THEMES: readonly SegmentOption<'light' | 'dark'>[] = [
   {id: 'light', label: 'Light', icon: themeLightGlyph},
   {id: 'dark', label: 'Dark', icon: themeDarkGlyph}
 ];
 
-/** Browser preferences with optional application sections. */
+/*
+ * Components.
+ */
+
+/** Browser preferences with optional application sections, addressed by `#settings/<id>`. */
 export function SettingsDialog({
   isOpen,
   onOpenChange,
-  sections
+  sections,
+  selected,
+  onSectionChange
 }: {
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
-  sections?: NonNullable<EditorHost['slots']>['settings'];
+  sections: NonNullable<EditorHost['slots']>['settings'];
+  selected: string | undefined;
+  onSectionChange: (section: string | undefined) => void;
 }) {
+  const hasSections = sections !== undefined && sections.length > 0;
+  return (
+    <Dialog
+      title="Settings"
+      size={hasSections ? 'sections' : 'standard'}
+      isOpen={isOpen}
+      onOpenChange={onOpenChange}
+      actions={<Button slot="close">Done</Button>}
+    >
+      {hasSections ? (
+        <SectionNavigation
+          label="Settings sections"
+          selected={selected}
+          onChange={onSectionChange}
+          sections={[
+            {id: 'general', label: 'General', glyph: settingsGlyph, children: <GeneralSettings />},
+            ...sections.map(extra => ({
+              id: extra.id,
+              label: extra.label,
+              glyph: extra.glyph,
+              children: extra.render({onClose: () => onOpenChange(false)})
+            }))
+          ]}
+        />
+      ) : (
+        <GeneralSettings />
+      )}
+    </Dialog>
+  );
+}
+
+function GeneralSettings() {
   const hintId = useId();
   const keyBindings = useKeyBindings();
   const dispatch = useAppDispatch();
   const shownTheme = useShownTheme();
   return (
-    <Dialog
-      title="Settings"
-      isOpen={isOpen}
-      onOpenChange={onOpenChange}
-      actions={<Button slot="close">Done</Button>}
-    >
+    <>
       <section className={section} aria-labelledby={`${hintId}-appearance`}>
         <h3 className={sectionHeading} id={`${hintId}-appearance`}>
           Appearance
@@ -65,17 +106,13 @@ export function SettingsDialog({
           At a cell&apos;s first or last line, j and k move to the next cell.
         </p>
       </section>
-      {sections?.map((extra, index) => (
-        <section className={section} aria-labelledby={`${hintId}-extra-${index}`} key={extra.label}>
-          <h3 className={sectionHeading} id={`${hintId}-extra-${index}`}>
-            {extra.label}
-          </h3>
-          {extra.render({onClose: () => onOpenChange(false)})}
-        </section>
-      ))}
-    </Dialog>
+    </>
   );
 }
+
+/*
+ * Styles.
+ */
 
 const section = css({display: 'flex', flexDirection: 'column', gap: 'field.gap', marginBlock: 'dialog.gap'});
 const sectionHeading = css({fontSize: 'label', fontWeight: 'settingHeading'});

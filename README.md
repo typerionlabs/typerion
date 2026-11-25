@@ -497,9 +497,19 @@ heading. The note is separate from the action list.
 `host.onPageTitleChange(title)` receives the live page title after client commit. The host formats and
 sets its document metadata. Core adds no suffix and calls nothing when the callback is absent.
 
-`AppProvider` owns one Settings dialog. Hosts call `useApp().openSettings()` from
-`@typerionlabs/editor/app` to open it from their own menus, with the same host settings sections as
-the sidebar gear.
+`AppProvider` owns one lazily loaded Settings dialog. Hosts call `useApp().openSettings()` from
+`@typerionlabs/editor/app` to open it from their own menus, with the same sections as the sidebar gear.
+General contains Appearance and Editor. With no host sections, the local dialog stays unchanged.
+`host.slots.settings` adds sections with a stable `id`, `label`, optional `glyph`, and `render({onClose})`.
+Two or more sections show a sidebar on desktop and a section list on phones, with one detail panel
+at a time. Link to `#settings/<id>` on any app page to open a section directly, or `#settings` for the
+default. Closing consumes the Settings fragment without changing the path or query.
+Hosts keep `useHash()` reactive alongside `usePathname()`, so client-side navigation opens the same
+section as a direct visit. `useHash()` returns the fragment without `#`.
+
+`SectionNavigation` from `@typerionlabs/ui` wraps vertical React Aria tabs. Pass `selected: undefined`
+to show the first section on desktop and the section list on phones. Passing a section ID opens its
+detail on both. Section changes keep the same content window, and phone Back restores the chosen row.
 
 `onPreferenceChange` reports explicit theme and key-binding edits only. Initial loading, system
 changes, cross-tab updates and `useApp().restorePreferences(snapshot)` stay silent.
