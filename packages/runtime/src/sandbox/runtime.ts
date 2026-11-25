@@ -58,6 +58,7 @@ import {
   readModuleLoadFailure,
   readNpmPackagePin
 } from '#/sandbox/moduleLoad.ts';
+import {freezeCellExports} from '#/sandbox/ownedData.ts';
 import {createPackageGlobals} from '#/sandbox/packageGlobals.ts';
 import {createStyleMirror} from '#/sandbox/packageStyles.ts';
 import {fetchPinnedFile} from '#/sandbox/pinnedFiles.ts';
@@ -2534,6 +2535,7 @@ function publishLaneCell(
   const {name, language} = step;
   const info = LANE_LANGUAGES[language];
   const sharedNames = Object.keys(result.exports);
+  freezeCellExports(result.exports);
   const exports = [
     ...sharedNames.map(exportName => describeExport(exportName, result.exports[exportName])),
     ...Object.entries(result.code).map(([exportName, type]) => ({
@@ -3460,6 +3462,7 @@ function finishCellModule(
   }
   const {namespace, moduleUrl} = imported;
   cellRun.endBody();
+  freezeCellExports(namespace);
   const exports = Object.keys(namespace)
     .slice(0, MAX_EXPORTS)
     .map(exportName => describeExport(exportName, namespace[exportName]));

@@ -257,7 +257,11 @@ export function computeBaseFiles(
       skipLibCheck: true,
       rootDir: PROGRAM_ROOT,
       outDir: OUT_DIR,
-      paths: {'cell:*': ['./cells/*'], 'typerion:*': ['./deps/*'], ...Object.fromEntries(packagePaths)}
+      paths: {
+        'cell:*': ['./import-faces/cells/*', './cells/*'],
+        'typerion:*': ['./import-faces/deps/*', './deps/*'],
+        ...Object.fromEntries(packagePaths)
+      }
     },
     include: ['cells', QUERY_FOLDER, 'deps', BUILT_IN_MODULES_FILE, UNTYPED_PACKAGES_FILE]
   });

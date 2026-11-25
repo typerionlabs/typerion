@@ -20,6 +20,18 @@ type Run = {
  */
 
 describe('createControls', () => {
+  test('protects array-valued controls while their setters keep working', () => {
+    const value = startRun().controls.multiselect({options: ['a', 'b', 'c'], value: ['a']});
+    expect(() => {
+      (value.get() as string[]).push('b');
+    }).toThrow(TypeError);
+    value.set(['b', 'c']);
+    expect(value.get()).toEqual(['b', 'c']);
+    expect(() => {
+      (value.get() as string[])[0] = 'a';
+    }).toThrow(TypeError);
+  });
+
   test.each([
     [
       (run: Run) => run.controls.slider({min: 0, max: 10, value: 11}),

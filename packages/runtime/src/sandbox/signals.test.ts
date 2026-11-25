@@ -7,6 +7,37 @@ import {beginTracking, computed, effect, setEffectErrorHandler, signal} from '#/
  */
 
 describe('signals', () => {
+  test('protects object payloads while replacement still notifies readers', async () => {
+    const value = signal({nested: {n: 1}});
+    const seen: number[] = [];
+    const stop = effect(() => {
+      seen.push(value.get().nested.n);
+    });
+    expect(() => {
+      value.get().nested.n = 2;
+    }).toThrow(TypeError);
+    value.set({nested: {n: 3}});
+    await settle();
+    expect(() => {
+      value.get().nested.n = 4;
+    }).toThrow(TypeError);
+    stop();
+    expect(seen).toEqual([1, 3]);
+  });
+
+  test('protects computed payloads on each recomputation', () => {
+    const count = signal(1);
+    const value = computed(() => ({nested: {n: count.get()}}));
+    expect(() => {
+      value.get().nested.n = 2;
+    }).toThrow(TypeError);
+    count.set(3);
+    expect(value.get().nested.n).toBe(3);
+    expect(() => {
+      value.get().nested.n = 4;
+    }).toThrow(TypeError);
+  });
+
   test('an effect runs again once per batch of changes, after its cleanup', async () => {
     const width = signal(1);
     const height = signal(1);

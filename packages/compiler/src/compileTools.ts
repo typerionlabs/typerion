@@ -3,6 +3,7 @@ import type {PythonPackageResolver, PythonProjectFinder} from '@typerionlabs/pyt
 import {normalizePythonPackageName} from '@typerionlabs/python/names';
 
 import {createCdnClient} from '#/cdnClient.ts';
+import {createImportFaces, describeImportWrites} from '#/importFaces.ts';
 import {BUILT_IN_MODULES_PATH, computeBaseFiles, PROGRAM_ROOT} from '#/notebookProgram.ts';
 import type {BaseFiles} from '#/notebookProgram.ts';
 import {createTypeAcquisition} from '#/typeAcquisition.ts';
@@ -152,8 +153,12 @@ export function createCompileTools(
   loadPackageResolver?: () => Promise<PythonPackageResolver>,
   findPythonProject?: PythonProjectFinder
 ): CompileTools {
-  let session: {readonly key: string; readonly session: TypeScriptSession} | undefined;
+  let session:
+    | {readonly key: string; readonly session: TypeScriptSession; readonly base: BaseFiles}
+    | undefined;
   const openFiles = new Map<string, string>();
+  const faceFiles = new Map<string, string>();
+  const computeImportFaces = createImportFaces();
   // `let` because a crash replaces the discovery session.
   let discoverySession: TypeScriptSession | undefined;
   const discoveryFiles = new Map<string, string>();
@@ -333,11 +338,12 @@ export function createCompileTools(
   const readSession = (base: BaseFiles): TypeScriptSession => {
     if (session !== undefined && session.key !== base.key) {
       session.session.dispose();
+      faceFiles.clear();
       session = undefined;
       openFiles.clear();
     }
     const current = session?.session ?? checker.startSession(PROGRAM_ROOT, base.files);
-    session = {key: base.key, session: current};
+    session = {key: base.key, session: current, base};
     return current;
   };
   /** A request the session couldn't serve leaves it as it was. Only a crash ends it. */
@@ -349,6 +355,7 @@ export function createCompileTools(
     if (session?.session === current) {
       session = undefined;
       openFiles.clear();
+      faceFiles.clear();
     }
   };
   const checkTypeScript = async (
@@ -358,7 +365,10 @@ export function createCompileTools(
     const current = readSession(base);
     try {
       syncOpenFiles(current, openFiles, files);
-      return await current.check(computeCheckPaths(files));
+      const faces = computeImportFaces(files);
+      syncOpenFiles(current, faceFiles, faces);
+      const checked = await current.check(computeCheckPaths(files));
+      return {...checked, diagnostics: describeImportWrites(checked.diagnostics, files)};
     } catch (error) {
       dropCrashed(current);
       throw error;
@@ -406,17 +416,21 @@ export function createCompileTools(
     computeFiles: (open: ReadonlyMap<string, string>) => ReadonlyMap<string, string>,
     ask: (current: TypeScriptSession, files: ReadonlyMap<string, string>) => T
   ): T => {
-    const current =
-      session?.session ??
-      readSession(
-        computeBaseFiles({
-          packages: acquisition.getPackages(),
-          declarationFiles: acquisition.getFiles(),
-          revision: acquisition.getRevision()
-        })
-      );
+    const base =
+      session?.base ??
+      computeBaseFiles({
+        packages: acquisition.getPackages(),
+        declarationFiles: acquisition.getFiles(),
+        revision: acquisition.getRevision()
+      });
+    const current = readSession(base);
     const files = computeFiles(openFiles);
     try {
+      // Navigation and native stubs read authored types, not the check-only import view.
+      for (const path of faceFiles.keys()) {
+        current.close(path);
+        faceFiles.delete(path);
+      }
       syncOpenFiles(current, openFiles, files);
       return ask(current, files);
     } catch (error) {
