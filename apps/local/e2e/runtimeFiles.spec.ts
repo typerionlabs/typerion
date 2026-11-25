@@ -4,12 +4,14 @@
  * Each notebook has a sandbox origin of its own here, as on a deployed instance.
  */
 
-import {mkdtempSync} from 'node:fs';
+import {mkdtempSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 
 import {chromium, expect} from '@playwright/test';
 import type {BrowserContext, Page} from '@playwright/test';
+import {startTestAssetProxy} from '@typerionlabs/config/testAssetProxy';
+import {checkIsTestAsset, createTestAssetCache} from '@typerionlabs/config/testAssets';
 
 import {openNotebookText} from './page.fixture.ts';
 import {RUNTIME_FILES_HOST, RUNTIME_FILES_ORIGIN, UNSET_APP_URL} from './runtimeFiles.fixture.ts';
@@ -65,7 +67,7 @@ test('a second notebook gets Python and R from the shared origin, downloading ne
   baseURL
 }) => {
   test.setTimeout(4 * RUN_TIMEOUT_MS);
-  const context = await launchSplitCache(baseURL, 'served');
+  const {context, close} = await launchSplitCache(baseURL, 'served');
   try {
     const page = await context.newPage();
     await runNotebook(page, 'first.typerion.md', PYTHON_NOTEBOOK);
@@ -76,7 +78,7 @@ test('a second notebook gets Python and R from the shared origin, downloading ne
     await runNotebook(page, 'second-r.typerion.md', R_NOTEBOOK);
     expect((await downloaded.read()).filter(url => LISTED_FILE.test(url))).toEqual([]);
   } finally {
-    await context.close();
+    await close();
   }
 });
 
@@ -144,15 +146,53 @@ for (const [language, text] of [
  * the shared origin's host doesn't resolve, as a blocked one wouldn't, with no request interception to
  * slow everything else.
  */
-function launchSplitCache(baseURL: string | undefined, sharedOrigin: SharedOrigin): Promise<BrowserContext> {
+async function launchSplitCache(
+  baseURL: string | undefined,
+  sharedOrigin: SharedOrigin
+): Promise<{readonly context: BrowserContext; readonly close: () => Promise<void>}> {
   const unresolved =
     sharedOrigin === 'blocked' ? ['--host-resolver-rules=MAP runtime.localhost ~NOTFOUND'] : [];
-  return chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'runtime-files-')), {
-    channel: 'chromium',
-    args: [SPLIT_CACHE, ...unresolved],
-    baseURL,
-    locale: 'en-US'
+  const profile = mkdtempSync(join(tmpdir(), 'runtime-files-'));
+  const proxy = await startTestAssetProxy({
+    cache: createTestAssetCache(),
+    checkIsAsset: checkIsTestAsset
+  }).catch(error => {
+    rmSync(profile, {recursive: true, force: true});
+    throw error;
   });
+  const closeProxy = async (): Promise<void> => {
+    try {
+      await proxy.close();
+    } finally {
+      rmSync(profile, {recursive: true, force: true});
+    }
+  };
+  try {
+    const context = await chromium.launchPersistentContext(profile, {
+      channel: 'chromium',
+      args: [
+        SPLIT_CACHE,
+        `--ignore-certificate-errors-spki-list=${proxy.certificateFingerprint}`,
+        ...unresolved
+      ],
+      proxy: {server: proxy.server, bypass: 'localhost,.localhost,127.0.0.1,[::1]'},
+      baseURL,
+      locale: 'en-US'
+    });
+    return {
+      context,
+      async close() {
+        try {
+          await context.close();
+        } finally {
+          await closeProxy();
+        }
+      }
+    };
+  } catch (error) {
+    await closeProxy();
+    throw error;
+  }
 }
 
 /** Opens `text` as a new draft, which gets a sandbox origin of its own, and waits for its cell to run. */
@@ -196,10 +236,11 @@ async function timeRevisits(
   text: string,
   sharedOrigin: SharedOrigin
 ): Promise<number> {
-  const context = await launchSplitCache(baseURL, sharedOrigin);
+  const {context, close} = await launchSplitCache(baseURL, sharedOrigin);
   try {
     const page = await context.newPage();
     await runNotebook(page, 'timing.typerion.md', text);
+    const downloaded = recordDownloads(context);
     const notebookUrl = page.url();
     const times: number[] = [];
     while (times.length < REVISITS) {
@@ -208,8 +249,9 @@ async function timeRevisits(
       await expectRan(page);
       times.push(Date.now() - started);
     }
+    expect((await downloaded.read()).filter(url => LISTED_FILE.test(url))).toEqual([]);
     return Math.round(times.reduce((total, time) => total + time, 0) / times.length);
   } finally {
-    await context.close();
+    await close();
   }
 }

@@ -9,6 +9,7 @@
     ".": "./src/index.ts",
     "./fallow.jsonc": "./fallow.jsonc",
     "./tailnet": "./src/tailnet.ts",
+    "./testAssetProxy": "./src/testAssetProxy.ts",
     "./testAssets": "./src/testAssets.ts",
     "./testAssetSetup": "./src/testAssetSetup.ts",
     "./testPorts": "./src/testPorts.ts",
@@ -24,6 +25,7 @@
   },
   "devDependencies": {
     "@types/proper-lockfile": "4.1.4",
+    "mockttp": "4.6.5",
     "playwright": "1.65.0",
     "vite-plus": "1.5.1"
   }

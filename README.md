@@ -1579,7 +1579,7 @@ format has no dedicated figure-description field.
 `bun run test-assets` fills one cache shared by every worktree and both repositories. It warms
 the pinned Pyodide loader and wheel dependency closure and webR's core and lazy files: about
 97 MB for the current pins, before additional packages. Python, runtime and editor browser suites
-and routed Playwright contexts answer dependency URLs from this cache. A miss logs
+and Playwright contexts answer dependency URLs from this cache. A miss logs
 `[test-assets] network <url>`, downloads once under an inter-process lock, and atomically stores
 the complete response. Each consumer reports its network and cache counts. Unconfigured external
 HTTP(S) requests fail instead of escaping to the network.
@@ -1590,9 +1590,6 @@ with an absolute path, including an image directory such as `/opt/typerion-test-
 Fill that directory when building the image and mount or copy the same directory for the tests.
 Nothing from it belongs in Git or a product bundle.
 
-Persistent profiles in `runtimeFiles.spec.ts` retain the browser's own HTTP cache and direct CDN access.
-They are outside request routing, which would disable the HTTP cache they measure.
-
 Entries key the full upstream URL and verify the body's SHA-256 on every read. Runtime loaders
 also check their original content pins. Different pinned releases coexist. Package requests fill
 on demand, so the first run of a new package case can use the network. A warm run needs none.
@@ -1600,6 +1597,9 @@ Each process automatically prunes responses unused for 30 days, skipping active 
 Clear the default macOS cache with `rm -rf "$HOME/Library/Caches/typerion-test-assets"`, or the
 Linux cache with `rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/typerion-test-assets"`. With an override,
 delete that directory instead. The next fill or test run recreates it.
+
+Persistent runtime-file profiles use Mockttp over the same cache to retain Chromium's real HTTP cache.
+Their generated certificate is trusted only in that browser process. Upstream downloads verify TLS.
 
 ## Scripts
 
