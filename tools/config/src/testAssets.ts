@@ -3,7 +3,7 @@ import {mkdir, readFile, readdir, rename, rm, stat, utimes, writeFile} from 'nod
 import {homedir} from 'node:os';
 import {isAbsolute, join} from 'node:path';
 
-import type {BrowserContext} from 'playwright';
+import type {Browser, BrowserContext} from 'playwright';
 import {lock} from 'proper-lockfile';
 import * as v from 'valibot';
 
@@ -44,6 +44,7 @@ const LOCK_RETRIES = {retries: 120, minTimeout: 100, maxTimeout: 1000, factor: 1
 
 const caches = new WeakMap<BrowserContext, TestAssetCache>();
 const maintenance = new Map<string, Promise<void>>();
+const proxyBrowsers = new WeakSet<Browser>();
 
 /*
  * Schemas.
@@ -191,9 +192,15 @@ export function createTestAssetCache(
   return cache;
 }
 
+/** @sideEffect Marks a proxy-backed browser so extra contexts preserve their native HTTP cache. */
+export function registerTestAssetProxy(browser: Browser): void {
+  proxyBrowsers.add(browser);
+}
+
 /** @sideEffect Routes dependency downloads through the machine cache, including requests from workers. */
 export async function cacheTestAssets({context}: {readonly context: BrowserContext}): Promise<void> {
-  if (caches.has(context)) {
+  const browser = context.browser();
+  if (caches.has(context) || (browser !== null && proxyBrowsers.has(browser))) {
     return;
   }
   const cache = createTestAssetCache();
@@ -267,6 +274,7 @@ export function checkIsTestAsset(url: URL): boolean {
       url.hostname === 'repo.r-wasm.org' ||
       url.hostname === 'pypi.org' ||
       url.hostname === 'files.pythonhosted.org' ||
+      url.hostname === 'extensions.duckdb.org' ||
       url.hostname === 'esm.sh')
   );
 }

@@ -1582,15 +1582,15 @@ Views name their canvas, SVG or image, and diagrams name their kind unless Merma
 words. Loading and failed figures have words without changing their visible layout. The notebook
 format has no dedicated figure-description field.
 
-Dev e2e runs isolate Vite dependency caches and test artifacts by port. Built runs share app output
-and must run in sequence.
+Dev e2e runs isolate Vite dependency caches and test artifacts by port. Built e2e runs also keep
+each app build under `apps/local/dist/e2e-built/<port>`, so two port pairs can run side by side.
 
 ## Test dependency cache
 
 `bun run test-assets` fills one cache shared by every worktree and both repositories. It warms
 the pinned Pyodide loader and wheel dependency closure and webR's core and lazy files: about
-97 MB for the current pins, before additional packages. Python, runtime and editor browser suites
-and Playwright contexts answer dependency URLs from this cache. A miss logs
+97 MB for the current pins, before additional packages and DuckDB extensions. Python, runtime and
+editor browser suites and Playwright contexts answer dependency URLs from this cache. A miss logs
 `[test-assets] network <url>`, downloads once under an inter-process lock, and atomically stores
 the complete response. Each consumer reports its network and cache counts. Unconfigured external
 HTTP(S) requests fail instead of escaping to the network.
@@ -1609,8 +1609,9 @@ Clear the default macOS cache with `rm -rf "$HOME/Library/Caches/typerion-test-a
 Linux cache with `rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/typerion-test-assets"`. With an override,
 delete that directory instead. The next fill or test run recreates it.
 
-Persistent runtime-file profiles use Mockttp over the same cache to retain Chromium's real HTTP cache.
-Their generated certificate is trusted only in that browser process. Upstream downloads verify TLS.
+Local e2e browsers and persistent runtime-file profiles use Mockttp over the same cache to preserve
+the browser's native HTTP cache. Vitest contexts use route replay. Proxy certificates are trusted only
+by the test browser. Upstream downloads still verify TLS.
 
 ## Scripts
 

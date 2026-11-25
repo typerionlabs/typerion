@@ -83,6 +83,22 @@ test('unconfigured internet origins fail closed while loopback fixture servers s
   }
 });
 
+test('DuckDB extensions replay through the same verified cache without another network read', async () => {
+  const root = await createRoot();
+  const fetchFile = vi.fn<typeof fetch>().mockResolvedValue(new Response(CONTENT));
+  vi.stubEnv('TYPERION_TEST_ASSETS', root);
+  vi.stubGlobal('fetch', fetchFile);
+  const restore = installTestAssetFetch();
+  const url = 'https://extensions.duckdb.org/v1.4.3/wasm_eh/json.duckdb_extension.wasm';
+  try {
+    expect(await (await fetch(url)).text()).toBe(CONTENT);
+    expect(await (await fetch(url)).text()).toBe(CONTENT);
+    expect(fetchFile).toHaveBeenCalledTimes(1);
+  } finally {
+    restore();
+  }
+});
+
 test('a corrupt cached body refills rather than executing unchecked bytes', async () => {
   const root = await createRoot();
   const cache = createTestAssetCache({

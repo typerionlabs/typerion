@@ -1,9 +1,10 @@
 import {test as base} from '@playwright/test';
+import {TEST_ASSET_FIXTURES} from '@typerionlabs/config/playwrightAssets';
 import {cacheTestAssets, reportTestAssets} from '@typerionlabs/config/testAssets';
 
 export {expect} from '@playwright/test';
 
-export const test = base.extend({
+export const test = base.extend(TEST_ASSET_FIXTURES).extend({
   context: async ({context}, provide) => {
     await cacheTestAssets({context});
     await context.addInitScript(() => {

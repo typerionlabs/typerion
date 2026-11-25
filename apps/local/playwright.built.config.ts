@@ -13,7 +13,7 @@ export default defineConfig({
   testMatch: [...BUILT_APP_SPECS, '**/servers.spec.ts', '**/layoutStability.spec.ts'],
   projects: [DESKTOP],
   webServer: {
-    command: `bun run --cwd ../../packages/runtime build && bun run build && bun run preview --port ${E2E_PORT}`,
+    command: `bun run --cwd ../../packages/runtime build && bun run build --outDir dist/e2e-built/${E2E_PORT} && bun run preview --outDir dist/e2e-built/${E2E_PORT} --port ${E2E_PORT}`,
     url: BASE_URL,
     reuseExistingServer: false,
     stdout: 'pipe',

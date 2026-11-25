@@ -30,6 +30,9 @@ export const BUILT_APP_SPECS = ['**/largeNotebook.spec.ts', '**/firstLoad.spec.t
 /** Runs only with the shared runtime files origin set, on a config of its own. */
 export const RUNTIME_FILES_SPEC = '**/runtimeFiles.spec.ts';
 
+/** Native-language startup can contend with another run. Latency assertions stay in `@timing` tests. */
+const ASSERTION_WAIT_MS = 30_000;
+
 /*
  * Config.
  */
@@ -37,6 +40,7 @@ export const RUNTIME_FILES_SPEC = '**/runtimeFiles.spec.ts';
 export default defineConfig({
   testDir: 'e2e',
   outputDir: `dist/e2e/${E2E_PORT}`,
+  expect: {timeout: ASSERTION_WAIT_MS},
   globalSetup: './e2e/globalSetup.ts',
   reporter: [['list'], [fileURLToPath(new URL('./e2e/testAssets.reporter.ts', import.meta.url))]],
   // Each browser's first check loads the checker's WebAssembly.
