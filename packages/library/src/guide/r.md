@@ -48,7 +48,7 @@ Typerion's functions are in the `typerion` namespace. Write `typerion::` every t
   is an error, so give each its own cell. A plot and `print(frame)` can share a cell: the data frame
   goes to the log.
 - `typerion.<workspace>.<notebook>::<name>` reads another notebook's exports, such as
-  `typerion.math.constants::GOLDEN_RATIO`.
+  `typerion.constants.math::GOLDEN_RATIO`.
 
 A cell reads a URL as R does anywhere, as `read.csv(url)`, from a server that lets other sites read
 it. See `files-and-data`.

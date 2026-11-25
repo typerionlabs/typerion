@@ -16,7 +16,7 @@ import {createMemoryHost, OTHER_ID, SAMPLE_ID} from '#/host.fixture.ts';
 import {SIDEBAR_CHROME} from '#/shellScript.ts';
 import {SidebarToggle} from '#/SidebarToggle.tsx';
 import {StoreRefusal} from '#/storeRefusal.ts';
-import type {EditorHost} from '#/types/host.ts';
+import type {EditorHost, RemoveAnswer} from '#/types/host.ts';
 
 /*
  * Constants.
@@ -286,6 +286,32 @@ test('deleting another notebook keeps the current page and focuses the surviving
   await expect.element(screen.getByRole('heading', {name: host.paths.edit(OTHER_ID)})).toBeVisible();
   expect(await host.store.open(SAMPLE_ID)).toBeUndefined();
   expect(await host.store.open(OTHER_ID)).toEqual(other);
+});
+
+test('a confirmed row disappears during deletion and a failure restores its original position', async () => {
+  await prepareSidebar();
+  const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const deletion = createDeferred<RemoveAnswer>();
+  const host: EditorHost = {...base, store: {...base.store, remove: () => deletion.promise}};
+  host.navigate(host.paths.edit(OTHER_ID));
+  const screen = await render(<Route host={host} />);
+  const list = screen.getByRole('region', {name: 'Notebooks'}).getByRole('list');
+  await expect.element(list.getByRole('link')).toHaveLength(2);
+  const original = [...list.element().querySelectorAll('a')].map(link => link.textContent);
+  await screen.getByRole('button', {name: `More for ${SAMPLE_ID}`}).click();
+  await screen.getByRole('menuitem', {name: 'Delete…'}).click();
+  await screen.getByRole('button', {name: 'Delete', exact: true}).click();
+  await expect.element(screen.getByRole('alertdialog')).not.toBeInTheDocument();
+  await expect.element(list.getByRole('link', {name: SAMPLE_ID, exact: true})).not.toBeInTheDocument();
+  await expect.element(list.getByRole('link', {name: OTHER_ID, exact: true})).toHaveFocus();
+  expect(await base.store.open(SAMPLE_ID)).toBeDefined();
+  deletion.reject(new Error('Check your connection and try again.'));
+  await expect
+    .element(screen.getByRole('alert'))
+    .toHaveTextContent("The notebook wasn't deleted. Check your connection and try again.");
+  await expect.element(list.getByRole('link')).toHaveLength(2);
+  expect([...list.element().querySelectorAll('a')].map(link => link.textContent)).toEqual(original);
+  await expect.element(screen.getByRole('heading', {name: host.paths.edit(OTHER_ID)})).toBeVisible();
 });
 
 test('Up and Down move between the rows, and stop at either end', async () => {

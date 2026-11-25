@@ -8,6 +8,7 @@ export const linkRecipe = defineRecipe({
     font: 'inherit',
     borderRadius: 'row',
     outline: 'none',
+    '& svg': {display: 'inline'},
     // The browser's visited purple sits outside the palette.
     _visited: {color: 'accent'},
     _focusVisible: {

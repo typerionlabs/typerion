@@ -166,11 +166,11 @@ test(
                 module: nativeModule,
                 cell: {name: 'ratio'},
                 language: 'r',
-                source: "#' @export\nratio <- typerion.math.constants::GOLDEN_RATIO + cell.source::base",
-                imports: ['cell:source', 'typerion:math/constants']
+                source: "#' @export\nratio <- typerion.constants.math::GOLDEN_RATIO + cell.source::base",
+                imports: ['cell:source', 'typerion:constants/math']
               }
             ],
-            imports: {'typerion:math/constants': 'math'},
+            imports: {'typerion:constants/math': 'math'},
             moduleUrlByPackage: {}
           }
         ]

@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "notebookHash": "d767a27230d2e9dbf14e4d168191040cc944f64dc14b94b55759d4036f98f94d",
-  "frameCssHash": "775f48eb9db286a925437d27448e2609131280e51776c66503978e8eeac6f113",
+  "notebookHash": "a77e602f6f5178617b1b93bf8153b15cbe1bc8e0bbebb70be98090bde3d1492f",
+  "frameCssHash": "81d3bd7d04d12d770c91df6ece0042f2056587649bebc51172137a2277471f50",
   "cells": [
     [
       "gauge",
@@ -556,11 +556,21 @@
           {
             "name": "frame",
             "preview": "[{day: \"Monday\", amount: 15, share: 0.15}, {day: \"Tuesday\", amount: 25, share: 0.25}, {day: \"Wednesday\", amount: 40, sh…",
-            "isExpandable": true
+            "isExpandable": true,
+            "columns": [
+              "day",
+              "amount",
+              "share"
+            ]
           },
           {
             "name": "picked",
-            "preview": "[]"
+            "preview": "[]",
+            "columns": [
+              "day",
+              "amount",
+              "share"
+            ]
           }
         ],
         "controls": [],

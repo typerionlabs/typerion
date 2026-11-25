@@ -40,7 +40,7 @@ users = [1, 2]
 \`\`\`ts {#use}
 import {speed, scale} from 'cell:config';
 import {users} from 'cell:rows';
-import {speedOfLight} from 'typerion:physics/constants';
+import {speedOfLight} from 'typerion:constants/physics';
 
 export const doubled = scale(speed, 2);
 console.log('🛰', users, speedOfLight, doubled.toFixed(1));
@@ -292,7 +292,7 @@ describe('answerLanguageQuestion', () => {
     expect(readSpan('config', config)).toBe('speed');
     expect(at("console.log('🛰', ")).toEqual([{kind: 'export', cell: 'rows', name: 'users'}]);
     expect(at("console.log('🛰', users, ")).toEqual([
-      {kind: 'node', specifier: 'typerion:physics/constants', name: 'speedOfLight'}
+      {kind: 'node', specifier: 'typerion:constants/physics', name: 'speedOfLight'}
     ]);
   });
 
@@ -647,7 +647,7 @@ select * from cell.orbit join cell.orbit.rows r on true join cell.orbit.planets 
     expect(() => ask(tools, {feature: 'definition', notebook: withNul, ...at})).toThrow('NUL');
     // A new session would lack the imported node, which only a check opens.
     expect(ask(tools, {feature: 'definition', notebook: NOTEBOOK, ...at})).toEqual([
-      {kind: 'node', specifier: 'typerion:physics/constants', name: 'speedOfLight'}
+      {kind: 'node', specifier: 'typerion:constants/physics', name: 'speedOfLight'}
     ]);
   });
 

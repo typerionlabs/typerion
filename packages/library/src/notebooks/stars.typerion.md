@@ -12,7 +12,7 @@ ring glow red and then orange as it heats. We can use it to follow how a hot bod
 an eye combines that light into a color, and what that color tells us about a star.
 
 ```ts {#light read=""}
-import {SECOND_RADIATION_CONSTANT, WIEN_WAVELENGTH_CONSTANT} from 'typerion:physics/constants';
+import {SECOND_RADIATION_CONSTANT, WIEN_WAVELENGTH_CONSTANT} from 'typerion:constants/physics';
 
 const METERS_PER_NANOMETER = 1e-9;
 /** The span of wavelengths an eye sees, in nanometers, and the step its color is summed in. */
@@ -145,7 +145,7 @@ Compare 15,000 K with 30,000 K: the peak moves, but the circle changes little. E
 an infinitely hot black body, the color would be only a little bluer.
 
 ```ts {#glow}
-import {NOMINAL_SOLAR_EFFECTIVE_TEMPERATURE} from 'typerion:astronomy/constants';
+import {NOMINAL_SOLAR_EFFECTIVE_TEMPERATURE} from 'typerion:constants/astronomy';
 import {slider} from 'typerion:input';
 import {computed, signal} from 'typerion:signal';
 import {canvas, caption, legend, readout} from 'typerion:view';
@@ -1950,7 +1950,7 @@ table(
 ```
 
 ```ts {#diagram}
-import {NOMINAL_SOLAR_EFFECTIVE_TEMPERATURE} from 'typerion:astronomy/constants';
+import {NOMINAL_SOLAR_EFFECTIVE_TEMPERATURE} from 'typerion:constants/astronomy';
 import {slider} from 'typerion:input';
 import {signal} from 'typerion:signal';
 import {canvas, caption, readout} from 'typerion:view';

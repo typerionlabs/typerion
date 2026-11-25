@@ -123,8 +123,8 @@ import math
 from typing import TypedDict
 
 import polars as pl
-from typerion.astronomy.constants import ASTRONOMICAL_UNIT, NOMINAL_SOLAR_LUMINOSITY
-from typerion.physics.constants import STEFAN_BOLTZMANN_CONSTANT
+from typerion.constants.astronomy import ASTRONOMICAL_UNIT, NOMINAL_SOLAR_LUMINOSITY
+from typerion.constants.physics import STEFAN_BOLTZMANN_CONSTANT
 from cell.catalog import planets
 
 # How much of its star's light a planet reflects. The Earth's is about 0.3.

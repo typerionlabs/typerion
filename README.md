@@ -162,8 +162,13 @@ notebook has a soft tint that deepens on hover without changing its size. Touch 
 44 px tall. Open notebook uses the same tray icon as file selection.
 Hosts that replace the sidebar corner provide Settings there. Without a replacement, the local app
 keeps its Settings button.
+Notebook lists load most recently edited first. New notebooks join at the top without replacing the
+rows already shown. Saving the open notebook may move it to the top immediately. Other rows keep their
+relative order until the list is next loaded.
 
 Each notebook's More menu offers Delete…, which asks first. Keep it leaves the notebook untouched.
+Confirming closes the dialog and removes the row immediately. A failed deletion restores the row in its
+place and explains that the notebook was not deleted.
 Deleting the notebook currently open returns home; deleting another leaves the current page alone.
 An accepted deletion retires its active saves. Local journals also respect deleted notebooks in other
 tabs; refusing a deletion preserves the current edits.
@@ -207,7 +212,7 @@ numeric TypeScript bindings, Python stubs and Markdown rendering. Published cons
 are append-only. The physics set includes `STANDARD_GRAVITY`, exactly `9.80665` m/s².
 
 The local app and check CLI resolve these three constants modules when checking TypeScript imports,
-such as `typerion:physics/constants`. Number presentation shares `@typerionlabs/format/numbers` with
+such as `typerion:constants/physics`. Number presentation shares `@typerionlabs/format/numbers` with
 controls and prose, with exact precision for catalog values.
 
 The library also holds notebooks another notebook imports by address. The first is
@@ -338,6 +343,19 @@ States are `not-started`, `in-progress`, `done` and `failed`. A failed entry als
 `message` explaining the failure and recovery. The current step uses React Aria's indeterminate
 progress pattern and `aria-current="step"`. Marker changes keep every row's geometry.
 The caller owns live announcements, so progress is spoken once rather than by two live regions.
+
+## Links
+
+`Link` from `@typerionlabs/ui` accepts `isNewTab`. It sets `target="_blank"` and `rel="noopener"`,
+adds an external-link glyph, and includes “opens in a new tab” in its accessible name.
+`LinkProvider` accepts `prepareHref(href): string` for click-time outgoing addresses. `Link` and
+`ButtonLink` use it for ordinary, modifier, middle-button and keyboard activation. Rendered and copied
+addresses stay unchanged. Return the original address for links that need no preparation.
+
+For a receiving site, `createThemeScript({fragmentKey})` replaces `THEME_SCRIPT` in the same head
+script slot. Its final matching fragment field pins `light` or `dark` before paint and is removed with
+`replaceState`. Other fragment fields, the query and history state survive. Unknown choices leave the
+saved theme intact. Without `fragmentKey`, the script leaves fragments alone.
 
 ## Checkbox and radio controls
 
@@ -1092,10 +1110,10 @@ controls, effects and view. Forwarding and constants modules share native module
 becoming cells or emitting body events.
 
 Python imports a constants set at its dotted path, such as
-`from typerion.astronomy.constants import ASTRONOMICAL_UNIT`. Its captured JavaScript module evaluates
+`from typerion.constants.astronomy import ASTRONOMICAL_UNIT`. Its captured JavaScript module evaluates
 once, and its named exports cross into Python through the same value model as another cell's values.
 Rebinding an imported name leaves the constants set unchanged.
-R reads the same named exports as a namespace, such as `typerion.math.constants::GOLDEN_RATIO`, through
+R reads the same named exports as a namespace, such as `typerion.constants.math::GOLDEN_RATIO`, through
 the same cross-language value path.
 
 Holds and explicit starts name root cells. Shared private prerequisites run once when an admitted

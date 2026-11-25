@@ -31,6 +31,7 @@ type ThemeConfig = {
   readonly installedKey: string;
   readonly toggleAttribute: string;
   readonly pageBackgrounds: Readonly<Record<ColorScheme, string>>;
+  readonly fragmentKey?: string;
 };
 
 /*
@@ -59,15 +60,7 @@ const PINNED_CLASSES: readonly ColorScheme[] = ['light', 'dark'];
  * apply before the first paint, and so toggles work before the page's code loads. `<html>` takes
  * `suppressHydrationWarning`, since the script writes its class before React hydrates it.
  */
-export const THEME_SCRIPT = `(${installTheme.toString()})(${JSON.stringify({
-  storageKey: THEME_STORAGE_KEY,
-  choiceEvent: THEME_CHOICE_EVENT,
-  restoreEvent: THEME_RESTORE_EVENT,
-  userChoiceEvent: THEME_USER_CHOICE_EVENT,
-  installedKey: THEME_INSTALLED_KEY,
-  toggleAttribute: THEME_TOGGLE_ATTRIBUTE,
-  pageBackgrounds: {light: PALETTE.light.page, dark: PALETTE.dark.page}
-} satisfies ThemeConfig)}, ${computeNextThemeOverride.toString()}, ${checkIsThemeChoice.toString()});`;
+export const THEME_SCRIPT = createThemeScript({});
 
 /**
  * The theme the page shows, `'light'` or `'dark'`, as an expression an inline script embeds: the class
@@ -87,6 +80,23 @@ export function useShownTheme(): ColorScheme {
 /*
  * Helpers.
  */
+
+/**
+ * Builds the head script, optionally accepting a pinned theme from a URL fragment field. The field is
+ * consumed before paint. Other fragment fields and the current history entry stay intact.
+ */
+export function createThemeScript({fragmentKey}: {fragmentKey?: string}): string {
+  return `(${installTheme.toString()})(${JSON.stringify({
+    storageKey: THEME_STORAGE_KEY,
+    choiceEvent: THEME_CHOICE_EVENT,
+    restoreEvent: THEME_RESTORE_EVENT,
+    userChoiceEvent: THEME_USER_CHOICE_EVENT,
+    installedKey: THEME_INSTALLED_KEY,
+    toggleAttribute: THEME_TOGGLE_ATTRIBUTE,
+    pageBackgrounds: {light: PALETTE.light.page, dark: PALETTE.dark.page},
+    fragmentKey
+  } satisfies ThemeConfig)}, ${computeNextThemeOverride.toString()}, ${checkIsThemeChoice.toString()});`;
+}
 
 /** What a theme toggle is called: where it takes the page from the theme it shows. */
 export function computeThemeToggleLabel(shownTheme: ColorScheme): string {
@@ -297,7 +307,28 @@ function installTheme(
   });
   darkQuery.addEventListener('change', render);
   (window as unknown as Record<string, ThemeRecord>)[config.installedKey] = {};
-  render();
+  if (config.fragmentKey === undefined) {
+    render();
+    return;
+  }
+  const fragmentFields = window.location.hash.slice(1).split('&');
+  const fieldPrefix = `${config.fragmentKey}=`;
+  const carriedField = fragmentFields.findLast(field => field.startsWith(fieldPrefix));
+  const carriedTheme = carriedField?.slice(carriedField.indexOf('=') + 1);
+  if (carriedField !== undefined) {
+    const remaining = fragmentFields.filter(field => !field.startsWith(fieldPrefix)).join('&');
+    const hash = remaining === '' ? '' : `#${remaining}`;
+    window.history.replaceState(
+      window.history.state,
+      '',
+      window.location.href.slice(0, -window.location.hash.length) + hash
+    );
+  }
+  if (carriedTheme === 'light' || carriedTheme === 'dark') {
+    keep(carriedTheme);
+  } else {
+    render();
+  }
 }
 
 function checkIsThemeChoice(value: unknown): value is {readonly choice: ThemeOverride} {

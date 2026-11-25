@@ -35,7 +35,7 @@ and the check have every module's types. A cell may `await` at its top level, an
   `useSignal(signal)` reads a signal in a component. React's types come from npm, as any package's do.
 - `typerion:text` and `typerion:sql` are what text and SQL cells compile to. Write a text or SQL cell
   rather than call them.
-- `typerion:<workspace>/<notebook>` imports another notebook's exports, such as `typerion:math/constants`.
+- `typerion:<workspace>/<notebook>` imports another notebook's exports, such as `typerion:constants/math`.
 
 ## A control and an SVG figure
 

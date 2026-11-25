@@ -228,7 +228,7 @@ A notebook imports another's exports cell, the code cell it ends with, by its pa
 `typerion:<workspace>/<notebook>` in TypeScript, `typerion.<workspace>.<notebook>` in Python, and
 `typerion.<workspace>.<notebook>::` in R, whatever language that cell is in. Python and R write a path's
 dashes as underscores, and a person's notebook `typerion:@milo/my-data` as
-`typerion.handle.milo.my_data`. The constants sets, such as `typerion:math/constants`, work the same
+`typerion.handle.milo.my_data`. The constants sets, such as `typerion:constants/math`, work the same
 way. The lock pins each imported notebook to the published version it was first checked
 against. A value from a notebook
 whose exports cell is TypeScript is untyped in a Python or R cell, and a TypeScript function stays with
@@ -241,13 +241,13 @@ title: 'The golden ratio'
 ---
 
 ```ts {#ratio read="code output"}
-import {GOLDEN_RATIO} from 'typerion:math/constants';
+import {GOLDEN_RATIO} from 'typerion:constants/math';
 
 export const squared = GOLDEN_RATIO * GOLDEN_RATIO;
 ```
 
 ```python {#check}
-from typerion.math.constants import GOLDEN_RATIO
+from typerion.constants.math import GOLDEN_RATIO
 
 difference = GOLDEN_RATIO * GOLDEN_RATIO - (GOLDEN_RATIO + 1)
 
@@ -256,7 +256,7 @@ __all__ = ['difference']
 
 ```r {#rounded}
 #' @export
-rounded <- round(typerion.math.constants::GOLDEN_RATIO, 3)
+rounded <- round(typerion.constants.math::GOLDEN_RATIO, 3)
 ```
 ````
 
