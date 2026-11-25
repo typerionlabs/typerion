@@ -147,10 +147,19 @@ test(
   async () => {
     const source = await prepare(
       [
-        '```ts {#ledger read=""}\nexport const ledger = {starts: 0, sourceStarts: 0};\n```',
+        // Class-backed counters observe starts without sharing mutable plain data.
+        '```ts {#ledger read=""}\n' +
+          'class RunLedger {\n' +
+          '  starts = 0;\n' +
+          '  sourceStarts = 0;\n' +
+          '  start() { this.starts += 1; }\n' +
+          '  startSource() { this.sourceStarts += 1; }\n' +
+          '}\n' +
+          'export const ledger = new RunLedger();\n' +
+          '```',
         '```ts {#source-only read="code"}\n' +
           "import {ledger} from 'cell:ledger';\n" +
-          'ledger.sourceStarts += 1;\n' +
+          'ledger.startSource();\n' +
           '```',
         '```ts {#probe}\n' +
           "import {slider} from 'typerion:input';\n" +
@@ -166,7 +175,7 @@ test(
         '```ts {#later}\n' +
           "import {ledger} from 'cell:ledger';\n" +
           "import {answer} from 'cell:dependency';\n" +
-          'ledger.starts += 1;\n' +
+          'ledger.start();\n' +
           'export const reached = answer + ledger.starts;\n' +
           '```',
         '<!-- cell tail -->\n\n' + LONG_PROSE

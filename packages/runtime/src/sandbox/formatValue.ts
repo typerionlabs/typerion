@@ -3,6 +3,8 @@
  * `postMessage`.
  */
 
+import {describeOwnedDataError} from '#/sandbox/ownedData.ts';
+
 /*
  * Constants.
  */
@@ -41,18 +43,30 @@ export function formatLogArgument(value: unknown): string {
 
 /** The stack keeps the cells' own frames and drops the runtime's, which only Typerion wrote. */
 export function formatError(error: unknown, cellNameByModuleUrl: ReadonlyMap<string, string>): string {
-  if (!(error instanceof Error)) {
+  if (!isError(error)) {
     return `Thrown: ${inspect(error, 0, new Set())}`;
   }
   // Chromium's stack starts with the error's name and message, and Firefox's and WebKit's are the frames
   // alone, so the message goes first wherever the stack lacks it.
-  const heading = `${error.name}: ${error.message}`;
+  const originalHeading = `${error.name}: ${error.message}`;
+  const heading = `${error.name}: ${describeOwnedDataError(error)}`;
   const stack = error.stack ?? '';
-  const frames = (stack.startsWith(heading) ? stack.slice(heading.length) : stack)
+  const frames = (stack.startsWith(originalHeading) ? stack.slice(originalHeading.length) : stack)
     .split('\n')
     .map(line => nameCellFrame(line, cellNameByModuleUrl))
     .filter(line => line.trim() !== '' && !checkIsRuntimeFrame(line));
   return [heading, ...frames].join('\n');
+}
+
+/** A view's error has the same native brand but different constructors. Avoid authored tag getters. */
+function isError(value: unknown): value is Error {
+  return (
+    value instanceof Error ||
+    (typeof value === 'object' &&
+      value !== null &&
+      !(Symbol.toStringTag in value) &&
+      Object.prototype.toString.call(value) === '[object Error]')
+  );
 }
 
 function nameCellFrame(line: string, cellNameByModuleUrl: ReadonlyMap<string, string>): string {

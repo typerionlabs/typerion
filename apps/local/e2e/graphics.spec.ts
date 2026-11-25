@@ -1,5 +1,7 @@
 import {readFile} from 'node:fs/promises';
 
+import type {Locator} from '@playwright/test';
+
 import {openNotebookText} from './page.fixture.ts';
 import {PLOTLY_LOCK} from './plotly.fixture.ts';
 import {expect, test} from './test.fixture.ts';
@@ -112,7 +114,7 @@ test('Canvas 2D, SVG, PixiJS and three.js each repaint when their shared slider 
     const shape = frame.contentFrame().locator(name === 'svg' ? 'svg' : 'canvas');
     await expect(shape).toBeVisible({timeout: LOAD_MS});
     await frame.scrollIntoViewIfNeeded();
-    const before = await shape.screenshot();
+    const before = await captureSettledShape(frame, shape);
     await slider.fill(String(NEXT_LEVEL));
     await expect
       .poll(
@@ -200,4 +202,29 @@ ${PLOTLY_LOCK.replace('[pypi]', '[npm]\n"@observablehq/plot" = "0.6.17"\n\n[pypi
       'The real rendered geometry must follow the slider, not only its details.'
     ).toBe(false);
   });
+}
+
+/*
+ * Helpers.
+ */
+
+/**
+ * A visible canvas can still move as the surrounding code finishes layout, changing its clipped edge.
+ * @sideEffect Scrolls to the frame and waits for consecutive identical captures.
+ */
+async function captureSettledShape(frame: Locator, shape: Locator): Promise<Buffer> {
+  let previous = await shape.screenshot();
+  await expect
+    .poll(
+      async () => {
+        await frame.scrollIntoViewIfNeeded();
+        const current = await shape.screenshot();
+        const hasSettled = current.equals(previous);
+        previous = current;
+        return hasSettled;
+      },
+      {timeout: REDRAW_MS, message: 'The initial drawing must settle before the slider moves'}
+    )
+    .toBe(true);
+  return previous;
 }
