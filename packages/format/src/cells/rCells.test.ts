@@ -47,7 +47,7 @@ describe('listRExports', () => {
     expect(listRExports("#' @export\ncount == 3")).toEqual([]);
   });
 
-  it('scans a megabyte of roxygen and definitions in linear time', () => {
+  it('scans a megabyte of roxygen and definitions in linear time', {tags: ['@timing']}, () => {
     const source = "#' @export\nx <- 1\n".repeat(MEGABYTE / 18);
     expect(computeMilliseconds(() => listRExports(source))).toBeLessThan(CATASTROPHIC_MS);
   });

@@ -331,7 +331,7 @@ describe('writeNotebookFile', () => {
     expect(() => writeNotebookFile(withCells([CODE_CELL, CODE_CELL]))).toThrow(NotebookWriteError);
   });
 
-  it('compacts a megabyte-long shared type in linear time', () => {
+  it('compacts a megabyte-long shared type in linear time', {tags: ['@timing']}, () => {
     const type = `${'"\\'.repeat(MEGABYTE / 2)} `;
     const notebook = withCells([{...R_CELL, shares: [{name: 'x', type}]}]);
     const start = performance.now();

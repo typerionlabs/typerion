@@ -59,7 +59,7 @@ describe('readBraces', () => {
     expect(readBraces('key="open').attributes).toEqual([]);
   });
 
-  it('scans a megabyte-long word in linear time', () => {
+  it('scans a megabyte-long word in linear time', {tags: ['@timing']}, () => {
     expect(computeMilliseconds(() => readBraces('a'.repeat(MEGABYTE)))).toBeLessThan(CATASTROPHIC_MS);
   });
 });
@@ -76,7 +76,7 @@ describe('readFenceInfo', () => {
     expect(readFenceInfo('ts {#a')).toMatchObject({tag: '', braces: {id: undefined}});
   });
 
-  it('scans a megabyte of spaces between words in linear time', () => {
+  it('scans a megabyte of spaces between words in linear time', {tags: ['@timing']}, () => {
     const info = `ts${' '.repeat(MEGABYTE)}x`;
     expect(computeMilliseconds(() => readFenceInfo(info))).toBeLessThan(CATASTROPHIC_MS);
   });

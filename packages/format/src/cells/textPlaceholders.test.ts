@@ -608,28 +608,32 @@ describe('listTextPlaceholders', () => {
       `${'[@a, '.repeat(MEGABYTE / 12)}${';@b'.repeat(MEGABYTE / 6)}`
     ],
     ['citations that never close', '[@a, b '.repeat(MEGABYTE / 7)]
-  ])('scans a megabyte of %s in linear time', (_, markdown) => {
+  ])('scans a megabyte of %s in linear time', {tags: ['@timing']}, (_, markdown) => {
     expect(computeMilliseconds(() => listTextPlaceholders(markdown))).toBeLessThan(CATASTROPHIC_MS);
   });
 
-  it('reuses false note probes after a long prefix inside one large live expression', () => {
-    const prefix = 'p'.repeat(MEGABYTE / 2);
-    const line = '[^n]: still template text\n';
-    const body = line.repeat(Math.floor((MEGABYTE - prefix.length) / line.length));
-    const expression = `\`start\n${body}\``;
-    const source = `${prefix}\${${expression}}\nLive \${outside}`;
-    const from = source.indexOf('${outside}');
-    let placeholders: unknown;
-    expect(
-      computeMilliseconds(() => {
-        placeholders = listTextPlaceholders(source);
-      })
-    ).toBeLessThan(CATASTROPHIC_MS);
-    expect(placeholders).toEqual([
-      {expression, from: prefix.length, to: prefix.length + expression.length + '${}'.length},
-      {expression: 'outside', from, to: from + '${outside}'.length}
-    ]);
-  });
+  it(
+    'reuses false note probes after a long prefix inside one large live expression',
+    {tags: ['@timing']},
+    () => {
+      const prefix = 'p'.repeat(MEGABYTE / 2);
+      const line = '[^n]: still template text\n';
+      const body = line.repeat(Math.floor((MEGABYTE - prefix.length) / line.length));
+      const expression = `\`start\n${body}\``;
+      const source = `${prefix}\${${expression}}\nLive \${outside}`;
+      const from = source.indexOf('${outside}');
+      let placeholders: unknown;
+      expect(
+        computeMilliseconds(() => {
+          placeholders = listTextPlaceholders(source);
+        })
+      ).toBeLessThan(CATASTROPHIC_MS);
+      expect(placeholders).toEqual([
+        {expression, from: prefix.length, to: prefix.length + expression.length + '${}'.length},
+        {expression: 'outside', from, to: from + '${outside}'.length}
+      ]);
+    }
+  );
 });
 
 describe('splitTextCell', () => {
@@ -761,7 +765,7 @@ describe('splitTextCell', () => {
     expect(listTextPlaceholders(source).map(placeholder => placeholder.expression)).toEqual(['shown']);
   });
 
-  it('checks many native literal blocks with one forward cursor', () => {
+  it('checks many native literal blocks with one forward cursor', {tags: ['@timing']}, () => {
     const block = '~~~text\n${literal}\n~~~\n\n';
     const source = block.repeat(Math.floor(MEGABYTE / block.length));
     let segments: unknown;
@@ -775,6 +779,7 @@ describe('splitTextCell', () => {
 
   it.each(['${'.repeat(MEGABYTE / 2), '$a '.repeat(MEGABYTE / 3), '[@a, b '.repeat(MEGABYTE / 7)])(
     'keeps rich-segment scanning linear on adversarial input',
+    {tags: ['@timing']},
     source => {
       expect(computeMilliseconds(() => splitTextCell(source))).toBeLessThan(CATASTROPHIC_MS);
     }

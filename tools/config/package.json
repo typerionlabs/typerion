@@ -13,6 +13,7 @@
     "./testAssets": "./src/testAssets.ts",
     "./testAssetSetup": "./src/testAssetSetup.ts",
     "./testPorts": "./src/testPorts.ts",
+    "./testing": "./src/testing.ts",
     "./tsconfig.base.json": "./tsconfig.base.json"
   },
   "scripts": {

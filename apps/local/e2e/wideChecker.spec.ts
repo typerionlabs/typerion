@@ -43,33 +43,38 @@ ${RESTING_SOURCE}
  */
 
 for (const {name, source} of WIDE_SOURCES) {
-  test(`${name} checks while the editor answers a key within 500 ms`, async ({page}, testInfo) => {
-    test.setTimeout(FIRST_CHECK_MS * 2);
-    await openNotebookText(page, 'checker.typerion.md', NOTEBOOK);
-    const clean = page.getByRole('status').filter({has: page.getByText(/^No type errors · \d+ ms$/)});
-    await expect(clean).toBeVisible({timeout: FIRST_CHECK_MS});
-    const editor = page.locator('.cm-content[aria-label="Source of cell torture"]');
-    await editor.click();
-    await page.keyboard.press('ControlOrMeta+A');
-    await page.keyboard.insertText(BEFORE_KEY);
-    await expect(
-      page.getByRole('status').filter({has: page.getByText(/^[1-9]\d* type errors? · \d+ ms$/)})
-    ).toBeVisible({timeout: FIRST_CHECK_MS});
+  // The checker must leave native keys responsive. Completion alone would miss a blocked editor.
+  test(
+    `${name} checks while the editor answers a key within 500 ms`,
+    {tag: '@timing'},
+    async ({page}, testInfo) => {
+      test.setTimeout(FIRST_CHECK_MS * 2);
+      await openNotebookText(page, 'checker.typerion.md', NOTEBOOK);
+      const clean = page.getByRole('status').filter({has: page.getByText(/^No type errors · \d+ ms$/)});
+      await expect(clean).toBeVisible({timeout: FIRST_CHECK_MS});
+      const editor = page.locator('.cm-content[aria-label="Source of cell torture"]');
+      await editor.click();
+      await page.keyboard.press('ControlOrMeta+A');
+      await page.keyboard.insertText(BEFORE_KEY);
+      await expect(
+        page.getByRole('status').filter({has: page.getByText(/^[1-9]\d* type errors? · \d+ ms$/)})
+      ).toBeVisible({timeout: FIRST_CHECK_MS});
 
-    await page.keyboard.press('ControlOrMeta+A');
-    await page.keyboard.insertText(`${source}\n${BEFORE_KEY}`);
-    await page.keyboard.press('ControlOrMeta+End');
-    const pressedAt = Date.now();
-    await page.keyboard.type(KEY);
-    await expect(editor).toContainText(AFTER_KEY);
-    const keyMs = Date.now() - pressedAt;
-    expect(keyMs).toBeLessThan(KEY_MS);
-    await expect(clean).toBeVisible({timeout: FIRST_CHECK_MS});
+      await page.keyboard.press('ControlOrMeta+A');
+      await page.keyboard.insertText(`${source}\n${BEFORE_KEY}`);
+      await page.keyboard.press('ControlOrMeta+End');
+      const pressedAt = Date.now();
+      await page.keyboard.type(KEY);
+      await expect(editor).toContainText(AFTER_KEY);
+      const keyMs = Date.now() - pressedAt;
+      expect(keyMs).toBeLessThan(KEY_MS);
+      await expect(clean).toBeVisible({timeout: FIRST_CHECK_MS});
 
-    await testInfo.attach('wide-checker', {
-      body: JSON.stringify({sourceCase: name, keyMs}),
-      contentType: 'application/json'
-    });
-    await page.screenshot({path: testInfo.outputPath('answered.png')});
-  });
+      await testInfo.attach('wide-checker', {
+        body: JSON.stringify({sourceCase: name, keyMs}),
+        contentType: 'application/json'
+      });
+      await page.screenshot({path: testInfo.outputPath('answered.png')});
+    }
+  );
 }

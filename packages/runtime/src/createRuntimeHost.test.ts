@@ -4225,6 +4225,7 @@ export const real = true;`
 
   test(
     'askR never waits on a run, and a run started under a question is not held up',
+    {tags: ['@timing'], timeout: R_SESSION_TIMEOUT_MS},
     async () => {
       const runtime = startRuntime();
       await runAndWait(runtime, [{name: 'model', language: 'r', source: 'x <- 1'}]);
@@ -4243,8 +4244,7 @@ export const real = true;`
       await runAndWait(runtime, [{name: 'model', language: 'r', source: 'x <- 3'}]);
       expect(performance.now() - startedAt).toBeLessThan(R_QUESTION_BOUND_MS);
       await question;
-    },
-    R_SESSION_TIMEOUT_MS
+    }
   );
 
   test(

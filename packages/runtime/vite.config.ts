@@ -4,6 +4,7 @@ import {basename, dirname, posix} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 import {cacheTestAssets, reportTestAssets} from '@typerionlabs/config/testAssets';
+import {FUNCTIONAL_TESTS} from '@typerionlabs/config/testing';
 import {readRuntimeTestPort} from '@typerionlabs/config/testPorts';
 import {build, defineConfig} from 'vite-plus';
 import type {Plugin, Rolldown} from 'vite-plus';
@@ -125,6 +126,7 @@ export default defineConfig({
     ]
   },
   test: {
+    ...FUNCTIONAL_TESTS,
     root: PACKAGE_ROOT,
     // Live suites each hold Pyodide or webR and cannot run several files at once.
     fileParallelism: false,

@@ -54,7 +54,7 @@ describe('listPythonExports', () => {
     expect(listPythonExports(`value = "__all__ = ['fake']"\n# __all__ = ["fake"]`)).toEqual([]);
   });
 
-  it('scans a megabyte of unclosed `__all__` lines in linear time', () => {
+  it('scans a megabyte of unclosed `__all__` lines in linear time', {tags: ['@timing']}, () => {
     const source = '__all__ = [\n'.repeat(MEGABYTE / 12);
     expect(computeMilliseconds(() => listPythonExports(source))).toBeLessThan(CATASTROPHIC_MS);
   });

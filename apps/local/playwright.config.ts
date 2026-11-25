@@ -36,6 +36,7 @@ export const RUNTIME_FILES_SPEC = '**/runtimeFiles.spec.ts';
 
 export default defineConfig({
   testDir: 'e2e',
+  grepInvert: /@timing/,
   outputDir: `dist/e2e/${E2E_PORT}`,
   globalSetup: './e2e/globalSetup.ts',
   reporter: [['list'], [fileURLToPath(new URL('./e2e/testAssets.reporter.ts', import.meta.url))]],

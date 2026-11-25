@@ -1601,15 +1601,12 @@ Clear the default macOS cache with `rm -rf "$HOME/Library/Caches/typerion-test-a
 Linux cache with `rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/typerion-test-assets"`. With an override,
 delete that directory instead. The next fill or test run recreates it.
 
-Persistent runtime-file profiles use Mockttp over the same cache to retain Chromium's real HTTP cache.
-Their generated certificate is trusted only in that browser process. Upstream downloads verify TLS.
-
 ## Scripts
 
 The local workspace also provides `e2e:built` and `preview`. Run
-`bun run --cwd apps/local e2e:built e2e/largeNotebook.spec.ts --project desktop` for the
-500-cell language budgets, and `e2e/firstLoad.spec.ts` for the scripts the home page and a library
-article preload, by count and gzipped weight. It builds the runtime and app, then serves the app
+`bun run test:timing` for wall-clock budgets. Run
+`bun run --cwd apps/local e2e:built e2e/firstLoad.spec.ts --project desktop` for the scripts the home
+page and a library article preload, by count and gzipped weight. It builds the runtime and app, then serves the app
 through Vite preview with its configured sandboxes on the next port. `preview` serves existing builds, so build the
 runtime and app first when using it directly. The dev-mode specs skip these built-only cases,
 including the large notebook's layout shifts while it scrolls, so the root `e2e` runs `e2e:built`
@@ -1624,9 +1621,15 @@ Both `e2e` and `e2e:built` run it, including status rechecks and a returning Pre
 `VITE_RUNTIME_FILES_ORIGIN` set to `runtime.localhost` at the port after the sandboxes'. The local
 dev server serves that origin itself whenever the variable names one under `localhost`. It starts at
 once and fills each pinned Python and R file from the shared machine cache above.
-`e2e:runtime-files:timing` runs the same spec's `@timing` cases alone. Each times three revisits with
-the shared origin served, three with it blocked and three with it unset, on a second dev server three
-ports above the first, and holds served to the unset path's budget. The ordinary `e2e` run skips both.
+`test:timing` runs parser, runtime and editor budgets, then the app's `e2e:timing`, with one worker
+and no file parallelism. It retains the same budgets. Parser blowups need a time bound because a
+regular expression's internal work is opaque. Interactive tests measure latency, not just completion.
+The app's three server configurations run in sequence. Persistent runtime-file contexts use
+[Mockttp's HTTPS proxy](https://github.com/httptoolkit/mockttp/blob/main/docs/setup.md#mocking-https)
+over the same disk cache, so Chromium retains its real HTTP cache. Each browser trusts only that
+proxy's generated certificate, in memory. Upstream downloads still verify TLS. Each timing case
+checks that revisits download no runtime bytes, then compares three revisits with the shared origin
+served, blocked and unset. The ordinary e2e runs skip those tagged budgets.
 
 | Script                | What it does                                                                                                                                                                                                                                                                                                                                                        |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1644,5 +1647,6 @@ ports above the first, and holds served to the unset path's budget. The ordinary
 | `storybook:tailscale` | Runs `storybook`, and also serves every Storybook on this machine's tailnet.                                                                                                                                                                                                                                                                                        |
 | `test`                | Runs every workspace's `test` script, uncached.                                                                                                                                                                                                                                                                                                                     |
 | `test-assets`         | Fills and verifies the shared machine runtime cache, prunes entries unused for 30 days, and reports network use.                                                                                                                                                                                                                                                    |
+| `test:timing`         | Runs tagged parser, runtime, editor and e2e wall-clock budgets serially with one worker.                                                                                                                                                                                                                                                                            |
 | `tsrs:build`          | Rebuilds the compiler's vendored tsrs from its pinned release and patch. `--check` compares instead.                                                                                                                                                                                                                                                                |
 | `typecheck`           | Runs every workspace's `typecheck` script, uncached.                                                                                                                                                                                                                                                                                                                |

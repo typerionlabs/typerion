@@ -70,7 +70,7 @@ describe('computeSqlTableProblems', () => {
     ]);
   });
 
-  it('suggests nothing for a megabyte-long name, in linear time', () => {
+  it('suggests nothing for a megabyte-long name, in linear time', {tags: ['@timing']}, () => {
     const long = 'x'.repeat(MEGABYTE);
     const cells = [{name: 'catalogue', language: 'ts', exports: [`${long}y`]} as const];
     const query = `select $cell.catalogue.${long}z`;

@@ -91,159 +91,165 @@ const RELOAD_KEY_PREFIX = 'tanstack_router_reload';
  */
 
 // Gesture latency is the contract here. Work counts cannot detect a stalled answer.
-test('500 mixed cells answer checks and language gestures within their budgets', async ({page}, testInfo) => {
-  test.setTimeout(TEST_READY_MS);
-  const timings: Record<string, number | readonly number[]> = {};
-  try {
-    const openedAt = Date.now();
-    await openNotebookText(page, 'large-notebook.typerion.md', NOTEBOOK);
-    await expect(
-      page.getByRole('status').filter({has: page.getByText(/^No type errors · \d+ ms$/)})
-    ).toBeVisible({
-      timeout: OPEN_MS
-    });
-    timings.openMs = Date.now() - openedAt;
-    expect(timings.openMs).toBeLessThan(OPEN_MS);
-    await expect(page.getByRole('article', {name: /^Cell cell-\d+$/})).toHaveCount(CELL_COUNT);
-
-    const warmupSource = makeDiagnosticSource(1, WARMUP_PROPERTY);
-    timings.checkWarmupMs = await measureEdit(page, warmupSource, ERROR_LINE, WARMUP_PROPERTY);
-    const warmChecks: number[] = [];
-    timings.warmChecksMs = warmChecks;
-    for (const {source, status, diagnosticName} of CHECK_EDITS) {
-      const elapsedMs = await measureEdit(page, source, status, diagnosticName);
-      warmChecks.push(elapsedMs);
-      expect(elapsedMs).toBeLessThanOrEqual(WARM_CHECK_MS);
-    }
-
-    const coldPoint = await pointOf(page, 'value0');
-    const warmPoint = await pointOf(page, 'unit');
-    await page.mouse.move(2, 2);
-    await expect(page.locator('.cm-tooltip-hover')).toHaveCount(0);
-    await page.waitForFunction(
-      () => performance.now() >= Number(document.documentElement.getAttribute('data-hover-warm-until') ?? 0)
-    );
-    timings.coldHoverMs = await measure(
-      page,
-      {
-        event: 'mousemove',
-        source: FINAL_SOURCE,
-        selector: HOVER_SELECTOR,
-        answer: {kind: 'containing', text: 'const value0: 2'}
-      },
-      () => page.mouse.move(coldPoint.x, coldPoint.y)
-    );
-    await expect(page.locator(HOVER_SELECTOR)).toContainText('Shared number for the large notebook.');
-    timings.warmHoverMs = await measure(
-      page,
-      {
-        event: 'mousemove',
-        source: FINAL_SOURCE,
-        selector: HOVER_SELECTOR,
-        answer: {kind: 'containing', text: 'const unit:'}
-      },
-      () => page.mouse.move(warmPoint.x, warmPoint.y)
-    );
-    await expect(page.locator(HOVER_SELECTOR)).toContainText('Names the large notebook');
-    expect(timings.warmHoverMs).toBeLessThan(WARM_HOVER_MS);
-    expect(timings.warmHoverMs).toBeLessThan(timings.coldHoverMs);
-
-    timings.memberWarmupMs = await measureKey(page, 'Number', '.', MEMBER_SELECTOR, 'isFinite');
-    timings.memberMs = await measureKey(page, 'Math', '.', MEMBER_SELECTOR, 'max');
-    expect(timings.memberMs).toBeLessThanOrEqual(MEMBER_MS);
-
-    timings.signatureWarmupMs = await measureKey(
-      page,
-      'Math.round',
-      '(',
-      SIGNATURE_SELECTOR,
-      'round(',
-      'x: number'
-    );
-    timings.signatureMs = await measureKey(page, 'Math.pow', '(', SIGNATURE_SELECTOR, 'pow(', 'x: number');
-    expect(timings.signatureMs).toBeLessThanOrEqual(SIGNATURE_MS);
-    await page.screenshot({path: testInfo.outputPath('language-answers.png')});
-  } finally {
-    const reportPath = testInfo.outputPath('language-budgets.json');
-    await writeFile(
-      reportPath,
-      JSON.stringify(
-        {
-          conditions: {
-            cells: CELL_COUNT,
-            mix: '125 each TypeScript, Python, R and Markdown',
-            project: testInfo.project.name,
-            browser: testInfo.project.use.browserName ?? 'chromium',
-            context: 'fresh per-test Playwright context',
-            app: 'production build through Vite preview, without dev dependency warming',
-            cpuThrottle: 'none',
-            warmup: 'one actual gesture per measured operation',
-            cache: 'normal runner defaults, not isolated and not directly prewarmed',
-            coldHover: 'expired pointer warm window, not cold compiler or CDN',
-            clock: 'opening uses one host clock; native gestures and matching DOM use one page clock'
-          },
-          timings
-        },
-        undefined,
-        2
-      )
-    );
-    await testInfo.attach('large-notebook-budgets', {
-      path: reportPath,
-      contentType: 'application/json'
-    });
-  }
-});
-
-// Main-thread task duration measures visible freezes, independently of the amount of completed work.
-test('maximum-count: PoC 500 mixed cells retain keys within main-thread task budgets', async ({
-  page
-}, testInfo) => {
-  test.setTimeout(TEST_READY_MS);
-  const observations: {loading?: TaskStats; typing?: TaskStats} = {};
-  try {
-    await watchLongTasks(page);
-    await openNotebookText(page, 'large-notebook.typerion.md', NOTEBOOK);
-    await expect(
-      page.getByRole('status').filter({has: page.getByText(/^No type errors · \d+ ms$/)})
-    ).toBeVisible({
-      timeout: TEST_READY_MS
-    });
-    await expect(page.getByRole('article')).toHaveCount(CELL_COUNT);
-    observations.loading = await readLongTasks(page, 'snapshot');
-    expect(observations.loading.longestMs).toBeLessThan(LOAD_TASK_MS);
-
-    await readLongTasks(page, 'reset');
-    await page.getByRole('article', {name: `Cell ${TYPING_CELL}`, exact: true}).scrollIntoViewIfNeeded();
-    const editor = page.locator(`.cm-content[aria-label="Source of cell ${TYPING_CELL}"]`);
-    await editor.click();
-    await page.keyboard.press('ControlOrMeta+End');
-    await page.keyboard.type(TYPED_KEYS);
-    await expect(editor).toHaveText(`export const value496 = 496;${TYPED_KEYS}`);
-    observations.typing = await readLongTasks(page, 'snapshot');
-    expect(observations.typing.longestMs).toBeLessThan(TYPING_TASK_MS);
-  } finally {
+test(
+  '500 mixed cells answer checks and language gestures within their budgets',
+  {tag: '@timing'},
+  async ({page}, testInfo) => {
+    test.setTimeout(TEST_READY_MS);
+    const timings: Record<string, number | readonly number[]> = {};
     try {
-      await disposeMeasurements(page);
+      const openedAt = Date.now();
+      await openNotebookText(page, 'large-notebook.typerion.md', NOTEBOOK);
+      await expect(
+        page.getByRole('status').filter({has: page.getByText(/^No type errors · \d+ ms$/)})
+      ).toBeVisible({
+        timeout: OPEN_MS
+      });
+      timings.openMs = Date.now() - openedAt;
+      expect(timings.openMs).toBeLessThan(OPEN_MS);
+      await expect(page.getByRole('article', {name: /^Cell cell-\d+$/})).toHaveCount(CELL_COUNT);
+
+      const warmupSource = makeDiagnosticSource(1, WARMUP_PROPERTY);
+      timings.checkWarmupMs = await measureEdit(page, warmupSource, ERROR_LINE, WARMUP_PROPERTY);
+      const warmChecks: number[] = [];
+      timings.warmChecksMs = warmChecks;
+      for (const {source, status, diagnosticName} of CHECK_EDITS) {
+        const elapsedMs = await measureEdit(page, source, status, diagnosticName);
+        warmChecks.push(elapsedMs);
+        expect(elapsedMs).toBeLessThanOrEqual(WARM_CHECK_MS);
+      }
+
+      const coldPoint = await pointOf(page, 'value0');
+      const warmPoint = await pointOf(page, 'unit');
+      await page.mouse.move(2, 2);
+      await expect(page.locator('.cm-tooltip-hover')).toHaveCount(0);
+      await page.waitForFunction(
+        () => performance.now() >= Number(document.documentElement.getAttribute('data-hover-warm-until') ?? 0)
+      );
+      timings.coldHoverMs = await measure(
+        page,
+        {
+          event: 'mousemove',
+          source: FINAL_SOURCE,
+          selector: HOVER_SELECTOR,
+          answer: {kind: 'containing', text: 'const value0: 2'}
+        },
+        () => page.mouse.move(coldPoint.x, coldPoint.y)
+      );
+      await expect(page.locator(HOVER_SELECTOR)).toContainText('Shared number for the large notebook.');
+      timings.warmHoverMs = await measure(
+        page,
+        {
+          event: 'mousemove',
+          source: FINAL_SOURCE,
+          selector: HOVER_SELECTOR,
+          answer: {kind: 'containing', text: 'const unit:'}
+        },
+        () => page.mouse.move(warmPoint.x, warmPoint.y)
+      );
+      await expect(page.locator(HOVER_SELECTOR)).toContainText('Names the large notebook');
+      expect(timings.warmHoverMs).toBeLessThan(WARM_HOVER_MS);
+      expect(timings.warmHoverMs).toBeLessThan(timings.coldHoverMs);
+
+      timings.memberWarmupMs = await measureKey(page, 'Number', '.', MEMBER_SELECTOR, 'isFinite');
+      timings.memberMs = await measureKey(page, 'Math', '.', MEMBER_SELECTOR, 'max');
+      expect(timings.memberMs).toBeLessThanOrEqual(MEMBER_MS);
+
+      timings.signatureWarmupMs = await measureKey(
+        page,
+        'Math.round',
+        '(',
+        SIGNATURE_SELECTOR,
+        'round(',
+        'x: number'
+      );
+      timings.signatureMs = await measureKey(page, 'Math.pow', '(', SIGNATURE_SELECTOR, 'pow(', 'x: number');
+      expect(timings.signatureMs).toBeLessThanOrEqual(SIGNATURE_MS);
+      await page.screenshot({path: testInfo.outputPath('language-answers.png')});
     } finally {
+      const reportPath = testInfo.outputPath('language-budgets.json');
       await writeFile(
-        testInfo.outputPath('maximum-count-long-tasks.json'),
+        reportPath,
         JSON.stringify(
           {
-            conditions: measurementConditions(page),
-            windows: {
-              loading: 'navigation through first displayed clean check',
-              typing: 'deep-cell scroll and editor creation through retained native keys'
+            conditions: {
+              cells: CELL_COUNT,
+              mix: '125 each TypeScript, Python, R and Markdown',
+              project: testInfo.project.name,
+              browser: testInfo.project.use.browserName ?? 'chromium',
+              context: 'fresh per-test Playwright context',
+              app: 'production build through Vite preview, without dev dependency warming',
+              cpuThrottle: 'none',
+              warmup: 'one actual gesture per measured operation',
+              cache: 'normal runner defaults, not isolated and not directly prewarmed',
+              coldHover: 'expired pointer warm window, not cold compiler or CDN',
+              clock: 'opening uses one host clock; native gestures and matching DOM use one page clock'
             },
-            observations
+            timings
           },
           undefined,
           2
         )
       );
+      await testInfo.attach('large-notebook-budgets', {
+        path: reportPath,
+        contentType: 'application/json'
+      });
     }
   }
-});
+);
+
+// Main-thread task duration measures visible freezes, independently of the amount of completed work.
+test(
+  'maximum-count: PoC 500 mixed cells retain keys within main-thread task budgets',
+  {tag: '@timing'},
+  async ({page}, testInfo) => {
+    test.setTimeout(TEST_READY_MS);
+    const observations: {loading?: TaskStats; typing?: TaskStats} = {};
+    try {
+      await watchLongTasks(page);
+      await openNotebookText(page, 'large-notebook.typerion.md', NOTEBOOK);
+      await expect(
+        page.getByRole('status').filter({has: page.getByText(/^No type errors · \d+ ms$/)})
+      ).toBeVisible({
+        timeout: TEST_READY_MS
+      });
+      await expect(page.getByRole('article')).toHaveCount(CELL_COUNT);
+      observations.loading = await readLongTasks(page, 'snapshot');
+      expect(observations.loading.longestMs).toBeLessThan(LOAD_TASK_MS);
+
+      await readLongTasks(page, 'reset');
+      await page.getByRole('article', {name: `Cell ${TYPING_CELL}`, exact: true}).scrollIntoViewIfNeeded();
+      const editor = page.locator(`.cm-content[aria-label="Source of cell ${TYPING_CELL}"]`);
+      await editor.click();
+      await page.keyboard.press('ControlOrMeta+End');
+      await page.keyboard.type(TYPED_KEYS);
+      await expect(editor).toHaveText(`export const value496 = 496;${TYPED_KEYS}`);
+      observations.typing = await readLongTasks(page, 'snapshot');
+      expect(observations.typing.longestMs).toBeLessThan(TYPING_TASK_MS);
+    } finally {
+      try {
+        await disposeMeasurements(page);
+      } finally {
+        await writeFile(
+          testInfo.outputPath('maximum-count-long-tasks.json'),
+          JSON.stringify(
+            {
+              conditions: measurementConditions(page),
+              windows: {
+                loading: 'navigation through first displayed clean check',
+                typing: 'deep-cell scroll and editor creation through retained native keys'
+              },
+              observations
+            },
+            undefined,
+            2
+          )
+        );
+      }
+    }
+  }
+);
 
 test('maximum-count: PoC 500 TypeScript cells scroll without filtered layout shifts', async ({
   page

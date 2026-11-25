@@ -41,7 +41,8 @@ export const beside = realm.besideRuns;
  * Tests.
  */
 
-test('with a heavy 1 ms timer, the app keeps answering', async ({page}, testInfo) => {
+// A frame must answer promptly while the sandbox is busy, not merely answer eventually.
+test('with a heavy 1 ms timer, the app keeps answering', {tag: '@timing'}, async ({page}, testInfo) => {
   test.setTimeout(RUN_MS * 2);
   await openNotebookText(page, 'busy.typerion.md', NOTEBOOK);
   const beside = page.getByRole('article', {name: 'Cell beside'}).getByRole('group', {name: 'Exports'});

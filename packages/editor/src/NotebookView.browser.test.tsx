@@ -221,6 +221,7 @@ const LOAD_MARGIN_MS = 5000;
 
 test(
   'warm edits check faster than the first real worker check',
+  {tags: ['@timing'], timeout: FIRST_CHECK_MS * 2},
   async () => {
     const measurements: CheckMeasurement[] = [];
     checkMeasurements.current = measurements;
@@ -246,8 +247,7 @@ test(
       expect(measured.durationMs).toBeLessThan(first.durationMs);
     }
     console.info('CHECKER_TIMINGS', JSON.stringify({firstMs: first.durationMs, warmMs}));
-  },
-  FIRST_CHECK_MS * 2
+  }
 );
 
 test(

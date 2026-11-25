@@ -93,7 +93,7 @@ const OUTSIDE_CODE_POSITION = {x: 5, y: 5};
 
 test(
   'hovering a name shows its type and docs within the phone and keeps the next hover warm',
-  {timeout: TEST_TIMEOUT_MS},
+  {tags: ['@timing'], timeout: TEST_TIMEOUT_MS},
   async () => {
     await page.viewport(PHONE_WIDTH, PHONE_HEIGHT);
     await openNotebook();

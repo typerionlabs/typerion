@@ -1,6 +1,7 @@
 import {fileURLToPath} from 'node:url';
 
 import {cacheTestAssets, reportTestAssets} from '@typerionlabs/config/testAssets';
+import {FUNCTIONAL_TESTS} from '@typerionlabs/config/testing';
 import {readEditorTestPort} from '@typerionlabs/config/testPorts';
 import type {Route} from 'playwright';
 import {defineConfig, searchForWorkspaceRoot} from 'vite-plus';
@@ -157,6 +158,7 @@ export default defineConfig({
     ]
   },
   test: {
+    ...FUNCTIONAL_TESTS,
     projects: [
       {
         extends: true,

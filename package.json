@@ -22,6 +22,7 @@
     "storybook:tailscale": "bun tools/repo/src/storybook.ts --tailscale",
     "test": "vp run -r --no-cache test",
     "test-assets": "vp run --no-cache --filter @typerionlabs/repo test-assets",
+    "test:timing": "vp run --filter @typerionlabs/ui codegen && vp run --filter @typerionlabs/editor codegen && bun run --cwd packages/format test --tags-filter @timing --maxWorkers 1 --no-file-parallelism && bun run --cwd packages/compiler test --tags-filter @timing --maxWorkers 1 --no-file-parallelism && bun run --cwd packages/runtime test src/createRuntimeHost.test.ts --tags-filter @timing --maxWorkers 1 --no-file-parallelism && bun run --cwd packages/editor test src/NotebookView.browser.test.tsx src/languageFeatures.test.tsx --tags-filter @timing --maxWorkers 1 --no-file-parallelism && vp run --no-cache --filter @typerionlabs/local e2e:timing",
     "tsrs:build": "bun tools/repo/src/tsrs/build.ts",
     "typecheck": "vp run -r --no-cache typecheck"
   },

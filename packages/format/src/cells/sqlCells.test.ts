@@ -56,7 +56,7 @@ describe('listSqlTableMentions', () => {
   it.each([
     ['tables', 'from a, '.repeat(MEGABYTE / 8)],
     ['unclosed strings and comments', "' /* -- ".repeat(MEGABYTE / 8)]
-  ])('scans a megabyte of %s in linear time', (_, source) => {
+  ])('scans a megabyte of %s in linear time', {tags: ['@timing']}, (_, source) => {
     expect(computeMilliseconds(() => listSqlTableMentions(source))).toBeLessThan(CATASTROPHIC_MS);
   });
 });
