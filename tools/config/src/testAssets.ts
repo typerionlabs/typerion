@@ -37,6 +37,8 @@ const MAX_UNUSED_MS = 30 * DAY_MS;
 const ENTRY_PATTERN = /^[a-f0-9]{64}$/;
 const OMITTED_HEADERS = new Set(['content-encoding', 'content-length', 'transfer-encoding', 'set-cookie']);
 const HTTP_PROTOCOLS = new Set(['http:', 'https:']);
+/** Keep webR's synchronous `blob:` transport in the browser, outside the Playwright bridge. */
+const HTTP_REQUESTS = /^https?:\/\//;
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 const FIXTURE_DOMAINS = [
   'invalid',
@@ -220,9 +222,13 @@ export async function cacheTestAssets({context}: {readonly context: BrowserConte
   }
   const cache = createTestAssetCache();
   caches.set(context, cache);
-  await context.route(checkIsExternalHttpUrl, async route => {
+  await context.route(HTTP_REQUESTS, async route => {
     const method = route.request().method();
     const url = new URL(route.request().url());
+    if (!checkIsExternalHttpUrl(url)) {
+      await route.fallback();
+      return;
+    }
     if ((method !== 'GET' && method !== 'HEAD') || !checkIsTestAsset(url)) {
       await route.abort('blockedbyclient');
       throw new Error(`The offline test cache has no fixture for ${method} ${url.href}.`);

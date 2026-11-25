@@ -1658,11 +1658,15 @@ teardown. Playwright also lists the run's misses at the end. Unconfigured extern
 instead of escaping to the network. Reserved fixture domains (`invalid`, `test`, `example`, `localhost`,
 `example.com`, `example.org` and `example.net`, including their subdomains) stay with the test's own
 routes and fetch behavior, never the dependency cache.
+Browser interception matches only HTTP(S), so webR's internal `blob:` transport never crosses the
+Playwright routing bridge.
 
 `TYPERION_TEST_ASSETS_MODE=fill` is the default. Set it to `strict` after filling to fail on a missing
 or corrupt entry without fetching. Both modes check cached bodies' SHA-256 before serving them.
 webR's versioned archive aliases may answer 403 instead of 404. The cache records those exact negative
 responses too, so archive fallback stays offline. Server outages are never recorded.
+Cache-contract tests fill their own temporary directories from stubbed responses, even when the real
+dependency consumers run strictly offline.
 
 When library or fixture imports change, trace the affected browser suites in `fill` mode, including
 `libraryNotebooks.spec.ts`. Use `--trace on` in Playwright or `--browser.trace on` in Vitest. Add the

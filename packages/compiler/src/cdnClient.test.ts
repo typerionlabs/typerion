@@ -54,9 +54,11 @@ describe('createCdnClient', () => {
     const response = new Response('export {};');
     Object.defineProperty(response, 'url', {value: 'https://untrusted.example/types.d.ts'});
     vi.stubEnv('TYPERION_TEST_ASSETS', root);
+    vi.stubEnv('TYPERION_TEST_ASSETS_MODE', 'fill');
     vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(response));
     const restore = installTestAssetFetch();
     try {
+      await fetch(FIRST_URL);
       const client = createCdnClient(fetch);
       expect(await client.getFile(FIRST_URL, ACCEPT_ALL)).toEqual({kind: 'absent'});
     } finally {
