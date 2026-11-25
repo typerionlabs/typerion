@@ -827,7 +827,14 @@ const cell = css({
   borderColor: 'border',
   borderRadius: 'card',
   scrollMarginTop: '{sizes.cellScrollClearance}',
-  _moreContrast: {borderWidth: 'control.more'}
+  _moreContrast: {borderWidth: 'control.more'},
+  // The view runs edge to edge, while its controls need room beside the pane's border.
+  '& figure > [data-cell-controls]': {
+    boxSizing: 'border-box',
+    width: 'fill',
+    minWidth: 'none',
+    paddingInline: 'output'
+  }
 });
 
 /**

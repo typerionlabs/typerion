@@ -429,6 +429,8 @@ module values and chosen controls. Preview shows an article, without cell editor
 The draft bar places Run all and Dependencies in a separate group before the mode switch, then the
 host's primary action and theme. Preview omits the two edit-only controls without resizing or moving
 the remaining controls' group.
+Edit mode splits code and output when the notebook column reaches 58 rem, and stacks output below
+code otherwise. Full-width views keep their controls inset from the pane's edges in either layout.
 The cell menu's Code and Output choices persist in the notebook: an omitted `read` shows output,
 `read: []` shows neither, and `read: ['code']` shows source without starting that body. A displayed
 output can still run hidden inputs it needs.
