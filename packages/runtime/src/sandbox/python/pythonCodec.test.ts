@@ -42,13 +42,11 @@ async def probe_table_ownership(create_file_scope, create_table_scope):
 
     first = await run('first', "from cell.selected import rows\\nassert type(rows) is list\\n__all__ = ['rows']", selected)
     assert first['exports']['rows'].columnTypes.to_py() == columns
-    original = _cell_objects['cell.first']['rows']
-    assert type(original) is list
     await run('unused', "from cell.first import rows\\nanswer = 1\\n__all__ = ['answer']", imported('first'), ['cell.first'])
     assert _table_columns_by_cell['cell.unused'] == {}
 
     await run('held', "from cell.first import rows\\ndef get_rows():\\n    return rows\\n__all__ = ['get_rows']", imported('first'), ['cell.first', 'cell.unused'])
-    assert _cell_objects['cell.held']['get_rows']() is original
+    original = _cell_objects['cell.held']['get_rows']()
     drop_cell('first', 'cell.first', 1)
     assert 'cell.first' not in _table_columns_by_cell
     bridge = await run('bridge', "from cell.held import get_rows\\nrows = get_rows()\\n__all__ = ['rows']", imported('held'), ['cell.held'])
@@ -81,8 +79,8 @@ async def probe_table_ownership(create_file_scope, create_table_scope):
     assert _find_table_columns(held_rows) is None
 
     await run('deque_source', "from cell.selected import rows\\n__all__ = ['rows']", selected)
-    deque_rows = _cell_objects['cell.deque_source']['rows']
     await run('deque_holder', "from collections import deque\\nfrom cell.deque_source import rows\\nholder = deque([rows])\\nassert type(holder) is deque\\n__all__ = ['holder']", imported('deque_source'), ['cell.deque_source'])
+    deque_rows = _cell_objects['cell.deque_holder']['holder'][0]
     await run('registry', "import __main__\\nfrom collections import deque\\nholder = deque([__main__._table_columns_by_cell])\\n__all__ = ['holder']", imported('deque_source'), ['cell.deque_source', 'cell.deque_holder'])
     assert _table_columns_by_cell['cell.registry'] == {}
     drop_cell('deque_source', 'cell.deque_source', 1)

@@ -32,15 +32,35 @@ You can build and change your own data while your cell runs.
 Controls and signals stay live through their methods. Their plain-data contents are protected too:
 replace a value with `.set()` rather than changing what `.get()` returns.
 
-This protects data, not every kind of state. Typed arrays, Map, Set, Date, class instances, functions,
-page elements, File, Blob and objects with getters or setters are not frozen. Native Python and R
-objects and SQL session state keep their existing behavior.
-Objects that reject inspection or freezing are outside this guarantee too.
+Python readers get private copies of supported native data: built-in dicts, lists, sets, tuples,
+frozensets and bytearrays, NumPy element data, pandas DataFrame and Series data, and dataclasses with
+ordinary fields. Nested supported data is copied too, including pandas object-column contents,
+ordinary axes and attributes.
+Copies stay writable. Repeated references stay aliases within one reader's run. Distinct NumPy views
+become independent arrays, so changing one does not change another view or the producer.
+
+R's ordinary vectors, lists and data frames use copy-on-modify. SQL inputs are private materialized
+tables. R environments, R6 objects, data.table reference writes and external pointers, and SQL session
+state are not isolated.
+
+This protects data, not every kind of state. TypeScript typed arrays, Map, Set, Date, class instances,
+functions, page elements, File, Blob and objects with getters or setters are not frozen.
+Python functions and their closures, general classes and models, container subclasses, modules,
+generators, open files, Polars objects and other library types and native resources are not copied.
+Custom pandas extension dtypes, extension-array internals such as categorical labels and sparse
+indices, and NumPy dtype metadata are outside protection. Changing these can still change the
+producer, even through a copied frame or container. Objects that reject inspection or freezing are
+outside the JavaScript guarantee too. Controls and chart picks retain their managed live behavior.
 
 Protecting new data is limited to 100,000 plain objects and arrays with 500,000 own properties per
 publication. A larger result fails with a request to share less data. Already protected data can pass
 through without another walk. The rule applies when older published notebooks run too.
 Their recorded output needs no migration.
+
+Python copying is limited per reader run to 100,000 containers, 500,000 visited items and 128 MiB
+of copied native buffers. Numeric arrays and frames copy their buffers without visiting each scalar.
+Deeply nested or larger imports fail with a request to share a smaller or shallower result.
+Separate readers pay for separate copies. No producer is silently rerun to repair a reader's write.
 
 ## TypeScript
 
@@ -73,9 +93,9 @@ export const doubled = computed(() => amount.get() * 2);
 A cell shares what its `__all__` lists. Another imports it as `from cell.<name> import x`, with the
 cell's dashes as underscores. TypeScript reads the value typed as Python's checker infers it: text,
 numbers, booleans, and lists and dicts of them. A class the notebook defines, such as a `TypedDict`,
-reaches TypeScript as `unknown`. Another Python cell gets the object itself, such as a Polars frame,
-and other languages get its rows. A TypeScript signal arrives as its current value, and the cell runs
-again when it moves.
+reaches TypeScript as `unknown`. Another Python cell keeps native types, with private copies for
+the supported data listed above, while other languages get a data frame's rows.
+A TypeScript signal arrives as its current value, and the cell runs again when it moves.
 
 The checker reads literal lists or tuples in `__all__`, including multiline forms and statements
 separated by semicolons. It follows reassignment, literal concatenation, `+=`, `append` and `extend`.
