@@ -516,6 +516,8 @@ readable maximum. Only the content column scrolls, with edge shadows indicating 
 Two or more sections show a sidebar on desktop and a section list on phones, with one detail panel
 at a time. Link to `#settings/<id>` on any app page to open a section directly, or `#settings` for the
 default. Closing consumes the Settings fragment without changing the path or query.
+On phones, fragment navigation waits until the sheet has left, so browser scroll restoration cannot
+interrupt dismissal.
 Hosts keep `useHash()` reactive alongside `usePathname()`, so client-side navigation opens the same
 section as a direct visit. `useHash()` returns the fragment without `#`.
 

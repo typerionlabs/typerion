@@ -38,12 +38,14 @@ const THEMES: readonly SegmentOption<'light' | 'dark'>[] = [
 export function SettingsDialog({
   isOpen,
   onOpenChange,
+  onExited,
   sections,
   selected,
   onSectionChange
 }: {
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
+  onExited: () => void;
   sections: NonNullable<EditorHost['slots']>['settings'];
   selected: string | undefined;
   onSectionChange: (section: string | undefined) => void;
@@ -73,7 +75,7 @@ export function SettingsDialog({
   );
   if (isSheet) {
     return (
-      <Sheet side="end" isOpen={isOpen} onOpenChange={onOpenChange} label={{headingId}}>
+      <Sheet side="end" isOpen={isOpen} onOpenChange={onOpenChange} onExited={onExited} label={{headingId}}>
         <h2 id={headingId} className={sheetHeading}>
           Settings
         </h2>
@@ -89,7 +91,12 @@ export function SettingsDialog({
       title="Settings"
       size={hasSections ? 'sections' : 'standard'}
       isOpen={isOpen}
-      onOpenChange={onOpenChange}
+      onOpenChange={next => {
+        onOpenChange(next);
+        if (!next) {
+          onExited();
+        }
+      }}
       actions={<Button slot="close">Done</Button>}
     >
       {content}

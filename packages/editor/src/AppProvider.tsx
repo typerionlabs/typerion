@@ -161,7 +161,10 @@ function SettingsLayer({sections}: {sections: NonNullable<EditorHost['slots']>['
         isOpen={isOpen}
         onOpenChange={next => {
           dispatch(next ? settingsOpened() : settingsClosed());
-          if (!next && /^settings(?:\/|$)/.test(hash)) {
+        }}
+        onExited={() => {
+          // Fragment navigation restores page scrolling, so it waits until the sheet's scroll finishes.
+          if (/^settings(?:\/|$)/.test(hash)) {
             host.navigate(pathname + window.location.search, {replace: true});
           }
         }}
