@@ -80,6 +80,19 @@ test.each([1280, 1440, 1920, 390])(
   }
 );
 
+test('a capped description keeps its width across fallback and web fonts', async () => {
+  const previous = {width: window.innerWidth, height: window.innerHeight};
+  onTestFinished(() => page.viewport(previous.width, previous.height));
+  await page.viewport(WIDTHS[0], HEIGHT);
+  const screen = await render(<PageHeading title={TITLE} lede={SUMMARY} />);
+  await document.fonts.ready;
+  const description = screen.container.querySelector('p')!;
+  screen.container.style.fontFamily = '"Typerion Sans Fallback Arial"';
+  const fallbackWidth = description.getBoundingClientRect().width;
+  screen.container.style.fontFamily = '"Typerion Sans"';
+  expect(description.getBoundingClientRect().width).toBe(fallbackWidth);
+});
+
 /*
  * Helpers.
  */

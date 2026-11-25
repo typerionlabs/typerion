@@ -181,7 +181,8 @@ export default defineConfig({
           codeLine: {value: '{sizes.lh100}'},
           // The PoC's page column, centered on a wider window.
           page: {max: {value: '{sizes.300}'}},
-          lede: {value: '{sizes.ch720}'},
+          // A late font changes `ch`, so the opening and loaded description share a font-independent cap.
+          lede: {value: '{sizes.readableColumn}'},
           heroLine: {value: '{sizes.heroLineBox}'},
           fill: {value: '{sizes.pct100}'},
           contentFit: {value: '{sizes.fitContent}'},

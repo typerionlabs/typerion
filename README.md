@@ -1544,8 +1544,9 @@ local lists show the empty state at once. An uncached account list uses delayed 
 Opening a draft keeps its listed title in the page bar and heading while blocks reserve its cell
 column. A local or cached opening that finishes within the delay never paints those blocks.
 
-`PageHeading` keeps a readable description measure. Home pages use `ledeWidth="full"` to fill the
-same column as their cards and wrap only when the column is narrower than the description.
+`PageHeading` caps notebook descriptions at the font-independent `readableColumn` measure, so a
+fallback font cannot move the opening's geometry when the loaded heading replaces it. Home pages use
+`ledeWidth="full"` to fill the same column as their cards and wrap only at that column's edge.
 Notebook descriptions keep their capped, balanced lines. Leading menu glyphs, including brand glyphs,
 keep the row's ink. Trailing icons use `text.muted` at rest and the row's ink on hover or focus.
 More contrast and forced colors keep the row's ink at rest too. Sidebar collapse and row-menu controls
