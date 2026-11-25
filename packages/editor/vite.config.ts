@@ -117,6 +117,7 @@ const NODE_SUITES = [
   'src/lib/sourceCoordinates.test.ts',
   'src/rNamespaceCompletions.test.ts',
   'src/rSessionLanguage.test.ts',
+  'src/frameCompletion.test.ts',
   'src/useTableFreeze.test.ts',
   'src/standInTyping.test.ts',
   'src/sandboxPagesBuild.test.ts',

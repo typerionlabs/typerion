@@ -1384,6 +1384,18 @@ Python cells have native ty hover, completion and signature help, including loca
 `__all__`. Queries use the current source, standard library and already-checked package sources.
 They neither execute Python nor acquire packages. Completion edits refresh when the source changes.
 
+R and Python also complete frame columns from their exports' last successful run, including empty
+frames and explicit reads from earlier cells. Suggestions identify the last run and flag a recorded
+schema whose source or inputs changed. Running again replaces the schema. Unknown frames keep native
+completions, and known columns do not hide native methods or functions.
+
+R offers columns after `$`, in quoted `[[…]]`, and inside common dplyr and tidyr verbs, directly or after
+`%>%` and `|>`. Its existing webR session also supplies columns for local, unshared frames and built-ins
+such as `mtcars`. Python offers columns in `df["…"]`, `df.…`, `.loc` column strings, and common pandas
+and Polars column-taking calls, including `df.select(pl.col("…"))`. Python frames outside `__all__`,
+computed receivers, and schemas created by unevaluated transformations remain unknown. Completion
+neither executes those edits nor starts an interpreter or acquires packages.
+
 Check explains missing members of canonical Python cells with their owner's `__all__` contract.
 General Python body diagnostics, guidance for non-Python owners, and Python definition, reference
 and rename actions remain unavailable.
