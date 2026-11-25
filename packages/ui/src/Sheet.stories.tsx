@@ -41,17 +41,28 @@ export const Panel: Story = {
 };
 
 /*
+ * Styles.
+ */
+
+const header = css({display: 'flex', alignItems: 'center', gap: 'control.inline'});
+const heading = css({flex: '1', margin: 'none', fontSize: 'label', fontWeight: 'label'});
+
+/*
  * Helpers.
  */
 
 function DrawerDemo() {
   const [isOpen, setIsOpen] = useState(false);
+  const headingId = useId();
   return (
     <>
       <Button onPress={() => setIsOpen(true)}>Notebooks</Button>
-      <Sheet side="start" isOpen={isOpen} onOpenChange={setIsOpen} label={{text: 'Your notebooks'}}>
-        <div className={css({display: 'flex', justifyContent: 'flex-end'})}>
-          <IconButton glyph={closeGlyph} label="Close notebooks" slot="close" />
+      <Sheet side="start" isOpen={isOpen} onOpenChange={setIsOpen} label={{headingId}}>
+        <div className={header}>
+          <h2 id={headingId} className={heading}>
+            Your notebooks
+          </h2>
+          <IconButton glyph={closeGlyph} label="Close notebooks" slot="close" variant="quiet" />
         </div>
         <span>Orbits</span>
         <span>Launch windows</span>
@@ -67,11 +78,11 @@ function PanelDemo() {
     <>
       <Button onPress={() => setIsOpen(true)}>Dependencies</Button>
       <Sheet side="end" isOpen={isOpen} onOpenChange={setIsOpen} label={{headingId}}>
-        <div className={css({display: 'flex', alignItems: 'center', gap: 'control.inline'})}>
-          <h2 id={headingId} className={css({flex: '1', fontSize: 'label', fontWeight: 'label'})}>
+        <div className={header}>
+          <h2 id={headingId} className={heading}>
             Dependencies
           </h2>
-          <IconButton glyph={closeGlyph} label="Close panel" slot="close" />
+          <IconButton glyph={closeGlyph} label="Close panel" slot="close" variant="quiet" />
         </div>
         <span>numpy 2.3.1</span>
       </Sheet>

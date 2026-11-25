@@ -252,6 +252,9 @@ test('a slow opening keeps its cached title fixed while unknown cells wait', asy
   const screen = await render(<Page host={host} queryClient={query} id={SAMPLE_ID} />);
   const pendingTitle = screen.getByRole('heading', {name: 'Circle', exact: true});
   await expect.element(pendingTitle).toBeVisible();
+  const titleMenu = screen.getByRole('button', {name: 'Circle', exact: true});
+  await expect.element(titleMenu).toBeDisabled();
+  expect(getComputedStyle(titleMenu.element()).opacity).toBe('1');
   const box = pendingTitle.element().getBoundingClientRect();
   await expect
     .element(screen.getByRole('region', {name: 'Notebook cells'}))
@@ -286,6 +289,8 @@ test('a browser-cached title hydrates without replacing the server tree or movin
   const container = document.createElement('div');
   container.innerHTML = renderToString(tree(serverQuery));
   document.body.append(container);
+  const pendingMenu = container.querySelector('[data-pending-title-menu]')!;
+  expect(getComputedStyle(pendingMenu).visibility).toBe('hidden');
   const before = container.querySelector('h1')!.getBoundingClientRect();
   const recovered = {error: undefined as unknown};
   const previousAct: unknown = Reflect.get(globalThis, 'IS_REACT_ACT_ENVIRONMENT');

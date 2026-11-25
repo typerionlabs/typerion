@@ -34,6 +34,10 @@ const titleButton = css({
   fontSize: 'pageTitle',
   fontWeight: 'pageTitle',
   color: 'text',
+  '&[data-pending-title-menu]': {
+    opacity: 'inherit',
+    '&:not(:has([data-pending-title]:not(:empty)))': {visibility: 'hidden'}
+  },
   _pointerCoarse: {minHeight: 'touchTarget'}
 });
 const titleChevron = css({color: 'text.muted', flexShrink: '0'});

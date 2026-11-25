@@ -11,6 +11,7 @@ import {useId} from 'react';
 
 import {useApp} from '#/AppProvider.tsx';
 import {draftTitle} from '#/draftTitle.styles.ts';
+import {computeDraftCellsReaderScript, readDraftCells} from '#/lib/draftCells.ts';
 import {
   computeDraftHeadingKey,
   computeDraftHeadingReaderScript,
@@ -22,7 +23,7 @@ import {PageFrame} from '#/PageFrame.tsx';
 import {pageHeading} from '#/PageHeading.tsx';
 import {computeSaveTimePainterScript, SaveStatus} from '#/SaveStatus.tsx';
 import type {PageAction} from '#/types/chrome.ts';
-import type {NotebookStore} from '#/types/host.ts';
+import type {EditorHost, NotebookStore} from '#/types/host.ts';
 import {css} from '#styled-system/css/index.js';
 
 /*
@@ -37,6 +38,7 @@ type KeptSummary = {readonly title: string; readonly editedAt: number | undefine
 
 const SAVE_TIME_PAINTER = computeSaveTimePainterScript();
 const HEADING_READER = computeDraftHeadingReaderScript();
+const CELLS_READER = computeDraftCellsReaderScript();
 
 const PENDING_ACTIONS: readonly PageAction[] = [
   {
@@ -88,6 +90,7 @@ export function DraftPending({
   const pendingLabel = title === undefined ? 'Opening notebook' : undefined;
   const markup = {__html: computeTitleMarkup(title)};
   const summaryMarkup = {__html: escapePendingMarkup(description ?? '')};
+  const cellsMarkup = {__html: readDraftCells(snapshotKey)};
   const Script = host.Script;
   const config = JSON.stringify({
     pendingId,
@@ -109,6 +112,7 @@ export function DraftPending({
               variant="quiet"
               labelOverflow="truncates"
               className={draftTitle.button}
+              data-pending-title-menu
               aria-label={pendingLabel}
               suppressHydrationWarning
               isDisabled
@@ -129,6 +133,7 @@ export function DraftPending({
         }
         modes={{mode: 'edit', onModeChange: refusePendingAction, isDisabled: true}}
         actions={PENDING_ACTIONS}
+        primary={computePendingPrimary(host.slots, notebookId, store)}
         heading={
           <header className={pageHeading.column}>
             <h1 className={pageHeading.title} aria-label={pendingLabel} suppressHydrationWarning>
@@ -151,13 +156,22 @@ export function DraftPending({
         }
       >
         <div className={pendingCells} aria-busy="true" aria-label="Notebook cells" role="region">
-          <Skeleton shape="block" height="file.lines" />
-          <Skeleton shape="block" height="file.lines" />
-          <Skeleton shape="block" height="file.lines" />
+          <div
+            data-pending-cells
+            aria-hidden="true"
+            inert
+            dangerouslySetInnerHTML={cellsMarkup}
+            suppressHydrationWarning
+          />
+          <div className={unknownCells}>
+            <Skeleton shape="block" height="file.lines" />
+            <Skeleton shape="block" height="file.lines" />
+            <Skeleton shape="block" height="file.lines" />
+          </div>
         </div>
       </PageFrame>
       {!isHydrated && notebook === undefined && store.keptListStorageKey !== undefined && (
-        <Script>{`(${paintKeptTitle.toString()})(${config}, ${isOwnedNotebookListCache.toString()}, ${findKeptSummary.toString()}, ${HEADING_READER}, ${SAVE_TIME_PAINTER});`}</Script>
+        <Script>{`(${paintKeptTitle.toString()})(${config}, ${isOwnedNotebookListCache.toString()}, ${findKeptSummary.toString()}, ${HEADING_READER}, ${SAVE_TIME_PAINTER}, ${CELLS_READER});`}</Script>
       )}
     </div>
   );
@@ -168,11 +182,26 @@ export function DraftPending({
  */
 
 const contents = css({display: 'contents'});
-const pendingCells = css({display: 'flex', flexDirection: 'column', gap: 'notebook'});
+const pendingCells = css({display: 'block'});
+const unknownCells = css({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 'notebook',
+  '[data-pending-cells]:not(:empty) + &': {display: 'none'}
+});
 
 /*
  * Helpers.
  */
+
+function computePendingPrimary(
+  slots: EditorHost['slots'],
+  notebookId: string,
+  store: NotebookStore
+): PageAction | undefined {
+  const primary = slots?.pendingDraftAction?.({notebookId, store});
+  return primary === undefined ? undefined : {...primary, isDisabled: true};
+}
 
 function computeTitleMarkup(title: string | undefined): string {
   if (title === undefined) {
@@ -208,13 +237,21 @@ function paintKeptTitle(
   checkCache: typeof isOwnedNotebookListCache,
   findSummary: typeof findKeptSummary,
   readHeading: (key: string | undefined) => DraftHeading | undefined,
-  paintTime: (root: HTMLElement | null, editedAt: number | undefined) => void
+  paintTime: (root: HTMLElement | null, editedAt: number | undefined) => void,
+  readCells: typeof readDraftCells
 ): void {
   const snapshot = readHeading(snapshotKey);
   const summary = readListedSummary();
   const title = snapshot?.title ?? summary?.title;
   const root = document.getElementById(pendingId);
-  if (title === undefined || root === null) {
+  if (root === null) {
+    return;
+  }
+  const cells = root.querySelector('[data-pending-cells]');
+  if (cells !== null) {
+    cells.innerHTML = readCells(snapshotKey);
+  }
+  if (title === undefined) {
     return;
   }
   paintHeading(root, title, snapshot?.summary);
