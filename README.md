@@ -1748,6 +1748,9 @@ proxy's generated certificate, in memory. Upstream downloads still verify TLS. E
 checks that revisits download no runtime bytes, then compares three revisits with the shared origin
 served, blocked and unset. The ordinary e2e runs skip those tagged budgets.
 
+Speech tests advance announcement timers virtually. Their log observer counts a replacement entry
+even when it repeats an expired entry's words.
+
 | Script                | What it does                                                                                                                                                                                                                                                                                                                                                        |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `builds:write`        | Writes each library notebook's reader build into `packages/library`, with the network. Rerun it after a library notebook, its lock, the compiler or the reader changes.                                                                                                                                                                                             |
