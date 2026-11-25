@@ -267,6 +267,13 @@ Panda's docs; don't invent a pattern.
   - Vitest for logic.
   - Vitest browser mode for `ui` components, so React Aria's focus and keyboard are real.
   - Playwright only for flows that need the whole app.
+- **Tests read dependencies from one machine cache**, shared by repositories and worktrees.
+  `bun run test-assets` fills and prunes it. `TYPERION_TEST_ASSETS` moves it. Warm tests need no network.
+- **Wait on a condition, never a sleep.** Use native events, state, or fake time for timer behavior.
+- **Count work before timing it.** A wall-clock budget carries `@timing`, explains why time matters,
+  and runs alone through `bun run test:timing`, with one worker. Functional suites exclude it.
+- **A test that passes alone and fails in a suite has a bug to find**, not a flake to retry.
+- **Run a new e2e spec twice before it lands.**
 - `bun run e2e` serves the app on 5390 and its sandboxes on 5391. `TYPERION_E2E_PORT` moves both, such
   as `TYPERION_E2E_PORT=5420 bun run e2e`.
   Pick a pair nothing else is using.

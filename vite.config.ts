@@ -105,6 +105,15 @@ export default defineConfig({
     ignorePatterns: ['**/styled-system/**', '**/routeTree.gen.ts', VENDORED],
     overrides: [
       {
+        files: ['apps/local/e2e/**', '**/*.test.{ts,tsx}'],
+        rules: {
+          'no-restricted-properties': [
+            'error',
+            {property: 'waitForTimeout', message: 'Wait for a condition, not a fixed sleep.'}
+          ]
+        }
+      },
+      {
         files: ['packages/ui/**'],
         jsPlugins: [{name: '@pandacss/ui', specifier: './packages/ui/oxlint-panda.ts'}],
         rules: computePandaRules('@pandacss/ui')
