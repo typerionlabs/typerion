@@ -15,6 +15,9 @@ Typerion's domain terms. Use them in code, comments and commits.
 - **Export:** a value a cell shares with the cells below it: `export` in TypeScript, `__all__` in Python,
   `#' @export` in R.
 - **Import:** a cell's typed read of an earlier cell's exports, or of another notebook's.
+- **Cell ownership:** a value belongs to the cell that made it. Readers cannot change its supported
+  data: JavaScript plain data is frozen, Python imports get private copies, and ordinary R data uses
+  copy-on-modify. Stateful capabilities and SQL session state are outside the current guarantee.
 - **Exports cell:** the last code cell, whose exports are what the notebook shares with other notebooks.
 - **Value model:** the language-neutral shape values take when they cross between languages.
 - **Lock:** the closing block of a notebook file that pins each package to a version.

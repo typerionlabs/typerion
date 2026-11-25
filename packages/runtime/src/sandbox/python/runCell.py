@@ -9,6 +9,7 @@ import ast
 import asyncio
 import builtins
 import contextvars
+import dataclasses
 import datetime
 import functools
 import gc
@@ -48,8 +49,7 @@ _ACTING_NODES = (ast.Call, ast.Await, ast.NamedExpr, ast.Yield, ast.YieldFrom)
 _running_cell = contextvars.ContextVar('typerion_running_cell', default=None)
 _running_generation = contextvars.ContextVar('typerion_running_generation', default=None)
 
-# Each Python cell's shared objects from its last run that finished, so a Python cell that imports
-# another gets the objects themselves, a function or a frame as it is, rather than their JavaScript copy.
+# Native exports retain their types. Each reader gets its own supported data graph at import.
 _cell_objects = {}
 
 # Each live namespace owns its table metadata and list references, preventing object-ID reuse.
@@ -87,6 +87,16 @@ _DATA_FOLDER = 'data'
 _OPEN_MODE = 'mode'
 
 _READ_MODE = 'r'
+
+# Bound recursive Python work separately from native buffer copies, which do not visit each scalar.
+_IMPORT_MAX_CONTAINERS = 100_000
+_IMPORT_MAX_ITEMS = 500_000
+_IMPORT_MAX_BYTES = 128 * 1024 * 1024
+_IMPORT_LIMIT_MESSAGE = (
+    'This cell imports too much Python data to copy safely '
+    '(100,000 containers, 500,000 items, or 128 MiB of native buffers). Share a smaller result.'
+)
+_OWNERSHIP_MESSAGE = 'Imported values belong to the cell that made them. Copy the value to change it.'
 
 # Words a read of a web address that got no answer, as every language words it. The Worker sets it.
 _describe_unread = [None]
@@ -1092,12 +1102,16 @@ def _share_all(inputs):
     _imported.clear()
     _package(_CELL_PACKAGE)
     made = {}
-    for path, shared in inputs.items():
-        _share(path, shared, made)
+    native = {}
+    budget = [0, 0, 0]
+    try:
+        for path, shared in inputs.items():
+            _share(path, shared, made, native, budget)
+    except RecursionError:
+        raise _CellError('This cell imports Python data nested too deeply to copy safely. Share a shallower result.') from None
 
 
-def _share(path, shared, made):
-    # A Python cell's own objects, or another language's values in their Python form.
+def _share(path, shared, made, native, budget):
     language = shared['language']
     # A cell read at another path, as an imported notebook is, keeps its objects under the module it ran as.
     source = shared.get('modulePath', path)
@@ -1109,6 +1123,7 @@ def _share(path, shared, made):
         owner = _schema_owner.get()
         if owner is not None:
             _table_columns_by_cell[owner].update(_table_columns_by_cell.get(source, {}))
+        values = _copy_import(values, native, budget)
     module = types.ModuleType(path)
     module.__dict__.update(values)
     module.__all__ = list(values)
@@ -1118,6 +1133,143 @@ def _share(path, shared, made):
     setattr(_package(parent), name, module)
     if not path.startswith(_CELL_PACKAGE + '.'):
         _notebook_modules.add(path)
+
+
+def _count_import(budget, containers=0, items=0, size=0):
+    budget[0] += containers
+    budget[1] += items
+    budget[2] += size
+    if (budget[0] > _IMPORT_MAX_CONTAINERS or budget[1] > _IMPORT_MAX_ITEMS
+            or budget[2] > _IMPORT_MAX_BYTES):
+        raise _CellError(_IMPORT_LIMIT_MESSAGE)
+
+
+def _copy_import(value, memo, budget):
+    """Copy supported data with one identity memo across a reader's imports."""
+    kind = type(value)
+    if kind in (type(None), bool, int, float, complex, str, bytes, range):
+        return value
+    identity = id(value)
+    if identity in memo:
+        return memo[identity]
+    if kind not in (dict, list, set, frozenset, tuple, bytearray):
+        library = kind.__module__.split('.')[0]
+        if library == 'numpy':
+            import numpy as np
+            if kind is np.ndarray:
+                return _copy_import_array(value, memo, budget)
+        if library == 'pandas':
+            import pandas as pd
+            if kind in (pd.DataFrame, pd.Series):
+                return _copy_import_frame(value, memo, budget)
+            if isinstance(value, pd.Index):
+                _count_import(budget, containers=1, size=value.nbytes)
+                result = memo[identity] = value.copy(deep=True)
+                if type(value) is pd.Index and value.dtype == object:
+                    source = value.to_numpy(copy=False)
+                    target = result.to_numpy(copy=False)
+                    target.flags.writeable = True
+                    _copy_import_array_objects(source, target, memo, budget)
+                if type(value) is pd.MultiIndex:
+                    result = result.set_levels([_copy_import(level, memo, budget) for level in value.levels])
+                    memo[identity] = result
+                return result
+        # Constructors, descriptors, and custom attribute access are capabilities, not plain fields.
+        if (dataclasses.is_dataclass(value) and not isinstance(value, type)
+                and kind.__getattribute__ is object.__getattribute__
+                and all(not hasattr(getattr(kind, field.name, None), '__set__')
+                        or isinstance(getattr(kind, field.name, None), types.MemberDescriptorType)
+                        for field in dataclasses.fields(value))):
+            _count_import(budget, containers=1)
+            result = memo[identity] = object.__new__(kind)
+            attributes = dict(vars(value)) if hasattr(value, '__dict__') else {}
+            for field in dataclasses.fields(value):
+                if hasattr(value, field.name):
+                    attributes[field.name] = getattr(value, field.name)
+            _count_import(budget, items=len(attributes))
+            for name, item in attributes.items():
+                object.__setattr__(result, name, _copy_import(item, memo, budget))
+            return result
+        return value
+    items_count = 0 if kind is bytearray else len(value) * (2 if kind is dict else 1)
+    _count_import(budget, containers=1, items=items_count)
+    if kind is bytearray:
+        _count_import(budget, size=len(value))
+        result = memo[identity] = bytearray(value)
+        return result
+    if kind is dict:
+        result = memo[identity] = {}
+        for key, item in value.items():
+            result[_copy_import(key, memo, budget)] = _copy_import(item, memo, budget)
+        return result
+    if kind is list:
+        result = memo[identity] = []
+        columns = _find_table_columns(value)
+        if columns is not None:
+            _remember_table_columns(result, columns)
+        result.extend(_copy_import(item, memo, budget) for item in value)
+        return result
+    if kind is set:
+        result = memo[identity] = set()
+        result.update(_copy_import(item, memo, budget) for item in value)
+        return result
+    # A tuple can cycle through a list. The recursive visit may finish its private tuple first.
+    items = [_copy_import(item, memo, budget) for item in value]
+    if identity in memo:
+        return memo[identity]
+    result = tuple(items) if kind is tuple else frozenset(items)
+    memo[identity] = result
+    return result
+
+
+def _copy_import_array(value, memo, budget):
+    _count_import(budget, containers=1, size=value.nbytes)
+    result = memo[id(value)] = value.copy()
+    _copy_import_array_objects(value, result, memo, budget)
+    return result
+
+
+def _copy_import_array_objects(source, target, memo, budget):
+    if not source.dtype.hasobject:
+        return
+    if source.dtype.names is not None:
+        for name in source.dtype.names:
+            _copy_import_array_objects(source[name], target[name], memo, budget)
+        return
+    _count_import(budget, items=source.size)
+    for index, item in enumerate(source.flat):
+        target.flat[index] = _copy_import(item, memo, budget)
+
+
+def _copy_import_frame(value, memo, budget):
+    import pandas as pd
+    import numpy as np
+    is_frame = type(value) is pd.DataFrame
+    # Constructors omit `attrs`, avoiding pandas' recursive deepcopy hooks before our memo exists.
+    plain = type(value)(value, copy=False)
+    size = int(plain.memory_usage(index=False, deep=False).sum()) if is_frame else plain.nbytes
+    _count_import(budget, containers=1, size=size)
+    result = memo[id(value)] = type(value)(plain, copy=True)
+    result.flags.allows_duplicate_labels = value.flags.allows_duplicate_labels
+    result.index = _copy_import(value.index, memo, budget)
+    if is_frame:
+        result.columns = _copy_import(value.columns, memo, budget)
+    # The public `attrs` setter copies its dict, breaking aliases and cycles in the private graph.
+    result._attrs = _copy_import(value.attrs, memo, budget)
+    # pandas deep copies numeric buffers, but deliberately leaves object-column contents shared.
+    columns = enumerate(plain.items()) if is_frame else [(0, (None, plain))]
+    for position, (_, column) in columns:
+        if column.dtype != np.dtype('O'):
+            continue
+        original = column.to_numpy(copy=False)
+        _count_import(budget, size=original.nbytes)
+        copied = original.copy()
+        _copy_import_array_objects(original, copied, memo, budget)
+        if is_frame:
+            result.isetitem(position, copied)
+        else:
+            result.iloc[:] = copied
+    return result
 
 
 def _package(path):
@@ -1382,6 +1534,8 @@ def _format(error):
 
 
 def _explain(error):
+    if isinstance(error, ValueError) and re.search(r'read.?only', str(error), re.IGNORECASE):
+        error.add_note(_OWNERSHIP_MESSAGE)
     # A name another cell didn't share, or shared with no Python form, gets a note on how to read it.
     if not isinstance(error, ImportError) or error.name is None:
         return
