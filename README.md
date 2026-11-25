@@ -1644,8 +1644,13 @@ the pinned Pyodide loader and wheel dependency closure and webR's core and lazy 
 97 MB for the current pins, before additional packages. Python, runtime and editor browser suites
 and Playwright contexts answer dependency URLs from this cache. A miss logs
 `[test-assets] network <url>`, downloads once under an inter-process lock, and atomically stores
-the complete response. Each consumer reports its network and cache counts. Unconfigured external
-HTTP(S) requests fail instead of escaping to the network.
+the complete response. Each consumer reports its network and cache counts and lists every miss at
+teardown. Playwright also lists the run's misses at the end. Unconfigured external HTTP(S) hosts fail
+instead of escaping to the network. Reserved fixture hosts (`*.test`, `example.*` and `*.example`)
+stay with the test's own routes, never the dependency cache.
+
+`TYPERION_TEST_ASSETS_MODE=fill` is the default. Set it to `strict` after filling to fail on a missing
+or corrupt entry without fetching. Both modes check cached bodies' SHA-256 before serving them.
 
 The default directory is `~/Library/Caches/typerion-test-assets` on macOS, or
 `${XDG_CACHE_HOME:-$HOME/.cache}/typerion-test-assets` elsewhere. `TYPERION_TEST_ASSETS` overrides it

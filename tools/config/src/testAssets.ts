@@ -51,6 +51,8 @@ const maintenance = new Map<string, Promise<void>>();
 
 const cacheRootSchema = v.pipe(v.string(), v.check(isAbsolute));
 
+const cacheModeSchema = v.picklist(['fill', 'strict']);
+
 const entrySchema = v.strictObject({
   url: v.string(),
   finalUrl: v.pipe(v.string(), v.url()),
@@ -86,16 +88,21 @@ export function createTestAssetCache(
     readonly root?: string;
     readonly fetchFile?: typeof fetch;
     readonly report?: (message: string) => void;
+    readonly mode?: 'fill' | 'strict';
   } = {}
 ): TestAssetCache {
   const root = join(options.root ?? readAssetsRoot(process.env), 'http-v1');
   const fetchFile = readFetchTransport(options.fetchFile ?? fetch);
   const report = options.report ?? console.log;
+  const mode = parseCacheMode(options.mode ?? process.env.TYPERION_TEST_ASSETS_MODE ?? 'fill');
   const pending = new Map<string, Promise<Asset>>();
   const downloads = new Set<string>();
   const hits = new Set<string>();
 
   async function read(url: string): Promise<Asset> {
+    if (!checkIsTestAsset(new URL(url))) {
+      throw new Error(`The test cache does not allow ${url}.`);
+    }
     const active = pending.get(url);
     if (active !== undefined) {
       return active;
@@ -115,6 +122,9 @@ export function createTestAssetCache(
       if (filled !== undefined) {
         hits.add(url);
         return filled;
+      }
+      if (mode === 'strict') {
+        throw new Error(`The strict offline test cache has no fixture for GET ${url}.`);
       }
       downloads.add(url);
       report(`[test-assets] network ${url}`);
@@ -153,6 +163,9 @@ export function createTestAssetCache(
     /** @sideEffect Prints whether this consumer needed the network, including failed downloads. */
     report() {
       report(`[test-assets] ${downloads.size} network URLs, ${hits.size} cached URLs`);
+      for (const url of downloads) {
+        report(`[test-assets] miss ${url}`);
+      }
     },
     /** @sideEffect Removes responses unused for thirty days. */
     async prune() {
@@ -206,7 +219,8 @@ export async function cacheTestAssets({context}: {readonly context: BrowserConte
       throw new Error(`The offline test cache has no fixture for ${method} ${url.href}.`);
     }
     const asset = await cache.read(route.request().url());
-    if (asset.finalUrl !== route.request().url()) {
+    // WebKit cannot fulfill redirects. These dependency responses carry their resolved body already.
+    if (asset.finalUrl !== route.request().url() && context.browser()?.browserType().name() !== 'webkit') {
       await route.fulfill({status: 307, headers: {...asset.headers, location: asset.finalUrl}});
       return;
     }
@@ -267,6 +281,7 @@ export function checkIsTestAsset(url: URL): boolean {
       url.hostname === 'repo.r-wasm.org' ||
       url.hostname === 'pypi.org' ||
       url.hostname === 'files.pythonhosted.org' ||
+      url.hostname === 'extensions.duckdb.org' ||
       url.hostname === 'esm.sh')
   );
 }
@@ -275,8 +290,27 @@ function checkIsExternalHttpUrl(url: URL): boolean {
   return (
     HTTP_PROTOCOLS.has(url.protocol) &&
     !LOOPBACK_HOSTS.has(url.hostname) &&
-    !url.hostname.endsWith('.localhost')
+    !url.hostname.endsWith('.localhost') &&
+    !checkIsFixtureHost(url.hostname)
   );
+}
+
+function checkIsFixtureHost(hostname: string): boolean {
+  return (
+    hostname === 'test' ||
+    hostname.endsWith('.test') ||
+    hostname === 'example' ||
+    hostname.endsWith('.example') ||
+    hostname.split('.').includes('example')
+  );
+}
+
+function parseCacheMode(value: string): 'fill' | 'strict' {
+  const parsed = v.safeParse(cacheModeSchema, value);
+  if (!parsed.success) {
+    throw new Error('`TYPERION_TEST_ASSETS_MODE` must be `fill` or `strict`.');
+  }
+  return parsed.output;
 }
 
 /** @sideEffect Starts and shares one startup sweep per cache root. */
