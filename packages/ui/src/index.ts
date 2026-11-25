@@ -135,6 +135,8 @@ export type {SliderProps} from '#/Slider.tsx';
 export type {SliderScale} from '#/sliderScale.ts';
 export {PendingLabel, Spinner} from '#/Spinner.tsx';
 export type {PendingLabelProps} from '#/Spinner.tsx';
+export {Steps} from '#/Steps.tsx';
+export type {Step} from '#/Steps.tsx';
 export {Switch} from '#/Switch.tsx';
 export type {SwitchProps} from '#/Switch.tsx';
 export {TabBar} from '#/TabBar.tsx';

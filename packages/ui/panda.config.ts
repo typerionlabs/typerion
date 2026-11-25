@@ -30,6 +30,7 @@ import {sidePanelRecipe} from './src/recipes/sidePanel.ts';
 import {skeletonRecipe} from './src/recipes/skeleton.ts';
 import {sliderRecipe} from './src/recipes/slider.ts';
 import {spinnerRecipe} from './src/recipes/spinner.ts';
+import {stepsRecipe} from './src/recipes/steps.ts';
 import {switchControlRecipe} from './src/recipes/switchControl.ts';
 import {tabBarRecipe} from './src/recipes/tabBar.ts';
 import {textFieldRecipe} from './src/recipes/textField.ts';
@@ -156,6 +157,7 @@ export default defineConfig({
       sidePanel: sidePanelRecipe,
       slider: sliderRecipe,
       spinner: spinnerRecipe,
+      steps: stepsRecipe,
       switchControl: switchControlRecipe,
       tabBar: tabBarRecipe,
       textField: textFieldRecipe,
