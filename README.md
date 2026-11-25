@@ -1554,8 +1554,11 @@ closes it nor leaves it short of its edge. A swipe, a wheel, Escape, a press out
 still close it.
 
 A control keeps its pressed look while a menu or popover anchored to it is open, on touch screens
-too. A control that opens a modal dialog or a sheet, such as the phone sidebar's toggle, returns to
-rest once the pointer leaves.
+too. Persistent panel toggles use `aria-pressed`: the notebook sidebar and Dependencies stay marked
+while their panel is open, including its phone sheet. An open-only host command uses `aria-expanded`
+and the shared selected treatment, so Publish's panel state cannot sound like a publishing state.
+Its primary treatment stays beneath the selected tint. Other modal triggers return to rest.
+`PageAction.isPressed` and `PageAction.isExpanded` carry these states to the shared button recipe.
 
 `slots.draftNotFound` replaces only a missing draft's body, not loading or read errors. It receives
 `DraftIdentity` with the notebook ID and the actual selected store, which may differ from `host.store`.

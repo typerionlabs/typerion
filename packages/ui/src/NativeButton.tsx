@@ -21,7 +21,7 @@ import {button} from '#styled-system/recipes/index.js';
 export type NativeButtonProps = ButtonLook &
   Pick<
     ComponentProps<'button'>,
-    'aria-controls' | 'aria-expanded' | 'aria-haspopup' | 'ref' | 'suppressHydrationWarning'
+    'aria-controls' | 'aria-expanded' | 'aria-haspopup' | 'aria-pressed' | 'ref' | 'suppressHydrationWarning'
   > & {
     onPress: () => void;
     isDisabled?: boolean;
@@ -45,6 +45,7 @@ export type NativeIconButtonProps = Pick<ButtonLook, 'size' | 'variant'> &
     | 'aria-controls'
     | 'aria-expanded'
     | 'aria-haspopup'
+    | 'aria-pressed'
     | 'ref'
     | 'suppressHydrationWarning'
   > & {glyph: Glyph; label: string; shortcut?: HotkeyChord};

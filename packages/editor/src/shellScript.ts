@@ -176,6 +176,7 @@ function installSidebar(
       ? root.dataset.sidebar === 'open'
       : root.dataset.sidebarDrawer === config.earlyDrawer;
     for (const toggle of document.querySelectorAll('[data-sidebar-toggle]')) {
+      toggle.setAttribute('aria-pressed', String(isShown));
       if (isColumn) {
         toggle.setAttribute('aria-expanded', String(isShown));
       } else {

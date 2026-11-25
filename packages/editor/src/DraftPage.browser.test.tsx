@@ -1811,9 +1811,12 @@ test('opening and closing a side panel hands focus back to its opener and keeps 
   await expect.element(topCell).toBeVisible();
   topCell.element().scrollIntoView({block: 'start'});
   const opener = screen.getByRole('button', {name: TOOLS_LABEL, exact: true});
+  await expect.element(opener).toHaveAttribute('aria-expanded', 'false');
+  await expect.element(opener).not.toHaveAttribute('aria-pressed');
 
   const panel = await openToolsPanel(screen);
   await expect.element(screen.getByRole('button', {name: CLOSE_PANEL_LABEL})).toHaveFocus();
+  await expect.element(opener).toHaveAttribute('aria-expanded', 'true');
   await expect
     .poll(() => topCell.element().getBoundingClientRect().right)
     .toBeLessThanOrEqual(readLeftEdge(panel) + EDGE_SLOP_PX);
@@ -1822,6 +1825,7 @@ test('opening and closing a side panel hands focus back to its opener and keeps 
   await screen.getByRole('button', {name: CLOSE_PANEL_LABEL}).click();
   await expect.element(screen.getByRole('region', {name: TOOLS_TITLE})).not.toBeInTheDocument();
   await expect.element(opener).toHaveFocus();
+  await expect.element(opener).toHaveAttribute('aria-expanded', 'false');
   expectTopInWindow(topCell.element());
 });
 

@@ -185,7 +185,9 @@ function ActionButton({action, emphasis}: {action: PageAction; emphasis: 'primar
     onPress: ({target}: {readonly target: Element}) => action.onAction(readAnchor(target)),
     variant: emphasis,
     'aria-haspopup': action.menu === undefined ? undefined : 'menu',
-    'aria-expanded': action.menu?.isOpen
+    'aria-expanded': action.menu?.isOpen ?? action.isExpanded,
+    'aria-pressed': action.isPressed,
+    'data-selected': action.isExpanded ? true : undefined
   } as const;
   if (action.shape === 'icon' && action.glyph !== undefined) {
     return <IconButton {...props} glyph={action.glyph} label={action.label} shortcut={action.shortcut} />;

@@ -19,6 +19,10 @@ export type PageAction = {
   readonly shortcut?: IconButtonProps['shortcut'];
   readonly isDisabled?: boolean;
   readonly isPending?: boolean;
+  /** Whether the persistent panel this action toggles is currently shown. */
+  readonly isPressed?: boolean;
+  /** Whether a command's panel is expanded, without giving the command toggle semantics. */
+  readonly isExpanded?: boolean;
   /** A menu the action opens over the page, whose control stays active while it is open. */
   readonly menu?: {readonly isOpen: boolean};
   /** Prepares the action's surface without opening it. */
