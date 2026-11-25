@@ -79,7 +79,7 @@ export function SettingsDialog({
         </h2>
         {content}
         <div className={sheetActions}>
-          <Button slot="close">Done</Button>
+          <Button onPress={() => onOpenChange(false)}>Done</Button>
         </div>
       </Sheet>
     );
