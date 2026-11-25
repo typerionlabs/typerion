@@ -327,6 +327,14 @@ Markdown preparation.
 Per-tab heading snapshots keep unsaved titles and wrapping descriptions still on reload. Navigating
 away removes the snapshot, so a later visit uses fresh notebook metadata.
 
+## Progress steps
+
+`Steps` from `@typerionlabs/ui` shows a labeled, ordered list of `{label, state}` entries.
+States are `not-started`, `in-progress`, `done` and `failed`. A failed entry also requires a
+`message` explaining the failure and recovery. The current step uses React Aria's indeterminate
+progress pattern and `aria-current="step"`. Marker changes keep every row's geometry.
+The caller owns live announcements, so progress is spoken once rather than by two live regions.
+
 ## Checkbox and radio controls
 
 `Checkbox` and `Radio` from `@typerionlabs/ui` keep their drawn size while touch press areas reach
