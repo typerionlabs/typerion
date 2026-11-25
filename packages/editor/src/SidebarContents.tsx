@@ -139,6 +139,13 @@ export function SidebarContents({
           ))}
         </div>
       )}
+      {groups.map(entry =>
+        entry.removalProblem === undefined ? undefined : (
+          <p key={entry.group.key} className={problem} role="alert">
+            {entry.removalProblem}
+          </p>
+        )
+      )}
       {host.notebookGroups === undefined || host.notebookGroups.length === 0 ? (
         <NotebookRows
           currentId={groups[0].currentId}
@@ -560,10 +567,6 @@ function useNotebookRowRemoval(
     const startingPathname = current.pathname;
     const nextId = computeNextNotebookId(current.rows, id);
     const dialog = document.activeElement?.closest('[role="alertdialog"]') ?? undefined;
-    await onRemove(id);
-    if (owner.current !== current) {
-      return;
-    }
     if (
       current.currentId !== id &&
       current.currentId === startingId &&
@@ -579,6 +582,7 @@ function useNotebookRowRemoval(
       };
       advanceFocus(revision => revision + 1);
     }
+    await onRemove(id);
   };
 }
 
