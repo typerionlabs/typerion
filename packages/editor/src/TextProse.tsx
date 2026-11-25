@@ -585,7 +585,7 @@ const prose = css({
     marginBlock: 'row.headingTop'
   },
   '& a': {color: 'accent', textDecoration: 'underline', textUnderlineOffset: 'underlineOffset'},
-  '& :is(.note-reference, ol.notes > li)': {scrollMarginTop: '{sizes.cellScrollClearance}'},
+  '& :is(.citation, .note-reference, ol.notes > li)': {scrollMarginTop: '{sizes.cellScrollClearance}'},
   '& a:focus-visible': {
     outlineColor: 'focusRing',
     outlineStyle: 'solid',

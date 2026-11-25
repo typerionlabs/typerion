@@ -394,8 +394,9 @@ Use `$…$` or `$$…$$` for formulas, `[^note]` with a `[^note]: …` definitio
 `[@source]` for citations. Edit the notebook's BibTeX in Sources after its cells. Activate a citation
 while authoring to focus Sources and select its exact BibTeX entry; the editor announces the source key.
 In reading mode, only cited BibTeX entries form the Sources list. A footnote that mentions a publication
-needs a `[@source]` citation to include it there. Footnote return arrows follow the last prose sentence
-and jump back below the page bar. Opening a note-reference fragment uses the same clearance.
+needs a `[@source]` citation to include it there. A note directly below its citing text has no return
+arrow. Notes listed separately keep returns to distant references, and Sources keeps its citation
+returns. Return links and note-reference fragments land below the page bar.
 Note ownership and citation numbering follow the notebook's cell order. Live strings remain text,
 not Markdown, HTML, TeX or diagram instructions.
 Reference syntax inside a Markdown link label stays literal, so the authored link keeps its whole label

@@ -93,7 +93,7 @@ describe('safe text rendering', () => {
     expect(html.match(/<data /g)).toHaveLength(1);
   });
 
-  it('numbers citations and notes, escapes locators and adds distinct backlinks', async () => {
+  it('numbers citations and adjacent notes while escaping locators', async () => {
     const template = await renderTextTemplate(
       'See [@paper, p. "2"; @missing] [^note] and [^note].\n\n[^note]: A note cites [@paper] and keeps ${literal}.\n'
     );
@@ -108,8 +108,9 @@ describe('safe text rendering', () => {
     expect(html).toContain('@missing');
     expect(html).toContain('aria-label="Source 3, p. &quot;2&quot;"');
     expect(html).toContain('id="note-4" value="4"');
-    expect(html).toContain('href="#cell-one-note-ref-4-1"');
-    expect(html).toContain('href="#cell-one-note-ref-4-2"');
+    expect(html).toContain('id="cell-one-note-ref-4-1"');
+    expect(html).toContain('id="cell-one-note-ref-4-2"');
+    expect(html).not.toContain('class="note-backlink"');
     expect(html).toContain('${literal}');
     expect(fillTextTemplate(template)).not.toContain('<ol');
   });
@@ -299,15 +300,6 @@ describe('safe text rendering', () => {
       'inside'
     ]);
     expect(template.notes.map(note => note.id)).toEqual(['n']);
-    expect(
-      fillTextTemplate(template, undefined, {
-        citations: new Map([
-          ['shown', 1],
-          ['inside', 2]
-        ]),
-        notes: new Map([['n', 1]])
-      })
-    ).toContain('class="note-backlink"');
   });
 
   it('does not register a note definition hidden inside literal fenced code', async () => {
