@@ -165,6 +165,8 @@ keeps its Settings button.
 Notebook lists load most recently edited first. New notebooks join at the top without replacing the
 rows already shown. Saving the open notebook may move it to the top immediately. Other rows keep their
 relative order until the list is next loaded.
+A notebook's status dot and More button share one end slot. Hover or keyboard focus swaps them without
+moving the row. Touch keeps More visible instead of the dot.
 
 Each notebook's More menu offers Delete…, which asks first. Keep it leaves the notebook untouched.
 Confirming closes the dialog and removes the row immediately. A failed deletion restores the row in its

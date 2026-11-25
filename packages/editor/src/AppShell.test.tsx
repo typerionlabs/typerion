@@ -28,6 +28,54 @@ const IMPORTED_ID = 'imported';
  * Tests.
  */
 
+test.for(['core', 'extended'] as const)(
+  '%s notebook status and menu share one unmoving end slot',
+  async kind => {
+    await prepareShell(DESKTOP, 'open');
+    const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+    const host: EditorHost = {
+      ...base,
+      slots: kind === 'extended' ? {notebookMenuActions: () => []} : undefined,
+      notebookGroups: [
+        {
+          key: 'account',
+          label: 'Your notebooks',
+          ownerKey: undefined,
+          edit: base.paths.edit,
+          store: base.store,
+          initialNotebooks: [
+            {
+              id: SAMPLE_ID,
+              title: 'Published notebook',
+              editedAt: 0,
+              status: {label: 'Published.', tone: 'accent'}
+            }
+          ]
+        }
+      ]
+    };
+    const screen = await render(<GroupedShell host={host} queryClient={new QueryClient()} />);
+    const link = screen.getByRole('link', {name: 'Published notebook', exact: true});
+    const menu = screen.getByRole('button', {name: 'More for Published notebook', includeHidden: true});
+    await expect.element(link).toBeVisible();
+    await expect.element(menu).not.toBeVisible();
+    const dot = screen.container.querySelector<HTMLElement>('[data-tone]');
+    if (dot === null) {
+      throw new Error('The notebook status dot did not mount.');
+    }
+    const dotBounds = dot.getBoundingClientRect();
+    const menuBounds = menu.element().getBoundingClientRect();
+    expect(dotBounds.x + dotBounds.width / 2).toBeCloseTo(menuBounds.x + menuBounds.width / 2, 1);
+    expect(dotBounds.y + dotBounds.height / 2).toBeCloseTo(menuBounds.y + menuBounds.height / 2, 1);
+    const linkBounds = link.element().getBoundingClientRect();
+    await userEvent.hover(link);
+    await expect.element(menu).toBeVisible();
+    await expect.element(dot).not.toBeVisible();
+    expect(link.element().getBoundingClientRect().toJSON()).toEqual(linkBounds.toJSON());
+    expect(menu.element().getBoundingClientRect().toJSON()).toEqual(menuBounds.toJSON());
+  }
+);
+
 test('initial group rows render without a mount fetch, then follow store changes', async () => {
   await prepareShell(DESKTOP, 'open');
   const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
