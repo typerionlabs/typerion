@@ -17,6 +17,8 @@ export {ChoicePills} from '#/ChoicePills.tsx';
 export type {ChoicePillsProps, PillOption} from '#/ChoicePills.tsx';
 export {ColorPicker} from '#/ColorPicker.tsx';
 export type {ColorPickerProps} from '#/ColorPicker.tsx';
+export {CopyBlock} from '#/CopyBlock.tsx';
+export type {CopyBlockProps} from '#/CopyBlock.tsx';
 export {DatePicker, DateRangePicker} from '#/DatePicker.tsx';
 export type {DatePickerProps, DateRangePickerProps} from '#/DatePicker.tsx';
 export {AlertDialog, Dialog} from '#/Dialog.tsx';

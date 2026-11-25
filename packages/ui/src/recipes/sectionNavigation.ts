@@ -9,6 +9,8 @@ export const sectionNavigationRecipe = defineSlotRecipe({
       display: 'grid',
       gridTemplateColumns: '1fr',
       height: 'sectionNavigation.height',
+      flex: '1',
+      maxHeight: 'pct100',
       minHeight: '0',
       panelSheet: {gridTemplateColumns: 'token(sizes.sectionNavigation.column) minmax(0, 1fr)'},
       '&[data-detail] > [role="tablist"]': {panelSheetDown: {display: 'none'}},
@@ -58,7 +60,20 @@ export const sectionNavigationRecipe = defineSlotRecipe({
       panelSheet: {paddingInlineStart: 'dialog'}
     },
     back: {display: 'flex', panelSheet: {display: 'none'}, '& button': {minHeight: 'touchTarget'}},
-    panel: {flex: '1', minHeight: '0', overflowY: 'auto', padding: 'focusRing.offset', outline: 'none'},
+    panel: {
+      flex: '1',
+      minHeight: '0',
+      overflowY: 'auto',
+      padding: 'focusRing.offset',
+      outline: 'none',
+      scrollbarGutter: 'stable',
+      backgroundImage: 'token(gradients.scrollEdges)',
+      backgroundAttachment: 'local, local, scroll, scroll',
+      backgroundRepeat: 'no-repeat',
+      backgroundSize:
+        '100% token(sizes.scrollCover), 100% token(sizes.scrollCover), 100% token(sizes.scrollShadow), 100% token(sizes.scrollShadow)',
+      backgroundPosition: 'center top, center bottom, center top, center bottom'
+    },
     heading: {fontSize: 'label', fontWeight: 'settingHeading', marginBottom: 'dialog.gap'}
   }
 });

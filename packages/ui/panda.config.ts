@@ -9,6 +9,7 @@ import {checkboxRecipe} from './src/recipes/checkbox.ts';
 import {chipRecipe} from './src/recipes/chip.ts';
 import {choicePillsRecipe} from './src/recipes/choicePills.ts';
 import {colorPickerRecipe} from './src/recipes/colorPicker.ts';
+import {copyBlockRecipe} from './src/recipes/copyBlock.ts';
 import {datePickerRecipe} from './src/recipes/datePicker.ts';
 import {dialogRecipe} from './src/recipes/dialog.ts';
 import {fileFieldRecipe} from './src/recipes/fileField.ts';
@@ -140,6 +141,7 @@ export default defineConfig({
       choicePills: choicePillsRecipe,
       colorPicker: colorPickerRecipe,
       datePicker: datePickerRecipe,
+      copyBlock: copyBlockRecipe,
       dialog: dialogRecipe,
       fileField: fileFieldRecipe,
       menu: menuRecipe,

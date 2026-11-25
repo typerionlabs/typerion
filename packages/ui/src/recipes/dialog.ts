@@ -56,7 +56,21 @@ export const dialogRecipe = defineSlotRecipe({
   variants: {
     size: {
       standard: {},
-      sections: {modal: {maxWidth: 'sectionedDialog'}}
+      sections: {
+        modal: {
+          maxWidth: 'sectionedDialog',
+          height: 'sectionedDialogHeight',
+          maxHeight: 'calc(100dvh - 2 * token(spacing.dialog.edge))',
+          overflow: 'hidden'
+        },
+        dialog: {height: 'pct100', minHeight: '0'},
+        heading: {
+          paddingBottom: 'dialog.gap',
+          borderBottomWidth: 'control',
+          borderBottomStyle: 'solid',
+          borderBottomColor: 'border'
+        }
+      }
     }
   }
 });

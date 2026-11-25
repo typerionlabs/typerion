@@ -455,6 +455,13 @@ export const semanticTokens = defineSemanticTokens({
   },
   // Each mode names its ink, since a tint resolved once at the root would miss a pinned mode's ink.
   gradients: {
+    scrollEdges: {
+      value: computeSchemeModes(
+        ref =>
+          `linear-gradient(${ref('surface')} 30%, transparent), linear-gradient(transparent, ${ref('surface')} 70%), radial-gradient(farthest-side at 50% 0, ${ref('border')}, transparent), radial-gradient(farthest-side at 50% 100%, ${ref('border')}, transparent)`,
+        'none'
+      )
+    },
     hoverTint: {value: computeTintModes(TINT_PERCENT.hover)},
     pressedTint: {value: computeTintModes(TINT_PERCENT.pressed)},
     nestedTint: {value: computeTintModes(TINT_PERCENT.nested)},
@@ -577,6 +584,9 @@ export const semanticTokens = defineSemanticTokens({
     sidePanel: {value: '{sizes.96}'},
     dialog: {value: '{sizes.128}'},
     sectionedDialog: {value: '{sizes.176}'},
+    sectionedDialogHeight: {value: '{sizes.176}'},
+    scrollCover: {value: '{sizes.8}'},
+    scrollShadow: {value: '{sizes.3}'},
     sectionNavigation: {
       column: {value: '{sizes.40}'},
       height: {value: '{sizes.96}'}
