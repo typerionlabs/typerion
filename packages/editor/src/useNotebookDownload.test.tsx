@@ -45,7 +45,7 @@ test('a refused download keeps its real error dialog and can be retried after cl
 
   await expect.element(screen.getByRole('dialog', {name: 'Couldn’t download this notebook'})).toBeVisible();
   await expect.element(screen.getByText('The browser refused the download.')).toBeVisible();
-  await screen.getByRole('button', {name: 'Close', exact: true}).click();
+  await screen.getByRole('button', {name: 'Close dialog', exact: true}).click();
   await expect.element(trigger).toHaveFocus();
   await trigger.click();
   await screen.getByRole('menuitem', {name: 'Download', exact: true}).click();

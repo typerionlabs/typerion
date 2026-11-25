@@ -19,6 +19,7 @@ export {ColorPicker} from '#/ColorPicker.tsx';
 export type {ColorPickerProps} from '#/ColorPicker.tsx';
 export {CopyBlock} from '#/CopyBlock.tsx';
 export type {CopyBlockProps} from '#/CopyBlock.tsx';
+export {COPY_CONFIRMATION_MS} from '#/copyFeedback.ts';
 export {DatePicker, DateRangePicker} from '#/DatePicker.tsx';
 export type {DatePickerProps, DateRangePickerProps} from '#/DatePicker.tsx';
 export {AlertDialog, Dialog} from '#/Dialog.tsx';

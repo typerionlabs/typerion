@@ -52,13 +52,7 @@ function SettingsDemo({problem}: {problem: string | undefined}) {
   return (
     <>
       <Button onPress={() => setIsOpen(true)}>Settings</Button>
-      <Dialog
-        title="Settings"
-        isOpen={isOpen}
-        onOpenChange={setIsOpen}
-        problem={problem}
-        actions={<Button slot="close">Done</Button>}
-      >
+      <Dialog title="Settings" isOpen={isOpen} onOpenChange={setIsOpen} problem={problem}>
         <Switch isSelected={isVim} onChange={setIsVim}>
           Vim key bindings
         </Switch>

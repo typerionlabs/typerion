@@ -6,6 +6,7 @@ import {OVERLAY_FOCUS_RING} from '#/theme/overlayFocus.ts';
 export const sheetRecipe = defineSlotRecipe({
   className: 'sheet',
   slots: ['overlay', 'sheet', 'content'],
+  defaultVariants: {layout: 'padded'},
   base: {
     overlay: {position: 'fixed', inset: '0', zIndex: 'sheet'},
     sheet: {width: 'sheet', height: 'pct100', backgroundColor: 'surface'},
@@ -17,9 +18,16 @@ export const sheetRecipe = defineSlotRecipe({
       height: 'pct100',
       padding: 'sheet',
       overflowY: 'auto',
+      scrollbarGutter: 'stable',
       color: 'text',
       outline: 'none',
       ...OVERLAY_FOCUS_RING
+    }
+  },
+  variants: {
+    layout: {
+      padded: {},
+      edge: {content: {padding: '0', gap: '0', overflow: 'hidden', scrollbarGutter: 'auto'}}
     }
   }
 });

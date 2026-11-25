@@ -14,7 +14,11 @@ export type SheetProps = {
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
   /** Names the sheet: its words, or the id of its heading. */
-  label: {readonly text: string} | {readonly headingId: string};
+  label:
+    | {readonly text: string; readonly headingId?: never}
+    | {readonly text?: never; readonly headingId: string};
+  /** An edge-to-edge body owns its padding and scrolling, so its scrollbar reaches the frame. */
+  layout?: 'padded' | 'edge';
   /**
    * Whether markup drawn in the sheet's place, such as a drawer the page showed before its code loaded,
    * still covers it. A covered sheet slides in beneath out of reach, and a press on the cover never closes
@@ -82,12 +86,13 @@ export function Sheet({
   isOpen,
   onOpenChange,
   label,
+  layout,
   isCovered = false,
   onEntered,
   onExited,
   children
 }: SheetProps) {
-  const classes = sheet();
+  const classes = sheet({layout});
   const overlayRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const isOpenRef = useRef(isOpen);
@@ -122,8 +127,8 @@ export function Sheet({
         <SheetContent
           ref={contentRef}
           className={classes.content}
-          aria-label={'text' in label ? label.text : undefined}
-          aria-labelledby={'headingId' in label ? label.headingId : undefined}
+          aria-label={label.text}
+          aria-labelledby={label.headingId}
           render={props => <section {...props} onFocusCapture={handleOverlayFocus} />}
         >
           {children}
