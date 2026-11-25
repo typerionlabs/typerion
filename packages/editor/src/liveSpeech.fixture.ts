@@ -44,7 +44,11 @@ export function recordLiveSpeech(root: Element = document.body): LiveSpeech {
       const text = readSpokenText(region);
       const last = lastByRegion.get(region);
       lastByRegion.set(region, text);
-      const added = readAddedText(last ?? '', text);
+      const changed = readAddedText(last ?? '', text);
+      const added =
+        changed === '' && region.getAttribute('role') === 'log'
+          ? readRepeatedLogSpeech(region, records)
+          : changed;
       if (added !== '' && checkHasSpeechMutation(region, records) && checkSpeaks(region, last)) {
         spoken.push(added);
       }
@@ -81,6 +85,22 @@ function readAddedText(last: string, text: string): string {
     }
   }
   return text;
+}
+
+/** An expiring log entry can be replaced by the same words before mutation observers run. */
+function readRepeatedLogSpeech(region: Element, records: readonly MutationRecord[]): string {
+  const words: string[] = [];
+  for (const record of records) {
+    if (record.type !== 'childList' || record.target !== region) {
+      continue;
+    }
+    for (const node of record.addedNodes) {
+      if (region.contains(node)) {
+        words.push(readSpokenText(node));
+      }
+    }
+  }
+  return words.join('');
 }
 
 /**

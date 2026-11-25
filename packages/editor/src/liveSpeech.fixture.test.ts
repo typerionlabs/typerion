@@ -32,3 +32,19 @@ test('expired log entries stay silent while replacements and appended messages s
   await Promise.resolve();
   expect(speech.read()).toEqual(['Shorter status.', 'A new message.']);
 });
+
+test('replacing an expired log message with the same words speaks the new message', async () => {
+  const root = document.createElement('section');
+  root.innerHTML = '<div role="log"><div>Cell limit failed.</div></div>';
+  document.body.append(root);
+  const speech = recordLiveSpeech(root);
+  onTestFinished(() => {
+    speech.stop();
+    root.remove();
+  });
+  const replacement = document.createElement('div');
+  replacement.textContent = 'Cell limit failed.';
+  root.querySelector('[role="log"]')!.replaceChildren(replacement);
+  await Promise.resolve();
+  expect(speech.read()).toEqual(['Cell limit failed.']);
+});
