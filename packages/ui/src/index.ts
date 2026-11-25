@@ -150,6 +150,7 @@ export {TextArea} from '#/TextArea.tsx';
 export {
   chooseTheme,
   computeThemeToggleLabel,
+  createThemeScript,
   readThemeChoice,
   restoreThemeChoice,
   SHOWN_THEME_EXPRESSION,

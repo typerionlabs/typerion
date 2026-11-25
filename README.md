@@ -338,6 +338,19 @@ States are `not-started`, `in-progress`, `done` and `failed`. A failed entry als
 progress pattern and `aria-current="step"`. Marker changes keep every row's geometry.
 The caller owns live announcements, so progress is spoken once rather than by two live regions.
 
+## Links
+
+`Link` from `@typerionlabs/ui` accepts `isNewTab`. It sets `target="_blank"` and `rel="noopener"`,
+adds an external-link glyph, and includes “opens in a new tab” in its accessible name.
+`LinkProvider` accepts `prepareHref(href): string` for click-time outgoing addresses. `Link` and
+`ButtonLink` use it for ordinary, modifier, middle-button and keyboard activation. Rendered and copied
+addresses stay unchanged. Return the original address for links that need no preparation.
+
+For a receiving site, `createThemeScript({fragmentKey})` replaces `THEME_SCRIPT` in the same head
+script slot. Its final matching fragment field pins `light` or `dark` before paint and is removed with
+`replaceState`. Other fragment fields, the query and history state survive. Unknown choices leave the
+saved theme intact. Without `fragmentKey`, the script leaves fragments alone.
+
 ## Checkbox and radio controls
 
 `Checkbox` and `Radio` from `@typerionlabs/ui` keep their drawn size while touch press areas reach
