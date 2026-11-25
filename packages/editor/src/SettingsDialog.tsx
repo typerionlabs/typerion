@@ -1,7 +1,8 @@
 import {
-  Button,
+  closeGlyph,
   chooseTheme,
   Dialog,
+  IconButton,
   SectionNavigation,
   SegmentedControl,
   settingsGlyph,
@@ -59,7 +60,12 @@ export function SettingsDialog({
       selected={selected}
       onChange={onSectionChange}
       sections={[
-        {id: 'general', label: 'General', glyph: settingsGlyph, children: <GeneralSettings />},
+        {
+          id: 'general',
+          label: 'General',
+          glyph: settingsGlyph,
+          children: <GeneralSettings headingLevel="h4" />
+        },
         ...sections.map(extra => ({
           id: extra.id,
           label: extra.label,
@@ -69,20 +75,30 @@ export function SettingsDialog({
       ]}
     />
   ) : (
-    <div className={sheetBody}>
-      <GeneralSettings />
-    </div>
+    <GeneralSettings headingLevel="h3" />
   );
   if (isSheet) {
     return (
-      <Sheet side="end" isOpen={isOpen} onOpenChange={onOpenChange} onExited={onExited} label={{headingId}}>
-        <h2 id={headingId} className={sheetHeading}>
-          Settings
-        </h2>
-        {content}
-        <div className={sheetActions}>
-          <Button onPress={() => onOpenChange(false)}>Done</Button>
+      <Sheet
+        side="end"
+        layout="edge"
+        isOpen={isOpen}
+        onOpenChange={onOpenChange}
+        onExited={onExited}
+        label={{headingId}}
+      >
+        <div className={sheetHeader}>
+          <h2 id={headingId} className={sheetHeading}>
+            Settings
+          </h2>
+          <IconButton
+            glyph={closeGlyph}
+            label="Close dialog"
+            variant="quiet"
+            onPress={() => onOpenChange(false)}
+          />
         </div>
+        {hasSections ? content : <div className={sheetBody}>{content}</div>}
       </Sheet>
     );
   }
@@ -97,14 +113,13 @@ export function SettingsDialog({
           onExited();
         }
       }}
-      actions={<Button slot="close">Done</Button>}
     >
       {content}
     </Dialog>
   );
 }
 
-function GeneralSettings() {
+function GeneralSettings({headingLevel: Heading}: {headingLevel: 'h3' | 'h4'}) {
   const hintId = useId();
   const keyBindings = useKeyBindings();
   const dispatch = useAppDispatch();
@@ -112,16 +127,16 @@ function GeneralSettings() {
   return (
     <>
       <section className={section} aria-labelledby={`${hintId}-appearance`}>
-        <h3 className={sectionHeading} id={`${hintId}-appearance`}>
+        <Heading className={sectionHeading} id={`${hintId}-appearance`}>
           Appearance
-        </h3>
+        </Heading>
         <SegmentedControl label="Appearance" options={THEMES} selected={shownTheme} onChange={chooseTheme} />
         <p className={settingHint}>Until you choose, the page follows your system&apos;s.</p>
       </section>
       <section className={section} aria-labelledby={`${hintId}-editor`}>
-        <h3 className={sectionHeading} id={`${hintId}-editor`}>
+        <Heading className={sectionHeading} id={`${hintId}-editor`}>
           Editor
-        </h3>
+        </Heading>
         <Switch
           isSelected={keyBindings === 'vim'}
           onChange={isOn => dispatch(keyBindingsChanged(isOn ? 'vim' : 'standard'))}
@@ -144,14 +159,27 @@ function GeneralSettings() {
 const section = css({display: 'flex', flexDirection: 'column', gap: 'field.gap', marginBlock: 'dialog.gap'});
 const sectionHeading = css({fontSize: 'label', fontWeight: 'settingHeading'});
 const settingHint = css({fontSize: 'hint', color: 'text.muted'});
-const sheetHeading = css({
-  fontFamily: 'heading',
-  fontSize: 'dialogHeading',
-  fontWeight: 'heading',
-  paddingBottom: 'dialog.gap',
+const sheetHeader = css({
+  display: 'flex',
+  alignItems: 'center',
+  gap: 'dialog.gap',
+  flexShrink: '0',
+  padding: 'sheet',
   borderBottomWidth: 'control',
   borderBottomStyle: 'solid',
   borderBottomColor: 'border'
 });
-const sheetBody = css({flex: '1', minHeight: 'none', overflowY: 'auto'});
-const sheetActions = css({display: 'flex', justifyContent: 'flex-end'});
+const sheetHeading = css({
+  flex: '1',
+  minWidth: 'none',
+  fontFamily: 'heading',
+  fontSize: 'dialogHeading',
+  fontWeight: 'heading'
+});
+const sheetBody = css({
+  flex: '1',
+  minHeight: 'none',
+  overflowY: 'auto',
+  scrollbarGutter: 'stable',
+  padding: 'sheet'
+});

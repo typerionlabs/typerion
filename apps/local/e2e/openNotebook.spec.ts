@@ -289,7 +289,7 @@ test('a native download failure is readable, keeps the edited draft, and permits
     await expect(problem).toBeVisible();
     await expect(problem).toContainText(message);
     await expect(page).toHaveURL(originalAddress);
-    await problem.getByRole('button', {name: 'Close', exact: true}).click();
+    await problem.getByRole('button', {name: 'Close dialog', exact: true}).click();
     await expect(problem).not.toBeVisible();
   } finally {
     await page.evaluate(descriptor => {

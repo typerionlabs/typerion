@@ -685,7 +685,7 @@ test('a host dialog opens after menu focus returns and restores focus to the tit
   await userEvent.click(page.getByRole('menuitem', {name: 'Details'}));
   await expect.element(page.getByRole('dialog', {name: 'Notebook details'})).toBeVisible();
   await expect.element(page.getByRole('menu')).not.toBeInTheDocument();
-  await userEvent.click(page.getByRole('button', {name: 'Close'}));
+  await userEvent.click(page.getByRole('button', {name: 'Close dialog'}));
   await expect.element(trigger).toHaveFocus();
 });
 
@@ -836,12 +836,7 @@ function HostDialogMenu() {
   return (
     <>
       {titleMenu(host, host.store, query, 'Circle')}
-      <Dialog
-        title="Notebook details"
-        isOpen={isOpen}
-        onOpenChange={setIsOpen}
-        actions={<Button slot="close">Close</Button>}
-      >
+      <Dialog title="Notebook details" isOpen={isOpen} onOpenChange={setIsOpen}>
         Details about this notebook.
       </Dialog>
     </>

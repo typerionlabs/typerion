@@ -1,7 +1,7 @@
 import '#/index.css';
 import axe from 'axe-core';
 import {useState} from 'react';
-import {expect, test, vi} from 'vitest';
+import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {page, userEvent} from 'vitest/browser';
 
@@ -18,9 +18,9 @@ test('a dialog takes focus as it opens, and Escape gives it back to what opened 
 
   await userEvent.keyboard('{Tab}{Enter}');
   await expect.element(screen.getByRole('dialog', {name: 'Settings'})).toBeVisible();
-  const done = screen.getByRole('button', {name: 'Done'});
-  await expect.element(done).toHaveFocus();
-  expect(getComputedStyle(done.element()).outlineStyle).toBe('solid');
+  const close = screen.getByRole('button', {name: 'Close dialog'});
+  await expect.element(close).toHaveFocus();
+  expect(getComputedStyle(close.element()).outlineStyle).toBe('solid');
   expect((await axe.run(screen.getByRole('dialog').element())).violations).toEqual([]);
   await userEvent.keyboard('{Escape}');
 
@@ -37,6 +37,7 @@ test('a busy dialog stays open through Escape', async () => {
   await userEvent.keyboard('{Escape}');
 
   await expect.element(screen.getByRole('dialog')).toBeVisible();
+  await expect.element(screen.getByRole('button', {name: 'Close dialog'})).toBeDisabled();
 });
 
 test('an alert dialog closes from its cancel, and leaves its action to close it', async () => {
@@ -65,6 +66,9 @@ test('an alert dialog closes from its cancel, and leaves its action to close it'
   );
   expect((await axe.run(screen.getByRole('alertdialog').element())).violations).toEqual([]);
   await expect.element(screen.getByRole('alert')).toHaveTextContent('It couldn’t be deleted. Try again.');
+  await userEvent.click(screen.getByRole('button', {name: 'Close dialog'}));
+  expect(onOpenChange).toHaveBeenCalledWith(false);
+  onOpenChange.mockClear();
   await userEvent.click(screen.getByRole('button', {name: 'Delete'}));
   expect(onAction).toHaveBeenCalledOnce();
   expect(onOpenChange).not.toHaveBeenCalled();
@@ -87,6 +91,55 @@ test('a busy alert keeps focus on its pending action, and a press outside leaves
   expect(onOpenChange).not.toHaveBeenCalled();
   await expect.element(screen.getByRole('alertdialog')).toBeVisible();
 });
+
+test.each([
+  {width: 1280, height: 900, theme: 'light'},
+  {width: 1280, height: 900, theme: 'dark'},
+  {width: 390, height: 844, theme: 'light'},
+  {width: 390, height: 844, theme: 'dark'}
+])(
+  'a $theme dialog scrolls at its outside edge without shifting content at $width px',
+  async ({width, height, theme}) => {
+    const previousTheme = document.documentElement.className;
+    await page.viewport(width, height);
+    document.documentElement.className = theme;
+    onTestFinished(async () => {
+      document.documentElement.className = previousTheme;
+      await page.viewport(1280, 900);
+    });
+    const screen = await render(
+      <Dialog title="Notebook details" isOpen onOpenChange={() => undefined}>
+        <p>Detail 0</p>
+      </Dialog>
+    );
+    const first = screen.getByText('Detail 0', {exact: true});
+    const short = first.element().getBoundingClientRect();
+    await screen.rerender(
+      <Dialog title="Notebook details" isOpen onOpenChange={() => undefined}>
+        {Array.from({length: 60}, (_, index) => (
+          <p key={index}>Detail {index}</p>
+        ))}
+      </Dialog>
+    );
+    const dialog = screen.getByRole('dialog');
+    const scroller = first.element().parentElement!;
+    const long = first.element().getBoundingClientRect();
+    expect(long.left).toBe(short.left);
+    expect(long.right).toBe(short.right);
+    expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight);
+    expect(
+      Math.abs(scroller.getBoundingClientRect().right - dialog.element().getBoundingClientRect().right)
+    ).toBeLessThan(2);
+    expect(long.right).toBeLessThan(scroller.getBoundingClientRect().right);
+    const close = screen.getByRole('button', {name: 'Close dialog'});
+    const closeTop = close.element().getBoundingClientRect().top;
+    await userEvent.click(page.elementLocator(scroller));
+    await userEvent.keyboard('{PageDown}');
+    await expect.poll(() => scroller.scrollTop).toBeGreaterThan(0);
+    expect(close.element().getBoundingClientRect().top).toBe(closeTop);
+    expect((await axe.run(dialog.element())).violations).toEqual([]);
+  }
+);
 
 /*
  * Helpers.
@@ -125,13 +178,7 @@ function SettingsDemo({isBusy}: {isBusy: boolean}) {
   return (
     <>
       <Button onPress={() => setIsOpen(true)}>Settings</Button>
-      <Dialog
-        title="Settings"
-        isOpen={isOpen}
-        onOpenChange={setIsOpen}
-        isBusy={isBusy}
-        actions={<Button slot="close">Done</Button>}
-      >
+      <Dialog title="Settings" isOpen={isOpen} onOpenChange={setIsOpen} isBusy={isBusy}>
         Nothing to set yet.
       </Dialog>
     </>

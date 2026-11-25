@@ -34,7 +34,7 @@ test('Edit and Preview switch from a field, but their shortcut leaves a native m
   await expect.element(dialog).toBeVisible();
   await userEvent.keyboard(MODE_KEYS);
   await expect.element(previewElement).toBeChecked();
-  await userEvent.click(dialog.getByRole('button', {name: 'Close', exact: true}));
+  await userEvent.click(dialog.getByRole('button', {name: 'Close dialog', exact: true}));
   await expect.element(dialog).not.toBeInTheDocument();
 
   await userEvent.click(screen.getByRole('textbox', {name: 'Draft source'}));
@@ -59,12 +59,7 @@ function ModePage() {
       <ModeSwitch mode={mode} onModeChange={setMode} />
       <TextField label="Draft source" value={source} onChange={setSource} autoComplete="off" />
       <Button onPress={() => setIsOpen(true)}>Open settings</Button>
-      <Dialog
-        title="Settings"
-        isOpen={isOpen}
-        onOpenChange={setIsOpen}
-        actions={<Button slot="close">Close</Button>}
-      >
+      <Dialog title="Settings" isOpen={isOpen} onOpenChange={setIsOpen}>
         <p>Appearance settings</p>
       </Dialog>
     </main>

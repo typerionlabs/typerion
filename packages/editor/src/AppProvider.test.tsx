@@ -82,7 +82,7 @@ test('Settings above the phone drawer returns focus without stranding the drawer
   await userEvent.click(gear);
   const settings = screen.getByRole('dialog', {name: 'Settings', exact: true});
   await expect.element(settings).toBeVisible();
-  await userEvent.click(screen.getByRole('button', {name: 'Done', exact: true}));
+  await userEvent.click(screen.getByRole('button', {name: 'Close dialog', exact: true}));
   await expect.element(settings).not.toBeInTheDocument();
   await expect.element(gear).toHaveFocus();
   await userEvent.keyboard('{Escape}');

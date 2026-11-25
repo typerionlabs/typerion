@@ -3,7 +3,7 @@ import type {Notebook} from '@typerionlabs/format';
 import type {ComponentType} from 'react';
 
 import type {NotebookMode, PageAction} from '#/types/chrome.ts';
-import type {ChangeAuthor, NotebookStore} from '#/types/host.ts';
+import type {ChangeAuthor, DraftIdentity, NotebookStore} from '#/types/host.ts';
 
 /**
  * Its `errorCount` counts every error that keeps the notebook from publishing: the compiler's, and each
@@ -111,6 +111,8 @@ export type DraftPanelProps = {
 };
 
 export type DraftSlots = {
+  /** Reserves the host's primary control before the notebook exposes an action API. */
+  readonly pendingDraftAction?: (draft: DraftIdentity) => PageAction | undefined;
   /** Describe the action here. Render stateful content in `draftPanel`. */
   readonly draftAction?: (api: DraftActionApi, openPanel: () => void) => PageAction | undefined;
   readonly draftPanel?: ComponentType<DraftPanelProps>;

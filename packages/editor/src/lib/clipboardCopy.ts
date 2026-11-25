@@ -1,11 +1,5 @@
+import {COPY_CONFIRMATION_MS} from '@typerionlabs/ui';
 import {useEffect, useState} from 'react';
-
-/*
- * Constants.
- */
-
-/** How long a copy says it's done. */
-const COPIED_MS = 2000;
 
 /*
  * Hooks.
@@ -22,7 +16,7 @@ export function useClipboardCopy(text: string): {readonly isCopied: boolean; rea
     if (!isCopied) {
       return undefined;
     }
-    const timer = setTimeout(() => setIsCopied(false), COPIED_MS);
+    const timer = setTimeout(() => setIsCopied(false), COPY_CONFIRMATION_MS);
     return () => clearTimeout(timer);
   }, [isCopied]);
   const copy = () => {

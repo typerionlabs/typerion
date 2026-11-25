@@ -5,7 +5,7 @@ import {OVERLAY_FOCUS_RING} from '#/theme/overlayFocus.ts';
 /** A dialog over a dimmed page, as every confirmation and the settings are drawn. */
 export const dialogRecipe = defineSlotRecipe({
   className: 'dialog',
-  slots: ['overlay', 'modal', 'dialog', 'heading', 'problem', 'actions'],
+  slots: ['overlay', 'modal', 'dialog', 'header', 'heading', 'body', 'problem', 'actions'],
   base: {
     overlay: {
       position: 'fixed',
@@ -20,8 +20,8 @@ export const dialogRecipe = defineSlotRecipe({
     modal: {
       width: 'pct100',
       maxWidth: 'dialog',
-      maxHeight: 'pct100',
-      overflowY: 'auto',
+      maxHeight: 'calc(100dvh - 2 * token(spacing.dialog.edge))',
+      overflow: 'hidden',
       color: 'text',
       backgroundColor: 'surface',
       borderWidth: 'control',
@@ -33,16 +33,38 @@ export const dialogRecipe = defineSlotRecipe({
     dialog: {
       display: 'flex',
       flexDirection: 'column',
-      gap: 'dialog.gap',
-      padding: 'dialog',
+      maxHeight: 'calc(100dvh - 2 * token(spacing.dialog.edge) - 2 * token(borderWidths.control))',
+      minHeight: '0',
       outline: 'none',
       ...OVERLAY_FOCUS_RING
     },
+    header: {
+      display: 'flex',
+      alignItems: 'center',
+      flexShrink: '0',
+      gap: 'dialog.gap',
+      padding: 'dialog',
+      borderBottomWidth: 'control',
+      borderBottomStyle: 'solid',
+      borderBottomColor: 'border'
+    },
     heading: {
       margin: '0',
+      flex: '1',
+      minWidth: '0',
+      overflowWrap: 'anywhere',
       fontFamily: 'heading',
       fontWeight: 'heading',
       fontSize: 'dialogHeading'
+    },
+    body: {
+      display: 'flex',
+      flexDirection: 'column',
+      gap: 'dialog.gap',
+      minHeight: '0',
+      overflowY: 'auto',
+      scrollbarGutter: 'stable',
+      padding: 'dialog'
     },
     problem: {margin: '0', color: 'danger'},
     actions: {
@@ -50,6 +72,8 @@ export const dialogRecipe = defineSlotRecipe({
       justifyContent: 'flex-end',
       flexWrap: 'wrap',
       gap: 'dialog.actions',
+      flexShrink: '0',
+      padding: 'dialog',
       paddingTop: 'dialog.actionsTop'
     }
   },
@@ -64,12 +88,7 @@ export const dialogRecipe = defineSlotRecipe({
           overflow: 'hidden'
         },
         dialog: {height: 'pct100', minHeight: '0'},
-        heading: {
-          paddingBottom: 'dialog.gap',
-          borderBottomWidth: 'control',
-          borderBottomStyle: 'solid',
-          borderBottomColor: 'border'
-        }
+        body: {flex: '1', padding: '0', overflow: 'hidden', scrollbarGutter: 'auto'}
       }
     }
   }
