@@ -53,7 +53,8 @@ export type CellRange = {
  */
 export type ProblemFix =
   | {readonly kind: 'edit'; readonly title: string; readonly edits: readonly CellEdit[]}
-  | {readonly kind: 'share'; readonly title: string; readonly cell: string; readonly name: string};
+  | {readonly kind: 'share'; readonly title: string; readonly cell: string; readonly name: string}
+  | {readonly kind: 'view'; readonly title: string};
 
 export type CompileProblem = {
   readonly severity: ProblemSeverity;

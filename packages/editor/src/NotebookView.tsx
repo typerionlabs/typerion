@@ -1011,7 +1011,23 @@ export function NotebookView({
         subscribeToReveals: listener => editors.subscribeToReveals(cell.name, listener),
         onApplyFix: (_problem, fix) =>
           applyProblemFix(
-            {...languagePage, readCheckedSource: name => selectCell(store.getState(), name)?.checked?.source},
+            {
+              ...languagePage,
+              readCheckedSource: name => selectCell(store.getState(), name)?.checked?.source,
+              addView: name => {
+                const current = readCurrentRows()?.find(candidate => candidate.cell.name === name);
+                if (current === undefined || current.cell.shell !== undefined) {
+                  return;
+                }
+                dispatch(
+                  cellFieldsChanged({
+                    id: current.id,
+                    cell: {...current.cell, shell: {html: '<div data-view></div>', css: ''}}
+                  })
+                );
+                noteCellEdit(name);
+              }
+            },
             cell.name,
             fix
           )

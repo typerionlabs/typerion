@@ -469,7 +469,9 @@ function readOnly<T>(source: Signal<T>): Signal<T> {
 /** Makes any use of a missing view say what's missing. */
 function createMissingView(): HTMLElement {
   const refuse = (): never => {
-    throw new Error('`view` needs a view. Only a cell with a view shell has one.');
+    throw new Error(
+      'This cell has no HTML view. In the editor, choose Add HTML view in the diagnostics. In a notebook file, add an html fence with {for=<cell-name>} containing <div data-view></div>, then run the cell.'
+    );
   };
   return new Proxy({} as HTMLElement, {get: refuse, set: refuse, has: refuse});
 }

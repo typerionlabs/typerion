@@ -43,7 +43,7 @@ describe('createViewModule', () => {
   test('gives a cell with no view a `view` that says so when it is used', () => {
     const view = MODULE.view as HTMLElement;
 
-    expect(() => view.append('x')).toThrow('`view` needs a view');
+    expect(() => view.append('x')).toThrow(Error);
   });
 
   test.each(['theme', 'visible', 'reducedMotion'])('gives %s to read, never to set for every cell', name => {

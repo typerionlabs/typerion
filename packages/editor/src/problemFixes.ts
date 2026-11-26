@@ -19,6 +19,7 @@ import type {LanguagePage} from '#/notebookLanguage.ts';
 /** What applying a fix needs of the page: its cells, an edit, a reveal, and what each cell's check read. */
 export type FixPage = Pick<LanguagePage, 'readNotebook' | 'editCell' | 'reveal'> & {
   readonly readCheckedSource: (cellName: string) => string | undefined;
+  readonly addView: (cellName: string) => void;
 };
 
 /*
@@ -40,6 +41,17 @@ const ALL_PATTERN = /^__all__\s*=\s*[[(]([^\])]*)[\])]/m;
  */
 export function applyProblemFix(page: FixPage, cellName: string, fix: ProblemFix): void {
   const cells = page.readNotebook().cells;
+  if (fix.kind === 'view') {
+    const cell = cells.find(candidate => candidate.name === cellName);
+    if (
+      cell?.language === 'ts' &&
+      cell.shell === undefined &&
+      cell.source === page.readCheckedSource(cellName)
+    ) {
+      page.addView(cellName);
+    }
+    return;
+  }
   const plan = planFix(cells, cellName, fix, page.readCheckedSource(cellName));
   const last = plan?.edits.at(-1);
   if (plan === undefined || last === undefined) {
@@ -57,7 +69,7 @@ export function applyProblemFix(page: FixPage, cellName: string, fix: ProblemFix
 export function planFix(
   cells: readonly Cell[],
   cellName: string,
-  fix: ProblemFix,
+  fix: Exclude<ProblemFix, {readonly kind: 'view'}>,
   checkedSource: string | undefined
 ): {readonly cellName: string; readonly edits: readonly CellEdit[]} | undefined {
   if (fix.kind === 'edit') {
