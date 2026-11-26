@@ -267,6 +267,7 @@ def finish_chart(owner, token, outcome):
                 helpers.Gcf.destroy(manager)
     owner['implicit_figures'].clear()
     owner['previous_managers'].clear()
+    owner.pop('charted_figure', None)
     if outcome == 'failed':
         kept = _chart_figures.get(owner['key'])
         if kept is not None and kept['chart_id'] == owner['chart_id']:
