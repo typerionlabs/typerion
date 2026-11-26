@@ -1652,7 +1652,6 @@ function useNotebookDocument(
   readonly references: string;
   readonly sourceNavigation: ReturnType<typeof useSourceNavigation>;
 } {
-  const {host} = useEditor();
   const textPrefix = useId();
   const shape = useEditorSelector(state => {
     const stored = selectShape(state, notebookId);
@@ -1667,7 +1666,7 @@ function useNotebookDocument(
     return selectText(state, notebookId, textPrefix) ?? openingText;
   });
   const document = shape ?? notebook;
-  useDraftHeadingSnapshot(host, notebookStore, notebookId, document);
+  useDraftHeadingSnapshot(notebookStore, notebookId, document);
   const references = document.references;
   const sourceNavigation = useSourceNavigation(references, text, editors);
   const rows = storedRows ?? computeOpeningRows(notebook);

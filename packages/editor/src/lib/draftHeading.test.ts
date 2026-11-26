@@ -24,12 +24,12 @@ test.each([
   expect(readDraftHeading(SNAPSHOT_KEY)).toBeUndefined();
 });
 
-test('the same notebook id in another store cannot read a heading snapshot', () => {
+test('owner-scoped snapshots stay isolated without a public-summary cache', () => {
   const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
-  const first = {...host.store, keptListStorageKey: 'heading-test-first'};
-  const second = {...host.store, keptListStorageKey: 'heading-test-second'};
-  const firstKey = computeDraftHeadingKey(host, first, SAMPLE_ID, host.paths.edit(SAMPLE_ID))!;
-  const secondKey = computeDraftHeadingKey(host, second, SAMPLE_ID, host.paths.edit(SAMPLE_ID))!;
+  const first = {...host.store, draftSnapshotKey: 'heading-test-first'};
+  const second = {...host.store, draftSnapshotKey: 'heading-test-second'};
+  const firstKey = computeDraftHeadingKey(first, SAMPLE_ID)!;
+  const secondKey = computeDraftHeadingKey(second, SAMPLE_ID)!;
   sessionStorage.setItem(
     firstKey,
     JSON.stringify({title: 'Private heading', summary: 'Private description'})

@@ -6,7 +6,7 @@ import type {ColorScheme, PaletteRole} from '#/palette.ts';
 import {SLIDER_THUMB_REM} from '#/theme/controlVars.ts';
 import {FONT_STACKS} from '#/theme/fontFaces.ts';
 import {POPOVER_EDGE_PX} from '#/theme/popoverEdge.ts';
-import {FILLED_SHADE, FILLED_TINT_PERCENT, TINT_PERCENT} from '#/theme/tints.ts';
+import {FILLED_ACTIVE_DARK_INK, FILLED_SHADE, FILLED_TINT_PERCENT, TINT_PERCENT} from '#/theme/tints.ts';
 
 /*
  * Types.
@@ -119,6 +119,7 @@ export const tokens = defineTokens({
       highlightText: {value: 'HighlightText'},
       grayText: {value: 'GrayText'}
     },
+    black: {value: FILLED_ACTIVE_DARK_INK},
     // Dims the page behind a dialog in either scheme, as a shadow does.
     shade: {value: 'rgb(0 0 0 / 0.45)'}
   },
@@ -353,6 +354,12 @@ export const semanticTokens = defineSemanticTokens({
     },
     accent: computeRole('accent'),
     onAccent: computeRole('onAccent'),
+    onAccentActiveHover: {
+      value: computeSchemeModes(
+        (ref, {scheme}) => (scheme === 'dark' ? '{colors.black}' : ref('onAccent')),
+        '{colors.system.highlightText}'
+      )
+    },
     accentHover: {
       value: computeSchemeModes(
         ref => computeMix(ref('accent'), ACCENT_HOVER_PERCENT),
@@ -463,9 +470,11 @@ export const semanticTokens = defineSemanticTokens({
     },
     hoverTint: {value: computeTintModes(TINT_PERCENT.hover)},
     pressedTint: {value: computeTintModes(TINT_PERCENT.pressed)},
+    activeHoverTint: {value: computeTintModes(TINT_PERCENT.activeHover)},
     nestedTint: {value: computeTintModes(TINT_PERCENT.nested)},
     filledHoverTint: {value: computeFilledTintModes(FILLED_TINT_PERCENT.hover)},
-    filledPressedTint: {value: computeFilledTintModes(FILLED_TINT_PERCENT.pressed)}
+    filledPressedTint: {value: computeFilledTintModes(FILLED_TINT_PERCENT.pressed)},
+    filledActiveHoverTint: {value: computeFilledTintModes(FILLED_TINT_PERCENT.activeHover)}
   },
   fonts: {
     body: {value: '{fonts.sans}'},
@@ -941,8 +950,11 @@ function computeTintModes(percent: number) {
   return computeSchemeModes(ref => computeTintLayer(ref('text'), percent), 'none');
 }
 
-function computeFilledTintModes(percent: number) {
-  return computeSchemeModes((ref, {scheme}) => computeTintLayer(ref(FILLED_SHADE[scheme]), percent), 'none');
+function computeFilledTintModes(percent: number | typeof FILLED_TINT_PERCENT.activeHover) {
+  return computeSchemeModes((ref, {scheme, contrast}) => {
+    const amount = typeof percent === 'number' ? percent : percent[scheme][contrast];
+    return computeTintLayer(ref(FILLED_SHADE[scheme]), amount);
+  }, 'none');
 }
 
 function computeHaloModes(percent: number) {

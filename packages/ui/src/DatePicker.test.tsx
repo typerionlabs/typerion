@@ -334,7 +334,6 @@ test('a calendar button keeps its feedback after a mouse opens the picker', asyn
   await expectOverlayFeedback({
     trigger: screen.getByRole('button', {name: 'Calendar Launch'}),
     overlay: screen.getByRole('dialog'),
-    property: 'backgroundColor',
     pointer: 'mouse',
     treatment: 'hover'
   });

@@ -1682,7 +1682,7 @@ test('title focus preserves an editing selection and reveals Edit from Preview w
   const host: EditorHost = {
     ...createMemoryHost({sandboxOrigin: `http://other.localhost:${SANDBOX_PORT}`}),
     slots: {
-      draftAction: (_api, openPanel) => ({id: 'title-tools', label: 'Title tools', onAction: openPanel}),
+      draftAction: (_api, togglePanel) => ({id: 'title-tools', label: 'Title tools', onAction: togglePanel}),
       draftPanel: Panel
     }
   };
@@ -1844,6 +1844,12 @@ test('opening and closing a side panel hands focus back to its opener and keeps 
   await expect.element(opener).toHaveFocus();
   await expect.element(opener).toHaveAttribute('aria-expanded', 'false');
   expectTopInWindow(topCell.element());
+
+  await opener.click();
+  await expect.element(opener).toHaveAttribute('aria-expanded', 'true');
+  await opener.click();
+  await expect.element(screen.getByRole('region', {name: TOOLS_TITLE})).not.toBeInTheDocument();
+  await expect.element(opener).toHaveAttribute('aria-expanded', 'false');
 });
 
 test(
@@ -2119,10 +2125,10 @@ function createSlotHost(sandboxOrigin: string = SANDBOX_ORIGIN, store?: Notebook
   return {
     ...host,
     slots: {
-      draftAction: (_api: DraftActionApi, openPanel) => ({
+      draftAction: (_api: DraftActionApi, togglePanel) => ({
         id: 'draft-tools',
         label: 'Draft tools',
-        onAction: openPanel
+        onAction: togglePanel
       }),
       draftPanel: Panel
     }
@@ -2205,7 +2211,7 @@ async function renderBesidePanel(text: string, sandboxOrigin: string): Promise<R
   const host: EditorHost = {
     ...base,
     slots: {
-      draftAction: (_api, openPanel) => ({id: 'tools', label: TOOLS_LABEL, onAction: openPanel}),
+      draftAction: (_api, togglePanel) => ({id: 'tools', label: TOOLS_LABEL, onAction: togglePanel}),
       draftPanel: ToolsPanel
     }
   };

@@ -1,7 +1,7 @@
 import {useId, useLayoutEffect} from 'react';
 
 import {useDraftCellsSnapshot} from '#/lib/draftCells.ts';
-import type {EditorHost, NotebookStore} from '#/types/host.ts';
+import type {NotebookStore} from '#/types/host.ts';
 
 /*
  * Types.
@@ -15,13 +15,11 @@ export type DraftHeading = {readonly title: string; readonly summary: string};
 
 /** @sideEffect Keeps the rendered heading for this tab's reload, and removes it on navigation. */
 export function useDraftHeadingSnapshot(
-  host: EditorHost,
   store: NotebookStore,
   notebookId: string,
   {title, summary}: DraftHeading
 ): void {
-  const pathname = host.usePathname();
-  const key = computeDraftHeadingKey(host, store, notebookId, pathname);
+  const key = computeDraftHeadingKey(store, notebookId);
   useDraftCellsSnapshot(key);
   const owner = useId();
   useLayoutEffect(() => {
@@ -51,19 +49,11 @@ export function useDraftHeadingSnapshot(
  * Helpers.
  */
 
-export function computeDraftHeadingKey(
-  host: EditorHost,
-  store: NotebookStore,
-  notebookId: string,
-  pathname: string
-): string | undefined {
-  if (store.keptListStorageKey === undefined) {
+export function computeDraftHeadingKey(store: NotebookStore, notebookId: string): string | undefined {
+  if (store.draftSnapshotKey === undefined) {
     return undefined;
   }
-  const ownerKey = host.notebookGroups?.find(
-    group => group.store === store && group.edit(notebookId) === pathname
-  )?.ownerKey;
-  return `typerion:draft-heading:${JSON.stringify([store.keptListStorageKey, ownerKey, notebookId])}`;
+  return `typerion:draft-heading:${JSON.stringify([store.draftSnapshotKey, notebookId])}`;
 }
 
 /** @sideEffect Reads an optional per-tab heading without trusting its stored shape. */
@@ -71,7 +61,7 @@ export function readDraftHeading(
   key: string | undefined,
   checkHeading: typeof isDraftHeading = isDraftHeading
 ): DraftHeading | undefined {
-  if (key === undefined) {
+  if (key === undefined || typeof sessionStorage === 'undefined') {
     return undefined;
   }
   try {

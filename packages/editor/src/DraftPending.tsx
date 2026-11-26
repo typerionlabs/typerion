@@ -80,8 +80,8 @@ export function DraftPending({
   const group = host.notebookGroups?.find(
     entry => entry.store === store && entry.edit(notebookId) === pathname
   );
-  const snapshotKey = computeDraftHeadingKey(host, store, notebookId, pathname);
-  const snapshot = isHydrated ? readDraftHeading(snapshotKey) : undefined;
+  const snapshotKey = computeDraftHeadingKey(store, notebookId);
+  const snapshot = readDraftHeading(snapshotKey);
   const summary =
     group?.initialNotebooks?.find(entry => entry.id === notebookId) ??
     (isHydrated ? store.readKeptList().find(entry => entry.id === notebookId) : undefined);
@@ -170,9 +170,11 @@ export function DraftPending({
           </div>
         </div>
       </PageFrame>
-      {!isHydrated && notebook === undefined && store.keptListStorageKey !== undefined && (
-        <Script>{`(${paintKeptTitle.toString()})(${config}, ${isOwnedNotebookListCache.toString()}, ${findKeptSummary.toString()}, ${HEADING_READER}, ${SAVE_TIME_PAINTER}, ${CELLS_READER});`}</Script>
-      )}
+      {!isHydrated &&
+        notebook === undefined &&
+        (snapshotKey !== undefined || store.keptListStorageKey !== undefined) && (
+          <Script>{`(${paintKeptTitle.toString()})(${config}, ${isOwnedNotebookListCache.toString()}, ${findKeptSummary.toString()}, ${HEADING_READER}, ${SAVE_TIME_PAINTER}, ${CELLS_READER});`}</Script>
+        )}
     </div>
   );
 }
@@ -230,7 +232,7 @@ function paintKeptTitle(
   }: {
     readonly pendingId: string;
     readonly notebookId: string;
-    readonly storageKey: string;
+    readonly storageKey?: string;
     readonly ownerKey?: string;
     readonly snapshotKey?: string;
   },
@@ -271,6 +273,9 @@ function paintKeptTitle(
 
   /** @sideEffect Reads the optional public summary cache. */
   function readListedSummary(): KeptSummary | undefined {
+    if (storageKey === undefined) {
+      return undefined;
+    }
     try {
       const cached: unknown = JSON.parse(localStorage.getItem(storageKey) ?? 'null');
       let entries = cached;

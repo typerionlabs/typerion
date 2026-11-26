@@ -76,10 +76,9 @@ Python runs in Pyodide in the reader's browser, so tell the author, rather than 
    fix what it reports until it prints `[]`. It type-checks the Python and TypeScript cells. A PyPI
    package outside Pyodide's own needs its pin first: open the file in Typerion, which pins it, and
    Download the file again.
-2. Run it with `npx --yes @typerionlabs/run@latest notebook.typerion.md --json`, and fix each cell
-   that doesn't finish. A cell that fails for a missing package names it in `missingPackage`.
-3. Give the author the file, to open in Typerion and check that it reads and runs as the original
-   did. See `connect`.
+2. Open it in Typerion, run its cells and try its controls. Fix what fails.
+3. Check the file before handing it over. Ask the author to confirm that it reads and runs as the
+   original did. Without a shell, ask them to open it and fix the problems the editor reports.
+   See `connect` and `checking-and-publishing`.
 
-Neither tool is on npm yet. If `npx` can't find them, give the author the file unchecked, and say so.
 A host that saves and publishes notebooks says how in its own instructions.
