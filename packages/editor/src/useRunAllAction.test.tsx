@@ -1,6 +1,6 @@
 import '#/index.css';
 import {EditorView} from '@codemirror/view';
-import {Button, IconButton, TextField} from '@typerionlabs/ui';
+import {Button, Dialog, IconButton, Menu, MenuItem, MenuTrigger, TextField} from '@typerionlabs/ui';
 import {renderToString} from 'react-dom/server';
 import {expect, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
@@ -92,6 +92,44 @@ test('Run all takes modified Enter before a focused Publish button, but leaves t
   expect(onPublish).not.toHaveBeenCalled();
   await expect.element(publish).toHaveFocus();
   screen.getByRole('textbox', {name: 'Title'}).element().focus();
+  await userEvent.keyboard('{ControlOrMeta>}{Shift>}{Enter}{/Shift}{/ControlOrMeta}');
+  expect(onRunAll).toHaveBeenCalledOnce();
+});
+
+test('Run all works in a notebook menu but not behind a covering dialog', async () => {
+  const onRunAll = vi.fn();
+  const onPublish = vi.fn();
+  const runs = createReadyRuns();
+  const action = <RunAction onRunAll={onRunAll} runs={runs} />;
+  const screen = await render(
+    <main>
+      {action}
+      <MenuTrigger>
+        <Button>More actions</Button>
+        <Menu aria-label="Notebook actions">
+          <MenuItem id="publish" onAction={onPublish}>
+            Publish
+          </MenuItem>
+        </Menu>
+      </MenuTrigger>
+    </main>
+  );
+  await screen.getByRole('button', {name: 'More actions'}).click();
+  screen.getByRole('menuitem', {name: 'Publish', exact: true}).element().focus();
+  await userEvent.keyboard('{ControlOrMeta>}{Shift>}{Enter}{/Shift}{/ControlOrMeta}');
+  expect(onRunAll).toHaveBeenCalledOnce();
+  expect(onPublish).not.toHaveBeenCalled();
+  await userEvent.keyboard('{Escape}');
+  await screen.rerender(
+    <>
+      <main>{action}</main>
+      <Dialog title="Settings" isOpen isBusy={false} onOpenChange={() => undefined}>
+        Notebook settings.
+      </Dialog>
+    </>
+  );
+  await expect.element(screen.getByRole('dialog', {name: 'Settings'})).toBeVisible();
+  screen.getByRole('button', {name: 'Close dialog'}).element().focus();
   await userEvent.keyboard('{ControlOrMeta>}{Shift>}{Enter}{/Shift}{/ControlOrMeta}');
   expect(onRunAll).toHaveBeenCalledOnce();
 });

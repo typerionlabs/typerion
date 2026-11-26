@@ -27,7 +27,7 @@ export function useRunAllAction(onRunAll: () => void, runs: RunStore, mode: Note
     event => {
       const target = event.target;
       if (
-        checkIsPageCovered() ||
+        checkHasCoveringDialog() ||
         (target instanceof HTMLElement &&
           ((target.isContentEditable && target.closest('[data-cell-editor]') === null) ||
             target instanceof HTMLTextAreaElement ||
@@ -53,4 +53,23 @@ export function useRunAllAction(onRunAll: () => void, runs: RunStore, mode: Note
     isDisabled: !canRun,
     onAction: onRunAll
   };
+}
+
+/*
+ * Helpers.
+ */
+
+/** Notebook menus keep notebook shortcuts, while visible dialogs cover them. */
+function checkHasCoveringDialog(): boolean {
+  if (!checkIsPageCovered()) {
+    return false;
+  }
+  for (const dialog of document.querySelectorAll<HTMLElement>(
+    'dialog:modal, [role="dialog"], [role="alertdialog"]'
+  )) {
+    if (dialog.checkVisibility() && dialog.closest('[inert], [aria-hidden="true"]') === null) {
+      return true;
+    }
+  }
+  return false;
 }
