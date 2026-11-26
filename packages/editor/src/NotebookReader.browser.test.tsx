@@ -904,6 +904,40 @@ test(
 );
 
 test(
+  'a figure draw failure is recorded as a per-cell error rather than a clean execution',
+  async () => {
+    const source = await prepare(
+      "```ts {#broken}\nimport {chart} from 'typerion:view';\nchart({$schema: 'https://vega.github.io/schema/vega-lite/v6.json', mark: 'no-such-mark'} as never);\n```"
+    );
+    const identity = {
+      notebookHash: 'a'.repeat(64),
+      frameCssHash: 'b'.repeat(64),
+      cellNames: new Set(['broken'])
+    };
+    const recorder: PageRecorder = {};
+    Object.assign(window, {[PAGE_RECORDER]: recorder});
+    onTestFinished(() => {
+      Reflect.deleteProperty(window, PAGE_RECORDER);
+    });
+    const screen = await render(
+      <NotebookReader
+        source={source}
+        sandboxOrigin={SANDBOX_ORIGIN}
+        headingPlacement="pageEdge"
+        recordingIdentity={identity}
+      />
+    );
+    await expect.element(screen.getByRole('alert')).toBeVisible();
+    const finished = await recorder.finish?.([]);
+    expect(finished?.manifest.cells).toContainEqual([
+      'broken',
+      expect.objectContaining({status: 'failed', error: expect.stringContaining("couldn't be drawn")})
+    ]);
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
   'a recorded reader whose cell never finishes hands back what finished, naming the stuck cell',
   async () => {
     const source = await prepare(

@@ -384,14 +384,15 @@ day,high,rain,kind
 <!-- cell months-intro -->
 ## A package from Pyodide
 
-`pandas` comes from Pyodide's browser build, so `import pandas as pd` is enough to load it.
-The cell groups rainfall by month and draws the three largest totals as bars. It also exports those
-totals as `wettest` for the summary below.
+`pandas` and Matplotlib come from Pyodide's browser build, so importing them is enough to load them.
+The cell groups rainfall by month and draws the three largest totals as bars with `chart(figure)`.
+It also exports those totals as `wettest` for the summary below.
 
 ```python {#months read="code output"}
 import pandas as pd
+import matplotlib.pyplot as plt
 from cell.days import rows
-from typerion.view import svg
+from typerion.view import chart
 
 # pandas comes from Pyodide's own build, compiled for the browser, with numpy under it.
 days = pd.DataFrame(rows)
@@ -399,22 +400,13 @@ days['month'] = pd.to_datetime(days['day']).dt.month_name()
 totals = days.groupby('month', sort=False)['rain'].sum().nlargest(3).round(1)
 wettest = {month: float(rain) for month, rain in totals.items()}
 
-# The same pandas summary supplies the labels and bar lengths, with no plotting package to install.
-BAR_WIDTH = 320
-ROW_HEIGHT = 56
-LABEL_WIDTH = 125
-MAX_RAIN = float(totals.max())
-bars = ''.join(
-    f'<text x="0" y="{index * ROW_HEIGHT + 26}" fill="currentColor">{month}</text>'
-    f'<rect data-ink="blue" x="{LABEL_WIDTH}" y="{index * ROW_HEIGHT + 6}" '
-    f'width="{float(rain) / MAX_RAIN * BAR_WIDTH:.1f}" height="30" rx="4" fill="currentColor" />'
-    f'<text x="{LABEL_WIDTH + float(rain) / MAX_RAIN * BAR_WIDTH + 8:.1f}" '
-    f'y="{index * ROW_HEIGHT + 26}" fill="currentColor">{rain:.1f}</text>'
-    for index, (month, rain) in enumerate(totals.items())
-)
-svg(f'<svg viewBox="0 0 520 210" role="img" aria-label="Seattle’s three wettest months, rainfall in millimeters">'
-    f'<text x="0" y="24" fill="currentColor">Seattle’s wettest months · rain (mm)</text>'
-    f'<g transform="translate(0 40)" font-size="18">{bars}</g></svg>')
+figure, axes = plt.subplots(figsize=(7, 3))
+totals.plot.barh(ax=axes)
+axes.invert_yaxis()
+axes.set_xlabel('Rainfall (mm)')
+axes.set_title("Seattle's three wettest months")
+figure.tight_layout()
+chart(figure, alt="Seattle's three wettest months, rainfall in millimeters")
 
 __all__ = ['wettest']
 ```

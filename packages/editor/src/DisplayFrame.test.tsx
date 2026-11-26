@@ -154,9 +154,7 @@ test(
 
     await userEvent.click(screen.getByRole('button', {name: 'Run cell broken'}));
 
-    await expect
-      .element(screen.getByText('The chart couldn’t be drawn.'), {timeout: LOAD_TIMEOUT_MS})
-      .toBeVisible();
+    await expect.element(screen.getByRole('alert'), {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
   },
   TEST_TIMEOUT_MS
 );
@@ -165,9 +163,7 @@ test(
   'a new native figure draws and reports its height after the previous figure fails drawing',
   async () => {
     const screen = await render(<ReplaceableFigure />);
-    await expect
-      .element(screen.getByText('The chart couldn’t be drawn.'), {timeout: LOAD_TIMEOUT_MS})
-      .toBeVisible();
+    await expect.element(screen.getByRole('alert'), {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
 
     await userEvent.click(screen.getByRole('button', {name: 'Show replacement chart'}));
 
@@ -409,34 +405,58 @@ test('a recorded figure holds its recorded height over a taller one remembered f
   expect(figure.getBoundingClientRect().height).toBe(RECORDED_HEIGHT);
 });
 
-test('a deferred figure whose drawing can’t be had keeps its box and loading line', async () => {
+test.each(['missing', 'rejected'] as const)(
+  'a %s recorded drawing reports a per-cell failure',
+  async refusal => {
+    const screen = await render(
+      <DisplayFrame
+        cellName="unloaded"
+        sandboxOrigin={`http://runnable.localhost:${SANDBOX_PORT}`}
+        display={DEFERRED}
+        sizing={RECORDED_SIZING}
+        picking={undefined}
+        onLoadFigure={async () => {
+          if (refusal === 'rejected') {
+            throw new Error('Missing recorded bytes');
+          }
+          return undefined;
+        }}
+        renderFoot={() => undefined}
+      />
+    );
+    await expect.element(screen.getByRole('alert')).toBeVisible();
+    expect(screen.container.querySelector('[data-display-cell="unloaded"]')).toHaveAttribute(
+      'data-display-state',
+      'failed'
+    );
+    expect(screen.getByText('Loading the figure…').query()).toBeNull();
+  }
+);
+
+test('a silent frame ends its placeholder within thirty seconds', async () => {
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
   const screen = await render(
     <DisplayFrame
-      cellName="unloaded"
-      sandboxOrigin={`http://runnable.localhost:${SANDBOX_PORT}`}
-      display={DEFERRED}
-      sizing={RECORDED_SIZING}
+      cellName="silent"
+      sandboxOrigin={window.location.origin}
+      display={LIVE_FIGURE}
       picking={undefined}
-      onLoadFigure={async () => undefined}
       renderFoot={() => undefined}
     />
   );
-  const frame = screen.getByTitle('Figure of cell unloaded');
-  await expect.element(frame).toBeInTheDocument();
-  await expect
-    .poll(() => commands.readViewFrame(frame.selector), {timeout: LOAD_TIMEOUT_MS})
-    .toMatchObject({bodyText: ''});
-  await settleViewport();
-
-  await expect.element(screen.getByText('Loading the figure…')).toBeVisible();
-  expect(screen.container.querySelector('figure')?.getBoundingClientRect().height).toBe(RECORDED_HEIGHT);
-  await expect
-    .element(
-      screen.getByRole('figure', {
-        name: 'Recorded figure of cell unloaded is unavailable. Waiting for its live run.'
-      })
-    )
-    .toBeInTheDocument();
+  await expect.element(screen.getByTitle('Figure of cell silent')).toBeInTheDocument();
+  await vi.advanceTimersByTimeAsync(29_999);
+  expect(screen.getByRole('alert').query()).toBeNull();
+  await vi.advanceTimersByTimeAsync(1);
+  await expect.element(screen.getByRole('alert')).toBeVisible();
+  expect(screen.container.querySelector('[data-display-cell="silent"]')).toHaveAttribute(
+    'data-display-state',
+    'failed'
+  );
+  expect(screen.getByText('Loading the figure…').query()).toBeNull();
 });
 
 test('a live figure in a deferred one’s place wins, and its drawing arriving late never shows', async () => {

@@ -69,8 +69,23 @@ export async function openReaderRecording(
         stop();
         open.stop = undefined;
         const snapshot = capture.finish(new Map(sizing));
-        const tables = await exportTables(snapshot, exportTable);
-        const {manifest, assets} = await serializeRecordedView(snapshot, tables);
+        const cells = new Map(snapshot.cells);
+        for (const output of document.querySelectorAll<HTMLElement>('[data-display-state="failed"]')) {
+          const cellName = output.dataset.displayCell;
+          const cell = cellName === undefined ? undefined : snapshot.cells.get(cellName);
+          if (cellName !== undefined && cell?.status === 'finished') {
+            cells.set(cellName, {
+              status: 'failed',
+              error: output.dataset.displayError ?? "The figure couldn't be drawn.",
+              logs: cell.logs,
+              omittedLogs: cell.omittedLogs,
+              controls: cell.controls
+            });
+          }
+        }
+        const recorded = {...snapshot, cells};
+        const tables = await exportTables(recorded, exportTable);
+        const {manifest, assets} = await serializeRecordedView(recorded, tables);
         return {manifest, assets: [...assets], stuck: snapshot.stuck};
       };
     }

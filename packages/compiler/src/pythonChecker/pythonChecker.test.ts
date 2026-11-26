@@ -35,6 +35,19 @@ it('Python review: recovers after a successful response fails while its Wasm bod
   );
 });
 
+it('accepts the runtime display global without replacing an authored display binding', async () => {
+  const checker = await readChecker();
+  const ordinary = pythonCell('ordinary', 'figure: object = object()\ndisplay(figure)\n');
+  expect(await checker.readProblems([ordinary])).toEqual([]);
+  const authored = pythonCell(
+    'authored',
+    'def display(value: int) -> None:\n    pass\ndisplay("wrong type")\n'
+  );
+  expect(await checker.readProblems([authored])).toContainEqual(
+    expect.objectContaining({cell: 'authored', code: 'ty-invalid-argument-type'})
+  );
+});
+
 describe('Python authored definitions', () => {
   it('queries assignment, annotated value, function and class definitions only for publishing', async () => {
     const source = [

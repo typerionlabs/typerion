@@ -47,6 +47,17 @@ ax.set_title('A sine wave')
 chart(fig, alt='A sine wave at the chosen frequency')
 ```
 
+`chart(fig, alt=…)` is the recommended form because it gives the figure an accessible name and enables
+Typerion's chart controls. Ordinary Matplotlib output also works: `plt.show()`, `fig.show()`, a figure
+as the cell's last expression, a function returning a figure, and `display(fig)`. You do not need to
+select a backend. New pyplot figures are shown when the cell finishes and are then closed, so they
+do not leak into another cell. Several ordinary figures in one cell are stacked together. Use
+separate cells with `chart(…)` when each needs its own data table, zoom or pick.
+
+A figure that cannot finish drawing reports a plain error within 30 seconds of coming near the
+screen. A recording keeps that per-cell error rather than treating successful Python execution as
+proof that its figure drew.
+
 ## A table a reader picks from
 
 ````markdown

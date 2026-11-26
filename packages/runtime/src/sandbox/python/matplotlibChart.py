@@ -37,6 +37,7 @@ _chart_figures = {}
 _chart_config = None
 _chart_fonts_ready = False
 _plotly_theme_ready = False
+_original_ipython_display = None
 
 
 class _ChartDataRefused(ValueError):
@@ -86,6 +87,8 @@ async def prepare_matplotlib():
     import matplotlib
     from matplotlib import cycler, font_manager
 
+    _prepare_matplotlib_backend(matplotlib)
+
     for face in _chart_config['fonts']:
         response = await pyfetch(face['url'])
         if not response.ok:
@@ -106,6 +109,130 @@ async def prepare_matplotlib():
     _chart_fonts_ready = True
 
 
+def _prepare_matplotlib_backend(matplotlib):
+    """@sideEffect Route pyplot's display requests out of the worker, which has no DOM."""
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+    from matplotlib.backend_bases import FigureManagerBase
+
+    class FigureManager(FigureManagerBase):
+        def show(self):
+            _queue_matplotlib(self.canvas.figure)
+
+    class FigureCanvas(FigureCanvasAgg):
+        manager_class = FigureManager
+
+    backend = types.ModuleType('typerion_matplotlib_backend')
+    backend.FigureCanvas = FigureCanvas
+    backend.FigureManager = FigureManager
+    backend.show = _show_matplotlib
+    sys.modules[backend.__name__] = backend
+    matplotlib.use('module://' + backend.__name__)
+
+
+def _queue_matplotlib(figure):
+    """@sideEffect Keep a display request until the cell finishes modifying its figures."""
+    owner = _chart_owner.get()
+    if owner is None or not owner['is_active']:
+        raise RuntimeError('A figure must be shown while its cell body is running.')
+    if not any(figure is previous for previous in owner['implicit_figures']):
+        owner['implicit_figures'].append(figure)
+
+
+def _show_matplotlib(*, block=None):
+    """@sideEffect Collect pyplot figures without opening a browser window inside the worker."""
+    from matplotlib._pylab_helpers import Gcf
+    for manager in Gcf.get_all_fig_managers():
+        _queue_matplotlib(manager.canvas.figure)
+
+
+def prepare_ipython_display():
+    """@sideEffect Capture figures while retaining IPython's display of other values."""
+    global _original_ipython_display
+    if importlib.util.find_spec('IPython') is None:
+        return
+    from IPython import display as ipython_display
+    if ipython_display.display is not display_matplotlib:
+        _original_ipython_display = ipython_display.display
+        ipython_display.display = display_matplotlib
+
+
+def display_matplotlib(*figures, **options):
+    """@sideEffect Accept the ordinary Python display spelling for Matplotlib figures."""
+    figure_module = sys.modules.get('matplotlib.figure')
+    for figure in figures:
+        if figure_module is not None and isinstance(figure, figure_module.Figure):
+            if options:
+                raise TypeError('Use chart(figure, …) for Matplotlib display options.')
+            _queue_matplotlib(figure)
+        elif _original_ipython_display is not None:
+            _original_ipython_display(figure, **options)
+        else:
+            raise TypeError('display supports a Matplotlib figure. Use table(…) or chart(…) for other values.')
+
+
+def finish_matplotlib(owner, value):
+    """@sideEffect Draw requested and newly created figures before the cell reports success."""
+    figure_module = sys.modules.get('matplotlib.figure')
+    if figure_module is None:
+        return False
+    is_figure = isinstance(value, figure_module.Figure)
+    if is_figure:
+        _queue_matplotlib(value)
+    from matplotlib._pylab_helpers import Gcf
+    managers = Gcf.get_all_fig_managers()
+    for manager in managers:
+        if manager not in owner['previous_managers']:
+            _queue_matplotlib(manager.canvas.figure)
+    figures = owner['implicit_figures']
+    if owner['face_kind'] is not None:
+        if any(figure is not owner.get('charted_figure') for figure in figures):
+            raise RuntimeError(_already_shows(owner['face_kind'], 'chart'))
+        return is_figure
+    if figures:
+        if len(figures) == 1:
+            chart(figures[0])
+        else:
+            owner['display'] = _stack_matplotlib(figures)
+            owner['face_kind'] = 'chart'
+    return is_figure
+
+
+def _stack_matplotlib(figures):
+    """@sideEffect Render figures into one SVG, keeping their names and IDs distinct."""
+    import xml.etree.ElementTree as xml
+    namespace = 'http://www.w3.org/2000/svg'
+    xml.register_namespace('', namespace)
+    root = xml.Element('{' + namespace + '}svg', {'role': 'img'})
+    width = height = 0
+    names = []
+    for index, figure in enumerate(figures):
+        drawing, _ = _draw_matplotlib(figure, None, None)
+        child = xml.fromstring(drawing['markup'])
+        if child.attrib.get('aria-label'):
+            names.append(child.attrib['aria-label'])
+        _, _, child_width, child_height = map(float, child.attrib['viewBox'].split())
+        prefix = f'figure_{index}_'
+        for element in child.iter():
+            if 'id' in element.attrib:
+                element.attrib['id'] = prefix + element.attrib['id']
+            for name, value in element.attrib.items():
+                value = value.replace('url(#', 'url(#' + prefix)
+                if name.endswith('href') and value.startswith('#'):
+                    value = '#' + prefix + value[1:]
+                element.attrib[name] = value
+        child.attrib.update({'x': '0', 'y': str(height), 'width': str(child_width),
+                             'height': str(child_height)})
+        root.append(child)
+        width = max(width, child_width)
+        height += child_height
+    root.attrib['viewBox'] = f'0 0 {width} {height}'
+    root.attrib['aria-label'] = '. '.join(names) if names else 'Matplotlib figures'
+    markup = xml.tostring(root, encoding='unicode')
+    if len(markup) > _chart_config['svgCap']:
+        raise ValueError('The chart SVG exceeds the runtime size cap.')
+    return {'kind': 'svg', 'markup': markup}
+
+
 def begin_chart(cell_name, generation, chart_id):
     """@sideEffect Replace the body's figure while keeping its live reader limits."""
     key = (cell_name, generation)
@@ -116,17 +243,29 @@ def begin_chart(cell_name, generation, chart_id):
         'key': key,
         'chart_id': chart_id,
         'is_active': True,
+        'implicit_figures': [],
+        'previous_managers': [],
         'display': None,
         'face_kind': None,
         'pending_pick': None,
         'limits': previous['limits'] if previous is not None else None,
     }
+    helpers = sys.modules.get('matplotlib._pylab_helpers')
+    if helpers is not None:
+        owner['previous_managers'] = helpers.Gcf.get_all_fig_managers()
     return owner, _chart_owner.set(owner)
 
 
 def finish_chart(owner, token, outcome):
     """@sideEffect End author access and retire a failed body's retained figure."""
     owner['is_active'] = False
+    helpers = sys.modules.get('matplotlib._pylab_helpers')
+    if helpers is not None:
+        for manager in helpers.Gcf.get_all_fig_managers():
+            if manager not in owner['previous_managers']:
+                helpers.Gcf.destroy(manager)
+    owner['implicit_figures'].clear()
+    owner['previous_managers'].clear()
     if outcome == 'failed':
         kept = _chart_figures.get(owner['key'])
         if kept is not None and kept['chart_id'] == owner['chart_id']:
@@ -247,6 +386,7 @@ def chart(figure, *, alt=None, zoom=False, pick=None, label=None):
         })
         owner['face_kind'] = 'chart'
         return _native_point_result(rows, traces, start, pick)
+    owner['charted_figure'] = figure
     axes = figure.get_axes()
     if zoom and any(axis.name != 'rectilinear' for axis in axes):
         raise ValueError('Only rectilinear 2D Matplotlib axes can zoom. Use chart(figure) for this figure.')

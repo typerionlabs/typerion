@@ -361,6 +361,10 @@ function checkIsLeftOut(
   if (checkIsUntypedImport(message, project) || checkIsCodeMember(message, project)) {
     return true;
   }
+  // The worker supplies `display` in each cell's namespace, as it supplies top-level await.
+  if (message === 'Name `display` used when not defined') {
+    return true;
+  }
   if (OUTSIDE_ASYNC.test(message) && span !== undefined && checkIsCellLevel(source, span.from)) {
     return true;
   }

@@ -88,6 +88,9 @@ const RESERVED_HEIGHT = '--reserved-frame-height';
 /** How long a frame whose chart library failed to load waits before its one fresh try, as a CDN recovers. */
 const RELOAD_DELAY_MS = 1500;
 
+/** Starts only when a figure nears the screen, after Python has supplied its drawing. */
+const DRAW_DEADLINE_MS = 30_000;
+
 /** Edit and Preview reuse a result, so remounting its frame must not repeat its description. */
 const SPOKEN_FIGURES = new WeakSet<FigureValue | DeferredFigure>();
 
@@ -131,7 +134,17 @@ export function DisplayFrame({
 }) {
   const frameDocument = useFrameDocument(sandboxOrigin);
   const {frame, generation, isLoaded, reloadFrame} = frameDocument;
-  const {height, accessibleName} = useDisplayHeight({frame, sandboxOrigin, generation, cellName, display});
+  const {
+    height,
+    accessibleName,
+    state: displayState
+  } = useDisplayHeight({
+    frame,
+    sandboxOrigin,
+    generation,
+    cellName,
+    display
+  });
   // A chart's height follows its width alone, so the editor and a reader share one remembered height.
   const figureRef = useReservedHeight(
     {kind: 'display', mode: 'read', cellName},
@@ -157,11 +170,12 @@ export function DisplayFrame({
     onRedrawChart
   });
   const zoom = useChartZoom({frame, sandboxOrigin, generation, display: drawing});
-  const {load, isUndrawn, retry} = useDisplayFailure({
+  const {load, isUndrawn, hasExpired, retry} = useDisplayFailure({
     frame,
     sandboxOrigin,
     generation,
     display: drawing,
+    pending: {display, isNear, height},
     reloadFrame
   });
 
@@ -177,7 +191,7 @@ export function DisplayFrame({
   });
   useChartPicks({frame, sandboxOrigin, generation, isLoaded, picking});
 
-  const failure = readFailure(isUndrawn, load);
+  const failure = readFailure({isUndrawn, isUnavailable, hasExpired, load});
   if (failure !== undefined) {
     return <NotDrawn cellName={cellName} failure={failure} onRetry={retry} />;
   }
@@ -189,6 +203,8 @@ export function DisplayFrame({
         aria-label={words.name}
         aria-description={words.description}
         data-output-card=""
+        data-display-cell={cellName}
+        data-display-state={displayState}
         data-pending={height === undefined}
         {...HELD_OUTPUT}
       >
@@ -218,8 +234,15 @@ function NotDrawn({
 }) {
   if (failure === 'draw') {
     return (
-      <div className={problem} role="alert" aria-label={`Figure of cell ${cellName} couldn’t be drawn.`}>
-        <p>The chart couldn’t be drawn.</p>
+      <div
+        className={problem}
+        role="alert"
+        aria-label={`Figure of cell ${cellName} couldn’t be drawn.`}
+        data-display-cell={cellName}
+        data-display-state="failed"
+        data-display-error="The figure couldn't be drawn. Run the cell again or reload the page."
+      >
+        <p>The figure couldn't be drawn. Run the cell again or reload the page.</p>
       </div>
     );
   }
@@ -228,6 +251,9 @@ function NotDrawn({
       className={problem}
       role="alert"
       aria-label={`Figure of cell ${cellName}: the chart’s library couldn’t load.`}
+      data-display-cell={cellName}
+      data-display-state="failed"
+      data-display-error="The chart's library couldn't load."
     >
       <p>The chart’s library couldn’t load.</p>
       <p>
@@ -323,6 +349,31 @@ const problem = css({
  * Hooks.
  */
 
+/** @sideEffect Bounds a missing payload, silent frame or stalled draw once its box is admitted. */
+function useDrawingDeadline({
+  display,
+  generation,
+  isNear,
+  height
+}: {
+  readonly display: FigureValue | DeferredFigure;
+  readonly generation: number;
+  readonly isNear: boolean;
+  readonly height: number | undefined;
+}): boolean {
+  const [expired, setExpired] = useState<
+    {readonly display: FigureValue | DeferredFigure; readonly generation: number} | undefined
+  >();
+  useEffect(() => {
+    if (!isNear || height !== undefined) {
+      return undefined;
+    }
+    const timer = window.setTimeout(() => setExpired({display, generation}), DRAW_DEADLINE_MS);
+    return () => window.clearTimeout(timer);
+  }, [display, generation, isNear, height]);
+  return expired?.display === display && expired.generation === generation;
+}
+
 /** @sideEffect Admits a frame near the screen or in a focused cell, retaining it on later scrolls. */
 function useNearScreenFrame(boxRef: RefObject<HTMLElement | null>): boolean {
   const [isNear, setIsNear] = useState(false);
@@ -375,11 +426,18 @@ function useDrawing(
     }
     // Cleared when the figure changes or the frame leaves, so a stale answer is dropped.
     const request = {isCurrent: true};
-    void onLoadFigure(hash).then(figure => {
-      if (request.isCurrent) {
-        setLoaded({hash, figure});
+    void onLoadFigure(hash).then(
+      figure => {
+        if (request.isCurrent) {
+          setLoaded({hash, figure});
+        }
+      },
+      () => {
+        if (request.isCurrent) {
+          setLoaded({hash, figure: undefined});
+        }
       }
-    });
+    );
     return () => {
       request.isCurrent = false;
     };
@@ -447,7 +505,11 @@ function useDisplayHeight({
   readonly generation: number;
   readonly cellName: string;
   readonly display: FigureValue | DeferredFigure;
-}): {readonly height: number | undefined; readonly accessibleName: string | undefined} {
+}): {
+  readonly height: number | undefined;
+  readonly accessibleName: string | undefined;
+  readonly state: 'pending' | 'ready';
+} {
   const [height, setHeight] = useState<number | undefined>(undefined);
   const [accessibleName, setAccessibleName] = useState<string | undefined>();
   const hasSpoken = useRef(false);
@@ -478,7 +540,7 @@ function useDisplayHeight({
       stopPointer();
     };
   }, [frame, sandboxOrigin, generation, cellName, display]);
-  return {height, accessibleName};
+  return {height, accessibleName, state: height === undefined ? 'pending' : 'ready'};
 }
 
 /** @sideEffect Retains only the current live figure's successful redraw and frame listener. */
@@ -695,14 +757,21 @@ function useDisplayFailure({
   sandboxOrigin,
   generation,
   display,
+  pending,
   reloadFrame
 }: {
   readonly frame: HTMLIFrameElement | null;
   readonly sandboxOrigin: string;
   readonly generation: number;
   readonly display: FigureValue | undefined;
+  readonly pending: {
+    readonly display: FigureValue | DeferredFigure;
+    readonly isNear: boolean;
+    readonly height: number | undefined;
+  };
   readonly reloadFrame: () => void;
 }) {
+  const hasExpired = useDrawingDeadline({...pending, generation});
   const [load, setLoad] = useState<LibraryLoad>('loading');
   const [undrawn, setUndrawn] = useState<FigureValue | undefined>(undefined);
   const reloadCurrentFrame = useEffectEvent(reloadFrame);
@@ -733,6 +802,7 @@ function useDisplayFailure({
   }, [frame, sandboxOrigin, generation, display, load]);
   return {
     load,
+    hasExpired,
     // A drawing still loading has failed nothing.
     isUndrawn: display !== undefined && undrawn === display,
     retry: () => {
@@ -800,8 +870,18 @@ function checkIsRedrawOwner(
   );
 }
 
-function readFailure(isUndrawn: boolean, load: string): 'draw' | 'load' | undefined {
-  if (isUndrawn) {
+function readFailure({
+  isUndrawn,
+  isUnavailable,
+  hasExpired,
+  load
+}: {
+  readonly isUndrawn: boolean;
+  readonly isUnavailable: boolean;
+  readonly hasExpired: boolean;
+  readonly load: LibraryLoad;
+}): 'draw' | 'load' | undefined {
+  if (isUndrawn || isUnavailable || hasExpired) {
     return 'draw';
   }
   return load === 'failed' ? 'load' : undefined;

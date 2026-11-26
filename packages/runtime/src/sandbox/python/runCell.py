@@ -906,16 +906,18 @@ async def run_cell(cell_name, module_path, source, inputs, live_paths, generatio
         await prepare_matplotlib()
         _patch_http()
         _share_all(inputs)
-        namespace = {'__name__': module_path}
+        namespace = {'__name__': module_path, 'display': display_matplotlib}
+        prepare_ipython_display()
         _relink_data(folder)
         os.chdir(folder)
-        await eval_code_async(source, globals=namespace, filename=_CELL_FILE_PREFIX + cell_name, return_mode='none')
+        value = await eval_code_async(source, globals=namespace, filename=_CELL_FILE_PREFIX + cell_name, return_mode='last_expr')
+        has_figure_value = finish_matplotlib(owner, value)
         if owner['pending_pick'] is not None:
             prepared = await controls.prepareChart()
             owner['pending_pick']._resolve(prepared.to_py())
         result = _shared_of(namespace, module_path)
         result['fileControls'] = file_state['records']
-        unshown = _unshown_value(source)
+        unshown = None if has_figure_value else _unshown_value(source)
         if unshown is not None:
             _printer[0](cell_name, generation, 'warn', unshown)
         if owner['display'] is not None:

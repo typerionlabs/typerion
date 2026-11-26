@@ -99,6 +99,99 @@ afterEach(() => {
 
 describe('Matplotlib figures through the public Python runtime', () => {
   test.each([
+    {style: 'pyplot show', ending: 'plt.show()'},
+    {style: 'figure show', ending: 'figure.show()'},
+    {style: 'last expression', ending: 'figure'},
+    {style: 'returned figure', ending: 'def render():\n    return figure\nrender()'},
+    {style: 'display', ending: 'display(figure)'},
+    {style: 'open pyplot state', ending: 'plt.title("Coffee sales")'},
+    {style: 'explicit chart', ending: 'from typerion.view import chart\nchart(figure)'},
+    {
+      style: 'IPython display with a caption',
+      ending: "from IPython.display import display\ndisplay('Coffee caption')\ndisplay(figure)"
+    },
+    {style: 'IPython display', ending: 'from IPython.display import display\ndisplay(figure)'}
+  ])(
+    '$style hands a real drawing to the host',
+    async ({ending}) => {
+      const runtime = startRuntime();
+      await runAndWait(runtime, [
+        {
+          name: 'coffee',
+          language: 'python',
+          source: `import matplotlib.pyplot as plt
+figure, axes = plt.subplots()
+axes.plot([1, 2], [50, 70])
+axes.set_title('Coffee sales')
+${ending}`
+        }
+      ]);
+      const result = readFinished(runtime, 'coffee');
+      expect(result.display).toMatchObject({kind: 'svg', markup: expect.stringContaining('Coffee sales')});
+    },
+    PYODIDE_PACKAGES_TEST_TIMEOUT_MS
+  );
+
+  test(
+    'two ordinary figures keep both drawings without leaking pyplot state to the next cell',
+    async () => {
+      const runtime = startRuntime();
+      await runAndWait(runtime, [
+        {
+          name: 'coffee',
+          language: 'python',
+          source: `import matplotlib.pyplot as plt
+plt.plot([1, 2], [50, 70])
+plt.title('Daily coffee sales')
+plt.show()
+figure, axes = plt.subplots()
+axes.bar(['drip', 'latte'], [100, 140])
+axes.set_title('Coffee revenue by item')
+display(figure)`
+        },
+        {
+          name: 'next',
+          language: 'python',
+          source: 'import matplotlib.pyplot as plt\ncount = len(plt.get_fignums())\n__all__ = ["count"]'
+        }
+      ]);
+      const result = readFinished(runtime, 'coffee');
+      expect(result.display).toMatchObject({
+        kind: 'svg',
+        markup: expect.stringContaining('Daily coffee sales')
+      });
+      expect(result.display).toMatchObject({markup: expect.stringContaining('Coffee revenue by item')});
+      expect(readExport(readFinished(runtime, 'next'), 'next', 'count')).toBe('0');
+    },
+    PYODIDE_PACKAGES_TEST_TIMEOUT_MS
+  );
+
+  test(
+    'a figure that refuses serialization fails its cell rather than reporting a clean run',
+    async () => {
+      const runtime = startRuntime();
+      await runAndWait(runtime, [
+        {
+          name: 'broken',
+          language: 'python',
+          source: `import matplotlib.pyplot as plt
+figure, axes = plt.subplots()
+axes.plot([1, 2])
+def refuse(*args, **kwargs):
+    raise ValueError('This figure cannot be drawn')
+figure.savefig = refuse
+figure`
+        }
+      ]);
+      expect(runtime.messages.findLast(message => readCellResult(message)?.name === 'broken')).toMatchObject({
+        type: 'cell-failed',
+        error: expect.stringContaining('This figure cannot be drawn')
+      });
+    },
+    PYODIDE_PACKAGES_TEST_TIMEOUT_MS
+  );
+
+  test.each([
     {
       library: 'Altair',
       source: `import altair as alt
