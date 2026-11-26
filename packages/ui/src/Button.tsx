@@ -44,18 +44,17 @@ export function Button({
   return (
     <AriaButton {...props} className={cx(button({variant, size, tone, labelOverflow}), className)}>
       {composeRenderProps(children, (content, {isPending}) => {
-        const label = (
-          <span data-button-label aria-hidden={pendingLabel !== undefined && isPending ? true : undefined}>
-            {placeLabel(content, labelOverflow)}
-          </span>
-        );
+        const contentLabel = placeLabel(content, labelOverflow);
+        const label = isPending ? <span data-button-content>{contentLabel}</span> : contentLabel;
         return (
           <>
             {pendingLabel === undefined ? (
               label
             ) : (
               <span data-button-labels>
-                {label}
+                <span data-button-label aria-hidden={isPending}>
+                  {contentLabel}
+                </span>
                 <span data-button-label aria-hidden={!isPending}>
                   {pendingLabel}
                 </span>

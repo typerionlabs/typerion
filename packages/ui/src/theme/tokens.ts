@@ -334,7 +334,7 @@ export const tokens = defineTokens({
 export const keyframes = {
   'ty-spin': {to: {transform: 'rotate(360deg)'}},
   'ty-appear': {to: {opacity: '1'}},
-  'ty-disappear': {to: {opacity: '0'}},
+  'ty-disappear': {to: {opacity: '0', color: 'transparent'}},
   'ty-breathe': {'50%': {opacity: '0.4'}}
 };
 

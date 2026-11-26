@@ -94,6 +94,7 @@ test.each(['label', 'icon'] as const)(
     appearance.finish();
     await expect.poll(() => getComputedStyle(glyph).opacity).toBe('1');
     await expect.poll(() => getComputedStyle(control.firstElementChild!).opacity).toBe('0');
+    await expect.element(screen.getByRole('button', {name: 'Publish', exact: true})).toHaveFocus();
     const progressBox = glyph.getBoundingClientRect();
     const buttonBox = control.getBoundingClientRect();
     expect(progressBox.x + progressBox.width / 2).toBeCloseTo(buttonBox.x + buttonBox.width / 2);

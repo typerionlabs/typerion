@@ -310,6 +310,8 @@ and announces its named progress. After 150 ms, a centered spinner replaces the 
 without changing the button's size. Fast actions keep their label and never flash a spinner.
 Use `pendingLabel` when the words change, such as `Signing in…`. Both labels size the button from the
 start. `PendingLabel` is for a text status outside a button.
+Ordinary labels keep their text and icons in the button's own flex row, including while pending, so
+truncation, wrapping and caller-owned alignment keep the same layout.
 
 ## Skeletons and cached content
 
