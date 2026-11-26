@@ -66,6 +66,13 @@ const LONG_PROSE = Array.from({length: 120}, (_, index) => `Paragraph ${index}: 
   '\n\n'
 );
 
+const COLUMN_NOTEBOOK = [
+  '<!-- cell opening -->\n\nThe reading column keeps prose, controls, and tables together.',
+  sliderCell(3, 7),
+  "```ts {#small}\nimport {slider} from 'typerion:input';\nimport {table} from 'typerion:view';\nconst contribution = slider({label: 'Table amount', min: 1, max: 10, value: 1, step: 1});\ntable([{months: 3, saved: 300 * contribution.get()}]);\n```",
+  "```ts {#wide}\nimport {table} from 'typerion:view';\ntable([Object.fromEntries(Array.from({length: 12}, (_, i) => [`Column ${i}`, 'A long measurement']))]);\n```"
+].join('\n\n');
+
 /*
  * Tests.
  */
@@ -356,6 +363,49 @@ test.each([
     }
     // A phone's column is the page, so the title stays where it was.
     expect(title.left).toBe(edgeTitle.left);
+  },
+  TEST_TIMEOUT_MS
+);
+
+test.each([
+  {screenName: 'wide', size: WIDE_SCREEN},
+  {screenName: 'phone', size: PHONE_SCREEN}
+] as const)(
+  'on a $screenName screen small outputs start at the prose edge and wide outputs grow symmetrically',
+  async ({size}) => {
+    await page.viewport(size.width, size.height);
+    const source = await prepare(COLUMN_NOTEBOOK);
+    const screen = await render(
+      <NotebookReader source={source} sandboxOrigin={SANDBOX_ORIGIN} headingPlacement="readingColumn" />
+    );
+    const small = screen.getByRole('group', {name: 'Table of cell small', exact: true});
+    const wide = screen.getByRole('group', {name: 'Table of cell wide', exact: true});
+    await expect.element(small).toBeVisible();
+    await expect.element(wide).toBeVisible();
+    const prose = screen.container.querySelector('[data-text-prose] p')!.getBoundingClientRect();
+    const smallEdge = small.element().querySelector('table')!.parentElement!.getBoundingClientRect();
+    const controls = screen
+      .getByRole('slider', {name: 'Amount'})
+      .element()
+      .closest('[data-cell-controls]')!
+      .parentElement!.getBoundingClientRect();
+    const tableControls = screen
+      .getByRole('slider', {name: 'Table amount'})
+      .element()
+      .closest('[data-cell-controls]')!
+      .parentElement!.getBoundingClientRect();
+    expect(smallEdge.left).toBeCloseTo(prose.left, 0);
+    expect(controls.left).toBeCloseTo(prose.left, 0);
+    expect(tableControls.left).toBeCloseTo(prose.left, 0);
+    const wideEdge = wide.element().getBoundingClientRect();
+    expect(wideEdge.left + wideEdge.width / 2).toBeCloseTo(prose.left + prose.width / 2, 0);
+    if (size === WIDE_SCREEN) {
+      expect(wideEdge.width).toBeGreaterThan(prose.width);
+    } else {
+      expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(size.width);
+    }
+    const scroller = wide.element().querySelector('table')!.parentElement!;
+    expect(scroller.scrollWidth).toBeGreaterThan(scroller.clientWidth);
   },
   TEST_TIMEOUT_MS
 );

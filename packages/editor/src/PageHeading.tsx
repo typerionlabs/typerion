@@ -12,7 +12,8 @@ export function PageHeading({
   lede,
   mark,
   lines = 'text',
-  ledeWidth = 'reading'
+  ledeWidth = 'reading',
+  layout = 'page'
 }: {
   readonly title: string;
   readonly lede: string;
@@ -24,11 +25,17 @@ export function PageHeading({
    */
   readonly lines?: 'text' | 'fields';
   readonly ledeWidth?: 'reading' | 'full';
+  /** Listings reserve the brand mark's height even when their heading has no mark. */
+  readonly layout?: 'page' | 'listing';
 }) {
   const lineClass = lines === 'fields' ? pageHeading.line : undefined;
   return (
     <header className={pageHeading.column}>
-      <h1 className={pageHeading.title} data-marked={mark === undefined ? undefined : true}>
+      <h1
+        className={pageHeading.title}
+        data-marked={mark === undefined ? undefined : true}
+        data-layout={layout}
+      >
         {mark}
         <span className={lineClass}>{describeTitle(title)}</span>
       </h1>
@@ -56,6 +63,11 @@ export const pageHeading = {
     // A long one-word title breaks rather than running under the edge of a narrow phone.
     overflowWrap: 'anywhere',
     narrowDown: {fontSize: 'title.narrow'},
+    '&[data-layout=listing]': {
+      display: 'flex',
+      alignItems: 'center',
+      minHeight: 'listingTitle'
+    },
     // Beside a mark, the line takes only its text's width, so the two share a line where they fit.
     '&[data-marked]': {
       display: 'flex',

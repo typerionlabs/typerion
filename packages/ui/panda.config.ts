@@ -20,6 +20,7 @@ import {multiSelectRecipe} from './src/recipes/multiSelect.ts';
 import {nativeSelectRecipe} from './src/recipes/nativeSelect.ts';
 import {noticeRecipe} from './src/recipes/notice.ts';
 import {numberFieldRecipe} from './src/recipes/numberField.ts';
+import {pageBodyRecipe} from './src/recipes/pageBody.ts';
 import {popoverRecipe} from './src/recipes/popover.ts';
 import {radioGroupRecipe} from './src/recipes/radioGroup.ts';
 import {resetWordRecipe} from './src/recipes/resetWord.ts';
@@ -131,6 +132,7 @@ export default defineConfig({
       chip: chipRecipe,
       icon: iconRecipe,
       link: linkRecipe,
+      pageBody: pageBodyRecipe,
       resetWord: resetWordRecipe,
       skeleton: skeletonRecipe,
       themeToggle: themeToggleRecipe
