@@ -47,7 +47,7 @@ test('a host menu opens the shared Settings dialog and dismissal returns to its 
       </AppShell>
     </AppProvider>
   );
-  await userEvent.click(screen.getByRole('button', {name: 'Open sidebar', exact: true}));
+  await userEvent.click(screen.getByRole('button', {name: 'Show sidebar', exact: true}));
   const opener = screen.getByRole('button', {name: 'Page menu', exact: true});
   await userEvent.click(opener);
   await userEvent.click(screen.getByRole('menuitem', {name: 'Open settings', exact: true}));
@@ -75,7 +75,7 @@ test('Settings above the phone drawer returns focus without stranding the drawer
       </AppShell>
     </AppProvider>
   );
-  const trigger = screen.getByRole('button', {name: 'Open sidebar', exact: true});
+  const trigger = screen.getByRole('button', {name: 'Show sidebar', exact: true});
   await userEvent.click(trigger);
   const drawer = screen.getByRole('dialog', {name: 'Your notebooks', exact: true});
   const gear = drawer.getByRole('button', {name: 'Settings', exact: true});
@@ -120,7 +120,7 @@ test('navigation from Settings retires the containing phone drawer even on the s
       </AppProvider>
     </LinkProvider>
   );
-  await screen.getByRole('button', {name: 'Open sidebar', exact: true}).click();
+  await screen.getByRole('button', {name: 'Show sidebar', exact: true}).click();
   const drawer = screen.getByRole('dialog', {name: 'Your notebooks', exact: true});
   await drawer.getByRole('button', {name: 'Settings', exact: true}).click();
   const settings = screen.getByRole('dialog', {name: 'Settings', exact: true});

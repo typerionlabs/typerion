@@ -283,7 +283,7 @@ test(
     const field = screen.getByRole('textbox', {name: 'note'});
     await expect.element(field, {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
 
-    const openSidebar = screen.getByRole('button', {name: 'Open sidebar', exact: true});
+    const openSidebar = screen.getByRole('button', {name: 'Show sidebar', exact: true});
     if (openSidebar.query() !== null) {
       await userEvent.click(openSidebar);
     }

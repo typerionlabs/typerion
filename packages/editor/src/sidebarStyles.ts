@@ -1,17 +1,46 @@
 import {css, cva} from '#styled-system/css/index.js';
 
 /*
+ * Constants.
+ */
+
+/** Center the toggle over the action glyphs, including its larger touch target. */
+const TOGGLE_POSITION = {
+  '--sidebar-toggle-size': 'token(sizes.control.md)',
+  '--sidebar-toggle-inset':
+    'calc(token(spacing.row.inline) + (token(sizes.icon) - var(--sidebar-toggle-size)) / 2)',
+  _pointerCoarse: {'--sidebar-toggle-size': 'token(sizes.touchTarget)'}
+} as const;
+
+/*
  * Styles.
  */
 
 const brandRow = css({
+  ...TOGGLE_POSITION,
   display: 'flex',
   alignItems: 'center',
-  justifyContent: 'space-between',
+  boxSizing: 'border-box',
+  minHeight: 'pageBar',
+  marginBlockStart: '-sidebar',
+  paddingBlock: 'pageBar.block',
+  marginInlineStart: '-sidebar',
+  paddingInlineStart: 'calc(token(spacing.sidebar) + var(--sidebar-toggle-inset))',
+  borderBlockEndWidth: 'control',
+  borderBlockEndStyle: 'solid',
+  borderBlockEndColor: 'transparent',
   gap: 'sidebar.gap',
   '& button': {color: 'text.muted', _highContrast: {color: 'text'}},
   _nativeHover: {'& button': {color: 'text'}},
   '&:has(:focus-visible)': {'& button': {color: 'text'}}
+});
+const pageToggle = css({
+  ...TOGGLE_POSITION,
+  display: 'inline-flex',
+  flex: 'none',
+  marginInlineStart: '-pageBar.inline',
+  paddingInlineStart: 'calc(token(spacing.sidebar) + var(--sidebar-toggle-inset))',
+  _sidebarOpen: {sidebar: {display: 'none'}}
 });
 const brandLink = css({
   '& > :is(a, span)': {
@@ -172,6 +201,7 @@ const problem = css({fontSize: 'hint', color: 'danger'});
 export {
   brandRow,
   brandLink,
+  pageToggle,
   actions,
   routes,
   routeLink,

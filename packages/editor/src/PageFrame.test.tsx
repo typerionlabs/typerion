@@ -191,7 +191,7 @@ test('a home page can omit its bar title without changing its heading or documen
   expect(screen.container.querySelector('[data-page-bar]')?.textContent).not.toContain('Typerion');
   await expect.element(screen.getByRole('heading', {name: 'Typerion'})).toBeVisible();
   expect(onPageTitleChange).toHaveBeenCalledWith('Typerion');
-  await expect.element(screen.getByRole('button', {name: 'Open sidebar', exact: true})).toBeVisible();
+  await expect.element(screen.getByRole('button', {name: 'Show sidebar', exact: true})).toBeVisible();
 });
 
 test('actions fold by the bar width and keep their order, state and callbacks', async () => {

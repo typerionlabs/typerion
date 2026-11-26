@@ -154,8 +154,10 @@ Replaying the reader's root bootstrap during hydration preserves an app page's a
 Phones always start with their temporary drawer closed. Theme stays in the top bar, and page actions
 fold into More actions when the bar narrows.
 Pressing a sidebar toggle moves focus to its visible counterpart. Mod+B keeps focus in the page.
-The sidebar wordmark uses uppercase display text centered beside its mark, and its collapse button
-keeps a visible border.
+The quiet sidebar toggle stays at the far left of the top row, centered over the New notebook and
+Open notebook icons. Its box stays fixed when the column or phone drawer opens and closes.
+The mark and uppercase wordmark sit to its right only while the sidebar is open. Closed, the notebook
+title follows the toggle instead. The real toggle and brand keep their final places from first paint.
 Notebook and action rows share 0.9 rem text, 0.45 rem vertical padding, a 0.6 rem leading inset and
 2 px gaps. Section icons align with action icons. Notebook links still open in a new tab. The current
 notebook has a soft tint that deepens on hover without changing its size. Touch rows stay at least
@@ -296,6 +298,8 @@ Native editors stay read-only until Vim's shared register and earlier accepted g
 A Vim row paste refuses rows wider than the table rather than discard fields. Refusal leaves the
 source, column settings, undo history and shared register unchanged.
 Visual tooltips repeat the control's name or description. Screen readers receive that information from the control once.
+Hover opens name tooltips only on devices that hover. Touch keeps keyboard-focus tooltips, without
+opening one when hydrated chrome replaces a tapped control in the same place.
 Repeated cell and notebook-row menu buttons keep their accessible names without visual tooltips.
 `IconButton` uses `tooltip="none"` for this case. Other icon buttons show their name by default.
 
@@ -1664,10 +1668,11 @@ closes it nor leaves it short of its edge. A swipe, a wheel, Escape, a press out
 still close it.
 
 A control keeps its pressed look while a menu or popover anchored to it is open, on touch screens
-too. Persistent panel toggles use `aria-pressed`: the notebook sidebar and Dependencies stay marked
-while their panel is open, including its phone sheet. An open-only host command uses `aria-expanded`
-and the shared selected treatment, so Publish's panel state cannot sound like a publishing state.
-Its primary treatment stays beneath the selected tint. Other modal triggers return to rest.
+too. Right-side panel toggles use `aria-pressed`: Dependencies stays marked while its panel is open,
+including its phone sheet. An open-only host command uses `aria-expanded` and the shared selected
+treatment, so Publish's panel state cannot sound like a publishing state. Its primary treatment stays
+beneath the selected tint. The left sidebar uses `aria-expanded` without a persistent active look.
+Its tooltip says Show sidebar or Hide sidebar and includes Mod+B. Other modal triggers return to rest.
 `PageAction.isPressed` and `PageAction.isExpanded` carry these states to the shared button recipe.
 
 `slots.draftNotFound` replaces only a missing draft's body, not loading or read errors. It receives

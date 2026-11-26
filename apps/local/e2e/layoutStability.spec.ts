@@ -1,6 +1,12 @@
 import type {Page} from '@playwright/test';
 
-import {choosePreview, gotoHydrated, openNotebookText, waitForHydration} from './page.fixture.ts';
+import {
+  choosePreview,
+  gotoHydrated,
+  openNotebookText,
+  openSidebar,
+  waitForHydration
+} from './page.fixture.ts';
 import {expect, test as base} from './test.fixture.ts';
 
 /*
@@ -151,6 +157,92 @@ test('the notebook listing keeps its frame and card grid still from first paint'
   expect(heading!.x).toBe(grid!.x);
   await settlePaint(page);
   await expectStable(page);
+});
+
+for (const choice of ['open', 'closed'] as const) {
+  test(`the ${choice} sidebar keeps its real toggle and brand still from first paint`, async ({
+    page,
+    isMobile
+  }) => {
+    await page.addInitScript(choice => localStorage.setItem('typerion:sidebar', choice), choice);
+    const toggleSelector =
+      choice === 'open' && !isMobile
+        ? '#notebooks-sidebar [data-sidebar-toggle]'
+        : '[data-page-bar] [data-sidebar-toggle]';
+    const selectors =
+      choice === 'open' && !isMobile
+        ? [toggleSelector, '#notebooks-sidebar a[aria-label="Typerion"]']
+        : [toggleSelector];
+    await page.addInitScript(startMeasurement, {
+      selectors,
+      shiftScope: '#notebooks-sidebar, [data-page-bar]'
+    });
+    const code = Promise.withResolvers<void>();
+    await page.route('**/*', async route => {
+      if (route.request().resourceType() === 'script') {
+        await code.promise;
+      }
+      await route.fallback();
+    });
+    try {
+      await page.goto('/', {waitUntil: 'commit'});
+      const toggle = page.locator(toggleSelector);
+      await expect(toggle).toBeVisible();
+      await expect(toggle).toHaveAttribute('aria-expanded', String(choice === 'open' && !isMobile));
+      await expect(toggle).not.toHaveAttribute('aria-pressed');
+      await settlePaint(page);
+      code.resolve();
+      await waitForHydration(page);
+      await page.evaluate(() => document.fonts.ready);
+      await settlePaint(page);
+      await expectStable(page);
+    } finally {
+      code.resolve();
+    }
+  });
+}
+
+test('the sidebar opens and closes at the same point without displacing the other bar controls', async ({
+  page,
+  isMobile
+}) => {
+  await openNotebookText(page, 'sidebar-layout.typerion.md', FRAME_NOTEBOOK);
+  await expect(page.locator('[data-draft-title] button')).toBeEnabled();
+  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const sidebar = await openSidebar(page);
+  const close = sidebar.getByRole('button', {name: 'Hide sidebar', exact: true});
+  const openBox = await close.boundingBox();
+  const actionIcon = sidebar.getByRole('button', {name: 'New notebook', exact: true}).locator('svg');
+  const iconBox = (await actionIcon.boundingBox())!;
+  expect(openBox!.x + openBox!.width / 2).toBeCloseTo(iconBox.x + iconBox.width / 2, 1);
+  const bar = page.locator('[data-page-bar]');
+  const title = bar.locator('[data-draft-title] button');
+  const status = bar.locator('[data-save-state]');
+  const controls = isMobile ? bar.getByRole('button', {name: 'More actions'}) : bar.getByRole('radiogroup');
+  const before = [await title.boundingBox(), await status.boundingBox(), await controls.boundingBox()];
+  const sidebarWidth = (await sidebar.boundingBox())!.width;
+  await page.mouse.move(0, 200);
+  const openTint = await close.evaluate(element => getComputedStyle(element).backgroundImage);
+  await close.click();
+  const opener = bar.getByRole('button', {name: 'Show sidebar', exact: true});
+  await expect(opener).toBeVisible();
+  expect(await opener.boundingBox()).toEqual(openBox);
+  await expect(opener).toHaveAttribute('aria-expanded', 'false');
+  await expect(opener).not.toHaveAttribute('aria-pressed');
+  await page.mouse.move(0, 200);
+  expect(await opener.evaluate(element => getComputedStyle(element).backgroundImage)).toBe(openTint);
+  const after = [await title.boundingBox(), await status.boundingBox(), await controls.boundingBox()];
+  for (const [index, box] of after.entries()) {
+    expect(box!.y).toBe(before[index]!.y);
+    expect(Math.abs(box!.x - before[index]!.x)).toBeLessThanOrEqual(isMobile ? 0 : sidebarWidth);
+  }
+  expect(after[2]).toEqual(before[2]);
+  expect(after[0]!.x).toBeGreaterThanOrEqual(openBox!.x + openBox!.width);
+  const reopened = await openSidebar(page);
+  expect(await reopened.getByRole('button', {name: 'Hide sidebar', exact: true}).boundingBox()).toEqual(
+    openBox
+  );
 });
 
 test('Preview lines up prose, controls and a small table without changing Edit geometry', async ({page}) => {

@@ -30,7 +30,7 @@ const NATIVE_CONTROLS = '[role="dialog"] :is(button, a[href])';
 
 test('only one drawer is in reach at each frame of the native handoff, and taps and focus carry over', async () => {
   const shell = await renderEarlyShell();
-  await page.getByRole('button', {name: 'Open sidebar'}).click();
+  await page.getByRole('button', {name: 'Show sidebar'}).click();
   const early = page.getByRole('navigation', {name: 'Your notebooks'});
   await expect.poll(() => early.element().getBoundingClientRect().left).toBe(0);
   const frames = traceHandoff(early.element());
@@ -44,17 +44,17 @@ test('only one drawer is in reach at each frame of the native handoff, and taps 
 test('keyboard focus in the early drawer moves to the same control in the native drawer', async () => {
   const shell = await renderEarlyShell();
   await userEvent.tab();
-  const toggle = page.getByRole('button', {name: 'Open sidebar'});
+  const toggle = page.getByRole('button', {name: 'Show sidebar'});
   await expect.element(toggle).toHaveFocus();
   await userEvent.keyboard('{Enter}');
   const close = page
     .getByRole('navigation', {name: 'Your notebooks'})
-    .getByRole('button', {name: 'Close sidebar'});
+    .getByRole('button', {name: 'Hide sidebar'});
   await expect.element(close).toHaveFocus();
   await shell.hydrate();
   await expect.poll(() => document.documentElement.dataset.sidebarDrawer).toBeUndefined();
   await expect
-    .element(page.getByRole('dialog', {name: 'Your notebooks'}).getByRole('button', {name: 'Close sidebar'}))
+    .element(page.getByRole('dialog', {name: 'Your notebooks'}).getByRole('button', {name: 'Hide sidebar'}))
     .toHaveFocus();
 });
 
@@ -67,7 +67,7 @@ test('the native drawer still takes over with focus in it when nothing marks the
   await shell.hydrate();
   await expect.poll(() => document.documentElement.dataset.sidebarDrawer).toBeUndefined();
   const drawer = page.getByRole('dialog', {name: 'Your notebooks'});
-  await expect.element(drawer.getByRole('button', {name: 'Close sidebar'})).toHaveFocus();
+  await expect.element(drawer.getByRole('button', {name: 'Hide sidebar'})).toHaveFocus();
   await userEvent.keyboard('{Enter}');
   await expect.element(drawer).not.toBeInTheDocument();
 });
@@ -78,7 +78,7 @@ test('a press after keyboard focus in the early drawer lands on an available nat
   await userEvent.tab();
   await userEvent.keyboard('{Enter}');
   const early = page.getByRole('navigation', {name: 'Your notebooks'});
-  await expect.element(early.getByRole('button', {name: 'Close sidebar'})).toHaveFocus();
+  await expect.element(early.getByRole('button', {name: 'Hide sidebar'})).toHaveFocus();
   // The early drawer itself, since the covered native drawer holds a navigation of the same name.
   const earlyNav = early.element();
   await shell.hydrate();
@@ -92,7 +92,7 @@ test('a press after keyboard focus in the early drawer lands on an available nat
 test('a drawer closed during the handoff slides in when it opens again', async () => {
   const shell = await renderEarlyShell();
   holdOffInert(shell.container);
-  await page.getByRole('button', {name: 'Open sidebar'}).click();
+  await page.getByRole('button', {name: 'Show sidebar'}).click();
   await expect.poll(() => document.documentElement.dataset.sidebarDrawer).toBe('early');
   await shell.hydrate();
   await expect.poll(() => document.querySelector(DRAWER_SELECTOR)).not.toBeNull();
@@ -101,7 +101,7 @@ test('a drawer closed during the handoff slides in when it opens again', async (
   await expect.poll(() => document.querySelector(DRAWER_SELECTOR)).toBeNull();
   await expect.poll(() => document.documentElement.dataset.sidebarDrawer).toBeUndefined();
   const edges = traceDrawerEdge();
-  await page.getByRole('button', {name: 'Open sidebar'}).click();
+  await page.getByRole('button', {name: 'Show sidebar'}).click();
   await expect.poll(() => document.querySelector(DRAWER_SELECTOR)?.getBoundingClientRect().left).toBe(0);
   expect((await edges.stop()).some(left => left < 0)).toBe(true);
 });

@@ -40,7 +40,7 @@ test('the sidebar gear opens local appearance and editor settings, and every dis
       </AppShell>
     </AppProvider>
   );
-  await userEvent.click(screen.getByRole('button', {name: 'Open sidebar', exact: true}));
+  await userEvent.click(screen.getByRole('button', {name: 'Show sidebar', exact: true}));
   const gear = screen.getByRole('button', {name: 'Settings', exact: true});
   await userEvent.click(gear);
   await expect.element(screen.getByRole('dialog', {name: 'Settings'})).toBeVisible();

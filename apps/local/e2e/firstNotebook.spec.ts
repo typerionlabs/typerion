@@ -84,7 +84,7 @@ test('the default sidebar paints its kept row before hydration without moving it
   try {
     await page.goto(notebookPath, {waitUntil: 'commit'});
     await page.waitForFunction(() => document.readyState !== 'loading');
-    const opener = page.getByRole('button', {name: 'Open sidebar', exact: true});
+    const opener = page.getByRole('button', {name: 'Show sidebar', exact: true});
     if (await opener.isVisible()) {
       await opener.click();
     }

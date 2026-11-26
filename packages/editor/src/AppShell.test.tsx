@@ -121,7 +121,7 @@ test('a first-visit sidebar stays closed until its button or lasting shortcut to
   const screen = await render(<ShellPage currentId={undefined} />);
   const sidebar = screen.getByRole('navigation', {name: 'Your notebooks', includeHidden: true});
   await expect.element(sidebar).not.toBeVisible();
-  await screen.getByRole('button', {name: 'Open sidebar'}).click();
+  await screen.getByRole('button', {name: 'Show sidebar'}).click();
   await expect.element(sidebar).toBeVisible();
   expect(localStorage.getItem(SIDEBAR_CHROME.storageKey)).toBe('open');
   await userEvent.keyboard('{ControlOrMeta>}b{/ControlOrMeta}');
@@ -132,7 +132,7 @@ test('a first-visit sidebar stays closed until its button or lasting shortcut to
 test('opening a saved notebook retires the phone drawer across distinct route shells', async () => {
   await prepareShell(PHONE, 'closed');
   const screen = await render(<RoutedPage />);
-  await screen.getByRole('button', {name: 'Open sidebar'}).click();
+  await screen.getByRole('button', {name: 'Show sidebar'}).click();
   const drawer = screen.getByRole('dialog', {name: 'Your notebooks'});
   await expect.element(drawer).toBeVisible();
   await drawer.getByRole('link', {name: 'sample', exact: true}).click();
@@ -143,7 +143,7 @@ test('opening a saved notebook retires the phone drawer across distinct route sh
 test('Escape and an actual notebook change close the phone drawer and restore its trigger', async () => {
   await prepareShell(PHONE, 'closed');
   const screen = await render(<ShellPage currentId="sample" />);
-  const trigger = screen.getByRole('button', {name: 'Open sidebar'});
+  const trigger = screen.getByRole('button', {name: 'Show sidebar'});
   await trigger.click();
   const drawer = screen.getByRole('dialog', {name: 'Your notebooks'});
   await expect.element(drawer).toBeVisible();
@@ -166,14 +166,14 @@ test('crossing the column breakpoint keeps its desktop choice without rememberin
   const screen = await render(<ShellPage currentId={undefined} />);
   await expect.element(screen.getByRole('navigation', {name: 'Your notebooks'})).toBeVisible();
   await page.viewport(PHONE.width, PHONE.height);
-  await screen.getByRole('button', {name: 'Open sidebar'}).click();
+  await screen.getByRole('button', {name: 'Show sidebar'}).click();
   await expect.element(screen.getByRole('dialog', {name: 'Your notebooks'})).toBeVisible();
   await page.viewport(DESKTOP.width, DESKTOP.height);
   await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
   await expect.element(screen.getByRole('navigation', {name: 'Your notebooks'})).toBeVisible();
   await page.viewport(PHONE.width, PHONE.height);
   await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
-  await expect.element(screen.getByRole('button', {name: 'Open sidebar'})).toBeVisible();
+  await expect.element(screen.getByRole('button', {name: 'Show sidebar'})).toBeVisible();
   expect(localStorage.getItem(SIDEBAR_CHROME.storageKey)).toBe('open');
 });
 
@@ -432,7 +432,7 @@ test('the phone drawer reuses the shell group queries', async () => {
   };
   const screen = await render(<GroupedShell host={host} queryClient={new QueryClient()} />);
   await expect.poll(() => list.mock.calls.length).toBe(1);
-  await screen.getByRole('button', {name: 'Open sidebar'}).click();
+  await screen.getByRole('button', {name: 'Show sidebar'}).click();
   const drawer = screen.getByRole('dialog', {name: 'Your notebooks'});
   await expect.element(drawer.getByRole('link', {name: 'Shared row'})).toBeVisible();
   expect(list).toHaveBeenCalledTimes(1);

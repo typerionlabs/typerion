@@ -118,7 +118,7 @@ for (const colorScheme of COLOR_SCHEMES) {
     const sidebar = await openSidebar(page);
     expect(await readViolations(page)).toEqual([]);
     if (test.info().project.use.isMobile === true) {
-      await sidebar.getByRole('button', {name: 'Close sidebar', exact: true}).click();
+      await sidebar.getByRole('button', {name: 'Hide sidebar', exact: true}).click();
       await expect(sidebar).toBeHidden();
     }
 

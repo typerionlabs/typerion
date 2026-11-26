@@ -49,8 +49,8 @@ export const SIDEBAR_CHROME = {
   storageKey: 'typerion:sidebar',
   columnQuery: `(min-width: ${breakpoints.sidebar})`,
   sidebarId: 'notebooks-sidebar',
-  openLabel: 'Open sidebar',
-  closeLabel: 'Close sidebar',
+  openLabel: 'Show sidebar',
+  closeLabel: 'Hide sidebar',
   earlyDrawer: 'early',
   earlyDrawerClosing: 'closing',
   liveAttribute: 'data-shell-live',
@@ -176,12 +176,7 @@ function installSidebar(
       ? root.dataset.sidebar === 'open'
       : root.dataset.sidebarDrawer === config.earlyDrawer;
     for (const toggle of document.querySelectorAll('[data-sidebar-toggle]')) {
-      toggle.setAttribute('aria-pressed', String(isShown));
-      if (isColumn) {
-        toggle.setAttribute('aria-expanded', String(isShown));
-      } else {
-        toggle.removeAttribute('aria-expanded');
-      }
+      toggle.setAttribute('aria-expanded', String(isShown));
       toggle.setAttribute('aria-label', isShown ? config.closeLabel : config.openLabel);
     }
   };

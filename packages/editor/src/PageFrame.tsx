@@ -377,9 +377,8 @@ const bar = css({
   containerType: 'inline-size'
 });
 /**
- * The bar's start clips what it can't fit, so nothing in it ever runs under the mode switch or the
- * end. Its padding, a focus ring's reach that its margin takes back, keeps its first control's ring
- * inside the clip.
+ * The bar's start clips what cannot fit beside its end. Its padding keeps the first control's focus
+ * ring and the inset sidebar toggle inside that clip.
  */
 const barStart = css({
   display: 'flex',
@@ -389,7 +388,9 @@ const barStart = css({
   minWidth: 'none',
   overflowX: 'clip',
   paddingInline: 'calc(token(borderWidths.focusRing) + token(spacing.focusRing.offset))',
-  marginInline: 'calc(-1 * (token(borderWidths.focusRing) + token(spacing.focusRing.offset)))'
+  marginInline: 'calc(-1 * (token(borderWidths.focusRing) + token(spacing.focusRing.offset)))',
+  paddingInlineStart: 'pageBar.inline',
+  marginInlineStart: '-pageBar.inline'
 });
 const barName = css({
   anchorScope: '--save-status-word, --save-status-start',

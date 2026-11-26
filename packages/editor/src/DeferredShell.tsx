@@ -107,8 +107,8 @@ function SidebarSkeleton() {
   return (
     <>
       <div ref={headerRef} className={brandRow}>
-        <SidebarBrand />
         <SidebarToggle placement="sidebar" />
+        <SidebarBrand />
       </div>
       <span role="status" className={screenReaderOnly}>
         Opening sidebar…

@@ -30,7 +30,7 @@ test('keyboard-only visitors can find and leave panels, modes, dialogs and cell 
   await page.setViewportSize({width: 390, height: 844});
   await openNotebookText(page, 'keyboard.typerion.md', NOTEBOOK);
   await expect(page.getByRole('article', {name: 'Cell answer', exact: true})).toBeVisible();
-  const sidebarToggle = page.getByRole('button', {name: 'Open sidebar', exact: true});
+  const sidebarToggle = page.getByRole('button', {name: 'Show sidebar', exact: true});
   await tabTo(page, sidebarToggle);
   await page.keyboard.press('Enter');
   const sidebar = page.getByRole('dialog', {name: 'Your notebooks', exact: true});

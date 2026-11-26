@@ -63,11 +63,11 @@ test('an early touch opens the drawer and the native drawer takes over without l
   const code = await holdAppCode(page);
   try {
     await page.goto('/', {waitUntil: 'commit'});
-    await page.getByRole('button', {name: 'Open sidebar', exact: true}).tap();
+    await page.getByRole('button', {name: 'Show sidebar', exact: true}).tap();
     const early = page.locator(EARLY_SELECTOR);
     const content = page.getByRole('main', {includeHidden: true}).locator('..');
     await expect(early).toBeVisible();
-    await expect(early.getByRole('button', {name: 'Close sidebar', exact: true})).toBeVisible();
+    await expect(early.getByRole('button', {name: 'Hide sidebar', exact: true})).toBeVisible();
     await expect(content).toHaveAttribute('inert', '');
     code.resolve();
     await expect(page.getByRole('dialog', {name: DRAWER_LABEL, exact: true})).toBeVisible({
@@ -84,7 +84,7 @@ test('Escape and the close button dismiss the early drawer and hydration keeps i
   const code = await holdAppCode(page);
   try {
     await page.goto('/', {waitUntil: 'commit'});
-    const toggle = page.getByRole('button', {name: 'Open sidebar', exact: true});
+    const toggle = page.getByRole('button', {name: 'Show sidebar', exact: true});
     const early = page.locator(EARLY_SELECTOR);
     await toggle.tap();
     await expect(early).toBeVisible();
@@ -92,7 +92,7 @@ test('Escape and the close button dismiss the early drawer and hydration keeps i
     await expect(early).toBeHidden();
     await toggle.tap();
     await expect.poll(async () => (await early.boundingBox())?.x).toBe(0);
-    await early.getByRole('button', {name: 'Close sidebar', exact: true}).tap();
+    await early.getByRole('button', {name: 'Hide sidebar', exact: true}).tap();
     await expect(early).toBeHidden();
     await expect(page.getByRole('main', {includeHidden: true}).locator('..')).not.toHaveAttribute(
       'inert',
@@ -108,12 +108,12 @@ test('Escape and the close button dismiss the early drawer and hydration keeps i
 
 test('the early drawer slides monotonically in and out at the native drawer speed', async ({page}) => {
   await gotoHydrated(page, '/');
-  const toggle = page.getByRole('button', {name: 'Open sidebar', exact: true});
+  const toggle = page.getByRole('button', {name: 'Show sidebar', exact: true});
   const appIn = await traceSlide(page, () => toggle.tap());
   const appOut = await traceSlide(page, () =>
     page
       .getByRole('dialog', {name: DRAWER_LABEL, exact: true})
-      .getByRole('button', {name: 'Close sidebar', exact: true})
+      .getByRole('button', {name: 'Hide sidebar', exact: true})
       .tap()
   );
   const code = await holdAppCode(page);
@@ -151,7 +151,7 @@ test('native entry stays behind the early edge and takes its settled place durin
   try {
     await page.goto('/', {waitUntil: 'commit'});
     const frames = await traceSlide(page, async () => {
-      await page.getByRole('button', {name: 'Open sidebar', exact: true}).tap();
+      await page.getByRole('button', {name: 'Show sidebar', exact: true}).tap();
       code.resolve();
       await expect(page.locator(EARLY_OPEN_SELECTOR)).toHaveCount(0, {timeout: NATIVE_HANDOFF_MS});
     });
@@ -186,7 +186,7 @@ test('keyboard focus on one of two same-titled notebooks moves to that notebook 
   const code = await holdAppCode(page);
   try {
     await page.goto('/', {waitUntil: 'commit'});
-    await page.getByRole('button', {name: 'Open sidebar', exact: true}).focus();
+    await page.getByRole('button', {name: 'Show sidebar', exact: true}).focus();
     await page.keyboard.press('Enter');
     code.resolve();
     await waitForHydration(page);
@@ -219,7 +219,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     const code = await holdAppCode(page);
     try {
       await page.goto('/', {waitUntil: 'commit'});
-      await page.getByRole('button', {name: 'Open sidebar', exact: true}).tap();
+      await page.getByRole('button', {name: 'Show sidebar', exact: true}).tap();
       code.resolve();
       await waitForHydration(page);
       const early = page.locator(EARLY_SELECTOR);

@@ -115,7 +115,7 @@ test('a coarse refusal stays explained and prevents creation or a picker', async
     home.getByText(REFUSAL, {exact: true}),
     protocol
   );
-  await tapFinger(screen.getByRole('button', {name: 'Open sidebar', exact: true}).element(), protocol);
+  await tapFinger(screen.getByRole('button', {name: 'Show sidebar', exact: true}).element(), protocol);
   const drawer = screen.getByRole('dialog', {name: 'Your notebooks', exact: true});
   await expect.element(drawer).toBeVisible();
   await expect

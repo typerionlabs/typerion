@@ -1,9 +1,10 @@
 import type {HotkeyChord} from '@tanstack/react-hotkeys';
-import {useContext, useEffect} from 'react';
+import {useContext, useEffect, useRef, useState} from 'react';
 import type {ReactNode} from 'react';
 import {TooltipTrigger, TooltipTriggerStateContext} from 'react-aria-components';
 import {flushSync} from 'react-dom';
 
+import {useMediaQuery} from '#/lib/mediaQuery.ts';
 import {TOOLTIP_DELAY_MS, useTooltipPopup} from '#/tooltipLoad.ts';
 import {tooltip} from '#styled-system/recipes/index.js';
 
@@ -30,9 +31,26 @@ export type TooltipProps = {
  */
 export function Tooltip({label, shortcut, isDisabled, children}: TooltipProps) {
   const {Popup, startLoad} = useTooltipPopup();
+  const anchor = useRef<HTMLSpanElement>(null);
+  const [isOpen, setIsOpen] = useState(false);
+  const canHover = useMediaQuery('(hover: hover)');
   return (
-    <span className={tooltip().anchor} onPointerEnter={startLoad} onFocus={startLoad}>
-      <TooltipTrigger delay={TOOLTIP_DELAY_MS} isDisabled={isDisabled}>
+    <span ref={anchor} className={tooltip().anchor} onPointerEnter={startLoad} onFocus={startLoad}>
+      <TooltipTrigger
+        delay={TOOLTIP_DELAY_MS}
+        isDisabled={isDisabled}
+        trigger={canHover ? undefined : 'focus'}
+        isOpen={isOpen}
+        onOpenChange={next => {
+          // The browser retains an early tap that React Aria's cold focus tracking has not seen.
+          const active = anchor.current?.ownerDocument.activeElement;
+          const hasKeyboardFocus =
+            active instanceof Element &&
+            anchor.current?.contains(active) === true &&
+            active.matches(':focus-visible');
+          setIsOpen(next && (canHover || hasKeyboardFocus));
+        }}
+      >
         {children}
         <TooltipEscape />
         {Popup !== undefined && <Popup label={label} shortcut={shortcut} kind="name" />}
