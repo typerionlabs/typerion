@@ -1741,11 +1741,12 @@ The notebook's check line reserves one line before its first result. Its visible
 left edge through pending states, results and changing timing digits. A separate live outcome omits
 timings, so routine rechecks with the same outcome stay quiet for screen readers.
 
-An explicit Run announces one polite outcome without moving focus. A single cell names its console
-line count, exports or first error line. A run with several cells counts the cells that ran and failed
-and names the first failure. A blocked run announces its type-error count, including on repeated
-presses. Successful control reruns and recorded output becoming live stay quiet. New control-driven
-failures still name the failed cell once.
+An explicit Run announces one polite outcome without moving focus. A single cell speaks a short
+console result or export value, or counts console lines, exports or table rows. Long results stay
+in the named output region after the cell's source. Run all counts the cells that ran, says whether
+any failed and names the first failure. A one-cell batch also includes its short outcome.
+A blocked run announces its type-error count, including on repeated presses. Successful control
+reruns stay quiet. New control-driven failures still name the failed cell once.
 Refusal reasons remain in a named note in the cell, and runtime errors in a named error group, without
 another live announcement. Both remain readable in a text cell's prose and editing modes.
 Data work coalesced with a refused cell run announces only new failures, not a second success summary.
@@ -1756,8 +1757,10 @@ Figures expose their cell name and the drawing's accessible name outside the san
 descriptions, Plotly alt text and SVG descriptions take precedence over generated names. Otherwise
 charts use the titles, axes and mark kinds their readers know. A chart with data points to Show data.
 Views name their canvas, SVG or image, and diagrams name their kind unless Mermaid supplies accessible
-words. Loading and failed figures have words without changing their visible layout. The notebook
-format has no dedicated figure-description field.
+words. A figure replaces its loading name with its drawn description and speaks that description
+once. Resize reports, reactive redraws and remounting the same result in Preview do not repeat it.
+Loading and failed figures have words without changing their visible layout. The notebook format
+has no dedicated figure-description field.
 
 Dev e2e runs isolate Vite dependency caches and test artifacts by port. Built e2e runs also keep
 each app build under `apps/local/dist/e2e-built/<port>`, so two port pairs can run side by side.

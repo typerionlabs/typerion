@@ -1,6 +1,6 @@
 import '#/index.css';
 import type * as Runtime from '@typerionlabs/runtime';
-import {Button} from '@typerionlabs/ui';
+import {announce, Button} from '@typerionlabs/ui';
 import {useState} from 'react';
 import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
@@ -10,6 +10,7 @@ import type {Locator} from 'vitest/browser';
 import {createDeferred} from '#/async.fixture.ts';
 import {DisplayFrame} from '#/DisplayFrame.tsx';
 import {readFrameHeight, rememberFrameHeight} from '#/lib/frameHeights.ts';
+import {recordLiveSpeech} from '#/liveSpeech.fixture.ts';
 import {renderRunnablePage} from '#/runtimePage.fixture.tsx';
 import {SANDBOX_PORT} from '#/sandbox.fixture.ts';
 
@@ -237,6 +238,52 @@ test('a figure opens at the height it last drew at here, with its loading line i
       columnWidth
     })
   ).toBe(200);
+});
+
+test('a drawn description replaces loading and is spoken once despite repeated size reports', async () => {
+  announce('');
+  const display = {...LIVE_FIGURE};
+  const screen = await render(
+    <DisplayFrame
+      cellName="weather"
+      sandboxOrigin={window.location.origin}
+      display={display}
+      picking={undefined}
+      renderFoot={() => undefined}
+    />
+  );
+  const speech = recordLiveSpeech();
+  onTestFinished(speech.stop);
+  await expect.element(screen.getByTitle('Figure of cell weather')).toBeInTheDocument();
+  const frame = screen.getByTitle('Figure of cell weather').element() as HTMLIFrameElement;
+  await reportHeight(frame, {height: 24, isPending: true});
+  await expect.element(screen.getByRole('figure', {name: 'Loading figure of cell weather'})).toBeVisible();
+  expect(speech.read()).toEqual([]);
+  const report = {height: 200, isPending: false, accessibleName: 'Rain above the valley'};
+  await reportHeight(frame, report);
+  await expect
+    .element(screen.getByRole('figure', {name: 'Rain above the valley. Cell weather.'}))
+    .toBeVisible();
+  await expect.poll(() => speech.read()).toEqual(['Rain above the valley. Cell weather.']);
+  expect(screen.getByText('Loading the figure…').query()).toBeNull();
+  await reportHeight(frame, {...report, height: 210});
+  await settleViewport();
+  expect(speech.read()).toEqual(['Rain above the valley. Cell weather.']);
+  await screen.unmount();
+  const remounted = await render(
+    <DisplayFrame
+      cellName="weather"
+      sandboxOrigin={window.location.origin}
+      display={display}
+      picking={undefined}
+      renderFoot={() => undefined}
+    />
+  );
+  await expect.element(remounted.getByTitle('Figure of cell weather')).toBeInTheDocument();
+  const nextFrame = remounted.getByTitle('Figure of cell weather').element() as HTMLIFrameElement;
+  await reportHeight(nextFrame, report);
+  await settleViewport();
+  expect(speech.read()).toEqual(['Rain above the valley. Cell weather.']);
 });
 
 test('an off-screen figure reserves its height without a frame until its box nears the screen', async () => {
@@ -671,7 +718,7 @@ async function settleViewport(): Promise<void> {
 /** @sideEffect Sends a native height message from the same-origin report frame. */
 async function reportHeight(
   frame: HTMLIFrameElement,
-  report: {height: number; isPending: boolean}
+  report: {height: number; isPending: boolean; accessibleName?: string}
 ): Promise<void> {
   await vi.waitFor(() => {
     expect(frame.contentDocument?.URL).toBe(frame.src);

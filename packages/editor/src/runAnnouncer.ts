@@ -16,10 +16,10 @@ import type {RunStore} from '#/runStore.ts';
  */
 
 /**
- * How much of a run is spoken: its summary, only its failures, the failures of the run a page opens
- * with as one sentence when it ends, or nothing.
+ * How much of a run is spoken: a cell's summary, a batch's count, only its failures, the opening's
+ * failures as one sentence, or nothing.
  */
-export type RunSpeech = 'summary' | 'failures' | 'opening' | 'silent';
+export type RunSpeech = 'summary' | 'batch' | 'failures' | 'opening' | 'silent';
 
 /** Each cell's last outcome in one run, so a cell that reports twice counts once. */
 type RunTally = {
@@ -85,6 +85,9 @@ type AnnouncerState = {
 
 /** How many failed cells a summary names before it counts the rest. */
 const NAMED_FAILURES = 3;
+
+/** Longer results are counted, so a console dump never monopolizes the reader's speech. */
+const SHORT_RESULT_LENGTH = 120;
 
 /**
  * How long a page goes without a cell settling, after its first run ends, before its opening is over. A
@@ -308,7 +311,7 @@ function createTally(speech: RunSpeech): RunTally {
 
 /** What a run says as it ends: a pressed run its summary, the opening run its failures if any. */
 function describeEnd(tally: RunTally): string | undefined {
-  if (tally.speech === 'summary') {
+  if (tally.speech === 'summary' || tally.speech === 'batch') {
     return describeRun(tally);
   }
   if (tally.speech !== 'opening' || tally.failed.size === 0) {
@@ -319,38 +322,75 @@ function describeEnd(tally: RunTally): string | undefined {
 }
 
 /** A pressed run names its lone cell's outcome, or counts the run and names its first failure. */
-function describeRun({ran, failed, skipped}: RunTally): string | undefined {
+function describeRun({ran, failed, skipped, speech}: RunTally): string | undefined {
   const skippedText = describeSkipped(skipped.size, ran.size === 0 ? 'alone' : 'after');
   const [only] = ran.size === 1 ? ran : [];
-  const ranText = only === undefined ? describeRanCells(ran.size, failed) : describeLoneCell(only, failed);
-  const parts = [ranText, skippedText].filter(part => part !== undefined);
+  const ranText =
+    only !== undefined && speech === 'summary'
+      ? describeLoneCell(only, failed)
+      : describeRanCells(ran.size, failed);
+  const result =
+    only !== undefined && speech === 'batch' && failed.size === 0
+      ? describeLoneCell(only, failed)
+      : undefined;
+  const parts = [ranText, result, skippedText].filter(part => part !== undefined);
   return parts.length === 0 ? undefined : parts.join(' ');
 }
 
 function describeLoneCell([cellName, cell]: readonly [string, CellRun], failed: ReadonlySet<string>): string {
   if (failed.has(cellName)) {
-    const firstLine = cell.error?.split(/\r?\n/, 1)[0]?.trim();
-    return firstLine ? `Cell ${cellName} failed: ${firstLine}` : describeFailure(cellName);
+    const firstLine = readShortResult(cell.error?.split(/\r?\n/, 1)[0] ?? '');
+    return firstLine === undefined ? describeFailure(cellName) : `Cell ${cellName} failed: ${firstLine}`;
   }
-  const lines = cell.logs.length + cell.omittedLogs;
-  if (lines > 0) {
-    return `Cell ${cellName} ran. ${lines} console ${lines === 1 ? 'line' : 'lines'}.`;
-  }
-  if (cell.exports.length > 0) {
-    return `Cell ${cellName} ran. Exports ${cell.exports.map(value => value.name).join(', ')}.`;
-  }
-  return `Cell ${cellName} ran.`;
+  return `Cell ${cellName} ${describeCellResult(cell)}`;
 }
 
-/** Two cells or more, as one is a lone cell, or `undefined` for none. */
+function describeCellResult(cell: CellRun): string {
+  if (cell.display?.kind === 'table') {
+    const count = cell.display.rowCount;
+    return `finished. ${count} ${count === 1 ? 'row' : 'rows'}.`;
+  }
+  return describeLogs(cell) ?? describeExports(cell.exports);
+}
+
+function describeLogs(cell: CellRun): string | undefined {
+  const lines = cell.logs.length + cell.omittedLogs;
+  if (lines === 1) {
+    const text = readShortResult(cell.logs[0]?.text ?? '');
+    if (text !== undefined) {
+      return `finished: ${text}`;
+    }
+  }
+  if (lines > 0) {
+    return `finished. ${lines} console ${lines === 1 ? 'line' : 'lines'}.`;
+  }
+  return undefined;
+}
+
+function describeExports(exports: CellRun['exports']): string {
+  const [only] = exports;
+  if (exports.length === 1 && only !== undefined) {
+    const text = readShortResult(`${only.name} = ${only.preview}`);
+    if (text !== undefined) {
+      return `finished: ${text}`;
+    }
+  }
+  if (exports.length > 0) {
+    return `finished. ${exports.length} ${exports.length === 1 ? 'export' : 'exports'}.`;
+  }
+  return 'ran.';
+}
+
+/** Counts only cells that reported an outcome, including failures. */
 function describeRanCells(count: number, failed: ReadonlySet<string>): string | undefined {
   if (count === 0) {
     return undefined;
   }
+  const cells = count === 1 ? '1 cell' : `${count} cells`;
   if (failed.size === 0) {
-    return `${count} cells ran.`;
+    return `${cells} ran, none failed.`;
   }
-  return `${count} cells ran, ${failed.size} failed. First failure: ${failed.values().next().value}.`;
+  return `${cells} ran, ${failed.size} failed. First failure: ${failed.values().next().value}.`;
 }
 
 function describeSkipped(count: number, place: 'alone' | 'after'): string | undefined {
@@ -365,6 +405,14 @@ function describeSkipped(count: number, place: 'alone' | 'after'): string | unde
 
 function describeFailure(cellName: string): string {
   return `Cell ${cellName} failed.`;
+}
+
+function readShortResult(text: string): string | undefined {
+  if (text.length > SHORT_RESULT_LENGTH) {
+    return undefined;
+  }
+  const short = text.replace(/\s+/g, ' ').trim();
+  return short === '' ? undefined : short;
 }
 
 /** `a`, `a and b`, `a, b and c`, or the first few and how many more. */

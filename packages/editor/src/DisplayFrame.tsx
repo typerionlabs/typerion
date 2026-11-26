@@ -22,7 +22,7 @@ import type {
   FrameTheme,
   RuntimeHost
 } from '@typerionlabs/runtime';
-import {Button, useIsHydrated} from '@typerionlabs/ui';
+import {announce, Button, useIsHydrated} from '@typerionlabs/ui';
 import {useEffect, useEffectEvent, useRef, useState} from 'react';
 import type {CSSProperties, ReactEventHandler, ReactNode, RefObject} from 'react';
 
@@ -88,6 +88,9 @@ const RESERVED_HEIGHT = '--reserved-frame-height';
 /** How long a frame whose chart library failed to load waits before its one fresh try, as a CDN recovers. */
 const RELOAD_DELAY_MS = 1500;
 
+/** Edit and Preview reuse a result, so remounting its frame must not repeat its description. */
+const SPOKEN_FIGURES = new WeakSet<FigureValue | DeferredFigure>();
+
 /*
  * Components.
  */
@@ -128,7 +131,7 @@ export function DisplayFrame({
 }) {
   const frameDocument = useFrameDocument(sandboxOrigin);
   const {frame, generation, isLoaded, reloadFrame} = frameDocument;
-  const {height, accessibleName} = useDisplayHeight({frame, sandboxOrigin, generation});
+  const {height, accessibleName} = useDisplayHeight({frame, sandboxOrigin, generation, cellName, display});
   // A chart's height follows its width alone, so the editor and a reader share one remembered height.
   const figureRef = useReservedHeight(
     {kind: 'display', mode: 'read', cellName},
@@ -431,18 +434,23 @@ function useShownDrawing({
   }, [frame, isLoaded, sandboxOrigin, drawing, theme, generation, redrawReport, cellName, onRedrawChart]);
 }
 
-/** @sideEffect Follows the mounted figure's size, shortcuts and pointer exits. */
+/** @sideEffect Follows the figure's size, speaks its first description and relays frame input. */
 function useDisplayHeight({
   frame,
   sandboxOrigin,
-  generation
+  generation,
+  cellName,
+  display
 }: {
   readonly frame: HTMLIFrameElement | null;
   readonly sandboxOrigin: string;
   readonly generation: number;
+  readonly cellName: string;
+  readonly display: FigureValue | DeferredFigure;
 }): {readonly height: number | undefined; readonly accessibleName: string | undefined} {
   const [height, setHeight] = useState<number | undefined>(undefined);
   const [accessibleName, setAccessibleName] = useState<string | undefined>();
+  const hasSpoken = useRef(false);
   useEffect(() => {
     if (frame === null) {
       return undefined;
@@ -452,6 +460,14 @@ function useDisplayHeight({
       if (!isPending) {
         setHeight(reported);
         setAccessibleName(accessibleName);
+        if (accessibleName !== undefined) {
+          const shouldSpeak = !hasSpoken.current && !SPOKEN_FIGURES.has(display);
+          hasSpoken.current = true;
+          SPOKEN_FIGURES.add(display);
+          if (shouldSpeak) {
+            announce(`${accessibleName}. Cell ${cellName}.`);
+          }
+        }
       }
     });
     const stopShortcuts = listenForFrameShortcuts(frame, sandboxOrigin);
@@ -461,7 +477,7 @@ function useDisplayHeight({
       stopShortcuts();
       stopPointer();
     };
-  }, [frame, sandboxOrigin, generation]);
+  }, [frame, sandboxOrigin, generation, cellName, display]);
   return {height, accessibleName};
 }
 

@@ -778,8 +778,6 @@ test(
     expect(box?.height).toBe(Math.ceil(100 + 0.5 * ((box?.width ?? 0) - 200)));
     await silent.unmount();
 
-    // A reader who hasn't acted hears nothing as the live run replaces the recording.
-    const speech = recordLiveSpeech();
     const live = await render(
       <NotebookReader
         source={source}
@@ -793,8 +791,6 @@ test(
     await expect
       .element(live.getByRole('figure', {name: 'Live star chart. Cell chart.'}), {timeout: LOAD_TIMEOUT_MS})
       .toBeInTheDocument();
-    speech.stop();
-    expect(speech.read()).toEqual([]);
   },
   TEST_TIMEOUT_MS
 );
