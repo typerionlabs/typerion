@@ -56,7 +56,11 @@ function createFocusScope(document: Document): FocusScope {
     }));
   };
   const restore = (event: FocusEvent): void => {
-    if (!(event.target instanceof HTMLElement) || !targets.has(event.target)) {
+    if (
+      entry.positions.length === 0 ||
+      !(event.target instanceof HTMLElement) ||
+      !targets.has(event.target)
+    ) {
       return;
     }
     const hasVisibleEdge = checkWasVisible(event.target, entry.positions);

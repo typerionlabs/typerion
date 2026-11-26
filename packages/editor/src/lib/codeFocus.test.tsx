@@ -40,7 +40,7 @@ test('Tab reveals the nearest edge of code entirely outside its scroll viewport'
   const screen = await render(
     <div style={{height: 250, overflow: 'auto'}}>
       <Button>Before distant code</Button>
-      <div style={{height: 350}} />
+      <div style={{height: '200vh'}} />
       <pre ref={trackCodeFocus} tabIndex={0} style={{height: 1000}}>
         Distant code.
       </pre>
@@ -49,9 +49,11 @@ test('Tab reveals the nearest edge of code entirely outside its scroll viewport'
     </div>
   );
   const scroller = screen.container.firstElementChild!;
+  const code = screen.container.querySelector('pre')!;
+  code.focus({preventScroll: true});
+  expect(scroller.scrollTop).toBe(0);
   await screen.getByRole('button', {name: 'Before distant code'}).click();
   await userEvent.keyboard('{Tab}');
-  const code = screen.container.querySelector('pre')!;
   await expect.element(code).toHaveFocus();
   const viewport = scroller.getBoundingClientRect();
   const codeTop = code.getBoundingClientRect().top;
