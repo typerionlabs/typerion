@@ -31,6 +31,10 @@ type Measurement = {
 };
 type LayoutWindow = Window & {layoutMeasurement?: Measurement};
 
+type SwitchWindow = Window & {
+  notebookSwitch?: {paints: string[]; isStopped: boolean; release: () => void};
+};
+
 /*
  * Constants.
  */
@@ -393,6 +397,54 @@ for (const persistence of ['saved', 'journal'] as const) {
   });
 }
 
+test('sidebar switches keep cached cells or visible placeholders until the editors paint', async ({page}) => {
+  await openNotebookText(page, 'first.typerion.md', NOTEBOOK);
+  await expect(page.getByRole('textbox', {name: 'Source of cell first', exact: true})).toBeVisible();
+  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
+  await openNotebookText(page, 'second.typerion.md', NOTEBOOK.replaceAll(TITLE, 'Another notebook'));
+  await expect(page.getByRole('textbox', {name: 'Source of cell first', exact: true})).toBeVisible();
+  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
+
+  for (const known of ['cached', 'unknown', 'cached'] as const) {
+    const target = known === 'cached' ? TITLE : 'Another notebook';
+    const sidebar = await openSidebar(page);
+    if (known === 'unknown') {
+      const href = await sidebar.getByRole('link', {name: target, exact: true}).getAttribute('href');
+      const notebookId = href!.split('/').at(-2)!;
+      await page.evaluate(notebookId => {
+        for (const key of Object.keys(sessionStorage)) {
+          if (key.startsWith('typerion:draft-heading:') && key.includes(notebookId)) {
+            sessionStorage.removeItem(key);
+          }
+        }
+      }, notebookId);
+    }
+    await page.evaluate(holdNotebookSwitch);
+    try {
+      await sidebar.getByRole('link', {name: target, exact: true}).click();
+      const pending = page.getByRole('region', {name: 'Notebook cells', exact: true});
+      await expect(pending).toBeVisible();
+      await settlePaint(page);
+      const paints = await page.evaluate(() => (window as SwitchWindow).notebookSwitch!.paints);
+      expect(paints).toContain(known);
+      expect(paints).not.toContain('blank');
+      await captureNotebookPaint(page, `switch-${known}`);
+    } finally {
+      await page.evaluate(() => (window as SwitchWindow).notebookSwitch!.release());
+    }
+    await expect(page.getByRole('textbox', {name: 'Title', exact: true})).toHaveValue(target);
+    await expect(page.getByRole('textbox', {name: 'Source of cell first', exact: true})).toBeVisible();
+    await settlePaint(page);
+    const paints = await page.evaluate(() => {
+      const state = (window as SwitchWindow).notebookSwitch!;
+      state.isStopped = true;
+      return state.paints;
+    });
+    expect(paints).not.toContain('blank');
+    expect(paints).toContain('editor');
+  }
+});
+
 test('Edit and Preview keep the heading and bar controls still in both directions', async ({
   page,
   isMobile
@@ -522,6 +574,53 @@ test('rechecks keep the status still and Preview keeps its returning cells still
 /*
  * Helpers.
  */
+
+/** @sideEffect Holds real IndexedDB reads and samples every frame of the resulting route transition. */
+async function holdNotebookSwitch(): Promise<void> {
+  const database = await new Promise<IDBDatabase>((resolve, reject) => {
+    const request = indexedDB.open('typerion');
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  const transaction = database.transaction('drafts', 'readwrite');
+  const state = {
+    paints: [] as string[],
+    isStopped: false,
+    isHeld: true,
+    release: () => {
+      state.isHeld = false;
+    }
+  };
+  (window as SwitchWindow).notebookSwitch = state;
+  transaction.oncomplete = () => database.close();
+  const keepBusy = (): void => {
+    if (state.isHeld) {
+      transaction.objectStore('drafts').get('').onsuccess = keepBusy;
+    }
+  };
+  keepBusy();
+  const sample = (): void => {
+    const pending = document.querySelector('[data-pending-cells]');
+    const readPaint = (): string => {
+      if (pending === null) {
+        return document.querySelector('[data-draft-cells] [data-cell]') === null ? 'blank' : 'editor';
+      }
+      if (pending.textContent?.trim() !== '') {
+        return 'cached';
+      }
+      const skeleton = pending.nextElementSibling?.firstElementChild;
+      if (skeleton !== undefined && skeleton !== null && getComputedStyle(skeleton).opacity === '1') {
+        return 'unknown';
+      }
+      return 'blank';
+    };
+    state.paints = [...state.paints, readPaint()];
+    if (!state.isStopped) {
+      requestAnimationFrame(sample);
+    }
+  };
+  requestAnimationFrame(sample);
+}
 
 /** @sideEffect Captures the known body and its pending replacement in both color schemes. */
 async function captureNotebookPaint(page: Page, stage: string): Promise<void> {

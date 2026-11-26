@@ -348,12 +348,12 @@ The save line reserves its room without claiming a save. Once its source is know
 `notebook={{title, summary}}` to keep the heading through Markdown preparation.
 Set the store's `draftSnapshotKey` to a stable owner-scoped namespace to keep heading and cell
 snapshots in this tab, independently of any public-summary cache. Heading snapshots keep unsaved
-titles and wrapping descriptions still on reload. A visual-only cell snapshot paints the known body
-before the editor loads, instead of flashing skeletons. It restores
+titles and wrapping descriptions still on reload and sidebar return visits. A visual-only cell
+snapshot paints the known body before the editor loads, instead of flashing skeletons. It restores
 only safe text and layout, never executable content, resource URLs, editable controls or floating
 tooltips and popovers. The stored notebook and recovery journal remain authoritative. Unknown bodies
-use the usual delayed skeletons.
-Navigating away removes these snapshots, so a later visit uses fresh notebook data.
+show their placeholders immediately and keep them until the first cells mount. Snapshots survive
+navigation within the tab and remain isolated by notebook and owner.
 
 ## Progress steps
 
@@ -1616,8 +1616,8 @@ with the cell output so loading the inspector never resets their state.
 
 App lists draw cached rows while refreshing and keep them beside a refresh error. Known-empty
 local lists show the empty state at once. An uncached account list uses delayed skeleton rows.
-Opening a draft keeps its listed title in the page bar and heading while blocks reserve its cell
-column. A local or cached opening that finishes within the delay never paints those blocks.
+Opening a draft keeps its listed title in the page bar and heading. Known cells paint from this tab's
+snapshot while fresh data opens. Unknown bodies show placeholder blocks until their cells mount.
 
 Notebook listings share the design system's `pageBody` frame: a centered 1200 px maximum, 16 px
 side padding, 32 px above the heading (20 px on phones), and 24 px between sections. `PageFrame`
