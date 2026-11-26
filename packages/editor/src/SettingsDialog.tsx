@@ -14,7 +14,7 @@ import {
   useShownTheme
 } from '@typerionlabs/ui';
 import type {SegmentOption} from '@typerionlabs/ui';
-import {use, useId} from 'react';
+import {useId} from 'react';
 
 import {useKeyBindings} from '#/keyBindings.ts';
 import {useAppDispatch} from '#/state/app.ts';
@@ -42,7 +42,6 @@ export function SettingsDialog({
   onExited,
   onNavigate,
   sections,
-  prepare,
   selected,
   onSectionChange
 }: {
@@ -51,16 +50,12 @@ export function SettingsDialog({
   onExited: () => void;
   onNavigate: () => void;
   sections: NonNullable<EditorHost['slots']>['settings'];
-  prepare: NonNullable<EditorHost['slots']>['prepareSettings'];
   selected: string | undefined;
   onSectionChange: (section: string | undefined) => void;
 }) {
   const hasSections = sections !== undefined && sections.length > 0;
   const isSheet = useIsSidePanelSheet();
   const headingId = useId();
-  if (prepare !== undefined) {
-    use(prepare());
-  }
   /** @sideEffect Changes Settings visibility. */
   const changeOpen = (isNextOpen: boolean): void => {
     onOpenChange(isNextOpen);

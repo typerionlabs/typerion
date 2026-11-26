@@ -144,7 +144,7 @@ export function DraftPending({
                 suppressHydrationWarning
               />
             </h1>
-            <p className={pageHeading.lede}>
+            <p className={pageHeading.lede} data-width="full">
               <span
                 className={pageHeading.line}
                 data-pending-summary
@@ -164,9 +164,9 @@ export function DraftPending({
             suppressHydrationWarning
           />
           <div className={unknownCells}>
-            <Skeleton shape="block" height="file.lines" />
-            <Skeleton shape="block" height="file.lines" />
-            <Skeleton shape="block" height="file.lines" />
+            <Skeleton shape="block" height="file.lines" className={pendingBlock} />
+            <Skeleton shape="block" height="file.lines" className={pendingBlock} />
+            <Skeleton shape="block" height="file.lines" className={pendingBlock} />
           </div>
         </div>
       </PageFrame>
@@ -191,6 +191,7 @@ const unknownCells = css({
   gap: 'notebook',
   '[data-pending-cells]:not(:empty) + &': {display: 'none'}
 });
+const pendingBlock = css({animation: 'none', opacity: 'inherit'});
 
 /*
  * Helpers.

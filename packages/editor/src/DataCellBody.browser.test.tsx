@@ -191,7 +191,7 @@ test(
 
     await userEvent.click(screen.getByRole('button', {name: 'Actions for cell measurements'}));
     await userEvent.click(screen.getByRole('menuitem', {name: 'Delete', exact: true}));
-    await userEvent.click(screen.getByRole('menuitem', {name: 'Press again to delete'}));
+    await userEvent.click(screen.getByRole('menuitem', {name: 'Confirm delete'}));
     await expect
       .element(screen.getByRole('grid', {name: 'Data of cell measurements'}))
       .not.toBeInTheDocument();

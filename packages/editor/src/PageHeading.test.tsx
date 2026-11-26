@@ -43,7 +43,9 @@ for (const summary of [SUMMARY, '']) {
       ];
       await edit.unmount();
 
-      const preview = await render(<PageHeading title={TITLE} lede={summary} lines="fields" />);
+      const preview = await render(
+        <PageHeading title={TITLE} lede={summary} lines="fields" ledeWidth="full" />
+      );
       const description = preview.container.querySelector('p > span');
       if (description === null) {
         throw new Error('Preview has no description line.');
@@ -81,6 +83,22 @@ test.each([1280, 1440, 1920, 390])(
     }
   }
 );
+
+test.each(WIDTHS)('at %i px descriptions fill their lines before wrapping', async width => {
+  const previous = {width: window.innerWidth, height: window.innerHeight};
+  onTestFinished(() => page.viewport(previous.width, previous.height));
+  await page.viewport(width, HEIGHT);
+  const lede =
+    'Interactive notebooks in your browser, with cells in TypeScript, Python, R, SQL and more. Your local drafts stay in this browser’s storage.';
+  const screen = await render(<PageHeading title="R packages" lede={lede} />);
+  await document.fonts.ready;
+  const description = screen.container.querySelector('p > span')!;
+  const range = document.createRange();
+  range.selectNodeContents(description);
+  const actual = [...range.getClientRects()].map(box => box.width);
+  description.parentElement!.style.textWrap = 'wrap';
+  expect(actual).toEqual([...range.getClientRects()].map(box => box.width));
+});
 
 test('a capped description keeps its width across fallback and web fonts', async () => {
   const previous = {width: window.innerWidth, height: window.innerHeight};

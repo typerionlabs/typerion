@@ -2,12 +2,13 @@ import '#/index.css';
 import {QueryClient} from '@tanstack/react-query';
 import {Button, Dialog, Link, LinkProvider, Menu, MenuItem, MenuTrigger} from '@typerionlabs/ui';
 import {useState} from 'react';
-import {expect, onTestFinished, test} from 'vitest';
+import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {page, userEvent} from 'vitest/browser';
 
 import {AppProvider, useApp} from '#/AppProvider.tsx';
 import {AppShell} from '#/AppShell.tsx';
+import {createDeferred} from '#/async.fixture.ts';
 import {createMemoryHost} from '#/host.fixture.ts';
 import {PageFrame} from '#/PageFrame.tsx';
 import type {PreferenceChange} from '#/types/preferences.ts';
@@ -59,6 +60,45 @@ test('a host menu opens the shared Settings dialog and dismissal returns to its 
   await userEvent.click(screen.getByRole('button', {name: 'Finish extra choices', exact: true}));
   await expect.element(opener).toHaveFocus();
 });
+
+test.each(['menu', 'address'] as const)(
+  'Settings from a %s waits for every host section before exposing its navigation',
+  async entry => {
+    await page.viewport(DESKTOP.width, DESKTOP.height);
+    const ready = createDeferred<void>();
+    const loadSettings = vi.fn(async () => {
+      await ready.promise;
+      return [
+        {id: 'account', label: 'Account', render: () => <Button>Delete account…</Button>},
+        {id: 'agents', label: 'Agents', render: () => <p>No agents connected.</p>}
+      ];
+    });
+    const host = {
+      ...createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'}),
+      slots: {loadSettings}
+    };
+    const screen = await render(
+      <AppProvider host={host} queryClient={new QueryClient()}>
+        <RestoreChoices />
+      </AppProvider>
+    );
+    expect(loadSettings).not.toHaveBeenCalled();
+    if (entry === 'address') {
+      host.navigate('/#settings/account');
+    } else {
+      await screen.getByRole('button', {name: 'Show settings', exact: true}).click();
+    }
+    await expect.poll(() => loadSettings.mock.calls.length).toBe(1);
+    await expect.element(screen.getByRole('dialog', {name: 'Settings', exact: true})).not.toBeInTheDocument();
+    ready.resolve();
+    const dialog = screen.getByRole('dialog', {name: 'Settings', exact: true});
+    await expect.element(dialog).toBeVisible();
+    await dialog.getByRole('tab', {name: 'Account', exact: true}).click();
+    expect(dialog.getByRole('button', {name: 'Delete account…'}).element()).toBeVisible();
+    await dialog.getByRole('tab', {name: 'Agents', exact: true}).click();
+    expect(dialog.getByText('No agents connected.', {exact: true}).element()).toBeVisible();
+  }
+);
 
 test('Settings above the phone drawer returns focus without stranding the drawer', async () => {
   await page.viewport(PHONE.width, PHONE.height);

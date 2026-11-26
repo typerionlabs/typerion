@@ -55,8 +55,10 @@ const brandLink = css({
     whiteSpace: 'nowrap',
     color: 'text',
     textDecoration: 'none',
-    '& > span': {textBoxTrim: 'trim-both', textBoxEdge: 'cap alphabetic'},
-    _pointerCoarse: {minHeight: 'touchTarget'}
+    _pointerCoarse: {minHeight: 'touchTarget'},
+    '& > span': {
+      '@supports (text-box: trim-both cap alphabetic)': {textBox: 'trim-both cap alphabetic'}
+    }
   }
 });
 const actions = css({

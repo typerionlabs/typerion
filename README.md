@@ -158,8 +158,9 @@ The quiet sidebar toggle stays at the far left of the top row, centered over the
 Open notebook icons. Its box stays fixed when the column or phone drawer opens and closes.
 The mark and uppercase wordmark sit to its right only while the sidebar is open. Closed, the notebook
 title follows the toggle instead. The real toggle and brand keep their final places from first paint.
-The mark, wordmark, toggle and page controls share one vertical center. The uppercase wordmark uses
-its cap height rather than the font's invisible descender space.
+The toggle, mark, wordmark capitals, notebook title, save status and right-side controls share one
+vertical center on desktop and phone. The brand wrapper uses flex layout to avoid an inline baseline
+gap, and the wordmark trims to its cap height where the browser supports `text-box`.
 Notebook and action rows share 0.9 rem text, 0.45 rem vertical padding, a 0.6 rem leading inset and
 2 px gaps. Section icons align with action icons. Notebook links still open in a new tab. The current
 notebook has a soft tint that deepens on hover without changing its size. Touch rows stay at least
@@ -174,7 +175,8 @@ moving the row. Touch keeps More visible instead of the dot.
 
 Each notebook's More menu offers Delete…, which asks first. Keep it leaves the notebook untouched.
 Confirming closes the dialog and removes the row immediately. A failed deletion restores the row in its
-place and explains that the notebook was not deleted.
+original position, even when a refresh omitted it while deletion was pending, and explains that the
+notebook was not deleted.
 Deleting the notebook currently open returns home; deleting another leaves the current page alone.
 An accepted deletion retires its active saves. Local journals also respect deleted notebooks in other
 tabs; refusing a deletion preserves the current edits.
@@ -270,10 +272,14 @@ plain Markdown with no templating, and each whole notebook it shows must pass th
 
 ## Authoring data cells
 
-Data cells (`csv` fences) open as editable grids. Type to replace a value, double-click or press
-Enter to edit it, and use arrows, Tab and Shift+arrows to move or select a range. Copy, cut and paste
-work with spreadsheets. Enter or Tab past the last stored row offers a new row. Leaving it blank
-does not change the CSV. Undo and redo restore the CSV and column settings together.
+Data cells (`csv` fences) open as full-width editable grids, without a second output table or exports
+pane in edit mode. Read mode still shows the output table. Large grids scroll through virtual rows
+instead of paging, and Find searches every row.
+
+Type to replace a value, double-click or press Enter to edit it, and use arrows, Tab and Shift+arrows
+to move or select a range. Copy, cut and paste work with spreadsheets. Enter or Tab past the last
+stored row offers a new row. Leaving it blank does not change the CSV. Undo and redo restore the CSV
+and column settings together.
 Row line endings may normalize on read, write or field edits. Column names stay exact.
 
 Rename a column by editing its header. Use its menu to insert or delete columns, choose an automatic
@@ -350,12 +356,12 @@ The save line reserves its room without claiming a save. Once its source is know
 `notebook={{title, summary}}` to keep the heading through Markdown preparation.
 Set the store's `draftSnapshotKey` to a stable owner-scoped namespace to keep heading and cell
 snapshots in this tab, independently of any public-summary cache. Heading snapshots keep unsaved
-titles and wrapping descriptions still on reload. A visual-only cell snapshot paints the known body
-before the editor loads, instead of flashing skeletons. It restores
+titles and wrapping descriptions still on reload and sidebar return visits. A visual-only cell
+snapshot paints the known body before the editor loads, instead of flashing skeletons. It restores
 only safe text and layout, never executable content, resource URLs, editable controls or floating
 tooltips and popovers. The stored notebook and recovery journal remain authoritative. Unknown bodies
-use the usual delayed skeletons.
-Navigating away removes these snapshots, so a later visit uses fresh notebook data.
+show their placeholders immediately and keep them until the first cells mount. Snapshots survive
+navigation within the tab and remain isolated by notebook and owner.
 
 ## Progress steps
 
@@ -486,6 +492,11 @@ code otherwise. Full-width views keep their controls inset from the pane's edges
 The cell menu's Code and Output choices persist in the notebook: an omitted `read` shows output,
 `read: []` shows neither, and `read: ['code']` shows source without starting that body. A displayed
 output can still run hidden inputs it needs.
+Opening or closing an editor menu or picker keeps the page's scroll position. Adding a cell focuses
+its editor and reveals it with the nearest scroll, leaving an already visible cell in place.
+Cell deletion uses two presses in the same danger item, without resizing the menu. Escape, moving
+the pointer away, or focusing another item cancels confirmation. Undo remains local to source and
+data edits, not notebook structure.
 
 Preview and reader pages give code, views, outputs and controls separate rounded cards. Source tabs
 sit inside the code card. Small gaps group a cell's sections, with a larger gap before the next cell.
@@ -560,8 +571,6 @@ sets its document metadata. Core adds no suffix and calls nothing when the callb
 
 `AppProvider` owns one lazily loaded Settings dialog. Hosts call `useApp().openSettings()` from
 `@typerionlabs/editor/app` to open it from their own menus, with the same sections as the sidebar gear.
-Hosts can provide `slots.prepareSettings`, returning a cached promise for the current account's
-section code and initial data. The dialog waits for it before painting, outside the reader's first load.
 General contains Appearance and Editor. Settings keeps its title and close X in the header, without a
 Done footer. On phones it uses the same full-window sheet as the side panels, with a section list and
 Back. Desktop sections use a wider, taller frame up to a readable maximum. Only the content column
@@ -571,6 +580,9 @@ with padding inside the scrolling area and a stable gutter on desktop and phone.
 `render({onClose, onNavigate})`. Use `onClose` after owned work. Before following a same-tab link,
 `onNavigate` removes Settings and its containing phone drawer immediately, before navigation can
 interrupt a sheet's exit. The link keeps ownership of its destination.
+Hosts with deferred sections use `host.slots.loadSettings()` instead. It returns the same section
+list after loading all section code and first-render data. Settings waits for that result before
+showing its navigation, including when opened by a fragment. Nothing loads until Settings is requested.
 Two or more sections show a sidebar on desktop and a section list on phones, with one detail panel
 at a time. Link to `#settings/<id>` on any app page to open a section directly, or `#settings` for the
 default. Ordinary dismissal consumes the Settings fragment without changing the path or query.
@@ -1622,8 +1634,8 @@ with the cell output so loading the inspector never resets their state.
 
 App lists draw cached rows while refreshing and keep them beside a refresh error. Known-empty
 local lists show the empty state at once. An uncached account list uses delayed skeleton rows.
-Opening a draft keeps its listed title in the page bar and heading while blocks reserve its cell
-column. A local or cached opening that finishes within the delay never paints those blocks.
+Opening a draft keeps its listed title in the page bar and heading. Known cells paint from this tab's
+snapshot while fresh data opens. Unknown bodies show placeholder blocks until their cells mount.
 
 Notebook listings share the design system's `pageBody` frame: a centered 1200 px maximum, 16 px
 side padding, 32 px above the heading (20 px on phones), and 24 px between sections. `PageFrame`
@@ -1639,14 +1651,17 @@ then scrolls inside its own box. Figures keep their centered visual column. An a
 shares the reading column. A draft's title stays at the page edge in both Edit and Preview, so
 switching modes never moves it. Edit mode keeps its split source and output layout.
 
-`PageHeading` caps notebook descriptions at the font-independent `readableColumn` measure, so a
-fallback font cannot move the opening's geometry when the loaded heading replaces it. Home pages use
-`ledeWidth="full"` to fill the same column as their cards and wrap only at that column's edge.
-Notebook descriptions keep their capped, balanced lines. Leading menu glyphs, including brand glyphs,
-keep the row's ink. Trailing icons use `text.muted` at rest and the row's ink on hover or focus.
+`PageHeading` caps reader descriptions at the font-independent `readableColumn` measure, aligned
+with the prose. Descriptions wrap naturally, filling each line before breaking. Draft descriptions
+use the full page width in Edit, Preview and their pending form, so switching modes or hydrating
+does not move the heading. Home and profile listings also use `ledeWidth="full"` to fill their card column.
+Leading menu glyphs, including brand glyphs, keep the row's ink. Trailing icons use `text.muted` at rest and the row's ink on hover or focus.
 More contrast and forced colors keep the row's ink at rest too. Sidebar collapse and row-menu controls
 follow the same muted-at-rest rule without changing their visibility or touch targets. The sidebar
 header brightens on keyboard focus, so pointer focus does not change its ink during drawer handoff.
+
+Within a menu, every item leads with an icon or none does. Cell-menu movement and read-mode choices
+use the same Nucleo Sharp family, size and stroke as its other actions.
 
 Draft hosts can fill `slots.draftAction` and `slots.draftPanel`. The action uses the existing bar and
 folded menu. Its `togglePanel` callback opens or closes the same panel. The panel stays mounted while
@@ -1733,8 +1748,8 @@ failures still name the failed cell once.
 Refusal reasons remain in a named note in the cell, and runtime errors in a named error group, without
 another live announcement. Both remain readable in a text cell's prose and editing modes.
 Data work coalesced with a refused cell run announces only new failures, not a second success summary.
-Cell deletion announces “Press again to delete.” once per attempt and keeps the menu open with that
-confirmation as its visible action. Canceling announces “Delete cancelled.”
+Cell deletion announces “Press again to delete.” once per attempt and keeps the menu open with
+“Confirm delete” as its visible action. Canceling announces “Delete canceled.”
 
 Figures expose their cell name and the drawing's accessible name outside the sandbox. Authored chart
 descriptions, Plotly alt text and SVG descriptions take precedence over generated names. Otherwise

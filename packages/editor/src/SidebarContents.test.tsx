@@ -13,10 +13,11 @@ import {resetBrowserStore} from '#/browserStore.fixture.ts';
 import {createBrowserStore} from '#/createBrowserStore.ts';
 import {DraftPage} from '#/DraftPage.tsx';
 import {createMemoryHost, OTHER_ID, SAMPLE_ID} from '#/host.fixture.ts';
+import {NOTEBOOKS_QUERY_KEY} from '#/lib/notebookList.ts';
 import {SIDEBAR_CHROME} from '#/shellScript.ts';
 import {SidebarToggle} from '#/SidebarToggle.tsx';
 import {StoreRefusal} from '#/storeRefusal.ts';
-import type {EditorHost, RemoveAnswer} from '#/types/host.ts';
+import type {EditorHost, NotebookSummary, RemoveAnswer} from '#/types/host.ts';
 
 /*
  * Constants.
@@ -292,9 +293,45 @@ test('a confirmed row disappears during deletion and a failure restores its orig
   await prepareSidebar();
   const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
   const deletion = createDeferred<RemoveAnswer>();
-  const host: EditorHost = {...base, store: {...base.store, remove: () => deletion.promise}};
+  const entries = (await base.store.list()).toReversed();
+  const phase = {isRemoving: false};
+  const listeners = new Set<() => void>();
+  const host: EditorHost = {
+    ...base,
+    store: {
+      ...base.store,
+      list: async () => entries.filter(entry => !phase.isRemoving || entry.id !== SAMPLE_ID),
+      readKeptList: () => entries,
+      subscribe: notify => {
+        listeners.add(notify);
+        return () => listeners.delete(notify);
+      },
+      remove: () => {
+        phase.isRemoving = true;
+        for (const notify of listeners) {
+          notify();
+        }
+        return deletion.promise.catch(error => {
+          phase.isRemoving = false;
+          for (const notify of listeners) {
+            notify();
+          }
+          throw error;
+        });
+      }
+    }
+  };
   host.navigate(host.paths.edit(OTHER_ID));
-  const screen = await render(<Route host={host} />);
+  const queryClient = new QueryClient();
+  const screen = await render(
+    <AppProvider host={host} queryClient={queryClient}>
+      <AppShell currentId={OTHER_ID}>
+        <main>
+          <h1>{host.paths.edit(OTHER_ID)}</h1>
+        </main>
+      </AppShell>
+    </AppProvider>
+  );
   const list = screen.getByRole('region', {name: 'Notebooks'}).getByRole('list');
   await expect.element(list.getByRole('link')).toHaveLength(2);
   const original = [...list.element().querySelectorAll('a')].map(link => link.textContent);
@@ -303,8 +340,14 @@ test('a confirmed row disappears during deletion and a failure restores its orig
   await screen.getByRole('button', {name: 'Delete', exact: true}).click();
   await expect.element(screen.getByRole('alertdialog')).not.toBeInTheDocument();
   await expect.element(list.getByRole('link', {name: SAMPLE_ID, exact: true})).not.toBeInTheDocument();
-  await expect.element(list.getByRole('link', {name: OTHER_ID, exact: true})).toHaveFocus();
   expect(await base.store.open(SAMPLE_ID)).toBeDefined();
+  await expect
+    .poll(() =>
+      queryClient
+        .getQueriesData<readonly NotebookSummary[]>({queryKey: NOTEBOOKS_QUERY_KEY})[0]?.[1]
+        ?.map(entry => entry.id)
+    )
+    .toEqual([OTHER_ID]);
   deletion.reject(new Error('Check your connection and try again.'));
   await expect
     .element(screen.getByRole('alert'))

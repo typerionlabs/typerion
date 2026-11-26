@@ -712,7 +712,7 @@ Keep **this authored Markdown** unchanged.
 
     await userEvent.click(screen.getByRole('button', {name: 'Actions for cell discard', exact: true}));
     await userEvent.click(screen.getByRole('menuitem', {name: 'Delete', exact: true}));
-    await userEvent.click(screen.getByRole('menuitem', {name: 'Press again to delete', exact: true}));
+    await userEvent.click(screen.getByRole('menuitem', {name: 'Confirm delete', exact: true}));
 
     await expect
       .element(screen.getByRole('article', {name: 'Cell discard', exact: true}))
@@ -1105,7 +1105,7 @@ test(
     await nudgeAmount(1);
     await userEvent.click(page.getByRole('button', {name: 'Actions for cell renamed'}));
     await userEvent.click(page.getByRole('menuitem', {name: 'Delete', exact: true}));
-    await userEvent.click(page.getByRole('menuitem', {name: 'Press again to delete'}));
+    await userEvent.click(page.getByRole('menuitem', {name: 'Confirm delete'}));
     await expect.element(page.getByRole('article', {name: 'Cell renamed'})).not.toBeInTheDocument();
     await userEvent.click(page.getByRole('button', {name: 'Add a TypeScript cell'}));
     const added = page.getByRole('article', {name: /^Cell cell-/});
@@ -1282,7 +1282,7 @@ throw new Error('Offer Retry for this notebook.');
     const beforeDelete = page.getByTitle('Previous view of cell deleted').element();
     await userEvent.click(page.getByRole('button', {name: 'Actions for cell deleted'}));
     await userEvent.click(page.getByRole('menuitem', {name: 'Delete', exact: true}));
-    await userEvent.click(page.getByRole('menuitem', {name: 'Press again to delete'}));
+    await userEvent.click(page.getByRole('menuitem', {name: 'Confirm delete'}));
     await expect.element(page.getByRole('article', {name: 'Cell deleted'})).not.toBeInTheDocument();
     expect(beforeDelete.isConnected).toBe(false);
   },
@@ -2122,7 +2122,7 @@ test(
     expect((await removed.answer).kind).toBe('checked');
     await userEvent.click(page.getByRole('button', {name: 'Actions for cell renamed-data'}));
     await userEvent.click(page.getByRole('menuitem', {name: 'Delete', exact: true}));
-    await userEvent.click(page.getByRole('menuitem', {name: 'Press again to delete', exact: true}));
+    await userEvent.click(page.getByRole('menuitem', {name: 'Confirm delete', exact: true}));
     await expect.element(page.getByRole('article', {name: 'Cell renamed-data'})).not.toBeInTheDocument();
     await userEvent.click(page.getByRole('button', {name: 'Add a TypeScript cell'}));
     const added = page.getByRole('article', {name: /^Cell cell-/});
@@ -2228,7 +2228,7 @@ test(
     await userEvent.click(page.getByRole('button', {name: 'Run cell first-reader', exact: true}));
     await userEvent.click(page.getByRole('button', {name: 'Actions for cell first-reader'}));
     await userEvent.click(page.getByRole('menuitem', {name: 'Delete', exact: true}));
-    await userEvent.click(page.getByRole('menuitem', {name: 'Press again to delete', exact: true}));
+    await userEvent.click(page.getByRole('menuitem', {name: 'Confirm delete', exact: true}));
     await expect.element(page.getByRole('article', {name: 'Cell first-reader'})).not.toBeInTheDocument();
     await userEvent.click(page.getByRole('button', {name: 'Add a TypeScript cell'}));
     const added = page.getByRole('article', {name: /^Cell cell-/});

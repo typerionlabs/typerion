@@ -8,6 +8,7 @@ import {expect, test} from './test.fixture.ts';
  */
 
 const TITLE = 'Phyllotaxis, or why sunflower seeds spiral by the golden angle, seed after seed';
+const SUMMARY = "Three kinds of R package a cell can load from webR's build of CRAN, from small to missing.";
 const PHONE_WIDTH = 320;
 const DESKTOP_WIDTH = 1280;
 const VIEWPORT_HEIGHT = 900;
@@ -53,6 +54,28 @@ test('Edit and Preview keep a wrapping title and empty description in place', as
     }
   }
   await page.screenshot({path: test.info().outputPath('preview.png')});
+});
+
+test('a draft description uses the cell column in Edit, Preview and after reload', async ({page}) => {
+  await openNotebookText(
+    page,
+    'description-geometry.typerion.md',
+    NOTEBOOK.replace('summary: ""', `summary: "${SUMMARY}"`)
+  );
+  const description = page.getByRole('textbox', {name: 'Description', exact: true});
+  await expect(description).toHaveValue(SUMMARY);
+  await page.evaluate(() => document.fonts.ready);
+  const paragraph = description.locator('xpath=ancestor::p');
+  const column = paragraph.locator('..');
+  expect((await paragraph.boundingBox())!.width).toBe((await column.boundingBox())!.width);
+  const editing = await readBox(description);
+  await choosePreview(page);
+  const preview = page.locator('main h1 + p > span');
+  expect(await readBox(preview)).toEqual(editing);
+  await page.reload();
+  await expect(description).toHaveValue(SUMMARY);
+  expect((await paragraph.boundingBox())!.width).toBe((await column.boundingBox())!.width);
+  expect((await readBox(description)).width).toBe(editing.width);
 });
 
 /*

@@ -486,7 +486,7 @@ test.each(['rename', 'add', 'move', 'delete'] as const)(
         screen.getByRole('menuitem', {name: change === 'move' ? 'Move down' : 'Delete', exact: true})
       );
       if (change === 'delete') {
-        await userEvent.click(screen.getByRole('menuitem', {name: 'Press again to delete'}));
+        await userEvent.click(screen.getByRole('menuitem', {name: 'Confirm delete'}));
       }
     }
     await vi.waitFor(() => expect(state.checks.length).toBeGreaterThan(1));
