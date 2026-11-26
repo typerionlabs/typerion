@@ -559,6 +559,8 @@ export const semanticTokens = defineSemanticTokens({
     vim: {commandLine: {value: '{sizes.160}'}},
     control: {md: {value: '{sizes.8}'}, sm: {value: '{sizes.7}'}},
     field: {value: '{sizes.9}'},
+    // Two empty lines hold clipboard feedback even when it wraps on a phone.
+    copyFeedback: {value: '2lh'},
     form: {
       // The widest a single-column form grows, so its fields keep a short line on a wide screen.
       column: {value: '{sizes.96}'}

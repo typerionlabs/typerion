@@ -59,9 +59,6 @@ export function CopyBlock({text, label = 'Copy', variant}: CopyBlockProps) {
         </div>
       </div>
       <div className={classes.feedback}>
-        <span className={classes.reserve} aria-hidden="true">
-          {COPY_FAILURE}
-        </span>
         <span role="status">
           <span key={feedback.count}>{feedback.text}</span>
         </span>
