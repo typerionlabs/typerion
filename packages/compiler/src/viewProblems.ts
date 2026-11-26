@@ -29,11 +29,14 @@ export function computeMissingViewProblems(cells: readonly Cell[]): readonly Sou
     const root = typeScriptParser.parse(cell.source).topNode;
     return root.getChildren('ImportDeclaration').flatMap(declaration => {
       const module = declaration.getChild('String');
-      const required =
-        module === null ? undefined : VIEW_REQUIREMENTS[cell.source.slice(module.from + 1, module.to - 1)];
-      if (required === undefined || declaration.getChild('type') !== null) {
+      if (module === null || declaration.getChild('type') !== null) {
         return [];
       }
+      const specifier = cell.source.slice(module.from + 1, module.to - 1);
+      if (!Object.hasOwn(VIEW_REQUIREMENTS, specifier)) {
+        return [];
+      }
+      const required = VIEW_REQUIREMENTS[specifier]!;
       const group = declaration.getChild('ImportGroup');
       if (group === null) {
         return [];

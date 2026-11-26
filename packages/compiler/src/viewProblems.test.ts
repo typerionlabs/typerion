@@ -48,7 +48,10 @@ test('charts, type imports, other modules and quoted import text need no DOM vie
     "import type {view} from 'typerion:view';",
     "import {type view} from 'typerion:view';",
     `const note = "import {view} from 'typerion:view'";`,
-    "import {view} from 'another-package';"
+    "import {view} from 'another-package';",
+    "import {view} from '__proto__';",
+    "import {view} from 'constructor';",
+    "import {view} from 'toString';"
   ];
   expect(
     computeMissingViewProblems(
