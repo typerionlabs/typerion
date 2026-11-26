@@ -7,6 +7,7 @@ import {page, userEvent} from 'vitest/browser';
 
 import {AppProvider} from '#/AppProvider.tsx';
 import {AppShell} from '#/AppShell.tsx';
+import {createDeferred} from '#/async.fixture.ts';
 import {createMemoryHost} from '#/host.fixture.ts';
 import {PageFrame} from '#/PageFrame.tsx';
 
@@ -153,3 +154,29 @@ test.each([
     await expect.element(dialog).not.toBeInTheDocument();
   }
 );
+
+test('Settings waits for section code and data before its first dialog frame', async () => {
+  const ready = createDeferred<void>();
+  const started = createDeferred<void>();
+  const host = {
+    ...createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'}),
+    slots: {
+      prepareSettings: () => {
+        started.resolve();
+        return ready.promise;
+      },
+      settings: [{id: 'account', label: 'Account', render: () => <p>Account controls</p>}]
+    }
+  };
+  host.navigate('/#settings/account');
+  const screen = await render(
+    <AppProvider host={host} queryClient={new QueryClient()}>
+      <h1>Notebooks</h1>
+    </AppProvider>
+  );
+  await started.promise;
+  await expect.element(screen.getByRole('dialog', {name: 'Settings'})).not.toBeInTheDocument();
+  ready.resolve();
+  await expect.element(screen.getByRole('tabpanel', {name: 'Account'})).toBeVisible();
+  await expect.element(screen.getByText('Account controls')).toBeVisible();
+});

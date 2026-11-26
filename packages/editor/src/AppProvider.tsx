@@ -183,6 +183,7 @@ function SettingsLayer({sections}: {sections: NonNullable<EditorHost['slots']>['
         selected={selected}
         onSectionChange={section => dispatch(settingsSectionChanged(section))}
         sections={sections}
+        prepare={host.slots?.prepareSettings}
       />
     </Suspense>
   );

@@ -558,6 +558,8 @@ sets its document metadata. Core adds no suffix and calls nothing when the callb
 
 `AppProvider` owns one lazily loaded Settings dialog. Hosts call `useApp().openSettings()` from
 `@typerionlabs/editor/app` to open it from their own menus, with the same sections as the sidebar gear.
+Hosts can provide `slots.prepareSettings`, returning a cached promise for the current account's
+section code and initial data. The dialog waits for it before painting, outside the reader's first load.
 General contains Appearance and Editor. Settings keeps its title and close X in the header, without a
 Done footer. On phones it uses the same full-window sheet as the side panels, with a section list and
 Back. Desktop sections use a wider, taller frame up to a readable maximum. Only the content column
