@@ -16,9 +16,12 @@ const CONTROL_TEXT = {fontFamily: 'code', fontSize: 'authorControl'} as const;
 /** The line a native range input draws, in either engine's pseudo-element. */
 const TRACK_LINE = {height: 'slider.track', borderRadius: 'pill', backgroundColor: 'border'} as const;
 
+const TOUCH_SCROLL = {touchAction: 'pan-y'} as const;
+
 /** The round thumb, in the accent, ringed by the halo its slider's state sets. */
 const THUMB_FACE = {
   width: 'slider.thumb',
+  ...TOUCH_SCROLL,
   height: 'slider.thumb',
   borderRadius: 'circle',
   borderWidth: 'focusRing',
@@ -54,8 +57,7 @@ const RANGE_INPUT = {
   minWidth: '0',
   minHeight: 'pointerTarget',
   margin: '0',
-  // A drag that starts on a thumb stays the slider's, however a finger drifts up or down.
-  touchAction: 'none',
+  ...TOUCH_SCROLL,
   appearance: 'none',
   backgroundColor: 'transparent',
   outline: 'none',
@@ -86,8 +88,8 @@ const RANGE_INPUT = {
 
 /**
  * A slider's name and typed value share its first line, and its track and reset the line under it, so
- * every slider is as wide as the others whatever width its value takes. On a touch screen a swipe that
- * starts on the track scrolls the page, and only a thumb drags.
+ * every slider is as wide as the others whatever width its value takes. Vertical touch gestures scroll
+ * the page, while horizontal drags and taps set the value.
  */
 export const sliderRecipe = defineSlotRecipe({
   className: 'slider',
@@ -199,8 +201,6 @@ export const sliderRecipe = defineSlotRecipe({
       '&:not(:disabled):is(:active, [data-pressed])': {
         [SLIDER_VARS.halo]: 'token(shadows.halo.pressed)'
       },
-      // Only the thumb takes a finger, so the track lets a swipe through to the page.
-      _pointerCoarse: {...RANGE_INPUT._pointerCoarse, pointerEvents: 'none'},
       _disabled: {...DISABLED_RANGE, opacity: 'disabled'}
     },
     // The fill runs from one thumb's centre to the other's at every width, as gradient stops counted
@@ -230,9 +230,8 @@ export const sliderRecipe = defineSlotRecipe({
       }
     },
     // The two native inputs lie over the track for the keyboard and screen readers. Before the page's
-    // code loads, each thumb takes the pointer as a native slider's does. Once it has, the track takes a
-    // mouse itself, so thumbs at one place can each be pulled out either way, while a finger still lands
-    // on a thumb, so a swipe beside one scrolls.
+    // code loads, each thumb takes the pointer as a native slider's does. After hydration the track
+    // moves the nearer thumb, keeping both ends reachable even when they overlap.
     thumb: {
       ...RANGE_INPUT,
       position: 'absolute',

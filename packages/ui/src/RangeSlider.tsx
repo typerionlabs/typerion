@@ -7,7 +7,8 @@ import {useEarlyInput} from '#/earlyInput.ts';
 import {joinUnit} from '#/numberText.ts';
 import {watchPressLoss} from '#/pressLoss.ts';
 import {ResetButton} from '#/ResetButton.tsx';
-import {readThumbPx, useTouchOwnership, useValueText} from '#/sliderInput.ts';
+import {readThumbPx, readTouchIntent, useTouchOwnership, useValueText} from '#/sliderInput.ts';
+import type {SliderTouch} from '#/sliderInput.ts';
 import {
   checkTrack,
   computeKeyValue,
@@ -51,7 +52,12 @@ export type RangeSliderProps = {
 type End = 'low' | 'high';
 
 /** The pointer dragging a thumb, and the value of the end it leaves where it is. */
-type Drag = {readonly pointerId: number; readonly fixed: number; readonly release: () => void};
+type Drag = {
+  readonly pointerId: number;
+  readonly fixed: number;
+  readonly release: () => void;
+  readonly touch: SliderTouch | undefined;
+};
 
 /*
  * Components.
@@ -325,9 +331,8 @@ function usePairMoves({
 }
 
 /**
- * The track's own drag, once the page's code has loaded: a mouse anywhere on the track moves the nearer
- * thumb, and a finger moves a thumb it lands on, so a swipe that starts beside one scrolls the page. The
- * other end stays where it was, so the dragged thumb can pass it.
+ * The nearer thumb follows a mouse immediately. A finger waits for a horizontal drag or a released
+ * tap, leaving vertical gestures to the page. The other end stays fixed so thumbs can cross.
  * @sideEffect Captures the pointer on the track while it drags, and focuses the thumb it drags.
  */
 function useThumbDrag({
@@ -376,9 +381,6 @@ function useThumbDrag({
         // From two at one place, either thumb is nearer, since it may pass the other.
         const isLowNearer = Math.abs(at - low) <= Math.abs(at - high);
         const thumbInput = isLowNearer ? lowRef.current : highRef.current;
-        if (event.pointerType === 'touch' && !checkIsOnThumb(thumbInput, event.clientX)) {
-          return;
-        }
         event.preventDefault();
         endDrag();
         const element = event.currentTarget;
@@ -393,18 +395,42 @@ function useThumbDrag({
         };
         const stopWatchingLoss = watchPressLoss(release);
         const fixed = isLowNearer ? high : low;
-        dragRef.current = {pointerId, fixed, release};
+        const touch =
+          event.pointerType === 'touch'
+            ? {x: event.clientX, y: event.clientY, intent: 'pending' as const}
+            : undefined;
+        dragRef.current = {pointerId, fixed, release, touch};
         setIsDragging(true);
         event.currentTarget.setPointerCapture(event.pointerId);
         thumbInput?.focus();
-        move(at, fixed);
+        if (touch === undefined) {
+          move(at, fixed);
+        }
       },
       onPointerMove: (event: PointerEvent<HTMLDivElement>): void => {
         if (!isDisabled && dragRef.current?.pointerId === event.pointerId) {
+          const touch = dragRef.current.touch;
+          if (touch !== undefined) {
+            touch.intent = readTouchIntent(touch, event.clientX, event.clientY);
+            if (touch.intent !== 'horizontal') {
+              return;
+            }
+          }
           move(readPointerValue(event.clientX), dragRef.current.fixed);
         }
       },
-      onPointerUp: endDrag,
+      onPointerUp: (event: PointerEvent<HTMLDivElement>): void => {
+        const drag = dragRef.current;
+        if (
+          !isDisabled &&
+          drag?.pointerId === event.pointerId &&
+          drag.touch !== undefined &&
+          readTouchIntent(drag.touch, event.clientX, event.clientY) === 'pending'
+        ) {
+          move(readPointerValue(event.clientX), drag.fixed);
+        }
+        endDrag();
+      },
       onPointerCancel: endDrag
     }
   };
@@ -424,18 +450,4 @@ function computeFillVars(track: SliderTrack, [low, high]: RangeValue): CSSProper
 
 function checkIsSamePair(first: RangeValue, second: RangeValue): boolean {
   return first[0] === second[0] && first[1] === second[1];
-}
-
-/** Whether `clientX` lands on the thumb of `input`, whose centre its value places along the track. */
-function checkIsOnThumb(input: HTMLInputElement | null, clientX: number): boolean {
-  if (input === null) {
-    return false;
-  }
-  const box = input.getBoundingClientRect();
-  const thumbPx = readThumbPx();
-  const position = Number(input.value);
-  const fraction = (position - Number(input.min)) / (Number(input.max) - Number(input.min));
-  const along = input.dir === 'rtl' ? 1 - fraction : fraction;
-  const centre = box.left + thumbPx / 2 + along * (box.width - thumbPx);
-  return Math.abs(clientX - centre) <= thumbPx;
 }

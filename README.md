@@ -426,6 +426,12 @@ Put `EARLY_INPUT_SCRIPT` in the page's head to preserve native input across hydr
 Disabling discards pending typing and gestures, including a touch begun before hydration.
 Enabling needs a fresh move and never replays an early move or a value the owner refused.
 
+Horizontal sliders use `touch-action: pan-y` on their track and thumbs. A vertical swipe starting
+anywhere on a single or paired slider scrolls the page without changing its value. A horizontal drag
+or a released tap sets the value, including a tap on the track. Keyboard and mouse input stay unchanged.
+`controlGestures.touch.spec.ts` checks the published Python example's control, typed value and rendered
+Python output with native phone touch gestures.
+
 Losing the window or changing page visibility ends a slider drag. Returning needs a fresh press.
 The same loss releases a dismissed `Toggletip`'s outside-click guard, so the next activation still works.
 

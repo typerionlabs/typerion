@@ -7,7 +7,8 @@ import {useEarlyInput} from '#/earlyInput.ts';
 import {joinUnit} from '#/numberText.ts';
 import {watchPressLoss} from '#/pressLoss.ts';
 import {ResetButton} from '#/ResetButton.tsx';
-import {readThumbPx, useTouchOwnership, useValueText} from '#/sliderInput.ts';
+import {readThumbPx, readTouchIntent, useTouchOwnership, useValueText} from '#/sliderInput.ts';
+import type {SliderTouch} from '#/sliderInput.ts';
 import {
   checkTrack,
   computeKeyValue,
@@ -168,6 +169,7 @@ function useSliderInput({
   const [isPressed, setIsPressed] = useState(false);
   // A retired touch cannot fall back to native input before its real release.
   const touchRef = useRef<number | 'retired' | undefined>(undefined);
+  const touchStartRef = useRef<SliderTouch | undefined>(undefined);
   const releaseRef = useRef<(() => void) | undefined>(undefined);
   useEffect(() => {
     if (isDisabled) {
@@ -214,6 +216,11 @@ function useSliderInput({
       const touch = touchRef.current;
       const isTouchLoss =
         typeof touch === 'number' && event !== undefined && !(event instanceof window.PointerEvent);
+      const tapX = readTapX(touchStartRef.current, touch, event);
+      if (tapX !== undefined) {
+        send(computePointerValue(track, input.getBoundingClientRect(), readThumbPx(), tapX));
+      }
+      touchStartRef.current = undefined;
       stopWatchingLoss();
       if (!isTouchLoss) {
         window.removeEventListener('pointerup', release);
@@ -230,12 +237,13 @@ function useSliderInput({
     releaseRef.current = release;
     window.addEventListener('pointerup', release);
     window.addEventListener('pointercancel', release);
-    // A native touch drag stops when it drifts vertically, so the slider follows the finger itself.
+    // Native mouse input stays native. A touch waits for a horizontal drag or a released tap.
     if (event.pointerType === 'touch') {
       event.preventDefault();
       input.focus();
       input.setPointerCapture(event.pointerId);
       touchRef.current = event.pointerId;
+      touchStartRef.current = {x: event.clientX, y: event.clientY, intent: 'pending'};
     }
   };
   return {
@@ -252,7 +260,12 @@ function useSliderInput({
       }
     },
     onPointerMove: (event: PointerEvent<HTMLInputElement>): void => {
-      if (!isDisabled && touchRef.current === event.pointerId) {
+      const start = touchStartRef.current;
+      if (!isDisabled && touchRef.current === event.pointerId && start !== undefined) {
+        start.intent = readTouchIntent(start, event.clientX, event.clientY);
+        if (start.intent !== 'horizontal') {
+          return;
+        }
         send(
           computePointerValue(
             track,
@@ -280,4 +293,23 @@ function useSliderInput({
       }
     }
   };
+}
+
+/*
+ * Helpers.
+ */
+
+/** Only the original finger's release can commit a tap. Cancellation and focus loss cannot. */
+function readTapX(
+  start: SliderTouch | undefined,
+  pointerId: number | 'retired' | undefined,
+  event: Event | undefined
+): number | undefined {
+  if (start === undefined || !(event instanceof window.PointerEvent)) {
+    return undefined;
+  }
+  if (event.type !== 'pointerup' || event.pointerId !== pointerId) {
+    return undefined;
+  }
+  return readTouchIntent(start, event.clientX, event.clientY) === 'pending' ? event.clientX : undefined;
 }

@@ -1,10 +1,11 @@
 import '#/index.css';
+import axe from 'axe-core';
 import {useState} from 'react';
-import {expect, test, vi} from 'vitest';
+import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {cdp} from 'vitest/browser';
 
-import {computePointAlong, swipeFinger} from '#/pointer.fixture.ts';
+import {computePointAlong, swipeFinger, tapFinger} from '#/pointer.fixture.ts';
 import {RangeSlider} from '#/RangeSlider.tsx';
 import type {RangeSliderProps} from '#/RangeSlider.tsx';
 
@@ -24,6 +25,7 @@ const YEARS = {
 
 /** The actual control line inside a 320px Preview, after its page gutters. */
 const CONTROL_LINE_PX = 264;
+const SWIPE_PX = 120;
 
 /*
  * Tests.
@@ -45,17 +47,36 @@ test("the pair's typed touch targets stay apart and inside their line", async ()
   expect(high.right).toBeLessThanOrEqual(line.right);
 });
 
-test('under a finger, a swipe that starts beside the thumbs leaves the pair as it was', async () => {
-  const onChange = vi.fn();
-  const screen = await render(<RangeSlider {...YEARS} onChange={onChange} />);
+test.each([0.2, 0.45, 0.6])(
+  'a vertical swipe starting at %s of a range scrolls without editing',
+  async along => {
+    const container = document.createElement('div');
+    container.style.paddingBlock = '40px 300vh';
+    document.body.append(container);
+    onTestFinished(() => {
+      container.remove();
+      window.scrollTo(0, 0);
+    });
+    const onChange = vi.fn();
+    const screen = await render(<RangeSlider {...YEARS} onChange={onChange} />, {container});
+    const track = screen.getByRole('group', {name: 'Years'}).element();
+    const start = computePointAlong(track, along);
+    await swipeFinger(start, {x: start.x + 4, y: start.y - SWIPE_PX});
+    await expect.poll(() => window.scrollY).toBeGreaterThan(0);
+    expect(onChange).not.toHaveBeenCalled();
+    await expect.element(screen.getByRole('slider', {name: 'Years, low'})).toHaveValue('2');
+    await expect.element(screen.getByRole('slider', {name: 'Years, high'})).toHaveValue('6');
+  }
+);
+
+test('a horizontal drag and a track tap move the nearer range thumb', async () => {
+  const screen = await render(<KeptRange {...YEARS} />);
   const track = screen.getByRole('group', {name: 'Years'}).element();
-  const between = computePointAlong(track, 0.45);
-
-  await swipeFinger(between, {x: between.x + 40, y: between.y - 80});
-  expect(onChange).not.toHaveBeenCalled();
-
   await swipeFinger(computePointAlong(track, 0.6), computePointAlong(track, 0.9));
-  expect(onChange).toHaveBeenLastCalledWith([2, 9]);
+  await expect.element(screen.getByRole('slider', {name: 'Years, high'})).toHaveValue('9');
+  await tapFinger(track);
+  await expect.element(screen.getByRole('slider', {name: 'Years, low'})).toHaveValue('5');
+  expect((await axe.run(screen.container)).violations).toEqual([]);
 });
 
 test('disabling a held touch ends the pair drag until a fresh touch', async () => {
