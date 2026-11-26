@@ -6,10 +6,12 @@ import {css, cva} from '#styled-system/css/index.js';
 
 /** Center the toggle over the action glyphs, including its larger touch target. */
 const TOGGLE_POSITION = {
-  '--sidebar-toggle-size': 'token(sizes.control.md)',
-  '--sidebar-toggle-inset':
-    'calc(token(spacing.row.inline) + (token(sizes.icon) - var(--sidebar-toggle-size)) / 2)',
-  _pointerCoarse: {'--sidebar-toggle-size': 'token(sizes.touchTarget)'}
+  paddingInlineStart:
+    'calc(token(spacing.sidebar) + token(spacing.row.inline) + (token(sizes.icon) - token(sizes.control.md)) / 2)',
+  _pointerCoarse: {
+    paddingInlineStart:
+      'calc(token(spacing.sidebar) + token(spacing.row.inline) + (token(sizes.icon) - token(sizes.touchTarget)) / 2)'
+  }
 } as const;
 
 /*
@@ -25,7 +27,6 @@ const brandRow = css({
   marginBlockStart: '-sidebar',
   paddingBlock: 'pageBar.block',
   marginInlineStart: '-sidebar',
-  paddingInlineStart: 'calc(token(spacing.sidebar) + var(--sidebar-toggle-inset))',
   borderBlockEndWidth: 'control',
   borderBlockEndStyle: 'solid',
   borderBlockEndColor: 'transparent',
@@ -39,7 +40,6 @@ const pageToggle = css({
   display: 'inline-flex',
   flex: 'none',
   marginInlineStart: '-pageBar.inline',
-  paddingInlineStart: 'calc(token(spacing.sidebar) + var(--sidebar-toggle-inset))',
   _sidebarOpen: {sidebar: {display: 'none'}}
 });
 const brandLink = css({

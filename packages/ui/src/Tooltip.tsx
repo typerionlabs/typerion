@@ -43,12 +43,7 @@ export function Tooltip({label, shortcut, isDisabled, children}: TooltipProps) {
         isOpen={isOpen}
         onOpenChange={isNextOpen => {
           // The browser retains an early tap that React Aria's cold focus tracking has not seen.
-          const active = anchor.current?.ownerDocument.activeElement;
-          const hasKeyboardFocus =
-            active instanceof Element &&
-            anchor.current?.contains(active) === true &&
-            active.matches(':focus-visible');
-          setIsOpen(isNextOpen && (canHover || hasKeyboardFocus));
+          setIsOpen(isNextOpen && (canHover || Boolean(anchor.current?.querySelector(':focus-visible'))));
         }}
       >
         {children}
