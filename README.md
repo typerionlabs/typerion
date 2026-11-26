@@ -12,6 +12,10 @@ bun run check
 bun run test
 ```
 
+New notebook opens one empty TypeScript cell with focus ready for typing. Empty code cells show a quiet
+prompt to type code and press Run, with the same wording in TypeScript, Python, R and SQL. The prompt
+is editor chrome, never saved notebook content.
+
 ## Test servers
 
 | Server                  | Setting                      | Default ports   |
