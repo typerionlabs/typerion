@@ -29,7 +29,11 @@ test('an unshown df.head() tells the author how to show the table and the remedy
   await expect(output.getByRole('table')).toHaveCount(0);
 
   const source = cell.getByRole('textbox', {name: 'Source of cell sales', exact: true});
-  await source.fill(FRAME_SOURCE.replace('df.head()', 'from typerion.view import table\ntable(df.head())'));
+  await source.click();
+  await page.keyboard.press('ControlOrMeta+A');
+  await page.keyboard.insertText(
+    FRAME_SOURCE.replace('df.head()', 'from typerion.view import table\ntable(df.head())')
+  );
   await cell.getByRole('button', {name: 'Run cell sales', exact: true}).click();
   await expect(output).not.toContainText('This data frame was not shown');
   await expect(output.getByRole('table')).toContainText('Espresso');
