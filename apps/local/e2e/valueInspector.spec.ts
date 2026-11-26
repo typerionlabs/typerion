@@ -173,7 +173,7 @@ test('following the page-element hint adds a working HTML view and survives reop
   await page.getByRole('button', {name: 'Run cell chart', exact: true}).click();
   const view = page.frameLocator('iframe[title="View of cell chart"]');
   await expect(view.locator('svg')).toBeVisible();
-  await expect(view.getByRole('slider', {name: 'Multiplier', exact: true})).toBeVisible();
+  await expect(view.getByRole('spinbutton', {name: 'Multiplier', exact: true})).toBeVisible();
   await expect(cell).toContainText('Ran in');
   await expect(page.getByText('No type errors', {exact: true})).toBeVisible();
   await expect(cell.getByText('From an earlier run', {exact: false})).toHaveCount(0);
