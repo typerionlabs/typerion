@@ -8,6 +8,7 @@ import type {ReactNode, RefObject} from 'react';
 import {flushSync} from 'react-dom';
 
 import {useApp} from '#/AppProvider.tsx';
+import {BrowserStorageNotice} from '#/BrowserStorageNotice.tsx';
 import {DependenciesPanel, useDependencies} from '#/DependenciesPanel.tsx';
 import {DraftConflict} from '#/DraftConflict.tsx';
 import {computeFollowAuthor, createDraftFollow} from '#/draftFollow.ts';
@@ -941,6 +942,7 @@ function renderDraftFrame(
     ...frame,
     actions: frame.actions?.filter(action => action.id !== NOTEBOOK_DOWNLOAD_ACTION_ID),
     status: draft.status,
+    statusNotice: draft.store.persistence === 'browser' ? <BrowserStorageNotice /> : undefined,
     titleMenu: (
       <DraftTitleMenu
         id={draft.id}

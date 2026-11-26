@@ -37,9 +37,10 @@ const FAILURE_SHORT = 'Not saved';
 
 const TIP_LABEL = 'Why it’s not saved';
 
-const EDITS_KEPT = 'Your edits are still on this page.';
+const EDITS_KEPT = 'Your edits are still on this page. Download keeps a copy.';
 
-const EDITS_KEPT_AND_RETRYING = 'Your edits are still on this page, and Typerion tries again shortly.';
+const EDITS_KEPT_AND_RETRYING =
+  'Your edits are still on this page, and Typerion tries again shortly. Download keeps a copy.';
 
 const CONFLICT_SENTENCE = 'This notebook was changed somewhere else since you opened it.';
 

@@ -61,6 +61,7 @@ function FrameLayout({
   barTitle: titleVisibility = 'visible',
   titleMenu,
   status,
+  statusNotice,
   heading,
   modes,
   actions = NO_ACTIONS,
@@ -90,6 +91,7 @@ function FrameLayout({
           <BarOverflow key={pathname} actions={controls} modes={modes} barRef={barRef} fold={fold} />
         )}
       </header>
+      {statusNotice}
       <BesidePage beside={beside}>
         <div className={pageBody()}>
           {heading !== undefined && <div className={opening}>{heading}</div>}

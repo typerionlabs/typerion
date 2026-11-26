@@ -342,7 +342,7 @@ export const buttonRecipe = defineRecipe({
         display: 'flex',
         justifyContent: 'flex-start',
         width: 'calc(100% + token(spacing.row.inline) * 2)',
-        maxWidth: 'none',
+        maxWidth: 'initial',
         marginInline: '-row.inline',
         paddingInline: 'row.inline',
         borderWidth: '0',
