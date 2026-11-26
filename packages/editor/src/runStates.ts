@@ -208,8 +208,6 @@ export const NO_RUN: NotebookRun = {
 
 const FRESH_NEXT = {logs: [], omittedLogs: 0, legend: [], readout: undefined, caption: undefined};
 
-const NO_SPELLINGS: ReadonlyMap<string, string> = new Map();
-
 /*
  * Helpers.
  */
@@ -217,34 +215,6 @@ const NO_SPELLINGS: ReadonlyMap<string, string> = new Map();
 /** The run with the runtime's latest load state, the same object when it hasn't changed. */
 export function applyRuntimeLoad(run: NotebookRun, load: RuntimeLoad): NotebookRun {
   return run.load === load ? run : {...run, load};
-}
-
-/** Captures a request's checked sources and the spellings of its imported modules. */
-export function prepareRunSources(
-  run: NotebookRun,
-  runId: number,
-  sources: RunSources,
-  spellingByModule?: ReadonlyMap<string, string>
-): NotebookRun {
-  return {
-    ...run,
-    pendingRunId: runId,
-    sourcesByRun: new Map(run.sourcesByRun).set(runId, sources),
-    spellingByModule: spellingByModule ?? NO_SPELLINGS
-  };
-}
-
-/** Captures complete signatures beside the bodies actually queued by this request. */
-export function prepareRunSignatures(
-  run: NotebookRun,
-  runId: number,
-  byCell: ReadonlyMap<string, string>,
-  executed: readonly string[]
-): NotebookRun {
-  return {
-    ...run,
-    signaturesByRun: new Map(run.signaturesByRun).set(runId, {byCell, queued: new Set(executed)})
-  };
 }
 
 /** The host's admitted ownership, not completion order, determines which checked manifests survive. */

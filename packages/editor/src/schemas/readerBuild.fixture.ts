@@ -4,7 +4,7 @@ import type {RunCell} from '@typerionlabs/runtime';
 
 import {readReaderPage} from '#/readerPage.ts';
 import {prepareArticleText, readReaderParts} from '#/readerPreparation.ts';
-import {readRunSources} from '#/readerSession.ts';
+import {readRunSources} from '#/readerProgram.ts';
 import type {NotebookReaderSource, ReaderProblem} from '#/types/reader.ts';
 
 /*

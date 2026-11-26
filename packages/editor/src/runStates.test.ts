@@ -5,6 +5,7 @@ import {describe, expect, test} from 'vitest';
 
 import {applyControlValue} from '#/controlValues.ts';
 import {deriveDraftReadiness} from '#/draftReadiness.ts';
+import {prepareRunSignatures, prepareRunSources} from '#/readerProgram.ts';
 import {FROZEN_NOTICE, LOST_NOTICE} from '#/runningRecord.ts';
 import {
   applyRuntimeMessage,
@@ -17,8 +18,6 @@ import {
   NO_RUN,
   pickTableMatch,
   pickTableRows,
-  prepareRunSignatures,
-  prepareRunSources,
   readNextPickRevision,
   readCellTurn,
   readPlannedSignatures,

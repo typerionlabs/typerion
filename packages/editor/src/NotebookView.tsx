@@ -58,14 +58,8 @@ import {readShownPackageCost} from '#/PackageCostNote.tsx';
 import {PageHeading} from '#/PageHeading.tsx';
 import {applyProblemFix} from '#/problemFixes.ts';
 import {prepareArticleText} from '#/readerPreparation.ts';
-import {
-  changeReaderControl,
-  matchRows,
-  pickRows,
-  readRunSources,
-  restoreReaderState,
-  runReaderProgram
-} from '#/readerSession.ts';
+import {readRunSources, restoreReaderState, runReaderProgram} from '#/readerProgram.ts';
+import {changeReaderControl, matchRows, pickRows} from '#/readerSession.ts';
 import {prepareResultInputs, trackResultSources} from '#/resultFreshness.ts';
 import {useRPackageProblems} from '#/rPackageChecks.ts';
 import {readRunAnnouncer} from '#/runAnnouncer.ts';

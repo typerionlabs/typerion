@@ -10,7 +10,6 @@ import {NotebookArticle} from '#/NotebookArticle.tsx';
 import {PageHeading} from '#/PageHeading.tsx';
 import {NEWER_PAGE, READER_PAGE_VERSION, UNREADABLE_PAGE} from '#/readerPage.ts';
 import {openReaderRecording} from '#/readerRecording.ts';
-import {restoreReaderState, runReaderProgram} from '#/readerSession.ts';
 import {createRecordedFigureLoader} from '#/recordedFigures.ts';
 import type {ReadRecordedFigure} from '#/recordedFigures.ts';
 import {readRecordedRun} from '#/recordedRun.ts';
@@ -52,6 +51,8 @@ type ReaderAdmission = {
   readonly runtime: RuntimeHost;
   readonly names: ReadonlySet<string>;
 };
+
+type ReaderRun = {readonly frameKey: number; readonly runId: number};
 
 /** A reader's records as the article and its runs look them up, read once per source. */
 type ReaderLookups = {
@@ -231,7 +232,8 @@ function ReaderSession({
     })
   );
   const admitted = useRef<ReaderAdmission | undefined>(undefined);
-  const [runId, setRunId] = useState<number | undefined>(undefined);
+  const [admittedRun, setAdmittedRun] = useState<ReaderRun | undefined>(undefined);
+  const runId = readAdmittedRun(admittedRun, frameKey);
   const cells = source.page.cells.map(cell => ({id: cell.name, cell}));
 
   /** @sideEffect Admits the complete build and associates its exact prose expressions with the run. */
@@ -245,6 +247,8 @@ function ReaderSession({
     const admission = recording === undefined ? asked : 'all';
     await session.runningRecord.prepareRun(admission === 'all' ? 'every cell' : 'automatic');
     const holdRuns = await loadRunHolds(session.runningRecord.readFrozenCells);
+    // Run admission loads after the recorded first view, with the existing asynchronous run preparation.
+    const {restoreReaderState, runReaderProgram} = await import('#/readerProgram.ts');
     if (runtime !== runtimeRef.current) {
       return;
     }
@@ -281,7 +285,7 @@ function ReaderSession({
     runs.update(current => holdForErrors(current, plan.waitingOnByCell));
     const names = new Set(plan.executed);
     admitted.current = {runtime, names};
-    setRunId(nextRunId);
+    setAdmittedRun({frameKey, runId: nextRunId});
   };
   const startReader = useEffectEvent(() => void runProgram('near'));
   useEffect(() => {
@@ -372,6 +376,11 @@ const headingArea = css({
 /*
  * Helpers.
  */
+
+/** A replacement runtime must finish admission before its cells can be reached. */
+function readAdmittedRun(run: ReaderRun | undefined, frameKey: number): number | undefined {
+  return run?.frameKey === frameKey ? run.runId : undefined;
+}
 
 function readReaderLookups({program, text, sources, problems}: NotebookReaderSource): ReaderLookups {
   return {

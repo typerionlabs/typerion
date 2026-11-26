@@ -13,7 +13,7 @@ import {computeDiagramProblems} from '#/diagramDiagnostics.ts';
 import {computeNotebookText} from '#/notebookText.ts';
 import type {NotebookTextCell} from '#/notebookText.ts';
 import {readReaderPage} from '#/readerPage.ts';
-import {readRunSources} from '#/readerSession.ts';
+import {readRunSources} from '#/readerProgram.ts';
 import {describeRunStop, planRun} from '#/runPlan.ts';
 import type {RunSources} from '#/runStates.ts';
 import type {

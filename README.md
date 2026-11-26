@@ -638,6 +638,10 @@ Pass the trusted result to `NotebookReader` from `@typerionlabs/editor/reader`; 
 provider. Keep the preparation entry out of the browser reader bundle. Replacing its source object
 or sandbox origin starts a separate runtime owner.
 
+The recorded first view loads no run-admission or control-restoration code. The reader loads that
+code during asynchronous run preparation. A replacement runtime admits its own run before visible
+cells start, so retry preserves controls without leaving native views blank.
+
 To store a prepared reader, write it with `writeReaderBuild` from `@typerionlabs/editor/schemas`,
 which holds the notebook as its file text, and read it back with `readReaderBuild`, given the reviewed
 file text. It answers `read`, `newer` or `malformed`, never throws, and refuses a build of any other

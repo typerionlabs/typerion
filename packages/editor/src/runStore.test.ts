@@ -1,13 +1,8 @@
 import type {RuntimeMessage} from '@typerionlabs/runtime';
 import {expect, test, vi} from 'vitest';
 
-import {
-  applyRuntimeMessage,
-  prepareRunSignatures,
-  prepareRunSources,
-  readPlannedSignatures,
-  sendControlValue
-} from '#/runStates.ts';
+import {prepareRunSignatures, prepareRunSources} from '#/readerProgram.ts';
+import {applyRuntimeMessage, readPlannedSignatures, sendControlValue} from '#/runStates.ts';
 import {createRunStore, moveRunCellName, removeRunCell} from '#/runStore.ts';
 
 /*
