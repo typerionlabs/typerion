@@ -945,14 +945,30 @@ __all__ = ['control_rejected', 'view_rejected', 'current_value', 'kept_value']
   );
 
   test(
-    'say a cell that ends in a bare value does not show it, and leave a call, a note or a placeholder alone',
+    'hints only for an unshown non-None final value and evaluates calls once',
     async () => {
       const runtime = startRuntime();
       await runAndWait(runtime, [
-        {name: 'bare', language: 'python', source: 'rows = [1, 2]\n# The rows.\nrows\n__all__ = []\nrows'},
-        {name: 'printed', language: 'python', source: 'rows = [1, 2]\nprint(len(rows))'},
-        {name: 'noted', language: 'python', source: "rows = [1, 2]\n'The rows.'"},
-        {name: 'placeholder', language: 'python', source: 'rows = [1, 2]\n...'},
+        {name: 'bare', language: 'python', source: 'rows = [1, 2]\nrows'},
+        {
+          name: 'call',
+          language: 'python',
+          source:
+            'calls = 0\ndef once():\n    global calls\n    calls += 1\n    assert calls == 1\n    return 0\nonce()'
+        },
+        {name: 'none', language: 'python', source: 'def nothing():\n    pass\nnothing()'},
+        {name: 'printed', language: 'python', source: 'rows = [1, 2]\nprint(len(rows))\nrows'},
+        {name: 'shared', language: 'python', source: 'rows = [1, 2]\n__all__ = ["rows"]\nrows'},
+        {
+          name: 'shown',
+          language: 'python',
+          source: 'from typerion.view import table\nrows = [{"n": 1}]\ntable(rows)\nrows'
+        },
+        {
+          name: 'controlled',
+          language: 'python',
+          source: 'from typerion.input import slider\nslider(min=0, max=10, value=1, label="Count")'
+        },
         {name: 'assigned', language: 'python', source: 'rows = [1, 2]'}
       ]);
 
@@ -961,9 +977,57 @@ __all__ = ['control_rejected', 'view_rejected', 'current_value', 'kept_value']
           ? message.entries.filter(entry => entry.level === 'warn').map(entry => [message.name, entry.text])
           : []
       );
-      expect(warned).toEqual([
-        ['bare', "Line 5: this value isn't shown. Pass it to table(…) or chart(…), or remove it."]
+      expect(warned.map(([name]) => name)).toEqual(['bare', 'call']);
+      expect(warned[0]?.[1]).toContain('print(rows)');
+      expect(warned[0]?.[1]).toContain('__all__');
+      expect(warned[1]?.[1]).toContain('print(once())');
+      expect(readNames(runtime.messages, 'call')).toEqual(['cell-finished']);
+    },
+    PYODIDE_TEST_TIMEOUT_MS
+  );
+
+  test(
+    'points an unshown data-frame result to table without rendering it',
+    async () => {
+      const runtime = startRuntime();
+      await runAndWait(runtime, [
+        {
+          name: 'frame',
+          language: 'python',
+          source: 'import pandas as pd\ndf = pd.DataFrame({"coffee": ["Espresso"], "sales": [12]})\ndf.head()'
+        }
       ]);
+      const warnings = runtime.messages.flatMap(message =>
+        message.type === 'cell-log'
+          ? message.entries.filter(entry => entry.level === 'warn').map(entry => entry.text)
+          : []
+      );
+      expect(warnings).toEqual([
+        'This data frame was not shown: import table with `from typerion.view import table` and call `table(df.head())`.'
+      ]);
+      const result = runtime.messages.findLast(message => readCellResult(message)?.name === 'frame');
+      expect(result).toMatchObject({type: 'cell-finished', exports: []});
+    },
+    PYODIDE_PACKAGES_TIMEOUT_MS
+  );
+
+  test(
+    'explains notebook magics without leaking a Python syntax traceback',
+    async () => {
+      const runtime = startRuntime();
+      await runAndWait(runtime, [
+        {name: 'inline', language: 'python', source: '%matplotlib inline\nimport math'},
+        {name: 'timed', language: 'python', source: '%%time\nprint(1)'},
+        {name: 'install', language: 'python', source: '!pip install pandas'}
+      ]);
+      for (const name of ['inline', 'timed', 'install']) {
+        const result = runtime.messages.findLast(message => readCellResult(message)?.name === name);
+        expect(result).toMatchObject({
+          type: 'cell-failed',
+          error:
+            'Notebook magics are not Python: remove this line and import packages by name instead of installing them.'
+        });
+      }
     },
     PYODIDE_TEST_TIMEOUT_MS
   );
