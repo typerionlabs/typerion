@@ -158,6 +158,9 @@ The quiet sidebar toggle stays at the far left of the top row, centered over the
 Open notebook icons. Its box stays fixed when the column or phone drawer opens and closes.
 The mark and uppercase wordmark sit to its right only while the sidebar is open. Closed, the notebook
 title follows the toggle instead. The real toggle and brand keep their final places from first paint.
+The toggle, mark, wordmark capitals, notebook title, save status and right-side controls share one
+vertical center on desktop and phone. The brand wrapper uses flex layout to avoid an inline baseline
+gap, and the wordmark trims to its cap height where the browser supports `text-box`.
 Notebook and action rows share 0.9 rem text, 0.45 rem vertical padding, a 0.6 rem leading inset and
 2 px gaps. Section icons align with action icons. Notebook links still open in a new tab. The current
 notebook has a soft tint that deepens on hover without changing its size. Touch rows stay at least
@@ -348,12 +351,12 @@ The save line reserves its room without claiming a save. Once its source is know
 `notebook={{title, summary}}` to keep the heading through Markdown preparation.
 Set the store's `draftSnapshotKey` to a stable owner-scoped namespace to keep heading and cell
 snapshots in this tab, independently of any public-summary cache. Heading snapshots keep unsaved
-titles and wrapping descriptions still on reload. A visual-only cell snapshot paints the known body
-before the editor loads, instead of flashing skeletons. It restores
+titles and wrapping descriptions still on reload and sidebar return visits. A visual-only cell
+snapshot paints the known body before the editor loads, instead of flashing skeletons. It restores
 only safe text and layout, never executable content, resource URLs, editable controls or floating
 tooltips and popovers. The stored notebook and recovery journal remain authoritative. Unknown bodies
-use the usual delayed skeletons.
-Navigating away removes these snapshots, so a later visit uses fresh notebook data.
+show their placeholders immediately and keep them until the first cells mount. Snapshots survive
+navigation within the tab and remain isolated by notebook and owner.
 
 ## Progress steps
 
@@ -572,6 +575,9 @@ with padding inside the scrolling area and a stable gutter on desktop and phone.
 `render({onClose, onNavigate})`. Use `onClose` after owned work. Before following a same-tab link,
 `onNavigate` removes Settings and its containing phone drawer immediately, before navigation can
 interrupt a sheet's exit. The link keeps ownership of its destination.
+Hosts with deferred sections use `host.slots.loadSettings()` instead. It returns the same section
+list after loading all section code and first-render data. Settings waits for that result before
+showing its navigation, including when opened by a fragment. Nothing loads until Settings is requested.
 Two or more sections show a sidebar on desktop and a section list on phones, with one detail panel
 at a time. Link to `#settings/<id>` on any app page to open a section directly, or `#settings` for the
 default. Ordinary dismissal consumes the Settings fragment without changing the path or query.
@@ -1621,8 +1627,8 @@ with the cell output so loading the inspector never resets their state.
 
 App lists draw cached rows while refreshing and keep them beside a refresh error. Known-empty
 local lists show the empty state at once. An uncached account list uses delayed skeleton rows.
-Opening a draft keeps its listed title in the page bar and heading while blocks reserve its cell
-column. A local or cached opening that finishes within the delay never paints those blocks.
+Opening a draft keeps its listed title in the page bar and heading. Known cells paint from this tab's
+snapshot while fresh data opens. Unknown bodies show placeholder blocks until their cells mount.
 
 Notebook listings share the design system's `pageBody` frame: a centered 1200 px maximum, 16 px
 side padding, 32 px above the heading (20 px on phones), and 24 px between sections. `PageFrame`

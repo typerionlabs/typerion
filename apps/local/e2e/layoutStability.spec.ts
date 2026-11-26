@@ -1,4 +1,4 @@
-import type {Page} from '@playwright/test';
+import type {Locator, Page} from '@playwright/test';
 
 import {
   choosePreview,
@@ -31,6 +31,10 @@ type Measurement = {
 };
 type LayoutWindow = Window & {layoutMeasurement?: Measurement};
 
+type SwitchWindow = Window & {
+  notebookSwitch?: {paints: string[]; isStopped: boolean; release: () => void};
+};
+
 /*
  * Constants.
  */
@@ -42,6 +46,7 @@ const RESTORED_SUMMARY =
   'A description that wraps on a phone, kept through a saved or unsaved notebook refresh.';
 const KEPT_DRAFTS_KEY = 'typerion:drafts';
 const MAX_PENDING_SWAP_DRIFT_PX = 1;
+const MAX_HEADER_CENTER_DRIFT_PX = 1;
 const NOTEBOOK = `---
 typerion: 1
 title: "${TITLE}"
@@ -202,48 +207,53 @@ for (const choice of ['open', 'closed'] as const) {
   });
 }
 
-test('the sidebar opens and closes at the same point without displacing the other bar controls', async ({
-  page,
-  isMobile
-}) => {
-  await openNotebookText(page, 'sidebar-layout.typerion.md', FRAME_NOTEBOOK);
-  await expect(page.locator('[data-draft-title] button')).toBeEnabled();
-  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
-  await page.evaluate(() => document.fonts.ready);
-  const sidebar = await openSidebar(page);
-  const close = sidebar.getByRole('button', {name: 'Hide sidebar', exact: true});
-  const openBox = await close.boundingBox();
-  const actionIcon = sidebar.getByRole('button', {name: 'New notebook', exact: true}).locator('svg');
-  const iconBox = (await actionIcon.boundingBox())!;
-  expect(openBox!.x + openBox!.width / 2).toBeCloseTo(iconBox.x + iconBox.width / 2, 1);
-  const bar = page.locator('[data-page-bar]');
-  const title = bar.locator('[data-draft-title] button');
-  const status = bar.locator('[data-save-state]');
-  const controls = isMobile ? bar.getByRole('button', {name: 'More actions'}) : bar.getByRole('radiogroup');
-  const before = [await title.boundingBox(), await status.boundingBox(), await controls.boundingBox()];
-  const sidebarWidth = (await sidebar.boundingBox())!.width;
-  await page.mouse.move(0, 200);
-  const openTint = await close.evaluate(element => getComputedStyle(element).backgroundImage);
-  await close.click();
-  const opener = bar.getByRole('button', {name: 'Show sidebar', exact: true});
-  await expect(opener).toBeVisible();
-  expect(await opener.boundingBox()).toEqual(openBox);
-  await expect(opener).toHaveAttribute('aria-expanded', 'false');
-  await expect(opener).not.toHaveAttribute('aria-pressed');
-  await page.mouse.move(0, 200);
-  expect(await opener.evaluate(element => getComputedStyle(element).backgroundImage)).toBe(openTint);
-  const after = [await title.boundingBox(), await status.boundingBox(), await controls.boundingBox()];
-  for (const [index, box] of after.entries()) {
-    expect(box!.y).toBe(before[index]!.y);
-    expect(Math.abs(box!.x - before[index]!.x)).toBeLessThanOrEqual(isMobile ? 0 : sidebarWidth);
-  }
-  expect(after[2]).toEqual(before[2]);
-  expect(after[0]!.x).toBeGreaterThanOrEqual(openBox!.x + openBox!.width);
-  const reopened = await openSidebar(page);
-  expect(await reopened.getByRole('button', {name: 'Hide sidebar', exact: true}).boundingBox()).toEqual(
-    openBox
-  );
-});
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`the ${colorScheme} header keeps one center line with the sidebar open and closed`, async ({
+    page,
+    isMobile
+  }) => {
+    await page.emulateMedia({colorScheme});
+    await openNotebookText(page, 'sidebar-layout.typerion.md', FRAME_NOTEBOOK);
+    await expect(page.locator('[data-draft-title] button')).toBeEnabled();
+    await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const sidebar = await openSidebar(page);
+    const close = sidebar.getByRole('button', {name: 'Hide sidebar', exact: true});
+    const openBox = await close.boundingBox();
+    const actionIcon = sidebar.getByRole('button', {name: 'New notebook', exact: true}).locator('svg');
+    const iconBox = (await actionIcon.boundingBox())!;
+    expect(openBox!.x + openBox!.width / 2).toBeCloseTo(iconBox.x + iconBox.width / 2, 1);
+    await expectHeaderCenters(page, sidebar);
+    const bar = page.locator('[data-page-bar]');
+    const title = bar.locator('[data-draft-title] button');
+    const status = bar.locator('[data-save-state]');
+    const controls = isMobile ? bar.getByRole('button', {name: 'More actions'}) : bar.getByRole('radiogroup');
+    const before = [await title.boundingBox(), await status.boundingBox(), await controls.boundingBox()];
+    const sidebarWidth = (await sidebar.boundingBox())!.width;
+    await page.mouse.move(0, 200);
+    const openTint = await close.evaluate(element => getComputedStyle(element).backgroundImage);
+    await close.click();
+    const opener = bar.getByRole('button', {name: 'Show sidebar', exact: true});
+    await expect(opener).toBeVisible();
+    expect(await opener.boundingBox()).toEqual(openBox);
+    await expect(opener).toHaveAttribute('aria-expanded', 'false');
+    await expect(opener).not.toHaveAttribute('aria-pressed');
+    await page.mouse.move(0, 200);
+    expect(await opener.evaluate(element => getComputedStyle(element).backgroundImage)).toBe(openTint);
+    const after = [await title.boundingBox(), await status.boundingBox(), await controls.boundingBox()];
+    for (const [index, box] of after.entries()) {
+      expect(box!.y).toBe(before[index]!.y);
+      expect(Math.abs(box!.x - before[index]!.x)).toBeLessThanOrEqual(isMobile ? 0 : sidebarWidth);
+    }
+    expect(after[2]).toEqual(before[2]);
+    await expectHeaderCenters(page);
+    expect(after[0]!.x).toBeGreaterThanOrEqual(openBox!.x + openBox!.width);
+    const reopened = await openSidebar(page);
+    expect(await reopened.getByRole('button', {name: 'Hide sidebar', exact: true}).boundingBox()).toEqual(
+      openBox
+    );
+  });
+}
 
 test('Preview lines up prose, controls and a small table without changing Edit geometry', async ({page}) => {
   await openNotebookText(page, 'savings.typerion.md', READING_NOTEBOOK);
@@ -393,6 +403,54 @@ for (const persistence of ['saved', 'journal'] as const) {
   });
 }
 
+test('sidebar switches keep cached cells or visible placeholders until the editors paint', async ({page}) => {
+  await openNotebookText(page, 'first.typerion.md', NOTEBOOK);
+  await expect(page.getByRole('textbox', {name: 'Source of cell first', exact: true})).toBeVisible();
+  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
+  await openNotebookText(page, 'second.typerion.md', NOTEBOOK.replaceAll(TITLE, 'Another notebook'));
+  await expect(page.getByRole('textbox', {name: 'Source of cell first', exact: true})).toBeVisible();
+  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
+
+  for (const known of ['cached', 'unknown', 'cached'] as const) {
+    const target = known === 'cached' ? TITLE : 'Another notebook';
+    const sidebar = await openSidebar(page);
+    if (known === 'unknown') {
+      const href = await sidebar.getByRole('link', {name: target, exact: true}).getAttribute('href');
+      const notebookId = href!.split('/').at(-2)!;
+      await page.evaluate(notebookId => {
+        for (const key of Object.keys(sessionStorage)) {
+          if (key.startsWith('typerion:draft-heading:') && key.includes(notebookId)) {
+            sessionStorage.removeItem(key);
+          }
+        }
+      }, notebookId);
+    }
+    await page.evaluate(holdNotebookSwitch);
+    try {
+      await sidebar.getByRole('link', {name: target, exact: true}).click();
+      const pending = page.getByRole('region', {name: 'Notebook cells', exact: true});
+      await expect(pending).toBeVisible();
+      await settlePaint(page);
+      const paints = await page.evaluate(() => (window as SwitchWindow).notebookSwitch!.paints);
+      expect(paints).toContain(known);
+      expect(paints).not.toContain('blank');
+      await captureNotebookPaint(page, `switch-${known}`);
+    } finally {
+      await page.evaluate(() => (window as SwitchWindow).notebookSwitch!.release());
+    }
+    await expect(page.getByRole('textbox', {name: 'Title', exact: true})).toHaveValue(target);
+    await expect(page.getByRole('textbox', {name: 'Source of cell first', exact: true})).toBeVisible();
+    await settlePaint(page);
+    const paints = await page.evaluate(() => {
+      const state = (window as SwitchWindow).notebookSwitch!;
+      state.isStopped = true;
+      return state.paints;
+    });
+    expect(paints).not.toContain('blank');
+    expect(paints).toContain('editor');
+  }
+});
+
 test('Edit and Preview keep the heading and bar controls still in both directions', async ({
   page,
   isMobile
@@ -522,6 +580,91 @@ test('rechecks keep the status still and Preview keeps its returning cells still
 /*
  * Helpers.
  */
+
+/** @sideEffect Inserts and removes a baseline probe to measure the wordmark's painted capitals. */
+async function expectHeaderCenters(page: Page, sidebar?: Locator): Promise<void> {
+  const titleBox = (await page.locator('[data-draft-title] button').boundingBox())!;
+  const center = titleBox.y + titleBox.height / 2;
+  const controls = page.locator(
+    '[data-page-bar] button, [data-page-bar] [role="radiogroup"], [data-page-bar] [data-save-state]'
+  );
+  for (const control of await controls.all()) {
+    if (await control.isVisible()) {
+      const box = (await control.boundingBox())!;
+      expect(Math.abs(box.y + box.height / 2 - center)).toBeLessThanOrEqual(MAX_HEADER_CENTER_DRIFT_PX);
+    }
+  }
+  if (sidebar === undefined) {
+    return;
+  }
+  for (const element of [
+    sidebar.getByRole('button', {name: 'Hide sidebar', exact: true}),
+    sidebar.locator('a[aria-label="Typerion"] svg')
+  ]) {
+    const box = (await element.boundingBox())!;
+    expect(Math.abs(box.y + box.height / 2 - center)).toBeLessThanOrEqual(MAX_HEADER_CENTER_DRIFT_PX);
+  }
+  const capCenter = await sidebar.locator('a[aria-label="Typerion"] > span').evaluate(element => {
+    const context = document.createElement('canvas').getContext('2d')!;
+    context.font = getComputedStyle(element).font;
+    const metrics = context.measureText(element.textContent.toUpperCase());
+    const probe = document.createElement('span');
+    probe.style.cssText =
+      'display:inline-block;width:0;height:0;padding:0;margin:0;border:0;vertical-align:baseline';
+    element.append(probe);
+    const baseline = probe.getBoundingClientRect().top;
+    probe.remove();
+    return baseline - (metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2;
+  });
+  expect(Math.abs(capCenter - center)).toBeLessThanOrEqual(MAX_HEADER_CENTER_DRIFT_PX);
+}
+
+/** @sideEffect Holds real IndexedDB reads and samples every frame of the resulting route transition. */
+async function holdNotebookSwitch(): Promise<void> {
+  const database = await new Promise<IDBDatabase>((resolve, reject) => {
+    const request = indexedDB.open('typerion');
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  const transaction = database.transaction('drafts', 'readwrite');
+  const state = {
+    paints: [] as string[],
+    isStopped: false,
+    isHeld: true,
+    release: () => {
+      state.isHeld = false;
+    }
+  };
+  (window as SwitchWindow).notebookSwitch = state;
+  transaction.oncomplete = () => database.close();
+  const keepBusy = (): void => {
+    if (state.isHeld) {
+      transaction.objectStore('drafts').get('').onsuccess = keepBusy;
+    }
+  };
+  keepBusy();
+  const sample = (): void => {
+    const pending = document.querySelector('[data-pending-cells]');
+    const readPaint = (): string => {
+      if (pending === null) {
+        return document.querySelector('[data-draft-cells] [data-cell]') === null ? 'blank' : 'editor';
+      }
+      if (pending.textContent?.trim() !== '') {
+        return 'cached';
+      }
+      const skeleton = pending.nextElementSibling?.firstElementChild;
+      if (skeleton !== undefined && skeleton !== null && getComputedStyle(skeleton).opacity === '1') {
+        return 'unknown';
+      }
+      return 'blank';
+    };
+    state.paints = [...state.paints, readPaint()];
+    if (!state.isStopped) {
+      requestAnimationFrame(sample);
+    }
+  };
+  requestAnimationFrame(sample);
+}
 
 /** @sideEffect Captures the known body and its pending replacement in both color schemes. */
 async function captureNotebookPaint(page: Page, stage: string): Promise<void> {

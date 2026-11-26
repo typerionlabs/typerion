@@ -4,14 +4,14 @@ import {useLayoutEffect} from 'react';
  * Hooks.
  */
 
-/** @sideEffect Records this tab's visible cells for reload, then forgets them on navigation. */
+/** @sideEffect Records this tab's visible cells before reloads and route departures. */
 export function useDraftCellsSnapshot(key: string | undefined): void {
   useLayoutEffect(() => {
     if (key === undefined) {
       return;
     }
+    const cells = document.querySelector('[data-draft-cells]');
     const record = (): void => {
-      const cells = document.querySelector('[data-draft-cells]');
       if (cells === null) {
         return;
       }
@@ -63,12 +63,8 @@ export function useDraftCellsSnapshot(key: string | undefined): void {
     };
     window.addEventListener('pagehide', record);
     return () => {
+      record();
       window.removeEventListener('pagehide', record);
-      try {
-        sessionStorage.removeItem(`${key}:cells`);
-      } catch {
-        // Optional storage cannot prevent leaving the notebook.
-      }
     };
   }, [key]);
 }

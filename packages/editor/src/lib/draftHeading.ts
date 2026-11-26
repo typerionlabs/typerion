@@ -1,4 +1,4 @@
-import {useId, useLayoutEffect} from 'react';
+import {useLayoutEffect} from 'react';
 
 import {useDraftCellsSnapshot} from '#/lib/draftCells.ts';
 import type {NotebookStore} from '#/types/host.ts';
@@ -13,7 +13,7 @@ export type DraftHeading = {readonly title: string; readonly summary: string};
  * Hooks.
  */
 
-/** @sideEffect Keeps the rendered heading for this tab's reload, and removes it on navigation. */
+/** @sideEffect Keeps this tab's heading for reloads and return visits while fresh data opens. */
 export function useDraftHeadingSnapshot(
   store: NotebookStore,
   notebookId: string,
@@ -21,28 +21,17 @@ export function useDraftHeadingSnapshot(
 ): void {
   const key = computeDraftHeadingKey(store, notebookId);
   useDraftCellsSnapshot(key);
-  const owner = useId();
   useLayoutEffect(() => {
     if (key === undefined) {
       return;
     }
-    const value = JSON.stringify({title, summary, owner});
+    const value = JSON.stringify({title, summary});
     try {
       sessionStorage.setItem(key, value);
     } catch {
       return;
     }
-    // A document reload skips React cleanup. A later route must use its own fresh metadata instead.
-    return () => {
-      try {
-        if (sessionStorage.getItem(key) === value) {
-          sessionStorage.removeItem(key);
-        }
-      } catch {
-        // An optional snapshot cannot prevent leaving the notebook.
-      }
-    };
-  }, [key, title, summary, owner]);
+  }, [key, title, summary]);
 }
 
 /*
