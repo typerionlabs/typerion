@@ -486,6 +486,9 @@ The cell menu's Code and Output choices persist in the notebook: an omitted `rea
 output can still run hidden inputs it needs.
 Opening or closing an editor menu or picker keeps the page's scroll position. Adding a cell focuses
 its editor and reveals it with the nearest scroll, leaving an already visible cell in place.
+Cell deletion uses two presses in the same danger item, without resizing the menu. Escape, moving
+the pointer away, or focusing another item cancels confirmation. Undo remains local to source and
+data edits, not notebook structure.
 
 Preview and reader pages give code, views, outputs and controls separate rounded cards. Source tabs
 sit inside the code card. Small gaps group a cell's sections, with a larger gap before the next cell.
@@ -1726,8 +1729,8 @@ failures still name the failed cell once.
 Refusal reasons remain in a named note in the cell, and runtime errors in a named error group, without
 another live announcement. Both remain readable in a text cell's prose and editing modes.
 Data work coalesced with a refused cell run announces only new failures, not a second success summary.
-Cell deletion announces “Press again to delete.” once per attempt and keeps the menu open with that
-confirmation as its visible action. Canceling announces “Delete cancelled.”
+Cell deletion announces “Press again to delete.” once per attempt and keeps the menu open with
+“Confirm delete” as its visible action. Canceling announces “Delete canceled.”
 
 Figures expose their cell name and the drawing's accessible name outside the sandbox. Authored chart
 descriptions, Plotly alt text and SVG descriptions take precedence over generated names. Otherwise

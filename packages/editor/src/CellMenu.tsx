@@ -48,6 +48,9 @@ export type CellActions = {
 /** How long a first press of Delete waits for the confirming second. */
 const DELETE_CONFIRM_MS = 4000;
 
+/** Shorter than `Add cell below…`, so confirmation fits the menu's permanent actions. */
+const DELETE_CONFIRM_LABEL = 'Confirm delete';
+
 const PREVIEW_KEYS = ['preview'] as const;
 const NO_PREVIEW_KEYS = [] as const;
 
@@ -88,7 +91,7 @@ export function CellMenu({
     }
     const timer = window.setTimeout(() => {
       setIsConfirmingDelete(false);
-      announce('Delete cancelled.');
+      announce('Delete canceled.');
     }, DELETE_CONFIRM_MS);
     return () => window.clearTimeout(timer);
   }, [isConfirmingDelete]);
@@ -154,7 +157,7 @@ export function CellMenu({
         onOpenChange={isOpen => {
           if (!isOpen && isConfirmingDelete) {
             setIsConfirmingDelete(false);
-            announce('Delete cancelled.');
+            announce('Delete canceled.');
           }
         }}
       >
@@ -234,8 +237,15 @@ export function CellMenu({
             </>
           )}
           <MenuSeparator />
-          <MenuItem id="delete" icon={deleteGlyph} tone="danger" shouldCloseOnSelect={isConfirmingDelete}>
-            {isConfirmingDelete ? 'Press again to delete' : 'Delete'}
+          <MenuItem
+            id="delete"
+            icon={deleteGlyph}
+            tone="danger"
+            shouldCloseOnSelect={isConfirmingDelete}
+            onBlur={() => setIsConfirmingDelete(false)}
+            onHoverEnd={() => setIsConfirmingDelete(false)}
+          >
+            {isConfirmingDelete ? DELETE_CONFIRM_LABEL : 'Delete'}
           </MenuItem>
         </Menu>
       </MenuTrigger>
