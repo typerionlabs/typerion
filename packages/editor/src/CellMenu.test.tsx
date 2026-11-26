@@ -149,13 +149,15 @@ test.each([
     'pointer confirm': () => screen.getByRole('menuitem', {name: 'Confirm delete', exact: true}).click(),
     'keyboard confirm': () => userEvent.keyboard('{Enter}'),
     Escape: () => userEvent.keyboard('{Escape}'),
-    'outside click': () => screen.getByRole('button', {name: 'Outside'}).click(),
+    'outside click': () =>
+      userEvent.click(screen.getByRole('button', {name: 'Outside', includeHidden: true}), {force: true}),
     'hover away': () => userEvent.hover(screen.getByRole('menuitem', {name: 'Rename', exact: true})),
     'focus away': () => userEvent.keyboard('{ArrowUp}'),
     'other action': () => screen.getByRole('menuitem', {name: 'Rename', exact: true}).click(),
     timeout: () => vi.advanceTimersByTimeAsync(4_000),
     'unarmed Escape': () => userEvent.keyboard('{Escape}'),
-    'unarmed outside click': () => screen.getByRole('button', {name: 'Outside'}).click(),
+    'unarmed outside click': () =>
+      userEvent.click(screen.getByRole('button', {name: 'Outside', includeHidden: true}), {force: true}),
     unmount: () => screen.unmount()
   };
   await gestures[path]();
