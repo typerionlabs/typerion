@@ -3047,7 +3047,7 @@ function explainColumnType(column: DataColumn | undefined): string {
     const lookups = ['byKey', computeKeyLookupName(column.name)]
       .filter(name => name !== undefined)
       .join(' or ');
-    return `Each ${column.name} is unique; ${lookups} looks rows up by it. Its type is ${valueType}.`;
+    return `Import rows for the whole table, or ${lookups} to look up a row by its unique ${column.name}.`;
   }
   if (column.role === 'set') {
     return `Each ${column.name} is one of a fixed set: the values this column holds. Its type is ${valueType}.`;
