@@ -139,10 +139,11 @@ def _queue_matplotlib(figure):
 
 
 def _show_matplotlib(*, block=None):
-    """@sideEffect Collect pyplot figures without opening a browser window inside the worker."""
+    """@sideEffect Close shown pyplot figures so another plot starts a fresh figure."""
     from matplotlib._pylab_helpers import Gcf
     for manager in Gcf.get_all_fig_managers():
         _queue_matplotlib(manager.canvas.figure)
+        Gcf.destroy(manager.num)
 
 
 def prepare_ipython_display():

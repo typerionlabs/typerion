@@ -70,13 +70,21 @@ export async function openReaderRecording(
         open.stop = undefined;
         const snapshot = capture.finish(new Map(sizing));
         const cells = new Map(snapshot.cells);
-        for (const output of document.querySelectorAll<HTMLElement>('[data-display-state="failed"]')) {
+        // Closing can race the frame's own deadline, so an unfinished paint is not a clean recording.
+        for (const output of document.querySelectorAll<HTMLElement>(
+          '[data-display-state="failed"], [data-display-state="pending"]'
+        )) {
           const cellName = output.dataset.displayCell;
           const cell = cellName === undefined ? undefined : snapshot.cells.get(cellName);
-          if (cellName !== undefined && cell?.status === 'finished') {
+          if (
+            cellName !== undefined &&
+            cell?.status === 'finished' &&
+            cell.display !== undefined &&
+            cell.display.kind !== 'table'
+          ) {
             cells.set(cellName, {
               status: 'failed',
-              error: output.dataset.displayError ?? "The figure couldn't be drawn.",
+              error: output.dataset.displayError ?? "The figure didn't finish drawing.",
               logs: cell.logs,
               omittedLogs: cell.omittedLogs,
               controls: cell.controls

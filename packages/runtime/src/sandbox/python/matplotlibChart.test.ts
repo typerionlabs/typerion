@@ -132,9 +132,19 @@ ${ending}`
     PYODIDE_PACKAGES_TEST_TIMEOUT_MS
   );
 
-  test(
-    'two ordinary figures keep both drawings without leaking pyplot state to the next cell',
-    async () => {
+  test.each([
+    {
+      style: 'object',
+      second:
+        "figure, axes = plt.subplots()\naxes.bar(['drip', 'latte'], [100, 140])\naxes.set_title('Coffee revenue by item')\ndisplay(figure)"
+    },
+    {
+      style: 'pyplot',
+      second: "plt.bar(['drip', 'latte'], [100, 140])\nplt.title('Coffee revenue by item')\nplt.show()"
+    }
+  ])(
+    'two ordinary figures keep both drawings without leaking pyplot state to the next cell ($style)',
+    async ({second}) => {
       const runtime = startRuntime();
       await runAndWait(runtime, [
         {
@@ -144,10 +154,7 @@ ${ending}`
 plt.plot([1, 2], [50, 70])
 plt.title('Daily coffee sales')
 plt.show()
-figure, axes = plt.subplots()
-axes.bar(['drip', 'latte'], [100, 140])
-axes.set_title('Coffee revenue by item')
-display(figure)`
+${second}`
         },
         {
           name: 'next',

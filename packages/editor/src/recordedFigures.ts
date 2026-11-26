@@ -49,7 +49,7 @@ async function loadFigure(
     }
     return reviveRecordedDisplay(await readRecordedFigure(hash, json));
   } catch (error) {
-    console.error("A recorded figure can't be read, so its frame waits for its cell to run.", error);
+    console.error("A recorded figure couldn't be read.", error);
     return undefined;
   }
 }

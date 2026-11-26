@@ -459,6 +459,42 @@ test('a silent frame ends its placeholder within thirty seconds', async () => {
   expect(screen.getByText('Loading the figure…').query()).toBeNull();
 });
 
+test('a known library failure keeps Retry after the drawing deadline passes', async () => {
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const screen = await render(
+    <DisplayFrame
+      cellName="retryable"
+      sandboxOrigin={window.location.origin}
+      display={LIVE_FIGURE}
+      picking={undefined}
+      renderFoot={() => undefined}
+    />
+  );
+  await expect.element(screen.getByTitle('Figure of cell retryable')).toBeInTheDocument();
+  const reloadDelayMs = 1500;
+  for (const attempt of [0, 1]) {
+    const frame = screen.getByTitle('Figure of cell retryable').element() as HTMLIFrameElement;
+    await vi.waitFor(() => {
+      expect(frame.contentDocument?.URL).toBe(frame.src);
+      expect(frame.contentDocument?.readyState).toBe('complete');
+    });
+    const script = frame.contentDocument!.createElement('script');
+    script.textContent = `parent.postMessage({channel: 'typerion-runtime', type: 'display-failed', failure: 'load'}, ${JSON.stringify(window.location.origin)})`;
+    frame.contentDocument!.body.append(script);
+    await settleViewport();
+    if (attempt === 0) {
+      await vi.advanceTimersByTimeAsync(reloadDelayMs);
+      await expect.poll(() => screen.getByTitle('Figure of cell retryable').element()).not.toBe(frame);
+    }
+  }
+  await expect.element(screen.getByRole('button', {name: 'Retry', exact: true})).toBeVisible();
+  await vi.advanceTimersByTimeAsync(30_000);
+  await expect.element(screen.getByRole('button', {name: 'Retry', exact: true})).toBeVisible();
+});
+
 test('a live figure in a deferred one’s place wins, and its drawing arriving late never shows', async () => {
   const drawing = createDeferred<Runtime.FigureValue | undefined>();
   const screen = await render(<DeferredThenLive load={() => drawing.promise} />);

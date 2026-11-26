@@ -29,6 +29,8 @@ const VALUES_RECORD_MS = 30_000;
 /** A frame rounds its height up to a whole pixel, and a fit passes within a quarter pixel. */
 const HEIGHT_SLACK_PX = 1;
 
+const DISPLAY_PAGE = /\/display\.html(?:\?|$)/;
+
 /*
  * Tests.
  */
@@ -77,6 +79,20 @@ test('a recorded page with value rows that open and a figure answers both', asyn
     status: 'finished',
     display: {kind: 'figure'},
     sizing: {display: expect.any(Array)}
+  });
+});
+
+test('a recording names an undrawn figure even when Python and its consumers finish', async ({page}) => {
+  test.setTimeout(RUN_MS + VALUES_RECORD_MS);
+  await preparePageRecording(page);
+  await page.route(DISPLAY_PAGE, route => route.abort());
+  await page.goto('/examples/python-packages');
+  const {manifest} = await recordPage(page, {runTimeoutMs: RUN_MS});
+  const cells = new Map(manifest.cells);
+  expect(cells.get('months')).toMatchObject({status: 'failed'});
+  expect(cells.get('summary')).toMatchObject({status: 'finished'});
+  await expect(page.locator('[data-display-cell="months"][data-display-state="failed"]')).toBeVisible({
+    timeout: VALUES_RECORD_MS
   });
 });
 

@@ -88,7 +88,7 @@ const RESERVED_HEIGHT = '--reserved-frame-height';
 /** How long a frame whose chart library failed to load waits before its one fresh try, as a CDN recovers. */
 const RELOAD_DELAY_MS = 1500;
 
-/** Starts only when a figure nears the screen, after Python has supplied its drawing. */
+/** Starts only after a completed cell supplies a figure and its box nears the screen. */
 const DRAW_DEADLINE_MS = 30_000;
 
 /** Edit and Preview reuse a result, so remounting its frame must not repeat its description. */
@@ -881,7 +881,7 @@ function readFailure({
   readonly hasExpired: boolean;
   readonly load: LibraryLoad;
 }): 'draw' | 'load' | undefined {
-  if (isUndrawn || isUnavailable || hasExpired) {
+  if (isUndrawn || isUnavailable || (hasExpired && load !== 'failed')) {
     return 'draw';
   }
   return load === 'failed' ? 'load' : undefined;
