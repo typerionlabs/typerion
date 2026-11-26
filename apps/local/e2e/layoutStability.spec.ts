@@ -407,12 +407,22 @@ test('sidebar switches keep cached cells or visible placeholders until the edito
   await openNotebookText(page, 'first.typerion.md', NOTEBOOK);
   await expect(page.getByRole('textbox', {name: 'Source of cell first', exact: true})).toBeVisible();
   await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
-  await openNotebookText(page, 'second.typerion.md', NOTEBOOK.replaceAll(TITLE, 'Another notebook'));
+  const secondTitle = 'Another notebook';
+  const choosing = page.waitForEvent('filechooser');
+  await (await openSidebar(page)).getByRole('button', {name: 'Open notebook', exact: true}).click();
+  await (
+    await choosing
+  ).setFiles({
+    name: 'second.typerion.md',
+    mimeType: 'text/markdown',
+    buffer: Buffer.from(NOTEBOOK.replaceAll(TITLE, secondTitle))
+  });
+  await expect(page.getByRole('textbox', {name: 'Title', exact: true})).toHaveValue(secondTitle);
   await expect(page.getByRole('textbox', {name: 'Source of cell first', exact: true})).toBeVisible();
   await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
 
   for (const known of ['cached', 'unknown', 'cached'] as const) {
-    const target = known === 'cached' ? TITLE : 'Another notebook';
+    const target = known === 'cached' ? TITLE : secondTitle;
     const sidebar = await openSidebar(page);
     if (known === 'unknown') {
       const href = await sidebar.getByRole('link', {name: target, exact: true}).getAttribute('href');
