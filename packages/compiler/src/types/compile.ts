@@ -48,8 +48,7 @@ export type CellRange = {
  * namespaced by the checker that found it, as `ts2322`, or plain for the compiler's own.
  */
 /**
- * One way to fix a problem, named by its whole title: edits to the problem's own cell, such as an import
- * of the name it lacks, or sharing a name from the cell that keeps it to itself.
+ * One way to fix a problem: edit its source, add its HTML view, or share a name from another cell.
  */
 export type ProblemFix =
   | {readonly kind: 'edit'; readonly title: string; readonly edits: readonly CellEdit[]}

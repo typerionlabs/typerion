@@ -34,10 +34,9 @@ const ALL_PATTERN = /^__all__\s*=\s*[[(]([^\])]*)[\])]/m;
  */
 
 /**
- * Applies `fix`, from a problem of `cellName`, and reveals where it changed, which focuses that place.
- * Does nothing when the fix no longer applies: its cell has moved on since the check, or the name it
- * shares isn't plainly defined any more.
- * @sideEffect Edits a cell and moves the focus to the edit.
+ * Applies `fix` from a problem of `cellName`. Source edits reveal and focus the changed range.
+ * Does nothing once the fix no longer applies.
+ * @sideEffect Edits source or adds an HTML view. Focuses source edits.
  */
 export function applyProblemFix(page: FixPage, cellName: string, fix: ProblemFix): void {
   const cells = page.readNotebook().cells;
