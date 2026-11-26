@@ -1653,6 +1653,9 @@ More contrast and forced colors keep the row's ink at rest too. Sidebar collapse
 follow the same muted-at-rest rule without changing their visibility or touch targets. The sidebar
 header brightens on keyboard focus, so pointer focus does not change its ink during drawer handoff.
 
+Within a menu, every item leads with an icon or none does. Cell-menu movement and read-mode choices
+use the same Nucleo Sharp family, size and stroke as its other actions.
+
 Draft hosts can fill `slots.draftAction` and `slots.draftPanel`. The action uses the existing bar and
 folded menu. Its `togglePanel` callback opens or closes the same panel. The panel stays mounted while
 closed, so its work continues. It owns its responsive layout and focus. `DraftActionApi` reads the

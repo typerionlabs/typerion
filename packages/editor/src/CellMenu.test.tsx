@@ -83,10 +83,11 @@ test.each(['cell', 'title', 'row'] as const)(
     await userEvent.click(trigger);
     const labels =
       surface === 'cell'
-        ? ['Rename', 'Add cell below…', 'Use as preview', 'Delete']
+        ? ['Rename', 'Add cell below…', 'Move up', 'Move down', 'Code', 'Output', 'Use as preview', 'Delete']
         : ['Download .typerion.md', 'Delete…'];
     for (const label of labels) {
-      const role = label === 'Use as preview' ? 'menuitemcheckbox' : 'menuitem';
+      const isChoice = label === 'Code' || label === 'Output' || label === 'Use as preview';
+      const role = isChoice ? 'menuitemcheckbox' : 'menuitem';
       const item = page.getByRole(role, {name: label, exact: true});
       await expect.element(item).toBeVisible();
       expect(item.element().firstElementChild?.tagName.toLowerCase()).toBe('svg');

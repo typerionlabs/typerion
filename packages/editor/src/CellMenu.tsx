@@ -2,6 +2,9 @@ import type {ReadPart} from '@typerionlabs/format';
 import {
   announce,
   addGlyph,
+  arrowDownGlyph,
+  arrowUpGlyph,
+  codeGlyph,
   downloadGlyph,
   exportGlyph,
   fileTableGlyph,
@@ -13,6 +16,7 @@ import {
   MenuSeparator,
   MenuTrigger,
   moreHorizontalGlyph,
+  outputGlyph,
   Popover,
   renameGlyph,
   previewGlyph,
@@ -179,10 +183,10 @@ export function CellMenu({
           <MenuItem id="add-below" icon={addGlyph}>
             Add cell below…
           </MenuItem>
-          <MenuItem id="move-up" lead="icon-room" isDisabled={actions.onMoveUp === undefined}>
+          <MenuItem id="move-up" icon={arrowUpGlyph} isDisabled={actions.onMoveUp === undefined}>
             Move up
           </MenuItem>
-          <MenuItem id="move-down" lead="icon-room" isDisabled={actions.onMoveDown === undefined}>
+          <MenuItem id="move-down" icon={arrowDownGlyph} isDisabled={actions.onMoveDown === undefined}>
             Move down
           </MenuItem>
           {dataActions !== undefined && (
@@ -213,8 +217,12 @@ export function CellMenu({
               actions.onReadPartsChange(parts);
             }}
           >
-            <MenuItem id="code">Code</MenuItem>
-            <MenuItem id="output">Output</MenuItem>
+            <MenuItem id="code" icon={codeGlyph}>
+              Code
+            </MenuItem>
+            <MenuItem id="output" icon={outputGlyph}>
+              Output
+            </MenuItem>
           </MenuSection>
           <MenuSeparator />
           <MenuSection

@@ -36,6 +36,8 @@ export type {FileTriggerProps} from '#/FileTrigger.tsx';
 export {FONT_PRELOADS} from '#/fonts.ts';
 export {
   addGlyph,
+  arrowDownGlyph,
+  arrowUpGlyph,
   blueskyGlyph,
   calendarGlyph,
   checkGlyph,
@@ -43,6 +45,7 @@ export {
   chevronRightGlyph,
   closeGlyph,
   cloudGlyph,
+  codeGlyph,
   copyGlyph,
   deleteGlyph,
   downloadGlyph,
@@ -64,6 +67,7 @@ export {
   moreVerticalGlyph,
   newTabGlyph,
   nextGlyph,
+  outputGlyph,
   packageGlyph,
   pauseGlyph,
   pinnedGlyph,
