@@ -46,6 +46,16 @@ test('desktop bootstrap persists real button and Mod+B changes before hydration 
   expect(localStorage.getItem(SIDEBAR_CHROME.storageKey)).toBe('closed');
 });
 
+test('a column opened after closed-start hydration names its visible close action', async () => {
+  const shell = await renderEarlyShell({viewport: DESKTOP, storedChoice: 'closed'});
+  await shell.hydrate();
+  await page.getByRole('button', {name: 'Show sidebar', exact: true}).click();
+  const sidebar = page.getByRole('navigation', {name: 'Your notebooks'});
+  await expect
+    .element(sidebar.getByRole('button', {name: 'Hide sidebar', exact: true}))
+    .toHaveAttribute('aria-expanded', 'true');
+});
+
 test('a saved desktop column is visible before hydration and remains the connected choice', async () => {
   const shell = await renderEarlyShell({viewport: DESKTOP, storedChoice: 'open'});
   const sidebar = page.getByRole('navigation', {name: 'Your notebooks', includeHidden: true});

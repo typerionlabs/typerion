@@ -1679,6 +1679,7 @@ so Publish's panel state cannot sound like a publishing state. Its primary treat
 the selected tint. The shared `_activeHover` condition adds one stronger feedback step in every color
 and contrast mode, without replacing a keyboard focus ring. The left sidebar uses `aria-expanded`
 without a persistent active look. Its tooltip says Show sidebar or Hide sidebar and includes Mod+B.
+Both the early markup and hydrated controls keep the visible action's name.
 Other modal triggers return to rest.
 `PageAction.isPressed` and `PageAction.isExpanded` carry these states to the shared button recipe.
 

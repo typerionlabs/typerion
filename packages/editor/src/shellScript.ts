@@ -177,7 +177,11 @@ function installSidebar(
       : root.dataset.sidebarDrawer === config.earlyDrawer;
     for (const toggle of document.querySelectorAll('[data-sidebar-toggle]')) {
       toggle.setAttribute('aria-expanded', String(isShown));
-      toggle.setAttribute('aria-label', isShown ? config.closeLabel : config.openLabel);
+      // The hidden column control keeps its fixed name through hydration.
+      toggle.setAttribute(
+        'aria-label',
+        isShown || !toggle.closest('[data-page-bar]') ? config.closeLabel : config.openLabel
+      );
     }
   };
   const toggle = (): void => {
