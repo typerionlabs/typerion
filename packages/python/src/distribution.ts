@@ -1,6 +1,7 @@
 import * as v from 'valibot';
 
 import {computeSha256} from '#/hash.ts';
+import {PythonPackageError} from '#/packageErrors.ts';
 import type {PythonBuiltinPackage, PythonDistribution} from '#/types/packages.ts';
 
 /*
@@ -59,13 +60,17 @@ export async function readPyodideFile(
   if (readCheckedFile !== undefined) {
     return readCheckedFile({url, sha256: file.sha256});
   }
-  const response = await fetchFile(url).catch((cause: unknown) => {
-    throw new Error(`${url} didn't load: ${String(cause)}`, {cause});
-  });
-  if (!response.ok) {
-    throw new Error(`${url} didn't load: the CDN answered ${response.status}.`);
-  }
-  const bytes = await response.arrayBuffer();
+  const bytes = await (async () => {
+    try {
+      const response = await fetchFile(url);
+      if (!response.ok) {
+        throw new Error(`The file server answered ${response.status}.`);
+      }
+      return await response.arrayBuffer();
+    } catch (cause) {
+      throw new PythonPackageError('network', `${url} didn't load: ${String(cause)}`, {cause});
+    }
+  })();
   const actual = await computeSha256(bytes, 'base64');
   if (actual !== file.sha256) {
     throw new Error(`${url} isn't the file Typerion pinned: its SHA-256 is ${actual}.`);

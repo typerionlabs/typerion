@@ -1295,6 +1295,9 @@ hash-checked wheel actually provides `slugify`; an unmatched import names the mi
 PyPI artifacts must be platform-independent `none-any` wheels. Compiled packages supplied by
 Pyodide keep its own immutable catalog and hashes.
 
+Failed interpreter-file downloads carry `PythonPackageError` code `network`, including interrupted
+response bodies, so callers can retry them without treating them as unavailable packages.
+
 `packages/python/src/distribution.test.ts` runs offline by default. Set `TYPERION_CHECK_CDN=1`
 to enable `the pinned CDN, live` during the overnight sweep. That group verifies the five Pyodide
 core files and catalog against their pins. It covers **Pyodide only**, not R, charts or npm assets.
