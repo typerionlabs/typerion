@@ -33,6 +33,50 @@ export const addGlyph: Glyph = (
   </>
 );
 
+/** Nucleo Sharp's `arrow-down`. */
+export const arrowDownGlyph: Glyph = (
+  <>
+    <path
+      d="M12 2.99997V21V20.5"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeMiterlimit="10"
+      strokeLinecap="square"
+      fill="none"
+    />
+    <path
+      d="M19 14L12 21L5 14"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeMiterlimit="10"
+      strokeLinecap="square"
+      fill="none"
+    />
+  </>
+);
+
+/** Nucleo Sharp's `arrow-up`. */
+export const arrowUpGlyph: Glyph = (
+  <>
+    <path
+      d="M12 21V3.00003V3.50003"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeMiterlimit="10"
+      strokeLinecap="square"
+      fill="none"
+    />
+    <path
+      d="M19 10L12 3L5 10"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeMiterlimit="10"
+      strokeLinecap="square"
+      fill="none"
+    />
+  </>
+);
+
 /** Nucleo Sharp's `external-link`. */
 export const externalLinkGlyph: Glyph = (
   <>
@@ -112,6 +156,28 @@ export const closeGlyph: Glyph = (
     />
     <path
       d="M4 4L20 20"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeMiterlimit="10"
+      strokeLinecap="square"
+      fill="none"
+    />
+  </>
+);
+
+/** Nucleo Sharp's `code`. */
+export const codeGlyph: Glyph = (
+  <>
+    <path
+      d="M7.5 17.5L2 12L7.5 6.5"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeMiterlimit="10"
+      strokeLinecap="square"
+      fill="none"
+    />
+    <path
+      d="M16.5 17.5L22 12L16.5 6.5"
       stroke="currentColor"
       strokeWidth="2"
       strokeMiterlimit="10"
@@ -524,6 +590,22 @@ export const newTabGlyph: Glyph = (
 
 /** Nucleo Sharp's `chevron-right-sm`. */
 export const nextGlyph: Glyph = chevronRightGlyph;
+
+/** Nucleo Sharp's `window`. */
+export const outputGlyph: Glyph = (
+  <>
+    <path
+      d="M22 20L22 4L2 4L2 20L22 20Z"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeMiterlimit="10"
+      strokeLinecap="square"
+      fill="none"
+    />
+    <path d="M6 8H6.01" stroke="currentColor" strokeWidth="2" strokeLinecap="square" fill="none" />
+    <path d="M10 8H10.01" stroke="currentColor" strokeWidth="2" strokeLinecap="square" fill="none" />
+  </>
+);
 
 /** Nucleo Sharp's `cube`. */
 export const packageGlyph: Glyph = (

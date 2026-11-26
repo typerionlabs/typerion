@@ -83,10 +83,11 @@ test.each(['cell', 'title', 'row'] as const)(
     await userEvent.click(trigger);
     const labels =
       surface === 'cell'
-        ? ['Rename', 'Add cell below…', 'Use as preview', 'Delete']
+        ? ['Rename', 'Add cell below…', 'Move up', 'Move down', 'Code', 'Output', 'Use as preview', 'Delete']
         : ['Download .typerion.md', 'Delete…'];
     for (const label of labels) {
-      const role = label === 'Use as preview' ? 'menuitemcheckbox' : 'menuitem';
+      const isChoice = label === 'Code' || label === 'Output' || label === 'Use as preview';
+      const role = isChoice ? 'menuitemcheckbox' : 'menuitem';
       const item = page.getByRole(role, {name: label, exact: true});
       await expect.element(item).toBeVisible();
       expect(item.element().firstElementChild?.tagName.toLowerCase()).toBe('svg');
@@ -120,12 +121,56 @@ test('a cell menu has no blank status and speaks each new delete confirmation po
   for (const attempt of [1, 2]) {
     await userEvent.click(screen.getByRole('button', {name: 'Actions for cell config'}));
     await userEvent.click(page.getByRole('menuitem', {name: 'Delete', exact: true}));
-    await expect
-      .poll(() => speech.read().filter(text => text === 'Press again to delete.').length)
-      .toBe(attempt);
+    await expect.poll(() => speech.read()).toHaveLength(attempt * 2 - 1);
     await userEvent.keyboard('{Escape}');
-    await expect.poll(() => speech.read().filter(text => text === 'Delete cancelled.').length).toBe(attempt);
+    await expect.poll(() => speech.read()).toHaveLength(attempt * 2);
   }
   speech.stop();
   expect(onDelete).not.toHaveBeenCalled();
+});
+
+test('delete confirmation holds its geometry and cancels when the pointer or keyboard moves away', async () => {
+  const onDelete = vi.fn();
+  const screen = await render(
+    <CellMenu
+      cellName="config"
+      notebookExports={undefined}
+      actions={{
+        onRename: vi.fn(),
+        onAddBelow: vi.fn(),
+        onMoveUp: undefined,
+        onMoveDown: undefined,
+        onDelete,
+        readParts: ['output'],
+        onReadPartsChange: vi.fn(),
+        isPreview: false,
+        onTogglePreview: vi.fn()
+      }}
+    />
+  );
+  await screen.getByRole('button', {name: 'Actions for cell config'}).click();
+  const menu = screen.getByRole('menu');
+  await expect.element(menu).toBeVisible();
+  await document.fonts.ready;
+  const originalMenu = menu.element().getBoundingClientRect().toJSON();
+  const item = screen.getByRole('menuitem', {name: 'Delete', exact: true});
+  const originalItem = item.element().getBoundingClientRect().toJSON();
+  const rename = screen.getByRole('menuitem', {name: 'Rename', exact: true});
+  await item.click();
+  const confirmation = screen.getByRole('menuitem', {name: 'Confirm delete', exact: true});
+  await expect.element(confirmation).toBeVisible();
+  expect(menu.element().getBoundingClientRect().toJSON()).toEqual(originalMenu);
+  expect(confirmation.element().getBoundingClientRect().toJSON()).toEqual(originalItem);
+  expect(getComputedStyle(confirmation.element()).color).not.toBe(getComputedStyle(rename.element()).color);
+  await userEvent.hover(rename);
+  await expect.element(screen.getByRole('menuitem', {name: 'Delete', exact: true})).toBeVisible();
+  await userEvent.keyboard('{End}{Enter}');
+  await expect.element(confirmation).toBeVisible();
+  await userEvent.keyboard('{ArrowUp}');
+  await expect.element(screen.getByRole('menuitem', {name: 'Delete', exact: true})).toBeVisible();
+  expect(onDelete).not.toHaveBeenCalled();
+  await userEvent.keyboard('{End}{Enter}');
+  await expect.element(confirmation).toBeVisible();
+  await userEvent.keyboard('{Enter}');
+  await expect.poll(() => onDelete.mock.calls.length).toBe(1);
 });

@@ -2,7 +2,17 @@ import type {Meta, StoryObj} from '@storybook/react-vite';
 import {userEvent, within} from 'storybook/test';
 
 import {Button} from '#/Button.tsx';
-import {closeGlyph, newTabGlyph, settingsGlyph} from '#/glyphs.tsx';
+import {
+  arrowUpGlyph,
+  codeGlyph,
+  copyGlyph,
+  deleteGlyph,
+  fileOtherGlyph,
+  newTabGlyph,
+  outputGlyph,
+  previewGlyph,
+  settingsGlyph
+} from '#/glyphs.tsx';
 import {Menu, MenuItem, MenuSection, MenuSeparator, MenuTrigger} from '#/Menu.tsx';
 import {clickFirst, openByKeyboard} from '#/storybook.fixture.tsx';
 
@@ -20,21 +30,27 @@ const meta = {
       <Button>Cell</Button>
       <Menu>
         <MenuItem icon={settingsGlyph}>Settings</MenuItem>
-        <MenuItem lead="icon-room">Duplicate</MenuItem>
-        <MenuItem lead="icon-room" iconEnd={newTabGlyph}>
+        <MenuItem icon={copyGlyph}>Duplicate</MenuItem>
+        <MenuItem icon={fileOtherGlyph} iconEnd={newTabGlyph}>
           Open in a new tab
         </MenuItem>
-        <MenuItem lead="icon-room" isDisabled>
+        <MenuItem icon={arrowUpGlyph} isDisabled>
           Move up
         </MenuItem>
         <MenuSeparator />
         <MenuSection title="Show" selectionMode="single" defaultSelectedKeys={['both']}>
-          <MenuItem id="code">Code</MenuItem>
-          <MenuItem id="output">Output</MenuItem>
-          <MenuItem id="both">Both</MenuItem>
+          <MenuItem id="code" icon={codeGlyph}>
+            Code
+          </MenuItem>
+          <MenuItem id="output" icon={outputGlyph}>
+            Output
+          </MenuItem>
+          <MenuItem id="both" icon={previewGlyph}>
+            Both
+          </MenuItem>
         </MenuSection>
         <MenuSeparator />
-        <MenuItem icon={closeGlyph} tone="danger">
+        <MenuItem icon={deleteGlyph} tone="danger">
           Delete
         </MenuItem>
       </Menu>

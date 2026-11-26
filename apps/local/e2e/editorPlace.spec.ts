@@ -1,6 +1,6 @@
 import * as v from 'valibot';
 
-import {choosePreview, openNotebookText, waitForHydration} from './page.fixture.ts';
+import {choosePreview, openNotebookText, waitForHydration, waitForStillPage} from './page.fixture.ts';
 import {expect, test} from './test.fixture.ts';
 
 /*
@@ -21,6 +21,8 @@ const DESKTOP_WIDTH = 1280;
 const VIEWPORT_HEIGHT = 900;
 const VISIBLE_OFFSET = -40;
 const OFFSET_TOLERANCE_PX = 1;
+const MENU_TRIGGER_TOP_PX = 150;
+const INSERTION_BOTTOM_GAP_PX = 100;
 const DEEP_CELL_NAME = `section-${DEEP_CELL}`;
 const TARGET_ID = `cell-${DEEP_CELL_NAME}`;
 const PLACE_KEY_PREFIX = 'typerion:editor-place:browser:';
@@ -116,6 +118,61 @@ test('a deep reload returns to the same partially visible cell in Edit and Previ
     });
     await page.screenshot({path: test.info().outputPath(`${mode}-restored-place.png`)});
   }
+});
+
+test('cell menus and the new-cell picker open and close without moving the page', async ({page}) => {
+  await openNotebookText(page, 'long-notebook.typerion.md', NOTEBOOK);
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const cellName = DEEP_CELL_NAME;
+  const gap = page.getByRole('button', {name: `Add a cell after ${cellName}`, exact: true});
+  const actions = page.getByRole('button', {name: `Actions for cell ${cellName}`, exact: true});
+  for (const trigger of [gap, actions]) {
+    await trigger.evaluate((button, top) => {
+      window.scrollTo({top: window.scrollY + button.getBoundingClientRect().top - top, behavior: 'instant'});
+    }, MENU_TRIGGER_TOP_PX);
+    await waitForStillPage(page);
+    const before = await page.evaluate(() => window.scrollY);
+    await trigger.click();
+    await expect(page.getByRole('menu')).toBeVisible();
+    await waitForStillPage(page);
+    expect(await page.evaluate(() => window.scrollY)).toBe(before);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await waitForStillPage(page);
+    expect(await page.evaluate(() => window.scrollY)).toBe(before);
+    await expect(trigger).toBeFocused();
+  }
+  await gap.evaluate((button, bottomGap) => {
+    window.scrollTo({
+      top: window.scrollY + button.getBoundingClientRect().top - (window.innerHeight - bottomGap),
+      behavior: 'instant'
+    });
+  }, INSERTION_BOTTOM_GAP_PX);
+  await waitForStillPage(page);
+  await actions.click();
+  const before = await page.evaluate(() => window.scrollY);
+  await page.getByRole('menuitem', {name: 'Add cell below…', exact: true}).click();
+  await expect(page.getByRole('menuitem', {name: 'Text', exact: true})).toBeVisible();
+  await waitForStillPage(page);
+  expect(await page.evaluate(() => window.scrollY)).toBe(before);
+  await page.getByRole('menuitem', {name: 'Text', exact: true}).click();
+  const editor = page.getByRole('textbox', {name: 'Source of cell cell-1', exact: true});
+  await expect(editor).toBeFocused();
+  await expect(editor).toBeInViewport();
+  await waitForStillPage(page);
+  const added = page.getByRole('article', {name: 'Cell cell-1', exact: true});
+  const movement = (await page.evaluate(() => window.scrollY)) - before;
+  expect(movement).toBeGreaterThan(0);
+  const source = added.locator('[data-cell-editor]');
+  const clearance = await source.evaluate(element => {
+    const probe = document.createElement('div');
+    probe.style.height = 'var(--ty-spacing-floating-gap)';
+    element.append(probe);
+    const gap = probe.getBoundingClientRect().height;
+    probe.remove();
+    return Math.abs(element.getBoundingClientRect().bottom + gap - window.innerHeight);
+  });
+  expect(clearance).toBeLessThanOrEqual(OFFSET_TOLERANCE_PX);
 });
 
 /*

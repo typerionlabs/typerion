@@ -1,6 +1,6 @@
 import '#/index.css';
 import {useRef, useState} from 'react';
-import {expect, test, vi} from 'vitest';
+import {expect, test} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {userEvent} from 'vitest/browser';
 
@@ -15,6 +15,8 @@ const NARROW_ROW_PX = 288;
 
 /** A button's one-line height, `control.md`. */
 const BUTTON_PX = 32;
+
+const OFF_CENTER_PX = 100;
 
 /*
  * Tests.
@@ -55,23 +57,23 @@ test('in a narrow row each add-cell choice stays one whole line, and the row wra
   expect(new Set(choices.map(choice => choice.getBoundingClientRect().top)).size).toBeGreaterThan(1);
 });
 
-test('a menu-opened gap scrolls into view and recovers focus if the closing menu leaves it on body', async () => {
-  const scroll = vi.spyOn(HTMLElement.prototype, 'scrollIntoView');
-  try {
-    const screen = await render(<Gap closingFocus="body" />);
-    const trigger = screen.getByRole('button', {name: 'Add a cell after config'});
-    await expect.element(trigger).toBeEnabled();
-    await userEvent.click(screen.getByRole('button', {name: 'Open from cell menu'}));
-    await expect.element(screen.getByRole('menuitem', {name: 'Text', exact: true})).toBeVisible();
-    expect(scroll.mock.contexts).toContain(trigger.element());
-    await userEvent.keyboard('{Escape}');
-    await new Promise<void>(resolve => {
-      requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
-    });
-    await vi.waitFor(() => expect(document.activeElement).toBe(trigger.element()));
-  } finally {
-    scroll.mockRestore();
-  }
+test('opening and closing a gap preserves scroll and recovers focus if the menu leaves it on body', async () => {
+  const screen = await render(
+    <div style={{paddingBlock: '100vh'}}>
+      <Gap closingFocus="body" />
+    </div>
+  );
+  const trigger = screen.getByRole('button', {name: 'Add a cell after config'});
+  await expect.element(trigger).toBeEnabled();
+  trigger.element().scrollIntoView({block: 'center'});
+  window.scrollBy(0, -OFF_CENTER_PX);
+  const before = window.scrollY;
+  await userEvent.click(screen.getByRole('button', {name: 'Open from cell menu'}));
+  await expect.element(screen.getByRole('menuitem', {name: 'Text', exact: true})).toBeVisible();
+  expect(window.scrollY).toBe(before);
+  await userEvent.keyboard('{Escape}');
+  await expect.poll(() => document.activeElement).toBe(trigger.element());
+  expect(window.scrollY).toBe(before);
 });
 
 test('closing a gap does not steal focus from the next control', async () => {

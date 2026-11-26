@@ -9,7 +9,7 @@ import {
   MenuTrigger,
   useIsHydrated
 } from '@typerionlabs/ui';
-import {useEffect, useId} from 'react';
+import {useId} from 'react';
 
 import {css} from '#styled-system/css/index.js';
 
@@ -71,17 +71,12 @@ export function CellGap({
   const isHydrated = useIsHydrated();
   const label = `Add a cell after ${cellName}`;
   const buttonId = useId();
-  useEffect(() => {
-    if (isChoosing) {
-      document.getElementById(buttonId)?.scrollIntoView({block: 'center'});
-    }
-  }, [isChoosing, buttonId]);
   const changeChoosing = (isOpen: boolean): void => {
     onChoosingChange(isOpen ? 'open' : 'closed');
     if (!isOpen) {
       requestAnimationFrame(() => {
         if (document.activeElement === document.body || document.activeElement === null) {
-          document.getElementById(buttonId)?.focus();
+          document.getElementById(buttonId)?.focus({preventScroll: true});
         }
       });
     }
