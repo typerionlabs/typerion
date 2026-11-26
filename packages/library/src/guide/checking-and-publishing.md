@@ -1,4 +1,4 @@
-# Checking and running
+# Checking and publishing
 
 ## Check on your machine
 
@@ -6,12 +6,9 @@
 npx --yes @typerionlabs/check@latest notebook.typerion.md --json
 ```
 
-`@typerionlabs/check` isn't on npm yet. If `npx` can't find it, give the author the file unchecked,
-and say so.
-
-Run it as a command of its own, once the file is written: a shell that refuses a chain of commands
-runs it alone. If it can't run, tell the author the notebook is unchecked, rather than assume it
-works.
+After each edit, check the file before handing it over or publishing it. Run the command on its own,
+once the file is written. If it can't run, tell the author the notebook is unchecked, rather than
+assume it works.
 
 It needs Node 22 or later, runs no cell, and sends nothing to Typerion. It type-checks TypeScript and
 Python cells with the editor's own checkers, parses R cells with R's own parser, and reads the whole
@@ -29,23 +26,12 @@ writes, and until then the check reports it as an error.
 Fix what it reports before you hand the notebook over. Problems it can't see, such as a Python package
 that won't install or code that throws, show only when the notebook runs.
 
-## Run on your machine
+## Open it in the editor
 
-```sh
-npx --yes @typerionlabs/run@latest notebook.typerion.md --json
-```
+Open the notebook in Typerion and fix the problems the editor reports. Run its cells and try its
+controls: a clean check does not prove that the notebook runs correctly.
 
-It checks the file first, and runs nothing when that finds an error. Then it runs every cell in a
-headless browser and prints how each ended: `ok` is true when every cell finished and nothing threw
-outside a cell, and each of `cells` has its `status` (`finished`, `failed`, `skipped`, `timed-out` or
-`not-run`), a failed cell's `error`, and `missingPackage` when the failure names a package it couldn't
-load. It exits 0 when every cell finished, 1 when one didn't or the check found an error, and 2 when the
-file couldn't be read, the arguments are wrong, or no browser could start.
-
-Controls keep their default values, and nothing is clicked, so a cell that only fails for some
-setting passes. It reads none of the author's files, and imports only the library's notebooks.
-`--timeout=600` gives the whole run 600 seconds, rather than 300. `@typerionlabs/run` isn't on npm
-yet either.
+Without a shell, ask the author to open the notebook in the editor. See `connect`.
 
 ## Publishing
 

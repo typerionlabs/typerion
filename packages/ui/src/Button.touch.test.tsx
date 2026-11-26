@@ -69,7 +69,6 @@ for (const variant of ['primary', 'secondary', 'quiet'] as const) {
     await expectOverlayFeedback({
       trigger: screen.getByRole('button', {name: 'Actions'}),
       overlay: screen.getByRole('dialog', {name: 'Actions'}),
-      property: 'backgroundImage',
       pointer: 'touch',
       treatment: 'pressed'
     });

@@ -78,6 +78,12 @@ export default defineConfig({
       // A native element's hover, for a control that must work before React Aria's code loads. Gated
       // the same way, so a tap never leaves it stuck on.
       nativeHover: {'@media (hover: hover)': {'&:hover': '@slot'}},
+      activeHover: {
+        '@media (hover: hover)': {
+          '&:is([aria-pressed="true"], [data-selected], [aria-expanded="true"][aria-haspopup]:not([aria-haspopup="false"])):is([data-hovered], [data-native-control]:hover):not(:disabled, [data-disabled]):not([aria-disabled="true"])':
+            '@slot'
+        }
+      },
       // A mouse or a trackpad, which can drag a file onto the page, as a finger or a stylus can't.
       dropTarget: '@media (hover: hover) and (pointer: fine)',
       narrowWithMotion: NARROW_WITH_MOTION,

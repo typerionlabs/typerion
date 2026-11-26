@@ -46,7 +46,6 @@ test('a color swatch keeps its feedback after a finger opens the picker', async 
   await expectOverlayFeedback({
     trigger: screen.getByRole('button', {name: 'Color picker Line'}),
     overlay: screen.getByRole('dialog', {name: 'Line'}),
-    property: 'backgroundImage',
     pointer: 'touch',
     treatment: 'hover'
   });

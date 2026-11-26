@@ -13,6 +13,7 @@ export type {LibraryPageArticle} from '#/LibraryPage.tsx';
 export {OpenNotebookFile} from '#/OpenNotebookFile.tsx';
 export type {OtherNotebook} from '#/otherNotebook.ts';
 export {PageFrame} from '#/PageFrame.tsx';
+export type {PageAction} from '#/types/chrome.ts';
 export {PageHeading} from '#/PageHeading.tsx';
 export {SHELL_HEAD_SCRIPT} from '#/shellScript.ts';
 export {StorageBusy, StoreRefusal} from '#/storeRefusal.ts';

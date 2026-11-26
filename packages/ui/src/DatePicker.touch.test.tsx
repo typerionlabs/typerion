@@ -103,7 +103,6 @@ test('a calendar button keeps its feedback after a finger opens the picker', asy
   await expectOverlayFeedback({
     trigger: screen.getByRole('button', {name: 'Calendar Launch'}),
     overlay: screen.getByRole('dialog'),
-    property: 'backgroundColor',
     pointer: 'touch',
     treatment: 'hover'
   });

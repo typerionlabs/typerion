@@ -55,10 +55,10 @@ export type NativeIconButtonProps = Pick<ButtonLook, 'size' | 'variant'> &
  */
 
 /**
- * HTML allows `autocomplete` on a button, and React passes it through, but its button types leave it
- * out, so it goes in by spread.
+ * React's button types omit HTML's `autocomplete`. Native controls use the browser's hover state,
+ * separate from React Aria's pointer mark.
  */
-const KEEP_SERVER_STATE = {autoComplete: 'off'};
+const NATIVE_BUTTON_ATTRIBUTES = {autoComplete: 'off', 'data-native-control': true};
 
 /*
  * Components.
@@ -88,7 +88,7 @@ export function NativeButton({
     <button
       className={cx(button({variant, size, labelOverflow, element: 'native'}), className)}
       type="button"
-      {...KEEP_SERVER_STATE}
+      {...NATIVE_BUTTON_ATTRIBUTES}
       {...attributes}
       {...pressProps}
       disabled={isDisabled}
@@ -123,7 +123,7 @@ export function NativeIconButton({
         <IconFace
           className={button({variant, size, element: 'native', shape: 'icon'})}
           type="button"
-          {...KEEP_SERVER_STATE}
+          {...NATIVE_BUTTON_ATTRIBUTES}
           {...attributes}
           {...pressProps}
           disabled={isDisabled}

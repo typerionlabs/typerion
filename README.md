@@ -344,8 +344,10 @@ Run all, Dependencies and the mode switch reserve their disabled forms while the
 Hosts reserve their primary control through `slots.pendingDraftAction`, without an editor action API.
 The save line reserves its room without claiming a save. Once its source is known, pass
 `notebook={{title, summary}}` to keep the heading through Markdown preparation.
-Per-tab heading snapshots keep unsaved titles and wrapping descriptions still on reload. A visual-only
-cell recording paints the known body before the editor loads, instead of flashing skeletons. It restores
+Set the store's `draftSnapshotKey` to a stable owner-scoped namespace to keep heading and cell
+snapshots in this tab, independently of any public-summary cache. Heading snapshots keep unsaved
+titles and wrapping descriptions still on reload. A visual-only cell snapshot paints the known body
+before the editor loads, instead of flashing skeletons. It restores
 only safe text and layout, never executable content, resource URLs or editable controls. The stored
 notebook and recovery journal remain authoritative. Unknown bodies use the usual delayed skeletons.
 Navigating away removes these snapshots, so a later visit uses fresh notebook data.
@@ -560,7 +562,8 @@ scrolls, with edge shadows indicating more content. Its scrollbar reaches the fr
 with padding inside the scrolling area and a stable gutter on desktop and phone.
 `host.slots.settings` adds sections with a stable `id`, `label`, optional `glyph`, and
 `render({onClose, onNavigate})`. Use `onClose` after owned work. Before following a same-tab link,
-`onNavigate` closes Settings and its containing phone drawer without replacing the destination.
+`onNavigate` removes Settings and its containing phone drawer immediately, before navigation can
+interrupt a sheet's exit. The link keeps ownership of its destination.
 Two or more sections show a sidebar on desktop and a section list on phones, with one detail panel
 at a time. Link to `#settings/<id>` on any app page to open a section directly, or `#settings` for the
 default. Ordinary dismissal consumes the Settings fragment without changing the path or query.
@@ -1636,9 +1639,10 @@ follow the same muted-at-rest rule without changing their visibility or touch ta
 header brightens on keyboard focus, so pointer focus does not change its ink during drawer handoff.
 
 Draft hosts can fill `slots.draftAction` and `slots.draftPanel`. The action uses the existing bar and
-folded menu. The panel owns its responsive layout and focus. Their `DraftActionApi` reads the current
-notebook on demand, outside render, and reports check and run readiness. `runAll()` waits for admission,
-not completion.
+folded menu. Its `togglePanel` callback opens or closes the same panel. The panel stays mounted while
+closed, so its work continues. It owns its responsive layout and focus. `DraftActionApi` reads the
+current notebook on demand, outside render, and reports check and run readiness. `runAll()` waits for
+admission, not completion.
 
 `focusTitle()` reveals Edit when the title is in Preview, then focuses the mounted title without
 selecting text or closing a host-owned panel. `DraftPanelProps.onOpen()` lets an already mounted,
@@ -1669,10 +1673,12 @@ still close it.
 
 A control keeps its pressed look while a menu or popover anchored to it is open, on touch screens
 too. Right-side panel toggles use `aria-pressed`: Dependencies stays marked while its panel is open,
-including its phone sheet. An open-only host command uses `aria-expanded` and the shared selected
-treatment, so Publish's panel state cannot sound like a publishing state. Its primary treatment stays
-beneath the selected tint. The left sidebar uses `aria-expanded` without a persistent active look.
-Its tooltip says Show sidebar or Hide sidebar and includes Mod+B. Other modal triggers return to rest.
+including its phone sheet. A host panel trigger uses `aria-expanded` and the shared selected treatment,
+so Publish's panel state cannot sound like a publishing state. Its primary treatment stays beneath
+the selected tint. The shared `_activeHover` condition adds one stronger feedback step in every color
+and contrast mode, without replacing a keyboard focus ring. The left sidebar uses `aria-expanded`
+without a persistent active look. Its tooltip says Show sidebar or Hide sidebar and includes Mod+B.
+Other modal triggers return to rest.
 `PageAction.isPressed` and `PageAction.isExpanded` carry these states to the shared button recipe.
 
 `slots.draftNotFound` replaces only a missing draft's body, not loading or read errors. It receives

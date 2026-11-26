@@ -670,8 +670,15 @@ function DraftFrame({
     }
     dispatch(draftPanelChanged(undefined));
   };
+  const togglePanel = (): void => {
+    if (open === 'host') {
+      closePanel();
+      return;
+    }
+    openPanel();
+  };
   useSheetClosedByDrawer(open !== undefined, closePanel);
-  const action = host.slots?.draftAction?.(api, openPanel);
+  const action = host.slots?.draftAction?.(api, togglePanel);
   const beside = (
     <>
       <DependenciesPanel
