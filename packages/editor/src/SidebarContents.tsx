@@ -109,8 +109,8 @@ export function SidebarContents({
   return (
     <>
       <div className={brandRow}>
-        <SidebarBrand home={host.paths.home} />
         <SidebarToggle placement={placement} />
+        <SidebarBrand home={host.paths.home} />
       </div>
       <div className={actions}>
         <NewNotebookButton

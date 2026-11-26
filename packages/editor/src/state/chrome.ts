@@ -57,6 +57,13 @@ export const chromeSlice = createSlice({
     settingsClosed: state => {
       state.isSettingsOpen = false;
     },
+    // Scroll restoration can interrupt a sheet's exit, so navigation releases its focus scope at once.
+    settingsNavigated: state => {
+      state.isSettingsOpen = false;
+      state.hasOpenedSettings = false;
+      state.isDrawerOpen = false;
+      state.hasDrawer = false;
+    },
     settingsSectionChanged: (state, action: PayloadAction<string | undefined>) => {
       state.settingsSection = action.payload;
     },
@@ -87,6 +94,7 @@ export const {
   shellViewportChanged,
   settingsOpened,
   settingsClosed,
+  settingsNavigated,
   settingsSectionChanged
 } = chromeSlice.actions;
 

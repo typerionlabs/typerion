@@ -22,7 +22,7 @@ vi.mock('#/SidebarDrawer.tsx', async importOriginal => {
 test('changing notebooks during the actual drawer import retires early markup and releases the page', async () => {
   onTestFinished(() => delivery.release());
   const shell = await renderEarlyShell();
-  await page.getByRole('button', {name: 'Open sidebar'}).click();
+  await page.getByRole('button', {name: 'Show sidebar'}).click();
   await expect.poll(() => document.documentElement.dataset.sidebarDrawer).toBe('early');
   await shell.hydrate();
   await vi.waitFor(() => expect(delivery.hasStarted).toBe(true));

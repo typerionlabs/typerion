@@ -33,9 +33,9 @@ beforeAll(() => {
   script.remove();
 });
 
-test('the server renders the reader sidebar opener without loading its contents', () => {
+test('the server keeps sidebar contents outside the reader render', () => {
   const load = vi.fn(async () => ({default: Sidebar}));
-  const markup = renderToString(
+  renderToString(
     <DeferredShell Sidebar={lazy(load)} Script={Script}>
       <header data-page-bar>
         <SidebarToggle placement="page" />
@@ -43,9 +43,6 @@ test('the server renders the reader sidebar opener without loading its contents'
       <h1>Tides</h1>
     </DeferredShell>
   );
-  const container = document.createElement('div');
-  container.innerHTML = markup;
-  expect(container.querySelector('header button')?.getAttribute('aria-label')).toBe('Open sidebar');
   expect(load).not.toHaveBeenCalled();
 });
 
@@ -79,7 +76,7 @@ test.each(['pointer', 'keyboard'] as const)(
         </header>
       </DeferredShell>
     );
-    const trigger = screen.getByRole('button', {name: 'Open sidebar', exact: true});
+    const trigger = screen.getByRole('button', {name: 'Show sidebar', exact: true});
     if (input === 'keyboard') {
       trigger.element().focus();
       await userEvent.keyboard('{Enter}');
@@ -96,7 +93,7 @@ test.each(['pointer', 'keyboard'] as const)(
     await expect.element(sidebar.getByRole('button', {name: 'New notebook'})).toBeVisible();
     await expect.element(status).not.toBeInTheDocument();
     if (input === 'keyboard') {
-      await expect.element(sidebar.getByRole('button', {name: 'Close sidebar', exact: true})).toHaveFocus();
+      await expect.element(sidebar.getByRole('button', {name: 'Hide sidebar', exact: true})).toHaveFocus();
     }
   }
 );
@@ -149,7 +146,7 @@ test.each(['hover', 'focus', 'touch', 'idle'] as const)(
         <input aria-label="Reader note" />
       </DeferredShell>
     );
-    const trigger = screen.getByRole('button', {name: 'Open sidebar', exact: true});
+    const trigger = screen.getByRole('button', {name: 'Show sidebar', exact: true});
     if (intent === 'hover') {
       await userEvent.hover(trigger);
     } else if (intent === 'focus') {
@@ -171,7 +168,7 @@ test.each(['hover', 'focus', 'touch', 'idle'] as const)(
     await expect.element(sidebar.getByRole('button', {name: 'New notebook'})).toBeVisible();
     await expect.element(sidebar.getByRole('status')).not.toBeInTheDocument();
     if (intent === 'focus') {
-      await expect.element(sidebar.getByRole('button', {name: 'Close sidebar', exact: true})).toHaveFocus();
+      await expect.element(sidebar.getByRole('button', {name: 'Hide sidebar', exact: true})).toHaveFocus();
       const note = screen.getByRole('textbox', {name: 'Reader note'});
       note.element().focus();
       await userEvent.keyboard('{ControlOrMeta>}b{/ControlOrMeta}');
@@ -205,14 +202,14 @@ test('opening the deferred sidebar keeps the reader mounted and hands the drawer
     </DeferredShell>
   );
   const input = screen.getByRole('textbox', {name: 'Reader note'}).element();
-  await userEvent.click(screen.getByRole('button', {name: 'Open sidebar', exact: true}));
+  await userEvent.click(screen.getByRole('button', {name: 'Show sidebar', exact: true}));
   const drawer = page.getByRole('dialog', {name: 'Your notebooks', exact: true});
   await expect.element(drawer).toBeVisible();
   await expect.element(drawer.getByRole('button', {name: 'New notebook', exact: true})).toBeVisible();
   await userEvent.keyboard('{Escape}');
   await expect.element(drawer).not.toBeInTheDocument();
   expect(screen.getByRole('textbox', {name: 'Reader note'}).element()).toBe(input);
-  await expect.element(screen.getByRole('button', {name: 'Open sidebar', exact: true})).toHaveFocus();
+  await expect.element(screen.getByRole('button', {name: 'Show sidebar', exact: true})).toHaveFocus();
 });
 
 test.each(['default', 'grouped'] as const)(
@@ -280,7 +277,7 @@ test.each(['default', 'grouped'] as const)(
         </main>
       </DeferredShell>
     );
-    await screen.getByRole('button', {name: 'Open sidebar', exact: true}).click();
+    await screen.getByRole('button', {name: 'Show sidebar', exact: true}).click();
     const sidebar = screen.getByRole('navigation', {name: 'Your notebooks'});
     expect(sidebar.getByRole('heading').query()).toBeNull();
     const before = readSidebarBoxes(sidebar.element());

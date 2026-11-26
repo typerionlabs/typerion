@@ -290,6 +290,15 @@ test('an expanded disclosure looks like a collapsed one, since it opens nothing 
 
   expect(readLook('Shown')).toBe(readLook('Hidden'));
   expect(readLook('Native shown')).toBe(readLook('Native hidden'));
+  for (const [shown, hidden] of [
+    ['Shown', 'Hidden'],
+    ['Native shown', 'Native hidden']
+  ] as const) {
+    await hoverMouse(screen.getByRole('button', {name: shown, exact: true}).element());
+    const expandedHover = readLook(shown);
+    await hoverMouse(screen.getByRole('button', {name: hidden, exact: true}).element());
+    expect(readLook(hidden)).toBe(expandedHover);
+  }
 });
 
 test('an insert button turns its text and edge to the accent while hovered, and goes solid while its menu is open', async () => {

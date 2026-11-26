@@ -23,11 +23,11 @@ const SIDEBAR_KEYS = [
 test('desktop bootstrap persists real button and Mod+B changes before hydration adopts the open column', async () => {
   const shell = await renderEarlyShell({viewport: DESKTOP, storedChoice: 'closed'});
   const sidebar = page.getByRole('navigation', {name: 'Your notebooks', includeHidden: true});
-  await page.getByRole('button', {name: 'Open sidebar', exact: true}).click();
+  await page.getByRole('button', {name: 'Show sidebar', exact: true}).click();
   await expect.element(sidebar).toBeVisible();
   await expect
-    .element(sidebar.getByRole('button', {name: 'Close sidebar', exact: true}))
-    .toHaveAttribute('aria-pressed', 'true');
+    .element(sidebar.getByRole('button', {name: 'Hide sidebar', exact: true}))
+    .toHaveAttribute('aria-expanded', 'true');
   expect(localStorage.getItem(SIDEBAR_CHROME.storageKey)).toBe('open');
   await userEvent.keyboard('{ControlOrMeta>}b{/ControlOrMeta}');
   await expect.element(sidebar).not.toBeVisible();
@@ -38,11 +38,11 @@ test('desktop bootstrap persists real button and Mod+B changes before hydration 
 
   await shell.hydrate();
   await expect.element(sidebar).toBeVisible();
-  await sidebar.getByRole('button', {name: 'Close sidebar', exact: true}).click();
+  await sidebar.getByRole('button', {name: 'Hide sidebar', exact: true}).click();
   await expect.element(sidebar).not.toBeVisible();
   await expect
-    .element(page.getByRole('button', {name: 'Open sidebar', exact: true}))
-    .toHaveAttribute('aria-pressed', 'false');
+    .element(page.getByRole('button', {name: 'Show sidebar', exact: true}))
+    .toHaveAttribute('aria-expanded', 'false');
   expect(localStorage.getItem(SIDEBAR_CHROME.storageKey)).toBe('closed');
 });
 
@@ -83,29 +83,29 @@ test.each(SIDEBAR_KEYS)(
 test('phone bootstrap and native drawer close return focus without changing the saved desktop choice', async () => {
   const shell = await renderEarlyShell({storedChoice: 'open'});
   const sidebar = page.getByRole('navigation', {name: 'Your notebooks', includeHidden: true});
-  const trigger = page.getByRole('button', {name: 'Open sidebar', exact: true});
+  const trigger = page.getByRole('button', {name: 'Show sidebar', exact: true});
   const toggle = trigger.element();
   await expect.element(sidebar).not.toBeVisible();
   await trigger.click();
   await expect.poll(() => document.documentElement.dataset.sidebarDrawer).toBe('early');
-  await expect.poll(() => toggle.getAttribute('aria-pressed')).toBe('true');
+  await expect.poll(() => toggle.getAttribute('aria-expanded')).toBe('true');
   expect(localStorage.getItem(SIDEBAR_CHROME.storageKey)).toBe('open');
   await userEvent.keyboard('{Escape}');
   await expect.poll(() => document.documentElement.dataset.sidebarDrawer).toBeUndefined();
   await expect.element(trigger).toHaveFocus();
-  await expect.poll(() => toggle.getAttribute('aria-pressed')).toBe('false');
+  await expect.poll(() => toggle.getAttribute('aria-expanded')).toBe('false');
   expect(localStorage.getItem(SIDEBAR_CHROME.storageKey)).toBe('open');
 
   await shell.hydrate();
   await trigger.click();
   const drawer = page.getByRole('dialog', {name: 'Your notebooks'});
   await expect.element(drawer).toBeVisible();
-  await expect.poll(() => toggle.getAttribute('aria-pressed')).toBe('true');
+  await expect.poll(() => toggle.getAttribute('aria-expanded')).toBe('true');
   expect(localStorage.getItem(SIDEBAR_CHROME.storageKey)).toBe('open');
-  await drawer.getByRole('button', {name: 'Close sidebar', exact: true}).click();
+  await drawer.getByRole('button', {name: 'Hide sidebar', exact: true}).click();
   await expect.element(drawer).not.toBeInTheDocument();
   await expect.element(trigger).toHaveFocus();
-  await expect.poll(() => toggle.getAttribute('aria-pressed')).toBe('false');
+  await expect.poll(() => toggle.getAttribute('aria-expanded')).toBe('false');
   expect(localStorage.getItem(SIDEBAR_CHROME.storageKey)).toBe('open');
 
   await page.viewport(DESKTOP.width, DESKTOP.height);

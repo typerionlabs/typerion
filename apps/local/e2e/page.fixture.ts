@@ -73,7 +73,7 @@ export async function openSidebar(page: Page): Promise<Locator> {
     );
   }
   if (!(await sidebar.isVisible())) {
-    await page.getByRole('button', {name: 'Open sidebar', exact: true}).click();
+    await page.getByRole('button', {name: 'Show sidebar', exact: true}).click();
   }
   await expect(sidebar).toBeVisible();
   if (isPhone) {

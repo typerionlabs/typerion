@@ -3,6 +3,7 @@ import {useContext, useRef} from 'react';
 
 import {ShellContext} from '#/shellContext.ts';
 import {SIDEBAR_CHROME, SIDEBAR_HOTKEY} from '#/shellScript.ts';
+import {pageToggle} from '#/sidebarStyles.ts';
 import {css} from '#styled-system/css/index.js';
 
 /** The column toggle doubles as the phone drawer's trigger before and after hydration. */
@@ -13,7 +14,15 @@ export function SidebarToggle({placement}: {placement: 'page' | 'sidebar' | 'dra
     return undefined;
   }
   if (placement === 'drawer') {
-    return <IconButton glyph={closeGlyph} label={SIDEBAR_CHROME.closeLabel} slot="close" variant="quiet" />;
+    return (
+      <IconButton
+        glyph={closeGlyph}
+        label={SIDEBAR_CHROME.closeLabel}
+        shortcut={SIDEBAR_HOTKEY}
+        slot="close"
+        variant="quiet"
+      />
+    );
   }
   const isColumn = shell.mode === 'column';
   const isExpanded = isColumn ? shell.isSidebarShown : shell.isDrawerOpen;
@@ -22,13 +31,12 @@ export function SidebarToggle({placement}: {placement: 'page' | 'sidebar' | 'dra
       glyph={placement === 'sidebar' ? sidebarHideGlyph : sidebarShowGlyph}
       label={placement === 'sidebar' || isExpanded ? SIDEBAR_CHROME.closeLabel : SIDEBAR_CHROME.openLabel}
       shortcut={SIDEBAR_HOTKEY}
-      variant={placement === 'sidebar' ? 'secondary' : 'quiet'}
+      variant="quiet"
       beforeHydration="external"
       data-sidebar-toggle=""
       aria-controls={isColumn ? SIDEBAR_CHROME.sidebarId : undefined}
       aria-haspopup={isColumn ? undefined : 'dialog'}
-      aria-expanded={isColumn ? isExpanded : undefined}
-      aria-pressed={isExpanded}
+      aria-expanded={isExpanded}
       suppressHydrationWarning
       ref={element => {
         button.current = element ?? undefined;
@@ -64,6 +72,7 @@ export function SidebarToggle({placement}: {placement: 'page' | 'sidebar' | 'dra
         <NativeIconButton
           glyph={closeGlyph}
           label={SIDEBAR_CHROME.closeLabel}
+          shortcut={SIDEBAR_HOTKEY}
           variant="quiet"
           beforeHydration="external"
           {...{[SIDEBAR_CHROME.closeAttribute]: ''}}
@@ -74,9 +83,6 @@ export function SidebarToggle({placement}: {placement: 'page' | 'sidebar' | 'dra
   );
 }
 
-const pageToggle = css({
-  _sidebarOpen: {sidebar: {display: 'none'}}
-});
 const outsideEarlyDrawer = css({':root[data-sidebar-drawer] &': {display: 'none'}});
 const earlyDrawerOnly = css({
   display: 'none',

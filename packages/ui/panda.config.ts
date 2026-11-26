@@ -80,7 +80,7 @@ export default defineConfig({
       nativeHover: {'@media (hover: hover)': {'&:hover': '@slot'}},
       activeHover: {
         '@media (hover: hover)': {
-          '&:is([aria-pressed="true"], [data-selected], [aria-expanded="true"]):is([data-hovered], [data-native-control]:hover):not(:disabled, [data-disabled]):not([aria-disabled="true"])':
+          '&:is([aria-pressed="true"], [data-selected], [aria-expanded="true"][aria-haspopup]:not([aria-haspopup="false"])):is([data-hovered], [data-native-control]:hover):not(:disabled, [data-disabled]):not([aria-disabled="true"])':
             '@slot'
         }
       },
