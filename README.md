@@ -634,8 +634,9 @@ centered for one line and top-aligned for multiple lines. Pass `text`, an option
 and `variant="primary"` for the page's main action. Long lines wrap beside the icon on phones.
 After a successful copy, its glyph swaps to a check and its tooltip to “Copied” for two seconds, with
 no animation. `COPY_CONFIRMATION_MS` keeps that interval consistent across copy controls, including a
-host's Share action. Clipboard feedback uses one live status, and repeated copies each announce once.
-The manual-copy fallback remains selectable. Reserved feedback space keeps every state still.
+host's Share action. Clipboard feedback uses one initially empty live status, and repeated copies each
+announce once. Failure text enters the DOM only after a refused copy. The manual-copy fallback remains
+selectable. Two empty feedback lines keep the block still when the message wraps on a phone.
 
 Public pages outside `AppProvider` pass `homeHref` to `PageFrame`. They share the app's page bar,
 heading layout and theme control without creating notebook storage or an account session. Their route

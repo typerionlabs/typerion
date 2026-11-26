@@ -2,7 +2,7 @@ import {defineSlotRecipe} from '@pandacss/dev';
 
 export const copyBlockRecipe = defineSlotRecipe({
   className: 'copyBlock',
-  slots: ['root', 'block', 'text', 'actions', 'feedback', 'reserve'],
+  slots: ['root', 'block', 'text', 'actions', 'feedback'],
   base: {
     root: {minWidth: '0', maxWidth: 'pct100'},
     block: {
@@ -38,8 +38,7 @@ export const copyBlockRecipe = defineSlotRecipe({
       paddingTop: 'field.gap',
       fontSize: 'hint',
       color: 'text.muted',
-      '& > span': {gridArea: '1 / 1'}
-    },
-    reserve: {visibility: 'hidden'}
+      '& > span': {gridArea: '1 / 1', minHeight: 'copyFeedback'}
+    }
   }
 });
