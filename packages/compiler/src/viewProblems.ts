@@ -38,24 +38,23 @@ export function computeMissingViewProblems(cells: readonly Cell[]): readonly Sou
       }
       const required = VIEW_REQUIREMENTS[specifier]!;
       const group = declaration.getChild('ImportGroup');
-      if (group === null) {
+      const name =
+        group === null
+          ? findNamespaceViewName(root, declaration, cell.source, required)
+          : findViewName(group, cell.source, required);
+      if (name === undefined) {
         return [];
       }
-      for (let name = group.firstChild; name !== null; name = name.nextSibling) {
-        if (checkIsViewName(name, cell.source, required)) {
-          return [
-            {
-              cell: cell.name,
-              span: {from: name.from, to: name.to},
-              severity: 'error',
-              code: 'missing-html-view',
-              message: `${cell.source.slice(name.from, name.to)} needs this cell's HTML view. Add an \`html {for=${cell.name}}\` companion fence with a data-view element, or choose Add HTML view in the editor. Use a canvas element for canvas(). For plain text, export a value and insert it in a text cell.`,
-              fixes: [{kind: 'view', title: 'Add HTML view'}]
-            }
-          ];
+      return [
+        {
+          cell: cell.name,
+          span: {from: name.from, to: name.to},
+          severity: 'error',
+          code: 'missing-html-view',
+          message: `${cell.source.slice(name.from, name.to)} needs this cell's HTML view. Add an \`html {for=${cell.name}}\` companion fence with a data-view element, or choose Add HTML view in the editor. Use a canvas element for canvas(). For plain text, export a value and insert it in a text cell.`,
+          fixes: [{kind: 'view', title: 'Add HTML view'}]
         }
-      }
-      return [];
+      ];
     });
   });
 }
@@ -64,11 +63,58 @@ export function computeMissingViewProblems(cells: readonly Cell[]): readonly Sou
  * Helpers.
  */
 
+function findViewName(
+  group: SyntaxNode,
+  source: string,
+  required: readonly string[]
+): SyntaxNode | undefined {
+  const cursor = group.cursor();
+  if (!cursor.firstChild()) {
+    return undefined;
+  }
+  do {
+    if (checkIsViewName(cursor.node, source, required)) {
+      return cursor.node;
+    }
+  } while (cursor.nextSibling());
+  return undefined;
+}
+
+function findNamespaceViewName(
+  root: SyntaxNode,
+  declaration: SyntaxNode,
+  source: string,
+  required: readonly string[]
+): SyntaxNode | undefined {
+  const namespace = declaration.getChild('VariableDefinition');
+  if (namespace === null || declaration.getChild('Star') === null) {
+    return undefined;
+  }
+  const binding = source.slice(namespace.from, namespace.to);
+  const cursor = root.cursor();
+  do {
+    const property =
+      cursor.name === 'MemberExpression' ? findNamespaceProperty(cursor.node, source, binding) : undefined;
+    if (property !== undefined && checkIsViewName(property, source, required)) {
+      return property;
+    }
+  } while (cursor.next());
+  return undefined;
+}
+
+function findNamespaceProperty(member: SyntaxNode, source: string, binding: string): SyntaxNode | undefined {
+  const object = member.firstChild;
+  if (object?.name !== 'VariableName' || source.slice(object.from, object.to) !== binding) {
+    return undefined;
+  }
+  const property = member.getChild('PropertyName') ?? member.getChild('String');
+  return property ?? undefined;
+}
+
 function checkIsViewName(name: SyntaxNode, source: string, required: readonly string[]): boolean {
-  return (
-    (name.name === 'VariableName' || name.name === 'VariableDefinition') &&
-    name.prevSibling?.name !== 'as' &&
-    name.prevSibling?.name !== 'type' &&
-    required.includes(source.slice(name.from, name.to))
-  );
+  if (name.prevSibling?.name === 'as' || name.prevSibling?.name === 'type') {
+    return false;
+  }
+  const quoteWidth = name.name === 'String' ? 1 : 0;
+  return required.includes(source.slice(name.from + quoteWidth, name.to - quoteWidth));
 }
