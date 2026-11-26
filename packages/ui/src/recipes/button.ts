@@ -1,5 +1,6 @@
 import {defineRecipe} from '@pandacss/dev';
 
+import {ACTIVE_HOVER_FEEDBACK} from '#/theme/tints.ts';
 import {TOUCH_REACH} from '#/theme/touchReach.ts';
 
 /*
@@ -95,6 +96,7 @@ export const buttonRecipe = defineRecipe({
     _pressed: heldFeedback(PRESSED_BACKGROUND),
     _selected: heldFeedback(PRESSED_BACKGROUND),
     _expanded: expandedFeedback(PRESSED_BACKGROUND),
+    _activeHover: ACTIVE_HOVER_FEEDBACK,
     _focusVisible: {
       outlineWidth: 'focusRing',
       outlineStyle: 'solid',
@@ -122,6 +124,11 @@ export const buttonRecipe = defineRecipe({
         _pressed: heldFeedback(FILLED_PRESSED_BACKGROUND),
         _selected: heldFeedback(FILLED_PRESSED_BACKGROUND),
         _expanded: expandedFeedback(FILLED_PRESSED_BACKGROUND),
+        _activeHover: {
+          ...ACTIVE_HOVER_FEEDBACK,
+          bgGradient: 'filledActiveHoverTint',
+          color: 'onAccentActiveHover'
+        },
         ...DISABLED_FILL
       },
       secondary: {},
@@ -327,20 +334,15 @@ export const buttonRecipe = defineRecipe({
  * Helpers.
  */
 
-/**
- * An overlay opened without a press responder, such as one a menu item hands on to, leaves its trigger
- * unpressed, so hover must not replace the pressed tint while the overlay stays open.
- */
+/** Expansion owns the active fill even when an overlay opens without a press responder. */
 function expandedFeedback<T extends {bgGradient: string} | {bgImage: 'none'}>(background: T) {
   return {[OPENS_POPUP]: heldFeedback(background)};
 }
 
-/** A toggled panel stays marked even while the pointer returns to its trigger. */
+/** A toggled control keeps its active fill away from the pointer. */
 function heldFeedback<T extends {bgGradient: string} | {bgImage: 'none'}>(background: T) {
   return {
     ...background,
-    _hover: background,
-    _nativeHover: {'&:not(:disabled)': background},
     '&:is([aria-pressed=true], [data-selected])': {
       _highContrast: {backgroundColor: 'accent', color: 'onAccent', forcedColorAdjust: 'none'}
     }

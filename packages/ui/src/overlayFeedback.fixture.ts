@@ -19,19 +19,16 @@ const VIEWPORT_INSET_PX = 1;
 export async function expectOverlayFeedback({
   trigger,
   overlay,
-  property,
   pointer,
   treatment
 }: {
   trigger: ReturnType<typeof page.getByRole>;
   overlay: ReturnType<typeof page.getByRole>;
-  property: 'backgroundImage' | 'backgroundColor';
   pointer: 'mouse' | 'touch';
   treatment: 'pressed' | 'hover';
 }): Promise<void> {
   await expect.element(trigger).toBeEnabled();
   const button = trigger.element();
-  const readFeedback = (): string => getComputedStyle(button)[property];
   const away = {x: window.innerWidth - VIEWPORT_INSET_PX, y: window.innerHeight - VIEWPORT_INSET_PX};
   let expected: string | undefined;
   // A touch screen paints no hover, so only a mouse has a hover look to match.
@@ -41,12 +38,12 @@ export async function expectOverlayFeedback({
     await userEvent.hover(trigger);
     await expect.poll(() => button.hasAttribute('data-hovered')).toBe(true);
     await finishFeedback(button);
-    expected = readFeedback();
+    expected = readControlFeedback(button);
   }
   await moveMouse(away);
   await expect.poll(() => button.hasAttribute('data-hovered')).toBe(false);
   await finishFeedback(button);
-  const resting = readFeedback();
+  const resting = readControlFeedback(button);
   const center = computePointAlong(button, CENTER_ALONG);
   if (pointer === 'touch') {
     await tapFinger(button);
@@ -55,27 +52,34 @@ export async function expectOverlayFeedback({
     try {
       await expect.poll(() => button.hasAttribute('data-pressed')).toBe(true);
       if (treatment === 'pressed') {
-        expected = readFeedback();
+        expect(readControlFeedback(button)).not.toBe(resting);
       }
     } finally {
       await releaseMouse(center);
     }
   }
   await expect.element(overlay).toBeVisible();
-  if (pointer === 'mouse' && treatment === 'pressed') {
-    expect(readFeedback()).toBe(expected);
-  }
   await moveMouse(away);
   await expect.poll(() => button.hasAttribute('data-hovered')).toBe(false);
   await finishFeedback(button);
-  expect(readFeedback()).not.toBe(resting);
+  expect(readControlFeedback(button)).not.toBe(resting);
   if (expected !== undefined) {
-    expect(readFeedback()).toBe(expected);
+    expect(readControlFeedback(button)).toBe(expected);
   }
   await userEvent.keyboard('{Escape}');
   await expect.element(overlay).not.toBeInTheDocument();
   await finishFeedback(button);
-  expect(readFeedback()).toBe(resting);
+  expect(readControlFeedback(button)).toBe(resting);
+}
+
+/** @sideEffect Reads the control's fill and, when requested, its forced-color contour. */
+export function readControlFeedback(button: Element, detail: 'fill' | 'fill-and-outline' = 'fill'): string {
+  const style = getComputedStyle(button);
+  const values = [style.backgroundImage, style.backgroundColor];
+  if (detail === 'fill-and-outline') {
+    values.push(style.outlineStyle);
+  }
+  return JSON.stringify(values);
 }
 
 async function finishFeedback(button: Element): Promise<void> {

@@ -113,8 +113,8 @@ export type DraftPanelProps = {
 export type DraftSlots = {
   /** Reserves the host's primary control before the notebook exposes an action API. */
   readonly pendingDraftAction?: (draft: DraftIdentity) => PageAction | undefined;
-  /** Describe the action here. Render stateful content in `draftPanel`. */
-  readonly draftAction?: (api: DraftActionApi, openPanel: () => void) => PageAction | undefined;
+  /** The page trigger toggles `draftPanel`, whose mounted component keeps its state. */
+  readonly draftAction?: (api: DraftActionApi, togglePanel: () => void) => PageAction | undefined;
   readonly draftPanel?: ComponentType<DraftPanelProps>;
 };
 

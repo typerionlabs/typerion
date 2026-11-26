@@ -1,7 +1,7 @@
 import '#/index.css';
 import {afterEach, expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
-import {userEvent} from 'vitest/browser';
+import {cdp, userEvent} from 'vitest/browser';
 
 import {ExpandedButton} from '#/button.fixture.tsx';
 import {Button} from '#/Button.tsx';
@@ -12,7 +12,7 @@ import {Icon} from '#/Icon.tsx';
 import {IconButton} from '#/IconButton.tsx';
 import {emulateReaderMode, READER_MODES} from '#/media.fixture.ts';
 import {NativeButton} from '#/NativeButton.tsx';
-import {expectOverlayFeedback} from '#/overlayFeedback.fixture.ts';
+import {expectOverlayFeedback, readControlFeedback} from '#/overlayFeedback.fixture.ts';
 import {hoverMouse, moveMouse} from '#/pointer.fixture.ts';
 
 /*
@@ -320,57 +320,85 @@ for (const variant of ['primary', 'secondary', 'quiet'] as const) {
     await expectOverlayFeedback({
       trigger: screen.getByRole('button', {name: 'Actions'}),
       overlay: screen.getByRole('dialog', {name: 'Actions'}),
-      property: 'backgroundImage',
       pointer: 'mouse',
       treatment: 'pressed'
     });
   });
 }
 
-for (const variant of ['quiet', 'primary'] as const) {
-  test.each([
-    {component: 'Button', signal: 'pressed'},
-    {component: 'NativeButton', signal: 'pressed'},
-    {component: 'Button', signal: 'expanded'},
-    {component: 'NativeButton', signal: 'expanded'}
-  ] as const)(
-    `$component keeps a ${variant} panel's $signal feedback through pointer return until it closes`,
-    async ({component, signal}) => {
-      const onPress = vi.fn();
-      const draw = (state: 'open' | 'closed') => {
-        const isOpen = state === 'open';
-        const attributes = {
-          'aria-pressed': signal === 'pressed' ? isOpen : undefined,
-          'aria-expanded': signal === 'expanded' ? isOpen : undefined,
-          'data-selected': signal === 'expanded' && isOpen ? true : undefined
+for (const mode of READER_MODES) {
+  for (const variant of ['quiet', 'primary'] as const) {
+    test.each([
+      {component: 'Button', signal: 'pressed'},
+      {component: 'NativeButton', signal: 'pressed'},
+      {component: 'Button', signal: 'expanded'},
+      {component: 'NativeButton', signal: 'expanded'}
+    ] as const)(
+      `$component deepens a ${variant} panel's active $signal feedback on hover in ${mode}`,
+      async ({component, signal}) => {
+        await emulateReaderMode(mode);
+        const draw = (state: 'open' | 'closed') => {
+          const isOpen = state === 'open';
+          const attributes = {
+            'aria-pressed': signal === 'pressed' ? isOpen : undefined,
+            'aria-expanded': signal === 'expanded' ? isOpen : undefined,
+            'data-selected': signal === 'expanded' && isOpen ? true : undefined
+          };
+          return component === 'Button' ? (
+            <Button variant={variant} {...attributes}>
+              Panel
+            </Button>
+          ) : (
+            <NativeButton variant={variant} {...attributes} onPress={() => undefined}>
+              Panel
+            </NativeButton>
+          );
         };
-        return component === 'Button' ? (
-          <Button variant={variant} {...attributes} onPress={onPress}>
-            Panel
-          </Button>
-        ) : (
-          <NativeButton variant={variant} {...attributes} onPress={onPress}>
-            Panel
-          </NativeButton>
-        );
-      };
-      const screen = await render(draw('closed'));
-      const trigger = screen.getByRole('button', {name: 'Panel', exact: true});
-      const away = {x: window.innerWidth - VIEWPORT_INSET_PX, y: window.innerHeight - VIEWPORT_INSET_PX};
-      await moveMouse(away);
-      const closed = getComputedStyle(trigger.element()).backgroundImage;
-      await screen.rerender(draw('open'));
-      const pressed = getComputedStyle(trigger.element()).backgroundImage;
-      expect(pressed).not.toBe(closed);
-      await hoverMouse(trigger.element());
-      await expect.poll(() => getComputedStyle(trigger.element()).backgroundImage).toBe(pressed);
-      await moveMouse(away);
-      expect(getComputedStyle(trigger.element()).backgroundImage).toBe(pressed);
-      await screen.rerender(draw('closed'));
-      expect(getComputedStyle(trigger.element()).backgroundImage).toBe(closed);
-    }
-  );
+        const screen = await render(draw('closed'));
+        const trigger = screen.getByRole('button', {name: 'Panel', exact: true});
+        const away = {x: window.innerWidth - VIEWPORT_INSET_PX, y: window.innerHeight - VIEWPORT_INSET_PX};
+        await moveMouse(away);
+        const closed = readControlFeedback(trigger.element(), 'fill-and-outline');
+        await screen.rerender(draw('open'));
+        const pressed = readControlFeedback(trigger.element(), 'fill-and-outline');
+        await hoverMouse(trigger.element());
+        await expect.poll(() => readControlFeedback(trigger.element(), 'fill-and-outline')).not.toBe(pressed);
+        expect(readControlFeedback(trigger.element(), 'fill-and-outline')).not.toBe(closed);
+        await moveMouse(away);
+        expect(readControlFeedback(trigger.element(), 'fill-and-outline')).toBe(pressed);
+        await screen.rerender(draw('closed'));
+        expect(readControlFeedback(trigger.element(), 'fill-and-outline')).toBe(closed);
+      }
+    );
+  }
 }
+
+test('an Aria toggle ignores native hover without an Aria hover mark', async () => {
+  const screen = await render(
+    <Button id="aria-only-hover-control" aria-pressed>
+      Panel
+    </Button>
+  );
+  const trigger = screen.getByRole('button', {name: 'Panel', exact: true});
+  await moveMouse({x: window.innerWidth - VIEWPORT_INSET_PX, y: window.innerHeight - VIEWPORT_INSET_PX});
+  const before = readControlFeedback(trigger.element(), 'fill-and-outline');
+  const session = cdp();
+  await session.send('DOM.enable');
+  const {nodes} = await session.send('DOM.getFlattenedDocument', {depth: -1, pierce: true});
+  const buttonNode = nodes.find(node => node.attributes?.includes('aria-only-hover-control'));
+  if (buttonNode === undefined) {
+    throw new Error('The toggle is missing from the browser DOM.');
+  }
+  await session.send('CSS.enable');
+  await session.send('CSS.forcePseudoState', {nodeId: buttonNode.nodeId, forcedPseudoClasses: ['hover']});
+  try {
+    expect(trigger.element().matches(':hover')).toBe(true);
+    expect(trigger.element().hasAttribute('data-hovered')).toBe(false);
+    expect(readControlFeedback(trigger.element(), 'fill-and-outline')).toBe(before);
+  } finally {
+    await session.send('CSS.forcePseudoState', {nodeId: buttonNode.nodeId, forcedPseudoClasses: []});
+  }
+});
 
 /*
  * Helpers.

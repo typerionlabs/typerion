@@ -1,6 +1,7 @@
 import {defineSlotRecipe} from '@pandacss/dev';
 
 import {SWATCH_COLOR_VAR} from '#/theme/controlVars.ts';
+import {ACTIVE_HOVER_FEEDBACK} from '#/theme/tints.ts';
 
 /*
  * Constants.
@@ -102,6 +103,7 @@ export const colorPickerRecipe = defineSlotRecipe({
       _hover: SWATCH_FEEDBACK,
       _pressed: SWATCH_FEEDBACK,
       _expanded: SWATCH_FEEDBACK,
+      _activeHover: ACTIVE_HOVER_FEEDBACK,
       _disabled: {cursor: 'default'},
       '&:focus-visible': {
         outlineWidth: 'focusRing',

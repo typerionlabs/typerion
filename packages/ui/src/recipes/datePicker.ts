@@ -1,5 +1,6 @@
 import {defineSlotRecipe} from '@pandacss/dev';
 
+import {ACTIVE_HOVER_FEEDBACK} from '#/theme/tints.ts';
 import {TOUCH_REACH} from '#/theme/touchReach.ts';
 
 /*
@@ -32,6 +33,7 @@ const CALENDAR_BUTTON = {
   _hover: CALENDAR_FEEDBACK,
   _pressed: CALENDAR_FEEDBACK,
   _expanded: CALENDAR_FEEDBACK,
+  _activeHover: ACTIVE_HOVER_FEEDBACK,
   '&:focus-visible': FOCUS_RING,
   _disabled: {cursor: 'default', _highContrast: {color: 'text.disabled'}},
   // It keeps its face on a touch screen, and reaches a finger's size past it.

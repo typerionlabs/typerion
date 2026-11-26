@@ -2,7 +2,7 @@ import {describe, expect, test} from 'vitest';
 
 import {MORE_CONTRAST, PALETTE} from '#/palette.ts';
 import type {ColorScheme, PaletteRole} from '#/palette.ts';
-import {FILLED_SHADE, FILLED_TINT_PERCENT} from '#/theme/tints.ts';
+import {FILLED_ACTIVE_DARK_INK, FILLED_SHADE, FILLED_TINT_PERCENT} from '#/theme/tints.ts';
 
 /*
  * Types.
@@ -57,23 +57,38 @@ const WHITE = {x: 0.95047, y: 1, z: 1.08883};
 
 describe('a filled control', () => {
   for (const scheme of SCHEMES) {
-    const colors = PALETTE[scheme];
-    for (const fill of ['accent', 'danger'] as const) {
-      test(`reads as hovered and pressed in ${fill} on ${scheme}, with its text past AA`, () => {
-        const shade = colors[FILLED_SHADE[scheme]];
-        const rest = hexToLinearRgb(colors[fill]);
-        const hovered = hexToLinearRgb(mixColors(colors[fill], shade, FILLED_TINT_PERCENT.hover));
-        const pressed = hexToLinearRgb(mixColors(colors[fill], shade, FILLED_TINT_PERCENT.pressed));
-        const text = hexToLinearRgb(colors.onAccent);
+    for (const contrast of ['normal', 'more'] as const) {
+      const colors = contrast === 'more' ? {...PALETTE[scheme], ...MORE_CONTRAST[scheme]} : PALETTE[scheme];
+      for (const fill of ['accent', 'danger'] as const) {
+        if (contrast === 'normal') {
+          test(`reads as hovered and pressed in ${fill} on ${scheme}, with its text past AA`, () => {
+            const shade = colors[FILLED_SHADE[scheme]];
+            const rest = hexToLinearRgb(colors[fill]);
+            const hovered = hexToLinearRgb(mixColors(colors[fill], shade, FILLED_TINT_PERCENT.hover));
+            const pressed = hexToLinearRgb(mixColors(colors[fill], shade, FILLED_TINT_PERCENT.pressed));
+            const text = hexToLinearRgb(colors.onAccent);
 
-        expect(computeColorDistance(rest, hovered)).toBeGreaterThanOrEqual(MIN_HOVER_DISTANCE);
-        expect(
-          computeColorDistance(rest, pressed) - computeColorDistance(rest, hovered)
-        ).toBeGreaterThanOrEqual(MIN_PRESS_STEP);
-        for (const face of [rest, hovered, pressed]) {
-          expect(computeContrastRatio(face, text)).toBeGreaterThanOrEqual(AA_CONTRAST);
+            expect(computeColorDistance(rest, hovered)).toBeGreaterThanOrEqual(MIN_HOVER_DISTANCE);
+            expect(
+              computeColorDistance(rest, pressed) - computeColorDistance(rest, hovered)
+            ).toBeGreaterThanOrEqual(MIN_PRESS_STEP);
+            for (const face of [rest, hovered, pressed]) {
+              expect(computeContrastRatio(face, text)).toBeGreaterThanOrEqual(AA_CONTRAST);
+            }
+          });
         }
-      });
+        test(`active-hovered ${fill} stays distinct and readable on ${scheme} with ${contrast} contrast`, () => {
+          const shade = colors[FILLED_SHADE[scheme]];
+          const pressed = hexToLinearRgb(mixColors(colors[fill], shade, FILLED_TINT_PERCENT.pressed));
+          const activeHovered = hexToLinearRgb(
+            mixColors(colors[fill], shade, FILLED_TINT_PERCENT.activeHover[scheme][contrast])
+          );
+          const activeText = hexToLinearRgb(scheme === 'dark' ? FILLED_ACTIVE_DARK_INK : colors.onAccent);
+
+          expect(computeColorDistance(pressed, activeHovered)).toBeGreaterThanOrEqual(MIN_PRESS_STEP);
+          expect(computeContrastRatio(activeHovered, activeText)).toBeGreaterThanOrEqual(AA_CONTRAST);
+        });
+      }
     }
   }
 });
