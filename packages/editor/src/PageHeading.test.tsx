@@ -1,4 +1,5 @@
 import '#/index.css';
+import {BrandMark} from '@typerionlabs/ui';
 import {expect, onTestFinished, test} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {page} from 'vitest/browser';
@@ -19,6 +20,7 @@ const SUMMARY =
 const WIDTHS = [1280, 320] as const;
 
 const HEIGHT = 800;
+const LISTING_MARK_SIZE_PX = 44;
 
 /*
  * Tests.
@@ -92,6 +94,30 @@ test('a capped description keeps its width across fallback and web fonts', async
   screen.container.style.fontFamily = '"Typerion Sans"';
   expect(description.getBoundingClientRect().width).toBe(fallbackWidth);
 });
+
+test.each(WIDTHS)(
+  'at %i px listing titles and descriptions stay in place with or without a mark',
+  async width => {
+    const previous = {width: window.innerWidth, height: window.innerHeight};
+    onTestFinished(() => page.viewport(previous.width, previous.height));
+    await page.viewport(width, HEIGHT);
+    const screen = await render(
+      <PageHeading
+        title="Typerion"
+        lede="Published notebooks."
+        layout="listing"
+        mark={<BrandMark size={LISTING_MARK_SIZE_PX} />}
+      />
+    );
+    await document.fonts.ready;
+    const title = readBox(screen.getByText('Typerion', {exact: true}).element());
+    const description = readBox(screen.container.querySelector('p')!);
+    await screen.rerender(<PageHeading title="@milo" lede="Published notebooks." layout="listing" />);
+    const person = readBox(screen.getByText('@milo', {exact: true}).element());
+    expect(person.y).toBe(title.y);
+    expect(readBox(screen.container.querySelector('p')!)).toEqual(description);
+  }
+);
 
 /*
  * Helpers.

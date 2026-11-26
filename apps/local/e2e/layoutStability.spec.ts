@@ -20,6 +20,7 @@ type Measurement = {
   changes: {selector: string; before: Box; after: Box}[];
   shifts: Shift[];
   supportsShifts: boolean;
+  hasOrphanChevron: boolean;
   stop: () => void;
 };
 type LayoutWindow = Window & {layoutMeasurement?: Measurement};
@@ -91,6 +92,28 @@ const FRAME_ANCHORS = ['iframe[title="View of cell drawing"]', '#cell-after'];
 const DEEP_CELL = '#cell-section-32';
 const VISIBLE_OFFSET = -40;
 
+const READING_NOTEBOOK = `---
+typerion: 1
+title: Monthly savings
+summary: Change a monthly contribution to see a year of savings.
+---
+
+<!-- cell intro -->
+
+Choose a monthly contribution.
+
+\`\`\`ts {#contribution}
+import {slider} from 'typerion:input';
+export const monthly = slider({label: 'Monthly contribution', min: 0, max: 1000, value: 100, step: 10});
+\`\`\`
+
+\`\`\`ts {#projection}
+import {monthly} from 'cell:contribution';
+import {table} from 'typerion:view';
+table([3, 6, 12].map(months => ({months, saved: months * monthly.get()})));
+\`\`\`
+`;
+
 /*
  * Tests.
  */
@@ -110,6 +133,52 @@ const test = base.extend<{pageConsole: void}>({
     },
     {auto: true}
   ]
+});
+
+test('the notebook listing keeps its frame and card grid still from first paint', async ({page}) => {
+  await page.addInitScript(startMeasurement, {
+    selectors: ['main h1', 'main .ty-card-grid', 'main .ty-card-grid > li:first-child']
+  });
+  await gotoHydrated(page, '/');
+  await page.evaluate(() => document.fonts.ready);
+  await page
+    .locator('main .ty-card-grid > li')
+    .first()
+    .locator('img:visible')
+    .evaluateAll(images => Promise.all(images.map(image => (image as HTMLImageElement).decode())));
+  const heading = await page.locator('main h1').boundingBox();
+  const grid = await page.locator('main .ty-card-grid').first().boundingBox();
+  expect(heading!.x).toBe(grid!.x);
+  await settlePaint(page);
+  await expectStable(page);
+});
+
+test('Preview lines up prose, controls and a small table without changing Edit geometry', async ({page}) => {
+  await openNotebookText(page, 'savings.typerion.md', READING_NOTEBOOK);
+  const editedTable = page.getByRole('group', {name: 'Table of cell projection', exact: true});
+  await expect(editedTable).toBeVisible();
+  const editBox = await editedTable.boundingBox();
+  await choosePreview(page);
+  const prose = page.locator('#cell-intro [data-text-prose] p');
+  const controls = page.locator('#cell-contribution [data-cell-controls]').locator('..');
+  const table = editedTable.locator('table').locator('..');
+  await expect(prose).toBeVisible();
+  const proseBox = (await prose.boundingBox())!;
+  expect((await controls.boundingBox())!.x).toBeCloseTo(proseBox.x, 0);
+  expect((await table.boundingBox())!.x).toBeCloseTo(proseBox.x, 0);
+  await page.evaluate(startMeasurement, {
+    selectors: ['#cell-intro', '#cell-contribution', '#cell-projection']
+  });
+  await page.getByRole('textbox', {name: 'Monthly contribution, typed', exact: true}).fill('110');
+  await page.getByRole('textbox', {name: 'Monthly contribution, typed', exact: true}).press('Enter');
+  await expect(editedTable.getByRole('cell', {name: '1320', exact: true})).toBeVisible();
+  await settlePaint(page);
+  await expectStable(page);
+  await page.reload();
+  await waitForHydration(page);
+  await expect(page.getByRole('article', {name: 'Cell projection', exact: true})).toBeVisible();
+  expect((await editedTable.boundingBox())!.x).toBe(editBox!.x);
+  expect((await editedTable.boundingBox())!.width).toBe(editBox!.width);
 });
 
 test('opening a notebook keeps its first painted anchors still through editor hydration', async ({page}) => {
@@ -152,7 +221,10 @@ for (const persistence of ['saved', 'journal'] as const) {
         };
       });
     }
-    await editor.fill('const answer = 43;\nvoid answer;');
+    await editor.click();
+    await page.keyboard.press('ControlOrMeta+A');
+    await page.keyboard.insertText('const answer = 43;\nvoid answer;');
+    await expect(editor).toHaveText(/^const answer = 43;\s*void answer;$/);
     await page.getByRole('textbox', {name: 'Title', exact: true}).fill(RESTORED_TITLE);
     await page.getByRole('textbox', {name: 'Description', exact: true}).fill(RESTORED_SUMMARY);
     await editor.click();
@@ -183,6 +255,8 @@ for (const persistence of ['saved', 'journal'] as const) {
     const bar = page.locator('[data-page-bar]');
     const trigger = bar.getByRole('button', {name: RESTORED_TITLE, exact: true});
     const titleWeight = await trigger.evaluate(element => getComputedStyle(element).fontWeight);
+    const titleColor = await trigger.evaluate(element => getComputedStyle(element).color);
+    await captureNotebookPaint(page, 'before');
     const held = Promise.withResolvers<void>();
     await page.route(/\/textRendering(?:\.ts|-[^/]+\.js)(?:\?|$)/, async route => {
       await held.promise;
@@ -204,10 +278,19 @@ for (const persistence of ['saved', 'journal'] as const) {
       await expect(trigger).toBeVisible();
       await expect(trigger).toBeDisabled();
       await expect(trigger).toHaveCSS('font-weight', titleWeight);
+      await expect(trigger).toHaveCSS('color', titleColor);
+      await expect(trigger).toHaveCSS('opacity', '1');
+      await expect(trigger.locator('svg')).toBeVisible();
+      const keptCells = page.locator('[data-pending-cells]');
+      await expect(keptCells).toContainText('const answer = 43;');
+      await expect(keptCells).toContainText('This paragraph anchors the notebook below its first editor.');
+      await expect(keptCells).toHaveAttribute('inert');
+      await expect(keptCells.locator('..').locator(':scope > div:last-child')).toBeHidden();
       await expect(page.getByRole('heading', {name: RESTORED_TITLE, exact: true})).toBeVisible();
       await settlePaint(page);
+      await captureNotebookPaint(page, 'pending');
       held.resolve();
-      await expect(editor).toHaveText(/const answer = 43;\s*void answer;/);
+      await expect(editor).toHaveText(/^const answer = 43;\s*void answer;$/);
       await expect(trigger).toBeEnabled();
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
       await settlePaint(page);
@@ -348,6 +431,21 @@ test('rechecks keep the status still and Preview keeps its returning cells still
  * Helpers.
  */
 
+/** @sideEffect Captures the known body and its pending replacement in both color schemes. */
+async function captureNotebookPaint(page: Page, stage: string): Promise<void> {
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate(
+      theme => document.dispatchEvent(new CustomEvent('typerion:choose-theme', {detail: theme})),
+      theme
+    );
+    await settlePaint(page);
+    await page.screenshot({path: test.info().outputPath(`${stage}-${theme}.png`)});
+  }
+  await page.evaluate(() =>
+    document.dispatchEvent(new CustomEvent('typerion:choose-theme', {detail: 'light'}))
+  );
+}
+
 /** @sideEffect Samples each painted anchor and observes shifts, including ones after a press. */
 function startMeasurement({selectors, shiftScope}: {selectors: string[]; shiftScope?: string}): void {
   if (window.top !== window) {
@@ -358,6 +456,7 @@ function startMeasurement({selectors, shiftScope}: {selectors: string[]; shiftSc
   const state: Measurement = {
     changes: [],
     shifts: [],
+    hasOrphanChevron: false,
     supportsShifts: PerformanceObserver.supportedEntryTypes.includes('layout-shift'),
     stop: () => {
       cancelAnimationFrame(pending.frame);
@@ -367,6 +466,7 @@ function startMeasurement({selectors, shiftScope}: {selectors: string[]; shiftSc
   browser.layoutMeasurement = state;
   const pending = {frame: 0};
   const sample = (): void => {
+    state.hasOrphanChevron ||= checkHasOrphanChevron();
     const elements = selectors.map(selector => document.querySelector(selector));
     if (elements.every(element => element !== null)) {
       const boxes = elements.map(element => {
@@ -422,6 +522,15 @@ function startMeasurement({selectors, shiftScope}: {selectors: string[]; shiftSc
     : undefined;
   observer?.observe({type: 'layout-shift'});
   pending.frame = requestAnimationFrame(sample);
+
+  function checkHasOrphanChevron(): boolean {
+    const title = document.querySelector('[data-pending-title-menu]');
+    return (
+      title !== null &&
+      getComputedStyle(title).visibility !== 'hidden' &&
+      title.querySelector('[data-pending-title]')?.textContent === ''
+    );
+  }
 }
 
 /** @sideEffect Waits through browser layout and observer delivery. */
@@ -464,6 +573,7 @@ async function expectStable(page: Page, precision: 'exact' | 'pending-swap' = 'e
     }
   }
   expect(measured.shifts).toEqual([]);
+  expect(measured.hasOrphanChevron).toBe(false);
 }
 
 function expectPendingBox(before: Box, after: Box): void {

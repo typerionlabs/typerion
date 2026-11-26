@@ -17,17 +17,14 @@ const APPEAR = 'ty-appear token(durations.0) linear token(durations.appearDelay)
  */
 export const spinnerRecipe = defineSlotRecipe({
   className: 'spinner',
-  slots: ['spinner', 'label'],
+  slots: ['spinner', 'label', 'button'],
   base: {
     spinner: {
       opacity: '0',
       animation: `${APPEAR}, ty-spin token(durations.spin) steps(8) infinite`,
       _motionReduce: {
         animation: `${APPEAR}, ty-breathe token(durations.pulse) ease-in-out token(durations.appearDelay) infinite`
-      },
-      // A label stacked out of sight, as a button's Loading… waits under its label, keeps its spinner's
-      // place but stills it, so a page of hundreds of cells doesn't turn hundreds of hidden spinners.
-      '[data-visible="false"] &': {animation: 'none'}
+      }
     },
     label: {
       display: 'inline-flex',
@@ -35,6 +32,13 @@ export const spinnerRecipe = defineSlotRecipe({
       verticalAlign: 'top',
       alignItems: 'center',
       gap: 'spinner'
+    },
+    button: {
+      position: 'absolute',
+      inset: 'none',
+      display: 'grid',
+      placeItems: 'center',
+      pointerEvents: 'none'
     }
   }
 });

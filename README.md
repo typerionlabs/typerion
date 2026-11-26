@@ -165,6 +165,8 @@ keeps its Settings button.
 Notebook lists load most recently edited first. New notebooks join at the top without replacing the
 rows already shown. Saving the open notebook may move it to the top immediately. Other rows keep their
 relative order until the list is next loaded.
+A notebook's status dot and More button share one end slot. Hover or keyboard focus swaps them without
+moving the row. Touch keeps More visible instead of the dot.
 
 Each notebook's More menu offers Delete…, which asks first. Keep it leaves the notebook untouched.
 Confirming closes the dialog and removes the row immediately. A failed deletion restores the row in its
@@ -297,6 +299,14 @@ Visual tooltips repeat the control's name or description. Screen readers receive
 Repeated cell and notebook-row menu buttons keep their accessible names without visual tooltips.
 `IconButton` uses `tooltip="none"` for this case. Other icon buttons show their name by default.
 
+## Pending buttons
+
+`Button` and `IconButton` use React Aria's `isPending`: the control stays focusable, ignores presses,
+and announces its named progress. After 150 ms, a centered spinner replaces the visible label or icon
+without changing the button's size. Fast actions keep their label and never flash a spinner.
+Use `pendingLabel` when the words change, such as `Signing in…`. Both labels size the button from the
+start. `PendingLabel` is for a text status outside a button.
+
 ## Skeletons and cached content
 
 Prefer real content from a cache, a recording or a finished load, and refresh behind it.
@@ -324,13 +334,17 @@ Test that swapping pending for real moves no shared box by more than 1 px. Unkno
 content cannot reserve its final height, but its column width and known title can stay fixed.
 `DraftPending` from `@typerionlabs/editor/app` shares that pending form with hosts that check access
 before mounting the editor. Give it the notebook id and its store so it can show the known list title.
-Its title uses the menu trigger's typography from the start. A store's public summary cache can paint
-that title and reserve its edited-time text before hydration. Run all, Dependencies and the mode switch
-reserve their disabled forms while the notebook opens, and the save line reserves its room without
-claiming a save. Once its source is known, pass `notebook={{title, summary}}` to keep the heading through
-Markdown preparation.
-Per-tab heading snapshots keep unsaved titles and wrapping descriptions still on reload. Navigating
-away removes the snapshot, so a later visit uses fresh notebook metadata.
+Its known title and chevron appear together, in the menu trigger's final color and typography.
+A store's public summary cache can paint that title and reserve its edited-time text before hydration.
+Run all, Dependencies and the mode switch reserve their disabled forms while the notebook opens.
+Hosts reserve their primary control through `slots.pendingDraftAction`, without an editor action API.
+The save line reserves its room without claiming a save. Once its source is known, pass
+`notebook={{title, summary}}` to keep the heading through Markdown preparation.
+Per-tab heading snapshots keep unsaved titles and wrapping descriptions still on reload. A visual-only
+cell recording paints the known body before the editor loads, instead of flashing skeletons. It restores
+only safe text and layout, never executable content, resource URLs or editable controls. The stored
+notebook and recovery journal remain authoritative. Unknown bodies use the usual delayed skeletons.
+Navigating away removes these snapshots, so a later visit uses fresh notebook data.
 
 ## Progress steps
 
@@ -1594,6 +1608,19 @@ App lists draw cached rows while refreshing and keep them beside a refresh error
 local lists show the empty state at once. An uncached account list uses delayed skeleton rows.
 Opening a draft keeps its listed title in the page bar and heading while blocks reserve its cell
 column. A local or cached opening that finishes within the delay never paints those blocks.
+
+Notebook listings share the design system's `pageBody` frame: a centered 1200 px maximum, 16 px
+side padding, 32 px above the heading (20 px on phones), and 24 px between sections. `PageFrame`
+uses it directly. Public hosts use the same recipe and `PageHeading` from the reader entry, with
+`layout="listing"` and `ledeWidth="full"`. Listing titles reserve the same 44 px row with or without
+a brand mark. `Card` and `CardGrid` serve every notebook listing. The grid has two columns only when
+each can be at least 352 px wide, with a 12 px gap. Preview images reserve their aspect ratio before loading.
+
+In read mode, prose, standalone and table controls, and small tables start at the centered 704 px reading
+column's left edge. A table wider than that column expands symmetrically up to the visual column,
+then scrolls inside its own box. Figures keep their centered visual column. An article's title
+shares the reading column. A draft's title stays at the page edge in both Edit and Preview, so
+switching modes never moves it. Edit mode keeps its split source and output layout.
 
 `PageHeading` caps notebook descriptions at the font-independent `readableColumn` measure, so a
 fallback font cannot move the opening's geometry when the loaded heading replaces it. Home pages use

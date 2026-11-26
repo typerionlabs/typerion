@@ -329,13 +329,11 @@ export const tokens = defineTokens({
   }
 });
 
-/**
- * The spinner's turn, the delay before it shows, and the slow breath it takes in place of turning. Each
- * carries the design system's prefix, as its classes and variables do, since keyframes share one namespace.
- */
+/** The design system's prefix keeps keyframe names distinct in CSS's shared namespace. */
 export const keyframes = {
   'ty-spin': {to: {transform: 'rotate(360deg)'}},
   'ty-appear': {to: {opacity: '1'}},
+  'ty-disappear': {to: {opacity: '0'}},
   'ty-breathe': {'50%': {opacity: '0.4'}}
 };
 
@@ -597,6 +595,8 @@ export const semanticTokens = defineSemanticTokens({
     sheet: {value: '{sizes.pctLessPx}'},
     sheetExit: {value: '{sizes.pctMorePx}'},
     file: {lines: {value: '{sizes.40}'}},
+    page: {max: {value: '{sizes.300}'}},
+    listingTitle: {value: '{sizes.11}'},
     // The widest a line of prose runs, in an article and in Preview.
     readableColumn: {value: '{sizes.176}'},
     splitColumn: {value: '{sizes.232}'},
@@ -641,6 +641,14 @@ export const semanticTokens = defineSemanticTokens({
     swatch: {stroke: {value: '{sizes.px4}'}, dot: {value: '{sizes.em60}'}}
   },
   spacing: {
+    // Room above a page's heading and below its last line.
+    page: {
+      DEFAULT: {value: '{spacing.4}'},
+      top: {value: '{sizes.8}'},
+      topNarrow: {value: '{sizes.5}'},
+      bottom: {value: '{sizes.16}'},
+      gap: {value: '{spacing.6}'}
+    },
     pageBar: {
       inline: {value: '{spacing.4}'},
       block: {value: '{spacing.1.6}'},

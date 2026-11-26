@@ -12,7 +12,6 @@ import {
   MenuSeparator,
   MenuTrigger,
   moreVerticalGlyph,
-  PendingLabel,
   ThemeToggle,
   themeDarkGlyph,
   themeLightGlyph,
@@ -29,6 +28,7 @@ import {ShellContext} from '#/shellContext.ts';
 import {SidebarToggle} from '#/SidebarToggle.tsx';
 import type {NotebookMode, PageAction, PageFrameProps, PageModes} from '#/types/chrome.ts';
 import {css, cva} from '#styled-system/css/index.js';
+import {pageBody} from '#styled-system/recipes/index.js';
 
 const BRAND_MARK_SIZE = 22;
 const WIDE_ACTION_COUNT = 4;
@@ -91,7 +91,7 @@ function FrameLayout({
         )}
       </header>
       <BesidePage beside={beside}>
-        <div className={body}>
+        <div className={pageBody()}>
           {heading !== undefined && <div className={opening}>{heading}</div>}
           {children}
         </div>
@@ -213,9 +213,7 @@ function ActionButton({action, emphasis}: {action: PageAction; emphasis: 'primar
   return (
     <Button {...props}>
       {action.glyph !== undefined && <Icon glyph={action.glyph} size="label" />}
-      <PendingLabel isPending={action.isPending === true} placement="trailing">
-        {action.label}
-      </PendingLabel>
+      {action.label}
     </Button>
   );
 }
@@ -458,21 +456,6 @@ const wordmark = css({
     textDecoration: 'none',
     whiteSpace: 'nowrap'
   }
-});
-/** The page's column: centered on a wide window, with room above its heading and below its end. */
-const body = css({
-  boxSizing: 'border-box',
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 'page.gap',
-  width: 'fill',
-  minWidth: 'none',
-  maxWidth: 'page.max',
-  marginInline: 'auto',
-  paddingBlockStart: 'page.top',
-  paddingBlockEnd: 'page.bottom',
-  paddingInline: 'page',
-  narrowDown: {paddingBlockStart: 'page.topNarrow'}
 });
 
 /** The page's opening, its title and whatever the page sets under it. */

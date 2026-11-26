@@ -84,14 +84,6 @@ export default defineConfig({
             block: {value: '{spacing.1.4}'},
             modeBlock: {value: '{spacing.1.2}'}
           },
-          // A page's edges: wider above on a window that has room, and room below its last line to scroll to.
-          page: {
-            DEFAULT: {value: '{spacing.4}'},
-            top: {value: '{sizes.8}'},
-            topNarrow: {value: '{sizes.5}'},
-            bottom: {value: '{sizes.16}'},
-            gap: {value: '{spacing.6}'}
-          },
           sidebar: {
             DEFAULT: {value: '{spacing.3}'},
             gap: {value: '{spacing.3}'},
@@ -179,8 +171,6 @@ export default defineConfig({
           cellHeaderCap: {value: '{sizes.cap62}'},
           cellHeaderLine: {value: '{sizes.lh100}'},
           codeLine: {value: '{sizes.lh100}'},
-          // The PoC's page column, centered on a wider window.
-          page: {max: {value: '{sizes.300}'}},
           // A late font changes `ch`, so the opening and loaded description share a font-independent cap.
           lede: {value: '{sizes.readableColumn}'},
           heroLine: {value: '{sizes.heroLineBox}'},

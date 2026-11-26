@@ -5,7 +5,6 @@ import {Button} from '#/Button.tsx';
 import {closeGlyph} from '#/glyphs.tsx';
 import {IconButton} from '#/IconButton.tsx';
 import {handleOverlayFocus} from '#/overlayFocus.ts';
-import {PendingLabel} from '#/Spinner.tsx';
 import {dialog} from '#styled-system/recipes/index.js';
 
 /*
@@ -76,9 +75,7 @@ export function AlertDialog({
             {cancelLabel}
           </Button>
           <Button tone={tone} isPending={frame.isBusy} onPress={onAction}>
-            <PendingLabel isPending={frame.isBusy === true} placement="trailing">
-              {actionLabel}
-            </PendingLabel>
+            {actionLabel}
           </Button>
         </>
       }
