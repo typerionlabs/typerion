@@ -184,6 +184,7 @@ export function createBrowserStore(): NotebookStore {
   };
 
   return {
+    persistence: 'browser',
     list: async () => {
       const summaries = await listDrafts();
       writeKeptList(summaries);
