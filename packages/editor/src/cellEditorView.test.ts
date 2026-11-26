@@ -45,6 +45,30 @@ const HELP: CellSignatureHelp = {
  * Tests.
  */
 
+test.each(['ts', 'py', 'r', 'sql'] as const)(
+  '%s starts with a prompt that typing removes without adding it to source or undo',
+  async language => {
+    await page.viewport(PHONE_WIDTH, PHONE_HEIGHT);
+    const {view, parent, onSourceChange} = mount('', undefined, language);
+    const prompt = parent.querySelector('.cm-placeholder')!;
+    expect(prompt.textContent).toBe('Type code, then press Run.');
+    expect(view.contentDOM.getAttribute('aria-placeholder')).toBe(prompt.textContent);
+    const box = prompt.getBoundingClientRect();
+    expect(box.left).toBeGreaterThanOrEqual(0);
+    expect(box.right).toBeLessThanOrEqual(PHONE_WIDTH);
+    expect(view.state.doc.toString()).toBe('');
+    view.focus();
+
+    await userEvent.keyboard('42');
+
+    expect(parent.querySelector('.cm-placeholder')).toBeNull();
+    expect(onSourceChange).toHaveBeenLastCalledWith('42');
+    expect(undo(view)).toBe(true);
+    expect(view.state.doc.toString()).toBe('');
+    expect(parent.querySelector('.cm-placeholder')?.textContent).toBe(prompt.textContent);
+  }
+);
+
 test('an installed source reaches the listener as typing does, and leaves undo and redo nothing to do', () => {
   const {editor, view, onSourceChange} = mount(OPENED);
   view.dispatch({changes: {from: 0, insert: MINE}, userEvent: 'input.type'});

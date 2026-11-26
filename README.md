@@ -12,6 +12,10 @@ bun run check
 bun run test
 ```
 
+New notebook opens one empty TypeScript cell with focus ready for typing. Empty code cells show a quiet
+prompt to type code and press Run, with the same wording in TypeScript, Python, R and SQL. The prompt
+is editor chrome, never saved notebook content.
+
 ## Test servers
 
 | Server                  | Setting                      | Default ports   |
@@ -313,6 +317,11 @@ Hover opens name tooltips only on devices that hover. Touch keeps keyboard-focus
 opening one when hydrated chrome replaces a tapped control in the same place.
 Repeated cell and notebook-row menu buttons keep their accessible names without visual tooltips.
 `IconButton` uses `tooltip="none"` for this case. Other icon buttons show their name by default.
+
+Use `Button variant="textRow"` for a full-width hoverable row in a text column. Its state box and focus
+ring bleed by `row.inline` on both sides, while its contents keep the prose's alignment.
+Keep at least the page's standard gutter around the column. Sidebar rows, bordered cards and table
+rows keep their inset geometry and do not use this variant.
 
 ## Pending buttons
 

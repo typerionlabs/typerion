@@ -2,6 +2,7 @@ import type {Extension} from '@codemirror/state';
 import {useEffect, useEffectEvent, useLayoutEffect, useRef, useState} from 'react';
 import {flushSync} from 'react-dom';
 
+import {EDITOR_PROMPTS} from '#/cellEditorPrompt.ts';
 import type {CellEditorLanguage, CellEditorView} from '#/cellEditorView.ts';
 import type {CellProblem} from '#/cellProblems.ts';
 import {EditorKeyboardHint, EDITOR_KEYBOARD_HINT_ID} from '#/EditorKeyboardHint.tsx';
@@ -135,6 +136,7 @@ function EditorStandIn({
   language: CellEditorLanguage;
 }) {
   const lineNumbers = language === 'md' ? undefined : source.split('\n').map((_, index) => index + 1);
+  const prompt = source === '' ? EDITOR_PROMPTS[language] : undefined;
   return (
     <div className={standIn}>
       {lineNumbers !== undefined && (
@@ -155,7 +157,7 @@ function EditorStandIn({
         aria-describedby={EDITOR_KEYBOARD_HINT_ID}
         data-language={language}
       >
-        <code>{source}</code>
+        <code>{prompt === undefined ? source : <span className={emptyPrompt}>{prompt}</span>}</code>
       </pre>
     </div>
   );
@@ -212,6 +214,8 @@ const standInCode = css({
     overflowWrap: 'anywhere'
   }
 });
+
+const emptyPrompt = css({color: 'text.muted'});
 
 /*
  * Hooks.
