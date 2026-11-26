@@ -330,13 +330,11 @@ export const tokens = defineTokens({
   }
 });
 
-/**
- * The spinner's turn, the delay before it shows, and the slow breath it takes in place of turning. Each
- * carries the design system's prefix, as its classes and variables do, since keyframes share one namespace.
- */
+/** The design system's prefix keeps keyframe names distinct in CSS's shared namespace. */
 export const keyframes = {
   'ty-spin': {to: {transform: 'rotate(360deg)'}},
   'ty-appear': {to: {opacity: '1'}},
+  'ty-disappear': {to: {opacity: '0'}},
   'ty-breathe': {'50%': {opacity: '0.4'}}
 };
 

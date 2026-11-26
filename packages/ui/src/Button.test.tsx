@@ -1,4 +1,5 @@
 import '#/index.css';
+import axe from 'axe-core';
 import {afterEach, expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {cdp, userEvent} from 'vitest/browser';
@@ -59,6 +60,63 @@ test('a button takes keyboard focus and presses with Enter and Space', async () 
   await userEvent.keyboard('{Enter}');
   await userEvent.keyboard(' ');
   expect(onPress).toHaveBeenCalledTimes(2);
+});
+
+test.each(['label', 'icon'] as const)(
+  'a pending %s button keeps its size and focus while named progress replaces its content',
+  async kind => {
+    const draw = (state: 'ready' | 'pending') =>
+      kind === 'label' ? (
+        <Button isPending={state === 'pending'}>
+          <Icon glyph={checkGlyph} />
+          Publish
+        </Button>
+      ) : (
+        <IconButton glyph={checkGlyph} label="Publish" isPending={state === 'pending'} />
+      );
+    const screen = await render(draw('ready'));
+    await document.fonts.ready;
+    const control = screen.getByRole('button', {name: 'Publish'}).element();
+    control.focus();
+    const before = readSides(control);
+    await screen.rerender(draw('pending'));
+    expect(readSides(control)).toEqual(before);
+    await expect.element(control).toHaveFocus();
+    await expect.element(control).toHaveAttribute('aria-disabled', 'true');
+    const progress = screen.getByRole('progressbar', {name: 'Pending'}).element();
+    const glyph = progress.querySelector('svg')!;
+    const appearance = glyph
+      .getAnimations()
+      .find(animation => animation.effect?.getTiming().iterations === 1)!;
+    appearance.pause();
+    appearance.currentTime = 0;
+    expect(getComputedStyle(glyph).opacity).toBe('0');
+    appearance.finish();
+    await expect.poll(() => getComputedStyle(glyph).opacity).toBe('1');
+    await expect.poll(() => getComputedStyle(control.firstElementChild!).opacity).toBe('0');
+    const progressBox = glyph.getBoundingClientRect();
+    const buttonBox = control.getBoundingClientRect();
+    expect(progressBox.x + progressBox.width / 2).toBeCloseTo(buttonBox.x + buttonBox.width / 2);
+    expect(progressBox.y + progressBox.height / 2).toBeCloseTo(buttonBox.y + buttonBox.height / 2);
+    expect((await axe.run(screen.container)).violations).toEqual([]);
+    await screen.rerender(draw('ready'));
+    expect(readSides(control)).toEqual(before);
+    await expect.element(screen.getByRole('progressbar')).not.toBeInTheDocument();
+  }
+);
+
+test('alternate pending words reserve their width before work starts', async () => {
+  const screen = await render(<Button pendingLabel="Signing in…">Sign in</Button>);
+  await document.fonts.ready;
+  const control = screen.getByRole('button', {name: 'Sign in', exact: true}).element();
+  const before = readSides(control);
+  await screen.rerender(
+    <Button isPending pendingLabel="Signing in…">
+      Sign in
+    </Button>
+  );
+  await expect.element(screen.getByRole('button', {name: /Signing in/})).toBeInTheDocument();
+  expect(readSides(control)).toEqual(before);
 });
 
 test('in forced colors, a button rings only once focus reaches it from the keyboard', async () => {
@@ -136,12 +194,11 @@ test.each(['Button', 'NativeButton', 'ButtonLink'] as const)(
     );
     const role = component === 'ButtonLink' ? 'link' : 'button';
     const control = screen.getByRole(role, {name: LONG_LABEL}).element();
-    const label = control.firstElementChild;
+    const label = screen.getByText(LONG_LABEL, {exact: true}).element();
     expect(control.getBoundingClientRect().width).toBeLessThanOrEqual(NARROW_WIDTH);
     expect(control.getBoundingClientRect().height).toBe(HEIGHTS.sm);
-    expect(label?.textContent).toBe(LONG_LABEL);
-    expect(label === null ? undefined : getComputedStyle(label).textOverflow).toBe('ellipsis');
-    expect(label === null ? 0 : label.scrollWidth).toBeGreaterThan(label?.clientWidth ?? 0);
+    expect(getComputedStyle(label).textOverflow).toBe('ellipsis');
+    expect(label.scrollWidth).toBeGreaterThan(label.clientWidth);
   }
 );
 
@@ -201,12 +258,12 @@ test.each(['Button', 'NativeButton', 'ButtonLink'] as const)(
     );
     const role = component === 'ButtonLink' ? 'link' : 'button';
     const control = screen.getByRole(role, {name: LONG_LABEL}).element();
-    const label = control.firstElementChild;
+    const label = screen.getByText(LONG_LABEL, {exact: true}).element();
     const row = control.parentElement?.getBoundingClientRect();
 
     expect(control.getBoundingClientRect().width).toBeLessThanOrEqual(SHARED_ROW_WIDTH - NEIGHBOR_WIDTH);
     expect(control.getBoundingClientRect().right).toBeLessThanOrEqual(row?.right ?? 0);
-    expect(label === null ? 0 : label.scrollWidth).toBeGreaterThan(label?.clientWidth ?? 0);
+    expect(label.scrollWidth).toBeGreaterThan(label.clientWidth);
   }
 );
 

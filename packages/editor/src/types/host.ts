@@ -237,7 +237,11 @@ export type EditorHost = {
       readonly id: string;
       readonly glyph?: Glyph;
       readonly label: string;
-      readonly render: (section: {readonly onClose: () => void}) => ReactNode;
+      readonly render: (section: {
+        readonly onClose: () => void;
+        /** Retires Settings and its containing drawer before following a link. */
+        readonly onNavigate: () => void;
+      }) => ReactNode;
     }[];
   };
   /**

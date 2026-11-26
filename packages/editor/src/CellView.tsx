@@ -6,7 +6,6 @@ import {
   Button,
   hiddenGlyph,
   Icon,
-  PendingLabel,
   playGlyph,
   Tooltip,
   useIsHydrated,
@@ -531,22 +530,14 @@ function RunButton({
     <Tooltip label={accessibleName} isDisabled={!isNarrow}>
       <Button
         size="sm"
-        isDisabled={!canRun}
+        isPending={!canRun}
+        pendingLabel={<span className={phoneHidden}>Loading…</span>}
         onPress={onRun}
         aria-label={accessibleName}
         className={runButton}
       >
-        <span className={runLabels}>
-          <span className={runLabel} aria-hidden={!canRun}>
-            <Icon glyph={playGlyph} size="label" />
-            <span className={phoneHidden}>Run</span>
-          </span>
-          <span className={runLabel} aria-hidden={canRun}>
-            <PendingLabel isPending placement="trailing">
-              <span className={phoneHidden}>Loading…</span>
-            </PendingLabel>
-          </span>
-        </span>
+        <Icon glyph={playGlyph} size="label" />
+        <span className={phoneHidden}>Run</span>
       </Button>
     </Tooltip>
   );
@@ -929,17 +920,6 @@ const changeMarkName = css(HEADER_WORD, {
 /** On a phone, a square around its icon, as the ⋯ beside it is, and a finger's width on touch. */
 const runButton = css({
   narrowDown: {width: 'control.sm', paddingInline: 'none', _pointerCoarse: {width: 'touchTarget'}}
-});
-
-/** Every label in one grid cell, so the button is as wide as the widest. Only the current one shows. */
-const runLabels = css({display: 'grid', placeItems: 'center'});
-
-const runLabel = css({
-  gridArea: '1 / 1',
-  display: 'inline-flex',
-  alignItems: 'center',
-  gap: 'control.gap',
-  '&[aria-hidden=true]': {visibility: 'hidden'}
 });
 
 /** A word a phone keeps for screen readers only, beside the icon that stands for it. */

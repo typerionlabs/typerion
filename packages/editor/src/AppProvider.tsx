@@ -152,6 +152,7 @@ function SettingsLayer({sections}: {sections: NonNullable<EditorHost['slots']>['
   const hasOpened = useAppSelector(selectHasOpenedSettings);
   const selected = useAppSelector(selectSettingsSection);
   const dispatch = useAppDispatch();
+  const shouldPreserveAddress = useRef(false);
   if (!hasOpened) {
     return undefined;
   }
@@ -159,10 +160,21 @@ function SettingsLayer({sections}: {sections: NonNullable<EditorHost['slots']>['
     <Suspense>
       <SettingsDialog
         isOpen={isOpen}
-        onOpenChange={next => {
-          dispatch(next ? settingsOpened() : settingsClosed());
+        onOpenChange={isNextOpen => {
+          shouldPreserveAddress.current = false;
+          dispatch(isNextOpen ? settingsOpened() : settingsClosed());
+        }}
+        onNavigate={() => {
+          shouldPreserveAddress.current = true;
+          dispatch(settingsClosed());
+          dispatch(drawerClosed());
         }}
         onExited={() => {
+          // A link owns its destination while the sheet retires.
+          if (shouldPreserveAddress.current) {
+            shouldPreserveAddress.current = false;
+            return;
+          }
           // Fragment navigation restores page scrolling, so it waits until the sheet's scroll finishes.
           if (/^settings(?:\/|$)/.test(hash)) {
             host.navigate(pathname + window.location.search, {replace: true});

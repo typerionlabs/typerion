@@ -86,6 +86,7 @@ export function SidebarDrawer({
   return (
     <Sheet
       side="start"
+      layout="edge"
       isOpen={isOpen}
       onOpenChange={onOpenChange}
       isCovered={isCovered}
@@ -107,6 +108,7 @@ const contents = css({
   display: 'flex',
   flexDirection: 'column',
   gap: 'sidebar.gap',
+  padding: 'sidebar',
   minHeight: 'none',
   height: 'fill'
 });

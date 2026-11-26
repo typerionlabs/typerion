@@ -165,6 +165,8 @@ keeps its Settings button.
 Notebook lists load most recently edited first. New notebooks join at the top without replacing the
 rows already shown. Saving the open notebook may move it to the top immediately. Other rows keep their
 relative order until the list is next loaded.
+A notebook's status dot and More button share one end slot. Hover or keyboard focus swaps them without
+moving the row. Touch keeps More visible instead of the dot.
 
 Each notebook's More menu offers Delete…, which asks first. Keep it leaves the notebook untouched.
 Confirming closes the dialog and removes the row immediately. A failed deletion restores the row in its
@@ -296,6 +298,14 @@ source, column settings, undo history and shared register unchanged.
 Visual tooltips repeat the control's name or description. Screen readers receive that information from the control once.
 Repeated cell and notebook-row menu buttons keep their accessible names without visual tooltips.
 `IconButton` uses `tooltip="none"` for this case. Other icon buttons show their name by default.
+
+## Pending buttons
+
+`Button` and `IconButton` use React Aria's `isPending`: the control stays focusable, ignores presses,
+and announces its named progress. After 150 ms, a centered spinner replaces the visible label or icon
+without changing the button's size. Fast actions keep their label and never flash a spinner.
+Use `pendingLabel` when the words change, such as `Signing in…`. Both labels size the button from the
+start. `PendingLabel` is for a text status outside a button.
 
 ## Skeletons and cached content
 
@@ -546,10 +556,12 @@ Done footer. On phones it uses the same full-window sheet as the side panels, wi
 Back. Desktop sections use a wider, taller frame up to a readable maximum. Only the content column
 scrolls, with edge shadows indicating more content. Its scrollbar reaches the frame's outer edge,
 with padding inside the scrolling area and a stable gutter on desktop and phone.
-`host.slots.settings` adds sections with a stable `id`, `label`, optional `glyph`, and `render({onClose})`.
+`host.slots.settings` adds sections with a stable `id`, `label`, optional `glyph`, and
+`render({onClose, onNavigate})`. Use `onClose` after owned work. Before following a same-tab link,
+`onNavigate` closes Settings and its containing phone drawer without replacing the destination.
 Two or more sections show a sidebar on desktop and a section list on phones, with one detail panel
 at a time. Link to `#settings/<id>` on any app page to open a section directly, or `#settings` for the
-default. Closing consumes the Settings fragment without changing the path or query.
+default. Ordinary dismissal consumes the Settings fragment without changing the path or query.
 On phones, fragment navigation waits until the sheet has left, so browser scroll restoration cannot
 interrupt dismissal.
 Hosts keep `useHash()` reactive alongside `usePathname()`, so client-side navigation opens the same
@@ -1665,7 +1677,6 @@ Other modal triggers return to rest.
 
 `slots.draftNotFound` replaces only a missing draft's body, not loading or read errors. It receives
 `DraftIdentity` with the notebook ID and the actual selected store, which may differ from `host.store`.
-Settings section renderers receive `{onClose}` to close the shared dialog after their own work.
 These extensions are optional; hosts that omit them keep the existing page and dialog behavior.
 
 `slots.draftNotice` renders a host-owned opening note with `DraftIdentity` props. The host owns its

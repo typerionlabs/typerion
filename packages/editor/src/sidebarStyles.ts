@@ -75,7 +75,8 @@ const headingLayout = {
 const listHeading = css(headingLayout);
 const rows = css({display: 'flex', flexDirection: 'column', gap: 'sidebar.rowGap'});
 const row = css({
-  display: 'flex',
+  display: 'grid',
+  gridTemplateColumns: 'minmax(0, 1fr) auto',
   alignItems: 'center',
   gap: 'row.gap',
   paddingInlineEnd: 'sidebar.rowEnd',
@@ -106,7 +107,6 @@ const row = css({
   },
   '& > :is(a, [data-pending-title])': {
     display: 'block',
-    flex: '1',
     minWidth: 'none',
     paddingBlock: 'row.block',
     cursor: 'default',
@@ -128,6 +128,8 @@ const groupHeading = css({
 });
 const groupRow = css({
   position: 'relative',
+  '& > a': {gridArea: '1 / 1'},
+  '& > span:last-child, & > span:last-child button, & > button:last-child': {gridArea: '1 / 2'},
   '@media (hover: hover) and (pointer: fine)': {
     '& > span:last-child:not([data-has-result])': {visibility: 'hidden'},
     '&:hover > span:last-child, &:focus-within > span:last-child, &:has([aria-expanded="true"]) > span:last-child':
@@ -140,12 +142,9 @@ const groupRow = css({
 });
 const statusDot = cva({
   base: {
-    position: 'absolute',
-    insetInlineEnd: 'none',
-    top: 'floating.center',
+    gridArea: '1 / 2',
     width: 'control.sm',
     height: 'control.sm',
-    transform: 'translateY(-50%)',
     display: 'grid',
     placeItems: 'center',
     pointerEvents: 'none',

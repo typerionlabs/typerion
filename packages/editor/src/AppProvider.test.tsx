@@ -1,6 +1,6 @@
 import '#/index.css';
 import {QueryClient} from '@tanstack/react-query';
-import {Button, Dialog, Menu, MenuItem, MenuTrigger} from '@typerionlabs/ui';
+import {Button, Dialog, Link, LinkProvider, Menu, MenuItem, MenuTrigger} from '@typerionlabs/ui';
 import {useState} from 'react';
 import {expect, onTestFinished, test} from 'vitest';
 import {render} from 'vitest-browser-react';
@@ -90,6 +90,49 @@ test('Settings above the phone drawer returns focus without stranding the drawer
   await expect.element(trigger).toHaveFocus();
 });
 
+test('navigation from Settings retires the containing phone drawer even on the same path', async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  onTestFinished(() => page.viewport(DESKTOP.width, DESKTOP.height));
+  const host = {
+    ...createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'}),
+    slots: {
+      settings: [
+        {
+          id: 'help',
+          label: 'Help',
+          render: ({onNavigate}: {readonly onNavigate: () => void}) => (
+            <Link href="/" onPress={onNavigate}>
+              Return to page
+            </Link>
+          )
+        }
+      ]
+    }
+  };
+  const screen = await render(
+    <LinkProvider navigate={host.navigate}>
+      <AppProvider host={host} queryClient={new QueryClient()}>
+        <AppShell currentId={undefined}>
+          <PageFrame title="Notebooks">
+            <NavigationTarget />
+          </PageFrame>
+        </AppShell>
+      </AppProvider>
+    </LinkProvider>
+  );
+  await screen.getByRole('button', {name: 'Open sidebar', exact: true}).click();
+  const drawer = screen.getByRole('dialog', {name: 'Your notebooks', exact: true});
+  await drawer.getByRole('button', {name: 'Settings', exact: true}).click();
+  const settings = screen.getByRole('dialog', {name: 'Settings', exact: true});
+  await expect.element(settings).toBeVisible();
+  await settings.getByRole('tab', {name: 'Help', exact: true}).click();
+  await settings.getByRole('link', {name: 'Return to page'}).click();
+  await expect.element(settings).not.toBeInTheDocument();
+  await expect.element(drawer).not.toBeInTheDocument();
+  await screen.getByRole('button', {name: 'Use page'}).click();
+  await expect.element(screen.getByText('The page is usable.')).toBeVisible();
+});
+
 test('silent restoration and storage never notify, while edits use the current observer', async () => {
   const previous = localStorage.getItem(STORAGE_KEY);
   onTestFinished(() => {
@@ -168,6 +211,17 @@ function RestoreChoices() {
         Restore choices
       </Button>
       <Button onPress={openSettings}>Show settings</Button>
+    </>
+  );
+}
+
+function NavigationTarget() {
+  const [hasUsedPage, setHasUsedPage] = useState(false);
+  return (
+    <>
+      <h1>Notebooks</h1>
+      <Button onPress={() => setHasUsedPage(true)}>Use page</Button>
+      {hasUsedPage && <p>The page is usable.</p>}
     </>
   );
 }
