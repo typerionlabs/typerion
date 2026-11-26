@@ -15,7 +15,7 @@ type FocusScope = {
 const scopes = new WeakMap<Document, FocusScope>();
 
 /**
- * Keeps native Tab entry from centering an already visible, potentially page-long code block.
+ * Keeps Tab at visible code or reveals the nearest edge of a page-long block.
  * @sideEffect Shares document keyboard and focus listeners until the last code block unmounts.
  */
 export function trackCodeFocus(element: HTMLElement | null): (() => void) | undefined {
@@ -59,12 +59,13 @@ function createFocusScope(document: Document): FocusScope {
     if (!(event.target instanceof HTMLElement) || !targets.has(event.target)) {
       return;
     }
-    if (!checkWasVisible(event.target, entry.positions)) {
-      return;
-    }
+    const hasVisibleEdge = checkWasVisible(event.target, entry.positions);
     for (const position of entry.positions) {
       position.element.scrollTop = position.top;
       position.element.scrollLeft = position.left;
+    }
+    if (!hasVisibleEdge) {
+      event.target.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
     }
     entry.positions = [];
   };
