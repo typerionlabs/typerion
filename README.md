@@ -272,10 +272,14 @@ plain Markdown with no templating, and each whole notebook it shows must pass th
 
 ## Authoring data cells
 
-Data cells (`csv` fences) open as editable grids. Type to replace a value, double-click or press
-Enter to edit it, and use arrows, Tab and Shift+arrows to move or select a range. Copy, cut and paste
-work with spreadsheets. Enter or Tab past the last stored row offers a new row. Leaving it blank
-does not change the CSV. Undo and redo restore the CSV and column settings together.
+Data cells (`csv` fences) open as full-width editable grids, without a second output table or exports
+pane in edit mode. Read mode still shows the output table. Large grids scroll through virtual rows
+instead of paging, and Find searches every row.
+
+Type to replace a value, double-click or press Enter to edit it, and use arrows, Tab and Shift+arrows
+to move or select a range. Copy, cut and paste work with spreadsheets. Enter or Tab past the last
+stored row offers a new row. Leaving it blank does not change the CSV. Undo and redo restore the CSV
+and column settings together.
 Row line endings may normalize on read, write or field edits. Column names stay exact.
 
 Rename a column by editing its header. Use its menu to insert or delete columns, choose an automatic
