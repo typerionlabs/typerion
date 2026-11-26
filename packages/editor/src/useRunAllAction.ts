@@ -59,7 +59,7 @@ export function useRunAllAction(onRunAll: () => void, runs: RunStore, mode: Note
  * Helpers.
  */
 
-/** Notebook menus keep notebook shortcuts, while visible dialogs cover them. */
+/** React Aria popovers also name a dialog, but only modal frames cover notebook shortcuts. */
 function checkHasCoveringDialog(): boolean {
   if (!checkIsPageCovered()) {
     return false;
@@ -67,7 +67,7 @@ function checkHasCoveringDialog(): boolean {
   for (const dialog of document.querySelectorAll<HTMLElement>(
     'dialog:modal, [role="dialog"], [role="alertdialog"]'
   )) {
-    if (dialog.checkVisibility() && dialog.closest('[inert], [aria-hidden="true"]') === null) {
+    if (dialog.checkVisibility({visibilityProperty: true}) && !dialog.hasAttribute('data-placement')) {
       return true;
     }
   }

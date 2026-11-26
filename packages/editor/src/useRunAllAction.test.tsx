@@ -124,12 +124,23 @@ test('Run all works in a notebook menu but not behind a covering dialog', async 
     <>
       <main>{action}</main>
       <Dialog title="Settings" isOpen isBusy={false} onOpenChange={() => undefined}>
-        Notebook settings.
+        <MenuTrigger>
+          <Button>Dialog actions</Button>
+          <Menu aria-label="Dialog actions">
+            <MenuItem id="publish" onAction={onPublish}>
+              Publish
+            </MenuItem>
+          </Menu>
+        </MenuTrigger>
       </Dialog>
     </>
   );
   await expect.element(screen.getByRole('dialog', {name: 'Settings'})).toBeVisible();
   screen.getByRole('button', {name: 'Close dialog'}).element().focus();
+  await userEvent.keyboard('{ControlOrMeta>}{Shift>}{Enter}{/Shift}{/ControlOrMeta}');
+  expect(onRunAll).toHaveBeenCalledOnce();
+  await screen.getByRole('button', {name: 'Dialog actions'}).click();
+  screen.getByRole('menuitem', {name: 'Publish', exact: true}).element().focus();
   await userEvent.keyboard('{ControlOrMeta>}{Shift>}{Enter}{/Shift}{/ControlOrMeta}');
   expect(onRunAll).toHaveBeenCalledOnce();
 });
