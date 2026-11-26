@@ -2,6 +2,7 @@ import {useQueryClient} from '@tanstack/react-query';
 import {announce, IconButton, infoFilledGlyph, infoGlyph} from '@typerionlabs/ui';
 import {useEffect, useRef, useState, useSyncExternalStore} from 'react';
 
+import {BrowserStorageNotice} from '#/BrowserStorageNotice.tsx';
 import type {SaveState} from '#/draftSaver.ts';
 import {NOTEBOOKS_QUERY_KEY} from '#/lib/notebookList.ts';
 import type {NotebookStore, NotebookSummary} from '#/types/host.ts';
@@ -37,9 +38,10 @@ const FAILURE_SHORT = 'Not saved';
 
 const TIP_LABEL = 'Why it’s not saved';
 
-const EDITS_KEPT = 'Your edits are still on this page.';
+const EDITS_KEPT = 'Your edits are still on this page. Download keeps a copy.';
 
-const EDITS_KEPT_AND_RETRYING = 'Your edits are still on this page, and Typerion tries again shortly.';
+const EDITS_KEPT_AND_RETRYING =
+  'Your edits are still on this page, and Typerion tries again shortly. Download keeps a copy.';
 
 const CONFLICT_SENTENCE = 'This notebook was changed somewhere else since you opened it.';
 
@@ -126,6 +128,7 @@ export function SaveStatus({
         <SettledLabel saveState={saveState} content="measure" />
       </span>
       {(editedAt !== undefined || isPending) && <EditedTime editedAt={editedAt} isPending={isPending} />}
+      {store.persistence === 'browser' && !isPending && <BrowserStorageNotice />}
     </span>
   );
 }

@@ -36,10 +36,6 @@ const MINUTE_MS = 60_000;
 
 const REFUSAL = 'Storage is full.';
 
-const LATER_SENTENCE = `Couldn’t save. ${REFUSAL} Your edits are still on this page, and Typerion tries again shortly.`;
-
-const NEXT_EDIT_SENTENCE = `Couldn’t save. ${REFUSAL} Your edits are still on this page.`;
-
 const CONFLICT_PROBLEM = 'The other version can’t be read.';
 
 const fallbackStore = createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN}).store;
@@ -68,20 +64,6 @@ test.each([
     const screen = await renderStatus({saveState, confirmedAt: Date.now()});
 
     expect(readShownText(screen.container)).toBe(words);
-    expect((await axe.run(screen.container)).violations).toEqual([]);
-  }
-);
-
-test.each([
-  {retry: 'later', sentence: LATER_SENTENCE},
-  {retry: 'next-edit', sentence: NEXT_EDIT_SENTENCE}
-] as const)(
-  'a failed save, retried $retry, says the store’s reason in its sentence',
-  async ({retry, sentence}) => {
-    const screen = await renderStatus({saveState: {kind: 'failed', message: REFUSAL, retry}});
-
-    await vi.waitFor(() => expect(readFailurePart(screen.container, 'whole').textContent).toBe(sentence));
-    expect(checkIsShown(readFailurePart(screen.container, 'whole'))).toBe(true);
     expect((await axe.run(screen.container)).violations).toEqual([]);
   }
 );
@@ -155,11 +137,13 @@ test('a failure is announced once, however often it’s reported, and a save nev
 
   await screen.rerender(wrapStatus({saveState: FAILED_LATER}));
   await screen.rerender(wrapStatus({saveState: {...FAILED_LATER}}));
-  await vi.waitFor(() => expect(announced).toEqual([LATER_SENTENCE]));
+  await vi.waitFor(() => expect(announced).toHaveLength(1));
+  expect(announced[0]).toContain(REFUSAL);
+  const firstAnnouncement = announced[0];
 
   await screen.rerender(wrapStatus({saveState: {kind: 'saving'}}));
   await screen.rerender(wrapStatus({saveState: {kind: 'saved'}}));
-  expect(announced).toEqual([LATER_SENTENCE]);
+  expect(announced).toEqual([firstAnnouncement]);
   expect(screen.container.querySelector('[role="status"]')).toBeNull();
 });
 

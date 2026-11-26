@@ -72,12 +72,46 @@ for (const {name, script} of REFUSING_BROWSERS) {
   });
 }
 
+test('a private context cannot read another profile’s draft, while its original source survives reload', async ({
+  page,
+  browser
+}, testInfo) => {
+  await openNotebookText(page, 'kept.typerion.md', NOTEBOOK_TEXT);
+  const notice = page.locator('[data-save-state] [role="status"]');
+  await expect(notice).toContainText('In a private window, it will not be kept after the window closes.');
+  await expect(notice).toContainText('Download in the notebook menu keeps a copy.');
+  const noticeBox = await notice.boundingBox();
+  expect(noticeBox).not.toBeNull();
+  expect(noticeBox!.x).toBeGreaterThanOrEqual(0);
+  expect(noticeBox!.x + noticeBox!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+  await page.screenshot({path: testInfo.outputPath('browser-storage-notice.png')});
+  await notice.getByRole('button', {name: 'Got it', exact: true}).click();
+  const title = page.getByRole('textbox', {name: 'Title', exact: true});
+  await title.fill('A profile-local calculation');
+  await title.press('Tab');
+  await expect.poll(async () => (await readStoredDraft(page)).text).toContain('A profile-local calculation');
+  const draftUrl = page.url();
+  const privateContext = await browser.newContext();
+  try {
+    const privatePage = await privateContext.newPage();
+    await privatePage.goto(draftUrl);
+    await expect(privatePage.getByRole('heading', {name: "This notebook doesn't exist"})).toBeVisible();
+  } finally {
+    await privateContext.close();
+  }
+  await page.reload();
+  await expect(title).toHaveValue('A profile-local calculation');
+  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
+  await expect(notice).toHaveCount(0);
+});
+
 test('a full store leaves edits on the page and in its journal until a reload can save them', async ({
   page
 }) => {
   await openNotebookText(page, 'kept.typerion.md', NOTEBOOK_TEXT);
   const title = page.getByRole('textbox', {name: 'Title', exact: true});
   await expect(title).toHaveValue('Kept nowhere');
+  await page.getByRole('button', {name: 'Got it', exact: true}).click();
   await page.evaluate(() => {
     IDBObjectStore.prototype.put = () => {
       throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
@@ -86,9 +120,10 @@ test('a full store leaves edits on the page and in its journal until a reload ca
   await title.fill('Recovered edits');
   await title.press('Tab');
   await expect(page.locator('[data-save-state="failed"]')).toBeVisible();
+  await expect(page.locator('[data-save-state="saved"]')).toHaveCount(0);
   await expect(title).toHaveValue('Recovered edits');
   const why = page.getByRole('button', {name: 'Why it’s not saved', exact: true});
-  const failure = /Couldn’t save\. This browser's storage is full\./;
+  const failure = /Couldn’t save\. This browser's storage is full\..*Download keeps a copy\./;
   if (await why.isVisible()) {
     await why.click();
     const tooltip = page.getByRole('tooltip', {includeHidden: true});
