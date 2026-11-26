@@ -78,6 +78,8 @@ export default defineConfig({
       // A native element's hover, for a control that must work before React Aria's code loads. Gated
       // the same way, so a tap never leaves it stuck on.
       nativeHover: {'@media (hover: hover)': {'&:hover': '@slot'}},
+      // React Aria can hold `data-pressed` while an overlay is open. Native activation ends on release.
+      pressing: '&:active:not(:disabled, [data-disabled], [aria-disabled="true"])',
       activeHover: {
         '@media (hover: hover)': {
           '&:is([aria-pressed="true"], [data-selected], [aria-expanded="true"][aria-haspopup]:not([aria-haspopup="false"])):is([data-hovered], [data-native-control]:hover):not(:disabled, [data-disabled]):not([aria-disabled="true"])':

@@ -3,6 +3,7 @@ import {useState} from 'react';
 
 import {fileOtherGlyph, settingsGlyph} from '#/glyphs.tsx';
 import {SectionNavigation} from '#/SectionNavigation.tsx';
+import {hoverFirst, pressFirst} from '#/storybook.fixture.tsx';
 
 /*
  * Constants.
@@ -42,3 +43,5 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {};
 export const Phone: Story = {globals: {viewport: {value: 'phone', isRotated: false}}};
 export const AddressedSection: Story = {args: {selected: 'files'}};
+export const ActiveHovered: Story = {play: context => hoverFirst(context, 'tab')};
+export const Pressed: Story = {play: context => pressFirst(context, 'tab')};

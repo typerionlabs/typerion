@@ -1,6 +1,6 @@
 import {defineRecipe} from '@pandacss/dev';
 
-import {ACTIVE_HOVER_FEEDBACK} from '#/theme/tints.ts';
+import {ACTIVE_FEEDBACK, ACTIVE_HOVER_FEEDBACK, HOVER_FEEDBACK, PRESSED_FEEDBACK} from '#/theme/tints.ts';
 import {TOUCH_REACH} from '#/theme/touchReach.ts';
 
 /*
@@ -19,9 +19,30 @@ const ACTIVE_LOOK = {
   [ACTIVE_FACE]: {display: 'block'}
 } as const;
 
-const PRESSED_BACKGROUND = {bgGradient: 'pressedTint'} as const;
-const FILLED_PRESSED_BACKGROUND = {bgGradient: 'filledPressedTint'} as const;
+const ACTIVE_BACKGROUND = ACTIVE_FEEDBACK;
+const FILLED_HOVER_FEEDBACK = {
+  ...HOVER_FEEDBACK,
+  bgGradient: 'filledHoverTint',
+  _highContrast: {
+    ...HOVER_FEEDBACK._highContrast,
+    '&:not(:focus-visible, [data-focus-visible])': {
+      ...HOVER_FEEDBACK._highContrast['&:not(:focus-visible, [data-focus-visible])'],
+      outlineColor: 'onAccent'
+    }
+  }
+} as const;
+const FILLED_ACTIVE_BACKGROUND = {
+  ...ACTIVE_FEEDBACK,
+  bgGradient: 'filledActiveTint',
+  color: 'onAccent'
+} as const;
+const FILLED_PRESSED_FEEDBACK = {
+  ...PRESSED_FEEDBACK,
+  bgGradient: 'filledPressedTint',
+  color: 'onAccent'
+} as const;
 const INLINE_PRESSED_BACKGROUND = {bgImage: 'none'} as const;
+const TEXT_ACTION_FEEDBACK = {bgImage: 'none', textDecorationStyle: 'solid'} as const;
 
 /**
  * A filled button gives up its fill while disabled and takes a secondary button's roles, so it reads as
@@ -45,7 +66,7 @@ const INSERT_ACTIVE = {color: 'accent', borderColor: 'accent'} as const;
 /** A menu or popover opened over the page, unlike a disclosure, which shows its content in place. */
 const OPENS_POPUP = '&[aria-haspopup]:not([aria-haspopup="false"])';
 
-const NATIVE_HOVER_AVAILABLE = '&:not(:disabled, [aria-pressed=true], [data-selected])';
+const NATIVE_HOVER_AVAILABLE = '&:not(:active, :disabled, [aria-pressed=true], [data-selected])';
 
 /** A disclosure that shows its content, or whose content holds a setting. */
 const DISCLOSURE_ACTIVE = '&:is([aria-expanded="true"], [data-set])';
@@ -92,10 +113,11 @@ export const buttonRecipe = defineRecipe({
     borderColor: 'border',
     borderRadius: 'control',
     outline: 'none',
-    _hover: {bgGradient: 'hoverTint'},
-    _pressed: heldFeedback(PRESSED_BACKGROUND),
-    _selected: heldFeedback(PRESSED_BACKGROUND),
-    _expanded: expandedFeedback(PRESSED_BACKGROUND),
+    _hover: HOVER_FEEDBACK,
+    _pressed: heldFeedback(ACTIVE_BACKGROUND, PRESSED_FEEDBACK),
+    _pressing: PRESSED_FEEDBACK,
+    _selected: heldFeedback(ACTIVE_BACKGROUND, PRESSED_FEEDBACK),
+    _expanded: expandedFeedback(ACTIVE_BACKGROUND, PRESSED_FEEDBACK),
     _activeHover: ACTIVE_HOVER_FEEDBACK,
     _focusVisible: {
       outlineWidth: 'focusRing',
@@ -142,14 +164,15 @@ export const buttonRecipe = defineRecipe({
         // Forced colors draw a canvas-colored plate behind text, which hides a filled button's label in
         // the system's text-on-highlight color. Its colors are system colors there already.
         _highContrast: {forcedColorAdjust: 'none'},
-        _hover: {bgGradient: 'filledHoverTint'},
-        _pressed: heldFeedback(FILLED_PRESSED_BACKGROUND),
-        _selected: heldFeedback(FILLED_PRESSED_BACKGROUND),
-        _expanded: expandedFeedback(FILLED_PRESSED_BACKGROUND),
+        _hover: FILLED_HOVER_FEEDBACK,
+        _pressed: heldFeedback(FILLED_ACTIVE_BACKGROUND, FILLED_PRESSED_FEEDBACK),
+        _pressing: FILLED_PRESSED_FEEDBACK,
+        _selected: heldFeedback(FILLED_ACTIVE_BACKGROUND, FILLED_PRESSED_FEEDBACK),
+        _expanded: expandedFeedback(FILLED_ACTIVE_BACKGROUND, FILLED_PRESSED_FEEDBACK),
         _activeHover: {
           ...ACTIVE_HOVER_FEEDBACK,
           bgGradient: 'filledActiveHoverTint',
-          color: 'onAccentActiveHover'
+          _pressing: FILLED_PRESSED_FEEDBACK
         },
         ...DISABLED_FILL
       },
@@ -161,6 +184,7 @@ export const buttonRecipe = defineRecipe({
         borderStyle: 'dashed',
         _hover: {bgImage: 'none', ...INSERT_ACTIVE},
         _pressed: {bgGradient: 'pressedTint', ...INSERT_ACTIVE},
+        _pressing: {bgGradient: 'pressedTint', color: 'text', borderColor: 'accent'},
         // Its menu open, the edge goes solid as well, as an open menu's trigger stays marked.
         _expanded: {[OPENS_POPUP]: {...INSERT_ACTIVE, borderStyle: 'solid', _hover: INSERT_ACTIVE}}
       },
@@ -173,9 +197,9 @@ export const buttonRecipe = defineRecipe({
         borderColor: 'transparent',
         [ACTIVE_FACE]: {display: 'none'},
         _hover: {bgImage: 'none', ...ACTIVE_LOOK},
-        _pressed: heldFeedback(INLINE_PRESSED_BACKGROUND),
-        _selected: heldFeedback({...INLINE_PRESSED_BACKGROUND, ...ACTIVE_LOOK}),
-        _expanded: expandedFeedback(INLINE_PRESSED_BACKGROUND),
+        _pressed: heldFeedback(INLINE_PRESSED_BACKGROUND, INLINE_PRESSED_BACKGROUND),
+        _selected: heldFeedback({...INLINE_PRESSED_BACKGROUND, ...ACTIVE_LOOK}, INLINE_PRESSED_BACKGROUND),
+        _expanded: expandedFeedback(INLINE_PRESSED_BACKGROUND, INLINE_PRESSED_BACKGROUND),
         _focusVisible: ACTIVE_LOOK,
         '[data-open] > &': ACTIVE_LOOK
       },
@@ -204,8 +228,8 @@ export const buttonRecipe = defineRecipe({
     element: {
       aria: {},
       native: {
-        _nativeHover: {[NATIVE_HOVER_AVAILABLE]: {bgGradient: 'hoverTint'}},
-        '&:active:not(:disabled)': {bgGradient: 'pressedTint'},
+        _nativeHover: {[NATIVE_HOVER_AVAILABLE]: HOVER_FEEDBACK},
+        '&:active:not(:disabled)': PRESSED_FEEDBACK,
         // A label for a file input under it takes the input's focus ring, since the input is the control.
         '&:focus-visible, input:focus-visible + &': {
           outlineWidth: 'focusRing',
@@ -292,8 +316,16 @@ export const buttonRecipe = defineRecipe({
       variant: 'primary',
       element: 'native',
       css: {
-        _nativeHover: {[NATIVE_HOVER_AVAILABLE]: {bgGradient: 'filledHoverTint'}},
-        '&:active:not(:disabled)': {bgGradient: 'filledPressedTint'}
+        _nativeHover: {[NATIVE_HOVER_AVAILABLE]: FILLED_HOVER_FEEDBACK},
+        '&:active:not(:disabled)': FILLED_PRESSED_FEEDBACK
+      }
+    },
+    {
+      variant: 'text',
+      element: 'native',
+      css: {
+        _nativeHover: {[NATIVE_HOVER_AVAILABLE]: TEXT_ACTION_FEEDBACK},
+        '&:active:not(:disabled)': TEXT_ACTION_FEEDBACK
       }
     },
     {
@@ -317,8 +349,8 @@ export const buttonRecipe = defineRecipe({
         textDecorationLine: 'underline',
         textDecorationStyle: 'dotted',
         textUnderlineOffset: '{spacing.underlineOffset}',
-        _hover: {bgImage: 'none', textDecorationStyle: 'solid'},
-        _pressed: {bgImage: 'none', textDecorationStyle: 'solid'},
+        _hover: TEXT_ACTION_FEEDBACK,
+        _pressed: TEXT_ACTION_FEEDBACK,
         _focusVisible: {textDecorationStyle: 'solid'},
         // Words keep their size on a touch screen and reach a finger's size past it.
         _pointerCoarse: {minHeight: '0', '&::after': TOUCH_REACH}
@@ -362,16 +394,17 @@ export const buttonRecipe = defineRecipe({
  */
 
 /** Expansion owns the active fill even when an overlay opens without a press responder. */
-function expandedFeedback<T extends {bgGradient: string} | {bgImage: 'none'}>(background: T) {
-  return {[OPENS_POPUP]: heldFeedback(background)};
+function expandedFeedback<
+  T extends {bgGradient: string} | {bgImage: 'none'},
+  P extends {bgGradient: string} | {bgImage: 'none'}
+>(background: T, pressed: P) {
+  return {[OPENS_POPUP]: heldFeedback(background, pressed)};
 }
 
 /** A toggled control keeps its active fill away from the pointer. */
-function heldFeedback<T extends {bgGradient: string} | {bgImage: 'none'}>(background: T) {
-  return {
-    ...background,
-    '&:is([aria-pressed=true], [data-selected])': {
-      _highContrast: {backgroundColor: 'accent', color: 'onAccent', forcedColorAdjust: 'none'}
-    }
-  };
+function heldFeedback<
+  T extends {bgGradient: string} | {bgImage: 'none'},
+  P extends {bgGradient: string} | {bgImage: 'none'}
+>(background: T, pressed: P) {
+  return {...background, _pressing: pressed};
 }

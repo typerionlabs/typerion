@@ -1,10 +1,13 @@
 import '#/index.css';
 import axe from 'axe-core';
 import {useState} from 'react';
-import {expect, onTestFinished, test} from 'vitest';
+import {afterEach, expect, onTestFinished, test} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {page, userEvent} from 'vitest/browser';
 
+import {emulateReaderMode, READER_MODES} from '#/media.fixture.ts';
+import {readControlFeedback} from '#/overlayFeedback.fixture.ts';
+import {hoverMouse, moveMouse} from '#/pointer.fixture.ts';
 import {SectionNavigation} from '#/SectionNavigation.tsx';
 import type {NavigationSection} from '#/SectionNavigation.tsx';
 
@@ -24,6 +27,33 @@ const PHONE = {width: 390, height: 844};
  * Tests.
  */
 
+afterEach(async () => {
+  await emulateReaderMode('light');
+});
+
+test.each(READER_MODES)('selection and independent hover stay visible in %s', async mode => {
+  await page.viewport(DESKTOP.width, DESKTOP.height);
+  await emulateReaderMode(mode);
+  const screen = await render(<Sections />);
+  const active = screen.getByRole('tab', {name: 'General', exact: true}).element();
+  const other = screen.getByRole('tab', {name: 'Files', exact: true}).element();
+  await moveMouse({x: DESKTOP.width - 1, y: DESKTOP.height - 1});
+  expect(getComputedStyle(active).cursor).toBe('default');
+  expect(getComputedStyle(other).cursor).toBe('default');
+  const selected = readControlFeedback(active, 'fill-and-outline');
+  const rest = readControlFeedback(other, 'fill-and-outline');
+  expect(selected).not.toBe(rest);
+  await hoverMouse(other);
+  await expect.poll(() => readControlFeedback(other, 'fill-and-outline')).not.toBe(rest);
+  expect(readControlFeedback(active, 'fill-and-outline')).toBe(selected);
+  expect((await axe.run(screen.container)).violations).toEqual([]);
+  await hoverMouse(active);
+  await expect.poll(() => readControlFeedback(active, 'fill-and-outline')).not.toBe(selected);
+  expect(readControlFeedback(other, 'fill-and-outline')).toBe(rest);
+  expect((await axe.run(screen.container)).violations).toEqual([]);
+  await moveMouse({x: DESKTOP.width - 1, y: DESKTOP.height - 1});
+  expect(readControlFeedback(active, 'fill-and-outline')).toBe(selected);
+});
 test('vertical arrows select one section without moving its content window', async () => {
   await page.viewport(DESKTOP.width, DESKTOP.height);
   const screen = await render(<Sections />);

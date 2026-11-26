@@ -98,6 +98,26 @@ export const LongLabels: Story = {
 
 export const Hovered: Story = {play: context => hoverFirst(context, 'button')};
 
+export const Filled: Story = {args: {variant: 'primary'}};
 export const Pressed: Story = {play: context => pressFirst(context, 'button')};
 
 export const Focused: Story = {play: focusByKeyboard};
+
+export const FilledHovered: Story = {
+  args: {variant: 'primary'},
+  play: context => hoverFirst(context, 'button')
+};
+export const FilledPressed: Story = {
+  args: {variant: 'primary'},
+  play: context => pressFirst(context, 'button')
+};
+export const Active: Story = {args: {'aria-pressed': true}};
+export const ActiveHovered: Story = {
+  args: {'aria-pressed': true},
+  play: context => hoverFirst(context, 'button')
+};
+export const FilledActive: Story = {args: {variant: 'primary', 'aria-pressed': true}};
+export const FilledActiveHovered: Story = {
+  args: {variant: 'primary', 'aria-pressed': true},
+  play: context => hoverFirst(context, 'button')
+};

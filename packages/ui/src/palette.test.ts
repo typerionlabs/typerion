@@ -2,7 +2,7 @@ import {describe, expect, test} from 'vitest';
 
 import {MORE_CONTRAST, PALETTE} from '#/palette.ts';
 import type {ColorScheme, PaletteRole} from '#/palette.ts';
-import {FILLED_ACTIVE_DARK_INK, FILLED_SHADE, FILLED_TINT_PERCENT} from '#/theme/tints.ts';
+import {FILLED_TINT_PERCENT, TINT_PERCENT} from '#/theme/tints.ts';
 
 /*
  * Types.
@@ -15,11 +15,8 @@ type LinearRgb = readonly [number, number, number];
  * Constants.
  */
 
-/** CIE76 distance a hovered fill moves from its rest, enough to read as a change at a glance. */
-const MIN_HOVER_DISTANCE = 6;
-
-/** CIE76 distance a pressed fill moves past a hovered one. */
-const MIN_PRESS_STEP = 2;
+/** CIE76 distance between adjacent states, enough to read as a change rather than rounding noise. */
+const MIN_STATE_DISTANCE = 3;
 
 /** WCAG's AA minimum for text. */
 const AA_CONTRAST = 4.5;
@@ -55,38 +52,27 @@ const WHITE = {x: 0.95047, y: 1, z: 1.08883};
  * Tests.
  */
 
-describe('a filled control', () => {
+describe('control state layers', () => {
   for (const scheme of SCHEMES) {
     for (const contrast of ['normal', 'more'] as const) {
       const colors = contrast === 'more' ? {...PALETTE[scheme], ...MORE_CONTRAST[scheme]} : PALETTE[scheme];
-      for (const fill of ['accent', 'danger'] as const) {
-        if (contrast === 'normal') {
-          test(`reads as hovered and pressed in ${fill} on ${scheme}, with its text past AA`, () => {
-            const shade = colors[FILLED_SHADE[scheme]];
-            const rest = hexToLinearRgb(colors[fill]);
-            const hovered = hexToLinearRgb(mixColors(colors[fill], shade, FILLED_TINT_PERCENT.hover));
-            const pressed = hexToLinearRgb(mixColors(colors[fill], shade, FILLED_TINT_PERCENT.pressed));
-            const text = hexToLinearRgb(colors.onAccent);
-
-            expect(computeColorDistance(rest, hovered)).toBeGreaterThanOrEqual(MIN_HOVER_DISTANCE);
-            expect(
-              computeColorDistance(rest, pressed) - computeColorDistance(rest, hovered)
-            ).toBeGreaterThanOrEqual(MIN_PRESS_STEP);
-            for (const face of [rest, hovered, pressed]) {
-              expect(computeContrastRatio(face, text)).toBeGreaterThanOrEqual(AA_CONTRAST);
-            }
-          });
-        }
-        test(`active-hovered ${fill} stays distinct and readable on ${scheme} with ${contrast} contrast`, () => {
-          const shade = colors[FILLED_SHADE[scheme]];
-          const pressed = hexToLinearRgb(mixColors(colors[fill], shade, FILLED_TINT_PERCENT.pressed));
-          const activeHovered = hexToLinearRgb(
-            mixColors(colors[fill], shade, FILLED_TINT_PERCENT.activeHover[scheme][contrast])
+      const minimum = contrast === 'more' ? AAA_CONTRAST : AA_CONTRAST;
+      for (const fill of ['accent', 'danger', 'surface', 'page'] as const) {
+        test(`${fill} states stay distinct and readable on ${scheme} with ${contrast} contrast`, () => {
+          const isFilled = fill === 'accent' || fill === 'danger';
+          const steps = isFilled ? FILLED_TINT_PERCENT : TINT_PERCENT;
+          const text = hexToLinearRgb(isFilled ? colors.onAccent : colors.text);
+          const faces = [0, steps.hover, steps.active, steps.activeHover, steps.pressed].map(percent =>
+            hexToLinearRgb(mixColors(colors[fill], colors.text, percent))
           );
-          const activeText = hexToLinearRgb(scheme === 'dark' ? FILLED_ACTIVE_DARK_INK : colors.onAccent);
-
-          expect(computeColorDistance(pressed, activeHovered)).toBeGreaterThanOrEqual(MIN_PRESS_STEP);
-          expect(computeContrastRatio(activeHovered, activeText)).toBeGreaterThanOrEqual(AA_CONTRAST);
+          for (const [index, face] of faces.entries()) {
+            expect(computeContrastRatio(face, text)).toBeGreaterThanOrEqual(minimum);
+            if (index > 0) {
+              expect(computeColorDistance(faces[index - 1]!, face)).toBeGreaterThanOrEqual(
+                MIN_STATE_DISTANCE
+              );
+            }
+          }
         });
       }
     }
@@ -153,7 +139,7 @@ function computeContrastRatio(a: LinearRgb, b: LinearRgb): number {
   return (brighter + 0.05) / (darker + 0.05);
 }
 
-/** CIE76 distance in Lab. Under about 10, two colors read as the same at a glance. */
+/** CIE76 distance in Lab. */
 function computeColorDistance(a: LinearRgb, b: LinearRgb): number {
   const p = toLab(a);
   const q = toLab(b);

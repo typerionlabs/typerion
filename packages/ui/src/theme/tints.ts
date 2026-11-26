@@ -1,28 +1,60 @@
-import type {ColorScheme, PaletteRole} from '#/palette.ts';
-
 /*
  * Constants.
  */
 
-/**
- * How far a control's states tint its fill toward the text's
- * ink, in percent. `nested` is a control inside a tinted row.
- */
-export const TINT_PERCENT = {hover: 7, pressed: 12, activeHover: 18, nested: 18} as const;
+/** Layers over a control's own fill. `nested` is a control inside a tinted row. */
+export const TINT_PERCENT = {hover: 7, active: 12, activeHover: 18, pressed: 24, nested: 18} as const;
 
-/** Further than `TINT_PERCENT`, since a strong fill hides a faint tint. */
-export const FILLED_TINT_PERCENT = {
-  hover: 15,
-  pressed: 20,
-  activeHover: {light: {normal: 26, more: 30}, dark: {normal: 25, more: 25}}
+/** Saturated fills need wider steps than neutral surfaces to show the same state progression. */
+export const FILLED_TINT_PERCENT = {hover: 15, active: 30, activeHover: 45, pressed: 60} as const;
+
+export const HOVER_FEEDBACK = {
+  bgGradient: 'hoverTint',
+  _highContrast: {
+    '&:not(:focus-visible, [data-focus-visible])': {
+      outlineWidth: 'focusRing',
+      outlineStyle: 'dotted',
+      outlineColor: 'focusRing',
+      outlineOffset: 'focusRing.inside'
+    }
+  }
 } as const;
 
-/** Black ink keeps dark filled active-hover controls past AA, including the danger fill. */
-export const FILLED_ACTIVE_DARK_INK = '#000000';
+export const PRESSED_FEEDBACK = {
+  bgGradient: 'pressedTint',
+  color: 'text',
+  _highContrast: {
+    backgroundColor: 'accent',
+    color: 'onAccent',
+    forcedColorAdjust: 'none',
+    '&:not(:focus-visible, [data-focus-visible])': {
+      outlineWidth: 'focusRing',
+      outlineStyle: 'solid',
+      outlineColor: 'onAccent',
+      outlineOffset: 'focusRing.inside'
+    }
+  }
+} as const;
+
+export const ACTIVE_FEEDBACK = {
+  bgGradient: 'activeTint',
+  color: 'text',
+  _pressing: PRESSED_FEEDBACK,
+  _highContrast: {
+    ...PRESSED_FEEDBACK._highContrast,
+    '&:not(:focus-visible, [data-focus-visible])': {
+      outlineWidth: 'control',
+      outlineStyle: 'solid',
+      outlineColor: 'onAccent',
+      outlineOffset: 'focusRing.inside'
+    }
+  }
+} as const;
 
 /** Forced colors replace shading with a contour that leaves the control's box unchanged. */
 export const ACTIVE_HOVER_FEEDBACK = {
   bgGradient: 'activeHoverTint',
+  _pressing: PRESSED_FEEDBACK,
   _highContrast: {
     '&:not(:focus-visible, [data-focus-visible])': {
       outlineWidth: 'focusRing',
@@ -32,9 +64,3 @@ export const ACTIVE_HOVER_FEEDBACK = {
     }
   }
 } as const;
-
-/**
- * Each scheme's darker ink, since lightening the light
- * accent breaks 4.5:1 and the dark one is already light.
- */
-export const FILLED_SHADE: Readonly<Record<ColorScheme, PaletteRole>> = {light: 'text', dark: 'page'};

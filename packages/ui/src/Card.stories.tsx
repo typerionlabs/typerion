@@ -2,7 +2,7 @@ import type {Meta, StoryObj} from '@storybook/react-vite';
 
 import {Card} from '#/Card.tsx';
 import {CardGrid} from '#/CardGrid.tsx';
-import {focusByKeyboard, hoverFirst} from '#/storybook.fixture.tsx';
+import {focusByKeyboard, hoverFirst, pressFirst} from '#/storybook.fixture.tsx';
 
 /*
  * Constants.
@@ -35,6 +35,8 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
+
+export const Pressed: Story = {play: context => pressFirst(context, 'link')};
 
 export const Hovered: Story = {play: context => hoverFirst(context, 'link')};
 

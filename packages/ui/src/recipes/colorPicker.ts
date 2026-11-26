@@ -1,7 +1,7 @@
 import {defineSlotRecipe} from '@pandacss/dev';
 
 import {SWATCH_COLOR_VAR} from '#/theme/controlVars.ts';
-import {ACTIVE_HOVER_FEEDBACK} from '#/theme/tints.ts';
+import {ACTIVE_FEEDBACK, ACTIVE_HOVER_FEEDBACK, HOVER_FEEDBACK, PRESSED_FEEDBACK} from '#/theme/tints.ts';
 
 /*
  * Constants.
@@ -26,8 +26,6 @@ const COLOR_THUMB = {
   },
   '&[data-dragging]': {width: 'colorThumb.dragged', height: 'colorThumb.dragged'}
 } as const;
-
-const SWATCH_FEEDBACK = {bgGradient: 'hoverTint'} as const;
 
 /*
  * Recipes.
@@ -99,10 +97,11 @@ export const colorPickerRecipe = defineSlotRecipe({
       borderStyle: 'none',
       borderRadius: 'pickerButton',
       outline: 'none',
-      _nativeHover: {'&:not(:disabled)': SWATCH_FEEDBACK},
-      _hover: SWATCH_FEEDBACK,
-      _pressed: SWATCH_FEEDBACK,
-      _expanded: SWATCH_FEEDBACK,
+      _nativeHover: {'&:not(:disabled)': HOVER_FEEDBACK},
+      _hover: HOVER_FEEDBACK,
+      _pressed: ACTIVE_FEEDBACK,
+      _pressing: PRESSED_FEEDBACK,
+      _expanded: ACTIVE_FEEDBACK,
       _activeHover: ACTIVE_HOVER_FEEDBACK,
       _disabled: {cursor: 'default'},
       '&:focus-visible': {

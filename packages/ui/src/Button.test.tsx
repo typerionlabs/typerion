@@ -14,7 +14,7 @@ import {IconButton} from '#/IconButton.tsx';
 import {emulateReaderMode, READER_MODES} from '#/media.fixture.ts';
 import {NativeButton} from '#/NativeButton.tsx';
 import {expectOverlayFeedback, readControlFeedback} from '#/overlayFeedback.fixture.ts';
-import {hoverMouse, moveMouse} from '#/pointer.fixture.ts';
+import {computePointAlong, hoverMouse, moveMouse, pressMouse, releaseMouse} from '#/pointer.fixture.ts';
 
 /*
  * Constants.
@@ -43,9 +43,84 @@ const VIEWPORT_INSET_PX = 1;
  * Tests.
  */
 
+test.each(
+  READER_MODES.flatMap(mode => (['Button', 'NativeButton'] as const).map(component => ({mode, component})))
+)('$component states remain separate and accessible in $mode', async ({mode, component}) => {
+  await emulateReaderMode(mode);
+  const Control = component === 'Button' ? Button : NativeButton;
+  for (const {variant, tone} of [
+    {variant: 'primary', tone: 'default'},
+    {variant: 'primary', tone: 'danger'},
+    {variant: 'quiet', tone: 'default'},
+    {variant: 'quiet', tone: 'danger'}
+  ] as const) {
+    const draw = (state: 'active' | 'rest') => (
+      <Control variant={variant} tone={tone} aria-pressed={state === 'active'} onPress={() => undefined}>
+        Publish
+      </Control>
+    );
+    const screen = await render(draw('rest'));
+    const button = screen.getByRole('button', {name: 'Publish'}).element();
+    const read = () => readControlFeedback(button, 'fill-and-outline');
+    const away = {x: window.innerWidth - VIEWPORT_INSET_PX, y: window.innerHeight - VIEWPORT_INSET_PX};
+    await moveMouse(away);
+    const rest = read();
+    expect((await axe.run(screen.container)).violations).toEqual([]);
+    await hoverMouse(button);
+    await expect.poll(read).not.toBe(rest);
+    const hover = read();
+    expect((await axe.run(screen.container)).violations).toEqual([]);
+    if (mode === 'forced colors' && variant === 'primary') {
+      const style = getComputedStyle(button);
+      expect(style.outlineColor).not.toBe(style.backgroundColor);
+    }
+    await screen.rerender(draw('active'));
+    await moveMouse(away);
+    const active = read();
+    expect([rest, hover]).not.toContain(active);
+    expect((await axe.run(screen.container)).violations).toEqual([]);
+    await hoverMouse(button);
+    await expect.poll(read).not.toBe(active);
+    const activeHover = read();
+    expect([rest, hover]).not.toContain(activeHover);
+    expect((await axe.run(screen.container)).violations).toEqual([]);
+    const point = computePointAlong(button, 1 / 2);
+    await pressMouse(point);
+    try {
+      expect(button.matches(':active')).toBe(true);
+      expect([rest, hover, active, activeHover]).not.toContain(read());
+      expect((await axe.run(screen.container)).violations).toEqual([]);
+    } finally {
+      await releaseMouse(point);
+    }
+    await expect.poll(read).toBe(activeHover);
+    await screen.unmount();
+  }
+});
 afterEach(async () => {
   await emulateReaderMode('light');
 });
+
+test.each(['Button', 'NativeButton'] as const)(
+  '%s keeps text words unfilled during a physical press',
+  async component => {
+    const Control = component === 'Button' ? Button : NativeButton;
+    const screen = await render(
+      <Control variant="text" onPress={() => undefined}>
+        More
+      </Control>
+    );
+    const button = screen.getByRole('button', {name: 'More'}).element();
+    const point = computePointAlong(button, 1 / 2);
+    await pressMouse(point);
+    try {
+      expect(button.matches(':active')).toBe(true);
+      expect(getComputedStyle(button).backgroundImage).toBe('none');
+    } finally {
+      await releaseMouse(point);
+    }
+  }
+);
 
 test('a button takes keyboard focus and presses with Enter and Space', async () => {
   const onPress = vi.fn();
@@ -409,7 +484,7 @@ for (const mode of READER_MODES) {
           const attributes = {
             'aria-pressed': signal === 'pressed' ? isOpen : undefined,
             'aria-expanded': signal === 'expanded' ? isOpen : undefined,
-            'data-selected': signal === 'expanded' && isOpen ? true : undefined
+            'aria-haspopup': signal === 'expanded' ? ('dialog' as const) : undefined
           };
           return component === 'Button' ? (
             <Button variant={variant} {...attributes}>
@@ -428,6 +503,7 @@ for (const mode of READER_MODES) {
         const closed = readControlFeedback(trigger.element(), 'fill-and-outline');
         await screen.rerender(draw('open'));
         const pressed = readControlFeedback(trigger.element(), 'fill-and-outline');
+        expect(pressed).not.toBe(closed);
         await hoverMouse(trigger.element());
         await expect.poll(() => readControlFeedback(trigger.element(), 'fill-and-outline')).not.toBe(pressed);
         expect(readControlFeedback(trigger.element(), 'fill-and-outline')).not.toBe(closed);

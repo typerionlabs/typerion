@@ -578,6 +578,8 @@ section as a direct visit. `useHash()` returns the fragment without `#`.
 `SectionNavigation` from `@typerionlabs/ui` wraps vertical React Aria tabs. Pass `selected: undefined`
 to show the first section on desktop and the section list on phones. Passing a section ID opens its
 detail on both. Section changes keep the same content window, and phone Back restores the chosen row.
+Rows keep the normal control cursor. Hover highlights its own row while selection remains visible,
+and hovering the selected row uses the shared active-hover layer.
 
 `Dialog` and `AlertDialog` from `@typerionlabs/ui` share a title-left, close-X-right header. The close
 control has a tooltip and is unavailable while busy. Action dialogs keep their real footer actions.
@@ -1675,13 +1677,16 @@ While a `Sheet` slides in, a scroll no reader started, such as focus or `scrollI
 closes it nor leaves it short of its edge. A swipe, a wheel, Escape, a press outside and a close button
 still close it.
 
-A control keeps its pressed look while a menu or popover anchored to it is open, on touch screens
-too. Right-side panel toggles use `aria-pressed`: Dependencies stays marked while its panel is open,
-including its phone sheet. A host panel trigger uses `aria-expanded` and the shared selected treatment,
-so Publish's panel state cannot sound like a publishing state. Its primary treatment stays beneath
-the selected tint. The shared `_activeHover` condition adds one stronger feedback step in every color
-and contrast mode, without replacing a keyboard focus ring. The left sidebar uses `aria-expanded`
-without a persistent active look. Its tooltip says Show sidebar or Hide sidebar and includes Mod+B.
+A control keeps its active look while an anchored menu or popover is open, on touch screens too.
+The design system layers `hoverTint`, `activeTint`, `activeHoverTint` and `pressedTint` over the
+control's own fill at 7%, 12%, 18% and 24%. Filled controls use the same progression at 15%, 30%,
+45% and 60% through the `filled*Tint` tokens. Both families mix toward the scheme's text ink,
+so every step preserves label contrast. Colored plain labels use full text ink on stronger layers.
+Forced colors use system colors and dotted, dashed or solid contours. Keyboard focus keeps its solid outer ring.
+Right-side panel toggles use `aria-pressed`. Host panel triggers use `aria-expanded` and the shared
+selected treatment, so Publish's panel state cannot sound like a publishing state.
+The left sidebar uses `aria-expanded` without a persistent active look. Its tooltip says
+Show sidebar or Hide sidebar and includes Mod+B.
 Both the early markup and hydrated controls keep the visible action's name.
 Other modal triggers return to rest.
 `PageAction.isPressed` and `PageAction.isExpanded` carry these states to the shared button recipe.

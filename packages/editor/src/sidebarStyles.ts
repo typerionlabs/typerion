@@ -117,9 +117,9 @@ const row = css({
   _focusWithin: {'& > span button': {color: 'text'}},
   _active: {bgGradient: 'pressedTint'},
   '&[data-current="true"]': {
-    bgGradient: 'pressedTint',
+    bgGradient: 'activeTint',
     _nativeHover: {
-      bgGradient: 'nestedTint',
+      bgGradient: 'activeHoverTint',
       _highContrast: {
         backgroundColor: 'accent',
         // System highlight text must not get a canvas-colored plate.

@@ -102,7 +102,7 @@ test('a color swatch keeps its feedback after a mouse opens the picker', async (
     trigger: screen.getByRole('button', {name: 'Color picker Line'}),
     overlay: screen.getByRole('dialog', {name: 'Line'}),
     pointer: 'mouse',
-    treatment: 'hover'
+    treatment: 'pressed'
   });
 });
 

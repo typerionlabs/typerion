@@ -1,6 +1,6 @@
 import {defineSlotRecipe} from '@pandacss/dev';
 
-import {ACTIVE_HOVER_FEEDBACK} from '#/theme/tints.ts';
+import {ACTIVE_FEEDBACK, ACTIVE_HOVER_FEEDBACK, HOVER_FEEDBACK, PRESSED_FEEDBACK} from '#/theme/tints.ts';
 import {TOUCH_REACH} from '#/theme/touchReach.ts';
 
 /*
@@ -13,8 +13,6 @@ const FOCUS_RING = {
   outlineColor: 'focusRing',
   outlineOffset: 'focusRing.field'
 } as const;
-
-const CALENDAR_FEEDBACK = {backgroundColor: 'accentHover'} as const;
 
 /** A square button on the field or the calendar, in the accent, so it reads apart from the digits. */
 const CALENDAR_BUTTON = {
@@ -29,10 +27,11 @@ const CALENDAR_BUTTON = {
   borderStyle: 'none',
   borderRadius: 'pickerButton',
   outline: 'none',
-  _nativeHover: {'&:not(:disabled)': CALENDAR_FEEDBACK},
-  _hover: CALENDAR_FEEDBACK,
-  _pressed: CALENDAR_FEEDBACK,
-  _expanded: CALENDAR_FEEDBACK,
+  _nativeHover: {'&:not(:disabled)': HOVER_FEEDBACK},
+  _hover: HOVER_FEEDBACK,
+  _pressed: ACTIVE_FEEDBACK,
+  _pressing: {...PRESSED_FEEDBACK, color: 'text'},
+  _expanded: ACTIVE_FEEDBACK,
   _activeHover: ACTIVE_HOVER_FEEDBACK,
   '&:focus-visible': FOCUS_RING,
   _disabled: {cursor: 'default', _highContrast: {color: 'text.disabled'}},

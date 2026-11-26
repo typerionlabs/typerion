@@ -61,9 +61,9 @@ export const choicePillsRecipe = defineSlotRecipe({
       borderColor: 'transparent',
       borderRadius: 'control',
       cursor: 'default',
-      '&:active:not(:has(input:disabled))': {bgGradient: 'pressedTint'},
+      '&:active:not(:has(input:disabled))': {bgGradient: 'pressedTint', color: 'text'},
       '@media (hover: hover)': {
-        '&:hover:not(:has(input:checked, input:disabled))': {color: 'text', bgGradient: 'pressedTint'}
+        '&:hover:not(:has(input:checked, input:disabled))': {color: 'text', bgGradient: 'activeTint'}
       },
       '&:has(input:checked)': {
         color: 'text',

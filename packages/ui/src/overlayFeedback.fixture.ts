@@ -75,11 +75,11 @@ export async function expectOverlayFeedback({
 /** @sideEffect Reads the control's fill and, when requested, its forced-color contour. */
 export function readControlFeedback(button: Element, detail: 'fill' | 'fill-and-outline' = 'fill'): string {
   const style = getComputedStyle(button);
-  const values = [style.backgroundImage, style.backgroundColor];
-  if (detail === 'fill-and-outline') {
-    values.push(style.outlineStyle);
-  }
-  return JSON.stringify(values);
+  return JSON.stringify([
+    style.backgroundImage,
+    style.backgroundColor,
+    ...(detail === 'fill-and-outline' ? [style.outlineStyle, style.outlineWidth, style.outlineOffset] : [])
+  ]);
 }
 
 async function finishFeedback(button: Element): Promise<void> {

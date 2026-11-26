@@ -335,7 +335,7 @@ test('a calendar button keeps its feedback after a mouse opens the picker', asyn
     trigger: screen.getByRole('button', {name: 'Calendar Launch'}),
     overlay: screen.getByRole('dialog'),
     pointer: 'mouse',
-    treatment: 'hover'
+    treatment: 'pressed'
   });
 });
 

@@ -36,6 +36,7 @@ export const cardRecipe = defineSlotRecipe({
       overflow: 'hidden',
       color: 'text',
       backgroundColor: 'surface',
+      '--card-description-ink': 'token(colors.text.muted)',
       borderWidth: 'control',
       borderStyle: 'solid',
       borderColor: 'border',
@@ -43,7 +44,11 @@ export const cardRecipe = defineSlotRecipe({
       // The card shows its link's states, which React Aria marks on the link and never as a hover after
       // a touch. Forced colors drop the tints, so there a press shows by its edge, as a hover does.
       '&:has([data-hovered]:not([data-pressed]))': {borderColor: 'accent', bgGradient: 'hoverTint'},
-      '&:has([data-pressed])': {bgGradient: 'pressedTint', _highContrast: {borderColor: 'accent'}},
+      '&:has([data-pressed])': {
+        bgGradient: 'pressedTint',
+        '--card-description-ink': 'token(colors.text)',
+        _highContrast: {borderColor: 'accent'}
+      },
       '&:has([data-focus-visible])': {
         outlineWidth: 'focusRing',
         outlineStyle: 'solid',
@@ -85,7 +90,7 @@ export const cardRecipe = defineSlotRecipe({
       WebkitBoxOrient: 'vertical',
       WebkitLineClamp: DESCRIPTION_LINES,
       fontSize: 'card.description',
-      color: 'text.muted'
+      color: 'var(--card-description-ink)'
     }
   }
 });

@@ -4,7 +4,7 @@ import {useState} from 'react';
 import {ChoicePills} from '#/ChoicePills.tsx';
 import type {PillOption} from '#/ChoicePills.tsx';
 import {pauseGlyph, playGlyph, restartGlyph} from '#/glyphs.tsx';
-import {focusByKeyboard, hoverFirst} from '#/storybook.fixture.tsx';
+import {focusByKeyboard, hoverFirst, pressFirst} from '#/storybook.fixture.tsx';
 
 /*
  * Constants.
@@ -66,6 +66,8 @@ export const Disabled: Story = {
 };
 
 export const Hovered: Story = {play: context => hoverFirst(context, 'radio')};
+
+export const Pressed: Story = {play: context => pressFirst(context, 'radio')};
 
 /** The picked pill takes the keyboard's ring, and the arrow keys move the pick. */
 export const Focused: Story = {play: focusByKeyboard};

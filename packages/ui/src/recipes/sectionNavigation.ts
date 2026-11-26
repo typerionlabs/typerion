@@ -1,5 +1,7 @@
 import {defineSlotRecipe} from '@pandacss/dev';
 
+import {ACTIVE_FEEDBACK, ACTIVE_HOVER_FEEDBACK, HOVER_FEEDBACK, PRESSED_FEEDBACK} from '#/theme/tints.ts';
+
 /** A steady content window keeps section changes from moving the dialog around it. */
 export const sectionNavigationRecipe = defineSlotRecipe({
   className: 'sectionNavigation',
@@ -43,11 +45,13 @@ export const sectionNavigationRecipe = defineSlotRecipe({
       paddingInline: 'row.inline',
       paddingBlock: 'row.block',
       borderRadius: 'row',
-      cursor: 'pointer',
+      cursor: 'default',
       outline: 'none',
       color: 'text',
-      _hover: {bgGradient: 'hoverTint'},
-      _selected: {bgGradient: 'hoverTint', fontWeight: 'label'},
+      _hover: HOVER_FEEDBACK,
+      _pressing: PRESSED_FEEDBACK,
+      _selected: {...ACTIVE_FEEDBACK, fontWeight: 'label'},
+      _activeHover: ACTIVE_HOVER_FEEDBACK,
       _focusVisible: {
         outlineWidth: 'focusRing',
         outlineStyle: 'solid',
