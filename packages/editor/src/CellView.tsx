@@ -163,24 +163,40 @@ export function CellView(props: {
         onRun={links.onRun}
         onStop={onStop}
       />
-      <div className={cellBody}>
+      <div className={cellBody} data-language={sourceCell.language}>
         <div className={cellSource}>
           {renderSource(links)}
           <ProblemList problems={problems} onReveal={onRevealProblem} onApplyFix={links.onApplyFix} />
+          {sourceCell.language === 'data' && (
+            <>
+              {runBlock !== undefined && (
+                <p
+                  className={outputNotice}
+                  role="note"
+                  aria-label={`Run stopped for cell ${sourceCell.name}`}
+                >
+                  {runBlock}
+                </p>
+              )}
+              {run.error !== undefined && <CellError cellName={sourceCell.name} error={run.error} />}
+            </>
+          )}
         </div>
-        <CellOutputArea
-          cellName={sourceCell.name}
-          run={run}
-          reason={readCellResultReason(props)}
-          turn={props.turn}
-          runBlock={runBlock}
-          fileWait={fileWait}
-          renderView={renderView}
-          figure={figure}
-          packageCost={packageCost}
-          onControlChange={onControlChange}
-          onInspectValue={onInspectValue}
-        />
+        {sourceCell.language !== 'data' && (
+          <CellOutputArea
+            cellName={sourceCell.name}
+            run={run}
+            reason={readCellResultReason(props)}
+            turn={props.turn}
+            runBlock={runBlock}
+            fileWait={fileWait}
+            renderView={renderView}
+            figure={figure}
+            packageCost={packageCost}
+            onControlChange={onControlChange}
+            onInspectValue={onInspectValue}
+          />
+        )}
       </div>
     </article>
   );
@@ -953,7 +969,9 @@ const cellBody = css({
   gridTemplateColumns: 'minmax(0, 1fr)',
   overflow: 'hidden',
   borderBottomRadius: 'cardBody',
-  [SPLIT_COLUMN]: {gridTemplateColumns: 'minmax(0, 3fr) minmax(0, 2fr)'}
+  [SPLIT_COLUMN]: {
+    '&:not([data-language="data"])': {gridTemplateColumns: 'minmax(0, 3fr) minmax(0, 2fr)'}
+  }
 });
 
 const cellSource = css({display: 'flex', flexDirection: 'column', minWidth: 'none'});
