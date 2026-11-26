@@ -1,6 +1,6 @@
 import '#/index.css';
 import {EditorView} from '@codemirror/view';
-import {IconButton} from '@typerionlabs/ui';
+import {Button, IconButton, TextField} from '@typerionlabs/ui';
 import {renderToString} from 'react-dom/server';
 import {expect, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
@@ -71,6 +71,27 @@ test('Preview disables the edit-mode run shortcut and restores it on returning t
   await userEvent.keyboard('{ControlOrMeta>}{Shift>}{Enter}{/Shift}{/ControlOrMeta}');
   expect(onRunAll).not.toHaveBeenCalled();
   await screen.rerender(<RunAction onRunAll={onRunAll} runs={runs} mode="edit" />);
+  await userEvent.keyboard('{ControlOrMeta>}{Shift>}{Enter}{/Shift}{/ControlOrMeta}');
+  expect(onRunAll).toHaveBeenCalledOnce();
+});
+
+test('Run all takes modified Enter before a focused Publish button, but leaves text fields alone', async () => {
+  const onRunAll = vi.fn();
+  const onPublish = vi.fn();
+  const screen = await render(
+    <>
+      <RunAction onRunAll={onRunAll} runs={createReadyRuns()} />
+      <Button onPress={onPublish}>Publish</Button>
+      <TextField label="Title" value="" onChange={() => undefined} autoComplete="off" />
+    </>
+  );
+  const publish = screen.getByRole('button', {name: 'Publish', exact: true});
+  publish.element().focus();
+  await userEvent.keyboard('{ControlOrMeta>}{Shift>}{Enter}{/Shift}{/ControlOrMeta}');
+  expect(onRunAll).toHaveBeenCalledOnce();
+  expect(onPublish).not.toHaveBeenCalled();
+  await expect.element(publish).toHaveFocus();
+  screen.getByRole('textbox', {name: 'Title'}).element().focus();
   await userEvent.keyboard('{ControlOrMeta>}{Shift>}{Enter}{/Shift}{/ControlOrMeta}');
   expect(onRunAll).toHaveBeenCalledOnce();
 });

@@ -6,6 +6,7 @@ import type {CellEditorLanguage, CellEditorView} from '#/cellEditorView.ts';
 import type {CellProblem} from '#/cellProblems.ts';
 import {EditorKeyboardHint, EDITOR_KEYBOARD_HINT_ID} from '#/EditorKeyboardHint.tsx';
 import {useKeyBindings} from '#/keyBindings.ts';
+import {trackCodeFocus} from '#/lib/codeFocus.ts';
 import {createNearScreenObserver} from '#/lib/nearScreen.ts';
 import {computeTypedCharacters, splitCharacters} from '#/standInTyping.ts';
 import {useEditorSelector, useEditorStore} from '#/state/store.ts';
@@ -145,6 +146,7 @@ function EditorStandIn({
       )}
       {/* Focusable, so a keyboard can scroll a long line before the editor loads. */}
       <pre
+        ref={trackCodeFocus}
         className={standInCode}
         data-editor-stand-in=""
         tabIndex={0}

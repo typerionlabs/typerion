@@ -1491,6 +1491,12 @@ also dismisses a completion or language popup.
 Each editor has an accessible description and a quiet keyboard-focus hint. Its hint reserves its
 space so entering or leaving the editor does not move the cells below it.
 
+Read-only source and loading editor stand-ins keep the reader's scroll position when Tab enters
+an already visible block. Read-only source draws its focus ring inside the code edge, where cards
+cannot clip it. Arrow keys still scroll. Mod+Shift+Enter runs every cell from notebook controls,
+including Publish, before a focused button can treat Enter as a press. Ordinary text fields keep
+their own keys.
+
 Source edits check once typing pauses, even while cells are still running. Recorded R types and SQL
 columns update immediately, with batched redraws that leave the pending source check on schedule.
 

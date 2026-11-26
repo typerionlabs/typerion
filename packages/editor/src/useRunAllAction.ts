@@ -24,12 +24,25 @@ export function useRunAllAction(onRunAll: () => void, runs: RunStore, mode: Note
   const canRun = mode === 'edit' && isHydrated && isReady;
   useHotkey(
     RUN_ALL_HOTKEY,
-    () => {
-      if (!checkIsPageCovered()) {
-        onRunAll();
+    event => {
+      const target = event.target;
+      if (
+        checkIsPageCovered() ||
+        (target instanceof HTMLElement &&
+          ((target.isContentEditable && target.closest('[data-cell-editor]') === null) ||
+            target instanceof HTMLTextAreaElement ||
+            (target instanceof HTMLInputElement &&
+              !['button', 'submit', 'reset', 'checkbox', 'radio', 'range', 'color', 'file'].includes(
+                target.type
+              ))))
+      ) {
+        return;
       }
+      event.preventDefault();
+      event.stopPropagation();
+      onRunAll();
     },
-    {enabled: canRun}
+    {enabled: canRun, capture: true, ignoreInputs: false, preventDefault: false, stopPropagation: false}
   );
   return {
     id: 'run-all',

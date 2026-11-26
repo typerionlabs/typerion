@@ -109,6 +109,45 @@ test('keyboard-only visitors can find and leave panels, modes, dialogs and cell 
   await expectVisibleFocus(page);
 });
 
+test('Tab enters long read-only source in both directions without moving the reader', async ({page}) => {
+  await page.setViewportSize({width: 1100, height: 850});
+  const source = [
+    `// ${'A horizontally scrollable line. '.repeat(80)}`,
+    ...Array.from({length: 100}, (_, index) => `// Line ${index + 1}.`),
+    'export const answer = 42;'
+  ].join('\n');
+  const notebook = `---\ntyperion: 1\ntitle: Long code\nsummary: ""\n---\n\n\`\`\`ts {#long read="code"}\n${source}\n\`\`\`\n\n\`\`\`html {for=long}\n<div></div>\n\`\`\`\n\n<!-- cell after -->\n[After code](https://example.com)\n`;
+  await openNotebookText(page, 'long-code.typerion.md', notebook);
+  const edit = page.getByRole('radio', {name: 'Edit', exact: true});
+  await tabTo(page, edit);
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Space');
+  await expect(page.getByRole('radio', {name: 'Preview', exact: true})).toBeChecked();
+  const language = page.getByRole('radio', {name: 'TS', exact: true});
+  await tabTo(page, language);
+  const block = page.getByRole('group', {name: 'TypeScript source', exact: true});
+  const before = await page.evaluate(() => scrollY);
+  await page.keyboard.press('Tab');
+  await expect(block).toBeFocused();
+  await expectVisibleFocus(page);
+  expect(await page.evaluate(() => scrollY)).toBe(before);
+  await expect(block).toHaveCSS('outline-offset', '-2px');
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => block.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
+  expect(await page.evaluate(() => scrollY)).toBe(before);
+  await page.keyboard.press('ArrowDown');
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(before);
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('link', {name: 'After code', exact: true})).toBeFocused();
+  const after = await page.evaluate(() => scrollY);
+  await page.keyboard.press('Shift+Tab');
+  await expect(block).toBeFocused();
+  await expectVisibleFocus(page);
+  expect(await page.evaluate(() => scrollY)).toBe(after);
+  await page.keyboard.press('Shift+Tab');
+  await expect(language).toBeFocused();
+});
+
 /*
  * Helpers.
  */
@@ -143,7 +182,8 @@ async function expectVisibleFocus(page: Page): Promise<void> {
         if (!(active instanceof HTMLElement) || active === document.body) {
           return false;
         }
-        const face = active.closest<HTMLElement>('[data-cell-editor], label[data-focused]') ?? active;
+        const face =
+          active.closest<HTMLElement>('[data-cell-editor], label:has(input:focus-visible)') ?? active;
         const style = getComputedStyle(face);
         const box = face.getBoundingClientRect();
         return (

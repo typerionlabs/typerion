@@ -2,6 +2,7 @@ import type {ThemedToken} from '@shikijs/core';
 import {useEffect, useRef, useState} from 'react';
 import type {CSSProperties, ReactNode} from 'react';
 
+import {trackCodeFocus} from '#/lib/codeFocus.ts';
 import {createNearScreenObserver} from '#/lib/nearScreen.ts';
 import {escapeHtml} from '#/textTemplate.ts';
 import type {ReadCodeLanguage} from '#/types/readCode.ts';
@@ -95,7 +96,10 @@ export function ReadCodeBlock({
   const code = renderSource(source, current?.tokens);
   return (
     <pre
-      ref={hostRef}
+      ref={element => {
+        hostRef.current = element;
+        return trackCodeFocus(element);
+      }}
       className={surface}
       tabIndex={0}
       role="group"
@@ -144,7 +148,7 @@ const surface = css({
     outlineWidth: 'focusRing',
     outlineStyle: 'solid',
     outlineColor: 'focusRing',
-    outlineOffset: 'focusRing.offset'
+    outlineOffset: 'calc(-1 * {spacing.focusRing.offset})'
   }
 });
 
