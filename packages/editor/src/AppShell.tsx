@@ -53,6 +53,11 @@ type NotebookRemovals = ReadonlyMap<
   {readonly ids: ReadonlySet<string>; readonly problem: string | undefined}
 >;
 
+type RemovedNotebookRows = {
+  readonly rows: readonly NotebookSummary[];
+  isRestoring: boolean;
+};
+
 /*
  * Constants.
  */
@@ -176,6 +181,7 @@ function ShellDrawer({
 function useNotebookGroups(host: EditorHost, currentId: string | undefined): readonly SidebarNotebookGroup[] {
   const {drafts} = useApp();
   const [removals, setRemovals] = useState<NotebookRemovals>(new Map());
+  const [removedRows] = useState(() => new WeakMap<GroupOwner, Map<string, RemovedNotebookRows>>());
   const listId = useId();
   const queryClient = useQueryClient();
   const isHydrated = useIsHydrated();
@@ -205,19 +211,29 @@ function useNotebookGroups(host: EditorHost, currentId: string | undefined): rea
   ]);
   const notebooks = useQueries({
     queries: groups.map((group, index) => {
+      const owner = activeOwnership.groups[index]!;
       const query = {
         queryKey: keys[index]!,
         queryFn: group.store.list,
         retry: retryUnlessRefused,
-        structuralSharing: (previous: unknown, next: unknown) =>
-          replaceEqualDeep(
-            previous,
-            computeNotebookList(
-              previous as readonly NotebookSummary[] | undefined,
-              next as readonly NotebookSummary[],
-              currentId !== undefined && group.edit(currentId) === pathname ? currentId : undefined
-            )
-          ),
+        structuralSharing: (previous: unknown, next: unknown) => {
+          const restoring = removedRows.get(owner);
+          const before = [...(restoring ?? [])].reduce(
+            (rows, [id, removal]) => restoreNotebookRow(rows, removal.rows, id),
+            previous as readonly NotebookSummary[] | undefined
+          );
+          const ordered = computeNotebookList(
+            before,
+            next as readonly NotebookSummary[],
+            currentId !== undefined && group.edit(currentId) === pathname ? currentId : undefined
+          );
+          for (const [id, removal] of restoring ?? []) {
+            if (removal.isRestoring && ordered.some(row => row.id === id)) {
+              restoring?.delete(id);
+            }
+          }
+          return replaceEqualDeep(previous, ordered);
+        },
         placeholderData: isHydrated
           ? () => {
               const kept = group.store.readKeptList();
@@ -282,6 +298,13 @@ function useNotebookGroups(host: EditorHost, currentId: string | undefined): rea
         if (readCurrent() === undefined) {
           throw new Error('Deleting a notebook needs its current app shell.');
         }
+        const remembered = removedRows.get(owner) ?? new Map<string, RemovedNotebookRows>();
+        const rows = [...remembered].reduce(
+          (current, [removedId, removal]) => restoreNotebookRow(current, removal.rows, removedId),
+          query.data
+        );
+        remembered.set(id, {rows: rows ?? [], isRestoring: false});
+        removedRows.set(owner, remembered);
         setRemovals(previous => {
           const next = new Map(previous);
           next.set(owner, {ids: new Set([...(previous.get(owner)?.ids ?? []), id]), problem: undefined});
@@ -291,6 +314,10 @@ function useNotebookGroups(host: EditorHost, currentId: string | undefined): rea
           await drafts.remove(group.store, id);
         } catch (error) {
           if (readCurrent() !== undefined) {
+            const removal = remembered.get(id);
+            if (removal !== undefined) {
+              removal.isRestoring = true;
+            }
             setRemovals(previous => {
               const next = new Map(previous);
               const ids = new Set(previous.get(owner)?.ids);
@@ -302,6 +329,7 @@ function useNotebookGroups(host: EditorHost, currentId: string | undefined): rea
           }
           throw error;
         }
+        remembered.delete(id);
         const current = readCurrent();
         if (current === undefined) {
           return;
@@ -318,6 +346,22 @@ function useNotebookGroups(host: EditorHost, currentId: string | undefined): rea
 /*
  * Helpers.
  */
+
+/** Keeps a refused deletion in its old slot even when a pending store refresh omitted its row. */
+function restoreNotebookRow(
+  current: readonly NotebookSummary[] | undefined,
+  previous: readonly NotebookSummary[],
+  id: string
+): readonly NotebookSummary[] | undefined {
+  const index = previous.findIndex(row => row.id === id);
+  const notebook = previous[index];
+  if (current === undefined || notebook === undefined || current.some(row => row.id === id)) {
+    return current;
+  }
+  const next = previous.find((row, position) => position > index && current.some(kept => kept.id === row.id));
+  const insertion = next === undefined ? current.length : current.findIndex(row => row.id === next.id);
+  return current.toSpliced(insertion, 0, notebook);
+}
 
 /** @sideEffect Toggles the current column or drawer in the shell store. */
 function toggleShell(store: Store<AppState>): void {
