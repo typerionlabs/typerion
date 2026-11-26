@@ -21,6 +21,10 @@ such as `jq -r '.cells[] | .cell_type, (.source | join(""))' notebook.ipynb`.
 - **Exports instead of shared globals.** A Python cell shares what its `__all__` lists, and a later
   cell imports it with `from cell.<name> import x`, with the cell's dashes as underscores. A marimo cell's returned names are its `__all__`.
   Each cell needs a unique name, which the file writes as its fence's `{#name}`.
+- **Each cell imports what it uses.** If one cell writes `import pandas as pd`, add that same import
+  to every cell that uses `pd`. Imports do not create notebook-wide names. To read a value named
+  `rows` from a cell named `data-source`, list it in that cell's `__all__` and write
+  `from cell.data_source import rows` in the cell that uses it.
 - **One interpreter, but each cell its own names.** A notebook's Python cells share one interpreter, so
   module state such as `matplotlib.rcParams` and pyplot's current figure carries from one cell to the
   next. A cell's own names don't: it reads another's only through `__all__`, and gets the same object,

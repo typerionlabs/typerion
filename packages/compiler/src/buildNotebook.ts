@@ -1,7 +1,11 @@
+import {parser as pythonParser} from '@lezer/python';
 import type {Cell, LockEntry, Notebook} from '@typerionlabs/format';
 import {
   checkIsNodeSpecifier,
   computeNativeNotebookPath,
+  describeMissingNameImport,
+  findMissingNameImport,
+  readMissingName,
   listPythonCellImports,
   listPythonExports,
   listRExports,
@@ -288,10 +292,12 @@ export async function buildNotebook(
     ...visibility.notebooks,
     ...computeImportedProblems(imported, dependencyModules)
   ];
-  const problems = orderProblems(notebook, [
-    ...checked,
-    ...describeUnreadModules(layout.cells, modules, checked)
-  ]);
+  const problems = orderProblems(
+    notebook,
+    [...checked, ...describeUnreadModules(layout.cells, modules, checked)].map(problem =>
+      explainMissingName(notebook, problem)
+    )
+  );
   const dependencyUsage = computeDependencyUsage(notebook, imports, pythonPackages, acquired);
   const packageResults = {
     lockAdditions: computeLockAdditions(notebook.lock, packages, acquisition),
@@ -1422,4 +1428,57 @@ function spellFailure(message: string, specifier: string, spelling: string | und
     return message;
   }
   return message.replaceAll(new RegExp(`(?<![\\w@:/-])${escapeRegExp(specifier)}(?![\\w/-])`, 'g'), spelling);
+}
+
+/** Keeps Python's module docstring and future imports ahead of an inserted import. */
+function computeMissingImportEdit(cell: Cell, line: string): {from: number; to: number; insert: string} {
+  if (cell.language !== 'py') {
+    return {from: 0, to: 0, insert: `${line}\n`};
+  }
+  const root = pythonParser.parse(cell.source).topNode;
+  const future = root
+    .getChildren('ImportStatement')
+    .filter(node => /^from\s+__future__\s+import\b/.test(cell.source.slice(node.from, node.to)))
+    .at(-1);
+  const docstring = root.firstChild?.getChild('String');
+  const anchor = future ?? docstring;
+  const from = anchor?.to ?? 0;
+  return {from, to: from, insert: `${from === 0 ? '' : '\n'}${line}\n`};
+}
+
+function explainMissingName(notebook: Notebook, problem: CompileProblem): CompileProblem {
+  if (problem.kind !== 'cell' || !['ts2304', 'ts2552', 'ty-unresolved-reference'].includes(problem.code)) {
+    return problem;
+  }
+  const name = readMissingName(problem.message);
+  const line = name === undefined ? undefined : findMissingNameImport(notebook.cells, problem.cell, name);
+  if (line === undefined) {
+    return problem;
+  }
+  if (line.move !== undefined) {
+    return {...problem, message: `${problem.message}\n${describeMissingNameImport(line)}`, fixes: []};
+  }
+  const module = /from ['"]?([^'"\s]+)/.exec(line.line)?.[1];
+  const existing = problem.fixes?.find(
+    fix => module !== undefined && fix.title === `Import ${name} from ${module}`
+  );
+  const fix: ProblemFix =
+    line.share === undefined
+      ? (existing ?? {
+          kind: 'edit',
+          title: `Import ${name}`,
+          edits: [
+            computeMissingImportEdit(
+              notebook.cells.find(cell => cell.name === problem.cell)!,
+              line.line
+            )
+          ]
+        })
+      : {
+          kind: 'share',
+          title: `Export ${name} from ${line.share.cell}`,
+          cell: line.share.cell,
+          name: line.share.name
+        };
+  return {...problem, message: `${problem.message}\n${describeMissingNameImport(line)}`, fixes: [fix]};
 }

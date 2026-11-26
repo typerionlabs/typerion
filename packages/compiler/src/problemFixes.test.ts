@@ -73,6 +73,60 @@ const BUILD_MS = 60_000;
  */
 
 describe('the fixes a problem offers', () => {
+  it.each(['', '"""Coffee sales."""\nfrom __future__ import annotations\n'])(
+    'replaces unrelated Python alias suggestions with the notebook import and repairs the error',
+    async prefix => {
+      const notebook = readNotebookFile(`---
+typerion: 1
+---
+\`\`\`py {#cell-3}
+import pandas as pd
+\`\`\`
+\`\`\`py {#cell-4}
+${prefix}
+df = pd.DataFrame({'sales': [1, 2]})
+\`\`\`
+`).notebook!;
+      const tools = await loadCompileTools();
+      const resolve = async () => ({kind: 'missing'}) as const;
+      const before = await buildNotebook(tools, notebook, resolve);
+      const problem = before.problems.find(each => each.code === 'ty-unresolved-reference');
+      expect(problem?.message).toContain(
+        'Each cell imports what it uses, so add `import pandas as pd` in this cell.'
+      );
+      const fix = problem?.fixes?.[0];
+      expect(fix).toMatchObject({kind: 'edit', title: 'Import pd'});
+      if (fix?.kind !== 'edit') {
+        throw new Error('Expected an import edit.');
+      }
+      const after = await buildNotebook(
+        tools,
+        {
+          ...notebook,
+          cells: notebook.cells.map(cell => {
+            if (cell.name !== 'cell-4') {
+              return cell;
+            }
+            const source = [...fix.edits]
+              .toSorted((left, right) => right.from - left.from)
+              .reduce(
+                (text, edit) => `${text.slice(0, edit.from)}${edit.insert}${text.slice(edit.to)}`,
+                cell.source
+              );
+            if (prefix !== '') {
+              expect(source.indexOf('from __future__ import annotations')).toBeLessThan(
+                source.indexOf('import pandas as pd')
+              );
+            }
+            return {...cell, source};
+          })
+        },
+        resolve
+      );
+      expect(after.problems.filter(each => each.code === 'ty-unresolved-reference')).toEqual([]);
+    },
+    BUILD_MS
+  );
   it('keeps the DOM view failure actionable until the notebook supplies its HTML', async () => {
     const notebook = readNotebookFile(`---
 typerion: 1

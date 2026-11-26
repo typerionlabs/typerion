@@ -187,7 +187,6 @@ const CASES: readonly WriteCase[] = [
     withCells([CODE_CELL, textCell('```bash\nbun run check')]),
     undefined
   ],
-  ['prose ending with a line break', withCells([textCell('Hello.\n')]), 'trailing-whitespace'],
   ['prose starting with blank lines', withCells([textCell('\n\nHello.')]), undefined],
   [
     'a text cell with a view',
@@ -201,6 +200,17 @@ const CASES: readonly WriteCase[] = [
  */
 
 describe('writeNotebookFile', () => {
+  it.each(['\n', ' \t\n\n', '   '])(
+    'saves pasted Markdown ending in %j without changing code or interior spacing',
+    ending => {
+      const prose = '# Coffee sales\n\nKeep  these spaces.';
+      const code = {...CODE_CELL, source: 'export const sales = [1, 2];\n'};
+      const notebook = withCells([textCell(`${prose}${ending}`), code]);
+      const saved = readNotebookFile(writeNotebookFile(notebook));
+      expect(saved.notebook?.cells).toEqual([textCell(prose), code]);
+      expect(notebook.cells[0]?.source).toBe(`${prose}${ending}`);
+    }
+  );
   it('round-trips exact notebook pins with package pins and kept lock tables', () => {
     const notebook = {
       ...EMPTY_NOTEBOOK,

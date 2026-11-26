@@ -420,8 +420,8 @@ A text cell is Markdown prose. It starts at a marker, a top-level HTML comment o
   fence, companion fence or closing block, or to the end of the file. A reader keeps those lines
   exactly, then removes trailing whitespace from the end.
 - A blank line right after the marker belongs to the source. A source may be empty.
-- A writer writes the marker, a line break, then the source. A source that ends with whitespace
-  would read back without it, so a writer refuses it.
+- A writer writes the marker, a line break, then the source with trailing whitespace removed, just
+  as the reader does. Pasted prose ending with a line break can be saved.
 
 ```markdown
 <!-- cell spaced -->
@@ -678,7 +678,6 @@ A writer must not write a file its reader refuses or reads as a different notebo
 | `reserved-key`         | A kept key is one the format reads, or `__proto__`, `constructor` or `prototype`. |
 | `unwritable-attribute` | An attribute can't be written so it reads back the same.                          |
 | `unwritable-prose`     | Prose would start a new block, or leave one open before more blocks.              |
-| `trailing-whitespace`  | A text cell's source ends with whitespace.                                        |
 | `unwritable-character` | The emitted file would hold raw NUL or CR.                                        |
 | `read-back-differs`    | The file would read back as anything else. The writer checks this last.           |
 
