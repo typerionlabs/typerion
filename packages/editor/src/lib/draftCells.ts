@@ -86,6 +86,7 @@ export function readDraftCells(key: string | undefined): string {
   if (key === undefined) {
     return '';
   }
+  const transientSurfaces = '[popover], [role="tooltip"], .cm-tooltip';
   const tags: Record<string, true> = {
     OL: true,
     UL: true,
@@ -171,6 +172,10 @@ export function readDraftCells(key: string | undefined): string {
   }
 
   function createVisualElement(element: Element): Element | undefined {
+    // Native popovers lose their hiding behavior when rebuilt as inert markup.
+    if (element.matches(transientSurfaces)) {
+      return undefined;
+    }
     if (element.namespaceURI === 'http://www.w3.org/2000/svg') {
       const shapes = ['svg', 'g', 'path', 'line', 'polyline', 'polygon', 'circle', 'rect', 'ellipse'];
       return shapes.includes(element.localName)

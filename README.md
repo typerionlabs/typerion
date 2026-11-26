@@ -344,8 +344,9 @@ Set the store's `draftSnapshotKey` to a stable owner-scoped namespace to keep he
 snapshots in this tab, independently of any public-summary cache. Heading snapshots keep unsaved
 titles and wrapping descriptions still on reload. A visual-only cell snapshot paints the known body
 before the editor loads, instead of flashing skeletons. It restores
-only safe text and layout, never executable content, resource URLs or editable controls. The stored
-notebook and recovery journal remain authoritative. Unknown bodies use the usual delayed skeletons.
+only safe text and layout, never executable content, resource URLs, editable controls or floating
+tooltips and popovers. The stored notebook and recovery journal remain authoritative. Unknown bodies
+use the usual delayed skeletons.
 Navigating away removes these snapshots, so a later visit uses fresh notebook data.
 
 ## Progress steps
