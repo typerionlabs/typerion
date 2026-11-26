@@ -133,9 +133,9 @@ export const GUIDE_TOPICS: readonly GuideTopic[] = Object.freeze([
   },
   {
     id: 'checking-and-publishing',
-    title: 'Checking and running',
-    summary: 'The check and the run on your machine, what each prints, and where publishing lives.',
-    when: 'Before checking or running a notebook, or handing it over.'
+    title: 'Checking and publishing',
+    summary: 'Checking a file on your machine, opening it in the editor, and where publishing lives.',
+    when: 'Before checking or publishing a notebook, or handing it over.'
   },
   {
     id: 'converting',
