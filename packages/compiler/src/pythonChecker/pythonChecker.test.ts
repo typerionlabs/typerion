@@ -35,6 +35,37 @@ it('Python review: recovers after a successful response fails while its Wasm bod
   );
 });
 
+it('replaces notebook-magic syntax cascades with a removable line and preserves ordinary Python', async () => {
+  const checker = await readChecker();
+  const sources = [
+    '%matplotlib inline\nimport math',
+    '%%time\nprint(1)',
+    '# 😀\r\n!pip install pandas\r\nimport math'
+  ];
+  for (const source of sources) {
+    const problems = await checker.readProblems([pythonCell('migrated', source)]);
+    expect(problems.map(problem => problem.code)).toEqual(['py-notebook-magic']);
+    expect(problems[0]?.message).toContain('import packages by name');
+    const fix = problems[0]?.fixes?.[0];
+    if (fix?.kind !== 'edit') {
+      throw new Error('A notebook magic needs a source edit.');
+    }
+    const fixed = fix.edits
+      .toSorted((left, right) => right.from - left.from)
+      .reduce((text, edit) => text.slice(0, edit.from) + edit.insert + text.slice(edit.to), source);
+    expect(await checker.readProblems([pythonCell('migrated', fixed)])).toEqual([]);
+    expect(fixed).toContain(source.includes('print(1)') ? 'print(1)' : 'import math');
+  }
+  expect(
+    await checker.readProblems([
+      pythonCell(
+        'ordinary',
+        'text = """\n%matplotlib inline\n!pip install pandas\n"""\nvalue = (5\n % 2)\nprint(text, value)'
+      )
+    ])
+  ).toEqual([]);
+});
+
 describe('Python authored definitions', () => {
   it('queries assignment, annotated value, function and class definitions only for publishing', async () => {
     const source = [
