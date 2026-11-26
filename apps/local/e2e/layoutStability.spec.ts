@@ -47,6 +47,7 @@ const RESTORED_SUMMARY =
 const KEPT_DRAFTS_KEY = 'typerion:drafts';
 const MAX_PENDING_SWAP_DRIFT_PX = 1;
 const MAX_HEADER_CENTER_DRIFT_PX = 0.75;
+const MAX_WORDMARK_WIDTH_DRIFT_PX = 0.1;
 const NOTEBOOK = `---
 typerion: 1
 title: "${TITLE}"
@@ -183,8 +184,15 @@ for (const choice of ['open', 'closed'] as const) {
       shiftScope: '#notebooks-sidebar, [data-page-bar]'
     });
     const code = Promise.withResolvers<void>();
+    const displayFont = Promise.withResolvers<void>();
+    const fontRequest = Promise.withResolvers<string>();
     await page.route('**/*', async route => {
-      if (route.request().resourceType() === 'script') {
+      const request = route.request();
+      if (request.resourceType() === 'font' && request.url().includes('michroma-latin-400')) {
+        fontRequest.resolve(request.url());
+        await displayFont.promise;
+      }
+      if (request.resourceType() === 'script') {
         await code.promise;
       }
       await route.fallback();
@@ -195,14 +203,33 @@ for (const choice of ['open', 'closed'] as const) {
       await expect(toggle).toBeVisible();
       await expect(toggle).toHaveAttribute('aria-expanded', String(choice === 'open' && !isMobile));
       await expect(toggle).not.toHaveAttribute('aria-pressed');
+      await page.waitForFunction(() => [...document.fonts].some(face => face.family === 'Michroma'));
+      expect(await page.evaluate(() => document.fonts.check('400 16px Michroma'))).toBe(false);
       await settlePaint(page);
       code.resolve();
       await waitForHydration(page);
+      const fontUrl = await fontRequest.promise;
+      displayFont.resolve();
       await page.evaluate(() => document.fonts.ready);
+      expect(await page.evaluate(() => document.fonts.check('400 16px Michroma'))).toBe(true);
+      if (choice === 'open' && !isMobile) {
+        const wordmark = page.locator('#notebooks-sidebar a[aria-label="Typerion"] > span');
+        const widthDifference = await wordmark.evaluate(async (element, url) => {
+          // A fresh family exercises reselection after optional loading kept the fallback.
+          const face = new FontFace('Michroma reselected', `url('${url}')`, {display: 'swap'});
+          document.fonts.add(await face.load());
+          element.style.fontFamily = "'Michroma reselected'";
+          const text = document.createRange();
+          text.selectNodeContents(element);
+          return Math.abs(element.getBoundingClientRect().width - text.getBoundingClientRect().width);
+        }, fontUrl);
+        expect(widthDifference).toBeLessThanOrEqual(MAX_WORDMARK_WIDTH_DRIFT_PX);
+      }
       await settlePaint(page);
       await expectStable(page);
     } finally {
       code.resolve();
+      displayFont.resolve();
     }
   });
 }

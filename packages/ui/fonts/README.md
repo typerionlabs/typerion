@@ -18,3 +18,28 @@ The chart `.woff` faces are unchanged copies from `poc/sandbox/public/fonts/` in
 at `8d88769d`. They keep the same glyphs and advance widths as the page subset and share the
 family name Typerion Sans across weights. Matplotlib's fontTools reads WOFF without an additional
 Brotli package. `LICENSE-NebulaSans.txt` also covers these chart faces.
+
+## First-paint geometry
+
+The page preloads Michroma 400 and Typerion Sans 400. Both use `font-display: optional`, so a late face
+keeps the already painted fallback. The Capsize-derived fallbacks in `src/theme/fontFaces.ts` match
+average advances and vertical metrics, not the width of every word. Changing one scale cannot match
+arbitrary headings.
+
+The two uppercase wordmarks reserve their final width even if a stylesheet refresh reselects the face.
+`sizes.wordmark` uses Michroma's glyph advances plus eight letter-spacing advances. Recompute it when
+the font or wordmark changes, using fontTools from the repository root:
+
+```python
+from fontTools.ttLib import TTFont
+
+font = TTFont("packages/ui/fonts/michroma-latin-400.woff2")
+cmap = font.getBestCmap()
+advance = sum(font["hmtx"][cmap[ord(char)]][0] for char in "TYPERION")
+print(advance, font["head"].unitsPerEm, advance / font["head"].unitsPerEm)
+# 15004 2048 7.326171875
+```
+
+The `pageWordmark` size adds the current `pageBrand` tracking at the element's own font size.
+The layout-stability spec holds the font request until after first paint, then exercises a late swap
+and checks both the unchanged link box and the reserved width against the loaded text.

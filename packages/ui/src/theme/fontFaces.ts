@@ -1,8 +1,7 @@
 /*
- * The design system's font faces: each web font, and a fallback per system font sized to match it, so a
- * line of text takes the same width and height whether the web font has landed or not. A late font then
- * swaps in without moving anything. The technique is the one web.dev describes and Next.js and Capsize
- * apply to their fonts.
+ * Each web font has system fallbacks scaled by average advance width, with matching vertical metrics.
+ * Individual words still differ in width. Optional loading keeps late fonts from reflowing headings,
+ * and the fixed wordmark reserves its own glyph advances.
  */
 
 import type {defineGlobalFontface} from '@pandacss/dev';

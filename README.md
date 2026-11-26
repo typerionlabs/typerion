@@ -161,6 +161,9 @@ title follows the toggle instead. The real toggle and brand keep their final pla
 The toggle, mark, wordmark capitals, notebook title, save status and right-side controls share one
 vertical center on desktop and phone. The brand wrapper uses flex layout to avoid an inline baseline
 gap, and the wordmark trims to its cap height where the browser supports `text-box`.
+Both wordmarks reserve Michroma's final glyph advances plus letter spacing, so even a late font
+reselection leaves their link boxes still. Headings keep `font-display: optional`, since matching an
+average character width cannot match every title. See `packages/ui/fonts/README.md` for the derivation.
 Notebook and action rows share 0.9 rem text, 0.45 rem vertical padding, a 0.6 rem leading inset and
 2 px gaps. Section icons align with action icons. Notebook links still open in a new tab. The current
 notebook has a soft tint that deepens on hover without changing its size. Touch rows stay at least
@@ -1291,6 +1294,9 @@ Imports never guess distribution names. `from slugify import slugify` is admitte
 hash-checked wheel actually provides `slugify`; an unmatched import names the missing provider.
 PyPI artifacts must be platform-independent `none-any` wheels. Compiled packages supplied by
 Pyodide keep its own immutable catalog and hashes.
+
+Failed interpreter-file downloads carry `PythonPackageError` code `network`, including interrupted
+response bodies, so callers can retry them without treating them as unavailable packages.
 
 `packages/python/src/distribution.test.ts` runs offline by default. Set `TYPERION_CHECK_CDN=1`
 to enable `the pinned CDN, live` during the overnight sweep. That group verifies the five Pyodide
