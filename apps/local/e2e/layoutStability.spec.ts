@@ -1,5 +1,6 @@
 import type {Page} from '@playwright/test';
 
+import {expectCentred, readInk} from './inkCenter.fixture.ts';
 import {
   choosePreview,
   gotoHydrated,
@@ -42,6 +43,7 @@ const RESTORED_SUMMARY =
   'A description that wraps on a phone, kept through a saved or unsaved notebook refresh.';
 const KEPT_DRAFTS_KEY = 'typerion:drafts';
 const MAX_PENDING_SWAP_DRIFT_PX = 1;
+const HEADER_CENTER_TOLERANCE_PX = 0.75;
 const NOTEBOOK = `---
 typerion: 1
 title: "${TITLE}"
@@ -243,6 +245,78 @@ test('the sidebar opens and closes at the same point without displacing the othe
   expect(await reopened.getByRole('button', {name: 'Hide sidebar', exact: true}).boundingBox()).toEqual(
     openBox
   );
+});
+
+test('the top row shares one center line with the sidebar open and closed', async ({page, isMobile}) => {
+  await openNotebookText(page, 'header-centers.typerion.md', FRAME_NOTEBOOK);
+  await expect(page.locator('[data-draft-title] button')).toBeEnabled();
+  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  for (const theme of ['light', 'dark'] as const) {
+    await page.evaluate(theme => {
+      document.documentElement.classList.remove('light', 'dark');
+      document.documentElement.classList.add(theme);
+    }, theme);
+    const sidebar = await openSidebar(page);
+    const toggle = sidebar.getByRole('button', {name: 'Hide sidebar', exact: true});
+    const brand = sidebar.getByRole('link', {name: 'Typerion', exact: true});
+    const brandRow = brand.locator('../..');
+    await toggle.blur();
+    await page.mouse.move(0, 200);
+    await expect(page.locator('[role="tooltip"]')).toHaveCount(0);
+    expectCentred(
+      await readInk(
+        brandRow,
+        {
+          toggle: 'button[aria-label="Hide sidebar"] svg',
+          mark: 'a[aria-label="Typerion"] svg',
+          wordmark: 'a > span'
+        },
+        test.info().outputPath(`${theme}-sidebar-center.png`)
+      ),
+      ['toggle', 'mark', 'wordmark']
+    );
+    if (!isMobile) {
+      const centers = await page
+        .locator(
+          '#notebooks-sidebar [data-sidebar-toggle], #notebooks-sidebar a[aria-label="Typerion"] > *, [data-save-state], [data-page-bar] button, [data-page-bar] [role="radiogroup"]'
+        )
+        .evaluateAll(elements =>
+          elements
+            .filter(element => element.getClientRects().length > 0)
+            .map(element => {
+              const box = element.getBoundingClientRect();
+              return box.y + box.height / 2;
+            })
+        );
+      expect(Math.max(...centers) - Math.min(...centers)).toBeLessThanOrEqual(HEADER_CENTER_TOLERANCE_PX);
+    }
+    await toggle.click();
+    if (isMobile) {
+      await expect(page.getByRole('dialog', {name: 'Your notebooks', exact: true})).toHaveCount(0);
+    }
+    const bar = page.locator('[data-page-bar]');
+    await expect(bar.getByRole('button', {name: 'Show sidebar', exact: true})).toBeVisible();
+    await bar.getByRole('button', {name: 'Show sidebar', exact: true}).blur();
+    await page.mouse.move(0, 200);
+    await expect(page.locator('[role="tooltip"]')).toHaveCount(0);
+    const parts: Readonly<Record<string, string>> = isMobile
+      ? {
+          toggle: '[data-sidebar-toggle] svg',
+          title: '[data-draft-title] button',
+          actions: 'button[aria-label="More actions"] svg'
+        }
+      : {
+          toggle: '[data-sidebar-toggle] svg',
+          title: '[data-draft-title] button',
+          saved: '[data-save-state]',
+          actions: 'button[aria-label="Dependencies"] svg'
+        };
+    expectCentred(
+      await readInk(bar, parts, test.info().outputPath(`${theme}-bar-center.png`)),
+      Object.keys(parts)
+    );
+  }
 });
 
 test('Preview lines up prose, controls and a small table without changing Edit geometry', async ({page}) => {

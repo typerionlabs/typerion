@@ -158,6 +158,8 @@ The quiet sidebar toggle stays at the far left of the top row, centered over the
 Open notebook icons. Its box stays fixed when the column or phone drawer opens and closes.
 The mark and uppercase wordmark sit to its right only while the sidebar is open. Closed, the notebook
 title follows the toggle instead. The real toggle and brand keep their final places from first paint.
+The mark, wordmark, toggle and page controls share one vertical center. The uppercase wordmark uses
+its cap height rather than the font's invisible descender space.
 Notebook and action rows share 0.9 rem text, 0.45 rem vertical padding, a 0.6 rem leading inset and
 2 px gaps. Section icons align with action icons. Notebook links still open in a new tab. The current
 notebook has a soft tint that deepens on hover without changing its size. Touch rows stay at least

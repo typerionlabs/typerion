@@ -43,6 +43,7 @@ const pageToggle = css({
   _sidebarOpen: {sidebar: {display: 'none'}}
 });
 const brandLink = css({
+  display: 'flex',
   '& > :is(a, span)': {
     display: 'inline-flex',
     alignItems: 'center',
@@ -54,6 +55,7 @@ const brandLink = css({
     whiteSpace: 'nowrap',
     color: 'text',
     textDecoration: 'none',
+    '& > span': {textBoxTrim: 'trim-both', textBoxEdge: 'cap alphabetic'},
     _pointerCoarse: {minHeight: 'touchTarget'}
   }
 });
