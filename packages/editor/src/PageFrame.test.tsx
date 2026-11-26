@@ -79,6 +79,9 @@ const FAILURE_SHORT = 'Not saved';
 /** Rounding a browser leaves between boxes that touch. */
 const LAYOUT_SLACK_PX = 0.5;
 
+const WORDMARK_FONT_SIZES_PX = [12.8, 25.6];
+const MAX_WORDMARK_WIDTH_DRIFT_PX = 0.1;
+
 /**
  * Core's own controls, a host's extra icon actions, and the same host actions with their words shown.
  * Both host variants wrap the title in the notebook menu's result anchor.
@@ -172,6 +175,29 @@ test('a standalone page renders its title menu in place of the wordmark', async 
 
   await expect.element(screen.getByRole('button', {name: 'Notebook menu'})).toBeInTheDocument();
   await expect.element(screen.getByRole('link', {name: 'Typerion'})).not.toBeInTheDocument();
+});
+
+test('a standalone brand keeps its final width in the fallback and display fonts, including enlarged text', async () => {
+  const screen = await render(
+    <PageFrame homeHref="https://app.example.test" title="Tide tables">
+      <p>Today's tides</p>
+    </PageFrame>
+  );
+  const brand = screen.getByRole('link', {name: 'Typerion'}).element();
+  for (const fontSize of WORDMARK_FONT_SIZES_PX) {
+    brand.style.fontSize = `${fontSize}px`;
+    brand.style.fontFamily = "'Michroma'";
+    const loadedWidth = brand.getBoundingClientRect().width;
+    const wordmark = brand.querySelector('span')!;
+    const text = document.createRange();
+    text.selectNodeContents(wordmark);
+    const widthDifference = Math.abs(
+      wordmark.getBoundingClientRect().width - text.getBoundingClientRect().width
+    );
+    expect(widthDifference).toBeLessThanOrEqual(MAX_WORDMARK_WIDTH_DRIFT_PX);
+    brand.style.fontFamily = "'Michroma Fallback Arial'";
+    expect(brand.getBoundingClientRect().width).toBe(loadedWidth);
+  }
 });
 
 test('a home page can omit its bar title without changing its heading or document title', async () => {

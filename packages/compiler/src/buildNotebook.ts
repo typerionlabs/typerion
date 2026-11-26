@@ -96,6 +96,7 @@ import type {
   NotebookSourceImport
 } from '#/types/notebookImports.ts';
 import type {PythonPackageCheck, TypeScriptStubs} from '#/types/python.ts';
+import {computeMissingViewProblems} from '#/viewProblems.ts';
 
 /*
  * Types.
@@ -259,6 +260,7 @@ export async function buildNotebook(
     ...computeOrderProblems(notebook.cells, layout.cells, modules),
     ...computeEmittedProblems(layout.cells, modules),
     ...computeSecondFaceProblems(notebook.cells),
+    ...computeMissingViewProblems(notebook.cells),
     ...computeSqlProblems(notebook.cells, modules),
     ...computeImplicitPackageProblems(layout.cells, modules, acquisition),
     ...computePackageWarnings(notebook.cells, packages, acquisition),
@@ -1179,6 +1181,9 @@ function computeLineIndex(lineStarts: readonly number[], offset: number): number
 }
 
 function computeMessage(diagnostic: TypeScriptDiagnostic, depth = 0): string {
+  if (diagnostic.code === 2304 && diagnostic.text === "Cannot find name 'viewof'.") {
+    return "Observable's viewof syntax isn't TypeScript. Use slider from 'typerion:input' and read its value with .get().";
+  }
   const line = `${MESSAGE_CHAIN_INDENT.repeat(depth)}${describeProgramPaths(diagnostic.text)}`;
   const chain = (diagnostic.messageChain ?? []).map(link => computeMessage(link, depth + 1));
   return [line, ...chain].join('\n');

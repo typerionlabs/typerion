@@ -48,7 +48,7 @@ test('a pressed run of many cells says one summary when it ends, naming its fail
     ['table', 'finished']
   ];
 
-  expect(hearRun('summary', cells)).toEqual(['3 cells ran.']);
+  expect(hearRun('summary', cells)).toEqual(['3 cells ran, none failed.']);
   expect(hearRun('summary', [...cells, ['chart', 'failed'], ['after', 'skipped']])).toEqual([
     '4 cells ran, 1 failed. First failure: chart. 1 skipped.'
   ]);
@@ -78,7 +78,7 @@ test('a cell that reports twice in one run counts once, by its last outcome', ()
       ['first', 'finished'],
       ['chart', 'finished']
     ])
-  ).toEqual(['2 cells ran.']);
+  ).toEqual(['2 cells ran, none failed.']);
 });
 
 test('a run an edit or a control set off speaks only a failure, once until that cell runs clean', () => {
@@ -233,6 +233,59 @@ test('a page whose runtime goes away says nothing after, though its opening was 
   vi.advanceTimersByTime(OPENING_QUIET_MS);
 
   expect(spoken).toEqual([]);
+});
+
+test.each([
+  {entries: [{level: 'log', text: '56'}], omitted: 0, expected: 'Cell first finished: 56'},
+  {
+    entries: [{level: 'log', text: 'x'.repeat(121)}],
+    omitted: 0,
+    expected: 'Cell first finished. 1 console line.'
+  },
+  {
+    entries: [{level: 'log', text: 'latest'}],
+    omitted: 2,
+    expected: 'Cell first finished. 3 console lines.'
+  }
+] as const)('a console outcome stays brief with $omitted omitted lines', ({entries, omitted, expected}) => {
+  const {runs, spoken, announcer} = createAnnouncedRuns();
+  announcer.expect({runId: 1, speech: 'summary', cellNames: CELLS});
+  receive(runs, {channel: CHANNEL, type: 'cell-started', runId: 1, name: 'first'});
+  receive(runs, {
+    channel: CHANNEL,
+    type: 'cell-log',
+    runId: 1,
+    name: 'first',
+    entries: [...entries],
+    omitted
+  });
+  receive(runs, readOutcome(1, 'first', 'finished'));
+  finish(runs, 1);
+  expect(spoken).toEqual([expected]);
+});
+
+test('a single table reports the total row count rather than its first page', () => {
+  const {runs, spoken, announcer} = createAnnouncedRuns();
+  announcer.expect({runId: 1, speech: 'summary', cellNames: CELLS});
+  receive(runs, {channel: CHANNEL, type: 'cell-started', runId: 1, name: 'first'});
+  receive(runs, {
+    channel: CHANNEL,
+    type: 'cell-finished',
+    runId: 1,
+    name: 'first',
+    durationMs: 8,
+    exports: [],
+    controls: [],
+    display: {
+      kind: 'table',
+      tableId: 1,
+      columns: [{name: 'value', align: 'end'}],
+      rows: [['1'], ['2']],
+      rowCount: 500
+    }
+  });
+  finish(runs, 1);
+  expect(spoken).toEqual(['Cell first finished. 500 rows.']);
 });
 
 /*

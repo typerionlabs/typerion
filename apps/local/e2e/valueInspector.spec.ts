@@ -143,6 +143,48 @@ export const markup = "<svg>";
   );
 });
 
+test('following the page-element hint adds a working HTML view and survives reopening', async ({page}) => {
+  const source = [
+    "import * as Plot from '@observablehq/plot';",
+    "import * as Inputs from '@observablehq/inputs';",
+    "export const rows = [{name: 'A', amount: 3}, {name: 'B', amount: 7}];",
+    "export const chart = Plot.plot({marks: [Plot.barY(rows, {x: 'name', y: 'amount'})]});",
+    "export const multiplier = Inputs.range([1, 10], {value: 2, label: 'Multiplier'});"
+  ].join('\n');
+  await openNotebookText(
+    page,
+    'follow-hint.typerion.md',
+    `${HEADER}\n\`\`\`ts {#chart}\n${source}\n\`\`\`\n`
+  );
+  await runCell(page, 'chart');
+  const cell = page.getByRole('article', {name: 'Cell chart', exact: true});
+  const hint = await cell.getByText(/A page element.*view\.append\(chart\)/).innerText();
+  const importView = hint.match(/import \{view\} from '[^']+'/)?.[0];
+  const appendChart = hint.match(/view\.append\(chart\)/)?.[0];
+  const controlHint = await cell.getByText(/A page element.*view\.append\(multiplier\)/).innerText();
+  const appendControl = controlHint.match(/view\.append\(multiplier\)/)?.[0];
+  if (importView === undefined || appendChart === undefined || appendControl === undefined) {
+    throw new Error('The element hint must give the import and append calls to paste.');
+  }
+  await page
+    .getByRole('textbox', {name: 'Source of cell chart', exact: true})
+    .fill(`${importView}\n${source}\n${appendControl}\n${appendChart}`);
+  await cell.getByRole('button', {name: 'Add HTML view', exact: true}).click();
+  await page.getByRole('button', {name: 'Run cell chart', exact: true}).click();
+  const view = page.frameLocator('iframe[title="View of cell chart"]');
+  await expect(view.locator('svg')).toBeVisible();
+  await expect(view.getByRole('spinbutton', {name: 'Multiplier', exact: true})).toBeVisible();
+  await expect(cell).toContainText('Ran in');
+  await expect(page.getByText('No type errors', {exact: true})).toBeVisible();
+  await expect(cell.getByText('From an earlier run', {exact: false})).toHaveCount(0);
+  await expect(page.getByText('Saved', {exact: true})).toBeVisible();
+  await page.reload();
+  await page.getByRole('button', {name: 'Run cell chart', exact: true}).click();
+  await expect(view.locator('svg')).toBeVisible();
+  await choosePreview(page);
+  await expect(view.locator('svg')).toBeVisible();
+});
+
 test('a TypeScript object, a Python dict and an R list open level by level, and stay open through a rerun', async ({
   page
 }) => {

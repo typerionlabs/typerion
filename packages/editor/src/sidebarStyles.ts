@@ -57,6 +57,8 @@ const brandLink = css({
     textDecoration: 'none',
     _pointerCoarse: {minHeight: 'touchTarget'},
     '& > span': {
+      width: 'pageWordmark',
+      flex: 'none',
       '@supports (text-box: trim-both cap alphabetic)': {textBox: 'trim-both cap alphabetic'}
     }
   }

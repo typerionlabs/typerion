@@ -161,6 +161,9 @@ title follows the toggle instead. The real toggle and brand keep their final pla
 The toggle, mark, wordmark capitals, notebook title, save status and right-side controls share one
 vertical center on desktop and phone. The brand wrapper uses flex layout to avoid an inline baseline
 gap, and the wordmark trims to its cap height where the browser supports `text-box`.
+Both wordmarks reserve Michroma's final glyph advances plus letter spacing, so even a late font
+reselection leaves their link boxes still. Headings keep `font-display: optional`, since matching an
+average character width cannot match every title. See `packages/ui/fonts/README.md` for the derivation.
 Notebook and action rows share 0.9 rem text, 0.45 rem vertical padding, a 0.6 rem leading inset and
 2 px gaps. Section icons align with action icons. Notebook links still open in a new tab. The current
 notebook has a soft tint that deepens on hover without changing its size. Touch rows stay at least
@@ -1292,6 +1295,9 @@ hash-checked wheel actually provides `slugify`; an unmatched import names the mi
 PyPI artifacts must be platform-independent `none-any` wheels. Compiled packages supplied by
 Pyodide keep its own immutable catalog and hashes.
 
+Failed interpreter-file downloads carry `PythonPackageError` code `network`, including interrupted
+response bodies, so callers can retry them without treating them as unavailable packages.
+
 `packages/python/src/distribution.test.ts` runs offline by default. Set `TYPERION_CHECK_CDN=1`
 to enable `the pinned CDN, live` during the overnight sweep. That group verifies the five Pyodide
 core files and catalog against their pins. It covers **Pyodide only**, not R, charts or npm assets.
@@ -1748,11 +1754,12 @@ The notebook's check line reserves one line before its first result. Its visible
 left edge through pending states, results and changing timing digits. A separate live outcome omits
 timings, so routine rechecks with the same outcome stay quiet for screen readers.
 
-An explicit Run announces one polite outcome without moving focus. A single cell names its console
-line count, exports or first error line. A run with several cells counts the cells that ran and failed
-and names the first failure. A blocked run announces its type-error count, including on repeated
-presses. Successful control reruns and recorded output becoming live stay quiet. New control-driven
-failures still name the failed cell once.
+An explicit Run announces one polite outcome without moving focus. A single cell speaks a short
+console result or export value, or counts console lines, exports or table rows. Long results stay
+in the named output region after the cell's source. Run all counts the cells that ran, says whether
+any failed and names the first failure. A one-cell batch also includes its short outcome.
+A blocked run announces its type-error count, including on repeated presses. Successful control
+reruns stay quiet. New control-driven failures still name the failed cell once.
 Refusal reasons remain in a named note in the cell, and runtime errors in a named error group, without
 another live announcement. Both remain readable in a text cell's prose and editing modes.
 Data work coalesced with a refused cell run announces only new failures, not a second success summary.
@@ -1763,8 +1770,10 @@ Figures expose their cell name and the drawing's accessible name outside the san
 descriptions, Plotly alt text and SVG descriptions take precedence over generated names. Otherwise
 charts use the titles, axes and mark kinds their readers know. A chart with data points to Show data.
 Views name their canvas, SVG or image, and diagrams name their kind unless Mermaid supplies accessible
-words. Loading and failed figures have words without changing their visible layout. The notebook
-format has no dedicated figure-description field.
+words. A figure replaces its loading name with its drawn description and speaks that description
+once. Resize reports, reactive redraws and remounting the same result in Preview do not repeat it.
+Loading and failed figures have words without changing their visible layout. The notebook format
+has no dedicated figure-description field.
 
 Dev e2e runs isolate Vite dependency caches and test artifacts by port. Built e2e runs also keep
 each app build under `apps/local/dist/e2e-built/<port>`, so two port pairs can run side by side.

@@ -139,7 +139,7 @@ summary: ""
 ---
 
 \`\`\`ts {#answer}
-console.log(42);
+console.log(7 * 8);
 \`\`\`
 
 \`\`\`ts {#weather}
@@ -158,8 +158,24 @@ chart({
   const run = page.getByRole('button', {name: 'Run cell answer', exact: true});
   await run.click();
   const polite = page.locator('[role="log"][aria-live="polite"]');
-  await expect(polite).toContainText('Cell answer ran. 1 console line.');
+  await expect(polite).toContainText('Cell answer finished: 56');
   await expect(run).toBeFocused();
+  const session = await page.context().newCDPSession(page);
+  const tree = await session.send('Accessibility.getFullAXTree');
+  await session.detach();
+  const message = tree.nodes.find(node => node.name?.value === 'Cell answer finished: 56');
+  expect(message).toBeDefined();
+  const entry = tree.nodes.find(node => node.nodeId === message?.parentId);
+  const log = tree.nodes.find(node => node.nodeId === entry?.parentId);
+  expect(log?.role?.value).toBe('log');
+  expect(log?.properties).toContainEqual({name: 'live', value: {type: 'token', value: 'polite'}});
+  const cell = page.getByRole('article', {name: 'Cell answer'});
+  const output = cell.getByRole('region', {name: 'Output of cell answer'});
+  await expect(output.getByRole('list', {name: 'Console output'})).toHaveText('56');
+  const snapshot = await cell.ariaSnapshot();
+  expect(snapshot.indexOf('region "Output of cell answer"')).toBeGreaterThan(
+    snapshot.indexOf('textbox "Source of cell answer"')
+  );
   const chart = page.getByRole('figure', {name: 'Daily rain. bar chart of Rain by Day. Cell weather.'});
   await expect(chart).toBeVisible();
   await expect(chart).toHaveAccessibleDescription('Use Show data to read the chart’s values.');

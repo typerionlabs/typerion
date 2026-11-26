@@ -128,7 +128,10 @@ export function ValueInspector({
     return entry.isPageElement === true
       ? [
           node,
-          computeNote(id, `A page element. Add it to the cell's view to show it: view.append(${entry.name}).`)
+          computeNote(
+            id,
+            `A page element. In TypeScript, import {view} from 'typerion:view' and call view.append(${entry.name}). If the cell has no HTML tab, choose Add HTML view in the diagnostics, then run.`
+          )
         ]
       : [node];
   });

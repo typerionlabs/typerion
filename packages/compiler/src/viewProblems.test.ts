@@ -1,0 +1,44 @@
+import type {Cell} from '@typerionlabs/format';
+import {expect, test} from 'vite-plus/test';
+
+import {computeMissingViewProblems} from '#/viewProblems.ts';
+
+/*
+ * Tests.
+ */
+
+test('a DOM view import offers the missing HTML view and accepts its completed notebook form', () => {
+  const source = "import {view as root} from 'typerion:view';\nroot.append(document.createElement('div'));";
+  const cell = {name: 'plot', language: 'ts', source, shell: undefined} as Cell;
+  const problems = computeMissingViewProblems([cell]);
+  expect(problems).toMatchObject([
+    {cell: 'plot', severity: 'error', code: 'missing-html-view', fixes: [{kind: 'view'}]}
+  ]);
+  expect(source.slice(problems[0]!.span!.from, problems[0]!.span!.to)).toBe('view');
+  expect(computeMissingViewProblems([{...cell, shell: {html: '<div data-view></div>', css: ''}}])).toEqual(
+    []
+  );
+});
+
+test('charts, type imports, other modules and quoted import text need no DOM view', () => {
+  const sources = [
+    "import {chart} from 'typerion:view';\nchart({mark: 'bar'});",
+    "import type {view} from 'typerion:view';",
+    "import {type view} from 'typerion:view';",
+    `const note = "import {view} from 'typerion:view'";`,
+    "import {view} from 'another-package';"
+  ];
+  expect(
+    computeMissingViewProblems(
+      sources.map(
+        (source, index) =>
+          ({
+            name: `cell-${index}`,
+            language: 'ts',
+            source,
+            shell: undefined
+          }) as Cell
+      )
+    )
+  ).toEqual([]);
+});

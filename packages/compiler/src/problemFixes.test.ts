@@ -73,6 +73,33 @@ const BUILD_MS = 60_000;
  */
 
 describe('the fixes a problem offers', () => {
+  it('keeps the DOM view failure actionable until the notebook supplies its HTML', async () => {
+    const notebook = readNotebookFile(`---
+typerion: 1
+---
+\`\`\`ts {#element}
+import {view} from 'typerion:view';
+export const element = document.createElement('p');
+view.append(element);
+\`\`\`
+`).notebook!;
+    const tools = await loadCompileTools();
+    const resolve = async () => ({kind: 'missing'}) as const;
+    const before = await buildNotebook(tools, notebook, resolve);
+    expect(readFixes(before.problems, 'element', 'missing-html-view')).toEqual([
+      {kind: 'view', title: 'Add HTML view'}
+    ]);
+    const after = await buildNotebook(
+      tools,
+      {
+        ...notebook,
+        cells: notebook.cells.map(cell => ({...cell, shell: {html: '<div data-view></div>', css: ''}}))
+      },
+      resolve
+    );
+    expect(after.problems.filter(problem => problem.severity === 'error')).toEqual([]);
+  });
+
   it(
     'imports a name another cell shares, and shares a name a cell keeps to itself, in both languages',
     async () => {

@@ -818,7 +818,7 @@ export function NotebookView({
       return;
     }
     // Coalesced edits keep their failure-only voice when the pressed cell is refused.
-    const speech = pressedReason === undefined ? SPEECH_BY_TRIGGER[active.trigger] : 'failures';
+    const speech = readRunSpeech(active, pressedReason);
     readRunAnnouncer(runs).expect({
       runId,
       speech,
@@ -848,6 +848,16 @@ export function NotebookView({
     setReaderRunId(runId);
     return runId;
   };
+
+  function readRunSpeech(active: RunRequest, pressedReason: string | undefined): RunSpeech {
+    if (pressedReason !== undefined) {
+      return 'failures';
+    }
+    if (active.trigger === 'press' && active.pressedIn === undefined) {
+      return 'batch';
+    }
+    return SPEECH_BY_TRIGGER[active.trigger];
+  }
 
   /** A cell press replaces its changed inputs and readers. Run all deliberately replaces every body. */
   const runNotebook = async (
@@ -1011,7 +1021,23 @@ export function NotebookView({
         subscribeToReveals: listener => editors.subscribeToReveals(cell.name, listener),
         onApplyFix: (_problem, fix) =>
           applyProblemFix(
-            {...languagePage, readCheckedSource: name => selectCell(store.getState(), name)?.checked?.source},
+            {
+              ...languagePage,
+              readCheckedSource: name => selectCell(store.getState(), name)?.checked?.source,
+              addView: name => {
+                const current = readCurrentRows()?.find(candidate => candidate.cell.name === name);
+                if (current === undefined || current.cell.shell !== undefined) {
+                  return;
+                }
+                dispatch(
+                  cellFieldsChanged({
+                    id: current.id,
+                    cell: {...current.cell, shell: {html: '<div data-view></div>', css: ''}}
+                  })
+                );
+                noteCellEdit(name);
+              }
+            },
             cell.name,
             fix
           )

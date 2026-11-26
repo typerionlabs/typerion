@@ -37,6 +37,38 @@ and the check have every module's types. A cell may `await` at its top level, an
   rather than call them.
 - `typerion:<workspace>/<notebook>` imports another notebook's exports, such as `typerion:constants/math`.
 
+## Showing a package element
+
+Exporting a DOM element shares it with other cells. It does not draw it. Import `view` from
+`typerion:view` and append the element to it. If the cell has no **HTML** tab, choose **Add HTML view**
+in its diagnostics, then run the cell. That action adds `<div data-view></div>` in the new tab.
+When copying a cell from **JavaScript packages**, copy its HTML and CSS along with its TypeScript.
+
+In a notebook file, the same working form is:
+
+````markdown
+---
+typerion: 1
+title: 'A page element'
+---
+
+```ts {#element read="code output"}
+import {view} from 'typerion:view';
+
+export const element = document.createElement('p');
+element.textContent = 'Shown in the page';
+view.append(element);
+```
+
+```html {for=element}
+<div data-view></div>
+```
+````
+
+For an Observable Plot figure without custom HTML, call `chart(figure)` from `typerion:view`.
+Typerion uses plain TypeScript, not Observable's `viewof` syntax. For a reactive control, use
+`slider` from `typerion:input` and read its signal with `.get()`.
+
 ## A control and an SVG figure
 
 ````markdown
