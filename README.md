@@ -158,6 +158,9 @@ The quiet sidebar toggle stays at the far left of the top row, centered over the
 Open notebook icons. Its box stays fixed when the column or phone drawer opens and closes.
 The mark and uppercase wordmark sit to its right only while the sidebar is open. Closed, the notebook
 title follows the toggle instead. The real toggle and brand keep their final places from first paint.
+The toggle, mark, wordmark capitals, notebook title, save status and right-side controls share one
+vertical center on desktop and phone. The brand wrapper uses flex layout to avoid an inline baseline
+gap, and the wordmark trims to its cap height where the browser supports `text-box`.
 Notebook and action rows share 0.9 rem text, 0.45 rem vertical padding, a 0.6 rem leading inset and
 2 px gaps. Section icons align with action icons. Notebook links still open in a new tab. The current
 notebook has a soft tint that deepens on hover without changing its size. Touch rows stay at least
@@ -568,6 +571,9 @@ with padding inside the scrolling area and a stable gutter on desktop and phone.
 `render({onClose, onNavigate})`. Use `onClose` after owned work. Before following a same-tab link,
 `onNavigate` removes Settings and its containing phone drawer immediately, before navigation can
 interrupt a sheet's exit. The link keeps ownership of its destination.
+Hosts with deferred sections use `host.slots.loadSettings()` instead. It returns the same section
+list after loading all section code and first-render data. Settings waits for that result before
+showing its navigation, including when opened by a fragment. Nothing loads until Settings is requested.
 Two or more sections show a sidebar on desktop and a section list on phones, with one detail panel
 at a time. Link to `#settings/<id>` on any app page to open a section directly, or `#settings` for the
 default. Ordinary dismissal consumes the Settings fragment without changing the path or query.
