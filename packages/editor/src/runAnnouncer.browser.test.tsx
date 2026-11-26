@@ -80,6 +80,7 @@ test(
     expect(
       await speakDuring(() => userEvent.click(page.getByRole('button', {name: 'Run cell chart'})))
     ).toEqual(['Cell chart failed: Error: No chart today. 1 skipped.']);
+    expect(readPoliteEntries()).toContain('Cell chart failed: Error: No chart today. 1 skipped.');
     await expect
       .element(
         page.getByRole('article', {name: 'Cell chart'}).getByRole('group', {name: 'Error of cell chart'})
@@ -87,7 +88,7 @@ test(
       .toMatchTextContent(/No chart today\./);
     expect(
       await speakDuring(() => userEvent.click(page.getByRole('button', {name: 'Run cell apart'})))
-    ).toEqual(['Cell apart ran. Exports four.']);
+    ).toEqual(['Cell apart finished: four = 4']);
     // `axe` schedules its audit with the platform's timers.
     vi.useRealTimers();
     expect((await axe.run(document.body)).violations).toEqual([]);
@@ -122,9 +123,9 @@ test(
   async () => {
     await openSettled(ONE_FAILURE, 4);
 
-    expect(await speakDuring(pressRunAll)).toEqual([
-      '3 cells ran, 1 failed. First failure: chart. 1 skipped.'
-    ]);
+    const speech = await speakDuring(pressRunAll);
+    expect(speech).toEqual(['3 cells ran, 1 failed. First failure: chart. 1 skipped.']);
+    expect(readPoliteEntries()).toContain(speech[0]);
   },
   TEST_TIMEOUT_MS
 );
@@ -135,7 +136,9 @@ test(
     const opening = recordLiveSpeech();
     const clean = await openSettled(NO_FAILURE, 3);
     expect(await settleSpeech(opening)).toEqual(['No type errors']);
-    expect(await speakDuring(pressRunAll)).toEqual(['3 cells ran.']);
+    const speech = await speakDuring(pressRunAll);
+    expect(speech).toEqual(['3 cells ran, none failed.']);
+    expect(readPoliteEntries()).toContain(speech[0]);
     await clean.unmount();
 
     const failing = recordLiveSpeech();
@@ -196,25 +199,25 @@ test(
 );
 
 test(
-  'repeated identical single-cell runs name their console and exports without moving focus',
+  'repeated single-cell runs speak the result once without moving focus',
   async () => {
     await openSettled(
       notebookOf([
-        ['answer', 'console.log(42);'],
-        ['total', 'export const total = 42;']
+        ['answer', 'console.log(7 * 8);'],
+        ['total', 'export const total = 56;']
       ]),
       2
     );
     const run = page.getByRole('button', {name: 'Run cell answer'});
     for (const attempt of [1, 2]) {
-      expect(await speakDuring(() => userEvent.click(run)), `run ${attempt}`).toEqual([
-        'Cell answer ran. 1 console line.'
-      ]);
+      const speech = await speakDuring(() => userEvent.click(run));
+      expect(speech, `run ${attempt}`).toEqual(['Cell answer finished: 56']);
+      expect(readPoliteEntries()).toContain('Cell answer finished: 56');
       await expect.element(run).toHaveFocus();
     }
     expect(
       await speakDuring(() => userEvent.click(page.getByRole('button', {name: 'Run cell total'})))
-    ).toEqual(['Cell total ran. Exports total.']);
+    ).toEqual(['Cell total finished: total = 56']);
   },
   TEST_TIMEOUT_MS
 );
@@ -231,6 +234,21 @@ test(
         `run ${attempt}`
       ).toEqual(['Run stopped. 1 type error.']);
     }
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'Run all on one cell reports its count and answer, with the named output after its source',
+  async () => {
+    await openSettled(notebookOf([['answer', 'console.log(7 * 8);']]), 1);
+    expect(await speakDuring(pressRunAll)).toEqual(['1 cell ran, none failed. Cell answer finished: 56']);
+    expect(readPoliteEntries()).toContain('1 cell ran, none failed. Cell answer finished: 56');
+    const cell = page.getByRole('article', {name: 'Cell answer'});
+    const source = cell.getByRole('textbox', {name: 'Source of cell answer'}).element();
+    const output = cell.getByRole('region', {name: 'Output of cell answer'}).element();
+    expect(source.compareDocumentPosition(output) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+    await expect.element(cell.getByRole('list', {name: 'Console output'})).toHaveTextContent('56');
   },
   TEST_TIMEOUT_MS
 );
@@ -338,4 +356,10 @@ function failingSource(name: string): string {
 function notebookOf(cells: readonly (readonly [string, string])[]): string {
   const body = cells.map(([name, source]) => `\`\`\`ts {#${name}}\n${source}\n\`\`\``).join('\n\n');
   return `---\ntyperion: 1\ntitle: 'Speech'\nsummary: ''\n---\n\n${body}\n`;
+}
+
+function readPoliteEntries(): readonly string[] {
+  return [...document.querySelectorAll('[role="log"][aria-live="polite"] > div')].map(
+    entry => entry.textContent ?? ''
+  );
 }

@@ -1,6 +1,7 @@
 import {describe, expect, test, vi} from 'vitest';
 
 import {PYODIDE_CORE_FILES, PYODIDE_URL, readPyodideDistribution, readPyodideFile} from '#/distribution.ts';
+import {PythonPackageError} from '#/packageErrors.ts';
 
 /*
  * Constants.
@@ -31,6 +32,29 @@ test("takes a checked reader's bytes for each artifact, asking it by URL and pin
     sha256: PYODIDE_CORE_FILES.wasm.sha256
   });
   expect(fetchFile).not.toHaveBeenCalled();
+});
+
+test.each([
+  async () => {
+    throw new TypeError('The socket connection was closed unexpectedly.');
+  },
+  async () => new Response('', {status: 503}),
+  async () =>
+    new Response(
+      new ReadableStream({
+        start(controller) {
+          controller.error(new TypeError('The download stopped.'));
+        }
+      })
+    )
+])('a failed catalog download stays a network failure and can be tried again', async fetchFile => {
+  const read = vi.fn<typeof fetch>(fetchFile);
+  await expect(readPyodideDistribution(read)).rejects.toMatchObject({
+    code: 'network',
+    name: 'PythonPackageError'
+  });
+  await expect(readPyodideDistribution(read)).rejects.toBeInstanceOf(PythonPackageError);
+  expect(read).toHaveBeenCalledTimes(2);
 });
 
 describe.runIf(IS_CDN_CHECKED)('the pinned CDN, live', () => {
