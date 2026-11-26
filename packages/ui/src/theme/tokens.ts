@@ -225,6 +225,8 @@ export const tokens = defineTokens({
     em140: {value: '1.4em'},
     em100: {value: '1em'},
     em110: {value: '1.1em'},
+    // Michroma's `TYPERION` advances total 15004/2048 em, plus tracking on all eight letters.
+    wordmark: {value: 'calc(7.326171875em + 8 * {letterSpacings.pageBrand})'},
     // The capital-height measure of the body-sized monospace face.
     cap62: {value: '0.62rem'},
     // One line of the element's own text, at its own line height.
@@ -548,6 +550,7 @@ export const semanticTokens = defineSemanticTokens({
     },
     // The narrowest a page title's text gets before it truncates.
     pageTitle: {value: '{sizes.16}'},
+    pageWordmark: {value: '{sizes.wordmark}'},
     dataGrid: {
       row: {value: '{sizes.px30}'},
       rowHeader: {value: '{sizes.14}'},

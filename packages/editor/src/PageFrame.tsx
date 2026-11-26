@@ -149,7 +149,7 @@ function BarStart({
           <div className={wordmark}>
             <Link href={homeHref}>
               <BrandMark size={BRAND_MARK_SIZE} />
-              Typerion
+              <span>Typerion</span>
             </Link>
           </div>
         )}
@@ -455,7 +455,8 @@ const wordmark = css({
     textTransform: 'uppercase',
     color: 'text',
     textDecoration: 'none',
-    whiteSpace: 'nowrap'
+    whiteSpace: 'nowrap',
+    '& > span': {width: 'pageWordmark', flex: 'none'}
   }
 });
 

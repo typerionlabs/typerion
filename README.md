@@ -161,6 +161,9 @@ title follows the toggle instead. The real toggle and brand keep their final pla
 The toggle, mark, wordmark capitals, notebook title, save status and right-side controls share one
 vertical center on desktop and phone. The brand wrapper uses flex layout to avoid an inline baseline
 gap, and the wordmark trims to its cap height where the browser supports `text-box`.
+Both wordmarks reserve Michroma's final glyph advances plus letter spacing, so even a late font
+reselection leaves their link boxes still. Headings keep `font-display: optional`, since matching an
+average character width cannot match every title. See `packages/ui/fonts/README.md` for the derivation.
 Notebook and action rows share 0.9 rem text, 0.45 rem vertical padding, a 0.6 rem leading inset and
 2 px gaps. Section icons align with action icons. Notebook links still open in a new tab. The current
 notebook has a soft tint that deepens on hover without changing its size. Touch rows stay at least
