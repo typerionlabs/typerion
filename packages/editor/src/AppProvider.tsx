@@ -1,4 +1,4 @@
-import {QueryClientProvider} from '@tanstack/react-query';
+import {QueryClientProvider, useQuery} from '@tanstack/react-query';
 import type {QueryClient} from '@tanstack/react-query';
 import {
   createContext,
@@ -7,6 +7,7 @@ import {
   useContext,
   useEffect,
   useEffectEvent,
+  useId,
   useLayoutEffect,
   useRef,
   useState
@@ -99,7 +100,7 @@ export function AppProvider({
       <Provider store={store}>
         <AppContext value={{host, drafts, openSettings, readPreferences, restorePreferences}}>
           {children}
-          <SettingsLayer sections={host.slots?.settings} />
+          <SettingsLayer sections={host.slots?.settings} loadSections={host.slots?.loadSettings} />
         </AppContext>
       </Provider>
     </QueryClientProvider>
@@ -145,7 +146,13 @@ function useSettingsOpener(store: AppStore, host: EditorHost): () => void {
  * Helpers.
  */
 
-function SettingsLayer({sections}: {sections: NonNullable<EditorHost['slots']>['settings']}) {
+function SettingsLayer({
+  sections,
+  loadSections
+}: {
+  sections: NonNullable<EditorHost['slots']>['settings'];
+  loadSections: NonNullable<EditorHost['slots']>['loadSettings'];
+}) {
   const {host} = useApp();
   const pathname = host.usePathname();
   const hash = host.useHash();
@@ -154,7 +161,19 @@ function SettingsLayer({sections}: {sections: NonNullable<EditorHost['slots']>['
   const selected = useAppSelector(selectSettingsSection);
   const dispatch = useAppDispatch();
   const shouldPreserveAddress = useRef(false);
-  if (!hasOpened) {
+  const preparationId = useId();
+  const prepared = useQuery({
+    queryKey: ['settings-sections', preparationId],
+    queryFn: loadSections ?? (() => sections ?? []),
+    enabled: hasOpened && loadSections !== undefined,
+    staleTime: Number.POSITIVE_INFINITY,
+    gcTime: 0,
+    retry: false
+  });
+  if (prepared.isError) {
+    throw prepared.error;
+  }
+  if (!hasOpened || (loadSections !== undefined && prepared.isPending)) {
     return undefined;
   }
   return (
@@ -182,7 +201,7 @@ function SettingsLayer({sections}: {sections: NonNullable<EditorHost['slots']>['
         }}
         selected={selected}
         onSectionChange={section => dispatch(settingsSectionChanged(section))}
-        sections={sections}
+        sections={loadSections === undefined ? sections : prepared.data}
       />
     </Suspense>
   );
