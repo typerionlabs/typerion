@@ -2358,7 +2358,9 @@ async function editDataAmount(grid: Locator, value: string): Promise<void> {
   await expect.element(cell).toHaveFocus();
   await userEvent.keyboard('{Enter}');
   await userEvent.fill(page.getByRole('textbox', {name: 'Value', exact: true}), value);
-  await userEvent.keyboard('{Enter}');
+  // Return from the temporary growth row before another control takes focus and removes it.
+  await userEvent.keyboard('{Enter}{ArrowUp}');
+  await expect.element(cell).toHaveFocus();
 }
 
 function readRunStamp(): string | undefined {

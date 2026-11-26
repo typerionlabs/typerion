@@ -1554,7 +1554,8 @@ Python, R and SQL run in workers and are not counted as lost frame-thread bodies
 Hidden tabs suspend the watch, and a delayed first ping starts its own silence deadline.
 
 Quick data edits share one run for the edited cells and their readers. Repairing a misfit value
-resumes requests held by that data.
+resumes requests held by that data, using the latest edits to their other inputs and keeping their
+control values.
 
 In Edit, executable changes from a newer saved notebook run changed and added cells with their
 readers, without restarting unrelated bodies. In Preview, saved updates wait for Update preview.
