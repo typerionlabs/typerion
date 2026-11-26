@@ -86,6 +86,24 @@ test('cards sit two a row at most, and one a row where two would not fit', async
   expect(second!.getBoundingClientRect().top).toBeGreaterThan(first!.getBoundingClientRect().top);
 });
 
+test('a preview reserves its title row before the streamed text arrives', async () => {
+  const screen = await render(
+    <CardGrid label="Published notebooks">
+      <Card href="/notebooks/orbits" title="Orbit periods" preview={<img alt="" width={40} height={21} />} />
+    </CardGrid>
+  );
+  const card = screen.getByRole('listitem').element();
+  const text = card.lastElementChild!;
+  text.remove();
+  try {
+    const pendingHeight = card.getBoundingClientRect().height;
+    card.append(text);
+    expect(card.getBoundingClientRect().height).toBe(pendingHeight);
+  } finally {
+    card.append(text);
+  }
+});
+
 test('in forced colors, where tints are dropped, a hover and a press still show by the edge, and focus by its ring', async () => {
   await emulateReaderMode('forced colors');
   const screen = await render(

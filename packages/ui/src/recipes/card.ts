@@ -26,6 +26,12 @@ export const cardRecipe = defineSlotRecipe({
       boxSizing: 'border-box',
       display: 'flex',
       flexDirection: 'column',
+      // A streamed preview can arrive before its text. Every card keeps at least one title line.
+      '&[data-has-preview]': {
+        display: 'grid',
+        alignContent: 'start',
+        gridTemplateRows: 'auto minmax(calc(1lh + 2 * token(spacing.card.block)), auto)'
+      },
       minWidth: '0',
       overflow: 'hidden',
       color: 'text',
@@ -57,6 +63,7 @@ export const cardRecipe = defineSlotRecipe({
       '& img': {display: 'block', width: 'pct100', height: 'auto'}
     },
     text: {
+      gridRow: '2',
       display: 'flex',
       flexDirection: 'column',
       gap: 'card.gap',

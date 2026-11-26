@@ -1625,6 +1625,7 @@ uses it directly. Public hosts use the same recipe and `PageHeading` from the re
 `layout="listing"` and `ledeWidth="full"`. Listing titles reserve the same 44 px row with or without
 a brand mark. `Card` and `CardGrid` serve every notebook listing. The grid has two columns only when
 each can be at least 352 px wide, with a 12 px gap. Preview images reserve their aspect ratio before loading.
+Preview cards also reserve one title line and its padding before the streamed text arrives.
 
 In read mode, prose, standalone and table controls, and small tables start at the centered 704 px reading
 column's left edge. A table wider than that column expands symmetrically up to the visual column,
