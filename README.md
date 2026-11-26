@@ -1604,7 +1604,7 @@ uses it directly. Public hosts use the same recipe and `PageHeading` from the re
 a brand mark. `Card` and `CardGrid` serve every notebook listing. The grid has two columns only when
 each can be at least 352 px wide, with a 12 px gap. Preview images reserve their aspect ratio before loading.
 
-In read mode, prose, standalone controls, and small tables start at the centered 704 px reading
+In read mode, prose, standalone and table controls, and small tables start at the centered 704 px reading
 column's left edge. A table wider than that column expands symmetrically up to the visual column,
 then scrolls inside its own box. Figures keep their centered visual column. An article's title
 shares the reading column. A draft's title stays at the page edge in both Edit and Preview, so

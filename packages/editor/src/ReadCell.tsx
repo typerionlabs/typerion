@@ -170,7 +170,8 @@ function ReadOutput({
   readonly canStop: boolean;
 }) {
   const {cell} = entry;
-  const figure = computeFigure(cell, run, runtime.sandboxOrigin, readFigure(run.display), {
+  const drawing = readFigure(run.display);
+  const figure = computeFigure(cell, run, runtime.sandboxOrigin, drawing, {
     onQueryTable: runtime.onQueryTable,
     onRedrawChart: runtime.onRedrawChart,
     onPickRows: rowIds => runtime.onPickRows(cell.name, rowIds),
@@ -188,8 +189,7 @@ function ReadOutput({
         />
       </div>
     );
-  // A view lays its controls out under its frame itself. Others run as wide as what they drive.
-  const controlsWidth = figure === undefined ? 'prose' : 'figure';
+  const controlsWidth = drawing === undefined ? 'prose' : 'figure';
   const controls = cellControls !== undefined && renderView === undefined && (
     <div className={controlsArea} data-width={controlsWidth}>
       {cellControls}
