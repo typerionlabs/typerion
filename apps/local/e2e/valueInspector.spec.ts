@@ -63,18 +63,43 @@ export const reference = {sigma: STEFAN_BOLTZMANN_CONSTANT, c: SPEED_OF_LIGHT, p
   await expect(readRow(page, 'constants', 'phi')).toContainText('1.618033988749895');
 });
 
-test('authored data keeps its numeric precision in edit and read output', async ({page}) => {
+test('authored data keeps its numeric precision in the editable grid, read table and importing cell', async ({
+  page
+}) => {
   await openNotebookText(
     page,
     'authored-precision.typerion.md',
-    HEADER + '\n```csv {#measured}\nvalue\n1.618033988749895\n5.670374419e-8\n```\n'
+    HEADER +
+      `
+\`\`\`csv {#measured}
+value
+1.618033988749895
+5.670374419e-8
+\`\`\`
+
+\`\`\`ts {#imported}
+import {rows} from 'cell:measured';
+export const phi = rows[0].value;
+export const sigma = rows[1].value;
+\`\`\`
+`
   );
-  const values = page.getByRole('table').filter({visible: true}).getByRole('cell');
-  await expect(values.nth(0)).toHaveText('1.618033988749895');
-  await expect(values.nth(1)).toHaveText('5.670374419 × 10⁻⁸');
+  const grid = page.getByRole('grid', {name: 'Data of cell measured', exact: true});
+  await expect(grid.getByRole('gridcell', {name: '1.618033988749895', exact: true})).toBeVisible();
+  await expect(grid.getByRole('gridcell', {name: '5.670374419 × 10⁻⁸', exact: true})).toBeVisible();
+  await runCell(page, 'imported');
+  await expect(readRow(page, 'imported', 'phi')).toContainText('1.618033988749895');
+  await expect(readRow(page, 'imported', 'sigma')).toContainText('5.670374419 × 10⁻⁸');
   await choosePreview(page);
+  const values = page
+    .getByRole('region', {name: 'Output of cell measured', exact: true})
+    .getByRole('table')
+    .getByRole('cell');
   await expect(values.nth(0)).toHaveText('1.618033988749895');
   await expect(values.nth(1)).toHaveText('5.670374419 × 10⁻⁸');
+  const imported = page.getByLabel('Values of cell imported', {exact: true}).filter({visible: true});
+  await expect(imported.getByRole('row', {name: /^phi = /})).toContainText('1.618033988749895');
+  await expect(imported.getByRole('row', {name: /^sigma = /})).toContainText('5.670374419 × 10⁻⁸');
 });
 
 test('exported Plot and Inputs elements explain the view without drawing, in edit and read mode', async ({
