@@ -65,7 +65,6 @@ export const WRITE_ERROR_CODES = [
   'reserved-key',
   'unwritable-attribute',
   'unwritable-prose',
-  'trailing-whitespace',
   'unwritable-character',
   'read-back-differs'
 ] as const;

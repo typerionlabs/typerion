@@ -51,9 +51,15 @@ const WHITESPACE = /\s/;
 /** Throws `NotebookWriteError` for a notebook no file can hold. */
 export function writeNotebookFile(notebook: Notebook): string {
   checkNotebook(notebook);
+  const writable = {
+    ...notebook,
+    cells: notebook.cells.map(cell =>
+      cell.language === 'md' ? {...cell, source: cell.source.trimEnd()} : cell
+    )
+  };
   const closing = writeClosingBlocks(notebook);
   const lastIndex = notebook.cells.length - 1;
-  const cells = notebook.cells.map((cell, index) => {
+  const cells = writable.cells.map((cell, index) => {
     const isLast = index === lastIndex && closing.length === 0;
     return writeCell(cell, isLast ? 'last' : 'followed');
   });
@@ -64,7 +70,7 @@ export function writeNotebookFile(notebook: Notebook): string {
       'The notebook holds a NUL byte or a carriage return, which a notebook file reads differently.'
     );
   }
-  checkReadsBack(notebook, text);
+  checkReadsBack(writable, text);
   return text;
 }
 
@@ -239,12 +245,6 @@ function checkBraces(cell: Cell, attributes: readonly Attribute[]): void {
 
 function checkProse(cell: TextCell, placement: TextPlacement): void {
   const {source} = cell;
-  if (source.trimEnd() !== source) {
-    throw new NotebookWriteError(
-      'trailing-whitespace',
-      `Text cell "${cell.name}" ends with whitespace, which a reader drops.`
-    );
-  }
   const probeFrom = source.split('\n').length + 1;
   const text = placement === 'followed' ? `${source}\n\n${PROBE}` : source;
   const blocks = splitBody(text).blocks.filter(block => block.kind !== 'prose');

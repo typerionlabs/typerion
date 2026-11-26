@@ -5,6 +5,9 @@
 
 import {
   computeNativeNotebookPath,
+  describeMissingNameImport,
+  findMissingNameImport,
+  readMissingName,
   listNativeImports,
   listPythonCellImports,
   listRCellImports,
@@ -2249,7 +2252,7 @@ async function runCell(execution: ExecutionAuthority, step: ExecutableStep): Pro
       runId,
       name,
       durationMs: performance.now() - startedAt,
-      error: describeError(mount.error),
+      error: explainMissingNameError(execution, name, describeError(mount.error)),
       ...readFailureMetadata(mount.error)
     });
     return 'failed';
@@ -2493,7 +2496,7 @@ async function runLaneCell(execution: ExecutionAuthority, step: LaneStep): Promi
       runId,
       name,
       durationMs,
-      error: describeLaneError(error),
+      error: explainMissingNameError(execution, name, describeLaneError(error)),
       ...readLaneFailureMetadata(result, error),
       ...cellRun.controls.describeKept()
     });
@@ -3385,7 +3388,7 @@ function failCellModule(
     runId,
     name,
     durationMs,
-    error: failure,
+    error: explainMissingNameError(cellRun.execution, name, failure),
     ...readFailureMetadata(error)
   };
   if (keepsControls) {
@@ -4513,6 +4516,27 @@ function listImportedPackagePins(step: TypeScriptStep, execution: ExecutionAutho
 /** Cut to the cap a message holds, so a cell's huge error still reaches the host. */
 function describeError(error: unknown): string {
   return formatError(error, cellNameByModuleUrl).slice(0, MAX_ERROR_LENGTH);
+}
+
+function explainMissingNameError(execution: ExecutionAuthority, cellName: string, message: string): string {
+  const name = readMissingName(message);
+  if (name === undefined) {
+    return message;
+  }
+  const cells = execution.steps.map(step => {
+    if ('source' in step) {
+      return {
+        name: step.name,
+        language: step.language === 'python' ? ('py' as const) : ('r' as const),
+        source: step.source
+      };
+    }
+    return {name: step.name, language: 'ts' as const, source: 'javascript' in step ? step.javascript : ''};
+  });
+  const line = findMissingNameImport(cells, cellName, name);
+  return line === undefined
+    ? message
+    : `${message}\n${describeMissingNameImport(line)}`.slice(0, MAX_ERROR_LENGTH);
 }
 
 /** @sideEffect Exposes actual queued and running work without a wall-clock settling guess. */
