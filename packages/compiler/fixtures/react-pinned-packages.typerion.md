@@ -15,6 +15,10 @@ function Counter() {
 mount(<Counter />);
 ```
 
+```html {for=counter}
+<div data-view></div>
+```
+
 ```toml {.lock}
 [npm]
 react = "19.2.0"

@@ -20,6 +20,28 @@ test('a DOM view import offers the missing HTML view and accepts its completed n
   );
 });
 
+test.each([
+  ['typerion:view', 'canvas'],
+  ['typerion:view', 'legend'],
+  ['typerion:view', 'caption'],
+  ['typerion:view', 'readout'],
+  ['typerion:view', 'size'],
+  ['typerion:react', 'mount']
+])('%s %s requires the same cell’s shell even through an alias', (module, helper) => {
+  const cell = {
+    name: 'comparison',
+    language: 'ts',
+    source: `import {${helper} as draw} from '${module}';\ndraw('Monthly difference');`,
+    shell: undefined
+  } as Cell;
+  expect(computeMissingViewProblems([cell])).toMatchObject([
+    {cell: 'comparison', code: 'missing-html-view', message: expect.stringContaining(helper)}
+  ]);
+  expect(computeMissingViewProblems([{...cell, shell: {html: '<div data-view></div>', css: ''}}])).toEqual(
+    []
+  );
+});
+
 test('charts, type imports, other modules and quoted import text need no DOM view', () => {
   const sources = [
     "import {chart} from 'typerion:view';\nchart({mark: 'bar'});",

@@ -10,6 +10,7 @@ import {AppProvider} from '#/AppProvider.tsx';
 import {createDeferred} from '#/async.fixture.ts';
 import type {SaveState} from '#/draftSaver.ts';
 import {createMemoryHost, OTHER_ID, SAMPLE_ID} from '#/host.fixture.ts';
+import {observeDeferredSpeech, recordLiveSpeech} from '#/liveSpeech.fixture.ts';
 import {NotebookMenu} from '#/NotebookMenu.tsx';
 import {PageFrame} from '#/PageFrame.tsx';
 import {SaveStatus} from '#/SaveStatus.tsx';
@@ -437,17 +438,31 @@ test('a synchronous action result expires and the same action can report again',
   await expect.element(status).toHaveTextContent('Saved text ready');
 });
 
-test('cancelling deletion keeps the notebook and restores focus to its menu', async () => {
-  const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
-  await render(row(host, new QueryClient(), removeFrom(host.store)));
-  const original = await host.store.open(SAMPLE_ID);
-  await openDelete();
-  await expect.element(page.getByText("You can't get it back.")).toBeVisible();
-  await userEvent.click(page.getByRole('button', {name: 'Keep it'}));
-  await expect.element(page.getByRole('alertdialog')).not.toBeInTheDocument();
-  await expect.element(page.getByRole('button', {name: 'More for Circle'})).toHaveFocus();
-  expect(await host.store.open(SAMPLE_ID)).toEqual(original);
-});
+test.each(['Keep it', 'Escape', 'unarmed Escape'] as const)(
+  '%s keeps the notebook without contradictory feedback and restores menu focus',
+  async path => {
+    const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+    await render(row(host, new QueryClient(), removeFrom(host.store)));
+    const original = await host.store.open(SAMPLE_ID);
+    if (path === 'unarmed Escape') {
+      await page.getByRole('button', {name: 'More for Circle'}).click();
+    } else {
+      await openDelete();
+      await expect.element(page.getByText("You can't get it back.")).toBeVisible();
+    }
+    const speech = watchDeletionSpeech();
+    if (path === 'Keep it') {
+      await page.getByRole('button', {name: 'Keep it'}).click();
+    } else {
+      await userEvent.keyboard('{Escape}');
+    }
+    await observeDeferredSpeech();
+    await expect.element(page.getByRole('alertdialog')).not.toBeInTheDocument();
+    await expect.element(page.getByRole('button', {name: 'More for Circle'})).toHaveFocus();
+    expect(await host.store.open(SAMPLE_ID)).toEqual(original);
+    expect(speech.read()).not.toContain('Delete canceled.');
+  }
+);
 
 test("a host's deletion consequence replaces the default sentence for the notebook it names", async () => {
   const memory = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
@@ -513,11 +528,14 @@ test('confirming closes the dialog before the removal finishes', async () => {
     })
   );
   await openDelete();
+  const speech = watchDeletionSpeech();
   await userEvent.click(page.getByRole('button', {name: 'Delete', exact: true}));
   await expect.element(page.getByRole('alertdialog')).not.toBeInTheDocument();
   expect(await host.store.open(SAMPLE_ID)).toBeDefined();
   gate.resolve();
   await expect.poll(() => host.store.open(SAMPLE_ID)).toBeUndefined();
+  await observeDeferredSpeech();
+  expect(speech.read()).not.toContain('Delete canceled.');
 });
 
 test('a failed deletion keeps the notebook and allows a retry', async () => {
@@ -526,6 +544,7 @@ test('a failed deletion keeps the notebook and allows a retry', async () => {
   const original = await host.store.open(SAMPLE_ID);
   await render(row(host, new QueryClient(), remove));
   await openDelete();
+  const speech = watchDeletionSpeech();
   await userEvent.click(page.getByRole('button', {name: 'Delete', exact: true}));
   await expect.element(page.getByRole('alert')).toHaveTextContent('Storage is unavailable.');
   expect(await host.store.open(SAMPLE_ID)).toEqual(original);
@@ -533,6 +552,8 @@ test('a failed deletion keeps the notebook and allows a retry', async () => {
   await userEvent.click(page.getByRole('button', {name: 'Delete', exact: true}));
   await expect.element(page.getByRole('alertdialog')).not.toBeInTheDocument();
   expect(await host.store.open(SAMPLE_ID)).toBeUndefined();
+  await observeDeferredSpeech();
+  expect(speech.read()).not.toContain('Delete canceled.');
 });
 
 test('a retired store finishing deletion cannot close its successor dialog', async () => {
@@ -864,4 +885,15 @@ function removeFrom(store: NotebookStore): (id: string) => Promise<void> {
   return async id => {
     await store.remove(id);
   };
+}
+
+/** @sideEffect Records deletion feedback and controls its deferred announcements until test cleanup. */
+function watchDeletionSpeech() {
+  const speech = recordLiveSpeech();
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+  onTestFinished(() => {
+    speech.stop();
+    vi.useRealTimers();
+  });
+  return speech;
 }

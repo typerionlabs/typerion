@@ -35,8 +35,11 @@ test('a new notebook checks and runs a TypeScript cell in its sandbox, and a rel
   const notebookPath = new URL(page.url()).pathname;
 
   const source = page.locator('.cm-content[aria-label="Source of cell cell-1"]');
+  await expect(source).toBeFocused();
+  await expect(source.locator('.cm-placeholder')).toBeVisible();
   await source.click();
   await page.keyboard.type(MISTYPED_SOURCE);
+  await expect(source.locator('.cm-placeholder')).toHaveCount(0);
   await expect(
     page.getByRole('status').filter({has: page.getByText(/^1 type error · \d+ ms$/)})
   ).toBeVisible();

@@ -31,11 +31,12 @@ import {setDiagnostics} from '@codemirror/lint';
 import type {Diagnostic} from '@codemirror/lint';
 import {Compartment, EditorSelection, EditorState, Transaction} from '@codemirror/state';
 import type {Extension} from '@codemirror/state';
-import {drawSelection, EditorView, keymap, lineNumbers, tooltips} from '@codemirror/view';
+import {drawSelection, EditorView, keymap, lineNumbers, placeholder, tooltips} from '@codemirror/view';
 import {tags} from '@lezer/highlight';
 import type {CellLanguage} from '@typerionlabs/format';
 
 import {completeBibtex} from '#/bibtexCompletion.ts';
+import {EDITOR_PROMPTS} from '#/cellEditorPrompt.ts';
 import type {CellProblem} from '#/cellProblems.ts';
 import {citationCompletionSource, noteCompletionSource} from '#/citationCompletion.ts';
 import {EDITOR_KEYBOARD_HINT_ID} from '#/EditorKeyboardHint.tsx';
@@ -154,6 +155,7 @@ export function createCellEditorView(options: {
   const {parent, source, label, language, keyBindings, onSourceChange, onRun, languageService, citations} =
     options;
   const labelCompartment = new Compartment();
+  const prompt = EDITOR_PROMPTS[language];
   const keyBindingsCompartment = new Compartment();
   const historyCompartment = new Compartment();
   let appliedKeyBindings = keyBindings;
@@ -176,6 +178,7 @@ export function createCellEditorView(options: {
       extensions: [
         language === 'md' ? [] : lineNumbers(),
         language === 'md' || language === 'bibtex' ? EditorView.lineWrapping : [],
+        prompt === undefined ? [] : placeholder(prompt),
         historyCompartment.of(history()),
         drawSelection(),
         indentOnInput(),
