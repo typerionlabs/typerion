@@ -13,3 +13,7 @@ export const radius = slider({min: 1, max: 10, value: 2});
 export const area = computed(() => Math.PI * radius.get() ** 2);
 caption(area);
 ```
+
+```html {for=controls}
+<div data-view></div>
+```

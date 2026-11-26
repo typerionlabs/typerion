@@ -37,6 +37,8 @@ export type RecordedViewSnapshot = {
   readonly frameCssHash: string;
   readonly cells: ReadonlyMap<string, RecordedCellSnapshot>;
   readonly omitted: readonly string[];
+  /** Visible figures that never reported a completed drawing during recording. */
+  readonly unfinishedOutputs?: readonly string[] | undefined;
 };
 
 /** A record a page can show, beside how its frame heights stand. */
@@ -136,7 +138,8 @@ export const serializedRecordedViewSchema = v.strictObject({
   notebookHash: recordedHashSchema,
   frameCssHash: recordedHashSchema,
   cells: v.pipe(v.array(v.strictTuple([textSchema, serializedCellSchema])), v.readonly()),
-  omitted: v.pipe(v.array(textSchema), v.readonly())
+  omitted: v.pipe(v.array(textSchema), v.readonly()),
+  unfinishedOutputs: v.optional(v.pipe(v.array(textSchema), v.readonly()))
 });
 
 /*

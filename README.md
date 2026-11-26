@@ -757,9 +757,12 @@ their values have run or can cross languages.
 A reader page records itself for a recorder that drives it. `preparePageRecording(page)` from
 `@typerionlabs/run/record` marks a Playwright page before it navigates, and `recordPage(page, {runTimeoutMs})`
 waits for the page's cells, sweeps each view and figure frame from 200 to 1,000 px wide, and answers
-the manifest and its assets. A cell whose frame never loads is recorded without its height and named
-in `unsized`, and a cell that never finished in `stuck`, for the caller to accept or refuse. The page takes part only when its `NotebookReader` has a
-`recordingIdentity`: it then runs every cell at once and keeps each cell's first result. A reader
+the manifest and its assets. `manifest.unfinishedOutputs` names visible figures that did not report
+a completed drawing within 30 seconds, including a frame that attached but never drew. An empty list
+confirms that visible figures finished drawing. An older manifest without the field makes no such claim.
+A cell whose frame never loads is also named in `unsized`, and a cell that never finished in `stuck`.
+The caller decides whether to keep those results. The page takes part only when its `NotebookReader`
+has a `recordingIdentity`: it then runs every cell at once and keeps each cell's first result. A reader
 given that record as `record` shows it before its runtime exists, each frame's box at its recorded
 height. `readFramePagesText()` from `@typerionlabs/runtime/pages` is the text a host hashes for
 `frameCssHash`.
@@ -1772,7 +1775,9 @@ Refusal reasons remain in a named note in the cell, and runtime errors in a name
 another live announcement. Both remain readable in a text cell's prose and editing modes.
 Data work coalesced with a refused cell run announces only new failures, not a second success summary.
 Cell deletion announces “Press again to delete.” once per attempt and keeps the menu open with
-“Confirm delete” as its visible action. Canceling announces “Delete canceled.”
+“Confirm delete” as its visible action. Leaving an armed delete with Escape, an outside click, or
+moving the pointer or focus away announces “Delete canceled.” once. Completing deletion, closing an
+unarmed menu, and letting confirmation expire stay quiet.
 
 Figures expose their cell name and the drawing's accessible name outside the sandbox. Authored chart
 descriptions, Plotly alt text and SVG descriptions take precedence over generated names. Otherwise

@@ -32,10 +32,13 @@ such as `jq -r '.cells[] | .cell_type, (.source | join(""))' notebook.ipynb`.
   `fig, ax = plt.subplots()`, and set a style in the cell that draws with it.
 - **Controls instead of widgets.** `ipywidgets` and `mo.ui` become `typerion.input`'s controls, which
   are the value itself in Python. See `inputs`.
-- **A call shows output, not the last expression.** `plt.show()`, `display(df)` and a marimo cell's
-  last expression become `chart(figure)` or `table(frame)` from `typerion.view`. A cell shows one, so
-  split a cell that shows two. Python's `chart` draws a Matplotlib or Plotly figure or an Altair
-  chart. See `charts`.
+- **A call shows output, not the last expression.** Python does not show `df.head()` or another
+  final expression automatically. Use `print(value)` for text in the cell's log, or import
+  `table` from `typerion.view` and call `table(df.head())` for a data frame. To share a value with
+  later cells, assign it to a name and list that name in `__all__`. `plt.show()`, `display(df)` and
+  a marimo cell's last expression become `chart(figure)` or `table(frame)` from `typerion.view`.
+  A cell shows one, so split a cell that shows two. Python's `chart` draws a Matplotlib or Plotly
+  figure or an Altair chart. See `charts`.
 - **Axis limits that fit every setting.** If the original fixes its axis limits, check they still fit
   once its sliders reach their ends, and widen them or fit them to the data.
 - **Text cells instead of Markdown cells.** A Jupyter Markdown cell or a marimo `mo.md(…)` becomes a
@@ -43,7 +46,9 @@ such as `jq -r '.cells[] | .cell_type, (.source | join(""))' notebook.ipynb`.
   in camel case. See `text`.
 - **Columns by key when you set them.** `df.price = …` can't create a column, as pandas does
   anywhere: write `df['price'] = …`. Reading `df.price` is fine.
-- **Imports instead of installs.** Drop `%pip`, `!pip` and `micropip` lines: import a package by name.
+- **Plain Python instead of notebook magics.** Remove `%matplotlib inline`, `%%time`, `%pip` and
+  `!pip install` lines. Notebook magics and shell commands are not Python. Import packages by name
+  instead of installing them, and show a figure with `chart(figure)` from `typerion.view`.
   Pyodide's own packages, such as NumPy and pandas, need nothing more. Any other PyPI package needs a
   pin in the lock, which the editor writes the first time it checks the cell. The check can't look a
   package up itself: until it's pinned, it reports "No package pinned in this notebook provides

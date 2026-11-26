@@ -42,9 +42,6 @@ _SHARE_HINTS = {
 # The most of a bad `__all__` an error repeats.
 _MAX_SHOWN = 200
 
-# Expressions that may do something, so a cell may end in one on purpose.
-_ACTING_NODES = (ast.Call, ast.Await, ast.NamedExpr, ast.Yield, ast.YieldFrom)
-
 # The cell whose code is running, which every task it starts inherits, so its printing stays its own.
 _running_cell = contextvars.ContextVar('typerion_running_cell', default=None)
 _running_generation = contextvars.ContextVar('typerion_running_generation', default=None)
@@ -775,6 +772,9 @@ class _CellStream(io.TextIOBase):
         generation = _running_generation.get()
         if cell is None:
             return len(text)
+        state = _reader_files.get()
+        if state is not None and text:
+            state['has_printed'] = True
         owner = (cell, generation)
         *lines, rest = (self._partial.pop(owner, '') + text).split('\n')
         if rest:
@@ -897,7 +897,7 @@ async def run_cell(cell_name, module_path, source, inputs, live_paths, generatio
     file_state = {
         'kept': file_controls, 'scope': file_scope, 'records': [], 'next_id': 0, 'labels': [],
         'controls': controls,
-        'source': source, 'bindings': None, 'is_body': True,
+        'source': source, 'bindings': None, 'is_body': True, 'has_printed': False,
         'module_path': module_path, 'generation': generation
     }
     file_token = _reader_files.set(file_state)
@@ -909,15 +909,24 @@ async def run_cell(cell_name, module_path, source, inputs, live_paths, generatio
         namespace = {'__name__': module_path}
         _relink_data(folder)
         os.chdir(folder)
-        await eval_code_async(source, globals=namespace, filename=_CELL_FILE_PREFIX + cell_name, return_mode='none')
+        # Capture the result once without printing it, including calls such as `df.head()`.
+        value = await eval_code_async(
+            source, globals=namespace, filename=_CELL_FILE_PREFIX + cell_name,
+            return_mode='last_expr', quiet_trailing_semicolon=False
+        )
         if owner['pending_pick'] is not None:
             prepared = await controls.prepareChart()
             owner['pending_pick']._resolve(prepared.to_py())
         result = _shared_of(namespace, module_path)
         result['fileControls'] = file_state['records']
-        unshown = _unshown_value(source)
-        if unshown is not None:
-            _printer[0](cell_name, generation, 'warn', unshown)
+        if (
+            value is not None and owner['face_kind'] is None
+            and not result['exports'] and not result['code']
+            and not file_state['has_printed'] and file_state['next_id'] == 0
+        ):
+            unshown = _unshown_value(source, value)
+            if unshown is not None:
+                _printer[0](cell_name, generation, 'warn', unshown)
         if owner['display'] is not None:
             result['display'] = owner['display']
         outcome = 'finished'
@@ -925,6 +934,11 @@ async def run_cell(cell_name, module_path, source, inputs, live_paths, generatio
     except _CellError as error:
         return {'error': str(error), 'fileControls': file_state['records']}
     except BaseException as error:
+        if isinstance(error, SyntaxError) and error.text is not None and error.text.lstrip().startswith(('%', '!')):
+            return {
+                'error': 'Notebook magics are not Python: remove this line and import packages by name instead of installing them.',
+                'fileControls': file_state['records']
+            }
         # A reader that opens through `open()`, as pandas does, keeps the path the cell gave it. Ask
         # before the traceback is formatted, which opens files of its own.
         is_unopened_read = _check_unopened_read(error)
@@ -956,23 +970,17 @@ async def run_cell(cell_name, module_path, source, inputs, live_paths, generatio
         _schema_owner.reset(schema_token)
 
 
-def _unshown_value(source):
-    # A cell that ends in a bare value, such as `df`, shows nothing, where other notebooks would show
-    # it. A call, an await or a `:=` may be doing something, so it is left alone, and so are `...`
-    # and a string, which stand for a placeholder or a note.
-    try:
-        tree = ast.parse(source)
-    except SyntaxError:
-        return None
+def _unshown_value(source, value):
+    tree = ast.parse(source)
     last = tree.body[-1] if tree.body else None
     if not isinstance(last, ast.Expr):
         return None
-    value = last.value
-    if isinstance(value, ast.Constant) and (value.value is Ellipsis or isinstance(value.value, str)):
-        return None
-    if any(isinstance(node, _ACTING_NODES) for node in ast.walk(value)):
-        return None
-    return f"Line {last.lineno}: this value isn't shown. Pass it to table(…) or chart(…), or remove it."
+    expression = ast.get_source_segment(source, last.value)
+    if expression is None or len(expression) > _MAX_SHOWN or '\n' in expression:
+        expression = '...'
+    if _library(value) in ('pandas', 'polars') and type(value).__name__ == 'DataFrame':
+        return f"This data frame was not shown: import table with `from typerion.view import table` and call `table({expression})`."
+    return f"This value was not shown: use `print({expression})` to print it, or assign it to a name and add that name to `__all__` to share it."
 
 
 def _patch_http():
