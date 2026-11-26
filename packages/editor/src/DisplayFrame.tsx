@@ -39,6 +39,12 @@ import {css} from '#styled-system/css/index.js';
  * Types.
  */
 
+type SavedFigureImage = {
+  readonly owner: DeferredFigure;
+  readonly url: string;
+  readonly description: string;
+};
+
 /** How the frame's chart library has loaded: first try, after its one fresh frame, or not at all. */
 type LibraryLoad = 'loading' | 'retried' | 'failed';
 
@@ -132,33 +138,29 @@ export function DisplayFrame({
   onLoadFigure?: LoadRecordedFigure | undefined;
   renderFoot: (zoom: ChartZoom) => ReactNode;
 }) {
-  const frameDocument = useFrameDocument(sandboxOrigin);
-  const {frame, generation, isLoaded, reloadFrame} = frameDocument;
   const {
+    frameDocument,
+    frame,
+    generation,
+    isLoaded,
+    reloadFrame,
     height,
     accessibleName,
-    state: displayState
-  } = useDisplayHeight({
-    frame,
-    sandboxOrigin,
-    generation,
-    cellName,
-    display
-  });
-  // A chart's height follows its width alone, so the editor and a reader share one remembered height.
-  const figureRef = useReservedHeight(
-    {kind: 'display', mode: 'read', cellName},
-    RESERVED_HEIGHT,
-    height,
-    sizing
-  );
-  const isNear = useNearScreenFrame(figureRef);
+    displayState,
+    figureRef,
+    isNear
+  } = useFigureFrame({sandboxOrigin, cellName, display, sizing});
+  const {
+    src: imageSrc,
+    description: imageDescription,
+    onError: onImageError
+  } = useRecordedImage(display, height);
   const {figure: drawing, isUnavailable} = useDrawing(display, isNear, onLoadFigure);
   const words = describeFigure(cellName, {
     height,
     name: accessibleName,
     hasData: display.data !== undefined,
-    isUnavailable
+    imageDescription
   });
   const redrawReport = useChartRedraw({
     frame,
@@ -192,7 +194,8 @@ export function DisplayFrame({
   useChartPicks({frame, sandboxOrigin, generation, isLoaded, picking});
 
   const failure = readFailure({isUndrawn, isUnavailable, hasExpired, load});
-  if (failure !== undefined) {
+  const shown = computeDrawingState({failure, displayState, height});
+  if (failure !== undefined && imageSrc === undefined) {
     return <NotDrawn cellName={cellName} failure={failure} onRetry={retry} />;
   }
   return (
@@ -204,10 +207,11 @@ export function DisplayFrame({
         aria-description={words.description}
         data-output-card=""
         data-display-cell={cellName}
-        data-display-state={displayState}
-        data-pending={height === undefined}
+        data-display-state={shown.state}
+        data-pending={shown.isPending}
         {...HELD_OUTPUT}
       >
+        <SavedImage cellName={cellName} src={imageSrc} height={height} onError={onImageError} />
         <FrameContent
           cellName={cellName}
           frameDocument={frameDocument}
@@ -215,24 +219,62 @@ export function DisplayFrame({
           height={height}
           sizing={sizing}
           isNear={isNear}
+          isCovered={imageSrc !== undefined && height === undefined}
         />
       </figure>
       {renderFoot(zoom)}
+      <NotDrawn cellName={cellName} failure={failure} onRetry={retry} savedImage="shown" />
     </>
   );
+}
+
+function SavedImage({
+  cellName,
+  src,
+  height,
+  onError
+}: {
+  cellName: string;
+  src: string | undefined;
+  height: number | undefined;
+  onError: () => void;
+}) {
+  if (src === undefined || height !== undefined) {
+    return undefined;
+  }
+  return <img className={recordedImage} src={src} alt="" data-recorded-figure={cellName} onError={onError} />;
 }
 
 /** Why the figure isn't there. A library that didn't load gets Retry, and a failed draw fails again. */
 function NotDrawn({
   cellName,
   failure,
-  onRetry
+  onRetry,
+  savedImage
 }: {
   cellName: string;
-  failure: 'draw' | 'load';
+  failure: 'draw' | 'load' | undefined;
   onRetry: () => void;
+  savedImage?: 'shown';
 }) {
+  if (failure === undefined) {
+    return undefined;
+  }
   if (failure === 'draw') {
+    if (savedImage === 'shown') {
+      return (
+        <div
+          className={problem}
+          role="alert"
+          aria-label={`Figure of cell ${cellName} couldn’t be drawn.`}
+          data-display-cell={cellName}
+          data-display-state="failed"
+          data-display-error="The live figure couldn't be drawn. The saved figure is still shown."
+        >
+          <p>The live figure couldn't be drawn. The saved figure is still shown.</p>
+        </div>
+      );
+    }
     return (
       <div
         className={problem}
@@ -271,7 +313,8 @@ function FrameContent({
   frameKey,
   height,
   sizing,
-  isNear
+  isNear,
+  isCovered
 }: {
   cellName: string;
   frameDocument: ReturnType<typeof useFrameDocument>;
@@ -279,6 +322,7 @@ function FrameContent({
   height: number | undefined;
   sizing: FrameSizing | undefined;
   isNear: boolean;
+  isCovered: boolean;
 }) {
   const {frameUrl, mountFrame, acknowledgeLoad} = frameDocument;
   const frameStyle = {'--frame-height': height === undefined ? undefined : `${height}px`} as CSSProperties;
@@ -292,11 +336,14 @@ function FrameContent({
           className={frameBox}
           style={frameStyle}
           sandbox={FRAME_SANDBOX}
+          data-covered={isCovered ? '' : undefined}
+          aria-hidden={isCovered}
+          inert={isCovered}
           title={`Figure of cell ${cellName}`}
           onLoad={acknowledgeLoad}
         />
       )}
-      {height === undefined && <p className={placeholder}>Loading the figure…</p>}
+      {height === undefined && !isCovered && <p className={placeholder}>Loading the figure…</p>}
       <RecordedHeight sizingKey={`${cellName}:display`} sizing={sizing} reportedHeight={height} />
     </>
   );
@@ -319,7 +366,17 @@ const frameBox = css({
   gridArea: '1 / 1',
   justifySelf: 'stretch',
   height: 'var(--frame-height, var(--reserved-frame-height, 0px))',
+  '&[data-covered]': {opacity: 0, pointerEvents: 'none'},
   borderWidth: 'none'
+});
+
+const recordedImage = css({
+  display: 'block',
+  gridArea: '1 / 1',
+  justifySelf: 'stretch',
+  alignSelf: 'stretch',
+  minWidth: 0,
+  minHeight: 0
 });
 
 /** Over the frame's box, so a box held at a remembered height doesn't add the line below it. */
@@ -348,6 +405,101 @@ const problem = css({
 /*
  * Hooks.
  */
+
+/** @sideEffect Owns a figure's frame, reserved space and admission to drawing together. */
+function useFigureFrame({
+  sandboxOrigin,
+  cellName,
+  display,
+  sizing
+}: {
+  sandboxOrigin: string;
+  cellName: string;
+  display: FigureValue | DeferredFigure;
+  sizing: FrameSizing | undefined;
+}) {
+  const frameDocument = useFrameDocument(sandboxOrigin);
+  const {frame, generation, isLoaded, reloadFrame} = frameDocument;
+  const {
+    height,
+    accessibleName,
+    state: displayState
+  } = useDisplayHeight({frame, sandboxOrigin, generation, cellName, display});
+  const figureRef = useReservedHeight(
+    {kind: 'display', mode: 'read', cellName},
+    RESERVED_HEIGHT,
+    height,
+    sizing
+  );
+  const isNear = useNearScreenFrame(figureRef);
+  return {
+    frameDocument,
+    frame,
+    generation,
+    isLoaded,
+    reloadFrame,
+    height,
+    accessibleName,
+    displayState,
+    figureRef,
+    isNear
+  };
+}
+
+/** @sideEffect Holds the saved picture through startup and early control moves. */
+function useRecordedImage(display: FigureValue | DeferredFigure, height: number | undefined) {
+  const offered = readSavedImage(display);
+  const [held, setHeld] = useState(offered);
+  const [failed, setFailed] = useState<string>();
+  const image = offered ?? held;
+  const url = image?.url;
+  const src = url === failed ? undefined : url;
+  if (hasSavedImageChanged(offered, held)) {
+    setHeld(offered);
+  }
+  if (canReleaseSavedImage(display, height, held)) {
+    setHeld(undefined);
+  }
+  return {
+    src,
+    description: src === undefined ? undefined : image?.description,
+    onError: () => setFailed(src)
+  };
+}
+
+function hasSavedImageChanged(
+  offered: SavedFigureImage | undefined,
+  held: SavedFigureImage | undefined
+): boolean {
+  return offered !== undefined && offered.owner !== held?.owner;
+}
+
+function canReleaseSavedImage(
+  display: FigureValue | DeferredFigure,
+  height: number | undefined,
+  held: SavedFigureImage | undefined
+): boolean {
+  return display.kind !== 'figure' && height !== undefined && held !== undefined;
+}
+
+/** A saved picture does not prove that the current run's drawing finished. */
+function computeDrawingState({
+  failure,
+  displayState,
+  height
+}: {
+  failure: 'draw' | 'load' | undefined;
+  displayState: ReturnType<typeof useDisplayHeight>['state'];
+  height: number | undefined;
+}) {
+  if (failure !== undefined) {
+    return {state: 'failed', isPending: false};
+  }
+  return {
+    state: displayState,
+    isPending: height === undefined
+  };
+}
 
 /** @sideEffect Bounds a missing payload, silent frame or stalled draw once its box is admitted. */
 function useDrawingDeadline({
@@ -822,17 +974,14 @@ function describeFigure(
     readonly height: number | undefined;
     readonly name: string | undefined;
     readonly hasData: boolean;
-    readonly isUnavailable: boolean;
+    readonly imageDescription: string | undefined;
   }
 ): {readonly name: string; readonly description: string | undefined} {
   const description = report.hasData ? 'Use Show data to read the chart’s values.' : undefined;
-  if (report.isUnavailable) {
-    return {
-      name: `Recorded figure of cell ${cellName} is unavailable. Waiting for its live run.`,
-      description
-    };
-  }
   if (report.height === undefined) {
+    if (report.imageDescription !== undefined) {
+      return {name: report.imageDescription, description};
+    }
     return {name: `Loading figure of cell ${cellName}`, description};
   }
   return {name: `${report.name ?? 'Figure'}. Cell ${cellName}.`, description};
@@ -885,4 +1034,11 @@ function readFailure({
     return 'draw';
   }
   return load === 'failed' ? 'load' : undefined;
+}
+
+function readSavedImage(display: FigureValue | DeferredFigure): SavedFigureImage | undefined {
+  if (display.kind !== 'figure' || display.image === undefined || display.imageURL === undefined) {
+    return undefined;
+  }
+  return {owner: display, url: display.imageURL, description: display.image.description};
 }

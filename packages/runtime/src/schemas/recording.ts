@@ -125,7 +125,7 @@ export const recordedCellSnapshotSchema = createCellSchema(
 );
 
 const serializedDisplaySchema = v.variant('kind', [
-  v.strictObject({kind: v.literal('figure'), hash: recordedHashSchema}),
+  v.pick(deferredRecordedFigureSchema, ['kind', 'hash', 'image']),
   recordedTableDisplaySchema
 ]);
 

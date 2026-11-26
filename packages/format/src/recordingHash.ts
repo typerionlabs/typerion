@@ -7,7 +7,8 @@ import type {Notebook} from '#/types/notebook.ts';
  */
 
 const RECORDED_SOURCE_HASH_DOMAIN = 'typerion/recorded-source/v1';
-const RECORDED_FRAME_CSS_HASH_DOMAIN = 'typerion/recorded-frame-css/v1';
+/** Image-capable recordings need a new fingerprint even when frame stylesheet bytes match. */
+const RECORDED_FRAME_CSS_HASH_DOMAIN = 'typerion/recorded-frame-css/v2';
 const SHA_256 = 'SHA-256';
 
 /**

@@ -58,6 +58,9 @@ Once a figure nears the screen, each attempt to load and draw it has 30 seconds 
 library that fails to load gets one fresh attempt. A recording keeps a per-cell drawing error rather
 than treating successful Python execution as proof that its figure drew.
 
+A recording also keeps a picture of the figure. It shows before Python and the chart library load.
+The saved picture stays visible until the live figure is ready, including an early control change.
+
 ## A table a reader picks from
 
 ````markdown

@@ -13,6 +13,7 @@ import {mkdirSync, rmSync, writeFileSync} from 'node:fs';
 import {replayLibraryFeeds} from '@typerionlabs/library/replays';
 import {preparePageRecording, recordPage} from '@typerionlabs/run/record';
 import type {RecordedPage} from '@typerionlabs/runtime/page-recorder';
+import {readRecordedFigure} from '@typerionlabs/runtime/recorded-figures';
 import {chromium} from 'playwright-core';
 import type {Browser} from 'playwright-core';
 
@@ -86,7 +87,7 @@ async function recordNotebook(browser: Browser, workspace: string, name: string)
     await page.goto(new URL(`/${label}`, origin).href);
     const record = await recordPage(page, {runTimeoutMs: RUN_MS});
     checkRecordIsWhole(label, record);
-    writeRecord(label, record);
+    await writeRecord(label, record);
     console.log(`Wrote ${label}'s record, with ${record.assets.length} files.`);
     return undefined;
   } catch (error) {
@@ -116,14 +117,22 @@ function checkRecordIsWhole(label: string, {stuck, unsized}: Awaited<ReturnType<
  * kind: a figure is read with the article, and a whole table only on its first query.
  * @sideEffect Replaces the notebook's record and its files.
  */
-function writeRecord(address: string, {manifest, assets}: RecordedPage): void {
+async function writeRecord(address: string, {manifest, assets}: RecordedPage): Promise<void> {
   const files = new URL(`${address}/`, RECORDS);
   rmSync(files, {recursive: true, force: true});
   const tables = listWholeTables(manifest);
+  const images = new Set(
+    manifest.cells.map(([, cell]) =>
+      cell.status === 'finished' ? readFigureImageHash(cell.display) : undefined
+    )
+  );
   for (const [hash, json] of assets) {
     const kind = tables.has(hash) ? 'tables' : 'figures';
     mkdirSync(new URL(`${kind}/`, files), {recursive: true});
     writeFileSync(new URL(`${kind}/${hash}.json`, files), json);
+    if (images.has(hash)) {
+      await writeFigureImage(files, hash, json);
+    }
   }
   mkdirSync(new URL('./', new URL(address, RECORDS)), {recursive: true});
   writeFileSync(new URL(`${address}.record.json`, RECORDS), `${JSON.stringify(manifest, undefined, 2)}\n`);
@@ -135,4 +144,19 @@ function writeRecord(address: string, {manifest, assets}: RecordedPage): void {
  */
 function listWholeTables(manifest: RecordedPage['manifest']): ReadonlySet<string> {
   return new Set(Array.from(JSON.stringify(manifest).matchAll(WHOLE_TABLE), match => match[1]!));
+}
+
+function readFigureImageHash(
+  display: {readonly kind: string; readonly image?: {readonly hash: string}} | undefined
+): string | undefined {
+  return display?.kind === 'figure' ? display.image?.hash : undefined;
+}
+
+/** @sideEffect Writes validated SVG bytes beside their figure JSON. */
+async function writeFigureImage(files: URL, hash: string, json: string): Promise<void> {
+  const image = await readRecordedFigure(hash, json);
+  if (image.kind !== 'svg') {
+    throw new Error(`The saved figure image ${hash} is not an SVG.`);
+  }
+  writeFileSync(new URL(`figures/${hash}.svg`, files), image.markup);
 }

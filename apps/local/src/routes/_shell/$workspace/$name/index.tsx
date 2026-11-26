@@ -3,6 +3,7 @@ import {LibraryPage} from '@typerionlabs/editor/app';
 import {NODE_NOT_FOUND_TITLE} from '@typerionlabs/editor/node-not-found';
 import {computePageTitle} from '@typerionlabs/editor/page-title';
 import {computeLinkPreviewHead} from '@typerionlabs/library/link-preview';
+import {computeLibraryRecordedImageURL} from '@typerionlabs/library/recorded-images';
 
 import {NodeNotFound} from '#/PageNotFound.tsx';
 import {readLibrarySearch} from '#/schemas/librarySearch.ts';
@@ -93,6 +94,7 @@ function LibraryRoute() {
       sandboxOrigin={sandboxOrigin}
       readRecordedTable={hash => readRecordedTable(workspace, name, hash)}
       readRecordedFigure={hash => readRecordedFigure(workspace, name, hash)}
+      recordedFigureImageURL={hash => computeLibraryRecordedImageURL(workspace, name, hash)}
       linkedDefinition={linked === undefined ? undefined : {...linked, onShown: showDefinition}}
     />
   );

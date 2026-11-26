@@ -124,6 +124,54 @@ const ZOOM_REDRAW: Runtime.ChartRedraw = {
  * Tests.
  */
 
+test('a saved image remains painted until the first live drawing is ready', async () => {
+  const drawing = createDeferred<Runtime.FigureValue | undefined>();
+  const saved: Runtime.DeferredFigure = {
+    ...DEFERRED,
+    image: {hash: 'd'.repeat(64), description: 'Saved curve'},
+    imageURL: `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="150"><circle cx="100" cy="75" r="50"/></svg>')}`
+  };
+  const screen = await render(
+    <DisplayFrame
+      cellName="saved"
+      sandboxOrigin={`http://image.localhost:${SANDBOX_PORT}`}
+      display={saved}
+      sizing={RECORDED_SIZING}
+      picking={undefined}
+      onLoadFigure={() => drawing.promise}
+      renderFoot={() => undefined}
+    />
+  );
+  const image = screen.container.querySelector('img');
+  await vi.waitFor(() => expect(image?.naturalWidth).toBeGreaterThan(0));
+  await expect.element(screen.getByRole('figure', {name: 'Saved curve'})).toBeVisible();
+  const gaps = new Set<string>();
+  const observer = new MutationObserver(() => {
+    if (
+      screen.container.querySelector('img') === null &&
+      screen.container.querySelector('[data-display-state="ready"]') === null
+    ) {
+      gaps.add('undrawn');
+    }
+  });
+  observer.observe(screen.container, {subtree: true, attributes: true, childList: true});
+  onTestFinished(() => observer.disconnect());
+  await screen.rerender(
+    <DisplayFrame
+      cellName="saved"
+      sandboxOrigin={`http://image.localhost:${SANDBOX_PORT}`}
+      display={LIVE_FIGURE}
+      sizing={RECORDED_SIZING}
+      picking={undefined}
+      onLoadFigure={() => drawing.promise}
+      renderFoot={() => undefined}
+    />
+  );
+  await waitForHeight(screen.getByTitle('Figure of cell saved'));
+  await vi.waitFor(() => expect(screen.container.querySelector('img')).toBeNull());
+  expect([...gaps]).toEqual([]);
+});
+
 test(
   'an SVG and a Vega-Lite chart each draw in a frame as tall as the figure',
   async () => {

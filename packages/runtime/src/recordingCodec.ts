@@ -132,7 +132,10 @@ export async function readRecordedView(
       }
       const figure = assets.get(display.hash) ?? readFigureAsset(display.hash, readAsset);
       assets.set(display.hash, figure);
-      return [name, {...cell, display: computeShownFigure(display.hash, await figure, figures)}];
+      return [
+        name,
+        {...cell, display: computeShownFigure(display.hash, await figure, figures, display.image)}
+      ];
     })
   );
   const {version, notebookHash, frameCssHash, omitted} = parsed.output;
@@ -214,10 +217,14 @@ async function readFigureAsset(hash: string, readAsset: ReadAsset): Promise<Reco
 function computeShownFigure(
   hash: string,
   figure: RecordedFigureValue,
-  figures: 'inline' | 'by-hash'
+  figures: 'inline' | 'by-hash',
+  image: DeferredRecordedFigure['image']
 ): RecordedFigureValue | DeferredRecordedFigure {
   if (figures === 'inline') {
     return figure;
+  }
+  if (image !== undefined) {
+    return {kind: 'figure', hash, image, data: figure.data, dataError: figure.dataError};
   }
   return {kind: 'figure', hash, data: figure.data, dataError: figure.dataError};
 }

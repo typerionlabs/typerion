@@ -22,14 +22,15 @@ import type {CellRun, NotebookRun, RunSources} from '#/runStates.ts';
 export function readRecordedRun(
   record: RecordedViewSnapshot | undefined,
   sources: RunSources,
-  figureFiles: 'readable' | 'unreadable'
+  figureFiles: 'readable' | 'unreadable',
+  imageURL?: (hash: string) => string | undefined
 ): NotebookRun | undefined {
   if (record === undefined) {
     return undefined;
   }
   try {
     checkCanDrawFigures(record, figureFiles);
-    return computeRecordedRun(record, sources);
+    return computeRecordedRun(record, sources, imageURL);
   } catch (error) {
     console.error("This page's record can't be drawn, so its cells run live.", error);
     return undefined;
@@ -40,15 +41,23 @@ export function readRecordedRun(
  * `sources` names each text cell's expressions, which its recorded values fill in order. The record
  * must be this exact source's: its caller checks.
  */
-function computeRecordedRun(record: RecordedViewSnapshot, sources: RunSources): NotebookRun {
+function computeRecordedRun(
+  record: RecordedViewSnapshot,
+  sources: RunSources,
+  imageURL: ((hash: string) => string | undefined) | undefined
+): NotebookRun {
   const cells = new Map<string, CellRun>();
   for (const [cellName, snapshot] of record.cells) {
-    cells.set(cellName, computeRecordedCell(snapshot, sources.get(cellName)));
+    cells.set(cellName, computeRecordedCell(snapshot, sources.get(cellName), imageURL));
   }
   return {...NO_RUN, cells};
 }
 
-function computeRecordedCell(snapshot: RecordedCellSnapshot, textSource: CellRun['textSource']): CellRun {
+function computeRecordedCell(
+  snapshot: RecordedCellSnapshot,
+  textSource: CellRun['textSource'],
+  imageURL: ((hash: string) => string | undefined) | undefined
+): CellRun {
   const shared: CellRun = {
     ...IDLE_RUN,
     status: snapshot.status,
@@ -66,7 +75,7 @@ function computeRecordedCell(snapshot: RecordedCellSnapshot, textSource: CellRun
       ...shared,
       exports: [...snapshot.exports],
       controls: reviveRecordedControls(snapshot.controls),
-      display: snapshot.display === undefined ? undefined : reviveRecordedDisplay(snapshot.display)
+      display: computeRecordedCellDisplay(snapshot.display, imageURL)
     };
   }
   if (snapshot.status === 'failed') {
@@ -78,6 +87,21 @@ function computeRecordedCell(snapshot: RecordedCellSnapshot, textSource: CellRun
     };
   }
   return shared;
+}
+
+function computeRecordedCellDisplay(
+  display: Extract<RecordedCellSnapshot, {status: 'finished'}>['display'],
+  imageURL: ((hash: string) => string | undefined) | undefined
+): CellRun['display'] {
+  if (display === undefined) {
+    return undefined;
+  }
+  const image = display.kind === 'figure' ? display.image : undefined;
+  const url = image === undefined ? undefined : imageURL?.(image.hash);
+  if (image !== undefined && url === undefined) {
+    throw new Error('A saved figure needs a readable image URL.');
+  }
+  return reviveRecordedDisplay(display, url);
 }
 
 /** A text cell's recorded values beside the expressions they answer, or none when either is missing. */

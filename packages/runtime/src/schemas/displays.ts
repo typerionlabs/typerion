@@ -290,6 +290,12 @@ export const recordedTableDisplaySchema = v.strictObject({
 export const deferredRecordedFigureSchema = v.strictObject({
   kind: v.literal('figure'),
   hash: recordedHashSchema,
+  image: v.optional(
+    v.strictObject({
+      hash: recordedHashSchema,
+      description: v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH))
+    })
+  ),
   data: v.optional(recordedChartDataSchema),
   dataError: v.optional(v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH)))
 });
@@ -329,7 +335,10 @@ export type RecordedFigureValue = v.InferOutput<typeof recordedFigureValueSchema
 export type DeferredRecordedFigure = v.InferOutput<typeof deferredRecordedFigureSchema>;
 
 /** A deferred recorded figure as a page shows it: its data under the identity no run issues. */
-export type DeferredFigure = Omit<DeferredRecordedFigure, 'data'> & {readonly data: FigureValue['data']};
+export type DeferredFigure = Omit<DeferredRecordedFigure, 'data'> & {
+  readonly data: FigureValue['data'];
+  readonly imageURL?: string;
+};
 
 /**
  * A library that failed to load stays failed in the frame's document, so only a fresh frame loads it
@@ -374,16 +383,21 @@ export function checkHasChartRedrawMap(binding: FigureValue['pick'], redraw: Cha
 export function reviveRecordedDisplay(display: RecordedFigureValue): FigureValue;
 export function reviveRecordedDisplay(display: RecordedDisplayValue): DisplayValue;
 export function reviveRecordedDisplay(
-  display: RecordedDisplayValue | DeferredRecordedFigure
+  display: RecordedDisplayValue | DeferredRecordedFigure,
+  imageURL?: string
 ): DisplayValue | DeferredFigure;
 export function reviveRecordedDisplay(
-  display: RecordedDisplayValue | DeferredRecordedFigure
+  display: RecordedDisplayValue | DeferredRecordedFigure,
+  imageURL?: string
 ): DisplayValue | DeferredFigure {
   if (display.kind === 'table') {
     const {whole: _whole, ...table} = display;
     return {...table, tableId: RECORDED_TABLE_ID};
   }
   const data = display.data === undefined ? undefined : {...display.data, tableId: RECORDED_TABLE_ID};
+  if (display.kind === 'figure' && imageURL !== undefined) {
+    return {...display, data, imageURL};
+  }
   return {...display, data};
 }
 

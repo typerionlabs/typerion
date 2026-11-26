@@ -5,7 +5,7 @@ import {PAGE_RECORDER} from '@typerionlabs/runtime/page-recorder';
 import {chromium} from 'playwright-core';
 import {expect, onTestFinished, test, vi} from 'vite-plus/test';
 
-import {fitFrameSizing, leaveOutRunningCells, recordPage, sweepWidths} from '#/record/recordPage.ts';
+import {fitFrameSizing, recordPage, sweepWidths} from '#/record/recordPage.ts';
 import type {FrameSizing} from '#/record/recordPage.ts';
 
 /*
@@ -50,51 +50,38 @@ test('a completed recorder closes its browser and exits without waiting for its 
       await page.evaluate(name => {
         window[name] = {
           ran: Promise.resolve(),
-          finish: async () => ({manifest: {}, assets: [], stuck: []})
+          finish: async () => ({manifest: {cells: []}, assets: [], stuck: []})
         };
       }, PAGE_RECORDER);
-      const record = await recordPage(page, {runTimeoutMs: ${CHILD_RUN_TIMEOUT_MS}});
-      console.log(JSON.stringify(record));
+      await recordPage(page, {runTimeoutMs: ${CHILD_RUN_TIMEOUT_MS}});
     } finally {
       await browser.close();
     }
+    console.log(JSON.stringify({isConnected: browser.isConnected()}));
   `;
 
-  const {stdout} = await runFile(
-    process.execPath,
-    ['--experimental-strip-types', '--input-type=module', '--eval', script],
-    {timeout: EXIT_TIMEOUT_MS}
-  );
+  const {stdout} = await runFile('bun', ['--eval', script], {timeout: EXIT_TIMEOUT_MS});
 
-  expect(JSON.parse(stdout)).toEqual({manifest: {}, assets: [], stuck: [], unsized: []});
+  expect(JSON.parse(stdout)).toEqual({isConnected: false});
 });
 
-test('a run still going at its timeout is recorded as it stands, and passes on which cells were stuck', async () => {
+test('an unfinished run is captured only after its run deadline', async () => {
   const browser = await chromium.launch({headless: true});
   onTestFinished(() => browser.close());
   const page = await browser.newPage();
-  // A page whose run never ends, which answers what it was asked once it is finished.
   await page.evaluate(name => {
-    const asked = {leftOut: 0};
     Object.assign(window, {
       [name]: {
         ran: new Promise(() => undefined),
-        leaveOutRunning: () => {
-          asked.leftOut += 1;
-        },
-        finish: async (sizing: unknown) => ({
-          manifest: {sizing, leftOut: asked.leftOut},
-          assets: [],
-          stuck: ['spin']
-        })
+        finish: async () => ({manifest: {cells: []}, assets: [], stuck: ['spin']})
       }
     });
   }, PAGE_RECORDER);
 
-  await leaveOutRunningCells(page);
-  const record = await recordPage(page, {runTimeoutMs: RUN_TIMEOUT_MS});
+  const started = performance.now();
+  await recordPage(page, {runTimeoutMs: RUN_TIMEOUT_MS});
 
-  expect(record).toEqual({manifest: {sizing: [], leftOut: 1}, assets: [], stuck: ['spin'], unsized: []});
+  expect(performance.now() - started).toBeGreaterThanOrEqual(RUN_TIMEOUT_MS);
 });
 
 test('a figure under tall code loads its frame and is sized, though its cell already shows its top', async () => {
@@ -121,7 +108,7 @@ test('a figure under tall code loads its frame and is sized, though its cell alr
     Object.assign(window, {
       [name]: {
         ran: Promise.resolve(),
-        finish: async (sizing: unknown) => ({manifest: {sizing}, assets: [], stuck: []})
+        finish: async (sizing: unknown) => ({manifest: {cells: [], sizing}, assets: [], stuck: []})
       }
     });
   }, PAGE_RECORDER);

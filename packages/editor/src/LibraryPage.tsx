@@ -56,6 +56,7 @@ export function LibraryPage({
   captureCopyTarget,
   readRecordedTable,
   readRecordedFigure,
+  recordedFigureImageURL,
   linkedDefinition
 }: {
   readonly article: LibraryPageArticle;
@@ -73,6 +74,7 @@ export function LibraryPage({
    * it, so each figure's drawing loads as its frame nears the screen.
    */
   readonly readRecordedFigure?: ReadRecordedFigure;
+  readonly recordedFigureImageURL?: (hash: string) => string | undefined;
   /**
    * A definition the page's address names, as `?definition=computeGlowColor`, which a notebook's article
    * shows once. A constants set lists every constant at once, so it has none to show.
@@ -87,6 +89,7 @@ export function LibraryPage({
         captureCopyTarget={captureCopyTarget}
         readRecordedTable={readRecordedTable}
         readRecordedFigure={readRecordedFigure}
+        recordedFigureImageURL={recordedFigureImageURL}
         linkedDefinition={linkedDefinition}
       />
     );
@@ -105,6 +108,7 @@ function NotebookPage({
   captureCopyTarget,
   readRecordedTable,
   readRecordedFigure,
+  recordedFigureImageURL,
   linkedDefinition
 }: {
   readonly article: Extract<LibraryPageArticle, {kind: 'notebook'}>;
@@ -112,6 +116,7 @@ function NotebookPage({
   readonly captureCopyTarget: (() => LibraryCopyTarget) | undefined;
   readonly readRecordedTable: ReadRecordedTable | undefined;
   readonly readRecordedFigure: ReadRecordedFigure | undefined;
+  readonly recordedFigureImageURL: ((hash: string) => string | undefined) | undefined;
   readonly linkedDefinition: LinkedDefinition | undefined;
 }) {
   const {host} = useApp();
@@ -165,6 +170,7 @@ function NotebookPage({
         sandboxOrigin={sandboxOrigin}
         readRecordedTable={readRecordedTable}
         readRecordedFigure={readRecordedFigure}
+        recordedFigureImageURL={recordedFigureImageURL}
         linkedDefinition={linkedDefinition}
       />
     </PageFrame>
@@ -180,12 +186,14 @@ export function ArticleReading({
   sandboxOrigin,
   readRecordedTable,
   readRecordedFigure,
+  recordedFigureImageURL,
   linkedDefinition
 }: {
   readonly reading: ReaderBuildReading;
   readonly sandboxOrigin: string;
   readonly readRecordedTable?: ReadRecordedTable;
   readonly readRecordedFigure?: ReadRecordedFigure;
+  readonly recordedFigureImageURL?: (hash: string) => string | undefined;
   readonly linkedDefinition?: LinkedDefinition;
 }) {
   if (reading.kind !== 'read') {
@@ -206,6 +214,7 @@ export function ArticleReading({
       record={readRecord(record)}
       readRecordedTable={readRecordedTable}
       readRecordedFigure={readRecordedFigure}
+      recordedFigureImageURL={recordedFigureImageURL}
       linkedDefinition={linkedDefinition}
     />
   );

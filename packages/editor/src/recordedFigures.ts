@@ -21,10 +21,7 @@ export type LoadRecordedFigure = (hash: string) => Promise<FigureValue | undefin
  * Helpers.
  */
 
-/**
- * Loads each figure once, however many frames show it. One that can't be had stays so, so its frame
- * keeps its placeholder until its cell's live run draws, and the reason is logged once.
- */
+/** Caches one load per hash, including a failed read, so neighboring frames share it. */
 export function createRecordedFigureLoader(readRecordedFigureFile: ReadRecordedFigure): LoadRecordedFigure {
   const loads = new Map<string, Promise<FigureValue | undefined>>();
   return hash => {

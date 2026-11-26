@@ -102,6 +102,7 @@ export function NotebookReader({
   recordingIdentity,
   readRecordedTable,
   readRecordedFigure,
+  recordedFigureImageURL,
   runtimeFilesOrigin,
   linkedDefinition
 }: {
@@ -130,6 +131,8 @@ export function NotebookReader({
    * defers its figures needs it: each figure's drawing then loads as its frame nears the screen.
    */
   readonly readRecordedFigure?: ReadRecordedFigure;
+  /** The immutable SVG image of a recorded figure, available to the browser before hydration. */
+  readonly recordedFigureImageURL?: (hash: string) => string | undefined;
   /**
    * The one origin that serves the runtimes' pinned files to every notebook, when the host has one. A
    * reader's Python and R then start from it, or from their own kept copy, before any CDN.
@@ -164,6 +167,7 @@ export function NotebookReader({
       recordingIdentity={recordingIdentity}
       readRecordedTable={readRecordedTable}
       readRecordedFigure={readRecordedFigure}
+      recordedFigureImageURL={recordedFigureImageURL}
       runtimeFilesOrigin={runtimeFilesOrigin}
     />
   );
@@ -178,6 +182,7 @@ function ReaderSession({
   recordingIdentity,
   readRecordedTable,
   readRecordedFigure,
+  recordedFigureImageURL,
   runtimeFilesOrigin
 }: {
   readonly source: NotebookReaderSource;
@@ -188,12 +193,17 @@ function ReaderSession({
   readonly recordingIdentity: RecordedViewIdentity | undefined;
   readonly readRecordedTable: ReadRecordedTable | undefined;
   readonly readRecordedFigure: ReadRecordedFigure | undefined;
+  readonly recordedFigureImageURL: ((hash: string) => string | undefined) | undefined;
   readonly runtimeFilesOrigin: string | undefined;
 }) {
   useEffect(watchControlAnchors, []);
   const lookups = readReaderLookups(source);
-  const figureFiles = readRecordedFigure === undefined ? 'unreadable' : 'readable';
-  const [recordedRun] = useState(() => readRecordedRun(record, lookups.sources, figureFiles));
+  const {recordedRun, loadRecordedFigure} = useRecordedFigures({
+    record,
+    sources: lookups.sources,
+    readRecordedFigure,
+    recordedFigureImageURL
+  });
   const session = useNotebookRuntime(
     sandboxOrigin,
     separation,
@@ -219,10 +229,6 @@ function ReaderSession({
     onPickRows,
     onMatchRows
   } = session;
-  // Made once, as the recorded run is, since a session's record never changes.
-  const [loadRecordedFigure] = useState(() =>
-    readRecordedFigure === undefined ? undefined : createRecordedFigureLoader(readRecordedFigure)
-  );
   const [queryRecordedTable] = useState(() =>
     createRecordedTableQuery({
       record,
@@ -297,12 +303,7 @@ function ReaderSession({
     sandboxOrigin,
     runtimeKey: frameKey,
     runId,
-    onReachCell: cellName => {
-      const current = admitted.current;
-      if (current !== undefined && current.runtime === runtimeRef.current && current.names.has(cellName)) {
-        current.runtime.startCells([cellName]);
-      }
-    },
+    onReachCell: cellName => reachAdmittedCell(admitted.current, runtimeRef.current, cellName),
     onRunCell: () => void runProgram('all'),
     onStopCell,
     onControlChange,
@@ -439,4 +440,36 @@ function readSessionStorage(): Storage | undefined {
   } catch {
     return undefined;
   }
+}
+
+/** @sideEffect Captures one immutable record and its figure reader for the session. */
+function useRecordedFigures({
+  record,
+  sources,
+  readRecordedFigure,
+  recordedFigureImageURL
+}: {
+  record: RecordedViewSnapshot | undefined;
+  sources: Parameters<typeof readRecordedRun>[1];
+  readRecordedFigure: ReadRecordedFigure | undefined;
+  recordedFigureImageURL: ((hash: string) => string | undefined) | undefined;
+}) {
+  const figureFiles = readRecordedFigure === undefined ? 'unreadable' : 'readable';
+  const [recordedRun] = useState(() => readRecordedRun(record, sources, figureFiles, recordedFigureImageURL));
+  const [loadRecordedFigure] = useState(() =>
+    readRecordedFigure === undefined ? undefined : createRecordedFigureLoader(readRecordedFigure)
+  );
+  return {recordedRun, loadRecordedFigure};
+}
+
+/** @sideEffect Starts a reached cell only in the session that admitted it. */
+function reachAdmittedCell(
+  admission: ReaderAdmission | undefined,
+  runtime: ReaderAdmission['runtime'] | undefined,
+  cellName: string
+): void {
+  if (admission === undefined || admission.runtime !== runtime || !admission.names.has(cellName)) {
+    return;
+  }
+  admission.runtime.startCells([cellName]);
 }

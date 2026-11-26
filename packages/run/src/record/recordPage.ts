@@ -7,12 +7,16 @@
  * test runner's plain Node loads it as it is.
  */
 
+import {createHash} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
 
 import {PAGE_RECORDER} from '@typerionlabs/runtime/page-recorder';
 import type {PageRecorder, RecordedPage} from '@typerionlabs/runtime/page-recorder';
+import {readRecordedFigure} from '@typerionlabs/runtime/recorded-figures';
 import type {RecordedCellSizing} from '@typerionlabs/runtime/recording';
+import {RUNTIME_CHANNEL, viewSizeMessageSchema} from '@typerionlabs/runtime/schemas';
 import type {Frame, Locator, Page} from 'playwright-core';
+import * as v from 'valibot';
 
 /*
  * Types.
@@ -39,6 +43,22 @@ export type SizeSample = {readonly width: number; readonly height: number};
 
 type RecorderWindow = Readonly<Record<string, PageRecorder | undefined>>;
 
+type PainterRequest = {
+  readonly src: string;
+  readonly display: Awaited<ReturnType<typeof readRecordedFigure>>;
+  readonly theme: 'light' | 'dark';
+  readonly timeout: number;
+  readonly channel: string;
+};
+
+type PainterPromise = PromiseConstructor & {
+  withResolvers<T>(): {
+    readonly promise: Promise<T>;
+    readonly resolve: (value: T) => void;
+    readonly reject: (reason: unknown) => void;
+  };
+};
+
 /*
  * Constants.
  */
@@ -58,6 +78,26 @@ const FRAME_LOAD_MS = 30_000;
 const STILL_FRAMES = 2;
 const SETTLE_LONGEST_MS = 2000;
 const FRAME_WAIT_MS = 100;
+
+/** Two column sizes keep saved labels legible before the responsive live drawing replaces them. */
+const IMAGE_WIDTHS = [320, 640] as const;
+const IMAGE_BREAKPOINT = 480;
+const IMAGE_MODE_RULES = [
+  '.mode{display:none}.light{display:inline}',
+  '@media(prefers-color-scheme:dark){.light{display:none}.dark{display:inline}}',
+  '@media(prefers-contrast:more){.light,.dark{display:none}.more-light{display:inline}}',
+  '@media(prefers-contrast:more) and (prefers-color-scheme:dark){.more-light{display:none}.more-dark{display:inline}}',
+  '@media(forced-colors:active){.mode{display:none}.forced-light{display:inline}}',
+  '@media(forced-colors:active) and (prefers-color-scheme:dark){.forced-light{display:none}.forced-dark{display:inline}}'
+].join('');
+const IMAGE_MODES = [
+  {name: 'light', colorScheme: 'light', contrast: 'no-preference', forcedColors: 'none'},
+  {name: 'dark', colorScheme: 'dark', contrast: 'no-preference', forcedColors: 'none'},
+  {name: 'more-light', colorScheme: 'light', contrast: 'more', forcedColors: 'none'},
+  {name: 'more-dark', colorScheme: 'dark', contrast: 'more', forcedColors: 'none'},
+  {name: 'forced-light', colorScheme: 'light', contrast: 'no-preference', forcedColors: 'active'},
+  {name: 'forced-dark', colorScheme: 'dark', contrast: 'no-preference', forcedColors: 'active'}
+] as const;
 
 /** Each kind of frame by the start of its title, which ends with its cell's name. */
 const FRAME_TITLES: Readonly<Record<FrameKind, string>> = {
@@ -158,7 +198,7 @@ export async function recordPage(
     },
     [PAGE_RECORDER, [...sizingByCell]] as const
   );
-  return {...record, unsized};
+  return {...(await addRecordedImages(page, record)), unsized};
 }
 
 /**
@@ -398,4 +438,207 @@ function clampSlope(slope: number): number {
 function roundTo(value: number, digits: number): number {
   const scale = 10 ** digits;
   return Math.round(value * scale) / scale;
+}
+
+/** @sideEffect Paints each captured figure in an isolated page, without starting another notebook runtime. */
+async function addRecordedImages(page: Page, record: RecordedPage): Promise<RecordedPage> {
+  const figures = record.manifest.cells.filter(
+    ([, cell]) => cell.status === 'finished' && cell.display?.kind === 'figure'
+  );
+  if (figures.length === 0) {
+    return record;
+  }
+  const painter = await page.context().newPage();
+  try {
+    const address = await page.locator('link[rel="stylesheet"][href]').evaluateAll((links, origin) => {
+      const sheet = links.find(
+        (link): link is HTMLLinkElement =>
+          link instanceof HTMLLinkElement && new URL(link.href).origin === origin
+      );
+      return sheet?.href;
+    }, new URL(page.url()).origin);
+    if (address === undefined) {
+      throw new Error('The page has no same-origin stylesheet for its figure painter.');
+    }
+    // A real inert resource preserves the address space without starting another notebook runtime.
+    await painter.goto(address, {waitUntil: 'domcontentloaded'});
+    await painter.setContent(
+      '<!doctype html><html><head><style>html,body{margin:0}iframe{display:block;width:100%;height:1000px;border:0}</style></head><body></body></html>'
+    );
+    const assets = new Map(record.assets);
+    const cells = await figures.reduce<Promise<Map<string, RecordedPage['manifest']['cells'][number][1]>>>(
+      async (previous, [name, cell]) => {
+        const updated = await previous;
+        if (cell.status !== 'finished' || cell.display?.kind !== 'figure') {
+          return updated;
+        }
+        const json = assets.get(cell.display.hash);
+        if (json === undefined) {
+          throw new Error(`The recorded figure of cell ${name} has no drawing file.`);
+        }
+        const drawing = await readRecordedFigure(cell.display.hash, json);
+        const frameUrl = await page
+          .locator(`iframe[title=${JSON.stringify(`Figure of cell ${name}`)}]`)
+          .getAttribute('src');
+        if (frameUrl === null) {
+          throw new Error(`The recorded figure of cell ${name} has no display frame.`);
+        }
+        const image = await paintRecordedImage(painter, frameUrl, drawing);
+        const imageJson = JSON.stringify({kind: 'svg', markup: image.markup});
+        // The same figure-file reader checks the image's canonical JSON and its size before storage.
+        const hash = createHash('sha256').update(imageJson).digest('hex');
+        await readRecordedFigure(hash, imageJson);
+        assets.set(hash, imageJson);
+        updated.set(name, {
+          ...cell,
+          display: {...cell.display, image: {hash, description: image.description}}
+        });
+        return updated;
+      },
+      Promise.resolve(new Map())
+    );
+    return {
+      ...record,
+      manifest: {
+        ...record.manifest,
+        cells: record.manifest.cells.map(([name, cell]) => [name, cells.get(name) ?? cell])
+      },
+      assets: [...assets]
+    };
+  } finally {
+    await painter.close();
+  }
+}
+
+/** @sideEffect Captures both widths and every appearance without rerunning the notebook. */
+async function paintRecordedImage(
+  page: Page,
+  frameAddress: string,
+  drawing: Awaited<ReturnType<typeof readRecordedFigure>>
+): Promise<{readonly markup: string; readonly description: string}> {
+  const captures = await IMAGE_WIDTHS.flatMap(width => IMAGE_MODES.map(mode => ({width, mode}))).reduce<
+    Promise<
+      readonly {
+        readonly width: number;
+        readonly mode: string;
+        readonly height: number;
+        readonly description: string;
+        readonly png: string;
+      }[]
+    >
+  >(async (previous, {width, mode}) => {
+    const completed = await previous;
+    await page.setViewportSize({width, height: MAX_WIDTH});
+    await page.emulateMedia(mode);
+    const url = new URL(frameAddress);
+    url.searchParams.set('parent', new URL(page.url()).origin);
+    url.searchParams.set('theme', mode.colorScheme);
+    const {data: _data, ...display} = drawing;
+    const received = await page.evaluate(drawPictureFrame, {
+      src: url.href,
+      display,
+      theme: mode.colorScheme,
+      timeout: FRAME_LOAD_MS,
+      channel: RUNTIME_CHANNEL
+    });
+    const parsed = v.safeParse(viewSizeMessageSchema, received);
+    if (!parsed.success || parsed.output.isPending === true) {
+      throw new Error('The figure painter returned an invalid size.');
+    }
+    const report = {
+      height: parsed.output.height,
+      description: parsed.output.accessibleName ?? 'Saved figure'
+    };
+    await page.locator('iframe').evaluate((element, height) => {
+      element.style.height = `${height}px`;
+    }, report.height);
+    const frame = page.mainFrame().childFrames()[0];
+    if (frame === undefined || report.height > MAX_WIDTH * MAX_SLOPE) {
+      throw new Error('The figure cannot fit in a saved image.');
+    }
+    const png = await frame
+      .locator('body')
+      .screenshot({type: 'png', animations: 'disabled', omitBackground: true, timeout: FRAME_LOAD_MS});
+    return [...completed, {width, mode: mode.name, ...report, png: png.toString('base64')}];
+  }, Promise.resolve([]));
+  const wide = captures.find(capture => capture.width === IMAGE_WIDTHS[1]);
+  if (wide === undefined) {
+    throw new Error('The figure painter returned no image.');
+  }
+  const groups = IMAGE_WIDTHS.map(
+    (width, index) =>
+      `<g class="size-${index}">${computeImageMarkup(captures.filter(capture => capture.width === width))}</g>`
+  ).join('');
+  const markup = `<svg xmlns="http://www.w3.org/2000/svg" width="${IMAGE_WIDTHS[1]}" height="${wide.height}"><style>${IMAGE_MODE_RULES}.size-1{display:none}@media(min-width:${IMAGE_BREAKPOINT}px){.size-0{display:none}.size-1{display:inline}}</style>${groups}</svg>`;
+  return {markup, description: wide.description};
+}
+
+function computeImageMarkup(captures: readonly {readonly mode: string; readonly png: string}[]): string {
+  const modesByPNG = captures.reduce(
+    (groups, {png, mode}) => groups.set(png, [...(groups.get(png) ?? []), mode]),
+    new Map<string, readonly string[]>()
+  );
+  return [...modesByPNG]
+    .map(
+      ([png, modes]) =>
+        `<image class="mode ${modes.join(' ')}" width="100%" height="100%" preserveAspectRatio="none" href="data:image/png;base64,${png}"/>`
+    )
+    .join('');
+}
+
+/** @sideEffect Owns the isolated renderer's draw handshake. */
+function drawPictureFrame({src, display, theme, timeout, channel}: PainterRequest): Promise<unknown> {
+  const {promise, resolve, reject} = (Promise as PainterPromise).withResolvers<unknown>();
+  document.documentElement.style.colorScheme = theme;
+  document.querySelector('iframe')?.remove();
+  const frame = document.createElement('iframe');
+  frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+  const origin = new URL(src).origin;
+  const stop = (): void => {
+    window.clearTimeout(timer);
+    window.removeEventListener('message', receive);
+  };
+  const readMessage = (event: MessageEvent): Record<string, unknown> | undefined => {
+    if (event.source !== frame.contentWindow || event.origin !== origin) {
+      return undefined;
+    }
+    const message: unknown = event.data;
+    if (typeof message !== 'object' || message === null) {
+      return undefined;
+    }
+    if (!('channel' in message) || message.channel !== channel || !('type' in message)) {
+      return undefined;
+    }
+    return message as Record<string, unknown>;
+  };
+  const receive = (event: MessageEvent): void => {
+    const message = readMessage(event);
+    if (message === undefined) {
+      return;
+    }
+    if (message.type === 'display-failed') {
+      stop();
+      reject(new Error('The saved figure could not be drawn.'));
+    }
+    if (
+      message.type === 'view-size' &&
+      'height' in message &&
+      typeof message.height === 'number' &&
+      message.height > 0 &&
+      (!('isPending' in message) || message.isPending !== true)
+    ) {
+      stop();
+      resolve(message);
+    }
+  };
+  const timer = window.setTimeout(() => {
+    stop();
+    reject(new Error('The saved figure did not finish drawing.'));
+  }, timeout);
+  window.addEventListener('message', receive);
+  frame.onload = () =>
+    frame.contentWindow?.postMessage({channel, type: 'show-display', display, theme}, origin);
+  frame.src = src;
+  document.body.append(frame);
+  return promise;
 }
