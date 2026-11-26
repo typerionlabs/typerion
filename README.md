@@ -1649,11 +1649,11 @@ then scrolls inside its own box. Figures keep their centered visual column. An a
 shares the reading column. A draft's title stays at the page edge in both Edit and Preview, so
 switching modes never moves it. Edit mode keeps its split source and output layout.
 
-`PageHeading` caps notebook descriptions at the font-independent `readableColumn` measure, so a
-fallback font cannot move the opening's geometry when the loaded heading replaces it. Home pages use
-`ledeWidth="full"` to fill the same column as their cards and wrap only at that column's edge.
-Notebook descriptions keep their capped, balanced lines. Leading menu glyphs, including brand glyphs,
-keep the row's ink. Trailing icons use `text.muted` at rest and the row's ink on hover or focus.
+`PageHeading` caps reader descriptions at the font-independent `readableColumn` measure, aligned
+with the prose. Descriptions wrap naturally, filling each line before breaking. Draft descriptions
+use the full page width in Edit, Preview and their pending form, so switching modes or hydrating
+does not move the heading. Home and profile listings also use `ledeWidth="full"` to fill their card column.
+Leading menu glyphs, including brand glyphs, keep the row's ink. Trailing icons use `text.muted` at rest and the row's ink on hover or focus.
 More contrast and forced colors keep the row's ink at rest too. Sidebar collapse and row-menu controls
 follow the same muted-at-rest rule without changing their visibility or touch targets. The sidebar
 header brightens on keyboard focus, so pointer focus does not change its ink during drawer handoff.
