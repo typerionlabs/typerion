@@ -144,7 +144,7 @@ export function DraftPending({
                 suppressHydrationWarning
               />
             </h1>
-            <p className={pageHeading.lede}>
+            <p className={pageHeading.lede} data-width="full">
               <span
                 className={pageHeading.line}
                 data-pending-summary

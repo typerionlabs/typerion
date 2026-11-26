@@ -54,7 +54,7 @@ export function NotebookHero({
           fieldRef={titleRef}
         />
       </h1>
-      <p className={pageHeading.lede}>
+      <p className={pageHeading.lede} data-width="full">
         <HeroField
           value={summary}
           label="Description"
