@@ -163,9 +163,16 @@ test('cell menus and the new-cell picker open and close without moving the page'
   const added = page.getByRole('article', {name: 'Cell cell-1', exact: true});
   const movement = (await page.evaluate(() => window.scrollY)) - before;
   expect(movement).toBeGreaterThan(0);
-  expect(
-    await added.evaluate(cell => Math.abs(cell.getBoundingClientRect().bottom - window.innerHeight))
-  ).toBeLessThanOrEqual(OFFSET_TOLERANCE_PX);
+  const source = added.locator('[data-cell-editor]');
+  const clearance = await source.evaluate(element => {
+    const probe = document.createElement('div');
+    probe.style.height = 'var(--ty-spacing-floating-gap)';
+    element.append(probe);
+    const gap = probe.getBoundingClientRect().height;
+    probe.remove();
+    return Math.abs(element.getBoundingClientRect().bottom + gap - window.innerHeight);
+  });
+  expect(clearance).toBeLessThanOrEqual(OFFSET_TOLERANCE_PX);
 });
 
 /*

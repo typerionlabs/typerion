@@ -53,6 +53,7 @@ import {NotebookHero} from '#/NotebookHero.tsx';
 import {createNotebookLanguage} from '#/notebookLanguage.ts';
 import type {LanguagePage} from '#/notebookLanguage.ts';
 import type {NotebookText} from '#/notebookText.ts';
+import {scrollClearOfOverlays} from '#/overlayClearance.ts';
 import {readShownPackageCost} from '#/PackageCostNote.tsx';
 import {PageHeading} from '#/PageHeading.tsx';
 import {applyProblemFix} from '#/problemFixes.ts';
@@ -727,14 +728,17 @@ export function NotebookView({
       checkHasTypeError(store.getState(), cellName) || runs.read().cells.get(cellName)?.status === 'failed',
     noteCellsChange,
     noteNotebookChange: () => onEdit(readNotebook),
-    focusCell: cellName => {
-      requestAnimationFrame(() => {
-        findCellRow(listRef.current, cellName)
-          ?.querySelector('article')
-          ?.scrollIntoView({block: 'nearest', inline: 'nearest'});
-        editors.focusOnLoad(cellName);
-      });
-    }
+    focusCell: cellName =>
+      editors.focusOnLoad(cellName, undefined, () => {
+        requestAnimationFrame(() => {
+          const source = findCellRow(listRef.current, cellName)?.querySelector(
+            '[data-cell-editor], [role="grid"]'
+          );
+          if (source?.contains(document.activeElement) === true) {
+            scrollClearOfOverlays(source.ownerDocument, source.getBoundingClientRect());
+          }
+        });
+      })
   };
   // Made as each change starts, never in a render, since it reaches the page's live text.
   const authoring = (): NotebookAuthoring => createCellAuthoring(authoringPage);
