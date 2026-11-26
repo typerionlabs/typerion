@@ -567,6 +567,9 @@ with padding inside the scrolling area and a stable gutter on desktop and phone.
 `render({onClose, onNavigate})`. Use `onClose` after owned work. Before following a same-tab link,
 `onNavigate` removes Settings and its containing phone drawer immediately, before navigation can
 interrupt a sheet's exit. The link keeps ownership of its destination.
+Hosts with deferred sections use `host.slots.loadSettings()` instead. It returns the same section
+list after loading all section code and first-render data. Settings waits for that result before
+showing its navigation, including when opened by a fragment. Nothing loads until Settings is requested.
 Two or more sections show a sidebar on desktop and a section list on phones, with one detail panel
 at a time. Link to `#settings/<id>` on any app page to open a section directly, or `#settings` for the
 default. Ordinary dismissal consumes the Settings fragment without changing the path or query.
