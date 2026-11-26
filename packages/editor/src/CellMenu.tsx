@@ -22,7 +22,7 @@ import {
   previewGlyph,
   useIsHydrated
 } from '@typerionlabs/ui';
-import {useEffect, useId, useState} from 'react';
+import {useEffect, useId, useRef, useState} from 'react';
 
 import type {NotebookExports} from '#/notebookExports.ts';
 import {ExportsCard} from '#/NotebookExportsBadge.tsx';
@@ -81,6 +81,8 @@ export function CellMenu({
 }) {
   const isHydrated = useIsHydrated();
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
+  // Menu actions and dismissal can share an event, before React commits the new state.
+  const deleteConfirmation = useRef(false);
   const [exportsAnchor, setExportsAnchor] = useState<HTMLElement | null>(null);
   const buttonId = useId();
   // A cell that stops being the exports cell closes the card, so it never reopens unasked.
@@ -94,14 +96,22 @@ export function CellMenu({
       return undefined;
     }
     const timer = window.setTimeout(() => {
+      deleteConfirmation.current = false;
       setIsConfirmingDelete(false);
-      announce('Delete canceled.');
     }, DELETE_CONFIRM_MS);
     return () => window.clearTimeout(timer);
   }, [isConfirmingDelete]);
 
-  const openExports = (): void => {
+  const cancelDelete = (): void => {
+    if (!deleteConfirmation.current) {
+      return;
+    }
+    deleteConfirmation.current = false;
     setIsConfirmingDelete(false);
+    announce('Delete canceled.');
+  };
+
+  const openExports = (): void => {
     // The card opens once the menu has closed, from its button, so closing the card returns there.
     window.setTimeout(() => {
       const button = document.getElementById(buttonId);
@@ -112,12 +122,10 @@ export function CellMenu({
 
   const act = (key: string | number): void => {
     if (key === 'code' || key === 'output' || key === 'preview') {
-      setIsConfirmingDelete(false);
       return;
     }
     if (key === 'import-table' || key === 'export-table') {
       const fileActions = readFileActions(dataActions);
-      setIsConfirmingDelete(false);
       // File pickers need this actual menu gesture, not the deferred shape-edit path.
       if (key === 'import-table') {
         fileActions.chooseFile();
@@ -126,11 +134,13 @@ export function CellMenu({
       }
       return;
     }
-    if (key === 'delete' && !isConfirmingDelete) {
+    if (key === 'delete' && !deleteConfirmation.current) {
+      deleteConfirmation.current = true;
       setIsConfirmingDelete(true);
       announce('Press again to delete.');
       return;
     }
+    deleteConfirmation.current = false;
     setIsConfirmingDelete(false);
     const byKey: Readonly<Record<string, (() => void) | undefined>> = {
       rename: actions.onRename,
@@ -148,6 +158,9 @@ export function CellMenu({
   };
 
   const chooseAction = (key: string | number): void => {
+    if (key !== 'delete') {
+      cancelDelete();
+    }
     if (key === 'exports') {
       openExports();
       return;
@@ -159,9 +172,8 @@ export function CellMenu({
     <>
       <MenuTrigger
         onOpenChange={isOpen => {
-          if (!isOpen && isConfirmingDelete) {
-            setIsConfirmingDelete(false);
-            announce('Delete canceled.');
+          if (!isOpen) {
+            cancelDelete();
           }
         }}
       >
@@ -250,8 +262,8 @@ export function CellMenu({
             icon={deleteGlyph}
             tone="danger"
             shouldCloseOnSelect={isConfirmingDelete}
-            onBlur={() => setIsConfirmingDelete(false)}
-            onHoverEnd={() => setIsConfirmingDelete(false)}
+            onBlur={cancelDelete}
+            onHoverEnd={cancelDelete}
           >
             {isConfirmingDelete ? DELETE_CONFIRM_LABEL : 'Delete'}
           </MenuItem>

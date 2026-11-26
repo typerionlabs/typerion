@@ -1768,7 +1768,9 @@ Refusal reasons remain in a named note in the cell, and runtime errors in a name
 another live announcement. Both remain readable in a text cell's prose and editing modes.
 Data work coalesced with a refused cell run announces only new failures, not a second success summary.
 Cell deletion announces “Press again to delete.” once per attempt and keeps the menu open with
-“Confirm delete” as its visible action. Canceling announces “Delete canceled.”
+“Confirm delete” as its visible action. Leaving an armed delete with Escape, an outside click, or
+moving the pointer or focus away announces “Delete canceled.” once. Completing deletion, closing an
+unarmed menu, and letting confirmation expire stay quiet.
 
 Figures expose their cell name and the drawing's accessible name outside the sandbox. Authored chart
 descriptions, Plotly alt text and SVG descriptions take precedence over generated names. Otherwise

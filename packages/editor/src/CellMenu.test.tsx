@@ -9,7 +9,7 @@ import {AppProvider} from '#/AppProvider.tsx';
 import {CellMenu} from '#/CellMenu.tsx';
 import {DraftTitleMenu} from '#/DraftTitleMenu.tsx';
 import {createMemoryHost, SAMPLE_ID} from '#/host.fixture.ts';
-import {recordLiveSpeech} from '#/liveSpeech.fixture.ts';
+import {observeDeferredSpeech, recordLiveSpeech} from '#/liveSpeech.fixture.ts';
 import {NotebookMenu} from '#/NotebookMenu.tsx';
 
 /*
@@ -97,36 +97,83 @@ test.each(['cell', 'title', 'row'] as const)(
   }
 );
 
-test('a cell menu has no blank status and speaks each new delete confirmation politely', async () => {
+test.each([
+  ['pointer confirm', 'deleted', 'closed'],
+  ['keyboard confirm', 'deleted', 'closed'],
+  ['Escape', 'canceled', 'closed'],
+  ['outside click', 'canceled', 'closed'],
+  ['hover away', 'canceled', 'open'],
+  ['focus away', 'canceled', 'open'],
+  ['other action', 'canceled', 'closed'],
+  ['timeout', 'expired', 'open'],
+  ['unarmed Escape', 'unarmed', 'closed'],
+  ['unarmed outside click', 'unarmed', 'closed'],
+  ['unmount', 'unmounted', 'closed']
+] as const)('delete feedback reflects %s', async (path, result, menu) => {
   const onDelete = vi.fn();
+  const onRename = vi.fn();
   const screen = await render(
-    <CellMenu
-      cellName="config"
-      notebookExports={undefined}
-      actions={{
-        onRename: vi.fn(),
-        onAddBelow: vi.fn(),
-        onMoveUp: undefined,
-        onMoveDown: undefined,
-        onDelete,
-        readParts: ['output'],
-        onReadPartsChange: vi.fn(),
-        isPreview: false,
-        onTogglePreview: vi.fn()
-      }}
-    />
+    <>
+      <IconButton glyph={settingsGlyph} label="Outside" />
+      <CellMenu
+        cellName="config"
+        notebookExports={undefined}
+        actions={{
+          onRename,
+          onAddBelow: vi.fn(),
+          onMoveUp: undefined,
+          onMoveDown: undefined,
+          onDelete,
+          readParts: ['output'],
+          onReadPartsChange: vi.fn(),
+          isPreview: false,
+          onTogglePreview: vi.fn()
+        }}
+      />
+    </>
   );
-  expect(screen.container.querySelector('[role="status"]')).toBeNull();
   const speech = recordLiveSpeech();
-  for (const attempt of [1, 2]) {
-    await userEvent.click(screen.getByRole('button', {name: 'Actions for cell config'}));
-    await userEvent.click(page.getByRole('menuitem', {name: 'Delete', exact: true}));
-    await expect.poll(() => speech.read()).toHaveLength(attempt * 2 - 1);
-    await userEvent.keyboard('{Escape}');
-    await expect.poll(() => speech.read()).toHaveLength(attempt * 2);
+  onTestFinished(() => {
+    speech.stop();
+    vi.useRealTimers();
+  });
+  await screen.getByRole('button', {name: 'Actions for cell config'}).click();
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+  const isArmed = result !== 'unarmed';
+  if (isArmed) {
+    await screen.getByRole('menuitem', {name: 'Delete', exact: true}).click();
+    await observeDeferredSpeech();
+    expect(speech.read()).toEqual(['Press again to delete.']);
   }
-  speech.stop();
-  expect(onDelete).not.toHaveBeenCalled();
+  const gestures = {
+    'pointer confirm': () => screen.getByRole('menuitem', {name: 'Confirm delete', exact: true}).click(),
+    'keyboard confirm': () => userEvent.keyboard('{Enter}'),
+    Escape: () => userEvent.keyboard('{Escape}'),
+    'outside click': () => screen.getByRole('button', {name: 'Outside'}).click(),
+    'hover away': () => userEvent.hover(screen.getByRole('menuitem', {name: 'Rename', exact: true})),
+    'focus away': () => userEvent.keyboard('{ArrowUp}'),
+    'other action': () => screen.getByRole('menuitem', {name: 'Rename', exact: true}).click(),
+    timeout: () => vi.advanceTimersByTimeAsync(4_000),
+    'unarmed Escape': () => userEvent.keyboard('{Escape}'),
+    'unarmed outside click': () => screen.getByRole('button', {name: 'Outside'}).click(),
+    unmount: () => screen.unmount()
+  };
+  await gestures[path]();
+  await observeDeferredSpeech();
+  const isCompleted = result === 'deleted';
+  const isCanceled = result === 'canceled';
+  expect(speech.read()).toEqual([
+    ...(isArmed ? ['Press again to delete.'] : []),
+    ...(isCanceled ? ['Delete canceled.'] : [])
+  ]);
+  expect(onDelete).toHaveBeenCalledTimes(isCompleted ? 1 : 0);
+  expect(onRename).toHaveBeenCalledTimes(path === 'other action' ? 1 : 0);
+  if (menu === 'open') {
+    await expect.element(screen.getByRole('menuitem', {name: 'Delete', exact: true})).toBeVisible();
+    await userEvent.keyboard('{Escape}');
+    await observeDeferredSpeech();
+    expect(speech.read().filter(words => words === 'Delete canceled.')).toHaveLength(isCanceled ? 1 : 0);
+  }
 });
 
 test('delete confirmation holds its geometry and cancels when the pointer or keyboard moves away', async () => {
