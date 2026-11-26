@@ -52,6 +52,28 @@ describe('typerion-check', () => {
     });
   });
 
+  it('rejects a table cell’s readout without its own view shell', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'typerion-view-check-'));
+    const file = join(directory, 'mortgage.typerion.md');
+    try {
+      writeFileSync(
+        file,
+        "---\ntyperion: 1\ntitle: Mortgages\n---\n```ts {#comparison}\nimport {table, readout} from 'typerion:view';\ntable([{Measure: 'Monthly payment', 'Option A': '$2,462.87'}]);\nreadout('Option B costs $858.77 more per month');\n```\n"
+      );
+      const {code, stdout} = await runCheck([file, '--json']);
+      expect(code).toBe(1);
+      expect(JSON.parse(stdout)).toContainEqual(
+        expect.objectContaining({
+          cell: 'comparison',
+          severity: 'error',
+          message: expect.stringContaining('readout needs')
+        })
+      );
+    } finally {
+      rmSync(directory, {recursive: true, force: true});
+    }
+  });
+
   it('prints each error at its cell, line and column, in cell order, and exits 1', async () => {
     expect(await runCheck(['type-error.typerion.md'])).toEqual({
       code: 1,

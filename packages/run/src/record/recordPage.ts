@@ -31,6 +31,7 @@ type FrameKind = keyof RecordedCellSizing;
 type FrameMeasures = {
   readonly sizingByCell: ReadonlyMap<string, RecordedCellSizing>;
   readonly unsized: readonly string[];
+  readonly unfinishedOutputs: readonly string[];
 };
 
 export type FrameSizing = NonNullable<RecordedCellSizing['view']>;
@@ -147,7 +148,7 @@ export async function recordPage(
   } finally {
     deadline.abort();
   }
-  const {sizingByCell, unsized} = await measureFrames(page);
+  const {sizingByCell, unsized, unfinishedOutputs} = await measureFrames(page);
   const record = await page.evaluate(
     ([name, entries]) => {
       const finish = (window as unknown as RecorderWindow)[name]?.finish;
@@ -158,7 +159,7 @@ export async function recordPage(
     },
     [PAGE_RECORDER, [...sizingByCell]] as const
   );
-  return {...record, unsized};
+  return {...record, manifest: {...record.manifest, unfinishedOutputs}, unsized};
 }
 
 /**
@@ -210,7 +211,7 @@ export async function sweepWidths(measure: (width: number) => Promise<number>): 
 
 /** @sideEffect Scrolls to each cell and figure, and sweeps the width of each frame it finds. */
 async function measureFrames(page: Page): Promise<FrameMeasures> {
-  const unloadedFigures = await loadFigures(page);
+  const unfinishedOutputs = await loadFigures(page);
   const sizingByCell = new Map<string, RecordedCellSizing>();
   const unmeasured = new Set<string>();
   for (const kind of ['view', 'display'] as const) {
@@ -219,6 +220,9 @@ async function measureFrames(page: Page): Promise<FrameMeasures> {
       const title = await element.getAttribute('title');
       const cellName = title?.slice(FRAME_TITLES[kind].length);
       if (cellName === undefined) {
+        continue;
+      }
+      if (kind === 'display' && unfinishedOutputs.includes(cellName)) {
         continue;
       }
       const sizing = await measureFrame(element);
@@ -232,30 +236,46 @@ async function measureFrames(page: Page): Promise<FrameMeasures> {
   // A frame that loaded late, while the sweep scrolled to another, was measured all the same.
   const unsized = new Set([
     ...unmeasured,
-    ...unloadedFigures.filter(cellName => sizingByCell.get(cellName)?.display === undefined)
+    ...unfinishedOutputs.filter(cellName => sizingByCell.get(cellName)?.display === undefined)
   ]);
-  return {sizingByCell, unsized: [...unsized]};
+  return {sizingByCell, unsized: [...unsized], unfinishedOutputs};
 }
 
 /**
- * The cells with a figure whose frame never loaded. A figure's frame loads only as it nears the screen,
- * so each waits here for its frame, which the sweep would otherwise miss.
+ * The visible figures that never report a completed drawing. Frame attachment alone is not readiness.
+ * A figure loads near the screen, so each is scrolled into view before waiting for its report.
  * @sideEffect Scrolls to each cell and figure.
  */
 async function loadFigures(page: Page): Promise<string[]> {
   const unloaded: string[] = [];
   for (const cell of await page.locator(CELLS).filter({visible: true}).all()) {
     await cell.scrollIntoViewIfNeeded();
+    if ((await cell.locator('[role="alert"][aria-label^="Figure of cell "]').count()) > 0) {
+      unloaded.push(await readCellName(cell));
+      continue;
+    }
     for (const figure of await cell.locator(FIGURE).all()) {
       await figure.scrollIntoViewIfNeeded();
-      const isLoaded = await figure
-        .locator('iframe')
-        .first()
-        .waitFor({state: 'attached', timeout: FRAME_LOAD_MS})
-        .then(
-          () => true,
-          () => false
-        );
+      const isLoaded = await figure.evaluate((element, timeout) => {
+        return new Promise<boolean>(resolve => {
+          const finish = (isReady: boolean): void => {
+            observer.disconnect();
+            clearTimeout(timer);
+            resolve(isReady);
+          };
+          const check = (): void => {
+            if (!element.isConnected) {
+              finish(false);
+            } else if (element.getAttribute('data-pending') === 'false') {
+              finish(true);
+            }
+          };
+          const observer = new MutationObserver(check);
+          const timer = setTimeout(() => finish(false), timeout);
+          observer.observe(document.body, {attributes: true, childList: true, subtree: true});
+          check();
+        });
+      }, FRAME_LOAD_MS);
       if (!isLoaded) {
         unloaded.push(await readCellName(cell));
       }
