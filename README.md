@@ -540,10 +540,12 @@ Done footer. On phones it uses the same full-window sheet as the side panels, wi
 Back. Desktop sections use a wider, taller frame up to a readable maximum. Only the content column
 scrolls, with edge shadows indicating more content. Its scrollbar reaches the frame's outer edge,
 with padding inside the scrolling area and a stable gutter on desktop and phone.
-`host.slots.settings` adds sections with a stable `id`, `label`, optional `glyph`, and `render({onClose})`.
+`host.slots.settings` adds sections with a stable `id`, `label`, optional `glyph`, and
+`render({onClose, onNavigate})`. Use `onClose` after owned work. Before following a same-tab link,
+`onNavigate` closes Settings and its containing phone drawer without replacing the destination.
 Two or more sections show a sidebar on desktop and a section list on phones, with one detail panel
 at a time. Link to `#settings/<id>` on any app page to open a section directly, or `#settings` for the
-default. Closing consumes the Settings fragment without changing the path or query.
+default. Ordinary dismissal consumes the Settings fragment without changing the path or query.
 On phones, fragment navigation waits until the sheet has left, so browser scroll restoration cannot
 interrupt dismissal.
 Hosts keep `useHash()` reactive alongside `usePathname()`, so client-side navigation opens the same
@@ -1643,7 +1645,6 @@ Its primary treatment stays beneath the selected tint. Other modal triggers retu
 
 `slots.draftNotFound` replaces only a missing draft's body, not loading or read errors. It receives
 `DraftIdentity` with the notebook ID and the actual selected store, which may differ from `host.store`.
-Settings section renderers receive `{onClose}` to close the shared dialog after their own work.
 These extensions are optional; hosts that omit them keep the existing page and dialog behavior.
 
 `slots.draftNotice` renders a host-owned opening note with `DraftIdentity` props. The host owns its

@@ -40,6 +40,7 @@ export function SettingsDialog({
   isOpen,
   onOpenChange,
   onExited,
+  onNavigate,
   sections,
   selected,
   onSectionChange
@@ -47,6 +48,7 @@ export function SettingsDialog({
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
   onExited: () => void;
+  onNavigate: () => void;
   sections: NonNullable<EditorHost['slots']>['settings'];
   selected: string | undefined;
   onSectionChange: (section: string | undefined) => void;
@@ -54,6 +56,13 @@ export function SettingsDialog({
   const hasSections = sections !== undefined && sections.length > 0;
   const isSheet = useIsSidePanelSheet();
   const headingId = useId();
+  /** @sideEffect Changes Settings visibility. */
+  const changeOpen = (isNextOpen: boolean): void => {
+    onOpenChange(isNextOpen);
+    if (!isNextOpen && !isSheet) {
+      onExited();
+    }
+  };
   const content = hasSections ? (
     <SectionNavigation
       label="Settings sections"
@@ -70,7 +79,7 @@ export function SettingsDialog({
           id: extra.id,
           label: extra.label,
           glyph: extra.glyph,
-          children: extra.render({onClose: () => onOpenChange(false)})
+          children: extra.render({onClose: () => changeOpen(false), onNavigate})
         }))
       ]}
     />
@@ -83,7 +92,7 @@ export function SettingsDialog({
         side="end"
         layout="edge"
         isOpen={isOpen}
-        onOpenChange={onOpenChange}
+        onOpenChange={changeOpen}
         onExited={onExited}
         label={{headingId}}
       >
@@ -95,7 +104,7 @@ export function SettingsDialog({
             glyph={closeGlyph}
             label="Close dialog"
             variant="quiet"
-            onPress={() => onOpenChange(false)}
+            onPress={() => changeOpen(false)}
           />
         </div>
         {hasSections ? content : <div className={sheetBody}>{content}</div>}
@@ -107,12 +116,7 @@ export function SettingsDialog({
       title="Settings"
       size={hasSections ? 'sections' : 'standard'}
       isOpen={isOpen}
-      onOpenChange={next => {
-        onOpenChange(next);
-        if (!next) {
-          onExited();
-        }
-      }}
+      onOpenChange={changeOpen}
     >
       {content}
     </Dialog>
