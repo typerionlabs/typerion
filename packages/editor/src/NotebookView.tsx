@@ -2527,7 +2527,7 @@ function NotebookHeading({
             titleRef={titleRef}
           />
         ) : (
-          <PageHeading title={hero.title} lede={hero.summary} lines="fields" />
+          <PageHeading title={hero.title} lede={hero.summary} lines="fields" ledeWidth="full" />
         )}
       </div>
       {notices}
