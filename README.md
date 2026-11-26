@@ -556,7 +556,8 @@ scrolls, with edge shadows indicating more content. Its scrollbar reaches the fr
 with padding inside the scrolling area and a stable gutter on desktop and phone.
 `host.slots.settings` adds sections with a stable `id`, `label`, optional `glyph`, and
 `render({onClose, onNavigate})`. Use `onClose` after owned work. Before following a same-tab link,
-`onNavigate` closes Settings and its containing phone drawer without replacing the destination.
+`onNavigate` removes Settings and its containing phone drawer immediately, before navigation can
+interrupt a sheet's exit. The link keeps ownership of its destination.
 Two or more sections show a sidebar on desktop and a section list on phones, with one detail panel
 at a time. Link to `#settings/<id>` on any app page to open a section directly, or `#settings` for the
 default. Ordinary dismissal consumes the Settings fragment without changing the path or query.

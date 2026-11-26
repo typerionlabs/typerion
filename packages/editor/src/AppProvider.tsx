@@ -26,6 +26,7 @@ import {
   drawerClosed,
   settingsClosed,
   settingsOpened,
+  settingsNavigated,
   settingsSectionChanged,
   selectHasOpenedSettings,
   selectIsSettingsOpen,
@@ -166,8 +167,7 @@ function SettingsLayer({sections}: {sections: NonNullable<EditorHost['slots']>['
         }}
         onNavigate={() => {
           shouldPreserveAddress.current = true;
-          dispatch(settingsClosed());
-          dispatch(drawerClosed());
+          dispatch(settingsNavigated());
         }}
         onExited={() => {
           // A link owns its destination while the sheet retires.
