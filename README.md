@@ -175,7 +175,8 @@ moving the row. Touch keeps More visible instead of the dot.
 
 Each notebook's More menu offers Delete…, which asks first. Keep it leaves the notebook untouched.
 Confirming closes the dialog and removes the row immediately. A failed deletion restores the row in its
-place and explains that the notebook was not deleted.
+original position, even when a refresh omitted it while deletion was pending, and explains that the
+notebook was not deleted.
 Deleting the notebook currently open returns home; deleting another leaves the current page alone.
 An accepted deletion retires its active saves. Local journals also respect deleted notebooks in other
 tabs; refusing a deletion preserves the current edits.
