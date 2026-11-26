@@ -484,6 +484,8 @@ code otherwise. Full-width views keep their controls inset from the pane's edges
 The cell menu's Code and Output choices persist in the notebook: an omitted `read` shows output,
 `read: []` shows neither, and `read: ['code']` shows source without starting that body. A displayed
 output can still run hidden inputs it needs.
+Opening or closing an editor menu or picker keeps the page's scroll position. Adding a cell focuses
+its editor and reveals it with the nearest scroll, leaving an already visible cell in place.
 
 Preview and reader pages give code, views, outputs and controls separate rounded cards. Source tabs
 sit inside the code card. Small gaps group a cell's sections, with a larger gap before the next cell.

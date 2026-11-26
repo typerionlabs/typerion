@@ -98,7 +98,7 @@ export function CellMenu({
     // The card opens once the menu has closed, from its button, so closing the card returns there.
     window.setTimeout(() => {
       const button = document.getElementById(buttonId);
-      button?.focus();
+      button?.focus({preventScroll: true});
       setExportsAnchor(button);
     });
   };

@@ -727,7 +727,14 @@ export function NotebookView({
       checkHasTypeError(store.getState(), cellName) || runs.read().cells.get(cellName)?.status === 'failed',
     noteCellsChange,
     noteNotebookChange: () => onEdit(readNotebook),
-    focusCell: cellName => editors.focusOnLoad(cellName)
+    focusCell: cellName => {
+      requestAnimationFrame(() => {
+        findCellRow(listRef.current, cellName)
+          ?.querySelector('article')
+          ?.scrollIntoView({block: 'nearest', inline: 'nearest'});
+        editors.focusOnLoad(cellName);
+      });
+    }
   };
   // Made as each change starts, never in a render, since it reaches the page's live text.
   const authoring = (): NotebookAuthoring => createCellAuthoring(authoringPage);
