@@ -92,6 +92,8 @@ export type NotebookStore = {
   readonly readKeptList: () => readonly NotebookSummary[];
   /** An optional public-summary cache the shell can paint before hydration. */
   readonly keptListStorageKey?: string;
+  /** Stable, owner-scoped namespace for this tab's heading and cell snapshots. */
+  readonly draftSnapshotKey?: string;
   /**
    * Calls `onChange` when notebooks or creation availability change in this tab or another, with the
    * change when the store knows which notebook changed and to what. Returns how to stop.

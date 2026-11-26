@@ -330,8 +330,10 @@ Run all, Dependencies and the mode switch reserve their disabled forms while the
 Hosts reserve their primary control through `slots.pendingDraftAction`, without an editor action API.
 The save line reserves its room without claiming a save. Once its source is known, pass
 `notebook={{title, summary}}` to keep the heading through Markdown preparation.
-Per-tab heading snapshots keep unsaved titles and wrapping descriptions still on reload. A visual-only
-cell recording paints the known body before the editor loads, instead of flashing skeletons. It restores
+Set the store's `draftSnapshotKey` to a stable owner-scoped namespace to keep heading and cell
+snapshots in this tab, independently of any public-summary cache. Heading snapshots keep unsaved
+titles and wrapping descriptions still on reload. A visual-only cell snapshot paints the known body
+before the editor loads, instead of flashing skeletons. It restores
 only safe text and layout, never executable content, resource URLs or editable controls. The stored
 notebook and recovery journal remain authoritative. Unknown bodies use the usual delayed skeletons.
 Navigating away removes these snapshots, so a later visit uses fresh notebook data.
