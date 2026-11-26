@@ -719,6 +719,15 @@ Python exports use the checked types found with TypeScript import stubs. The com
 those types through later language crossings, and editor queries reuse the latest checked types.
 Exports without a representable checked type remain `unknown`.
 
+### Cell ownership
+
+A shared value belongs to the cell that made it. Importing cells cannot change its supported data.
+TypeScript freezes shared plain objects and arrays.
+Python importing cells receive private, writable copies of supported native data.
+R's ordinary vectors, lists and data frames use copy-on-modify.
+Stateful objects are outside this guarantee. The guide's `cells-and-values` topic lists supported types,
+exceptions and limits.
+
 TypeScript imports from cells and notebooks expose deeply read-only data while producer-local
 construction stays mutable. Check-only import faces refer lazily to the real exports' types and are
 cached by source text, only for modules another cell imports. Checking emits no extra declarations

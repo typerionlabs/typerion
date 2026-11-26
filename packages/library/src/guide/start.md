@@ -24,6 +24,11 @@ say how.
 
 - A cell shares values only by exporting them, and a later cell imports them. See `cells-and-values`
   for How cells run, including code edits and controls.
+  A shared value belongs to the cell that made it. Importing cells cannot change its supported data.
+  TypeScript freezes shared plain objects and arrays.
+  Python importing cells receive private, writable copies of supported native data.
+  R's ordinary vectors, lists and data frames use copy-on-modify.
+  See `cells-and-values` for supported types, stateful exceptions and limits.
 - A control is a value. `slider(…)` is a signal in TypeScript, and the number itself in Python and R.
 - A chart can be an input: a reader's pick flows to the cells that read it.
 - Python and R run in the browser, through Pyodide and webR, so only packages built for it load.

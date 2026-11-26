@@ -27,8 +27,11 @@ such as `jq -r '.cells[] | .cell_type, (.source | join(""))' notebook.ipynb`.
   `from cell.data_source import rows` in the cell that uses it.
 - **One interpreter, but each cell its own names.** A notebook's Python cells share one interpreter, so
   module state such as `matplotlib.rcParams` and pyplot's current figure carries from one cell to the
-  next. A cell's own names don't: it reads another's only through `__all__`, and gets the same object,
-  not a copy. A cell runs again on its own, so make each cell's figure itself, as
+  next. A cell's own names don't: it reads another's only through `__all__`.
+  Python importing cells receive private, writable copies of supported native data.
+  Changing the copy does not change the producer. Functions, general classes and other stateful
+  objects are not copied. See `cells-and-values` for supported types and limits.
+  A cell runs again on its own, so make each cell's figure itself, as
   `fig, ax = plt.subplots()`, and set a style in the cell that draws with it.
 - **Controls instead of widgets.** `ipywidgets` and `mo.ui` become `typerion.input`'s controls, which
   are the value itself in Python. See `inputs`.

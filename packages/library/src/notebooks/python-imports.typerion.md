@@ -7,7 +7,7 @@ preview: "dice"
 
 <!-- cell intro -->
 Use Python imports to connect controls to displays and reuse values from other cells or notebooks.
-You need basic Python; choose **Edit a copy** to change the examples.
+You need basic Python. Choose **Edit a copy** to change the examples.
 
 ## Controls and values
 
@@ -139,6 +139,9 @@ svg(f'''<svg viewBox="0 0 {SIZE} {SIZE}" width="120" role="img" aria-label="A di
 
 A Python cell shares the names in `__all__`. A later cell imports them with
 `from cell.<name> import ...`, writing dashes in a cell name as underscores.
+Python importing cells receive private, writable copies of supported native data.
+Changing a copied list, NumPy array or pandas frame does not change the producer.
+Functions, general classes and other stateful objects are not copied.
 Here, `cell.gauge` supplies the amount and fill state, while `typerion.constants.math` supplies
 `GOLDEN_RATIO`, the golden ratio, from a constants set.
 
