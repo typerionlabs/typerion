@@ -77,9 +77,11 @@ test('a private context cannot read another profile’s draft, while its origina
   browser
 }, testInfo) => {
   await openNotebookText(page, 'kept.typerion.md', NOTEBOOK_TEXT);
-  const notice = page.locator('[data-save-state] [role="status"]');
+  const notice = page.locator('[data-browser-storage-notice] [role="status"]');
   await expect(notice).toContainText('In a private window, it will not be kept after the window closes.');
   await expect(notice).toContainText('Download in the notebook menu keeps a copy.');
+  await page.getByRole('textbox', {name: 'Title', exact: true}).click();
+  await expect(page.getByRole('textbox', {name: 'Title', exact: true})).toBeFocused();
   const noticeBox = await notice.boundingBox();
   expect(noticeBox).not.toBeNull();
   expect(noticeBox!.x).toBeGreaterThanOrEqual(0);

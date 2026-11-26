@@ -32,8 +32,8 @@ test('a folded failure opens its whole sentence on a tap', async () => {
   await tapFinger(tip.element());
 
   const tooltip = screen.getByRole('tooltip', {includeHidden: true});
-  await expect.element(tooltip).toHaveTextContent(REFUSAL);
-  await expect.element(tooltip).toHaveTextContent('Download');
+  await expect.poll(() => tooltip.element().textContent).toContain(REFUSAL);
+  await expect.poll(() => tooltip.element().textContent).toContain('Download');
   expect((await axe.run(screen.container)).violations).toEqual([]);
 });
 

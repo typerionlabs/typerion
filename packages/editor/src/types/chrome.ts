@@ -41,6 +41,8 @@ export type PageFrameProps = {
   readonly titleMenu?: ReactNode;
   /** Where the page's edits stand, such as a draft's saves, beside its title. */
   readonly status?: ReactNode;
+  /** An opening note below the save bar, in flow so it cannot cover editable content. */
+  readonly statusNotice?: ReactNode;
   readonly heading?: ReactNode;
   /** The notebook's Edit and Preview: a switch in the bar, and a choice in a narrow bar's ⋮. */
   readonly modes?: PageModes;

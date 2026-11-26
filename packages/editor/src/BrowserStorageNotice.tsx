@@ -23,7 +23,7 @@ export function BrowserStorageNotice() {
     return undefined;
   }
   return (
-    <span className={notice}>
+    <div className={notice} data-browser-storage-notice>
       <Notice
         role="status"
         actions={
@@ -43,7 +43,7 @@ export function BrowserStorageNotice() {
           closes. Download in the notebook menu keeps a copy.
         </p>
       </Notice>
-    </span>
+    </div>
   );
 }
 
@@ -52,9 +52,8 @@ export function BrowserStorageNotice() {
  */
 
 const notice = css({
-  position: 'absolute',
-  top: 'below',
-  insetInline: 'pageBar.inline',
+  paddingInline: 'pageBar.inline',
+  paddingBlock: 'pageBar.block',
   maxWidth: 'readableColumn',
   marginInline: 'auto',
   whiteSpace: 'normal',
