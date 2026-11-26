@@ -30,6 +30,8 @@ export type CitationSources = {
 
 export type CellEditorLinks<View extends CellSourceView = CellSourceView> = {
   readonly onSourceChange: (source: string) => void;
+  /** The Python line being typed, until typing pauses or the caret leaves it. */
+  readonly onTypingLineChange?: (line: number | undefined) => void;
   readonly onRun: () => void;
   readonly languageService: CellLanguageService | undefined;
   readonly onViewChange: (view: View | undefined) => void;

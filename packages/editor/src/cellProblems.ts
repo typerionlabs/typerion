@@ -16,6 +16,8 @@ export type CellProblem = {
   readonly code: string | undefined;
   /** Whether a type checker found it, rather than the compiler itself or one of the editor's checks. */
   readonly isTypeError: boolean;
+  /** An incomplete Python statement can settle after the author finishes typing its line. */
+  readonly isSyntaxError?: true;
   /** The ways to fix it, each named by its whole title. */
   readonly fixes?: readonly ProblemFix[];
 };
@@ -23,6 +25,9 @@ export type CellProblem = {
 /*
  * Constants.
  */
+
+/** A pause in typing this long checks the notebook and reveals unfinished-line syntax errors. */
+export const CHECK_DELAY_MS = 250;
 
 const TYPESCRIPT_CODE = /^ts(\d+)$/;
 
@@ -62,7 +67,8 @@ export function computeCellProblems(
       severity: problem.severity,
       message: problem.message,
       code: code === undefined ? undefined : `TS${code}`,
-      isTypeError: checkIsTypeCheckerCode(problem.code)
+      isTypeError: checkIsTypeCheckerCode(problem.code),
+      ...(problem.code === 'ty-invalid-syntax' ? {isSyntaxError: true as const} : {})
     };
     return [problem.fixes === undefined ? placed : {...placed, fixes: problem.fixes}];
   });

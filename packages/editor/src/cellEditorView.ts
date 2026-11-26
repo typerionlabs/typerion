@@ -32,11 +32,13 @@ import type {Diagnostic} from '@codemirror/lint';
 import {Compartment, EditorSelection, EditorState, Transaction} from '@codemirror/state';
 import type {Extension} from '@codemirror/state';
 import {drawSelection, EditorView, keymap, lineNumbers, placeholder, tooltips} from '@codemirror/view';
+import type {ViewUpdate} from '@codemirror/view';
 import {tags} from '@lezer/highlight';
 import type {CellLanguage} from '@typerionlabs/format';
 
 import {completeBibtex} from '#/bibtexCompletion.ts';
 import {EDITOR_PROMPTS} from '#/cellEditorPrompt.ts';
+import {CHECK_DELAY_MS} from '#/cellProblems.ts';
 import type {CellProblem} from '#/cellProblems.ts';
 import {citationCompletionSource, noteCompletionSource} from '#/citationCompletion.ts';
 import {EDITOR_KEYBOARD_HINT_ID} from '#/EditorKeyboardHint.tsx';
@@ -77,6 +79,8 @@ export type CellEditorView = CellSourceView & {
 
 /** BibTeX edits notebook sources, and HTML and CSS a view cell's shell. None is a cell language. */
 export type CellEditorLanguage = CellLanguage | 'bibtex' | 'html' | 'css';
+
+type CellDiagnostic = Diagnostic & Pick<CellProblem, 'isSyntaxError'>;
 
 type BibtexPhase = 'outside' | 'opening' | 'key' | 'afterKey' | 'field' | 'value';
 
@@ -147,6 +151,7 @@ export function createCellEditorView(options: {
   readonly keyBindings: Extension | undefined;
   readonly onSourceChange: (source: string) => void;
   readonly onRun: () => void;
+  readonly onTypingLineChange?: CellEditorLinks['onTypingLineChange'];
   /** Hover, completion and navigation for code or Markdown live expressions. */
   readonly languageService: CellLanguageService | undefined;
   /** The sources a text cell's citations complete from. */
@@ -160,6 +165,67 @@ export function createCellEditorView(options: {
   const historyCompartment = new Compartment();
   let appliedKeyBindings = keyBindings;
   const cursorScroll: {frame: number | undefined} = {frame: undefined};
+  const typing: {line: number | undefined; timer: ReturnType<typeof setTimeout> | undefined} = {
+    line: undefined,
+    timer: undefined
+  };
+  const diagnostics: {all: readonly CellDiagnostic[]; isQueued: boolean; isOpen: boolean} = {
+    all: [],
+    isQueued: false,
+    isOpen: true
+  };
+  const refreshDiagnostics = () => {
+    if (diagnostics.isQueued) {
+      return;
+    }
+    diagnostics.isQueued = true;
+    queueMicrotask(() => {
+      diagnostics.isQueued = false;
+      if (!diagnostics.isOpen) {
+        return;
+      }
+      const shown =
+        typing.line === undefined
+          ? diagnostics.all
+          : diagnostics.all.filter(
+              problem =>
+                problem.isSyntaxError !== true || view.state.doc.lineAt(problem.from).number !== typing.line
+            );
+      view.dispatch(setDiagnostics(view.state, shown));
+    });
+  };
+  const settleTyping = () => {
+    clearTimeout(typing.timer);
+    typing.timer = undefined;
+    if (typing.line !== undefined) {
+      typing.line = undefined;
+      options.onTypingLineChange?.(undefined);
+      refreshDiagnostics();
+    }
+  };
+  const updateTyping = (update: ViewUpdate) => {
+    if (language !== 'py') {
+      return;
+    }
+    if (update.docChanged) {
+      diagnostics.all = diagnostics.all.map(problem => {
+        const from = update.changes.mapPos(problem.from, 1);
+        return {...problem, from, to: Math.max(from, update.changes.mapPos(problem.to, -1))};
+      });
+    }
+    const line = update.state.doc.lineAt(update.state.selection.main.head).number;
+    if (update.docChanged && update.view.hasFocus) {
+      clearTimeout(typing.timer);
+      typing.line = line;
+      options.onTypingLineChange?.(line);
+      typing.timer = setTimeout(settleTyping, CHECK_DELAY_MS);
+      refreshDiagnostics();
+      return;
+    }
+    if (update.selectionSet && line !== typing.line) {
+      settleTyping();
+    }
+  };
   // Tooltips are made as they open, too late for a screen reader to notice them. This region is there
   // from the start, and they speak through it.
   const liveRegion = document.createElement('div');
@@ -215,6 +281,7 @@ export function createCellEditorView(options: {
         // otherwise stay scrolled away. A switch to another window or app leaves the line where it was.
         EditorView.domEventHandlers({
           blur: (_event, editorView) => {
+            settleTyping();
             editorView.setTabFocusMode(false);
             if (editorView.dom.ownerDocument.hasFocus()) {
               editorView.scrollDOM.scrollLeft = 0;
@@ -222,6 +289,7 @@ export function createCellEditorView(options: {
           }
         }),
         EditorView.updateListener.of(update => {
+          updateTyping(update);
           if (update.docChanged) {
             languageService?.cancel();
             onSourceChange(update.state.doc.toString());
@@ -272,10 +340,15 @@ export function createCellEditorView(options: {
       view.dispatch({effects: keyBindingsCompartment.reconfigure(computeKeyBindings(bindings))});
       appliedKeyBindings = bindings;
     },
-    showProblems: (problems, applyFix) =>
-      view.dispatch(
-        setDiagnostics(view.state, computeDiagnostics(problems, view.state.doc.length, applyFix))
-      ),
+    showProblems: (problems, applyFix) => {
+      const next = computeDiagnostics(problems, view.state.doc.length, applyFix);
+      if (language !== 'py') {
+        view.dispatch(setDiagnostics(view.state, next));
+        return;
+      }
+      diagnostics.all = next;
+      refreshDiagnostics();
+    },
     applyEdits: edits => view.dispatch({changes: [...edits], userEvent: 'input.rename'}),
     reveal: (span, intent, announcement) => {
       const length = view.state.doc.length;
@@ -323,6 +396,8 @@ export function createCellEditorView(options: {
       return {from: anchor, to: head};
     },
     destroy: () => {
+      diagnostics.isOpen = false;
+      clearTimeout(typing.timer);
       languageService?.cancel();
       view.contentDOM.removeEventListener(VIM_ENTER_EVENT, enter);
       if (cursorScroll.frame !== undefined) {
@@ -482,7 +557,7 @@ function computeDiagnostics(
   problems: readonly CellProblem[],
   length: number,
   applyFix: CellEditorLinks['onApplyFix']
-): Diagnostic[] {
+): CellDiagnostic[] {
   return problems.map(problem => {
     const from = Math.min(problem.from, length);
     const actions = (applyFix === undefined ? [] : (problem.fixes ?? [])).map(fix => ({
@@ -497,6 +572,7 @@ function computeDiagnostics(
         ? {severity: 'hint' as const, markClass: UNUSED_MARK_CLASS}
         : {severity: problem.severity}),
       message: problem.message,
+      ...(problem.isSyntaxError === true ? {isSyntaxError: true as const} : {}),
       source: problem.code,
       actions
     };

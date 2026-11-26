@@ -236,6 +236,9 @@ function useMountedCellEditor(
   const arrivals = useRef<StandInArrival>({entry: undefined, typed: []});
   // CodeMirror reaches current notebook ownership without rebuilding its document or history.
   const handleSourceChange = useEffectEvent((source: string) => links.onSourceChange(source));
+  const handleTypingLineChange = useEffectEvent((line: number | undefined) =>
+    links.onTypingLineChange?.(line)
+  );
   const handleRun = useEffectEvent(() => links.onRun());
   const handleViewChange = useEffectEvent((next: CellEditorView | undefined) => links.onViewChange(next));
   const readOpening = useEffectEvent(() => ({
@@ -331,7 +334,8 @@ function useMountedCellEditor(
         parent: host,
         ...opening,
         onSourceChange: handleSourceChange,
-        onRun: handleRun
+        onRun: handleRun,
+        onTypingLineChange: handleTypingLineChange
       });
       // The stand-in and the editor share one name and one place, so the stand-in leaves in this same
       // change. A later render would leave both in the document, read twice and stacked, for a moment.

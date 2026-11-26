@@ -1,4 +1,5 @@
 import '#/index.css';
+import {EditorView} from '@codemirror/view';
 import {QueryClient} from '@tanstack/react-query';
 import type * as CompilerModule from '@typerionlabs/compiler/browser';
 import type {CheckOutcome} from '@typerionlabs/compiler/browser';
@@ -1096,6 +1097,97 @@ test('a new cell does not import values from a cell whose last run failed', asyn
   await userEvent.click(screen.getByRole('button', {name: 'Add a TypeScript cell'}));
   await vi.waitFor(() => expect(state.checks).toHaveLength(2));
   expect(state.checks[1]!.notebook.cells.at(-1)?.source).toBe('');
+});
+
+test('Python syntax errors wait on the typed line, not other lines or type errors', async () => {
+  const source = 'value = )\nother = )';
+  const screen = await render(
+    <Page
+      host={createMemoryHost({
+        sandboxOrigin: SANDBOX_ORIGIN,
+        notebooks: {typing: `---\ntyperion: 1\ntitle: Typing\n---\n\n\`\`\`py {#code}\n${source}\n\`\`\`\n`}
+      })}
+      queryClient={new QueryClient()}
+      id="typing"
+    />
+  );
+  await vi.waitFor(() => expect(state.checks).toHaveLength(1));
+  const opening = state.checks[0]!;
+  const result = successfulResult(opening.notebook);
+  opening.resolve({
+    kind: 'checked',
+    result: {
+      ...result,
+      problems: [
+        {
+          kind: 'cell',
+          cell: 'code',
+          severity: 'error',
+          code: 'ty-invalid-syntax',
+          message: 'Unfinished first line',
+          range: {line: 1, column: 9, endLine: 1, endColumn: 10}
+        },
+        {
+          kind: 'cell',
+          cell: 'code',
+          severity: 'error',
+          code: 'ty-invalid-assignment',
+          message: 'Wrong type on first line',
+          range: {line: 1, column: 1, endLine: 1, endColumn: 6}
+        },
+        {
+          kind: 'cell',
+          cell: 'code',
+          severity: 'error',
+          code: 'ty-invalid-syntax',
+          message: 'Unfinished second line',
+          range: {line: 2, column: 9, endLine: 2, endColumn: 10}
+        }
+      ]
+    }
+  });
+  const editor = await readEditor('code');
+  await expect.element(screen.getByText('Unfinished first line', {exact: true})).toBeVisible();
+  await userEvent.click(editor);
+  const view = EditorView.findFromDOM(editor)!;
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const typeSpace = () =>
+    view.dispatch({
+      changes: {from: view.state.doc.line(1).to, insert: ' '},
+      selection: {anchor: view.state.doc.line(1).to + 1},
+      userEvent: 'input.type'
+    });
+  typeSpace();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(screen.container.textContent).not.toContain('Unfinished first line');
+  expect(screen.container.textContent).toContain('Wrong type on first line');
+  expect(screen.container.textContent).toContain('Unfinished second line');
+  expect(editor.querySelectorAll('.cm-lintRange-error')).toHaveLength(2);
+  await vi.advanceTimersByTimeAsync(249);
+  typeSpace();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(screen.container.textContent).not.toContain('Unfinished first line');
+  await vi.advanceTimersByTimeAsync(249);
+  expect(screen.container.textContent).toContain('Unfinished first line');
+  expect(editor.querySelectorAll('.cm-lintRange-error')).toHaveLength(3);
+
+  typeSpace();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(screen.container.textContent).not.toContain('Unfinished first line');
+  view.dispatch({selection: {anchor: view.state.doc.line(2).from}});
+  await vi.advanceTimersByTimeAsync(0);
+  expect(screen.container.textContent).toContain('Unfinished first line');
+  expect(editor.querySelectorAll('.cm-lintRange-error')).toHaveLength(3);
+
+  typeSpace();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(screen.container.textContent).not.toContain('Unfinished first line');
+  editor.blur();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(screen.container.textContent).toContain('Unfinished first line');
 });
 
 test('a source edit during the load check waits for and runs the edited build once', async () => {
