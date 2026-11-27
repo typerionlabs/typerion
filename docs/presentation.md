@@ -21,9 +21,14 @@ the pointer away, or focusing another item cancels confirmation. Undo remains lo
 data edits, not notebook structure.
 
 Preview and reader pages give code, views, outputs and controls separate rounded cards. Source tabs
-sit inside the code card. Small gaps group a cell's sections, with a larger gap before the next cell.
-Text cells remain prose. Frame cards draw their edges inside the card without taking layout space,
-so the frame and its recorded sizer keep the same dimensions.
+sit inside the code card. Shared read-mode layout uses `reader.partGap` (4 px) between cell parts
+and `page.top` (32 px) between cells. Nested control and frame spacing stays unchanged.
+Text cells remain prose. Reader headings use `reader.headingBefore` (24 px) and
+`reader.headingAfter` (8 px). The following prose block adds no top margin, so the heading owns
+that gap. Edit-mode prose keeps its existing margins. Authors group outputs within one cell and
+start sections with headings.
+Frame cards draw their edges inside the card without taking layout space, so the frame and its
+recorded sizer keep the same dimensions.
 Code, view, value and console cards share their outer edges. Checker problems wrap within that column,
 with their text inset to match the text inside the cards. Value and console cards do not change frame sizing.
 
