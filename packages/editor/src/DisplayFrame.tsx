@@ -260,49 +260,32 @@ function NotDrawn({
   if (failure === undefined) {
     return undefined;
   }
-  if (failure === 'draw') {
-    if (savedImage === 'shown') {
-      return (
-        <div
-          className={problem}
-          role="alert"
-          aria-label={`Figure of cell ${cellName} couldn’t be drawn.`}
-          data-display-cell={cellName}
-          data-display-state="failed"
-          data-display-error="The live figure couldn't be drawn. The saved figure is still shown."
-        >
-          <p>The live figure couldn't be drawn. The saved figure is still shown.</p>
-        </div>
-      );
-    }
-    return (
-      <div
-        className={problem}
-        role="alert"
-        aria-label={`Figure of cell ${cellName} couldn’t be drawn.`}
-        data-display-cell={cellName}
-        data-display-state="failed"
-        data-display-error="The figure couldn't be drawn. Run the cell again or reload the page."
-      >
-        <p>The figure couldn't be drawn. Run the cell again or reload the page.</p>
-      </div>
-    );
-  }
+  const canRetry = failure === 'load';
+  const drawingMessage =
+    savedImage === 'shown'
+      ? "The live figure couldn't be drawn. The saved figure is still shown."
+      : "The figure couldn't be drawn. Run the cell again or reload the page.";
+  const message = canRetry ? "The chart's library couldn't load." : drawingMessage;
+  const label = canRetry
+    ? `Figure of cell ${cellName}: the chart’s library couldn’t load.`
+    : `Figure of cell ${cellName} couldn’t be drawn.`;
   return (
     <div
       className={problem}
       role="alert"
-      aria-label={`Figure of cell ${cellName}: the chart’s library couldn’t load.`}
+      aria-label={label}
       data-display-cell={cellName}
       data-display-state="failed"
-      data-display-error="The chart's library couldn't load."
+      data-display-error={message}
     >
-      <p>The chart’s library couldn’t load.</p>
-      <p>
-        <Button size="sm" onPress={onRetry}>
-          Retry
-        </Button>
-      </p>
+      <p>{message}</p>
+      {canRetry && (
+        <p>
+          <Button size="sm" onPress={onRetry}>
+            Retry
+          </Button>
+        </p>
+      )}
     </div>
   );
 }
