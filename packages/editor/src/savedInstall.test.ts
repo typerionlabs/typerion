@@ -1,9 +1,10 @@
 import type {Cell, CellLanguage, Notebook} from '@typerionlabs/format';
-import {expect, test, vi} from 'vitest';
+import {expect, onTestFinished, test, vi} from 'vitest';
 
 import type {NotebookAuthoring} from '#/cellAuthoring.ts';
 import {createChangeMarker} from '#/changeMarks.ts';
 import {createEditorRegistry} from '#/editorRegistry.ts';
+import {readLastCellLanguage} from '#/newNotebook.ts';
 import {createSavedInstall} from '#/savedInstall.ts';
 import {cellSourceInstalled} from '#/state/cells.ts';
 import {cellFieldsChanged, cellReadPartsChanged, packageLockUpdated, titleChanged} from '#/state/notebook.ts';
@@ -104,6 +105,15 @@ test('a move alone reorders the cells and touches nothing in them', () => {
 });
 
 test("a cell's read parts and classes install in place, and only a changed language recasts it", () => {
+  const stored = new Map<string, string>();
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => stored.get(key) ?? null,
+    setItem: (key: string, value: string) => stored.set(key, value)
+  });
+  onTestFinished(() => {
+    vi.unstubAllGlobals();
+  });
+  stored.set('typerion:last-cell-language', 'py');
   const page = createPage(OPENED);
   const [radius, area, chart] = OPENED.cells as [Cell, Cell, Cell];
   const saved: Notebook = {
@@ -116,6 +126,7 @@ test("a cell's read parts and classes install in place, and only a changed langu
   };
 
   expect(page.install.applySaved(saved)).toBe('applied');
+  expect(readLastCellLanguage()).toBe('ts');
 
   const rows = page.readRows();
   expect(page.authoring.drop.mock.calls.map(([row]) => row)).toEqual([rows[2]]);
