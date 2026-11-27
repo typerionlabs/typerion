@@ -72,7 +72,7 @@ test('a chart whose CDN refuses twice offers Retry and then draws', async ({page
     await route.fallback();
   });
   await openNotebookText(page, 'chart.typerion.md', NOTEBOOK);
-  const notice = page.getByRole('alert').filter({hasText: 'The chart’s library couldn’t load.'});
+  const notice = page.getByRole('article', {name: 'Cell bars', exact: true}).getByRole('alert');
   await expect(notice).toBeVisible({timeout: RUN_MS});
   expect(seen.loads).toBe(2);
   await notice.getByRole('button', {name: 'Retry', exact: true}).click();
@@ -85,7 +85,7 @@ test('a chart whose CDN refuses twice offers Retry and then draws', async ({page
 
 test('a loaded chart library that cannot draw reports a drawing error without Retry', async ({page}) => {
   await openNotebookText(page, 'chart.typerion.md', NOTEBOOK.replace("mark: 'bar'", "mark: 'not-a-mark'"));
-  const notice = page.getByRole('alert').filter({hasText: 'The chart couldn’t be drawn.'});
+  const notice = page.getByRole('article', {name: 'Cell bars', exact: true}).getByRole('alert');
   await expect(notice).toBeVisible({timeout: RUN_MS});
   await expect(notice.getByRole('button')).toHaveCount(0);
 });

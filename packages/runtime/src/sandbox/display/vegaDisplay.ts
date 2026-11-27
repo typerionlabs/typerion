@@ -45,6 +45,7 @@ export type FigurePicking = {
 
 /** A drawing's zoom state and reset belong to the same renderer lifetime. */
 export type FigureInteractions = {
+  readonly onDrawing: () => void;
   readonly picking: FigurePicking | undefined;
   readonly zoom: {
     readonly onReady: (reset: () => void | Promise<unknown>) => void;
@@ -90,13 +91,14 @@ export async function showVegaLite(
   display: Extract<FigureValue, {readonly kind: 'vega-lite'}>,
   theme: FrameTheme,
   readIsCurrent: () => boolean,
-  {picking, zoom}: FigureInteractions
+  {picking, zoom, onDrawing}: FigureInteractions
 ): Promise<(() => void) | undefined> {
   const spec = parseSpec(display.specJson);
   const embed = await loadVegaEmbed();
   if (!readIsCurrent()) {
     return undefined;
   }
+  onDrawing();
   // A mark past an axis's set domain stays inside the plot, as every other library draws it. Each field
   // shows once in the hover details, once its days are on a UTC scale.
   const drawnSpec = prepareVegaSpec(spec, picking);

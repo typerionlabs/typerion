@@ -5,6 +5,7 @@ export {
   listenForChartPick,
   listenForChartZoom,
   listenForDisplayFailure,
+  listenForDisplayProgress,
   resetChartZoom,
   showChartPick,
   showDisplay

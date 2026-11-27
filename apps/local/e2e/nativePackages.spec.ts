@@ -24,8 +24,9 @@ chart(alt.Chart(alt.Data(values=[{'high': 3}, {'high': 7}])).mark_bar().encode(
     x=alt.X('high:Q', bin=alt.Bin(step=2)), y='count():Q'))`
   );
   await page.getByRole('button', {name: 'Run cell packages', exact: true}).click();
-  const notice = page.getByRole('alert').filter({hasText: 'The chart’s library couldn’t load.'});
+  const notice = page.getByRole('article', {name: 'Cell packages', exact: true}).getByRole('alert');
   await expect(notice).toBeVisible({timeout: LANGUAGE_LOAD_MS});
+  await expect(notice).toContainText(/chart.*library.*load/i);
   await expect(notice.getByRole('button', {name: 'Retry', exact: true})).toBeVisible();
 });
 

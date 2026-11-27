@@ -227,8 +227,11 @@ Returning views and figures reuse their remembered height while the sandbox load
 width. Figure frames load their libraries when their box nears the viewport or their cell has focus,
 then stay mounted when scrolled away. Focus also admits a figure that arrives after earlier output
 pushes its box off screen. Only a drawn figure updates its remembered height, never a pending loading report.
-Core has no recorded frame sizings. New runtime output can still change a cell's height when no previous
-drawing is available, without moving the content above it.
+A saved picture fits the recorded figure box until its live drawing reports. New output without a
+previous drawing can still change a cell's height without moving the content above it.
+
+A figure has 30 seconds to draw after its chart library loads. A library whose bytes stop arriving
+keeps its own 30-second stall deadline, then gets one fresh frame before offering **Retry**.
 
 `createBrowserStore` from `@typerionlabs/editor/app` also exposes `importAt(id, text)`, an insert-only
 import that keeps the exact source and supplied id. IDs are 16 characters drawn from lowercase letters

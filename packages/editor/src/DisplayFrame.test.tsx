@@ -129,7 +129,7 @@ test('a saved image remains painted until the first live drawing is ready', asyn
   const saved: Runtime.DeferredFigure = {
     ...DEFERRED,
     image: {hash: 'd'.repeat(64), description: 'Saved curve'},
-    imageURL: `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="150"><circle cx="100" cy="75" r="50"/></svg>')}`
+    imageURL: `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="2000" height="1500"><circle cx="1000" cy="750" r="500"/></svg>')}`
   };
   const screen = await render(
     <DisplayFrame
@@ -145,6 +145,7 @@ test('a saved image remains painted until the first live drawing is ready', asyn
   const image = screen.container.querySelector('img');
   await vi.waitFor(() => expect(image?.naturalWidth).toBeGreaterThan(0));
   await expect.element(screen.getByRole('figure', {name: 'Saved curve'})).toBeVisible();
+  expect(screen.container.querySelector('figure')!.getBoundingClientRect().height).toBe(RECORDED_HEIGHT);
   const gaps = new Set<string>();
   const observer = new MutationObserver(() => {
     if (
@@ -507,6 +508,41 @@ test('a silent frame ends its placeholder within thirty seconds', async () => {
   expect(screen.getByText('Loading the figure…').query()).toBeNull();
 });
 
+test('library loading does not consume the thirty-second drawing deadline', async () => {
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const screen = await render(
+    <DisplayFrame
+      cellName="loading"
+      sandboxOrigin={window.location.origin}
+      display={LIVE_FIGURE}
+      picking={undefined}
+      renderFoot={() => undefined}
+    />
+  );
+  const frame = screen.getByTitle('Figure of cell loading');
+  await expect.element(frame).toBeInTheDocument();
+  await reportFrameMessage(frame.element() as HTMLIFrameElement, {
+    type: 'display-progress',
+    phase: 'loading'
+  });
+  await settleViewport();
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(screen.getByRole('alert').query()).toBeNull();
+  await reportFrameMessage(frame.element() as HTMLIFrameElement, {
+    type: 'display-progress',
+    phase: 'drawing'
+  });
+  await settleViewport();
+  await vi.advanceTimersByTimeAsync(29_999);
+  expect(screen.getByRole('alert').query()).toBeNull();
+  await vi.advanceTimersByTimeAsync(1);
+  await expect.element(screen.getByRole('alert')).toBeVisible();
+  expect(screen.getByRole('button', {name: 'Retry', exact: true}).query()).toBeNull();
+});
+
 test('a known library failure keeps Retry after the drawing deadline passes', async () => {
   vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
   onTestFinished(() => {
@@ -824,6 +860,16 @@ async function reportHeight(
   frame: HTMLIFrameElement,
   report: {height: number; isPending: boolean; accessibleName?: string}
 ): Promise<void> {
+  await reportFrameMessage(frame, {type: 'view-size', ...report});
+}
+
+/** @sideEffect Posts a trusted report from the same-origin frame. */
+async function reportFrameMessage(
+  frame: HTMLIFrameElement,
+  report:
+    | {type: 'view-size'; height: number; isPending: boolean; accessibleName?: string}
+    | {type: 'display-progress'; phase: 'loading' | 'drawing'}
+): Promise<void> {
   await vi.waitFor(() => {
     expect(frame.contentDocument?.URL).toBe(frame.src);
     expect(frame.contentDocument?.readyState).toBe('complete');
@@ -832,7 +878,6 @@ async function reportHeight(
   const script = document.createElement('script');
   script.textContent = `parent.postMessage(${JSON.stringify({
     channel: 'typerion-runtime',
-    type: 'view-size',
     ...report
   })}, ${JSON.stringify(window.location.origin)})`;
   document.body.append(script);

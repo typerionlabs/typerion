@@ -87,7 +87,7 @@ export async function showPlotly(
   display: Extract<FigureValue, {readonly kind: 'plotly'}>,
   theme: FrameTheme,
   readIsCurrent: () => boolean,
-  {picking, zoom}: FigureInteractions
+  {picking, zoom, onDrawing}: FigureInteractions
 ): Promise<PlotlyDrawing | undefined> {
   const figure = parseFigure(display.figureJson);
   const channels = picking?.binding.channels ?? [];
@@ -102,6 +102,7 @@ export async function showPlotly(
   if (!readIsCurrent()) {
     return undefined;
   }
+  onDrawing();
   addPlotlyStyle(root.ownerDocument);
   const look = readLook(root, display, theme);
   let layout: PlotlyLayout = figure.layout;

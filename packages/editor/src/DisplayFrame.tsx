@@ -6,6 +6,7 @@ import {
   listenForChartPick,
   listenForChartZoom,
   listenForDisplayFailure,
+  listenForDisplayProgress,
   listenForFrameHeight,
   listenForFrameShortcuts,
   resetChartZoom,
@@ -88,7 +89,7 @@ const RESERVED_HEIGHT = '--reserved-frame-height';
 /** How long a frame whose chart library failed to load waits before its one fresh try, as a CDN recovers. */
 const RELOAD_DELAY_MS = 1500;
 
-/** Starts only after a completed cell supplies a figure and its box nears the screen. */
+/** Bounds bootstrap and drawing separately from the library's own no-progress deadline. */
 const DRAW_DEADLINE_MS = 30_000;
 
 /** Edit and Preview reuse a result, so remounting its frame must not repeat its description. */
@@ -257,9 +258,9 @@ function NotDrawn({
   const canRetry = failure === 'load';
   const drawingMessage =
     savedImage === 'shown'
-      ? "The live figure couldn't be drawn. The saved figure is still shown."
-      : "The figure couldn't be drawn. Run the cell again or reload the page.";
-  const message = canRetry ? "The chart's library couldn't load." : drawingMessage;
+      ? 'The live figure couldn’t be drawn. The saved figure is still shown.'
+      : 'The figure couldn’t be drawn. Run the cell again or reload the page.';
+  const message = canRetry ? 'The chart’s library couldn’t load.' : drawingMessage;
   const label = canRetry
     ? `Figure of cell ${cellName}: the chart’s library couldn’t load.`
     : `Figure of cell ${cellName} couldn’t be drawn.`;
@@ -352,6 +353,8 @@ const recordedImage = css({
   gridArea: '1 / 1',
   justifySelf: 'stretch',
   alignSelf: 'stretch',
+  contain: 'size',
+  objectFit: 'contain',
   minWidth: 0,
   minHeight: 0
 });
@@ -474,11 +477,15 @@ function computeDrawingState({
 
 /** @sideEffect Bounds a missing payload, silent frame or stalled draw once its box is admitted. */
 function useDrawingDeadline({
+  frame,
+  sandboxOrigin,
   display,
   generation,
   isNear,
   height
 }: {
+  readonly frame: HTMLIFrameElement | null;
+  readonly sandboxOrigin: string;
   readonly display: FigureValue | DeferredFigure;
   readonly generation: number;
   readonly isNear: boolean;
@@ -491,9 +498,22 @@ function useDrawingDeadline({
     if (!isNear || height !== undefined) {
       return undefined;
     }
-    const timer = window.setTimeout(() => setExpired({display, generation}), DRAW_DEADLINE_MS);
-    return () => window.clearTimeout(timer);
-  }, [display, generation, isNear, height]);
+    const expire = () => setExpired({display, generation});
+    const timer = {id: window.setTimeout(expire, DRAW_DEADLINE_MS)};
+    const stop =
+      frame === null
+        ? undefined
+        : listenForDisplayProgress(frame, sandboxOrigin, phase => {
+            window.clearTimeout(timer.id);
+            if (phase === 'drawing') {
+              timer.id = window.setTimeout(expire, DRAW_DEADLINE_MS);
+            }
+          });
+    return () => {
+      window.clearTimeout(timer.id);
+      stop?.();
+    };
+  }, [frame, sandboxOrigin, display, generation, isNear, height]);
   return expired?.display === display && expired.generation === generation;
 }
 
@@ -894,7 +914,7 @@ function useDisplayFailure({
   };
   readonly reloadFrame: () => void;
 }) {
-  const hasExpired = useDrawingDeadline({...pending, generation});
+  const hasExpired = useDrawingDeadline({...pending, frame, sandboxOrigin, generation});
   const [load, setLoad] = useState<LibraryLoad>('loading');
   const [undrawn, setUndrawn] = useState<FigureValue | undefined>(undefined);
   const reloadCurrentFrame = useEffectEvent(reloadFrame);

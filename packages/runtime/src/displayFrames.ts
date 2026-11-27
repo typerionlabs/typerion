@@ -31,6 +31,12 @@ const displayPointerSchema = v.strictObject({
   type: v.literal('display-pointer')
 });
 
+const displayProgressSchema = v.strictObject({
+  channel: v.literal(RUNTIME_CHANNEL),
+  type: v.literal('display-progress'),
+  phase: v.picklist(['loading', 'drawing'])
+});
+
 /*
  * Helpers.
  */
@@ -104,6 +110,28 @@ export function listenForDisplayFailure(
   };
   window.addEventListener('message', handleMessage);
   return () => window.removeEventListener('message', handleMessage);
+}
+
+/**
+ * Separates a library's own stall watch from the host's drawing deadline.
+ * @sideEffect Listens for this frame's progress until the returned removal.
+ */
+export function listenForDisplayProgress(
+  frame: HTMLIFrameElement,
+  sandboxOrigin: string,
+  onProgress: (phase: 'loading' | 'drawing') => void
+): () => void {
+  const receive = (event: MessageEvent): void => {
+    if (!checkIsTrustedFrameEvent(event, frame, sandboxOrigin)) {
+      return;
+    }
+    const parsed = v.safeParse(displayProgressSchema, event.data);
+    if (parsed.success) {
+      onProgress(parsed.output.phase);
+    }
+  };
+  window.addEventListener('message', receive);
+  return () => window.removeEventListener('message', receive);
 }
 
 /** @sideEffect Posts the authoritative selection to the figure. */

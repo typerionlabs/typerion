@@ -12,6 +12,7 @@ import {SEQUENTIAL_COLORS} from '#/theme.ts';
  */
 
 const INTERACTIONS: FigureInteractions = {
+  onDrawing: () => undefined,
   picking: undefined,
   zoom: {onReady: () => undefined, onZoom: () => undefined}
 };

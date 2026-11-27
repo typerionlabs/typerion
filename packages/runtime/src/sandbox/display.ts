@@ -523,9 +523,15 @@ async function drawKind(
 ): Promise<(() => void) | undefined> {
   const picking = createFigurePicking(display.pick, readIsCurrent);
   if (display.kind === 'svg') {
+    postProgress('drawing');
     return drawSvg(display, picking, createFigureZooming(readIsCurrent), readIsCurrent);
   }
-  const interactions: FigureInteractions = {picking, zoom: createFigureZooming(readIsCurrent)};
+  postProgress('loading');
+  const interactions: FigureInteractions = {
+    picking,
+    zoom: createFigureZooming(readIsCurrent),
+    onDrawing: () => postProgress('drawing')
+  };
   if (display.kind === 'plotly') {
     return rememberPlotlyDrawing(
       await showPlotly(root, display, theme, readIsCurrent, interactions),
@@ -533,6 +539,11 @@ async function drawKind(
     );
   }
   return showVegaLite(root, display, theme, readIsCurrent, interactions);
+}
+
+/** @sideEffect Gives the host a separate drawing deadline after the library's stall watch ends. */
+function postProgress(phase: 'loading' | 'drawing'): void {
+  window.parent.postMessage({channel: RUNTIME_CHANNEL, type: 'display-progress', phase}, parentOrigin);
 }
 
 /** @sideEffect Owns the native drawing's gesture listeners and shared reset callback. */
