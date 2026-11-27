@@ -1,0 +1,108 @@
+# @typerionlabs/ui
+
+Component contracts for workspace consumers. Run `bun run storybook` from the repository root to try the components. See [presentation](../../docs/presentation.md) for app composition and [editor hosts](../../docs/extending.md) for extension points.
+
+## Pending buttons
+
+`Button` and `IconButton` use React Aria's `isPending`: the control stays focusable, ignores presses,
+and announces its named progress. After 150 ms, a centered spinner replaces the visible label or icon
+without changing the button's size. Fast actions keep their label and never flash a spinner.
+Use `pendingLabel` when the words change, such as `Signing in…`. Both labels size the button from the
+start. `PendingLabel` is for a text status outside a button.
+Ordinary labels keep their text and icons in the button's own flex row, including while pending, so
+truncation, wrapping and caller-owned alignment keep the same layout.
+
+## Skeletons and cached content
+
+Prefer real content from a cache, a recording or a finished load, and refresh behind it.
+When the answer is known to be empty, show the existing empty state, never a skeleton.
+Use a skeleton only when the answer is unknown, its shape is known and the wait is noticeable
+(about 300 ms). Shorter waits show nothing special.
+
+`Skeleton` from `@typerionlabs/ui` draws a `line`, `block` or `row`. Lines inherit the text's font
+and line height. `width` accepts `menu`, `icon` or `control.md`. `height` accepts `file.lines`, `icon`
+or `control.md`. Omit them to fill the parent at one text line. `fraction` accepts `half`, `twoThirds`
+or `threeQuarters`. Rows compose shapes. `motion="none"` disables the opacity pulse, as reduced motion
+does automatically. Existing `border` and `row` tokens supply the color and radius in every mode.
+Shapes reserve their boxes immediately but become visible only after 300 ms.
+
+Shapes are inert, ignore pointer events and are hidden from assistive technology. A pending row's
+container must also be inert so its loaded-row hover, focus and pressed styles cannot activate.
+Draw the brand, section label and working sidebar toggle immediately. New notebook and Open notebook
+stay as shapes until their code can accept a press. A known control must work when it looks ready,
+not ignore a press or flash disabled during code loading. Unknown notebook titles and host-specific
+corner content also use shapes. Mark the loading content container
+`aria-busy`, and keep announcements only where the design already announces them. An indeterminate
+progress bar would add a second named loading widget rather than describe the region being updated.
+Each component owns its pending form, built from the same layout rules as its real form.
+Test that swapping pending for real moves no shared box by more than 1 px. Unknown notebook
+content cannot reserve its final height, but its column width and known title can stay fixed.
+`DraftPending` from `@typerionlabs/editor/app` shares that pending form with hosts that check access
+before mounting the editor. Give it the notebook id and its store so it can show the known list title.
+Its known title and chevron appear together, in the menu trigger's final color and typography.
+A store's public summary cache can paint that title and reserve its edited-time text before hydration.
+Run all, Dependencies and the mode switch reserve their disabled forms while the notebook opens.
+Hosts reserve their primary control through `slots.pendingDraftAction`, without an editor action API.
+The save line reserves its room without claiming a save. Once its source is known, pass
+`notebook={{title, summary}}` to keep the heading through Markdown preparation.
+Set the store's `draftSnapshotKey` to a stable owner-scoped namespace to keep heading and cell
+snapshots in this tab, independently of any public-summary cache. Heading snapshots keep unsaved
+titles and wrapping descriptions still on reload and sidebar return visits. A visual-only cell
+snapshot paints the known body before the editor loads, instead of flashing skeletons. It restores
+only safe text and layout, never executable content, resource URLs, editable controls or floating
+tooltips and popovers. The stored notebook and recovery journal remain authoritative. Unknown bodies
+show their placeholders immediately and keep them until the first cells mount. Snapshots survive
+navigation within the tab and remain isolated by notebook and owner.
+
+## Progress steps
+
+`Steps` from `@typerionlabs/ui` shows a labeled, ordered list of `{label, state}` entries.
+States are `not-started`, `in-progress`, `done` and `failed`. A failed entry also requires a
+`message` explaining the failure and recovery. The current step uses React Aria's indeterminate
+progress pattern and `aria-current="step"`. Marker changes keep every row's geometry.
+The caller owns live announcements, so progress is spoken once rather than by two live regions.
+
+## Links
+
+`Link` from `@typerionlabs/ui` accepts `isNewTab`. It sets `target="_blank"` and `rel="noopener"`,
+adds an external-link glyph, and includes “opens in a new tab” in its accessible name.
+`LinkProvider.shouldOpenInNewTab(href)` applies the same treatment by destination, without per-link
+flags. A link's explicit `isNewTab` still opens a new tab when the provider does not select it.
+`LinkProvider` accepts `prepareHref(href): string` for click-time outgoing addresses. `Link` and
+`ButtonLink` use it for ordinary, modifier, middle-button and keyboard activation. Rendered and copied
+addresses stay unchanged. Return the original address for links that need no preparation.
+
+For a receiving site, `createThemeScript({fragmentKey})` replaces `THEME_SCRIPT` in the same head
+script slot. Its final matching fragment field pins `light` or `dark` before paint and is removed with
+`replaceState`. Other fragment fields, the query and history state survive. Unknown choices leave the
+saved theme intact. Without `fragmentKey`, the script leaves fragments alone.
+
+## Checkbox and radio controls
+
+`Checkbox` and `Radio` from `@typerionlabs/ui` keep their drawn size while touch press areas reach
+at least 44 px in both directions. Table pick columns leave room for that reach without overlapping
+the next header. Fine-pointer layouts stay unchanged. Links inside a visible label keep their own navigation.
+
+## Slider controls
+
+`Slider` and `RangeSlider` from `@typerionlabs/ui` accept `isDisabled`. While disabled, they need no
+`onChange` callback. Their thumbs, typed values and Reset stay unavailable without changing layout.
+Put `EARLY_INPUT_SCRIPT` in the page's head to preserve native input across hydration.
+Disabling discards pending typing and gestures, including a touch begun before hydration.
+Enabling needs a fresh move and never replays an early move or a value the owner refused.
+
+Horizontal sliders use `touch-action: pan-y` on their track and thumbs. A swipe that starts mostly
+vertical anywhere on a single or paired slider scrolls the page without changing its value. A drag
+that starts horizontally keeps editing through later vertical drift. A released tap also sets the
+value, including a tap on the track. Keyboard and mouse input stay unchanged.
+`controlGestures.touch.spec.ts` checks vertical scrolling, track taps, and the published Python
+example's control and output. `controlAnchor.spec.ts` checks horizontal-first dragging through drift
+while reactive output changes height.
+
+Losing the window or changing page visibility ends a slider drag. Returning needs a fresh press.
+The same loss releases a dismissed `Toggletip`'s outside-click guard, so the next activation still works.
+
+## File fields
+
+Pass `isDisabled` to `FileField` while an operation is pending. Choosing, dropping, pasting and Remove
+stay unavailable, and the field keeps its current files.

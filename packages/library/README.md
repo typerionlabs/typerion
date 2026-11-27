@@ -1,0 +1,60 @@
+# @typerionlabs/library
+
+The built-in notebook catalog, constants and author guide. See [compiler contracts](../../docs/compiler.md) for notebook import resolution and [runtime recording](../../docs/runtime.md#recorded-first-terminal-views) for saved output.
+
+## Standard-library catalog
+
+`@typerionlabs/library` owns the math, physics and astronomy constants catalog, its sources, search,
+numeric TypeScript bindings, Python stubs and Markdown rendering. Published constant names and values
+are append-only. The physics set includes `STANDARD_GRAVITY`, exactly `9.80665` m/s².
+
+The local app and check CLI resolve these three constants modules when checking TypeScript imports,
+such as `typerion:constants/physics`. Number presentation shares `@typerionlabs/format/numbers` with
+controls and prose, with exact precision for catalog values.
+
+The library also holds notebooks another notebook imports by address. The first is
+`typerion:examples/stars`. The local app and both CLIs resolve only these cataloged addresses, so any
+other notebook address stays the compiler's named error.
+Python and R cells in imported notebooks can read core's built-in data. They do not inherit the
+importing notebook's private data files or locked overrides of built-in files.
+
+`examples/typescript-imports` follows controls, signals, views, tables and charts, then imports a
+TypeScript function and a Python notebook's planetary systems.
+`examples/python-imports` follows one amount through every control, table, chart pick and file a
+Python cell can read, a package pinned from PyPI, and two library notebooks imported by name.
+`examples/r-imports` follows one amount through every control, table, chart pick and file an R cell
+can read, then a fitted model that only R cells share.
+`examples/data-cells` shows a typed table of the eight planets, read by TypeScript, Python, R and SQL.
+Its table selection and chart legend picks drive the cells below them.
+`examples/sql-cells` queries planetary missions, joins another cell's array, chains query results and
+filters them with controls and a chart pick.
+`examples/diagrams` draws Mermaid and Graphviz diagrams, with labels that follow a table of the planets.
+`examples/python-packages` compares packages from Pyodide's distribution and PyPI, using pandas,
+humanize and PyYAML to summarize a year of weather.
+`examples/r-packages` loads lubridate and dplyr, then shows why Arrow cannot run in webR.
+`examples/files` reads a reader's CSV in TypeScript, Python and R, counts words in a chosen text, and
+extracts a photo's colors. The bundled sample photo is used until the reader chooses their own.
+`examples/charts` shares picks across chart libraries, TypeScript, Python, R and SQL, with zoom, pan
+and Python-fed 3D graphics.
+`examples/over-time-and-spread` draws a year of weather as lines, calendars, histograms, violins,
+scatters, contours and hexbins across TypeScript, Python and R.
+The old `examples/chart-types` and `examples/more-chart-types` addresses redirect there permanently.
+`examples/comparing` compares the same weather through bars, small multiples, rankings and deviations
+across TypeScript, Python and R.
+`examples/parts-and-flows` draws part-to-whole and flow charts across TypeScript, Python and R, with
+donut picks read by SQL.
+`examples/maps` draws country populations in Vega-Lite, Altair and ggplot2. Its SQL query combines
+selections from all three maps.
+
+`@typerionlabs/library/addresses` exports `LIBRARY_ADDRESSES`, immutable `{workspace, name}` pairs
+for every library notebook and constants set. This entry loads only address data, without constants
+JSON, notebook text, reader builds or the resolver.
+
+## The guide
+
+`@typerionlabs/library/guide` holds the guide for agents: one Markdown file per topic in
+`packages/library/src/guide/`, `GUIDE_TOPICS` in reading order, and `readGuideTopic(id)`, which
+answers a topic byte for byte, or `undefined`. The local app serves each at `/guide/<id>.md` as
+`text/markdown`, and a host serves the same text. A topic's id is its permanent address. A topic is
+plain Markdown with no templating, and each whole notebook it shows must pass the checker, which
+`packages/check`'s `guideExamples.test.ts` enforces.
