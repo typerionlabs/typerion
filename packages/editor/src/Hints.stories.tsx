@@ -123,6 +123,26 @@ export function double(value: number) { return value * 2; }
 \`\`\`py {#python-code-import}
 from cell.typescript_functions import double
 \`\`\`
+\`\`\`r {#r-code-import}
+cell.typescript_functions::double
+\`\`\`
+\`\`\`py {#python-functions}
+def scale(value):
+    return value * 2
+__all__ = ['scale']
+\`\`\`
+\`\`\`ts {#python-code-in-typescript}
+import {scale} from 'cell:python-functions';
+export const result = scale(2);
+\`\`\`
+\`\`\`r {#r-functions}
+#' @export
+fit <- function(value) value * 2
+\`\`\`
+\`\`\`ts {#r-code-in-typescript}
+import {fit} from 'cell:r-functions';
+export const result = fit(2);
+\`\`\`
 \`\`\`r {#r-settings}
 #' @export
 count <- 2
@@ -237,6 +257,31 @@ const OUTPUT_EXAMPLES: readonly {
       status: 'failed',
       error:
         'TypeError: The HTML view is <div>, but canvas() needs a <canvas>. In the HTML tab, use <canvas data-view width="…" height="…">.'
+    }
+  },
+  {
+    cell: {
+      name: 'imported-value',
+      language: 'py',
+      source: "from cell.settings import data\ndata['count'] = 3"
+    },
+    run: {
+      ...IDLE_RUN,
+      status: 'failed',
+      error: 'TypeError: Imported values belong to the cell that made them. Copy the value to change it.'
+    }
+  },
+  {
+    cell: {
+      name: 'shared-data-limit',
+      language: 'ts',
+      source: 'export const rows = Array.from({length: 100001}, () => ({}));'
+    },
+    run: {
+      ...IDLE_RUN,
+      status: 'failed',
+      error:
+        'Error: This cell shares too much plain data to protect in one run (100,000 objects or arrays, or 500,000 properties). Share a smaller result.'
     }
   },
   {
