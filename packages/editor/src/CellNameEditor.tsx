@@ -1,4 +1,4 @@
-import {useIsHydrated} from '@typerionlabs/ui';
+import {EarlyButton} from '@typerionlabs/ui';
 import {useId, useRef, useState} from 'react';
 import type {KeyboardEvent} from 'react';
 
@@ -43,7 +43,6 @@ export function CellNameEditor({
   readonly validate: (name: string) => string | undefined;
   readonly onRename: (name: string) => string | undefined;
 }) {
-  const isHydrated = useIsHydrated();
   const hintId = useId();
   const button = useRef<HTMLButtonElement>(null);
   const close = (focus: 'heading' | 'leave'): void => {
@@ -57,17 +56,16 @@ export function CellNameEditor({
       {isEditing ? (
         <NameField name={name} validate={validate} onRename={onRename} onClose={close} hintId={hintId} />
       ) : (
-        <button
+        <EarlyButton
           ref={button}
           data-cell-name-button=""
           className={nameButton}
           type="button"
-          disabled={!isHydrated}
           aria-describedby={hintId}
           onClick={() => onEditingChange('open')}
         >
           <span className={nameWord}>{name}</span>
-        </button>
+        </EarlyButton>
       )}
       <span id={hintId} hidden>
         Rename this cell. Enter to keep the name. Escape to cancel.

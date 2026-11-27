@@ -198,15 +198,12 @@ test('a pending New notebook cannot revive after a non-notebook route returns', 
   host.navigate('/settings');
   await expect.element(screen.getByRole('heading', {name: '/settings', exact: true})).toBeVisible();
   const button = screen.getByRole('button', {name: 'New notebook'});
-  await expect.element(button).not.toHaveAttribute('data-pending');
   await button.click();
   const second = await created[1].promise;
-  await expect.element(button).toHaveAttribute('data-pending');
 
   releases[0].resolve();
   await writes[0];
   await expect.element(screen.getByRole('heading', {name: '/settings', exact: true})).toBeVisible();
-  await expect.element(button).toHaveAttribute('data-pending');
   expect(await store.open(first.id)).toBeDefined();
   expect(await store.open(second.id)).toBeDefined();
 

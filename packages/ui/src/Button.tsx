@@ -2,6 +2,7 @@ import {Children} from 'react';
 import type {ComponentProps, ReactNode} from 'react';
 import {Button as AriaButton, composeRenderProps} from 'react-aria-components';
 
+import {EarlyButton} from '#/EarlyButton.tsx';
 import {ButtonProgress} from '#/Spinner.tsx';
 import {cx} from '#styled-system/css/index.js';
 import {button} from '#styled-system/recipes/index.js';
@@ -42,7 +43,11 @@ export function Button({
   ...props
 }: ButtonProps) {
   return (
-    <AriaButton {...props} className={cx(button({variant, size, tone, labelOverflow}), className)}>
+    <AriaButton
+      {...props}
+      className={cx(button({variant, size, tone, labelOverflow}), className)}
+      render={props.render ?? (buttonProps => <EarlyButton {...buttonProps} />)}
+    >
       {composeRenderProps(children, (content, {isPending}) => {
         const contentLabel = placeLabel(content, labelOverflow);
         const label = isPending ? <span data-button-content>{contentLabel}</span> : contentLabel;

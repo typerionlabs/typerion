@@ -1,4 +1,5 @@
 import {parseHotkey} from '@tanstack/react-hotkeys';
+import {EARLY_PRESS_OWNER_ATTRIBUTE} from '@typerionlabs/ui';
 import {breakpoints} from '@typerionlabs/ui/breakpoints';
 
 /*
@@ -24,6 +25,7 @@ type SidebarConfig = {
   readonly storageKey: string;
   readonly columnQuery: string;
   readonly sidebarId: string;
+  readonly pressOwnerAttribute: string;
   readonly openLabel: string;
   readonly closeLabel: string;
   readonly earlyDrawer: string;
@@ -49,6 +51,7 @@ export const SIDEBAR_CHROME = {
   storageKey: 'typerion:sidebar',
   columnQuery: `(min-width: ${breakpoints.sidebar})`,
   sidebarId: 'notebooks-sidebar',
+  pressOwnerAttribute: EARLY_PRESS_OWNER_ATTRIBUTE,
   openLabel: 'Show sidebar',
   closeLabel: 'Hide sidebar',
   earlyDrawer: 'early',
@@ -172,6 +175,7 @@ function installSidebar(
   const column = window.matchMedia(config.columnQuery);
   const syncToggles = (): void => {
     const isColumn = column.matches;
+    root.setAttribute(config.pressOwnerAttribute, isColumn ? '' : config.sidebarId);
     const isShown = isColumn
       ? root.dataset.sidebar === 'open'
       : root.dataset.sidebarDrawer === config.earlyDrawer;

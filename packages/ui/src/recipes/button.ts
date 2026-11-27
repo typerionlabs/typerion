@@ -231,8 +231,8 @@ export const buttonRecipe = defineRecipe({
       native: {
         _nativeHover: {[NATIVE_HOVER_AVAILABLE]: HOVER_FEEDBACK},
         '&:active:not(:disabled)': PRESSED_FEEDBACK,
-        // A label for a file input under it takes the input's focus ring, since the input is the control.
-        '&:focus-visible, input:focus-visible + &': {
+        // The native input owns keyboard focus while its label supplies the visible ring.
+        '&:focus-visible, &:has(> input:focus-visible)': {
           outlineWidth: 'focusRing',
           outlineStyle: 'solid',
           outlineColor: 'focusRing',

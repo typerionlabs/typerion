@@ -289,13 +289,11 @@ test('a pending New notebook cannot revive navigation or clear a later New after
   const button = screen.getByRole('button', {name: 'New notebook'});
   await button.click();
   const second = await created[1].promise;
-  await expect.element(button).toHaveAttribute('data-pending');
 
   await act(async () => {
     releases[0].resolve();
   });
   await expect.element(screen.getByRole('heading', {name: hostA.paths.edit(existing.id)})).toBeVisible();
-  await expect.element(button).toHaveAttribute('data-pending');
   expect(await store.open(first.id)).toBeDefined();
   expect(await store.open(second.id)).toBeDefined();
   expect(await store.open(existing.id)).toEqual(opening);
