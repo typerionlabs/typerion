@@ -69,7 +69,7 @@ const QUIET_TEXT_STATUS: CellStatus = {
 };
 
 /** How to run a cell, which every empty output says the same way. */
-const RUN_HINT = 'Run this cell with Run or ⌘/Ctrl+Enter.';
+const RUN_HINT = 'Run or ⌘/Ctrl+Enter runs this cell. Shift+Enter runs code and moves to the next cell.';
 
 const HIDDEN_IN_READ = 'Hidden in read mode';
 

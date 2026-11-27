@@ -51,9 +51,9 @@ const DATE_TIME_STACKED = '@/dateTimeStackDown';
 
 /**
  * A date's field under its name: its digits and its calendar button in one box drawn as a text box is,
- * then the calendar it opens. The box's width is set, not taken from what it holds, so the resting field
- * and the picker that wakes in its place are one size and nothing moves. The field's line is its own
- * container, so a field stacks where its line is too narrow, whatever the page around it.
+ * then the calendar it opens. The field fills a narrow line, keeping the resting field and the picker
+ * that wakes in its place the same size. Its own container stacks the digits where the line is too
+ * narrow, whatever the page around it.
  */
 export const datePickerRecipe = defineSlotRecipe({
   className: 'date-picker',
@@ -95,7 +95,7 @@ export const datePickerRecipe = defineSlotRecipe({
       containerType: 'inline-size',
       narrowDown: {gap: 'pickerField.gap'}
     },
-    field: {minWidth: '0'},
+    field: {minWidth: '0', narrowDown: {flex: '1'}},
     group: {
       boxSizing: 'border-box',
       display: 'inline-flex',
@@ -104,6 +104,7 @@ export const datePickerRecipe = defineSlotRecipe({
       gap: 'pickerField.gap',
       width: 'pickerField.date',
       maxWidth: '100%',
+      narrowDown: {width: '100%'},
       paddingBlock: 'pickerField.block',
       paddingInlineStart: 'pickerField.inline',
       paddingInlineEnd: 'pickerField.block',
@@ -223,7 +224,12 @@ export const datePickerRecipe = defineSlotRecipe({
         group: {
           width: 'pickerField.dateRange',
           justifyContent: 'flex-start',
-          [RANGE_STACKED]: {display: 'grid', gridTemplateColumns: '1fr auto', width: 'pickerField.date'}
+          narrowDown: {width: '100%'},
+          [RANGE_STACKED]: {
+            display: 'grid',
+            gridTemplateColumns: '1fr auto',
+            narrow: {width: 'pickerField.date'}
+          }
         },
         // Stacking says what the dash would.
         dash: {[RANGE_STACKED]: {display: 'none'}},
@@ -237,7 +243,11 @@ export const datePickerRecipe = defineSlotRecipe({
         }
       },
       datetime: {
-        group: {width: 'pickerField.dateTime', [DATE_TIME_STACKED]: {width: 'pickerField.date'}},
+        group: {
+          width: 'pickerField.dateTime',
+          narrowDown: {width: '100%'},
+          [DATE_TIME_STACKED]: {narrow: {width: 'pickerField.date'}}
+        },
         // The time goes under the day: the separator of no width before the hour takes a line of its
         // own, so the time starts the next one whole.
         input: {

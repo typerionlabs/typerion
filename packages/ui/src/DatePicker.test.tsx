@@ -450,6 +450,31 @@ test('every digit group of a date, a date and time and a range is a target of at
   expect(await findSmallTargets(screen.container)).toEqual([]);
 });
 
+test('stacked phone date fields fill the line up to Reset before and after waking', async () => {
+  const opening = {width: window.innerWidth, height: window.innerHeight};
+  onTestFinished(() => page.viewport(opening.width, opening.height));
+  await page.viewport(PHONE_LINE_PX, 844);
+  const screen = await render(
+    <div>
+      <DatePicker {...LAUNCH} />
+      <DatePicker {...LIFT_OFF} />
+      <DateRangePicker {...WEEK} />
+    </div>
+  );
+  for (const label of [LAUNCH.label, LIFT_OFF.label, WEEK.label]) {
+    const reset = screen.getByRole('button', {name: `Reset ${label}`}).element();
+    const line = reset.parentElement!;
+    const field = line.firstElementChild!;
+    const gap = Number.parseFloat(getComputedStyle(line).columnGap);
+    expect(field.getBoundingClientRect().right).toBeCloseTo(reset.getBoundingClientRect().left - gap, 1);
+    const before = field.getBoundingClientRect().width;
+    await userEvent.click(screen.getByRole('button', {name: `Calendar ${label}`}));
+    await expect.element(screen.getByRole('dialog')).toBeVisible();
+    expect(field.getBoundingClientRect().width).toBe(before);
+    await userEvent.keyboard('{Escape}');
+  }
+});
+
 /*
  * Helpers.
  */
