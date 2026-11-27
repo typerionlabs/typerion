@@ -626,6 +626,23 @@ for (const width of [NARROW_PHONE_WIDTH, PHONE_WIDTH]) {
   }
 }
 
+test('a phone search spans its table while a wide table scrolls inside its own box', async () => {
+  await page.viewport(PHONE_WIDTH, PHONE_HEIGHT);
+  onTestFinished(() => page.viewport(DESKTOP_WIDTH, PHONE_HEIGHT));
+  const runtime = createFakeRuntime();
+  const display = runtime.display(1, 23, 'many');
+  const table = {...display, columns: WIDE_COLUMNS, rows: display.rows.map(computeWideRow)};
+  const screen = await render(<TableHarness table={table} onQuery={runtime.onQuery} />);
+  const group = screen.getByRole('group', {name: 'Table of cell planets'});
+  await expect.element(group.getByRole('searchbox')).toBeVisible();
+  const scroller = readScroller(group);
+  expect(group.getByRole('searchbox').element().getBoundingClientRect().width).toBe(
+    scroller.getBoundingClientRect().width
+  );
+  expect(scroller.scrollWidth).toBeGreaterThan(scroller.clientWidth);
+  expect(document.documentElement.scrollWidth).toBe(document.documentElement.clientWidth);
+});
+
 for (const shape of ['narrow', 'wide'] as const) {
   test(`a ${shape} table fits 320 px without selection adding overflow`, async () => {
     await page.viewport(NARROW_PHONE_WIDTH, PHONE_HEIGHT);
