@@ -24,7 +24,12 @@ import {CellEditor} from '#/CellEditor.tsx';
 import type {CellEditorView} from '#/cellEditorView.ts';
 import type {CellAuthoring} from '#/CellHeading.tsx';
 import {CellList} from '#/CellList.tsx';
-import {checkIsTypeCheckerCode, computeCellProblems, mergeCellProblems} from '#/cellProblems.ts';
+import {
+  CHECK_DELAY_MS,
+  checkIsTypeCheckerCode,
+  computeCellProblems,
+  mergeCellProblems
+} from '#/cellProblems.ts';
 import type {CellProblem} from '#/cellProblems.ts';
 import {computeFigure, computeViewFrame, readFigure} from '#/cellRuntimeView.tsx';
 import {CellView} from '#/CellView.tsx';
@@ -323,9 +328,6 @@ type PresentationPage = {
 /*
  * Constants.
  */
-
-/** A pause in typing this long checks the notebook, so a burst of keys costs one check. */
-const CHECK_DELAY_MS = 250;
 
 /** A paste or quick edits share one data run after their last change. */
 const DATA_EDIT_RUN_DEBOUNCE_MS = 300;
@@ -1326,10 +1328,10 @@ function NotebookCell({
 }: NotebookCellProps) {
   const cellName = row.cell.name;
   const [dataActions, setDataActions] = useState<DataGridActions | undefined>(undefined);
-  const cell = useEditorSelector(state => selectCell(state, cellName)) ?? UNCHECKED_CELL;
+  const {cell, checked, onTypingLineChange} = useCellCheck(cellName);
   const {run, turn, fileWait} = useCellRunWithFileWait(runs, cellName);
   const figure = readFigure(run.display);
-  const problems = computeNotebookCellProblems(cell.checked, [
+  const problems = computeNotebookCellProblems(checked, [
     addedProblems.prose,
     addedProblems.query,
     addedProblems.packages,
@@ -1345,7 +1347,7 @@ function NotebookCell({
         addedProblems.diagrams
       ]),
       readSource,
-      sourceLinks,
+      {...sourceLinks, onTypingLineChange},
       sourceChanges,
       setDataActions
     );
@@ -1378,6 +1380,29 @@ function NotebookCell({
       packageCost={readShownPackageCost(mode, row.cell.source, run.packageCost)}
     />
   );
+}
+
+/**
+ * The stored check stays authoritative for runs while its active-line presentation can wait.
+ * @sideEffect Tracks the line being typed.
+ */
+function useCellCheck(cellName: string) {
+  const cell = useEditorSelector(state => selectCell(state, cellName)) ?? UNCHECKED_CELL;
+  const [typingLine, onTypingLineChange] = useState<number | undefined>(undefined);
+  return {cell, checked: computeTypingCheck(cell.checked, typingLine), onTypingLineChange};
+}
+
+/** Keeps completed-line and semantic errors visible while a Python statement is being written. */
+function computeTypingCheck(checked: CheckedCell | undefined, typingLine: number | undefined) {
+  if (checked === undefined || typingLine === undefined) {
+    return checked;
+  }
+  return {
+    ...checked,
+    problems: checked.problems.filter(
+      problem => problem.isSyntaxError !== true || problem.line !== typingLine
+    )
+  };
 }
 
 function readCellEdits(isEditedSinceRun: boolean): 'edited' | 'unedited' {

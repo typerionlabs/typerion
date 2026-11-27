@@ -12,6 +12,14 @@ bun run check
 bun run test
 ```
 
+New notebook opens one empty TypeScript cell with focus ready for typing. Empty code cells show a quiet
+prompt to type code and press Run, with the same wording in TypeScript, Python, R and SQL. The prompt
+is editor chrome, never saved notebook content.
+
+Python syntax diagnostics on the line being typed wait for the existing 250 ms typing pause.
+Moving the caret to another line or leaving the editor reveals them immediately. Type errors and
+syntax diagnostics elsewhere remain visible. This changes presentation only, not check or run results.
+
 ## Test servers
 
 | Server                  | Setting                      | Default ports   |
@@ -141,6 +149,11 @@ Pending New and Open actions can change the page only while the route that start
 Drafts live in IndexedDB. A full or refusing browser reports failed opens and saves without replacing
 the saved copy. Failed saves leave edits on the page. Recovery journals remain until those edits save.
 Refused `localStorage` access does not fail an IndexedDB save.
+
+Browser-local drafts show a one-time notice below the save bar in each tab's session, without covering
+the title or editor. Private windows cannot read another profile's drafts and lose their own drafts when
+the window closes. The notice and failed-save status point to Download for a separate copy.
+`NotebookStore.persistence: 'browser'` enables the notice without guessing whether private browsing is active.
 
 An unreadable stored record is left out of the list and reports its error when opened. A corrupt
 journal is left untouched, and opening uses another readable journal or the saved draft. Malformed
@@ -314,6 +327,11 @@ opening one when hydrated chrome replaces a tapped control in the same place.
 Repeated cell and notebook-row menu buttons keep their accessible names without visual tooltips.
 `IconButton` uses `tooltip="none"` for this case. Other icon buttons show their name by default.
 
+Use `Button variant="textRow"` for a full-width hoverable row in a text column. Its state box and focus
+ring bleed by `row.inline` on both sides, while its contents keep the prose's alignment.
+Keep at least the page's standard gutter around the column. Sidebar rows, bordered cards and table
+rows keep their inset geometry and do not use this variant.
+
 ## Pending buttons
 
 `Button` and `IconButton` use React Aria's `isPending`: the control stays focusable, ignores presses,
@@ -407,6 +425,12 @@ Optional numeric filters continue to use `NumberField`, where clearing a field m
 Put `EARLY_INPUT_SCRIPT` in the page's head to preserve native input across hydration.
 Disabling discards pending typing and gestures, including a touch begun before hydration.
 Enabling needs a fresh move and never replays an early move or a value the owner refused.
+
+Horizontal sliders use `touch-action: pan-y` on their track and thumbs. A vertical swipe starting
+anywhere on a single or paired slider scrolls the page without changing its value. A horizontal drag
+or a released tap sets the value, including a tap on the track. Keyboard and mouse input stay unchanged.
+`controlGestures.touch.spec.ts` checks the published Python example's control, typed value and rendered
+Python output with native phone touch gestures.
 
 Losing the window or changing page visibility ends a slider drag. Returning needs a fresh press.
 The same loss releases a dismissed `Toggletip`'s outside-click guard, so the next activation still works.
@@ -610,8 +634,9 @@ centered for one line and top-aligned for multiple lines. Pass `text`, an option
 and `variant="primary"` for the page's main action. Long lines wrap beside the icon on phones.
 After a successful copy, its glyph swaps to a check and its tooltip to “Copied” for two seconds, with
 no animation. `COPY_CONFIRMATION_MS` keeps that interval consistent across copy controls, including a
-host's Share action. Clipboard feedback uses one live status, and repeated copies each announce once.
-The manual-copy fallback remains selectable. Reserved feedback space keeps every state still.
+host's Share action. Clipboard feedback uses one initially empty live status, and repeated copies each
+announce once. Failure text enters the DOM only after a refused copy. The manual-copy fallback remains
+selectable. Two empty feedback lines keep the block still when the message wraps on a phone.
 
 Public pages outside `AppProvider` pass `homeHref` to `PageFrame`. They share the app's page bar,
 heading layout and theme control without creating notebook storage or an account session. Their route
@@ -695,6 +720,15 @@ Python exports use the checked types found with TypeScript import stubs. The com
 those types through later language crossings, and editor queries reuse the latest checked types.
 Exports without a representable checked type remain `unknown`.
 
+### Cell ownership
+
+A shared value belongs to the cell that made it. Importing cells cannot change its supported data.
+TypeScript freezes shared plain objects and arrays.
+Python importing cells receive private, writable copies of supported native data.
+R's ordinary vectors, lists and data frames use copy-on-modify.
+Stateful objects are outside this guarantee. The guide's `cells-and-values` topic lists supported types,
+exceptions and limits.
+
 TypeScript imports from cells and notebooks expose deeply read-only data while producer-local
 construction stays mutable. Check-only import faces refer lazily to the real exports' types and are
 cached by source text, only for modules another cell imports. Checking emits no extra declarations
@@ -753,9 +787,12 @@ their values have run or can cross languages.
 A reader page records itself for a recorder that drives it. `preparePageRecording(page)` from
 `@typerionlabs/run/record` marks a Playwright page before it navigates, and `recordPage(page, {runTimeoutMs})`
 waits for the page's cells, sweeps each view and figure frame from 200 to 1,000 px wide, and answers
-the manifest and its assets. A cell whose frame never loads is recorded without its height and named
-in `unsized`, and a cell that never finished in `stuck`, for the caller to accept or refuse. The page takes part only when its `NotebookReader` has a
-`recordingIdentity`: it then runs every cell at once and keeps each cell's first result. A reader
+the manifest and its assets. `manifest.unfinishedOutputs` names visible figures that did not report
+a completed drawing within 30 seconds, including a frame that attached but never drew. An empty list
+confirms that visible figures finished drawing. An older manifest without the field makes no such claim.
+A cell whose frame never loads is also named in `unsized`, and a cell that never finished in `stuck`.
+The caller decides whether to keep those results. The page takes part only when its `NotebookReader`
+has a `recordingIdentity`: it then runs every cell at once and keeps each cell's first result. A reader
 given that record as `record` shows it before its runtime exists, each frame's box at its recorded
 height. `readFramePagesText()` from `@typerionlabs/runtime/pages` is the text a host hashes for
 `frameCssHash`.
@@ -1768,7 +1805,9 @@ Refusal reasons remain in a named note in the cell, and runtime errors in a name
 another live announcement. Both remain readable in a text cell's prose and editing modes.
 Data work coalesced with a refused cell run announces only new failures, not a second success summary.
 Cell deletion announces “Press again to delete.” once per attempt and keeps the menu open with
-“Confirm delete” as its visible action. Canceling announces “Delete canceled.”
+“Confirm delete” as its visible action. Leaving an armed delete with Escape, an outside click, or
+moving the pointer or focus away announces “Delete canceled.” once. Completing deletion, closing an
+unarmed menu, and letting confirmation expire stay quiet.
 
 Figures expose their cell name and the drawing's accessible name outside the sandbox. Authored chart
 descriptions, Plotly alt text and SVG descriptions take precedence over generated names. Otherwise

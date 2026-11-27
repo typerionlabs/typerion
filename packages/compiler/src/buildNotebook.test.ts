@@ -1857,7 +1857,11 @@ describe('buildNotebook implicit packages', () => {
       })
     });
     const statement = "import {mount} from 'typerion:react';";
-    const notebook = readNotebook(`${statement}\nmount(${node});`);
+    const parsed = readNotebook(`${statement}\nmount(${node});`);
+    const notebook = {
+      ...parsed,
+      cells: parsed.cells.map(cell => ({...cell, shell: {html: '<div data-view></div>', css: ''}}))
+    };
     const column = statement.indexOf("'typerion:react'") + 1;
 
     const result = await buildNotebook(tools, notebook, resolveNode);

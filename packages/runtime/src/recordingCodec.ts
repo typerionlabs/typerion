@@ -95,7 +95,8 @@ export async function serializeRecordedView(
       notebookHash: snapshot.notebookHash,
       frameCssHash: snapshot.frameCssHash,
       cells,
-      omitted: snapshot.omitted
+      omitted: snapshot.omitted,
+      unfinishedOutputs: snapshot.unfinishedOutputs
     },
     assets
   };
@@ -120,6 +121,11 @@ export async function readRecordedView(
   if (!parsed.success) {
     throw new Error(`Invalid recorded view: ${parsed.issues[0].message}`);
   }
+  for (const cellName of parsed.output.unfinishedOutputs ?? []) {
+    if (!identity.cellNames.has(cellName)) {
+      throw new Error('Unknown unfinished output cell name.');
+    }
+  }
   const assets = new Map<string, Promise<RecordedFigureValue>>();
   const cells = await Promise.all(
     parsed.output.cells.map(async ([name, cell]): Promise<readonly [string, RecordedCellSnapshot]> => {
@@ -138,9 +144,9 @@ export async function readRecordedView(
       ];
     })
   );
-  const {version, notebookHash, frameCssHash, omitted} = parsed.output;
+  const {version, notebookHash, frameCssHash, omitted, unfinishedOutputs} = parsed.output;
   return {
-    snapshot: {version, notebookHash, frameCssHash, cells: new Map(cells), omitted},
+    snapshot: {version, notebookHash, frameCssHash, cells: new Map(cells), omitted, unfinishedOutputs},
     frames: frameCssHash === identity.frameCssHash ? 'current' : 'other'
   };
 }

@@ -7,7 +7,7 @@ preview: "entry"
 
 <!-- cell intro -->
 Use R imports to connect controls to displays and reuse values from other cells or notebooks.
-You need basic R; choose **Edit a copy** to change the examples.
+You need basic R. Choose **Edit a copy** to change the examples.
 
 ## Controls and values
 
@@ -125,6 +125,9 @@ typerion::svg(sprintf(
 
 An R cell shares each name marked `#' @export`. A later R cell reads it as
 `cell.<name>::<export>`, writing dashes in a cell name as underscores.
+R's ordinary vectors, lists and data frames use copy-on-modify.
+Changing them in this cell does not change the producer. Environments, R6 objects,
+data.table reference writes and external pointers are not isolated.
 Here, `cell.gauge` supplies the amount and fill state, while `typerion.constants.math` supplies
 `GOLDEN_RATIO`, the golden ratio, from a constants set.
 

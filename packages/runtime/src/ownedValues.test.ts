@@ -81,6 +81,37 @@ describe('cell-owned data in the runtime', () => {
     180_000
   );
 
+  test.each([
+    {
+      language: 'python',
+      source: 'data = {"nested": [1]}\n__all__ = ["data"]',
+      writer:
+        'from cell.source import data\ndata["nested"][0] = 2\nseen = data["nested"][0]\n__all__ = ["seen"]',
+      reader:
+        'from cell.source import data\nfrom cell.writer import seen as changed\nassert changed == 2\nseen = data["nested"][0]\n__all__ = ["seen"]'
+    },
+    {
+      language: 'r',
+      source: "#' @export\ndata <- list(nested = c(1))",
+      writer: "data <- cell.source::data\ndata$nested[1] <- 2\n#' @export\nseen <- data$nested[1]",
+      reader: "stopifnot(cell.writer::seen == 2)\n#' @export\nseen <- cell.source::data$nested[1]"
+    }
+  ] as const)(
+    'keeps native $language reader writes private, as the guide promises',
+    async ({language, source, writer, reader}) => {
+      const runtime = startRuntime();
+      await runAndWait(runtime, [
+        {name: 'source', language, source},
+        {name: 'writer', language, source: writer},
+        {name: 'reader', language, source: reader}
+      ]);
+      expect(runtime.messages.filter(message => message.type === 'cell-failed')).toEqual([]);
+      expect(runtime.messages.flatMap(message => readExport(message, 'writer', 'seen') ?? [])).toEqual(['2']);
+      expect(runtime.messages.flatMap(message => readExport(message, 'reader', 'seen') ?? [])).toEqual(['1']);
+    },
+    180_000
+  );
+
   test('keeps exported handles live and freezes each replacement payload', async () => {
     const runtime = startRuntime();
     await runAndWait(runtime, [

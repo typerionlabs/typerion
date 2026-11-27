@@ -14,3 +14,7 @@ function Counter() {
 }
 mount(<Counter />);
 ```
+
+```html {for=counter}
+<div data-view></div>
+```

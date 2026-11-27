@@ -1,11 +1,12 @@
 import '#/index.css';
+import axe from 'axe-core';
 import {act, useState} from 'react';
 import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {cdp, page} from 'vitest/browser';
 
 import {queryServerElement, renderOnServer} from '#/hydration.fixture.tsx';
-import {computePointAlong, swipeFinger} from '#/pointer.fixture.ts';
+import {computePointAlong, swipeFinger, tapFinger} from '#/pointer.fixture.ts';
 import {Slider} from '#/Slider.tsx';
 import type {SliderProps} from '#/Slider.tsx';
 import {readThumbPx} from '#/sliderInput.ts';
@@ -120,21 +121,28 @@ test('a touch held through hydration cannot resume after disabling the slider', 
   await expect.element(page.elementLocator(input)).toHaveValue('10');
 });
 
-test('under a finger, a drag on the thumb moves the slider, and a swipe that starts on its track scrolls the page', async () => {
-  const onChange = vi.fn();
-  const screen = await render(<Slider {...SPEED} value={0} onChange={onChange} />, {
-    container: makePageScroll()
-  });
-  const input = screen.getByRole('slider', {name: 'Speed'}).element();
+test.each([0.02, 0.7])(
+  'a vertical swipe starting at %s of the slider scrolls without editing',
+  async along => {
+    const screen = await render(<KeptSlider />, {container: makePageScroll()});
+    const input = screen.getByRole('slider', {name: 'Speed'});
+    const start = computePointAlong(input.element(), along);
+    await swipeFinger(start, {x: start.x + THUMB_NUDGE_PX, y: start.y - SWIPE_PX});
+    await expect.poll(() => window.scrollY).toBeGreaterThan(0);
+    await expect.element(input).toHaveValue('0');
+    await expect.element(screen.getByRole('textbox', {name: 'Speed, typed'})).toHaveValue('0');
+  }
+);
 
-  await swipeFinger(computePointAlong(input, 0.02), computePointAlong(input, 0.98));
-  expect(onChange).toHaveBeenLastCalledWith(10);
-  onChange.mockClear();
-
-  const onTrack = computePointAlong(input, 0.7);
-  await swipeFinger(onTrack, {x: onTrack.x, y: onTrack.y - SWIPE_PX});
-  await expect.poll(() => window.scrollY).toBeGreaterThan(0);
-  expect(onChange).not.toHaveBeenCalled();
+test('horizontal touch drags and track taps set the slider', async () => {
+  const screen = await render(<KeptSlider />);
+  const input = screen.getByRole('slider', {name: 'Speed'});
+  await swipeFinger(computePointAlong(input.element(), 0.02), computePointAlong(input.element(), 0.98));
+  await expect.element(input).toHaveValue('10');
+  await tapFinger(input.element());
+  await expect.element(input).toHaveValue('5');
+  await expect.element(screen.getByRole('textbox', {name: 'Speed, typed'})).toHaveValue('5');
+  expect((await axe.run(screen.container)).violations).toEqual([]);
 });
 
 test('a touch lost to another window stops writing until a fresh touch', async () => {

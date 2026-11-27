@@ -99,6 +99,9 @@ test('a figure under tall code loads its frame and is sized, though its cell alr
           const frame = document.createElement('iframe');
           frame.title = 'Figure of cell tall';
           frame.srcdoc = '<body style="margin: 0"><div style="height: 150px"></div></body>';
+          frame.addEventListener('load', () => {
+            figure.setAttribute('data-pending', 'false');
+          });
           figure.append(frame);
         }
       },
@@ -132,6 +135,26 @@ test('a figure under tall code loads its frame and is sized, though its cell alr
     unsized: []
   });
 });
+
+test('an attached figure that never reports a drawing is not mistaken for a ready output', async () => {
+  const browser = await chromium.launch({headless: true});
+  onTestFinished(() => browser.close());
+  const page = await browser.newPage();
+  await page.setContent(
+    '<section data-cell="chart"><figure data-pending="true"><iframe title="Figure of cell chart"></iframe></figure></section>'
+  );
+  await page.evaluate(name => {
+    Object.assign(window, {
+      [name]: {
+        ran: Promise.resolve(),
+        finish: async (sizing: unknown) => ({manifest: {sizing}, assets: [], stuck: []})
+      }
+    });
+  }, PAGE_RECORDER);
+  const record = await recordPage(page, {runTimeoutMs: RUN_TIMEOUT_MS});
+  expect(record.manifest).toMatchObject({unfinishedOutputs: ['chart'], sizing: []});
+  expect(record.unsized).toEqual(['chart']);
+}, 40_000);
 
 test('a canvas that scales until its cap fits as two pieces and a hold, exact at every width', () => {
   // 12 px of padding each side, a 640 by 520 drawing, and a 480 px cap on the canvas.

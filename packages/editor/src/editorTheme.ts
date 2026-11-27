@@ -45,6 +45,9 @@ const chromeTheme = EditorView.theme({
   '.cm-line': {
     padding: `0 ${token.var('spacing.code')}`
   },
+  '.cm-placeholder': {
+    color: token.var('colors.text.muted')
+  },
   '&.cm-focused': {
     outline: 'none'
   },

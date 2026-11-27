@@ -1,5 +1,6 @@
 import '#/index.css';
 import axe from 'axe-core';
+import {renderToString} from 'react-dom/server';
 import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {page, userEvent} from 'vitest/browser';
@@ -15,6 +16,14 @@ const CONFIRMATION_MS = 2000;
 /*
  * Tests.
  */
+
+test('server markup leaves clipboard feedback empty until a copy is attempted', () => {
+  const html = renderToString(<CopyBlock text="https://example.com/mcp" />);
+  expect(html).not.toContain('Could not copy.');
+  const container = document.createElement('div');
+  container.innerHTML = html;
+  expect(container.querySelector('[role="status"]')?.textContent).toBe('');
+});
 
 for (const theme of ['light', 'dark']) {
   test(`a refused clipboard leaves selectable text and one announcement without moving the ${theme} phone layout`, async () => {
@@ -32,6 +41,8 @@ for (const theme of ['light', 'dark']) {
     });
     const text = 'https://example.com/' + 'long-path/'.repeat(20);
     const screen = await render(<CopyBlock text={text} label="Copy address" />);
+    expect(screen.container.textContent).not.toContain('Could not copy.');
+    await expect.element(screen.getByRole('status')).toHaveTextContent('');
     const before = screen.container.getBoundingClientRect();
     await userEvent.click(screen.getByRole('button', {name: 'Copy address'}));
     const status = screen.getByRole('status');

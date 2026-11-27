@@ -191,6 +191,7 @@ export const buttonRecipe = defineRecipe({
       // Its look is a compound below, since it overrides what every size sets.
       chip: {},
       text: {},
+      textRow: {},
       inline: {
         color: 'text.muted',
         backgroundColor: 'transparent',
@@ -334,6 +335,22 @@ export const buttonRecipe = defineRecipe({
       css: {color: 'onAccent', backgroundColor: 'danger', ...DISABLED_FILL}
     },
     {variant: 'quiet', tone: 'danger', css: {borderColor: 'transparent'}},
+    {
+      variant: 'textRow',
+      // Bleed into the column's gutter so the contents keep the prose's alignment.
+      css: {
+        display: 'flex',
+        justifyContent: 'flex-start',
+        width: 'calc(100% + token(spacing.row.inline) * 2)',
+        maxWidth: 'initial',
+        marginInline: '-row.inline',
+        paddingInline: 'row.inline',
+        borderWidth: '0',
+        borderRadius: 'row',
+        backgroundColor: 'transparent',
+        _moreContrast: {borderWidth: '0'}
+      }
+    },
     {
       variant: 'text',
       // The line's own box and type at any size, so pressable words take no more room than plain ones.

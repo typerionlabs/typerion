@@ -6,7 +6,9 @@ summary: "What a TypeScript cell can import, with working examples."
 
 <!-- cell intro -->
 Use TypeScript imports to connect controls to displays and reuse values from other cells or
-notebooks. You need basic TypeScript; choose **Edit a copy** to change the examples.
+notebooks. You need basic TypeScript. Choose **Edit a copy** to change the examples.
+TypeScript freezes shared plain objects and arrays. Make your own copy to change them.
+Controls and signals stay live through their methods. Stateful objects are not frozen.
 
 Opening this notebook starts a run. In Edit, a code change waits for **Run** or **Run all** and is
 marked **edited since**. Press **Command+Enter** on a Mac or **Ctrl+Enter** elsewhere to run the

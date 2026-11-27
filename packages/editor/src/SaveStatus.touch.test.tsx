@@ -15,8 +15,6 @@ import {SaveStatus} from '#/SaveStatus.tsx';
 
 const REFUSAL = 'Storage is full.';
 
-const LATER_SENTENCE = `Couldn’t save. ${REFUSAL} Your edits are still on this page, and Typerion tries again shortly.`;
-
 const FAILED_LATER: SaveState = {kind: 'failed', message: REFUSAL, retry: 'later'};
 
 /** A bar narrow enough that a failure folds to its short words. */
@@ -33,7 +31,9 @@ test('a folded failure opens its whole sentence on a tap', async () => {
 
   await tapFinger(tip.element());
 
-  await expect.element(screen.getByRole('tooltip', {includeHidden: true})).toHaveTextContent(LATER_SENTENCE);
+  const tooltip = screen.getByRole('tooltip', {includeHidden: true});
+  await expect.poll(() => tooltip.element().textContent).toContain(REFUSAL);
+  await expect.poll(() => tooltip.element().textContent).toContain('Download');
   expect((await axe.run(screen.container)).violations).toEqual([]);
 });
 

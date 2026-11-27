@@ -323,28 +323,86 @@ function readCellProblems(
   const diagnostics = workspace.checkFile(handle);
   const lines = computePythonLines(source);
   try {
-    return diagnostics.flatMap((diagnostic): readonly SourceProblem[] => {
-      const message = diagnostic.message();
-      const range = diagnostic.toRange(workspace);
-      const span = range === undefined ? undefined : consumePythonRange(range, lines);
-      if (checkIsLeftOut(message, span, source, project)) {
-        return [];
-      }
-      const severity = computeProblemSeverity(diagnostic.severity());
-      const unshared = rewordUnshared(message, project);
-      const code = unshared === undefined ? `${PYTHON_TYPE_CODE_PREFIX}${diagnostic.id()}` : UNSHARED_CODE;
-      const problem = {cell, span, severity, code, message: `${unshared ?? message} (${diagnostic.id()})`};
-      const fixes =
-        unshared === undefined
-          ? readCheckerFixes(workspace.codeActions(handle, diagnostic) ?? [], lines)
-          : readShareFixes(message, project);
-      return [fixes.length === 0 ? problem : {...problem, fixes}];
-    });
+    const magics = readNotebookMagics(workspace, diagnostics, cell, source, lines);
+    return [
+      ...magics,
+      ...diagnostics.flatMap((diagnostic): readonly SourceProblem[] => {
+        const message = diagnostic.message();
+        const range = diagnostic.toRange(workspace);
+        const span = range === undefined ? undefined : consumePythonRange(range, lines);
+        if (checkIsMagicDiagnostic(span, magics)) {
+          return [];
+        }
+        if (checkIsLeftOut(message, span, source, project)) {
+          return [];
+        }
+        const severity = computeProblemSeverity(diagnostic.severity());
+        const unshared = rewordUnshared(message, project);
+        const code = unshared === undefined ? `${PYTHON_TYPE_CODE_PREFIX}${diagnostic.id()}` : UNSHARED_CODE;
+        const problem = {cell, span, severity, code, message: `${unshared ?? message} (${diagnostic.id()})`};
+        const fixes =
+          unshared === undefined
+            ? readCheckerFixes(workspace.codeActions(handle, diagnostic) ?? [], lines)
+            : readShareFixes(message, project);
+        return [fixes.length === 0 ? problem : {...problem, fixes}];
+      })
+    ];
   } finally {
     for (const diagnostic of diagnostics) {
       diagnostic.free();
     }
   }
+}
+
+/** Syntax errors identify real magics without mistaking strings or a continued modulo for commands.
+ * @sideEffect Reads native diagnostic ranges.
+ */
+function readNotebookMagics(
+  workspace: Workspace,
+  diagnostics: readonly Diagnostic[],
+  cell: string,
+  source: string,
+  lines: readonly CellSpan[]
+): readonly SourceProblem[] {
+  const problems = new Map<number, SourceProblem>();
+  for (const diagnostic of diagnostics) {
+    if (diagnostic.id() !== 'invalid-syntax') {
+      continue;
+    }
+    const range = diagnostic.toRange(workspace);
+    const span = range === undefined ? undefined : consumePythonRange(range, lines);
+    const index =
+      span === undefined ? -1 : lines.findIndex(line => line.from <= span.from && span.from <= line.to);
+    const line = lines[index];
+    if (line === undefined || !/^[ \t]*[%!]/.test(source.slice(line.from, line.to))) {
+      continue;
+    }
+    problems.set(line.from, {
+      cell,
+      span: line,
+      severity: 'error',
+      code: 'py-notebook-magic',
+      message:
+        'Notebook magics are not Python: remove this line and import packages by name instead of installing them.',
+      fixes: [
+        {
+          kind: 'edit',
+          title: 'Remove notebook magic',
+          edits: [{from: line.from, to: lines[index + 1]?.from ?? source.length, insert: ''}]
+        }
+      ]
+    });
+  }
+  return [...problems.values()];
+}
+
+function checkIsMagicDiagnostic(span: CellSpan | undefined, magics: readonly SourceProblem[]): boolean {
+  if (span === undefined) {
+    return false;
+  }
+  return magics.some(
+    problem => problem.span !== undefined && problem.span.from <= span.from && span.from <= problem.span.to
+  );
 }
 
 /**

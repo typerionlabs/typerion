@@ -87,6 +87,8 @@ export type ChangeAuthor = {readonly name: string | undefined};
  * Where notebooks live. A version is opaque: only the store compares one with another.
  */
 export type NotebookStore = {
+  /** Browser-local drafts disappear with site data or the private window that holds them. */
+  readonly persistence?: 'browser';
   readonly list: () => Promise<readonly NotebookSummary[]>;
   /** Synchronous, so a list draws its rows in the first paint. */
   readonly readKeptList: () => readonly NotebookSummary[];
