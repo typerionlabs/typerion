@@ -57,7 +57,11 @@ test('only page-element exports receive a view note, not strings that resemble m
       ]}
     />
   );
-  await expect.element(screen.getByText(/view\.append\(chart\)/)).toBeVisible();
+  await expect
+    .element(screen.getByText(/view\.append\(chart\)/))
+    .toHaveTextContent(
+      "This page element is not shown. In TypeScript, import {view} from 'typerion:view' and call view.append(chart). If the cell has no HTML tab, choose Add HTML view, then run the cell."
+    );
   await expect.element(screen.getByText(/view\.append\(markup\)/)).not.toBeInTheDocument();
   expect(screen.container.querySelector('svg, form')).toBeNull();
   expect(onInspect).not.toHaveBeenCalled();
@@ -111,7 +115,9 @@ test('a question the runtime let go says so, and asks again once its row opens a
   const screen = await render(<Inspector revision={1} onInspect={onInspect} />);
   const forecast = screen.getByRole('row', {name: /^forecast/});
   await userEvent.click(forecast);
-  await expect.element(screen.getByText("This value didn't load. Close it and open it again.")).toBeVisible();
+  await expect
+    .element(screen.getByText(/Close it and open it again/))
+    .toHaveTextContent('This value didn’t load. Close it and open it again.');
 
   onInspect.mockImplementation(async () => TOP);
   await userEvent.click(forecast);
@@ -169,12 +175,12 @@ test("an earlier run's late answer never takes the place of a later run's, answe
   await userEvent.click(screen.getByRole('row', {name: /^forecast/}));
   onInspect.mockImplementation(async () => undefined);
   await screen.rerender(<Inspector revision={2} onInspect={onInspect} />);
-  await expect.element(screen.getByText("This value didn't load. Close it and open it again.")).toBeVisible();
+  await expect.element(screen.getByText(/Close it and open it again/)).toBeVisible();
 
   earlier.resolve(TOP);
   await new Promise(resolve => requestAnimationFrame(resolve));
 
-  await expect.element(screen.getByText("This value didn't load. Close it and open it again.")).toBeVisible();
+  await expect.element(screen.getByText(/Close it and open it again/)).toBeVisible();
   expect(screen.getByRole('row', {name: /^city/}).query()).toBeNull();
 });
 
@@ -197,7 +203,7 @@ test('a level waiting on a runtime that could not load says it cannot open, not 
   await userEvent.click(screen.getByRole('row', {name: /^forecast/}));
 
   await expect
-    .element(screen.getByText("The runtime couldn't load, so this value can't open."))
+    .element(screen.getByText('This notebook couldn’t run, so this value can’t open.'))
     .toBeVisible();
 });
 
@@ -208,7 +214,7 @@ test('a question that fails asks again once its row opens again', async () => {
   const screen = await render(<Inspector revision={1} onInspect={onInspect} />);
   const forecast = screen.getByRole('row', {name: /^forecast/});
   await userEvent.click(forecast);
-  await expect.element(screen.getByText("This value didn't load. Close it and open it again.")).toBeVisible();
+  await expect.element(screen.getByText(/Close it and open it again/)).toBeVisible();
 
   onInspect.mockImplementation(async () => TOP);
   await userEvent.click(forecast);

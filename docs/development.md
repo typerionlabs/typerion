@@ -102,6 +102,11 @@ stories together. Each workspace's own Storybook runs beside it, `ui` at port 60
 `bun run storybook --tailscale`, also serves all three on your tailnet, as `dev:tailscale` serves the
 app.
 
+**Editor → Hints → Every hint** compares diagnostics, fixes, data issues, runtime messages, and
+inspector notes in their real components. Code examples recheck edits and quick fixes. Runtime,
+package, and diagram messages use saved examples. Resize the page and choose either theme to review
+wrapping and contrast together.
+
 In dev, Storybook lets only its own origin or a loopback page embed and message it, and the composed
 Storybook on the tailnet is neither. Storybook has no list of allowed origins, so while
 `storybook:tailscale` runs, any page, on this machine or any tailnet device, can embed and message the

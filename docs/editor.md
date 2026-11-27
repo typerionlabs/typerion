@@ -32,6 +32,16 @@ Python syntax diagnostics on the line being typed wait for the existing 250 ms t
 Moving the caret to another line or leaving the editor reveals them immediately. Type errors and
 syntax diagnostics elsewhere remain visible. This changes presentation only, not check or run results.
 
+The editor’s diagnostics use prose for explanations and code type for backticked instructions in both
+the persistent problem list and underline tooltips. Quick fixes keep their full action labels.
+Source-location buttons include their visible line and column in their accessible name.
+Missing HTML views use the same remedy during checking and running.
+
+Observable-style two-argument calls to the built-in `slider` remain type errors. The diagnostic shows
+`slider({min: 0, max: 100, value: 50})`. Its quick fix converts a two-item range and an options object
+only when the starting `value` is explicit and the rewrite preserves the authored options. It does not
+guess a starting value or change the accepted API.
+
 ## Local notebooks
 
 Choose or drop a `.typerion.md` file on the local app’s home page to open a fresh draft in this

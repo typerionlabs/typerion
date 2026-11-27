@@ -1,5 +1,6 @@
 import {parser} from '@lezer/javascript';
 import type {Cell} from '@typerionlabs/format';
+import {describeMissingHtmlView} from '@typerionlabs/format/cells';
 
 import type {SourceProblem} from '#/types/compile.ts';
 
@@ -51,7 +52,7 @@ export function computeMissingViewProblems(cells: readonly Cell[]): readonly Sou
           span: {from: name.from, to: name.to},
           severity: 'error',
           code: 'missing-html-view',
-          message: `${cell.source.slice(name.from, name.to)} needs this cell's HTML view. Add an \`html {for=${cell.name}}\` companion fence with a data-view element, or choose Add HTML view in the editor. Use a canvas element for canvas(). For plain text, export a value and insert it in a text cell.`,
+          message: describeMissingHtmlView(cell.source.slice(name.from, name.to)),
           fixes: [{kind: 'view', title: 'Add HTML view'}]
         }
       ];

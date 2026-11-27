@@ -362,8 +362,8 @@ describe('native Python diagnostics', () => {
     expect(problems[0]).toMatchObject({
       cell: 'consumer',
       severity: 'error',
-      message:
-        "The cell fetch-users does not share `helper`. Add it to that cell's `__all__` to share it. (unresolved-import)"
+      code: 'py-unshared',
+      fixes: [{kind: 'share', cell: 'fetch-users', name: 'helper'}]
     });
     const span = problems[0]?.span;
     if (span === undefined) {
@@ -381,7 +381,7 @@ describe('native Python diagnostics', () => {
     const consumer = pythonCell('consumer', 'from cell.producer import helper\n');
     const problems = await checker.readProblems([producer, consumer]);
     const problem = problems.find(each => each.cell === 'consumer');
-    expect(problem?.message).toContain('cannot determine cell producer');
+    expect(problem).toMatchObject({code: 'py-unshared', severity: 'error'});
     expect(problem?.fixes).toBeUndefined();
   });
 

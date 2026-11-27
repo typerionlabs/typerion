@@ -8,6 +8,7 @@ import {
 } from '@typerionlabs/format/cells';
 import type {SqlParameterMention} from '@typerionlabs/format/cells';
 
+import {describeUnsharedName} from '#/shareHints.ts';
 import type {SourceProblem} from '#/types/compile.ts';
 import type {CellEdit, CellSpan} from '#/types/language.ts';
 
@@ -263,7 +264,7 @@ export function computeSqlNonTableProblems(
         span: {from: exportPart.from, to: exportPart.from + exportPart.text.length},
         severity: 'error',
         code: TABLE_PROBLEM_CODE,
-        message: `\`${name}\` isn't a table. A query reads a list of rows, each with the same names.`
+        message: `\`${name}\` isn’t a table. A query reads a list of rows, each with the same names.`
       }
     ];
   });
@@ -340,7 +341,7 @@ function describeTableMention(
   }
   if (exportText === undefined) {
     const advice = `Name one of the tables it shares after it, as in \`${name}.${TABLE_EXPORT}\`.`;
-    return {at: 'cell', text: `${LANGUAGE_NAMES[cell.language]} \`${cell.name}\` isn't a table. ${advice}`};
+    return {at: 'cell', text: `${LANGUAGE_NAMES[cell.language]} \`${cell.name}\` isn’t a table. ${advice}`};
   }
   return describeUnshared(cell, name, exportText);
 }
@@ -378,7 +379,7 @@ function describeUnshared(
   }
   const suggestion = findClosest(exportName, cell.exports);
   const hint = suggestion === undefined ? '' : ` Did you mean \`${name}.${suggestion}\`?`;
-  return {at: 'export', text: `Cell \`${cell.name}\` shares no \`${exportName}\`.${hint}`};
+  return {at: 'export', text: `${describeUnsharedName(cell.name, exportName)}${hint}`};
 }
 
 function describeMissingCell(name: string, below: ReadonlySet<string>, above: readonly string[]): string {

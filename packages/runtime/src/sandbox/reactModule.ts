@@ -1,3 +1,5 @@
+import {describeMissingHtmlView} from '@typerionlabs/format/cells';
+
 import type {CellFace} from '#/sandbox/cellFace.ts';
 import {RUNTIME_BRIDGE_KEY} from '#/sandbox/cellModules.ts';
 import {untrack} from '#/sandbox/signals.ts';
@@ -66,7 +68,7 @@ export function createReactModule(parts: {
       if (state.root === undefined) {
         const element = parts.binding?.element;
         if (element === undefined) {
-          throw new Error('mount() needs a view. Only a cell with a view shell has one.');
+          throw new Error(describeMissingHtmlView('mount'));
         }
         if (element.localName === 'canvas') {
           throw new Error('mount() needs a container such as <div data-view>, not a canvas drawing surface.');

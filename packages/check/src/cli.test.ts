@@ -66,7 +66,8 @@ describe('typerion-check', () => {
         expect.objectContaining({
           cell: 'comparison',
           severity: 'error',
-          message: expect.stringContaining('readout needs')
+          line: 1,
+          column: 16
         })
       );
     } finally {

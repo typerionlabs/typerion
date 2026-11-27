@@ -8,12 +8,6 @@
 .typerion <- local({
   cell_prefix <- "cell."
 
-  share_hints <- c(
-    typescript = "Export a name from that cell to share it.",
-    python = "Add a name to that cell's __all__ to share it.",
-    r = "Mark a name #' @export in that cell to share it."
-  )
-
   # Deeper than this, a list stays in R, so a value's description stays bounded.
   max_depth <- 6
 

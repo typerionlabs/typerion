@@ -364,11 +364,13 @@ export const exact: 42 = answer;
         language: 'ts'
       }
     ]);
-    expect(notFound.problems.map(({severity, message}) => ({severity, message}))).toEqual([
+    expect(notFound.problems).toMatchObject([
       {
-        severity: 'error',
-        message:
-          "Package `date-fns` couldn't load from esm.sh. npm has no package for 'date-fns'. Ask the author to pin an available, browser-compatible package or version in the notebook's lock."
+        cell: 'dates',
+        line: 1,
+        column: 22,
+        language: 'ts',
+        severity: 'error'
       }
     ]);
   });
