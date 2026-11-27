@@ -33,12 +33,16 @@ test('only one drawer is in reach at each frame of the native handoff, and taps 
   await page.getByRole('button', {name: 'Show sidebar'}).click();
   const early = page.getByRole('navigation', {name: 'Your notebooks'});
   await expect.poll(() => early.element().getBoundingClientRect().left).toBe(0);
+  await expect.element(early.getByRole('button', {name: /^New notebook/})).toBeDisabled();
   const frames = traceHandoff(early.element());
   await shell.hydrate();
   await expect.poll(() => document.documentElement.dataset.sidebarDrawer).toBeUndefined();
   const trace = await frames.stop();
   expect(trace.filter(frame => frame.doubled.length > 0 || frame.missed.length > 0)).toEqual([]);
   expect(document.activeElement?.closest('[role="dialog"]')).not.toBeNull();
+  await expect
+    .element(page.getByRole('dialog', {name: 'Your notebooks'}).getByRole('button', {name: 'New notebook'}))
+    .toBeEnabled();
 });
 
 test('keyboard focus in the early drawer moves to the same control in the native drawer', async () => {
@@ -149,6 +153,7 @@ function traceDrawerEdge(): {stop: () => Promise<readonly number[]>} {
 /**
  * Samples every frame for a control name a screen reader reaches in both drawers at once, and for
  * early controls whose spot a tap no longer lands on a reachable control of the same name.
+ * Names follow each early control as hydration clears its startup explanation.
  * @sideEffect Reads layout each frame until the returned stop, which waits two more frames.
  */
 function traceHandoff(early: Element): {stop: () => Promise<readonly HandoffFrame[]>} {
@@ -156,7 +161,7 @@ function traceHandoff(early: Element): {stop: () => Promise<readonly HandoffFram
     .filter(checkIsReachable)
     .map(control => {
       const box = control.getBoundingClientRect();
-      return {name: readName(control), x: box.left + box.width / 2, y: box.top + box.height / 2};
+      return {control, x: box.left + box.width / 2, y: box.top + box.height / 2};
     });
   const trace: HandoffFrame[] = [];
   let frame = 0;
@@ -166,9 +171,14 @@ function traceHandoff(early: Element): {stop: () => Promise<readonly HandoffFram
     const missed = spots
       .filter(spot => {
         const hit = document.elementFromPoint(spot.x, spot.y)?.closest<HTMLElement>('button, a[href]');
-        return hit === null || hit === undefined || !checkIsReachable(hit) || readName(hit) !== spot.name;
+        return (
+          hit === null ||
+          hit === undefined ||
+          !checkIsReachable(hit) ||
+          readName(hit) !== readName(spot.control)
+        );
       })
-      .map(spot => spot.name);
+      .map(spot => readName(spot.control));
     trace.push({
       drawer: document.documentElement.dataset.sidebarDrawer,
       doubled: earlyNames.filter(name => nativeNames.includes(name)),

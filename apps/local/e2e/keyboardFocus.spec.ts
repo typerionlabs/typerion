@@ -47,6 +47,9 @@ test('keyboard-only visitors can find and leave panels, modes, dialogs and cell 
   await tabTo(page, dependencies);
   await page.keyboard.press('Enter');
   const panel = page.getByRole('region', {name: 'Dependencies', exact: true});
+  await expect(panel.getByRole('heading', {name: 'Dependencies', exact: true})).toBeFocused();
+  await expectVisibleFocus(page);
+  await page.keyboard.press('Tab');
   await expect(panel.getByRole('button', {name: 'Close panel'})).toBeFocused();
   await expectVisibleFocus(page);
   await page.keyboard.press('Escape');
