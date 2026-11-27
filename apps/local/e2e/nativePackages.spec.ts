@@ -60,7 +60,7 @@ test('a PyPI wheel checks its actual API while a missing project names its refus
     .getByRole('list', {name: 'Type errors'});
   await expect(problems).toContainText('intcomma_typo', {timeout: LANGUAGE_LOAD_MS});
   await expect(problems).toContainText('typerion_no_such_package is not a Pyodide package or a PyPI project');
-  await expect(problems).not.toContainText('Cannot resolve imported module `humanize`');
+  await expect(problems).not.toContainText(/Cannot resolve imported module.*humanize/);
 });
 
 test('small and heavy R packages run, and a missing package explains why', async ({page}) => {

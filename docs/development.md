@@ -63,6 +63,10 @@ Editor source assertions read CodeMirror's document, so placeholder text never c
 `runScheduling.spec.ts` runs only on desktop Chromium, with real Python and R lanes. It checks
 non-reader progress, newer-run replacement, coherent diamond reads and rapid three-language slider moves.
 
+Package recovery tests check the failed package and source, the refusal reason, and a successful retry.
+Compiler diagnostics render backticked identifiers as code, while runtime error strings retain the
+backticks. Assertions check the relevant diagnostic content without pinning its punctuation.
+
 `chartDetails.spec.ts` covers native Python and R Sankey bands and node names, Matplotlib contour
 range controls, and heat-map details that stay open between cells and close when the pointer leaves.
 It runs on desktop Chromium, phone Chromium and WebKit. A contour's diagonal mouse drag, or held
