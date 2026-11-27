@@ -74,6 +74,7 @@ export function createFirstRenderCapture({
   for (const name of identity.cellNames) {
     expectedNames.add(v.parse(textSchema, name));
   }
+  const requiredNames = new Set(identity.expectedCellNames ?? expectedNames);
   const state: {
     closed: boolean;
     source: Pick<RecordedViewIdentity, 'notebookHash' | 'frameCssHash'> | undefined;
@@ -92,6 +93,7 @@ export function createFirstRenderCapture({
     state.closed = true;
     state.source = undefined;
     expectedNames.clear();
+    requiredNames.clear();
     cells.clear();
     leftOut.clear();
   }
@@ -123,7 +125,7 @@ export function createFirstRenderCapture({
     }
     state.closed = true;
     try {
-      const snapshot = computeCapturedSnapshot(expectedNames, cells, leftOut, state.source);
+      const snapshot = computeCapturedSnapshot(expectedNames, requiredNames, cells, leftOut, state.source);
       applyMeasuredSizing(snapshot, sizingByCell);
       return snapshot;
     } finally {
@@ -155,7 +157,7 @@ function captureCellMessage(
   message: CellMessage
 ): void {
   const cell = cells.get(message.name);
-  if (cell !== undefined && 'status' in cell) {
+  if (checkHasTerminal(cell)) {
     return;
   }
   switch (message.type) {
@@ -196,11 +198,12 @@ function captureCellProgress(cell: WorkingCell, message: CellMessage): void {
 }
 
 /**
- * A cell with no first terminal is left out, and is stuck when it started. So is a cell left out while
- * it ran, and every cell skipped behind one, though neither is stuck.
+ * Only expected runtime outputs can be omitted. Static prose already renders from its source.
+ * A running cell left out deliberately also holds back the cells skipped behind it.
  */
 function computeCapturedSnapshot(
   expectedNames: ReadonlySet<string>,
+  requiredNames: ReadonlySet<string>,
   cells: ReadonlyMap<string, WorkingCell | RecordedCellSnapshot>,
   leftOut: ReadonlySet<string>,
   source: Pick<RecordedViewIdentity, 'notebookHash' | 'frameCssHash'>
@@ -210,8 +213,11 @@ function computeCapturedSnapshot(
   const stuck: string[] = [];
   for (const name of expectedNames) {
     const cell = cells.get(name);
-    if (cell !== undefined && 'status' in cell && !checkIsLeftOut(cells, leftOut, name, new Set())) {
+    if (checkHasTerminal(cell) && !checkIsLeftOut(cells, leftOut, name, new Set())) {
       observed.set(name, cell);
+      continue;
+    }
+    if (!requiredNames.has(name)) {
       continue;
     }
     omitted.push(name);
@@ -219,7 +225,7 @@ function computeCapturedSnapshot(
       stuck.push(name);
     }
   }
-  if (expectedNames.size > 0 && observed.size === 0) {
+  if (requiredNames.size > 0 && observed.size === 0) {
     throw new Error('First-render capture observed no terminal cells in the selected run.');
   }
   return {
@@ -229,6 +235,12 @@ function computeCapturedSnapshot(
     omitted,
     stuck
   } satisfies CapturedView;
+}
+
+function checkHasTerminal(
+  cell: WorkingCell | RecordedCellSnapshot | undefined
+): cell is RecordedCellSnapshot {
+  return cell !== undefined && 'status' in cell;
 }
 
 /** Whether `name` was left out while it ran, or was skipped behind a cell that was, at any depth. */

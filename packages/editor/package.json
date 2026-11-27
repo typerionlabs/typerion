@@ -54,6 +54,7 @@
       "types": "./styled-system/recipes/*.d.ts",
       "default": "./styled-system/recipes/*.js"
     },
+    "./recording": "./src/recordingCells.ts",
     "./run-plan": "./src/runPlan.ts",
     "./schemas": "./src/schemas/readerBuild.ts",
     "./scroll-restoration": "./src/lib/scrollRestoration.ts",

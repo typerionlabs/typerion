@@ -20,6 +20,7 @@ import {NotebookReader} from '#/NotebookReader.tsx';
 import type {ReaderBrowser} from '#/NotebookReader.tsx';
 import {NEWER_PAGE, READER_PAGE_VERSION} from '#/readerPage.ts';
 import {prepareNotebookReader} from '#/readerPreparation.ts';
+import {computeRecordingCells} from '#/recordingCells.ts';
 import {FROZEN_NOTICE} from '#/runningRecord.ts';
 import {expectViewFrameText} from '#/runtimePage.fixture.tsx';
 import {SANDBOX_PORT} from '#/sandbox.fixture.ts';
@@ -835,6 +836,44 @@ test(
   TEST_TIMEOUT_MS
 );
 
+test.each([
+  ['static prose', '<!-- cell intro -->\nThe complete introduction.'],
+  ['code without reader output', '```ts {#setup read=code}\nexport const value = 42;\n```'],
+  ['hidden output', '```ts {#hidden read=""}\nexport const value = 42;\n```'],
+  ['definitions only', '```ts {#definitions}\nexport const value = 42;\n```'],
+  ['clean empty output', '```ts {#empty}\nvoid 0;\n```']
+])(
+  'a recording with %s has no omitted outputs',
+  async (_kind, body) => {
+    const source = await prepare(body);
+    const identity = {
+      notebookHash: 'a'.repeat(64),
+      frameCssHash: 'b'.repeat(64),
+      ...computeRecordingCells(source)
+    };
+    const recorder: PageRecorder = {};
+    Object.assign(window, {[PAGE_RECORDER]: recorder});
+    onTestFinished(() => {
+      Reflect.deleteProperty(window, PAGE_RECORDER);
+    });
+    await render(
+      <NotebookReader
+        source={source}
+        sandboxOrigin={SANDBOX_ORIGIN}
+        headingPlacement="pageEdge"
+        recordingIdentity={identity}
+      />
+    );
+    await expect.poll(() => recorder.ran !== undefined, {timeout: LOAD_TIMEOUT_MS}).toBe(true);
+    await recorder.ran;
+    const finished = await recorder.finish?.([]);
+    expect(finished?.manifest.omitted).toEqual([]);
+    const {snapshot} = await readRecordedView(finished!.manifest, identity, async () => undefined);
+    expect(snapshot.omitted).toEqual([]);
+  },
+  TEST_TIMEOUT_MS
+);
+
 test(
   'a reader a recorder drives runs every cell and hands back a record that reads without a runtime, on other frames too',
   async () => {
@@ -848,7 +887,7 @@ test(
     const identity = {
       notebookHash: 'a'.repeat(64),
       frameCssHash: 'b'.repeat(64),
-      cellNames: new Set(source.page.cells.map(cell => cell.name))
+      ...computeRecordingCells(source)
     };
     const recorder: PageRecorder = {};
     Object.assign(window, {[PAGE_RECORDER]: recorder});
@@ -950,7 +989,7 @@ test(
     const identity = {
       notebookHash: 'a'.repeat(64),
       frameCssHash: 'b'.repeat(64),
-      cellNames: new Set(source.page.cells.map(cell => cell.name))
+      ...computeRecordingCells(source)
     };
     const recorder: PageRecorder = {};
     Object.assign(window, {[PAGE_RECORDER]: recorder});

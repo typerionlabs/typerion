@@ -29,6 +29,8 @@ export type RecordedViewIdentity = {
   readonly notebookHash: string;
   readonly frameCssHash: string;
   readonly cellNames: ReadonlySet<string>;
+  /** Cells whose visible runtime output needs recording. Absent means every named cell. */
+  readonly expectedCellNames?: ReadonlySet<string>;
 };
 
 export type RecordedViewSnapshot = {

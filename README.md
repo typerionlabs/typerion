@@ -782,15 +782,18 @@ their values have run or can cross languages.
 2. Forward the fresh host's messages to `capture.observe`. Create `capture` with
    `createFirstRenderCapture({runId, identity})` immediately after `host.run` returns, before its
    asynchronous results arrive. `identity` holds both hashes and the exact source's raw `cellNames`
-   set. Keep that host on this manifest until capture finishes.
+   set. `expectedCellNames` narrows which cells need a runtime result. Prepared readers use
+   `computeRecordingCells(source)` from `@typerionlabs/editor/recording` to exclude static prose and
+   outputs hidden from readers. Keep that host on this manifest until capture finishes.
 3. Call `capture.finish(sizingByCell)` after the desired terminal output arrives. Each cell keeps its
-   first finished, failed or skipped output despite later reactive updates. Unobserved cells appear
-   explicitly in `omitted`. Finishing a nonempty manifest without terminal output fails. `finish`
-   closes the capture and releases working state; `dispose` abandons it.
+   first finished, failed or skipped output despite later reactive updates. Expected cells without a
+   terminal result appear in `omitted`. A clean cell with nothing to show is complete. Finishing with
+   expected cells but no terminal output fails. `finish` closes the capture and releases working state;
+   `dispose` abandons it.
 4. Persist the `manifest` and `assets` returned by `serializeRecordedView(snapshot)`. The version-2
    JSON manifest uses entry arrays for maps. SVG, Vega-Lite and Plotly figures become separate
    SHA-256-addressed JSON assets. `readRecordedView(manifest, identity, readAsset)` validates the
-   source hash and complete cell partition before loading any figure, and answers
+   source hash and expected cell partition before loading any figure, and answers
    `{snapshot, frames}`. `frames` is `'current'` when the record's frame heights were measured with
    the frames `identity.frameCssHash` names, and `'other'` otherwise. Only those heights depend on
    the frames, so a record of other frames still reads, values, figures, tables and heights alike: a

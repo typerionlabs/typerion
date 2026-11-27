@@ -5,6 +5,7 @@
 import {createRequire} from 'node:module';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 
+import {computeRecordingCells} from '@typerionlabs/editor/recording';
 import {computeReaderBuildRecording, readReaderBuild} from '@typerionlabs/editor/schemas';
 import type {ReaderBuildReading, ReaderBuildRecord} from '@typerionlabs/editor/schemas';
 import {createLibraryArticles} from '@typerionlabs/library';
@@ -54,8 +55,10 @@ async function readBuiltArticle(workspace: string, name: string): Promise<Reader
     build.text,
     readFramePagesText(SANDBOX_DIR)
   );
-  const cellNames = new Set(reading.source.page.cells.map(cell => cell.name));
-  const record = await readArticleRecord(workspace, name, {...recording, cellNames});
+  const record = await readArticleRecord(workspace, name, {
+    ...recording,
+    ...computeRecordingCells(reading.source)
+  });
   return {...reading, recording, record};
 }
 
