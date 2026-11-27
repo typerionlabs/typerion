@@ -43,6 +43,7 @@ import {EDITOR_PROMPTS} from '#/cellEditorPrompt.ts';
 import {CHECK_DELAY_MS} from '#/cellProblems.ts';
 import type {CellProblem} from '#/cellProblems.ts';
 import {citationCompletionSource, noteCompletionSource} from '#/citationCompletion.ts';
+import {createDiagnosticText} from '#/DiagnosticText.tsx';
 import {EDITOR_KEYBOARD_HINT_ID} from '#/EditorKeyboardHint.tsx';
 import {UNUSED_MARK_CLASS, editorTheme, highlightStyle} from '#/editorTheme.ts';
 import {completeLatexCommand, formulaEditing} from '#/formulaEditing.ts';
@@ -612,6 +613,7 @@ function computeDiagnostics(
         ? {severity: 'hint' as const, markClass: UNUSED_MARK_CLASS}
         : {severity: problem.severity}),
       message: problem.message,
+      renderMessage: () => createDiagnosticText(problem.message),
       ...(problem.isSyntaxError === true ? {isSyntaxError: true as const} : {}),
       source: problem.code,
       actions

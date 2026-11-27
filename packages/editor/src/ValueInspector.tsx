@@ -47,14 +47,14 @@ const UNREADABLE_NOTE = 'This value throws as it is read.';
 const NOTES = {
   loading: 'Loading…',
   waiting: 'Opens once the notebook runs.',
-  unanswered: "This value didn't load. Close it and open it again."
+  unanswered: 'This value didn’t load. Close it and open it again.'
 } as const satisfies Notes;
 
 /** A runtime that couldn't load won't answer, so a level waiting on it says why, not that it will. */
 const NOTES_BY_LOAD = {
   loading: NOTES,
   ready: NOTES,
-  unreachable: {...NOTES, waiting: "The runtime couldn't load, so this value can't open."}
+  unreachable: {...NOTES, waiting: 'This notebook couldn’t run, so this value can’t open.'}
 } as const satisfies Record<RuntimeLoad, Notes>;
 
 /*
@@ -130,7 +130,7 @@ export function ValueInspector({
           node,
           computeNote(
             id,
-            `A page element. In TypeScript, import {view} from 'typerion:view' and call view.append(${entry.name}). If the cell has no HTML tab, choose Add HTML view in the diagnostics, then run.`
+            `This page element is not shown. In TypeScript, import {view} from 'typerion:view' and call view.append(${entry.name}). If the cell has no HTML tab, choose Add HTML view, then run the cell.`
           )
         ]
       : [node];

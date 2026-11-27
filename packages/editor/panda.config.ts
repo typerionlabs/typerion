@@ -92,6 +92,11 @@ export default defineConfig({
             focusRing: {value: '{spacing.focusRing.inside}'}
           },
           notebook: {DEFAULT: {value: '{spacing.4}'}, cells: {value: '{spacing.6}'}},
+          reader: {
+            partGap: {value: '{spacing.1}'},
+            headingBefore: {value: '{spacing.6}'},
+            headingAfter: {value: '{spacing.2}'}
+          },
           table: {
             gap: {value: '{spacing.1.6}'},
             block: {value: '{spacing.1.2}'},

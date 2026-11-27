@@ -143,6 +143,7 @@ const chromeTheme = EditorView.theme({
   // The font on the scroller, since a theme's `&` can't sit inside an at-rule.
   [`@media ${COARSE_POINTER}`]: {
     '.cm-scroller': {fontSize: token.var('fontSizes.field')},
+    '.cm-diagnosticAction': {minHeight: token.var('sizes.touchTarget')},
     '.cm-typerion-docs-actions button, .cm-typerion-references ul button, .cm-typerion-rename input': {
       minHeight: token.var('sizes.touchTarget')
     },
@@ -199,6 +200,7 @@ const chromeTheme = EditorView.theme({
     outline: 'none'
   },
   [`@media ${HOVER_POINTER}`]: {
+    '.cm-diagnosticAction:hover': {backgroundImage: token.var('gradients.hoverTint')},
     '.cm-typerion-docs-actions button:hover': {borderColor: token.var('colors.accent')},
     '.cm-typerion-references ul button:hover': {
       backgroundColor: token.var('colors.code.bg'),
@@ -276,12 +278,38 @@ const chromeTheme = EditorView.theme({
   '.cm-formula-preview .live-value': {color: token.var('colors.accent')},
   '.cm-formula-problem': {color: token.var('colors.danger'), fontSize: token.var('fontSizes.log')},
   '.cm-diagnostic': {
-    fontFamily: token.var('fonts.code'),
+    fontFamily: token.var('fonts.body'),
     fontSize: token.var('fontSizes.log'),
-    whiteSpace: 'pre-wrap'
+    whiteSpace: 'pre-wrap',
+    overflowWrap: 'anywhere',
+    maxWidth: TIP_WIDTH
   },
   '.cm-diagnostic-error': {
     borderLeftColor: token.var('colors.danger')
+  },
+  '.cm-diagnostic-warning': {borderLeftColor: token.var('colors.warning')},
+  '.cm-diagnosticAction': {
+    display: 'inline-flex',
+    alignItems: 'center',
+    minHeight: token.var('sizes.control.sm'),
+    maxWidth: token.var('sizes.fill'),
+    margin: `${token.var('spacing.problems.gap')} ${token.var('spacing.problems.gap')} 0 0`,
+    padding: `0 ${token.var('spacing.control.inline.sm')}`,
+    fontFamily: token.var('fonts.body'),
+    fontSize: token.var('fontSizes.control.sm'),
+    fontWeight: token.var('fontWeights.control'),
+    lineHeight: token.var('lineHeights.control'),
+    color: token.var('colors.text'),
+    backgroundColor: token.var('colors.surface'),
+    border: BORDER,
+    borderRadius: token.var('radii.control'),
+    whiteSpace: 'normal',
+    overflowWrap: 'anywhere',
+    cursor: 'default'
+  },
+  '.cm-diagnosticAction:focus-visible': {
+    outline: `${token.var('borderWidths.focusRing')} solid ${token.var('colors.focusRing')}`,
+    outlineOffset: token.var('spacing.focusRing.offset')
   },
   [`.cm-lintRange-hint.${UNUSED_MARK_CLASS}`]: {
     backgroundImage: 'none',

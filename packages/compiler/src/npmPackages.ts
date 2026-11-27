@@ -23,6 +23,9 @@ const MISSING_MODULE_PROBLEM_CODES: ReadonlySet<string> = new Set(
   [...MISSING_MODULE_CODES].map(code => `ts${code}`)
 );
 
+/** TypeScript also reports a Node import as a missing Node environment instead of a missing module. */
+const NODE_TYPE_PROBLEM_CODE = 'ts2591';
+
 const QUOTES = ["'", '"'] as const;
 
 /** The npm imports a module needs, including the packages a built-in module implies. */
@@ -66,9 +69,10 @@ export function relabelPackageFailures(
   const failures = acquisition.getFailures();
   const unreachable = acquisition.getUnreachable();
   return problems.map(problem => {
-    const specifier = MISSING_MODULE_PROBLEM_CODES.has(problem.code)
-      ? readQuotedName(problem.message)
-      : undefined;
+    const specifier =
+      MISSING_MODULE_PROBLEM_CODES.has(problem.code) || problem.code === NODE_TYPE_PROBLEM_CODE
+        ? readQuotedName(problem.message)
+        : undefined;
     const guidance = specifier === undefined ? undefined : describeUnsupportedImport(specifier);
     if (guidance !== undefined) {
       return {...problem, code: 'unsupported-import', message: guidance};
@@ -190,19 +194,19 @@ function describeTypesWarning(
   if (typesPath === undefined && isTypesTruncated) {
     return {
       code: 'package-types-truncated',
-      message: `The type declarations for '${specifier}' are larger than Typerion reads for one package, so its values are typed \`any\`. It runs, but the checker can't catch mistakes in how this cell uses it.`
+      message: `The type declarations for \`${specifier}\` are too large to check. Its values have type \`any\`, so the checker can’t catch mistakes in how this cell uses them.`
     };
   }
   if (typesPath === undefined) {
     return {
       code: 'package-untyped',
-      message: `'${specifier}' has no type declarations, on esm.sh or in a types package, so its values are typed \`any\`. It runs, but the checker can't catch mistakes in how this cell uses it.`
+      message: `\`${specifier}\` has no type declarations. Its values have type \`any\`, so the checker can’t catch mistakes in how this cell uses them.`
     };
   }
   if (isTypesTruncated) {
     return {
       code: 'package-types-truncated',
-      message: `The type declarations for '${specifier}' are larger than Typerion reads for one package, so some went unread. Some of its types may be missing or \`any\`.`
+      message: `The type declarations for \`${specifier}\` are too large to check completely. Some of its types may be missing or \`any\`.`
     };
   }
   return undefined;

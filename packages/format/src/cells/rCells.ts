@@ -13,8 +13,8 @@ export const R_ONLY = 'R';
  */
 export const SHARE_HINTS = {
   typescript: 'Export a name from that cell to share it.',
-  python: "Add a name to that cell's __all__ to share it.",
-  r: "Mark a name #' @export in that cell to share it."
+  python: 'Add a name to that cell’s `__all__` to share it.',
+  r: "Mark a name `#' @export` in that cell to share it."
 } as const;
 
 const ROXYGEN_LINE_PATTERN = /^\s*#'/;

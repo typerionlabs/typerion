@@ -127,6 +127,26 @@ df = pd.DataFrame({'sales': [1, 2]})
     },
     BUILD_MS
   );
+  it('does not invent an export instruction for a name the cell never defines', async () => {
+    const notebook = readNotebookFile(`---
+typerion: 1
+---
+\`\`\`ts {#settings}
+export const shown = 1;
+\`\`\`
+\`\`\`ts {#reader}
+import {unknownName} from 'cell:settings';
+export const value = unknownName;
+\`\`\`
+`).notebook!;
+    const tools = await loadCompileTools();
+    const result = await buildNotebook(tools, notebook, async () => ({kind: 'missing'}));
+    const missing = result.problems.find(problem => problem.code === 'ts2305');
+
+    expect(missing).toMatchObject({cell: 'reader', severity: 'error'});
+    expect(missing?.message).not.toContain('Export it from that cell');
+  });
+
   it('keeps the DOM view failure actionable until the notebook supplies its HTML', async () => {
     const notebook = readNotebookFile(`---
 typerion: 1
