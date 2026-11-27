@@ -104,8 +104,8 @@ const SPOKEN_FIGURES = new WeakSet<FigureValue | DeferredFigure>();
  * code never enter the page. The figure is posted in once the frame loads, and again as it or the page's
  * theme changes, and the frame follows the height it reports. A chart library that fails to load gets one
  * fresh frame, then the reader's Retry. A figure its library throws drawing says so, since drawing it
- * again would throw again. A deferred recorded figure's drawing loads as its frame nears the screen,
- * while its box holds its recorded height.
+ * again would throw again. A saved picture covers a deferred live drawing until its frame nears the
+ * screen. Figures without a saved picture draw without waiting for scrolling.
  */
 export function DisplayFrame({
   cellName,
@@ -142,15 +142,15 @@ export function DisplayFrame({
     height,
     accessibleName,
     displayState,
-    figureRef,
-    isNear
+    figureRef
   } = useFigureFrame({sandboxOrigin, cellName, display, sizing});
   const {
     src: imageSrc,
     description: imageDescription,
     onError: onImageError
   } = useRecordedImage(display, height);
-  const {figure: drawing, isUnavailable} = useDrawing(display, isNear, onLoadFigure);
+  const canDraw = useFigureAdmission(figureRef, imageSrc);
+  const {figure: drawing, isUnavailable} = useDrawing(display, canDraw, onLoadFigure);
   const words = describeFigure(cellName, {
     height,
     name: accessibleName,
@@ -172,7 +172,7 @@ export function DisplayFrame({
     sandboxOrigin,
     generation,
     display: drawing,
-    pending: {display, isNear, height},
+    pending: {display, isNear: canDraw, height},
     reloadFrame
   });
 
@@ -189,8 +189,8 @@ export function DisplayFrame({
   useChartPicks({frame, sandboxOrigin, generation, isLoaded, picking});
 
   const failure = readFailure({isUndrawn, isUnavailable, hasExpired, load});
-  const shown = computeDrawingState({failure, displayState, height});
-  if (failure !== undefined && imageSrc === undefined) {
+  const shown = computeDrawingState({failure, displayState, height, imageSrc});
+  if (shown.isFailureOnly) {
     return <NotDrawn cellName={cellName} failure={failure} onRetry={retry} />;
   }
   return (
@@ -213,7 +213,7 @@ export function DisplayFrame({
           frameKey={`${sandboxOrigin}:${generation}`}
           height={height}
           sizing={sizing}
-          isNear={isNear}
+          isNear={canDraw}
           isCovered={imageSrc !== undefined && height === undefined}
         />
       </figure>
@@ -386,7 +386,7 @@ const problem = css({
  * Hooks.
  */
 
-/** @sideEffect Owns a figure's frame, reserved space and admission to drawing together. */
+/** @sideEffect Owns a figure's frame and reserved space. */
 function useFigureFrame({
   sandboxOrigin,
   cellName,
@@ -411,7 +411,6 @@ function useFigureFrame({
     height,
     sizing
   );
-  const isNear = useNearScreenFrame(figureRef);
   return {
     frameDocument,
     frame,
@@ -421,8 +420,7 @@ function useFigureFrame({
     height,
     accessibleName,
     displayState,
-    figureRef,
-    isNear
+    figureRef
   };
 }
 
@@ -460,18 +458,21 @@ function computeHeldImage(
 function computeDrawingState({
   failure,
   displayState,
-  height
+  height,
+  imageSrc
 }: {
   failure: 'draw' | 'load' | undefined;
   displayState: ReturnType<typeof useDisplayHeight>['state'];
   height: number | undefined;
+  imageSrc: string | undefined;
 }) {
   if (failure !== undefined) {
-    return {state: 'failed', isPending: false};
+    return {state: 'failed', isPending: false, isFailureOnly: imageSrc === undefined};
   }
   return {
     state: displayState,
-    isPending: height === undefined
+    isPending: height === undefined,
+    isFailureOnly: false
   };
 }
 
@@ -517,8 +518,8 @@ function useDrawingDeadline({
   return expired?.display === display && expired.generation === generation;
 }
 
-/** @sideEffect Admits a frame near the screen or in a focused cell, retaining it on later scrolls. */
-function useNearScreenFrame(boxRef: RefObject<HTMLElement | null>): boolean {
+/** @sideEffect Defers only frames covered by a saved picture, admitting them on approach or focus. */
+function useFigureAdmission(boxRef: RefObject<HTMLElement | null>, imageSrc: string | undefined): boolean {
   const [isNear, setIsNear] = useState(false);
   useEffect(() => {
     const box = boxRef.current;
@@ -543,12 +544,12 @@ function useNearScreenFrame(boxRef: RefObject<HTMLElement | null>): boolean {
       cell.removeEventListener('focusin', admit);
     };
   }, [boxRef]);
-  return isNear;
+  // A screen reader can reach a figure without moving the viewport.
+  return isNear || imageSrc === undefined;
 }
 
 /**
- * The drawing to post: the figure itself, or a deferred one's once it loads, which waits for its frame
- * to near the screen. A live figure in its place wins at once, so a late load never shows over it.
+ * The drawing to post once admitted. A live figure wins over a deferred one's late load.
  * @sideEffect Loads a deferred figure's drawing.
  */
 function useDrawing(

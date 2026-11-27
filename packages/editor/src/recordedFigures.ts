@@ -1,6 +1,6 @@
 /*
- * The drawings of a record's figures, which a page leaves in their files and loads as each figure nears
- * the screen. A drawing is checked against its hash and the figure schema before any frame shows it.
+ * The drawings of a record's figures, checked against their hashes and the figure schema before any
+ * frame shows them.
  */
 
 import {reviveRecordedDisplay} from '@typerionlabs/runtime';

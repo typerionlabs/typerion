@@ -56,7 +56,6 @@ chart({$schema: 'https://vega.github.io/schema/vega-lite/v6.json', mark: 'no-suc
 const LOAD_TIMEOUT_MS = 30_000;
 
 const OFF_SCREEN_PX = 10_000;
-const LOOK_AHEAD_PX = 200;
 const REMEMBERED_HEIGHT = 333;
 const TEST_TIMEOUT_MS = 60_000;
 
@@ -331,87 +330,69 @@ test('a drawn description replaces loading and is spoken once despite repeated s
   expect(speech.read()).toEqual(['Rain above the valley. Cell weather.']);
 });
 
-test('an off-screen figure reserves its height without a frame until its box nears the screen', async () => {
-  localStorage.clear();
-  onTestFinished(() => window.scrollTo(0, 0));
-  const requestStart = Date.now();
-  const content = (
-    <div style={{paddingTop: OFF_SCREEN_PX, paddingBottom: OFF_SCREEN_PX}}>
-      <DisplayFrame
-        cellName="deferred"
-        sandboxOrigin={`http://runnable.localhost:${SANDBOX_PORT}`}
-        display={VALID_REPLACEMENT}
-        picking={undefined}
-        renderFoot={() => undefined}
-      />
-    </div>
-  );
-  const first = await render(content);
-  const columnWidth = first.container.querySelector('figure')!.clientWidth;
-  await first.unmount();
-  rememberFrameHeight(
-    {kind: 'display', mode: 'read', page: window.location.pathname, cellName: 'deferred', columnWidth},
-    REMEMBERED_HEIGHT
-  );
-  const screen = await render(content);
-  const figure = screen.container.querySelector('figure')!;
-  await settleViewport();
-  expect(screen.getByTitle('Figure of cell deferred').query()).toBeNull();
-  expect(figure.getBoundingClientRect().height).toBe(REMEMBERED_HEIGHT);
-  expect(await commands.readDisplayRequests(requestStart)).toEqual([]);
-  window.scrollTo(
-    0,
-    figure.getBoundingClientRect().top + window.scrollY - window.innerHeight - LOOK_AHEAD_PX
-  );
-  const frame = screen.getByTitle('Figure of cell deferred');
-  await expect.element(frame).toBeInTheDocument();
-  expect(figure.getBoundingClientRect().top).toBeGreaterThan(window.innerHeight);
-  expect(frame.element().getBoundingClientRect().height).toBe(REMEMBERED_HEIGHT);
-  await expect
-    .poll(() => commands.readViewFrame(frame.selector), {timeout: LOAD_TIMEOUT_MS})
-    .toMatchObject({vegaRectCount: 2});
-  expect(await commands.readDisplayRequests(requestStart)).toContainEqual(
-    expect.stringContaining('/display.html')
-  );
-  await waitForHeight(frame);
-  const drawn = frame.element();
-  window.scrollTo(0, 0);
-  await settleViewport();
-  expect(frame.element()).toBe(drawn);
-});
+test.each(['live', 'recorded'] as const)(
+  'an offscreen %s figure draws and announces its description without scrolling',
+  async source => {
+    announce('');
+    window.scrollTo(0, 0);
+    onTestFinished(() => window.scrollTo(0, 0));
+    const drawing = createDeferred<Runtime.FigureValue | undefined>();
+    const screen = await render(
+      <div style={{paddingTop: OFF_SCREEN_PX, paddingBottom: OFF_SCREEN_PX}}>
+        <DisplayFrame
+          cellName="rain"
+          sandboxOrigin={`http://runnable.localhost:${SANDBOX_PORT}`}
+          display={source === 'live' ? {...VALID_REPLACEMENT} : {...DEFERRED}}
+          sizing={RECORDED_SIZING}
+          picking={undefined}
+          onLoadFigure={() => drawing.promise}
+          renderFoot={() => undefined}
+        />
+      </div>
+    );
+    const speech = recordLiveSpeech();
+    onTestFinished(speech.stop);
+    drawing.resolve({...VALID_REPLACEMENT});
+    const frame = screen.getByTitle('Figure of cell rain');
+    await expect
+      .poll(() => commands.readViewFrame(frame.selector), {timeout: LOAD_TIMEOUT_MS})
+      .toMatchObject({vegaRectCount: 2});
+    const figure = screen.getByRole('figure', {name: 'bar chart of Rain by Day. Cell rain.'});
+    await expect.element(figure).toBeInTheDocument();
+    expect(figure.element().getBoundingClientRect().top).toBeGreaterThan(window.innerHeight);
+    expect(window.scrollY).toBe(0);
+    await expect.poll(() => speech.read()).toEqual(['bar chart of Rain by Day. Cell rain.']);
+  },
+  TEST_TIMEOUT_MS
+);
 
-test('a deferred figure holds its recorded box and loads its drawing only as the box nears the screen', async () => {
-  onTestFinished(() => window.scrollTo(0, 0));
-  const drawing = createDeferred<Runtime.FigureValue | undefined>();
-  const load = vi.fn(() => drawing.promise);
+test('an offscreen saved image supplies its description while its live drawing stays deferred', async () => {
+  window.scrollTo(0, 0);
+  const requestStart = Date.now();
   const screen = await render(
-    <div style={{paddingTop: OFF_SCREEN_PX, paddingBottom: OFF_SCREEN_PX}}>
+    <div style={{paddingTop: OFF_SCREEN_PX}}>
       <DisplayFrame
-        cellName="recorded"
+        cellName="saved"
         sandboxOrigin={`http://runnable.localhost:${SANDBOX_PORT}`}
-        display={DEFERRED}
+        display={{
+          ...DEFERRED,
+          image: {hash: 'd'.repeat(64), description: 'Saved rainfall'},
+          imageURL: `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="150"><rect width="50" height="100"/></svg>')}`
+        }}
         sizing={RECORDED_SIZING}
         picking={undefined}
-        onLoadFigure={load}
+        onLoadFigure={async () => VALID_REPLACEMENT}
         renderFoot={() => undefined}
       />
     </div>
   );
-  const figure = screen.container.querySelector('figure')!;
   await settleViewport();
-  expect(load).not.toHaveBeenCalled();
-  expect(figure.getBoundingClientRect().height).toBe(RECORDED_HEIGHT);
-
-  window.scrollTo(0, figure.getBoundingClientRect().top + window.scrollY - window.innerHeight / 2);
-  await vi.waitFor(() => expect(load).toHaveBeenCalledWith(DEFERRED.hash));
-  await expect.element(screen.getByText('Loading the figure…')).toBeInTheDocument();
-  expect(figure.getBoundingClientRect().height).toBe(RECORDED_HEIGHT);
-  drawing.resolve(VALID_REPLACEMENT);
-
-  const frame = screen.getByTitle('Figure of cell recorded');
-  await expect
-    .poll(() => commands.readViewFrame(frame.selector), {timeout: LOAD_TIMEOUT_MS})
-    .toMatchObject({vegaRectCount: 2});
+  const figure = screen.getByRole('figure', {name: 'Saved rainfall'});
+  await expect.element(figure).toBeInTheDocument();
+  const image = figure.element().querySelector('img')!;
+  await vi.waitFor(() => expect(image.naturalWidth).toBe(200));
+  expect(figure.element().getBoundingClientRect().top).toBeGreaterThan(window.innerHeight);
+  expect(await commands.readDisplayRequests(requestStart)).toEqual([]);
 });
 
 test('a recorded figure holds its recorded height over a taller one remembered from an older visit', async () => {

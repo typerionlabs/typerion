@@ -69,10 +69,7 @@ export function LibraryPage({
    * table before its cell runs.
    */
   readonly readRecordedTable?: ReadRecordedTable;
-  /**
-   * Reads a figure file the article's record names, by its hash. A record that defers its figures needs
-   * it, so each figure's drawing loads as its frame nears the screen.
-   */
+  /** Reads a record's figure file by its hash. Required for records with deferred figures. */
   readonly readRecordedFigure?: ReadRecordedFigure;
   readonly recordedFigureImageURL?: (hash: string) => string | undefined;
   /**
