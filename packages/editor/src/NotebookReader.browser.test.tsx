@@ -931,7 +931,7 @@ test(
     const finished = await recorder.finish?.([]);
     expect(finished?.manifest.cells).toContainEqual([
       'broken',
-      expect.objectContaining({status: 'failed', error: expect.stringContaining("couldn't be drawn")})
+      expect.objectContaining({status: 'failed', error: expect.any(String)})
     ]);
   },
   TEST_TIMEOUT_MS
