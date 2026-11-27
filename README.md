@@ -1843,6 +1843,8 @@ code. A retained result says “Replacing previous result…” until its replac
 reruns use the same result label when execution starts. Output stays mounted, without an outline or
 dimming. After the existing 250 ms typing pause, one caption beside the result reports an edit or a
 changed input. The header keeps the execution status and timing, without repeating that caption.
+Automatic first runs keep the short loading delay, so a quick notebook opening does not flash a wider
+status through the header. Pressed runs and live reruns keep Running visible while completion timings settle.
 Published results stay labeled after a failed first live replacement, until a successful run replaces them.
 `Editor/Cell states` in Storybook shows first runs, replacements, edits, changed inputs and failures.
 

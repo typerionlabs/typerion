@@ -1,16 +1,15 @@
 /*
- * A status line changes only when there is something new to tell. A wait quicker than a person notices,
- * such as a cell's quick run, never flashes "Running…", and runs that follow one another, as a playing
- * clock's ticks or a dragged control's do, hold the last time shown until they stop. An error, an edit,
- * or any state that isn't a wait shows at once.
+ * A pressed run replaces the previous status at once. An automatic first run keeps the initial status
+ * through a quick load, so opening a notebook does not flash a wider word through its header. Repeated
+ * completion timings settle only after the runs stop.
  */
 
 /*
  * Types.
  */
 
-/** Where a run stands: running or queued, finished cleanly, or anything else, shown at once. */
-export type StatusPhase = 'busy' | 'finished' | 'other';
+/** An automatic first run, active execution, a clean completion, or a state shown without waiting. */
+export type StatusPhase = 'opening' | 'busy' | 'finished' | 'other';
 
 export type StatusSettler<Status> = {
   /** @sideEffect Shows `status` now or later, and replaces whatever it was going to show. */
@@ -23,7 +22,7 @@ export type StatusSettler<Status> = {
  * Constants.
  */
 
-/** How long a run goes before "Running…" shows: the usual wait before a spinner. */
+/** An automatic first run waits before showing progress to keep a quick opening still. */
 export const BUSY_DELAY_MS = 300;
 
 /** How soon after one run another must start to count as the same burst, and how long a burst must stop. */
@@ -62,16 +61,25 @@ export function createStatusSettler<Status>(
     state.busyTimer = undefined;
     state.quietTimer = undefined;
   };
+  /** @sideEffect Publishes progress and schedules deferred opening feedback. */
+  const showProgress = (status: Status, phase: 'busy' | 'opening', at: number): void => {
+    clearTimeout(state.quietTimer);
+    state.quietTimer = undefined;
+    state.busySince ??= at;
+    if (phase === 'busy') {
+      clearTimeout(state.busyTimer);
+      state.busyTimer = undefined;
+      show(status);
+      return;
+    }
+    state.busyTimer ??= setTimeout(showLatest, Math.max(0, BUSY_DELAY_MS - (at - state.busySince)));
+  };
   return {
     update: (status, phase) => {
       const at = now();
       state.latest = status;
-      if (phase === 'busy') {
-        // Queued then running is one wait. A burst's run that's slow still shows "Running…".
-        clearTimeout(state.quietTimer);
-        state.quietTimer = undefined;
-        state.busySince ??= at;
-        state.busyTimer ??= setTimeout(showLatest, Math.max(0, BUSY_DELAY_MS - (at - state.busySince)));
+      if (phase === 'busy' || phase === 'opening') {
+        showProgress(status, phase, at);
         return;
       }
       const startedAt = state.busySince;

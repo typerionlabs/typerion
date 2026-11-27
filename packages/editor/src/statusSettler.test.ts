@@ -21,26 +21,34 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-test('a quick run never flashes "Running…", and shows its time at once', () => {
+test('a quick automatic opening keeps its initial status until its result', () => {
   const {shown, settler} = setUp();
 
-  settler.update('Running…', 'busy');
+  settler.update('Running…', 'opening');
   vi.advanceTimersByTime(TICK_MS);
   settler.update('Ran in 5 ms', 'finished');
 
   expect(shown).toEqual(['Ran in 5 ms']);
 });
 
-test('a run past the wait shows "Running…"', () => {
+test('an automatic opening past the wait shows progress', () => {
   const {shown, settler} = setUp();
 
-  settler.update('Running…', 'busy');
+  settler.update('Running…', 'opening');
   vi.advanceTimersByTime(BUSY_DELAY_MS);
 
   expect(shown).toEqual(['Running…']);
 });
 
-test("a burst of runs, as a playing clock's, holds its time, and shows the last once it stops", () => {
+test('a pressed run replaces the previous timing before any delay', () => {
+  const {shown, settler} = setUp();
+  settler.update('Ran in 12 ms', 'finished');
+  settler.update('Running…', 'busy');
+
+  expect(shown.at(-1)).toBe('Running…');
+});
+
+test('a control burst keeps running visible until its last timing settles', () => {
   const {shown, settler} = setUp();
   settler.update('Running…', 'busy');
   settler.update('Ran in 12 ms', 'finished');
@@ -52,9 +60,9 @@ test("a burst of runs, as a playing clock's, holds its time, and shows the last 
     settler.update(`Ran in ${milliseconds} ms`, 'finished');
   }
 
-  expect(shown).toEqual(['Ran in 12 ms']);
+  expect(shown.at(-1)).toBe('Running…');
   vi.advanceTimersByTime(QUIET_MS);
-  expect(shown).toEqual(['Ran in 12 ms', 'Ran in 6 ms']);
+  expect(shown.at(-1)).toBe('Ran in 6 ms');
 });
 
 test('a failure in a burst shows at once', () => {
@@ -65,7 +73,9 @@ test('a failure in a burst shows at once', () => {
   settler.update('Running…', 'busy');
   settler.update('Failed', 'other');
 
-  expect(shown).toEqual(['Ran in 4 ms', 'Failed']);
+  expect(shown.at(-1)).toBe('Failed');
+  vi.advanceTimersByTime(QUIET_MS);
+  expect(shown.at(-1)).toBe('Failed');
 });
 
 /*

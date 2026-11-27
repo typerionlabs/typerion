@@ -34,6 +34,9 @@ type Runtime = {
   readonly report: (message: RuntimeModule.RuntimeMessage) => void;
 };
 
+/** React's queued selection notifications settle without consuming the typing pause. */
+const RENDER_POLL = {interval: 0};
+
 const state = vi.hoisted(() => ({
   checks: [] as readonly PendingCheck[],
   runtimes: [] as readonly Runtime[]
@@ -1163,32 +1166,53 @@ test('Python syntax errors wait on the typed line, not other lines or type error
     });
   typeSpace();
   await vi.advanceTimersByTimeAsync(0);
-  expect(screen.container.textContent).not.toContain('Unfinished first line');
+  await vi.waitFor(
+    () => expect(screen.container.textContent).not.toContain('Unfinished first line'),
+    RENDER_POLL
+  );
   expect(screen.container.textContent).toContain('Wrong type on first line');
   expect(screen.container.textContent).toContain('Unfinished second line');
   expect(editor.querySelectorAll('.cm-lintRange-error')).toHaveLength(2);
   await vi.advanceTimersByTimeAsync(249);
   typeSpace();
   await vi.advanceTimersByTimeAsync(1);
-  expect(screen.container.textContent).not.toContain('Unfinished first line');
+  await vi.waitFor(
+    () => expect(screen.container.textContent).not.toContain('Unfinished first line'),
+    RENDER_POLL
+  );
   await vi.advanceTimersByTimeAsync(249);
-  expect(screen.container.textContent).toContain('Unfinished first line');
+  await vi.waitFor(
+    () => expect(screen.container.textContent).toContain('Unfinished first line'),
+    RENDER_POLL
+  );
   expect(editor.querySelectorAll('.cm-lintRange-error')).toHaveLength(3);
 
   typeSpace();
   await vi.advanceTimersByTimeAsync(0);
-  expect(screen.container.textContent).not.toContain('Unfinished first line');
+  await vi.waitFor(
+    () => expect(screen.container.textContent).not.toContain('Unfinished first line'),
+    RENDER_POLL
+  );
   view.dispatch({selection: {anchor: view.state.doc.line(2).from}});
   await vi.advanceTimersByTimeAsync(0);
-  await expect.element(screen.getByText('Unfinished first line', {exact: true})).toBeVisible();
+  await vi.waitFor(
+    () => expect(screen.container.textContent).toContain('Unfinished first line'),
+    RENDER_POLL
+  );
   expect(editor.querySelectorAll('.cm-lintRange-error')).toHaveLength(3);
 
   typeSpace();
   await vi.advanceTimersByTimeAsync(0);
-  expect(screen.container.textContent).not.toContain('Unfinished first line');
+  await vi.waitFor(
+    () => expect(screen.container.textContent).not.toContain('Unfinished first line'),
+    RENDER_POLL
+  );
   editor.blur();
   await vi.advanceTimersByTimeAsync(0);
-  expect(screen.container.textContent).toContain('Unfinished first line');
+  await vi.waitFor(
+    () => expect(screen.container.textContent).toContain('Unfinished first line'),
+    RENDER_POLL
+  );
 });
 
 test('a source edit during the load check waits for and runs the edited build once', async () => {

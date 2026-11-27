@@ -154,6 +154,7 @@ export function CellView(props: {
         language={sourceCell.language}
         status={status}
         onStatusPress={computeStatusPress(status, props)}
+        turn={props.turn}
         run={run}
         authoring={authoring}
         changeMark={changeMark}
@@ -324,6 +325,7 @@ function TextCellView(
         status={textStatus}
         onStatusPress={computeStatusPress(textStatus, props)}
         run={run}
+        turn={props.turn}
         authoring={authoring}
         changeMark={props.changeMark}
         notebookExports={undefined}
@@ -455,6 +457,7 @@ function CellHeader({
   onStatusPress,
   run,
   authoring,
+  turn,
   changeMark,
   notebookExports,
   dataActions,
@@ -465,6 +468,7 @@ function CellHeader({
   cellName: string;
   language: CellLanguage;
   status: CellStatus;
+  turn: CellTurn | undefined;
   /** What a press of the status does, when it names something to fix. */
   onStatusPress: (() => void) | undefined;
   run: CellRun;
@@ -477,7 +481,7 @@ function CellHeader({
   textAction?: ReactNode;
 }) {
   const isStoppable = useIsLongRunning(run) && STOPPABLE_LANGUAGES.has(language);
-  const shownStatus = useSettledStatus(isStoppable ? STILL_RUNNING_STATUS : status, run.status);
+  const shownStatus = useSettledStatus(isStoppable ? STILL_RUNNING_STATUS : status, run, turn);
   return (
     <header className={cellHeader} data-status-kind={shownStatus.shortKind}>
       <CellHeading cellName={cellName} language={language} authoring={authoring} />
@@ -1079,20 +1083,17 @@ const outputError = css({
  * Hooks.
  */
 
-/**
- * Settles repeated completion timings while a pending run always replaces the previous status.
- * @sideEffect Schedules the status's later changes, and cancels them on unmount.
- */
-function useSettledStatus(status: CellStatus, runStatus: CellRun['status']): CellStatus {
+/** @sideEffect Schedules settled timing updates and cancels pending changes on unmount. */
+function useSettledStatus(status: CellStatus, run: CellRun, turn: CellTurn | undefined): CellStatus {
   const [shown, setShown] = useState(status);
   const [settler] = useState(() => createStatusSettler<CellStatus>(setShown));
   const {text, shortText, shortKind, tone, isSilent} = status;
-  const phase = computeStatusPhase(tone, runStatus);
+  const phase = computeStatusPhase(tone, run, turn);
   useEffect(() => {
     settler.update({text, shortText, shortKind, tone, isSilent}, phase);
   }, [settler, text, shortText, shortKind, tone, isSilent, phase]);
   useEffect(() => settler.dispose, [settler]);
-  return status.tone === 'busy' ? status : shown;
+  return phase === 'busy' ? status : shown;
 }
 
 /*
@@ -1151,11 +1152,11 @@ function readOutputError(run: CellRun): string | undefined {
   return run.error;
 }
 
-function computeStatusPhase(tone: CellStatus['tone'], runStatus: CellRun['status']): StatusPhase {
+function computeStatusPhase(tone: CellStatus['tone'], run: CellRun, turn: CellTurn | undefined): StatusPhase {
   if (tone === 'busy') {
-    return 'busy';
+    return run.completedRevision === 0 && turn !== 'requested' ? 'opening' : 'busy';
   }
-  return runStatus === 'finished' && tone !== 'error' ? 'finished' : 'other';
+  return run.status === 'finished' && tone !== 'error' ? 'finished' : 'other';
 }
 
 /** The status's press: to the cell's own first error, or to the first error of the cell it waits on. */
