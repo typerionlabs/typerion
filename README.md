@@ -1670,7 +1670,8 @@ scripts. The local app connects these to its router and `ScriptOnce`. Route chan
 drawer without changing the saved desktop choice. An import that finishes after navigation cannot take
 over the new page.
 An early phone drawer stays visible until the native drawer finishes entering, including when React
-replays hydration effects.
+replays hydration effects. Controls keep their tap positions and keyboard focus through handoff, even
+as startup readiness changes their accessible names.
 
 The local app reloads once when a deploy removes a module a route or its loader needs. Loader failures
 share TanStack's session guard with lazy components. A failed guard or an already-spent reload leaves

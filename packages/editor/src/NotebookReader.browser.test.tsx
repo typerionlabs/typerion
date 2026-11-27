@@ -686,7 +686,7 @@ test(
 );
 
 test(
-  "a reader page names the cells that failed as it opens, once, and a cell a reader's move makes fail",
+  'a reader announces opening failures once, then each outcome of a control change once',
   async () => {
     vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
     onTestFinished(() => {
@@ -708,6 +708,8 @@ test(
       .element(screen.getByText(/Broken from the start\./), {timeout: LOAD_TIMEOUT_MS})
       .toBeVisible();
     await expect.poll(() => opening.read(), {timeout: LOAD_TIMEOUT_MS}).toEqual(['1 cell failed: broken.']);
+    await observeDeferredSpeech();
+    expect(opening.read()).toEqual(['1 cell failed: broken.']);
     opening.stop();
 
     const moving = recordLiveSpeech();
@@ -716,7 +718,8 @@ test(
     await expect.poll(() => moving.read(), {timeout: LOAD_TIMEOUT_MS}).toEqual(['Cell limit failed.']);
     await observeDeferredSpeech();
     moving.stop();
-    expect(moving.read()).toEqual(['Cell limit failed.']);
+    expect(moving.read()).toEqual(['Cell limit failed.', 'Cell measure finished. 2 exports.']);
+    await expect.element(page.getByRole('slider', {name: 'Amount'})).toHaveFocus();
   },
   TEST_TIMEOUT_MS
 );
