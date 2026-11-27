@@ -29,7 +29,7 @@ export type {DisclosureButtonProps} from '#/DisclosureButton.tsx';
 export {EARLY_INPUT_SCRIPT} from '#/earlyInput.ts';
 export {ExactNumberField} from '#/ExactNumberField.tsx';
 export type {ChosenFile, FileCount} from '#/fileChoice.ts';
-export {EarlyButton} from '#/EarlyButton.tsx';
+export {EarlyButton, EARLY_PRESS_OWNER_ATTRIBUTE} from '#/EarlyButton.tsx';
 export {FileField} from '#/FileField.tsx';
 export type {FileFieldProps} from '#/FileField.tsx';
 export {FileTrigger} from '#/FileTrigger.tsx';

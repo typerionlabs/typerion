@@ -19,7 +19,7 @@ is editor chrome, never saved notebook content.
 New notebook keeps its label and enabled appearance from first paint. Shared buttons remember an early
 press once, including menus and client-only forms. Native links navigate immediately, and Open uses a
 native file picker before hydration. Page navigation shows a shared loading status only after 400 ms,
-then holds it for at least 400 ms.
+then holds it for at least 400 ms. Its pending boundary retains app navigation and theme controls.
 
 A returning editor reveals its heading and cached cells together, after restoring this tab's snapshot.
 Without JavaScript, the server-rendered controls and placeholders remain visible.

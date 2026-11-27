@@ -432,6 +432,10 @@ function connectShell(store: Store<AppState>, browser: Window): () => void {
     const chrome = store.getState().chrome;
     const choice = chrome.sidebar;
     root.dataset.sidebar = choice;
+    root.setAttribute(
+      SIDEBAR_CHROME.pressOwnerAttribute,
+      chrome.mode === 'column' ? '' : SIDEBAR_CHROME.sidebarId
+    );
     if (!chrome.isDrawerOpen && root.dataset.sidebarDrawer === SIDEBAR_CHROME.earlyDrawer) {
       retireEarlyDrawer(browser.document);
     }

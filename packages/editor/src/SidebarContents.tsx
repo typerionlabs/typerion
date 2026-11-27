@@ -1,6 +1,7 @@
 import type {UseQueryResult} from '@tanstack/react-query';
 import {
   Icon,
+  NativeIconButton,
   IconButton,
   Link,
   moreHorizontalGlyph,
@@ -175,6 +176,7 @@ function SettingsCorner() {
   const {openSettings} = useApp();
   return (
     <IconButton
+      data-early-action="sidebar-settings"
       glyph={settingsGlyph}
       label="Settings"
       variant="quiet"
@@ -246,7 +248,10 @@ function NotebookRows({
               <template id={templateId}>
                 <li className={row}>
                   <Link href={editPath}>Notebook</Link>
-                  <NotebookRowMenuStandIn />
+                  <NotebookRowMenuStandIn
+                    triggerId={computeRowMenuId(listId, PATH_ID_MARKER)}
+                    earlyAction={editPath}
+                  />
                 </li>
               </template>
               <Script>
@@ -273,8 +278,23 @@ function NotebookRows({
               >
                 {describeNotebookTitle(summary.title)}
               </Link>
-              <Suspense fallback={<NotebookRowMenuStandIn />}>
-                <NotebookMenu notebook={summary} store={host.store} ownerKey={undefined} onRemove={remove} />
+              <Suspense
+                fallback={
+                  <NotebookRowMenuStandIn
+                    triggerId={computeRowMenuId(listId, summary.id)}
+                    earlyAction={host.paths.edit(summary.id)}
+                    title={describeNotebookTitle(summary.title)}
+                  />
+                }
+              >
+                <NotebookMenu
+                  notebook={summary}
+                  store={host.store}
+                  ownerKey={undefined}
+                  onRemove={remove}
+                  triggerId={computeRowMenuId(listId, summary.id)}
+                  earlyAction={host.paths.edit(summary.id)}
+                />
               </Suspense>
             </li>
           ))}
@@ -409,7 +429,10 @@ function GroupedNotebookList({
                 <Link href={editPath}>Notebook</Link>
                 <span className={statusDot()} aria-hidden="true" />
                 <span className={screenReaderOnly} />
-                <NotebookRowMenuStandIn />
+                <NotebookRowMenuStandIn
+                  triggerId={computeRowMenuId(listId, PATH_ID_MARKER)}
+                  earlyAction={editPath}
+                />
               </li>
             </template>
             <Script>
@@ -444,6 +467,7 @@ function GroupedNotebookList({
           entry={entry}
           selectedId={selectedId}
           onRemove={onRemove}
+          triggerId={computeRowMenuId(listId, summary.id)}
         />
       ))}
     </ul>
@@ -454,12 +478,14 @@ function GroupedNotebookRow({
   summary,
   entry,
   selectedId,
-  onRemove
+  onRemove,
+  triggerId
 }: {
   summary: NotebookSummary;
   entry: SidebarNotebookGroup;
   selectedId: string | undefined;
   onRemove: (id: string) => Promise<void>;
+  triggerId: string;
 }) {
   const descriptionId = useId();
   const description = [summary.status?.label, summary.description]
@@ -487,21 +513,48 @@ function GroupedNotebookRow({
           {description}
         </span>
       )}
-      <Suspense fallback={<NotebookRowMenuStandIn />}>
+      <Suspense
+        fallback={
+          <NotebookRowMenuStandIn
+            triggerId={triggerId}
+            earlyAction={entry.group.edit(summary.id)}
+            title={describeNotebookTitle(summary.title)}
+          />
+        }
+      >
         <NotebookMenu
           notebook={summary}
           store={entry.group.store}
           ownerKey={entry.group.ownerKey}
           onRemove={onRemove}
+          triggerId={triggerId}
+          earlyAction={entry.group.edit(summary.id)}
         />
       </Suspense>
     </li>
   );
 }
 
-function NotebookRowMenuStandIn() {
+/** The real menu, not its temporary face, owns adoption of the recorded press. */
+function NotebookRowMenuStandIn({
+  triggerId,
+  earlyAction,
+  title = 'Notebook'
+}: {
+  triggerId: string;
+  earlyAction: string;
+  title?: string;
+}) {
   return (
-    <IconButton glyph={moreHorizontalGlyph} label="Notebook actions" variant="quiet" size="sm" isDisabled />
+    <NativeIconButton
+      id={triggerId}
+      data-early-action={earlyAction}
+      glyph={moreHorizontalGlyph}
+      label={`More for ${title}`}
+      variant="quiet"
+      size="sm"
+      beforeHydration="handoff"
+    />
   );
 }
 
@@ -704,20 +757,26 @@ function drawSnapshotRows(
   if (summaries === undefined) {
     return;
   }
+  const templateRow = template.content.firstElementChild;
+  if (!(templateRow instanceof HTMLElement)) {
+    throw new Error('Saved sidebar rows need a rendered notebook link.');
+  }
   for (const summary of summaries) {
     if (!checkSummary(summary)) {
       continue;
     }
-    const entry = template.content.firstElementChild?.cloneNode(true);
-    if (!(entry instanceof HTMLElement)) {
-      throw new Error('Saved sidebar rows need a rendered notebook link.');
-    }
+    const entry = templateRow.cloneNode(true) as HTMLElement;
     const link = entry.querySelector('a');
     if (link === null) {
       throw new Error('Saved sidebar rows need a rendered notebook link.');
     }
     entry.dataset.current = String(summary.id === config.currentId);
-    link.href = config.editPath.replace(config.marker, encodeURIComponent(summary.id));
+    const menu = entry.querySelector('button');
+    const editHref = config.editPath.replace(config.marker, encodeURIComponent(summary.id));
+    menu?.setAttribute('id', menu.id.replace(config.marker, summary.id));
+    menu?.setAttribute('aria-label', `More for ${describeTitle(summary.title)}`);
+    menu?.setAttribute('data-early-action', editHref);
+    link.href = editHref;
     link.textContent = describeTitle(summary.title);
     if (summary.id === config.currentId) {
       link.setAttribute('aria-current', 'page');
@@ -827,4 +886,8 @@ function checkIsSnapshotStatus(value: unknown): value is NonNullable<NotebookSum
     'tone' in value &&
     (value.tone === 'accent' || value.tone === 'warning' || value.tone === 'muted')
   );
+}
+
+function computeRowMenuId(listId: string, notebookId: string): string {
+  return `${listId}-${notebookId}-menu`;
 }

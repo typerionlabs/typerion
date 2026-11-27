@@ -98,6 +98,37 @@ for (const placement of ['main', 'sidebar'] as const) {
   });
 }
 
+test('an early cached-row menu press survives the real row and lazy-menu handoff', async ({
+  page,
+  isMobile
+}) => {
+  await gotoHydrated(page, '/');
+  await page.getByRole('main').getByRole('button', {name: 'New notebook', exact: true}).click();
+  await expect(page).toHaveURL(EDIT_PATH);
+  const scripts = Promise.withResolvers<void>();
+  await page.route(SCRIPT_PATTERN, async route => {
+    await scripts.promise;
+    await route.fallback();
+  });
+  try {
+    await page.goto('/', {waitUntil: 'commit'});
+    if (isMobile) {
+      await page.getByRole('button', {name: 'Show sidebar', exact: true}).click();
+    }
+    const trigger = page.getByRole('button', {name: 'More for Untitled', exact: true});
+    await expect(trigger).toBeEnabled();
+    await trigger.click();
+    await trigger.click();
+    scripts.resolve();
+    await expect(page.getByRole('menu')).toBeVisible();
+    await expect(page.getByRole('menuitem', {name: 'Delete…', exact: true})).toBeVisible();
+    await expect(page.getByRole('menu')).toHaveCount(1);
+  } finally {
+    scripts.resolve();
+    await page.unrouteAll({behavior: 'wait'});
+  }
+});
+
 test('a prepared page opens without ever showing Loading…', async ({page}) => {
   await gotoHydrated(page, '/');
   const example = page.getByRole('link', {name: 'TypeScript imports', exact: true});
@@ -136,6 +167,8 @@ test('a prepared page opens without ever showing Loading…', async ({page}) => 
 
 test('slow navigation delays Loading… and holds it long enough to avoid a blink', async ({page}) => {
   await gotoHydrated(page, '/');
+  const theme = page.getByRole('button', {name: /^(?:Dark|Light|System) mode$/});
+  const themeBox = await theme.boundingBox();
   const article = Promise.withResolvers<void>();
   await page.route(ARTICLE_MODULE, async route => {
     await article.promise;
@@ -167,6 +200,7 @@ test('slow navigation delays Loading… and holds it long enough to avoid a blin
     await expect(progress).toBeVisible();
     await expect(progress).toHaveCSS('position', 'fixed');
     await expect(progress).toHaveAttribute('aria-live', 'polite');
+    expect(await theme.boundingBox()).toEqual(themeBox);
     article.resolve();
     await expect(page.getByRole('heading', {name: 'TypeScript imports', exact: true})).toBeVisible();
     await expect(progress).toHaveCount(0);

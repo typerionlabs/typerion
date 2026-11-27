@@ -92,6 +92,10 @@ function installEarlyInputCapture(
   pressAttribute: string,
   rangeTouchAttribute: string
 ): void {
+  // Hydration can execute the head script again. Keep the original record and listeners.
+  if (Object.hasOwn(window, key)) {
+    return;
+  }
   const recorded: Record<string, string> = {};
   const hydrated: Record<string, true> = {};
   const heldTouches = new WeakMap<HTMLInputElement, Set<number>>();

@@ -5,10 +5,12 @@ import {Focusable} from 'react-aria-components';
 import {placeLabel} from '#/Button.tsx';
 import type {ButtonLook} from '#/Button.tsx';
 import {EarlyButton} from '#/EarlyButton.tsx';
+import {EARLY_PRESS_ATTRIBUTE} from '#/earlyInput.ts';
 import {Icon} from '#/Icon.tsx';
 import type {Glyph} from '#/Icon.tsx';
 import {computeAriaShortcuts} from '#/shortcuts.ts';
 import {Tooltip} from '#/Tooltip.tsx';
+import type {NativePress} from '#/types/controls.ts';
 import {cx} from '#styled-system/css/index.js';
 import {button} from '#styled-system/recipes/index.js';
 
@@ -17,14 +19,18 @@ import {button} from '#styled-system/recipes/index.js';
  */
 
 export type NativeButtonProps = ButtonLook &
+  NativePress &
   Pick<
     ComponentProps<'button'>,
-    'aria-controls' | 'aria-expanded' | 'aria-haspopup' | 'aria-pressed' | 'ref' | 'suppressHydrationWarning'
+    | 'id'
+    | 'aria-controls'
+    | 'aria-expanded'
+    | 'aria-haspopup'
+    | 'aria-pressed'
+    | 'ref'
+    | 'suppressHydrationWarning'
   > & {
-    onPress: () => void;
     isDisabled?: boolean;
-    /** A page bootstrap may handle the early press itself, rather than queue it for hydration. */
-    beforeHydration?: 'adopt' | 'external';
     children: ReactNode;
     /** An icon before the words, as decoration: the words name the action. */
     glyph?: Glyph;
@@ -35,11 +41,11 @@ export type NativeButtonProps = ButtonLook &
 
 /** `label` is both its name and its tooltip, such as `Play clock`. */
 export type NativeIconButtonProps = Pick<ButtonLook, 'size' | 'variant'> &
+  NativePress &
   Pick<
     NativeButtonProps,
-    | 'onPress'
+    | 'id'
     | 'isDisabled'
-    | 'beforeHydration'
     | 'aria-controls'
     | 'aria-expanded'
     | 'aria-haspopup'
@@ -88,6 +94,7 @@ export function NativeButton({
       type="button"
       {...NATIVE_BUTTON_ATTRIBUTES}
       {...attributes}
+      {...{[EARLY_PRESS_ATTRIBUTE]: beforeHydration === 'handoff' ? '' : undefined}}
       onClick={onPress}
       disabled={isDisabled}
       aria-label={ariaLabel}
@@ -123,6 +130,7 @@ export function NativeIconButton({
           type="button"
           {...NATIVE_BUTTON_ATTRIBUTES}
           {...attributes}
+          {...{[EARLY_PRESS_ATTRIBUTE]: beforeHydration === 'handoff' ? '' : undefined}}
           as={Face}
           onClick={onPress}
           disabled={isDisabled}

@@ -57,6 +57,7 @@ export function NewNotebookButton({
     <>
       <NativeButton
         ref={buttonRef}
+        data-early-action={`new-notebook-${placement}`}
         variant={isSidebar ? 'quiet' : 'primary'}
         aria-disabled={refusal !== undefined || undefined}
         aria-describedby={descriptionId}

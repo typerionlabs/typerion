@@ -29,7 +29,9 @@ export type NotebookMenuProps = {
   readonly ownerKey: string | undefined;
   readonly onRemove: (id: string) => Promise<void>;
   readonly access?: DraftActionApi;
-  readonly renderTrigger?: (title: string, availability: 'enabled' | 'disabled') => ReactNode;
+  readonly triggerId?: string;
+  readonly earlyAction?: string;
+  readonly renderTrigger?: (title: string) => ReactNode;
   readonly download?: PageAction;
 };
 
@@ -64,7 +66,7 @@ const DELETION_CONSEQUENCE = "You can't get it back.";
 
 /** Queued notebook operations retire with their owning host and store. */
 export function NotebookMenu(props: NotebookMenuProps) {
-  const {notebook, onRemove, store, renderTrigger = renderRowTrigger, download} = props;
+  const {notebook, onRemove, store, renderTrigger, download} = props;
   const app = useApp();
   const {host} = app;
   const access = useMountedDraftAccess(props, app);
@@ -112,7 +114,10 @@ export function NotebookMenu(props: NotebookMenuProps) {
 
   const title = notebook.title.trim() === '' ? 'Untitled' : notebook.title;
   const placement = props.renderTrigger === undefined ? 'bottom end' : 'bottom start';
-  const trigger = renderTrigger(title, 'enabled');
+  const trigger =
+    renderTrigger === undefined
+      ? renderRowTrigger(title, props.triggerId, props.earlyAction)
+      : renderTrigger(title);
   const menuActions = [
     ...actions.filter(action => action.tone !== 'danger').map(action => renderAction(action, 'host')),
     renderAction(download, 'download'),
@@ -487,15 +492,16 @@ function useMountedDraftAccess(
  * Helpers.
  */
 
-function renderRowTrigger(title: string, availability: 'enabled' | 'disabled') {
+function renderRowTrigger(title: string, triggerId: string | undefined, earlyAction: string | undefined) {
   return (
     <IconButton
+      id={triggerId}
+      data-early-action={earlyAction}
       glyph={moreHorizontalGlyph}
       label={`More for ${title}`}
       tooltip="none"
       variant="quiet"
       size="sm"
-      isDisabled={availability === 'disabled'}
     />
   );
 }

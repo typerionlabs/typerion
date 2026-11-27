@@ -4,10 +4,7 @@ import {useSyncExternalStore} from 'react';
  * Components.
  */
 
-/**
- * False during the server render and hydration, true once React has taken over the page. Controls whose
- * only behavior is a React handler stay disabled until then, so nothing looks ready before it is.
- */
+/** False during the server render and hydration, true once React has taken over the page. */
 export function useIsHydrated(): boolean {
   return useSyncExternalStore(subscribeToNothing, readClientSnapshot, readServerSnapshot);
 }
