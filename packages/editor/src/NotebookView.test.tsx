@@ -274,7 +274,9 @@ test('a check the checker never answered offers Check again, a Run checks afresh
 
   await screen.getByRole('button', {name: 'Check again'}).click();
   await vi.waitFor(() => expect(state.checks).toHaveLength(2));
-  state.checks[1]?.resolve({kind: 'unanswered', message: UNANSWERED});
+  const retryFailure = 'The checker stopped during the retry.';
+  state.checks[1]?.resolve({kind: 'unanswered', message: retryFailure});
+  await expect.element(screen.getByRole('status').filter({hasText: retryFailure})).toBeVisible();
   await expect.element(screen.getByRole('button', {name: 'Check again'})).toBeVisible();
 
   await pressRunAll();
@@ -652,7 +654,11 @@ test("an edited SQL cell shows DuckDB's problem before it runs, and only opening
     expect(content).not.toBeNull();
     return content!;
   });
-  await userEvent.fill(editor, 'select targt from cell.missions');
+  await userEvent.click(editor);
+  await userEvent.keyboard('{ControlOrMeta>}a{/ControlOrMeta}');
+  const clipboardData = new DataTransfer();
+  clipboardData.setData('text/plain', 'select targt from cell.missions');
+  editor.dispatchEvent(new ClipboardEvent('paste', {clipboardData, bubbles: true, cancelable: true}));
   await vi.waitFor(() => expect(state.checks).toHaveLength(2));
   state.checks[1]!.resolve(successfulCheck(state.checks[1]!.notebook));
 
