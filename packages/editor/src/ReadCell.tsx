@@ -1,3 +1,4 @@
+import type {ReadPart} from '@typerionlabs/format';
 import {Button, TabBar} from '@typerionlabs/ui';
 import {lazy, Suspense} from 'react';
 import type {ReactNode} from 'react';
@@ -30,6 +31,8 @@ import {css} from '#styled-system/css/index.js';
 /*
  * Constants.
  */
+
+const SOURCE_CONTENT = /\S/;
 
 const ValueInspector = lazy(() =>
   import('#/ValueInspector.tsx').then(module => ({default: module.ValueInspector}))
@@ -65,7 +68,7 @@ export function ReadCell({
   const {run, turn, fileWait} = useCellRunWithFileWait(runtime.runs, cell.name);
   const parts = cell.read ?? DEFAULT_READ_PARTS;
   const showsCode = parts.includes('code') || markedLine !== undefined;
-  const showsOutput = parts.includes('output');
+  const showsOutput = checkCanShowOutput(cell, run, parts);
   const isShown = showsCode || showsOutput;
   const renderView = computeViewFrame(cell, run, runtime.sandboxOrigin, runtime.runtimeKey, 'loading');
   const canStop = useIsLongRunning(run) && cell.language === 'py';
@@ -526,3 +529,15 @@ const errorText = css({
   whiteSpace: 'pre-wrap',
   overflowWrap: 'anywhere'
 });
+
+/*
+ * Helpers.
+ */
+
+/** A blank query shares `rows` for imports. An earlier result stays until its replacement runs. */
+function checkCanShowOutput(cell: ArticleCell['cell'], run: CellRun, parts: readonly ReadPart[]): boolean {
+  if (!parts.includes('output')) {
+    return false;
+  }
+  return cell.language !== 'sql' || SOURCE_CONTENT.test(cell.source) || run.outdated !== undefined;
+}

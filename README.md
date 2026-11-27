@@ -420,6 +420,8 @@ The caller owns live announcements, so progress is spoken once rather than by tw
 
 `Link` from `@typerionlabs/ui` accepts `isNewTab`. It sets `target="_blank"` and `rel="noopener"`,
 adds an external-link glyph, and includes “opens in a new tab” in its accessible name.
+`LinkProvider.shouldOpenInNewTab(href)` applies the same treatment by destination, without per-link
+flags. A link's explicit `isNewTab` still opens a new tab when the provider does not select it.
 `LinkProvider` accepts `prepareHref(href): string` for click-time outgoing addresses. `Link` and
 `ButtonLink` use it for ordinary, modifier, middle-button and keyboard activation. Rendered and copied
 addresses stay unchanged. Return the original address for links that need no preparation.
@@ -557,6 +559,12 @@ Text cells remain prose. Frame cards draw their edges inside the card without ta
 so the frame and its recorded sizer keep the same dimensions.
 Code, view, value and console cards share their outer edges. Checker problems wrap within that column,
 with their text inset to match the text inside the cards. Value and console cards do not change frame sizing.
+
+Below the `narrow` breakpoint (30 rem), a table's Search and a data grid's Find fill their block's
+visible width. Date and color fields use the room up to Reset, and numeric filters fill their
+column panel. Wider screens keep the compact field sizes. Table data keeps its natural width
+and scrolls inside its own box. Code backgrounds may bleed past the content column while their
+text stays aligned with prose.
 
 Link to a visible cell with `#cell-<name>`, such as `[Settings](#cell-settings)`. Edit, Preview and
 the reader leave the destination below the page bar, with room for touch controls as well.
@@ -1561,6 +1569,13 @@ Add, rename, reorder and delete cells from their controls. Renaming a cell rewri
 imports. TypeScript source and Markdown's live `${…}` expressions have hover, completion, signature
 help, definition and reference navigation, and symbol rename. Plain prose and literal code stay outside
 the language service.
+
+Run or ⌘/Ctrl+Enter runs this cell. Shift+Enter runs code and moves to the next cell.
+The next text cell opens for editing. At the end, Shift+Enter adds an empty code cell of the same
+language and focuses it. The empty cell runs with its predecessor, so leaving it untouched does not
+block publishing and adds nothing to the reader's page.
+Shift+Enter in a text cell inserts a newline. On a phone, these shortcuts need a hardware keyboard.
+⌘/Ctrl+Shift+Enter runs all cells. Completion lists and dialogs keep their own keys.
 
 Edit and Preview use a single-select toggle group. Tab enters and leaves without changing the mode.
 Arrow keys move focus. Space or Enter selects the focused mode. Icon-only choices show their name

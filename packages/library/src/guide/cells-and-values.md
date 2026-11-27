@@ -8,8 +8,11 @@ from cells above it.
 ## How cells run
 
 Opening a notebook starts a run, and an article may wait to run cells farther down until you reach them.
-In Edit, choose Run for a cell or Run all for the notebook.
-Press Command+Enter on a Mac or Ctrl+Enter elsewhere in a cell's editor to run that cell.
+In Edit, Run or ⌘/Ctrl+Enter runs this cell. Shift+Enter runs code and moves to the next cell.
+The next text cell opens for editing. At the end, Shift+Enter adds an empty code cell of the same
+language and focuses it. Leaving that cell empty adds nothing to the reader's page.
+Shift+Enter in a text cell inserts a newline. On a phone, these shortcuts need a hardware keyboard.
+Run all or ⌘/Ctrl+Shift+Enter runs all cells.
 A code edit waits for a run and shows "edited since", while opening Preview also runs pending edits.
 Data-grid edits run automatically.
 

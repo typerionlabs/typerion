@@ -5,7 +5,7 @@ import type {LinkProps as AriaLinkProps} from 'react-aria-components';
 
 import {externalLinkGlyph} from '#/glyphs.tsx';
 import {Icon} from '#/Icon.tsx';
-import {useLinkActivation, useLinkPreload} from '#/LinkProvider.tsx';
+import {useLinkActivation, useLinkNewTab, useLinkPreload} from '#/LinkProvider.tsx';
 import {css} from '#styled-system/css/index.js';
 import {link} from '#styled-system/recipes/index.js';
 import type {LinkVariant} from '#styled-system/recipes/index.js';
@@ -29,9 +29,10 @@ export type LinkProps = Pick<LinkVariant, 'variant' | 'placement'> &
  * `text` is for links among controls and short lines, `prose` for running text. A `standalone` link,
  * one not inside a sentence, is a finger's reach on a touch screen.
  */
-export function Link({variant, placement, isNewTab, children, ...props}: LinkProps) {
+export function Link({variant, placement, isNewTab: requestedNewTab, children, ...props}: LinkProps) {
   const intent = useLinkPreload(props);
   const activation = useLinkActivation(props);
+  const isNewTab = useLinkNewTab(props.href) || requestedNewTab === true;
   const hintId = useId();
   const target = isNewTab === true ? '_blank' : props.target;
   const rel = isNewTab === true ? [props.rel, 'noopener'].filter(Boolean).join(' ') : props.rel;

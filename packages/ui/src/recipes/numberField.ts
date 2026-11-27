@@ -13,7 +13,8 @@ export const numberFieldRecipe = defineSlotRecipe({
       gap: 'field.gap',
       fontFamily: 'body',
       fontSize: 'control',
-      color: 'text'
+      color: 'text',
+      narrowDown: {width: '100%', minWidth: '0'}
     },
     label: {
       '[data-disabled] > &': {color: 'text.muted', _highContrast: {color: 'text.disabled'}}
@@ -21,6 +22,7 @@ export const numberFieldRecipe = defineSlotRecipe({
     input: {
       ...FIELD_BOX,
       width: 'numberField',
+      narrowDown: {flex: '1', minWidth: '0', width: '100%'},
       paddingBlock: 'numberField.block',
       paddingInline: 'numberField.inline',
       fontSize: 'inherit',

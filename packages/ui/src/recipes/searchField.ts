@@ -10,7 +10,8 @@ export const searchFieldRecipe = defineSlotRecipe({
     root: {
       display: 'flex',
       width: 'searchField',
-      maxWidth: '100%'
+      maxWidth: '100%',
+      narrowDown: {width: '100%'}
     },
     input: {
       ...FIELD_BOX,

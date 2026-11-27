@@ -341,6 +341,19 @@ test('scrolling an anchored row out of the virtual window dismisses its menu wit
     .toHaveTextContent(source, {normalizeWhitespace: false});
 });
 
+test('Find spans a narrow data grid instead of keeping its desktop width', async () => {
+  const opening = {width: window.innerWidth, height: window.innerHeight};
+  onTestFinished(() => page.viewport(opening.width, opening.height));
+  await page.viewport(PHONE_WIDTH, PHONE_HEIGHT);
+  const source = 'name,count\n' + Array.from({length: 30}, (_, index) => `row${index},${index}`).join('\n');
+  const screen = await render(<Grid source={source} />);
+  const search = screen.getByRole('searchbox', {name: 'Find in data cell observations'});
+  const grid = screen.getByRole('grid').element();
+  expect(search.element().getBoundingClientRect().width).toBe(
+    grid.parentElement!.parentElement!.getBoundingClientRect().width
+  );
+});
+
 test('a revealed field outside the virtual window scrolls, renders and receives focus; find also reaches it', async () => {
   const holder: {view: CellSourceView | undefined} = {view: undefined};
   const source = 'name,count\n' + Array.from({length: 2000}, (_, index) => `row${index},${index}`).join('\n');

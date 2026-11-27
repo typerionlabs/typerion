@@ -25,7 +25,7 @@ export const gridToolbar = css({
   alignItems: 'center',
   gap: 'dataGrid.toolbar'
 });
-export const gridSearch = css({width: 'searchField', maxWidth: 'fill'});
+export const gridSearch = css({width: 'searchField', maxWidth: 'fill', narrowDown: {width: 'fill'}});
 export const gridMatchCount = css({
   fontSize: 'dataGrid',
   color: 'text.muted',
