@@ -652,9 +652,7 @@ test("an edited SQL cell shows DuckDB's problem before it runs, and only opening
     expect(content).not.toBeNull();
     return content!;
   });
-  await userEvent.click(editor);
-  await userEvent.keyboard('{ControlOrMeta>}a{/ControlOrMeta}');
-  await userEvent.keyboard('select targt from cell.missions');
+  await userEvent.fill(editor, 'select targt from cell.missions');
   await vi.waitFor(() => expect(state.checks).toHaveLength(2));
   state.checks[1]!.resolve(successfulCheck(state.checks[1]!.notebook));
 

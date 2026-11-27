@@ -3,7 +3,7 @@ import {EditorView} from '@codemirror/view';
 import {readNotebookFile} from '@typerionlabs/format';
 import {useEffect} from 'react';
 import {Provider} from 'react-redux';
-import {expect, onTestFinished, test, vi} from 'vitest';
+import {beforeEach, expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {userEvent} from 'vitest/browser';
 
@@ -29,6 +29,11 @@ const OFF_SCREEN_PX = 10_000;
 /*
  * Tests.
  */
+
+beforeEach(async () => {
+  window.scrollTo(0, 0);
+  await settleViewport();
+});
 
 test('40 cells still mount off-screen editors immediately without taking focus', async () => {
   const {screen} = await renderDeferredEditor(40);
