@@ -1,0 +1,161 @@
+# Languages and packages
+
+Contributor reference for the behavior of the current implementation. For notebook-writing instructions, start with the [author guide](../packages/library/src/guide/start.md).
+
+## SQL references
+
+The compiler treats `$$...$$` and `$tag$...$tag$` as literals, not cell references.
+Closing tags are case-sensitive.
+
+## Python shared types
+
+The compiler uses ty to infer the data types of names in a Python cell's `__all__`, before execution.
+TypeScript cells check against those types. Python-cell imports, source edits and removed cells update
+the inferred declarations.
+
+Named cell-value re-exports keep the defining cell's private `TypedDict` fields, including aliases.
+Python functions and classes remain available to Python, not TypeScript data imports.
+
+Python `int` and `float` annotations check as TypeScript `number`, including fields nested in shared
+records, though at run time an `int` holding `True` arrives as `true` and one past 2^53 as a `bigint`.
+Exact runtime floats and integer literals retain their native numeric types. A `choice` or
+`multiselect` assigned once, with no hint, from options spelled out as plain strings, reads as the union
+of those options, such as `"Transit" | "Radial Velocity"`. Concrete lists,
+tuples and dictionaries retain supported member types only when ty confirms their built-in or
+standard-library identity. Unsupported types, authored classes and abstract collection interfaces stay
+`unknown`.
+
+ty's Wasm loads inside the checker worker only for notebooks with Python cells. Checking never
+executes authored cells or wheel code. Inference includes standard-library types and checked wheel
+sources.
+
+The exact source pin and the reproducible-refresh follow-up are recorded in
+[`packages/compiler/src/vendor/ty/SOURCE`](../packages/compiler/src/vendor/ty/SOURCE).
+
+## R shared types
+
+An R cell's successful run infers the types of its `#' @export` values. TypeScript and Python readers
+check against those types, including data-frame columns, empty and all-null columns, and factor levels.
+The editor saves these declarations in the R fence's `shares` attribute, so reopening the draft keeps
+the same types. Before the first run, readers have no inferred R types. A result from an older source
+or runtime never replaces the current draft's declarations.
+
+## Package pins
+
+Package versions live in the notebook file's `.lock` fence. Every draft offers **Dependencies**, with
+each package's version, source and importing cells. The button counts unused pins and failed packages.
+Unused authored pins offer **Remove**. Included, resolved and imported-notebook packages are read-only.
+The panel shares the editor's side-panel space with host panels, and closes with Escape.
+
+Press an authored npm or PyPI version to choose another stable release. An isolated checker compares
+it with the current notebook before **Use &lt;version&gt;** changes the pin. Cancel keeps the old version.
+A changed notebook requires a new preview. CRAN and included Python versions are fixed by the runtime.
+Hover an npm or PyPI import to see its authored pin and **Change version…**.
+On a phone, double-tap the import name. Keyboard users can place the cursor there and press
+`Mod-k Mod-i`. The action opens that package's version chooser without changing its pin.
+
+Use **Add** under TypeScript, Python or R to find a package and choose **Pin &lt;name&gt;** before any
+cell imports it. Find and Cancel never edit the lock. Existing pins must use the version chooser.
+Python names use their normalized distribution identity, and bundled packages cannot be added as PyPI
+pins. R offers the one version in webR's catalog, read in a worker without starting R.
+
+`BuildResult.dependencies` optionally describes package importers, included Python packages and imported
+notebooks. Direct npm and Python imports include `at`, with their checked cell source and span, so
+stale locations never describe edited text. `BuildResult.unimportedPins` carries unused pins by
+ecosystem and normalized package name.
+A missing ecosystem means its check could not establish ownership. Unused pins stay in the lock until
+the author removes them.
+
+## Python packages
+
+Pin distribution names and exact versions explicitly in a notebook's `.lock` fence:
+
+````md
+```toml {.lock}
+[pypi]
+python-slugify = "8.0.4"
+```
+````
+
+Imports never guess distribution names. `from slugify import slugify` is admitted only when the
+hash-checked wheel actually provides `slugify`. An unmatched import names the missing provider.
+PyPI artifacts must be platform-independent `none-any` wheels. Compiled packages supplied by
+Pyodide keep its own immutable catalog and hashes.
+
+Failed interpreter-file downloads carry `PythonPackageError` code `network`, including interrupted
+response bodies, so callers can retry them without treating them as unavailable packages.
+
+`packages/python/src/distribution.test.ts` runs offline by default. Set `TYPERION_CHECK_CDN=1`
+to enable `the pinned CDN, live` during the overnight sweep. That group verifies the five Pyodide
+core files and catalog against their pins. It covers **Pyodide only**, not R, charts or npm assets.
+A skipped live group is not CDN coverage.
+
+For a new or changed pin, the browser checker lazily starts pinned Pyodide and micropip in its worker.
+Micropip resolves the entire dependency closure once. The saved `[resolved.pypi]` table contains every
+direct and transitive version and SHA-256. Each direct distribution has `root = true` and the same
+`closure_sha256` checksum of the whole closure's metadata. Transitive entries omit the checksum.
+A changed root set gets a fresh closure. Removed dependencies are replaced, not retained. Checking
+an existing complete lock needs no interpreter. The check CLI verifies those locks but never resolves
+or bundles Pyodide.
+
+The closure checksum detects partial or manually edited metadata without starting Pyodide. It does not
+authenticate the lock or prove that its dependencies are semantically valid. The runtime remains
+authoritative for dependency validity.
+
+The runtime verifies wheel bytes before installation, installs only the admitted closure without
+dependency resolution, and refuses unlocked or conflicting requirements. Changing the wheel set
+retires Python's installed-package state and retained objects before the replacement notebook runs.
+
+`RuntimeHost.preloadPython()` prepares the current admitted manifest's pinned interpreter and standard
+library without installing author packages, running cells or releasing held roots. It waits for
+readiness and discards queued requests when their manifest or host retires. Package adoption can reuse
+an interpreter that has never posted a body and has no queued body. Used interpreters still reset when
+the admitted wheel environment changes.
+
+Library articles and Preview preload Python after page load and idle, once a cell that needs it is
+within three screen heights. The margin follows viewport resizing. Only a reported `4g` connection
+without data saving permits this speculative download. Slow or unknown connections wait until reached
+output needs Python, and R never preloads. Core readers run reached output live rather than showing a
+recorded first render. Draft editors run the whole notebook on opening, regardless of connection speed.
+
+Compiler source admission is limited to 8,000,000 expanded bytes per file, 32,000,000 per wheel,
+5,000 archive entries per wheel and 64,000,000 expanded source bytes per acquisition. Entries are
+checked before inflation. These source limits are not a browser or process memory cap.
+
+`@typerionlabs/python` owns the shared pinned loader, native resolver and wheel contract for the
+compiler and runtime.
+
+## R exports
+
+R preserves authored export names such as `__proto__`, whether the value can be shared between
+languages or is available only in R.
+
+## SQL queries
+
+SQL cells and `query()` from `typerion:sql` use DuckDB, loaded when a query first runs. Results are ordinary
+JavaScript arrays with private column types. Table display pages those arrays in memory.
+
+Queries bind earlier cells and controls as data. A script's first `SELECT` reads the state after its
+remaining setup statements. Use table aliases if DuckDB reports ambiguous references.
+
+Stop cancels an active query from a SQL or TypeScript cell. Other cells keep their queue order.
+SQL numbers become JavaScript numbers and may round wide integers. Cast to `VARCHAR` to retain digits.
+
+The Worker uses pinned, verified engine and JSON-extension bytes. Author-selected file URLs and
+unapproved extension `LOAD`s cannot make network requests through its loader.
+
+SQL completion uses earlier data-cell columns, stored SQL columns and compiler-known Python scalar
+parameters. It also offers SQL keywords and common functions with documentation. Other code exports
+are labeled as names with an unknown kind, not guessed to be tables or parameters. These requests
+do not execute cells or parse export previews.
+
+Column suggestions show the original header and insert it bare where SQL reads it as written. A name
+with other characters, or a reserved word such as `order`, goes in as a SQL-quoted identifier, doubling
+embedded double quotes. Accepting a suggestion replaces quotes already around the typed name, and keeps
+them.
+
+Before a query runs, DuckDB checks it against empty tables of the columns each table declares, so an
+unknown column shows on its name as you type. Only a single `SELECT` whose every table is a data cell,
+or a SQL cell with stored columns, is checked. Anything else, such as a file, a URL, a table function
+or a TypeScript table, waits for its run. DuckDB loads for a check only once you edit a SQL cell, or
+focus one on a fast connection that isn't saving data, never when a notebook only opens or in Preview.

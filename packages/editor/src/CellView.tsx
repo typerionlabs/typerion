@@ -69,7 +69,7 @@ const QUIET_TEXT_STATUS: CellStatus = {
 };
 
 /** How to run a cell, which every empty output says the same way. */
-const RUN_HINT = 'Run this cell with Run or ⌘/Ctrl+Enter.';
+const RUN_HINT = 'Run or ⌘/Ctrl+Enter runs this cell. Shift+Enter runs code and moves to the next cell.';
 
 const HIDDEN_IN_READ = 'Hidden in read mode';
 
@@ -753,7 +753,7 @@ function CellOutput({
   inspection: ValueInspection;
 }) {
   if (run.status === 'idle' && run.error === undefined) {
-    return <p className={outputPlaceholder}>{RUN_HINT}</p>;
+    return <EmptyOutput>{RUN_HINT}</EmptyOutput>;
   }
   if (fileWait !== undefined) {
     return (
@@ -807,15 +807,21 @@ function RunExports({
     );
   }
   if (run.status === 'running' && figure === undefined) {
-    return (
-      <p className={outputPlaceholder} aria-hidden>
-        &nbsp;
-      </p>
-    );
+    return <EmptyOutput />;
   }
   return run.status === 'finished' && figure === undefined ? (
-    <p className={outputPlaceholder}>No exports.</p>
+    <EmptyOutput>No exports.</EmptyOutput>
   ) : undefined;
+}
+
+/** Keeps the empty result's footprint when its run hint wraps. */
+function EmptyOutput({children}: {children?: string}) {
+  return (
+    <p className={outputPlaceholder} aria-hidden={children === undefined}>
+      <span aria-hidden>{RUN_HINT}</span>
+      <span>{children ?? '\u00a0'}</span>
+    </p>
+  );
 }
 
 /** The console log, with a line for the oldest entries it left out. */
@@ -1056,7 +1062,13 @@ const outputBody = css({
   gap: 'output.section'
 });
 
-const outputPlaceholder = css({fontSize: 'note', color: 'text.muted'});
+const outputPlaceholder = css({
+  display: 'grid',
+  fontSize: 'note',
+  color: 'text.muted',
+  '& > span': {gridArea: '1 / 1'},
+  '& > [aria-hidden]': {visibility: 'hidden'}
+});
 
 const outputNotice = css({fontSize: 'code', color: 'warning'});
 

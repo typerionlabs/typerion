@@ -1015,6 +1015,31 @@ export function NotebookView({
           }
         },
         onRun: () => void runNotebook(cell.name, 'press'),
+        onRunAndAdvance: () => {
+          const rows = readCurrentRows() ?? [];
+          const index = rows.findIndex(candidate => candidate.id === row.id);
+          if (index < 0) {
+            return;
+          }
+          const next = rows[index + 1];
+          if (next !== undefined) {
+            void runNotebook(cell.name, 'press');
+            authoringPage.focusCell(next.cell.name);
+            return;
+          }
+          const refusal = authoring().add(row.id, cell.language, '');
+          if (refusal !== undefined) {
+            void runNotebook(cell.name, 'press');
+            announce(refusal);
+            return;
+          }
+          const added = readCurrentRows()?.at(-1);
+          if (added === undefined) {
+            throw new Error('The added cell has no notebook row.');
+          }
+          // Admit the empty cell with this run so leaving it untouched never blocks publishing.
+          void runNotebook(cell.name, 'press', [added.cell.name]);
+        },
         languageService: readCellLanguageService(row, language.forCell),
         citations,
         onViewChange: view => editors.attach(cell.name, view),

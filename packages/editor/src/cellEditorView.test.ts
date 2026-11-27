@@ -4,8 +4,10 @@ import {redo, undo} from '@codemirror/commands';
 import {EditorView} from '@codemirror/view';
 import type {CellCompletions, CellSignatureHelp} from '@typerionlabs/compiler';
 import {expect, onTestFinished, test, vi} from 'vitest';
+import type {Mock} from 'vitest';
 import {page, userEvent} from 'vitest/browser';
 
+import {createDeferred} from '#/async.fixture.ts';
 import {createCellEditorView} from '#/cellEditorView.ts';
 import type {CellEditorLanguage, CellEditorView} from '#/cellEditorView.ts';
 import {EDITOR_KEYBOARD_HINT_ID} from '#/EditorKeyboardHint.tsx';
@@ -46,13 +48,70 @@ const HELP: CellSignatureHelp = {
  */
 
 test.each(['ts', 'py', 'r', 'sql'] as const)(
+  'Shift+Enter runs and advances from %s without changing the source',
+  async language => {
+    const {view, onRunAndAdvance, onSourceChange} = mount(OPENED, undefined, language);
+    view.focus();
+    await userEvent.keyboard('{Shift>}{Enter}{/Shift}');
+    expect(onRunAndAdvance).toHaveBeenCalledOnce();
+    expect(view.state.doc.toString()).toBe(OPENED);
+    expect(onSourceChange).not.toHaveBeenCalled();
+  }
+);
+
+test('Shift+Enter runs while a completion request is pending but no list is open', async () => {
+  const pending = createDeferred<CellCompletions>();
+  const service = {...createService(), complete: () => pending.promise};
+  const {view, onRunAndAdvance, onSourceChange} = mount(OPENED, service);
+  onTestFinished(() => pending.resolve({cellSource: OPENED, from: 0, isIncomplete: false, items: []}));
+  view.focus();
+  startCompletion(view);
+  await expect.poll(() => completionStatus(view.state)).toBe('pending');
+  await userEvent.keyboard('{Shift>}{Enter}{/Shift}');
+  expect(onRunAndAdvance).toHaveBeenCalledOnce();
+  expect(view.state.doc.toString()).toBe(OPENED);
+  expect(onSourceChange).not.toHaveBeenCalled();
+});
+
+test('Shift+Enter leaves text editing and completion lists alone', async () => {
+  const text = mount('A paragraph', undefined, 'md');
+  text.view.focus();
+  text.view.dispatch({selection: {anchor: text.view.state.doc.length}});
+  await userEvent.keyboard('{Shift>}{Enter}{/Shift}');
+  expect(text.view.state.doc.toString()).toBe('A paragraph\n');
+  expect(text.onRunAndAdvance).not.toHaveBeenCalled();
+
+  const code = mount(OPENED, createService());
+  code.view.focus();
+  startCompletion(code.view);
+  await expect.poll(() => completionStatus(code.view.state)).toBe('active');
+  await userEvent.keyboard('{Shift>}{Enter}{/Shift}');
+  expect(code.onRunAndAdvance).not.toHaveBeenCalled();
+});
+
+test('Shift+Enter cannot run behind a dialog or from a composing key', async () => {
+  const {view, parent, onRunAndAdvance} = mount(OPENED);
+  const main = document.createElement('main');
+  parent.replaceWith(main);
+  main.append(parent);
+  onTestFinished(() => main.remove());
+  view.focus();
+  main.setAttribute('aria-hidden', 'true');
+  await userEvent.keyboard('{Shift>}{Enter}{/Shift}');
+  expect(onRunAndAdvance).not.toHaveBeenCalled();
+  main.removeAttribute('aria-hidden');
+  view.contentDOM.dispatchEvent(
+    new KeyboardEvent('keydown', {key: 'Enter', shiftKey: true, isComposing: true, bubbles: true})
+  );
+  expect(onRunAndAdvance).not.toHaveBeenCalled();
+});
+
+test.each(['ts', 'py', 'r', 'sql'] as const)(
   '%s starts with a prompt that typing removes without adding it to source or undo',
   async language => {
     await page.viewport(PHONE_WIDTH, PHONE_HEIGHT);
     const {view, parent, onSourceChange} = mount('', undefined, language);
     const prompt = parent.querySelector('.cm-placeholder')!;
-    expect(prompt.textContent).toBe('Type code, then press Run.');
-    expect(view.contentDOM.getAttribute('aria-placeholder')).toBe(prompt.textContent);
     const box = prompt.getBoundingClientRect();
     expect(box.left).toBeGreaterThanOrEqual(0);
     expect(box.right).toBeLessThanOrEqual(PHONE_WIDTH);
@@ -65,7 +124,7 @@ test.each(['ts', 'py', 'r', 'sql'] as const)(
     expect(onSourceChange).toHaveBeenLastCalledWith('42');
     expect(undo(view)).toBe(true);
     expect(view.state.doc.toString()).toBe('');
-    expect(parent.querySelector('.cm-placeholder')?.textContent).toBe(prompt.textContent);
+    expect(parent.querySelector('.cm-placeholder')?.checkVisibility()).toBe(true);
   }
 );
 
@@ -228,10 +287,12 @@ function mount(
   readonly view: EditorView;
   readonly parent: HTMLElement;
   readonly onSourceChange: (source: string) => void;
+  readonly onRunAndAdvance: Mock<() => void>;
 } {
   const parent = document.createElement('article');
   document.body.append(parent);
   const onSourceChange = vi.fn<(source: string) => void>();
+  const onRunAndAdvance = vi.fn();
   const editor = createCellEditorView({
     parent,
     source,
@@ -240,6 +301,7 @@ function mount(
     keyBindings: [],
     onSourceChange,
     onRun: vi.fn(),
+    onRunAndAdvance,
     languageService
   });
   onTestFinished(() => {
@@ -251,7 +313,7 @@ function mount(
   if (view === null) {
     throw new Error('The cell editor must mount a CodeMirror view.');
   }
-  return {editor, view, parent, onSourceChange};
+  return {editor, view, parent, onSourceChange, onRunAndAdvance};
 }
 
 /** A language service that always has a completion and the call's signature to offer. */

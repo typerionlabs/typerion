@@ -1,0 +1,241 @@
+# Editor behavior
+
+Contributor reference for the behavior of the current implementation. For notebook-writing instructions, start with the [author guide](../packages/library/src/guide/start.md).
+
+## Opening and diagnostics
+
+```sh
+bun install
+bun run check
+bun run test
+```
+
+New notebook opens one empty TypeScript cell with focus ready for typing. Empty code cells show a quiet
+prompt to type code and press Run, with the same wording in TypeScript, Python, R and SQL. The prompt
+is editor chrome, never saved notebook content.
+
+Before New notebook can accept a press, it says Getting ready and reserves the space for both labels.
+Page navigation shows a shared loading status over the current page without moving its content.
+
+A returning editor reveals its heading and cached cells together, after restoring this tab's snapshot.
+Without JavaScript, the server-rendered controls and placeholders remain visible.
+
+Python syntax diagnostics on the line being typed wait for the existing 250 ms typing pause.
+Moving the caret to another line or leaving the editor reveals them immediately. Type errors and
+syntax diagnostics elsewhere remain visible. This changes presentation only, not check or run results.
+
+## Local notebooks
+
+Choose or drop a `.typerion.md` file on the local app’s home page to open a fresh draft in this
+browser. Opening keeps the notebook’s metadata and lock, without replacing an existing draft.
+Malformed files report their name and line. Fix the file and choose it again to retry.
+Pending New and Open actions can change the page only while the route that started them remains current.
+
+Drafts live in IndexedDB. A full or refusing browser reports failed opens and saves without replacing
+the saved copy. Failed saves leave edits on the page. Recovery journals remain until those edits save.
+Refused `localStorage` access does not fail an IndexedDB save.
+
+Storage failures replace Saved in the page bar and point to Download for a separate copy, without
+adding a notice above the notebook. Working storage shows no warning. Private windows cannot read
+another profile's drafts and lose their own drafts when the window closes. Download keeps a copy
+outside the browser.
+
+An unreadable stored record is left out of the list and reports its error when opened. A corrupt
+journal is left untouched, and opening uses another readable journal or the saved draft. Malformed
+draft text reports its line and offers a download rather than opening an empty notebook. Other
+notebooks remain usable.
+
+The sidebar starts open in the app and closed on published pages. Once a person toggles the desktop
+column, that one browser preference applies everywhere, including after a reload. The pre-paint script
+reserves its width before the page draws. Blocked storage falls back to the page's default.
+Replaying the reader's root bootstrap during hydration preserves an app page's already chosen default.
+Phones always start with their temporary drawer closed. Theme stays in the top bar, and page actions
+fold into More actions when the bar narrows.
+Pressing a sidebar toggle moves focus to its visible counterpart. Mod+B keeps focus in the page.
+The quiet sidebar toggle stays at the far left of the top row, centered over the New notebook and
+Open notebook icons. Its box stays fixed when the column or phone drawer opens and closes.
+The mark and uppercase wordmark sit to its right only while the sidebar is open. Closed, the notebook
+title follows the toggle instead. The real toggle and brand keep their final places from first paint.
+The toggle, mark, wordmark capitals, notebook title, save status and right-side controls share one
+vertical center on desktop and phone. The brand wrapper uses flex layout to avoid an inline baseline
+gap, and the wordmark trims to its cap height where the browser supports `text-box`.
+Both wordmarks reserve Michroma's final glyph advances plus letter spacing, so even a late font
+reselection leaves their link boxes still. Headings keep `font-display: optional`, since matching an
+average character width cannot match every title. See `packages/ui/fonts/README.md` for the derivation.
+Notebook and action rows share 0.9 rem text, 0.45 rem vertical padding, a 0.6 rem leading inset and
+2 px gaps. Section icons align with action icons. Notebook links still open in a new tab. The current
+notebook has a soft tint that deepens on hover without changing its size. Touch rows stay at least
+44 px tall. Open notebook uses the same tray icon as file selection.
+Hosts that replace the sidebar corner provide Settings there. Without a replacement, the local app
+keeps its Settings button.
+Notebook lists load most recently edited first. New notebooks join at the top without replacing the
+rows already shown. Saving the open notebook may move it to the top immediately. Other rows keep their
+relative order until the list is next loaded.
+A notebook's status dot and More button share one end slot. Hover or keyboard focus swaps them without
+moving the row. Touch keeps More visible instead of the dot.
+
+Each notebook's More menu offers Delete…, which asks first. Keep it leaves the notebook untouched.
+Confirming closes the dialog and removes the row immediately. A failed deletion restores the row in its
+original position, even when a refresh omitted it while deletion was pending, and explains that the
+notebook was not deleted.
+Deleting the notebook currently open returns home. Deleting another leaves the current page alone.
+An accepted deletion retires its active saves. Local journals also respect deleted notebooks in other
+tabs. Refusing a deletion preserves the current edits.
+If the browser cannot reserve local retirement metadata, deletion refuses before removing the saved copy.
+
+Choose Download in the editor to export the current notebook as `.typerion.md`, including unsaved
+source, metadata and the lock. Download works offline and does not wait for checks or runs.
+A save conflict still offers Download mine, keeping your local edits.
+
+While a notebook control is in use, output hosts keep their tallest height and the page keeps the
+control in place. The reader's own scroll still moves it. Outputs settle back after release without
+stretching the sandboxed frame.
+
+A reload returns to the first visible cell and its offset in that tab. A cell fragment takes priority.
+It saves the last visible layout, before a departing document can change its media features.
+When session storage is unavailable, navigation keeps the browser's normal behavior.
+
+Code editors load after hydration for notebooks of up to 40 cells. Longer notebooks keep off-screen
+source as focusable stand-ins until its row nears the viewport or receives focus, a pointer press,
+typing, a paste, Vim navigation or a source reveal. Early input reaches the loaded editor. Once
+mounted, an editor keeps its document and undo history when scrolled away.
+
+Drafts prepare Markdown before the notebook first appears, so raw source never changes its opening
+height as it becomes prose. Editable headings use intrinsic text sizing to keep the same fractional
+geometry as Preview. Empty outputs reserve their text line during a run.
+Returning views and figures reuse their remembered height while the sandbox loads at the same column
+width. Live figures without a saved picture draw even below the viewport. Recorded figures show a
+saved picture and its description immediately, or a named stand-in with **Show figure** when no
+picture is available. Their drawing bytes and frames wait until the box nears the viewport, its cell
+has focus, or the reader chooses **Show figure**, then stay mounted when scrolled away. A completed
+drawing supplies its description and announces it once, including when requested without scrolling.
+Only a drawn figure updates its remembered height, never a pending loading report.
+New output without a previous drawing can still change a cell's height without moving the content above it.
+
+A figure has 30 seconds to draw after its chart library loads. A library whose bytes stop arriving
+keeps its own 30-second stall deadline, then gets one fresh frame before offering **Retry**.
+
+`createBrowserStore` from `@typerionlabs/editor/app` also exposes `importAt(id, text)`, an insert-only
+import that keeps the exact source and supplied id. IDs are 16 characters drawn from lowercase letters
+and digits 2–7. Existing or retired identities, including a deletion awaiting completion, are refused.
+
+## Editing and runs
+
+Add, rename, reorder and delete cells from their controls. Renaming a cell rewrites its readers'
+imports. TypeScript source and Markdown's live `${…}` expressions have hover, completion, signature
+help, definition and reference navigation, and symbol rename. Plain prose and literal code stay outside
+the language service.
+
+Run or ⌘/Ctrl+Enter runs this cell. Shift+Enter runs code and moves to the next cell.
+The next text cell opens for editing. At the end, Shift+Enter adds an empty code cell of the same
+language and focuses it. The empty cell runs with its predecessor, so leaving it untouched does not
+block publishing and adds nothing to the reader's page.
+Shift+Enter in a text cell inserts a newline. On a phone, these shortcuts need a hardware keyboard.
+⌘/Ctrl+Shift+Enter runs all cells. Completion lists and dialogs keep their own keys.
+
+Edit and Preview use a single-select toggle group. Tab enters and leaves without changing the mode.
+Arrow keys move focus. Space or Enter selects the focused mode. Icon-only choices show their name
+and shortcut on hover and keyboard focus, never touch. A focused choice keeps focus while it is
+temporarily unavailable, but cannot change the selection.
+
+Code and Markdown editors use Tab to indent. Press Escape, then Tab, to move on, even when Escape
+also dismisses a completion or language popup.
+Each editor has an accessible description and a quiet keyboard-focus hint. Its hint reserves its
+space so entering or leaving the editor does not move the cells below it.
+
+Read-only source and loading editor stand-ins keep the reader's scroll position when Tab enters
+an already visible block. Offscreen blocks reveal their nearest edge. Read-only source draws its
+focus ring inside the code edge, where cards cannot clip it. Arrow keys still scroll.
+Mod+Shift+Enter runs every cell from notebook controls,
+including Publish, before a focused button can treat Enter as a press. Ordinary text fields keep
+their own keys.
+
+Source edits check once typing pauses, even while cells are still running. Recorded R types and SQL
+columns update immediately, with batched redraws that leave the pending source check on schedule.
+
+Cell headers keep their height and control positions while renaming or when the run status changes
+width. Names and status share a baseline, with badge capitals centered beside them.
+
+Run, Run all and the run shortcuts show Running immediately, including while checking the edited
+code. A retained result says “Replacing previous result…” until its replacement arrives. Input-driven
+reruns use the same result label when execution starts. Output stays mounted, without an outline or
+dimming. After the existing 250 ms typing pause, one caption beside the result reports an edit or a
+changed input. The header keeps the execution status and timing, without repeating that caption.
+Automatic first runs keep the short loading delay, so a quick notebook opening does not flash a wider
+status through the header. Pressed runs and live reruns keep Running visible while completion timings settle.
+Empty results reserve the run hint's wrapped height, so hydration and a quick first run do not move
+the following cell.
+Published results stay labeled after a failed first live replacement, until a successful run replaces them.
+`Editor/Cell states` in Storybook shows first runs, replacements, edits, changed inputs and failures.
+
+Python cells have native ty hover, completion and signature help, including local names outside
+`__all__`. Queries use the current source, standard library and already-checked package sources.
+They neither execute Python nor acquire packages. Completion edits refresh when the source changes.
+
+R and Python also complete frame columns from their exports' last successful run, including empty
+frames and explicit reads from earlier cells. Suggestions identify the last run and flag a recorded
+schema whose source or inputs changed. Running again replaces the schema. Unknown frames keep native
+completions, and known columns do not hide native methods or functions.
+
+R offers columns after `$`, in quoted `[[…]]`, and inside common dplyr and tidyr verbs, directly or after
+`%>%` and `|>`. Its existing webR session also supplies columns for local, unshared frames and built-ins
+such as `mtcars`. Python offers columns in `df["…"]`, `df.…`, `.loc` column strings, and common pandas
+and Polars column-taking calls, including `df.select(pl.col("…"))`. Python frames outside `__all__`,
+computed receivers, and schemas created by unevaluated transformations remain unknown. Completion
+neither executes those edits nor starts an interpreter or acquires packages.
+
+Check explains missing members of canonical Python cells with their owner's `__all__` contract.
+General Python body diagnostics, guidance for non-Python owners, and Python definition, reference
+and rename actions remain unavailable.
+
+A cell's Run checks the latest draft and executes that cell, changed or never-run inputs, and their
+readers. Unselected JavaScript cells keep their values and effects. Python and R cells keep their
+native namespaces without evaluating their bodies again. Native package pins, including Python wheel
+bytes, participate in the run signature. Run all executes every runnable cell again.
+R uses the notebook's direct and resolved CRAN pins, with direct pins taking precedence.
+Invalid R pins block the run and identify the refused field or limit.
+
+Admitted runs can overlap across language lanes. Each lane runs one body at a time. An earlier
+queued reader finishes before a later run replaces its input, and each body keeps its admitted file
+and package snapshot. An ordinary rerun does not cancel a body already running or interrupt
+synchronous JavaScript.
+Within one execution, Python, R and SQL cells keep notebook order so a later loop cannot strand
+an earlier reader.
+
+An R cell's exit ends its Typerion-owned SDK context. General R callbacks, including `later`
+callbacks, are not cancelled when the cell runs again.
+
+A cell-scoped run-stopping error holds that cell and its readers while independent cells run.
+Readers keep their last output and show `Waiting on <cell>`, shortened to `Held`, naming the nearest
+stopped input in notebook order. Execution after repair clears the wait. Notebook-wide errors still
+block the run. Published reader builds and the CLI refuse any run-stopping error.
+
+The browser records cells while they execute, renewing their stamp every two seconds. On the next
+visit to the same notebook path, a stale stamp or released tab lock holds unfinished cells and their
+readers out of automatic runs. The held cell says “Its last run never finished, so it didn't run.”
+Press its Run to try it again, or Run all to release every held cell. Records are consumed once.
+Closing a tab normally forgets runs shorter than ten seconds. If browser storage is full or refused,
+notebooks still run, but the next visit cannot recover that record.
+
+While a TypeScript, text or data body runs in the runtime frame, the host pings it every 250 ms.
+An unanswered ping past seven seconds holds those executing bodies and their readers out of automatic
+runs, replaces the frame, and runs the rest. Each lost body says “This cell ran out of memory or
+stopped answering, so the page restarted without it.” Its hold also protects the next visit.
+Python, R and SQL run in workers and are not counted as lost frame-thread bodies.
+Hidden tabs suspend the watch, and a delayed first ping starts its own silence deadline.
+
+Quick data edits share one run for the edited cells and their readers. Repairing a misfit value
+resumes requests held by that data, using the latest edits to their other inputs and keeping their
+control values.
+
+In Edit, executable changes from a newer saved notebook run changed and added cells with their
+readers, without restarting unrelated bodies. In Preview, saved updates wait for Update preview.
+Presentation-only changes keep existing output. Changes only to saved package and resolved pins
+recheck without running cells. A requested package-dependent run uses the updated pins.
+
+A module or pinned chart-script load failure gets one automatic attempt in a fresh runtime.
+A second failure keeps the error and offers Retry runtime. A manual retry starts a new pair of attempts.
+Fresh runtimes restore the latest controls and table picks.
+
+A module graph that stops arriving for 30 seconds counts as a load failure. The watch ends when
+the cell body begins, so a cell's own `await` can wait longer without replacing the runtime.
