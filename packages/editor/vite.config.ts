@@ -52,6 +52,7 @@ const WEBKIT_SUITES = [
   'src/PageHeading.test.tsx',
   'src/CellView.test.tsx',
   'src/DraftPage.browser.test.tsx',
+  'src/DraftPending.browser.test.tsx',
   'src/DependenciesPanel.browser.test.tsx',
   'src/NotebookView.test.tsx',
   'src/EditorPlaceProvider.browser.test.tsx',

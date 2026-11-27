@@ -467,7 +467,7 @@ test('a repeated choice while the file is being read creates only one draft', as
   // Chosen as soon as the server's markup draws the picker, before the page hydrates.
   await page.goto('/', {waitUntil: 'commit'});
   await chooseNotebook(page, NOTEBOOK_TEXT);
-  await expect(page.getByRole('status')).toHaveText(`Opening ${FILE_NAME}…`);
+  await expect(page.getByRole('main').getByRole('status')).toHaveText(`Opening ${FILE_NAME}…`);
   await expect(notebookPicker(page)).toBeDisabled();
   expect(await readDrafts(page)).toEqual([]);
 
@@ -503,7 +503,7 @@ test('navigation stays busy until it settles, and a rejected navigation permits 
   });
   try {
     await chooseNotebook(page, NOTEBOOK_TEXT);
-    await expect(page.getByRole('status')).toHaveText(`Opening ${FILE_NAME}…`);
+    await expect(page.getByRole('main').getByRole('status')).toHaveText(`Opening ${FILE_NAME}…`);
     await expect.poll(() => readDrafts(page)).toHaveLength(1);
     await expect(notebookPicker(page)).toBeDisabled();
     const created = await readDrafts(page);

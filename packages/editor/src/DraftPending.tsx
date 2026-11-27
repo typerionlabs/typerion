@@ -91,6 +91,11 @@ export function DraftPending({
   const markup = {__html: computeTitleMarkup(title)};
   const summaryMarkup = {__html: escapePendingMarkup(description ?? '')};
   const cellsMarkup = {__html: readDraftCells(snapshotKey)};
+  // A streamed heading can paint before the trailing script restores its cells.
+  const hasPendingSnapshot =
+    !isHydrated &&
+    notebook === undefined &&
+    (snapshotKey !== undefined || store.keptListStorageKey !== undefined);
   const Script = host.Script;
   const config = JSON.stringify({
     pendingId,
@@ -103,7 +108,12 @@ export function DraftPending({
     .replaceAll('\u2028', '\\u2028')
     .replaceAll('\u2029', '\\u2029');
   return (
-    <div id={pendingId} className={contents}>
+    <div
+      id={pendingId}
+      className={contents}
+      data-snapshot-pending={hasPendingSnapshot}
+      suppressHydrationWarning
+    >
       <PageFrame
         title={title ?? 'Notebook'}
         titleMenu={
@@ -170,11 +180,9 @@ export function DraftPending({
           </div>
         </div>
       </PageFrame>
-      {!isHydrated &&
-        notebook === undefined &&
-        (snapshotKey !== undefined || store.keptListStorageKey !== undefined) && (
-          <Script>{`(${paintKeptTitle.toString()})(${config}, ${isOwnedNotebookListCache.toString()}, ${findKeptSummary.toString()}, ${HEADING_READER}, ${SAVE_TIME_PAINTER}, ${CELLS_READER});`}</Script>
-        )}
+      {hasPendingSnapshot && (
+        <Script>{`(${paintKeptTitle.toString()})(${config}, ${isOwnedNotebookListCache.toString()}, ${findKeptSummary.toString()}, ${HEADING_READER}, ${SAVE_TIME_PAINTER}, ${CELLS_READER});`}</Script>
+      )}
     </div>
   );
 }
@@ -183,7 +191,10 @@ export function DraftPending({
  * Styles.
  */
 
-const contents = css({display: 'contents'});
+const contents = css({
+  display: 'contents',
+  '@media (scripting: enabled)': {'&[data-snapshot-pending=true]': {visibility: 'hidden'}}
+});
 const pendingCells = css({display: 'block'});
 const unknownCells = css({
   display: 'flex',
@@ -222,7 +233,7 @@ function refusePendingAction(): never {
   throw new Error('The notebook is still opening.');
 }
 
-/** @sideEffect Paints known heading metadata before hydration, without claiming the notebook is open. */
+/** @sideEffect Restores known notebook content before revealing its pending page. */
 function paintKeptTitle(
   {
     pendingId,
@@ -254,11 +265,11 @@ function paintKeptTitle(
   if (cells !== null) {
     cells.innerHTML = readCells(snapshotKey);
   }
-  if (title === undefined) {
-    return;
+  if (title !== undefined) {
+    paintHeading(root, title, snapshot?.summary);
+    paintTime(root, summary?.editedAt);
   }
-  paintHeading(root, title, snapshot?.summary);
-  paintTime(root, summary?.editedAt);
+  root.removeAttribute('data-snapshot-pending');
 
   /** @sideEffect Paints the known text without interpreting notebook metadata as HTML. */
   function paintHeading(element: HTMLElement, heading: string, description: string | undefined): void {
