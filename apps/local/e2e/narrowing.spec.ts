@@ -107,19 +107,23 @@ async function readLayouts(page: Page): Promise<Layouts> {
       new Promise<Layouts>(resolve => {
         requestAnimationFrame(() =>
           requestAnimationFrame(() => {
-            const editor = document.querySelector('.cm-content[aria-label="Source of cell first"]');
-            const grids = Array.from(document.querySelectorAll('*')).filter(
-              element => getComputedStyle(element).display === 'grid' && element.contains(editor)
-            );
-            const grid = grids.at(-1);
-            const tracks =
-              grid === undefined ? 1 : getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+            const cell = document.querySelector('#cell-first');
+            const source = cell?.querySelector('[data-cell-editor]');
+            const output = cell?.querySelector('[aria-label="Output of cell first"]');
+            if (source === undefined || source === null || output === undefined || output === null) {
+              throw new Error('The first cell needs its source and output to measure the layout.');
+            }
+            const sourceBox = source.getBoundingClientRect();
+            const outputBox = output.getBoundingClientRect();
             const column = document.querySelector('nav[aria-label="Your notebooks"]');
             const isColumn =
               column !== null &&
               getComputedStyle(column).display !== 'none' &&
               column.getBoundingClientRect().width > 0;
-            resolve({cells: tracks > 1 ? 'split' : 'stacked', sidebar: isColumn ? 'column' : 'hidden'});
+            resolve({
+              cells: outputBox.x >= sourceBox.right ? 'split' : 'stacked',
+              sidebar: isColumn ? 'column' : 'hidden'
+            });
           })
         );
       })

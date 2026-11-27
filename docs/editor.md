@@ -24,6 +24,8 @@ Shared buttons remember an early press and act on it once when ready, including 
 forms. Native links navigate immediately, and Open uses the browser's file picker before hydration.
 Page navigation uses the router's 400 ms pending delay and 400 ms minimum display time. Fast loads
 show nothing. Slow loads show Loading… while retaining app navigation and theme controls.
+Pending pages reuse an enclosing app shell. Completing navigation never retires that shell's
+sidebar connection or mounts a second sidebar beside it.
 
 A returning editor reveals its heading and cached cells together, after restoring this tab's snapshot.
 Without JavaScript, the server-rendered controls and placeholders remain visible.
@@ -120,7 +122,8 @@ mounted, an editor keeps its document and undo history when scrolled away.
 
 Drafts prepare Markdown before the notebook first appears, so raw source never changes its opening
 height as it becomes prose. Editable headings use intrinsic text sizing to keep the same fractional
-geometry as Preview. Empty outputs reserve their text line during a run.
+geometry as Preview. Empty outputs reserve the run hint's wrapped height through idle, running and
+finished states, so replacing it with “No exports.” never pulls the following cell upward.
 Returning views and figures reuse their remembered height while the sandbox loads at the same column
 width. Live figures without a saved picture draw even below the viewport. Recorded figures show a
 saved picture and its description immediately, or a named stand-in with **Show figure** when no
