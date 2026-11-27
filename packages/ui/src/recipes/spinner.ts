@@ -42,6 +42,11 @@ export const spinnerRecipe = defineSlotRecipe({
       maxWidth: 'readableColumn',
       zIndex: 'statusBar.message',
       pointerEvents: 'none',
+      '& svg': {
+        opacity: '1',
+        animation: 'ty-spin token(durations.spin) steps(8) infinite',
+        _motionReduce: {animation: 'ty-breathe token(durations.pulse) ease-in-out infinite'}
+      },
       '&:not(:empty)': {
         paddingBlock: 'control.block',
         paddingInline: 'control.inline',

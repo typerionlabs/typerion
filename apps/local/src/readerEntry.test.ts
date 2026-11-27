@@ -32,6 +32,7 @@ const AUTHOR_MODULES: readonly RegExp[] = [
   /\/@replit\/codemirror-vim\//,
   /\/packages\/editor\/src\/EditorProvider\.tsx$/,
   /\/packages\/editor\/src\/NotebookView\.tsx$/,
+  /\/packages\/editor\/src\/(?:CellEditor|firstCellExample)\.tsx?$/,
   // Imports are captured while a reader is prepared, so their translation never ships to a reader.
   /\/packages\/editor\/src\/runtimeDependencies\.ts$/,
   /\/packages\/editor\/src\/state\//,

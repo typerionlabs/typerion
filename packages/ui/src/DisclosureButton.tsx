@@ -2,6 +2,7 @@ import {Button as AriaButton} from 'react-aria-components';
 import type {ButtonProps as AriaButtonProps} from 'react-aria-components';
 
 import type {ButtonLook} from '#/Button.tsx';
+import {EarlyButton} from '#/EarlyButton.tsx';
 import {chevronDownGlyph} from '#/glyphs.tsx';
 import {Icon} from '#/Icon.tsx';
 import type {Glyph} from '#/Icon.tsx';
@@ -54,7 +55,12 @@ export function DisclosureButton({
         className={button({variant: 'disclosure', size, shape: 'icon'})}
         // React Aria passes only the attributes it knows, which leaves out a data mark of ui's own.
         render={buttonProps => (
-          <button {...buttonProps} aria-expanded={isExpanded} aria-controls={controlled} data-set={setMark} />
+          <EarlyButton
+            {...buttonProps}
+            aria-expanded={isExpanded}
+            aria-controls={controlled}
+            data-set={setMark}
+          />
         )}
       >
         <Icon glyph={glyph} />

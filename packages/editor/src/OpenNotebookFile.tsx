@@ -1,6 +1,6 @@
 import {useMutation} from '@tanstack/react-query';
 import type {UseMutationResult} from '@tanstack/react-query';
-import {Button, downloadGlyph, FileField, FileTrigger, Icon, useIsHydrated} from '@typerionlabs/ui';
+import {downloadGlyph, FileField} from '@typerionlabs/ui';
 import {useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState} from 'react';
 import type {ReactNode, RefObject} from 'react';
 
@@ -59,8 +59,7 @@ export function OpenNotebookFile({
 }) {
   const ownProblemId = useId();
   const problemId = sharedProblemId ?? ownProblemId;
-  const isHydrated = useIsHydrated();
-  const {picker, opening, choose, requestPicker} = useNotebookImport(host);
+  const {opening, choose} = useNotebookImport(host);
   const refusal = useCreationRefusal(host.store);
   // Keep the choice unavailable through navigation, not just through the storage write.
   const isLeaving = opening.isPending || opening.data?.outcome === 'opened';
@@ -70,19 +69,20 @@ export function OpenNotebookFile({
   if (presentation === 'button') {
     return (
       <div aria-busy={isLeaving}>
-        <FileTrigger inputRef={picker} accept={NOTEBOOK_FILE_TYPES} count="one" onSelect={choose} />
-        <Button
+        <FileField
+          presentation="button"
+          label="Open notebook"
+          glyph={downloadGlyph}
           className={openButton}
           variant="quiet"
-          isDisabled={!isHydrated || isLeaving}
+          accept={NOTEBOOK_FILE_TYPES}
+          count="one"
+          value={[]}
+          onChange={choose}
+          isDisabled={isLeaving}
           aria-disabled={refusal !== undefined || undefined}
-          isPending={isLeaving}
           aria-describedby={problem !== undefined ? problemId : undefined}
-          onPress={requestPicker}
-        >
-          <Icon glyph={downloadGlyph} size="label" />
-          Open notebook
-        </Button>
+        />
         <OpenNotebookFeedback
           opening={opening}
           isLeaving={isLeaving}
@@ -250,7 +250,6 @@ function usePageDrop(choose: (files: readonly File[]) => void): void {
  */
 function useNotebookImport(host: EditorHost) {
   const pathname = host.usePathname();
-  const picker = useRef<HTMLInputElement>(null);
   const [, setAdmissionCheck] = useState(0);
   const [owner, setOwner] = useState<OpeningOwner>(() => ({host, store: host.store, pathname}));
   if (owner.host !== host || owner.store !== host.store || owner.pathname !== pathname) {
@@ -282,19 +281,7 @@ function useNotebookImport(host: EditorHost) {
     isOpening.current = true;
     opening.mutate({file, owner});
   };
-  const requestPicker = (): void => {
-    if (isOpening.current) {
-      return;
-    }
-    if (!checkCanOpen()) {
-      return;
-    }
-    if (picker.current === null) {
-      throw new Error('Opening a notebook needs its native file picker.');
-    }
-    picker.current.click();
-  };
-  return {picker, opening, choose, requestPicker};
+  return {opening, choose};
 }
 
 /**

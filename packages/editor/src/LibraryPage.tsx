@@ -1,6 +1,6 @@
 import type {SourceRecord} from '@typerionlabs/format/references';
 import type {RecordedViewSnapshot} from '@typerionlabs/runtime/recording';
-import {downloadGlyph, Notice, renameGlyph, useIsHydrated} from '@typerionlabs/ui';
+import {downloadGlyph, Notice, renameGlyph} from '@typerionlabs/ui';
 import {useState} from 'react';
 
 import {useApp} from '#/AppProvider.tsx';
@@ -117,7 +117,6 @@ function NotebookPage({
   readonly linkedDefinition: LinkedDefinition | undefined;
 }) {
   const {host} = useApp();
-  const isHydrated = useIsHydrated();
   const [copying, setCopying] = useState<{isPending: boolean; problem?: string}>({isPending: false});
   // The article's file as published, which a reader can keep or open elsewhere without a copy.
   const download = (): void => {
@@ -153,7 +152,7 @@ function NotebookPage({
       isPending: copying.isPending,
       onAction: () => void editCopy()
     },
-    {id: 'download', label: 'Download', glyph: downloadGlyph, isDisabled: !isHydrated, onAction: download}
+    {id: 'download', label: 'Download', glyph: downloadGlyph, onAction: download}
   ];
   return (
     <PageFrame title={article.title} actions={actions}>

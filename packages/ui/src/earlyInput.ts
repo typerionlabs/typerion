@@ -92,6 +92,10 @@ function installEarlyInputCapture(
   pressAttribute: string,
   rangeTouchAttribute: string
 ): void {
+  // Hydration can execute the head script again. Keep the original record and listeners.
+  if (Object.hasOwn(window, key)) {
+    return;
+  }
   const recorded: Record<string, string> = {};
   const hydrated: Record<string, true> = {};
   const heldTouches = new WeakMap<HTMLInputElement, Set<number>>();
@@ -168,8 +172,13 @@ function installEarlyInputCapture(
     event => {
       const button =
         event.target instanceof Element ? event.target.closest(`button[${pressAttribute}]`) : null;
-      if (button !== null && !button.matches(':disabled') && recorded[button.id] === undefined) {
-        record(button.id, String(event.timeStamp));
+      if (button !== null && !button.matches(':disabled')) {
+        if (hydrated[button.id] !== true && button instanceof HTMLButtonElement && button.type === 'submit') {
+          event.preventDefault();
+        }
+        if (recorded[button.id] === undefined) {
+          record(button.id, String(event.timeStamp));
+        }
       }
     },
     true

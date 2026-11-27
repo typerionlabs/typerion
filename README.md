@@ -17,7 +17,7 @@ bun install
 bun run dev
 ```
 
-Open <http://127.0.0.1:5380>. Choose **New notebook** to start with a TypeScript cell,
+Open <http://127.0.0.1:5380>. Choose **New notebook** to start writing,
 or open a `.typerion.md` file as a new browser-local draft.
 The home page also links to example notebooks.
 

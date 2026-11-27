@@ -15,6 +15,7 @@ import {CELL_NAME_BUTTON_SELECTOR} from '#/CellNameEditor.tsx';
 import {useChangeMarker} from '#/changeMarks.ts';
 import type {ChangeMarker} from '#/changeMarks.ts';
 import type {EditorRegistry} from '#/editorRegistry.ts';
+import {rememberCellLanguage} from '#/newNotebook.ts';
 import {cellSourceInstalled} from '#/state/cells.ts';
 import {
   cellFieldsChanged,
@@ -342,6 +343,7 @@ function commitCells(page: InstallPage, plan: InstallPlan): void {
   for (const {row, isRecast} of plan.dropped) {
     // A recast cell's new editor takes its name, so what waits for that name waits for the new one.
     if (isRecast) {
+      rememberRecastLanguage(row.cell, plan.added);
       page.editors.attach(row.cell.name, undefined);
     }
     authoring.drop(row);
@@ -358,6 +360,14 @@ function commitCells(page: InstallPage, plan: InstallPlan): void {
   }
   if (plan.order !== undefined) {
     authoring.order(plan.order);
+  }
+}
+
+/** @sideEffect Keeps an explicit language change for the next notebook. */
+function rememberRecastLanguage(before: Cell, added: readonly Cell[]): void {
+  const replacement = added.find(cell => cell.name === before.name);
+  if (replacement !== undefined && replacement.language !== before.language) {
+    rememberCellLanguage(replacement.language);
   }
 }
 

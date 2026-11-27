@@ -15,3 +15,13 @@ export type ControlInteraction<
   | ({readonly isDisabled: true} & {
       readonly [Key in Callback]?: never;
     });
+
+export type NativePress =
+  | {beforeHydration?: 'adopt'; onPress: () => void}
+  | {beforeHydration: 'external'; onPress?: () => void}
+  | {
+      /** The control replacing this native face owns adoption of its queued press. */
+      beforeHydration: 'handoff';
+      id: string;
+      onPress?: never;
+    };
