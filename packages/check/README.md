@@ -4,6 +4,8 @@ Check a `.typerion.md` notebook file on your machine without running its cells.
 The command reports TypeScript and Python type errors, R syntax errors, invalid formulas and file
 problems with their cell and source location.
 
+This is a beta release. The command and output may change before a stable release.
+
 ## Run it
 
 For an npm release, use Node 22 or later:
