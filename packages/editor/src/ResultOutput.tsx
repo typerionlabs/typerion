@@ -1,16 +1,10 @@
-import {lazy, Suspense} from 'react';
 import type {ReactNode} from 'react';
 
 import {HELD_OUTPUT} from '#/lib/controlAnchors.ts';
+import LiveResultLabel from '#/LiveResultLabel.tsx';
 import type {CellRun} from '#/runStates.ts';
 import type {PreparedTemplate} from '#/types/reader.ts';
 import {css, cx} from '#styled-system/css/index.js';
-
-/*
- * Constants.
- */
-
-const LiveResultLabel = lazy(() => import('#/LiveResultLabel.tsx'));
 
 /*
  * Components.
@@ -38,22 +32,20 @@ export function ResultOutput({
   readonly className?: string;
   readonly children: ReactNode;
 }) {
-  const hasLiveResult = run.completedRevision > 0;
+  const hasLiveResult = run.completedRevision > 0 || run.status === 'running' || turn === 'queued';
   const pendingLabel = label === 'heading' ? <span className={resultLabel}>Output</span> : undefined;
   return (
     <section className={cx(result, className)} aria-label={`Output of cell ${cellName}`} {...HELD_OUTPUT}>
       {hasLiveResult ? (
-        <Suspense fallback={pendingLabel}>
-          <LiveResultLabel
-            run={run}
-            reason={reason}
-            textSource={textSource}
-            prepared={prepared}
-            turn={turn}
-            label={label}
-            className={resultLabel}
-          />
-        </Suspense>
+        <LiveResultLabel
+          run={run}
+          reason={reason}
+          textSource={textSource}
+          prepared={prepared}
+          turn={turn}
+          label={label}
+          className={resultLabel}
+        />
       ) : (
         pendingLabel
       )}
@@ -71,13 +63,7 @@ const result = css({
   display: 'flex',
   flexDirection: 'column',
   gap: 'output.gap',
-  minWidth: 'none',
-  '&[data-outdated]': {
-    outlineWidth: 'control',
-    outlineStyle: 'dashed',
-    outlineColor: 'text.muted',
-    outlineOffset: 'calc(-1 * {borderWidths.control})'
-  }
+  minWidth: 'none'
 });
 
 const resultLabel = css({

@@ -12,6 +12,7 @@ import {page, userEvent} from 'vitest/browser';
 
 import {AppProvider} from '#/AppProvider.tsx';
 import {createDeferred} from '#/async.fixture.ts';
+import {CHECK_DELAY_MS} from '#/cellProblems.ts';
 import {FOLLOW_QUIET_MS} from '#/draftFollow.ts';
 import {DraftPage} from '#/DraftPage.tsx';
 import {SAVE_DELAY_MS} from '#/draftSaver.ts';
@@ -1179,7 +1180,7 @@ test('Python syntax errors wait on the typed line, not other lines or type error
   expect(screen.container.textContent).not.toContain('Unfinished first line');
   view.dispatch({selection: {anchor: view.state.doc.line(2).from}});
   await vi.advanceTimersByTimeAsync(0);
-  expect(screen.container.textContent).toContain('Unfinished first line');
+  await expect.element(screen.getByText('Unfinished first line', {exact: true})).toBeVisible();
   expect(editor.querySelectorAll('.cm-lintRange-error')).toHaveLength(3);
 
   typeSpace();
@@ -1322,6 +1323,97 @@ test.each(['rows', 'match'] as const)(
     ).toBe(true);
   }
 );
+
+test.each(['cell', 'all', 'shortcut'] as const)(
+  'an edit followed immediately by Run via %s marks retained output while its check is pending',
+  async action => {
+    const screen = await render(
+      <Page
+        host={createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN})}
+        queryClient={new QueryClient()}
+        id={OTHER_ID}
+      />
+    );
+    await vi.waitFor(() => expect(state.checks).toHaveLength(1));
+    state.checks[0]!.resolve(successfulCheck(state.checks[0]!.notebook));
+    const runtime = state.runtimes[0]!;
+    await vi.waitFor(() => expect(runtime.host.run).toHaveBeenCalledTimes(1));
+    runtime.report({
+      channel: 'typerion-runtime',
+      type: 'cell-finished',
+      runId: 1,
+      name: 'other',
+      durationMs: 7,
+      exports: [{name: 'answer', preview: '81'}],
+      controls: []
+    });
+    const output = screen.getByRole('region', {name: 'Output of cell other'});
+    await expect.element(output).not.toHaveAttribute('data-outdated');
+    const editor = await readEditor('other');
+    const view = EditorView.findFromDOM(editor)!;
+    view.dispatch({changes: {from: view.state.doc.length, insert: '\nconsole.log(82);'}});
+    expect(output.element()).not.toHaveAttribute('data-outdated');
+    if (action === 'all') {
+      await pressRunAll();
+    } else if (action === 'cell') {
+      await userEvent.click(screen.getByRole('button', {name: 'Run cell other', exact: true}));
+    } else {
+      editor.focus();
+      const modifier = /Mac|iPhone|iPad/.test(navigator.platform) ? 'Meta' : 'Control';
+      await userEvent.keyboard(`{${modifier}>}{Enter}{/${modifier}}`);
+    }
+    await expect.element(output).toHaveAccessibleDescription('Replacing previous result…');
+    const header = screen.getByRole('article', {name: 'Cell other'}).element().querySelector('header')!;
+    expect(header.querySelector('[role="status"]')?.getAttribute('title')).toBe('Running…');
+    expect(output.element().textContent).toContain('81');
+    expect(getComputedStyle(output.element()).outlineStyle).toBe('none');
+    await vi.waitFor(() => expect(state.checks.length).toBeGreaterThan(1));
+    const latest = state.checks.at(-1)!;
+    latest.resolve(successfulCheck(latest.notebook));
+  }
+);
+
+test('retained results become edited only after the check debounce and stay edited through rechecking', async () => {
+  const screen = await render(
+    <Page
+      host={createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN})}
+      queryClient={new QueryClient()}
+      id={OTHER_ID}
+    />
+  );
+  await vi.waitFor(() => expect(state.checks).toHaveLength(1));
+  state.checks[0]!.resolve(successfulCheck(state.checks[0]!.notebook));
+  const runtime = state.runtimes[0]!;
+  await vi.waitFor(() => expect(runtime.host.run).toHaveBeenCalledTimes(1));
+  runtime.report({
+    channel: 'typerion-runtime',
+    type: 'cell-finished',
+    runId: 1,
+    name: 'other',
+    durationMs: 7,
+    exports: [{name: 'answer', preview: '81'}],
+    controls: []
+  });
+  const output = screen.getByRole('region', {name: 'Output of cell other'});
+  await expect.element(output).not.toHaveAttribute('data-outdated');
+  const view = EditorView.findFromDOM(await readEditor('other'))!;
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  view.dispatch({changes: {from: view.state.doc.length, insert: '\nconsole.log(82);'}});
+  await vi.advanceTimersByTimeAsync(CHECK_DELAY_MS - 1);
+  expect(output.element()).not.toHaveAttribute('data-outdated');
+  view.dispatch({changes: {from: view.state.doc.length, insert: '\nconsole.log(83);'}});
+  await vi.advanceTimersByTimeAsync(CHECK_DELAY_MS - 1);
+  expect(output.element()).not.toHaveAttribute('data-outdated');
+  await vi.advanceTimersByTimeAsync(1);
+  await expect.element(output).toHaveAttribute('data-outdated');
+  const latest = state.checks.at(-1)!;
+  latest.resolve(successfulCheck(latest.notebook));
+  await vi.advanceTimersByTimeAsync(CHECK_DELAY_MS);
+  expect(output.element()).toHaveAttribute('data-outdated');
+});
 
 /** The query's run, which found `columns`. */
 function finishedQuery(

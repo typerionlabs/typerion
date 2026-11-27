@@ -1,11 +1,10 @@
 import '#/index.css';
-import {expect, onTestFinished, test, vi} from 'vitest';
+import {expect, test} from 'vitest';
 import {render} from 'vitest-browser-react';
 
 import {ResultOutput} from '#/ResultOutput.tsx';
 import {applyRuntimeMessage, IDLE_RUN, NO_RUN} from '#/runStates.ts';
 import type {CellRun} from '#/runStates.ts';
-import {BUSY_DELAY_MS} from '#/statusSettler.ts';
 
 /*
  * Constants.
@@ -25,11 +24,7 @@ const GOOD = applyRuntimeMessage(NO_RUN, {
  * Tests.
  */
 
-test('a published record stays unmarked until a successful live result replaces it', async () => {
-  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
-  onTestFinished(() => {
-    vi.useRealTimers();
-  });
+test('a published result stays readable but is labeled as a replacement from the start of its first live run', async () => {
   const recorded = {...GOOD, completedRevision: 0};
   const draw = (run: CellRun) => (
     <ResultOutput cellName="a" run={run} label="overlay">
@@ -38,16 +33,12 @@ test('a published record stays unmarked until a successful live result replaces 
   );
   const screen = await render(draw(recorded));
   const output = screen.getByRole('region', {name: 'Output of cell a'});
-  await expect.element(output).not.toHaveAttribute('data-outdated');
-  expect(output.element().textContent).toBe('110');
+  expect(output.element()).not.toHaveAccessibleDescription();
   await screen.rerender(draw({...recorded, status: 'running'}));
-  vi.advanceTimersByTime(BUSY_DELAY_MS * 2);
-  await expect.element(output).not.toHaveAttribute('data-outdated');
-  await screen.rerender(draw({...recorded, status: 'failed', error: 'Failed'}));
-  await expect.element(output).not.toHaveAttribute('data-outdated');
+  expect(output.element()).toHaveAccessibleDescription('Replacing previous result…');
+  expect(screen.getByText('110').element().isConnected).toBe(true);
   await screen.rerender(draw(GOOD));
-  expect(output.element().textContent).toBe('110');
-  await expect.element(output).not.toHaveAttribute('data-outdated');
+  expect(output.element()).not.toHaveAccessibleDescription();
 });
 
 test('a first failed run has no earlier result to mark', async () => {

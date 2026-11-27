@@ -114,6 +114,8 @@ type RunSignatures =
 
 export type NotebookRun = {
   readonly cells: ReadonlyMap<string, CellRun>;
+  /** Run intent stays visible while checking and restoring the runtime before admission. */
+  readonly preparing: ReadonlyMap<symbol, ReadonlySet<string>>;
   readonly resultSources: ReadonlyMap<string, string>;
   readonly resultInputsByRun: ReadonlyMap<number, ResultInputs>;
   /** How an author would write each imported module the latest admitted run captured. */
@@ -190,6 +192,7 @@ export const IDLE_RUN: CellRun = {
 
 export const NO_RUN: NotebookRun = {
   cells: new Map(),
+  preparing: new Map(),
   resultSources: new Map(),
   resultInputsByRun: new Map(),
   spellingByModule: new Map(),
@@ -241,10 +244,15 @@ export function readPlannedSignatures(run: NotebookRun): ReadonlyMap<string, str
 }
 
 /**
- * Whether a cell waits its turn in a run that was sent, as the cells below the first do during Run all.
- * A cell running now is not waiting, even when a later run also queues it.
+ * Whether a cell has a request awaiting admission or execution. An admitted running cell is no
+ * longer queued unless a newer press is still being checked.
  */
 export function readCellTurn(run: NotebookRun, cellName: string): 'queued' | 'not queued' {
+  for (const names of run.preparing.values()) {
+    if (names.has(cellName)) {
+      return 'queued';
+    }
+  }
   if (run.cells.get(cellName)?.status === 'running') {
     return 'not queued';
   }

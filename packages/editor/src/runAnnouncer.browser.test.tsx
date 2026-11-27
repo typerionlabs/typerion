@@ -79,7 +79,7 @@ test(
 
     expect(
       await speakDuring(() => userEvent.click(page.getByRole('button', {name: 'Run cell chart'})))
-    ).toEqual(['Cell chart failed: Error: No chart today. 1 skipped.']);
+    ).toEqual(['Running cell chart.', 'Cell chart failed: Error: No chart today. 1 skipped.']);
     expect(readPoliteEntries()).toContain('Cell chart failed: Error: No chart today. 1 skipped.');
     await expect
       .element(
@@ -88,7 +88,7 @@ test(
       .toMatchTextContent(/No chart today\./);
     expect(
       await speakDuring(() => userEvent.click(page.getByRole('button', {name: 'Run cell apart'})))
-    ).toEqual(['Cell apart finished: four = 4']);
+    ).toEqual(['Running cell apart.', 'Cell apart finished: four = 4']);
     // `axe` schedules its audit with the platform's timers.
     vi.useRealTimers();
     expect((await axe.run(document.body)).violations).toEqual([]);
@@ -108,11 +108,17 @@ test(
     const text = page.getByRole('article', {name: 'Cell text'});
     const error = text.getByRole('group', {name: 'Error of cell text'});
     await expect.element(error).toMatchTextContent(/The live expression failed\./);
-    expect(await speakDuring(pressRunAll)).toEqual(['2 cells ran, 1 failed. First failure: text.']);
+    expect(await speakDuring(pressRunAll)).toEqual([
+      'Running all cells.',
+      '2 cells ran, 1 failed. First failure: text.'
+    ]);
     await userEvent.click(text.getByRole('button', {name: 'Edit text of cell text'}));
     await expect.element(text.getByRole('textbox', {name: 'Source of cell text'})).toBeVisible();
     await expect.element(error).toMatchTextContent(/The live expression failed\./);
-    expect(await speakDuring(pressRunAll)).toEqual(['2 cells ran, 1 failed. First failure: text.']);
+    expect(await speakDuring(pressRunAll)).toEqual([
+      'Running all cells.',
+      '2 cells ran, 1 failed. First failure: text.'
+    ]);
     await expect.element(error).toMatchTextContent(/The live expression failed\./);
   },
   TEST_TIMEOUT_MS
@@ -124,7 +130,7 @@ test(
     await openSettled(ONE_FAILURE, 4);
 
     const speech = await speakDuring(pressRunAll);
-    expect(speech).toEqual(['3 cells ran, 1 failed. First failure: chart. 1 skipped.']);
+    expect(speech).toEqual(['Running all cells.', '3 cells ran, 1 failed. First failure: chart. 1 skipped.']);
     expect(readPoliteEntries()).toContain(speech[0]);
   },
   TEST_TIMEOUT_MS
@@ -137,14 +143,17 @@ test(
     const clean = await openSettled(NO_FAILURE, 3);
     expect(await settleSpeech(opening)).toEqual(['No type errors']);
     const speech = await speakDuring(pressRunAll);
-    expect(speech).toEqual(['3 cells ran, none failed.']);
+    expect(speech).toEqual(['Running all cells.', '3 cells ran, none failed.']);
     expect(readPoliteEntries()).toContain(speech[0]);
     await clean.unmount();
 
     const failing = recordLiveSpeech();
     await openSettled(THREE_FAILURES, 4);
     expect(await settleSpeech(failing)).toEqual(['No type errors', '3 cells failed: chart, map and table.']);
-    expect(await speakDuring(pressRunAll)).toEqual(['4 cells ran, 3 failed. First failure: chart.']);
+    expect(await speakDuring(pressRunAll)).toEqual([
+      'Running all cells.',
+      '4 cells ran, 3 failed. First failure: chart.'
+    ]);
   },
   TEST_TIMEOUT_MS
 );
@@ -157,8 +166,9 @@ test(
 
     expect(
       await speakAfter(() => moveSlider(slider.element(), '{ArrowLeft}'), 'limit', /kept\s*=?\s*4$/)
-    ).toEqual(['Cell limit finished: kept = 4']);
+    ).toEqual(['Updating results.', 'Cell limit finished: kept = 4']);
     expect(await speakDuring(() => moveSlider(slider.element(), '{ArrowRight}{ArrowRight}'))).toEqual([
+      'Updating results.',
       'Cell limit failed.'
     ]);
   },
@@ -174,6 +184,7 @@ test(
     await expect.element(slider).toBeVisible();
 
     expect(await speakDuring(() => moveSlider(slider.element(), '{ArrowRight}'))).toEqual([
+      'Updating results.',
       'Cell limit failed.'
     ]);
     await expect.element(page.getByText(/Too much\./)).toBeVisible();
@@ -211,13 +222,13 @@ test(
     const run = page.getByRole('button', {name: 'Run cell answer'});
     for (const attempt of [1, 2]) {
       const speech = await speakDuring(() => userEvent.click(run));
-      expect(speech, `run ${attempt}`).toEqual(['Cell answer finished: 56']);
+      expect(speech, `run ${attempt}`).toEqual(['Running cell answer.', 'Cell answer finished: 56']);
       expect(readPoliteEntries()).toContain('Cell answer finished: 56');
       await expect.element(run).toHaveFocus();
     }
     expect(
       await speakDuring(() => userEvent.click(page.getByRole('button', {name: 'Run cell total'})))
-    ).toEqual(['Cell total finished: total = 56']);
+    ).toEqual(['Running cell total.', 'Cell total finished: total = 56']);
   },
   TEST_TIMEOUT_MS
 );
@@ -232,7 +243,7 @@ test(
       expect(
         await speakDuring(() => userEvent.click(page.getByRole('button', {name: 'Run cell bad'}))),
         `run ${attempt}`
-      ).toEqual(['Run stopped. 1 type error.']);
+      ).toEqual(['Running cell bad.', 'Run stopped. 1 type error.']);
     }
   },
   TEST_TIMEOUT_MS
@@ -242,7 +253,10 @@ test(
   'Run all on one cell reports its count and answer, with the named output after its source',
   async () => {
     await openSettled(notebookOf([['answer', 'console.log(7 * 8);']]), 1);
-    expect(await speakDuring(pressRunAll)).toEqual(['1 cell ran, none failed. Cell answer finished: 56']);
+    expect(await speakDuring(pressRunAll)).toEqual([
+      'Running all cells.',
+      '1 cell ran, none failed. Cell answer finished: 56'
+    ]);
     expect(readPoliteEntries()).toContain('1 cell ran, none failed. Cell answer finished: 56');
     const cell = page.getByRole('article', {name: 'Cell answer'});
     const source = cell.getByRole('textbox', {name: 'Source of cell answer'}).element();
@@ -293,11 +307,11 @@ async function speakDuring(act: () => Promise<unknown>): Promise<readonly string
     .poll(
       async () => {
         await observeDeferredSpeech();
-        return speech.read().length;
+        return speech.read().some(message => !/^(Running |Updating results)/.test(message));
       },
       {timeout: LOAD_TIMEOUT_MS}
     )
-    .toBeGreaterThan(0);
+    .toBe(true);
   return settleSpeech(speech);
 }
 

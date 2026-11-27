@@ -1904,12 +1904,11 @@ ${counted('apart')}
     await waitForExport('apart', 'runs', '2');
     expect(readExport('upper', 'runs')).toBe('1');
     expect(readExport('middle', 'runs')).toBe('1');
-    await expect
-      .element(readStatus('upper'))
-      .not.toHaveAttribute('title', expect.stringContaining('edited since'));
-    await expect
-      .element(readStatus('middle'))
-      .not.toHaveAttribute('title', expect.stringContaining('edited since'));
+    for (const name of ['upper', 'middle']) {
+      await expect
+        .element(page.getByRole('region', {name: `Output of cell ${name}`, exact: true}))
+        .not.toHaveAttribute('data-outdated');
+    }
 
     await replaceSource('upper', upper(7));
     await userEvent.click(page.getByRole('button', {name: 'Run cell middle', exact: true}));
@@ -1925,8 +1924,8 @@ ${counted('apart')}
     expect(readExport('apart', 'runs')).toBe('2');
     expect(readExport('apart', 'changed')).toBeUndefined();
     await expect
-      .element(readStatus('apart'))
-      .toHaveAttribute('title', expect.stringContaining('edited since'));
+      .element(page.getByRole('region', {name: 'Output of cell apart', exact: true}))
+      .toHaveAttribute('data-outdated');
     await userEvent.click(page.getByRole('button', {name: 'Run cell apart', exact: true}));
     await waitForExport('apart', 'runs', '3');
     await waitForExport('apart', 'changed', 'true');
@@ -2040,7 +2039,7 @@ export const value = rows.reduce((sum, row) => sum + row.amount, 0) * factor;
     const refusal = reader.getByRole('note', {name: 'Run stopped for cell reader'});
     const reason = 'Fix the values that don’t fit in cell data first.';
     await expect.element(refusal).toHaveTextContent(reason);
-    await expect.poll(() => speech.read()).toEqual([reason]);
+    await expect.poll(() => speech.read()).toEqual(['Running cell reader.', reason]);
 
     await replaceSource('upper', upperSource.replace('rows.length', 'rows.length * 2'));
     expect(readExport('upper', 'factor')).toBe('1');
@@ -2189,14 +2188,14 @@ test(
       .getByRole('note', {name: 'Run stopped for cell broken'});
     const reason = 'Fix the type errors in cell broken first.';
     await expect.element(report).toHaveTextContent(reason);
-    await expect.poll(() => speech.read()).toEqual([reason]);
+    await expect.poll(() => speech.read()).toEqual(['Running cell broken.', reason]);
     expect(readExport('apart', 'runs')).toBe('1');
 
     await editDataAmount(screen.getByRole('grid', {name: 'Data of cell first-data'}), '5');
     await waitForExport('first-reader', 'value', '5');
     await waitForExport('first-reader', 'runs', '3');
     await expect.element(report).toHaveTextContent(reason);
-    expect(speech.read()).toEqual([reason]);
+    expect(speech.read()).toEqual(['Running cell broken.', reason]);
     expect(readExport('second-reader', 'runs')).toBe('2');
     expect(readExport('apart', 'runs')).toBe('1');
   },

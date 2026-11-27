@@ -574,7 +574,7 @@ function StatusText({
 }) {
   const onPress = press.forText === status.text ? press.onPress : undefined;
   // A region that turns live as its text changes may go unheard, so the status never speaks itself.
-  useSpokenStatus(status.isSilent === true ? undefined : status.text);
+  useSpokenStatus(status);
   const forms = (
     <>
       <span className={statusFull}>
@@ -599,18 +599,23 @@ function StatusText({
 }
 
 /**
- * Speaks `text` as it changes to it, through the page's live region, which is there before any status
- * changes. A status that is already showing, or `undefined` for a silent one, says nothing.
+ * Speaks changed errors through the page's live region. Silent progress keeps the prior error heard,
+ * so a refused run does not announce that error twice.
  * @sideEffect Announces to screen readers.
  */
-function useSpokenStatus(text: string | undefined): void {
+function useSpokenStatus(status: CellStatus): void {
+  const text = status.isSilent === true ? undefined : status.text;
   const heard = useRef(text);
+  const isPending = status.tone === 'busy';
   useEffect(() => {
+    if (isPending) {
+      return;
+    }
     if (text !== undefined && text !== heard.current) {
       announce(text);
     }
     heard.current = text;
-  }, [text]);
+  }, [text, isPending]);
 }
 
 /**
@@ -1076,8 +1081,7 @@ const outputError = css({
  */
 
 /**
- * The status the header shows, changed only when there's something new to tell, so a quick run never
- * flashes "Running…" and a playing clock's runs don't churn a status a screen reader reads out.
+ * Settles repeated completion timings while a pending run always replaces the previous status.
  * @sideEffect Schedules the status's later changes, and cancels them on unmount.
  */
 function useSettledStatus(status: CellStatus, runStatus: CellRun['status']): CellStatus {
@@ -1089,7 +1093,7 @@ function useSettledStatus(status: CellStatus, runStatus: CellRun['status']): Cel
     settler.update({text, shortText, shortKind, tone, isSilent}, phase);
   }, [settler, text, shortText, shortKind, tone, isSilent, phase]);
   useEffect(() => settler.dispose, [settler]);
-  return shown;
+  return status.tone === 'busy' ? status : shown;
 }
 
 /*

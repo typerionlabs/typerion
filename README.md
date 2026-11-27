@@ -1827,16 +1827,24 @@ The notebook's check line reserves one line before its first result. Its visible
 left edge through pending states, results and changing timing digits. A separate live outcome omits
 timings, so routine rechecks with the same outcome stay quiet for screen readers.
 
-An explicit Run announces one polite outcome without moving focus. A single cell speaks a short
-console result or export value, or counts console lines, exports or table rows. Long results stay
-in the named output region after the cell's source. Run all counts the cells that ran, says whether
-any failed and names the first failure. A one-cell batch also includes its short outcome.
-A blocked run announces its type-error count, including on repeated presses. A control change speaks
-its settled short results, including a readout updated without rerunning its cell. Rapid changes
-coalesce, and later background updates stay quiet until the next interaction. New control-driven
-failures still name the failed cell once.
+An explicit Run announces that it is running, then one polite outcome without moving focus.
+A single cell speaks a short console result or export value, or counts console lines, exports or table
+rows. Long results stay in the named output region after the cell's source. Run all counts the cells
+that ran, says whether any failed and names the first failure. A one-cell batch includes its short outcome.
+A blocked run announces its type-error count, including on repeated presses. A control change announces
+“Updating results.”, then its settled short results, including a readout updated without rerunning its
+cell. Rapid changes coalesce, and later background updates stay quiet until the next interaction.
+New control-driven failures still name the failed cell once.
 Refusal reasons remain in a named note in the cell, and runtime errors in a named error group, without
 another live announcement. Both remain readable in a text cell's prose and editing modes.
+
+Run, Run all and the run shortcuts show Running immediately, including while checking the edited
+code. A retained result says “Replacing previous result…” until its replacement arrives. Input-driven
+reruns use the same result label when execution starts. Output stays mounted, without an outline or
+dimming. After the existing 250 ms typing pause, one caption beside the result reports an edit or a
+changed input. The header keeps the execution status and timing, without repeating that caption.
+`Editor/Cell states` in Storybook shows first runs, replacements, edits, changed inputs and failures.
+
 Data work coalesced with a refused cell run announces only new failures, not a second success summary.
 Cell deletion announces “Press again to delete.” once per attempt and keeps the menu open with
 “Confirm delete” as its visible action. Leaving an armed delete with Escape, an outside click, or

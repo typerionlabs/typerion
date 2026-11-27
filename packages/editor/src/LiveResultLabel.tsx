@@ -1,7 +1,6 @@
-import {useEffect, useId, useLayoutEffect, useRef, useState} from 'react';
+import {useId, useLayoutEffect, useRef} from 'react';
 
 import type {CellRun} from '#/runStates.ts';
-import {BUSY_DELAY_MS} from '#/statusSettler.ts';
 import type {PreparedTemplate} from '#/types/reader.ts';
 import {css} from '#styled-system/css/index.js';
 
@@ -10,7 +9,7 @@ import {css} from '#styled-system/css/index.js';
  */
 
 /**
- * Loads with live output while the result's content stays mounted.
+ * Names retained output while its content stays mounted.
  * @sideEffect Sets its output region's accessible description and outdated mark.
  */
 export default function LiveResultLabel({
@@ -33,7 +32,7 @@ export default function LiveResultLabel({
   const labelRef = useRef<HTMLSpanElement>(null);
   const descriptionId = useId();
   const isPending = run.status === 'running' || turn === 'queued';
-  const pendingReason = useHasSlowRun(isPending) ? 'Running again' : undefined;
+  const pendingReason = isPending ? 'Replacing previous result…' : undefined;
   const description = describeResultOutput(run, reason, pendingReason, textSource, prepared);
   const defaultLabel = label === 'heading' ? 'Output' : undefined;
   useLayoutEffect(() => {
@@ -82,26 +81,6 @@ const liveLabel = css({
 });
 
 /*
- * Hooks.
- */
-
-/** @sideEffect Delays a replacement mark and cancels it when a quick run finishes. */
-function useHasSlowRun(isPending: boolean): boolean {
-  const [pending, setPending] = useState({isPending, isSlow: false});
-  if (pending.isPending !== isPending) {
-    setPending({isPending, isSlow: false});
-  }
-  useEffect(() => {
-    if (!isPending) {
-      return;
-    }
-    const timer = window.setTimeout(() => setPending({isPending, isSlow: true}), BUSY_DELAY_MS);
-    return () => window.clearTimeout(timer);
-  }, [isPending]);
-  return isPending && pending.isSlow;
-}
-
-/*
  * Helpers.
  */
 
@@ -115,7 +94,13 @@ function describeResultOutput(
   if (!checkHasRetainedResult(run, textSource, prepared)) {
     return undefined;
   }
-  const outdated = describeEarlierResult(run, reason) ?? pendingReason;
+  if (pendingReason !== undefined) {
+    return pendingReason;
+  }
+  const outdated = describeEarlierResult(run, reason);
+  if (outdated === 'Source changed since this ran') {
+    return 'Edited since last run';
+  }
   return outdated === undefined ? undefined : `From an earlier run · ${outdated}`;
 }
 
@@ -125,18 +110,20 @@ function checkHasRetainedResult(
   textSource: string | undefined,
   prepared: PreparedTemplate | undefined
 ): boolean {
-  if (run.completedRevision === 0) {
+  const hasOutput = checkHasCodeOutput(run);
+  if (run.completedRevision === 0 && !hasOutput && run.text === undefined) {
     return false;
   }
-  if (
-    textSource === undefined ||
-    run.logs.length > 0 ||
-    run.controls.length > 0 ||
-    run.display !== undefined
-  ) {
+  if (textSource === undefined || hasOutput) {
     return true;
   }
   return checkHasTextResult(run.text?.expressions, prepared);
+}
+
+function checkHasCodeOutput(run: CellRun): boolean {
+  return (
+    run.logs.length > 0 || run.exports.length > 0 || run.controls.length > 0 || run.display !== undefined
+  );
 }
 
 function checkHasTextResult(

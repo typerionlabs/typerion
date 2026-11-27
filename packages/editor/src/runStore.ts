@@ -117,7 +117,8 @@ export function moveRunCellName(run: NotebookRun, from: string, to: string): Not
     key.startsWith(prefix) ? `${to}#${key.slice(prefix.length)}` : key;
   const sent = new Map([...run.sent].map(([key, value]) => [rename(key), value] as const));
   const unsent = new Set([...run.unsent].map(rename));
-  return {...forgetRunSignatures(run, [from, to]), cells, sent, unsent};
+  const preparing = movePreparingName(run, from, to);
+  return {...forgetRunSignatures(run, [from, to]), cells, sent, unsent, preparing};
 }
 
 /** A deleted cell leaves no output or pending reader move for a later reuse of its name. */
@@ -127,5 +128,22 @@ export function removeRunCell(run: NotebookRun, cellName: string): NotebookRun {
   const prefix = `${cellName}#`;
   const sent = new Map([...run.sent].filter(([key]) => !key.startsWith(prefix)));
   const unsent = new Set([...run.unsent].filter(key => !key.startsWith(prefix)));
-  return {...forgetRunSignatures(run, [cellName]), cells, sent, unsent};
+  const preparing = movePreparingName(run, cellName, undefined);
+  return {...forgetRunSignatures(run, [cellName]), cells, sent, unsent, preparing};
+}
+
+function movePreparingName(run: NotebookRun, from: string, to: string | undefined): NotebookRun['preparing'] {
+  const preparing = new Map(run.preparing);
+  for (const [request, names] of preparing) {
+    if (!names.has(from)) {
+      continue;
+    }
+    const moved = new Set(names);
+    moved.delete(from);
+    if (to !== undefined) {
+      moved.add(to);
+    }
+    preparing.set(request, moved);
+  }
+  return preparing;
 }

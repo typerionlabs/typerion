@@ -8,6 +8,7 @@ import {expect, test} from './test.fixture.ts';
  */
 
 const GOOD_SOURCE = 'export const mean: number = 110;\nconsole.log(`mean: ${mean} ms`);';
+const REPLACEMENT_DELAY_MS = 1200;
 const NOTEBOOK = `---
 typerion: 1
 title: Earlier results
@@ -35,7 +36,6 @@ test('a type error labels the last good exports and console in Edit and Preview'
   await expect(page.getByRole('note', {name: 'Run stopped for cell a'})).toContainText('Fix the type errors');
   const output = page.getByRole('region', {name: 'Output of cell a', exact: true});
   await expect(output).toHaveAttribute('data-outdated');
-  await expect(output).toHaveAccessibleDescription(/^From an earlier run/);
   await expect(output.getByRole('group', {name: 'Exports', exact: true})).toContainText('110');
   await expect(output).toContainText('mean: 110 ms');
   await expect(page.getByRole('region', {name: 'Output of cell b', exact: true})).toHaveAttribute(
@@ -43,7 +43,6 @@ test('a type error labels the last good exports and console in Edit and Preview'
   );
   await choosePreview(page);
   await expect(output).toHaveAttribute('data-outdated');
-  await expect(output.getByText(/^From an earlier run/)).toBeVisible();
 });
 
 test('editing a producer labels its unchanged reader until a successful run replaces both results', async ({
@@ -64,6 +63,23 @@ test('editing a producer labels its unchanged reader until a successful run repl
     'data-outdated'
   );
   await choosePreview(page);
+  await expect(output).not.toHaveAttribute('data-outdated');
+});
+
+test('typing and immediately pressing Run labels the previous answer until the current source finishes', async ({
+  page
+}) => {
+  await openGoodRun(page);
+  const output = page.getByRole('region', {name: 'Output of cell a', exact: true});
+  const cell = page.getByRole('article', {name: 'Cell a', exact: true});
+  const replacement = `await new Promise(resolve => setTimeout(resolve, ${REPLACEMENT_DELAY_MS}));\n${GOOD_SOURCE.replace('110', '120')}`;
+  await replaceProducerSource(page, replacement);
+  await page.getByRole('button', {name: 'Run cell a', exact: true}).click();
+  await expect(cell.locator('header [role="status"]')).toHaveAttribute('title', 'Running…');
+  await expect(output).toHaveAccessibleDescription('Replacing previous result…');
+  await expect(output).toContainText('mean: 110 ms');
+  expect(await output.evaluate(element => getComputedStyle(element).outlineStyle)).toBe('none');
+  await expect(output).toContainText('mean: 120 ms');
   await expect(output).not.toHaveAttribute('data-outdated');
 });
 

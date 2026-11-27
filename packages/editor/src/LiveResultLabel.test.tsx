@@ -1,12 +1,11 @@
 import '#/index.css';
 import axe from 'axe-core';
-import {expect, onTestFinished, test, vi} from 'vitest';
+import {expect, test} from 'vitest';
 import {render} from 'vitest-browser-react';
 
 import {ResultOutput} from '#/ResultOutput.tsx';
 import {IDLE_RUN} from '#/runStates.ts';
 import type {CellRun} from '#/runStates.ts';
-import {BUSY_DELAY_MS} from '#/statusSettler.ts';
 import {TextProse} from '#/TextProse.tsx';
 import {renderTextTemplate} from '#/textRendering.ts';
 import type {PreparedTextTemplate} from '#/textTemplate.ts';
@@ -46,8 +45,8 @@ test.each(STATES)(
       const before = result.element().getBoundingClientRect().toJSON();
       await screen.rerender(draw(run, reason));
       await expect.element(output).toHaveAttribute('data-outdated');
-      await expect.element(output).toHaveAccessibleDescription(/^From an earlier run/);
-      await expect.element(screen.getByText(/^From an earlier run/)).toBeVisible();
+      await expect.element(output).toHaveAccessibleDescription();
+      expect(getComputedStyle(output.element()).outlineStyle).toBe('none');
       expect(result.element().getBoundingClientRect().toJSON()).toEqual(before);
       expect((await axe.run(screen.container)).violations).toEqual([]);
       await screen.rerender(draw(GOOD));
@@ -59,42 +58,28 @@ test.each(STATES)(
   }
 );
 
-test('a quick replacement never flashes a mark, while a slow replacement marks until success', async () => {
-  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
-  onTestFinished(() => {
-    vi.useRealTimers();
-  });
-  const draw = (run: CellRun) => (
-    <ResultOutput cellName="a" run={run} label="heading">
-      <p>110</p>
-    </ResultOutput>
-  );
-  const screen = await render(draw(GOOD));
-  const output = screen.getByRole('region', {name: 'Output of cell a'}).element();
-  const marks = new Set<string>();
-  const observer = new MutationObserver(records => {
-    for (const record of records) {
-      if (record.attributeName === 'data-outdated' && output.hasAttribute('data-outdated')) {
-        marks.add(output.textContent ?? '');
-      }
-    }
-  });
-  observer.observe(output, {attributes: true});
-  try {
-    await screen.rerender(draw({...GOOD, status: 'running'}));
+test.each(['running', 'queued'] as const)(
+  '%s immediately replaces an edited result label and keeps its content mounted',
+  async pending => {
+    const edited = {...GOOD, outdated: 'Source changed since this ran'};
+    const draw = (run: CellRun, turn: 'queued' | 'not queued' = 'not queued') => (
+      <ResultOutput cellName="a" run={run} turn={turn} label="heading">
+        <p>110</p>
+      </ResultOutput>
+    );
+    const screen = await render(draw(edited));
+    const output = screen.getByRole('region', {name: 'Output of cell a'});
+    const value = screen.getByText('110').element();
+    const next = pending === 'running' ? {...edited, status: 'running' as const} : edited;
+    const turn = pending === 'queued' ? 'queued' : 'not queued';
+    await screen.rerender(draw(next, turn));
+    expect(output.element()).toHaveAccessibleDescription('Replacing previous result…');
+    expect(value.isConnected).toBe(true);
+    expect(getComputedStyle(output.element()).outlineStyle).toBe('none');
     await screen.rerender(draw({...GOOD, completedRevision: 2}));
-    vi.advanceTimersByTime(BUSY_DELAY_MS * 2);
-    expect(marks).toEqual(new Set());
-    await screen.rerender(draw({...GOOD, status: 'running'}));
-    vi.advanceTimersByTime(BUSY_DELAY_MS);
-    await expect.element(output).toHaveAttribute('data-outdated');
-    expect(output).toHaveAccessibleDescription('From an earlier run · Running again');
-    await screen.rerender(draw({...GOOD, completedRevision: 3}));
-    expect(output).not.toHaveAttribute('data-outdated');
-  } finally {
-    observer.disconnect();
+    await expect.element(output).not.toHaveAccessibleDescription();
   }
-});
+);
 
 test('prose that no longer shows a retained value is current without another run', async () => {
   const run: CellRun = {

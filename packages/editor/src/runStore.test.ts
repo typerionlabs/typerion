@@ -2,7 +2,7 @@ import type {RuntimeMessage} from '@typerionlabs/runtime';
 import {expect, test, vi} from 'vitest';
 
 import {prepareRunSignatures, prepareRunSources} from '#/readerProgram.ts';
-import {applyRuntimeMessage, readPlannedSignatures, sendControlValue} from '#/runStates.ts';
+import {applyRuntimeMessage, readCellTurn, readPlannedSignatures, sendControlValue} from '#/runStates.ts';
 import {createRunStore, moveRunCellName, removeRunCell} from '#/runStore.ts';
 
 /*
@@ -87,6 +87,17 @@ test('deletion clears successful and queued inputs before the same name is reuse
   store.update(run => removeRunCell(run, 'old'));
   expect(readPlannedSignatures(store.read()).has('old')).toBe(false);
   expect(readPlannedSignatures(store.read()).get('old-reader')).toBe('b');
+});
+
+test('run intent follows a renamed cell and leaves no pending state for a deleted name', () => {
+  const store = createRunStore();
+  store.update(run => ({...run, preparing: new Map([[Symbol(), new Set(['old', 'other'])]])}));
+  store.update(run => moveRunCellName(run, 'old', 'renamed'));
+  expect(readCellTurn(store.read(), 'old')).toBe('not queued');
+  expect(readCellTurn(store.read(), 'renamed')).toBe('queued');
+  store.update(run => removeRunCell(run, 'renamed'));
+  expect(readCellTurn(store.read(), 'renamed')).toBe('not queued');
+  expect(readCellTurn(store.read(), 'other')).toBe('queued');
 });
 
 test('a queued start keeps its completed source after an unrelated newer completion', () => {
