@@ -96,6 +96,8 @@ repeat {}
 \`\`\`
 `;
 
+const VIEW_FRAME_HEIGHT_PX = 120;
+
 const REFERENCE_CODE = 'export const count = 1;';
 const REFERENCE_NOTEBOOK = writeNotebookFile({
   title: 'References',
@@ -502,37 +504,40 @@ test('a cell read mode leaves out says so in its header, and the mark stands sti
   await expect.element(mark).not.toBeInTheDocument();
 });
 
-test('an empty output keeps its height from idle through running to finished', async () => {
-  await holdViewport(DESKTOP_PX);
-  const store = createEditorStore();
-  const view = (status: 'idle' | 'running' | 'finished') => (
-    <Provider store={store}>
-      <CellView
-        cell={{name: 'empty', language: 'ts', source: 'void 0;'}}
-        notebookExports={undefined}
-        renderSource={() => undefined}
-        links={IDLE_LINKS}
-        problems={[]}
-        run={{...IDLE_RUN, status}}
-        runBlock={undefined}
-        edits="unedited"
-        renderView={undefined}
-        figure={undefined}
-        authoring={IDLE_AUTHORING}
-        onStop={() => undefined}
-        onControlChange={() => undefined}
-        onInspectValue={async () => undefined}
-      />
-    </Provider>
-  );
-  const screen = await render(view('idle'));
-  const output = screen.getByRole('region', {name: 'Output of cell empty'});
-  const before = output.element().getBoundingClientRect().height;
-  await screen.rerender(view('running'));
-  expect(output.element().getBoundingClientRect().height).toBe(before);
-  await screen.rerender(view('finished'));
-  expect(output.element().getBoundingClientRect().height).toBe(before);
-});
+test.each([DESKTOP_PX, PHONE_PX])(
+  'an empty output keeps its height from idle through running to finished at $width px',
+  async viewport => {
+    await holdViewport(viewport);
+    const store = createEditorStore();
+    const view = (status: 'idle' | 'running' | 'finished') => (
+      <Provider store={store}>
+        <CellView
+          cell={{name: 'empty', language: 'ts', source: 'void 0;'}}
+          notebookExports={undefined}
+          renderSource={() => undefined}
+          links={IDLE_LINKS}
+          problems={[]}
+          run={{...IDLE_RUN, status}}
+          runBlock={undefined}
+          edits="unedited"
+          renderView={undefined}
+          figure={undefined}
+          authoring={IDLE_AUTHORING}
+          onStop={() => undefined}
+          onControlChange={() => undefined}
+          onInspectValue={async () => undefined}
+        />
+      </Provider>
+    );
+    const screen = await render(view('idle'));
+    const output = screen.getByRole('region', {name: 'Output of cell empty'});
+    const before = output.element().getBoundingClientRect().height;
+    await screen.rerender(view('running'));
+    expect(output.element().getBoundingClientRect().height).toBe(before);
+    await screen.rerender(view('finished'));
+    expect(output.element().getBoundingClientRect().height).toBe(before);
+  }
+);
 
 test('a code cell held by an empty file input shows the wait in place of its error, and its error once the wait ends', async () => {
   const cell = {name: 'reads', language: 'py' as const, source: 'print(missing_name)'};
@@ -1028,6 +1033,43 @@ test('live controls remain usable without opening prose editing and remain prese
   await expect.element(screen.getByRole('radio', {name: 'Stop'})).toBeVisible();
 });
 
+test('a retained view keeps the output height through idle, running and finished empty exports', async () => {
+  const runs = createRunStore();
+  const view = (
+    <figure aria-label="A drawing" style={{height: VIEW_FRAME_HEIGHT_PX, margin: 0}}>
+      A drawing
+    </figure>
+  );
+  const cell = (): ReactNode => (
+    <div style={{width: PHONE_PX.width}}>
+      <RunningCell language="ts" runs={runs} view={view} />
+    </div>
+  );
+  const screen = await render(cell());
+  await expect.element(screen.getByRole('figure', {name: 'A drawing'})).toBeVisible();
+  await document.fonts.ready;
+  const output = screen.getByRole('region', {name: 'Output of cell running'});
+  const height = output.element().getBoundingClientRect().height;
+  const messages: readonly RuntimeMessage[] = [
+    {channel: 'typerion-runtime', type: 'cell-started', runId: 1, name: 'running'},
+    {
+      channel: 'typerion-runtime',
+      type: 'cell-finished',
+      runId: 1,
+      name: 'running',
+      durationMs: 1,
+      exports: [],
+      controls: [],
+      display: undefined
+    }
+  ];
+  for (const message of messages) {
+    runs.update(run => applyRuntimeMessage(run, message));
+    await screen.rerender(cell());
+    expect(output.element().getBoundingClientRect().height).toBe(height);
+  }
+});
+
 test('a cell with controls and no view draws them where it always has, in its output before its result', async () => {
   const runs = createRunStore();
   runs.update(run =>
@@ -1106,8 +1148,8 @@ async function waitForText(locator: Locator, pattern: RegExp, timeout: number): 
   await vi.waitFor(() => expect(locator.element().textContent).toMatch(pattern), {timeout});
 }
 
-/** A cell whose run is under way. */
-function RunningCell({language, runs}: {language: CellLanguage; runs?: RunStore}) {
+/** A cell driven by runtime messages, with a slot for its retained view. */
+function RunningCell({language, runs, view}: {language: CellLanguage; runs?: RunStore; view?: ReactNode}) {
   const [store] = useState(createEditorStore);
   const [executionStore] = useState(() => {
     if (runs !== undefined) {
@@ -1135,7 +1177,7 @@ function RunningCell({language, runs}: {language: CellLanguage; runs?: RunStore}
         run={run}
         runBlock={undefined}
         edits="unedited"
-        renderView={undefined}
+        renderView={view === undefined ? undefined : () => view}
         figure={undefined}
         links={IDLE_LINKS}
         authoring={IDLE_AUTHORING}

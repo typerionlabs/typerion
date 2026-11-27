@@ -12,6 +12,7 @@ import {AppShell} from '#/AppShell.tsx';
 import {createDeferred} from '#/async.fixture.ts';
 import {createBrowserStore} from '#/createBrowserStore.ts';
 import {createMemoryHost, OTHER_ID, SAMPLE_ID, SAMPLE_OPENING} from '#/host.fixture.ts';
+import {NavigationPending} from '#/NavigationPending.tsx';
 import {PageFrame} from '#/PageFrame.tsx';
 import {SIDEBAR_CHROME} from '#/shellScript.ts';
 import type {EditorHost} from '#/types/host.ts';
@@ -115,6 +116,33 @@ test('initial group rows render without a mount fetch, then follow store changes
   });
   await expect.element(screen.getByRole('link', {name: 'Updated notebook', exact: true})).toBeVisible();
 });
+
+test.each([DESKTOP, PHONE])(
+  'a pending page keeps its existing shell responsive after completion at $width px',
+  async viewport => {
+    await prepareShell(viewport, 'closed');
+    const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+    const queryClient = new QueryClient();
+    const draw = (phase: 'pending' | 'ready') => (
+      <AppProvider host={host} queryClient={queryClient}>
+        <AppShell currentId={undefined}>
+          {phase === 'pending' ? (
+            <NavigationPending />
+          ) : (
+            <PageFrame title="Ready">
+              <p>The notebook is ready.</p>
+            </PageFrame>
+          )}
+        </AppShell>
+      </AppProvider>
+    );
+    const screen = await render(draw('pending'));
+    await screen.rerender(draw('ready'));
+    await screen.getByRole('button', {name: 'Show sidebar', exact: true}).click();
+    const role = viewport === PHONE ? 'dialog' : 'navigation';
+    await expect.element(screen.getByRole(role, {name: 'Your notebooks', exact: true})).toBeVisible();
+  }
+);
 
 test('a first-visit sidebar stays closed until its button or lasting shortcut toggles the stored column', async () => {
   await prepareShell(DESKTOP, 'closed');

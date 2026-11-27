@@ -40,19 +40,30 @@ test('a failed save shows at every width, beside a title it leaves room for', as
   const problems: string[] = [];
   for (let width = BAR_WIDEST_PX; width >= BAR_NARROWEST_PX; width -= BAR_STEP_PX) {
     await page.setViewportSize({width, height: BAR_HEIGHT_PX});
-    const box = await failure.boundingBox();
-    if (box === null || box.width === 0 || box.x + box.width > width + BAR_SLACK_PX) {
-      problems.push(`${width}: the failure is out of sight`);
-    }
-    const shown = await barTitle.evaluate(button => {
+    const geometry = await barTitle.evaluate(button => {
+      const failure = button.closest('[data-page-bar]')?.querySelector('[data-save-state="failed"]');
+      if (failure === null || failure === undefined) {
+        throw new Error('The page bar lost its failed-save status.');
+      }
+      const box = failure.getBoundingClientRect();
       const text =
         [button, ...button.querySelectorAll('*')].find(
           element => getComputedStyle(element).textOverflow === 'ellipsis'
         ) ?? button;
-      return {shown: text.getBoundingClientRect().width, whole: text.scrollWidth};
+      return {
+        failure: {width: box.width, right: box.right},
+        shown: text.getBoundingClientRect().width,
+        whole: text.scrollWidth
+      };
     });
-    if (width >= TITLE_ROOM_FROM_PX && shown.shown + BAR_SLACK_PX < Math.min(TITLE_MIN_PX, shown.whole)) {
-      problems.push(`${width}: the title shows only ${shown.shown} px`);
+    if (geometry.failure.width === 0 || geometry.failure.right > width + BAR_SLACK_PX) {
+      problems.push(`${width}: the failure is out of sight`);
+    }
+    if (
+      width >= TITLE_ROOM_FROM_PX &&
+      geometry.shown + BAR_SLACK_PX < Math.min(TITLE_MIN_PX, geometry.whole)
+    ) {
+      problems.push(`${width}: the title shows only ${geometry.shown} px`);
     }
   }
   expect(problems).toEqual([]);

@@ -50,6 +50,12 @@ import {css, cva} from '#styled-system/css/index.js';
 import {token} from '#styled-system/tokens/index.js';
 
 /*
+ * Types.
+ */
+
+type EmptyOutput = 'shown' | 'hidden';
+
+/*
  * Constants.
  */
 
@@ -203,7 +209,10 @@ export function CellView(props: {
   );
 }
 
-/** The runtime's output and controls, independent of the cell's source editor. */
+/**
+ * The runtime's output and controls, independent of the cell's source editor.
+ * A view owns its empty state so completion never removes an extra row below it.
+ */
 function CellOutputArea({
   cellName,
   run,
@@ -257,6 +266,7 @@ function CellOutputArea({
           fileWait={fileWait}
           figure={figure}
           inspection={inspection}
+          emptyOutput={renderView === undefined ? 'shown' : 'hidden'}
         />
       </OutputBoundary>
       {/* Last, so the output an author already sees never moves when the note arrives after a rerun. */}
@@ -743,16 +753,22 @@ function CellOutput({
   run,
   fileWait,
   figure,
-  inspection
+  inspection,
+  emptyOutput
 }: {
   cellName: string;
   run: CellRun;
   fileWait: string | undefined;
   figure: ReactNode | undefined;
   inspection: ValueInspection;
+  emptyOutput: EmptyOutput;
 }) {
   if (run.status === 'idle' && run.error === undefined) {
-    return <EmptyOutput>{RUN_HINT}</EmptyOutput>;
+    return (
+      <div className={outputBody}>
+        <EmptyOutputHint visibility={emptyOutput} text={RUN_HINT} />
+      </div>
+    );
   }
   if (fileWait !== undefined) {
     return (
@@ -772,7 +788,13 @@ function CellOutput({
       )}
       {error !== undefined && <CellError cellName={cellName} error={error} />}
       {figure}
-      <RunExports cellName={cellName} run={run} figure={figure} inspection={inspection} />
+      <RunExports
+        cellName={cellName}
+        run={run}
+        figure={figure}
+        inspection={inspection}
+        emptyOutput={emptyOutput}
+      />
       {run.leakedGlobals.length > 0 && <LeakedGlobalsNotice names={run.leakedGlobals} />}
       {run.logs.length > 0 && <ConsoleLog run={run} />}
     </div>
@@ -784,12 +806,14 @@ function RunExports({
   cellName,
   run,
   figure,
-  inspection
+  inspection,
+  emptyOutput
 }: {
   cellName: string;
   run: CellRun;
   figure: ReactNode | undefined;
   inspection: ValueInspection;
+  emptyOutput: EmptyOutput;
 }) {
   const exports = figure === undefined ? run.exports : run.exports.filter(entry => entry.name !== 'default');
   if (exports.length > 0) {
@@ -805,21 +829,29 @@ function RunExports({
       </div>
     );
   }
+  if (emptyOutput === 'hidden') {
+    return undefined;
+  }
   if (run.status === 'running' && figure === undefined) {
-    return <EmptyOutput />;
+    return <EmptyOutputHint />;
   }
   return run.status === 'finished' && figure === undefined ? (
-    <EmptyOutput>No exports.</EmptyOutput>
+    <EmptyOutputHint text="No exports." />
   ) : undefined;
 }
 
-/** Keeps the empty result's footprint when its run hint wraps. */
-function EmptyOutput({children}: {children?: string}) {
+/** Reserves the wrapped run hint while an empty result changes its label. */
+function EmptyOutputHint({text, visibility = 'shown'}: {text?: string; visibility?: EmptyOutput}) {
+  if (visibility === 'hidden') {
+    return undefined;
+  }
   return (
-    <p className={outputPlaceholder} aria-hidden={children === undefined}>
-      <span aria-hidden>{RUN_HINT}</span>
-      <span>{children ?? '\u00a0'}</span>
-    </p>
+    <div className={emptyOutputSlot}>
+      <p className={emptyOutputMeasure} aria-hidden="true">
+        {RUN_HINT}
+      </p>
+      <p className={outputPlaceholder}>{text}</p>
+    </div>
   );
 }
 
@@ -1062,12 +1094,13 @@ const outputBody = css({
 });
 
 const outputPlaceholder = css({
-  display: 'grid',
   fontSize: 'note',
-  color: 'text.muted',
-  '& > span': {gridArea: '1 / 1'},
-  '& > [aria-hidden]': {visibility: 'hidden'}
+  color: 'text.muted'
 });
+
+const emptyOutputSlot = css({display: 'grid', '& > *': {gridArea: '1 / 1'}});
+
+const emptyOutputMeasure = css({fontSize: 'note', visibility: 'hidden'});
 
 const outputNotice = css({fontSize: 'code', color: 'warning'});
 

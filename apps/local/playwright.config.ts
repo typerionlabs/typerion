@@ -76,6 +76,12 @@ export default defineConfig({
       name: 'phone',
       testIgnore: [
         'servers.spec.ts',
+        'libraryServer.spec.ts',
+        // Catalog results, keyboard chart marks and network recovery do not depend on a viewport.
+        'libraryNotebooks.spec.ts',
+        'nativeChartMarks.spec.ts',
+        'packageLoad.spec.ts',
+        'libraryLoad.spec.ts',
         'notebookImports.spec.ts',
         'chartFont.spec.ts',
         'chartZoom.spec.ts',

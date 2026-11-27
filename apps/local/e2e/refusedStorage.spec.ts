@@ -61,7 +61,7 @@ for (const {name, script} of REFUSING_BROWSERS) {
       page.getByRole('alert').filter({hasText: `Couldn’t open kept-nowhere.typerion.md: ${REFUSED}`})
     ).toBeVisible();
 
-    await page.goto('/drafts/abcdefghijklmnop/edit');
+    await gotoHydrated(page, '/drafts/abcdefghijklmnop/edit');
     await expect(page.getByRole('main').getByRole('alert').filter({hasText: REFUSED})).toBeVisible();
 
     const guide = await page.request.get('/guide/start.md');
