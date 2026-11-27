@@ -3,6 +3,7 @@ import type {DependencyResolver} from '@typerionlabs/compiler';
 import {createNotebookChecker} from '@typerionlabs/compiler/browser';
 import {computePublishedNotebookHash, readNotebookFile} from '@typerionlabs/format';
 import type {PublishedNotebookSnapshot} from '@typerionlabs/format';
+import {computeTextSha256} from '@typerionlabs/format/hash';
 import {RUNTIME_LOAD_MS} from '@typerionlabs/runtime';
 import {PAGE_RECORDER} from '@typerionlabs/runtime/page-recorder';
 import type {PageRecorder} from '@typerionlabs/runtime/page-recorder';
@@ -14,6 +15,7 @@ import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {commands, page, userEvent} from 'vitest/browser';
 
+import {createDeferred} from '#/async.fixture.ts';
 import {claimPageReload} from '#/lib/pageReload.ts';
 import {observeDeferredSpeech, recordLiveSpeech} from '#/liveSpeech.fixture.ts';
 import {NotebookReader} from '#/NotebookReader.tsx';
@@ -797,10 +799,15 @@ test(
 );
 
 test(
-  'a recorded reader shows a deferred figure’s box and data before its drawing, which it reads from its host',
+  'a recorded reader keeps its data and reserved box available while figure bytes are pending',
   async () => {
     const source = await prepare('```ts {#chart}\nexport const drawn = 1;\n```');
-    const hash = 'c'.repeat(64);
+    const json = JSON.stringify({
+      kind: 'svg',
+      markup: '<svg viewBox="0 0 100 100"><desc>Recorded rain</desc><rect width="50" height="80"/></svg>'
+    });
+    const hash = await computeTextSha256(json);
+    const drawing = createDeferred<string | undefined>();
     const record = recordOf([
       'chart',
       {
@@ -813,7 +820,6 @@ test(
         sizing: {display: [{fromWidth: 0, height: 120, slope: 0}]}
       }
     ]);
-    const files: string[] = [];
 
     const screen = await render(
       <NotebookReader
@@ -821,17 +827,17 @@ test(
         sandboxOrigin={SILENT_SANDBOX_ORIGIN}
         headingPlacement="pageEdge"
         record={record}
-        readRecordedFigure={async file => {
-          files.push(file);
-          return undefined;
-        }}
+        readRecordedFigure={async file => (file === hash ? drawing.promise : undefined)}
       />
     );
 
     await expect.element(screen.getByRole('button', {name: 'Show data'})).toBeVisible();
-    const figure = screen.getByText('Loading the figure…').element().closest('figure');
+    const figure = screen.container.querySelector('[data-display-cell="chart"]');
     expect(figure?.getBoundingClientRect().height).toBe(120);
-    await expect.poll(() => files).toEqual([hash]);
+    await userEvent.click(screen.getByRole('button', {name: 'Show data'}));
+    await expect.element(screen.getByRole('cell', {name: '1', exact: true})).toBeVisible();
+    drawing.resolve(json);
+    await screen.unmount();
   },
   TEST_TIMEOUT_MS
 );
