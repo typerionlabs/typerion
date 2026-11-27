@@ -228,11 +228,11 @@ Drafts prepare Markdown before the notebook first appears, so raw source never c
 height as it becomes prose. Editable headings use intrinsic text sizing to keep the same fractional
 geometry as Preview. Empty outputs reserve their text line during a run.
 Returning views and figures reuse their remembered height while the sandbox loads at the same column
-width. Figure frames load their libraries when their box nears the viewport or their cell has focus,
-then stay mounted when scrolled away. Focus also admits a figure that arrives after earlier output
-pushes its box off screen. Only a drawn figure updates its remembered height, never a pending loading report.
-A saved picture fits the recorded figure box until its live drawing reports. New output without a
-previous drawing can still change a cell's height without moving the content above it.
+width. Figures without a saved picture draw even below the viewport, so their descriptions do not
+depend on scrolling. A saved picture and its description appear immediately. Its live frame waits
+until the box nears the viewport or its cell has focus, then stays mounted when scrolled away.
+Only a drawn figure updates its remembered height, never a pending loading report.
+New output without a previous drawing can still change a cell's height without moving the content above it.
 
 A figure has 30 seconds to draw after its chart library loads. A library whose bytes stop arriving
 keeps its own 30-second stall deadline, then gets one fresh frame before offering **Retry**.

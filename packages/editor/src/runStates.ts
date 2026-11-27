@@ -75,10 +75,7 @@ export type CellRun = {
   readonly readout: string | undefined;
   /** The caption the cell's view set, as page text under it. */
   readonly caption: string | undefined;
-  /**
-   * The figure the cell's last run shows, which stays up while the cell runs again. A recorded figure
-   * may be deferred, its drawing loading apart as its frame nears the screen.
-   */
+  /** The figure the cell's last run shows, which stays up while the cell runs again. */
   readonly display: DisplayValue | DeferredFigure | undefined;
   /** A reader's recorded height of the cell's frames against their width, which each holds until it draws. */
   readonly sizing: RecordedCellSizing | undefined;

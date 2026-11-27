@@ -126,10 +126,7 @@ export function NotebookReader({
    * reader searches, sorts, filters and pages a recorded table before its cell runs.
    */
   readonly readRecordedTable?: ReadRecordedTable;
-  /**
-   * Reads a record's figure file by its hash, from wherever the host keeps the record. A record that
-   * defers its figures needs it: each figure's drawing then loads as its frame nears the screen.
-   */
+  /** Reads a record's figure file by its hash. Required for records with deferred figures. */
   readonly readRecordedFigure?: ReadRecordedFigure;
   /** The immutable SVG image of a recorded figure, available to the browser before hydration. */
   readonly recordedFigureImageURL?: (hash: string) => string | undefined;
