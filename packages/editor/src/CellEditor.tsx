@@ -1,11 +1,14 @@
 import type {Extension} from '@codemirror/state';
-import {useEffect, useEffectEvent, useLayoutEffect, useRef, useState} from 'react';
+import {Button, announce} from '@typerionlabs/ui';
+import {useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState} from 'react';
+import type {KeyboardEvent as ReactKeyboardEvent, ReactNode} from 'react';
 import {flushSync} from 'react-dom';
 
 import {EDITOR_PROMPTS} from '#/cellEditorPrompt.ts';
 import type {CellEditorLanguage, CellEditorView} from '#/cellEditorView.ts';
 import type {CellProblem} from '#/cellProblems.ts';
 import {EditorKeyboardHint, EDITOR_KEYBOARD_HINT_ID} from '#/EditorKeyboardHint.tsx';
+import {computeExampleSelection, readFirstCellExample} from '#/firstCellExample.ts';
 import {useKeyBindings} from '#/keyBindings.ts';
 import {trackCodeFocus} from '#/lib/codeFocus.ts';
 import {createNearScreenObserver} from '#/lib/nearScreen.ts';
@@ -30,6 +33,7 @@ type EditorBindings = {
 type StandInArrival = {
   entry: VimEntry | undefined;
   typed: readonly string[];
+  selection?: {from: number; to: number};
 };
 
 /*
@@ -55,7 +59,8 @@ export function CellEditor({
   readSource,
   problems,
   checkedSource,
-  links
+  links,
+  example
 }: {
   /** The canonical cell's opening text, not the editor's live source. */
   readonly cell: {
@@ -72,45 +77,62 @@ export function CellEditor({
    */
   readonly checkedSource: string | undefined;
   readonly links: CellEditorLinks<CellEditorView>;
+  /** Offered only in a fresh notebook's first cell. */
+  readonly example?: () => void;
 }) {
   const keyBindings = useEditorKeyBindings();
-  const {hostRef, view} = useMountedCellEditor(cell, readSource, links, keyBindings.bindings);
+  const onSourceChange = (source: string): void => {
+    example?.();
+    links.onSourceChange(source);
+  };
+  const {hostRef, view, insertExample} = useMountedCellEditor(
+    cell,
+    readSource,
+    {...links, onSourceChange},
+    keyBindings.bindings
+  );
+  const {suggestion, exampleHintId, dismissExample, acceptExample, handleKeyDown} = useCellExample(
+    cell,
+    readSource,
+    example,
+    source => insertExample(source)
+  );
+  const descriptionId = suggestion === undefined ? EDITOR_KEYBOARD_HINT_ID : exampleHintId;
   const isLoadingBindings = keyBindings.bindings === undefined && keyBindings.problem === undefined;
   useLayoutEffect(() => {
     view?.setKeyBindings(keyBindings.bindings);
   }, [view, keyBindings.bindings]);
+  useLayoutEffect(() => {
+    hostRef.current
+      ?.querySelector('.cm-content, [data-editor-stand-in]')
+      ?.setAttribute('aria-describedby', descriptionId);
+  }, [hostRef, view, descriptionId]);
   useEffect(() => {
     view?.relabel(computeEditorLabel(cell.name, cell.language));
   }, [view, cell.name, cell.language]);
 
-  const readIsCurrent = useEffectEvent(() => readSource() === checkedSource);
-  // The latest links' fix, read when a tooltip's button is pressed, so new links don't redraw underlines.
-  const applyFixRef = useRef(links.onApplyFix);
-  useLayoutEffect(() => {
-    applyFixRef.current = links.onApplyFix;
-  });
-  const hasFixes = links.onApplyFix !== undefined;
-  useEffect(() => {
-    if (view !== undefined && readIsCurrent()) {
-      view.showProblems(
-        problems,
-        hasFixes ? (problem, fix) => applyFixRef.current?.(problem, fix) : undefined
-      );
-    }
-  }, [view, problems, hasFixes]);
+  useEditorProblems(view, {readSource, checkedSource, problems, onApplyFix: links.onApplyFix});
 
   return (
-    <div className={editorHost} data-cell-editor="" aria-busy={isLoadingBindings}>
-      <div ref={hostRef}>
-        {view === undefined && (
-          <EditorStandIn
-            source={cell.source}
-            label={computeEditorLabel(cell.name, cell.language)}
-            language={cell.language}
-          />
-        )}
-      </div>
-      <EditorKeyboardHint placement="inline" />
+    <div
+      className={editorHost}
+      data-cell-editor=""
+      data-example={suggestion === undefined ? undefined : ''}
+      aria-busy={isLoadingBindings}
+      onPasteCapture={dismissExample}
+      onKeyDownCapture={handleKeyDown}
+    >
+      <ExampleEditor source={suggestion} hintId={exampleHintId} onAccept={acceptExample}>
+        <div ref={hostRef}>
+          {view === undefined && (
+            <EditorStandIn
+              source={cell.source}
+              label={computeEditorLabel(cell.name, cell.language)}
+              language={cell.language}
+            />
+          )}
+        </div>
+      </ExampleEditor>
       {isLoadingBindings && (
         <p className={standIn} role="status">
           Loading Vim key bindings…
@@ -122,6 +144,53 @@ export function CellEditor({
         </p>
       )}
     </div>
+  );
+}
+
+function ExampleEditor({
+  source,
+  hintId,
+  onAccept,
+  children
+}: {
+  source: string | undefined;
+  hintId: string;
+  onAccept: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <>
+      <div className={editorSurface}>
+        {children}
+        {source !== undefined && (
+          <div className={exampleGhost} aria-hidden="true" data-example-ghost="">
+            <div className={standInGutter} style={{visibility: 'hidden'}}>
+              {source.split('\n').map((_, index) => (
+                <div key={index}>{index + 1}</div>
+              ))}
+            </div>
+            <pre className={exampleCode}>
+              <code>{source}</code>
+            </pre>
+          </div>
+        )}
+      </div>
+      {source === undefined ? (
+        <EditorKeyboardHint placement="inline" />
+      ) : (
+        <div className={examplePrompt} role="note">
+          <span id={hintId} className={exampleDescription}>
+            Optional slider example. Tab accepts it. Escape then Tab moves on.
+          </span>
+          <span className={exampleShortcut} aria-hidden="true">
+            Tab to use this example.
+          </span>
+          <Button variant="quiet" size="sm" onPress={onAccept}>
+            Use this example
+          </Button>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -157,7 +226,15 @@ function EditorStandIn({
         aria-describedby={EDITOR_KEYBOARD_HINT_ID}
         data-language={language}
       >
-        <code>{prompt === undefined ? source : <span className={emptyPrompt}>{prompt}</span>}</code>
+        <code>
+          {prompt === undefined ? (
+            source
+          ) : (
+            <span className={emptyPrompt} data-empty-prompt="">
+              {prompt}
+            </span>
+          )}
+        </code>
       </pre>
     </div>
   );
@@ -175,6 +252,9 @@ const editorHost = css({
   minWidth: 'none',
   backgroundColor: 'code.bg',
   overflowAnchor: 'none',
+  '&[data-example] .cm-placeholder, &[data-example] [data-empty-prompt]': {
+    visibility: 'hidden'
+  },
   '&:has(.cm-content:focus-visible, [data-editor-stand-in]:focus-visible)': {
     outlineWidth: 'focusRing',
     outlineStyle: 'solid',
@@ -217,9 +297,142 @@ const standInCode = css({
 
 const emptyPrompt = css({color: 'text.muted'});
 
+const editorSurface = css({
+  display: 'grid',
+  minWidth: 'none',
+  '& > *': {gridArea: '1 / 1', minWidth: 'none'}
+});
+
+const exampleGhost = css({
+  position: 'relative',
+  display: 'flex',
+  paddingBlock: 'code',
+  overflowX: 'hidden',
+  pointerEvents: 'none',
+  color: 'text.muted',
+  fontFamily: 'code',
+  fontSize: 'code',
+  lineHeight: 'code',
+  _pointerCoarse: {fontSize: 'field'}
+});
+
+const exampleCode = css({
+  flex: '1',
+  minWidth: 'none',
+  paddingInline: 'code',
+  font: 'inherit',
+  whiteSpace: 'pre-wrap',
+  overflowWrap: 'anywhere',
+  tabSize: '2'
+});
+
+const exampleShortcut = css({_pointerCoarse: {display: 'none'}});
+
+const exampleDescription = css({srOnly: true});
+
+const examplePrompt = css({
+  display: 'flex',
+  alignItems: 'center',
+  flexWrap: 'wrap',
+  gap: 'control.gap',
+  paddingInline: 'code',
+  paddingBlock: 'control.gap',
+  color: 'text.muted',
+  fontFamily: 'body',
+  fontSize: 'hint'
+});
+
 /*
  * Hooks.
  */
+
+/** Keeps mapped underlines until a check catches up, without redrawing them when a fix callback changes. */
+function useEditorProblems(
+  view: CellEditorView | undefined,
+  {
+    readSource,
+    checkedSource,
+    problems,
+    onApplyFix
+  }: Pick<Parameters<typeof CellEditor>[0], 'readSource' | 'checkedSource' | 'problems'> & {
+    onApplyFix: CellEditorLinks['onApplyFix'];
+  }
+) {
+  const readIsCurrent = useEffectEvent(() => readSource() === checkedSource);
+  const applyFixRef = useRef(onApplyFix);
+  useLayoutEffect(() => {
+    applyFixRef.current = onApplyFix;
+  });
+  const hasFixes = onApplyFix !== undefined;
+  useEffect(() => {
+    if (view !== undefined && readIsCurrent()) {
+      view.showProblems(
+        problems,
+        hasFixes ? (problem, fix) => applyFixRef.current?.(problem, fix) : undefined
+      );
+    }
+  }, [view, problems, hasFixes]);
+}
+
+function useCellExample(
+  cell: Parameters<typeof CellEditor>[0]['cell'],
+  readSource: () => string,
+  onDismiss: (() => void) | undefined,
+  insert: (source: string) => void
+) {
+  const [hasEdited, setHasEdited] = useState(false);
+  const exampleHintId = useId();
+  const escapeTab = useRef(false);
+  const suggestion =
+    onDismiss !== undefined && !hasEdited && cell.source === ''
+      ? readFirstCellExample(cell.language)
+      : undefined;
+  const dismissExample = (): void => {
+    if (onDismiss !== undefined && !hasEdited) {
+      setHasEdited(true);
+      onDismiss();
+    }
+  };
+  const acceptExample = (): void => {
+    if (suggestion !== undefined && readSource() === '') {
+      dismissExample();
+      insert(suggestion);
+      announce('Example inserted.');
+    }
+  };
+  const handleKeyDown = (event: ReactKeyboardEvent): void => {
+    if (event.key === 'Escape') {
+      escapeTab.current = true;
+      return;
+    }
+    if (suggestion !== undefined && !escapeTab.current && checkAcceptsExample(event)) {
+      event.preventDefault();
+      event.stopPropagation();
+      acceptExample();
+    }
+    if (checkEditsSource(event)) {
+      dismissExample();
+    }
+    escapeTab.current = false;
+  };
+  return {suggestion, exampleHintId, dismissExample, acceptExample, handleKeyDown};
+}
+
+function checkAcceptsExample(event: ReactKeyboardEvent): boolean {
+  const hasModifier = [event.shiftKey, event.ctrlKey, event.metaKey, event.altKey].some(Boolean);
+  return event.key === 'Tab' && !hasModifier && !event.nativeEvent.isComposing && checkIsSourceTarget(event);
+}
+
+function checkEditsSource(event: ReactKeyboardEvent): boolean {
+  const isEditingKey = event.key.length === 1 || ['Backspace', 'Delete'].includes(event.key);
+  return isEditingKey && !event.ctrlKey && !event.metaKey && checkIsSourceTarget(event);
+}
+
+function checkIsSourceTarget(event: ReactKeyboardEvent): boolean {
+  return (
+    event.target instanceof Element && event.target.closest('.cm-content, [data-editor-stand-in]') !== null
+  );
+}
 
 /** Owns one editor mount, including focus and Vim arrivals while its module is still loading. */
 function useMountedCellEditor(
@@ -351,6 +564,9 @@ function useMountedCellEditor(
       }
       if (arrived.typed.length > 0) {
         mount.view.type(arrived.typed.join(''));
+        if (arrived.selection !== undefined) {
+          mount.view.reveal(arrived.selection, 'focus');
+        }
       }
       arrivals.current = {entry: undefined, typed: []};
       // A newer registry reveal wins over the stand-in arrival replayed above.
@@ -363,7 +579,17 @@ function useMountedCellEditor(
       setView(undefined);
     };
   }, [isWanted]);
-  return {hostRef, view};
+  const insertExample = (source: string): void => {
+    const selection = computeExampleSelection(source);
+    if (view !== undefined) {
+      view.type(source);
+      view.reveal(selection, 'focus');
+      return;
+    }
+    arrivals.current = {entry: undefined, typed: splitCharacters(source), selection};
+    setIsWanted(true);
+  };
+  return {hostRef, view, insertExample};
 }
 
 /**
