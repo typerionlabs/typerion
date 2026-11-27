@@ -207,7 +207,7 @@ function ReadOutput({
     <ResultOutput
       cellName={cell.name}
       run={run}
-      textSource={cell.language === 'md' ? cell.source : undefined}
+      language={cell.language}
       prepared={prepared}
       turn={turn}
       reason={reason}

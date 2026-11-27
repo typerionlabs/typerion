@@ -362,7 +362,7 @@ function TextCellView(
           <ResultOutput
             cellName={cellName}
             run={run}
-            textSource={sourceCell.source}
+            language="md"
             prepared={props.prepared}
             reason={readCellResultReason(props)}
             turn={props.turn}
@@ -378,7 +378,7 @@ function TextCellView(
           <ResultOutput
             cellName={cellName}
             run={run}
-            textSource={sourceCell.source}
+            language="md"
             prepared={props.prepared}
             reason={readCellResultReason(props)}
             turn={props.turn}

@@ -74,7 +74,6 @@ type AnnouncerState = {
   cellNames: ReadonlySet<string>;
   /** What a rerun nobody announced speaks: nothing until someone acts, then its failures. */
   unannounced: RunSpeech;
-  isActPending: boolean;
   lastActAt: number | undefined;
   resultTimer: ReturnType<typeof setTimeout> | undefined;
   readonly results: Map<string, string>;
@@ -127,7 +126,6 @@ function clearResults(state: AnnouncerState): void {
   state.lastActAt = undefined;
   state.resultTimer = undefined;
   state.results.clear();
-  state.isActPending = false;
 }
 
 /** @sideEffect Speaks the latest short result per cell once the interaction settles. */
@@ -137,7 +135,7 @@ function queueResult(
   result: string,
   speak: (message: string) => void
 ): void {
-  if (!state.isActPending) {
+  if (state.lastActAt === undefined) {
     return;
   }
   const short = readShortResult(result);
@@ -191,7 +189,6 @@ function createRunAnnouncer(runs: RunStore, speak: (message: string) => void): R
     spokenFailures: new Set(),
     cellNames: new Set(),
     unannounced: 'silent',
-    isActPending: false,
     lastActAt: undefined,
     resultTimer: undefined,
     results: new Map()
@@ -224,7 +221,6 @@ function createRunAnnouncer(runs: RunStore, speak: (message: string) => void): R
       const now = performance.now();
       const canSpeak = state.lastActAt === undefined || now - state.lastActAt >= RESULT_QUIET_MS;
       clearResults(state);
-      state.isActPending = true;
       state.lastActAt = now;
       if (canSpeak) {
         speak('Updating results.');

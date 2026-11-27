@@ -1,3 +1,4 @@
+import type {CellLanguage} from '@typerionlabs/format';
 import {useId} from 'react';
 import type {ReactNode} from 'react';
 
@@ -10,12 +11,12 @@ import {css, cx} from '#styled-system/css/index.js';
  * Components.
  */
 
-/** Keeps the caption slot mounted so interactive output keeps the same child order. */
+/** Labels retained output without changing its dimensions or dimming interactive controls. */
 export function ResultOutput({
   cellName,
   run,
   reason,
-  textSource,
+  language,
   prepared,
   turn = 'not queued',
   label,
@@ -25,7 +26,7 @@ export function ResultOutput({
   readonly cellName: string;
   readonly run: CellRun;
   readonly reason?: string | undefined;
-  readonly textSource?: string | undefined;
+  readonly language?: CellLanguage | undefined;
   readonly prepared?: PreparedTemplate | undefined;
   readonly turn?: CellTurn;
   readonly label: 'heading' | 'overlay';
@@ -33,8 +34,7 @@ export function ResultOutput({
   readonly children: ReactNode;
 }) {
   const descriptionId = useId();
-  const description = describeResultOutput(run, reason, turn, textSource, prepared);
-  const defaultLabel = label === 'heading' ? 'Output' : undefined;
+  const description = describeResultOutput(run, reason, turn, language, prepared);
   return (
     <section
       className={cx(result, className)}
@@ -42,13 +42,15 @@ export function ResultOutput({
       aria-describedby={description === undefined ? undefined : descriptionId}
       {...HELD_OUTPUT}
     >
-      <span
-        id={descriptionId}
-        className={cx(resultLabel, label === 'overlay' && overlayLabel)}
-        title={description}
-      >
-        {description ?? defaultLabel}
-      </span>
+      {(description !== undefined || label === 'heading') && (
+        <span
+          id={descriptionId}
+          className={cx(resultLabel, label === 'overlay' && overlayLabel)}
+          title={description}
+        >
+          {description ?? 'Output'}
+        </span>
+      )}
       {children}
     </section>
   );
@@ -93,10 +95,10 @@ function describeResultOutput(
   run: CellRun,
   reason: string | undefined,
   turn: CellTurn,
-  textSource: string | undefined,
+  language: CellLanguage | undefined,
   prepared: PreparedTemplate | undefined
 ): string | undefined {
-  if (!checkHasRetainedResult(run, textSource, prepared)) {
+  if (!checkHasRetainedResult(run, language, prepared)) {
     return undefined;
   }
   if (run.status === 'running' || turn !== 'not queued') {
@@ -112,18 +114,13 @@ function describeResultOutput(
 /** Prose can render its current source without using any previous run values. */
 function checkHasRetainedResult(
   run: CellRun,
-  textSource: string | undefined,
+  language: CellLanguage | undefined,
   prepared: PreparedTemplate | undefined
 ): boolean {
   if (run.completedRevision === 0 && !run.hasRecordedResult) {
     return false;
   }
-  if (
-    textSource === undefined ||
-    run.logs.length > 0 ||
-    run.controls.length > 0 ||
-    run.display !== undefined
-  ) {
+  if (language !== 'md' || run.logs.length > 0 || run.controls.length > 0 || run.display !== undefined) {
     return true;
   }
   return checkHasTextResult(run.text?.expressions, prepared);

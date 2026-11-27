@@ -155,7 +155,7 @@ test('prose that no longer shows a retained value is current without another run
     text: {expressions: ['cell.b.value'], values: ['110']}
   };
   const draw = (prepared: PreparedTextTemplate) => (
-    <ResultOutput cellName="a" run={run} label="overlay" textSource={prepared.source} prepared={prepared}>
+    <ResultOutput cellName="a" run={run} label="overlay" language="md" prepared={prepared}>
       <TextProse source={prepared.source} prepared={prepared} output={run.text} mode="article" />
     </ResultOutput>
   );
@@ -179,7 +179,7 @@ test.each([
     text: {expressions: ['cell.b.value'], values: ['110']}
   };
   const draw = (prepared: PreparedTextTemplate) => (
-    <ResultOutput cellName="a" run={run} label="overlay" textSource={prepared.source} prepared={prepared}>
+    <ResultOutput cellName="a" run={run} label="overlay" language="md" prepared={prepared}>
       <p>Retained output</p>
     </ResultOutput>
   );
