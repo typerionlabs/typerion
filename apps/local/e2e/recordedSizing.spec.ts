@@ -275,24 +275,28 @@ async function readShifts(page: Page): Promise<readonly Shift[]> {
  * @sideEffect Waits on the page.
  */
 async function waitForScreen(page: Page): Promise<void> {
-  await page.waitForFunction(
-    () =>
-      [
-        ...document.querySelectorAll<HTMLIFrameElement>(
-          'iframe[title^="View of cell "], iframe[title^="Figure of cell "]'
-        )
-      ]
+  await waitForStillPage(page);
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const titles = await page
+    .locator('iframe[title^="View of cell "], iframe[title^="Figure of cell "]')
+    .evaluateAll(frames =>
+      frames
         .filter(frame => {
           const {top, bottom} = frame.getBoundingClientRect();
           return bottom > 0 && top < window.innerHeight;
         })
-        .every(frame => /--(?:view|frame)-height:\s*\d/.test(frame.style.cssText)),
-    undefined,
-    {timeout: DRAW_MS}
-  );
-  await Promise.all(
-    page.frames().map(frame => frame.evaluate(() => document.fonts.ready.then(() => undefined)))
-  );
+        .map(frame => frame.getAttribute('title'))
+    );
+  for (const title of titles) {
+    const frame = page.locator(`iframe[title="${title}"]`);
+    // A height report belongs to the drawn document, not its initial blank or boot page. Offscreen
+    // frames may still be navigating and are awaited when reached.
+    await expect(frame).toHaveAttribute('style', /--(?:view|frame)-height:\s*\d/, {timeout: DRAW_MS});
+    await frame
+      .contentFrame()
+      .locator('html')
+      .evaluate(element => element.ownerDocument.fonts.ready.then(() => undefined));
+  }
   await waitForStillPage(page);
 }
 

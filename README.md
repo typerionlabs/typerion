@@ -881,8 +881,10 @@ other frames reads, with its heights. A host gives the reading
 test fails when a record is missing, of other source, or misses a file. A record measured with other
 frames passes there with a warning that names it. `apps/local/e2e/recordedSizing.spec.ts`, in the full
 e2e run, checks every recorded frame height against the live frame within a pixel, and fails once a
-change to the frames moves one. Run `records:write` then, or whenever the warning is convenient to
-clear.
+change to the frames moves one. Its scrolling checks wait for each onscreen frame's drawn height before
+reading that document's fonts. Offscreen frames can still be loading their initial document. Layout
+shifts remain observed from navigation onward. Run `records:write` when a recorded height drifts, or
+whenever the warning is convenient to clear.
 
 `/examples/forecast`, "Live earthquakes", fetches the past day's events from USGS's public-domain feed,
 which needs no key and allows any origin, each time a reader reaches it. A failed fetch says why and
