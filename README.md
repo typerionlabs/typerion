@@ -70,13 +70,18 @@ label must keep its first letters once it overflows.
 
 E2e startup opens a disposable draft before timed cases, so cold dev-server compilation does not consume
 their assertion time. Each case still starts with its own browser storage.
+Page actions time out after 30 seconds, independently of longer language-startup test budgets.
+
+E2e source replacements select all with `ControlOrMeta+A` before `keyboard.insertText()`, so CodeMirror
+receives the selection change. Playwright's `fill()` can insert beside its existing source instead.
 
 `runScheduling.spec.ts` runs only on desktop Chromium, with real Python and R lanes. It checks
 non-reader progress, newer-run replacement, coherent diamond reads and rapid three-language slider moves.
 
 `chartDetails.spec.ts` covers native Python and R Sankey bands and node names, Matplotlib contour
 range controls, and heat-map details that stay open between cells and close when the pointer leaves.
-It runs on desktop Chromium, phone Chromium and WebKit.
+It runs on desktop Chromium, phone Chromium and WebKit. A contour's diagonal mouse drag, or held
+touch drag on a phone, updates both axes without applying the sliders' direction rule.
 The host relays a mouse's exit when the sandbox document misses its leave event.
 
 `graphics.spec.ts` moves the shared slider and compares rendered pixels for Canvas 2D, SVG, PixiJS
@@ -426,11 +431,13 @@ Put `EARLY_INPUT_SCRIPT` in the page's head to preserve native input across hydr
 Disabling discards pending typing and gestures, including a touch begun before hydration.
 Enabling needs a fresh move and never replays an early move or a value the owner refused.
 
-Horizontal sliders use `touch-action: pan-y` on their track and thumbs. A vertical swipe starting
-anywhere on a single or paired slider scrolls the page without changing its value. A horizontal drag
-or a released tap sets the value, including a tap on the track. Keyboard and mouse input stay unchanged.
-`controlGestures.touch.spec.ts` checks the published Python example's control, typed value and rendered
-Python output with native phone touch gestures.
+Horizontal sliders use `touch-action: pan-y` on their track and thumbs. A swipe that starts mostly
+vertical anywhere on a single or paired slider scrolls the page without changing its value. A drag
+that starts horizontally keeps editing through later vertical drift. A released tap also sets the
+value, including a tap on the track. Keyboard and mouse input stay unchanged.
+`controlGestures.touch.spec.ts` checks vertical scrolling, track taps, and the published Python
+example's control and output. `controlAnchor.spec.ts` checks horizontal-first dragging through drift
+while reactive output changes height.
 
 Losing the window or changing page visibility ends a slider drag. Returning needs a fresh press.
 The same loss releases a dismissed `Toggletip`'s outside-click guard, so the next activation still works.
@@ -1155,6 +1162,9 @@ before running again. Python requests cancellation of earlier background tasks f
 incarnation before its new body starts. Kept cells keep their tasks. Queued requests run in order
 rather than cancelling earlier work.
 Published readers and the CLI keep their existing execution rules.
+
+Python cells using `asyncio.Event.wait()` only as a barrier can discard its `True` result with
+`_ = await event.wait()`, keeping the wait from producing an unshown-value hint.
 
 A held cell keeps its last run, frame, controls and picks until execution replaces them. An editor
 cell without readable compiled JavaScript uses a `RunCell` with `kind: 'held'`, its name and optional

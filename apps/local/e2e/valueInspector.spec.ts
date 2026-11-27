@@ -166,9 +166,9 @@ test('following the page-element hint adds a working HTML view and survives reop
   if (importView === undefined || appendChart === undefined || appendControl === undefined) {
     throw new Error('The element hint must give the import and append calls to paste.');
   }
-  await page
-    .getByRole('textbox', {name: 'Source of cell chart', exact: true})
-    .fill(`${importView}\n${source}\n${appendControl}\n${appendChart}`);
+  await cell.getByRole('textbox', {name: 'Source of cell chart', exact: true}).click();
+  await page.keyboard.press('ControlOrMeta+A');
+  await page.keyboard.insertText(`${importView}\n${source}\n${appendControl}\n${appendChart}`);
   await cell.getByRole('button', {name: 'Add HTML view', exact: true}).click();
   await page.getByRole('button', {name: 'Run cell chart', exact: true}).click();
   const view = page.frameLocator('iframe[title="View of cell chart"]');

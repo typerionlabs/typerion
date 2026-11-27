@@ -33,6 +33,9 @@ export const RUNTIME_FILES_SPEC = '**/runtimeFiles.spec.ts';
 /** Native-language startup can contend with another run. Latency assertions stay in `@timing` tests. */
 const ASSERTION_WAIT_MS = 30_000;
 
+/** A long interpreter startup budget must not leave page actions waiting for the whole test. */
+const ACTION_WAIT_MS = 30_000;
+
 /*
  * Config.
  */
@@ -45,7 +48,7 @@ export default defineConfig({
   reporter: [['list'], [fileURLToPath(new URL('./e2e/testAssets.reporter.ts', import.meta.url))]],
   // Each browser's first check loads the checker's WebAssembly.
   timeout: 90_000,
-  use: {baseURL: BASE_URL, trace: 'retain-on-failure'},
+  use: {baseURL: BASE_URL, trace: 'retain-on-failure', actionTimeout: ACTION_WAIT_MS},
   projects: [
     {...DESKTOP, testIgnore: ['**/*.touch.spec.ts', ...BUILT_APP_SPECS, RUNTIME_FILES_SPEC]},
     {
