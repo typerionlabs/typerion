@@ -10,6 +10,7 @@ export {LibraryIndex} from '#/LibraryIndex.tsx';
 export type {IndexSection} from '#/LibraryIndex.tsx';
 export {LibraryPage} from '#/LibraryPage.tsx';
 export type {LibraryPageArticle} from '#/LibraryPage.tsx';
+export {NavigationPending} from '#/NavigationPending.tsx';
 export {OpenNotebookFile} from '#/OpenNotebookFile.tsx';
 export type {OtherNotebook} from '#/otherNotebook.ts';
 export {PageFrame} from '#/PageFrame.tsx';

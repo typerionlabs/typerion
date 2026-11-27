@@ -173,7 +173,6 @@ export default defineConfig({
           // A late font changes `ch`, so the opening and loaded description share a font-independent cap.
           lede: {value: '{sizes.readableColumn}'},
           heroLine: {value: '{sizes.heroLineBox}'},
-          fill: {value: '{sizes.pct100}'},
           contentFit: {value: '{sizes.fitContent}'},
           contentMax: {value: '{sizes.maxContent}'},
           dataGrid: {

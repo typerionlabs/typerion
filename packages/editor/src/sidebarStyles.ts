@@ -56,7 +56,7 @@ const actions = css({
   display: 'flex',
   flexDirection: 'column',
   gap: 'sidebar.rowGap',
-  '& :is(button, [data-pending-action])': {
+  '& :is(button, [data-native-control], [data-pending-action])': {
     justifyContent: 'flex-start',
     gap: 'row.gap',
     fontSize: 'row',
