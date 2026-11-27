@@ -64,6 +64,22 @@ describe('unsupported import schemes', () => {
       'ts2307'
     ]);
   });
+  it('replaces Node installation advice but preserves ordinary missing-name diagnostics', () => {
+    const problems = ['node:fs', 'Buffer'].map(name => ({
+      kind: 'notebook' as const,
+      severity: 'error' as const,
+      code: 'ts2591',
+      message: `Cannot find name '${name}'. Do you need to install type definitions for node?`
+    }));
+    const described = relabelPackageFailures(problems, computeAcquisition([], {}));
+    expect(described[0]).toMatchObject({
+      severity: 'error',
+      code: 'unsupported-import',
+      message:
+        'Node built-ins are not available in the browser. Import a browser-compatible npm package by name instead.'
+    });
+    expect(described[1]).toEqual(problems[1]);
+  });
 });
 
 describe('computeLockAdditions', () => {
@@ -102,6 +118,43 @@ describe('computePackageWarnings', () => {
       {from: 14, to: 21},
       {from: 39, to: 46}
     ]);
+  });
+
+  it.each([
+    {
+      typesPath: undefined,
+      isTypesTruncated: false,
+      message:
+        '`noop3` has no type declarations. Its values have type `any`, so the checker can’t catch mistakes in how this cell uses them.'
+    },
+    {
+      typesPath: undefined,
+      isTypesTruncated: true,
+      message:
+        'The type declarations for `noop3` are too large to check. Its values have type `any`, so the checker can’t catch mistakes in how this cell uses them.'
+    },
+    {
+      typesPath: 'noop3.d.ts',
+      isTypesTruncated: true,
+      message:
+        'The type declarations for `noop3` are too large to check completely. Some of its types may be missing or `any`.'
+    }
+  ])('describes missing and incomplete types: $typesPath, $isTypesTruncated', ({message, ...metadata}) => {
+    const cell: Cell = {
+      language: 'ts',
+      name: 'example',
+      source: "import data from 'noop3';",
+      read: undefined,
+      classes: [],
+      attributes: [],
+      shell: undefined
+    };
+    const acquisition = computeAcquisition(['noop3'], {noop3: '1.0.0'});
+    const packages = new Map(acquisition.getPackages());
+    packages.set('noop3', {specifier: 'noop3', moduleUrl: 'https://esm.sh/noop3', ...metadata});
+    const warnings = computePackageWarnings([cell], ['noop3'], {...acquisition, getPackages: () => packages});
+
+    expect(warnings).toEqual([expect.objectContaining({severity: 'warning', message})]);
   });
 });
 

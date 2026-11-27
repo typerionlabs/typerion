@@ -25,6 +25,7 @@ import {ConsoleLogList, useIsLongRunning} from '#/cellRuntimeView.tsx';
 import {computeCellStatus} from '#/cellStatus.ts';
 import type {CellStatus} from '#/cellStatus.ts';
 import {computeChangeMarkName} from '#/changeMarks.ts';
+import {DiagnosticText} from '#/DiagnosticText.tsx';
 import {useCellAnchor} from '#/lib/cellAnchor.ts';
 import {HELD_OUTPUT, heldOutputStyles} from '#/lib/controlAnchors.ts';
 import {HEADER_WORD} from '#/lib/headerText.ts';
@@ -714,7 +715,7 @@ function ProblemList({
               </Button>
             )}
           </span>
-          <span>{problem.message}</span>
+          <DiagnosticText message={problem.message} />
           {problem.code !== undefined && <span className={problemCode}>{problem.code}</span>}
           {onApplyFix !== undefined && (problem.fixes ?? []).length > 0 && (
             <span className={problemFixes}>
@@ -1000,8 +1001,8 @@ const problemList = css({
 });
 
 const problemItem = css({
-  display: 'flex',
-  flexWrap: 'wrap',
+  display: 'grid',
+  gridTemplateColumns: 'auto minmax(0, 1fr) auto',
   alignItems: 'baseline',
   columnGap: 'problems.column',
   color: 'text',
@@ -1020,7 +1021,7 @@ const problemFixes = css({
   display: 'flex',
   flexWrap: 'wrap',
   gap: 'problems.gap',
-  flexBasis: 'fill',
+  gridColumn: '2 / -1',
   _pointerCoarse: {rowGap: 'problems.coarseRow'}
 });
 

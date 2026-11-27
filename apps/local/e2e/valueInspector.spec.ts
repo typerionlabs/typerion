@@ -102,6 +102,28 @@ export const sigma = rows[1].value;
   await expect(imported.getByRole('row', {name: /^sigma = /})).toContainText('5.670374419 × 10⁻⁸');
 });
 
+test('the Observable slider fix preserves the initial value and produces a working control', async ({
+  page
+}) => {
+  await openNotebookText(
+    page,
+    'slider-options.typerion.md',
+    `${HEADER}\n\`\`\`ts {#multiplier}\nimport {slider} from 'typerion:input';\nexport const multiplier = slider([0, 3], {value: 1, step: 0.1, label: 'Multiplier'});\n\`\`\`\n`
+  );
+  const cell = page.getByRole('article', {name: 'Cell multiplier', exact: true});
+  await cell.getByRole('button', {name: 'Use slider options object', exact: true}).click();
+  await expect(cell.getByRole('textbox', {name: 'Source of cell multiplier', exact: true})).toContainText(
+    "slider({min: 0, max: 3, value: 1, step: 0.1, label: 'Multiplier'})"
+  );
+  await expect(page.getByText('No type errors', {exact: true})).toBeVisible();
+  await runCell(page, 'multiplier');
+  const value = cell.getByRole('spinbutton', {name: 'Multiplier', exact: true});
+  await expect(value).toHaveValue('1');
+  await value.focus();
+  await page.keyboard.press('ArrowUp');
+  await expect(value).toHaveValue('1.1');
+});
+
 test('exported Plot and Inputs elements explain the view without drawing, in edit and read mode', async ({
   page
 }) => {
@@ -158,10 +180,10 @@ test('following the page-element hint adds a working HTML view and survives reop
   );
   await runCell(page, 'chart');
   const cell = page.getByRole('article', {name: 'Cell chart', exact: true});
-  const hint = await cell.getByText(/A page element.*view\.append\(chart\)/).innerText();
+  const hint = await cell.getByText(/view\.append\(chart\)/).innerText();
   const importView = hint.match(/import \{view\} from '[^']+'/)?.[0];
   const appendChart = hint.match(/view\.append\(chart\)/)?.[0];
-  const controlHint = await cell.getByText(/A page element.*view\.append\(multiplier\)/).innerText();
+  const controlHint = await cell.getByText(/view\.append\(multiplier\)/).innerText();
   const appendControl = controlHint.match(/view\.append\(multiplier\)/)?.[0];
   if (importView === undefined || appendChart === undefined || appendControl === undefined) {
     throw new Error('The element hint must give the import and append calls to paste.');

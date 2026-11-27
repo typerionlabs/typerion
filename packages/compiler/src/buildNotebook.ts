@@ -70,10 +70,12 @@ import {
   readLockedVersions,
   relabelPackageFailures
 } from '#/npmPackages.ts';
+import {describeObservableSlider} from '#/observableSlider.ts';
 import {computeTypeScriptFixes} from '#/problemFixes.ts';
 import {computeCellModule, PYTHON_TYPE_CODE_PREFIX} from '#/pythonChecker/pythonProject.ts';
 import {computeTypeScriptStub} from '#/pythonChecker/typeScriptStubs.ts';
 import {computeRUnsharedProblems, listRUnsharedTypeScriptOwners} from '#/rUnshared.ts';
+import {describeComputedPythonShares, describeUnsharedValue} from '#/shareHints.ts';
 import {
   computeSqlNonTableProblems,
   computeSqlTableProblems,
@@ -1018,14 +1020,12 @@ function placeCellDiagnostics(
         cell: cell.name,
         range,
         ...described,
-        message: hasDynamicExports
-          ? `The checker cannot determine cell ${owner}'s exports because its \`__all__\` is computed. Use a literal list or tuple of names.`
-          : (describeTypeScriptCodeImport(diagnostic.text, layout, imports) ?? described.message)
+        message:
+          hasDynamicExports && owner !== undefined
+            ? describeComputedPythonShares(owner)
+            : (describeTypeScriptCodeImport(diagnostic.text, layout, imports) ?? described.message)
       };
-      // A text cell's code is copied into its module, so a fix's edits there don't map back as they are.
-      return module.kind === 'source'
-        ? withFixes(problem, computeTypeScriptFixes(diagnostic, cell, layout))
-        : problem;
+      return withCellFixes(problem, diagnostic, cell, layout);
     });
   }
   const isGenerated = diagnostics.some(diagnostic => {
@@ -1116,6 +1116,33 @@ function withFixes(problem: CompileProblem, fixes: readonly ProblemFix[]): Compi
   return fixes.length === 0 ? problem : {...problem, fixes};
 }
 
+function withCellFixes(
+  problem: CompileProblem,
+  diagnostic: TypeScriptDiagnostic,
+  cell: ProgramCell,
+  layout: NotebookProgram
+): CompileProblem {
+  // A text cell's fixes target generated code, whose edits do not map back to the author's prose.
+  if (cell.module.kind !== 'source') {
+    return problem;
+  }
+  const slider = describeObservableSlider(diagnostic, cell.source);
+  if (slider !== undefined) {
+    return withFixes({...problem, message: slider.message}, slider.fixes);
+  }
+  const fixes = computeTypeScriptFixes(diagnostic, cell, layout);
+  const shared = fixes.find(fix => fix.kind === 'share');
+  if (shared === undefined) {
+    return withFixes(problem, fixes);
+  }
+  const owner = layout.sharedModules.find(module => module.cell === shared.cell);
+  return {
+    ...problem,
+    message: describeUnsharedValue(shared.cell, shared.name, owner?.language === 'py' ? 'py' : 'ts'),
+    fixes
+  };
+}
+
 function describeDiagnostic(
   diagnostic: TypeScriptDiagnostic
 ): Pick<CompileProblem, 'severity' | 'code' | 'message'> {
@@ -1188,7 +1215,7 @@ function computeLineIndex(lineStarts: readonly number[], offset: number): number
 
 function computeMessage(diagnostic: TypeScriptDiagnostic, depth = 0): string {
   if (diagnostic.code === 2304 && diagnostic.text === "Cannot find name 'viewof'.") {
-    return "Observable's viewof syntax isn't TypeScript. Use slider from 'typerion:input' and read its value with .get().";
+    return "Observable’s `viewof` syntax isn’t TypeScript. Add `import {slider} from 'typerion:input'` and read the slider’s value with `.get()`.";
   }
   const line = `${MESSAGE_CHAIN_INDENT.repeat(depth)}${describeProgramPaths(diagnostic.text)}`;
   const chain = (diagnostic.messageChain ?? []).map(link => computeMessage(link, depth + 1));

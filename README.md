@@ -26,6 +26,15 @@ Python syntax diagnostics on the line being typed wait for the existing 250 ms t
 Moving the caret to another line or leaving the editor reveals them immediately. Type errors and
 syntax diagnostics elsewhere remain visible. This changes presentation only, not check or run results.
 
+The editor’s diagnostics use prose for explanations and code type for backticked instructions in both
+the persistent problem list and underline tooltips. Quick fixes keep their full action labels.
+Missing HTML views use the same remedy during checking and running.
+
+Observable-style two-argument calls to the built-in `slider` remain type errors. The diagnostic shows
+`slider({min: 0, max: 100, value: 50})`. Its quick fix converts a two-item range and an options object
+only when the starting `value` is explicit and the rewrite preserves the authored options. It does not
+guess a starting value or change the accepted API.
+
 ## Test servers
 
 | Server                  | Setting                      | Default ports   |
@@ -147,6 +156,11 @@ stories together. Each workspace's own Storybook runs beside it, `ui` at port 60
 6007, and the composed one shows them as refs. `bun run storybook:tailscale`, or
 `bun run storybook --tailscale`, also serves all three on your tailnet, as `dev:tailscale` serves the
 app.
+
+**Editor → Hints → Every hint** compares diagnostics, fixes, data issues, runtime messages, and
+inspector notes in their real components. Code examples recheck edits and quick fixes. Runtime,
+package, and diagram messages use saved examples. Resize the page and choose either theme to review
+wrapping and contrast together.
 
 In dev, Storybook lets only its own origin or a loopback page embed and message it, and the composed
 Storybook on the tailnet is neither. Storybook has no list of allowed origins, so while

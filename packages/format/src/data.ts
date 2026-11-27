@@ -337,7 +337,7 @@ function checkRoleFits(
     return setIssue;
   }
   const kind = role === 'key' ? 'key' : 'fixed-set';
-  const message = `Column \`${name}\` is a ${kind} column, so it stays text and can't be typed \`${override}\`. Leave it out of \`types=\`, or out of \`${role}=\`.`;
+  const message = `Column \`${name}\` is a ${kind} column, so it stays text and can’t be typed \`${override}\`. Leave it out of \`types=\`, or out of \`${role}=\`.`;
   return [...setIssue, computeIssue(cellName, at, 'error', 'data-header', message)];
 }
 
@@ -359,7 +359,7 @@ function checkAttributes(
         undefined,
         'error',
         'data-unknown-column',
-        `\`${attribute}=\` names \`${column}\`, which isn't a column. Name a column from the header.`
+        `\`${attribute}=\` names \`${column}\`, which isn’t a column. Name a column from the header.`
       )
     );
 }
