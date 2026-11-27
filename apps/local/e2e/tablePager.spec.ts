@@ -4,6 +4,8 @@
  * thumb that just pressed it.
  */
 
+import {readdirSync, readFileSync} from 'node:fs';
+
 import type {Locator, Page} from '@playwright/test';
 
 import {gotoHydrated} from './page.fixture.ts';
@@ -23,6 +25,12 @@ const PAGES_TURNED = 5;
 
 /** How far Next may move, a rounding of layout rather than a shift a reader would chase. */
 const STILL_PX = 0.5;
+
+const NARROW_WIDTH = 320;
+const PHONE_WIDTH = 390;
+const VIEWPORT_HEIGHT = 844;
+const RECORDS = new URL('../../../packages/library/src/records/', import.meta.url);
+const RECORD_SUFFIX = '.record.json';
 
 /**
  * A year of days, and 100,000 days from 2000-01-01 whose visits reach three digits and whose page
@@ -74,9 +82,46 @@ for (const [cellName, rows, pages] of [
   });
 }
 
+for (const {article, tableCount} of listTableArticles()) {
+  test(`${article}'s tables keep their controls aligned without horizontal page scroll`, async ({page}) => {
+    await page.setViewportSize({width: NARROW_WIDTH, height: VIEWPORT_HEIGHT});
+    await gotoHydrated(page, `/${article}`);
+    const tables = page.getByRole('table');
+    await expect(tables).toHaveCount(tableCount);
+    for (const table of await tables.all()) {
+      await table.scrollIntoViewIfNeeded();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(NARROW_WIDTH);
+    }
+    await page.setViewportSize({width: PHONE_WIDTH, height: VIEWPORT_HEIGHT});
+    for (const group of await page.getByRole('group', {name: /^Table of cell /}).all()) {
+      const search = group.getByRole('searchbox');
+      if ((await search.count()) === 0) {
+        continue;
+      }
+      const scroller = group.getByRole('table').locator('..');
+      expect((await search.boundingBox())!.width).toBe((await scroller.boundingBox())!.width);
+    }
+  });
+}
+
 /*
  * Helpers.
  */
+
+/** @sideEffect Reads records so each published table exercises narrow layouts. */
+function listTableArticles(): readonly {article: string; tableCount: number}[] {
+  return readdirSync(RECORDS, {recursive: true, encoding: 'utf8'})
+    .filter(path => path.endsWith(RECORD_SUFFIX))
+    .map(path => {
+      const record = JSON.parse(readFileSync(new URL(path, RECORDS), 'utf8')) as {
+        cells: readonly (readonly [string, {display?: {kind: string}}])[];
+      };
+      const tableCount = record.cells.filter(([, cell]) => cell.display?.kind === 'table').length;
+      return {article: path.slice(0, -RECORD_SUFFIX.length), tableCount};
+    })
+    .filter(({tableCount}) => tableCount > 0)
+    .toSorted((left, right) => left.article.localeCompare(right.article));
+}
 
 /** @sideEffect Opens the visits notebook as a draft, which runs as it opens. */
 async function openVisits(page: Page): Promise<void> {

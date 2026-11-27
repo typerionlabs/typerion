@@ -554,6 +554,12 @@ so the frame and its recorded sizer keep the same dimensions.
 Code, view, value and console cards share their outer edges. Checker problems wrap within that column,
 with their text inset to match the text inside the cards. Value and console cards do not change frame sizing.
 
+Below the `narrow` breakpoint (30 rem), a table's Search and a data grid's Find fill their block's
+visible width. Date and color fields use the room up to Reset, and numeric filters fill their
+column panel. Wider screens keep the compact field sizes. Table data keeps its natural width
+and scrolls inside its own box. Code backgrounds may bleed past the content column while their
+text stays aligned with prose.
+
 Link to a visible cell with `#cell-<name>`, such as `[Settings](#cell-settings)`. Edit, Preview and
 the reader leave the destination below the page bar, with room for touch controls as well.
 
