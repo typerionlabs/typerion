@@ -150,10 +150,10 @@ Drafts live in IndexedDB. A full or refusing browser reports failed opens and sa
 the saved copy. Failed saves leave edits on the page. Recovery journals remain until those edits save.
 Refused `localStorage` access does not fail an IndexedDB save.
 
-Browser-local drafts show a one-time notice below the save bar in each tab's session, without covering
-the title or editor. Private windows cannot read another profile's drafts and lose their own drafts when
-the window closes. The notice and failed-save status point to Download for a separate copy.
-`NotebookStore.persistence: 'browser'` enables the notice without guessing whether private browsing is active.
+Storage failures replace Saved in the page bar and point to Download for a separate copy, without
+adding a notice above the notebook. Working storage shows no warning. Private windows cannot read
+another profile's drafts and lose their own drafts when the window closes. Download keeps a copy
+outside the browser.
 
 An unreadable stored record is left out of the list and reports its error when opened. A corrupt
 journal is left untouched, and opening uses another readable journal or the saved draft. Malformed
