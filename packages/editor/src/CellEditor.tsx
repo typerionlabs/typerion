@@ -240,6 +240,7 @@ function useMountedCellEditor(
     links.onTypingLineChange?.(line)
   );
   const handleRun = useEffectEvent(() => links.onRun());
+  const handleRunAndAdvance = useEffectEvent(() => links.onRunAndAdvance?.());
   const handleViewChange = useEffectEvent((next: CellEditorView | undefined) => links.onViewChange(next));
   const readOpening = useEffectEvent(() => ({
     source: readSource(),
@@ -247,7 +248,8 @@ function useMountedCellEditor(
     language: cell.language,
     keyBindings,
     languageService: links.languageService,
-    citations: links.citations
+    citations: links.citations,
+    onRunAndAdvance: links.onRunAndAdvance === undefined ? undefined : handleRunAndAdvance
   }));
 
   const isStandingIn = view === undefined;

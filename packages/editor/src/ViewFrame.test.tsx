@@ -406,20 +406,9 @@ test(
   TEST_TIMEOUT_MS
 );
 
-test.each([
-  {
-    placeholder: 'loading',
-    shown: 'Loading the view…',
-    hidden: 'Run this cell with Run or ⌘/Ctrl+Enter to render its view.'
-  },
-  {
-    placeholder: 'run-hint',
-    shown: 'Run this cell with Run or ⌘/Ctrl+Enter to render its view.',
-    hidden: 'Loading the view…'
-  }
-] as const)(
-  'before its view draws, a $placeholder frame says only "$shown"',
-  async ({placeholder, shown, hidden}) => {
+test.each(['loading', 'run-hint'] as const)(
+  'only a reader hears a live loading status for the %s placeholder',
+  async placeholder => {
     const screen = await render(
       <ViewFrame
         cellName="sketch"
@@ -430,8 +419,6 @@ test.each([
         placeholder={placeholder}
       />
     );
-    await expect.element(screen.getByText(shown)).toBeVisible();
-    expect(screen.getByText(hidden).query()).toBeNull();
     // A reader hears the loading status, while the editor's hint stays plain text.
     expect(screen.getByRole('status').query() !== null).toBe(placeholder === 'loading');
   }

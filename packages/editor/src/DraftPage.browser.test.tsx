@@ -1757,6 +1757,27 @@ test('a failed replacement keeps the editor content and allows it to be saved', 
   expect(saved?.version).toBe(screen.getByTestId('saved-version').element().textContent);
 });
 
+test('an untouched cell added by Shift+Enter leaves the notebook ready for publishing', async () => {
+  await resizeViewport(DESKTOP_WIDTH);
+  const host = createSlotHost(`http://other.localhost:${SANDBOX_PORT}`);
+  const screen = await render(<Page host={host} queryClient={new QueryClient()} id={OTHER_ID} />);
+  const source = screen.getByRole('textbox', {name: 'Source of cell other'});
+  await expect.element(source).toHaveAttribute('contenteditable', 'true');
+  await userEvent.click(source);
+  await userEvent.keyboard('{Shift>}{Enter}{/Shift}');
+  await expect.element(screen.getByRole('textbox', {name: 'Source of cell cell-1'})).toHaveFocus();
+  await screen.getByRole('button', {name: 'Draft tools', exact: true}).click();
+  await waitForPanel(screen.getByRole('dialog', {name: 'Draft tools panel'}));
+  await expect.element(screen.getByTestId('run-freshness')).toHaveTextContent('current');
+  await expect.element(screen.getByTestId('run-pending')).toHaveTextContent('false');
+  await expect.poll(() => screen.getByTestId('run-unrun').element().textContent).toBe('');
+  await expect.poll(() => screen.getByTestId('run-failed').element().textContent).toBe('');
+  await screen.getByRole('button', {name: 'Save now'}).click();
+  await expect.element(screen.getByTestId('saved-version')).not.toHaveTextContent('none');
+  const saved = readNotebookFile(screen.getByTestId('saved-text').element().textContent ?? '').notebook;
+  expect(saved?.cells.at(-1)).toMatchObject({name: 'cell-1', language: 'ts', source: ''});
+});
+
 test('a host observes source freshness and the real runtime failure after its Run all request', async () => {
   await resizeViewport(DESKTOP_WIDTH);
   const host = createSlotHost(`http://other.localhost:${SANDBOX_PORT}`);

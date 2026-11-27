@@ -1,6 +1,6 @@
 import type {Locator, Page} from '@playwright/test';
 
-import {openNotebookText} from './page.fixture.ts';
+import {choosePreview, openNotebookText} from './page.fixture.ts';
 import {expect, test} from './test.fixture.ts';
 
 /*
@@ -25,6 +25,87 @@ A notebook reached by keyboard.
 /*
  * Tests.
  */
+
+test('Shift+Enter runs code without a newline and opens the next text editor', async ({page}) => {
+  await openNotebookText(page, 'keyboard.typerion.md', NOTEBOOK);
+  const code = page.getByRole('textbox', {name: 'Source of cell answer', exact: true});
+  const cell = page.getByRole('article', {name: 'Cell answer', exact: true});
+  await replaceSource(code, 'export const answer = 43;');
+  await page.keyboard.press('Shift+Enter');
+  const text = page.getByRole('textbox', {name: 'Source of cell notes', exact: true});
+  await expect(text).toBeFocused();
+  await expectVisibleFocus(page);
+  await expect(code).toHaveText('export const answer = 43;');
+  await expect(code.locator('.cm-line')).toHaveCount(1);
+  await expect(cell.getByRole('group', {name: 'Exports', exact: true})).toContainText('43');
+  await page.keyboard.press('ControlOrMeta+End');
+  await page.keyboard.press('Shift+Enter');
+  await expect(text).toBeFocused();
+  await expect(text.locator('.cm-line')).toHaveCount(2);
+  await expect(page.getByRole('article', {name: /^Cell /})).toHaveCount(2);
+});
+
+test('Shift+Enter advances to code and adds a focused empty cell after the last code cell', async ({
+  page
+}) => {
+  const notebook = `${NOTEBOOK.slice(0, NOTEBOOK.indexOf('<!-- cell notes -->'))}\n\`\`\`ts {#last}\nexport const last = 1;\n\`\`\`\n`;
+  await openNotebookText(page, 'last-cell.typerion.md', notebook);
+  const code = page.getByRole('textbox', {name: 'Source of cell answer', exact: true});
+  await code.click();
+  await page.keyboard.press('Shift+Enter');
+  const last = page.getByRole('textbox', {name: 'Source of cell last', exact: true});
+  await expect(last).toBeFocused();
+  await replaceSource(last, 'export const last = 2;');
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await expect(last).toBeFocused();
+  await expect(page.getByRole('article', {name: /^Cell /})).toHaveCount(2);
+  await replaceSource(last, 'export const last = 3;');
+  await page.keyboard.press('Shift+Enter');
+  const added = page.getByRole('textbox', {name: 'Source of cell cell-1', exact: true});
+  await expect(added).toBeFocused();
+  await expectVisibleFocus(page);
+  await expect(last).toHaveText('export const last = 3;');
+  await expect(last.locator('.cm-line')).toHaveCount(1);
+  const addedCell = page.getByRole('article', {name: 'Cell cell-1', exact: true});
+  await expect(addedCell.getByRole('button', {name: 'Run cell cell-1', exact: true})).toBeVisible();
+  await expect(addedCell.locator('header')).toContainText('Ran in');
+  await expect(
+    page
+      .getByRole('article', {name: 'Cell last', exact: true})
+      .getByRole('group', {name: 'Exports', exact: true})
+  ).toContainText('3');
+  await expect(page.getByRole('article', {name: /^Cell /})).toHaveCount(3);
+  await choosePreview(page);
+  await expect(page.locator('[data-cell="cell-1"]')).toHaveText('');
+});
+
+test('Shift+Enter adds an empty SQL cell in the same language without visible Preview content', async ({
+  page
+}) => {
+  await openNotebookText(
+    page,
+    'empty-query.typerion.md',
+    `---
+typerion: 1
+title: Empty query
+summary: ""
+---
+
+\`\`\`sql {#query}
+
+\`\`\`
+`
+  );
+  await page.getByRole('textbox', {name: 'Source of cell query', exact: true}).click();
+  await page.keyboard.press('Shift+Enter');
+  await expect(page.getByRole('textbox', {name: 'Source of cell cell-1', exact: true})).toBeFocused();
+  const added = page.getByRole('article', {name: 'Cell cell-1', exact: true});
+  await expect(added.locator('header')).toContainText('SQL');
+  await expect(added.locator('header')).toContainText('Ran in');
+  await choosePreview(page);
+  await expect(page.locator('[data-cell="cell-1"]')).toHaveText('');
+  await expect(page.locator('[data-cell="cell-1"]')).toHaveJSProperty('clientHeight', 0);
+});
 
 test('keyboard-only visitors can find and leave panels, modes, dialogs and cell editors', async ({page}) => {
   await page.setViewportSize({width: 390, height: 844});
@@ -199,4 +280,11 @@ async function expectVisibleFocus(page: Page): Promise<void> {
       })
     )
     .toBe(true);
+}
+
+/** @sideEffect Replaces source through the editor's real keyboard selection. */
+async function replaceSource(editor: Locator, source: string): Promise<void> {
+  await editor.click();
+  await editor.page().keyboard.press('ControlOrMeta+A');
+  await editor.page().keyboard.insertText(source);
 }

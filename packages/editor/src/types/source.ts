@@ -33,6 +33,8 @@ export type CellEditorLinks<View extends CellSourceView = CellSourceView> = {
   /** The Python line being typed, until typing pauses or the caret leaves it. */
   readonly onTypingLineChange?: (line: number | undefined) => void;
   readonly onRun: () => void;
+  /** Runs a code cell and focuses its successor, adding one at the end. */
+  readonly onRunAndAdvance?: () => void;
   readonly languageService: CellLanguageService | undefined;
   readonly onViewChange: (view: View | undefined) => void;
   /** Coordinates deferred source focus with the notebook. */
