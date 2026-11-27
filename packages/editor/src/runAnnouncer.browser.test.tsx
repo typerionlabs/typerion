@@ -150,14 +150,14 @@ test(
 );
 
 test(
-  "a control's move speaks nothing when its readers run clean, and names a reader that fails",
+  "a control's move speaks its settled result and names a reader that fails",
   async () => {
     await openSettled(CONTROLLED, 2);
     const slider = page.getByRole('slider', {name: 'Amount'});
 
     expect(
       await speakAfter(() => moveSlider(slider.element(), '{ArrowLeft}'), 'limit', /kept\s*=?\s*4$/)
-    ).toEqual([]);
+    ).toEqual(['Cell limit finished: kept = 4']);
     expect(await speakDuring(() => moveSlider(slider.element(), '{ArrowRight}{ArrowRight}'))).toEqual([
       'Cell limit failed.'
     ]);
@@ -301,10 +301,7 @@ async function speakDuring(act: () => Promise<unknown>): Promise<readonly string
   return settleSpeech(speech);
 }
 
-/**
- * @sideEffect Records what `act` makes the page speak, until cell `cellName` shows `shown`, for an act
- * that should say nothing.
- */
+/** @sideEffect Records what `act` makes the page speak until cell `cellName` shows `shown`. */
 async function speakAfter(
   act: () => Promise<unknown>,
   cellName: string,

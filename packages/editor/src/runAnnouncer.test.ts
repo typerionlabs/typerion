@@ -288,6 +288,47 @@ test('a single table reports the total row count rather than its first page', ()
   expect(spoken).toEqual(['Cell first finished. 500 rows.']);
 });
 
+test('a control speaks only its settled readout, and later background changes stay quiet', () => {
+  const {runs, spoken, announcer} = createAnnouncedRuns();
+  announcer.expect({runId: 1, speech: 'silent', cellNames: CELLS});
+  report(runs, 1, [['first', 'finished']]);
+  const readout = (text: string): void => {
+    runs.receive({channel: CHANNEL, type: 'cell-readout', name: 'first', text}, 0, new Set([1]));
+  };
+  readout('40%');
+  vi.advanceTimersByTime(OPENING_QUIET_MS);
+  expect(spoken).toEqual([]);
+  announcer.noteAct();
+  readout('55%');
+  vi.advanceTimersByTime(300);
+  readout('56%');
+  vi.advanceTimersByTime(300);
+  expect(spoken).toEqual([]);
+  vi.advanceTimersByTime(OPENING_QUIET_MS);
+  expect(spoken).toEqual(['Cell first updated: 56%']);
+  readout('57%');
+  vi.advanceTimersByTime(OPENING_QUIET_MS);
+  expect(spoken).toEqual(['Cell first updated: 56%']);
+});
+
+test('a control result waits for completion, and leaving cancels pending speech', () => {
+  const {runs, spoken, announcer} = createAnnouncedRuns();
+  announcer.expect({runId: 1, speech: 'silent', cellNames: CELLS});
+  announcer.noteAct();
+  receive(runs, {channel: CHANNEL, type: 'cell-started', runId: 1, name: 'first'});
+  runs.receive({channel: CHANNEL, type: 'cell-readout', name: 'first', text: '81'}, 0, new Set([1]));
+  vi.advanceTimersByTime(OPENING_QUIET_MS);
+  expect(spoken).toEqual([]);
+  receive(runs, readOutcome(1, 'first', 'finished'));
+  vi.advanceTimersByTime(OPENING_QUIET_MS);
+  expect(spoken).toEqual(['Cell first finished: 81']);
+  announcer.noteAct();
+  runs.receive({channel: CHANNEL, type: 'cell-readout', name: 'first', text: '82'}, 0, new Set([1]));
+  announcer.silence();
+  vi.advanceTimersByTime(OPENING_QUIET_MS);
+  expect(spoken).toEqual(['Cell first finished: 81']);
+});
+
 /*
  * Helpers.
  */

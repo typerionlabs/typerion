@@ -1,8 +1,7 @@
 /*
- * What a screen reader hears of a notebook's runs: the one place run outcomes are spoken, each naming
- * the cell it is about. A run someone pressed for ends in one summary, a run an edit or a control's move
- * set off speaks only of a cell that failed, and the run a page starts as it opens says nothing. The
- * cells' status lines and error text show these outcomes without speaking them.
+ * What a screen reader hears of a notebook's runs. Pressed runs end in one summary. A control's move
+ * speaks its settled results, including readouts updated without a new run. The opening run speaks only
+ * failures, and cells' status lines show outcomes without speaking them.
  */
 
 import type {RuntimeMessage} from '@typerionlabs/runtime';
@@ -51,10 +50,8 @@ export type RunAnnouncer = {
    */
   readonly forget: (cellNames: readonly string[]) => void;
   /**
-   * Notes that someone moved a control or picked rows, so the reruns it sets off, which nobody
-   * announces, speak their failures. Until then, such a rerun, as a page reaching a cell late, says
-   * nothing.
-   * @sideEffect Lets unannounced reruns speak their failures.
+   * Notes a control or selection change, so its settled results are spoken.
+   * @sideEffect Opens a result announcement for this interaction.
    */
   readonly noteAct: () => void;
   /**
@@ -77,6 +74,9 @@ type AnnouncerState = {
   cellNames: ReadonlySet<string>;
   /** What a rerun nobody announced speaks: nothing until someone acts, then its failures. */
   unannounced: RunSpeech;
+  isActPending: boolean;
+  resultTimer: ReturnType<typeof setTimeout> | undefined;
+  readonly results: Map<string, string>;
 };
 
 /*
@@ -88,6 +88,9 @@ const NAMED_FAILURES = 3;
 
 /** Longer results are counted, so a console dump never monopolizes the reader's speech. */
 const SHORT_RESULT_LENGTH = 120;
+
+/** A drag speaks its settled result rather than every intermediate value. */
+const RESULT_QUIET_MS = 600;
 
 /**
  * How long a page goes without a cell settling, after its first run ends, before its opening is over. A
@@ -117,10 +120,67 @@ export function readRunAnnouncer(runs: RunStore, speak: (message: string) => voi
  * Helpers.
  */
 
+/** @sideEffect Ends the previous interaction's pending speech. */
+function clearResults(state: AnnouncerState): void {
+  clearTimeout(state.resultTimer);
+  state.resultTimer = undefined;
+  state.results.clear();
+  state.isActPending = false;
+}
+
+/** @sideEffect Speaks the latest short result per cell once the interaction settles. */
+function queueResult(
+  state: AnnouncerState,
+  cellName: string,
+  result: string,
+  speak: (message: string) => void
+): void {
+  if (!state.isActPending) {
+    return;
+  }
+  const short = readShortResult(result);
+  if (short === undefined) {
+    return;
+  }
+  state.results.set(cellName, `Cell ${cellName} ${short}`);
+  clearTimeout(state.resultTimer);
+  state.resultTimer = setTimeout(() => {
+    const message = [...state.results.values()].join(' ');
+    clearResults(state);
+    if (message !== '') {
+      speak(message);
+    }
+  }, RESULT_QUIET_MS);
+}
+
+/** @sideEffect Queues a reactive readout only when its cell is no longer running. */
+function hearReadout(
+  state: AnnouncerState,
+  message: Extract<RuntimeMessage, {readonly type: 'cell-readout'}>,
+  run: NotebookRun,
+  speak: (message: string) => void
+): void {
+  if (state.cellNames.has(message.name) && run.cells.get(message.name)?.status !== 'running') {
+    queueResult(state, message.name, `updated: ${message.text}`, speak);
+  }
+}
+
+/** @sideEffect Queues a control rerun's completed result, leaving pressed runs to their summary. */
+function queueFinishedResult(
+  state: AnnouncerState,
+  tally: RunTally,
+  cellName: string,
+  cell: CellRun | undefined,
+  speak: (message: string) => void
+): void {
+  if (!tally.isSuperseded && tally.speech === 'failures' && cell !== undefined) {
+    queueResult(state, cellName, describeCellResult(cell), speak);
+  }
+}
+
 /**
- * Counts each run's cells as they settle, and speaks through `speak`. A rerun nobody said to expect, as
- * a control's move sets off, speaks only of failures once someone has acted. A newer run silences the
- * runs it supersedes, so nothing stale is spoken.
+ * Counts cells as they settle and speaks pressed outcomes and control results. A newer run silences
+ * the runs it supersedes, so nothing stale is spoken.
  * @sideEffect Follows the reports of `runs` for as long as the store lives.
  */
 function createRunAnnouncer(runs: RunStore, speak: (message: string) => void): RunAnnouncer {
@@ -128,11 +188,15 @@ function createRunAnnouncer(runs: RunStore, speak: (message: string) => void): R
     tallies: new Map(),
     spokenFailures: new Set(),
     cellNames: new Set(),
-    unannounced: 'silent'
+    unannounced: 'silent',
+    isActPending: false,
+    resultTimer: undefined,
+    results: new Map()
   };
   runs.subscribeRuntimeMessages(report => hear(state, report.message, runs.read(), speak));
   return {
     expect: run => {
+      clearResults(state);
       for (const tally of state.tallies.values()) {
         tally.isSuperseded = true;
         clearTimeout(tally.quiet);
@@ -143,15 +207,19 @@ function createRunAnnouncer(runs: RunStore, speak: (message: string) => void): R
     forget: cellNames => {
       for (const cellName of cellNames) {
         state.spokenFailures.delete(cellName);
+        state.results.delete(cellName);
       }
     },
     silence: () => {
+      clearResults(state);
       for (const tally of state.tallies.values()) {
         tally.isSuperseded = true;
         clearTimeout(tally.quiet);
       }
     },
     noteAct: () => {
+      clearResults(state);
+      state.isActPending = true;
       // An act ends the page's opening, so what it sets off is the reader's, not the page's.
       for (const [runId, tally] of state.tallies) {
         if (tally.quiet !== undefined) {
@@ -176,6 +244,10 @@ function hear(
   run: NotebookRun,
   speak: (message: string) => void
 ): void {
+  if (message.type === 'cell-readout') {
+    hearReadout(state, message, run, speak);
+    return;
+  }
   if (message.type === 'run-finished') {
     finishRun(state, message.runId, speak);
     return;
@@ -258,10 +330,12 @@ function countCell(
   }
   if (message.type === 'cell-finished') {
     state.spokenFailures.delete(name);
+    queueFinishedResult(state, tally, name, cell, speak);
     return;
   }
   tally.failed.add(name);
   speakFailure(state, tally, name, speak);
+  state.results.delete(name);
 }
 
 /** @sideEffect Starts a tally for a run nobody announced. */
@@ -346,6 +420,10 @@ function describeLoneCell([cellName, cell]: readonly [string, CellRun], failed: 
 }
 
 function describeCellResult(cell: CellRun): string {
+  const readout = readShortResult(cell.readout ?? '');
+  if (readout !== undefined) {
+    return `finished: ${readout}`;
+  }
   if (cell.display?.kind === 'table') {
     const count = cell.display.rowCount;
     return `finished. ${count} ${count === 1 ? 'row' : 'rows'}.`;

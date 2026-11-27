@@ -1817,8 +1817,10 @@ An explicit Run announces one polite outcome without moving focus. A single cell
 console result or export value, or counts console lines, exports or table rows. Long results stay
 in the named output region after the cell's source. Run all counts the cells that ran, says whether
 any failed and names the first failure. A one-cell batch also includes its short outcome.
-A blocked run announces its type-error count, including on repeated presses. Successful control
-reruns stay quiet. New control-driven failures still name the failed cell once.
+A blocked run announces its type-error count, including on repeated presses. A control change speaks
+its settled short results, including a readout updated without rerunning its cell. Rapid changes
+coalesce, and later background updates stay quiet until the next interaction. New control-driven
+failures still name the failed cell once.
 Refusal reasons remain in a named note in the cell, and runtime errors in a named error group, without
 another live announcement. Both remain readable in a text cell's prose and editing modes.
 Data work coalesced with a refused cell run announces only new failures, not a second success summary.
