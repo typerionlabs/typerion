@@ -49,6 +49,12 @@ const REGRESSION_SPECS = ['notebookImports', 'refusedStorage', 'accessibility', 
 const STATIC_STEPS: readonly GateStep[] = [
   script('check', 'Format, lint and typecheck every workspace.', 'prerequisite'),
   script('comment-fmt:check', 'Check comment formatting.', 'prerequisite'),
+  {
+    phase: 'prerequisite',
+    name: 'scripts',
+    command: ['bun', 'run', '--cwd', 'tools/repo', 'test', 'src/readmeScripts.test.ts'],
+    why: 'Keep the documented script contract checked even for documentation-only changes.'
+  },
   script('fallow:audit', 'Reject dead code, duplicates and excess complexity.', 'prerequisite')
 ];
 
