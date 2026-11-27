@@ -14,7 +14,7 @@ import {
   readCellTurn,
   retainRunSources
 } from '#/runStates.ts';
-import type {CellRun, NotebookRun} from '#/runStates.ts';
+import type {CellRun, CellTurn, NotebookRun} from '#/runStates.ts';
 
 /*
  * Types.
@@ -51,8 +51,8 @@ export function useRunValue<Value>(store: RunStore, read: (run: NotebookRun) => 
   return useSyncExternalStore(store.subscribe, readValue, readValue);
 }
 
-/** Whether a cell waits its turn in a run that was sent. */
-export function useCellTurn(store: RunStore, cellName: string): ReturnType<typeof readCellTurn> {
+/** Follows a cell's request or execution turn. */
+export function useCellTurn(store: RunStore, cellName: string): CellTurn {
   return useRunValue(store, run => readCellTurn(run, cellName));
 }
 

@@ -4,7 +4,8 @@ import {Provider} from 'react-redux';
 
 import {CellView} from '#/CellView.tsx';
 import {IDLE_AUTHORING, IDLE_LINKS} from '#/fixableCell.fixture.tsx';
-import {IDLE_RUN} from '#/runStates.ts';
+import {readRecordedRun} from '#/recordedRun.ts';
+import {applyRuntimeMessage, IDLE_RUN} from '#/runStates.ts';
 import type {CellRun} from '#/runStates.ts';
 import {ReadyRuntime} from '#/runtimeLoad.fixture.tsx';
 import {createEditorStore} from '#/state/store.ts';
@@ -20,6 +21,29 @@ const CURRENT: CellRun = {
   durationMs: 7,
   logs: [{level: 'log', text: '81'}]
 };
+
+const RECORDED = readRecordedRun(
+  {
+    version: 2,
+    notebookHash: '',
+    frameCssHash: '',
+    cells: new Map([
+      ['answer', {status: 'finished', exports: [], controls: [], logs: CURRENT.logs, omittedLogs: 0}]
+    ]),
+    omitted: []
+  },
+  new Map(),
+  'unreadable'
+)!;
+
+const FAILED_RECORD = applyRuntimeMessage(RECORDED, {
+  channel: 'typerion-runtime',
+  type: 'cell-failed',
+  name: 'answer',
+  runId: 1,
+  durationMs: 7,
+  error: 'The value must be a number.'
+}).cells.get('answer')!;
 
 const meta = {
   title: 'Editor/Cell states',
@@ -55,6 +79,8 @@ export const FailedAfterEdit: Story = {
     edits: 'edited'
   }
 };
+
+export const FailedPublishedReplacement: Story = {args: {run: FAILED_RECORD}};
 
 /*
  * Components.

@@ -3,7 +3,7 @@
  * page. It names the input by the label a reader sees on it, never by its cell.
  */
 
-import type {CellRun} from '#/runStates.ts';
+import type {CellRun, CellTurn} from '#/runStates.ts';
 import {useCellRun, useCellTurn} from '#/runStore.ts';
 import type {RunStore} from '#/runStore.ts';
 
@@ -22,7 +22,7 @@ export const FILE_WAIT_WORDS = {
  */
 
 /**
- * A cell's run, whether it waits its turn in a run that was sent, and the line it shows while an empty
+ * A cell's run, its request or execution turn, and the line it shows while an empty
  * file input holds it, kept current as the cell that holds the input changes.
  */
 export function useCellRunWithFileWait(
@@ -30,7 +30,7 @@ export function useCellRunWithFileWait(
   cellName: string
 ): {
   readonly run: CellRun;
-  readonly turn: ReturnType<typeof useCellTurn>;
+  readonly turn: CellTurn;
   readonly fileWait: string | undefined;
 } {
   const run = useCellRun(runs, cellName);

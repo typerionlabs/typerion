@@ -94,10 +94,10 @@ test('run intent follows a renamed cell and leaves no pending state for a delete
   store.update(run => ({...run, preparing: new Map([[Symbol(), new Set(['old', 'other'])]])}));
   store.update(run => moveRunCellName(run, 'old', 'renamed'));
   expect(readCellTurn(store.read(), 'old')).toBe('not queued');
-  expect(readCellTurn(store.read(), 'renamed')).toBe('queued');
+  expect(readCellTurn(store.read(), 'renamed')).toBe('requested');
   store.update(run => removeRunCell(run, 'renamed'));
   expect(readCellTurn(store.read(), 'renamed')).toBe('not queued');
-  expect(readCellTurn(store.read(), 'other')).toBe('queued');
+  expect(readCellTurn(store.read(), 'other')).toBe('requested');
 });
 
 test('a queued start keeps its completed source after an unrelated newer completion', () => {

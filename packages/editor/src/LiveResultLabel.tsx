@@ -1,6 +1,6 @@
 import {useId, useLayoutEffect, useRef} from 'react';
 
-import type {CellRun} from '#/runStates.ts';
+import type {CellRun, CellTurn} from '#/runStates.ts';
 import type {PreparedTemplate} from '#/types/reader.ts';
 import {css} from '#styled-system/css/index.js';
 
@@ -25,13 +25,13 @@ export default function LiveResultLabel({
   readonly reason: string | undefined;
   readonly textSource: string | undefined;
   readonly prepared: PreparedTemplate | undefined;
-  readonly turn: 'queued' | 'not queued';
+  readonly turn: CellTurn;
   readonly label: 'heading' | 'overlay';
   readonly className: string;
 }) {
   const labelRef = useRef<HTMLSpanElement>(null);
   const descriptionId = useId();
-  const isPending = run.status === 'running' || turn === 'queued';
+  const isPending = run.status === 'running' || turn !== 'not queued';
   const pendingReason = isPending ? 'Replacing previous result…' : undefined;
   const description = describeResultOutput(run, reason, pendingReason, textSource, prepared);
   const defaultLabel = label === 'heading' ? 'Output' : undefined;
@@ -110,20 +110,18 @@ function checkHasRetainedResult(
   textSource: string | undefined,
   prepared: PreparedTemplate | undefined
 ): boolean {
-  const hasOutput = checkHasCodeOutput(run);
-  if (run.completedRevision === 0 && !hasOutput && run.text === undefined) {
+  if (run.completedRevision === 0 && !run.hasRecordedResult) {
     return false;
   }
-  if (textSource === undefined || hasOutput) {
+  if (
+    textSource === undefined ||
+    run.logs.length > 0 ||
+    run.controls.length > 0 ||
+    run.display !== undefined
+  ) {
     return true;
   }
   return checkHasTextResult(run.text?.expressions, prepared);
-}
-
-function checkHasCodeOutput(run: CellRun): boolean {
-  return (
-    run.logs.length > 0 || run.exports.length > 0 || run.controls.length > 0 || run.display !== undefined
-  );
 }
 
 function checkHasTextResult(

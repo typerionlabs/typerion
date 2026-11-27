@@ -345,10 +345,11 @@ async function openPreview(): Promise<void> {
     .getByRole('radio', {name: 'Preview'});
   if (radio.query() !== null) {
     await userEvent.click(radio.element());
-    return;
+  } else {
+    await userEvent.click(page.getByRole('button', {name: 'More actions', exact: true}));
+    await userEvent.click(page.getByRole('menuitemradio', {name: 'Preview', exact: true}));
   }
-  await userEvent.click(page.getByRole('button', {name: 'More actions', exact: true}));
-  await userEvent.click(page.getByRole('menuitemradio', {name: 'Preview', exact: true}));
+  await expect.element(page.getByRole('list', {name: 'Notebook cells', exact: true})).toBeVisible();
 }
 
 /** @sideEffect Focuses the slider and presses `keys`. */

@@ -1,7 +1,7 @@
 import type {CellLanguage} from '@typerionlabs/format';
 
 import type {CellProblem} from '#/cellProblems.ts';
-import type {CellRun} from '#/runStates.ts';
+import type {CellRun, CellTurn} from '#/runStates.ts';
 
 /*
  * Types.
@@ -38,9 +38,9 @@ export function computeCellStatus(
   run: CellRun,
   edits: 'edited' | 'unedited',
   language: CellLanguage,
-  turn: 'queued' | 'not queued' = 'not queued'
+  turn: CellTurn = 'not queued'
 ): CellStatus {
-  if (turn === 'queued') {
+  if (turn === 'requested') {
     return {text: 'Running…', shortText: 'Running…', shortKind: 'word', tone: 'busy', isSilent: true};
   }
   const errors = problems.filter(problem => problem.severity === 'error');
@@ -64,6 +64,9 @@ export function computeCellStatus(
     run.waitingForFile !== undefined
   ) {
     return {text: 'Waiting for a file', shortText: 'Waiting', shortKind: 'word', tone: 'muted'};
+  }
+  if (turn === 'queued') {
+    return {text: 'Running…', shortText: 'Running…', shortKind: 'word', tone: 'busy', isSilent: true};
   }
   switch (run.status) {
     case 'idle':

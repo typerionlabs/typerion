@@ -25,6 +25,8 @@ test('a type error outranks the last run, which no longer reflects the code', ()
     text: '1 type error',
     tone: 'error'
   });
+  expect(computeCellStatus([problem], finished, 'unedited', 'ts', 'queued').tone).toBe('error');
+  expect(computeCellStatus([problem], finished, 'unedited', 'ts', 'requested').tone).toBe('busy');
 });
 
 test('a run the reader stopped says how long it ran, not that it failed', () => {

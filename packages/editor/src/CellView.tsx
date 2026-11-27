@@ -33,7 +33,7 @@ import {NotebookExportsBadge} from '#/NotebookExportsBadge.tsx';
 import {OutputBoundary} from '#/OutputBoundary.tsx';
 import {PackageCostNote} from '#/PackageCostNote.tsx';
 import {ResultOutput} from '#/ResultOutput.tsx';
-import type {CellRun, PackageCost} from '#/runStates.ts';
+import type {CellRun, CellTurn, PackageCost} from '#/runStates.ts';
 import {useRuntimeLoad} from '#/runtimeLoadContext.tsx';
 import type {ChangeMark} from '#/state/cells.ts';
 import {createStatusSettler} from '#/statusSettler.ts';
@@ -91,8 +91,7 @@ export function CellView(props: {
   readonly links: CellEditorLinks;
   readonly problems: readonly CellProblem[];
   readonly run: CellRun;
-  /** Whether the cell waits its turn in a run that was sent. */
-  readonly turn?: 'queued' | 'not queued';
+  readonly turn?: CellTurn;
   /** Why the last press of Run in this cell did nothing. */
   readonly runBlock: string | undefined;
   /** Who just changed the cell in a version saved elsewhere, until the mark expires. */
@@ -218,7 +217,7 @@ function CellOutputArea({
 }: {
   readonly cellName: string;
   readonly reason: string | undefined;
-  readonly turn: 'queued' | 'not queued' | undefined;
+  readonly turn: CellTurn | undefined;
   readonly run: CellRun;
   readonly runBlock: string | undefined;
   readonly fileWait: string | undefined;
@@ -1107,7 +1106,7 @@ function computeTextCellStatus({cell, problems, run, edits, turn, prepared}: Cel
     (run.status !== 'idle' && run.status !== 'finished') ||
     status.tone === 'error' ||
     status.goesTo !== undefined ||
-    turn === 'queued'
+    status.tone === 'busy'
   ) {
     return status;
   }

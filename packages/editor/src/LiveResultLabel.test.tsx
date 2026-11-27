@@ -5,7 +5,7 @@ import {render} from 'vitest-browser-react';
 
 import {ResultOutput} from '#/ResultOutput.tsx';
 import {IDLE_RUN} from '#/runStates.ts';
-import type {CellRun} from '#/runStates.ts';
+import type {CellRun, CellTurn} from '#/runStates.ts';
 import {TextProse} from '#/TextProse.tsx';
 import {renderTextTemplate} from '#/textRendering.ts';
 import type {PreparedTextTemplate} from '#/textTemplate.ts';
@@ -58,11 +58,11 @@ test.each(STATES)(
   }
 );
 
-test.each(['running', 'queued'] as const)(
+test.each(['running', 'queued', 'requested'] as const)(
   '%s immediately replaces an edited result label and keeps its content mounted',
   async pending => {
     const edited = {...GOOD, outdated: 'Source changed since this ran'};
-    const draw = (run: CellRun, turn: 'queued' | 'not queued' = 'not queued') => (
+    const draw = (run: CellRun, turn: CellTurn = 'not queued') => (
       <ResultOutput cellName="a" run={run} turn={turn} label="heading">
         <p>110</p>
       </ResultOutput>
@@ -71,7 +71,7 @@ test.each(['running', 'queued'] as const)(
     const output = screen.getByRole('region', {name: 'Output of cell a'});
     const value = screen.getByText('110').element();
     const next = pending === 'running' ? {...edited, status: 'running' as const} : edited;
-    const turn = pending === 'queued' ? 'queued' : 'not queued';
+    const turn = pending === 'running' ? 'not queued' : pending;
     await screen.rerender(draw(next, turn));
     expect(output.element()).toHaveAccessibleDescription('Replacing previous result…');
     expect(value.isConnected).toBe(true);

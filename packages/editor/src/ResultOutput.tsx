@@ -2,7 +2,7 @@ import type {ReactNode} from 'react';
 
 import {HELD_OUTPUT} from '#/lib/controlAnchors.ts';
 import LiveResultLabel from '#/LiveResultLabel.tsx';
-import type {CellRun} from '#/runStates.ts';
+import type {CellRun, CellTurn} from '#/runStates.ts';
 import type {PreparedTemplate} from '#/types/reader.ts';
 import {css, cx} from '#styled-system/css/index.js';
 
@@ -27,12 +27,13 @@ export function ResultOutput({
   readonly reason?: string | undefined;
   readonly textSource?: string | undefined;
   readonly prepared?: PreparedTemplate | undefined;
-  readonly turn?: 'queued' | 'not queued';
+  readonly turn?: CellTurn;
   readonly label: 'heading' | 'overlay';
   readonly className?: string;
   readonly children: ReactNode;
 }) {
-  const hasLiveResult = run.completedRevision > 0 || run.status === 'running' || turn === 'queued';
+  const hasLiveResult =
+    run.completedRevision > 0 || run.hasRecordedResult || run.status === 'running' || turn !== 'not queued';
   const pendingLabel = label === 'heading' ? <span className={resultLabel}>Output</span> : undefined;
   return (
     <section className={cx(result, className)} aria-label={`Output of cell ${cellName}`} {...HELD_OUTPUT}>

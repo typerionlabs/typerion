@@ -73,6 +73,7 @@ function computeRecordedCell(
   if (snapshot.status === 'finished') {
     return {
       ...shared,
+      hasRecordedResult: true,
       exports: [...snapshot.exports],
       controls: reviveRecordedControls(snapshot.controls),
       display: computeRecordedCellDisplay(snapshot.display, imageURL)

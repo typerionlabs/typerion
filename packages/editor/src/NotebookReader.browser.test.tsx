@@ -715,10 +715,16 @@ test(
     const moving = recordLiveSpeech();
     await nudgeAmount(1);
     await expect.element(screen.getByText(/Out of range\./), {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
-    await expect.poll(() => moving.read(), {timeout: LOAD_TIMEOUT_MS}).toEqual(['Cell limit failed.']);
+    await expect
+      .poll(() => moving.read(), {timeout: LOAD_TIMEOUT_MS})
+      .toEqual(['Updating results.', 'Cell limit failed.']);
     await observeDeferredSpeech();
     moving.stop();
-    expect(moving.read()).toEqual(['Cell limit failed.', 'Cell measure finished. 2 exports.']);
+    expect(moving.read()).toEqual([
+      'Updating results.',
+      'Cell limit failed.',
+      'Cell measure finished. 2 exports.'
+    ]);
     await expect.element(page.getByRole('slider', {name: 'Amount'})).toHaveFocus();
   },
   TEST_TIMEOUT_MS

@@ -30,6 +30,9 @@ import type {TextRunOutput} from '#/textTemplate.ts';
 
 export type RunSources = ReadonlyMap<string, NonNullable<CellRun['textSource']>>;
 
+/** Distinguishes a press awaiting checks from a body already admitted to the execution queue. */
+export type CellTurn = 'requested' | 'queued' | 'not queued';
+
 /** What a cell's first run downloaded for its packages, and which packages brought it. */
 export type PackageCost = {readonly packages: readonly string[]; readonly bytes: number};
 
@@ -39,6 +42,8 @@ export type CellRun = {
   readonly startedAtMs: number | undefined;
   /** Advances only when the runtime commits a successful output, not on reader moves or failures. */
   readonly completedRevision: number;
+  /** A successful published recording stays identifiable until a live result replaces it. */
+  readonly hasRecordedResult: boolean;
   /** The checked inputs behind the last successful result, retained through failures. */
   readonly resultInputs: ResultInputs | undefined;
   readonly outdated: string | undefined;
@@ -164,6 +169,7 @@ export const IDLE_RUN: CellRun = {
   status: 'idle',
   startedAtMs: undefined,
   completedRevision: 0,
+  hasRecordedResult: false,
   resultInputs: undefined,
   outdated: undefined,
   durationMs: undefined,
@@ -247,10 +253,10 @@ export function readPlannedSignatures(run: NotebookRun): ReadonlyMap<string, str
  * Whether a cell has a request awaiting admission or execution. An admitted running cell is no
  * longer queued unless a newer press is still being checked.
  */
-export function readCellTurn(run: NotebookRun, cellName: string): 'queued' | 'not queued' {
+export function readCellTurn(run: NotebookRun, cellName: string): CellTurn {
   for (const names of run.preparing.values()) {
     if (names.has(cellName)) {
-      return 'queued';
+      return 'requested';
     }
   }
   if (run.cells.get(cellName)?.status === 'running') {
@@ -343,6 +349,7 @@ export function applyRuntimeMessage(run: NotebookRun, message: RuntimeMessage): 
             status: 'finished',
             startedAtMs: undefined,
             completedRevision: cell.completedRevision + 1,
+            hasRecordedResult: false,
             durationMs: message.durationMs,
             exports: message.exports,
             leakedGlobals: [],
