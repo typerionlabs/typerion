@@ -3,7 +3,7 @@
  * first cell, and runs R in a Worker of its own, which ends with this one.
  */
 
-import {listRExports} from '@typerionlabs/format/cells';
+import {listRExports, SHARE_HINTS} from '@typerionlabs/format/cells';
 
 import {createLaneDataFiles, describeLaneFailure} from '#/sandbox/laneDataFiles.ts';
 import {answerLaneRuns, postLaneReply} from '#/sandbox/laneWorker.ts';
@@ -274,7 +274,10 @@ function readWebR(): Promise<WebR> {
     async webR => {
       lifetime.signal.throwIfAborted();
       await webR.evalRVoid(RUN_CELL);
-      await webR.evalRVoid(`.typerion$table_bootstrap <- ${writeRLiteral(TABLE_BOOTSTRAP)}`);
+      await webR.evalRVoid(
+        `.typerion$share_hints <- ${writeRLiteral(SHARE_HINTS)}
+.typerion$table_bootstrap <- ${writeRLiteral(TABLE_BOOTSTRAP)}`
+      );
       await webR.evalRVoid(`.typerion$category_colors <- ${writeRColors(CATEGORY_COLORS)}`);
       await webR.evalRVoid(`.typerion$sequential_colors <- ${writeRColors(SEQUENTIAL_COLORS)}`);
       await webR.evalRVoid(

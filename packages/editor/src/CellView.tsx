@@ -25,6 +25,7 @@ import {ConsoleLogList, useIsLongRunning} from '#/cellRuntimeView.tsx';
 import {computeCellStatus} from '#/cellStatus.ts';
 import type {CellStatus} from '#/cellStatus.ts';
 import {computeChangeMarkName} from '#/changeMarks.ts';
+import {DiagnosticText} from '#/DiagnosticText.tsx';
 import {useCellAnchor} from '#/lib/cellAnchor.ts';
 import {HELD_OUTPUT, heldOutputStyles} from '#/lib/controlAnchors.ts';
 import {HEADER_WORD} from '#/lib/headerText.ts';
@@ -286,7 +287,6 @@ function TextCellView(
   );
   const actionId = useId();
   const isEditing = mode !== 'article';
-  const isHydrated = useIsHydrated();
   const startEditing = (): void => {
     links.onFocusRequested?.();
     setMode(links.onFocusRequested === undefined ? 'opening' : 'editing');
@@ -336,7 +336,6 @@ function TextCellView(
           <Button
             id={actionId}
             size="sm"
-            isDisabled={!isHydrated}
             onPress={isEditing ? finishEditing : startEditing}
             aria-label={`${isEditing ? 'Finish editing' : 'Edit'} text of cell ${cellName}`}
           >
@@ -716,13 +715,13 @@ function ProblemList({
                 variant="quiet"
                 size="sm"
                 onPress={() => onReveal(problem)}
-                aria-label={`Reveal ${problem.message}`}
+                aria-label={`Reveal ${problem.line}:${problem.column}: ${problem.message}`}
               >
                 {problem.line}:{problem.column}
               </Button>
             )}
           </span>
-          <span>{problem.message}</span>
+          <DiagnosticText message={problem.message} />
           {problem.code !== undefined && <span className={problemCode}>{problem.code}</span>}
           {onApplyFix !== undefined && (problem.fixes ?? []).length > 0 && (
             <span className={problemFixes}>
@@ -1014,8 +1013,8 @@ const problemList = css({
 });
 
 const problemItem = css({
-  display: 'flex',
-  flexWrap: 'wrap',
+  display: 'grid',
+  gridTemplateColumns: 'auto minmax(0, 1fr) auto',
   alignItems: 'baseline',
   columnGap: 'problems.column',
   color: 'text',
@@ -1034,7 +1033,7 @@ const problemFixes = css({
   display: 'flex',
   flexWrap: 'wrap',
   gap: 'problems.gap',
-  flexBasis: 'fill',
+  gridColumn: '2 / -1',
   _pointerCoarse: {rowGap: 'problems.coarseRow'}
 });
 

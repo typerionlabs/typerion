@@ -11,6 +11,68 @@ import {IDLE_RUN} from '#/runStates.ts';
 import type {CellRun} from '#/runStates.ts';
 import {computeTextMarkId, computeTextNoteReferenceId} from '#/textAnchors.ts';
 
+test.each([
+  {width: 320, read: ['code', 'output'] as const},
+  {width: 320, read: ['output'] as const},
+  {width: 1280, read: ['code', 'output'] as const},
+  {width: 1280, read: ['output'] as const}
+])(
+  'groups cell parts and binds headings to their following prose at $width px with $read',
+  async ({width, read}) => {
+    const cells = [
+      entry('section', 'Before.\n\n## Section\n\nAfter.\n\n### List\n\n- First item', {read}),
+      entry('next', 'Next cell.')
+    ];
+    const prepared = await prepare(cells);
+    const runtime = idleRuntime();
+    runtime.runs.update(run => ({
+      ...run,
+      cells: new Map([
+        [
+          'section',
+          {...IDLE_RUN, status: 'finished', completedRevision: 1, logs: [{level: 'info', text: 'Log'}]}
+        ]
+      ])
+    }));
+    const screen = await render(
+      <div style={{width}}>
+        <NotebookArticle
+          cells={cells}
+          {...prepared}
+          runtime={runtime}
+          listRef={createRef<HTMLOListElement>()}
+        />
+      </div>
+    );
+    const section = screen.getByRole('listitem', {name: 'Cell section', exact: true}).element();
+    const next = screen.getByRole('listitem', {name: 'Cell next', exact: true}).element();
+    const output = screen.getByRole('region', {name: 'Output of cell section'}).element();
+    const consoleOutput = screen.getByRole('list', {name: 'Console output'});
+    await expect.element(consoleOutput).toBeVisible();
+    const prose = section.querySelector('[data-text-prose]')!;
+    const prosePart = [...output.children].find(child => child.contains(prose))!;
+    const logCard = [...output.children].find(child => child.contains(consoleOutput.element()))!;
+    const rhythm = {part: 4, cell: 32, headingBefore: 24, headingAfter: 8};
+    expect(logCard.getBoundingClientRect().top - prosePart.getBoundingClientRect().bottom).toBe(rhythm.part);
+    expect(next.getBoundingClientRect().top - section.getBoundingClientRect().bottom).toBe(rhythm.cell);
+    if (read.some(part => part === 'code')) {
+      expect(
+        output.getBoundingClientRect().top - section.firstElementChild!.getBoundingClientRect().bottom
+      ).toBe(rhythm.part);
+    }
+    for (const heading of prose.querySelectorAll('h2, h3')) {
+      const previous = heading.previousElementSibling!;
+      const following = heading.nextElementSibling!;
+      expect(heading.getBoundingClientRect().top - previous.getBoundingClientRect().bottom).toBe(
+        rhythm.headingBefore
+      );
+      expect(following.getBoundingClientRect().top - heading.getBoundingClientRect().bottom).toBe(
+        rhythm.headingAfter
+      );
+    }
+  }
+);
+
 test.each(['click', 'keyboard'] as const)(
   'returns from a cited source to the actual second citation after %s activation',
   async activation => {

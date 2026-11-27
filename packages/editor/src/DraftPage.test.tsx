@@ -19,14 +19,12 @@ test('a draft server-renders its cells as plain code, so the first paint shows t
   expect(html.match(/<main(?:\s|>)/g)).toHaveLength(1);
 });
 
-test('controls that work only once the page hydrates are unavailable in the server render', () => {
+test('run controls wait for the runtime in the server render', () => {
   const html = renderDraftPage();
 
-  expect(readButtonTag(html, 'New notebook')).toContain('disabled');
   expect(readButtonTag(html, 'aria-label="Run cell circle, loading"')).toContain('disabled');
   expect(readButtonTag(html, 'aria-label="Run all, loading"')).toContain('disabled');
   const titleMenu = readButtonTag(html, 'aria-label="Circle"');
-  expect(titleMenu).toContain('disabled');
   expect(titleMenu).toMatch(/\baria-haspopup="(?:true|menu)"/);
   expect(readButtonTag(html, 'Download')).toBeUndefined();
 });

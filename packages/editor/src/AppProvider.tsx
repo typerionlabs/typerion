@@ -54,7 +54,7 @@ export type AppContextValue = {
  * Constants.
  */
 
-const AppContext = createContext<AppContextValue | undefined>(undefined);
+export const AppContext = createContext<AppContextValue | undefined>(undefined);
 const SettingsDialog = lazy(() =>
   import('#/SettingsDialog.tsx').then(module => ({default: module.SettingsDialog}))
 );

@@ -4,6 +4,8 @@ Check a `.typerion.md` notebook file on your machine without running its cells.
 The command reports TypeScript and Python type errors, R syntax errors, invalid formulas and file
 problems with their cell and source location.
 
+This is a beta release. The command and output may change before a stable release.
+
 ## Run it
 
 For an npm release, use Node 22 or later:
@@ -104,11 +106,25 @@ Remove private data before sharing the file.
 
 ## License
 
-MIT, for this package's own code. It bundles tsrs, a Rust port of TypeScript's checker, under
-Apache-2.0, with its licence and `NOTICE` in `dist/vendor/tsrs/`. It also bundles ty's SDK and Wasm under
-MIT, with its licence and exact source pin in `dist/vendor/ty/`. The npm packages in the JavaScript
-bundle are credited with their licence texts in `dist/THIRD_PARTY_NOTICES.md`, with the HYG star data
-the bundled `typerion:examples/stars` notebook carries, under CC BY-SA 4.0.
+Apache-2.0 for this package's own code. See `LICENSE` and `NOTICE` in the package.
+Bundled components retain their licenses:
 
-webR, which parses R cells, is GPL-3. It isn't bundled: it downloads separately into your cache, as
-described under R cells.
+| Component                                      | License                              | License and attribution shipped in the package                                                                                 |
+| ---------------------------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| tsrs checker and SDK                           | Apache-2.0                           | `dist/vendor/tsrs/LICENSE` and `dist/vendor/tsrs/NOTICE`                                                                       |
+| ty SDK and Wasm                                | MIT                                  | `dist/vendor/ty/LICENSE`, including incorporated-source notices. `COMMIT` and `SOURCE` in the same folder identify the source. |
+| JavaScript dependencies listed below           | MIT, BSD-2-Clause, BSD-3-Clause, ISC | Full license texts in `dist/THIRD_PARTY_NOTICES.md`                                                                            |
+| HYG 4.0 star data in `typerion:examples/stars` | CC BY-SA 4.0                         | Attribution and license link in `dist/THIRD_PARTY_NOTICES.md`                                                                  |
+
+There are no external production package dependencies. The JavaScript bundle includes these npm
+packages, checked against their manifests and shipped license texts:
+
+| License      | Bundled npm packages                                                                                                                                                                                                                                                                                                         |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| MIT          | `@lezer/common@1.5.5`, `@lezer/highlight@1.2.5`, `@lezer/javascript@1.5.6`, `@lezer/lr@1.4.12`, `@lezer/python@1.1.19`, `acorn@8.19.0`, `es-module-lexer@3.0.4`, `fflate@0.8.3`, `katex@0.19.1`, `ky@2.2.0`, `linkify-it@6.1.0`, `markdown-it@15.0.3`, `mdurl@2.1.0`, `punycode.js@2.3.1`, `uc.micro@3.0.0`, `valibot@1.5.0` |
+| BSD-2-Clause | `entities@8.1.0`                                                                                                                                                                                                                                                                                                             |
+| BSD-3-Clause | `smol-toml@1.9.1`                                                                                                                                                                                                                                                                                                            |
+| ISC          | `yaml@2.9.1`                                                                                                                                                                                                                                                                                                                 |
+
+No GPL code is bundled. webR, which parses R cells, is GPL-3. It downloads separately into your
+cache, as described under Network and cache.

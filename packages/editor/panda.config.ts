@@ -87,12 +87,16 @@ export default defineConfig({
           sidebar: {
             DEFAULT: {value: '{spacing.3}'},
             gap: {value: '{spacing.3}'},
-            brandGap: {value: '{spacing.1.6}'},
             rowGap: {value: '{spacing.0.5}'},
             rowEnd: {value: '{spacing.1}'},
             focusRing: {value: '{spacing.focusRing.inside}'}
           },
           notebook: {DEFAULT: {value: '{spacing.4}'}, cells: {value: '{spacing.6}'}},
+          reader: {
+            partGap: {value: '{spacing.1}'},
+            headingBefore: {value: '{spacing.6}'},
+            headingAfter: {value: '{spacing.2}'}
+          },
           table: {
             gap: {value: '{spacing.1.6}'},
             block: {value: '{spacing.1.2}'},
@@ -174,7 +178,6 @@ export default defineConfig({
           // A late font changes `ch`, so the opening and loaded description share a font-independent cap.
           lede: {value: '{sizes.readableColumn}'},
           heroLine: {value: '{sizes.heroLineBox}'},
-          fill: {value: '{sizes.pct100}'},
           contentFit: {value: '{sizes.fitContent}'},
           contentMax: {value: '{sizes.maxContent}'},
           dataGrid: {

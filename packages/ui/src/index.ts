@@ -1,6 +1,8 @@
 export {announce} from '#/announce.ts';
 export {BrandMark} from '#/BrandMark.tsx';
 export type {BrandMarkProps} from '#/BrandMark.tsx';
+export {Wordmark} from '#/Wordmark.tsx';
+export type {WordmarkProps} from '#/Wordmark.tsx';
 export {Button} from '#/Button.tsx';
 export type {ButtonProps} from '#/Button.tsx';
 export {ButtonLink} from '#/ButtonLink.tsx';
@@ -29,6 +31,7 @@ export type {DisclosureButtonProps} from '#/DisclosureButton.tsx';
 export {EARLY_INPUT_SCRIPT} from '#/earlyInput.ts';
 export {ExactNumberField} from '#/ExactNumberField.tsx';
 export type {ChosenFile, FileCount} from '#/fileChoice.ts';
+export {EarlyButton, EARLY_PRESS_OWNER_ATTRIBUTE} from '#/EarlyButton.tsx';
 export {FileField} from '#/FileField.tsx';
 export type {FileFieldProps} from '#/FileField.tsx';
 export {FileTrigger} from '#/FileTrigger.tsx';
@@ -140,7 +143,13 @@ export type {SkeletonProps} from '#/Skeleton.tsx';
 export {Slider} from '#/Slider.tsx';
 export type {SliderProps} from '#/Slider.tsx';
 export type {SliderScale} from '#/sliderScale.ts';
-export {NavigationProgress, PendingLabel, Spinner} from '#/Spinner.tsx';
+export {
+  NavigationProgress,
+  NAVIGATION_PENDING_DELAY_MS,
+  NAVIGATION_PENDING_MINIMUM_MS,
+  PendingLabel,
+  Spinner
+} from '#/Spinner.tsx';
 export type {PendingLabelProps} from '#/Spinner.tsx';
 export {Steps} from '#/Steps.tsx';
 export type {Step} from '#/Steps.tsx';

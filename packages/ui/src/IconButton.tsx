@@ -4,6 +4,7 @@ import {Button as AriaButton} from 'react-aria-components';
 import type {ButtonProps as AriaButtonProps} from 'react-aria-components';
 
 import type {ButtonLook} from '#/Button.tsx';
+import {EarlyButton} from '#/EarlyButton.tsx';
 import {Icon} from '#/Icon.tsx';
 import type {Glyph} from '#/Icon.tsx';
 import {computeAriaShortcuts} from '#/shortcuts.ts';
@@ -68,7 +69,7 @@ export function IconButton({
       render={buttonProps => (
         // React Aria passes only the attributes it knows, which leaves out `aria-keyshortcuts`. The
         // description is the tip's or the caller's alone, never the tooltip that repeats the name.
-        <button {...buttonProps} aria-describedby={description} aria-keyshortcuts={ariaShortcuts} />
+        <EarlyButton {...buttonProps} aria-describedby={description} aria-keyshortcuts={ariaShortcuts} />
       )}
     >
       {({isPending}) => (

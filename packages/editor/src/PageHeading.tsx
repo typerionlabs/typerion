@@ -1,4 +1,4 @@
-import type {ReactNode} from 'react';
+import type {ReactElement} from 'react';
 
 import {css} from '#styled-system/css/index.js';
 
@@ -10,15 +10,12 @@ import {css} from '#styled-system/css/index.js';
 export function PageHeading({
   title,
   lede,
-  mark,
   lines = 'text',
   ledeWidth = 'reading',
   layout = 'page'
 }: {
-  readonly title: string;
+  readonly title: string | ReactElement;
   readonly lede: string;
-  /** A picture drawn before the title, as the front page's brand mark is. */
-  readonly mark?: ReactNode;
   /**
    * `fields` sets each line in the box its editable field takes, so a notebook switching from Edit to
    * Preview moves none of its text. A page with nothing to edit sets its text on the column.
@@ -31,13 +28,10 @@ export function PageHeading({
   const lineClass = lines === 'fields' ? pageHeading.line : undefined;
   return (
     <header className={pageHeading.column}>
-      <h1
-        className={pageHeading.title}
-        data-marked={mark === undefined ? undefined : true}
-        data-layout={layout}
-      >
-        {mark}
-        <span className={lineClass}>{describeTitle(title)}</span>
+      <h1 className={pageHeading.title} data-layout={layout}>
+        <span className={lineClass}>
+          {typeof title === 'string' && title.trim() === '' ? 'Untitled' : title}
+        </span>
       </h1>
       {(lede !== '' || lines === 'fields') && (
         <p className={pageHeading.lede} data-width={ledeWidth}>
@@ -67,14 +61,6 @@ export const pageHeading = {
       display: 'flex',
       alignItems: 'center',
       minHeight: 'listingTitle'
-    },
-    // Beside a mark, the line takes only its text's width, so the two share a line where they fit.
-    '&[data-marked]': {
-      display: 'flex',
-      flexWrap: 'wrap',
-      alignItems: 'center',
-      gap: 'hero.gap',
-      '& > span': {width: 'auto', minWidth: 'none'}
     }
   }),
   lede: css({
@@ -99,11 +85,3 @@ export const pageHeading = {
     borderColor: 'transparent'
   })
 };
-
-/*
- * Helpers.
- */
-
-function describeTitle(title: string): string {
-  return title.trim() === '' ? 'Untitled' : title;
-}

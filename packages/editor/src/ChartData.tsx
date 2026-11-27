@@ -9,14 +9,7 @@ import type {
   TablePage,
   TableQuery
 } from '@typerionlabs/runtime';
-import {
-  Checkbox,
-  chevronDownGlyph,
-  chevronRightGlyph,
-  NativeButton,
-  resetGlyph,
-  useIsHydrated
-} from '@typerionlabs/ui';
+import {Checkbox, chevronDownGlyph, chevronRightGlyph, NativeButton, resetGlyph} from '@typerionlabs/ui';
 import {useEffect, useId, useRef, useState} from 'react';
 import type {ComponentProps} from 'react';
 
@@ -160,13 +153,11 @@ export function ChartData({
  * loses its pointer stream.
  */
 function ResetZoom({zoom}: {zoom: ChartZoom}) {
-  const isHydrated = useIsHydrated();
   return (
     <NativeButton
       className={resetZoomButton}
       size="sm"
       glyph={resetGlyph}
-      isDisabled={!isHydrated}
       data-shown={zoom.isZoomed}
       onPress={zoom.reset}
     >

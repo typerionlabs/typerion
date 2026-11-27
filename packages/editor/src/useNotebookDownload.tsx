@@ -1,6 +1,6 @@
 import {useMutation} from '@tanstack/react-query';
 import type {Notebook} from '@typerionlabs/format';
-import {Dialog, downloadGlyph, useIsHydrated} from '@typerionlabs/ui';
+import {Dialog, downloadGlyph} from '@typerionlabs/ui';
 import type {ReactNode} from 'react';
 
 import {downloadNotebookText} from '#/lib/notebookDownload.ts';
@@ -12,7 +12,6 @@ export function useNotebookDownload(readNotebook: () => Notebook): {
   readonly action: PageAction;
   readonly dialog: ReactNode;
 } {
-  const isHydrated = useIsHydrated();
   const download = useMutation<void, unknown, Notebook>({
     mutationFn: async notebook => {
       const {writeNotebookFile} = await import('@typerionlabs/format');
@@ -27,7 +26,6 @@ export function useNotebookDownload(readNotebook: () => Notebook): {
       id: NOTEBOOK_DOWNLOAD_ACTION_ID,
       label: 'Download',
       glyph: downloadGlyph,
-      isDisabled: !isHydrated,
       isPending: download.isPending,
       onAction: () => download.mutate(readNotebook(), {onSuccess: download.reset})
     },

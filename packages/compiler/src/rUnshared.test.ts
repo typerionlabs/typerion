@@ -27,11 +27,11 @@ describe('computeRUnsharedProblems', () => {
       )
     ).toEqual([
       unshared('hidden', report, 'cell.fetch_users shares users. Export a name from that cell to share it.'),
-      unshared('fit', report, "cell.model shares nothing. Add a name to that cell's __all__ to share it."),
+      unshared('fit', report, 'cell.model shares nothing. Add a name to that cell’s `__all__` to share it.'),
       unshared(
         'median_age',
         report,
-        "cell.summary shares mean_age. Mark a name #' @export in that cell to share it."
+        "cell.summary shares mean_age. Mark a name `#' @export` in that cell to share it."
       )
     ]);
   });

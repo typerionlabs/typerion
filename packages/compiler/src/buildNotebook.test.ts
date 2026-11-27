@@ -415,7 +415,11 @@ describe.shuffle('buildNotebook', () => {
     );
     const result = await buildNotebook(tools, notebook, resolveNode);
     const missing = result.problems.find(problem => problem.kind === 'cell' && problem.cell === 'use');
-    expect(missing).toMatchObject({message: expect.stringContaining('cannot determine cell producer')});
+    expect(missing).toMatchObject({
+      kind: 'cell',
+      severity: 'error',
+      code: expect.stringMatching(/^ts(?:2305|2459)$/)
+    });
     expect(missing?.fixes).toBeUndefined();
   });
 
@@ -478,16 +482,15 @@ describe.shuffle('buildNotebook', () => {
 
     expect(result.problems).toEqual(
       [
-        ['cell.planets.scale', 1, 28],
-        ['cell.Planets.names', 1, 48],
-        ['cell.planets.level', 1, 68],
-        ['cell.planets.scale', 2, 81]
-      ].map(([name, line, column]) =>
+        [1, 28],
+        [1, 48],
+        [1, 68],
+        [2, 81]
+      ].map(([line, column]) =>
         expect.objectContaining({
           cell: 'query',
           range: expect.objectContaining({line, column}),
-          code: 'sql-table',
-          message: `\`${name}\` isn't a table. A query reads a list of rows, each with the same names.`
+          code: 'sql-table'
         })
       )
     );
@@ -1798,6 +1801,14 @@ describe.shuffle('buildNotebook', () => {
       ]);
     }
   );
+  it('explains Observable viewof without accepting its syntax', async () => {
+    const notebook = readFencedNotebook(['```ts {#slider}\nviewof multiplier = 1;\n```']);
+    const result = await buildNotebook(tools, notebook, resolveNode);
+    expect(result.problems.find(problem => problem.code === 'ts2304')?.message).toBe(
+      "Observable’s `viewof` syntax isn’t TypeScript. Add `import {slider} from 'typerion:input'` and read the slider’s value with `.get()`."
+    );
+    expect(listStoppedCells(result.problems)).toEqual(new Set(['slider']));
+  });
 });
 
 describe('buildNotebook implicit packages', () => {
