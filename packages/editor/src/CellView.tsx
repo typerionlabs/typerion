@@ -49,6 +49,12 @@ import {css, cva} from '#styled-system/css/index.js';
 import {token} from '#styled-system/tokens/index.js';
 
 /*
+ * Types.
+ */
+
+type EmptyOutput = 'shown' | 'hidden';
+
+/*
  * Constants.
  */
 
@@ -202,7 +208,10 @@ export function CellView(props: {
   );
 }
 
-/** The runtime's output and controls, independent of the cell's source editor. */
+/**
+ * The runtime's output and controls, independent of the cell's source editor.
+ * A view owns its empty state so completion never removes an extra row below it.
+ */
 function CellOutputArea({
   cellName,
   run,
@@ -256,6 +265,7 @@ function CellOutputArea({
           fileWait={fileWait}
           figure={figure}
           inspection={inspection}
+          emptyOutput={renderView === undefined ? 'shown' : 'hidden'}
         />
       </OutputBoundary>
       {/* Last, so the output an author already sees never moves when the note arrives after a rerun. */}
@@ -736,16 +746,18 @@ function CellOutput({
   run,
   fileWait,
   figure,
-  inspection
+  inspection,
+  emptyOutput
 }: {
   cellName: string;
   run: CellRun;
   fileWait: string | undefined;
   figure: ReactNode | undefined;
   inspection: ValueInspection;
+  emptyOutput: EmptyOutput;
 }) {
   if (run.status === 'idle' && run.error === undefined) {
-    return <p className={outputPlaceholder}>{RUN_HINT}</p>;
+    return <div className={outputBody}>{renderEmptyHint(emptyOutput)}</div>;
   }
   if (fileWait !== undefined) {
     return (
@@ -765,7 +777,13 @@ function CellOutput({
       )}
       {error !== undefined && <CellError cellName={cellName} error={error} />}
       {figure}
-      <RunExports cellName={cellName} run={run} figure={figure} inspection={inspection} />
+      <RunExports
+        cellName={cellName}
+        run={run}
+        figure={figure}
+        inspection={inspection}
+        emptyOutput={emptyOutput}
+      />
       {run.leakedGlobals.length > 0 && <LeakedGlobalsNotice names={run.leakedGlobals} />}
       {run.logs.length > 0 && <ConsoleLog run={run} />}
     </div>
@@ -777,12 +795,14 @@ function RunExports({
   cellName,
   run,
   figure,
-  inspection
+  inspection,
+  emptyOutput
 }: {
   cellName: string;
   run: CellRun;
   figure: ReactNode | undefined;
   inspection: ValueInspection;
+  emptyOutput: EmptyOutput;
 }) {
   const exports = figure === undefined ? run.exports : run.exports.filter(entry => entry.name !== 'default');
   if (exports.length > 0) {
@@ -797,6 +817,9 @@ function RunExports({
         />
       </div>
     );
+  }
+  if (emptyOutput === 'hidden') {
+    return undefined;
   }
   if (run.status === 'running' && figure === undefined) {
     return (
@@ -1180,4 +1203,8 @@ function splitShortStatus(status: CellStatus): readonly string[] {
   const unitAt = status.shortText.lastIndexOf(' ');
   // A no-break space, since a part's own leading space would collapse at its start.
   return [status.shortText.slice(0, unitAt), `\u00a0${status.shortText.slice(unitAt + 1)}`];
+}
+
+function renderEmptyHint(visibility: EmptyOutput): ReactNode {
+  return visibility === 'shown' ? <p className={outputPlaceholder}>{RUN_HINT}</p> : undefined;
 }
