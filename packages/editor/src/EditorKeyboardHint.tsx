@@ -11,7 +11,7 @@ import {css} from '#styled-system/css/index.js';
 export const EDITOR_KEYBOARD_HINT_ID = 'editor-keyboard-hint';
 
 const EDITOR_KEYBOARD_HINT =
-  'Tab indents. Press Escape, then Tab, to move to the next control. Command or Control plus Enter runs the cell.';
+  'Tab indents. Press Escape, then Tab, to move to the next control. Command or Control plus Enter runs this cell. Shift plus Enter runs code and moves to the next cell.';
 
 /*
  * Components.

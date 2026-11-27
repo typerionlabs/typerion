@@ -13,6 +13,7 @@ import {
   validateCellName
 } from '#/cellNames.ts';
 import {computeCellStarter} from '#/cellStarters.ts';
+import {computeNewCell, rememberCellLanguage} from '#/newNotebook.ts';
 import {
   cellAdded,
   cellMoved,
@@ -55,8 +56,8 @@ export type AuthoringPage = {
 
 /** An author's changes to the notebook's cells. */
 export type NotebookAuthoring = {
-  /** Adds and focuses a cell, or returns why no cell can be added. */
-  readonly add: (afterId: string | undefined, language: CellLanguage) => string | undefined;
+  /** Adds and focuses a cell, with suggested source unless supplied, or returns why it cannot. */
+  readonly add: (afterId: string | undefined, language: CellLanguage, source?: string) => string | undefined;
   /** Removes the cell and focuses its neighbour. */
   readonly remove: (row: CellRow) => void;
   readonly move: (row: CellRow, step: CellStep) => void;
@@ -95,7 +96,7 @@ export function createCellAuthoring(page: AuthoringPage): NotebookAuthoring {
   };
 
   return {
-    add: (afterId: string | undefined, language: CellLanguage): string | undefined => {
+    add: (afterId, language, suppliedSource): string | undefined => {
       const rows = readRows();
       const shape = selectShape(page.readState(), page.notebookId);
       const names = rows.map(row => row.cell.name);
@@ -106,18 +107,22 @@ export function createCellAuthoring(page: AuthoringPage): NotebookAuthoring {
         }
         return 'Automatic cell names are exhausted. Reopen this notebook to add cells.';
       }
-      const above = afterId === undefined ? [] : rows.slice(0, rows.findIndex(row => row.id === afterId) + 1);
-      const source = computeCellStarter(
-        language,
-        above.map(row => ({
-          name: row.cell.name,
-          language: row.cell.language,
-          source: page.readSource(row.cell.name) ?? row.cell.source,
-          isInError: page.checkIsInError(row.cell.name)
-        }))
-      );
+      const source =
+        suppliedSource ??
+        computeCellStarter(
+          language,
+          (afterId === undefined ? [] : rows.slice(0, rows.findIndex(row => row.id === afterId) + 1)).map(
+            row => ({
+              name: row.cell.name,
+              language: row.cell.language,
+              source: page.readSource(row.cell.name) ?? row.cell.source,
+              isInError: page.checkIsInError(row.cell.name)
+            })
+          )
+        );
       page.writeSource(name, source);
       page.dispatch(cellAdded({afterId, cell: computeNewCell(language, name, source)}));
+      rememberCellLanguage(language);
       page.noteCellsChange();
       page.focusCell(name);
       return undefined;
@@ -187,21 +192,4 @@ export function createCellAuthoring(page: AuthoringPage): NotebookAuthoring {
       page.noteNotebookChange();
     }
   };
-}
-
-/** A new cell of `language`, with no attributes yet, as a file's fence with only its name reads. */
-function computeNewCell(language: CellLanguage, name: string, source: string): Cell {
-  const fields = {name, source, read: undefined, classes: [], attributes: [], shell: undefined};
-  switch (language) {
-    case 'data':
-      return {...fields, language, key: undefined, set: [], types: []};
-    case 'sql':
-      return {...fields, language, columns: undefined};
-    case 'r':
-      return {...fields, language, shares: undefined};
-    case 'ts':
-    case 'py':
-    case 'md':
-      return {...fields, language};
-  }
 }

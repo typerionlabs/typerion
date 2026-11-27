@@ -11,8 +11,8 @@ TypeScript freezes shared plain objects and arrays. Make your own copy to change
 Controls and signals stay live through their methods. Stateful objects are not frozen.
 
 Opening this notebook starts a run. In Edit, a code change waits for **Run** or **Run all** and is
-marked **edited since**. Press **Command+Enter** on a Mac or **Ctrl+Enter** elsewhere to run the
-focused cell. See [How cells run](/guide/cells-and-values.md) for the execution rules and limits.
+marked **edited since**. Run or ⌘/Ctrl+Enter runs this cell. Shift+Enter runs code and moves to the next cell.
+See [How cells run](/guide/cells-and-values.md) for the shortcuts, execution rules and limits.
 
 The first cell imports `INKS`, the theme's ink names, and `view`, this cell's `data-view` element.
 Change the page theme to see the swatches resolve to different colors.

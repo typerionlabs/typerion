@@ -1205,9 +1205,11 @@ test('a source edit during the load check waits for and runs the edited build on
     expect(content).not.toBeNull();
     return content!;
   });
-  await userEvent.click(editor);
-  await userEvent.keyboard('{ControlOrMeta>}a{/ControlOrMeta}');
-  await userEvent.keyboard('export const other = 2;');
+  const view = EditorView.findFromDOM(editor)!;
+  view.dispatch({
+    changes: {from: 0, to: view.state.doc.length, insert: 'export const other = 2;'},
+    userEvent: 'input.paste'
+  });
   await vi.waitFor(() => expect(state.checks).toHaveLength(2));
   const edited = state.checks[1]!;
   expect(edited.notebook.cells[0]?.source).toBe('export const other = 2;');

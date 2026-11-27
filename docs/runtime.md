@@ -1,0 +1,221 @@
+# Runtime execution and recording
+
+Contributor reference for the behavior of the current implementation. For notebook-writing instructions, start with the [author guide](../packages/library/src/guide/start.md).
+
+## Recorded first-terminal views
+
+`@typerionlabs/runtime/recording` produces portable output from one fresh `RuntimeHost`:
+
+1. Use `computeRecordedSourceHash(notebook, dependencySources)` and
+   `computeRecordedFrameCssHash(frameCss)`. Supply every resolved transitive notebook dependency
+   source. The hash covers the parsed notebook model and exact cell source, not metadata spelling or
+   precision already discarded by the file reader. The helpers also live in `@typerionlabs/format/recording`.
+2. Forward the fresh host's messages to `capture.observe`. Create `capture` with
+   `createFirstRenderCapture({runId, identity})` immediately after `host.run` returns, before its
+   asynchronous results arrive. `identity` holds both hashes and the exact source's raw `cellNames`
+   set. `expectedCellNames` narrows which cells need a runtime result. Prepared readers use
+   `computeRecordingCells(source)` from `@typerionlabs/editor/recording` to exclude static prose and
+   outputs hidden from readers. Keep that host on this manifest until capture finishes.
+3. Call `capture.finish(sizingByCell)` after the desired terminal output arrives. Each cell keeps its
+   first finished, failed or skipped output despite later reactive updates. Expected cells without a
+   terminal result appear in `omitted`. A clean cell with nothing to show is complete. Finishing with
+   expected cells but no terminal output fails. `finish` closes the capture and releases working state.
+   `dispose` abandons it.
+4. Persist the `manifest` and `assets` returned by `serializeRecordedView(snapshot)`. The version-2
+   JSON manifest uses entry arrays for maps. SVG, Vega-Lite and Plotly figures become separate
+   SHA-256-addressed JSON assets. `readRecordedView(manifest, identity, readAsset)` validates the
+   source hash and expected cell partition before loading any figure, and answers
+   `{snapshot, frames}`. `frames` is `'current'` when the record's frame heights were measured with
+   the frames `identity.frameCssHash` names, and `'other'` otherwise. Only those heights depend on
+   the frames, so a record of other frames still reads, values, figures, tables and heights alike: a
+   frame that draws at another height takes its own once it reports, and the page moves by the
+   difference alone. A host that keeps records reads `frames` to record a page again when convenient,
+   such as in the background on its next read.
+
+A reader page records itself for a recorder that drives it. `preparePageRecording(page)` from
+`@typerionlabs/run/record` marks a Playwright page before it navigates, and `recordPage(page, {runTimeoutMs})`
+waits for the page's cells, sweeps each view and figure frame from 200 to 1,000 px wide, and answers
+the manifest and its assets. `manifest.unfinishedOutputs` names visible figures that did not report
+a completed drawing within 30 seconds, including a frame that attached but never drew. An empty list
+confirms that visible figures finished drawing. An older manifest without the field makes no such claim.
+A cell whose frame never loads is also named in `unsized`, and a cell that never finished in `stuck`.
+The caller decides whether to keep those results. The page takes part only when its `NotebookReader`
+has a `recordingIdentity`: it then runs every cell at once and keeps each cell's first result. A reader
+given that record as `record` shows it before its runtime exists, each frame's box at its recorded
+height. `readFramePagesText()` from `@typerionlabs/runtime/pages` is the text a host hashes for
+`frameCssHash`.
+
+Recorded results stay unmarked until live results replace them. Result labels load at that handoff,
+without remounting output. Retained live output is marked from captured dependency names and prepared
+prose slots, without loading import or Markdown parsers. Current reader output adds no caption.
+
+A control change made while a record is showing stays visible and reaches the cell after its first
+live run. Chart picks follow the same handoff, using the live chart's binding and accepting only picks
+its axes can hold.
+
+`shootPageCard(page, {previewCell})` from `@typerionlabs/run/card` shoots a page's preview card, set
+on a 1200 by 630 card of the page's own surface color, as a PNG and a WebP in base64. A `previewCell`
+the page shows is the card: a text cell whole, a SQL cell's highlighted query, a data cell's table
+without its search and paging, any other cell its figure, or whole with none. Without one, or when the page doesn't show it, the card is
+the page's first figure, or its first code cell that printed or exported something, or its title and
+summary. Frame edges and rounded clipping are hidden only during capture, so the picture shows
+the content on the card's own surface. It draws on a canvas in the page's own browser, so it needs no
+image library.
+
+`bun run cards:write data-cells sql-cells` reshoots only the named notebooks from
+`TYPERION_CARDS_ORIGIN`, in light and dark, at 1200 and 640 pixels wide. The writer honors each
+notebook's `preview` cell and scrolls its opening output into view before waiting for deferred
+figures, diagrams and fonts. A text-only notebook keeps a text card. Every card size stays a
+separate file, including pictures smaller than Vite's inline limit, so only the shown theme's
+first row preloads and pictures below it remain lazy.
+
+`computeTextSha256` from `@typerionlabs/format/hash` computes the lowercase SHA-256 of exact UTF-8
+asset or build text, including line endings. It does not replace the separate source and CSS hashes.
+
+A complete figure asset, including its recorded data page, is limited to 66,194,598 JSON characters.
+The writer checks after stringification and before hashing or returning the asset. This limits
+emission, not the allocation made by `JSON.stringify`. The reader checks before hashing or parsing.
+
+Snapshots retain visible export previews, bounded logs, controls, live text values, legends and
+displays. Optional `view` and `display` dimensions are caller-observed measurements of those captured
+surfaces. A terminal protocol event does not promise that arbitrary authored DOM has settled.
+Tables retain their observed page and row count, not the remaining rows or a live table-query ID.
+File controls retain visible filename metadata, never original files, recovery state or live choice
+keys. A recorded file control's `accept` list has at most 200 entries (`MAX_OPTIONS`), checked before
+traversal. This snapshot-only bound does not change the live file API.
+
+These hashes identify source and asset bytes, not trusted authorship. Figure data still belongs in
+the isolated display renderer, never injected into the app as HTML. Reader snapshot replay, captions,
+readouts, SQL replay and complete table assets remain outside this producer.
+`NotebookReaderSource` carries prepared code, prose and check problems, not recorded runtime output.
+A library article's record is kept beside its build. `records:write` records each one from a served
+app into `packages/library/src/records/<workspace>/`: `<name>.record.json` is the manifest,
+`<name>/figures/` holds its figures and `<name>/tables/` its whole tables, each named by its hash.
+The writer closes Chromium and exits after the last record is written. Its run deadline is canceled
+when the cells finish or the page fails, so it cannot hold a completed command open.
+`readLibraryRecord(workspace, name)` from `@typerionlabs/library/records` answers the stored manifest
+and a reader of its figures, which a host reads with `readRecordedView` against the identity
+`computeReaderBuildRecording(source, text, framePagesText)` from `@typerionlabs/editor/schemas`
+computes. A record of other source throws there, and the article runs unrecorded. One measured with
+other frames reads, with its heights. A host gives the reading
+`recording` and `record`, with the record's cells as entries, and passes `LibraryPage` a
+`readRecordedTable` that loads a table with `readLibraryRecordedTable` from
+`@typerionlabs/library/recorded-tables`, which loads that table's file alone. `tools/library-builds`'
+test fails when a record is missing, of other source, or misses a file. A record measured with other
+frames passes there with a warning that names it. `apps/local/e2e/recordedSizing.spec.ts`, in the full
+e2e run, checks every recorded frame height against the live frame within a pixel, and fails once a
+change to the frames moves one. Its scrolling checks wait for each onscreen frame's drawn height before
+reading that document's fonts. Offscreen frames can still be loading their initial document. Layout
+shifts remain observed from navigation onward. Run `records:write` when a recorded height drifts, or
+whenever the warning is convenient to clear.
+
+`/examples/forecast`, "Live earthquakes", fetches the past day's events from USGS's public-domain feed,
+which needs no key and allows any origin, each time a reader reaches it. A failed fetch says why and
+offers Run again. Its record shows a saved answer until the live run replaces it.
+`replayLibraryFeeds(page)` from `@typerionlabs/library/replays` answers each live feed an article reads
+with the answer its record was made from, kept in `packages/library/src/replays/`. `records:write`,
+`cards:write` and the library specs use it, so neither a record nor a test depends on the feed. To
+refresh the saved answer, replace that file with the feed's current answer, cut to the fields the
+article reads, then rerun `records:write` and `cards:write` for `forecast`.
+
+## Lazy cell execution
+
+`RuntimeHost.run(cells, moduleUrlByPackage, {heldCells: names})` admits the complete notebook while
+holding those cells and their dependents. Omit the options to run every cell as before.
+
+`{execute: names}` selects root bodies inside that same complete manifest. Omit `execute` to run
+every admitted cell. An empty list runs no bodies and does not restart kept effects. Names must
+belong to the manifest, and every non-held reader of an executed cell must also execute. Held cells
+and their readers stay held even when selected.
+
+Unselected JavaScript cells keep their module instances and effects. Identical captured dependencies
+and package URLs reuse their auxiliary modules. A selected cell disposes its own previous effects
+before running again. Python requests cancellation of earlier background tasks for that cell
+incarnation before its new body starts. Kept cells keep their tasks. Queued requests run in order
+rather than cancelling earlier work.
+Published readers and the CLI keep their existing execution rules.
+
+Python cells using `asyncio.Event.wait()` only as a barrier can discard its `True` result with
+`_ = await event.wait()`, keeping the wait from producing an unshown-value hint.
+
+A held cell keeps its last run, frame, controls and picks until execution replaces them. An editor
+cell without readable compiled JavaScript uses a `RunCell` with `kind: 'held'`, its name and optional
+view shell, but no body. Initial admission, explicit starts, signals and remounts cannot execute it.
+Repair supplies an executable cell. Removal or an identity change retires the old owner.
+
+`RuntimeHost.startCells(names)` starts pending targets and their inputs once, without replacing the
+manifest or restarting unrelated modules, controls or picks. Completed targets and duplicate names
+do not run twice. Invalid or unknown names are refused atomically. Requests retain their manifest
+and cell incarnations, so dropping and reusing a name cannot revive its queued work.
+
+Visibility still controls clock ticks, not initial admission. Making a held cell visible or
+remounting its view does not start it. The host starts it when the reader reaches it.
+
+## Cell failure metadata
+
+`RuntimeMessage`'s `cell-failed` has two independent optional diagnostics:
+
+- `cause: 'package-load'` identifies a module or pinned chart-script load failure.
+- `package: {ecosystem: 'npm' | 'python' | 'cran', name: string}` identifies the package when known.
+
+Python names the imported module, not a guessed PyPI distribution. R names the actual missing or
+failed CRAN package, including a dependency. npm names come from the failed request's known CDN URL,
+never the cell's list of imports. Unknown names stay absent. Native package failures need not carry
+a load cause. An optional native identity that exceeds transport bounds is omitted without losing
+the cell's error or file controls.
+
+A failed npm import is reported at its cell with the registry's reason, including side-effect imports
+such as `import 'package-name'`.
+
+Package-load diagnostics use the same shape in TypeScript, Python and R: package name and known
+version, source, refusal reason and a remedy. Missing projects have no version to report. Download
+failures keep the pin and ask for another load once the connection returns. Native cells can be run
+again. Cached JavaScript module failures need Retry runtime. An unavailable or changed artifact asks
+the author to change the lock, never changes the pin itself.
+
+## Captured notebook execution
+
+Hosts pass `RunDependencies` through `RuntimeHost.run(cells, moduleUrlByPackage, {dependencies})`.
+Keep the root's runnable cells in `cells`. The dependency manifest carries compiled modules, exact
+import-specifier lists for each root and module, and the published notebook owners. The runtime
+checks those lists against the compiled JavaScript before starting any dependency body.
+
+Imported TypeScript, data and SQL cells run under their canonical module identities. Each owner keeps
+its captured npm URLs, including React's version. SDK aliases bind to the actual consuming cell's
+controls, effects and view. Forwarding and constants modules share native module instances without
+becoming cells or emitting body events.
+
+Python imports a constants set at its dotted path, such as
+`from typerion.constants.astronomy import ASTRONOMICAL_UNIT`. Its captured JavaScript module evaluates
+once, and its named exports cross into Python through the same value model as another cell's values.
+Rebinding an imported name leaves the constants set unchanged.
+R reads the same named exports as a namespace, such as `typerion.constants.math::GOLDEN_RATIO`, through
+the same cross-language value path.
+
+Holds and explicit starts name root cells. Shared private prerequisites run once when an admitted
+root needs them and remain owned while any remaining root, including a held root, needs them.
+Dropping the last consumer releases their modules. The runtime uses the captured publication graph
+without resolving notebook imports again.
+
+## Stopping Python and R cells
+
+`RuntimeHost.stopCell` fails the running cell and retires its language worker. Subsequent cells use a
+fresh worker. Earlier cells rerun when their lost language values are needed.
+
+An R stop closes the nested interpreter before its enclosing worker closes itself, including during
+startup. Disposal does not await initialization or an active R evaluation.
+
+Dropping a Python or R cell also retires its queued work. Other cells keep their queue order, and
+reusing the dropped name starts fresh work.
+
+The runtime's drop/recovery tests report their current wait and captured host messages on failure.
+
+## Retired view output
+
+`RuntimeHost.dropCells` retires runs, effects, controls and picks and releases their view ownership.
+When renaming, the editor keeps the completed document as previous output and gives the new name a
+fresh writable iframe. A successful output commit removes the previous document. Retry and delete
+remove it too. Failed or skipped replacements keep the previous output and its legend.
+
+A retained raw DOM reference can change only the retired document, never the replacement. Renderer
+cleanup may remove its own nodes, so this is retained output rather than a universal pixel snapshot.

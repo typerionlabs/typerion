@@ -8,7 +8,8 @@ import {
   closeBrackets,
   closeBracketsKeymap,
   closeCompletion,
-  completionKeymap
+  completionKeymap,
+  completionStatus
 } from '@codemirror/autocomplete';
 import {defaultKeymap, history, historyKeymap, indentWithTab} from '@codemirror/commands';
 import {css as cssLanguage} from '@codemirror/lang-css';
@@ -34,6 +35,7 @@ import type {Extension} from '@codemirror/state';
 import {drawSelection, EditorView, keymap, lineNumbers, placeholder, tooltips} from '@codemirror/view';
 import type {ViewUpdate} from '@codemirror/view';
 import {tags} from '@lezer/highlight';
+import {getHotkeyManager} from '@tanstack/react-hotkeys';
 import type {CellLanguage} from '@typerionlabs/format';
 
 import {completeBibtex} from '#/bibtexCompletion.ts';
@@ -48,6 +50,7 @@ import {completeLatexCommand, formulaEditing} from '#/formulaEditing.ts';
 import {cursorHover, goToDefinition, languageCompletionSources, languageHover} from '#/languageFeatures.ts';
 import type {SymbolActions} from '#/languageFeatures.ts';
 import {languageKeymap} from '#/languageKeymap.ts';
+import {checkIsPageCovered} from '#/lib/appHotkeys.ts';
 import {scrollClearOfOverlays} from '#/overlayClearance.ts';
 import {proseMarks} from '#/proseMarks.ts';
 import {rLanguage} from '#/rLanguage.ts';
@@ -96,6 +99,12 @@ type BibtexState = {
  */
 
 const PYTHON_INDENT = '    ';
+const RUN_AND_ADVANCE_LANGUAGES: Readonly<Partial<Record<CellEditorLanguage, true>>> = {
+  ts: true,
+  py: true,
+  r: true,
+  sql: true
+};
 const SOURCE_MODES: Readonly<Partial<Record<CellEditorLanguage, CompletionSourceMode>>> = {
   ts: 'typescript',
   py: 'python',
@@ -152,6 +161,7 @@ export function createCellEditorView(options: {
   readonly keyBindings: Extension | undefined;
   readonly onSourceChange: (source: string) => void;
   readonly onRun: () => void;
+  readonly onRunAndAdvance?: () => void;
   readonly onTypingLineChange?: CellEditorLinks['onTypingLineChange'];
   /** Hover, completion and navigation for code or Markdown live expressions. */
   readonly languageService: CellLanguageService | undefined;
@@ -332,6 +342,35 @@ export function createCellEditorView(options: {
     });
   };
   view.contentDOM.addEventListener(VIM_ENTER_EVENT, enter);
+  const runAndAdvance =
+    options.onRunAndAdvance === undefined || !RUN_AND_ADVANCE_LANGUAGES[language]
+      ? undefined
+      : getHotkeyManager().register(
+          'Shift+Enter',
+          event => {
+            if (
+              event.isComposing ||
+              !view.state.facet(EditorView.editable) ||
+              completionStatus(view.state) === 'active' ||
+              checkIsPageCovered()
+            ) {
+              return;
+            }
+            event.preventDefault();
+            event.stopPropagation();
+            if (event.repeat) {
+              return;
+            }
+            options.onRunAndAdvance?.();
+          },
+          {
+            target: view.contentDOM,
+            capture: true,
+            ignoreInputs: false,
+            preventDefault: false,
+            stopPropagation: false
+          }
+        );
   return {
     relabel: nextLabel => view.dispatch({effects: labelCompartment.reconfigure(computeLabel(nextLabel))}),
     setKeyBindings: bindings => {
@@ -398,6 +437,7 @@ export function createCellEditorView(options: {
     },
     destroy: () => {
       diagnostics.isOpen = false;
+      runAndAdvance?.unregister();
       clearTimeout(typing.timer);
       languageService?.cancel();
       view.contentDOM.removeEventListener(VIM_ENTER_EVENT, enter);

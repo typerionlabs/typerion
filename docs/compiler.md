@@ -1,0 +1,80 @@
+# Compiler contracts
+
+Contributor reference for the behavior of the current implementation. For notebook-writing instructions, start with the [author guide](../packages/library/src/guide/start.md).
+
+## Compiler notebook imports
+
+A compiler `DependencyResolver` receives the authored `typerion:workspace/notebook` specifier and
+its saved hash, when pinned. Return `{kind: 'notebook', snapshot}` for a published notebook.
+The snapshot contains the exact file `source`, its `sha256`, and its attachment `manifest`.
+The compiler recomputes the source-and-manifest digest and checks both the supplied and requested
+hashes before reading the source. See the [snapshot contract](../packages/format/SPEC.md#published-notebook-snapshots).
+
+`checkIsNodeSpecifier` from `@typerionlabs/format/node-specifier` validates the public notebook and
+constants namespace. This pure entry loads without the source parsers and rejects SDK and private
+module identifiers.
+
+`@typerionlabs/format/cran-packages` holds the CRAN name and version rule the check and the run
+share, also exported from `./schemas`. This entry imports nothing, so a build config that Node
+loads natively can read it.
+
+The last code cell is the notebook's public entry. Its real sibling and notebook dependencies form
+one checked graph with private, hash-qualified module identities. A successful build includes this
+captured graph in `built.dependencies`, separate from the root's `javascriptByCell`.
+Each captured notebook's optional `moduleByBuiltIn` maps SDK names to context-bound module aliases.
+Hosts bind these aliases to the executing cell's SDK context, rather than caching them as cell bodies.
+
+Save `BuildResult.importPins` in `notebook.lock.imports`. Ordinary checks keep those immutable pins.
+Call `checker.check(notebook, {imports: 'update'})`, or pass the same import option as the fourth
+`buildNotebook` argument, to request newer direct publications explicitly. Published dependencies
+must already pin their own notebook imports and npm versions. They never borrow the root's npm pins
+or resolve a new Python package closure.
+
+If a provider returns a snapshot already on the active import path, the compiler refuses it with
+`notebook-import-cycle` and names the cycle by its authored addresses, excluding the path into it.
+Importing a different, older snapshot of an ancestor remains valid.
+
+One captured graph cannot use conflicting PyPI or CRAN versions: Python and R each share one
+interpreter. The compiler refuses the graph and names both notebooks and versions. npm module
+specifiers retain each imported notebook's own version.
+
+Python exports use the checked types found with TypeScript import stubs. The compiler propagates
+those types through later language crossings, and editor queries reuse the latest checked types.
+Exports without a representable checked type remain `unknown`.
+
+### Cell ownership
+
+A shared value belongs to the cell that made it. Importing cells cannot change its supported data.
+TypeScript freezes shared plain objects and arrays.
+Python importing cells receive private, writable copies of supported native data.
+R's ordinary vectors, lists and data frames use copy-on-modify.
+Stateful objects are outside this guarantee. The guide's `cells-and-values` topic lists supported types,
+exceptions and limits.
+
+TypeScript imports from cells and notebooks expose deeply read-only data while producer-local
+construction stays mutable. Check-only import faces refer lazily to the real exports' types and are
+cached by source text, only for modules another cell imports. Checking emits no extra declarations
+and uses the same TypeScript session as navigation. Navigation and native-language stubs read the
+authored modules rather than the read-only faces.
+
+## Published definition positions
+
+A successful `buildNotebook` result includes `built.definitionPositionsByCell`: a map from raw cell
+names to maps from raw export names to authored `{from, to}` spans. Offsets use UTF-16, with an
+exclusive end. Keep this manifest with the exact source snapshot and publication version that
+produced it. Transport maps as entry arrays so names such as `__proto__` remain lossless.
+
+TypeScript uses real export tokens, with native definition queries when lexical discovery cannot
+read JSX or locate a declaration. Python uses ty's unique local identifier selections, including
+direct assignments, functions and classes. Native targets in another cell or an external file,
+alias clauses without a local identifier selection, and ambiguous reassignment targets have no
+position. R uses its existing exported-assignment selection. Synthetic data, SQL and text exports
+have no authored declaration position. A missing export position reveals the known whole cell,
+never a guessed offset.
+
+`built.valueExportsByCell` separately catalogs declared runtime value names. A dependency bundle
+has the same catalogs in `valueExportsByModule`, addressed through its captured module identities.
+Each catalog has `names` and `completeness: 'complete' | 'partial'`. Unresolved or ambiguous star
+exports make it partial, so consumers must not infer that an unlisted name is absent. Type-only
+declarations and definition positions are not runtime value catalogs. Names do not promise that
+their values have run or can cross languages.

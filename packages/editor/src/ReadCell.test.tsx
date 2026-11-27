@@ -20,6 +20,36 @@ const PROBLEMS: readonly ReaderProblem[] = [
  * Tests.
  */
 
+test('a blank query keeps an earlier result until its empty source has run, then leaves no output', async () => {
+  const runtime = idleRuntime();
+  const result = {
+    ...IDLE_RUN,
+    status: 'finished' as const,
+    completedRevision: 1,
+    outdated: 'Source changed since this ran',
+    exports: [{name: 'rows', preview: '[]'}]
+  };
+  runtime.runs.update(run => ({...run, cells: new Map([['query', result]])}));
+  const screen = await render(
+    <ol>
+      <ReadCell
+        entry={{id: 'query', cell: {name: 'query', language: 'sql', source: ' \n\t'}}}
+        prepared={undefined}
+        marks={{citations: new Map(), notes: new Map()}}
+        problems={[]}
+        runtime={runtime}
+      />
+    </ol>
+  );
+  await expect.element(screen.getByRole('treegrid', {name: 'Values of cell query'})).toBeVisible();
+  runtime.runs.update(run => ({
+    ...run,
+    cells: new Map([['query', {...result, completedRevision: 2, outdated: undefined}]])
+  }));
+  await expect.poll(() => screen.container.textContent).toBe('');
+  expect(screen.container.querySelector('ol')!.getBoundingClientRect().height).toBe(0);
+});
+
 test.each([1600, 390])('every reader cell wraps problems inside its code column at %i px', async width => {
   const runtime = idleRuntime();
   const screen = await render(

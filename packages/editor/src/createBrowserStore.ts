@@ -4,11 +4,11 @@
  * refuses storage fails loudly rather than losing an author's work later.
  */
 
-import type {Notebook} from '@typerionlabs/format';
 import {BROWSER_HOLDS_NO_FILES} from '@typerionlabs/runtime';
 import * as v from 'valibot';
 
 import {readLocal, readLocalKeys, removeLocal, writeLocal} from '#/lib/localStorage.ts';
+import {computeNewNotebook} from '#/newNotebook.ts';
 import {StorageBusy, StoreRefusal} from '#/storeRefusal.ts';
 import type {
   NotebookOpening,
@@ -60,8 +60,6 @@ const CHANGE_CHANNEL = 'typerion:drafts';
 const ID_LENGTH = 16;
 
 const ID_ALPHABET = 'abcdefghijklmnopqrstuvwxyz234567';
-
-const FIRST_CELL_NAME = 'cell-1';
 
 /** What a browser that keeps nothing says, such as a private window, in place of its own words. */
 const REFUSED_STORAGE = 'This browser refuses to keep notebooks, as a private window may.';
@@ -708,28 +706,6 @@ function request<Result>(pending: IDBRequest<Result>): Promise<Result> {
     pending.addEventListener('success', () => resolve(pending.result));
     pending.addEventListener('error', () => reject(pending.error ?? new Error('Storage refused a request.')));
   });
-}
-
-function computeNewNotebook(): Notebook {
-  return {
-    title: '',
-    summary: '',
-    preview: undefined,
-    frontMatter: {},
-    cells: [
-      {
-        name: FIRST_CELL_NAME,
-        language: 'ts',
-        source: '',
-        read: undefined,
-        classes: [],
-        attributes: [],
-        shell: undefined
-      }
-    ],
-    references: '',
-    lock: {packages: {}, resolved: {}, kept: {}}
-  };
 }
 
 /**

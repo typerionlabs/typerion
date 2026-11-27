@@ -3,14 +3,16 @@ import {EditorView} from '@codemirror/view';
 import {readNotebookFile} from '@typerionlabs/format';
 import {useEffect} from 'react';
 import {Provider} from 'react-redux';
-import {expect, onTestFinished, test} from 'vitest';
+import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {userEvent} from 'vitest/browser';
 
 import {createDeferred} from '#/async.fixture.ts';
 import {CellEditor} from '#/CellEditor.tsx';
+import {EditorKeyboardHint} from '#/EditorKeyboardHint.tsx';
 import {createEditorRegistry} from '#/editorRegistry.ts';
 import type {EditorRegistry} from '#/editorRegistry.ts';
+import {readFirstCellExample} from '#/firstCellExample.ts';
 import {cellAdded, cellRemoved, notebookLaidOut} from '#/state/notebook.ts';
 import {keyBindingsChanged} from '#/state/preferences.ts';
 import {createEditorStore} from '#/state/store.ts';
@@ -185,9 +187,83 @@ test('Vim j reaches a distant stand-in and keeps its entry column and focus', as
   expect(view.state.selection.main.head).toBe(2);
 });
 
+test.each(['ts', 'py', 'r'] as const)(
+  '%s offers source without content, accepts it with Tab, and never runs it',
+  async language => {
+    const {screen, source, onRun} = await renderExample(language);
+    const editor = screen.getByRole('textbox', {name: 'Source of cell first'});
+    await expect.element(editor).toBeVisible();
+    const content = editor.element() as HTMLElement;
+    const view = EditorView.findFromDOM(content)!;
+    expect(view.state.doc.toString()).toBe('');
+    expect(source.current).toBe('');
+    expect(screen.container.querySelector('[data-example-ghost]')?.getAttribute('aria-hidden')).toBe('true');
+    await userEvent.click(editor);
+    await userEvent.keyboard('{Tab}');
+    expect(source.current).toBe(readFirstCellExample(language));
+    expect(view.state.sliceDoc(view.state.selection.main.from, view.state.selection.main.to)).toBe('5');
+    expect(onRun).not.toHaveBeenCalled();
+    await expect.element(screen.getByRole('button', {name: 'Use this example'})).not.toBeInTheDocument();
+  }
+);
+
+test('typing dismisses the offer permanently, even after deleting all content', async () => {
+  const {screen, source} = await renderExample('ts');
+  const editor = screen.getByRole('textbox', {name: 'Source of cell first'});
+  await expect.element(editor).toBeVisible();
+  await userEvent.click(editor);
+  await userEvent.keyboard('x');
+  expect(source.current).toBe('x');
+  expect(screen.container.querySelector('[data-example-ghost]')).toBeNull();
+  await userEvent.keyboard('{Backspace}');
+  expect(source.current).toBe('');
+  expect(screen.container.querySelector('[data-example-ghost]')).toBeNull();
+});
+
+test('Escape then Tab leaves the untouched offer for its keyboard-reachable action', async () => {
+  const {screen, source} = await renderExample('ts');
+  const editor = screen.getByRole('textbox', {name: 'Source of cell first'});
+  await expect.element(editor).toBeVisible();
+  await userEvent.click(editor);
+  await userEvent.keyboard('{Escape}{Tab}');
+  const action = screen.getByRole('button', {name: 'Use this example'});
+  await expect.element(action).toHaveFocus();
+  expect(source.current).toBe('');
+  await userEvent.keyboard('{Enter}');
+  expect(source.current).toBe(readFirstCellExample('ts'));
+  await expect.element(editor).toHaveFocus();
+});
+
 /*
  * Helpers.
  */
+
+/** @sideEffect Renders an empty editor and follows its actual source changes. */
+async function renderExample(language: 'ts' | 'py' | 'r') {
+  const source = {current: ''};
+  const onRun = vi.fn();
+  const screen = await render(
+    <Provider store={createEditorStore()}>
+      <EditorKeyboardHint />
+      <CellEditor
+        cell={{name: 'first', language, source: ''}}
+        readSource={() => source.current}
+        problems={[]}
+        checkedSource={undefined}
+        example={() => undefined}
+        links={{
+          onSourceChange: next => {
+            source.current = next;
+          },
+          onRun,
+          languageService: undefined,
+          onViewChange: () => undefined
+        }}
+      />
+    </Provider>
+  );
+  return {screen, source, onRun};
+}
 
 /** @sideEffect Mounts an off-screen editor backed by a notebook's actual cell count. */
 async function renderDeferredEditor(count: number) {

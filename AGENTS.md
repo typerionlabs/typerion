@@ -294,7 +294,7 @@ Panda's docs; don't invent a pattern.
 
 - **Add a script only when something needs it.** No script survives because it once proved something.
 - `package.json` keys are sorted.
-- **`README.md` lists every script and what it does.** Change it in the same commit as the script. A
+- **`docs/scripts.md` lists every script and what it does.** Change it in the same commit as the script. A
   test fails when the table and `package.json` disagree.
 
 ## Commits
@@ -315,3 +315,5 @@ Panda's docs; don't invent a pattern.
 
 When we lock in a new convention, ask whether it belongs here. Say what we use. Add a "don't" only where the wrong path is the likely one. Keep each rule short; this file is read
 by every agent on every task.
+
+Behavior documentation goes in `docs/` by subsystem or the package's README, never the root README.
