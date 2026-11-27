@@ -10,9 +10,14 @@ bun run check
 bun run test
 ```
 
-New notebook opens one empty TypeScript cell with focus ready for typing. Empty code cells show a quiet
-prompt to type code and press Run, with the same wording in TypeScript, Python, R and SQL. The prompt
-is editor chrome, never saved notebook content.
+New notebook opens one empty cell in the language last added or switched to in this browser.
+TypeScript is the default on the first visit. Focus is ready for typing.
+Its first empty TypeScript, Python or R cell offers a small slider example as ghost text.
+Tab or Use this example accepts it and selects the starting value. Typing discards the offer
+permanently, with no example text to delete or save. A fresh notebook checks its code but waits
+for Run before executing it. SQL, text and data cells offer no example.
+Other empty code cells keep the quiet typing prompt. Both prompts are editor chrome, never
+saved notebook content.
 
 New notebook and Open keep their labels, colors and geometry from first paint through hydration.
 Shared buttons remember an early press and act on it once when ready, including menus and client-only

@@ -1,4 +1,4 @@
-import {SHOULD_AUTOBATCH} from '@reduxjs/toolkit';
+import {isAnyOf, SHOULD_AUTOBATCH} from '@reduxjs/toolkit';
 import type {CellEdit, CellSpan} from '@typerionlabs/compiler';
 import type {CheckOutcome} from '@typerionlabs/compiler/browser';
 import type {Cell, Notebook, ViewShell} from '@typerionlabs/format';
@@ -84,6 +84,7 @@ import {useSqlQueryProblems} from '#/sqlQueryChecks.ts';
 import type {SqlQueryProblems} from '#/sqlQueryChecks.ts';
 import {
   cellEdited,
+  cellSourceInstalled,
   checkLanded,
   notebookClosed,
   notebookOpened,
@@ -101,6 +102,7 @@ import {
   selectDependencies
 } from '#/state/dependencies.ts';
 import {
+  cellAdded,
   cellFieldsChanged,
   cellShellChanged,
   cellSourceSet,
@@ -273,6 +275,7 @@ type CellRuntimeActions = {
 
 type NotebookCellProps = {
   row: CellRow;
+  example: (() => void) | undefined;
   mode: NotebookMode;
   readSource: () => string;
   /** Edits from a source surface that isn't one cell's code: a data cell's grid, or a view's shell. */
@@ -430,7 +433,8 @@ export function NotebookView({
     sourcesRef,
     checkingRef,
     language,
-    isFresh
+    isFresh,
+    example
   } = useNotebookOpening(notebook, preparedText.templates, {notebookStore, notebookId});
   const {dispatch} = store;
   const sandboxOrigin = host.sandboxOrigin(notebookId, notebookStore);
@@ -913,7 +917,11 @@ export function NotebookView({
     () => {
       publishNotebookOpening(store, notebookId, openingId, notebook, preparedText);
       focusFreshNotebook(isFresh, {notebookStore, notebookId, notebook, editors});
-      // A notebook reads as an article, so it runs as it opens, once its first check says it builds.
+      // A new notebook waits for its author's Run, even if an example arrives during its first check.
+      if (isFresh) {
+        checkNow();
+        return;
+      }
       void runNotebook(undefined, 'load');
     },
     {
@@ -982,6 +990,7 @@ export function NotebookView({
   const renderCell = (row: CellRow, cell: Cell, cellAuthoring: CellAuthoring): ReactNode => (
     <NotebookCell
       row={row}
+      example={example(cell.name)}
       mode={mode}
       sourceChanges={{
         onData: (source, settings) => {
@@ -1337,6 +1346,7 @@ function CheckLine({
  */
 function NotebookCell({
   row,
+  example,
   mode,
   readSource,
   sourceChanges,
@@ -1374,7 +1384,8 @@ function NotebookCell({
       readSource,
       {...sourceLinks, onTypingLineChange},
       sourceChanges,
-      setDataActions
+      setDataActions,
+      example
     );
   return (
     <CellView
@@ -1882,6 +1893,19 @@ function useNotebookOpening(
   const {host, checker} = useEditor();
   const isFresh = useIsFreshNotebook(notebookStore, notebookId);
   const store = useEditorStore();
+  const [exampleCell, setExampleCell] = useState(
+    isFresh && notebook.cells.length === 1 && notebook.cells[0]?.source === ''
+      ? notebook.cells[0].name
+      : undefined
+  );
+  useEffect(
+    () =>
+      store.startListening({
+        matcher: isAnyOf(cellAdded, cellEdited, cellSourceInstalled),
+        effect: () => setExampleCell(undefined)
+      }),
+    [store]
+  );
   const [editors] = useState(createEditorRegistry);
   const [mode, setMode] = useState<NotebookMode>('edit');
   const [readerRunId, setReaderRunId] = useState<number>();
@@ -1924,7 +1948,8 @@ function useNotebookOpening(
     sourcesRef,
     checkingRef,
     language,
-    isFresh
+    isFresh,
+    example: (name: string) => (name === exampleCell ? () => setExampleCell(undefined) : undefined)
   };
 }
 
@@ -2169,7 +2194,8 @@ function computeCellSource(
   readSource: () => string,
   links: CellEditorLinks,
   changes: SourceChanges,
-  onActionsChange: (actions: DataGridActions | undefined) => void
+  onActionsChange: (actions: DataGridActions | undefined) => void,
+  example: (() => void) | undefined
 ): ReactNode {
   if (cell.language === 'data') {
     return (
@@ -2192,6 +2218,7 @@ function computeCellSource(
   return (
     <CellEditor
       cell={cell}
+      example={example}
       readSource={readSource}
       problems={checked?.problems ?? NO_PROBLEMS}
       checkedSource={checked?.source}

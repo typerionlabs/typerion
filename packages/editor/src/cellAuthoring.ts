@@ -13,6 +13,7 @@ import {
   validateCellName
 } from '#/cellNames.ts';
 import {computeCellStarter} from '#/cellStarters.ts';
+import {computeNewCell, rememberCellLanguage} from '#/newNotebook.ts';
 import {
   cellAdded,
   cellMoved,
@@ -121,6 +122,7 @@ export function createCellAuthoring(page: AuthoringPage): NotebookAuthoring {
         );
       page.writeSource(name, source);
       page.dispatch(cellAdded({afterId, cell: computeNewCell(language, name, source)}));
+      rememberCellLanguage(language);
       page.noteCellsChange();
       page.focusCell(name);
       return undefined;
@@ -190,21 +192,4 @@ export function createCellAuthoring(page: AuthoringPage): NotebookAuthoring {
       page.noteNotebookChange();
     }
   };
-}
-
-/** A new cell of `language`, with no attributes yet, as a file's fence with only its name reads. */
-function computeNewCell(language: CellLanguage, name: string, source: string): Cell {
-  const fields = {name, source, read: undefined, classes: [], attributes: [], shell: undefined};
-  switch (language) {
-    case 'data':
-      return {...fields, language, key: undefined, set: [], types: []};
-    case 'sql':
-      return {...fields, language, columns: undefined};
-    case 'r':
-      return {...fields, language, shares: undefined};
-    case 'ts':
-    case 'py':
-    case 'md':
-      return {...fields, language};
-  }
 }
