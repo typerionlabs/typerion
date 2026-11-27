@@ -147,7 +147,26 @@ test('an attached figure that never reports a drawing is not mistaken for a read
     Object.assign(window, {
       [name]: {
         ran: Promise.resolve(),
-        finish: async (sizing: unknown) => ({manifest: {sizing}, assets: [], stuck: []})
+        finish: async (sizing: unknown) => ({
+          manifest: {
+            sizing,
+            cells: [
+              [
+                'chart',
+                {
+                  status: 'finished',
+                  exports: [],
+                  controls: [],
+                  logs: [],
+                  omittedLogs: 0,
+                  display: {kind: 'figure', hash: '0'.repeat(64)}
+                }
+              ]
+            ]
+          },
+          assets: [],
+          stuck: []
+        })
       }
     });
   }, PAGE_RECORDER);

@@ -199,8 +199,10 @@ export async function recordPage(
     },
     [PAGE_RECORDER, [...sizingByCell]] as const
   );
-  const recordWithImages = await addRecordedImages(page, record);
-  return {...recordWithImages, manifest: {...recordWithImages.manifest, unfinishedOutputs}, unsized};
+  return {
+    ...(await addRecordedImages(page, {...record, manifest: {...record.manifest, unfinishedOutputs}})),
+    unsized
+  };
 }
 
 /**
@@ -463,8 +465,10 @@ function roundTo(value: number, digits: number): number {
 
 /** @sideEffect Paints each captured figure in an isolated page, without starting another notebook runtime. */
 async function addRecordedImages(page: Page, record: RecordedPage): Promise<RecordedPage> {
+  const unfinishedCellNames = new Set(record.manifest.unfinishedOutputs);
   const figures = record.manifest.cells.filter(
-    ([, cell]) => cell.status === 'finished' && cell.display?.kind === 'figure'
+    ([name, cell]) =>
+      !unfinishedCellNames.has(name) && cell.status === 'finished' && cell.display?.kind === 'figure'
   );
   if (figures.length === 0) {
     return record;
