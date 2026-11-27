@@ -117,7 +117,7 @@ test('the Observable slider fix preserves the initial value and produces a worki
   );
   await expect(page.getByText('No type errors', {exact: true})).toBeVisible();
   await runCell(page, 'multiplier');
-  const value = cell.getByRole('spinbutton', {name: 'Multiplier', exact: true});
+  const value = cell.getByRole('slider', {name: 'Multiplier', exact: true});
   await expect(value).toHaveValue('1');
   await value.focus();
   await page.keyboard.press('ArrowUp');

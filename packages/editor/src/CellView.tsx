@@ -709,7 +709,7 @@ function ProblemList({
                 variant="quiet"
                 size="sm"
                 onPress={() => onReveal(problem)}
-                aria-label={`Reveal ${problem.message}`}
+                aria-label={`Reveal ${problem.line}:${problem.column}: ${problem.message}`}
               >
                 {problem.line}:{problem.column}
               </Button>
