@@ -34,6 +34,19 @@ export function ButtonProgress() {
   );
 }
 
+/** Announces a route change over the current page without moving its content. */
+export function NavigationProgress({isPending}: {isPending: boolean}) {
+  return (
+    <div role="status" className={spinner().navigation}>
+      {isPending && (
+        <PendingLabel isPending placement="leading">
+          Opening page…
+        </PendingLabel>
+      )}
+    </div>
+  );
+}
+
 export function PendingLabel({isPending, placement, children}: PendingLabelProps) {
   if (!isPending) {
     return children;

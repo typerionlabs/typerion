@@ -17,7 +17,7 @@ const APPEAR = 'ty-appear token(durations.0) linear token(durations.appearDelay)
  */
 export const spinnerRecipe = defineSlotRecipe({
   className: 'spinner',
-  slots: ['spinner', 'label', 'button'],
+  slots: ['spinner', 'label', 'button', 'navigation'],
   base: {
     spinner: {
       opacity: '0',
@@ -32,6 +32,27 @@ export const spinnerRecipe = defineSlotRecipe({
       verticalAlign: 'top',
       alignItems: 'center',
       gap: 'spinner'
+    },
+    navigation: {
+      position: 'fixed',
+      bottom: 'page',
+      insetInline: 'page',
+      marginInline: 'auto',
+      width: 'fit-content',
+      maxWidth: 'readableColumn',
+      zIndex: 'statusBar.message',
+      pointerEvents: 'none',
+      '&:not(:empty)': {
+        paddingBlock: 'control.block',
+        paddingInline: 'control.inline',
+        backgroundColor: 'surface',
+        color: 'text',
+        borderWidth: 'control',
+        borderStyle: 'solid',
+        borderColor: 'border',
+        borderRadius: 'control',
+        fontSize: 'control'
+      }
     },
     button: {
       position: 'absolute',

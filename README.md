@@ -16,6 +16,9 @@ New notebook opens one empty TypeScript cell with focus ready for typing. Empty 
 prompt to type code and press Run, with the same wording in TypeScript, Python, R and SQL. The prompt
 is editor chrome, never saved notebook content.
 
+Before New notebook can accept a press, it says Getting ready and reserves the space for both labels.
+Page navigation shows a shared loading status over the current page without moving its content.
+
 Python syntax diagnostics on the line being typed wait for the existing 250 ms typing pause.
 Moving the caret to another line or leaving the editor reveals them immediately. Type errors and
 syntax diagnostics elsewhere remain visible. This changes presentation only, not check or run results.

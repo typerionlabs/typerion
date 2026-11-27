@@ -36,6 +36,7 @@ export function NewNotebookButton({
   const {host} = useApp();
   const refusal = useCreationRefusal(host.store);
   const problemId = useId();
+  const readinessId = `${problemId}-ready`;
   const {error, isStarting, start} = useNotebookCreation(host);
   const shownBelow = listProblems.find(listProblem => listProblem.message === error);
   const descriptionId = computeCreationDescriptionId({
@@ -62,11 +63,17 @@ export function NewNotebookButton({
         isPending={isStarting}
         isDisabled={!isHydrated}
         aria-disabled={refusal !== undefined || undefined}
-        aria-describedby={descriptionId}
+        aria-describedby={isHydrated ? descriptionId : readinessId}
+        aria-label={isHydrated ? 'New notebook' : 'New notebook, getting ready…'}
         onPress={() => void startAndSpeak()}
       >
         {isSidebar && <Icon glyph={addGlyph} size="label" />}
-        New notebook
+        <span className={readinessLabel}>
+          <span aria-hidden={!isHydrated}>New notebook</span>
+          <span id={readinessId} aria-hidden={isHydrated}>
+            Getting ready…
+          </span>
+        </span>
       </Button>
       {refusal === undefined && error !== undefined && shownBelow === undefined && (
         <p id={problemId} className={problem} data-placement={placement} role="alert">
@@ -82,6 +89,12 @@ export function NewNotebookButton({
  */
 
 const problem = css({fontSize: 'hint', color: 'danger', '&[data-placement=pageRow]': {flexBasis: 'fill'}});
+
+const readinessLabel = css({
+  display: 'grid',
+  '& > span': {gridArea: '1 / 1'},
+  '& > [aria-hidden=true]': {visibility: 'hidden'}
+});
 
 /*
  * Hooks.

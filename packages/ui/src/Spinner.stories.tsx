@@ -1,6 +1,6 @@
 import type {Meta, StoryObj} from '@storybook/react-vite';
 
-import {PendingLabel, Spinner} from '#/Spinner.tsx';
+import {NavigationProgress, PendingLabel, Spinner} from '#/Spinner.tsx';
 import {Row} from '#/storybook.fixture.tsx';
 
 /*
@@ -26,3 +26,8 @@ type Story = StoryObj<typeof meta>;
 
 /** A spinner shows only once work outlasts a moment, beside the words that name the wait. */
 export const Pending: Story = {};
+
+export const Navigation: Story = {
+  parameters: {controls: {include: []}},
+  render: () => <NavigationProgress isPending />
+};

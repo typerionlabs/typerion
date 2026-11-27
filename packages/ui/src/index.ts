@@ -140,7 +140,7 @@ export type {SkeletonProps} from '#/Skeleton.tsx';
 export {Slider} from '#/Slider.tsx';
 export type {SliderProps} from '#/Slider.tsx';
 export type {SliderScale} from '#/sliderScale.ts';
-export {PendingLabel, Spinner} from '#/Spinner.tsx';
+export {NavigationProgress, PendingLabel, Spinner} from '#/Spinner.tsx';
 export type {PendingLabelProps} from '#/Spinner.tsx';
 export {Steps} from '#/Steps.tsx';
 export type {Step} from '#/Steps.tsx';
