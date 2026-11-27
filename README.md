@@ -1566,6 +1566,13 @@ imports. TypeScript source and Markdown's live `${…}` expressions have hover, 
 help, definition and reference navigation, and symbol rename. Plain prose and literal code stay outside
 the language service.
 
+Run or ⌘/Ctrl+Enter runs this cell. Shift+Enter runs code and moves to the next cell.
+The next text cell opens for editing. At the end, Shift+Enter adds an empty code cell of the same
+language and focuses it. The empty cell runs with its predecessor, so leaving it untouched does not
+block publishing and adds nothing to the reader's page.
+Shift+Enter in a text cell inserts a newline. On a phone, these shortcuts need a hardware keyboard.
+⌘/Ctrl+Shift+Enter runs all cells. Completion lists and dialogs keep their own keys.
+
 Edit and Preview use a single-select toggle group. Tab enters and leaves without changing the mode.
 Arrow keys move focus. Space or Enter selects the focused mode. Icon-only choices show their name
 and shortcut on hover and keyboard focus, never touch. A focused choice keeps focus while it is

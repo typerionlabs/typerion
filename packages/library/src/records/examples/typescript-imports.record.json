@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "notebookHash": "07b5aedf97adad62221cc2f478239a8f3b582b479e30e9f2237f34ba9bab8810",
-  "frameCssHash": "81d3bd7d04d12d770c91df6ece0042f2056587649bebc51172137a2277471f50",
+  "notebookHash": "acf14ee303ca2cc0d983cc64f2ad10101a887577e156c260f65125322d5db246",
+  "frameCssHash": "44df0da1753ef0bf888fcf64fb0f6e786a8937375d099f12abd98215385fc286",
   "cells": [
     [
       "inks",
@@ -461,7 +461,11 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "7d8541da49f330515d2e6beb581600490f08b5fac19b9398f05ead0fa0c47d0a"
+          "hash": "7d8541da49f330515d2e6beb581600490f08b5fac19b9398f05ead0fa0c47d0a",
+          "image": {
+            "hash": "68f973fc28c582833d72799ffce7181eeec7447212dac758badf251353240c6b",
+            "description": "The week of the amount, the days in the band in full ink, with a line at the goal"
+          }
         }
       }
     ],
@@ -517,7 +521,11 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "6a0d03d0f2297e94ff71cb25e9650003415b22d9b64af1af05ac104aaaab2b01"
+          "hash": "6a0d03d0f2297e94ff71cb25e9650003415b22d9b64af1af05ac104aaaab2b01",
+          "image": {
+            "hash": "0855265d5e9e585b199c11541ab6945d2bb7f51eb43d97f4387a0ab3c81868b0",
+            "description": "The running total through the week"
+          }
         }
       }
     ],
@@ -697,7 +705,11 @@
         "controls": [],
         "display": {
           "kind": "figure",
-          "hash": "09125a0e7f859184f7838f6accdc7fc8f67d948ed0d6fbdb0661cb873e609036"
+          "hash": "09125a0e7f859184f7838f6accdc7fc8f67d948ed0d6fbdb0661cb873e609036",
+          "image": {
+            "hash": "6b635c6318e5f06941a9c89b54defdc795e8fc13779daabf241362ea3bdbd8ed",
+            "description": "The week, today at 40%"
+          }
         }
       }
     ],
@@ -873,17 +885,6 @@
       }
     ]
   ],
-  "omitted": [
-    "intro",
-    "controls",
-    "rules",
-    "chart-controls",
-    "date-picks",
-    "reader-file",
-    "table-picks",
-    "packages",
-    "view-environment",
-    "notebooks"
-  ],
+  "omitted": [],
   "unfinishedOutputs": []
 }
