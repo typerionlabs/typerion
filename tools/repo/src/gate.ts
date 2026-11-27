@@ -19,7 +19,11 @@ const MS_PER_SECOND = 1000;
 
 try {
   const selection = readSelection();
-  const steps = computeGatePlan(selection.files);
+  const steps = computeGatePlan(selection.files).map(step =>
+    step.name === 'fallow:audit'
+      ? {...step, command: [...step.command, '--base', selection.base] as const}
+      : step
+  );
   console.log(JSON.stringify({mode: 'shadow', ...selection, steps}, undefined, 2));
   if (!selection.isPlan) {
     requireCommittedHead(selection.head);
