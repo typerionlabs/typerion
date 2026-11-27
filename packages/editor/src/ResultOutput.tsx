@@ -10,7 +10,7 @@ import {css, cx} from '#styled-system/css/index.js';
  * Components.
  */
 
-/** Labels retained output without changing its dimensions or dimming interactive controls. */
+/** Keeps the caption slot mounted so interactive output keeps the same child order. */
 export function ResultOutput({
   cellName,
   run,
@@ -34,6 +34,7 @@ export function ResultOutput({
 }) {
   const descriptionId = useId();
   const description = describeResultOutput(run, reason, turn, textSource, prepared);
+  const defaultLabel = label === 'heading' ? 'Output' : undefined;
   return (
     <section
       className={cx(result, className)}
@@ -41,15 +42,13 @@ export function ResultOutput({
       aria-describedby={description === undefined ? undefined : descriptionId}
       {...HELD_OUTPUT}
     >
-      {(description !== undefined || label === 'heading') && (
-        <span
-          id={descriptionId}
-          className={cx(resultLabel, label === 'overlay' && overlayLabel)}
-          title={description}
-        >
-          {description ?? 'Output'}
-        </span>
-      )}
+      <span
+        id={descriptionId}
+        className={cx(resultLabel, label === 'overlay' && overlayLabel)}
+        title={description}
+      >
+        {description ?? defaultLabel}
+      </span>
       {children}
     </section>
   );
