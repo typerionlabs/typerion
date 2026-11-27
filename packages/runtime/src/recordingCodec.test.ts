@@ -209,6 +209,34 @@ describe('recorded view JSON transport', () => {
     expect(loader).not.toHaveBeenCalled();
   });
 
+  test('requires visible outputs, not static prose or hidden cells, in the record partition', async () => {
+    const identity = {
+      ...IDENTITY,
+      cellNames: new Set(['intro', 'hidden', 'figure']),
+      expectedCellNames: new Set(['figure'])
+    };
+    const {manifest} = await serializeRecordedView({
+      ...SNAPSHOT,
+      cells: new Map(),
+      omitted: ['figure']
+    });
+    expect((await readRecordedView(manifest, identity, async () => undefined)).snapshot.omitted).toEqual([
+      'figure'
+    ]);
+    expect(
+      (
+        await readRecordedView(
+          {...manifest, omitted: ['intro', 'hidden', 'figure']},
+          identity,
+          async () => undefined
+        )
+      ).snapshot.omitted
+    ).toEqual(['figure']);
+    await expect(
+      readRecordedView({...manifest, omitted: []}, identity, async () => undefined)
+    ).rejects.toThrow(/partition/);
+  });
+
   test('refuses native File objects instead of serializing their capability', async () => {
     const file = new File([new Uint8Array([0, 255, 13])], 'notes.txt', {type: 'text/plain'});
     const cell: RecordedCellSnapshot = {

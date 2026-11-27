@@ -146,7 +146,14 @@ export async function readRecordedView(
   );
   const {version, notebookHash, frameCssHash, omitted, unfinishedOutputs} = parsed.output;
   return {
-    snapshot: {version, notebookHash, frameCssHash, cells: new Map(cells), omitted, unfinishedOutputs},
+    snapshot: {
+      version,
+      notebookHash,
+      frameCssHash,
+      cells: new Map(cells),
+      omitted: omitted.filter(name => identity.expectedCellNames?.has(name) ?? true),
+      unfinishedOutputs
+    },
     frames: frameCssHash === identity.frameCssHash ? 'current' : 'other'
   };
 }
@@ -172,6 +179,15 @@ function checkManifestPartition(manifest: unknown, identity: RecordedViewIdentit
   for (const name of manifest.omitted) {
     checkPartitionName(name, identity, seen);
   }
+  checkExpectedNames(identity.expectedCellNames ?? identity.cellNames, seen);
+}
+
+function checkExpectedNames(expected: ReadonlySet<string>, seen: ReadonlySet<string>): void {
+  for (const name of expected) {
+    if (!seen.has(name)) {
+      throw new Error('Incomplete recorded view cell partition.');
+    }
+  }
 }
 
 function checkManifestIdentity(manifest: object, identity: RecordedViewIdentity): void {
@@ -194,7 +210,7 @@ function checkPartitionShape(
     !Array.isArray(manifest.omitted) ||
     manifest.cells.length > expectedCount ||
     manifest.omitted.length > expectedCount ||
-    manifest.cells.length + manifest.omitted.length !== expectedCount
+    manifest.cells.length + manifest.omitted.length > expectedCount
   ) {
     throw new Error('Invalid recorded view cell partition lengths.');
   }
