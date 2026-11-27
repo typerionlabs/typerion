@@ -6,8 +6,7 @@ import {
   MenuItem,
   MenuSection,
   MenuTrigger,
-  moreHorizontalGlyph,
-  useIsHydrated
+  moreHorizontalGlyph
 } from '@typerionlabs/ui';
 import {useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject} from 'react';
 import {createPortal} from 'react-dom';
@@ -69,7 +68,6 @@ export function NotebookMenu(props: NotebookMenuProps) {
   const app = useApp();
   const {host} = app;
   const access = useMountedDraftAccess(props, app);
-  const isHydrated = useIsHydrated();
   const {isOpen, setIsOpen, isMenuOpen, setIsMenuOpen, revision, defer, result} = useNotebookMenuOwner(
     host,
     props
@@ -114,7 +112,7 @@ export function NotebookMenu(props: NotebookMenuProps) {
 
   const title = notebook.title.trim() === '' ? 'Untitled' : notebook.title;
   const placement = props.renderTrigger === undefined ? 'bottom end' : 'bottom start';
-  const trigger = renderTrigger(title, isHydrated ? 'enabled' : 'disabled');
+  const trigger = renderTrigger(title, 'enabled');
   const menuActions = [
     ...actions.filter(action => action.tone !== 'danger').map(action => renderAction(action, 'host')),
     renderAction(download, 'download'),

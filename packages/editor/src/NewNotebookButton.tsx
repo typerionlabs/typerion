@@ -1,4 +1,4 @@
-import {Button, Icon, addGlyph, announce, useIsHydrated} from '@typerionlabs/ui';
+import {NativeButton, addGlyph, announce} from '@typerionlabs/ui';
 import {useId, useLayoutEffect, useRef, useState} from 'react';
 import type {RefObject} from 'react';
 
@@ -36,8 +36,7 @@ export function NewNotebookButton({
   const {host} = useApp();
   const refusal = useCreationRefusal(host.store);
   const problemId = useId();
-  const readinessId = `${problemId}-ready`;
-  const {error, isStarting, start} = useNotebookCreation(host);
+  const {error, start} = useNotebookCreation(host);
   const shownBelow = listProblems.find(listProblem => listProblem.message === error);
   const descriptionId = computeCreationDescriptionId({
     refusal,
@@ -46,7 +45,6 @@ export function NewNotebookButton({
     problemId,
     creationProblemId
   });
-  const isHydrated = useIsHydrated();
   const isSidebar = placement === 'sidebar';
   // A failure the list already shows draws nothing new, so the press is answered aloud instead.
   const startAndSpeak = async (): Promise<void> => {
@@ -57,24 +55,16 @@ export function NewNotebookButton({
   };
   return (
     <>
-      <Button
+      <NativeButton
         ref={buttonRef}
         variant={isSidebar ? 'quiet' : 'primary'}
-        isPending={isStarting}
-        isDisabled={!isHydrated}
         aria-disabled={refusal !== undefined || undefined}
-        aria-describedby={isHydrated ? descriptionId : readinessId}
-        aria-label={isHydrated ? 'New notebook' : 'New notebook, getting ready…'}
+        aria-describedby={descriptionId}
+        glyph={isSidebar ? addGlyph : undefined}
         onPress={() => void startAndSpeak()}
       >
-        {isSidebar && <Icon glyph={addGlyph} size="label" />}
-        <span className={readinessLabel}>
-          <span aria-hidden={!isHydrated}>New notebook</span>
-          <span id={readinessId} aria-hidden={isHydrated}>
-            Getting ready…
-          </span>
-        </span>
-      </Button>
+        New notebook
+      </NativeButton>
       {refusal === undefined && error !== undefined && shownBelow === undefined && (
         <p id={problemId} className={problem} data-placement={placement} role="alert">
           {error}
@@ -90,12 +80,6 @@ export function NewNotebookButton({
 
 const problem = css({fontSize: 'hint', color: 'danger', '&[data-placement=pageRow]': {flexBasis: 'fill'}});
 
-const readinessLabel = css({
-  display: 'grid',
-  '& > span': {gridArea: '1 / 1'},
-  '& > [aria-hidden=true]': {visibility: 'hidden'}
-});
-
 /*
  * Hooks.
  */
@@ -105,13 +89,11 @@ function useNotebookCreation(host: EditorHost) {
   const pathname = host.usePathname();
   const [error, setError] = useState<string | undefined>(undefined);
   const [, setAdmissionCheck] = useState(0);
-  const [isStarting, setIsStarting] = useState(false);
   const [owner, setOwner] = useState(() => ({host, store: host.store, pathname}));
   const currentOwner = useRef<typeof owner | undefined>(undefined);
   const starting = useRef(false);
   if (owner.host !== host || owner.store !== host.store || owner.pathname !== pathname) {
     setOwner({host, store: host.store, pathname});
-    setIsStarting(false);
     setError(undefined);
   }
   useLayoutEffect(() => {
@@ -134,7 +116,6 @@ function useNotebookCreation(host: EditorHost) {
         return undefined;
       }
       starting.current = true;
-      setIsStarting(true);
       const {id} = await owner.store.create();
       markFreshNotebook(owner.store, id);
       if (currentOwner.current === owner) {
@@ -145,17 +126,13 @@ function useNotebookCreation(host: EditorHost) {
       if (currentOwner.current !== owner) {
         return undefined;
       }
+      starting.current = false;
       const failure = caught instanceof Error ? caught.message : String(caught);
       setError(failure);
       return failure;
-    } finally {
-      if (currentOwner.current === owner) {
-        starting.current = false;
-        setIsStarting(false);
-      }
     }
   };
-  return {error, isStarting, start};
+  return {error, start};
 }
 
 /*

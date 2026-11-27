@@ -168,8 +168,13 @@ function installEarlyInputCapture(
     event => {
       const button =
         event.target instanceof Element ? event.target.closest(`button[${pressAttribute}]`) : null;
-      if (button !== null && !button.matches(':disabled') && recorded[button.id] === undefined) {
-        record(button.id, String(event.timeStamp));
+      if (button !== null && !button.matches(':disabled')) {
+        if (hydrated[button.id] !== true && button instanceof HTMLButtonElement && button.type === 'submit') {
+          event.preventDefault();
+        }
+        if (recorded[button.id] === undefined) {
+          record(button.id, String(event.timeStamp));
+        }
       }
     },
     true

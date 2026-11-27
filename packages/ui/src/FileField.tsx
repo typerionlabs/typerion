@@ -1,9 +1,10 @@
 import {useEffect, useEffectEvent, useId, useRef, useState} from 'react';
-import type {ClipboardEvent, DragEvent, ReactNode} from 'react';
+import type {ChangeEvent, ClipboardEvent, DragEvent, MouseEvent, ReactNode} from 'react';
 import {isFileDropItem, useDrop} from 'react-aria-components';
 import type {DropItem} from 'react-aria-components';
 
 import {Button} from '#/Button.tsx';
+import type {ButtonLook} from '#/Button.tsx';
 import {
   computeChoice,
   computeFileKind,
@@ -17,7 +18,7 @@ import type {ChosenFile, FileCount, FileKind} from '#/fileChoice.ts';
 import {downloadGlyph, fileImageGlyph, fileOtherGlyph, fileTableGlyph} from '#/glyphs.tsx';
 import {Icon} from '#/Icon.tsx';
 import type {Glyph} from '#/Icon.tsx';
-import type {ControlInteraction} from '#/types/controls.ts';
+import type {ControlAvailability, ControlInteraction} from '#/types/controls.ts';
 import {useAvailabilityFence, useDialogFence} from '#/useAvailabilityFence.ts';
 import {css, cx} from '#styled-system/css/index.js';
 import {button, fileField} from '#styled-system/recipes/index.js';
@@ -39,6 +40,11 @@ export type FileFieldProps = (
        */
       readonly presentation: 'button';
       readonly label: string;
+      readonly className?: string;
+      readonly variant?: ButtonLook['variant'];
+      readonly glyph?: Glyph;
+      readonly 'aria-disabled'?: boolean;
+      readonly 'aria-describedby'?: string;
     }
 ) & {
   /** The types it takes, as file extensions such as `.csv` or MIME types such as `image/*`. */
@@ -132,6 +138,11 @@ function FileZone({
 
 function FileButton({
   label,
+  className,
+  variant,
+  glyph,
+  'aria-disabled': isUnavailable,
+  'aria-describedby': describedBy,
   accept,
   count,
   onChange,
@@ -148,9 +159,13 @@ function FileButton({
         accept={accept}
         count={count}
         isDisabled={isDisabled}
-        describedBy={refused === undefined ? undefined : refusalId}
+        describedBy={refused === undefined ? describedBy : refusalId}
         choose={choose}
+        className={className}
+        variant={variant}
+        isUnavailable={isUnavailable}
       >
+        {glyph !== undefined && <Icon glyph={glyph} size="label" />}
         {label}
       </FilePicker>
       {refused !== undefined && (
@@ -213,60 +228,52 @@ function FilePicker({
   accept,
   count,
   isDisabled,
+  isUnavailable,
   labelledBy,
   describedBy,
   className,
+  variant,
   choose,
   children
 }: Pick<FileFieldProps, 'accept' | 'count'> & {
   isDisabled: boolean;
+  isUnavailable?: boolean;
   labelledBy?: string;
   describedBy: string | undefined;
   className?: string;
+  variant?: ButtonLook['variant'];
   choose: (files: readonly File[]) => void;
   children: ReactNode;
 }) {
   const inputId = useId();
-  const inputRef = useRef<HTMLInputElement>(null);
-  const dialog = useDialogFence(isDisabled ? 'disabled' : 'enabled');
-  const adoptEarlyChoice = useEffectEvent(() => {
-    if (inputRef.current !== null) {
-      takePicked(inputRef.current, choose);
-    }
-  });
-  useEffect(() => {
-    adoptEarlyChoice();
-  }, []);
+  const input = useFilePickerInput(isDisabled || isUnavailable === true ? 'disabled' : 'enabled', choose);
   return (
-    <>
+    <label
+      className={cx(button({element: 'native', variant}), className)}
+      htmlFor={inputId}
+      data-disabled={isDisabled || isUnavailable || undefined}
+    >
+      {children}
       <input
-        ref={inputRef}
-        className={css({srOnly: true})}
+        {...input}
+        className={css({
+          position: 'absolute',
+          inset: 'none',
+          width: 'fill',
+          height: 'fill',
+          opacity: 'nativeInput',
+          cursor: 'inherit'
+        })}
         id={inputId}
         type="file"
         accept={accept.length > 0 ? accept.join(',') : undefined}
         multiple={count === 'several'}
         disabled={isDisabled}
+        aria-disabled={isUnavailable || undefined}
         aria-labelledby={labelledBy}
         aria-describedby={describedBy}
-        onClick={dialog.open}
-        onChange={event => {
-          const input = event.currentTarget;
-          if (dialog.checkPickIsCurrent()) {
-            takePicked(input, choose);
-            return;
-          }
-          input.value = '';
-        }}
       />
-      <label
-        className={cx(button({element: 'native'}), className)}
-        htmlFor={inputId}
-        data-disabled={isDisabled || undefined}
-      >
-        {children}
-      </label>
-    </>
+    </label>
   );
 }
 
@@ -314,6 +321,38 @@ function FileSummary({
 /*
  * Hooks.
  */
+
+/** @sideEffect Adopts native file choices and fences picks against changes in availability. */
+function useFilePickerInput(availability: ControlAvailability, choose: (files: readonly File[]) => void) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const dialog = useDialogFence(availability);
+  const adoptEarlyChoice = useEffectEvent(() => {
+    if (inputRef.current !== null) {
+      takePicked(inputRef.current, choose);
+    }
+  });
+  useEffect(() => {
+    adoptEarlyChoice();
+  }, []);
+  return {
+    ref: inputRef,
+    onClick: (event: MouseEvent<HTMLInputElement>): void => {
+      if (availability === 'disabled') {
+        event.preventDefault();
+        return;
+      }
+      dialog.open();
+    },
+    onChange: (event: ChangeEvent<HTMLInputElement>): void => {
+      const input = event.currentTarget;
+      if (dialog.checkPickIsCurrent()) {
+        takePicked(input, choose);
+        return;
+      }
+      input.value = '';
+    }
+  };
+}
 
 function useFileChoice({
   accept,

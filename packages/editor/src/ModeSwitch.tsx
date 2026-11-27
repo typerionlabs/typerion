@@ -46,7 +46,7 @@ export function ModeSwitch({
       shortcut={MODE_HOTKEY}
       selected={mode}
       onChange={onModeChange}
-      isDisabled={!isHydrated || isDisabled}
+      isDisabled={isDisabled}
     />
   );
 }

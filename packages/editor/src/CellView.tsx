@@ -286,7 +286,6 @@ function TextCellView(
   );
   const actionId = useId();
   const isEditing = mode !== 'article';
-  const isHydrated = useIsHydrated();
   const startEditing = (): void => {
     links.onFocusRequested?.();
     setMode(links.onFocusRequested === undefined ? 'opening' : 'editing');
@@ -335,7 +334,6 @@ function TextCellView(
           <Button
             id={actionId}
             size="sm"
-            isDisabled={!isHydrated}
             onPress={isEditing ? finishEditing : startEditing}
             aria-label={`${isEditing ? 'Finish editing' : 'Edit'} text of cell ${cellName}`}
           >

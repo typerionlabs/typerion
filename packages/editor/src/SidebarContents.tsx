@@ -173,12 +173,10 @@ export function SidebarContents({
 
 function SettingsCorner() {
   const {openSettings} = useApp();
-  const isHydrated = useIsHydrated();
   return (
     <IconButton
       glyph={settingsGlyph}
       label="Settings"
-      isDisabled={!isHydrated}
       variant="quiet"
       onPress={event => {
         // A drawer still sliding in moves under this press, and focus must not scroll it.

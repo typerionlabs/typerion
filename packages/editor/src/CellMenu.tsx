@@ -19,8 +19,7 @@ import {
   outputGlyph,
   Popover,
   renameGlyph,
-  previewGlyph,
-  useIsHydrated
+  previewGlyph
 } from '@typerionlabs/ui';
 import {useEffect, useId, useRef, useState} from 'react';
 
@@ -79,7 +78,6 @@ export function CellMenu({
   /** What the notebook shares, given only to the cell whose exports they are. */
   readonly notebookExports: NotebookExports | undefined;
 }) {
-  const isHydrated = useIsHydrated();
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   // Menu actions and dismissal can share an event, before React commits the new state.
   const deleteConfirmation = useRef(false);
@@ -184,7 +182,6 @@ export function CellMenu({
           tooltip="none"
           variant="quiet"
           size="sm"
-          isDisabled={!isHydrated}
           aria-haspopup={isExportsOpen ? 'dialog' : undefined}
           aria-expanded={isExportsOpen ? true : undefined}
         />

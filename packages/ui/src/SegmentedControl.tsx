@@ -3,6 +3,7 @@ import {useLayoutEffect, useRef} from 'react';
 import type {ComponentProps, RefObject} from 'react';
 import {ToggleButton, ToggleButtonGroup} from 'react-aria-components';
 
+import {EarlyButton} from '#/EarlyButton.tsx';
 import {Icon} from '#/Icon.tsx';
 import type {Glyph} from '#/Icon.tsx';
 import {computeAriaShortcuts} from '#/shortcuts.ts';
@@ -103,7 +104,7 @@ export function SegmentedControl<Id extends string>(props: SegmentedControlProps
 /** React Aria blocks activation while an unavailable choice keeps focus and leaves the tab order. */
 function SegmentFace({disabled: isDisabled, ...props}: ComponentProps<'button'>) {
   return (
-    <button
+    <EarlyButton
       {...props}
       aria-describedby={undefined}
       aria-disabled={isDisabled || undefined}

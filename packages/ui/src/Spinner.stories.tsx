@@ -29,5 +29,5 @@ export const Pending: Story = {};
 
 export const Navigation: Story = {
   parameters: {controls: {include: []}},
-  render: () => <NavigationProgress isPending />
+  render: () => <NavigationProgress />
 };
