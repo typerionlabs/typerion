@@ -179,6 +179,29 @@ test('new-tab links announce the new context and isolate it from the opener', as
   expect(glyph.left).toBeGreaterThan(bounds.left);
 });
 
+test('the provider chooses new tabs by destination with the existing accessible hint', async () => {
+  const screen = await render(
+    <LinkProvider navigate={vi.fn()} shouldOpenInNewTab={href => href.startsWith('https://guide.example/')}>
+      <Link href="https://guide.example/connect" aria-label="Setup">
+        Guide
+      </Link>
+      <Link href="/notebooks">Notebooks</Link>
+      <Link href="https://other.example/" isNewTab>
+        Elsewhere
+      </Link>
+    </LinkProvider>
+  );
+  const guide = screen.getByRole('link', {name: 'Setup (opens in a new tab)'});
+  await expect.element(guide).toHaveAttribute('target', '_blank');
+  await expect.element(guide).toHaveAttribute('rel', 'noopener');
+  await expect
+    .element(screen.getByRole('link', {name: 'Notebooks', exact: true}))
+    .not.toHaveAttribute('target');
+  await expect
+    .element(screen.getByRole('link', {name: 'Elsewhere (opens in a new tab)'}))
+    .toHaveAttribute('target', '_blank');
+});
+
 test('new-tab hints preserve custom accessible names', async () => {
   const screen = await render(
     <Link href="https://example.com" isNewTab aria-label="Agent guide">
