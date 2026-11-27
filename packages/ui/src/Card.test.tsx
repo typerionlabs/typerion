@@ -86,21 +86,36 @@ test('cards sit two a row at most, and one a row where two would not fit', async
   expect(second!.getBoundingClientRect().top).toBeGreaterThan(first!.getBoundingClientRect().top);
 });
 
-test('a preview reserves its title row before the streamed text arrives', async () => {
+test.each([
+  {title: 'Orbit periods', description: undefined},
+  {
+    title: 'Comparing the orbital periods of planets around other stars',
+    description: DESCRIPTION.repeat(4)
+  }
+])('a preview reserves its complete streamed content: $title', async ({title, description}) => {
   const screen = await render(
     <CardGrid label="Published notebooks">
-      <Card href="/notebooks/orbits" title="Orbit periods" preview={<img alt="" width={40} height={21} />} />
+      <Card
+        href="/notebooks/orbits"
+        title={title}
+        description={description}
+        preview={<img alt="" width={40} height={21} />}
+      />
     </CardGrid>
   );
   const card = screen.getByRole('listitem').element();
-  const text = card.lastElementChild!;
-  text.remove();
-  try {
-    const pendingHeight = card.getBoundingClientRect().height;
-    card.append(text);
-    expect(card.getBoundingClientRect().height).toBe(pendingHeight);
-  } finally {
-    card.append(text);
+  const children = [...card.childNodes];
+  for (const width of [1440, 390]) {
+    await page.viewport(width, 1000);
+    const completeHeight = card.getBoundingClientRect().height;
+    card.replaceChildren();
+    try {
+      expect(card.getBoundingClientRect().height).toBe(completeHeight);
+      card.append(children[0]!);
+      expect(card.getBoundingClientRect().height).toBe(completeHeight);
+    } finally {
+      card.replaceChildren(...children);
+    }
   }
 });
 

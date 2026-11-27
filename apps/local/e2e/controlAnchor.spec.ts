@@ -22,7 +22,7 @@ const MIN_WORDS = 1;
 const MAX_WORDS = 60;
 const DRAG_STEPS = 30;
 const THUMB_EDGE_PX = 2;
-const FIRST_TOUCH_MOVE_PX = 4;
+const FIRST_TOUCH_MOVE_PX = 32;
 const FINGER_DRIFT_PX = 20;
 const MAX_LAYOUT_DRIFT_PX = 1;
 const FRAME_VIEW_HEIGHT_PX = 120;
@@ -155,7 +155,7 @@ test('a real view keeps its own height while its surrounding output holds and se
   expect(errors).toEqual([]);
 });
 
-test('a native thumb drifting vertically still owns its value and its phone screen position', async ({
+test('a horizontal-first thumb drag keeps its value and phone position through vertical drift', async ({
   page
 }, testInfo) => {
   const errors = collectErrors(page);
@@ -167,7 +167,7 @@ test('a native thumb drifting vertically still owns its value and its phone scre
   await traceTop(page);
   try {
     await touch('touchStart', box.x + THUMB_EDGE_PX, y);
-    await touch('touchMove', box.x + THUMB_EDGE_PX + FIRST_TOUCH_MOVE_PX, y - FINGER_DRIFT_PX);
+    await touch('touchMove', box.x + THUMB_EDGE_PX + FIRST_TOUCH_MOVE_PX, y);
     for (let step = 1; step <= DRAG_STEPS; step += 1) {
       const drift = step % 2 === 0 ? FINGER_DRIFT_PX : -FINGER_DRIFT_PX;
       await touch(

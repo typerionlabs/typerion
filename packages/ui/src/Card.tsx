@@ -32,7 +32,12 @@ export function Card({href, title, description, preview}: CardProps) {
   const hasDescription = description !== undefined && description !== '';
   const styles = card();
   return (
-    <li className={styles.root} data-has-preview={preview === undefined ? undefined : ''}>
+    <li
+      className={styles.root}
+      data-has-preview={preview === undefined ? undefined : ''}
+      data-title={title}
+      data-description={hasDescription ? description : undefined}
+    >
       {preview !== undefined && <span className={styles.preview}>{preview}</span>}
       <span className={styles.text}>
         <AriaLink

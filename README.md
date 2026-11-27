@@ -70,13 +70,18 @@ label must keep its first letters once it overflows.
 
 E2e startup opens a disposable draft before timed cases, so cold dev-server compilation does not consume
 their assertion time. Each case still starts with its own browser storage.
+Page actions time out after 30 seconds, independently of longer language-startup test budgets.
+
+E2e source replacements select all with `ControlOrMeta+A` before `keyboard.insertText()`, so CodeMirror
+receives the selection change. Playwright's `fill()` can insert beside its existing source instead.
 
 `runScheduling.spec.ts` runs only on desktop Chromium, with real Python and R lanes. It checks
 non-reader progress, newer-run replacement, coherent diamond reads and rapid three-language slider moves.
 
 `chartDetails.spec.ts` covers native Python and R Sankey bands and node names, Matplotlib contour
 range controls, and heat-map details that stay open between cells and close when the pointer leaves.
-It runs on desktop Chromium, phone Chromium and WebKit.
+It runs on desktop Chromium, phone Chromium and WebKit. A contour's diagonal mouse drag, or held
+touch drag on a phone, updates both axes without applying the sliders' direction rule.
 The host relays a mouse's exit when the sandbox document misses its leave event.
 
 `graphics.spec.ts` moves the shared slider and compares rendered pixels for Canvas 2D, SVG, PixiJS
@@ -150,10 +155,10 @@ Drafts live in IndexedDB. A full or refusing browser reports failed opens and sa
 the saved copy. Failed saves leave edits on the page. Recovery journals remain until those edits save.
 Refused `localStorage` access does not fail an IndexedDB save.
 
-Browser-local drafts show a one-time notice below the save bar in each tab's session, without covering
-the title or editor. Private windows cannot read another profile's drafts and lose their own drafts when
-the window closes. The notice and failed-save status point to Download for a separate copy.
-`NotebookStore.persistence: 'browser'` enables the notice without guessing whether private browsing is active.
+Storage failures replace Saved in the page bar and point to Download for a separate copy, without
+adding a notice above the notebook. Working storage shows no warning. Private windows cannot read
+another profile's drafts and lose their own drafts when the window closes. Download keeps a copy
+outside the browser.
 
 An unreadable stored record is left out of the list and reports its error when opened. A corrupt
 journal is left untouched, and opening uses another readable journal or the saved draft. Malformed
@@ -426,11 +431,13 @@ Put `EARLY_INPUT_SCRIPT` in the page's head to preserve native input across hydr
 Disabling discards pending typing and gestures, including a touch begun before hydration.
 Enabling needs a fresh move and never replays an early move or a value the owner refused.
 
-Horizontal sliders use `touch-action: pan-y` on their track and thumbs. A vertical swipe starting
-anywhere on a single or paired slider scrolls the page without changing its value. A horizontal drag
-or a released tap sets the value, including a tap on the track. Keyboard and mouse input stay unchanged.
-`controlGestures.touch.spec.ts` checks the published Python example's control, typed value and rendered
-Python output with native phone touch gestures.
+Horizontal sliders use `touch-action: pan-y` on their track and thumbs. A swipe that starts mostly
+vertical anywhere on a single or paired slider scrolls the page without changing its value. A drag
+that starts horizontally keeps editing through later vertical drift. A released tap also sets the
+value, including a tap on the track. Keyboard and mouse input stay unchanged.
+`controlGestures.touch.spec.ts` checks vertical scrolling, track taps, and the published Python
+example's control and output. `controlAnchor.spec.ts` checks horizontal-first dragging through drift
+while reactive output changes height.
 
 Losing the window or changing page visibility ends a slider drag. Returning needs a fresh press.
 The same loss releases a dismissed `Toggletip`'s outside-click guard, so the next activation still works.
@@ -1156,6 +1163,9 @@ incarnation before its new body starts. Kept cells keep their tasks. Queued requ
 rather than cancelling earlier work.
 Published readers and the CLI keep their existing execution rules.
 
+Python cells using `asyncio.Event.wait()` only as a barrier can discard its `True` result with
+`_ = await event.wait()`, keeping the wait from producing an unshown-value hint.
+
 A held cell keeps its last run, frame, controls and picks until execution replaces them. An editor
 cell without readable compiled JavaScript uses a `RunCell` with `kind: 'held'`, its name and optional
 view shell, but no body. Initial admission, explicit starts, signals and remounts cannot execute it.
@@ -1697,8 +1707,9 @@ side padding, 32 px above the heading (20 px on phones), and 24 px between secti
 uses it directly. Public hosts use the same recipe and `PageHeading` from the reader entry, with
 `layout="listing"` and `ledeWidth="full"`. Listing titles reserve the same 44 px row with or without
 a brand mark. `Card` and `CardGrid` serve every notebook listing. The grid has two columns only when
-each can be at least 352 px wide, with a 12 px gap. Preview images reserve their aspect ratio before loading.
-Preview cards also reserve one title line and its padding before the streamed text arrives.
+each can be at least 352 px wide, with a 12 px gap. Cards reserve their preview's aspect ratio,
+wrapped title and clamped description from their opening attributes, so a partial HTML stream
+cannot resize them before their children arrive.
 
 In read mode, prose, standalone and table controls, and small tables start at the centered 704 px reading
 column's left edge. A table wider than that column expands symmetrically up to the visual column,

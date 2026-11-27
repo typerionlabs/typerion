@@ -1,6 +1,6 @@
 import type {Page} from '@playwright/test';
 
-import {openNotebookText} from './page.fixture.ts';
+import {openNotebookText, waitForStillPage} from './page.fixture.ts';
 import {PLOTLY_LOCK} from './plotly.fixture.ts';
 import {expect, test} from './test.fixture.ts';
 
@@ -9,6 +9,7 @@ import {expect, test} from './test.fixture.ts';
  */
 
 const LOAD_MS = 240_000;
+const DRAG_STEPS = 8;
 const NODES = ['Winter', 'Spring', 'Summer', 'Autumn', 'clear', 'cloudy', 'snow', 'wet'];
 const SOURCES = [0, 0, 1, 1, 2, 2, 3, 3];
 const TARGETS = [4, 6, 4, 7, 4, 5, 5, 7];
@@ -81,7 +82,8 @@ typerion::chart(plot_ly(type = 'sankey', node = list(label = c(${NODES.map(name 
 test('a Matplotlib contour drag moves both axes of its range controls', async ({page}, testInfo) => {
   test.setTimeout(LOAD_MS * 2);
   await openChart(page, 'python', CONTOUR);
-  const frame = page.frameLocator('iframe[title="Figure of cell drawing"]');
+  const figure = page.locator('iframe[title="Figure of cell drawing"]');
+  const frame = figure.contentFrame();
   const chart = frame.locator('[data-display]');
   await expect(chart).toHaveAttribute('data-picking', '', {timeout: LOAD_MS});
   const sliders = page.getByRole('article', {name: 'Cell drawing', exact: true}).getByRole('slider');
@@ -89,15 +91,41 @@ test('a Matplotlib contour drag moves both axes of its range controls', async ({
   const before = await sliders.evaluateAll(elements =>
     elements.map(element => (element as HTMLInputElement).value)
   );
-  await chart.scrollIntoViewIfNeeded();
+  await figure.scrollIntoViewIfNeeded();
+  await waitForStillPage(page);
   const box = await chart.boundingBox();
   if (box === null) {
     throw new Error('The contour has no bounds.');
   }
-  await page.mouse.move(box.x + box.width * 0.4, box.y + box.height * 0.3);
-  await page.mouse.down();
-  await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.6, {steps: 8});
-  await page.mouse.up();
+  const from = {x: box.x + box.width * 0.4, y: box.y + box.height * 0.3};
+  const to = {x: box.x + box.width * 0.6, y: box.y + box.height * 0.6};
+  if (testInfo.project.use.isMobile === true) {
+    const touch = await page.context().newCDPSession(page);
+    const scrollBefore = await page.evaluate(() => scrollY);
+    try {
+      await touch.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [from]});
+      await expect(frame.locator('[data-brushing]')).toBeAttached();
+      for (let step = 1; step <= DRAG_STEPS; step += 1) {
+        const fraction = step / DRAG_STEPS;
+        await touch.send('Input.dispatchTouchEvent', {
+          type: 'touchMove',
+          touchPoints: [{x: from.x + (to.x - from.x) * fraction, y: from.y + (to.y - from.y) * fraction}]
+        });
+      }
+    } finally {
+      await touch.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
+      await touch.detach();
+    }
+    expect(await page.evaluate(() => scrollY)).toBe(scrollBefore);
+  } else {
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    try {
+      await page.mouse.move(to.x, to.y, {steps: DRAG_STEPS});
+    } finally {
+      await page.mouse.up();
+    }
+  }
   await expect
     .poll(() => sliders.evaluateAll(elements => elements.map(element => (element as HTMLInputElement).value)))
     .not.toEqual(before);

@@ -7,6 +7,14 @@ import {defineSlotRecipe} from '@pandacss/dev';
 /** The most lines a card's description takes, so a long one never makes its card taller than its row. */
 const DESCRIPTION_LINES = 3;
 
+const DESCRIPTION_LAYOUT = {
+  display: '-webkit-box',
+  overflow: 'hidden',
+  WebkitBoxOrient: 'vertical',
+  WebkitLineClamp: DESCRIPTION_LINES,
+  fontSize: 'card.description'
+} as const;
+
 /*
  * Recipes.
  */
@@ -24,20 +32,37 @@ export const cardRecipe = defineSlotRecipe({
     root: {
       position: 'relative',
       boxSizing: 'border-box',
-      display: 'flex',
-      flexDirection: 'column',
-      // A streamed preview can arrive before its text. Every card keeps at least one title line.
+      display: 'grid',
+      alignContent: 'start',
+      '--card-border-width': 'token(borderWidths.control)',
       '&[data-has-preview]': {
-        display: 'grid',
-        alignContent: 'start',
-        gridTemplateRows: 'auto minmax(calc(1lh + 2 * token(spacing.card.block)), auto)'
+        paddingBlockStart: 'calc((100% - 2 * var(--card-border-width)) / (token(aspectRatios.1200x630)))'
+      },
+      // Attributes arrive with the card's opening tag, before its streamed children.
+      _before: {
+        content: 'attr(data-title)',
+        visibility: 'hidden',
+        gridArea: '1 / 1',
+        paddingBlockStart: 'card.block',
+        paddingInline: 'card.inline',
+        fontWeight: 'card.title'
+      },
+      '&:not([data-description])::before': {paddingBlockEnd: 'card.block'},
+      '&[data-description]::after': {
+        ...DESCRIPTION_LAYOUT,
+        content: 'attr(data-description)',
+        visibility: 'hidden',
+        gridArea: '2 / 1',
+        marginBlockStart: 'card.gap',
+        marginBlockEnd: 'card.block',
+        marginInline: 'card.inline'
       },
       minWidth: '0',
       overflow: 'hidden',
       color: 'text',
       backgroundColor: 'surface',
       '--card-description-ink': 'token(colors.text.muted)',
-      borderWidth: 'control',
+      borderWidth: 'var(--card-border-width)',
       borderStyle: 'solid',
       borderColor: 'border',
       borderRadius: 'card',
@@ -55,10 +80,13 @@ export const cardRecipe = defineSlotRecipe({
         outlineColor: 'focusRing',
         outlineOffset: 'focusRing.offset'
       },
-      _moreContrast: {borderWidth: 'control.more'}
+      _moreContrast: {'--card-border-width': 'token(borderWidths.control.more)'}
     },
-    // Keeps the preview's shape before its image arrives, so nothing below it moves.
+    // The root reserves this image's height even before its opening tag arrives.
     preview: {
+      position: 'absolute',
+      insetBlockStart: '0',
+      insetInline: '0',
       display: 'block',
       aspectRatio: '1200x630',
       overflow: 'hidden',
@@ -68,7 +96,7 @@ export const cardRecipe = defineSlotRecipe({
       '& img': {display: 'block', width: 'pct100', height: 'auto'}
     },
     text: {
-      gridRow: '2',
+      gridArea: '1 / 1 / 3 / 2',
       display: 'flex',
       flexDirection: 'column',
       gap: 'card.gap',
@@ -85,11 +113,7 @@ export const cardRecipe = defineSlotRecipe({
       _after: {content: '""', position: 'absolute', inset: '0'}
     },
     description: {
-      display: '-webkit-box',
-      overflow: 'hidden',
-      WebkitBoxOrient: 'vertical',
-      WebkitLineClamp: DESCRIPTION_LINES,
-      fontSize: 'card.description',
+      ...DESCRIPTION_LAYOUT,
       color: 'var(--card-description-ink)'
     }
   }

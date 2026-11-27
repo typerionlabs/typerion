@@ -75,19 +75,11 @@ for (const {name, script} of REFUSING_BROWSERS) {
 test('a private context cannot read another profile’s draft, while its original source survives reload', async ({
   page,
   browser
-}, testInfo) => {
+}) => {
   await openNotebookText(page, 'kept.typerion.md', NOTEBOOK_TEXT);
-  const notice = page.locator('[data-browser-storage-notice] [role="status"]');
-  await expect(notice).toContainText('In a private window, it will not be kept after the window closes.');
-  await expect(notice).toContainText('Download in the notebook menu keeps a copy.');
-  await page.getByRole('textbox', {name: 'Title', exact: true}).click();
-  await expect(page.getByRole('textbox', {name: 'Title', exact: true})).toBeFocused();
-  const noticeBox = await notice.boundingBox();
-  expect(noticeBox).not.toBeNull();
-  expect(noticeBox!.x).toBeGreaterThanOrEqual(0);
-  expect(noticeBox!.x + noticeBox!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
-  await page.screenshot({path: testInfo.outputPath('browser-storage-notice.png')});
-  await notice.getByRole('button', {name: 'Got it', exact: true}).click();
+  const notice = page.getByRole('status').filter({hasText: 'In a private window'});
+  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
+  await expect(notice).toHaveCount(0);
   const title = page.getByRole('textbox', {name: 'Title', exact: true});
   await title.fill('A profile-local calculation');
   await title.press('Tab');
@@ -113,7 +105,6 @@ test('a full store leaves edits on the page and in its journal until a reload ca
   await openNotebookText(page, 'kept.typerion.md', NOTEBOOK_TEXT);
   const title = page.getByRole('textbox', {name: 'Title', exact: true});
   await expect(title).toHaveValue('Kept nowhere');
-  await page.getByRole('button', {name: 'Got it', exact: true}).click();
   await page.evaluate(() => {
     IDBObjectStore.prototype.put = () => {
       throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
