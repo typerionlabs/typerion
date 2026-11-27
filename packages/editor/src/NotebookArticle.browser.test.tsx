@@ -50,9 +50,10 @@ test.each([
     const consoleOutput = screen.getByRole('list', {name: 'Console output'});
     await expect.element(consoleOutput).toBeVisible();
     const prose = section.querySelector('[data-text-prose]')!;
+    const prosePart = [...output.children].find(child => child.contains(prose))!;
     const logCard = [...output.children].find(child => child.contains(consoleOutput.element()))!;
     const rhythm = {part: 4, cell: 32, headingBefore: 24, headingAfter: 8};
-    expect(logCard.getBoundingClientRect().top - prose.getBoundingClientRect().bottom).toBe(rhythm.part);
+    expect(logCard.getBoundingClientRect().top - prosePart.getBoundingClientRect().bottom).toBe(rhythm.part);
     expect(next.getBoundingClientRect().top - section.getBoundingClientRect().bottom).toBe(rhythm.cell);
     if (read.some(part => part === 'code')) {
       expect(
