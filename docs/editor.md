@@ -14,8 +14,11 @@ New notebook opens one empty TypeScript cell with focus ready for typing. Empty 
 prompt to type code and press Run, with the same wording in TypeScript, Python, R and SQL. The prompt
 is editor chrome, never saved notebook content.
 
-Before New notebook can accept a press, it says Getting ready and reserves the space for both labels.
-Page navigation shows a shared loading status over the current page without moving its content.
+New notebook and Open keep their labels, colors and geometry from first paint through hydration.
+Shared buttons remember an early press and act on it once when ready, including menus and client-only
+forms. Native links navigate immediately, and Open uses the browser's file picker before hydration.
+Page navigation uses the router's 400 ms pending delay and 400 ms minimum display time. Fast loads
+show nothing. Slow loads show Loading… while retaining app navigation and theme controls.
 
 A returning editor reveals its heading and cached cells together, after restoring this tab's snapshot.
 Without JavaScript, the server-rendered controls and placeholders remain visible.

@@ -21,11 +21,6 @@ Open <http://127.0.0.1:5380>. Choose **New notebook** to start with a TypeScript
 or open a `.typerion.md` file as a new browser-local draft.
 The home page also links to example notebooks.
 
-New notebook keeps its label and enabled appearance from first paint. Shared buttons remember an early
-press once, including menus and client-only forms. Native links navigate immediately, and Open uses a
-native file picker before hydration. Page navigation shows a shared loading status only after 400 ms,
-then holds it for at least 400 ms. Its pending boundary retains app navigation and theme controls.
-
 Drafts are saved in this browser's IndexedDB storage. Use **Download** to keep a separate
 `.typerion.md` copy, including unsaved edits. Private windows lose their drafts when closed.
 
