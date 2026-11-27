@@ -18,6 +18,8 @@ export type LinkProviderProps = ComponentProps<typeof RouterProvider> & {
    * The rendered and copied address stays unchanged.
    */
   prepareHref?: (href: string) => string;
+  /** Chooses new-tab destinations for `Link`, including its visible and spoken hint. */
+  shouldOpenInNewTab?: (href: string) => boolean;
 };
 
 /*
@@ -32,17 +34,20 @@ export const HOVER_INTENT_MS = 50;
 
 const PreloadContext = createContext<((href: string) => void) | undefined>(undefined);
 const PrepareHrefContext = createContext<((href: string) => string) | undefined>(undefined);
+const NewTabContext = createContext<((href: string) => boolean) | undefined>(undefined);
 
 /*
  * Components.
  */
 
 /** The one place an app wires its router, so every `Link` and `ButtonLink` inside navigates client-side. */
-export function LinkProvider({preload, prepareHref, ...props}: LinkProviderProps) {
+export function LinkProvider({preload, prepareHref, shouldOpenInNewTab, ...props}: LinkProviderProps) {
   return (
     <PreloadContext value={preload}>
       <PrepareHrefContext value={prepareHref}>
-        <RouterProvider {...props} />
+        <NewTabContext value={shouldOpenInNewTab}>
+          <RouterProvider {...props} />
+        </NewTabContext>
       </PrepareHrefContext>
     </PreloadContext>
   );
@@ -51,6 +56,10 @@ export function LinkProvider({preload, prepareHref, ...props}: LinkProviderProps
 /*
  * Hooks.
  */
+
+export function useLinkNewTab(href: string): boolean {
+  return use(NewTabContext)?.(href) === true;
+}
 
 /**
  * Keeps native navigation, including modified clicks, while preparing its address at activation.
