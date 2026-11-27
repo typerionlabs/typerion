@@ -31,14 +31,14 @@ const WORKSPACES: Record<string, string> = {
 /** Behavioral consumers, including test fixtures and generated reader pages. */
 const CONSUMERS: Record<string, readonly string[]> = {
   check: ['check'],
-  compiler: ['compiler', 'check', 'runtime', 'editor', 'run', 'library-builds', 'local'],
+  compiler: ['compiler', 'check', 'library', 'runtime', 'editor', 'run', 'library-builds', 'local'],
   editor: ['editor', 'run', 'library-builds', 'local'],
   format: Object.keys(WORKSPACES),
   library: ['library', 'check', 'run', 'library-builds', 'local'],
   'library-builds': ['library-builds', 'local'],
   local: ['local'],
-  python: ['python', 'compiler', 'check', 'runtime', 'editor', 'run', 'library-builds', 'local'],
-  run: ['run', 'library-builds'],
+  python: ['python', 'compiler', 'check', 'library', 'runtime', 'editor', 'run', 'library-builds', 'local'],
+  run: ['run', 'library-builds', 'local'],
   runtime: ['runtime', 'editor', 'run', 'library-builds', 'local'],
   storybook: ['storybook', 'ui', 'editor'],
   ui: ['ui', 'editor', 'run', 'library-builds', 'local']

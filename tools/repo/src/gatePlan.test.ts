@@ -22,6 +22,13 @@ test('a shared primitive selects editor consumers while palette changes also rea
   expect(computeGatePlan(['packages/ui/src/palette.ts']).map(step => step.name)).toContain('test:runtime');
 });
 
+test.each([
+  ['packages/compiler/src/buildNotebook.ts', 'test:library'],
+  ['packages/python/src/loader.ts', 'test:library']
+])('%s keeps its indirect %s consumer', (file, consumer) => {
+  expect(computeGatePlan([file]).map(step => step.name)).toContain(consumer);
+});
+
 for (const file of [
   'bun.lock',
   'packages/editor/package.json',
