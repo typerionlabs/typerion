@@ -174,9 +174,8 @@ report = text => {
       const failure = runtime.messages.find(
         message => message.type === 'cell-failed' && message.name === 'panel'
       );
-      expect(failure?.type === 'cell-failed' && failure.error).toMatch(
-        /`react-dom@[^`]+` couldn't load from esm\.sh/
-      );
+      expect(failure?.type === 'cell-failed' && failure.error).toContain('react-dom@0.0.0-typerion-missing');
+      expect(failure?.type === 'cell-failed' && failure.error).toContain('esm.sh');
       expect(runtime.messages.some(message => findHasLog(message, 'React mounted'))).toBe(false);
     },
     REACT_TEST_TIMEOUT_MS

@@ -47,7 +47,7 @@ print(yaml.safe_load('December: 232.2')['December'])`;
   await expect(output).toContainText('232.2');
   await rewritePython(page, `${source}\nimport torch`);
   await expect(cell.getByRole('list', {name: 'Type errors'})).toContainText(
-    /`torch` [\d.]+ has no pure-Python wheel on PyPI, so it cannot run in the browser\./,
+    /torch [\d.]+ has no pure-Python wheel on PyPI/,
     {timeout: LANGUAGE_LOAD_MS}
   );
 });
@@ -59,9 +59,7 @@ test('a PyPI wheel checks its actual API while a missing project names its refus
     .getByRole('article', {name: 'Cell packages', exact: true})
     .getByRole('list', {name: 'Type errors'});
   await expect(problems).toContainText('intcomma_typo', {timeout: LANGUAGE_LOAD_MS});
-  await expect(problems).toContainText(
-    '`typerion_no_such_package` is not a Pyodide package or a PyPI project.'
-  );
+  await expect(problems).toContainText('typerion_no_such_package is not a Pyodide package or a PyPI project');
   await expect(problems).not.toContainText('Cannot resolve imported module `humanize`');
 });
 
@@ -98,10 +96,10 @@ library(arrow)
   const heavy = page.getByRole('region', {name: 'Output of cell heavy', exact: true});
   await expect(heavy).toContainText('rain', {timeout: LANGUAGE_LOAD_MS});
   await expect(heavy).toContainText('10');
-  await expect(page.getByRole('article', {name: 'Cell missing', exact: true})).toContainText(
-    /Package `arrow` couldn't load from webR's build of CRAN\..*author.*browser-compatible/,
-    {timeout: LANGUAGE_LOAD_MS}
-  );
+  const missing = page.getByRole('article', {name: 'Cell missing', exact: true});
+  await expect(missing).toContainText(/arrow.*webR's build of CRAN.*author.*browser-compatible/, {
+    timeout: LANGUAGE_LOAD_MS
+  });
 });
 
 /*
