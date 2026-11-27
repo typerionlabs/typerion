@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "dc55a4d6dbab0a7f0912fda1dbc56ddbda8b871867220b5d0f401d9b928b1212",
-  "frameCssHash": "81d3bd7d04d12d770c91df6ece0042f2056587649bebc51172137a2277471f50",
+  "frameCssHash": "73845b73c6af6fb99388c578387bbbdd29919c1e9021e7ec67d5a978f0bce9a9",
   "cells": [
     [
       "days",
@@ -149,7 +149,11 @@
         "controls": [],
         "display": {
           "kind": "figure",
-          "hash": "583aa369a322ea4b8b0f20990f57462ed62f2c289e10d011f8de88c46f32be7f"
+          "hash": "583aa369a322ea4b8b0f20990f57462ed62f2c289e10d011f8de88c46f32be7f",
+          "image": {
+            "hash": "53f661877e4fba9f3d086b7046f8abf7941b2b897869d3265ccd6eda9ee9b0d1",
+            "description": "Seattle's three wettest months, rainfall in millimeters"
+          }
         }
       }
     ],
@@ -211,5 +215,6 @@
     "summary-intro",
     "torch",
     "rules"
-  ]
+  ],
+  "unfinishedOutputs": []
 }

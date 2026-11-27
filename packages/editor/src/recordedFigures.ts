@@ -5,7 +5,6 @@
 
 import {reviveRecordedDisplay} from '@typerionlabs/runtime';
 import type {FigureValue} from '@typerionlabs/runtime';
-import {readRecordedFigure} from '@typerionlabs/runtime/recorded-figures';
 
 /*
  * Types.
@@ -44,6 +43,8 @@ async function loadFigure(
     if (json === undefined) {
       throw new Error(`Missing recorded figure ${hash}.`);
     }
+    // A saved picture paints without decoding figure JSON, so keep the decoder behind the drawing request.
+    const {readRecordedFigure} = await import('@typerionlabs/runtime/recorded-figures');
     return reviveRecordedDisplay(await readRecordedFigure(hash, json));
   } catch (error) {
     console.error("A recorded figure couldn't be read.", error);

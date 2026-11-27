@@ -91,9 +91,9 @@ test('a recording names an undrawn figure even when Python and its consumers fin
   const cells = new Map(manifest.cells);
   expect(cells.get('months')).toMatchObject({status: 'failed'});
   expect(cells.get('summary')).toMatchObject({status: 'finished'});
-  await expect(page.locator('[data-display-cell="months"][data-display-state="failed"]')).toBeVisible({
-    timeout: VALUES_RECORD_MS
-  });
+  await expect(
+    page.locator('[data-display-cell="months"][role="alert"][data-display-state="failed"]')
+  ).toBeVisible({timeout: VALUES_RECORD_MS});
 });
 
 /*
