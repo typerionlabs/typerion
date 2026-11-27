@@ -1,5 +1,6 @@
 import {existsSync, readFileSync} from 'node:fs';
 
+import {computeRecordingCells} from '@typerionlabs/editor/recording';
 import {computeReaderBuildRecording, readReaderBuild} from '@typerionlabs/editor/schemas';
 import type {ReaderBuildReading} from '@typerionlabs/editor/schemas';
 import {computeTextSha256} from '@typerionlabs/format/hash';
@@ -117,10 +118,9 @@ async function checkLibraryRecord(
   }
   const {source, text} = await readBuild(workspace, name);
   const recording = await computeReaderBuildRecording(source, text, readFramePagesText());
-  const cellNames = new Set(source.page.cells.map(cell => cell.name));
   const {snapshot, frames} = await readRecordedView(
     record.stored,
-    {...recording, cellNames},
+    {...recording, ...computeRecordingCells(source)},
     record.readFigure
   ).catch((error: unknown) => {
     throw new Error(`${workspace}/${name}'s record is out of date. ${RERECORD}`, {cause: error});

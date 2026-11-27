@@ -99,6 +99,7 @@ const NODE_SUITES = [
   'src/RecordedHeight.test.ts',
   'src/recordedRun.test.ts',
   'src/recordedTables.test.ts',
+  'src/recordingCells.test.ts',
   'src/runStore.test.ts',
   'src/cellStatus.test.ts',
   'src/checkLine.test.ts',

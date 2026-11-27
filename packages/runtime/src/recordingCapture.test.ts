@@ -279,6 +279,39 @@ describe('createFirstRenderCapture', () => {
     expect(snapshot.cells.has('spin')).toBe(false);
   });
 
+  test('only expected visible cells need terminal snapshots, while hidden results are retained', () => {
+    const capture = createFirstRenderCapture({
+      runId: RUN_ID,
+      identity: {
+        notebookHash: NOTEBOOK_HASH,
+        frameCssHash: FRAME_CSS_HASH,
+        cellNames: new Set(['intro', 'hidden', 'definitions', 'chart']),
+        expectedCellNames: new Set(['definitions', 'chart'])
+      }
+    });
+    send(capture, finished('hidden'));
+    send(capture, finished('definitions'));
+    send(capture, {type: 'cell-started', runId: RUN_ID, name: 'chart'});
+    const snapshot = capture.finish();
+    expect(snapshot.omitted).toEqual(['chart']);
+    expect(snapshot.stuck).toEqual(['chart']);
+    expect([...snapshot.cells.keys()]).toEqual(['hidden', 'definitions']);
+  });
+
+  test('static prose and hidden running cells need no terminal snapshots', () => {
+    const capture = createFirstRenderCapture({
+      runId: RUN_ID,
+      identity: {
+        notebookHash: NOTEBOOK_HASH,
+        frameCssHash: FRAME_CSS_HASH,
+        cellNames: new Set(['intro', 'hidden']),
+        expectedCellNames: new Set()
+      }
+    });
+    send(capture, {type: 'cell-started', runId: RUN_ID, name: 'hidden'});
+    expect(capture.finish()).toMatchObject({omitted: [], stuck: []});
+  });
+
   test('accepts an empty manifest but closes clearly when a nonempty capture has no terminals', () => {
     expect(createCapture([]).finish()).toMatchObject({version: 2, omitted: []});
     expect(createCapture([]).finish().cells.size).toBe(0);

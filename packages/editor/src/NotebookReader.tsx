@@ -15,6 +15,7 @@ import type {ReadRecordedFigure} from '#/recordedFigures.ts';
 import {readRecordedRun} from '#/recordedRun.ts';
 import {createRecordedTableQuery} from '#/recordedTables.ts';
 import type {ReadRecordedTable} from '#/recordedTables.ts';
+import {computeRecordingCells} from '#/recordingCells.ts';
 import type {RunSpeech} from '#/runAnnouncer.ts';
 import type {RunAdmission} from '#/runPlan.ts';
 import {holdForErrors} from '#/runStates.ts';
@@ -249,7 +250,9 @@ function ReaderSession({
       throw new Error('The notebook runtime is unavailable.');
     }
     // A recording is of every cell, so a recorded page runs them all without waiting to be reached.
-    const recording = await openReaderRecording(recordingIdentity);
+    const identity =
+      recordingIdentity === undefined ? undefined : {...recordingIdentity, ...computeRecordingCells(source)};
+    const recording = await openReaderRecording(identity);
     const admission = recording === undefined ? asked : 'all';
     await session.runningRecord.prepareRun(admission === 'all' ? 'every cell' : 'automatic');
     const holdRuns = await loadRunHolds(session.runningRecord.readFrozenCells);
