@@ -39,12 +39,6 @@ import {css} from '#styled-system/css/index.js';
  * Types.
  */
 
-type SavedFigureImage = {
-  readonly owner: DeferredFigure;
-  readonly url: string;
-  readonly description: string;
-};
-
 /** How the frame's chart library has loaded: first try, after its one fresh frame, or not at all. */
 type LibraryLoad = 'loading' | 'retried' | 'failed';
 
@@ -435,34 +429,28 @@ function useRecordedImage(display: FigureValue | DeferredFigure, height: number 
   const [held, setHeld] = useState(offered);
   const [failed, setFailed] = useState<string>();
   const image = offered ?? held;
-  const url = image?.url;
+  const nextHeld = computeHeldImage(display, height, image);
+  if (held !== nextHeld) {
+    setHeld(nextHeld);
+  }
+  const url = image?.imageURL;
   const src = url === failed ? undefined : url;
-  if (hasSavedImageChanged(offered, held)) {
-    setHeld(offered);
-  }
-  if (canReleaseSavedImage(display, height, held)) {
-    setHeld(undefined);
-  }
   return {
     src,
-    description: src === undefined ? undefined : image?.description,
+    description: src === undefined ? undefined : image?.image?.description,
     onError: () => setFailed(src)
   };
 }
 
-function hasSavedImageChanged(
-  offered: SavedFigureImage | undefined,
-  held: SavedFigureImage | undefined
-): boolean {
-  return offered !== undefined && offered.owner !== held?.owner;
-}
-
-function canReleaseSavedImage(
+function computeHeldImage(
   display: FigureValue | DeferredFigure,
   height: number | undefined,
-  held: SavedFigureImage | undefined
-): boolean {
-  return display.kind !== 'figure' && height !== undefined && held !== undefined;
+  image: DeferredFigure | undefined
+): DeferredFigure | undefined {
+  if (display.kind === 'figure' || height === undefined) {
+    return image;
+  }
+  return undefined;
 }
 
 /** A saved picture does not prove that the current run's drawing finished. */
@@ -1019,9 +1007,9 @@ function readFailure({
   return load === 'failed' ? 'load' : undefined;
 }
 
-function readSavedImage(display: FigureValue | DeferredFigure): SavedFigureImage | undefined {
+function readSavedImage(display: FigureValue | DeferredFigure): DeferredFigure | undefined {
   if (display.kind !== 'figure' || display.image === undefined || display.imageURL === undefined) {
     return undefined;
   }
-  return {owner: display, url: display.imageURL, description: display.image.description};
+  return display;
 }
