@@ -1156,6 +1156,9 @@ incarnation before its new body starts. Kept cells keep their tasks. Queued requ
 rather than cancelling earlier work.
 Published readers and the CLI keep their existing execution rules.
 
+Python cells using `asyncio.Event.wait()` only as a barrier can discard its `True` result with
+`_ = await event.wait()`, keeping the wait from producing an unshown-value hint.
+
 A held cell keeps its last run, frame, controls and picks until execution replaces them. An editor
 cell without readable compiled JavaScript uses a `RunCell` with `kind: 'held'`, its name and optional
 view shell, but no body. Initial admission, explicit starts, signals and remounts cannot execute it.

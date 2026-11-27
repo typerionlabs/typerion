@@ -2916,7 +2916,7 @@ await asyncio.sleep(0)`
           language: 'python',
           source: `import __main__
 __main__.normal_resume.set()
-await __main__.normal_seen.wait()`
+_ = await __main__.normal_seen.wait()`
         }
       ],
       undefined,
@@ -2928,7 +2928,7 @@ await __main__.normal_seen.wait()`
       {
         name: 'new',
         language: 'python',
-        source: `import __main__\nawait __main__.cleanup_started.wait()`
+        source: `import __main__\n_ = await __main__.cleanup_started.wait()`
       }
     ]);
     runtime.host.dropCells(['new']);
