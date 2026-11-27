@@ -141,6 +141,9 @@ const IMPORT_STATEMENT = /^[ \t]*import\b[^'"]*?(['"])[^'"\n]+\1/gm;
 /** TypeScript's "Cannot find module", which a node the resolver failed to load would repeat. */
 const MISSING_MODULE_CODE = 2307;
 
+/** A known declaration can be shared, unlike a name the cell never defines. */
+const PRIVATE_NAME_CODE = 2459;
+
 /** A Python or R cell's import of a notebook the resolver doesn't know. */
 const NATIVE_IMPORT_MISSING_CODE = 'notebook-import-unknown';
 
@@ -1132,7 +1135,7 @@ function withCellFixes(
   }
   const fixes = computeTypeScriptFixes(diagnostic, cell, layout);
   const shared = fixes.find(fix => fix.kind === 'share');
-  if (shared === undefined) {
+  if (shared === undefined || diagnostic.code !== PRIVATE_NAME_CODE) {
     return withFixes(problem, fixes);
   }
   const owner = layout.sharedModules.find(module => module.cell === shared.cell);

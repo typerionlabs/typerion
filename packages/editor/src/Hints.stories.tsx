@@ -5,6 +5,7 @@ import {readNotebookFile} from '@typerionlabs/format';
 import type {Cell, Notebook} from '@typerionlabs/format';
 import {describeMissingHtmlView} from '@typerionlabs/format/cells';
 import type {DataSettings} from '@typerionlabs/format/data';
+import {readDataTable} from '@typerionlabs/format/data';
 import type {RuntimeLoad} from '@typerionlabs/runtime';
 import {Button} from '@typerionlabs/ui';
 import {useEffect, useState} from 'react';
@@ -421,7 +422,8 @@ function HintCell({
   checkedSource,
   run = IDLE_RUN,
   onSourceChange = IDLE_LINKS.onSourceChange,
-  onApplyFix
+  onApplyFix,
+  renderSource
 }: {
   readonly cell: Pick<Cell, 'name' | 'language' | 'source'>;
   readonly problems: Parameters<typeof CellView>[0]['problems'];
@@ -429,6 +431,7 @@ function HintCell({
   readonly run?: CellRun;
   readonly onSourceChange?: CellEditorLinks['onSourceChange'];
   readonly onApplyFix?: CellEditorLinks['onApplyFix'];
+  readonly renderSource?: Parameters<typeof CellView>[0]['renderSource'];
 }) {
   const [view, setView] = useState<CellSourceView | undefined>();
   const [typingLine, onTypingLineChange] = useState<number | undefined>();
@@ -451,15 +454,18 @@ function HintCell({
       onInspectValue={async () => undefined}
       onRevealProblem={problem => view?.reveal(problem, 'focus')}
       links={{...IDLE_LINKS, onSourceChange, onApplyFix, onViewChange: setView, onTypingLineChange}}
-      renderSource={links => (
-        <CellEditor
-          cell={cell}
-          readSource={() => cell.source}
-          problems={shownProblems}
-          checkedSource={checkedSource}
-          links={links}
-        />
-      )}
+      renderSource={
+        renderSource ??
+        (links => (
+          <CellEditor
+            cell={cell}
+            readSource={() => cell.source}
+            problems={shownProblems}
+            checkedSource={checkedSource}
+            links={links}
+          />
+        ))
+      }
     />
   );
 }
@@ -482,16 +488,39 @@ function DataHint({
       types: [{name: columnName, type: columnType}]
     }
   }));
+  const cellName = `data-${role ?? columnType}`;
+  const problems = readDataTable({name: cellName, source: snapshot.source, ...snapshot.columns}).issues.map(
+    issue => {
+      const span = issue.span ?? {from: 0, to: columnName.length};
+      const before = snapshot.source.slice(0, span.from);
+      return {
+        ...span,
+        line: before.split('\n').length,
+        column: span.from - before.lastIndexOf('\n'),
+        severity: issue.severity,
+        message: issue.message,
+        code: undefined,
+        isTypeError: false
+      };
+    }
+  );
   return (
     <section>
       <h2>Data: {role ?? columnType}</h2>
-      <DataGrid
-        cellName={`data-${role ?? columnType}`}
-        {...snapshot}
-        onChange={(source, columns) => setSnapshot({source, columns})}
-        onViewChange={() => undefined}
-        onActionsChange={() => undefined}
-        onRun={() => undefined}
+      <HintCell
+        cell={{name: cellName, language: 'data', source: snapshot.source}}
+        problems={problems}
+        checkedSource={snapshot.source}
+        renderSource={links => (
+          <DataGrid
+            cellName={cellName}
+            {...snapshot}
+            onChange={(source, columns) => setSnapshot({source, columns})}
+            onViewChange={links.onViewChange}
+            onActionsChange={() => undefined}
+            onRun={() => undefined}
+          />
+        )}
       />
     </section>
   );
