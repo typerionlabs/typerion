@@ -104,8 +104,8 @@ const SPOKEN_FIGURES = new WeakSet<FigureValue | DeferredFigure>();
  * code never enter the page. The figure is posted in once the frame loads, and again as it or the page's
  * theme changes, and the frame follows the height it reports. A chart library that fails to load gets one
  * fresh frame, then the reader's Retry. A figure its library throws drawing says so, since drawing it
- * again would throw again. A saved picture covers a deferred live drawing until its frame nears the
- * screen. Figures without a saved picture draw without waiting for scrolling.
+ * again would throw again. A saved picture or a named stand-in covers a recorded drawing until its
+ * frame nears the screen or the reader requests it. Live figures draw without waiting for scrolling.
  */
 export function DisplayFrame({
   cellName,
@@ -149,13 +149,14 @@ export function DisplayFrame({
     description: imageDescription,
     onError: onImageError
   } = useRecordedImage(display, height);
-  const canDraw = useFigureAdmission(figureRef, imageSrc);
+  const {canDraw, requestDrawing} = useFigureAdmission(figureRef, display, imageSrc);
   const {figure: drawing, isUnavailable} = useDrawing(display, canDraw, onLoadFigure);
   const words = describeFigure(cellName, {
     height,
     name: accessibleName,
     hasData: display.data !== undefined,
-    imageDescription
+    imageDescription,
+    isRecorded: display.kind === 'figure'
   });
   const redrawReport = useChartRedraw({
     frame,
@@ -215,6 +216,7 @@ export function DisplayFrame({
           sizing={sizing}
           isNear={canDraw}
           isCovered={imageSrc !== undefined && height === undefined}
+          onShow={requestDrawing}
         />
       </figure>
       {renderFoot(zoom)}
@@ -292,7 +294,8 @@ function FrameContent({
   height,
   sizing,
   isNear,
-  isCovered
+  isCovered,
+  onShow
 }: {
   cellName: string;
   frameDocument: ReturnType<typeof useFrameDocument>;
@@ -301,6 +304,7 @@ function FrameContent({
   sizing: FrameSizing | undefined;
   isNear: boolean;
   isCovered: boolean;
+  onShow: (() => void) | undefined;
 }) {
   const {frameUrl, mountFrame, acknowledgeLoad} = frameDocument;
   const frameStyle = {'--frame-height': height === undefined ? undefined : `${height}px`} as CSSProperties;
@@ -321,7 +325,20 @@ function FrameContent({
           onLoad={acknowledgeLoad}
         />
       )}
-      {height === undefined && !isCovered && <p className={placeholder}>Loading the figure…</p>}
+      {height === undefined && !isCovered && (
+        <div className={placeholder}>
+          {onShow === undefined ? (
+            <p>Loading the figure…</p>
+          ) : (
+            <>
+              <p>Recorded figure of cell {cellName}.</p>
+              <Button variant="quiet" size="sm" onPress={onShow} isDisabled={isNear}>
+                {isNear ? 'Drawing figure…' : 'Show figure'}
+              </Button>
+            </>
+          )}
+        </div>
+      )}
       <RecordedHeight sizingKey={`${cellName}:display`} sizing={sizing} reportedHeight={height} />
     </>
   );
@@ -518,8 +535,12 @@ function useDrawingDeadline({
   return expired?.display === display && expired.generation === generation;
 }
 
-/** @sideEffect Defers only frames covered by a saved picture, admitting them on approach or focus. */
-function useFigureAdmission(boxRef: RefObject<HTMLElement | null>, imageSrc: string | undefined): boolean {
+/** @sideEffect Admits recorded drawings on approach, cell focus or an explicit reader request. */
+function useFigureAdmission(
+  boxRef: RefObject<HTMLElement | null>,
+  display: FigureValue | DeferredFigure,
+  imageSrc: string | undefined
+) {
   const [isNear, setIsNear] = useState(false);
   useEffect(() => {
     const box = boxRef.current;
@@ -544,8 +565,10 @@ function useFigureAdmission(boxRef: RefObject<HTMLElement | null>, imageSrc: str
       cell.removeEventListener('focusin', admit);
     };
   }, [boxRef]);
-  // A screen reader can reach a figure without moving the viewport.
-  return isNear || imageSrc === undefined;
+  return {
+    canDraw: isNear || (display.kind !== 'figure' && imageSrc === undefined),
+    requestDrawing: display.kind === 'figure' ? () => setIsNear(true) : undefined
+  };
 }
 
 /**
@@ -967,12 +990,16 @@ function describeFigure(
     readonly name: string | undefined;
     readonly hasData: boolean;
     readonly imageDescription: string | undefined;
+    readonly isRecorded: boolean;
   }
 ): {readonly name: string; readonly description: string | undefined} {
   const description = report.hasData ? 'Use Show data to read the chart’s values.' : undefined;
   if (report.height === undefined) {
     if (report.imageDescription !== undefined) {
       return {name: report.imageDescription, description};
+    }
+    if (report.isRecorded) {
+      return {name: `Recorded figure of cell ${cellName}`, description};
     }
     return {name: `Loading figure of cell ${cellName}`, description};
   }

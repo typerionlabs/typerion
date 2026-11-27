@@ -330,29 +330,26 @@ test('a drawn description replaces loading and is spoken once despite repeated s
   expect(speech.read()).toEqual(['Rain above the valley. Cell weather.']);
 });
 
-test.each(['live', 'recorded'] as const)(
-  'an offscreen %s figure draws and announces its description without scrolling',
-  async source => {
+test(
+  'an offscreen live figure draws and announces its description without scrolling',
+  async () => {
     announce('');
     window.scrollTo(0, 0);
     onTestFinished(() => window.scrollTo(0, 0));
-    const drawing = createDeferred<Runtime.FigureValue | undefined>();
     const screen = await render(
       <div style={{paddingTop: OFF_SCREEN_PX, paddingBottom: OFF_SCREEN_PX}}>
         <DisplayFrame
           cellName="rain"
           sandboxOrigin={`http://runnable.localhost:${SANDBOX_PORT}`}
-          display={source === 'live' ? {...VALID_REPLACEMENT} : {...DEFERRED}}
+          display={{...VALID_REPLACEMENT}}
           sizing={RECORDED_SIZING}
           picking={undefined}
-          onLoadFigure={() => drawing.promise}
           renderFoot={() => undefined}
         />
       </div>
     );
     const speech = recordLiveSpeech();
     onTestFinished(speech.stop);
-    drawing.resolve({...VALID_REPLACEMENT});
     const frame = screen.getByTitle('Figure of cell rain');
     await expect
       .poll(() => commands.readViewFrame(frame.selector), {timeout: LOAD_TIMEOUT_MS})
@@ -362,6 +359,57 @@ test.each(['live', 'recorded'] as const)(
     expect(figure.element().getBoundingClientRect().top).toBeGreaterThan(window.innerHeight);
     expect(window.scrollY).toBe(0);
     await expect.poll(() => speech.read()).toEqual(['bar chart of Rain by Day. Cell rain.']);
+  },
+  TEST_TIMEOUT_MS
+);
+
+test.each(['scroll', 'focus', 'request'] as const)(
+  'a recorded stand-in defers its drawing until %s, then announces the completed figure',
+  async admission => {
+    announce('');
+    window.scrollTo(0, 0);
+    onTestFinished(() => window.scrollTo(0, 0));
+    const load = vi.fn(async () => VALID_REPLACEMENT);
+    const screen = await render(
+      <div style={{paddingTop: OFF_SCREEN_PX, paddingBottom: OFF_SCREEN_PX}}>
+        <DisplayFrame
+          cellName="rain"
+          sandboxOrigin={`http://runnable.localhost:${SANDBOX_PORT}`}
+          display={{...DEFERRED}}
+          sizing={RECORDED_SIZING}
+          picking={undefined}
+          onLoadFigure={load}
+          renderFoot={() => undefined}
+        />
+      </div>
+    );
+    const speech = recordLiveSpeech();
+    onTestFinished(speech.stop);
+    await settleViewport();
+    const standIn = screen.getByRole('figure', {name: 'Recorded figure of cell rain'});
+    await expect.element(standIn).toBeInTheDocument();
+    expect(screen.getByText('Loading the figure…').query()).toBeNull();
+    expect(load).not.toHaveBeenCalled();
+    expect(screen.getByTitle('Figure of cell rain').query()).toBeNull();
+    const show = screen.getByRole('button', {name: 'Show figure'}).element() as HTMLButtonElement;
+    if (admission === 'scroll') {
+      standIn.element().scrollIntoView();
+    } else if (admission === 'focus') {
+      show.focus({preventScroll: true});
+    } else {
+      show.click();
+    }
+    const frame = screen.getByTitle('Figure of cell rain');
+    await expect
+      .poll(() => commands.readViewFrame(frame.selector), {timeout: LOAD_TIMEOUT_MS})
+      .toMatchObject({vegaRectCount: 2});
+    await expect
+      .element(screen.getByRole('figure', {name: 'bar chart of Rain by Day. Cell rain.'}))
+      .toBeInTheDocument();
+    await expect.poll(() => speech.read()).toEqual(['bar chart of Rain by Day. Cell rain.']);
+    if (admission !== 'scroll') {
+      expect(window.scrollY).toBe(0);
+    }
   },
   TEST_TIMEOUT_MS
 );
