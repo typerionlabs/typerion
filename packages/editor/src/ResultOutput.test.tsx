@@ -96,7 +96,7 @@ test('a first failed run has no earlier result to mark', async () => {
   );
   await expect
     .element(screen.getByRole('region', {name: 'Output of cell a'}))
-    .not.toHaveAttribute('data-outdated');
+    .not.toHaveAccessibleDescription();
 });
 
 test.each(STATES)(
@@ -113,13 +113,11 @@ test.each(STATES)(
       const result = screen.getByText('mean: 110 ms');
       const before = result.element().getBoundingClientRect().toJSON();
       await screen.rerender(draw(run, reason));
-      await expect.element(output).toHaveAttribute('data-outdated');
       await expect.element(output).toHaveAccessibleDescription();
       expect(getComputedStyle(output.element()).outlineStyle).toBe('none');
       expect(result.element().getBoundingClientRect().toJSON()).toEqual(before);
       expect((await axe.run(screen.container)).violations).toEqual([]);
       await screen.rerender(draw(GOOD));
-      await expect.element(output).not.toHaveAttribute('data-outdated');
       await expect.element(output).not.toHaveAccessibleDescription();
       expect(result.element().getBoundingClientRect().toJSON()).toEqual(before);
       await screen.unmount();
@@ -164,10 +162,10 @@ test('prose that no longer shows a retained value is current without another run
   const screen = await render(draw(await renderTextTemplate('${cell.b.value}')));
   const output = screen.getByRole('region', {name: 'Output of cell a'});
   await expect.element(screen.getByText('110', {exact: true})).toBeVisible();
-  await expect.element(output).toHaveAttribute('data-outdated');
+  await expect.element(output).toHaveAccessibleDescription('Edited since last run');
   await screen.rerender(draw(await renderTextTemplate('Current prose.')));
   await expect.element(screen.getByText('Current prose.', {exact: true})).toBeVisible();
-  await expect.element(output).not.toHaveAttribute('data-outdated');
+  await expect.element(output).not.toHaveAccessibleDescription();
 });
 
 test.each([
@@ -189,5 +187,5 @@ test.each([
   const output = screen.getByRole('region', {name: 'Output of cell a'});
   await expect.element(output).toHaveAccessibleDescription('From an earlier run · b changed since this ran');
   await screen.rerender(draw(await renderTextTemplate(source.replace('cell.b.value', 'cell.c.value'))));
-  await expect.element(output).not.toHaveAttribute('data-outdated');
+  await expect.element(output).not.toHaveAccessibleDescription();
 });

@@ -75,8 +75,7 @@ type AnnouncerState = {
   /** What a rerun nobody announced speaks: nothing until someone acts, then its failures. */
   unannounced: RunSpeech;
   isActPending: boolean;
-  hasSpokenProgress: boolean;
-  progressTimer: ReturnType<typeof setTimeout> | undefined;
+  lastActAt: number | undefined;
   resultTimer: ReturnType<typeof setTimeout> | undefined;
   readonly results: Map<string, string>;
 };
@@ -125,9 +124,7 @@ export function readRunAnnouncer(runs: RunStore, speak: (message: string) => voi
 /** @sideEffect Ends the previous interaction's pending speech. */
 function clearResults(state: AnnouncerState): void {
   clearTimeout(state.resultTimer);
-  clearTimeout(state.progressTimer);
-  state.progressTimer = undefined;
-  state.hasSpokenProgress = false;
+  state.lastActAt = undefined;
   state.resultTimer = undefined;
   state.results.clear();
   state.isActPending = false;
@@ -195,8 +192,7 @@ function createRunAnnouncer(runs: RunStore, speak: (message: string) => void): R
     cellNames: new Set(),
     unannounced: 'silent',
     isActPending: false,
-    hasSpokenProgress: false,
-    progressTimer: undefined,
+    lastActAt: undefined,
     resultTimer: undefined,
     results: new Map()
   };
@@ -225,15 +221,12 @@ function createRunAnnouncer(runs: RunStore, speak: (message: string) => void): R
       }
     },
     noteAct: () => {
-      const hasSpokenProgress = state.hasSpokenProgress;
+      const now = performance.now();
+      const canSpeak = state.lastActAt === undefined || now - state.lastActAt >= RESULT_QUIET_MS;
       clearResults(state);
       state.isActPending = true;
-      state.hasSpokenProgress = true;
-      state.progressTimer = setTimeout(() => {
-        state.hasSpokenProgress = false;
-        state.progressTimer = undefined;
-      }, RESULT_QUIET_MS);
-      if (!hasSpokenProgress) {
+      state.lastActAt = now;
+      if (canSpeak) {
         speak('Updating results.');
       }
       // An act ends the page's opening, so what it sets off is the reader's, not the page's.

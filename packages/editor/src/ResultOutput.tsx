@@ -39,11 +39,14 @@ export function ResultOutput({
       className={cx(result, className)}
       aria-label={`Output of cell ${cellName}`}
       aria-describedby={description === undefined ? undefined : descriptionId}
-      data-outdated={description === undefined ? undefined : ''}
       {...HELD_OUTPUT}
     >
       {(description !== undefined || label === 'heading') && (
-        <span id={descriptionId} className={resultLabel} data-placement={label} title={description}>
+        <span
+          id={descriptionId}
+          className={cx(resultLabel, label === 'overlay' && overlayLabel)}
+          title={description}
+        >
           {description ?? 'Output'}
         </span>
       )}
@@ -71,15 +74,16 @@ const resultLabel = css({
   color: 'text.muted',
   whiteSpace: 'nowrap',
   overflow: 'hidden',
-  textOverflow: 'ellipsis',
-  '&[data-placement=overlay]': {
-    position: 'absolute',
-    insetBlockStart: 'none',
-    insetInlineStart: 'output',
-    maxWidth: 'calc(100% - 2 * {spacing.output})',
-    transform: 'translateY(-50%)',
-    backgroundColor: 'surface'
-  }
+  textOverflow: 'ellipsis'
+});
+
+const overlayLabel = css({
+  position: 'absolute',
+  insetBlockStart: 'none',
+  insetInlineStart: 'output',
+  maxWidth: 'calc(100% - 2 * {spacing.output})',
+  transform: 'translateY(-50%)',
+  backgroundColor: 'surface'
 });
 
 /*

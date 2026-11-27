@@ -20,6 +20,7 @@ type Report = readonly [cellName: string, outcome: Outcome];
  */
 
 const CHANNEL = 'typerion-runtime';
+const INTERACTION_PAUSE_MS = 1000;
 
 /** The notebook's cells. Anything else a run reports, as an imported cell, isn't spoken. */
 const CELLS = new Set(['first', 'chart', 'map', 'table', 'after', 'apart', 'more']);
@@ -310,6 +311,16 @@ test('a control speaks only its settled readout, and later background changes st
   readout('57%');
   vi.advanceTimersByTime(OPENING_QUIET_MS);
   expect(spoken).toEqual(['Updating results.', 'Cell first updated: 56%']);
+});
+
+test('a new control burst speaks progress after a quiet pause while an earlier run is pending', () => {
+  const {runs, spoken, announcer} = createAnnouncedRuns();
+  announcer.expect({runId: 1, speech: 'silent', cellNames: CELLS});
+  announcer.noteAct();
+  receive(runs, {channel: CHANNEL, type: 'cell-started', runId: 1, name: 'first'});
+  vi.advanceTimersByTime(INTERACTION_PAUSE_MS);
+  announcer.noteAct();
+  expect(spoken).toEqual(['Updating results.', 'Updating results.']);
 });
 
 test('a control result waits for completion, and leaving cancels pending speech', () => {

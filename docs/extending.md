@@ -195,6 +195,7 @@ that ran, says whether any failed and names the first failure. A one-cell batch 
 A blocked run announces its type-error count, including on repeated presses. A control change announces
 progress, then its settled short results, including a readout updated without rerunning its cell.
 Rapid changes coalesce, and later background updates stay quiet until the next interaction.
+Progress uses the last interaction time instead of scheduling another timer for every drag event.
 New control-driven failures still name the failed cell once.
 Refusal reasons remain in a named note in the cell, and runtime errors in a named error group, without
 another live announcement. Both remain readable in a text cell's prose and editing modes.

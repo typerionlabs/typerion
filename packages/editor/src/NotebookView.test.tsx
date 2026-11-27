@@ -1378,11 +1378,11 @@ test.each(['cell', 'all', 'shortcut'] as const)(
       controls: []
     });
     const output = screen.getByRole('region', {name: 'Output of cell other'});
-    await expect.element(output).not.toHaveAttribute('data-outdated');
+    await expect.element(output).not.toHaveAccessibleDescription();
     const editor = await readEditor('other');
     const view = EditorView.findFromDOM(editor)!;
     view.dispatch({changes: {from: view.state.doc.length, insert: '\nconsole.log(82);'}});
-    expect(output.element()).not.toHaveAttribute('data-outdated');
+    expect(output.element()).not.toHaveAccessibleDescription();
     if (action === 'all') {
       await pressRunAll();
     } else if (action === 'cell') {
@@ -1425,7 +1425,7 @@ test('retained results become edited only after the check debounce and stay edit
     controls: []
   });
   const output = screen.getByRole('region', {name: 'Output of cell other'});
-  await expect.element(output).not.toHaveAttribute('data-outdated');
+  await expect.element(output).not.toHaveAccessibleDescription();
   const view = EditorView.findFromDOM(await readEditor('other'))!;
   vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
   onTestFinished(() => {
@@ -1433,16 +1433,16 @@ test('retained results become edited only after the check debounce and stay edit
   });
   view.dispatch({changes: {from: view.state.doc.length, insert: '\nconsole.log(82);'}});
   await vi.advanceTimersByTimeAsync(CHECK_DELAY_MS - 1);
-  expect(output.element()).not.toHaveAttribute('data-outdated');
+  expect(output.element()).not.toHaveAccessibleDescription();
   view.dispatch({changes: {from: view.state.doc.length, insert: '\nconsole.log(83);'}});
   await vi.advanceTimersByTimeAsync(CHECK_DELAY_MS - 1);
-  expect(output.element()).not.toHaveAttribute('data-outdated');
+  expect(output.element()).not.toHaveAccessibleDescription();
   await vi.advanceTimersByTimeAsync(1);
-  await expect.element(output).toHaveAttribute('data-outdated');
+  await expect.element(output).toHaveAccessibleDescription('Edited since last run');
   const latest = state.checks.at(-1)!;
   latest.resolve(successfulCheck(latest.notebook));
   await vi.advanceTimersByTimeAsync(CHECK_DELAY_MS);
-  expect(output.element()).toHaveAttribute('data-outdated');
+  expect(output.element()).toHaveAccessibleDescription('Edited since last run');
 });
 
 /** The query's run, which found `columns`. */

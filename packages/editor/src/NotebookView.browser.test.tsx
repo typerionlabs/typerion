@@ -1907,7 +1907,7 @@ ${counted('apart')}
     for (const name of ['upper', 'middle']) {
       await expect
         .element(page.getByRole('region', {name: `Output of cell ${name}`, exact: true}))
-        .not.toHaveAttribute('data-outdated');
+        .not.toHaveAccessibleDescription();
     }
 
     await replaceSource('upper', upper(7));
@@ -1925,7 +1925,7 @@ ${counted('apart')}
     expect(readExport('apart', 'changed')).toBeUndefined();
     await expect
       .element(page.getByRole('region', {name: 'Output of cell apart', exact: true}))
-      .toHaveAttribute('data-outdated');
+      .toHaveAccessibleDescription('Edited since last run');
     await userEvent.click(page.getByRole('button', {name: 'Run cell apart', exact: true}));
     await waitForExport('apart', 'runs', '3');
     await waitForExport('apart', 'changed', 'true');
