@@ -430,6 +430,8 @@ The caller owns live announcements, so progress is spoken once rather than by tw
 
 `Link` from `@typerionlabs/ui` accepts `isNewTab`. It sets `target="_blank"` and `rel="noopener"`,
 adds an external-link glyph, and includes “opens in a new tab” in its accessible name.
+`LinkProvider.shouldOpenInNewTab(href)` applies the same treatment by destination, without per-link
+flags. A link's explicit `isNewTab` still opens a new tab when the provider does not select it.
 `LinkProvider` accepts `prepareHref(href): string` for click-time outgoing addresses. `Link` and
 `ButtonLink` use it for ordinary, modifier, middle-button and keyboard activation. Rendered and copied
 addresses stay unchanged. Return the original address for links that need no preparation.
