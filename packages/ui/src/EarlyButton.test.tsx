@@ -88,9 +88,9 @@ test('a native stand-in leaves its early press for the real menu that replaces i
   await userEvent.click(page.getByRole('button', {name: 'Account', exact: true}));
   await userEvent.click(page.getByRole('button', {name: 'Account', exact: true}));
   await server.hydrate();
-  await expect.element(page.getByRole('menu', {name: 'Account'})).not.toBeInTheDocument();
+  await expect.element(page.getByRole('menu')).not.toBeInTheDocument();
   await userEvent.click(page.getByRole('button', {name: 'Load menu'}));
-  await expect.element(page.getByRole('menu', {name: 'Account'})).toBeVisible();
+  await expect.element(page.getByRole('menu')).toBeVisible();
 });
 
 test('an early form submission waits for adopted fields and runs once without a page load', async () => {

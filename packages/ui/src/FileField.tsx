@@ -251,6 +251,7 @@ function FilePicker({
     <label
       className={cx(button({element: 'native', variant}), className)}
       htmlFor={inputId}
+      data-native-control
       data-disabled={isDisabled || isUnavailable || undefined}
     >
       {children}
