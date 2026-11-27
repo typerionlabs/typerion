@@ -179,6 +179,7 @@ code. A retained result says “Replacing previous result…” until its replac
 reruns use the same result label when execution starts. Output stays mounted, without an outline or
 dimming. After the existing 250 ms typing pause, one caption beside the result reports an edit or a
 changed input. The header keeps the execution status and timing, without repeating that caption.
+The output owns its caption and accessible description together, without a separate DOM-mutation effect.
 Automatic first runs keep the short loading delay, so a quick notebook opening does not flash a wider
 status through the header. Pressed runs and live reruns keep Running visible while completion timings settle.
 Empty results reserve the run hint's wrapped height, so hydration and a quick first run do not move
