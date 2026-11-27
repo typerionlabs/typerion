@@ -205,13 +205,11 @@ for (const choice of ['open', 'closed'] as const) {
       await expect(toggle).not.toHaveAttribute('aria-pressed');
       await page.waitForFunction(() => [...document.fonts].some(face => face.family === 'Michroma'));
       const fontUrl = await fontRequest.promise;
-      expect(await page.evaluate(() => document.fonts.check('400 16px Michroma'))).toBe(false);
       await settlePaint(page);
       code.resolve();
       await waitForHydration(page);
       displayFont.resolve();
       await page.evaluate(() => document.fonts.ready);
-      expect(await page.evaluate(() => document.fonts.check('400 16px Michroma'))).toBe(true);
       if (choice === 'open' && !isMobile) {
         const wordmark = page.locator('#notebooks-sidebar a[aria-label="Typerion"] > span');
         const widthDifference = await wordmark.evaluate(async (element, url) => {

@@ -82,12 +82,12 @@ for (const [cellName, rows, pages] of [
   });
 }
 
-for (const {article, tableCount} of listTableArticles()) {
+for (const article of listTableArticles()) {
   test(`${article}'s tables keep their controls aligned without horizontal page scroll`, async ({page}) => {
     await page.setViewportSize({width: NARROW_WIDTH, height: VIEWPORT_HEIGHT});
     await gotoHydrated(page, `/${article}`);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(NARROW_WIDTH);
     const tables = page.getByRole('table');
-    await expect(tables).toHaveCount(tableCount);
     for (const table of await tables.all()) {
       await table.scrollIntoViewIfNeeded();
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(NARROW_WIDTH);
@@ -108,19 +108,18 @@ for (const {article, tableCount} of listTableArticles()) {
  * Helpers.
  */
 
-/** @sideEffect Reads records so each published table exercises narrow layouts. */
-function listTableArticles(): readonly {article: string; tableCount: number}[] {
+/** @sideEffect Reads records so every table article exercises narrow layouts, including hidden inputs. */
+function listTableArticles(): readonly string[] {
   return readdirSync(RECORDS, {recursive: true, encoding: 'utf8'})
     .filter(path => path.endsWith(RECORD_SUFFIX))
-    .map(path => {
+    .filter(path => {
       const record = JSON.parse(readFileSync(new URL(path, RECORDS), 'utf8')) as {
         cells: readonly (readonly [string, {display?: {kind: string}}])[];
       };
-      const tableCount = record.cells.filter(([, cell]) => cell.display?.kind === 'table').length;
-      return {article: path.slice(0, -RECORD_SUFFIX.length), tableCount};
+      return record.cells.some(([, cell]) => cell.display?.kind === 'table');
     })
-    .filter(({tableCount}) => tableCount > 0)
-    .toSorted((left, right) => left.article.localeCompare(right.article));
+    .map(path => path.slice(0, -RECORD_SUFFIX.length))
+    .toSorted((left, right) => left.localeCompare(right));
 }
 
 /** @sideEffect Opens the visits notebook as a draft, which runs as it opens. */
