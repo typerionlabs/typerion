@@ -1759,10 +1759,10 @@ so no layout returns as the window narrows.
 focus after the overlay leaves the document. A pushing or covering panel returns focus as it closes,
 unless the reader has moved focus elsewhere.
 
-Panels, sheets and dialogs focus their first available control on opening. Confirmations start on
-Cancel, before the destructive action. Focus rings also cover native script-restored focus, so closing
-an overlay visibly returns to its opener. A panel heading keeps a ring when updated content moves
-focus there.
+Pushing and covering panels focus their heading on opening, so Tab reaches the persistent Close control
+even while their content loads. Sheets and dialogs focus their first available control. Confirmations
+start on Cancel, before the destructive action. Focus rings also cover native script-restored focus,
+so closing an overlay visibly returns to its opener.
 A focused control's name tooltip dismisses with its enclosing overlay on the same Escape press.
 
 `Sheet`'s optional `onExited` callback runs once per close after the overlay is removed, including

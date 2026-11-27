@@ -72,7 +72,7 @@ test('a host without slots gets the panel, Escape returns focus, and only Remove
   await expect.element(button).toHaveAttribute('aria-pressed', 'false');
   await button.click();
   const panel = screen.getByRole('region', {name: 'Dependencies', exact: true});
-  await expect.element(panel.getByRole('button', {name: 'Close panel'})).toHaveFocus();
+  await expect.element(panel.getByRole('heading', {name: 'Dependencies', exact: true})).toHaveFocus();
   await expect.element(button).toHaveAttribute('aria-pressed', 'true');
   await expect.element(panel.getByText('Not imported by any cell', {exact: false})).toBeVisible();
   expect((await host.store.readSaved(ID))?.text).toContain('idle = "1.2.0"');
@@ -227,11 +227,11 @@ test('the core and host panels open one at a time and keep the active opener', a
   await expect
     .element(screen.getByRole('region', {name: 'Dependencies', exact: true}))
     .not.toBeInTheDocument();
-  await expect.element(screen.getByRole('button', {name: 'Close panel'})).toHaveFocus();
+  await expect.element(screen.getByRole('heading', {name: 'Notebook tools'})).toHaveFocus();
   await userEvent.keyboard('{Escape}');
   await expect.element(tools).toHaveFocus();
   await button.click();
-  await expect.element(screen.getByRole('button', {name: 'Close panel'})).toHaveFocus();
+  await expect.element(screen.getByRole('heading', {name: 'Dependencies', exact: true})).toHaveFocus();
 });
 
 test('on a narrow window the notebooks drawer closes the panel’s sheet, so the two never stack', async () => {

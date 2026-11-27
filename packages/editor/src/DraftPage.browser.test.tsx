@@ -1812,7 +1812,7 @@ test('opening and closing a side panel hands focus back to its opener and keeps 
   await expect.element(opener).not.toHaveAttribute('aria-pressed');
 
   const panel = await openToolsPanel(screen);
-  await expect.element(screen.getByRole('button', {name: CLOSE_PANEL_LABEL})).toHaveFocus();
+  await expect.element(screen.getByRole('heading', {name: TOOLS_TITLE})).toHaveFocus();
   await expect.element(opener).toHaveAttribute('aria-expanded', 'true');
   await expect
     .poll(() => topCell.element().getBoundingClientRect().right)
@@ -1932,7 +1932,7 @@ test('mode changes and a real side panel keep the fixed bar controls in place', 
   await expect.element(screen.getByRole('region', {name: TOOLS_TITLE})).not.toBeInTheDocument();
   expectFixedBar();
   await openToolsPanel(screen);
-  await expect.element(screen.getByRole('button', {name: CLOSE_PANEL_LABEL})).toHaveFocus();
+  await expect.element(screen.getByRole('heading', {name: TOOLS_TITLE})).toHaveFocus();
   await userEvent.keyboard('{Escape}');
   await expect.element(screen.getByRole('region', {name: TOOLS_TITLE})).not.toBeInTheDocument();
   expectFixedBar();

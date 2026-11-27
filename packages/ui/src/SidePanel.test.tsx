@@ -48,12 +48,12 @@ afterEach(async () => {
 });
 
 for (const viewport of [WIDE, MEDIUM]) {
-  test(`at ${viewport.width} px the panel focuses its first control, closes on Escape, and hands focus back`, async () => {
+  test(`at ${viewport.width} px the panel focuses its heading, closes on Escape, and hands focus back`, async () => {
     await page.viewport(viewport.width, viewport.height);
     const screen = await render(<PanelDemo />);
 
     await userEvent.click(screen.getByRole('button', {name: 'Publish'}));
-    await expect.element(screen.getByRole('button', {name: 'Close panel'})).toHaveFocus();
+    await expect.element(screen.getByRole('heading', {name: 'Publish'})).toHaveFocus();
     expect(screen.getByRole('region', {name: 'Publish'}).element()).toBeTruthy();
     expect((await axe.run(screen.container)).violations).toEqual([]);
 
@@ -84,6 +84,8 @@ for (const viewport of [WIDE, MEDIUM]) {
     await page.viewport(viewport.width, viewport.height);
     const screen = await render(<PanelDemo />);
     await userEvent.click(screen.getByRole('button', {name: 'Publish'}));
+    await expect.element(screen.getByRole('heading', {name: 'Publish'})).toHaveFocus();
+    await userEvent.tab();
     await expect.element(screen.getByRole('button', {name: 'Close panel'})).toHaveFocus();
     await userEvent.tab();
     await expect.element(screen.getByRole('button', {name: 'More'})).toHaveFocus();
@@ -142,7 +144,8 @@ test('covering and pushing preserve the focused control and its panel', async ()
   const screen = await render(<PanelDemo />);
   await userEvent.click(screen.getByRole('button', {name: 'Publish'}));
   const close = screen.getByRole('button', {name: 'Close panel'});
-  await expect.element(close).toHaveFocus();
+  await expect.element(screen.getByRole('heading', {name: 'Publish'})).toHaveFocus();
+  await userEvent.tab();
   await page.viewport(MEDIUM.width, MEDIUM.height);
   await expect.element(close).toHaveFocus();
   await page.viewport(WIDE.width, WIDE.height);
@@ -166,7 +169,7 @@ test('a panel closed from the page leaves focus where the reader put it', async 
   await page.viewport(WIDE.width, WIDE.height);
   const screen = await render(<PanelDemo />);
   await userEvent.click(screen.getByRole('button', {name: 'Publish'}));
-  await expect.element(screen.getByRole('button', {name: 'Close panel'})).toHaveFocus();
+  await expect.element(screen.getByRole('heading', {name: 'Publish'})).toHaveFocus();
 
   await userEvent.click(screen.getByRole('button', {name: 'After the panel'}));
 
@@ -178,7 +181,7 @@ test('a panel open as the window narrows into a sheet still hands focus back to 
   await page.viewport(WIDE.width, WIDE.height);
   const screen = await render(<PanelDemo />);
   await userEvent.click(screen.getByRole('button', {name: 'Publish'}));
-  await expect.element(screen.getByRole('button', {name: 'Close panel'})).toHaveFocus();
+  await expect.element(screen.getByRole('heading', {name: 'Publish'})).toHaveFocus();
 
   await page.viewport(PHONE.width, PHONE.height);
   await expect.element(screen.getByRole('dialog', {name: 'Publish'})).toBeInTheDocument();
@@ -282,7 +285,7 @@ test.skipIf(server.browser === 'webkit')(
     const screen = await render(<PanelDemo />);
     const opener = screen.getByRole('button', {name: 'Publish'});
     await userEvent.click(opener);
-    await expect.element(screen.getByRole('button', {name: 'Close panel'})).toHaveFocus();
+    await expect.element(screen.getByRole('heading', {name: 'Publish'})).toHaveFocus();
     await document.fonts.ready;
 
     await page.viewport(PHONE.width, PHONE.height);
@@ -318,7 +321,7 @@ test('widening an open sheet keeps the panel’s original focus owner', async ()
 
   await page.viewport(WIDE.width, WIDE.height);
   await expect.element(screen.getByRole('region', {name: 'Publish'})).toBeInTheDocument();
-  await expect.element(screen.getByRole('button', {name: 'Close panel'})).toHaveFocus();
+  await expect.element(screen.getByRole('heading', {name: 'Publish'})).toHaveFocus();
   expect(onOpenerFocus).not.toHaveBeenCalled();
 
   await userEvent.keyboard('{Escape}');
@@ -330,13 +333,36 @@ test.each([WIDE, PHONE])('keyboard focus stays visible on open and close at $wid
   const screen = await render(<PanelDemo />);
   const opener = screen.getByRole('button', {name: 'Publish'});
   await userEvent.keyboard('{Tab}{Enter}');
-  const close = screen.getByRole('button', {name: 'Close panel'});
-  await expect.element(close).toHaveFocus();
-  expect(getComputedStyle(close.element()).outlineStyle).toBe('solid');
+  const initialFocus =
+    viewport === PHONE
+      ? screen.getByRole('button', {name: 'Close panel'})
+      : screen.getByRole('heading', {name: 'Publish'});
+  await expect.element(initialFocus).toHaveFocus();
+  expect(getComputedStyle(initialFocus.element()).outlineStyle).toBe('solid');
   await userEvent.keyboard('{Escape}');
   await expect.element(opener).toHaveFocus();
   expect(getComputedStyle(opener.element()).outlineStyle).toBe('solid');
 });
+
+test.each([WIDE, MEDIUM])(
+  'Tab and Enter during panel loading reach its persistent Close control at $width px',
+  async viewport => {
+    await page.viewport(viewport.width, viewport.height);
+    const screen = await render(<LoadingPanelDemo phase="loading" />);
+    const opener = screen.getByRole('button', {name: 'Publish', exact: true});
+    await userEvent.keyboard('{Tab}{Enter}{Tab}');
+    const close = screen.getByRole('button', {name: 'Close panel'});
+    await expect.element(close).toHaveFocus();
+    expect(getComputedStyle(close.element()).outlineStyle).toBe('solid');
+
+    await screen.rerender(<LoadingPanelDemo phase="ready" />);
+    await expect.element(close).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+    await expect.element(screen.getByRole('region', {name: 'Publish'})).not.toBeInTheDocument();
+    await expect.element(opener).toHaveFocus();
+    expect(getComputedStyle(opener.element()).outlineStyle).toBe('solid');
+  }
+);
 
 /*
  * Helpers.
@@ -362,6 +388,26 @@ function PanelDemo() {
         </SidePanel>
       </div>
       <Button>Later in the page</Button>
+    </>
+  );
+}
+
+function LoadingPanelDemo({phase}: {phase: 'loading' | 'ready'}) {
+  const [isOpen, setIsOpen] = useState(false);
+  return (
+    <>
+      <Button onPress={() => setIsOpen(true)}>Publish</Button>
+      <SidePanel title="Publish" isOpen={isOpen} onClose={() => setIsOpen(false)}>
+        {phase === 'loading' ? (
+          <p>Loading…</p>
+        ) : (
+          <>
+            <p>Run every cell first.</p>
+            <Button isDisabled>Publish notebook</Button>
+            <Button>Run all</Button>
+          </>
+        )}
+      </SidePanel>
     </>
   );
 }

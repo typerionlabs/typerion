@@ -20,6 +20,8 @@ const PHONE_WIDTH_PX = 320;
 
 const PHONE_HEIGHT_PX = 720;
 
+const DESKTOP = {width: 1280, height: 800};
+
 /** `Mod+W` as this computer writes it. */
 const CLOSE_SHORTCUT_TEXT = navigator.userAgent.includes('Mac') ? '⌘W' : 'Ctrl+W';
 
@@ -91,8 +93,11 @@ test('a visible name tooltip keeps the named control and the whole page accessib
 });
 
 test('one Escape dismisses both the focused Close tooltip and its enclosing panel', async () => {
+  const {innerWidth, innerHeight} = window;
+  onTestFinished(() => page.viewport(innerWidth, innerHeight));
+  await page.viewport(DESKTOP.width, DESKTOP.height);
   const screen = await render(<PanelWithTooltip />);
-  await userEvent.keyboard('{Tab}{Enter}');
+  await userEvent.keyboard('{Tab}{Enter}{Tab}');
   await expect.element(screen.getByRole('button', {name: 'Close panel'})).toHaveFocus();
   await expect.element(screen.getByRole('tooltip', {includeHidden: true})).toBeInTheDocument();
   await userEvent.keyboard('{Escape}');

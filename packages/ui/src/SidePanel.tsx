@@ -1,11 +1,10 @@
-import {useEffect, useEffectEvent, useId, useLayoutEffect, useRef} from 'react';
+import {useEffectEvent, useId, useLayoutEffect, useRef} from 'react';
 import type {KeyboardEvent, ReactNode, Ref, RefObject} from 'react';
 
 import {breakpoints} from '#/breakpoints.ts';
 import {closeGlyph} from '#/glyphs.tsx';
 import {IconButton} from '#/IconButton.tsx';
 import {useMediaQuery} from '#/lib/mediaQuery.ts';
-import {focusOverlayControl} from '#/overlayFocus.ts';
 import {Sheet} from '#/Sheet.tsx';
 import {sidePanel} from '#styled-system/recipes/index.js';
 
@@ -37,15 +36,20 @@ const SHEET_QUERY = `(width < ${breakpoints.panelSheet})`;
  */
 
 /**
- * A labeled region that pushes or covers the page. Its first control takes focus as it opens, Escape
- * closes it, Tab carries on into the page, and focus returns to its opener unless the reader moved on.
- * Below the sheet breakpoint it uses the sheet's modal focus instead.
+ * A labeled region that pushes or covers the page. Its heading takes focus so Tab reaches Close even
+ * while the content loads. Escape closes it, Tab carries on into the page, and focus returns to its
+ * opener unless the reader moved on. Below the sheet breakpoint it uses the sheet's modal focus.
  */
 export function SidePanel({title, isOpen, onClose, actions, children}: SidePanelProps) {
   const isSheet = useIsSidePanelSheet();
   const headingId = useId();
   const contentRef = useRef<HTMLDivElement>(null);
   const onExited = useHandBackFocus(isOpen, contentRef, isSheet ? 'sheet' : 'panel');
+  useLayoutEffect(() => {
+    if (isOpen && !isSheet) {
+      document.getElementById(headingId)?.focus({preventScroll: true});
+    }
+  }, [headingId, isOpen, isSheet]);
   const content = (
     <PanelContent
       title={title}
@@ -95,12 +99,6 @@ function BesidePanel({
   children: ReactNode;
 }) {
   const classes = sidePanel();
-  const sectionRef = useRef<HTMLElement>(null);
-  useEffect(() => {
-    if (sectionRef.current !== null) {
-      focusOverlayControl(sectionRef.current);
-    }
-  }, [headingId]);
   const closeOnEscape = (event: KeyboardEvent<HTMLElement>): void => {
     if (event.key === 'Escape' && !event.defaultPrevented) {
       event.preventDefault();
@@ -109,12 +107,7 @@ function BesidePanel({
   };
   return (
     <div className={classes.slot}>
-      <section
-        ref={sectionRef}
-        className={classes.panel}
-        aria-labelledby={headingId}
-        onKeyDown={closeOnEscape}
-      >
+      <section className={classes.panel} aria-labelledby={headingId} onKeyDown={closeOnEscape}>
         {children}
       </section>
     </div>
