@@ -1,4 +1,5 @@
 import '#/index.css';
+import {EditorView} from '@codemirror/view';
 import {QueryClient} from '@tanstack/react-query';
 import {readNotebookFile} from '@typerionlabs/format';
 import type {Notebook} from '@typerionlabs/format';
@@ -500,7 +501,11 @@ function findEditor(cellName: string): HTMLElement {
 }
 
 function readSource(cellName: string): string {
-  return [...findEditor(cellName).querySelectorAll('.cm-line')].map(line => line.textContent).join('\n');
+  const view = EditorView.findFromDOM(findEditor(cellName));
+  if (view === null) {
+    throw new Error(`Cell ${cellName} has no mounted source editor.`);
+  }
+  return view.state.doc.toString();
 }
 
 /** The notebook as the store next holds it once `checkIsSaved` holds of it. */

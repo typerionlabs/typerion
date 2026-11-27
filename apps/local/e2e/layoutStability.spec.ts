@@ -188,7 +188,7 @@ for (const choice of ['open', 'closed'] as const) {
     const fontRequest = Promise.withResolvers<string>();
     await page.route('**/*', async route => {
       const request = route.request();
-      if (request.resourceType() === 'font' && request.url().includes('michroma-latin-400')) {
+      if (request.resourceType() !== 'script' && request.url().includes('michroma-latin-400')) {
         fontRequest.resolve(request.url());
         await displayFont.promise;
       }
@@ -204,11 +204,11 @@ for (const choice of ['open', 'closed'] as const) {
       await expect(toggle).toHaveAttribute('aria-expanded', String(choice === 'open' && !isMobile));
       await expect(toggle).not.toHaveAttribute('aria-pressed');
       await page.waitForFunction(() => [...document.fonts].some(face => face.family === 'Michroma'));
+      const fontUrl = await fontRequest.promise;
       expect(await page.evaluate(() => document.fonts.check('400 16px Michroma'))).toBe(false);
       await settlePaint(page);
       code.resolve();
       await waitForHydration(page);
-      const fontUrl = await fontRequest.promise;
       displayFont.resolve();
       await page.evaluate(() => document.fonts.ready);
       expect(await page.evaluate(() => document.fonts.check('400 16px Michroma'))).toBe(true);

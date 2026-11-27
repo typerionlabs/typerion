@@ -117,14 +117,16 @@ for (const article of ARTICLES) {
     await page.goto(`/${article}`);
     await waitForHydration(page);
     for (const {title, sizingKey, sizing} of frames) {
-      // A figure's frame loads only once its own box nears the screen, which in a cell of many controls
-      // sits far below the cell's top. The recorded box stands in for a frame that hasn't reported yet.
+      // The figure survives the handoff from its recorded sizer to its live frame.
       await page
-        .locator(`iframe[title="${title}"], [data-recorded-height="${sizingKey}"]`)
+        .locator('figure')
+        .filter({
+          has: page.locator(`iframe[title="${title}"], [data-recorded-height="${sizingKey}"]`)
+        })
         .first()
         .scrollIntoViewIfNeeded();
       const frame = page.locator(`iframe[title="${title}"]`);
-      await frame.scrollIntoViewIfNeeded({timeout: DRAW_MS});
+      await expect(frame).toBeAttached({timeout: DRAW_MS});
       await expect
         .poll(() => frame.evaluate(element => /--(?:view|frame)-height:\s*\d/.test(element.style.cssText)), {
           timeout: DRAW_MS,

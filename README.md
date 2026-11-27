@@ -74,6 +74,7 @@ Page actions time out after 30 seconds, independently of longer language-startup
 
 E2e source replacements select all with `ControlOrMeta+A` before `keyboard.insertText()`, so CodeMirror
 receives the selection change. Playwright's `fill()` can insert beside its existing source instead.
+Editor source assertions read CodeMirror's document, so placeholder text never counts as notebook code.
 
 `runScheduling.spec.ts` runs only on desktop Chromium, with real Python and R lanes. It checks
 non-reader progress, newer-run replacement, coherent diamond reads and rapid three-language slider moves.
@@ -92,6 +93,7 @@ cannot turn a clipped viewport edge into a redraw failure. Repaint and restorati
 
 Editor tests admit the installed KaTeX fonts even when dependencies are hoisted outside the workspace.
 The general filesystem restriction stays enabled.
+Sidebar stability cases hold the Michroma URL, including preloads, before checking fallback geometry.
 
 ## Dev server
 
