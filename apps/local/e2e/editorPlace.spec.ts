@@ -94,6 +94,10 @@ test('a deep reload returns to the same partially visible cell in Edit and Previ
     await waitForHydration(page);
     await expect(target).toContainText(`Section ${DEEP_CELL}`);
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    await page.waitForFunction(
+      key => (window as PlaceReadWindow).__editorPlaceRead?.key === key,
+      expectedKey
+    );
     const read = await page.evaluate(() => (window as PlaceReadWindow).__editorPlaceRead);
     const saved = readSavedPlace(read, expectedKey);
     expect(saved.cellName).toBe(DEEP_CELL_NAME);
