@@ -39,6 +39,7 @@ import {textFieldRecipe} from './src/recipes/textField.ts';
 import {themeToggleRecipe} from './src/recipes/themeToggle.ts';
 import {tooltipRecipe} from './src/recipes/tooltip.ts';
 import {valueTreeRecipe} from './src/recipes/valueTree.ts';
+import {wordmarkRecipe} from './src/recipes/wordmark.ts';
 import {FONT_FACES} from './src/theme/fontFaces.ts';
 import {
   containerNames,
@@ -174,7 +175,8 @@ export default defineConfig({
       tabBar: tabBarRecipe,
       textField: textFieldRecipe,
       tooltip: tooltipRecipe,
-      valueTree: valueTreeRecipe
+      valueTree: valueTreeRecipe,
+      wordmark: wordmarkRecipe
     }
   }
 });

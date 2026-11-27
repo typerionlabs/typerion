@@ -87,7 +87,6 @@ export default defineConfig({
           sidebar: {
             DEFAULT: {value: '{spacing.3}'},
             gap: {value: '{spacing.3}'},
-            brandGap: {value: '{spacing.1.6}'},
             rowGap: {value: '{spacing.0.5}'},
             rowEnd: {value: '{spacing.1}'},
             focusRing: {value: '{spacing.focusRing.inside}'}

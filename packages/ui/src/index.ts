@@ -1,6 +1,8 @@
 export {announce} from '#/announce.ts';
 export {BrandMark} from '#/BrandMark.tsx';
 export type {BrandMarkProps} from '#/BrandMark.tsx';
+export {Wordmark} from '#/Wordmark.tsx';
+export type {WordmarkProps} from '#/Wordmark.tsx';
 export {Button} from '#/Button.tsx';
 export type {ButtonProps} from '#/Button.tsx';
 export {ButtonLink} from '#/ButtonLink.tsx';

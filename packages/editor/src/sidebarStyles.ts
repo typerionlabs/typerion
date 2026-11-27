@@ -47,20 +47,9 @@ const brandLink = css({
   '& > :is(a, span)': {
     display: 'inline-flex',
     alignItems: 'center',
-    gap: 'sidebar.brandGap',
-    fontFamily: 'heading',
-    fontSize: 'pageBrand',
-    letterSpacing: 'pageBrand',
-    textTransform: 'uppercase',
-    whiteSpace: 'nowrap',
     color: 'text',
     textDecoration: 'none',
-    _pointerCoarse: {minHeight: 'touchTarget'},
-    '& > span': {
-      width: 'pageWordmark',
-      flex: 'none',
-      '@supports (text-box: trim-both cap alphabetic)': {textBox: 'trim-both cap alphabetic'}
-    }
+    _pointerCoarse: {minHeight: 'touchTarget'}
   }
 });
 const actions = css({

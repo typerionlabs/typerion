@@ -2,7 +2,7 @@ import type {Meta, StoryObj} from '@storybook/react-vite';
 
 import {BrandMark} from '#/BrandMark.tsx';
 import {Row} from '#/storybook.fixture.tsx';
-import {css} from '#styled-system/css/index.js';
+import {Wordmark} from '#/Wordmark.tsx';
 
 /*
  * Constants.
@@ -14,8 +14,8 @@ const meta = {
   parameters: {controls: {include: ['size']}},
   render: args => (
     <Row>
+      <Wordmark />
       <BrandMark {...args} />
-      <span className={css({fontFamily: 'heading'})}>Typerion</span>
       <BrandMark size={64} />
     </Row>
   )
