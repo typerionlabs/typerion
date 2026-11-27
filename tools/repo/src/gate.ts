@@ -58,8 +58,8 @@ function requireCommittedHead(head: string): void {
   if (head !== git(['rev-parse', 'HEAD']).trim()) {
     throw new Error('--head is selection-only with --plan. Check out the revision before running its gate.');
   }
-  if (git(['status', '--porcelain', '--untracked-files=no']).trim() !== '') {
-    throw new Error('The gate executes committed source. Commit tracked changes before running it.');
+  if (git(['status', '--porcelain', '--untracked-files=normal']).trim() !== '') {
+    throw new Error('The gate executes committed source. Run it from a clean committed checkout.');
   }
 }
 

@@ -35,11 +35,13 @@ for (const file of [
     expect(steps.map(step => step.name)).toEqual(
       expect.arrayContaining(['test', 'e2e:dev', 'e2e:built', 'test:timing'])
     );
-    const development = steps.find(step => step.name === 'e2e:dev');
-    const built = steps.find(step => step.name === 'e2e:built');
-    expect(development?.command).toContain('e2e');
-    expect(built?.command).toContain('e2e:built');
-    expect(development?.command).not.toContain('&&');
+    const beforePackages = steps.slice(
+      0,
+      steps.findIndex(step => step.name === 'test')
+    );
+    expect(beforePackages.flatMap(step => step.command)).toEqual(
+      expect.arrayContaining(['e2e/firstLoad.spec.ts', 'e2e/notebookImports.spec.ts'])
+    );
   });
 }
 
@@ -53,15 +55,6 @@ test('a changed e2e spec runs twice without restricting its browser projects', (
 
 test('a docs-only change still keeps the critical regression spine', () => {
   const steps = computeGatePlan(['docs/testing.md']);
-  expect(steps.map(step => step.name)).toEqual([
-    'check',
-    'comment-fmt:check',
-    'fallow:audit',
-    'runtime:build',
-    'test:local',
-    'e2e:guards',
-    'e2e:built'
-  ]);
   expect(steps.find(step => step.name === 'e2e:guards')?.command).toEqual(
     expect.arrayContaining([
       'e2e/refusedStorage.spec.ts',

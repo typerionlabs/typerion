@@ -66,15 +66,15 @@ export function computeGatePlan(files: readonly string[]): readonly GateStep[] {
   const full = reasons.find(reason => reason.full !== undefined);
   const spine: readonly GateStep[] = [
     workspaceStep('local', ['src/readerEntry.test.ts'], 'Keep the reader import boundary.'),
+    builtStep(
+      ['e2e/firstLoad.spec.ts', 'e2e/layoutStability.spec.ts'],
+      'Always check built first-load and loading geometry before package matrices, independently of development e2e.'
+    ),
     e2eStep(
       'e2e:guards',
       REGRESSION_SPECS.map(name => `e2e/${name}.spec.ts`),
       'desktop',
       'Always keep native constants precision, private-draft isolation, light/dark accessibility and loading guards.'
-    ),
-    builtStep(
-      ['e2e/firstLoad.spec.ts'],
-      'Always measure first-load on the built app, independently of development e2e.'
     )
   ];
   const setup: GateStep = {
@@ -87,6 +87,7 @@ export function computeGatePlan(files: readonly string[]): readonly GateStep[] {
     return [
       ...STATIC_STEPS,
       setup,
+      ...spine,
       script('test', `${full.file}: ${full.full}`),
       e2eStep('e2e:dev', [], undefined, 'Run every functional development project.'),
       builtStep([], 'Run every built-app case even when development e2e fails.'),
@@ -103,7 +104,7 @@ export function computeGatePlan(files: readonly string[]): readonly GateStep[] {
   );
   const changedSpecs = files.filter(file => /^apps\/local\/e2e\/.*\.spec\.ts$/.test(file));
   const appSteps = selectAppSteps(packages, changedSpecs);
-  return [...STATIC_STEPS, setup, ...packageSteps, ...spine, ...appSteps];
+  return [...STATIC_STEPS, setup, ...spine, ...packageSteps, ...appSteps];
 }
 
 function readWorkspace(file: string): string | undefined {
