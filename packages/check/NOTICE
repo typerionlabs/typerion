@@ -1,0 +1,10 @@
+@typerionlabs/check
+Copyright 2026 Greg Linscheid
+
+This package's own code is licensed under the Apache License, Version 2.0.
+
+Bundled third-party components retain their own licenses and notices:
+- tsrs: dist/vendor/tsrs/LICENSE and dist/vendor/tsrs/NOTICE.
+- ty SDK and Wasm: dist/vendor/ty/LICENSE, with source provenance in
+  dist/vendor/ty/COMMIT and dist/vendor/ty/SOURCE.
+- Bundled npm packages and HYG star data: dist/THIRD_PARTY_NOTICES.md.
