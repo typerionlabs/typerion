@@ -72,6 +72,9 @@ E2e startup opens a disposable draft before timed cases, so cold dev-server comp
 their assertion time. Each case still starts with its own browser storage.
 Page actions time out after 30 seconds, independently of longer language-startup test budgets.
 
+E2e source replacements select all with `ControlOrMeta+A` before `keyboard.insertText()`, so CodeMirror
+receives the selection change. Playwright's `fill()` can insert beside its existing source instead.
+
 `runScheduling.spec.ts` runs only on desktop Chromium, with real Python and R lanes. It checks
 non-reader progress, newer-run replacement, coherent diamond reads and rapid three-language slider moves.
 
@@ -1159,6 +1162,9 @@ before running again. Python requests cancellation of earlier background tasks f
 incarnation before its new body starts. Kept cells keep their tasks. Queued requests run in order
 rather than cancelling earlier work.
 Published readers and the CLI keep their existing execution rules.
+
+Python cells using `asyncio.Event.wait()` only as a barrier can discard its `True` result with
+`_ = await event.wait()`, keeping the wait from producing an unshown-value hint.
 
 A held cell keeps its last run, frame, controls and picks until execution replaces them. An editor
 cell without readable compiled JavaScript uses a `RunCell` with `kind: 'held'`, its name and optional
