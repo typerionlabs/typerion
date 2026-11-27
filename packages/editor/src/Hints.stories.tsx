@@ -135,14 +135,6 @@ __all__ = ['scale']
 import {scale} from 'cell:python-functions';
 export const result = scale(2);
 \`\`\`
-\`\`\`r {#r-functions}
-#' @export
-fit <- function(value) value * 2
-\`\`\`
-\`\`\`ts {#r-code-in-typescript}
-import {fit} from 'cell:r-functions';
-export const result = fit(2);
-\`\`\`
 \`\`\`r {#r-settings}
 #' @export
 count <- 2

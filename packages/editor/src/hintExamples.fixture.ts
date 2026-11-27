@@ -80,6 +80,15 @@ export const CAPTURED_HINTS: readonly {
     origin: 'packages/compiler/src/npmPackages.ts'
   },
   {
+    name: 'r-code-notebook',
+    language: 'ts',
+    source: "import {fit_line} from 'typerion:lab/fits';",
+    severity: 'error',
+    message:
+      '`fit_line` in typerion:lab/fits is R code or an R object, such as a function or a model, and only data crosses between R and TypeScript. Import a value it shares instead, or call it from an R cell.',
+    origin: 'packages/compiler/src/nativeCodeImports.ts'
+  },
+  {
     name: 'dot-live-value',
     language: 'md',
     source: '```dot\ndigraph { ${cell.name} -> b }\n```',
