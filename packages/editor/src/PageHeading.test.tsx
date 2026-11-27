@@ -20,6 +20,7 @@ const SUMMARY =
 const WIDTHS = [1280, 320] as const;
 
 const HEIGHT = 800;
+
 /*
  * Tests.
  */

@@ -3,6 +3,10 @@ import type {Meta, StoryObj} from '@storybook/react-vite';
 import {Row} from '#/storybook.fixture.tsx';
 import {Wordmark} from '#/Wordmark.tsx';
 
+/*
+ * Constants.
+ */
+
 const meta = {
   component: Wordmark,
   args: {size: 'compact'},
