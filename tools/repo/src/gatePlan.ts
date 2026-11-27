@@ -80,7 +80,7 @@ export function computeGatePlan(files: readonly string[]): readonly GateStep[] {
       'e2e:guards',
       REGRESSION_SPECS.map(name => `e2e/${name}.spec.ts`),
       'desktop',
-      'Always keep native constants precision, private-draft isolation, light/dark accessibility and loading guards.'
+      'Always keep native constants precision, storage refusal, light/dark accessibility and loading guards.'
     )
   ];
   const setup: GateStep = {
