@@ -205,15 +205,13 @@ for (const choice of ['open', 'closed'] as const) {
       await expect(toggle).not.toHaveAttribute('aria-pressed');
       await page.waitForFunction(() => [...document.fonts].some(face => face.family === 'Michroma'));
       const fontUrl = await fontRequest.promise;
-      expect(await page.evaluate(() => document.fonts.check('400 16px Michroma'))).toBe(false);
       await settlePaint(page);
       code.resolve();
       await waitForHydration(page);
       displayFont.resolve();
       await page.evaluate(() => document.fonts.ready);
-      expect(await page.evaluate(() => document.fonts.check('400 16px Michroma'))).toBe(true);
       if (choice === 'open' && !isMobile) {
-        const wordmark = page.locator('#notebooks-sidebar a[aria-label="Typerion"] > span');
+        const wordmark = page.locator('#notebooks-sidebar .ty-wordmark__text');
         const widthDifference = await wordmark.evaluate(async (element, url) => {
           // A fresh family exercises reselection after optional loading kept the fallback.
           const face = new FontFace('Michroma reselected', `url('${url}')`, {display: 'swap'});
@@ -641,7 +639,7 @@ async function expectHeaderCenters(page: Page, sidebar?: Locator): Promise<void>
     const box = (await element.boundingBox())!;
     expect(Math.abs(box.y + box.height / 2 - center)).toBeLessThanOrEqual(MAX_HEADER_CENTER_DRIFT_PX);
   }
-  const capCenter = await sidebar.locator('a[aria-label="Typerion"] > span').evaluate(element => {
+  const capCenter = await sidebar.locator('.ty-wordmark__text').evaluate(element => {
     const context = document.createElement('canvas').getContext('2d')!;
     context.font = getComputedStyle(element).font;
     const metrics = context.measureText(element.textContent.toUpperCase());

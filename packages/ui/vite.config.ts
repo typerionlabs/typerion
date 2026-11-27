@@ -9,6 +9,8 @@ import {playwright} from 'vite-plus/test/browser-playwright';
 const TOUCH_SUITES = 'src/**/*.touch.test.{ts,tsx}';
 /** The few suites WebKit also runs, each where WebKit can differ from Chromium. */
 const WEBKIT_SUITES = [
+  // Wordmark geometry must survive font reselection in both layout engines.
+  'src/Wordmark.test.tsx',
   // How a button's row lays out its label once the label overflows is the engine's.
   'src/recipes/button.test.tsx',
   // Covering panels and responsive focus transitions depend on native layout and focus.

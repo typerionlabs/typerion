@@ -55,7 +55,13 @@ export const colorPickerRecipe = defineSlotRecipe({
   base: {
     root: {display: 'grid', rowGap: 'authorControl.name', minWidth: '0'},
     label: {fontFamily: 'code', fontSize: 'authorControl', color: 'text'},
-    line: {display: 'flex', alignItems: 'center', gap: 'authorControl.gap', minWidth: '0'},
+    line: {
+      display: 'flex',
+      alignItems: 'center',
+      gap: 'authorControl.gap',
+      minWidth: '0',
+      narrowDown: {'& > div:first-child': {flex: '1', minWidth: '0'}}
+    },
     field: {
       boxSizing: 'border-box',
       display: 'inline-flex',
@@ -63,6 +69,7 @@ export const colorPickerRecipe = defineSlotRecipe({
       gap: 'pickerField.gap',
       width: 'pickerField.color',
       maxWidth: '100%',
+      narrowDown: {width: '100%'},
       paddingBlock: 'pickerField.block',
       paddingInlineStart: 'pickerField.block',
       paddingInlineEnd: 'pickerField.inline',

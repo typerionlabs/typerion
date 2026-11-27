@@ -66,7 +66,7 @@ describe('computeSqlTableProblems', () => {
 
   it('suggests nothing for a name more than two edits away', () => {
     expect(describeProblems('select $cell.fetch_users.cut from cell.missions')).toEqual([
-      ['cut', 'Cell `fetch-users` shares no `cut`.']
+      ['cut', 'Cell `fetch-users` does not share `cut`.']
     ]);
   });
 

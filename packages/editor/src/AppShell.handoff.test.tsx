@@ -33,7 +33,7 @@ test('only one drawer is in reach at each frame of the native handoff, and taps 
   await page.getByRole('button', {name: 'Show sidebar'}).click();
   const early = page.getByRole('navigation', {name: 'Your notebooks'});
   await expect.poll(() => early.element().getBoundingClientRect().left).toBe(0);
-  await expect.element(early.getByRole('button', {name: /^New notebook/})).toBeDisabled();
+  await expect.element(early.getByRole('button', {name: 'New notebook', exact: true})).toBeEnabled();
   const frames = traceHandoff(early.element());
   await shell.hydrate();
   await expect.poll(() => document.documentElement.dataset.sidebarDrawer).toBeUndefined();
@@ -153,7 +153,6 @@ function traceDrawerEdge(): {stop: () => Promise<readonly number[]>} {
 /**
  * Samples every frame for a control name a screen reader reaches in both drawers at once, and for
  * early controls whose spot a tap no longer lands on a reachable control of the same name.
- * Names follow each early control as hydration clears its startup explanation.
  * @sideEffect Reads layout each frame until the returned stop, which waits two more frames.
  */
 function traceHandoff(early: Element): {stop: () => Promise<readonly HandoffFrame[]>} {

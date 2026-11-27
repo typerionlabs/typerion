@@ -1,3 +1,4 @@
+import {useEffect, useState} from 'react';
 import type {ReactNode} from 'react';
 import {ProgressBar} from 'react-aria-components';
 
@@ -17,6 +18,13 @@ export type PendingLabelProps = {
 };
 
 /*
+ * Constants.
+ */
+
+export const NAVIGATION_PENDING_DELAY_MS = 400;
+export const NAVIGATION_PENDING_MINIMUM_MS = 400;
+
+/*
  * Components.
  */
 
@@ -34,13 +42,25 @@ export function ButtonProgress() {
   );
 }
 
-/** Announces a route change over the current page without moving its content. */
-export function NavigationProgress({isPending}: {isPending: boolean}) {
+/** A fixed, polite route fallback whose delay and minimum display time belong to the router. */
+export function NavigationProgress() {
+  const [isAnnounced, setIsAnnounced] = useState(false);
+  useEffect(() => {
+    // A live region needs an empty paint before its message.
+    const frame = requestAnimationFrame(() => setIsAnnounced(true));
+    return () => cancelAnimationFrame(frame);
+  }, []);
   return (
-    <div role="status" className={spinner().navigation}>
-      {isPending && (
+    <div
+      role="status"
+      aria-label="Loading…"
+      aria-live="polite"
+      aria-atomic="true"
+      className={spinner().navigation}
+    >
+      {isAnnounced && (
         <PendingLabel isPending placement="leading">
-          Opening page…
+          Loading…
         </PendingLabel>
       )}
     </div>

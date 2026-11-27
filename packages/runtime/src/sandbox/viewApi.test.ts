@@ -50,11 +50,20 @@ describe('createViewApi', () => {
   test('says a cell without a view can neither draw nor show a legend, readout or caption', () => {
     const api = createViewApi(undefined, SCOPE, NO_PAGE_TEXT);
 
-    expect(() => api.canvas(() => undefined)).toThrow('canvas() needs a view');
-    expect(() => api.legend([])).toThrow('legend() needs a view');
-    expect(() => api.caption('A star')).toThrow('caption() needs a view');
-    expect(() => api.readout('Bright')).toThrow('readout() needs a view');
-    expect(() => api.size.get()).toThrow('size needs a view');
+    expect(() => api.canvas(() => undefined)).toThrow(/HTML view/);
+    expect(() => api.legend([])).toThrow(/HTML view/);
+    expect(() => api.caption('A star')).toThrow(/HTML view/);
+    expect(() => api.readout('Bright')).toThrow(/HTML view/);
+    expect(() => api.size.get()).toThrow(/HTML view/);
+  });
+
+  test('names the HTML change when canvas receives a different element', () => {
+    const binding = {...BINDING, element: document.createElement('div'), window};
+    const api = createViewApi(binding, SCOPE, NO_PAGE_TEXT);
+
+    expect(() => api.canvas(() => undefined)).toThrow(
+      'The HTML view is <div>, but canvas() needs a <canvas>. In the HTML tab, use <canvas data-view width="…" height="…">.'
+    );
   });
 
   test('hands the legend to the host once for each change', () => {

@@ -1,5 +1,5 @@
 import '#/index.css';
-import {BrandMark} from '@typerionlabs/ui';
+import {Wordmark} from '@typerionlabs/ui';
 import {expect, onTestFinished, test} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {page} from 'vitest/browser';
@@ -20,7 +20,6 @@ const SUMMARY =
 const WIDTHS = [1280, 320] as const;
 
 const HEIGHT = 800;
-const LISTING_MARK_SIZE_PX = 44;
 
 /*
  * Tests.
@@ -120,18 +119,13 @@ test.each(WIDTHS)(
     onTestFinished(() => page.viewport(previous.width, previous.height));
     await page.viewport(width, HEIGHT);
     const screen = await render(
-      <PageHeading
-        title="Typerion"
-        lede="Published notebooks."
-        layout="listing"
-        mark={<BrandMark size={LISTING_MARK_SIZE_PX} />}
-      />
+      <PageHeading title={<Wordmark size="title" />} lede="Published notebooks." layout="listing" />
     );
     await document.fonts.ready;
-    const title = readBox(screen.getByText('Typerion', {exact: true}).element());
+    const title = readBox(screen.getByRole('heading', {level: 1}).element());
     const description = readBox(screen.container.querySelector('p')!);
     await screen.rerender(<PageHeading title="@milo" lede="Published notebooks." layout="listing" />);
-    const person = readBox(screen.getByText('@milo', {exact: true}).element());
+    const person = readBox(screen.getByRole('heading', {level: 1}).element());
     expect(person.y).toBe(title.y);
     expect(readBox(screen.container.querySelector('p')!)).toEqual(description);
   }

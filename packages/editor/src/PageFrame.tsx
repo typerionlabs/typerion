@@ -1,5 +1,4 @@
 import {
-  BrandMark,
   Button,
   chooseTheme,
   computeThemeToggleLabel,
@@ -16,7 +15,8 @@ import {
   themeDarkGlyph,
   themeLightGlyph,
   useIntentPreparation,
-  useShownTheme
+  useShownTheme,
+  Wordmark
 } from '@typerionlabs/ui';
 import type {MenuSectionProps} from '@typerionlabs/ui';
 import {useContext, useEffect, useLayoutEffect, useRef, useState} from 'react';
@@ -30,7 +30,6 @@ import type {NotebookMode, PageAction, PageFrameProps, PageModes} from '#/types/
 import {css, cva} from '#styled-system/css/index.js';
 import {pageBody} from '#styled-system/recipes/index.js';
 
-const BRAND_MARK_SIZE = 22;
 const WIDE_ACTION_COUNT = 4;
 const NO_ACTIONS: readonly PageAction[] = [];
 
@@ -147,9 +146,8 @@ function BarStart({
         <BarName titleMenu={titleMenu} status={status} />
         {titleMenu === undefined && (
           <div className={wordmark}>
-            <Link href={homeHref}>
-              <BrandMark size={BRAND_MARK_SIZE} />
-              <span>Typerion</span>
+            <Link href={homeHref} aria-label="Typerion">
+              <Wordmark />
             </Link>
           </div>
         )}
@@ -448,15 +446,8 @@ const wordmark = css({
   '& > a': {
     display: 'flex',
     alignItems: 'center',
-    gap: 'pageBar.gap',
-    fontFamily: 'heading',
-    fontSize: 'pageBrand',
-    letterSpacing: 'pageBrand',
-    textTransform: 'uppercase',
     color: 'text',
-    textDecoration: 'none',
-    whiteSpace: 'nowrap',
-    '& > span': {width: 'pageWordmark', flex: 'none'}
+    textDecoration: 'none'
   }
 });
 

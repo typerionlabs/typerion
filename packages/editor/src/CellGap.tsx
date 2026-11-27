@@ -1,14 +1,5 @@
 import type {CellLanguage} from '@typerionlabs/format';
-import {
-  addGlyph,
-  Button,
-  IconButton,
-  Menu,
-  MenuItem,
-  MenuSection,
-  MenuTrigger,
-  useIsHydrated
-} from '@typerionlabs/ui';
+import {addGlyph, Button, IconButton, Menu, MenuItem, MenuSection, MenuTrigger} from '@typerionlabs/ui';
 import {useId} from 'react';
 
 import {css} from '#styled-system/css/index.js';
@@ -68,7 +59,6 @@ export function CellGap({
   readonly onChoosingChange: (choosing: 'open' | 'closed') => void;
   readonly onAdd: (language: CellLanguage) => void;
 }) {
-  const isHydrated = useIsHydrated();
   const label = `Add a cell after ${cellName}`;
   const buttonId = useId();
   const changeChoosing = (isOpen: boolean): void => {
@@ -84,14 +74,7 @@ export function CellGap({
   return (
     <div className={gap}>
       <MenuTrigger isOpen={isChoosing} onOpenChange={changeChoosing}>
-        <IconButton
-          id={buttonId}
-          glyph={addGlyph}
-          label={label}
-          variant="insert"
-          size="sm"
-          isDisabled={!isHydrated}
-        />
+        <IconButton id={buttonId} glyph={addGlyph} label={label} variant="insert" size="sm" />
         <Menu
           placement="bottom"
           aria-label={label}
@@ -120,7 +103,6 @@ export function CellGapEnd() {
 
 /** Every kind of cell side by side under the last cell. A phone wraps them in pairs. */
 export function AddCellRow({onAdd}: {readonly onAdd: (language: CellLanguage) => void}) {
-  const isHydrated = useIsHydrated();
   return (
     <div className={addRow} role="group" aria-label="Add a cell">
       {CELL_KINDS.map(kind => (
@@ -128,7 +110,6 @@ export function AddCellRow({onAdd}: {readonly onAdd: (language: CellLanguage) =>
           key={kind.language}
           variant="insert"
           className={addChoice}
-          isDisabled={!isHydrated}
           aria-label={`Add a ${kind.label} cell`}
           onPress={() => onAdd(kind.language)}
         >

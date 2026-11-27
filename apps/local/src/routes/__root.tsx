@@ -1,12 +1,5 @@
 import type {QueryClient} from '@tanstack/react-query';
-import {
-  createRootRouteWithContext,
-  HeadContent,
-  Outlet,
-  Scripts,
-  useRouter,
-  useRouterState
-} from '@tanstack/react-router';
+import {createRootRouteWithContext, HeadContent, Outlet, Scripts, useRouter} from '@tanstack/react-router';
 import {AppProvider, AppShell, SHELL_HEAD_SCRIPT} from '@typerionlabs/editor/app';
 import type {EditorHost} from '@typerionlabs/editor/app';
 import {
@@ -14,7 +7,6 @@ import {
   FONT_PRELOADS,
   LinkProvider,
   LOCALE_PENDING_SCRIPT,
-  NavigationProgress,
   THEME_SCRIPT
 } from '@typerionlabs/ui';
 
@@ -82,16 +74,10 @@ function RootDocument() {
             <Outlet />
           </AppProvider>
         </LinkProvider>
-        <RouteProgress />
         <Scripts />
       </body>
     </html>
   );
-}
-
-function RouteProgress() {
-  const isPending = useRouterState({select: state => state.isLoading});
-  return <NavigationProgress isPending={isPending} />;
 }
 
 /** An address outside every page, which still draws in a shell, so the notebooks stay a tap away. */

@@ -26,7 +26,9 @@ keeps the already painted fallback. The Capsize-derived fallbacks in `src/theme/
 average advances and vertical metrics, not the width of every word. Changing one scale cannot match
 arbitrary headings.
 
-The two uppercase wordmarks reserve their final width even if a stylesheet refresh reselects the face.
+`Wordmark` owns the mark and uppercase text together. Its `compact`, `title` and `notice` variants use
+the existing type scale. Callers wrap it in a link when the brand leads somewhere.
+Every size reserves its final text width even if a stylesheet refresh reselects the face.
 `sizes.wordmark` uses Michroma's glyph advances plus eight letter-spacing advances. Recompute it when
 the font or wordmark changes, using fontTools from the repository root:
 
@@ -41,5 +43,6 @@ print(advance, font["head"].unitsPerEm, advance / font["head"].unitsPerEm)
 ```
 
 The `pageWordmark` size adds the current `pageBrand` tracking at the element's own font size.
-The layout-stability spec holds the font request until after first paint, then exercises a late swap
-and checks both the unchanged link box and the reserved width against the loaded text.
+`Wordmark.test.tsx` checks the fallback and final widths at every variant, both responsive title sizes,
+and doubled text size. The layout-stability spec holds the font request until after first paint, then
+exercises a late swap and checks both the unchanged link box and the reserved width against loaded text.

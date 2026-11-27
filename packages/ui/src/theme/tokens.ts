@@ -324,6 +324,7 @@ export const tokens = defineTokens({
     '1200x630': {value: '1200 / 630'}
   },
   opacity: {
+    0: {value: '0'},
     45: {value: '0.45'},
     50: {value: '0.5'},
     60: {value: '0.6'},
@@ -540,6 +541,7 @@ export const semanticTokens = defineSemanticTokens({
     file: {title: {value: '{lineHeights.rem130}'}, hint: {value: '{lineHeights.rem115}'}}
   },
   sizes: {
+    fill: {value: '{sizes.pct100}'},
     pageBar: {value: '{sizes.12}'},
     pageBarClearance: {
       value: {
@@ -891,6 +893,7 @@ export const semanticTokens = defineSemanticTokens({
     appearDelay: {value: '{durations.150}'}
   },
   opacity: {
+    nativeInput: {value: '{opacity.0}'},
     // Faint enough that a control that can't act reads so on a touch screen, with no hover to judge by.
     // Forced colors say so with the system's color for it, so nothing fades it further.
     disabled: {value: {base: '{opacity.45}', _highContrast: '{opacity.100}'}},

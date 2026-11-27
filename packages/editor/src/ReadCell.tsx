@@ -467,7 +467,7 @@ const cellSection = css({
   position: 'relative',
   display: 'flex',
   flexDirection: 'column',
-  gap: 'output.gap',
+  gap: 'reader.partGap',
   minWidth: 'none',
   scrollMarginTop: '{sizes.cellScrollClearance}',
   '&:not([data-reader-section])': {display: 'contents'},
@@ -492,7 +492,7 @@ const outputArea = css({
   ...cellColumn,
   display: 'flex',
   flexDirection: 'column',
-  gap: 'output.gap',
+  gap: 'reader.partGap',
   paddingInline: 'output'
 });
 const proseArea = css({

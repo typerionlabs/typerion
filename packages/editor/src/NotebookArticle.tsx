@@ -557,12 +557,20 @@ const articleColumn = css({
   display: 'flex',
   flexDirection: 'column',
   gap: 'notebook',
-  minWidth: 'none'
+  minWidth: 'none',
+  '& [data-text-prose] :is(h1, h2, h3, h4, h5, h6)': {
+    marginBlockStart: 'reader.headingBefore',
+    marginBlockEnd: 'reader.headingAfter'
+  },
+  // The heading owns this gap, independent of the following block's prose margin.
+  '& [data-text-prose] :is(h1, h2, h3, h4, h5, h6) + :where(p, ul, ol, pre, blockquote, table, .diagram)': {
+    marginBlockStart: 'none'
+  }
 });
 const cellList = css({
   display: 'flex',
   flexDirection: 'column',
-  gap: 'notebook.cells',
+  gap: 'page.top',
   listStyleType: 'none',
   margin: 'none',
   padding: 'none',

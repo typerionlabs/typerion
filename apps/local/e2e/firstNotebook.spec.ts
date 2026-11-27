@@ -1,6 +1,6 @@
 import type {Page} from '@playwright/test';
 
-import {gotoHydrated, openSidebar, waitForHydration} from './page.fixture.ts';
+import {choosePreview, gotoHydrated, openSidebar, waitForHydration} from './page.fixture.ts';
 import {expect, test} from './test.fixture.ts';
 
 /*
@@ -36,10 +36,11 @@ test('a new notebook checks and runs a TypeScript cell in its sandbox, and a rel
 
   const source = page.locator('.cm-content[aria-label="Source of cell cell-1"]');
   await expect(source).toBeFocused();
-  await expect(source.locator('.cm-placeholder')).toBeVisible();
+  await expect(page.locator('[data-example-ghost]')).toBeVisible();
   await source.click();
   await page.keyboard.type(MISTYPED_SOURCE);
   await expect(source.locator('.cm-placeholder')).toHaveCount(0);
+  await expect(page.locator('[data-example-ghost]')).toHaveCount(0);
   await expect(
     page.getByRole('status').filter({has: page.getByText(/^1 type error · \d+ ms$/)})
   ).toBeVisible();
@@ -176,6 +177,107 @@ test.describe('in a browser set to German', () => {
     await expect(page.locator('html')).toHaveAttribute('data-locale-pending', '');
     expect(mismatches).toEqual([]);
   });
+});
+
+test('the optional example keeps its cell still while the editor loads', async ({page}) => {
+  await gotoHydrated(page, '/');
+  const loading = Promise.withResolvers<void>();
+  await page.route(/\/cellEditorView(?:\.ts|-[^/]+\.js)(?:\?|$)/, async route => {
+    await loading.promise;
+    await route.fallback();
+  });
+  try {
+    await (await openSidebar(page)).getByRole('button', {name: 'New notebook', exact: true}).click();
+    const cell = page.getByRole('article', {name: 'Cell cell-1', exact: true});
+    await expect(cell.getByRole('region', {name: 'Source of cell cell-1', exact: true})).toBeVisible();
+    await expect(page.locator('[data-example-ghost]')).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const before = await cell.boundingBox();
+    loading.resolve();
+    await expect(cell.getByRole('textbox', {name: 'Source of cell cell-1', exact: true})).toBeVisible();
+    expect(await cell.boundingBox()).toEqual(before);
+  } finally {
+    loading.resolve();
+    await page.unrouteAll({behavior: 'wait'});
+  }
+});
+
+for (const language of ['ts', 'py', 'r'] as const) {
+  test(`${language} accepts an optional example without running, then its slider updates the sentence`, async ({
+    page
+  }, testInfo) => {
+    test.setTimeout(120_000);
+    await page.addInitScript(value => localStorage.setItem('typerion:last-cell-language', value), language);
+    await gotoHydrated(page, '/');
+    await (await openSidebar(page)).getByRole('button', {name: 'New notebook', exact: true}).click();
+    const cell = page.getByRole('article', {name: 'Cell cell-1', exact: true});
+    const source = cell.getByRole('textbox', {name: 'Source of cell cell-1', exact: true});
+    await expect(source).toBeFocused();
+    await expect(page.locator('[data-example-ghost]')).toBeVisible();
+    if (testInfo.project.name === 'phone') {
+      await cell.getByRole('button', {name: 'Use this example', exact: true}).click();
+    } else {
+      await source.press('Tab');
+    }
+    await expect(page.locator('[data-example-ghost]')).toHaveCount(0);
+    await expect(cell.getByRole('slider')).toHaveCount(0);
+    await expect(page.getByText(/^No type errors · \d+ ms$/)).toBeVisible();
+    await expect(cell.getByRole('status', {name: 'Not run', exact: true})).toBeVisible();
+    await cell.getByRole('button', {name: 'Run cell cell-1', exact: true}).click();
+    const output =
+      language === 'ts'
+        ? cell.getByRole('group', {name: 'Exports', exact: true})
+        : cell.getByRole('list', {name: 'Console output', exact: true});
+    await expect(output).toContainText('You chose 5.');
+    await cell.getByRole('slider').fill('7');
+    await expect(output).toContainText('You chose 7.');
+  });
+}
+
+test('an ignored example stays gone after clearing, previewing and reloading', async ({page}) => {
+  await gotoHydrated(page, '/');
+  await (await openSidebar(page)).getByRole('button', {name: 'New notebook', exact: true}).click();
+  const source = page.getByRole('textbox', {name: 'Source of cell cell-1', exact: true});
+  await expect(source).toBeFocused();
+  await source.press('x');
+  await expect(page.locator('[data-example-ghost]')).toHaveCount(0);
+  await source.press('Backspace');
+  await expect(page.locator('[data-example-ghost]')).toHaveCount(0);
+  await choosePreview(page);
+  const modes = page.getByRole('radiogroup', {name: 'Mode', exact: true});
+  if (await modes.isVisible()) {
+    await modes.getByRole('radio', {name: 'Edit', exact: true}).click();
+  } else {
+    await page.getByRole('button', {name: 'More actions', exact: true}).click();
+    await page.getByRole('menuitemradio', {name: 'Edit', exact: true}).click();
+  }
+  await expect(source).toBeVisible();
+  await expect(page.locator('[data-example-ghost]')).toHaveCount(0);
+  await page.reload();
+  await expect(source).toBeVisible();
+  await expect(page.locator('[data-example-ghost]')).toHaveCount(0);
+});
+
+test('adding a language remembers it for a new notebook without changing an existing one', async ({page}) => {
+  await gotoHydrated(page, '/');
+  await (await openSidebar(page)).getByRole('button', {name: 'New notebook', exact: true}).click();
+  await expect(page).toHaveURL(EDIT_PATH);
+  const originalPath = new URL(page.url()).pathname;
+  await page.getByRole('button', {name: 'Add a Python cell', exact: true}).click();
+  await expect(page.getByRole('article', {name: 'Cell cell-2', exact: true})).toBeVisible();
+  await expect(page.locator('[data-example-ghost]')).toHaveCount(0);
+  await page.reload();
+  await waitForHydration(page);
+  await (await openSidebar(page)).getByRole('button', {name: 'New notebook', exact: true}).click();
+  await expect(
+    page.getByRole('article', {name: 'Cell cell-1', exact: true}).getByLabel('Python', {exact: true})
+  ).toBeVisible();
+  await expect(page.locator('[data-example-ghost]')).toBeVisible();
+  await page.goto(originalPath);
+  await expect(
+    page.getByRole('article', {name: 'Cell cell-1', exact: true}).getByLabel('TypeScript', {exact: true})
+  ).toBeVisible();
+  await expect(page.locator('[data-example-ghost]')).toHaveCount(0);
 });
 
 /*

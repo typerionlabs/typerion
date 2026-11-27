@@ -2241,15 +2241,15 @@ async function openToolsPanel(screen: RenderResult): Promise<Element> {
   return panel.element();
 }
 
-/** Whether the first cell sets its output beside its code or under it. */
+/** Whether the first code cell sets its output beside its code or under it. */
 function readCellLayout(container: HTMLElement): 'split' | 'stacked' {
-  const source = container.querySelector('article[aria-label^="Cell "] [aria-label^="Source of cell "]');
-  const grids = [...container.querySelectorAll('*')].filter(
-    element => getComputedStyle(element).display === 'grid' && element.contains(source)
-  );
-  const grid = grids.at(-1);
-  const tracks = grid === undefined ? 1 : getComputedStyle(grid).gridTemplateColumns.split(' ').length;
-  return tracks > 1 ? 'split' : 'stacked';
+  const source = container.querySelector('[aria-label^="Source of cell "]');
+  const cell = source?.closest('article[aria-label^="Cell "]');
+  const output = cell?.querySelector('[aria-label^="Output of cell "]');
+  if (source === null || source === undefined || output === null || output === undefined) {
+    throw new Error('Cell layout needs visible source and output.');
+  }
+  return output.getBoundingClientRect().left >= source.getBoundingClientRect().right ? 'split' : 'stacked';
 }
 
 /** The tools panel's layout, measured from the rendered surface rather than the breakpoint. */

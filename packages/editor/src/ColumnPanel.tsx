@@ -154,7 +154,8 @@ const rangeFilter = css({
   alignItems: 'center',
   gap: 'table.gap',
   minWidth: 'none',
-  maxWidth: 'fill'
+  maxWidth: 'fill',
+  narrowDown: {width: 'fill'}
 });
 
 /*

@@ -14,6 +14,7 @@ import {
   consumePythonRange,
   withPythonWorkspace
 } from '#/pythonChecker/pythonWorkspace.ts';
+import {describeComputedPythonShares, describeUnsharedValue} from '#/shareHints.ts';
 import type {ProblemFix, SourceProblem} from '#/types/compile.ts';
 import type {CellSpan} from '#/types/language.ts';
 import type {
@@ -492,9 +493,9 @@ function rewordUnshared(message: string, project: PythonProject): string | undef
     return undefined;
   }
   if (member.hasDynamicExports) {
-    return `The checker cannot determine cell ${member.owner}'s exports because its \`__all__\` is computed. Use a literal list or tuple of names.`;
+    return describeComputedPythonShares(member.owner);
   }
-  return `The cell ${member.owner} does not share \`${member.name}\`. Add it to that cell's \`__all__\` to share it.`;
+  return describeUnsharedValue(member.owner, member.name, 'py');
 }
 
 /** Whether ty's `message` is about a name a TypeScript module's stub leaves out as code. */

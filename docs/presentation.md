@@ -1,0 +1,187 @@
+# Notebook presentation and readers
+
+Contributor reference for the behavior of the current implementation. For notebook-writing instructions, start with the [author guide](../packages/library/src/guide/start.md).
+
+## Notebook presentation
+
+Edit and Preview share the same running notebook. Switching with the mode control or Mod+E keeps
+module values and chosen controls. Preview shows an article, without cell editors or Sources.
+The draft bar places Run all and Dependencies in a separate group before the mode switch, then the
+host's primary action and theme. Preview omits the two edit-only controls without resizing or moving
+the remaining controls' group.
+Edit mode splits code and output when the notebook column reaches 58 rem, and stacks output below
+code otherwise. Full-width views keep their controls inset from the pane's edges in either layout.
+The cell menu's Code and Output choices persist in the notebook: an omitted `read` shows output,
+`read: []` shows neither, and `read: ['code']` shows source without starting that body. A displayed
+output can still run hidden inputs it needs.
+Opening or closing an editor menu or picker keeps the page's scroll position. Adding a cell focuses
+its editor and reveals it with the nearest scroll, leaving an already visible cell in place.
+Cell deletion uses two presses in the same danger item, without resizing the menu. Escape, moving
+the pointer away, or focusing another item cancels confirmation. Undo remains local to source and
+data edits, not notebook structure.
+
+Preview and reader pages give code, views, outputs and controls separate rounded cards. Source tabs
+sit inside the code card. Shared read-mode layout uses `reader.partGap` (4 px) between cell parts
+and `page.top` (32 px) between cells. Nested control and frame spacing stays unchanged.
+Text cells remain prose. Reader headings use `reader.headingBefore` (24 px) and
+`reader.headingAfter` (8 px). The following prose block adds no top margin, so the heading owns
+that gap. Edit-mode prose keeps its existing margins. Authors group outputs within one cell and
+start sections with headings.
+Frame cards draw their edges inside the card without taking layout space, so the frame and its
+recorded sizer keep the same dimensions.
+Code, view, value and console cards share their outer edges. Checker problems wrap within that column,
+with their text inset to match the text inside the cards. Value and console cards do not change frame sizing.
+
+Below the `narrow` breakpoint (30 rem), a table's Search and a data grid's Find fill their block's
+visible width. Date and color fields use the room up to Reset, and numeric filters fill their
+column panel. Wider screens keep the compact field sizes. Table data keeps its natural width
+and scrolls inside its own box. Code backgrounds may bleed past the content column while their
+text stays aligned with prose.
+
+Link to a visible cell with `#cell-<name>`, such as `[Settings](#cell-settings)`. Edit, Preview and
+the reader leave the destination below the page bar, with room for touch controls as well.
+
+Hosts import `AppProvider` and app chrome from `@typerionlabs/editor/app`. Load `DraftPage` from
+`@typerionlabs/editor` only for authoring. It injects the editing reducers into that provider's
+existing store rather than creating another store.
+
+`EditorHost.notebookGroups` supplies separate sidebar lists. Each `NotebookGroup` has a stable `key`,
+`label`, optional `glyph` and `info`, its own `store` and `edit(id)` path, and optional `hideWhenEmpty`.
+Omitting the groups or passing an empty list keeps the single **Notebooks** list unchanged.
+`host.store` still receives New and Open. A row's optional `status` supplies an accessible dot using
+`accent`, `warning` or `muted`. `description` supplies extra context announced with the row.
+
+A group's optional `initialNotebooks` is a serializable list of `NotebookSummary` rows already loaded
+by the host. It seeds that group's query on the server and during hydration, without a mount refetch.
+Store subscriptions and later query refreshes still update the rows. Pass only rows for the group's
+current owner and store. Omitting it keeps the existing browser-loaded behavior. An empty-state
+sentence appears only after a confirmed empty result, never for loading or placeholder rows.
+
+Give each group an explicit `ownerKey`. When defined, its store's `keptListStorageKey` must hold
+`{ownerKey, entries}` with that exact key. Another owner's cache never paints. An undefined
+`ownerKey` uses the existing bare-array cache for this browser's own list. Kept entries contain only
+public `NotebookSummary` fields, never notebook source or credentials. The store's `readKeptList()`
+and asynchronous methods must be scoped to the same owner. Changing a group owner or store retires
+the previous query and pending removal's UI effects.
+
+Pass a group's store to `<DraftPage id={id} store={group.store} />` when that route edits a different
+list. Opening, saving, recovery and draft actions stay in that store, even when another store has the
+same id. Omitting `store` uses `host.store`. Changing it opens a new editor.
+
+To remember a draft's place, pass `editorPlaceKey`, a complete caller-owned `sessionStorage` key
+namespaced by owner, store and draft. The local route supplies its browser-local draft key. Hosts own
+their namespace and purge. Omit the key to disable place persistence without disabling cell links.
+
+`host.slots.notebookMenuActions(notebook, store, access)` supplies extra operations for both a notebook
+row and its title menu. It receives the notebook's `id` and current `title`, plus the store that owns it.
+`access` is that store's mounted `DraftActionApi`, including `replaceSaved`, or `undefined` when no
+editor of the notebook is open in this tab. The title menu receives its own editor's access. Sidebar
+rows receive it only for the same notebook and store. Use `access.replaceSaved` to replace an open
+notebook's saved text through its editor, so no stale edit or recovery journal survives the replacement.
+Existing two-argument slot functions remain valid.
+Return page actions, optionally with `tone: 'danger'` for a destructive consequence. Normal actions
+precede **Download .typerion.md** in the title menu. Destructive actions precede the confirmed
+**Delete…** in both menus. Download reads the live editor and works offline. Other pages may provide
+their own `PageFrame.titleMenu` node without changing their heading.
+
+Notebook titles and descriptions keep their line boxes between Edit and Preview, including an empty
+description. Ordinary page headings omit an empty description.
+
+An action may return or resolve to a short string. Core shows it by that menu's trigger for a few
+seconds and announces it once. A row reserves space for the note beside its menu, truncating the title
+rather than covering it. A title-menu result briefly replaces the entire save status at the replaced
+word's text origin and baseline, without moving the bar. Save words stay tight against the edited time.
+Without a save status, a narrow screen puts the result below its trigger. Long results truncate within
+the bar or row. A newer action clears the previous result. Late results from an earlier action or a
+retired menu stay silent. Returning nothing shows nothing.
+
+`slots.notebookMenuNote(notebook, store)` supplies a short heading above the actions in both menus.
+It receives the notebook's `id`, current `title` and actual store. Omit it or return `undefined` for no
+heading. The note is separate from the action list.
+
+`host.onPageTitleChange(title)` receives the live page title after client commit. The host formats and
+sets its document metadata. Core adds no suffix and calls nothing when the callback is absent.
+
+`AppProvider` owns one lazily loaded Settings dialog. Hosts call `useApp().openSettings()` from
+`@typerionlabs/editor/app` to open it from their own menus, with the same sections as the sidebar gear.
+General contains Appearance and Editor. Settings keeps its title and close X in the header, without a
+Done footer. On phones it uses the same full-window sheet as the side panels, with a section list and
+Back. Desktop sections use a wider, taller frame up to a readable maximum. Only the content column
+scrolls, with edge shadows indicating more content. Its scrollbar reaches the frame's outer edge,
+with padding inside the scrolling area and a stable gutter on desktop and phone.
+`host.slots.settings` adds sections with a stable `id`, `label`, optional `glyph`, and
+`render({onClose, onNavigate})`. Use `onClose` after owned work. Before following a same-tab link,
+`onNavigate` removes Settings and its containing phone drawer immediately, before navigation can
+interrupt a sheet's exit. The link keeps ownership of its destination.
+Hosts with deferred sections use `host.slots.loadSettings()` instead. It returns the same section
+list after loading all section code and first-render data. Settings waits for that result before
+showing its navigation, including when opened by a fragment. Nothing loads until Settings is requested.
+Two or more sections show a sidebar on desktop and a section list on phones, with one detail panel
+at a time. Link to `#settings/<id>` on any app page to open a section directly, or `#settings` for the
+default. Ordinary dismissal consumes the Settings fragment without changing the path or query.
+On phones, fragment navigation waits until the sheet has left, so browser scroll restoration cannot
+interrupt dismissal.
+Hosts keep `useHash()` reactive alongside `usePathname()`, so client-side navigation opens the same
+section as a direct visit. `useHash()` returns the fragment without `#`.
+
+`SectionNavigation` from `@typerionlabs/ui` wraps vertical React Aria tabs. Pass `selected: undefined`
+to show the first section on desktop and the section list on phones. Passing a section ID opens its
+detail on both. Section changes keep the same content window, and phone Back restores the chosen row.
+Rows keep the normal control cursor. Hover highlights its own row while selection remains visible,
+and hovering the selected row uses the shared active-hover layer.
+
+`Dialog` and `AlertDialog` from `@typerionlabs/ui` share a title-left, close-X-right header. The close
+control has a tooltip and is unavailable while busy. Action dialogs keep their real footer actions.
+Their bodies scroll at the frame's outer edge, with inside padding and a stable scrollbar gutter.
+Omit `Dialog.actions` when dismissal is its only action.
+
+`CopyBlock` from `@typerionlabs/ui` shows selectable code or a prompt with a copy icon at the right,
+centered for one line and top-aligned for multiple lines. Pass `text`, an optional accessible `label`
+and `variant="primary"` for the page's main action. Long lines wrap beside the icon on phones.
+After a successful copy, its glyph swaps to a check and its tooltip to “Copied” for two seconds, with
+no animation. `COPY_CONFIRMATION_MS` keeps that interval consistent across copy controls, including a
+host's Share action. Clipboard feedback uses one initially empty live status, and repeated copies each
+announce once. Failure text enters the DOM only after a refused copy. The manual-copy fallback remains
+selectable. Two empty feedback lines keep the block still when the message wraps on a phone.
+
+Public pages outside `AppProvider` pass `homeHref` to `PageFrame`. They share the app's page bar,
+heading layout and theme control without creating notebook storage or an account session. Their route
+owns document metadata.
+
+`onPreferenceChange` reports explicit theme and key-binding edits only. Initial loading, system
+changes, cross-tab updates and `useApp().restorePreferences(snapshot)` stay silent.
+`useApp().readPreferences()` returns the page's chosen overrides. An omitted theme follows the
+system, and restoring a snapshot replaces the local choices without reporting another edit.
+
+Hosts render `EARLY_INPUT_SCRIPT` from `@typerionlabs/ui` in the page head before their controls.
+`TextField` then adopts text, email, password and multiline input entered before hydration into the
+controlled value, including a cleared field, and retires the captured value after adoption.
+`NativeSelect` adopts an early choice, and native buttons adopt an early press once.
+Controls disabled at hydration discard captured input, so enabling them needs a fresh interaction.
+A native button also stops replay if adopting an earlier press disables it.
+
+`TextField` puts its label above the field by default. Set `labelPlacement="inline"` to place it beside
+a shrinkable input. Descriptions and errors stay below both.
+
+For a standalone reader, prepare the exact notebook and its real compiler build with
+`prepareNotebookReader` from `@typerionlabs/editor/reader/prepare` at the build or server boundary.
+Pass the trusted result to `NotebookReader` from `@typerionlabs/editor/reader`. It needs no editor
+provider. Keep the preparation entry out of the browser reader bundle. Replacing its source object
+or sandbox origin starts a separate runtime owner.
+
+The recorded first view loads no run-admission or control-restoration code. The reader loads that
+code during asynchronous run preparation. A replacement runtime admits its own run before visible
+cells start, so retry preserves controls without leaving native views blank.
+
+To store a prepared reader, write it with `writeReaderBuild` from `@typerionlabs/editor/schemas`,
+which holds the notebook as its file text, and read it back with `readReaderBuild`, given the reviewed
+file text. It answers `read`, `newer` or `malformed`, never throws, and refuses a build of any other
+text or one whose parts don't belong to its notebook. Read it on the server: the page gets the reader
+already read, and never loads the notebook's parsers.
+
+Prepared prose and plain source render on the server. Syntax coloring loads near its code block,
+without CodeMirror. Output bodies start within 400 px of the notebook document's viewport, through
+the full held manifest. Visibility separately controls clock ticks.
+
+The app's Mod+B, Mod+E and Mod+Shift+Enter shortcuts also work from focused views and figures.
+Keys handled inside a view's widget stay local.

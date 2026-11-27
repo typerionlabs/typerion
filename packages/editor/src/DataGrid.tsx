@@ -32,7 +32,6 @@ import type {
   ClipboardEvent,
   KeyboardEvent,
   PointerEvent,
-  ReactNode,
   CSSProperties,
   RefObject,
   UIEvent,
@@ -107,6 +106,7 @@ import {
   computeBlockWidth
 } from '#/dataGrid.ts';
 import type {GridHistory, GridMove, GridPosition, GridRecords, GridSelection} from '#/dataGrid.ts';
+import {DiagnosticText} from '#/DiagnosticText.tsx';
 import {computeVimMove, computeVimRow, IDLE_PENDING, readGridVimKey} from '#/gridVim.ts';
 import type {GridVimCommand, GridVimMode, GridVimMove} from '#/gridVim.ts';
 import {useKeyBindings} from '#/keyBindings.ts';
@@ -917,7 +917,7 @@ function GridStatus({
         </span>
         {issue !== undefined && (
           <span className={gridFlagMessage} data-flag={issue.severity}>
-            {renderMessage(issue.message)}
+            <DiagnosticText message={issue.message} />
           </span>
         )}
         {fix !== undefined && focusedColumn !== undefined && (
@@ -2980,11 +2980,6 @@ function clampSelection(selection: GridSelection, rows: number, columns: number)
     focus: clampPosition(selection.focus, rows, columns)
   };
   return sameSelection(selection, next) ? selection : next;
-}
-
-/** A message with its backticked names set as code, as a diagnostic list shows them. */
-function renderMessage(message: string): ReactNode {
-  return message.split('`').map((part, index) => (index % 2 === 1 ? <code key={index}>{part}</code> : part));
 }
 
 /** Each issue by the grid cell it is in, `row:column`. */

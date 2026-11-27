@@ -4,6 +4,8 @@
  * and resolved colors stay the runtime's.
  */
 
+import {describeMissingHtmlView} from '@typerionlabs/format/cells';
+
 import {computed, signal} from '#/sandbox/signals.ts';
 import type {Signal} from '#/sandbox/signals.ts';
 import {formatTextValue} from '#/sandbox/textFormatting.ts';
@@ -95,7 +97,7 @@ export function createViewApi(
     size:
       binding === undefined
         ? computed(() => {
-            throw new Error('size needs a view. Only a cell with a view shell has one.');
+            throw new Error(describeMissingHtmlView('size'));
           })
         : watchSize(binding, scope),
     canvas: draw => {
@@ -263,7 +265,7 @@ function createTextSlot(
 
 function requireBinding(binding: ViewBinding | undefined, caller: string): ViewBinding {
   if (binding === undefined) {
-    throw new Error(`${caller}() needs a view. Only a cell with a view shell has one.`);
+    throw new Error(describeMissingHtmlView(caller));
   }
   return binding;
 }
@@ -272,7 +274,7 @@ function requireCanvasElement(binding: ViewBinding): HTMLCanvasElement {
   const {element, window} = binding;
   if (!(element instanceof window.HTMLCanvasElement)) {
     throw new TypeError(
-      `canvas() needs the view to be a canvas. The shell's view element is <${element.tagName.toLowerCase()}>. Make it <canvas data-view width="…" height="…">.`
+      `The HTML view is <${element.tagName.toLowerCase()}>, but canvas() needs a <canvas>. In the HTML tab, use <canvas data-view width="…" height="…">.`
     );
   }
   return element;
