@@ -102,6 +102,8 @@ proxy to preserve browser caching. WebKit uses context routing: Linux WebKit doe
 `ignoreHTTPSErrors` for every cross-origin frame request through the proxy.
 The drawer appearance spec disables Chromium's LCD text rendering so a layer handoff compares
 the same grayscale antialiasing without raising its pixel-difference threshold.
+Recorded-sizing checks keep server and display geometry within 1 px. Live view frames allow 2 px
+because their system and monospace fonts differ from the Mac-generated reference records on Linux.
 
 The static job prints `bun run gate -- <base-ref> --plan` in the summary, using the previous
 successful `main` push run's commit. It reports a missing baseline on the first run. This is
