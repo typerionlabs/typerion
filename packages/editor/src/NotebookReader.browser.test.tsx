@@ -128,6 +128,7 @@ test(
     const screen = await render(
       <NotebookReader source={source} sandboxOrigin={SANDBOX_ORIGIN} headingPlacement="pageEdge" />
     );
+    await expect.element(screen.getByRole('note')).toBeVisible();
     await expect.element(screen.getByText('Chosen total: 21.', {exact: true})).toBeVisible();
     await expectViewFrameText(screen.getByTitle('View of cell drawing', {exact: true}), 'Native total: 21');
     await nudgeAmount(2);

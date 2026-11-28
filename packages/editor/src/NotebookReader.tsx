@@ -319,6 +319,9 @@ function ReaderSession({
     <div className={readerColumn}>
       <div className={headingArea} data-placement={presentation.headingPlacement}>
         <PageHeading title={source.page.title} lede={source.page.summary} />
+        <p className={controlHint} role="note">
+          Control changes stay on this screen, and reloading restores the author’s values.
+        </p>
       </div>
       <NotebookArticle
         cells={cells}
@@ -372,6 +375,13 @@ const readerColumn = css({
 });
 const headingArea = css({
   '&[data-placement=readingColumn]': {width: 'fill', maxWidth: 'readableColumn', marginInline: 'auto'}
+});
+const controlHint = css({
+  marginBlockStart: 'form.head',
+  maxWidth: 'readableColumn',
+  fontSize: 'note',
+  color: 'text.muted',
+  textWrap: 'pretty'
 });
 
 /*
