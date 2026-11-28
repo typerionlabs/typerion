@@ -39,20 +39,21 @@ coverage, ports and cache setup.
 
 ## Continuous integration
 
-Sessions run static checks and the tests that exercise their change, then land on `develop`.
-The coordinator promotes a batch by fast-forwarding `main` from `develop`. Pushing `develop`
-starts no CI. Deploy only the exact `main` commit whose **Continuous integration** run passed.
-CI never deploys.
+Sessions run static checks and the tests that exercise their change, then land on `main`.
+Staging deploys from `main` after static checks, with a smoke test after the deploy. No push
+starts the full run. CI never deploys.
 
-`.github/workflows/continuous-integration.yaml` runs on pushes to `main` and manual dispatches.
-Documentation-only pushes skip the full run. `docs/scripts.md` has a small **Scripts reference**
-workflow so the scripts table is still checked. A `package.json` change runs the full suite.
-Executable `.typerion.md` notebooks and source Markdown still run CI. Ordered `paths` filters
-keep those inputs included while excluding documentation.
+`.github/workflows/continuous-integration.yaml` runs only when dispatched by hand, on Ubicloud
+runners. The coordinator dispatches it at a settle point, once the work in progress has landed.
+The `verified` branch moves only by fast-forward to a commit whose full run passed. Fix a red
+run's failures against the single failing tests on a local machine, then dispatch one more full
+run on the final commit. Never repeat a full run to turn it green.
+`docs/scripts.md` has a small **Scripts reference** workflow, so a push that changes the scripts
+table is still checked.
 One run finishes while at most one newer run waits. Another push replaces that waiting run,
 not the active run.
 
-Static checks and tests start together, subject to the account's 20-job limit. Static checks cover
+Static checks and tests start together. Static checks cover
 format, lint, types, comment formatting, fallow and the Actions lockfile. The test matrix has six
 runtime shards, four editor shards, UI, Python, the remaining package suites, twelve local e2e shards
 across the configured desktop, phone and WebKit projects, and built first-load checks.
@@ -85,14 +86,14 @@ Force-cancel bypasses `always()` and is not used. Open the run's summary for fai
 specs by project, then inspect the failed step:
 
 ```sh
-gh run list --workflow continuous-integration.yaml --branch main
+gh workflow run continuous-integration.yaml --ref main
+gh run list --workflow continuous-integration.yaml
 gh run view <run-id> --log-failed
 gh run rerun <run-id> --failed
 ```
 
-Do not make this post-promotion job a required pre-merge check: it cannot run before promotion,
-and documentation path filters can skip it. A documentation-only `main` commit needs a manually
-dispatched full run before it is eligible for deployment.
+Do not make this job a required pre-merge check: it runs only at a settle point.
+`gh run rerun --failed` is for a job whose runner or network failed, never for a failed test.
 
 Failure artifacts retain Playwright traces and HTML reports, plus Vitest browser failure screenshots,
 for three days. Linux jobs cache Bun packages,
@@ -123,7 +124,7 @@ gh actions-lock --verify --fail-on-warning
 Commit the generated `.github/workflows/actions.lock` with the workflow. Never edit it by hand.
 Readable action tags resolve to its locked commits. Same-repository composites use `$/…` so the
 lockfile also covers their remote dependencies. Dependabot checks `github-actions` weekly, targets
-`develop` and groups minor and patch updates. Major updates stay separate. It updates existing lock
+`main` and groups minor and patch updates. Major updates stay separate. It updates existing lock
 entries with action version changes. New workflows still need onboarding with `gh actions-lock`.
 Avoid external reusable workflows unless their calls use full commit SHAs.
 
