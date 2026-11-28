@@ -80,6 +80,35 @@ test("a check that says what the last one did of a cell keeps that cell's state,
   expect(second.entities.b?.checked?.source).toBe('changed');
 });
 
+test('editing retires quick fixes until a fresh check restores them without losing the diagnostic', () => {
+  const problem = {
+    from: 0,
+    to: 5,
+    line: 1,
+    column: 1,
+    severity: 'error',
+    message: 'Import this name.',
+    code: undefined,
+    isTypeError: true,
+    fixes: [{kind: 'edit', title: 'Import name', edits: [{from: 0, to: 0, insert: 'import name\n'}]}]
+  } as const;
+  const checked = {a: {source: 'name()', problems: [problem]}};
+  const landed = cellsSlice.reducer(
+    OPENED,
+    checkLanded({cells: checked, summary: CHECKED, valueExports: undefined})
+  );
+  const edited = cellsSlice.reducer(landed, cellEdited('a'));
+  const {fixes, ...diagnostic} = problem;
+  expect(edited.entities.a?.checked?.problems).toEqual([diagnostic]);
+  expect(cellsSlice.reducer(edited, cellEdited('a'))).toBe(edited);
+
+  const refreshed = cellsSlice.reducer(
+    edited,
+    checkLanded({cells: checked, summary: CHECKED, valueExports: undefined})
+  );
+  expect(refreshed.entities.a?.checked?.problems[0]?.fixes).toEqual(fixes);
+});
+
 test("a check that built nothing keeps each cell's last exports, so the notebook's shares don't blink", () => {
   const cells = {a: {problems: [], source: 'one'}, b: {problems: [], source: 'two'}};
   const built = cellsSlice.reducer(

@@ -26,6 +26,7 @@ import {computeCellStatus} from '#/cellStatus.ts';
 import type {CellStatus} from '#/cellStatus.ts';
 import {computeChangeMarkName} from '#/changeMarks.ts';
 import {DiagnosticText} from '#/DiagnosticText.tsx';
+import {computeRunHint} from '#/EditorKeyboardHint.tsx';
 import {useCellAnchor} from '#/lib/cellAnchor.ts';
 import {HELD_OUTPUT, heldOutputStyles} from '#/lib/controlAnchors.ts';
 import {HEADER_WORD} from '#/lib/headerText.ts';
@@ -37,7 +38,7 @@ import {ResultOutput} from '#/ResultOutput.tsx';
 import type {CellRun, CellTurn, PackageCost} from '#/runStates.ts';
 import {useRuntimeLoad} from '#/runtimeLoadContext.tsx';
 import type {ChangeMark} from '#/state/cells.ts';
-import {createStatusSettler} from '#/statusSettler.ts';
+import {BUSY_DELAY_MS, createStatusSettler} from '#/statusSettler.ts';
 import type {StatusPhase} from '#/statusSettler.ts';
 import {TextProse} from '#/TextProse.tsx';
 import type {PreparedTextTemplate, TextMarks} from '#/textTemplate.ts';
@@ -74,9 +75,6 @@ const QUIET_TEXT_STATUS: CellStatus = {
   tone: 'muted',
   isSilent: true
 };
-
-/** How to run a cell, which every empty output says the same way. */
-const RUN_HINT = 'Run or ⌘/Ctrl+Enter runs this cell. Shift+Enter runs code and moves to the next cell.';
 
 const HIDDEN_IN_READ = 'Hidden in read mode';
 
@@ -766,7 +764,7 @@ function CellOutput({
   if (run.status === 'idle' && run.error === undefined) {
     return (
       <div className={outputBody}>
-        <EmptyOutputHint visibility={emptyOutput} text={RUN_HINT} />
+        <EmptyOutputHint visibility={emptyOutput} text={computeRunHint()} />
       </div>
     );
   }
@@ -850,7 +848,7 @@ function EmptyOutputHint({text, visibility = 'shown'}: {text?: string; visibilit
   return (
     <div className={emptyOutputSlot}>
       <p className={emptyOutputMeasure} aria-hidden="true">
-        {RUN_HINT}
+        {computeRunHint()}
       </p>
       <p className={outputPlaceholder}>{text}</p>
     </div>
@@ -1129,7 +1127,7 @@ const outputError = css({
  * Hooks.
  */
 
-/** @sideEffect Schedules settled timing updates and cancels pending changes on unmount. */
+/** @sideEffect Settles fast reactive timings and cancels pending changes on unmount. */
 function useSettledStatus(status: CellStatus, run: CellRun, turn: CellTurn | undefined): CellStatus {
   const [shown, setShown] = useState(status);
   const [settler] = useState(() => createStatusSettler<CellStatus>(setShown));
@@ -1139,7 +1137,10 @@ function useSettledStatus(status: CellStatus, run: CellRun, turn: CellTurn | und
     settler.update({text, shortText, shortKind, tone, isSilent}, phase);
   }, [settler, text, shortText, shortKind, tone, isSilent, phase]);
   useEffect(() => settler.dispose, [settler]);
-  return phase === 'busy' ? status : shown;
+  if (phase === 'busy' || phase === 'other' || (phase === 'finished' && shown.tone === 'busy')) {
+    return status;
+  }
+  return shown;
 }
 
 /*
@@ -1200,7 +1201,13 @@ function readOutputError(run: CellRun): string | undefined {
 
 function computeStatusPhase(tone: CellStatus['tone'], run: CellRun, turn: CellTurn | undefined): StatusPhase {
   if (tone === 'busy') {
-    return run.completedRevision === 0 && turn !== 'requested' ? 'opening' : 'busy';
+    if (run.completedRevision === 0 && turn !== 'requested') {
+      return 'opening';
+    }
+    if (turn !== 'requested' && run.durationMs !== undefined && run.durationMs < BUSY_DELAY_MS) {
+      return 'rerun';
+    }
+    return 'busy';
   }
   return run.status === 'finished' && tone !== 'error' ? 'finished' : 'other';
 }

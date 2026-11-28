@@ -100,11 +100,14 @@ export const cellsSlice = createSlice({
       );
       return {...state, ...entries};
     },
-    /** Immer keeps the state as it was for a cell already marked, so a keystroke re-renders nothing. */
+    /** Repeated keystrokes keep state unchanged once stale fixes are gone and the cell is marked edited. */
     cellEdited: (state, action: PayloadAction<string>) => {
       const cell = state.entities[action.payload];
       if (cell !== undefined) {
         cell.isEditedSinceRun = true;
+        for (const problem of cell.checked?.problems ?? []) {
+          delete problem.fixes;
+        }
       }
     },
     /** A newer saved version put `source` in the cell, which marks it edited since its run as typing does. */
