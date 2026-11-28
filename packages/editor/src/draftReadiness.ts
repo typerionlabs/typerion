@@ -14,6 +14,7 @@ export type DraftObservation = {
         readonly check: Exclude<DraftCheckReadiness, {kind: 'checking'}>;
         readonly names: readonly string[];
         readonly blockedReason: string | undefined;
+        readonly signatureByCell: ReadonlyMap<string, string> | undefined;
       }
     | undefined;
   readonly preparing: boolean;
@@ -22,6 +23,7 @@ export type DraftObservation = {
         readonly revision: number;
         readonly frameKey: number;
         readonly names: readonly string[];
+        readonly signatureByCell: ReadonlyMap<string, string>;
         readonly runId: number;
         readonly scope: 'near' | 'all';
         readonly previous: ReadonlyMap<string, CellRun>;
@@ -148,10 +150,36 @@ function readCurrentAdmission(observation: DraftObservation, frameKey: number): 
   if (admission === undefined) {
     return undefined;
   }
-  if (admission.revision !== observation.revision || admission.frameKey !== frameKey) {
+  if (admission.frameKey !== frameKey) {
+    return undefined;
+  }
+  if (
+    admission.revision !== observation.revision &&
+    !checkIsSameProgram(admission, readSettledCheck(observation))
+  ) {
     return undefined;
   }
   return admission;
+}
+
+/** Text-only edits keep a run only after the checker confirms the same complete program. */
+function checkIsSameProgram(admission: Admission, settled: DraftObservation['settled']): boolean {
+  const signatures = settled?.signatureByCell;
+  if (
+    settled === undefined ||
+    signatures === undefined ||
+    settled.blockedReason !== undefined ||
+    !settled.names.every((name, index) => admission.names[index] === name) ||
+    signatures.size !== admission.signatureByCell.size
+  ) {
+    return false;
+  }
+  for (const [name, signature] of signatures) {
+    if (admission.signatureByCell.get(name) !== signature) {
+      return false;
+    }
+  }
+  return true;
 }
 
 /** Full completion validates cached outputs. Held cells still need a successful completion. */

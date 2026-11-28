@@ -174,6 +174,7 @@ computer's modifier. Shift+Enter runs code and moves to the next cell.
 The next text cell opens for editing. At the end, Shift+Enter adds an empty code cell of the same
 language and focuses it. The empty cell runs with its predecessor, so leaving it untouched does not
 block publishing and adds nothing to the reader's page.
+Adding, editing or moving plain text preserves run readiness once checking confirms the same executable cells and inputs.
 Shift+Enter in a text cell inserts a newline. On a phone, these shortcuts need a hardware keyboard.
 ⌘/Ctrl+Shift+Enter runs all cells. Completion lists and dialogs keep their own keys.
 
@@ -207,7 +208,10 @@ dimming. After the existing 250 ms typing pause, one caption beside the result r
 changed input. The header keeps the execution status and timing, without repeating that caption.
 The output owns its caption and accessible description together, without a separate DOM-mutation effect.
 Automatic first runs keep the short loading delay, so a quick notebook opening does not flash a wider
-status through the header. Run completion appears with the new result, without a settling delay.
+status through the header. Fast input-driven reruns keep the last completion timing until 500 ms
+after the burst stops. A rerun of a previously slow cell shows progress immediately. A previously
+fast cell shows progress if its rerun reaches 300 ms. Once progress is visible, completion replaces
+it with the new result, without a settling delay.
 Empty results reserve the run hint's wrapped height, so hydration and a quick first run do not move
 the following cell.
 Published results stay labeled after a failed first live replacement, until a successful run replaces them.
