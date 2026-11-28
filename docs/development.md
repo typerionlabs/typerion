@@ -299,6 +299,20 @@ When library or fixture imports change, trace the affected browser suites in `fi
 allowed upstream requests and reported misses to the request list, run the fill, then use a `strict`
 run to check that nothing still needs the network.
 
+For the library notebook catalog, fill once and prove the same files with upstream downloads blocked:
+
+```sh
+TYPERION_TEST_ASSETS_MODE=fill bun run --cwd apps/local e2e libraryNotebooks.spec.ts --project desktop --workers 1 --retries 0
+TYPERION_TEST_ASSETS_MODE=strict bun run --cwd apps/local e2e libraryNotebooks.spec.ts --project desktop --workers 1 --retries 0
+```
+
+Use the same `TYPERION_TEST_ASSETS` directory for both runs if overriding the default. Strict mode
+refuses a missing or corrupt file before making any upstream request. A failed fill is a dependency
+preparation failure, not a notebook pass obtained by rerunning.
+The Live earthquakes notebook is separate: `replayLibraryFeeds` answers its USGS URL from the
+committed `packages/library/src/replays/usgs-all-day.json`, so this spec checks the notebook's
+computation, not the live feed's availability.
+
 The default directory is `~/Library/Caches/typerion-test-assets` on macOS, or
 `${XDG_CACHE_HOME:-$HOME/.cache}/typerion-test-assets` elsewhere. `TYPERION_TEST_ASSETS` overrides it
 with an absolute path, including an image directory such as `/opt/typerion-test-assets` on Fly.

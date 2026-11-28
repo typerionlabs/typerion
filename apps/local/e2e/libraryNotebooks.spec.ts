@@ -1,8 +1,7 @@
 /*
  * Every library notebook runs each cell to "Ran in", except the R packages example's deliberate Arrow
- * error. A failure on a request is the network's, not the notebook's: run it once more, and say which
- * host failed with what status when landing. Never count such a rerun as a pass for a cell that
- * failed on its own.
+ * error. Dependency requests use the shared machine cache. Fill it once, then run in strict mode so a
+ * notebook check cannot depend on an upstream host staying available.
  */
 
 import {readdir, readFile} from 'node:fs/promises';
