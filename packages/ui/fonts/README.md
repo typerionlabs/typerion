@@ -21,10 +21,12 @@ Brotli package. `LICENSE-NebulaSans.txt` also covers these chart faces.
 
 ## First-paint geometry
 
-The page preloads Michroma 400 and Typerion Sans 400. Both use `font-display: optional`, so a late face
-keeps the already painted fallback. The Capsize-derived fallbacks in `src/theme/fontFaces.ts` match
-average advances and vertical metrics, not the width of every word. Changing one scale cannot match
-arbitrary headings.
+The page preloads Michroma 400 and Typerion Sans 400 and 600. The semibold face belongs to the first
+screen's controls, including a restored draft's title. Preloading it keeps the title and its chevron
+from changing width as WebKit prepares the face. All use `font-display: optional`, so a late face keeps
+the already painted fallback. The Capsize-derived fallbacks in `src/theme/fontFaces.ts` match average
+advances and vertical metrics, not the width of every word. Changing one scale cannot match arbitrary
+headings.
 
 `Wordmark` owns the mark and uppercase text together. Its `compact`, `title` and `notice` variants use
 the existing type scale. Callers wrap it in a link when the brand leads somewhere.
