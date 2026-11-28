@@ -2,6 +2,14 @@
 
 Contributor reference for the behavior of the current implementation. For notebook-writing instructions, start with the [author guide](../packages/library/src/guide/start.md).
 
+## Browser worker boundary
+
+`@typerionlabs/compiler/browser` may be imported during server rendering, but checking starts only in
+the browser. Keep the worker constructor in `browserWorker.ts`, behind the `import.meta.env.SSR`
+guard in the public factory. Vite shares worker output between environments and tracks its owner
+module. If the constructor lives in a module SSR includes, its worker and checker WebAssembly can
+enter the server output even though the server never starts that worker.
+
 ## Compiler notebook imports
 
 A compiler `DependencyResolver` receives the authored `typerion:workspace/notebook` specifier and
