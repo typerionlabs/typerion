@@ -247,7 +247,7 @@ test('the files article reads its samples and a reader’s own text', async ({pa
   });
   const count = page.getByRole('listitem', {name: 'Cell word-count', exact: true});
   await count.scrollIntoViewIfNeeded();
-  await expect(count).toHaveText('Words in it: 3.', {timeout: DRAW_MS});
+  await expect(count).toHaveText('Total words: 3.', {timeout: DRAW_MS});
 });
 
 test('the R packages article runs supported packages and shows its deliberate Arrow error', async ({
