@@ -2,6 +2,41 @@
 
 Local servers, test ports and dependency caches. Start with the [quick start](../README.md#quick-start) for installation and the local app.
 
+## Validation scope
+
+In a session, run the static checks and only the test files you added or edited, plus existing files
+that directly exercise the same component. Use one browser unless the change concerns another.
+CI owns the full run when a change reaches `main`. A CI failure gets a separate fix.
+Run wider in a session only for dependencies, the lockfile, root config or shared tooling, with
+`bun run test`.
+
+The dependency graph explains the wider coverage: `runtime` consumes `ui` and `compiler`.
+`editor` and both apps consume `runtime`'s built pages, so those consumers belong in CI's full run,
+even when a local change needs only a component's tests.
+
+## Full-run reference
+
+These commands describe the whole set for CI or a deliberate full-run operation, not routine
+session validation. Run each command to completion before starting the next.
+
+| Command                                      | Coverage                                                                                                                       |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `bun run check`                              | Workspace type checking, formatting and lint.                                                                                  |
+| `bun run comment-fmt:check`                  | Comment formatting.                                                                                                            |
+| `bun run test`                               | Every workspace's `test` script, including logic, browser-mode components and repository tooling.                              |
+| `bun run e2e`                                | The local app's functional end-to-end suites against the dev server and production builds, in each configured browser project. |
+| `bun run --cwd apps/local e2e:runtime-files` | Runtime-file behavior in persistent browser profiles.                                                                          |
+| `bun run test:timing`                        | Wall-clock budgets, run serially and excluded from functional suites.                                                          |
+| `bun run fallow:audit`                       | Dead code, duplicates and complexity, with zero findings.                                                                      |
+
+The hosted app has its own unit, browser, boundary and end-to-end commands. Run those from its
+checkout using its development reference. Core's `bun run test` and `bun run e2e` do not run hosted
+app suites. Together, the two repositories' CI runs cover both apps and their configured browsers.
+
+Browser suites need Playwright's installed browsers and the dependency cache described below.
+See the [script reference](scripts.md) for individual commands and the sections below for browser
+coverage, ports and cache setup.
+
 ## Test servers
 
 | Server                  | Setting                      | Default ports   |

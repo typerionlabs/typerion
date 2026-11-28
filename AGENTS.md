@@ -44,15 +44,20 @@ every rule here applies there too.
   `bun run <script>`, never `vp` directly, and never `bun test` (that's Bun's own runner). **Bun** for
   installs (`bun install`). Prefer the Bun or `vp` equivalent of any `npm`/`npx` command in upstream docs.
 - **Latest stable versions** of every tool and library.
-- **Validation loop**, after every meaningful chunk of work, not only before a commit. Shortest first;
-  stop at the first failure:
-  1. `bun run check`: format, lint, typecheck.
-  2. `bun run comment-fmt:check`.
-  3. The tests of every package the change touches, plus every package that consumes them as a
-     production or test dependency (`runtime` consumes `ui` and `compiler`; `editor` and the apps
-     consume `runtime`'s built pages), and `bun run e2e` when an app could be affected. A change to
-     dependencies, the lockfile, root config or shared tooling runs everything with `bun run test`.
-  4. `bun run fallow:audit`, with zero findings.
+- **Validation, in two layers.**
+  - **In your session, test what you changed.** After each meaningful chunk of work run, shortest
+    first, stopping at the first failure:
+    1. `bun run check`: format, lint, typecheck.
+    2. `bun run comment-fmt:check`.
+    3. The test files you added or edited, and the existing files that directly exercise the same
+       component. One browser, unless the change is about another.
+    4. `bun run fallow:audit`, with zero findings.
+  - **The full run belongs to CI.** Every package's tests, its consumers, both apps' end-to-end suites
+    and every browser run when a change reaches `main`. Do not run them in a session. A failure there
+    gets a fix of its own.
+  - **Run wider yourself only** when changing dependencies, the lockfile, root config or shared
+    tooling: then `bun run test`.
+- How to run the whole set by hand, and what each suite covers, is in `docs/development.md`.
 - **Before every commit, review the change against this bar:**
   - Every test can fail for a real reason. Delete tests for cases that can't happen.
   - Comments say why, never restate the code, and follow **Comments** below.
@@ -267,6 +272,8 @@ Panda's docs; don't invent a pattern.
   - Vitest for logic.
   - Vitest browser mode for `ui` components, so React Aria's focus and keyboard are real.
   - Playwright only for flows that need the whole app.
+- **A session proves its own change. CI proves the rest.** Wide local runs repeat work CI already does
+  and queue every other session behind one machine.
 - **Tests read dependencies from one machine cache**, shared by repositories and worktrees.
   `bun run test-assets` fills and prunes it. `TYPERION_TEST_ASSETS` moves it. Warm tests need no network.
 - **Wait on a condition, never a sleep.** Use native events, state, or fake time for timer behavior.

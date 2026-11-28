@@ -50,7 +50,7 @@ Run a package's tests with its own script, for example:
 bun run --cwd packages/format test
 ```
 
-The complete workspace test command is `bun run test`.
+The complete workspace test command is `bun run test`, reserved for CI and shared-tooling changes.
 Browser tests need Playwright's browsers. See [test setup](docs/development.md#test-servers)
 for ports and [dependency caching](docs/development.md#test-dependency-cache) for downloads.
 
@@ -134,12 +134,14 @@ Validate changes in this order, stopping at the first failure:
 
 1. `bun run check`.
 2. `bun run comment-fmt:check`.
-3. Tests for changed packages and their consumers. Run `bun run e2e` when an app could be affected.
+3. Test files you added or edited, plus existing files that directly exercise the same component.
+   Use one browser unless the change concerns another.
 4. `bun run fallow:audit`, with zero findings.
 
-Changes to dependencies, the lockfile, root configuration or shared tooling need the complete
-workspace tests with `bun run test`. The [testing reference](docs/development.md) explains browser
-coverage and test infrastructure.
+CI runs every package's tests, its consumers, both apps' end-to-end suites and every browser when a
+change reaches `main`. Do not repeat the full run in a session. Changes to dependencies, the lockfile,
+root configuration or shared tooling are the exception: run `bun run test`.
+The [testing reference](docs/development.md) explains the full commands, coverage and infrastructure.
 
 For component work, `bun run storybook` serves the composed UI and editor stories at
 <http://127.0.0.1:6008>.
