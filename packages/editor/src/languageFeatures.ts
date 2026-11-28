@@ -13,12 +13,16 @@ import type {
 import {StateEffect} from '@codemirror/state';
 import type {EditorState, Extension} from '@codemirror/state';
 import {closeHoverTooltips, EditorView, hoverTooltip, ViewPlugin} from '@codemirror/view';
-import type {Tooltip} from '@codemirror/view';
+import type {Tooltip, TooltipView} from '@codemirror/view';
 import type {Highlighter} from '@lezer/highlight';
 import type {CellCompletion, CellEdit, ResolvedCompletion} from '@typerionlabs/compiler';
 import {listTextExpressionSpans} from '@typerionlabs/format/cells';
 import {readMediaQuery} from '@typerionlabs/ui';
+import {createElement} from 'react';
+import {flushSync} from 'react-dom';
+import {createRoot} from 'react-dom/client';
 
+import {HoverActions} from '#/HoverActions.tsx';
 import {
   dismissDocsOnEscape,
   readPlainText,
@@ -42,7 +46,7 @@ import type {
  */
 
 /**
- * What a name offers in the hover at the cursor: all its
+ * What a name offers in its documentation hover: all its
  * actions, going to its definition, or its docs alone.
  */
 export type SymbolActions = 'symbols' | 'definition' | 'docs-only';
@@ -159,7 +163,12 @@ const NO_SPECIFIERS: readonly ImportableSpecifier[] = [];
  * Shows the type and docs of the code under the pointer. The pointer must rest for a moment first, so
  * sweeping across code doesn't flash tooltips. Once one has shown, the next symbol's opens at once.
  */
-export function languageHover(service: CellLanguageService, highlighter: Highlighter): Extension {
+export function languageHover(
+  service: CellLanguageService,
+  highlighter: Highlighter,
+  announce: Announce,
+  actions: SymbolActions
+): Extension {
   return hoverTooltip(
     async (view, pos): Promise<Tooltip | null> => {
       // The editor drops an answer once the pointer moves within the code, but not once it leaves the
@@ -179,18 +188,17 @@ export function languageHover(service: CellLanguageService, highlighter: Highlig
         end: hover.to,
         above: true,
         create: () => {
-          const dom = renderLanguageDocs(hover.markdown, highlighter, LANGUAGE_DOCS_CLASS);
-          appendPackageAction(dom, hover, service, () => {
-            view.dispatch({effects: closeHoverTooltips});
-            view.focus();
-          });
-          dismissDocsOnEscape(dom, () => {
-            view.dispatch({effects: closeHoverTooltips});
-            view.focus();
+          const tooltip = renderSymbolHover(hover, view, {
+            service,
+            highlighter,
+            announce,
+            actions,
+            dismiss: () => view.dispatch({effects: closeHoverTooltips})
           });
           return {
-            dom,
+            ...tooltip,
             destroy: () => {
+              tooltip.destroy?.();
               hoverWarmth.closedAt = performance.now();
               view.dom.ownerDocument.documentElement.setAttribute(
                 'data-hover-warm-until',
@@ -225,9 +233,8 @@ export function cursorHover(
       pos: open.from,
       end: open.to,
       above: true,
-      create: view => ({
-        dom: renderCursorHover(open, view, {service, highlighter, announce, actions, dismiss})
-      })
+      create: view =>
+        renderSymbolHover(open, view, {service, highlighter, announce, actions, dismiss: () => dismiss(view)})
     })
   });
 
@@ -514,13 +521,8 @@ function computeOption(
   };
 }
 
-/**
- * The cursor hover's docs with ways to jump to the definition, list the references and rename that need
- * no pointer or function key: on a touch screen this tooltip opens from a double tap, and the buttons
- * are what a thumb can reach.
- * @sideEffect Creates DOM elements.
- */
-function renderCursorHover(
+/** @sideEffect Mounts documentation and shared symbol commands in CodeMirror's tooltip. */
+function renderSymbolHover(
   hover: PackageHover,
   view: EditorView,
   {
@@ -534,12 +536,12 @@ function renderCursorHover(
     readonly highlighter: Highlighter;
     readonly announce: Announce;
     readonly actions: SymbolActions;
-    readonly dismiss: (view: EditorView) => boolean;
+    readonly dismiss: () => void;
   }
-): HTMLElement {
+): TooltipView {
   const root = renderLanguageDocs(hover.markdown, highlighter, LANGUAGE_DOCS_CLASS);
   const close = (): void => {
-    dismiss(view);
+    dismiss();
   };
   dismissDocsOnEscape(root, () => {
     close();
@@ -551,33 +553,36 @@ function renderCursorHover(
       view.focus();
     })
   ) {
-    return root;
+    return {dom: root};
   }
-  if (actionMode === 'docs-only') {
-    return root;
+  if (actionMode === 'docs-only' || hover.hasDefinition !== true) {
+    return {dom: root};
   }
   const actions = document.createElement('div');
-  actions.className = 'cm-typerion-docs-actions';
-  actions.append(
-    renderAction('Go to definition', () => {
-      close();
-      followDefinition(view, hover.from, service, announce);
-    })
-  );
-  if (actionMode === 'symbols') {
-    actions.append(
-      renderAction('Find references', () => {
-        close();
-        openReferencesAt(view, hover.from);
-      }),
-      renderAction('Rename…', () => {
-        close();
-        openRenameAt(view, hover.from);
+  actions.className = 'cm-typerion-symbol-actions';
+  const buttons = createRoot(actions);
+  flushSync(() => {
+    buttons.render(
+      createElement(HoverActions, {
+        mode: actionMode,
+        onDefinition: () => {
+          close();
+          followDefinition(view, hover.from, service, announce);
+        },
+        onReferences: () => {
+          close();
+          openReferencesAt(view, hover.from);
+        },
+        onRename: () => {
+          close();
+          openRenameAt(view, hover.from);
+        }
       })
     );
-  }
+  });
   root.append(actions);
-  return root;
+  // CodeMirror can retire a tooltip during its host's React commit.
+  return {dom: root, destroy: () => queueMicrotask(() => buttons.unmount())};
 }
 
 /** @sideEffect Adds the pin's author action to pointer and cursor documentation. */

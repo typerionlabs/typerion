@@ -35,6 +35,7 @@ syntax diagnostics elsewhere remain visible. This changes presentation only, not
 
 The editor’s diagnostics use prose for explanations and code type for backticked instructions in both
 the persistent problem list and underline tooltips. Quick fixes keep their full action labels.
+After a source edit, quick fixes disappear from both surfaces until a fresh check provides current edits.
 Source-location buttons include their visible line and column in their accessible name.
 Missing HTML views use the same remedy during checking and running.
 
@@ -125,6 +126,7 @@ Drafts prepare Markdown before the notebook first appears, so raw source never c
 height as it becomes prose. Editable headings use intrinsic text sizing to keep the same fractional
 geometry as Preview. Empty outputs reserve the run hint's wrapped height through idle, running and
 finished states, so replacing it with “No exports.” never pulls the following cell upward.
+Empty export states stay in the named Exports group, separate from console output.
 Returning views and figures reuse their remembered height while the sandbox loads at the same column
 width. Live figures without a saved picture draw even below the viewport. Recorded figures show a
 saved picture and its description immediately, or a named stand-in with **Show figure** when no
@@ -147,6 +149,13 @@ Add, rename, reorder and delete cells from their controls. Renaming a cell rewri
 imports. TypeScript source and Markdown's live `${…}` expressions have hover, completion, signature
 help, definition and reference navigation, and symbol rename. Plain prose and literal code stay outside
 the language service.
+
+Pointer hovers and the cursor hover (`⌘/Ctrl+K`, then `⌘/Ctrl+I`, or a touch word selection)
+share their symbol actions below the documentation: Go to definition (`F12`), Find references
+(`Shift+F12`) and Rename… (`F2`). R offers definition only. Documentation with no source definition
+has no symbol actions. Shortcut hints use the same platform-aware display as UI tooltips.
+CodeMirror owns hover placement, pointer travel into the tooltip and dismissal. Documentation
+stays selectable, modifier-click still follows definitions, and the browser keeps its context menu.
 
 Run or ⌘/Ctrl+Enter runs this cell. Shift+Enter runs code and moves to the next cell.
 The next text cell opens for editing. At the end, Shift+Enter adds an empty code cell of the same
@@ -185,7 +194,7 @@ dimming. After the existing 250 ms typing pause, one caption beside the result r
 changed input. The header keeps the execution status and timing, without repeating that caption.
 The output owns its caption and accessible description together, without a separate DOM-mutation effect.
 Automatic first runs keep the short loading delay, so a quick notebook opening does not flash a wider
-status through the header. Pressed runs and live reruns keep Running visible while completion timings settle.
+status through the header. Run completion appears with the new result, without a settling delay.
 Empty results reserve the run hint's wrapped height, so hydration and a quick first run do not move
 the following cell.
 Published results stay labeled after a failed first live replacement, until a successful run replaces them.
@@ -208,8 +217,7 @@ computed receivers, and schemas created by unevaluated transformations remain un
 neither executes those edits nor starts an interpreter or acquires packages.
 
 Check explains missing members of canonical Python cells with their owner's `__all__` contract.
-General Python body diagnostics, guidance for non-Python owners, and Python definition, reference
-and rename actions remain unavailable.
+General Python body diagnostics and guidance for non-Python owners remain unavailable.
 
 A cell's Run checks the latest draft and executes that cell, changed or never-run inputs, and their
 readers. Unselected JavaScript cells keep their values and effects. Python and R cells keep their

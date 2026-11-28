@@ -132,7 +132,7 @@ test.each([
   ['symbols', ['Go to definition', 'Find references', 'Rename…']],
   ['definition', ['Go to definition']]
 ] as const)('the cursor hover offers %s actions and no others', async (actions, labels) => {
-  const hover = vi.fn(() => Promise.resolve({from: 0, to: 5, markdown: 'Docs'}));
+  const hover = vi.fn(() => Promise.resolve({from: 0, to: 5, markdown: 'Docs', hasDefinition: true}));
   const view = mount(
     'speed',
     cursorHover({hover} as unknown as CellLanguageService, classHighlighter, vi.fn(), actions)
@@ -141,11 +141,32 @@ test.each([
 
   await showCursorHover();
 
-  await vi.waitFor(() => expect(document.querySelector('.cm-typerion-docs-actions')).not.toBeNull());
-  const shown = [...document.querySelectorAll('.cm-typerion-docs-actions button')].map(
-    button => button.textContent
+  await vi.waitFor(() => expect(document.querySelector('.cm-typerion-symbol-actions')).not.toBeNull());
+  const buttons = [...document.querySelectorAll<HTMLButtonElement>('.cm-typerion-symbol-actions button')];
+  expect(buttons).toHaveLength(labels.length);
+  for (const [index, label] of labels.entries()) {
+    await expect.element(buttons[index]!).toHaveAccessibleName(label);
+  }
+});
+
+test('documentation without a source definition offers no symbol actions', async () => {
+  const view = mount(
+    'Math',
+    cursorHover(
+      {
+        hover: async () => ({from: 0, to: 4, markdown: 'Language documentation', hasDefinition: false})
+      } as unknown as CellLanguageService,
+      classHighlighter,
+      vi.fn(),
+      'symbols'
+    )
   );
-  expect(shown).toEqual(labels);
+  view.focus();
+  await showCursorHover();
+  await vi.waitFor(() =>
+    expect(document.querySelector('.cm-typerion-docs')?.textContent).toContain('Language documentation')
+  );
+  expect(document.querySelector('.cm-typerion-symbol-actions')).toBeNull();
 });
 
 test('Escape during a pending cursor hover prevents it from opening or announcing', async () => {

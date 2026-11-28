@@ -539,6 +539,16 @@ test.each([DESKTOP_PX, PHONE_PX])(
   }
 );
 
+test('an empty exports state is named separately from the console result', async () => {
+  const {screen} = await renderPhoneHeader({...RAN_RUN, logs: [{level: 'log', text: '81'}]}, 'console');
+  const output = screen.getByRole('region', {name: 'Output of cell console'});
+  const exports = output.getByRole('group', {name: 'Exports'});
+  await expect.element(exports.getByText('No exports.', {exact: true})).toBeVisible();
+  const consoleOutput = output.getByRole('list', {name: 'Console output'});
+  await expect.element(consoleOutput).toHaveTextContent('81');
+  expect(exports.element().contains(consoleOutput.element())).toBe(false);
+});
+
 test('a code cell held by an empty file input shows the wait in place of its error, and its error once the wait ends', async () => {
   const cell = {name: 'reads', language: 'py' as const, source: 'print(missing_name)'};
   const run: CellRun = {

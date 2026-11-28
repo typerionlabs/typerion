@@ -1,13 +1,14 @@
 import {afterEach, beforeEach, expect, test, vi} from 'vitest';
 
-import {BUSY_DELAY_MS, createStatusSettler, QUIET_MS} from '#/statusSettler.ts';
+import {BUSY_DELAY_MS, createStatusSettler} from '#/statusSettler.ts';
 
 /*
  * Constants.
  */
 
-/** How long one tick of a playing clock takes to run, quicker than either wait. */
+/** How long one tick of a playing clock takes to run, quicker than the opening wait. */
 const TICK_MS = 5;
+const SLOW_RUN_MS = 1500;
 
 /*
  * Tests.
@@ -48,21 +49,17 @@ test('a pressed run replaces the previous timing before any delay', () => {
   expect(shown.at(-1)).toBe('Running…');
 });
 
-test('a control burst keeps running visible until its last timing settles', () => {
+test('a slow rerun in a control burst shows completion with its new result', () => {
   const {shown, settler} = setUp();
   settler.update('Running…', 'busy');
   settler.update('Ran in 12 ms', 'finished');
+  vi.advanceTimersByTime(TICK_MS);
+  settler.update('Running…', 'busy');
+  vi.advanceTimersByTime(SLOW_RUN_MS);
 
-  for (const milliseconds of [4, 3, 6]) {
-    vi.advanceTimersByTime(TICK_MS);
-    settler.update('Running…', 'busy');
-    vi.advanceTimersByTime(TICK_MS);
-    settler.update(`Ran in ${milliseconds} ms`, 'finished');
-  }
+  settler.update(`Ran in ${SLOW_RUN_MS} ms`, 'finished');
 
-  expect(shown.at(-1)).toBe('Running…');
-  vi.advanceTimersByTime(QUIET_MS);
-  expect(shown.at(-1)).toBe('Ran in 6 ms');
+  expect(shown.at(-1)).toBe(`Ran in ${SLOW_RUN_MS} ms`);
 });
 
 test('a failure in a burst shows at once', () => {
@@ -74,7 +71,7 @@ test('a failure in a burst shows at once', () => {
   settler.update('Failed', 'other');
 
   expect(shown.at(-1)).toBe('Failed');
-  vi.advanceTimersByTime(QUIET_MS);
+  vi.advanceTimersByTime(BUSY_DELAY_MS);
   expect(shown.at(-1)).toBe('Failed');
 });
 

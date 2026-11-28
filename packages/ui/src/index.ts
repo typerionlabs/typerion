@@ -101,6 +101,7 @@ export {HYDRATING_ATTRIBUTE} from '#/hydratingMark.ts';
 export {Icon} from '#/Icon.tsx';
 export type {Glyph, IconProps} from '#/Icon.tsx';
 export {IconButton} from '#/IconButton.tsx';
+export {KeyboardShortcut} from '#/KeyboardShortcut.tsx';
 export type {IconButtonProps} from '#/IconButton.tsx';
 export {createLazyPart, useLazyPart} from '#/lazyPart.ts';
 export {LOCALE_PENDING_SCRIPT} from '#/localeMark.ts';

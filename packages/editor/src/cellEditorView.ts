@@ -215,14 +215,15 @@ export function createCellEditorView(options: {
     }
   };
   const updateTyping = (update: ViewUpdate) => {
-    if (language !== 'py') {
-      return;
-    }
-    if (update.docChanged) {
+    if (update.docChanged && diagnostics.all.length > 0) {
       diagnostics.all = diagnostics.all.map(problem => {
         const from = update.changes.mapPos(problem.from, 1);
-        return {...problem, from, to: Math.max(from, update.changes.mapPos(problem.to, -1))};
+        return {...problem, from, to: Math.max(from, update.changes.mapPos(problem.to, -1)), actions: []};
       });
+      refreshDiagnostics();
+    }
+    if (language !== 'py') {
+      return;
     }
     const line = update.state.doc.lineAt(update.state.selection.main.head).number;
     if (update.docChanged && update.view.hasFocus) {
@@ -382,10 +383,6 @@ export function createCellEditorView(options: {
     },
     showProblems: (problems, applyFix) => {
       const next = computeDiagnostics(problems, view.state.doc.length, applyFix);
-      if (language !== 'py') {
-        view.dispatch(setDiagnostics(view.state, next));
-        return;
-      }
       diagnostics.all = next;
       refreshDiagnostics();
     },
@@ -502,7 +499,7 @@ function computeLanguageFeatures(
   if (language === 'sql') {
     return [
       autocompletion({defaultKeymap: false, override: [sqlCompletionSource(service, highlightStyle)]}),
-      languageHover(service, highlightStyle),
+      languageHover(service, highlightStyle, announce, 'symbols'),
       cursorHover(service, highlightStyle, announce, 'symbols'),
       goToDefinition(service, announce),
       computeSymbolEditing('symbols', service, announce)
@@ -518,7 +515,7 @@ function computeLanguageFeatures(
       defaultKeymap: false,
       override: [...proseSources, ...languageCompletionSources(service, highlightStyle, sourceMode, announce)]
     }),
-    languageHover(service, highlightStyle),
+    languageHover(service, highlightStyle, announce, actions),
     cursorHover(service, highlightStyle, announce, actions),
     signatureHelp(service, highlightStyle, announce),
     actions === 'docs-only' ? [] : goToDefinition(service, announce),
