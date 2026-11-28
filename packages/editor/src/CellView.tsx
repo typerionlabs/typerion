@@ -1129,7 +1129,7 @@ const outputError = css({
  * Hooks.
  */
 
-/** @sideEffect Schedules settled timing updates and cancels pending changes on unmount. */
+/** @sideEffect Delays automatic opening feedback and cancels pending changes on unmount. */
 function useSettledStatus(status: CellStatus, run: CellRun, turn: CellTurn | undefined): CellStatus {
   const [shown, setShown] = useState(status);
   const [settler] = useState(() => createStatusSettler<CellStatus>(setShown));
@@ -1139,7 +1139,7 @@ function useSettledStatus(status: CellStatus, run: CellRun, turn: CellTurn | und
     settler.update({text, shortText, shortKind, tone, isSilent}, phase);
   }, [settler, text, shortText, shortKind, tone, isSilent, phase]);
   useEffect(() => settler.dispose, [settler]);
-  return phase === 'busy' ? status : shown;
+  return phase === 'opening' ? shown : status;
 }
 
 /*

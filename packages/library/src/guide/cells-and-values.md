@@ -25,6 +25,8 @@ from them. In TypeScript, a read inside an effect or drawing reruns only that pa
 Python and R controls rerun their own cell, and imported signals arrive as current values in Python,
 R and SQL.
 
+Control changes let a running cell finish, then rerun it with the latest inputs, skipping intermediate values.
+
 When a cell cannot run, its previous result stays visible, marked “From an earlier run”, and its status says why.
 
 A shared value belongs to the cell that made it. Importing cells cannot change its supported data.
