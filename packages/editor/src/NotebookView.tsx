@@ -842,7 +842,6 @@ export function NotebookView({
       revision: checked.editCount,
       runId,
       scope: admission,
-      names: plan.executed,
       signatureByCell: plan.signatureByCell,
       previous: previous.cells
     });

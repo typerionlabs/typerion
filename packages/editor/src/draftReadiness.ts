@@ -22,7 +22,7 @@ export type DraftObservation = {
     | {
         readonly revision: number;
         readonly frameKey: number;
-        readonly names: readonly string[];
+        /** The complete executable program, in notebook order. */
         readonly signatureByCell: ReadonlyMap<string, string>;
         readonly runId: number;
         readonly scope: 'near' | 'all';
@@ -64,7 +64,7 @@ export function deriveDraftReadiness(
 } {
   const settled = readSettledCheck(observation);
   const currentAdmission = readCurrentAdmission(observation, frameKey);
-  const names = currentAdmission?.names ?? settled?.names ?? NO_CELL_NAMES;
+  const names = currentAdmission?.signatureByCell.keys() ?? settled?.names ?? NO_CELL_NAMES;
   const result = readRunResult(currentAdmission, run);
   const running: string[] = [];
   const failed: string[] = [];
@@ -166,16 +166,15 @@ function readCurrentAdmission(observation: DraftObservation, frameKey: number): 
 function checkIsSameProgram(admission: Admission, settled: DraftObservation['settled']): boolean {
   const signatures = settled?.signatureByCell;
   if (
-    settled === undefined ||
+    settled?.blockedReason !== undefined ||
     signatures === undefined ||
-    settled.blockedReason !== undefined ||
-    !settled.names.every((name, index) => admission.names[index] === name) ||
     signatures.size !== admission.signatureByCell.size
   ) {
     return false;
   }
+  const admitted = admission.signatureByCell.keys();
   for (const [name, signature] of signatures) {
-    if (admission.signatureByCell.get(name) !== signature) {
+    if (admitted.next().value !== name || admission.signatureByCell.get(name) !== signature) {
       return false;
     }
   }
@@ -203,10 +202,20 @@ function readStatus(
   if (admission === undefined || cell === undefined) {
     return 'idle';
   }
+  if (
+    cell.status === 'finished' &&
+    (cell.outdated !== undefined ||
+      run.lastRunSignatureByCell.get(name) !== admission.signatureByCell.get(name))
+  ) {
+    return 'idle';
+  }
   if (result === 'full') {
     return cell.status;
   }
-  const previous = admission.previous.get(name);
+  return readPartialStatus(cell, admission.previous.get(name));
+}
+
+function readPartialStatus(cell: CellRun, previous: CellRun | undefined): CellRun['status'] {
   if (cell.status === 'finished') {
     return cell.completedRevision > (previous?.completedRevision ?? 0) ? 'finished' : 'idle';
   }
