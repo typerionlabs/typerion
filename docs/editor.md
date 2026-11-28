@@ -35,6 +35,7 @@ syntax diagnostics elsewhere remain visible. This changes presentation only, not
 
 The editor’s diagnostics use prose for explanations and code type for backticked instructions in both
 the persistent problem list and underline tooltips. Quick fixes keep their full action labels.
+After a source edit, quick fixes disappear from both surfaces until a fresh check provides current edits.
 Source-location buttons include their visible line and column in their accessible name.
 Missing HTML views use the same remedy during checking and running.
 
