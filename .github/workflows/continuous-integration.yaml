@@ -107,6 +107,13 @@ jobs:
             bun run --cwd "$package" test --bail=20 --maxWorkers=2 || status=1
           done
           exit "$status"
+      - if: failure()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: suite-${{ matrix.suite }}-${{ strategy.job-index }}-${{ github.run_attempt }}
+          retention-days: 3
+          include-hidden-files: true
+          path: packages/*/.vitest/attachments
 
   e2e:
     name: E2e ${{ matrix.shard }}/6

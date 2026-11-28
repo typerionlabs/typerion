@@ -1,4 +1,5 @@
 import '#/index.css';
+import {resolveModifier} from '@tanstack/react-hotkeys';
 import {QueryClient} from '@tanstack/react-query';
 import {computePublishedNotebookHash} from '@typerionlabs/format';
 import {SidePanel} from '@typerionlabs/ui';
@@ -247,7 +248,7 @@ test('on a narrow window the notebooks drawer closes the panel’s sheet, so the
   const sheet = screen.getByRole('dialog', {name: 'Dependencies'});
   await expect.element(sheet).toBeVisible();
 
-  const modifier = /Mac|iPhone|iPad|iPod/.test(navigator.platform) ? 'Meta' : 'Control';
+  const modifier = resolveModifier('Mod');
   await userEvent.keyboard(`{${modifier}>}b{/${modifier}}`);
 
   await expect.element(screen.getByRole('dialog', {name: 'Your notebooks'})).toBeVisible();
