@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "notebookHash": "acf14ee303ca2cc0d983cc64f2ad10101a887577e156c260f65125322d5db246",
+  "notebookHash": "300bd73ab2144bc4e807c1586fb0a6b6bfe732feae1df98145f68159626375f1",
   "frameCssHash": "44df0da1753ef0bf888fcf64fb0f6e786a8937375d099f12abd98215385fc286",
   "cells": [
     [
@@ -8,7 +8,7 @@
       {
         "logs": [],
         "omittedLogs": 0,
-        "caption": "The six inks, as the theme resolves them.",
+        "caption": "Six colors from the current page theme.",
         "sizing": {
           "view": [
             {
@@ -73,7 +73,7 @@
             "label": "the hand"
           }
         ],
-        "caption": "A gauge of the slider, a hand that turns while the clock plays, and a legend in the chosen ink.",
+        "caption": "The gauge shows amount. The gray hand turns while the clock plays.",
         "readout": "40% in blue",
         "sizing": {
           "view": [
@@ -461,10 +461,10 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "7d8541da49f330515d2e6beb581600490f08b5fac19b9398f05ead0fa0c47d0a",
+          "hash": "421a11dc3985fdf5704d40afd571592aee17519799488cf6ea724a0953b8e779",
           "image": {
             "hash": "68f973fc28c582833d72799ffce7181eeec7447212dac758badf251353240c6b",
-            "description": "The week of the amount, the days in the band in full ink, with a line at the goal"
+            "description": "Daily amounts, with bars outside the chosen range dimmed and a dashed goal line"
           }
         }
       }
@@ -755,9 +755,9 @@
         "text": [
           "40",
           "Wednesday",
-          "80",
           "40% filled",
-          "1"
+          "1",
+          "80"
         ],
         "status": "finished",
         "exports": [],
@@ -769,7 +769,7 @@
       {
         "logs": [],
         "omittedLogs": 0,
-        "caption": "Six temperatures, each in the color a body that hot glows, by the stars notebook.",
+        "caption": "Approximate glow colors at six temperatures, using the stars notebook’s model.",
         "sizing": {
           "view": [
             {

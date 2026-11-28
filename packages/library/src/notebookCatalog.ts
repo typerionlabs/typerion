@@ -34,7 +34,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.typescriptImports,
     section: 'start',
     title: 'TypeScript imports',
-    summary: 'What a TypeScript cell can import, with working examples.',
+    summary: 'Connect controls to displays and reuse TypeScript values across cells and notebooks.',
     load: () => import('#/notebooks/typescript-imports.typerion.md?raw')
   },
   {
@@ -42,7 +42,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.pythonImports,
     section: 'start',
     title: 'Python imports',
-    summary: 'What a Python cell can import, with working examples.',
+    summary: 'Connect controls to displays and reuse Python values across cells and notebooks.',
     load: () => import('#/notebooks/python-imports.typerion.md?raw')
   },
   {
@@ -50,7 +50,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.rImports,
     section: 'start',
     title: 'R imports',
-    summary: 'What an R cell can read and show, with working examples.',
+    summary: 'Connect controls to displays and reuse R values across cells and notebooks.',
     load: () => import('#/notebooks/r-imports.typerion.md?raw')
   },
   {

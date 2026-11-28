@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "notebookHash": "c9007e85991ef5b4944a733a2918b86d104b4649a480dc386bb1bb4ff64bb9e2",
-  "frameCssHash": "81d3bd7d04d12d770c91df6ece0042f2056587649bebc51172137a2277471f50",
+  "notebookHash": "6f1b9145c02b57bfe55f0a8ddf21150acfe6c007ceac46674a5600442fc32c4f",
+  "frameCssHash": "44df0da1753ef0bf888fcf64fb0f6e786a8937375d099f12abd98215385fc286",
   "cells": [
     [
       "gauge",
@@ -93,7 +93,11 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "428fd0e7eeafe98dce16b5b8ea21c33bf734cfba37dc072dddd94bbf0c11ad31"
+          "hash": "428fd0e7eeafe98dce16b5b8ea21c33bf734cfba37dc072dddd94bbf0c11ad31",
+          "image": {
+            "hash": "fc9ea06f58cefe487663a49f65c4d1b4ae5b2d73c050159630dc21563ff7d0d9",
+            "description": "A gauge at 40%"
+          }
         }
       }
     ],
@@ -128,7 +132,11 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "9802abab36fb11a55d088d078a9511708b21011f96ed675425ea5cfe5cbf028e"
+          "hash": "9802abab36fb11a55d088d078a9511708b21011f96ed675425ea5cfe5cbf028e",
+          "image": {
+            "hash": "d3846b276c57c665d37097163932ab8d4e20c32b883a0982eec5e3f3da3d1645",
+            "description": "A clock at 0 seconds"
+          }
         }
       }
     ],
@@ -163,7 +171,11 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "35c529d1e0cd187b516bee570743f0f6ca78d0ef355483b4a1949104a53f92ce"
+          "hash": "35c529d1e0cd187b516bee570743f0f6ca78d0ef355483b4a1949104a53f92ce",
+          "image": {
+            "hash": "ada7a86760d271642e98882f575b7dee4864d48f332194d3d73f55e64167eb35",
+            "description": "A die showing 4, roll 0"
+          }
         }
       }
     ],
@@ -444,7 +456,11 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "f5b016b09f35b09c3d40885e98cac6286e00b0b358907cc75b3f26264030f762"
+          "hash": "3091301f10f7d8d9b2b780cc4e1589f3f26249cfe93546c1a7f03d0c1317a875",
+          "image": {
+            "hash": "68f973fc28c582833d72799ffce7181eeec7447212dac758badf251353240c6b",
+            "description": "Daily amounts, with bars outside the chosen range dimmed and a dashed goal line"
+          }
         }
       }
     ],
@@ -501,7 +517,11 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "5e16893dc843fbb3d258d077c571da45e2ee320bff2f1aed882451f41a6d8475"
+          "hash": "5e16893dc843fbb3d258d077c571da45e2ee320bff2f1aed882451f41a6d8475",
+          "image": {
+            "hash": "0855265d5e9e585b199c11541ab6945d2bb7f51eb43d97f4387a0ab3c81868b0",
+            "description": "The running total through the week"
+          }
         }
       }
     ],
@@ -799,18 +819,6 @@
       }
     ]
   ],
-  "omitted": [
-    "intro",
-    "clock-control",
-    "button-control",
-    "rules",
-    "chart-controls",
-    "date-picks",
-    "reader-file",
-    "table-picks",
-    "packages",
-    "language-bridge",
-    "notebooks"
-  ],
+  "omitted": [],
   "unfinishedOutputs": []
 }

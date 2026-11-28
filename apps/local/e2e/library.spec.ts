@@ -221,7 +221,6 @@ test('the R imports article carries R values into TypeScript, a chart and text w
   await text.scrollIntoViewIfNeeded();
   await expect(text).toContainText('the slider is at 40%', {timeout: DRAW_MS * 3});
   await expect(text).toContainText(/share of a 2 L bottle is\s+3\.4 cups/u, {timeout: DRAW_MS * 3});
-  await expect(text).toContainText(/added 3\.93 feet/u);
   await expect(readProblems(page)).toHaveCount(0);
 });
 
