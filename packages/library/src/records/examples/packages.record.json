@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "notebookHash": "c32c467b2710b7dbcff0244f7a6a6dabfbaf8b20c4d3483b1cc0ea392906b447",
-  "frameCssHash": "775f48eb9db286a925437d27448e2609131280e51776c66503978e8eeac6f113",
+  "notebookHash": "feeaa02c8ecdaffddb1b09c7b429199b0682d557841103a345347ea592454ea4",
+  "frameCssHash": "44df0da1753ef0bf888fcf64fb0f6e786a8937375d099f12abd98215385fc286",
   "cells": [
     [
       "digest",
@@ -23,7 +23,7 @@
       {
         "logs": [],
         "omittedLogs": 0,
-        "caption": "A cube drawn by three, with its arcball controls. Drag to turn it.",
+        "caption": "A cube drawn with three. Drag to turn it.",
         "sizing": {
           "view": [
             {
@@ -48,7 +48,7 @@
       {
         "logs": [],
         "omittedLogs": 0,
-        "caption": "A logarithmic axis from d3, one tick label for each decade.",
+        "caption": "A logarithmic axis with labeled powers of ten.",
         "sizing": {
           "view": [
             {
@@ -119,7 +119,7 @@
         "exports": [
           {
             "name": "coin",
-            "preview": "h {oldParams: true, wave_type: 1, p_env_attack: 0, p_env_sustain: 0.000285563293058877, p_env_punch: 0.5355765254649376…",
+            "preview": "h {oldParams: true, wave_type: 1, p_env_attack: 0, p_env_sustain: 0.003441688735696791, p_env_punch: 0.4233332886159778…",
             "isExpandable": true
           }
         ],
@@ -127,12 +127,6 @@
       }
     ]
   ],
-  "omitted": [
-    "intro",
-    "cube-intro",
-    "axis-intro",
-    "badge-intro",
-    "sound-intro",
-    "rules"
-  ]
+  "omitted": [],
+  "unfinishedOutputs": []
 }

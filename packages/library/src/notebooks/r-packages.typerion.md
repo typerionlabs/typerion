@@ -1,16 +1,17 @@
 ---
 typerion: 1
 title: "R packages"
-summary: "Three kinds of R package a cell can load from webR's build of CRAN, from small to missing."
+summary: "Load R packages from webR's browser builds, use their results, and recognize when a required build is unavailable."
 preview: "kinds"
 ---
 
 <!-- cell intro -->
-Load browser-built R packages with `library()`, with no install command. These examples assume you
-know R and how to read another cell's exports with `cell.name::export`.
+Load browser-built R packages with `library()` without an install command.
+These examples assume you know R and how to read another cell's exports with `cell.name::export`.
+Choose **Edit a copy** and run the `weekdays` cell to see mean rainfall for each weekday.
 
-The examples read the `days` data cell, which holds a year of Seattle weather. Its `rain` column is
-daily rainfall in millimeters. Choose **Edit a copy** to see the data and try changes.
+The examples use a sample of Seattle weather for 2025 in the `days` data cell.
+Its `rain` column contains daily rainfall in millimeters. The figures describe this sample, not a typical year.
 
 ```csv {#days key=day set=kind read=""}
 day,high,rain,kind
@@ -384,10 +385,10 @@ day,high,rain,kind
 <!-- cell weekdays-intro -->
 ## Load a package
 
-`lubridate` turns dates into weekday labels. `library(lubridate)` installs it automatically from
-webR's browser build of CRAN. The cell then prints the mean daily rainfall for each weekday.
+`lubridate` turns dates into weekday labels. `library(lubridate)` loads it automatically from webR's
+browser builds of CRAN packages. The `weekdays` cell prints mean daily rainfall for each weekday, in millimeters.
 
-In edit mode, replace `mean` with `sum` to see total rainfall for each weekday instead.
+In Edit mode, replace `mean` with `sum` to see total rainfall for each weekday instead.
 
 ```r {#weekdays read="code output"}
 library(lubridate)
@@ -398,11 +399,11 @@ round(tapply(days$rain, weekday, mean), 1)
 ```
 
 <!-- cell kinds-intro -->
-## A package with dependencies
+## Use package results
 
-Loading `dplyr` also installs the packages it depends on. The cell groups the same weather rows by
-`kind` and prints each category's day count and average daily high temperature to the log. Plain
-base R's `barplot` draws the day counts as a figure, with no wrapper.
+`dplyr` groups the same weather rows by `kind`: wet, cloudy, clear or snow.
+The `kinds` cell prints each category's day count and average daily high temperature.
+Base R's `barplot` draws the day counts from that result, so the chart needs no additional package.
 
 ```r {#kinds read="code output"}
 library(dplyr)
@@ -420,11 +421,21 @@ barplot(counts$days, names.arg = counts$kind, xlab = "Kind", ylab = "Days",
 ```
 
 <!-- cell columns-intro -->
-## A package that can't load
+## Package differences
 
-The next cell deliberately fails: webR's build of CRAN does not provide `arrow`. Its error names the
-package that could not load, so `arrow_table` never runs. A package that wraps compiled code needs a
-browser build before an R cell can use it.
+### R dependencies and browser builds
+
+Loading `dplyr` also loads the packages it depends on. Those dependencies need browser builds too.
+Base R functions, including `barplot`, need no package installation.
+
+## Limits
+
+The two examples above load successfully. The `columns` cell below intentionally shows what happens
+when a browser build is missing: webR's package repository does not provide `arrow`.
+The error names `arrow`, and `arrow_table` never runs.
+
+A package that wraps compiled code needs a browser build before an R cell can use it.
+Choose a package or version with an available browser build to continue.
 
 ```r {#columns read="code output"}
 library(arrow)
@@ -433,12 +444,11 @@ arrow_table(cell.days::rows)
 ```
 
 <!-- cell rules -->
-## Version pins and available builds
+## Version pins
 
-The editor records package versions in the notebook's lock after they load. It uses those pins on
-later runs and checks downloaded packages against their file hashes. If a pinned build is unavailable,
-the cell stops with a package error.
+After packages load in Edit mode, the notebook's lock records their version pins and file hashes.
+Later runs use those pins and check downloaded packages against the hashes.
+If a pinned build is unavailable, the cell stops with a package error.
 
-Use `library(lubridate)` or `lubridate::wday` to load the package. Typerion refuses `install.packages` and
-`webr::install` because it manages installation and the lock itself. Base R functions need no
-package installation, including the `barplot` used above.
+Use `library(lubridate)` or `lubridate::wday` to load a package.
+Typerion manages installation and the lock, so it refuses `install.packages` and `webr::install`.

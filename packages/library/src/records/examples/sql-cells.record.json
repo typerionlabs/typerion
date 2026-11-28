@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "notebookHash": "e2a40aa7d4d38655b572cf1b633c3f6f05f67d889eef0e09e66ab8485cf8d8de",
-  "frameCssHash": "775f48eb9db286a925437d27448e2609131280e51776c66503978e8eeac6f113",
+  "notebookHash": "9af0dded7a6ec2527a152d70b1da05665a7ee2e22e7c1410c94a05f4695d3a88",
+  "frameCssHash": "44df0da1753ef0bf888fcf64fb0f6e786a8937375d099f12abd98215385fc286",
   "cells": [
     [
       "missions",
@@ -514,7 +514,11 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "266e52a606b45d1b6cd0641b6cccf7b73c10b8069b28ab4b80ea1b84c962e6d9"
+          "hash": "266e52a606b45d1b6cd0641b6cccf7b73c10b8069b28ab4b80ea1b84c962e6d9",
+          "image": {
+            "hash": "fb280e512d2c4b4fde572b0349a871b905ed8dbae8b6f9fffceb49e0f635450d",
+            "description": "Missions to each planet"
+          }
         }
       }
     ],
@@ -626,14 +630,6 @@
       }
     ]
   ],
-  "omitted": [
-    "intro",
-    "asking",
-    "reading",
-    "chaining",
-    "joining",
-    "values",
-    "picking",
-    "python-reading"
-  ]
+  "omitted": [],
+  "unfinishedOutputs": []
 }
