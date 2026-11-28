@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "notebookHash": "a737d88ad55afd8036a44a7f6c8bba792daae6558cbbb5d567b8fb15b6ddcd23",
-  "frameCssHash": "61a2f71a6bf463bc1fdcd61788aeef117279eb533f71a3baf2f3b917d8a35ab8",
+  "notebookHash": "b0e9d74ea28c2b3c0d67ade5998baf7360cdb9e6deb56ecc8840d36a7f930f07",
+  "frameCssHash": "44df0da1753ef0bf888fcf64fb0f6e786a8937375d099f12abd98215385fc286",
   "cells": [
     [
       "days",
@@ -263,7 +263,11 @@
         "controls": [],
         "display": {
           "kind": "figure",
-          "hash": "aea61b1e0f68193a7432677b22b42e1e2e4e69b6e257ece316b9b40697677533"
+          "hash": "aea61b1e0f68193a7432677b22b42e1e2e4e69b6e257ece316b9b40697677533",
+          "image": {
+            "hash": "ec9342ecb7572dbd1a67d9620e089ab3db4b851c0db45fe9ecc74281486c22d9",
+            "description": "Seattle’s days of 2025 by kind"
+          }
         }
       }
     ],
@@ -273,15 +277,10 @@
         "logs": [],
         "omittedLogs": 0,
         "status": "failed",
-        "error": "Package `arrow` couldn't load from webR's build of CRAN. Ask the author to pin an available, browser-compatible package or version in the notebook's lock."
+        "error": "Package `arrow` couldn’t load from webR's build of CRAN. Ask the author to pin an available, browser-compatible package or version in the notebook’s lock."
       }
     ]
   ],
-  "omitted": [
-    "intro",
-    "weekdays-intro",
-    "kinds-intro",
-    "columns-intro",
-    "rules"
-  ]
+  "omitted": [],
+  "unfinishedOutputs": []
 }

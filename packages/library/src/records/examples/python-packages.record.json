@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "notebookHash": "dc55a4d6dbab0a7f0912fda1dbc56ddbda8b871867220b5d0f401d9b928b1212",
-  "frameCssHash": "73845b73c6af6fb99388c578387bbbdd29919c1e9021e7ec67d5a978f0bce9a9",
+  "notebookHash": "3dd20db5eb8275a5d5af681c5d8668d6f72229e429b52f08b25f7c67e632a195",
+  "frameCssHash": "44df0da1753ef0bf888fcf64fb0f6e786a8937375d099f12abd98215385fc286",
   "cells": [
     [
       "days",
@@ -208,13 +208,6 @@
       }
     ]
   ],
-  "omitted": [
-    "intro",
-    "months-intro",
-    "spell-intro",
-    "summary-intro",
-    "torch",
-    "rules"
-  ],
+  "omitted": [],
   "unfinishedOutputs": []
 }

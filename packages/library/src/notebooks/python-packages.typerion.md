@@ -1,16 +1,17 @@
 ---
 typerion: 1
 title: "Python packages"
-summary: "Four kinds of Python package a cell can import, from Pyodide's build, PyPI, or nowhere."
+summary: "Load Python packages from Pyodide or PyPI, use their results, and check which packages can run in the browser."
 preview: "months"
 ---
 
 <!-- cell intro -->
-Import Python packages by name, with no install command, and use their results in later cells.
-These examples assume you know Python imports and how to import another cell's exports.
+Import Python packages by name without an install command.
+These examples assume you know Python imports and how to read another cell's exports.
+Choose **Edit a copy** and run the `months` cell to chart the three largest monthly rainfall totals.
 
-The examples read the `days` data cell, which holds a year of Seattle weather. Its `rain` column is
-daily rainfall in millimeters. Choose **Edit a copy** to see the data and try changes.
+The examples use a sample of Seattle weather for 2025 in the `days` data cell.
+Its `rain` column contains daily rainfall in millimeters. The figures describe this sample, not a typical year.
 
 ```csv {#days key=day set=kind read=""}
 day,high,rain,kind
@@ -382,11 +383,14 @@ day,high,rain,kind
 ```
 
 <!-- cell months-intro -->
-## A package from Pyodide
+## Load a package
 
-`pandas` and Matplotlib come from Pyodide's browser build, so importing them is enough to load them.
-The cell groups rainfall by month and draws the three largest totals as bars with `chart(figure)`.
-It also exports those totals as `wettest` for the summary below.
+`pandas` and Matplotlib come from Pyodide, the Python distribution that runs these cells in the browser.
+Importing them loads their browser builds.
+Python imports name modules, while PyPI lists packages by project name. Those names can differ.
+
+The `months` cell groups rainfall by month and draws the three largest totals with `chart(figure)`.
+It exports those totals as `wettest` for the YAML summary below.
 
 ```python {#months read="code output"}
 import pandas as pd
@@ -394,7 +398,7 @@ import matplotlib.pyplot as plt
 from cell.days import rows
 from typerion.view import chart
 
-# pandas comes from Pyodide's own build, compiled for the browser, with numpy under it.
+# Pyodide supplies browser builds of pandas and its NumPy dependency.
 days = pd.DataFrame(rows)
 days['month'] = pd.to_datetime(days['day']).dt.month_name()
 totals = days.groupby('month', sort=False)['rain'].sum().nlargest(3).round(1)
@@ -412,12 +416,13 @@ __all__ = ['wettest']
 ```
 
 <!-- cell spell-intro -->
-## A package from PyPI
+## Use package results
 
-`humanize` comes from PyPI as a pure-Python wheel. Typerion finds and installs it when the cell imports
-it. Here, `naturaldelta` formats the longest run of days with no rain as a duration.
+The `spell` cell finds the longest run of days with no rain. `humanize.naturaldelta` formats that duration
+as text, exported as `dry_spell`. Unlike `pandas`, `humanize` comes from PyPI as a pure-Python wheel,
+an installable package file. Importing it loads the package automatically.
 
-In edit mode, change `row['rain'] == 0` to `row['rain'] < 1` to include days with less than 1 mm of rain.
+In Edit mode, change `row['rain'] == 0` to `row['rain'] < 1` to include days with less than 1 mm of rain.
 
 ```python {#spell read="code output"}
 from datetime import timedelta
@@ -435,13 +440,16 @@ __all__ = ['dry_spell']
 ```
 
 <!-- cell summary-intro -->
-## A module with a different project name
+## Package differences
 
-PyYAML's import name is `yaml`. Pyodide's package catalog maps that module to its project, so the
-import still loads the right package.
+### Python module and project names
 
-This cell combines `wettest` and `dry_spell` from the previous two cells. `print` writes the YAML
-summary to the cell's log, shown below the code.
+PyYAML is one example of a project whose name differs from its module name:
+`import yaml` loads the module supplied by that project.
+Pyodide's package catalog maps `yaml` to PyYAML, so this import needs no extra setup.
+
+The `summary` cell combines `wettest` from `months` and `dry_spell` from `spell`.
+`yaml.safe_dump` formats them as YAML, and `print` writes the summary below the code.
 
 ```python {#summary read="code output"}
 import yaml
@@ -452,24 +460,25 @@ print(yaml.safe_dump({'wettest months': wettest, 'longest dry spell': dry_spell}
 ```
 
 <!-- cell torch -->
-## A package that can't load
+## Limits
 
-PyTorch needs compiled code that Pyodide does not provide. Its PyPI release has no pure-Python wheel,
-so Typerion refuses it.
+Pyodide supplies browser builds of some packages with compiled code.
+For other packages, the PyPI release needs a pure-Python wheel.
+PyTorch has neither a Pyodide build nor a pure-Python wheel, so it cannot load here.
 
-To see the error, type `import torch` in a Python code cell in your copy. The editor marks the import
-before you run it and explains that the package cannot run in the browser.
+To inspect the error, type `import torch` in a Python code cell in your copy.
+The editor marks the import before you run it and explains why the package cannot run in the browser.
 
 <!-- cell rules -->
-## Version pins and project names
+## Version pins
 
-Packages from Pyodide use the versions bundled with Typerion's Python. For PyPI packages, the notebook's
-lock records versions and file hashes for the package and its dependencies. The checker reads types
-from the wheel's Python sources.
+Packages from Pyodide use the versions bundled with Typerion's Python.
+For PyPI packages, the notebook's lock records version pins and file hashes for the package and its dependencies.
+The checker reads types from the wheel's Python sources.
 
-In edit mode, open **Dependencies** to see the PyPI pins. If a PyPI project's name differs from its
-import name, use **Add** under **Python** to find and pin the project first. Typerion can then find
-the import in that wheel.
+In Edit mode, open **Dependencies** to inspect the PyPI pins.
+If a PyPI project's name differs from its module name, use **Add** under **Python** to find and pin the project first.
+Typerion can then locate the module in that wheel.
 
 ```toml {.lock}
 [pypi]
