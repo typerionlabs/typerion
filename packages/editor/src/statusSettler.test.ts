@@ -9,6 +9,7 @@ import {BUSY_DELAY_MS, createStatusSettler} from '#/statusSettler.ts';
 /** How long one tick of a playing clock takes to run, quicker than the opening wait. */
 const TICK_MS = 5;
 const SLOW_RUN_MS = 1500;
+const QUIET_MS = 500;
 
 /*
  * Tests.
@@ -49,17 +50,57 @@ test('a pressed run replaces the previous timing before any delay', () => {
   expect(shown.at(-1)).toBe('Running…');
 });
 
-test('a slow rerun in a control burst shows completion with its new result', () => {
+test('a quick control burst holds its completion without busy words or intermediate timings', () => {
   const {shown, settler} = setUp();
-  settler.update('Running…', 'busy');
   settler.update('Ran in 12 ms', 'finished');
+
+  for (const milliseconds of [4, 3, 6]) {
+    vi.advanceTimersByTime(TICK_MS);
+    settler.update('Running…', 'rerun');
+    expect(shown).toEqual(['Ran in 12 ms']);
+    vi.advanceTimersByTime(TICK_MS);
+    settler.update(`Ran in ${milliseconds} ms`, 'finished');
+    expect(shown).toEqual(['Ran in 12 ms']);
+  }
+
+  vi.advanceTimersByTime(QUIET_MS - 1);
+  expect(shown).toEqual(['Ran in 12 ms']);
+  vi.advanceTimersByTime(1);
+  expect(shown).toEqual(['Ran in 12 ms', 'Ran in 6 ms']);
+});
+
+test('a slow run interrupts settling from the press and finishes without a quiet delay', () => {
+  const {shown, settler} = setUp();
+  settler.update('Ran in 12 ms', 'finished');
+  settler.update('Running…', 'rerun');
   vi.advanceTimersByTime(TICK_MS);
-  settler.update('Running…', 'busy');
+  settler.update('Ran in 5 ms', 'finished');
+  expect(shown.at(-1)).toBe('Ran in 12 ms');
+
+  for (const milliseconds of [SLOW_RUN_MS, SLOW_RUN_MS + TICK_MS]) {
+    settler.update('Running…', 'busy');
+    expect(shown.at(-1)).toBe('Running…');
+    vi.advanceTimersByTime(milliseconds - 1);
+    expect(shown.at(-1)).toBe('Running…');
+    vi.advanceTimersByTime(1);
+    settler.update(`Ran in ${milliseconds} ms`, 'finished');
+    expect(shown.at(-1)).toBe(`Ran in ${milliseconds} ms`);
+    vi.advanceTimersByTime(QUIET_MS);
+    expect(shown.at(-1)).toBe(`Ran in ${milliseconds} ms`);
+  }
+});
+
+test('a previously quick rerun that slows down shows progress and clears it on completion', () => {
+  const {shown, settler} = setUp();
+  settler.update('Ran in 12 ms', 'finished');
+  settler.update('Running…', 'rerun');
+  vi.advanceTimersByTime(BUSY_DELAY_MS - 1);
+  expect(shown.at(-1)).toBe('Ran in 12 ms');
+  vi.advanceTimersByTime(1);
+  expect(shown.at(-1)).toBe('Running…');
   vi.advanceTimersByTime(SLOW_RUN_MS);
-
-  settler.update(`Ran in ${SLOW_RUN_MS} ms`, 'finished');
-
-  expect(shown.at(-1)).toBe(`Ran in ${SLOW_RUN_MS} ms`);
+  settler.update('Ran in 1800 ms', 'finished');
+  expect(shown.at(-1)).toBe('Ran in 1800 ms');
 });
 
 test('a failure in a burst shows at once', () => {

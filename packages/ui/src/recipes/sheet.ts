@@ -8,7 +8,13 @@ export const sheetRecipe = defineSlotRecipe({
   slots: ['overlay', 'sheet', 'content'],
   defaultVariants: {layout: 'padded'},
   base: {
-    overlay: {position: 'fixed', inset: '0', zIndex: 'sheet'},
+    overlay: {
+      position: 'fixed',
+      inset: '0',
+      zIndex: 'sheet',
+      // A closing sheet keeps its slide without taking the page's next swipe.
+      '&[data-exiting]': {pointerEvents: 'none'}
+    },
     sheet: {width: 'sheet', height: 'pct100', backgroundColor: 'surface'},
     content: {
       boxSizing: 'border-box',
