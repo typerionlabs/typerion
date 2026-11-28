@@ -178,6 +178,10 @@ in WebKit for deferred editor focus and near-screen admission.
 `ui` tests run in Chromium. `recipes/button.test.tsx` also runs in WebKit, where a truncating button's
 label must keep its first letters once it overflows.
 
+Tests that inspect resting feedback must move the pointer away first. Removing a hovered control
+does not move the browser's pointer, so its replacement can inherit hover. In forced colors,
+buttons draw a dotted hover contour and a solid keyboard-focus ring.
+
 E2e startup opens a disposable draft before timed cases, so cold dev-server compilation does not consume
 their assertion time. Each case still starts with its own browser storage.
 Page actions time out after 30 seconds, independently of longer language-startup test budgets.

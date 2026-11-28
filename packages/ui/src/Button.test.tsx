@@ -195,13 +195,23 @@ test('alternate pending words reserve their width before work starts', async () 
   expect(readSides(control)).toEqual(before);
 });
 
-test('in forced colors, a button rings only once focus reaches it from the keyboard', async () => {
+test('in forced colors, a button distinguishes hover feedback from keyboard focus', async () => {
   await emulateReaderMode('forced colors');
   const screen = await render(<Button>Save</Button>);
   const button = screen.getByRole('button', {name: 'Save'}).element();
+  const away = {x: window.innerWidth - VIEWPORT_INSET_PX, y: window.innerHeight - VIEWPORT_INSET_PX};
+  // A preceding test can leave the pointer over the newly mounted button.
+  await moveMouse(away);
   expect(getComputedStyle(button).outlineStyle).toBe('none');
 
+  await hoverMouse(button);
+  await expect.poll(() => getComputedStyle(button).outlineStyle).toBe('dotted');
+  await expect.element(button).not.toHaveFocus();
+  await moveMouse(away);
+  await expect.poll(() => getComputedStyle(button).outlineStyle).toBe('none');
+
   await userEvent.keyboard('{Tab}');
+  await expect.element(button).toHaveFocus();
 
   expect(getComputedStyle(button).outlineStyle).toBe('solid');
 });
