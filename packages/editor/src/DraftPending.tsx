@@ -11,6 +11,7 @@ import {useId} from 'react';
 
 import {useApp} from '#/AppProvider.tsx';
 import {draftTitle} from '#/draftTitle.styles.ts';
+import {CHECK_STATUS_ROW_SIZE} from '#/lib/checkStatusRow.ts';
 import {computeDraftCellsReaderScript, readDraftCells} from '#/lib/draftCells.ts';
 import {
   computeDraftHeadingKey,
@@ -195,7 +196,10 @@ const contents = css({
   display: 'contents',
   '@media (scripting: enabled)': {'&[data-snapshot-pending=true]': {visibility: 'hidden'}}
 });
-const pendingCells = css({display: 'block'});
+const pendingCells = css({
+  display: 'block',
+  '& [data-pending-cells] > div > div:first-child': CHECK_STATUS_ROW_SIZE
+});
 const unknownCells = css({
   display: 'flex',
   flexDirection: 'column',

@@ -46,6 +46,7 @@ import type {DraftObservation} from '#/draftReadiness.ts';
 import {EditorKeyboardHint} from '#/EditorKeyboardHint.tsx';
 import {useEditor} from '#/EditorProvider.tsx';
 import {createEditorRegistry, type EditorRegistry} from '#/editorRegistry.ts';
+import {CHECK_STATUS_ROW_SIZE} from '#/lib/checkStatusRow.ts';
 import {useDraftHeadingSnapshot} from '#/lib/draftHeading.ts';
 import {useCellRunWithFileWait} from '#/lib/fileWait.ts';
 import {forgetFreshNotebook, useIsFreshNotebook} from '#/lib/freshNotebooks.ts';
@@ -1499,7 +1500,12 @@ const notebookColumn = css({
   gap: 'notebook'
 });
 
-const statusRow = css({display: 'flex', alignItems: 'center', gap: 'cell.gap'});
+const statusRow = css({
+  display: 'flex',
+  alignItems: 'center',
+  gap: 'cell.gap',
+  ...CHECK_STATUS_ROW_SIZE
+});
 
 const stalePreview = css({
   display: 'flex',

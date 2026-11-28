@@ -5,7 +5,8 @@ import {
   gotoHydrated,
   openNotebookText,
   openSidebar,
-  waitForHydration
+  waitForHydration,
+  waitForRuntimeIdle
 } from './page.fixture.ts';
 import {expect, test as base} from './test.fixture.ts';
 
@@ -550,6 +551,8 @@ test('a restored R packages data grid keeps its final box at every reload paint'
   await expect(grid).toBeVisible();
   await expect(page.getByText(/^No type errors · \d+ ms$/)).toBeVisible();
   await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
+  await waitForRuntimeIdle(page);
+  await expect(page.getByRole('button', {name: 'Retry runtime', exact: true})).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   await settlePaint(page);
   const cell = page.locator('[data-cell="days"]');
@@ -598,6 +601,8 @@ test('a restored R packages data grid keeps its final box at every reload paint'
     held.resolve();
     await expect(grid).toBeVisible();
     await expect(page.getByText(/^No type errors · \d+ ms$/)).toBeVisible();
+    await waitForRuntimeIdle(page);
+    await expect(page.getByRole('button', {name: 'Retry runtime', exact: true})).toBeVisible();
     await settlePaint(page);
     await expectStable(page);
     const paints = await page.evaluate(() => (window as GridPaintWindow).gridPaints!);

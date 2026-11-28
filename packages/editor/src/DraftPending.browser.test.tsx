@@ -1,5 +1,6 @@
 import '#/index.css';
 import {QueryClient} from '@tanstack/react-query';
+import {Button} from '@typerionlabs/ui';
 import {renderToString} from 'react-dom/server';
 import {expect, onTestFinished, test} from 'vitest';
 
@@ -51,6 +52,9 @@ test.each(['cached', 'missing'] as const)(
     });
     container.innerHTML = renderToString(
       <AppProvider host={host} queryClient={query}>
+        <Button size="sm" data-status-action>
+          Retry runtime
+        </Button>
         <DraftPending notebookId={SAMPLE_ID} store={store} />
       </AppProvider>
     );
@@ -66,7 +70,10 @@ test.each(['cached', 'missing'] as const)(
     expect(heading.checkVisibility({visibilityProperty: true})).toBe(false);
     if (snapshot === 'cached') {
       sessionStorage.setItem(key, JSON.stringify({title: TITLE, summary: ''}));
-      sessionStorage.setItem(`${key}:cells`, `<div>${SOURCE}</div>`);
+      sessionStorage.setItem(
+        `${key}:cells`,
+        `<div><div><p>No type errors</p></div><article>${SOURCE}</article></div>`
+      );
     }
     const script = document.createElement('script');
     script.textContent = source;
@@ -75,7 +82,12 @@ test.each(['cached', 'missing'] as const)(
     const cells = container.querySelector('[data-pending-cells]')!;
     const placeholders = cells.nextElementSibling!;
     if (snapshot === 'cached') {
-      expect(cells.textContent).toBe(SOURCE);
+      expect(cells.querySelector('article')?.textContent).toBe(SOURCE);
+      const row = cells.firstElementChild!.firstElementChild!;
+      const action = container.querySelector('[data-status-action]')!;
+      expect(row.getBoundingClientRect().height).toBeGreaterThanOrEqual(
+        action.getBoundingClientRect().height
+      );
       expect(placeholders.checkVisibility({visibilityProperty: true})).toBe(false);
     } else {
       expect(placeholders.checkVisibility({visibilityProperty: true})).toBe(true);
