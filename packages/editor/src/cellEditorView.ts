@@ -11,7 +11,7 @@ import {
   completionKeymap,
   completionStatus
 } from '@codemirror/autocomplete';
-import {defaultKeymap, history, historyKeymap, indentWithTab} from '@codemirror/commands';
+import {history} from '@codemirror/commands';
 import {css as cssLanguage} from '@codemirror/lang-css';
 import {html} from '@codemirror/lang-html';
 import {javascript} from '@codemirror/lang-javascript';
@@ -45,6 +45,7 @@ import type {CellProblem} from '#/cellProblems.ts';
 import {citationCompletionSource, noteCompletionSource} from '#/citationCompletion.ts';
 import {createDiagnosticText} from '#/DiagnosticText.tsx';
 import {EDITOR_KEYBOARD_HINT_ID} from '#/EditorKeyboardHint.tsx';
+import {STANDARD_EDITOR_KEYMAP} from '#/editorKeymap.ts';
 import {UNUSED_MARK_CLASS, editorTheme, highlightStyle} from '#/editorTheme.ts';
 import {completeLatexCommand, formulaEditing} from '#/formulaEditing.ts';
 import {cursorHover, goToDefinition, languageCompletionSources, languageHover} from '#/languageFeatures.ts';
@@ -54,6 +55,7 @@ import {checkIsPageCovered} from '#/lib/appHotkeys.ts';
 import {scrollClearOfOverlays} from '#/overlayClearance.ts';
 import {proseMarks} from '#/proseMarks.ts';
 import {rLanguage} from '#/rLanguage.ts';
+import {computeEditorKey, SHORTCUTS} from '#/shortcuts.ts';
 import {QUIET_REVEAL_USER_EVENT, signatureHelp, SOURCE_INSTALL_USER_EVENT} from '#/signatureHelp.ts';
 import {sqlCompletionSource} from '#/sqlCompletion.ts';
 import {symbolReferences} from '#/symbolReferences.ts';
@@ -268,14 +270,14 @@ export function createCellEditorView(options: {
         // Before the default keymap, so Mod-Enter runs the cell instead of inserting a blank line.
         keymap.of([
           {
-            key: 'Mod-Enter',
+            key: computeEditorKey(SHORTCUTS.run),
             run: () => {
               onRun();
               return true;
             }
           }
         ]),
-        keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap, indentWithTab]),
+        keymap.of([...closeBracketsKeymap, ...STANDARD_EDITOR_KEYMAP]),
         computeGrammar(language),
         labelCompartment.of(computeLabel(label)),
         // Editable content is focusable already. Saying so lets accessibility checks see that the
@@ -347,7 +349,7 @@ export function createCellEditorView(options: {
     options.onRunAndAdvance === undefined || !RUN_AND_ADVANCE_LANGUAGES[language]
       ? undefined
       : getHotkeyManager().register(
-          'Shift+Enter',
+          SHORTCUTS.advance.keys[0],
           event => {
             if (
               event.isComposing ||

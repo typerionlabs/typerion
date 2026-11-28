@@ -216,7 +216,7 @@ test(
     });
     await userEvent.fill(field, 'class');
     await userEvent.keyboard('{Enter}');
-    await vi.waitFor(() => expect(field.getAttribute('aria-invalid')).toBe('true'));
+    await expect.poll(() => field.getAttribute('aria-invalid')).toBe('true');
     const refusal = document.getElementById(field.getAttribute('aria-describedby') ?? '');
     expect(refusal?.textContent).toMatch(/class/);
     expect(refusal?.hasAttribute('role')).toBe(false);
@@ -224,7 +224,7 @@ test(
     await userEvent.fill(field, 'pace');
     await userEvent.keyboard('{Enter}');
 
-    await vi.waitFor(() => expect(readSource('config')).toContain('export const pace = 3;'));
+    await expect.poll(() => readSource('config')).toContain('export const pace = 3;');
     expect(readSource('use')).toBe("import {pace} from 'cell:config';\n\nexport const doubled = pace * 2;");
     expect(document.activeElement).toBe(findEditor('use'));
   },
@@ -240,11 +240,10 @@ test(
     await userEvent.keyboard('{Shift>}{F12}{/Shift}');
 
     // The list is drawn afresh once the checker answers.
-    const list = await vi.waitFor(() => {
-      const found = document.querySelector('.cm-typerion-references');
-      expect(found?.textContent).toContain('3 references to speed');
-      return found!;
-    });
+    await expect
+      .poll(() => document.querySelector('.cm-typerion-references')?.textContent)
+      .toContain('3 references to speed');
+    const list = document.querySelector('.cm-typerion-references')!;
     const entries = [...list.querySelectorAll('button')].map(button => button.getAttribute('aria-label'));
     expect(entries).toEqual([
       'config, line 2: export const speed = 3;',
@@ -321,7 +320,7 @@ test(
     await userEvent.fill(field, 'gaps');
     await userEvent.keyboard('{Enter}');
 
-    await vi.waitFor(() => expect(readSource('planets')).toContain('export const gaps = '));
+    await expect.poll(() => readSource('planets')).toContain('export const gaps = ');
     expect(readSource('farthest')).toBe("select planet from cell.planets.gaps where planet <> 'distances'");
     expect(readSource('nearest')).toBe('select au from cell.planets.gaps');
   },

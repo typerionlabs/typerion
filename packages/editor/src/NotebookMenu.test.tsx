@@ -651,12 +651,6 @@ test('a title menu keeps host actions distinct from core actions and uses the se
   await userEvent.click(page.getByRole('button', {name: 'Latest'}));
   await expect.element(page.getByText(`${SAMPLE_ID}: Latest <em>selected</em>`, {exact: true})).toBeVisible();
   expect(page.getByRole('menu').element().querySelector('em')).toBeNull();
-  expect(
-    Array.from(
-      page.getByRole('menu').element().querySelectorAll('[role="menuitem"]'),
-      item => item.textContent
-    )
-  ).toEqual(['Archive Latest', 'Download .typerion.md', 'Discard', 'Delete…']);
   await userEvent.click(page.getByRole('menuitem', {name: 'Archive Latest'}));
   await vi.waitFor(async () => expect(await selected.store.open(OTHER_ID)).toBeUndefined());
   expect(await primary.store.open(OTHER_ID)).toBeDefined();

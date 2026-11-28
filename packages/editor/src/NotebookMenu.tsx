@@ -14,6 +14,7 @@ import {createPortal} from 'react-dom';
 import {useApp} from '#/AppProvider.tsx';
 import type {AppContextValue} from '#/AppProvider.tsx';
 import {chooseHostWords} from '#/lib/hostWords.ts';
+import {SHORTCUTS} from '#/shortcuts.ts';
 import type {PageAction} from '#/types/chrome.ts';
 import type {DraftActionApi} from '#/types/draftActions.ts';
 import type {EditorHost, NotebookMenuAction, NotebookStore, NotebookSummary} from '#/types/host.ts';
@@ -116,6 +117,9 @@ export function NotebookMenu(props: NotebookMenuProps) {
   const menuActions = [
     ...actions.filter(action => action.tone !== 'danger').map(action => renderAction(action, 'host')),
     renderAction(download, 'download'),
+    <MenuItem key="core:shortcuts" id="core:shortcuts" lead="icon-room" onAction={app.openShortcuts}>
+      {SHORTCUTS.shortcuts.label}
+    </MenuItem>,
     ...actions
       .filter(action => action.tone === 'danger')
       .map(action => renderAction(action, 'host', 'danger')),

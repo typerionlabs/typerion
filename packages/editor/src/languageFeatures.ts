@@ -30,6 +30,7 @@ import {
   renderLanguageDocs
 } from '#/languageDocs.ts';
 import {languageKeymap} from '#/languageKeymap.ts';
+import {computeEditorKey, SHORTCUTS, UNNAMED_EDITOR_KEYS} from '#/shortcuts.ts';
 import {openReferencesAt} from '#/symbolReferences.ts';
 import {openRenameAt} from '#/symbolRename.ts';
 import {defineTooltipField} from '#/tooltipField.ts';
@@ -277,7 +278,7 @@ export function cursorHover(
     }),
     field,
     languageKeymap([
-      {key: 'Mod-k Mod-i', run: show},
+      {key: UNNAMED_EDITOR_KEYS.hover, run: show},
       {
         key: 'Escape',
         run: dismiss
@@ -309,7 +310,7 @@ export function goToDefinition(service: CellLanguageService, announce: Announce)
   return [
     languageKeymap([
       {
-        key: 'F12',
+        key: computeEditorKey(SHORTCUTS.definition),
         run: view => {
           go(view, view.state.selection.main.head);
           return true;

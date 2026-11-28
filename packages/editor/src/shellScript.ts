@@ -2,6 +2,8 @@ import {parseHotkey} from '@tanstack/react-hotkeys';
 import {EARLY_PRESS_OWNER_ATTRIBUTE} from '@typerionlabs/ui';
 import {breakpoints} from '@typerionlabs/ui/breakpoints';
 
+import {SHORTCUTS} from '#/shortcuts.ts';
+
 /*
  * Types.
  */
@@ -45,7 +47,7 @@ type SidebarConfig = {
  * Constants.
  */
 
-export const SIDEBAR_HOTKEY = 'Mod+B';
+export const SIDEBAR_HOTKEY = SHORTCUTS.sidebar.keys[0];
 
 export const SIDEBAR_CHROME = {
   storageKey: 'typerion:sidebar',

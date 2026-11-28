@@ -1,11 +1,11 @@
-import type {HotkeyChord} from '@tanstack/react-hotkeys';
+import {SHORTCUTS} from '#/shortcuts.ts';
 
 /*
  * Constants.
  */
 
 /** Switches the notebook between Edit and Preview. */
-export const MODE_HOTKEY = 'Mod+E' satisfies HotkeyChord;
+export const MODE_HOTKEY = SHORTCUTS.mode.keys[0];
 
 /*
  * Helpers.

@@ -1,3 +1,4 @@
+import {useHotkey} from '@tanstack/react-hotkeys';
 import {QueryClientProvider, useQuery} from '@tanstack/react-query';
 import type {QueryClient} from '@tanstack/react-query';
 import {
@@ -21,6 +22,8 @@ import {
   restoreBrowserPreferences
 } from '#/browserPreferences.ts';
 import {createDraftSessions} from '#/draftSessions.ts';
+import {checkIsPageCovered} from '#/lib/appHotkeys.ts';
+import {SHORTCUTS} from '#/shortcuts.ts';
 import {createAppStore, useAppDispatch, useAppSelector} from '#/state/app.ts';
 import type {AppStore} from '#/state/app.ts';
 import {
@@ -31,7 +34,11 @@ import {
   settingsSectionChanged,
   selectHasOpenedSettings,
   selectIsSettingsOpen,
-  selectSettingsSection
+  selectSettingsSection,
+  shortcutsOpened,
+  shortcutsClosed,
+  selectIsShortcutsOpen,
+  selectHasOpenedShortcuts
 } from '#/state/chrome.ts';
 import type {EditorHost} from '#/types/host.ts';
 import type {PreferenceChange, Preferences} from '#/types/preferences.ts';
@@ -44,6 +51,7 @@ export type AppContextValue = {
   readonly host: EditorHost;
   readonly drafts: ReturnType<typeof createDraftSessions>;
   readonly openSettings: () => void;
+  readonly openShortcuts: () => void;
   /** The page's chosen overrides, without system-derived defaults. */
   readonly readPreferences: () => Preferences;
   /** Restores a full local snapshot without reporting an explicit edit. */
@@ -57,6 +65,9 @@ export type AppContextValue = {
 export const AppContext = createContext<AppContextValue | undefined>(undefined);
 const SettingsDialog = lazy(() =>
   import('#/SettingsDialog.tsx').then(module => ({default: module.SettingsDialog}))
+);
+const ShortcutsDialog = lazy(() =>
+  import('#/ShortcutsDialog.tsx').then(module => ({default: module.ShortcutsDialog}))
 );
 
 /*
@@ -78,6 +89,7 @@ export function AppProvider({
   const [store] = useState(createAppStore);
   const [drafts] = useState(createDraftSessions);
   const openSettings = useSettingsOpener(store, host);
+  const openShortcuts = useShortcutsOpener(store);
   const notifyChange = useEffectEvent((change: PreferenceChange) => onPreferenceChange?.(change));
   const hasChangeObserver = onPreferenceChange !== undefined;
   const readPreferences = () => readBrowserPreferences(store, window);
@@ -98,9 +110,10 @@ export function AppProvider({
   return (
     <QueryClientProvider client={queryClient}>
       <Provider store={store}>
-        <AppContext value={{host, drafts, openSettings, readPreferences, restorePreferences}}>
+        <AppContext value={{host, drafts, openSettings, openShortcuts, readPreferences, restorePreferences}}>
           {children}
           <SettingsLayer sections={host.slots?.settings} loadSections={host.slots?.loadSettings} />
+          <ShortcutsLayer />
         </AppContext>
       </Provider>
     </QueryClientProvider>
@@ -142,9 +155,72 @@ function useSettingsOpener(store: AppStore, host: EditorHost): () => void {
   };
 }
 
+/** @sideEffect Opens shortcut help after the menu restores its trigger's focus. */
+function useShortcutsOpener(store: AppStore): () => void {
+  const deferred = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.cancelAnimationFrame(deferred.current ?? 0), []);
+  const open = (): void => {
+    window.cancelAnimationFrame(deferred.current ?? 0);
+    deferred.current = window.requestAnimationFrame(() => {
+      deferred.current = window.requestAnimationFrame(() => store.dispatch(shortcutsOpened()));
+    });
+  };
+  useHotkey(
+    SHORTCUTS.shortcuts.keys[0],
+    event => {
+      if (
+        event.isComposing ||
+        event.repeat ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        checkIsPageCovered() ||
+        checkIsTypingTarget(event.composedPath()[0])
+      ) {
+        return;
+      }
+      event.preventDefault();
+      open();
+    },
+    {ignoreInputs: false, preventDefault: false, stopPropagation: false, ignoreDefaultPrevented: true}
+  );
+  return open;
+}
+
 /*
  * Helpers.
  */
+
+function checkIsTypingTarget(target: EventTarget | undefined): boolean {
+  if (!(target instanceof HTMLElement)) {
+    return false;
+  }
+  if (target.isContentEditable) {
+    return true;
+  }
+  return (
+    target.closest(
+      'input, textarea, select, [role="textbox"], [role="searchbox"], [role="combobox"], [contenteditable]'
+    ) !== null
+  );
+}
+
+function ShortcutsLayer() {
+  const isOpen = useAppSelector(selectIsShortcutsOpen);
+  const hasOpened = useAppSelector(selectHasOpenedShortcuts);
+  const dispatch = useAppDispatch();
+  if (!hasOpened) {
+    return undefined;
+  }
+  return (
+    <Suspense>
+      <ShortcutsDialog
+        isOpen={isOpen}
+        onOpenChange={isNextOpen => dispatch(isNextOpen ? shortcutsOpened() : shortcutsClosed())}
+      />
+    </Suspense>
+  );
+}
 
 function SettingsLayer({
   sections,

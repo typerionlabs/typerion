@@ -2,6 +2,18 @@
 
 Contributor reference for the behavior of the current implementation. For notebook-writing instructions, start with the [author guide](../packages/library/src/guide/start.md).
 
+## Keyboard shortcuts
+
+The notebook menu opens Keyboard shortcuts. Press `?` outside an input or editable region to open
+the same dialog. Escape closes it and restores focus.
+
+`packages/editor/src/shortcuts.ts` supplies the descriptions used by app hotkeys, custom editor
+keymaps and the dialog. Standard Undo, Redo and Comment a line keys come from the installed
+CodeMirror keymap in `editorKeymap.ts`. The drift test compares the live app registrations and
+editor keymap against the descriptions in both directions. Contextual dismissal and unnamed
+documentation and parameter gestures stay out of the list. Find and Select next match are not
+installed editor commands, so the list does not advertise them.
+
 ## Opening and diagnostics
 
 Use the [session validation rules](../AGENTS.md#toolchain) for editor changes.

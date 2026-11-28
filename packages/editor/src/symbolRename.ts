@@ -12,6 +12,7 @@ import type {EditorView} from '@codemirror/view';
 
 import {languageKeymap} from '#/languageKeymap.ts';
 import {watchPopupFocus} from '#/popupFocus.ts';
+import {computeEditorKey, SHORTCUTS} from '#/shortcuts.ts';
 import type {Announce, CellLanguageService} from '#/types/language.ts';
 
 /*
@@ -84,7 +85,7 @@ export function symbolRename(service: CellLanguageService, announce: Announce): 
     field,
     languageKeymap([
       {
-        key: 'F2',
+        key: computeEditorKey(SHORTCUTS.rename),
         run: view => {
           openRenameAt(view, view.state.selection.main.head);
           return true;

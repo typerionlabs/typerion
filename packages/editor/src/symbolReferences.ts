@@ -15,6 +15,7 @@ import type {UnfollowedReader} from '@typerionlabs/compiler';
 
 import {languageKeymap} from '#/languageKeymap.ts';
 import {watchPopupFocus} from '#/popupFocus.ts';
+import {computeEditorKey, SHORTCUTS} from '#/shortcuts.ts';
 import {defineTooltipField} from '#/tooltipField.ts';
 import type {Announce, CellLanguageService, SymbolReference, SymbolReferences} from '#/types/language.ts';
 import {link} from '#styled-system/recipes/index.js';
@@ -123,7 +124,7 @@ export function symbolReferences(service: CellLanguageService, announce: Announc
     referencesConfig.of({service, announce}),
     languageKeymap([
       {
-        key: 'Shift-F12',
+        key: computeEditorKey(SHORTCUTS.references),
         run: view => {
           openReferencesAt(view, view.state.selection.main.head);
           return true;

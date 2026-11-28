@@ -12,6 +12,8 @@ const initialState: {
   hasDrawer: boolean;
   isSettingsOpen: boolean;
   hasOpenedSettings: boolean;
+  isShortcutsOpen: boolean;
+  hasOpenedShortcuts: boolean;
   settingsSection: string | undefined;
 } = {
   sidebar: 'closed',
@@ -20,6 +22,8 @@ const initialState: {
   hasDrawer: false,
   isSettingsOpen: false,
   hasOpenedSettings: false,
+  isShortcutsOpen: false,
+  hasOpenedShortcuts: false,
   settingsSection: undefined
 };
 
@@ -57,6 +61,13 @@ export const chromeSlice = createSlice({
     settingsClosed: state => {
       state.isSettingsOpen = false;
     },
+    shortcutsOpened: state => {
+      state.isShortcutsOpen = true;
+      state.hasOpenedShortcuts = true;
+    },
+    shortcutsClosed: state => {
+      state.isShortcutsOpen = false;
+    },
     // Scroll restoration can interrupt a sheet's exit, so navigation releases its focus scope at once.
     settingsNavigated: state => {
       state.isSettingsOpen = false;
@@ -82,6 +93,8 @@ export const chromeSlice = createSlice({
     selectShellMode: state => state.mode,
     selectIsSettingsOpen: state => state.isSettingsOpen,
     selectHasOpenedSettings: state => state.hasOpenedSettings,
+    selectIsShortcutsOpen: state => state.isShortcutsOpen,
+    selectHasOpenedShortcuts: state => state.hasOpenedShortcuts,
     selectSettingsSection: state => state.settingsSection
   }
 });
@@ -92,6 +105,8 @@ export const {
   drawerOpened,
   drawerClosed,
   shellViewportChanged,
+  shortcutsOpened,
+  shortcutsClosed,
   settingsOpened,
   settingsClosed,
   settingsNavigated,
@@ -109,5 +124,7 @@ export const {
   selectShellMode,
   selectIsSettingsOpen,
   selectHasOpenedSettings,
+  selectIsShortcutsOpen,
+  selectHasOpenedShortcuts,
   selectSettingsSection
 } = chromeSlice.selectors;

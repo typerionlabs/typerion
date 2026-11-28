@@ -1,10 +1,10 @@
 import {useHotkey} from '@tanstack/react-hotkeys';
-import type {HotkeyChord} from '@tanstack/react-hotkeys';
 import {playGlyph, useIsHydrated} from '@typerionlabs/ui';
 
 import {checkIsPageCovered} from '#/lib/appHotkeys.ts';
 import {useRunValue} from '#/runStore.ts';
 import type {RunStore} from '#/runStore.ts';
+import {SHORTCUTS} from '#/shortcuts.ts';
 import type {NotebookMode, PageAction} from '#/types/chrome.ts';
 
 /*
@@ -12,7 +12,7 @@ import type {NotebookMode, PageAction} from '#/types/chrome.ts';
  */
 
 /** Runs every cell of the notebook being edited, from anywhere on the page, as the ▶ does. */
-const RUN_ALL_HOTKEY = 'Mod+Shift+Enter' satisfies HotkeyChord;
+const RUN_ALL_HOTKEY = SHORTCUTS.runAll.keys[0];
 
 /**
  * Runs every cell by its edit-mode bar action or key, unless a dialog covers the page. Both wait for

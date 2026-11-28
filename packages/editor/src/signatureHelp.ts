@@ -13,6 +13,7 @@ import type {CellSignature, CellSignatureHelp, CellSpan} from '@typerionlabs/com
 
 import {dismissDocsOnEscape, renderLanguageDocs} from '#/languageDocs.ts';
 import {languageKeymap} from '#/languageKeymap.ts';
+import {UNNAMED_EDITOR_KEYS} from '#/shortcuts.ts';
 import {defineTooltipField} from '#/tooltipField.ts';
 import type {Announce, CellLanguageService} from '#/types/language.ts';
 
@@ -187,7 +188,7 @@ export function signatureHelp(
     plugin,
     languageKeymap([
       {
-        key: 'Mod-Shift-Space',
+        key: UNNAMED_EDITOR_KEYS.signature,
         run: view => {
           view.plugin(plugin)?.request(undefined);
           return true;

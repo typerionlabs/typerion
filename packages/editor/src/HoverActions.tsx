@@ -1,6 +1,7 @@
 import type {HotkeyChord} from '@tanstack/react-hotkeys';
 import {Button, EarlyButton, KeyboardShortcut} from '@typerionlabs/ui';
 
+import {SHORTCUTS} from '#/shortcuts.ts';
 import {css} from '#styled-system/css/index.js';
 
 /*
@@ -21,11 +22,23 @@ export function HoverActions({
 }) {
   return (
     <div className={css({display: 'grid', gap: 'tip.gap'})}>
-      <HoverAction label="Go to definition" shortcut="F12" onPress={onDefinition} />
+      <HoverAction
+        label={SHORTCUTS.definition.label}
+        shortcut={SHORTCUTS.definition.keys[0]}
+        onPress={onDefinition}
+      />
       {mode === 'symbols' && (
         <>
-          <HoverAction label="Find references" shortcut="Shift+F12" onPress={onReferences} />
-          <HoverAction label="Rename…" shortcut="F2" onPress={onRename} />
+          <HoverAction
+            label={SHORTCUTS.references.label}
+            shortcut={SHORTCUTS.references.keys[0]}
+            onPress={onReferences}
+          />
+          <HoverAction
+            label={SHORTCUTS.rename.label}
+            shortcut={SHORTCUTS.rename.keys[0]}
+            onPress={onRename}
+          />
         </>
       )}
     </div>
