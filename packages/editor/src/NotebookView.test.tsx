@@ -968,7 +968,7 @@ test('two followers whose checks each pin the same package over an installed ver
   expect(page.getByRole('button', {name: 'Keep mine'}).query()).toBeNull();
 });
 
-test('a fix offered before an install does nothing to the text the install put in its cell', async () => {
+test('an install withdraws stale fixes until a fresh check offers a working fix', async () => {
   const {host, saveAsAgent} = createFollowedHost({
     id: OTHER_ID,
     text: FOLLOWED_TEXT,
@@ -987,9 +987,35 @@ test('a fix offered before an install does nothing to the text the install put i
 
   await saveAsAgent(notebook => withCellSource(notebook, 'other', installed));
   await expect.poll(() => readEditorSource('other'), {timeout: FOLLOW_QUIET_MS * 6}).toBe(installed);
+  await expect.element(fix).not.toBeInTheDocument();
+  expect(readEditorSource('other')).toBe(installed);
+
+  await vi.waitFor(() => expect(state.checks).toHaveLength(2));
+  const rechecked = state.checks[1]!;
+  expect(rechecked.notebook.cells.find(cell => cell.name === 'other')?.source).toBe(installed);
+  const insert = '\nexport const fixed = true;';
+  rechecked.resolve({
+    kind: 'checked',
+    result: {
+      ...successfulResult(rechecked.notebook),
+      problems: [
+        {
+          ...FIXABLE_PROBLEM,
+          fixes: [
+            {
+              ...FIXABLE_PROBLEM.fixes[0],
+              edits: [{from: installed.length, to: installed.length, insert}]
+            }
+          ]
+        }
+      ]
+    }
+  });
+  await expect.element(fix).toBeVisible();
   await userEvent.click(fix);
 
-  expect(readEditorSource('other')).toBe(installed);
+  const view = EditorView.findFromDOM(await readEditor('other'))!;
+  expect(view.state.doc.toString()).toBe(`${installed}${insert}`);
 });
 
 test('Retry replaces both the failed host and its iframe and forwards package URLs again', async () => {
