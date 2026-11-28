@@ -109,6 +109,11 @@ reading that document's fonts. Offscreen frames can still be loading their initi
 shifts remain observed from navigation onward. Run `records:write` when a recorded height drifts, or
 whenever the warning is convenient to clear.
 
+The TypeScript imports swatches and environment list, and phyllotaxis's comparison captions, set
+explicit line heights. Their system fonts have different `normal` line metrics across platforms.
+The line boxes retain the recorded geometry without changing a reader's font or allowing extra
+layout shift in the sizing check.
+
 `/examples/forecast`, "Live earthquakes", fetches the past day's events from USGS's public-domain feed,
 which needs no key and allows any origin, each time a reader reaches it. A failed fetch says why and
 offers Run again. Its record shows a saved answer until the live run replaces it.

@@ -207,5 +207,6 @@ canvas(({context, width, height, ink}) => {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   text-align: center;
+  line-height: 1.125rem;
 }
 ```

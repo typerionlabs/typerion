@@ -44,6 +44,7 @@ li {
   gap: 0.3rem;
   font-family: ui-monospace, monospace;
   font-size: 0.85rem;
+  line-height: 0.9375rem;
 }
 li::before {
   content: '';
@@ -459,6 +460,7 @@ dl {
   gap: 0.25rem 1rem;
   margin: 0;
   font-family: ui-monospace, monospace;
+  line-height: 1.125rem;
 }
 dt {
   color: var(--ink-grey);
@@ -537,6 +539,7 @@ li {
   gap: 0.3rem;
   font-family: ui-monospace, monospace;
   font-size: 0.85rem;
+  line-height: 0.9375rem;
 }
 li::before {
   content: '';
