@@ -1,29 +1,37 @@
 ---
 typerion: 1
-title: "Files"
-summary: "A reader's own file, read in the browser by each language's own tools."
+title: "Reader-selected files"
+summary: "Read your own table, text or photo in the browser without uploading it."
 preview: "palette"
 ---
 
 <!-- cell intro -->
-Read a reader's CSV, text file or photo with TypeScript, Python or R. The examples assume you know
-how to import another cell and draw a table or chart in your language.
+Read a file you choose from your device with TypeScript, Python or R.
+These examples assume you know how to import another cell's exports and display a table or chart.
+Choose a CSV or TSV in a language example below to replace its sample table.
 
-Choose a file or drop it on a file control. These examples read it in your browser without uploading
-it, and a reload clears the choice.
+Use **Choose a file** or drop a file on the control.
+The examples read it in your browser without uploading it, and reloading clears the choice.
+These are reader-selected files, not attached data files or files fetched from a URL.
+
+The table and photo examples show samples until you choose a file.
+The text example has no sample and waits for your choice.
 
 <!-- cell csv-intro -->
-## A table of your own
+## Read the result
 
-Each language has its own file control. Choose a CSV or TSV in the example you want to try.
-Until you do, it uses a bundled sample of monthly rain in Bergen.
+### A table
 
-Each example shows the table, a chart and a SQL summary. The chart uses the first column for labels
-and the first numeric column for bars, showing at most 60 rows.
-If the table has no rows or no numeric column, the example prints a message instead.
+Each language has its own file control.
+Until you choose a CSV or TSV, it shows the sample of monthly rain in Bergen.
+
+Each example displays a table, a bar chart and a SQL summary.
+The chart uses the first column for labels and the first numeric column for bar heights.
+It shows at most 60 rows.
+An empty table or a table without a numeric column produces a message instead of a chart.
 
 Try a file with columns `label,amount` and two rows, `First,3` and `Second,7`.
-The chart should show two bars, and the summary should describe both columns.
+Expect two bars and a summary of both columns.
 
 ```csv {#sample key=month read=""}
 month,rain_mm,rainy_days
@@ -42,10 +50,12 @@ Dec,265,21
 ```
 
 <!-- cell ts-intro -->
-### TypeScript
+#### TypeScript
 
-`file` returns a signal holding the browser's `File`. Check `isEmpty` to use the sample until a file
-is chosen, then read the file with `.get()` and parse its text with d3-dsv.
+`file` returns a signal containing the browser's `File`.
+Check `isEmpty` to use the sample before a choice.
+Once a file is chosen, read it with `.get()` and parse its text with d3-dsv.
+The filename's `.tsv` extension selects tabs rather than commas.
 
 ```ts {#ts-csv read="code output"}
 import {csvParse, tsvParse} from 'd3-dsv';
@@ -57,7 +67,7 @@ export const csv = file({accept: ['.csv', '.tsv']});
 
 type Row = Readonly<Record<string, unknown>>;
 
-// A number as a number and a blank as nothing, as pandas and R read a CSV, and the rest as text.
+// Match the other examples' missing-value handling while preserving nonnumeric text.
 function readValue(text: string): number | string | null {
   if (text.trim() === '') {
     return null;
@@ -73,7 +83,7 @@ async function readRows(chosen: File): Promise<readonly Row[]> {
   );
 }
 
-// The sample stands in until the reader chooses a file.
+// A sample keeps the table visible before a file is chosen.
 export const rows: readonly Row[] = csv.isEmpty ? sample : await readRows(csv.get());
 
 table(rows);
@@ -83,10 +93,9 @@ table(rows);
 import {chart} from 'typerion:view';
 import {rows} from 'cell:ts-csv';
 
-// A bar for each of the first rows, as many as the chart has room for, however long the file.
+// Limit the chart to a readable number of rows even when the file is large.
 const BARS = 60;
 
-// The first column along the bottom, and the first column of numbers up the side, blanks and all.
 const columns = Object.keys(rows[0] ?? {});
 const label = columns[0] ?? '';
 const measure = columns.find(
@@ -114,22 +123,24 @@ if (rows.length === 0) {
 ```
 
 ```sql {#ts-summary columns="column:text type:text min:text? max:text? distinct:number blank:number" read="code output"}
--- DuckDB's summarize describes every column of a table, whatever its columns are.
+-- Summarize the columns without assuming their names.
 select column_name as column, column_type as type, min, max, approx_unique as distinct,
   null_percentage as blank
 from (summarize select * from cell.ts_csv.rows)
 ```
 
 <!-- cell summary-reading -->
-DuckDB's `summarize` describes each column. Here `distinct` is an approximate count and `blank` is
-the percentage of missing values, so `0` means no values are missing.
+DuckDB's `summarize` describes each column in the imported table.
+Here `distinct` is an approximate count of distinct values, and `blank` is the percentage of missing values.
+A `blank` value of `0` means no values are missing.
 
 
 <!-- cell py-intro -->
-### Python
+#### Python
 
 `ui.file` returns a path-like file that pandas can read directly, or `None` before a choice.
-This example detects commas or tabs and keeps nullable whole-number columns as integers.
+The example uses the sample when no file is chosen.
+Pandas detects commas or tabs, and `convert_dtypes()` preserves integers in columns with missing values.
 
 ```py {#py-csv read="code output"}
 import pandas as pd
@@ -139,8 +150,7 @@ from cell.sample import rows
 
 csv = ui.file(accept=['.csv', '.tsv'])
 
-# The sample stands in until the reader chooses a file. sep=None tells commas from tabs, and
-# convert_dtypes keeps a column of whole numbers whole when one of them is blank.
+# Detect the separator and preserve integer columns even when some values are missing.
 frame = pd.read_csv(csv, sep=None, engine='python').convert_dtypes() if csv else pd.DataFrame(rows)
 
 table(frame)
@@ -154,11 +164,10 @@ import pandas as pd
 from typerion.view import chart
 from cell.py_csv import frame
 
-# A bar for each of the first rows, as many as the chart has room for, however long the file.
+# Limit the chart to a readable number of rows even when the file is large.
 BARS = 60
 shown = frame.head(BARS)
 
-# The first column along the bottom, and the first column of numbers up the side.
 numbers = [column for column in shown.columns if pd.api.types.is_numeric_dtype(shown[column])]
 
 if shown.empty:
@@ -180,20 +189,22 @@ from (summarize select * from cell.py_csv.frame)
 ```
 
 <!-- cell r-intro -->
-### R
+#### R
 
 `typerion::file` returns a path that `read.csv` can read, or `NULL` before a choice.
-Its `$name`, `$size` and `$type` describe the file. Here the filename's `.tsv` extension selects tabs.
+The example uses the sample when no file is chosen.
+The file's `$name`, `$size` and `$type` describe it.
+The filename's `.tsv` extension selects tabs rather than commas.
 
 ```r {#r-csv read="code output"}
 csv <- typerion::file(accept = c(".csv", ".tsv"))
 
-# The sample stands in until the reader chooses a file.
+# A sample keeps the table visible before a file is chosen.
 #' @export
 frame <- if (is.null(csv)) {
   cell.sample::rows
 } else {
-  # A blank is missing, as pandas and d3 read one.
+  # Treat empty fields as missing values, as the other examples do.
   read.csv(csv, sep = if (endsWith(csv$name, ".tsv")) "\t" else ",", na.strings = c("", "NA"))
 }
 
@@ -201,11 +212,10 @@ typerion::table(frame)
 ```
 
 ```r {#r-chart read="code output"}
-# A bar for each of the first rows, as many as the chart has room for, however long the file.
+# Limit the chart to a readable number of rows even when the file is large.
 bars <- 60
 shown <- head(cell.r_csv::frame, bars)
 
-# The first column along the bottom, and the first column of numbers up the side.
 measure <- names(shown)[vapply(shown, is.numeric, logical(1))][1]
 
 if (nrow(shown) == 0) {
@@ -225,13 +235,17 @@ from (summarize select * from cell.r_csv.frame)
 ```
 
 <!-- cell text-intro -->
-## Words in a text
+## Use it in another cell
 
-Choose a text file to count all its words and list the ten most frequent words of at least four
-characters. Try `Rain rain sunshine and clouds.`: the count is five, and `rain` appears twice.
+### Count words in a text file
 
-This example has no sample. Calling `.get()` on an empty TypeScript file control waits for a file,
-so the dependent text waits too.
+Choose a text file to count all its words.
+The table lists the ten most frequent words of at least four characters, ignoring case.
+The sentence below reads the exported `wordCount`.
+Try `Rain rain sunshine and clouds.` to get five words, with `rain` counted twice.
+
+This example has no sample.
+Calling `.get()` on an empty TypeScript file control waits for a file, so the word count waits too.
 
 ```ts {#words read="code output"}
 import {file} from 'typerion:input';
@@ -239,11 +253,11 @@ import {table} from 'typerion:view';
 
 export const notes = file({accept: ['.txt', '.md']});
 
-/** Words of this many letters or more are counted, so "the" and "and" don't fill the table. */
+/** Exclude short words such as "the" and "and" from the frequency table, not the total count. */
 const SHORTEST = 4;
 const SHOWN = 10;
 
-// Reading a file that isn't chosen yet waits for one, so this needs no check.
+// An empty control pauses here until a file is chosen.
 const words = (await notes.get().text()).toLowerCase().match(/\p{L}[\p{L}'’]*/gu) ?? [];
 export const wordCount = words.length;
 
@@ -260,14 +274,25 @@ table(
 ```
 
 <!-- cell word-count -->
-Words in it: ${cell.words.wordCount}.
+Total words: ${cell.words.wordCount}.
 
 <!-- cell palette-intro -->
-## The colors of a photo
+## Try a change
 
-Choose a JPEG, PNG or WebP photo, or take one on a phone, to find its main colors.
-Move **Colors** to change how many colors Pillow uses to redraw it. Until you choose a photo,
-the example uses the sample cat.
+### Find a photo's colors
+
+The Python example starts with a sample cat.
+Use **Choose a photo** to replace it with a JPEG, PNG or WebP photo.
+On a phone, the file control may also offer a camera.
+
+Move **Colors** to change how many colors Pillow uses to redraw the image.
+The swatches list those colors, with the most common first.
+
+## Limits
+
+A photo with fewer colors than requested produces fewer swatches and a note.
+The example resizes large photos before finding their colors, so it describes the resized image.
+Your file choice lasts only until you reload the page.
 
 ```py {#palette read="code output"}
 import base64
@@ -277,7 +302,7 @@ from PIL import Image
 import typerion.input as ui
 from typerion.view import svg
 
-# The kinds Pillow opens, so a phone hands over a JPEG rather than a photo in a kind it can't read.
+# Limit the chooser to image formats this example can open with Pillow.
 photo = ui.file(accept=['image/jpeg', 'image/png', 'image/webp'])
 MOST = 12
 colors = ui.slider(min=2, max=MOST, value=6, step=1, label='Colors')
@@ -285,15 +310,15 @@ colors = ui.slider(min=2, max=MOST, value=6, step=1, label='Colors')
 SWATCH = 64
 GAP = 8
 PER_ROW = 6
-# A photo smaller than this on its longer side is drawn larger, each of its pixels a sharp square.
+# Enlarge small images without blurring their pixels.
 SMALLEST = 160
 
-# The cat stands in until the reader chooses a photo.
+# A sample keeps the photo visible before a file is chosen.
 image = Image.open(photo or '/data/cat.webp').convert('RGBA')
 image.thumbnail((420, 420))
 asked = round(colors)
 
-# The colors come from the pixels that show, so a clear background is no color of its own.
+# Fully transparent pixels should not add a background color to the palette.
 opacity = image.getchannel('A')
 rgb = image.convert('RGB')
 showing = [pixel for pixel, alpha in zip(rgb.getdata(), opacity.getdata()) if alpha > 0] or list(rgb.getdata())
@@ -301,7 +326,7 @@ strip = Image.new('RGB', (len(showing), 1))
 strip.putdata(showing)
 redrawn = rgb.quantize(palette=strip.quantize(colors=asked), dither=Image.Dither.NONE)
 
-# The colors it is drawn in, the most of the photo first, which a photo of few colors has fewer of.
+# Rank the colors actually used, which may be fewer than requested.
 counts = redrawn.histogram(mask=opacity)[:256]
 inks = redrawn.getpalette()
 used = sorted((index for index, count in enumerate(counts) if count > 0), key=lambda index: -counts[index])
@@ -318,8 +343,7 @@ buffer = io.BytesIO()
 drawn.save(buffer, format='PNG')
 picture = base64.b64encode(buffer.getvalue()).decode()
 
-# The room the most colors take, a full row wide, the rows they fill and a line under them, whatever the
-# slider says, so the picture is drawn the same size at every count and nothing under it moves.
+# Reserve space for the largest palette so moving the slider does not shift the page.
 width, height = drawn.size
 row_width = min(found, PER_ROW) * (SWATCH + GAP) - GAP
 total_width = max(width, PER_ROW * (SWATCH + GAP) - GAP)

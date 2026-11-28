@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "notebookHash": "45dcd3e541b7c3673196ec908f05717550b446f0a29ad4e10eebf0ba206ca233",
-  "frameCssHash": "775f48eb9db286a925437d27448e2609131280e51776c66503978e8eeac6f113",
+  "notebookHash": "98dcefc8ef0639e7273be520040fbd4ce6a359f8704df768c4ad92607e7e2c23",
+  "frameCssHash": "44df0da1753ef0bf888fcf64fb0f6e786a8937375d099f12abd98215385fc286",
   "cells": [
     [
       "planets",
@@ -330,7 +330,11 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "85e588a482a9a88234a21e2cb4fbd753377def6a5dd5e7e1f21aef00b1f3dfe0"
+          "hash": "85e588a482a9a88234a21e2cb4fbd753377def6a5dd5e7e1f21aef00b1f3dfe0",
+          "image": {
+            "hash": "2e60e77d20ede5eaa3c16078c89194fa8b0fb05c197f4dc3066c58fd1e72c4ab",
+            "description": "Known moons of each planet, colored by kind, with the picked planets in full color"
+          }
         }
       }
     ],
@@ -482,15 +486,6 @@
       }
     ]
   ],
-  "omitted": [
-    "intro",
-    "reading",
-    "picking",
-    "following",
-    "kind-reading",
-    "python",
-    "r",
-    "sql",
-    "filling"
-  ]
+  "omitted": [],
+  "unfinishedOutputs": []
 }

@@ -1,16 +1,17 @@
 ---
 typerion: 1
 title: "SQL cells"
-summary: "Queries over cell tables and live values, with typed results."
+summary: "Query cell tables and filter the results with controls and chart picks."
 preview: "by-target"
 ---
 
 <!-- cell intro -->
-Query a data cell, join another cell's rows and filter the results with controls or chart picks.
-The examples use DuckDB SQL and assume you know `select`, `where` and `group by`.
+Query tables from other cells with DuckDB SQL.
+These examples assume you know `select`, `where` and `group by`.
+Read the first query's result to see how many listed missions visited each planet.
 
-The table holds a selection of robotic missions to other planets. Each query runs in the browser
-and exports its result as `rows` for later cells to read.
+The source table is a selection of robotic missions, not a complete mission history.
+Each query runs in the browser and exports its result as `rows`.
 
 ```csv {#missions key=mission set="target kind"}
 mission,target,kind,launched
@@ -30,10 +31,10 @@ Perseverance,Mars,rover,2020-07-30
 ```
 
 <!-- cell asking -->
-## Grouping a data cell
+## Query a data cell
 
-Name a data cell's table as `cell.<name>`, so this one is `cell.missions`. The query counts the
-listed missions to each target and finds the earliest launch date.
+Read a data cell's table as `cell.<name>`, here `cell.missions`.
+The query counts the listed missions to each target and finds their earliest launch date.
 
 ```sql {#by-target columns="target:text missions:number first:date" read="code output"}
 select target, count(*) as missions, min(launched) as first
@@ -43,11 +44,13 @@ order by missions desc, target
 ```
 
 <!-- cell reading -->
-## Reading a result
+## Read the result
 
-Import a SQL result's `rows` just like a data cell's. Typerion records the result's columns after a
-run and uses them to check later cells. Here the TypeScript cell finds the busiest target and the
-earliest launch.
+Mars has the most missions in this list, with four.
+Venus has the earliest launch, Mariner 2 in 1962.
+The TypeScript cell below reads those results from the query's `rows`.
+
+After a query runs, its column types are available to check cells that import the result.
 
 ```ts {#busiest read="code output"}
 import {rows} from 'cell:by-target';
@@ -58,10 +61,13 @@ export const earliest = rows.toSorted((a, b) => a.first.getTime() - b.first.getT
 ```
 
 <!-- cell chaining -->
-## A query of a query
+## Use it in another cell
 
-One SQL cell's result is a table for the next. `by-target`'s is `cell.by_target`, with the dash
-as an underscore, as Python spells it.
+### Query a result
+
+A SQL result is also a table for later SQL cells.
+Replace dashes in the cell name with underscores: `by-target` becomes `cell.by_target`.
+This query keeps targets with more than one listed mission.
 
 ```sql {#revisited columns="target:text missions:number" read="code output"}
 select target, missions
@@ -71,11 +77,12 @@ where missions > 1
 
 
 <!-- cell joining -->
-## Joining another cell's array
+### Join an exported array
 
-An exported array of objects is a table named `cell.<name>.<export>`. Here `cell.planets.distances`
-holds the target planets' mean distances from the Sun in astronomical units (AU).
-The join matches each mission to its target's distance, then shows five missions with the most distant targets in this list.
+Read an exported array of objects as `cell.<name>.<export>`.
+Here `cell.planets.distances` holds the target planets' mean distances from the Sun in astronomical units (AU).
+The join matches missions to target distances and keeps five rows with the most distant targets.
+These are distances from the Sun, not distances traveled by the spacecraft.
 
 ```ts {#planets read="code output"}
 /** Each planet's mean distance from the Sun, in astronomical units. */
@@ -98,13 +105,17 @@ limit 5
 ```
 
 <!-- cell values -->
-## Reading a value
+## Try a change
 
-Read another cell's value as `$cell.<name>.<export>`. Move **Launched since** to 2010 to keep the
-three listed missions launched that year or later, then change **Kinds** to filter them further.
+### Filter with controls
 
-The slider supplies one value and the multiselect supplies a list after `in`. DuckDB binds them
-as data, so a quote in a value cannot change the SQL.
+Read another cell's value as `$cell.<name>.<export>`.
+Set **Launched since** to 2010 to keep three listed missions.
+Then change **Kinds** to filter them further.
+Clearing every kind leaves no matching missions.
+
+The slider supplies one value, and the multiselect supplies a list after `in`.
+DuckDB binds these parameters as data, so a quote in a value cannot change the SQL.
 
 ```ts {#controls read="code output"}
 import {multiselect, slider} from 'typerion:input';
@@ -130,18 +141,20 @@ order by launched
 
 
 <!-- cell picking -->
-## Filtering with a chart pick
+### Filter with a chart pick
 
-A chart pick is a parameter too. Select **Mars** under the chart to show only its missions in the
-query below. `per-planet` becomes `per_planet` in SQL, as a cell name's dashes become underscores.
+A chart pick can also supply a query parameter.
+Under **Planets**, select **Mars** to keep its four listed missions in `to-picked`.
+Select **Mars** again to clear the pick and include every target.
 
-An axis pick with nothing selected includes every target. After `in`, it supplies the selected categories.
+After `in`, an axis pick supplies its selected categories, or all categories when nothing is picked.
+The cell name `per-planet` becomes `per_planet`, following the same dash-to-underscore rule as `by-target`.
 
 ```ts {#per-planet read="code output"}
 import {chart} from 'typerion:view';
 import {rows} from 'cell:by-target';
 
-// A click on a planet's bar picks it, and the query below keeps its missions.
+// Picking a bar filters the mission table as well as highlighting the target.
 export const planets = chart(
   {
     $schema: 'https://vega.github.io/schema/vega-lite/v6.json',
@@ -158,7 +171,7 @@ export const planets = chart(
 ```
 
 ```sql {#to-picked columns="mission:text target:text launched:date" read="code output"}
--- A chart's pick is a parameter too: after `in`, its picked planets, all of them until a reader picks.
+-- An empty chart pick includes every target, unlike an empty multiselect.
 select mission, target, launched
 from cell.missions
 where target in $cell.per_planet.planets
@@ -166,10 +179,17 @@ order by launched
 ```
 
 <!-- cell python-reading -->
-## Reading rows in Python
+## Limits
 
-Read `rows` from `cell.by_target` in Python as a list of dictionaries.
-This cell totals the mission counts from the first query.
+The counts describe only the missions listed in `missions`.
+A query runs locally in DuckDB, not against a remote database.
+Use `cell.<name>` for a table and `$cell.<name>.<export>` for a value parameter.
+
+### Read rows in Python
+
+SQL results remain available to other languages.
+Python reads `rows` from `cell.by_target` as a list of dictionaries.
+This example totals the first query's counts: 13 missions to 6 planets.
 
 ```python {#in-python read="code output"}
 from cell.by_target import rows

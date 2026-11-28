@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "notebookHash": "113db1e37926d404324254f171422f68e02a495916a180e8e42b818e0b007c8e",
-  "frameCssHash": "61a2f71a6bf463bc1fdcd61788aeef117279eb533f71a3baf2f3b917d8a35ab8",
+  "notebookHash": "7d6176eaf99c3e542ded35129f53ce3ea86855d4d49621bb6e071511cc4d6e6a",
+  "frameCssHash": "44df0da1753ef0bf888fcf64fb0f6e786a8937375d099f12abd98215385fc286",
   "cells": [
     [
       "sample",
@@ -227,7 +227,11 @@
         "controls": [],
         "display": {
           "kind": "figure",
-          "hash": "fc6bcffafaa2acf495026e773bfe7464a3a9c87a061afc5fa6a646170a081925"
+          "hash": "fc6bcffafaa2acf495026e773bfe7464a3a9c87a061afc5fa6a646170a081925",
+          "image": {
+            "hash": "94ca74565986cfada211d5eff3e7f26d18ab350f4d8ccb75331f8ac4e816ba2d",
+            "description": "bar chart of Rain mm by Month"
+          }
         }
       }
     ],
@@ -314,7 +318,12 @@
           {
             "name": "frame",
             "preview": "[{month: \"Jan\", rain_mm: 251, rainy_days: 20}, {month: \"Feb\", rain_mm: 192, rainy_days: 17}, {month: \"Mar\", rain_mm: 19…",
-            "isExpandable": true
+            "isExpandable": true,
+            "columns": [
+              "month",
+              "rain_mm",
+              "rainy_days"
+            ]
           }
         ],
         "controls": [
@@ -432,7 +441,11 @@
         "controls": [],
         "display": {
           "kind": "figure",
-          "hash": "a0614b87a742b213be6ae872e5e68cc4787e796d7c8cca29edba3a9921e4d64c"
+          "hash": "a0614b87a742b213be6ae872e5e68cc4787e796d7c8cca29edba3a9921e4d64c",
+          "image": {
+            "hash": "08147d2dc971a5f3817cfe97dd210ec67d47b206cbba0dde5414fc847890b76f",
+            "description": "Chart of rain_mm"
+          }
         }
       }
     ],
@@ -519,7 +532,12 @@
           {
             "name": "frame",
             "preview": "[{month: \"Jan\", rain_mm: 251, rainy_days: 20}, {month: \"Feb\", rain_mm: 192, rainy_days: 17}, {month: \"Mar\", rain_mm: 19…",
-            "isExpandable": true
+            "isExpandable": true,
+            "columns": [
+              "month",
+              "rain_mm",
+              "rainy_days"
+            ]
           }
         ],
         "controls": [
@@ -637,7 +655,11 @@
         "controls": [],
         "display": {
           "kind": "figure",
-          "hash": "55d08116aff0f07613e577b8436295afe019e0204acf1ff5633186a6afd24b66"
+          "hash": "55d08116aff0f07613e577b8436295afe019e0204acf1ff5633186a6afd24b66",
+          "image": {
+            "hash": "6ba6181071e46ebe4f27a1ce952da84ceb4b9ac295d1b1c6074eb67f7e01d18b",
+            "description": "Chart of rain_mm"
+          }
         }
       }
     ],
@@ -800,19 +822,15 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "cede145d24fa6ab43ef365b32b7f89fc43bb7665781cf153e363a7845121d910"
+          "hash": "cede145d24fa6ab43ef365b32b7f89fc43bb7665781cf153e363a7845121d910",
+          "image": {
+            "hash": "c88acbd7086de2b711b76da8b6d50532f45831655d8c1674f68dce51d3701b58",
+            "description": "The photo in 6 colors: #262425, #c0c2c3, #9e9d9a, #706d69, #505150, #e1e4e4"
+          }
         }
       }
     ]
   ],
-  "omitted": [
-    "intro",
-    "csv-intro",
-    "ts-intro",
-    "summary-reading",
-    "py-intro",
-    "r-intro",
-    "text-intro",
-    "palette-intro"
-  ]
+  "omitted": [],
+  "unfinishedOutputs": []
 }

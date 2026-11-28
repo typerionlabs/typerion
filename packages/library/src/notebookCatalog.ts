@@ -58,7 +58,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.textCells,
     section: 'cells',
     title: 'Text cells',
-    summary: 'What a text cell can write, with working examples.',
+    summary: 'Combine Markdown, formulas and sources with values that follow your controls.',
     load: () => import('#/notebooks/text-cells.typerion.md?raw')
   },
   {
@@ -66,7 +66,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.dataCells,
     section: 'cells',
     title: 'Data cells',
-    summary: 'What a data cell can hold, with working examples.',
+    summary: 'Create a typed table and use its rows across languages.',
     load: () => import('#/notebooks/data-cells.typerion.md?raw')
   },
   {
@@ -74,7 +74,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.sqlCells,
     section: 'cells',
     title: 'SQL cells',
-    summary: 'Queries over cell tables and live values, with typed results.',
+    summary: 'Query cell tables and filter the results with controls and chart picks.',
     load: () => import('#/notebooks/sql-cells.typerion.md?raw')
   },
   {
@@ -89,8 +89,8 @@ const NOTEBOOKS: readonly (LibraryNode & {
     kind: 'notebook',
     ...CATALOG_ADDRESSES.files,
     section: 'cells',
-    title: 'Files',
-    summary: "A reader's own file, read in the browser by each language's own tools.",
+    title: 'Reader-selected files',
+    summary: 'Read your own table, text or photo in the browser without uploading it.',
     load: () => import('#/notebooks/files.typerion.md?raw')
   },
   {
