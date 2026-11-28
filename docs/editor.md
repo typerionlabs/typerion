@@ -111,6 +111,8 @@ While a notebook control is in use, output hosts keep their tallest height and t
 control in place. The reader's own scroll still moves it. Outputs settle back after release without
 stretching the sandboxed frame.
 
+Clock buttons reserve their full 44 px touch targets without overlapping adjacent controls.
+
 A reload returns to the first visible cell and its offset in that tab. A cell fragment takes priority.
 It saves the last visible layout, before a departing document can change its media features.
 When session storage is unavailable, navigation keeps the browser's normal behavior.
@@ -193,7 +195,7 @@ dimming. After the existing 250 ms typing pause, one caption beside the result r
 changed input. The header keeps the execution status and timing, without repeating that caption.
 The output owns its caption and accessible description together, without a separate DOM-mutation effect.
 Automatic first runs keep the short loading delay, so a quick notebook opening does not flash a wider
-status through the header. Pressed runs and live reruns keep Running visible while completion timings settle.
+status through the header. Run completion appears with the new result, without a settling delay.
 Empty results reserve the run hint's wrapped height, so hydration and a quick first run do not move
 the following cell.
 Published results stay labeled after a failed first live replacement, until a successful run replaces them.

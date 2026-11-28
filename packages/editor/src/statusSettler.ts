@@ -1,7 +1,6 @@
 /*
- * A pressed run replaces the previous status at once. An automatic first run keeps the initial status
- * through a quick load, so opening a notebook does not flash a wider word through its header. Repeated
- * completion timings settle only after the runs stop.
+ * An automatic first run keeps the initial status through a quick load, so opening a notebook does not
+ * flash a wider word through its header. Completion shows with the result it describes.
  */
 
 /*
@@ -25,9 +24,6 @@ export type StatusSettler<Status> = {
 /** An automatic first run waits before showing progress to keep a quick opening still. */
 export const BUSY_DELAY_MS = 300;
 
-/** How soon after one run another must start to count as the same burst, and how long a burst must stop. */
-export const QUIET_MS = 500;
-
 /**
  * Settles what `show` receives. `now` is the clock waits are measured by, which a test can drive.
  */
@@ -38,33 +34,24 @@ export function createStatusSettler<Status>(
   const state: {
     latest: Status | undefined;
     busyTimer: ReturnType<typeof setTimeout> | undefined;
-    quietTimer: ReturnType<typeof setTimeout> | undefined;
     busySince: number | undefined;
-    lastFinishedAt: number | undefined;
   } = {
     latest: undefined,
     busyTimer: undefined,
-    quietTimer: undefined,
-    busySince: undefined,
-    lastFinishedAt: undefined
+    busySince: undefined
   };
   const showLatest = (): void => {
     state.busyTimer = undefined;
-    state.quietTimer = undefined;
     if (state.latest !== undefined) {
       show(state.latest);
     }
   };
   const cancel = (): void => {
     clearTimeout(state.busyTimer);
-    clearTimeout(state.quietTimer);
     state.busyTimer = undefined;
-    state.quietTimer = undefined;
   };
   /** @sideEffect Publishes progress and schedules deferred opening feedback. */
   const showProgress = (status: Status, phase: 'busy' | 'opening', at: number): void => {
-    clearTimeout(state.quietTimer);
-    state.quietTimer = undefined;
     state.busySince ??= at;
     if (phase === 'busy') {
       clearTimeout(state.busyTimer);
@@ -82,22 +69,8 @@ export function createStatusSettler<Status>(
         showProgress(status, phase, at);
         return;
       }
-      const startedAt = state.busySince;
       state.busySince = undefined;
       cancel();
-      if (phase !== 'finished') {
-        show(status);
-        return;
-      }
-      const isInBurst =
-        startedAt !== undefined &&
-        state.lastFinishedAt !== undefined &&
-        startedAt - state.lastFinishedAt < QUIET_MS;
-      state.lastFinishedAt = at;
-      if (isInBurst) {
-        state.quietTimer = setTimeout(showLatest, QUIET_MS);
-        return;
-      }
       show(status);
     },
     dispose: cancel
