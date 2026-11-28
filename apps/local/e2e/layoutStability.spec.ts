@@ -531,9 +531,17 @@ test('Edit and Preview keep the heading and bar controls still in both direction
   await expectStable(page);
 });
 
-test('a restored R packages data grid keeps its final box at every reload paint', async ({page}) => {
+test('a restored R packages data grid keeps its final box at every reload paint', async ({
+  page,
+  isMobile
+}) => {
   await gotoHydrated(page, '/examples/r-packages');
-  await page.getByRole('button', {name: 'Edit a copy', exact: true}).click();
+  if (isMobile) {
+    await page.getByRole('button', {name: 'More actions', exact: true}).click();
+    await page.getByRole('menuitem', {name: 'Edit a copy', exact: true}).click();
+  } else {
+    await page.getByRole('button', {name: 'Edit a copy', exact: true}).click();
+  }
   const grid = page.getByRole('grid', {name: 'Data of cell days', exact: true});
   await expect(grid).toBeVisible();
   await expect(page.locator('[data-save-state="saved"]')).toBeVisible();

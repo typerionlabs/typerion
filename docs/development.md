@@ -10,6 +10,10 @@ CI owns the full run when a change reaches `main`. A CI failure gets a separate 
 Run wider in a session only for dependencies, the lockfile, root config or shared tooling, with
 `bun run test`.
 
+Responsive end-to-end flows use the visible page controls: a phone reaches Edit a copy through
+More actions as a menu item, while desktop uses the button. Keep reload-paint assertions active
+on both layouts.
+
 The dependency graph explains the wider coverage: `runtime` consumes `ui` and `compiler`.
 `editor` and both apps consume `runtime`'s built pages, so those consumers belong in CI's full run,
 even when a local change needs only a component's tests.
