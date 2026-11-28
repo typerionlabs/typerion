@@ -1,21 +1,20 @@
 ---
 typerion: 1
 title: "Diagrams"
-summary: "Sequences, flowcharts and graphs, in Mermaid and Graphviz."
+summary: "Write sequences and graphs as text, with labels that follow your data."
 ---
 
 <!-- cell intro -->
-Draw diagrams in text cells and put live values in their labels. Start with
-[Text cells](/examples/text-cells) if Markdown fences or live values are new to you.
-
-Use Mermaid for sequences and flowcharts, or Graphviz for dense graphs. Each example shows its
-source above the diagram.
+Draw sequences, flowcharts and graphs in text cells with Mermaid or Graphviz.
+Start with [Text cells](/examples/text-cells) if Markdown fences or live values are new to you.
+Compare each diagram's source with its drawing to see how text defines participants, nodes and connections.
 
 <!-- cell sequence -->
-## A sequence, in Mermaid
+## A sequence in Mermaid
 
-A sequence diagram shows messages in order. Here a reader searches a recorded table and changes a
-control before those cells have run live.
+A sequence diagram shows messages between participants in time order.
+This example follows a reader opening a notebook, searching a table and changing a control.
+Put the diagram inside a Markdown fence marked `mermaid`, with `sequenceDiagram` on its first line.
 
 <!-- cell opening {read="code output"} -->
 ```mermaid
@@ -36,17 +35,21 @@ sequenceDiagram
 ```
 
 <!-- cell opening-notes -->
-The page arrives with recorded values and controls, plus figure sizes that reserve space while
-drawings load. Cell code runs on the sandbox's separate origin as cells approach the screen or other
-cells need their exports.
+## Read the sequence
 
-A recorded table can answer a search before its cell runs live. On its first query, the page fetches
-the whole table as a file and searches it locally. Later queries reuse that file.
+Each `participant` declaration names a column.
+Messages run from top to bottom, with `->>` drawing a solid arrow and `-->>` drawing a dashed arrow.
+The text after `:` labels the message.
+An arrow back to the same participant, such as `Page->>Page`, shows a step it handles itself.
+`Note over Sandbox` adds a note to that participant's column.
 
-A control change made before its cell runs stays visible and is applied when the live control is ready.
-Python starts when a cell needs it, including through an imported notebook.
-On a fast connection with data saving off, the page can prepare Python after load and idle when a
-Python-dependent section approaches.
+The sequence's last message returns live output with the reader's earlier control change.
+Its messages are authored text, not a trace of this notebook running.
+
+## Use data in labels
+
+The planet table supplies the two diagrams with live labels.
+The `counts` cell reads its rows and exports counts for the flowchart and moon labels for the planet graph.
 
 ```csv {#planets key=name set=kind}
 name,kind,rings,moons
@@ -77,10 +80,18 @@ export const moons = Object.fromEntries(
 ```
 
 <!-- cell live -->
-## Live values, in Mermaid
+## Live values in Mermaid
 
-A label can hold a live value, as a sentence can. Each count below comes from the cell above, so the
-diagram follows the table. Choose **Edit a copy** and uncheck Saturn's `rings` to watch both counts change.
+The flowchart reads the `counts` cell's exports with expressions such as `${cell.counts.withRings}`.
+`flowchart LR` arranges the nodes from left to right, and `-->` connects them.
+The ringed planets split into gas giants and ice giants.
+
+Live values work only in plain quoted flowchart node labels, such as `ringed["${cell.counts.withRings} with rings"]`.
+Keep node names, arrows and diagram structure in the authored text.
+
+Choose **Edit a copy** to enter Edit mode, then uncheck Saturn's `rings` in the planet table.
+The count with rings falls from four to three, and the gas giant count falls from two to one.
+The total of eight planets and the ice giant count stay unchanged.
 
 <!-- cell pipeline {read="code output"} -->
 ```mermaid
@@ -91,12 +102,18 @@ flowchart LR
 ```
 
 <!-- cell dense -->
-## A dense graph, in Graphviz
+## A graph in Graphviz
 
-Graphviz lays out a big, tangled graph well. Here are the 24 divisors of 360, which is 72 × 5: on the
-left the divisors of 72, and on the right five times each. Each divisor is joined to those it makes
-when multiplied by 2 (solid), 3 (dashed) or 5 (dotted), and each row holds the divisors with the same
-number of prime factors, counted with repeats, so 12 = 2 × 2 × 3 sits a row above 24.
+Graphviz uses a Markdown fence marked `dot`.
+This graph contains the 24 divisors of 360, which is 72 × 5.
+The two `subgraph` blocks group the divisors of 72 on the left and five times each on the right.
+
+An edge connects each divisor to a multiple by 2, 3 or 5.
+Solid edges multiply by 2, dashed edges by 3 and dotted edges by 5.
+`arrowhead=none` hides the arrowheads without removing the direction used for layout.
+
+Each row groups divisors with the same number of prime factors, counting repeats.
+For example, 12 = 2 × 2 × 3 sits one row above 24 = 2 × 2 × 2 × 3.
 
 <!-- cell divisors {read="code output"} -->
 ```dot
@@ -122,11 +139,18 @@ digraph {
 ```
 
 <!-- cell moons-intro -->
-## Live values, in Graphviz
+## Live values in Graphviz
 
-The planets are grouped by kind, with their known moons as of June 2026 [@jupiterMoons; @saturnMoons; @uranusMoons; @neptuneMoons].
-The nodes and groups are written in the fence, while the labels read the table through `cell.counts.moons`.
-In **Edit a copy**, change Saturn's moon count and watch its label follow.
+The planet graph groups planets by kind, with their known moons as of June 2026 [@jupiterMoons; @saturnMoons; @uranusMoons; @neptuneMoons].
+Each `label` reads the table through `cell.counts.moons`, and `\n` puts the moon count on a second line.
+The nodes and groups stay as written.
+
+Live values work only inside quoted text labels: `label`, `xlabel`, `headlabel` or `taillabel`.
+They cannot add nodes, edges or HTML labels.
+The `style=invis` edges in this example keep the planets in order without drawing connections.
+
+In Edit mode, change Saturn's moon count in the planet table.
+Its label updates, while the other planets keep their labels.
 
 <!-- cell moons {read="code output"} -->
 ```dot

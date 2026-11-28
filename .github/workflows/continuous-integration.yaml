@@ -23,7 +23,7 @@ env:
   PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ github.workspace }}/ci-reports/playwright-results.json
   PLAYWRIGHT_HTML_OUTPUT_DIR: ${{ github.workspace }}/ci-reports/playwright-report
   PLAYWRIGHT_HTML_OPEN: never
-  PLAYWRIGHT_GLOBAL_TIMEOUT_MS: '780000'
+  PLAYWRIGHT_GLOBAL_TIMEOUT_MS: '1800000'
 
 jobs:
   static:
@@ -65,7 +65,7 @@ jobs:
   suites:
     name: ${{ matrix.suite }} ${{ matrix.shard }}
     runs-on: ubuntu-latest
-    timeout-minutes: 18
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       max-parallel: 13
@@ -107,16 +107,23 @@ jobs:
             bun run --cwd "$package" test --bail=20 --maxWorkers=2 || status=1
           done
           exit "$status"
+      - if: failure()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: suite-${{ matrix.suite }}-${{ strategy.job-index }}-${{ github.run_attempt }}
+          retention-days: 3
+          include-hidden-files: true
+          path: packages/*/.vitest/attachments
 
   e2e:
-    name: E2e ${{ matrix.shard }}/6
+    name: E2e ${{ matrix.shard }}/12
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     strategy:
       fail-fast: false
-      max-parallel: 6
+      max-parallel: 12
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -128,7 +135,7 @@ jobs:
       - name: Run desktop, phone and WebKit specs
         env:
           SHARD: ${{ matrix.shard }}
-        run: bun run --cwd apps/local e2e --shard="$SHARD/6" --workers=2 --max-failures=20 --global-timeout="$PLAYWRIGHT_GLOBAL_TIMEOUT_MS" --reporter=list,json,html,./e2e/testAssets.reporter.ts
+        run: bun run --cwd apps/local e2e --shard="$SHARD/12" --workers=1 --max-failures=20 --global-timeout="$PLAYWRIGHT_GLOBAL_TIMEOUT_MS" --reporter=list,json,html,./e2e/testAssets.reporter.ts
       - if: always()
         uses: $/.github/actions/playwright-summary
       - if: failure()
@@ -143,7 +150,7 @@ jobs:
   built:
     name: Built first-load and reader checks
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v7.0.1
         with:

@@ -232,7 +232,8 @@ test('native Python and R Plotly figures paint under display CSP and retain thei
   await page.addInitScript(observeScenePaint, MIN_RED_PIXELS);
   await openNotebookText(page, 'plotly.typerion.md', NOTEBOOK);
   const displayResponse = page.waitForResponse(
-    response => new URL(response.url()).pathname === '/display.html'
+    response => new URL(response.url()).pathname === '/display.html',
+    {timeout: LANGUAGE_LOAD_MS}
   );
   await runCell(page, 'scene');
   const policy = (await displayResponse).headers()['content-security-policy'];

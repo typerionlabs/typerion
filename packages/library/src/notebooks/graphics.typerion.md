@@ -1,35 +1,37 @@
 ---
 typerion: 1
 title: "Web graphics"
-summary: "Four ways to draw in a browser: Canvas 2D, SVG, PixiJS, and three.js."
+summary: "Compare how four drawing APIs update a ring from one shared value."
 preview: "three"
 ---
 
 <!-- cell intro -->
-Draw a signal-driven ring with Canvas 2D, SVG, PixiJS or three.js.
+Draw a ring that follows a shared value with Canvas 2D, SVG, PixiJS or three.js.
 These examples assume you know TypeScript, HTML and CSS, plus the drawing API you want to use.
+Move **Level** to change the filled percentage in all four rings.
 
 ## A shared signal
 
-Move **Level** to compare how the four rings respond.
-Each drawing imports the same slider from this cell and reads its current percentage with `level.get()`.
+Each drawing imports the `level` signal from this cell and reads its current percentage with `level.get()`.
+Start with Canvas 2D for a drawing callback, or SVG to update shapes in the document.
+The PixiJS and three.js examples show how to connect a package's renderer to the same signal.
 
 ```ts {#level read="code output"}
 import {slider} from 'typerion:input';
 
-/** The one value every ring below is filled to. */
 export const level = slider({label: 'Level', min: 0, max: 100, value: 64, step: 1, unit: '%'});
 ```
 
 <!-- cell canvas-drawing -->
 ## Canvas 2D
 
-`canvas` redraws when a signal read inside its callback changes.
+`canvas` calls your drawing function again when a signal read inside it changes.
 Typerion supplies the drawing dimensions and theme colors, clears the canvas and handles pixel density.
-This callback paints the faint track first, then the filled arc.
+The callback paints the faint track first, then the filled arc.
 
-Open the **HTML** tab to see the view shell's `<canvas data-view>`, and **CSS** to see its sizing.
-Copy those with the TypeScript when you reuse the example.
+The view shell is the HTML and CSS attached to a code cell.
+Open **HTML** to see its `<canvas data-view>` element, then **CSS** to see its sizing.
+Copy the HTML and CSS with the TypeScript when you reuse the example.
 
 ```ts {#canvas read="code output"}
 import {canvas, caption} from 'typerion:view';
@@ -39,7 +41,7 @@ const TRACK_WIDTH = 32;
 const TRACK_ALPHA = 0.15;
 const START = -Math.PI / 2;
 
-// The host keeps the canvas sharp and clears it, and draws again when the slider moves or the theme flips.
+// Keep `level.get()` inside the callback so a change redraws without running the whole cell.
 canvas(({context, width, height, color}) => {
   const radius = Math.min(width, height) / 2 - TRACK_WIDTH;
   context.lineWidth = TRACK_WIDTH;
@@ -54,7 +56,7 @@ canvas(({context, width, height, color}) => {
   context.stroke();
 });
 
-caption('Canvas 2D, the browser\'s own: a drawing of pixels, made again whenever the slider moves.');
+caption('Canvas 2D redraws the track and filled arc when Level changes.');
 ```
 
 ```html {for=canvas}
@@ -74,28 +76,29 @@ canvas {
 <!-- cell svg-drawing -->
 ## SVG
 
-Create the circles once in the view shell's `<div data-view>`, then update the filled circle's `stroke-dasharray` inside an `effect`.
-`pathLength="100"` lets the dash length use the slider's percentage directly.
-The shell's CSS sets the stroke color and width.
+`view` is the view shell's element marked with `data-view`, here a `<div>`.
+Create two circles inside it once, then use an `effect` to update the filled circle's `stroke-dasharray`.
+The `effect` runs again when `level` changes.
+
+`pathLength="100"` lets the dash length use the percentage directly.
+The view shell's CSS sets the stroke color and width.
 
 ```ts {#svg read="code output"}
 import {effect} from 'typerion:signal';
 import {caption, view} from 'typerion:view';
 import {level} from 'cell:level';
 
-// The ring is two circles in markup, colored and sized by the shell's CSS.
 view.innerHTML = `<svg viewBox="0 0 320 320" data-ink="orange" role="img" aria-label="A ring filled to the level">
   <circle class="track" cx="160" cy="160" r="128" />
   <circle class="fill" cx="160" cy="160" r="128" pathLength="100" transform="rotate(-90 160 160)" />
 </svg>`;
 const fill = view.querySelector('.fill');
 
-// Following the slider is setting one attribute: a dash as long as the level, on a circle 100 long.
 effect(() => {
   fill?.setAttribute('stroke-dasharray', `${level.get()} 100`);
 });
 
-caption('SVG, the browser\'s own: two circles in markup, colored by CSS, and the slider sets one attribute.');
+caption('SVG keeps both circles and changes the filled circle\'s dash length when Level changes.');
 ```
 
 ```html {for=svg}
@@ -123,12 +126,13 @@ circle {
 <!-- cell pixi-drawing -->
 ## PixiJS
 
-Import `pixi.js` by name; Typerion loads the npm package.
-PixiJS creates its own canvas, so this cell uses `size` to resize it and `theme` to refresh its color.
-The `effect` tracks those signals along with `level`, then calls `app.render()` after drawing the ring.
+Import `pixi.js` by name to load the npm package.
+Append the canvas PixiJS creates to `view`.
+The `size` signal supplies its dimensions, and `theme` tells the drawing when to read its color again.
 
-`autoStart: false` keeps PixiJS's animation loop stopped between changes.
-The cleanup returned by the first `effect` destroys the application when the cell runs again.
+An `effect` tracks these signals along with `level`, redraws the ring and calls `app.render()`.
+`autoStart: false` stops the animation loop, so the ring renders only when needed.
+The first `effect` returns a cleanup function that destroys the application when the cell runs again.
 
 ```ts {#pixi read="code output"}
 import {Application, Graphics} from 'pixi.js';
@@ -140,8 +144,7 @@ const TRACK_FRACTION = 0.1;
 const TRACK_ALPHA = 0.15;
 const START = -Math.PI / 2;
 
-// PixiJS draws with the graphics card. It starts stopped, so it draws when the slider moves, not
-// sixty times a second.
+// Render on changes instead of keeping an animation loop running.
 const app = new Application();
 await app.init({
   antialias: true,
@@ -157,7 +160,7 @@ effect(() => () => app.destroy(true));
 const ring = new Graphics();
 app.stage.addChild(ring);
 
-// Read the theme color again when `theme` changes.
+// Read the CSS color inside the effect so theme changes refresh it.
 view.dataset.ink = 'green';
 effect(() => {
   theme.get();
@@ -167,7 +170,7 @@ effect(() => {
   const radius = width / 2 - trackWidth;
   const center = width / 2;
   app.renderer.resize(width, width);
-  // An arc joins on from wherever the pen last stopped, so the pen moves to its start first.
+  // Move to the arc's start to avoid joining it to the track.
   ring
     .clear()
     .circle(center, center, radius)
@@ -178,7 +181,7 @@ effect(() => {
   app.render();
 });
 
-caption('PixiJS: shapes in 2D on the graphics card, drawn again when the slider moves.');
+caption('PixiJS redraws the ring and renders its canvas when Level, size or theme changes.');
 ```
 
 ```html {for=pixi}
@@ -203,9 +206,10 @@ canvas {
 <!-- cell three-drawing -->
 ## three.js
 
-The same `size` and `theme` signals feed a 3D scene with a camera and lights.
-Its `effect` rebuilds the filled arc and renders the scene when the slider changes.
-Drag the ring to turn it, then scroll over it to zoom: `ArcballControls` renders again when the camera moves.
+The same `level`, `size` and `theme` signals update a 3D scene with a camera and lights.
+An `effect` rebuilds the filled arc and renders the scene when any of those signals changes.
+Drag the ring to turn it, then scroll over it to zoom.
+`ArcballControls` renders the scene again when the camera moves.
 
 ```ts {#three read="code output"}
 import * as THREE from 'three';
@@ -217,12 +221,11 @@ import {level} from 'cell:level';
 const RADIUS = 1;
 const TUBE = 0.2;
 const FIELD_OF_VIEW = 35;
-// The ring opens a little wider than the flat rings above, which are 216 pixels across, but never
-// wider than this share of the view's height, so it fits a phone's shorter view.
+// Limit the opening width by the view's height so the ring fits on shorter screens.
 const OPENING_WIDTH_PX = 240;
 const MAX_HEIGHT_SHARE = 0.8;
 const TRACK_OPACITY = 0.15;
-// Tipped back, so the ring reads as a solid and not a flat circle.
+// Tilt the ring so its depth is visible.
 const TILT = -0.6;
 
 const renderer = new THREE.WebGLRenderer({antialias: true, alpha: true});
@@ -235,28 +238,26 @@ const track = new THREE.Mesh(
   new THREE.MeshStandardMaterial({transparent: true, opacity: TRACK_OPACITY})
 );
 const fill = new THREE.Mesh(new THREE.TorusGeometry(RADIUS, TUBE, 24, 96), new THREE.MeshStandardMaterial());
-// A torus's arc starts on the right and runs counterclockwise. Turned a quarter and seen from behind, it
-// starts at the top and runs clockwise, like the rings above.
+// Rotate the torus so its arc starts at the top and runs clockwise, like the flat rings.
 const ring = new THREE.Group().add(track, fill);
 ring.rotation.set(TILT, Math.PI, Math.PI / 2);
 
 const light = new THREE.DirectionalLight('white', 2.5);
 light.position.set(2, 3, 4);
 const scene = new THREE.Scene().add(ring, light, new THREE.AmbientLight('white', 1));
-// The camera stands back as far as puts the ring at its opening width in the view's height. It is
-// placed once, since the controls take their measure of the scene from it.
+// Set the initial camera distance once because the controls use it as their reference.
 const camera = new THREE.PerspectiveCamera(FIELD_OF_VIEW, 16 / 9, 0.1, 100);
 const halfView = Math.tan(THREE.MathUtils.degToRad(FIELD_OF_VIEW / 2));
 const openingHeight = size.get().height || OPENING_WIDTH_PX;
 const openingWidth = Math.min(OPENING_WIDTH_PX, openingHeight * MAX_HEIGHT_SHARE);
 camera.position.set(0, 0, ((RADIUS + TUBE) * openingHeight) / (openingWidth * halfView));
-// Drag to turn the ring any way at all, and pinch or scroll to bring it closer.
+// Camera controls render on interaction without an animation loop.
 const controls = new ArcballControls(camera, renderer.domElement, scene);
 controls.setGizmosVisible(false);
 controls.addEventListener('change', () => renderer.render(scene, camera));
 effect(() => () => controls.dispose());
 
-// The ring takes an ink, read off the view, which wears it, each time the theme flips.
+// Read the CSS color inside the effect so theme changes refresh it.
 view.dataset.ink = 'violet';
 effect(() => {
   theme.get();
@@ -272,7 +273,7 @@ effect(() => {
   renderer.render(scene, camera);
 });
 
-caption('three.js: a scene in 3D, with a camera and lights, drawn on the graphics card. Drag to turn it.');
+caption('three.js rebuilds the filled arc when Level changes. Drag to rotate the ring or scroll to zoom.');
 ```
 
 ```html {for=three}
@@ -296,10 +297,18 @@ canvas:active {
 ```
 
 <!-- cell choosing -->
-## Change a drawing
+## Try a change
 
-In edit mode, change `TRACK_ALPHA` in the Canvas 2D cell from `0.15` to `0.3` and run that cell.
-Only the blue ring's faint track becomes darker. Move **Level** again to check that all four drawings still follow it.
+Choose **Edit a copy** to enter Edit mode.
+In the Canvas 2D cell, change `TRACK_ALPHA` from `0.15` to `0.3` and run that cell.
+Only the blue ring's faint track becomes darker.
+Move **Level** again to check that all four drawings still follow it.
+
+## Limits
+
+Canvas 2D and SVG need no imported drawing package.
+PixiJS and three.js use WebGL in these examples, so they need a browser with WebGL available.
+These examples handle canvas sizing and renderer cleanup explicitly rather than using the `canvas` helper.
 
 ```toml {.lock}
 [npm]

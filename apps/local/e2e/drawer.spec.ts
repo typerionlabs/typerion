@@ -55,7 +55,13 @@ summary: A kept row for the real drawer handoff.
  * Tests.
  */
 
-test.use({hasTouch: true, viewport: VIEWPORT, reducedMotion: 'no-preference'});
+// Compare the same grayscale text rendering before and after the drawer becomes a composited layer.
+test.use({
+  hasTouch: true,
+  viewport: VIEWPORT,
+  reducedMotion: 'no-preference',
+  launchOptions: {args: ['--disable-lcd-text']}
+});
 
 test('an early touch opens the drawer and the native drawer takes over without leaving the page inert', async ({
   page

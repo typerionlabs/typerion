@@ -54,12 +54,16 @@ not the active run.
 
 Static checks and tests start together, subject to the account's 20-job limit. Static checks cover
 format, lint, types, comment formatting, fallow and the Actions lockfile. The test matrix has six
-runtime shards, four editor shards, UI, Python, the remaining package suites, six local e2e shards
+runtime shards, four editor shards, UI, Python, the remaining package suites, twelve local e2e shards
 across the configured desktop, phone and WebKit projects, and built first-load checks.
-The configured functional suites keep their existing `@timing` exclusions.
+Functional suites exclude `@timing`, including the navigation indicator's delay and minimum lifetime.
+Run those measurements through `e2e:timing` on a steady machine.
 Shards continue independently after another shard fails. Each test command stops at 20 failures
-(`--bail=20` in Vitest, `--max-failures=20` in Playwright), with at most two workers.
-Playwright stops a shard after 13 minutes so its reporters can finish before the job timeout.
+(`--bail=20` in Vitest, `--max-failures=20` in Playwright). Vitest uses at most two workers.
+Each local e2e shard uses one worker, so two interpreter-heavy files never compete on one runner.
+Playwright stops a shard after 30 minutes, leaving five minutes for setup and failure reporting
+within the 35-minute job limit. Unit and browser jobs also have a 35-minute limit. These are
+failure bounds, not performance budgets. The first cold Linux run exceeded the original bounds.
 A static failure requests ordinary run cancellation with `gh run cancel`. Only the static job has
 `actions: write`. Test failures never cancel sibling shards.
 
@@ -90,10 +94,18 @@ Do not make this post-promotion job a required pre-merge check: it cannot run be
 and documentation path filters can skip it. A documentation-only `main` commit needs a manually
 dispatched full run before it is eligible for deployment.
 
-Failure artifacts retain traces and an HTML report for three days. Linux jobs cache Bun packages,
+Failure artifacts retain Playwright traces and HTML reports, plus Vitest browser failure screenshots,
+for three days. Linux jobs cache Bun packages,
 version-keyed Playwright browsers and `~/.cache/typerion-test-assets`. The preparation step fills
-and verifies the asset cache. Shards use `fill` mode so a new allowlisted request can populate a
-missing entry without weakening content-pin checks.
+and verifies the asset cache, including IPython's pinned dependency closure. Shards use `fill`
+mode so new allowlisted requests can fill missing entries without weakening content-pin checks.
+Chromium uses a certificate-pinned local
+proxy to preserve browser caching. WebKit uses context routing: Linux WebKit does not honor
+`ignoreHTTPSErrors` for every cross-origin frame request through the proxy.
+Linux WebKit's emulated user agent matches its native Linux platform, keeping app shortcuts and
+Playwright's `ControlOrMeta` modifier consistent.
+The drawer appearance spec disables Chromium's LCD text rendering so a layer handoff compares
+the same grayscale antialiasing without raising its pixel-difference threshold.
 
 The static job prints `bun run gate -- <base-ref> --plan` in the summary, using the previous
 successful `main` push run's commit. It reports a missing baseline on the first run. This is

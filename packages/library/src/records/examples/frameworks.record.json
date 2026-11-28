@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "notebookHash": "9331af0b33d3ff62782b85fc3a8d788fa36bc7bf57a89f37abe166ce35c6b3e3",
-  "frameCssHash": "775f48eb9db286a925437d27448e2609131280e51776c66503978e8eeac6f113",
+  "notebookHash": "a1de5e0df67a21be1de3fff327348b956f266e1b1716c6c2fc14ce4aa7a69047",
+  "frameCssHash": "44df0da1753ef0bf888fcf64fb0f6e786a8937375d099f12abd98215385fc286",
   "cells": [
     [
       "level",
@@ -41,7 +41,7 @@
       {
         "logs": [],
         "omittedLogs": 0,
-        "caption": "React, through typerion:react: useSignal reads the slider, and mount renders into the view.",
+        "caption": "React reads both shared signals with useSignal. The buttons write changes back with set().",
         "sizing": {
           "view": [
             {
@@ -66,7 +66,7 @@
       {
         "logs": [],
         "omittedLogs": 0,
-        "caption": "No framework: the DOM, and an effect that updates it.",
+        "caption": "The plain DOM uses an effect to update both values. Click handlers write to the shared signals.",
         "sizing": {
           "view": [
             {
@@ -91,7 +91,7 @@
       {
         "logs": [],
         "omittedLogs": 0,
-        "caption": "Vue, with a ref that an effect keeps in step with the slider.",
+        "caption": "Vue reads refs kept in sync by an effect. The buttons write to the shared signals.",
         "sizing": {
           "view": [
             {
@@ -116,7 +116,7 @@
       {
         "logs": [],
         "omittedLogs": 0,
-        "caption": "Solid, with a signal of its own that an effect keeps in step with the slider.",
+        "caption": "Solid reads local signals kept in sync by an effect. The buttons write to the shared signals.",
         "sizing": {
           "view": [
             {
@@ -141,7 +141,7 @@
       {
         "logs": [],
         "omittedLogs": 0,
-        "caption": "lit-html, the templates under Lit, rendered from an effect.",
+        "caption": "lit-html renders both values from an effect. Click bindings write to the shared signals.",
         "sizing": {
           "view": [
             {
@@ -162,13 +162,6 @@
       }
     ]
   ],
-  "omitted": [
-    "intro",
-    "react-bridge",
-    "dom-bridge",
-    "vue-bridge",
-    "solid-bridge",
-    "lit-bridge",
-    "adding-one"
-  ]
+  "omitted": [],
+  "unfinishedOutputs": []
 }

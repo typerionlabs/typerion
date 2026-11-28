@@ -82,7 +82,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.diagrams,
     section: 'cells',
     title: 'Diagrams',
-    summary: 'Sequences, flowcharts and graphs, in Mermaid and Graphviz.',
+    summary: 'Write sequences and graphs as text, with labels that follow your data.',
     load: () => import('#/notebooks/diagrams.typerion.md?raw')
   },
   {
@@ -215,7 +215,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.frameworks,
     section: 'web',
     title: 'Web UI frameworks',
-    summary: 'React, Vue, Solid and lit-html, beside the plain DOM, all following one slider.',
+    summary: 'Keep five views in sync as each reads and changes the same two values.',
     load: () => import('#/notebooks/frameworks.typerion.md?raw')
   },
   {
@@ -223,7 +223,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.graphics,
     section: 'web',
     title: 'Web graphics',
-    summary: 'Four ways to draw in a browser: Canvas 2D, SVG, PixiJS, and three.js.',
+    summary: 'Compare how four drawing APIs update a ring from one shared value.',
     load: () => import('#/notebooks/graphics.typerion.md?raw')
   }
 ];

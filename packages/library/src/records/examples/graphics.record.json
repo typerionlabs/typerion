@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "notebookHash": "a71ed3879fe6c47698f6d7f1d27987877e83246dac7d8a58ec4dfcfbf6acb590",
-  "frameCssHash": "775f48eb9db286a925437d27448e2609131280e51776c66503978e8eeac6f113",
+  "notebookHash": "1a9c9766f7ea8cceb5546e5dc3fbb5cd051868cb4220fe0b09d8cbbc90f20a24",
+  "frameCssHash": "44df0da1753ef0bf888fcf64fb0f6e786a8937375d099f12abd98215385fc286",
   "cells": [
     [
       "level",
@@ -37,7 +37,7 @@
       {
         "logs": [],
         "omittedLogs": 0,
-        "caption": "Canvas 2D, the browser's own: a drawing of pixels, made again whenever the slider moves.",
+        "caption": "Canvas 2D redraws the track and filled arc when Level changes.",
         "sizing": {
           "view": [
             {
@@ -67,7 +67,7 @@
       {
         "logs": [],
         "omittedLogs": 0,
-        "caption": "SVG, the browser's own: two circles in markup, colored by CSS, and the slider sets one attribute.",
+        "caption": "SVG keeps both circles and changes the filled circle's dash length when Level changes.",
         "sizing": {
           "view": [
             {
@@ -97,7 +97,7 @@
       {
         "logs": [],
         "omittedLogs": 0,
-        "caption": "PixiJS: shapes in 2D on the graphics card, drawn again when the slider moves.",
+        "caption": "PixiJS redraws the ring and renders its canvas when Level, size or theme changes.",
         "sizing": {
           "view": [
             {
@@ -127,7 +127,7 @@
       {
         "logs": [],
         "omittedLogs": 0,
-        "caption": "three.js: a scene in 3D, with a camera and lights, drawn on the graphics card. Drag to turn it.",
+        "caption": "three.js rebuilds the filled arc when Level changes. Drag to rotate the ring or scroll to zoom.",
         "sizing": {
           "view": [
             {
@@ -148,12 +148,6 @@
       }
     ]
   ],
-  "omitted": [
-    "intro",
-    "canvas-drawing",
-    "svg-drawing",
-    "pixi-drawing",
-    "three-drawing",
-    "choosing"
-  ]
+  "omitted": [],
+  "unfinishedOutputs": []
 }
