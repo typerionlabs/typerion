@@ -1318,7 +1318,6 @@ describe('held manifest sources', () => {
             frameKey: 0,
             runId: 2,
             scope: 'all',
-            names: [],
             signatureByCell: new Map(),
             previous: NO_RUN.cells
           }

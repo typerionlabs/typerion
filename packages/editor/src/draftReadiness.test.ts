@@ -2,7 +2,8 @@ import {describe, expect, it} from 'vitest';
 
 import {deriveDraftReadiness, INITIAL_DRAFT_OBSERVATION} from '#/draftReadiness.ts';
 import type {DraftObservation} from '#/draftReadiness.ts';
-import {IDLE_RUN, NO_RUN} from '#/runStates.ts';
+import {prepareRunSignatures, prepareRunSources} from '#/readerProgram.ts';
+import {applyRuntimeMessage, IDLE_RUN, NO_RUN} from '#/runStates.ts';
 
 /*
  * Constants.
@@ -34,7 +35,6 @@ const observation: DraftObservation = {
     frameKey: 0,
     runId: 1,
     scope: 'near',
-    names: settled.names,
     signatureByCell,
     previous: new Map()
   }
@@ -109,7 +109,7 @@ describe('draft readiness', () => {
     const cells = new Map(
       settled.names.map(name => [name, {...IDLE_RUN, status: 'finished' as const, completedRevision: 1}])
     );
-    const run = {...NO_RUN, cells};
+    const run = {...NO_RUN, cells, lastRunSignatureByCell: signatureByCell};
     const edited = {...observation, revision: 2};
     expect(deriveDraftReadiness(edited, run, 0, NO_DIAGRAMS).run.freshness).toBe('stale');
     const checked = {...edited, settled: {...settled, revision: 2}};
@@ -123,11 +123,75 @@ describe('draft readiness', () => {
     expect(deriveDraftReadiness(changedCheck, run, 0, NO_DIAGRAMS).run.freshness).toBe('stale');
     const blocked = {...checked, settled: {...checked.settled, signatureByCell: undefined}};
     expect(deriveDraftReadiness(blocked, run, 0, NO_DIAGRAMS).run.freshness).toBe('stale');
+    const refused = {...checked, settled: {...checked.settled, blockedReason: 'Input unavailable'}};
+    expect(deriveDraftReadiness(refused, run, 0, NO_DIAGRAMS).run.freshness).toBe('stale');
+  });
+
+  it('keeps a single-cell run current after checked plain text edits and moves', () => {
+    const partial = {
+      ...observation,
+      admission: {...observation.admission!, scope: 'all' as const}
+    };
+    const pending = prepareRunSignatures(prepareRunSources(NO_RUN, 1, new Map()), 1, signatureByCell, ['a']);
+    const finished = applyRuntimeMessage(pending, {
+      channel: 'typerion-runtime',
+      type: 'cell-finished',
+      runId: 1,
+      name: 'a',
+      durationMs: 1,
+      exports: [],
+      controls: []
+    });
+    const run = applyRuntimeMessage(finished, {
+      channel: 'typerion-runtime',
+      type: 'run-finished',
+      runId: 1
+    });
+    const before = deriveDraftReadiness(partial, run, 0, NO_DIAGRAMS).run;
+    for (const revision of [2, 3]) {
+      const checked = {...partial, revision, settled: {...settled, revision}};
+      expect(deriveDraftReadiness(checked, run, 0, NO_DIAGRAMS).run).toEqual(before);
+      expect(deriveDraftReadiness(checked, run, 0, NO_DIAGRAMS).run).toMatchObject({
+        freshness: 'current',
+        unrun: ['b', 'c', 'd']
+      });
+    }
+  });
+
+  it.each([
+    new Map([...signatureByCell].toReversed()),
+    new Map([...signatureByCell].filter(([name]) => name !== 'b')),
+    new Map(signatureByCell).set('new', 'new executable cell')
+  ])('rejects reordered, removed or added executable cells: %j', signatures => {
+    const checked = {
+      ...observation,
+      revision: 2,
+      settled: {...settled, revision: 2, signatureByCell: signatures}
+    };
+    expect(deriveDraftReadiness(checked, NO_RUN, 0, NO_DIAGRAMS).run.freshness).toBe('stale');
+  });
+
+  it('does not let an unrelated completed admission validate changed source or inputs', () => {
+    const cells = new Map(
+      settled.names.map(name => [name, {...IDLE_RUN, status: 'finished' as const, completedRevision: 1}])
+    );
+    const previous = {
+      ...observation,
+      admission: {...observation.admission!, scope: 'all' as const, previous: cells}
+    };
+    const changed = {
+      ...NO_RUN,
+      cells: new Map(cells).set('b', {...cells.get('b')!, outdated: 'a changed since this ran'}),
+      lastRunSignatureByCell: new Map(signatureByCell).set('a', 'previous source')
+    };
+    expect(deriveDraftReadiness(previous, changed, 0, NO_DIAGRAMS).run.unrun).toEqual(['a', 'b']);
+    const current = {...changed, cells, lastRunSignatureByCell: signatureByCell};
+    expect(deriveDraftReadiness(previous, current, 0, NO_DIAGRAMS).run.unrun).toEqual([]);
   });
 
   it('does not treat output retained across runtime replacement as a new execution', () => {
     const old = {...IDLE_RUN, status: 'finished' as const, completedRevision: 1};
-    const run = {...NO_RUN, cells: new Map([['a', old]])};
+    const run = {...NO_RUN, cells: new Map([['a', old]]), lastRunSignatureByCell: signatureByCell};
     expect(deriveDraftReadiness(observation, run, 1, NO_DIAGRAMS).run.freshness).toBe('stale');
     const replacement = {
       ...observation,
@@ -142,7 +206,12 @@ describe('draft readiness', () => {
 
   it('waits for a full admission to settle before accepting unchanged cached outputs', () => {
     const old = {...IDLE_RUN, status: 'finished' as const, completedRevision: 1};
-    const run = {...NO_RUN, cells: new Map([['a', old]]), sourcesByRun: new Map([[1, new Map()]])};
+    const run = {
+      ...NO_RUN,
+      cells: new Map([['a', old]]),
+      lastRunSignatureByCell: signatureByCell,
+      sourcesByRun: new Map([[1, new Map()]])
+    };
     const full: DraftObservation = {
       ...observation,
       admission: {...observation.admission!, scope: 'all', previous: run.cells}
