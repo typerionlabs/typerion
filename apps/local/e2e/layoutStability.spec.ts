@@ -544,6 +544,7 @@ test('a restored R packages data grid keeps its final box at every reload paint'
   }
   const grid = page.getByRole('grid', {name: 'Data of cell days', exact: true});
   await expect(grid).toBeVisible();
+  await expect(page.getByText(/^No type errors · \d+ ms$/)).toBeVisible();
   await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   await settlePaint(page);
