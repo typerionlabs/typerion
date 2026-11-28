@@ -14,6 +14,10 @@ Responsive end-to-end flows use the visible page controls: a phone reaches Edit 
 More actions as a menu item, while desktop uses the button. Keep reload-paint assertions active
 on both layouts.
 
+Before measuring a restored notebook's reload paints, wait for the initial checker result as well as
+the saved draft. WebKit can log a navigation-cancelled checker download as an access-control error.
+Keep the console guard strict rather than filtering that error.
+
 The dependency graph explains the wider coverage: `runtime` consumes `ui` and `compiler`.
 `editor` and both apps consume `runtime`'s built pages, so those consumers belong in CI's full run,
 even when a local change needs only a component's tests.
