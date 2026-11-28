@@ -629,7 +629,15 @@ function ChartPickAnnouncement({control}: {readonly control: KindOf<'chartPick'>
 
 const controlList = css({display: 'flex', flexDirection: 'column', gap: 'output.gap'});
 
-const transport = css({display: 'flex', gap: 'control.gap'});
+const transport = css({
+  display: 'flex',
+  gap: 'control.gap',
+  // Keep the small buttons' extended touch targets clear of neighbouring controls.
+  _pointerCoarse: {
+    gap: 'calc(token(spacing.control.gap) + token(sizes.touchTarget) - token(sizes.control.sm))',
+    paddingBlock: 'calc(token(sizes.touchTarget) - token(sizes.control.sm))'
+  }
+});
 
 /** A clock's name above its transport, as every author control's name sits above it. */
 const controlStack = css({display: 'grid', justifyItems: 'start', rowGap: 'field.gap'});

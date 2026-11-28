@@ -110,6 +110,8 @@ While a notebook control is in use, output hosts keep their tallest height and t
 control in place. The reader's own scroll still moves it. Outputs settle back after release without
 stretching the sandboxed frame.
 
+Clock buttons reserve their full 44 px touch targets without overlapping adjacent controls.
+
 A reload returns to the first visible cell and its offset in that tab. A cell fragment takes priority.
 It saves the last visible layout, before a departing document can change its media features.
 When session storage is unavailable, navigation keeps the browser's normal behavior.
