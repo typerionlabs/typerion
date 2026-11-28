@@ -756,7 +756,11 @@ function CellOutput({
   emptyOutput: EmptyOutput;
 }) {
   if (run.status === 'idle' && run.error === undefined) {
-    return <div className={outputBody}>{renderEmptyHint(emptyOutput)}</div>;
+    return (
+      <div className={outputBody}>
+        <EmptyOutputHint visibility={emptyOutput} text={RUN_HINT} />
+      </div>
+    );
   }
   if (fileWait !== undefined) {
     return (
@@ -821,15 +825,26 @@ function RunExports({
     return undefined;
   }
   if (run.status === 'running' && figure === undefined) {
-    return (
-      <p className={outputPlaceholder} aria-hidden>
-        &nbsp;
-      </p>
-    );
+    return <EmptyOutputHint />;
   }
   return run.status === 'finished' && figure === undefined ? (
-    <p className={outputPlaceholder}>No exports.</p>
+    <EmptyOutputHint text="No exports." />
   ) : undefined;
+}
+
+/** Reserves the wrapped run hint while an empty result changes its label. */
+function EmptyOutputHint({text, visibility = 'shown'}: {text?: string; visibility?: EmptyOutput}) {
+  if (visibility === 'hidden') {
+    return undefined;
+  }
+  return (
+    <div className={emptyOutputSlot}>
+      <p className={emptyOutputMeasure} aria-hidden="true">
+        {RUN_HINT}
+      </p>
+      <p className={outputPlaceholder}>{text}</p>
+    </div>
+  );
 }
 
 /** The console log, with a line for the oldest entries it left out. */
@@ -1072,6 +1087,10 @@ const outputBody = css({
 
 const outputPlaceholder = css({fontSize: 'note', color: 'text.muted'});
 
+const emptyOutputSlot = css({display: 'grid', '& > *': {gridArea: '1 / 1'}});
+
+const emptyOutputMeasure = css({fontSize: 'note', visibility: 'hidden'});
+
 const outputNotice = css({fontSize: 'code', color: 'warning'});
 
 const outputSectionLabel = css({
@@ -1202,8 +1221,4 @@ function splitShortStatus(status: CellStatus): readonly string[] {
   const unitAt = status.shortText.lastIndexOf(' ');
   // A no-break space, since a part's own leading space would collapse at its start.
   return [status.shortText.slice(0, unitAt), `\u00a0${status.shortText.slice(unitAt + 1)}`];
-}
-
-function renderEmptyHint(visibility: EmptyOutput): ReactNode {
-  return visibility === 'shown' ? <p className={outputPlaceholder}>{RUN_HINT}</p> : undefined;
 }

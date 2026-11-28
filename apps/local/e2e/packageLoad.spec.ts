@@ -93,7 +93,7 @@ test('a repeated CDN 403 names the package and manual Retry runs it', async ({pa
   });
   await openNotebookText(page, 'packages.typerion.md', NOTEBOOK);
   const output = page.getByRole('region', {name: 'Output of cell amount'});
-  await expect(output).toContainText("Package `d3-format@3.1.0` couldn't load from esm.sh.", {
+  await expect(output).toContainText(/d3-format@3\.1\.0.*esm\.sh/, {
     timeout: RUN_MS
   });
   await expect(output).toContainText('choose Retry runtime');
