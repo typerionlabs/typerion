@@ -8,6 +8,7 @@ import {inject} from 'vite-plus/test';
 import {createRuntimeHost} from '#/createRuntimeHost.ts';
 import type {FileAnswer, RuntimeHost, RuntimeLoad} from '#/createRuntimeHost.ts';
 import {BROWSER_HOLDS_NO_FILES} from '#/dataFileSentences.ts';
+import {capturePythonDiagnostics} from '#/pythonDiagnostics.fixture.ts';
 import type {FrameTheme, RunCell, RuntimeMessage} from '#/schemas/messages.ts';
 import type {PackageStores} from '#/schemas/packageStores.ts';
 
@@ -67,6 +68,7 @@ export function startRuntime(
   } = {}
 ): Runtime {
   const frame = document.createElement('iframe');
+  const diagnostics = capturePythonDiagnostics(frame, sandboxOrigin);
   document.body.append(frame);
   const messages: RuntimeMessage[] = [];
   const waiters: {
@@ -78,6 +80,7 @@ export function startRuntime(
     sandboxOrigin,
     message => {
       messages.push(message);
+      diagnostics.receive(message);
       for (const waiter of waiters.filter(candidate => candidate.checkIsWanted(message))) {
         waiters.splice(waiters.indexOf(waiter), 1);
         waiter.resolve(message);
@@ -91,6 +94,7 @@ export function startRuntime(
     }
   );
   disposers.push(() => {
+    diagnostics.dispose();
     host.dispose();
     frame.remove();
   });

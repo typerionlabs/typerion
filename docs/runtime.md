@@ -222,6 +222,23 @@ reusing the dropped name starts fresh work.
 
 The runtime's drop/recovery tests report their current wait and captured host messages on failure.
 
+## Python test timeout diagnostics
+
+Tests using `runtimeHost.fixture.ts` retain boundary marks and print them only on test failure,
+including a Vitest timeout. The trace names the last boundary, time spent waiting since it, elapsed
+time from frame creation, and the delta between successive marks. Worker IDs distinguish fresh
+interpreters and cell names identify evaluations.
+
+The test-only sandbox build marks worker creation, checked interpreter assets, Pyodide startup,
+package installation, runtime imports and chart preparation, author evaluation, Matplotlib
+serialization, figure collection, and terminal messages posted to the host. The shared host fixture
+adds actual cell and run receipt marks. `imports done` precedes author evaluation, whose own imports
+remain part of author code. Serialization marks also cover explicit charts drawn during that code.
+
+Instrumentation lives in `pythonDiagnosticsBuild.fixture.ts`, enabled only by browser-test global
+setup. Release builds and runtime message schemas are unchanged. A moved or ambiguous source boundary
+fails the test build rather than silently dropping a mark.
+
 ## Retired view output
 
 `RuntimeHost.dropCells` retires runs, effects, controls and picks and releases their view ownership.

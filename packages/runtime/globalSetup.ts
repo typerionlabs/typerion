@@ -26,6 +26,7 @@ import {
   buildSqlGraphFixture
 } from './capturedGraph.fixture.ts';
 import type {CapturedGraphFixture} from './capturedGraph.fixture.ts';
+import {pythonDiagnosticsBuild} from './pythonDiagnosticsBuild.fixture.ts';
 
 /*
  * Types.
@@ -134,7 +135,11 @@ const BEACON_ANSWERS: ReadonlyMap<string, (response: ServerResponse) => void> = 
 export default async function setup(project: TestProject): Promise<() => Promise<void>> {
   const restoreFetch = installTestAssetFetch();
   try {
-    await build({configFile: VITE_CONFIG});
+    await build({
+      configFile: VITE_CONFIG,
+      plugins: [pythonDiagnosticsBuild()],
+      worker: {plugins: () => [pythonDiagnosticsBuild()]}
+    });
     const tools = await loadCompileTools();
     const fixtures = await buildFixtures(tools);
     project.provide('capturedGraphFixture', await buildCapturedGraphFixture(tools));
