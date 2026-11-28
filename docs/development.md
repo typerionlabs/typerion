@@ -59,7 +59,9 @@ across the configured desktop, phone and WebKit projects, and built first-load c
 The configured functional suites keep their existing `@timing` exclusions.
 Shards continue independently after another shard fails. Each test command stops at 20 failures
 (`--bail=20` in Vitest, `--max-failures=20` in Playwright), with at most two workers.
-Playwright stops a shard after 13 minutes so its reporters can finish before the job timeout.
+Playwright stops a shard after 30 minutes, leaving five minutes for setup and failure reporting
+within the 35-minute job limit. Unit and browser jobs also have a 35-minute limit. These are
+failure bounds, not performance budgets. The first cold Linux run exceeded the original bounds.
 A static failure requests ordinary run cancellation with `gh run cancel`. Only the static job has
 `actions: write`. Test failures never cancel sibling shards.
 
@@ -93,7 +95,9 @@ dispatched full run before it is eligible for deployment.
 Failure artifacts retain traces and an HTML report for three days. Linux jobs cache Bun packages,
 version-keyed Playwright browsers and `~/.cache/typerion-test-assets`. The preparation step fills
 and verifies the asset cache. Shards use `fill` mode so a new allowlisted request can populate a
-missing entry without weakening content-pin checks.
+missing entry without weakening content-pin checks. Chromium uses a certificate-pinned local
+proxy to preserve browser caching. WebKit uses context routing: Linux WebKit does not honor
+`ignoreHTTPSErrors` for every cross-origin frame request through the proxy.
 
 The static job prints `bun run gate -- <base-ref> --plan` in the summary, using the previous
 successful `main` push run's commit. It reports a missing baseline on the first run. This is

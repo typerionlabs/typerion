@@ -247,7 +247,8 @@ test('on a narrow window the notebooks drawer closes the panel’s sheet, so the
   const sheet = screen.getByRole('dialog', {name: 'Dependencies'});
   await expect.element(sheet).toBeVisible();
 
-  await userEvent.keyboard('{ControlOrMeta>}b{/ControlOrMeta}');
+  const modifier = /Mac|iPhone|iPad|iPod/.test(navigator.platform) ? 'Meta' : 'Control';
+  await userEvent.keyboard(`{${modifier}>}b{/${modifier}}`);
 
   await expect.element(screen.getByRole('dialog', {name: 'Your notebooks'})).toBeVisible();
   await expect.element(sheet).not.toBeInTheDocument();

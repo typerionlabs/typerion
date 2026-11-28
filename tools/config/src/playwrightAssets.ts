@@ -13,7 +13,7 @@ import {checkIsTestAsset, createTestAssetCache, registerTestAssetProxy} from '#/
  * Config.
  */
 
-/** Routing disables HTTP caching, so local e2e browsers replay dependencies through a proxy instead. */
+/** Chromium replays through a proxy to preserve HTTP caching. WebKit uses context routes for TLS safety. */
 export const TEST_ASSET_FIXTURES: Fixtures<
   PlaywrightTestArgs & PlaywrightTestOptions,
   {testAssetProxy: Awaited<ReturnType<typeof startTestAssetProxy>> | undefined},
@@ -21,9 +21,10 @@ export const TEST_ASSET_FIXTURES: Fixtures<
   PlaywrightWorkerArgs & PlaywrightWorkerOptions
 > = {
   testAssetProxy: [
-    async ({playwright: _playwright}, use, workerInfo) => {
+    async ({playwright: _playwright, browserName}, use, workerInfo) => {
       const baseURL = workerInfo.project.use.baseURL;
-      if (baseURL === undefined || !checkIsLocalOrigin(baseURL)) {
+      // Linux WebKit rejects the proxy certificate in cross-origin frames despite `ignoreHTTPSErrors`.
+      if (baseURL === undefined || !checkIsLocalOrigin(baseURL) || browserName === 'webkit') {
         await use(undefined);
         return;
       }
@@ -54,9 +55,6 @@ export const TEST_ASSET_FIXTURES: Fixtures<
           : [])
       ]
     });
-  },
-  ignoreHTTPSErrors: async ({ignoreHTTPSErrors, testAssetProxy, browserName}, use) => {
-    await use(ignoreHTTPSErrors || (testAssetProxy !== undefined && browserName === 'webkit'));
   },
   browser: async ({browser, testAssetProxy}, use) => {
     if (testAssetProxy !== undefined) {

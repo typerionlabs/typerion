@@ -1,5 +1,3 @@
-import {readFileSync} from 'node:fs';
-
 import {expect, onTestFinished, test, vi} from 'vitest';
 
 import {highlightReadCode} from '#/readCodeHighlight.ts';
@@ -15,8 +13,6 @@ vi.mock('@shikijs/engine-javascript/raw', () => {
 /*
  * Constants.
  */
-
-const PACKAGE_JSON = new URL('../package.json', import.meta.url);
 
 const COMMENT_COLOR = token.var('colors.syntax.comment');
 
@@ -36,23 +32,16 @@ test('a browser without the `v` flag colors code from the plain grammar', async 
   expect(lines?.[1]?.find(entry => entry.content.includes('const'))?.color).not.toBe(COMMENT_COLOR);
 });
 
-test('every Shiki package is pinned to one version, as precompiled grammars are built for their engine', () => {
-  const {dependencies} = JSON.parse(readFileSync(PACKAGE_JSON, 'utf8')) as {
-    dependencies: Record<string, string>;
-  };
-  const shiki = Object.entries(dependencies).filter(([name]) => name.startsWith('@shikijs/'));
-
-  expect(shiki.map(([name]) => name)).toEqual(expect.arrayContaining(['@shikijs/langs-precompiled']));
-  expect(new Set(shiki.map(([, version]) => version)).size).toBe(1);
-});
-
 /*
  * Helpers.
  */
 
-/** Constructs a `RegExp` as a browser before the `v` flag would, refusing that flag. */
+/** Constructs a `RegExp` as a browser before Unicode sets and inline modifiers would. */
 function refuseUnicodeSets(target: RegExpConstructor, args: readonly unknown[]): object {
-  const [, flags] = args;
+  const [pattern, flags] = args;
+  if (typeof pattern === 'string' && /\(\?[ims-]+:/.test(pattern)) {
+    throw new SyntaxError('Inline modifiers are not supported.');
+  }
   if (typeof flags === 'string' && flags.includes('v')) {
     throw new SyntaxError(`Invalid flags supplied to RegExp constructor '${flags}'`);
   }

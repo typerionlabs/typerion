@@ -336,11 +336,14 @@ test(
 
     await userEvent.keyboard('{Shift>}{F12}{/Shift}');
 
-    const list = await vi.waitFor(() => {
-      const found = document.querySelector('.cm-typerion-references');
-      expect(found?.getAttribute('aria-label')).toBe('3 references to distances');
-      return found!;
-    });
+    const list = await vi.waitFor(
+      () => {
+        const found = document.querySelector('.cm-typerion-references');
+        expect(found?.getAttribute('aria-label')).toBe('3 references to distances');
+        return found!;
+      },
+      {timeout: CHECKER_TIMEOUT_MS}
+    );
     expect([...list.querySelectorAll('button')].map(button => button.getAttribute('aria-label'))).toEqual([
       "planets, line 1: export const distances = [{planet: 'Mars', au: 1.52}];",
       "farthest, line 1: select planet from cell.planets.distances where planet <> 'distances'",

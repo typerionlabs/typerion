@@ -23,7 +23,7 @@ env:
   PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ github.workspace }}/ci-reports/playwright-results.json
   PLAYWRIGHT_HTML_OUTPUT_DIR: ${{ github.workspace }}/ci-reports/playwright-report
   PLAYWRIGHT_HTML_OPEN: never
-  PLAYWRIGHT_GLOBAL_TIMEOUT_MS: '780000'
+  PLAYWRIGHT_GLOBAL_TIMEOUT_MS: '1800000'
 
 jobs:
   static:
@@ -65,7 +65,7 @@ jobs:
   suites:
     name: ${{ matrix.suite }} ${{ matrix.shard }}
     runs-on: ubuntu-latest
-    timeout-minutes: 18
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       max-parallel: 13
@@ -111,7 +111,7 @@ jobs:
   e2e:
     name: E2e ${{ matrix.shard }}/6
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       max-parallel: 6
@@ -143,7 +143,7 @@ jobs:
   built:
     name: Built first-load and reader checks
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v7.0.1
         with:
