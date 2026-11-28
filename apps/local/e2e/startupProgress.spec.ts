@@ -165,60 +165,64 @@ test('a prepared page opens without ever showing Loading…', async ({page}) => 
   ).toBe(false);
 });
 
-test('slow navigation delays Loading… and holds it long enough to avoid a blink', async ({page}) => {
-  await gotoHydrated(page, '/');
-  const theme = page.getByRole('button', {name: /^(?:Dark|Light|System) mode$/});
-  const themeBox = await theme.boundingBox();
-  const article = Promise.withResolvers<void>();
-  await page.route(ARTICLE_MODULE, async route => {
-    await article.promise;
-    await route.fallback();
-  });
-  await page.evaluate(() => {
-    const times = {started: 0, shown: 0, hidden: 0};
-    Object.assign(window, {navigationTimes: times});
-    document.addEventListener(
-      'click',
-      () => {
-        times.started = performance.now();
-      },
-      {once: true}
-    );
-    new MutationObserver(() => {
-      const status = document.querySelector('[role=status][aria-label="Loading…"]');
-      if (status?.textContent?.includes('Loading…') && times.shown === 0) {
-        times.shown = performance.now();
-      }
-      if (status === null && times.shown !== 0 && times.hidden === 0) {
-        times.hidden = performance.now();
-      }
-    }).observe(document.body, {childList: true, subtree: true, characterData: true});
-  });
-  try {
-    await page.getByRole('link', {name: 'TypeScript imports', exact: true}).click();
-    const progress = page.getByRole('status', {name: 'Loading…', exact: true});
-    await expect(progress).toBeVisible();
-    await expect(progress).toHaveCSS('position', 'fixed');
-    await expect(progress).toHaveAttribute('aria-live', 'polite');
-    expect(await theme.boundingBox()).toEqual(themeBox);
-    article.resolve();
-    await expect(page.getByRole('heading', {name: 'TypeScript imports', exact: true})).toBeVisible();
-    await expect(progress).toHaveCount(0);
-    const times = await page.evaluate(
-      () =>
-        (
-          window as unknown as Window & {
-            navigationTimes: {started: number; shown: number; hidden: number};
-          }
-        ).navigationTimes
-    );
-    expect(times.shown - times.started).toBeGreaterThanOrEqual(400);
-    expect(times.hidden - times.shown).toBeGreaterThanOrEqual(350);
-  } finally {
-    article.resolve();
-    await page.unrouteAll({behavior: 'wait'});
+test(
+  'slow navigation delays Loading… and holds it long enough to avoid a blink',
+  {tag: '@timing'},
+  async ({page}) => {
+    await gotoHydrated(page, '/');
+    const theme = page.getByRole('button', {name: /^(?:Dark|Light|System) mode$/});
+    const themeBox = await theme.boundingBox();
+    const article = Promise.withResolvers<void>();
+    await page.route(ARTICLE_MODULE, async route => {
+      await article.promise;
+      await route.fallback();
+    });
+    await page.evaluate(() => {
+      const times = {started: 0, shown: 0, hidden: 0};
+      Object.assign(window, {navigationTimes: times});
+      document.addEventListener(
+        'click',
+        () => {
+          times.started = performance.now();
+        },
+        {once: true}
+      );
+      new MutationObserver(() => {
+        const status = document.querySelector('[role=status][aria-label="Loading…"]');
+        if (status?.textContent?.includes('Loading…') && times.shown === 0) {
+          times.shown = performance.now();
+        }
+        if (status === null && times.shown !== 0 && times.hidden === 0) {
+          times.hidden = performance.now();
+        }
+      }).observe(document.body, {childList: true, subtree: true, characterData: true});
+    });
+    try {
+      await page.getByRole('link', {name: 'TypeScript imports', exact: true}).click();
+      const progress = page.getByRole('status', {name: 'Loading…', exact: true});
+      await expect(progress).toBeVisible();
+      await expect(progress).toHaveCSS('position', 'fixed');
+      await expect(progress).toHaveAttribute('aria-live', 'polite');
+      expect(await theme.boundingBox()).toEqual(themeBox);
+      article.resolve();
+      await expect(page.getByRole('heading', {name: 'TypeScript imports', exact: true})).toBeVisible();
+      await expect(progress).toHaveCount(0);
+      const times = await page.evaluate(
+        () =>
+          (
+            window as unknown as Window & {
+              navigationTimes: {started: number; shown: number; hidden: number};
+            }
+          ).navigationTimes
+      );
+      expect(times.shown - times.started).toBeGreaterThanOrEqual(400);
+      expect(times.hidden - times.shown).toBeGreaterThanOrEqual(350);
+    } finally {
+      article.resolve();
+      await page.unrouteAll({behavior: 'wait'});
+    }
   }
-});
+);
 
 /*
  * Helpers.

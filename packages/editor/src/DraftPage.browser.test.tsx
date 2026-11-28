@@ -736,7 +736,7 @@ export const owner = 'B';
 
     await screen.rerender(renderPage(hostB));
     await expect.element(screen.getByRole('textbox', {name: 'Title'})).toHaveValue('Host B');
-    await vi.waitFor(() => expect(source.element().textContent).toBe(notebookB.cells[0]!.source));
+    await expect.poll(() => source.element().textContent).toBe(notebookB.cells[0]!.source);
     await typeAtEnd('Source of cell shared', ' // B edit');
     await vi.waitFor(
       async () => {
@@ -756,16 +756,12 @@ export const owner = 'B';
       expect(saved.cells[0]!.source).toBe(`${notebookA.cells[0]!.source} // A edit`);
     });
     await expect.element(screen.getByRole('textbox', {name: 'Title'})).toHaveValue('Host B');
-    await vi.waitFor(() =>
-      expect(source.element().textContent).toBe(`${notebookB.cells[0]!.source} // B edit`)
-    );
+    await expect.poll(() => source.element().textContent).toBe(`${notebookB.cells[0]!.source} // B edit`);
     expect((await hostB.store.readSaved(SAMPLE_ID))?.text).toBe(savedB);
 
     await screen.rerender(renderPage(hostA));
     await expect.element(screen.getByRole('textbox', {name: 'Title'})).toHaveValue('Host A');
-    await vi.waitFor(() =>
-      expect(source.element().textContent).toBe(`${notebookA.cells[0]!.source} // A edit`)
-    );
+    await expect.poll(() => source.element().textContent).toBe(`${notebookA.cells[0]!.source} // A edit`);
     expect((await hostB.store.readSaved(SAMPLE_ID))?.text).toBe(savedB);
   }
 );
@@ -2493,5 +2489,5 @@ async function expectSavedUnder(
 
 /** @sideEffect Waits for rendered notebook source. */
 async function expectSourceContaining(locator: Locator, text: string): Promise<void> {
-  await vi.waitFor(() => expect(locator.element().textContent).toContain(text));
+  await expect.poll(() => locator.element().textContent).toContain(text);
 }

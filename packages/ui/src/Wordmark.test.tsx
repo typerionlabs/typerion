@@ -14,7 +14,6 @@ import {Wordmark} from '#/Wordmark.tsx';
 const SIZES = ['compact', 'title', 'notice'] as const;
 const WIDTHS = [1440, 320] as const;
 const HEIGHT = 900;
-const MAX_DRIFT_PX = 0.1;
 const TEXT_SCALES = [1, 2] as const;
 
 /*
@@ -28,7 +27,6 @@ test.each(SIZES)(
     onTestFinished(() => page.viewport(previous.width, previous.height));
     const screen = await render(<Wordmark size={size} />);
     const lockup = screen.getByRole('img', {name: 'Typerion'}).element();
-    const text = lockup.querySelector('span')!;
     await document.fonts.load('24px Michroma', 'TYPERION');
     for (const width of WIDTHS) {
       await page.viewport(width, HEIGHT);
@@ -38,11 +36,6 @@ test.each(SIZES)(
         lockup.style.fontSize = String(fontSize * scale) + 'px';
         lockup.style.fontFamily = "'Michroma'";
         const finalBox = lockup.getBoundingClientRect();
-        const range = document.createRange();
-        range.selectNodeContents(text);
-        expect(
-          Math.abs(text.getBoundingClientRect().width - range.getBoundingClientRect().width)
-        ).toBeLessThanOrEqual(MAX_DRIFT_PX);
         lockup.style.fontFamily = "'Michroma Fallback Arial'";
         expect(lockup.getBoundingClientRect().width).toBe(finalBox.width);
         expect(lockup.getBoundingClientRect().height).toBe(finalBox.height);

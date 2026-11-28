@@ -17,6 +17,7 @@ import {
   PYODIDE_VERSION,
   readPyodideDistribution
 } from '@typerionlabs/python/distribution';
+import {normalizePythonPackageName} from '@typerionlabs/python/names';
 import {WEBR_HASHES, WEBR_LAZY_HASHES, WEBR_URL} from '@typerionlabs/runtime/runtime-assets';
 
 import {TEST_ASSET_URLS} from '#/testAssetUrls.fixture.ts';
@@ -26,7 +27,16 @@ import {TEST_ASSET_URLS} from '#/testAssetUrls.fixture.ts';
  */
 
 /** The packages the tests load from Pyodide's catalog. Each brings the packages it depends on. */
-const TEST_PYTHON_PACKAGES = ['matplotlib', 'micropip', 'numpy', 'pandas', 'polars', 'pyodide-http', 'six'];
+const TEST_PYTHON_PACKAGES = [
+  'ipython',
+  'matplotlib',
+  'micropip',
+  'numpy',
+  'pandas',
+  'polars',
+  'pyodide-http',
+  'six'
+];
 
 const BYTES_PER_MB = 1_000_000;
 const MAX_DOWNLOADS = 8;
@@ -126,9 +136,10 @@ function collectDependencies(
   const seen = new Set<string>();
   const waiting = [...names];
   for (let name = waiting.pop(); name !== undefined; name = waiting.pop()) {
-    if (!seen.has(name)) {
-      seen.add(name);
-      waiting.push(...readPackage(distribution, name).depends);
+    const packageName = normalizePythonPackageName(name);
+    if (!seen.has(packageName)) {
+      seen.add(packageName);
+      waiting.push(...readPackage(distribution, packageName).depends);
     }
   }
   return seen;
