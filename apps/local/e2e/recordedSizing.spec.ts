@@ -22,7 +22,6 @@ type Sizing = readonly {readonly fromWidth: number; readonly height: number; rea
 
 type RecordedFrame = {
   readonly cellName: string;
-  readonly kind: 'view' | 'display';
   readonly title: string;
   readonly sizingKey: string;
   readonly sizing: Sizing;
@@ -56,9 +55,6 @@ const ARTICLES = listSizedArticles();
 
 /** A frame rounds its height up to a whole pixel, and a fit passes within a quarter pixel. */
 const HEIGHT_SLACK_PX = 1;
-
-/** Views use OS fonts, whose Mac-recorded line boxes differ by two pixels on Linux. */
-const VIEW_FONT_SLACK_PX = 2;
 
 /** How long one frame may take to run and draw, its language's runtime loading included. */
 const DRAW_MS = 120_000;
@@ -120,7 +116,7 @@ for (const article of ARTICLES) {
 
     await page.goto(`/${article}`);
     await waitForHydration(page);
-    for (const {kind, title, sizingKey, sizing} of frames) {
+    for (const {title, sizingKey, sizing} of frames) {
       // The figure survives the handoff from its recorded sizer to its live frame.
       await page
         .locator('figure')
@@ -140,7 +136,7 @@ for (const article of ARTICLES) {
       // A view that loads a package reports again once it has drawn, so its last report is its height.
       await expect
         .poll(() => readHeightDifference(frame, sizing), {timeout: REPORT_MS, message: `${title}'s height`})
-        .toBeLessThanOrEqual(kind === 'view' ? VIEW_FONT_SLACK_PX : HEIGHT_SLACK_PX);
+        .toBeLessThanOrEqual(HEIGHT_SLACK_PX);
     }
   });
 }
@@ -216,7 +212,7 @@ function readRecordedFrames(article: string): readonly RecordedFrame[] {
         return [];
       }
       return [
-        {cellName, kind, title: `${FRAME_TITLES[kind]}${cellName}`, sizingKey: `${cellName}:${kind}`, sizing}
+        {cellName, title: `${FRAME_TITLES[kind]}${cellName}`, sizingKey: `${cellName}:${kind}`, sizing}
       ];
     })
   );

@@ -54,12 +54,13 @@ not the active run.
 
 Static checks and tests start together, subject to the account's 20-job limit. Static checks cover
 format, lint, types, comment formatting, fallow and the Actions lockfile. The test matrix has six
-runtime shards, four editor shards, UI, Python, the remaining package suites, six local e2e shards
+runtime shards, four editor shards, UI, Python, the remaining package suites, twelve local e2e shards
 across the configured desktop, phone and WebKit projects, and built first-load checks.
 Functional suites exclude `@timing`, including the navigation indicator's delay and minimum lifetime.
 Run those measurements through `e2e:timing` on a steady machine.
 Shards continue independently after another shard fails. Each test command stops at 20 failures
-(`--bail=20` in Vitest, `--max-failures=20` in Playwright), with at most two workers.
+(`--bail=20` in Vitest, `--max-failures=20` in Playwright). Vitest uses at most two workers.
+Each local e2e shard uses one worker, so two interpreter-heavy files never compete on one runner.
 Playwright stops a shard after 30 minutes, leaving five minutes for setup and failure reporting
 within the 35-minute job limit. Unit and browser jobs also have a 35-minute limit. These are
 failure bounds, not performance budgets. The first cold Linux run exceeded the original bounds.
@@ -100,10 +101,10 @@ and verifies the asset cache. Shards use `fill` mode so a new allowlisted reques
 missing entry without weakening content-pin checks. Chromium uses a certificate-pinned local
 proxy to preserve browser caching. WebKit uses context routing: Linux WebKit does not honor
 `ignoreHTTPSErrors` for every cross-origin frame request through the proxy.
+Linux WebKit's emulated user agent matches its native Linux platform, keeping app shortcuts and
+Playwright's `ControlOrMeta` modifier consistent.
 The drawer appearance spec disables Chromium's LCD text rendering so a layer handoff compares
 the same grayscale antialiasing without raising its pixel-difference threshold.
-Recorded-sizing checks keep server and display geometry within 1 px. Live view frames allow 2 px
-because their system and monospace fonts differ from the Mac-generated reference records on Linux.
 
 The static job prints `bun run gate -- <base-ref> --plan` in the summary, using the previous
 successful `main` push run's commit. It reports a missing baseline on the first run. This is

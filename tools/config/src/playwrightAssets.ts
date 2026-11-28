@@ -40,6 +40,14 @@ export const TEST_ASSET_FIXTURES: Fixtures<
     },
     {scope: 'worker'}
   ],
+  userAgent: async ({userAgent, browserName}, use) => {
+    // Match Linux WebKit's native platform so app shortcuts and Playwright's primary modifier agree.
+    const agent =
+      browserName === 'webkit' && process.platform === 'linux'
+        ? userAgent?.replace(/\(Macintosh;[^)]+\)/, '(X11; Linux x86_64)')
+        : userAgent;
+    await use(agent);
+  },
   launchOptions: async ({launchOptions, testAssetProxy, browserName}, use) => {
     if (testAssetProxy === undefined) {
       await use(launchOptions);
