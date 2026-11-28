@@ -61,7 +61,7 @@ const AUTHOR_ENTRY = fileURLToPath(new URL('./reader-boundary-author.ts', import
 const AUTHOR_SOURCE = `
 export {writeNotebookFile} from '@typerionlabs/format';
 export {Menu} from '@typerionlabs/ui';
-export {moveRunCellName, removeRunCell} from '../../../packages/editor/src/runCellIdentity.ts';
+export {moveRunCellName, removeRunCell} from ${JSON.stringify(fileURLToPath(new URL('../../../packages/editor/src/runCellIdentity.ts', import.meta.url)))};
 `;
 
 /*

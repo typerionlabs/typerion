@@ -83,6 +83,8 @@ just as it does for `AppShell`.
 
 Reader cells load value inspection separately, only when they have exports to show. Open rows stay
 with the cell output so loading the inspector never resets their state.
+Editor-only cell renames, deletions and their pending-run cleanup live in `runCellIdentity.ts`,
+outside the reader's shared run store. Result captions remain synchronous in both views.
 
 App lists draw cached rows while refreshing and keep them beside a refresh error. Known-empty
 local lists show the empty state at once. An uncached account list uses delayed skeleton rows.
