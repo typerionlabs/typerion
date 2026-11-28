@@ -13,7 +13,6 @@ import {copyBlock} from '#styled-system/recipes/index.js';
 export type CopyBlockProps = {
   text: string;
   label?: string;
-  variant?: 'primary' | 'secondary';
 };
 
 /*
@@ -27,7 +26,7 @@ const COPY_FAILURE = 'Could not copy. Select the text and copy it.';
  */
 
 /** Selectable code or a prompt, with one announcement and reserved room for clipboard feedback. */
-export function CopyBlock({text, label = 'Copy', variant}: CopyBlockProps) {
+export function CopyBlock({text, label = 'Copy'}: CopyBlockProps) {
   const classes = copyBlock();
   const [feedback, setFeedback] = useState({text: '', count: 0});
   const [isCopying, setIsCopying] = useState(false);
@@ -50,7 +49,7 @@ export function CopyBlock({text, label = 'Copy', variant}: CopyBlockProps) {
             <IconButton
               glyph={isCopied ? checkGlyph : copyGlyph}
               label={label}
-              variant={variant ?? 'quiet'}
+              variant="quiet"
               tooltip="none"
               isDisabled={isCopying}
               onPress={copy}

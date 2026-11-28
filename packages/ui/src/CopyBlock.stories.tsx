@@ -18,7 +18,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const Prompt: Story = {args: {variant: 'primary'}};
+export const Prompt: Story = {};
 export const Command: Story = {
   args: {
     text: 'claude mcp add --scope project --transport http typerion https://typerion.dev/mcp',

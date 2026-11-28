@@ -12,6 +12,12 @@ start. `PendingLabel` is for a text status outside a button.
 Ordinary labels keep their text and icons in the button's own flex row, including while pending, so
 truncation, wrapping and caller-owned alignment keep the same layout.
 
+## Copy blocks
+
+`CopyBlock` shows selectable text with a quiet copy button. Every block uses the same button treatment.
+Pass `text` and an optional accessible `label`. Clipboard feedback reserves its own space, so copying
+or a failure does not move the content below it.
+
 ## Skeletons and cached content
 
 Prefer real content from a cache, a recording or a finished load, and refresh behind it.
