@@ -17,12 +17,27 @@ const green = {
 /** A notebook with no diagram, whose diagram check has nothing to wait for. */
 const NO_DIAGRAMS = {kind: 'checked', errorCount: 0} as const;
 
-const settled = {revision: 1, check: green, names: ['a', 'b', 'c', 'd'], blockedReason: undefined};
+const signatureByCell = new Map(['a', 'b', 'c', 'd'].map(name => [name, `program:${name}`]));
+const settled = {
+  revision: 1,
+  check: green,
+  names: ['a', 'b', 'c', 'd'],
+  signatureByCell,
+  blockedReason: undefined
+};
 const observation: DraftObservation = {
   ...INITIAL_DRAFT_OBSERVATION,
   revision: 1,
   settled,
-  admission: {revision: 1, frameKey: 0, runId: 1, scope: 'near', names: settled.names, previous: new Map()}
+  admission: {
+    revision: 1,
+    frameKey: 0,
+    runId: 1,
+    scope: 'near',
+    names: settled.names,
+    signatureByCell,
+    previous: new Map()
+  }
 };
 
 /*
@@ -88,6 +103,26 @@ describe('draft readiness', () => {
       unrun: ['d'],
       uncaught: 'timer failed'
     });
+  });
+
+  it('keeps completed code current after checked text edits but rejects changed execution inputs', () => {
+    const cells = new Map(
+      settled.names.map(name => [name, {...IDLE_RUN, status: 'finished' as const, completedRevision: 1}])
+    );
+    const run = {...NO_RUN, cells};
+    const edited = {...observation, revision: 2};
+    expect(deriveDraftReadiness(edited, run, 0, NO_DIAGRAMS).run.freshness).toBe('stale');
+    const checked = {...edited, settled: {...settled, revision: 2}};
+    expect(deriveDraftReadiness(checked, run, 0, NO_DIAGRAMS).run).toMatchObject({
+      freshness: 'current',
+      unrun: []
+    });
+    expect(deriveDraftReadiness(checked, run, 1, NO_DIAGRAMS).run.freshness).toBe('stale');
+    const changed = new Map(signatureByCell).set('a', 'changed source or imports');
+    const changedCheck = {...checked, settled: {...checked.settled, signatureByCell: changed}};
+    expect(deriveDraftReadiness(changedCheck, run, 0, NO_DIAGRAMS).run.freshness).toBe('stale');
+    const blocked = {...checked, settled: {...checked.settled, signatureByCell: undefined}};
+    expect(deriveDraftReadiness(blocked, run, 0, NO_DIAGRAMS).run.freshness).toBe('stale');
   });
 
   it('does not treat output retained across runtime replacement as a new execution', () => {

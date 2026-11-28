@@ -1774,6 +1774,28 @@ test('an untouched cell added by Shift+Enter leaves the notebook ready for publi
   expect(saved?.cells.at(-1)).toMatchObject({name: 'cell-1', language: 'ts', source: ''});
 });
 
+test('adding and moving plain text keeps a completed program ready for publishing', async () => {
+  await resizeViewport(DESKTOP_WIDTH);
+  const host = createSlotHost(`http://other.localhost:${SANDBOX_PORT}`);
+  const screen = await render(<Page host={host} queryClient={new QueryClient()} id={OTHER_ID} />);
+  await screen.getByRole('button', {name: 'Draft tools', exact: true}).click();
+  await waitForPanel(screen.getByRole('dialog', {name: 'Draft tools panel'}));
+  await screen.getByRole('button', {name: 'Run from host'}).click();
+  await expect.element(screen.getByTestId('run-freshness')).toHaveTextContent('current');
+  await expect.element(screen.getByTestId('run-pending')).toHaveTextContent('false');
+  await expect.poll(() => screen.getByTestId('run-unrun').element().textContent).toBe('');
+  await screen.getByRole('button', {name: 'Close draft tools'}).click();
+  await screen.getByRole('button', {name: 'Add a Text cell'}).click();
+  await typeAtEnd('Source of cell cell-1', 'A plain text cell.');
+  await screen.getByRole('button', {name: 'Actions for cell cell-1'}).click();
+  await screen.getByRole('menuitem', {name: 'Move up', exact: true}).click();
+  await screen.getByRole('button', {name: 'Draft tools', exact: true}).click();
+  await waitForPanel(screen.getByRole('dialog', {name: 'Draft tools panel'}));
+  await expect.element(screen.getByTestId('check-kind')).toHaveTextContent('checked');
+  await expect.element(screen.getByTestId('run-freshness')).toHaveTextContent('current');
+  await expect.poll(() => screen.getByTestId('run-unrun').element().textContent).toBe('');
+});
+
 test('a host observes source freshness and the real runtime failure after its Run all request', async () => {
   await resizeViewport(DESKTOP_WIDTH);
   const host = createSlotHost(`http://other.localhost:${SANDBOX_PORT}`);

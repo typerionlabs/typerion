@@ -843,6 +843,7 @@ export function NotebookView({
       runId,
       scope: admission,
       names: plan.executed,
+      signatureByCell: plan.signatureByCell,
       previous: previous.cells
     });
     setReaderRunId(runId);
@@ -1627,6 +1628,7 @@ function useDraftObservation(): DraftObserver {
         revision: checked.editCount,
         check: computeCheckReadiness(outcome, summary),
         names: plan.kind === 'run' ? plan.executed : [],
+        signatureByCell: plan.kind === 'run' ? plan.signatureByCell : undefined,
         blockedReason: computeBlockedReason(plan, runtime, 'names')
       };
       setObservation(current => ({...current, settled}));
