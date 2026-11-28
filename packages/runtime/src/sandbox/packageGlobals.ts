@@ -15,6 +15,8 @@
  *   first one painted runs the callback.
  * - For the same reason, a `ResizeObserver` made in the hidden frame never reported a size. Each
  *   element is observed from its own window instead.
+ * - Firefox resolves a view element's computed styles to empty strings when read from the hidden
+ *   runtime. Style reads use the element's own window, so graphics receive the view's actual colors.
  *
  * An author never hands a library the view's document or window, and never learns the frames exist.
  */
@@ -75,7 +77,7 @@ type NativeListeners = {
  * Install it after the runtime's own listeners, which are for the runtime alone. `readOwner` names
  * whoever owns what a package adds now, such as a cell's run, which removes it as it ends.
  * @sideEffect Replaces `addEventListener` and `removeEventListener` on `source` and its document, and
- * `requestAnimationFrame`, `cancelAnimationFrame`, and `ResizeObserver` on `source`.
+ * `getComputedStyle`, `requestAnimationFrame`, `cancelAnimationFrame`, and `ResizeObserver` on `source`.
  */
 export function createPackageGlobals(
   source: Window,
@@ -105,6 +107,7 @@ export function createPackageGlobals(
   mirrorListeners(source.document, 'document', mirror);
   const detachFrames = shareAnimationFrames(source, forEachView, scopes);
   const detachObservers = observeResizesWhereTheyHappen(source, scopes);
+  readStylesWhereTheyLive(source);
 
   return {
     attach: view => {
@@ -136,6 +139,24 @@ export function createPackageGlobals(
 /*
  * Helpers.
  */
+
+/**
+ * @sideEffect Replaces `source.getComputedStyle` with reads from each element's own window.
+ */
+function readStylesWhereTheyLive(source: Window): void {
+  const readNative = source.getComputedStyle.bind(source);
+  Object.defineProperty(source, 'getComputedStyle', {
+    configurable: true,
+    writable: true,
+    value: (element: Element, pseudoElement?: string | null): CSSStyleDeclaration => {
+      const owner = element.ownerDocument.defaultView;
+      if (owner === null || owner === source) {
+        return readNative(element, pseudoElement);
+      }
+      return owner.getComputedStyle(element, pseudoElement);
+    }
+  });
+}
 
 /**
  * Adds and removes every listener on `eventTarget` on each view's matching target as well, and keeps

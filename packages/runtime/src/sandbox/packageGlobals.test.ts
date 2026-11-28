@@ -22,6 +22,26 @@ afterEach(() => {
 });
 
 describe('createPackageGlobals', () => {
+  test("computed styles follow a view's theme from a hidden runtime, including pseudo-elements", () => {
+    const runtime = addWindow('hidden');
+    const view = addWindow('shown');
+    const style = view.document.createElement('style');
+    style.textContent = `
+      :root { color-scheme: light; --ink: light-dark(rgb(97, 101, 108), rgb(164, 169, 174)); }
+      span { color: var(--ink); }
+      span::before { content: ''; color: inherit; }
+    `;
+    view.document.head.append(style);
+    const mark = runtime.document.createElement('span');
+    view.document.body.append(mark);
+    createPackageGlobals(runtime, NO_OWNER);
+
+    expect(runtime.getComputedStyle(mark).color).toBe('rgb(97, 101, 108)');
+    expect(runtime.getComputedStyle(mark, '::before').color).toBe('rgb(97, 101, 108)');
+    view.document.documentElement.style.colorScheme = 'dark';
+    expect(runtime.getComputedStyle(mark).color).toBe('rgb(164, 169, 174)');
+  });
+
   test("a listener on the runtime's window or document hears a view's events, added before or after the view", () => {
     const runtime = addWindow('hidden');
     const view = addWindow('shown');

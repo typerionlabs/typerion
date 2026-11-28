@@ -2,6 +2,13 @@
 
 Contributor reference for the behavior of the current implementation. For notebook-writing instructions, start with the [author guide](../packages/library/src/guide/start.md).
 
+## View browser globals
+
+Cell code and its packages run in a hidden runtime frame. The shared browser-global bridge keeps
+ordinary DOM APIs usable with elements in visible views. `getComputedStyle(element, pseudoElement)`
+reads through the element's own window, including theme colors and pseudo-elements. Firefox otherwise
+returns empty styles from the hidden runtime, leaving graphics libraries with their default colors.
+
 ## Recorded first-terminal views
 
 `@typerionlabs/runtime/recording` produces portable output from one fresh `RuntimeHost`:
