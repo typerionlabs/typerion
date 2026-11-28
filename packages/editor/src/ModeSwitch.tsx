@@ -1,5 +1,6 @@
 import {useHotkey} from '@tanstack/react-hotkeys';
 import {editGlyph, previewGlyph, SegmentedControl, useIsHydrated} from '@typerionlabs/ui';
+import {readKeyboardPlatform} from '@typerionlabs/ui/keyboard-platform';
 
 import {checkIsPageCovered, MODE_HOTKEY} from '#/lib/appHotkeys.ts';
 import type {NotebookMode} from '#/types/chrome.ts';
@@ -36,7 +37,7 @@ export function ModeSwitch({
         onModeChange(mode === 'edit' ? 'read' : 'edit');
       }
     },
-    {enabled: isHydrated && !isDisabled}
+    {enabled: isHydrated && !isDisabled, platform: readKeyboardPlatform()}
   );
   return (
     <SegmentedControl

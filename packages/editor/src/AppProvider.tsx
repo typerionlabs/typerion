@@ -1,6 +1,7 @@
 import {useHotkey} from '@tanstack/react-hotkeys';
 import {QueryClientProvider, useQuery} from '@tanstack/react-query';
 import type {QueryClient} from '@tanstack/react-query';
+import {readKeyboardPlatform} from '@typerionlabs/ui/keyboard-platform';
 import {
   createContext,
   lazy,
@@ -182,7 +183,13 @@ function useShortcutsOpener(store: AppStore): () => void {
       event.preventDefault();
       open();
     },
-    {ignoreInputs: false, preventDefault: false, stopPropagation: false, ignoreDefaultPrevented: true}
+    {
+      ignoreInputs: false,
+      preventDefault: false,
+      stopPropagation: false,
+      ignoreDefaultPrevented: true,
+      platform: readKeyboardPlatform()
+    }
   );
   return open;
 }

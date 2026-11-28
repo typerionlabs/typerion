@@ -34,6 +34,8 @@ const RUNTIME_DRAWS_NOTHING = {
     // Plain data and font files, for a frame that can't read the page's CSS.
     '!@typerionlabs/ui/palette',
     '!@typerionlabs/ui/fonts/*',
+    // Frames and the editor must resolve `Mod` identically, without importing components.
+    '!@typerionlabs/ui/keyboard-platform',
     '@typerionlabs/editor',
     '@typerionlabs/editor/*'
   ],

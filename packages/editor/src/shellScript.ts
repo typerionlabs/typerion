@@ -1,6 +1,7 @@
 import {parseHotkey} from '@tanstack/react-hotkeys';
 import {EARLY_PRESS_OWNER_ATTRIBUTE} from '@typerionlabs/ui';
 import {breakpoints} from '@typerionlabs/ui/breakpoints';
+import {readKeyboardPlatform} from '@typerionlabs/ui/keyboard-platform';
 
 import {SHORTCUTS} from '#/shortcuts.ts';
 
@@ -71,7 +72,7 @@ export const SHELL_HEAD_SCRIPT = `(${restoreSidebarChoice.toString()})(${JSON.st
 export const READER_SHELL_HEAD_SCRIPT = `if (!document.documentElement.hasAttribute("data-sidebar-default")) { (${restoreSidebarChoice.toString()})(${JSON.stringify(SIDEBAR_CHROME.storageKey)}, "closed"); }`;
 
 /** Runs after the shell markup, before hydration. Theme and citation behavior keep their own owners. */
-export const SHELL_SCRIPT = `(${installSidebar.toString()})(${JSON.stringify(SIDEBAR_CHROME)}, ${checkIsSidebarHotkey.toString()}, ${checkIsSidebarKey.toString()}, ${focusSidebarToggle.toString()});`;
+export const SHELL_SCRIPT = `(${installSidebar.toString()})(${JSON.stringify(SIDEBAR_CHROME)}, ${checkIsSidebarHotkey.toString()}, ${checkIsSidebarKey.toString()}, ${focusSidebarToggle.toString()}, ${readKeyboardPlatform.toString()});`;
 
 /*
  * Helpers.
@@ -171,7 +172,8 @@ function installSidebar(
   config: SidebarConfig,
   checkHotkey: typeof checkIsSidebarHotkey,
   checkKey: typeof checkIsSidebarKey,
-  focusToggle: typeof focusSidebarToggle
+  focusToggle: typeof focusSidebarToggle,
+  readPlatform: typeof readKeyboardPlatform
 ): void {
   const root = document.documentElement;
   const column = window.matchMedia(config.columnQuery);
@@ -315,8 +317,7 @@ function installSidebar(
     },
     {capture: true}
   );
-  const isMac = `${navigator.platform} ${navigator.userAgent}`.toLowerCase().includes('mac');
-  const chord = isMac ? config.hotkey.mac : config.hotkey.other;
+  const chord = readPlatform() === 'mac' ? config.hotkey.mac : config.hotkey.other;
   const matching: SidebarKeyMatching = {
     letter: /^\p{Letter}$/u,
     latin: /^\p{Script_Extensions=Latin}$/u,

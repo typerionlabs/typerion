@@ -7,6 +7,7 @@ import {page, userEvent} from 'vitest/browser';
 import {Button} from '#/Button.tsx';
 import {closeGlyph} from '#/glyphs.tsx';
 import {IconButton} from '#/IconButton.tsx';
+import {readKeyboardPlatform} from '#/keyboardPlatform.ts';
 import {SidePanel} from '#/SidePanel.tsx';
 import {Tooltip} from '#/Tooltip.tsx';
 import {TOOLTIP_DELAY_MS} from '#/tooltipLoad.ts';
@@ -23,7 +24,7 @@ const PHONE_HEIGHT_PX = 720;
 const DESKTOP = {width: 1280, height: 800};
 
 /** `Mod+W` as this computer writes it. */
-const CLOSE_SHORTCUT_TEXT = navigator.userAgent.includes('Mac') ? '⌘W' : 'Ctrl+W';
+const CLOSE_SHORTCUT_TEXT = readKeyboardPlatform() === 'mac' ? '⌘W' : 'Ctrl+W';
 
 /*
  * Tests.

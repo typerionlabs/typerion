@@ -9,6 +9,7 @@
   },
   "exports": {
     ".": "./src/index.ts",
+    "./keyboard-platform": "./src/keyboardPlatform.ts",
     "./palette": "./src/palette.ts",
     "./breakpoints": "./src/breakpoints.ts",
     "./markShapes": "./src/markShapes.ts",

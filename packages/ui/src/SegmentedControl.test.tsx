@@ -7,6 +7,7 @@ import {cdp, userEvent} from 'vitest/browser';
 
 import {Button} from '#/Button.tsx';
 import {editGlyph, previewGlyph} from '#/glyphs.tsx';
+import {readKeyboardPlatform} from '#/keyboardPlatform.ts';
 import {emulateReaderMode} from '#/media.fixture.ts';
 import {SegmentedControl} from '#/SegmentedControl.tsx';
 
@@ -32,7 +33,7 @@ const MODES = [
 ] as const;
 
 /** `Mod+E` as this computer writes it. */
-const MODE_SHORTCUT_TEXT = navigator.userAgent.includes('Mac') ? '⌘E' : 'Ctrl+E';
+const MODE_SHORTCUT_TEXT = readKeyboardPlatform() === 'mac' ? '⌘E' : 'Ctrl+E';
 
 /** How far two insets may differ, as a renderer rounds a fraction of a pixel. */
 const TOLERANCE_PX = 0.5;

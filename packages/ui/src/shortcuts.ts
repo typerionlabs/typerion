@@ -3,8 +3,10 @@
  * for assistive technology.
  */
 
-import {detectPlatform, formatForDisplay, formatHotkey, parseHotkey} from '@tanstack/react-hotkeys';
+import {formatForDisplay, formatHotkey, parseHotkey} from '@tanstack/react-hotkeys';
 import type {FormatDisplayOptions, HotkeyChord} from '@tanstack/react-hotkeys';
+
+import {readKeyboardPlatform} from '#/keyboardPlatform.ts';
 
 /*
  * Constants.
@@ -37,7 +39,7 @@ export function computeAriaShortcuts(hotkey: HotkeyChord | undefined): string | 
 
 /** `hotkey` as this computer writes it, such as ⌘B on a Mac and Ctrl+B elsewhere. */
 export function computeShortcutText(hotkey: HotkeyChord): string {
-  const platform = detectPlatform();
+  const platform = readKeyboardPlatform();
   const options = platform === 'mac' ? DISPLAY_OPTIONS.mac : DISPLAY_OPTIONS.other;
   return formatForDisplay(hotkey, {...options, platform});
 }

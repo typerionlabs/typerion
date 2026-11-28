@@ -1,5 +1,6 @@
 import {useHotkey} from '@tanstack/react-hotkeys';
 import {playGlyph, useIsHydrated} from '@typerionlabs/ui';
+import {readKeyboardPlatform} from '@typerionlabs/ui/keyboard-platform';
 
 import {checkIsPageCovered} from '#/lib/appHotkeys.ts';
 import {useRunValue} from '#/runStore.ts';
@@ -42,7 +43,14 @@ export function useRunAllAction(onRunAll: () => void, runs: RunStore, mode: Note
       event.stopPropagation();
       onRunAll();
     },
-    {enabled: canRun, capture: true, ignoreInputs: false, preventDefault: false, stopPropagation: false}
+    {
+      enabled: canRun,
+      capture: true,
+      ignoreInputs: false,
+      preventDefault: false,
+      stopPropagation: false,
+      platform: readKeyboardPlatform()
+    }
   );
   return {
     id: 'run-all',

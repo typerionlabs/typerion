@@ -6,6 +6,15 @@ Component contracts for workspace consumers. Run `bun run storybook` from the re
 
 Closing a `Sheet` lets the page receive its next swipe while the exit slide finishes.
 
+## Keyboard shortcuts
+
+`KeyboardShortcut` and editor run hints use `readKeyboardPlatform` from
+`@typerionlabs/ui/keyboard-platform`. Pass its result as the `platform` option when registering
+TanStack hotkeys or parsing frame shortcuts. The helper matches CodeMirror's `Mod` resolution:
+`navigator.platform` selects Mac or Windows, with Safari's mobile and touch signals selecting iOS.
+A Mac user agent alone does not select Command on a Linux browser. Keep this plain helper safe to
+embed in the pre-hydration sidebar script and load in sandbox frames without UI components.
+
 ## Pending buttons
 
 `Button` and `IconButton` use React Aria's `isPending`: the control stays focusable, ignores presses,

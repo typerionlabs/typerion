@@ -1,7 +1,7 @@
 import {defaultKeymap, historyKeymap, indentWithTab, redo, toggleComment, undo} from '@codemirror/commands';
 import type {KeyBinding} from '@codemirror/view';
-import {detectPlatform} from '@tanstack/react-hotkeys';
 import type {HotkeyChord} from '@tanstack/react-hotkeys';
+import {readKeyboardPlatform} from '@typerionlabs/ui/keyboard-platform';
 
 import type {Shortcut} from '#/shortcuts.ts';
 
@@ -27,7 +27,7 @@ const LISTED_COMMANDS = [
 
 /** Reads the installed defaults rather than copying their platform-dependent keys. */
 export function listStandardShortcuts(): readonly Shortcut[] {
-  const platform = detectPlatform();
+  const platform = readKeyboardPlatform();
   return LISTED_COMMANDS.flatMap(command => {
     const binding = STANDARD_EDITOR_KEYMAP.find(candidate => candidate.run === command.run);
     if (binding === undefined) {

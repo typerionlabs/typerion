@@ -2,6 +2,7 @@ import type {Store} from '@reduxjs/toolkit';
 import {useHotkey} from '@tanstack/react-hotkeys';
 import {replaceEqualDeep, useQueries, useQueryClient} from '@tanstack/react-query';
 import {useIsHydrated} from '@typerionlabs/ui';
+import {readKeyboardPlatform} from '@typerionlabs/ui/keyboard-platform';
 import {lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState} from 'react';
 import type {ReactNode} from 'react';
 import {createPortal} from 'react-dom';
@@ -103,7 +104,7 @@ export function AppShell({
     dispatch(drawerClosed());
   };
   const toggleSidebar = (): void => toggleShell(store);
-  useHotkey(SIDEBAR_HOTKEY, toggleSidebar);
+  useHotkey(SIDEBAR_HOTKEY, toggleSidebar, {platform: readKeyboardPlatform()});
   const onChromeChange = sidebarMount?.onChromeChange;
   useLayoutEffect(() => {
     onChromeChange?.({
