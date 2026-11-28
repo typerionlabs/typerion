@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "notebookHash": "93994579c3e856e09c6c781951499cd0d887511b5963fe4f963eff6b8abf8349",
-  "frameCssHash": "775f48eb9db286a925437d27448e2609131280e51776c66503978e8eeac6f113",
+  "notebookHash": "687a247eb24747e7f2e9712ee827ae14024f285c8166efd203e8a1d9ef83ac93",
+  "frameCssHash": "44df0da1753ef0bf888fcf64fb0f6e786a8937375d099f12abd98215385fc286",
   "cells": [
     [
       "days",
@@ -168,7 +168,11 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "43ea0cc4e4ea306ca6164d6f1cdb8278fcd2150ef4a822c00352c69e77fd1685"
+          "hash": "43ea0cc4e4ea306ca6164d6f1cdb8278fcd2150ef4a822c00352c69e77fd1685",
+          "image": {
+            "hash": "416eb6273b3130e793ec5b12f5e1cfb7d7b54ce82247cab34497d827adc757be",
+            "description": "Seattle's days of 2025 by kind, drawn with Vega-Lite"
+          }
         }
       }
     ],
@@ -243,7 +247,11 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "1eaca64a623803675ee0e0dae0407204af887fc9f81b076d9ec98ebea25c8348"
+          "hash": "1eaca64a623803675ee0e0dae0407204af887fc9f81b076d9ec98ebea25c8348",
+          "image": {
+            "hash": "9879d8ff3d42e1bba688d879b9b797277c3a4c78d6c97aab0eb859e3b67c2efb",
+            "description": "Seattle's days of 2025 by kind, drawn with Altair"
+          }
         }
       }
     ],
@@ -301,7 +309,11 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "d1448786c542bd3a52fe02394510a9c4c7c39145751834e8f495eba6fdae1d93"
+          "hash": "d1448786c542bd3a52fe02394510a9c4c7c39145751834e8f495eba6fdae1d93",
+          "image": {
+            "hash": "ac7f737431dffaca8c3849bfef07c659406e868402667405f28eac7bc706c2a2",
+            "description": "Chart of Days by Kind"
+          }
         }
       }
     ],
@@ -365,7 +377,11 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "57c8160004871869d6dc14a1640c8264042b5862b9cedd9d64b1391fea1a42fd"
+          "hash": "57c8160004871869d6dc14a1640c8264042b5862b9cedd9d64b1391fea1a42fd",
+          "image": {
+            "hash": "8e5b7dd169ff899a1738420ee19339c62a110a7343c6d8834dda5473659c5cc1",
+            "description": "Seattle's days of 2025 by kind, drawn with Matplotlib"
+          }
         }
       }
     ],
@@ -449,7 +465,11 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "a07f45ddec7564172291a1e05aa9a972204e244a968386ad4f83752b6402e5ea"
+          "hash": "a07f45ddec7564172291a1e05aa9a972204e244a968386ad4f83752b6402e5ea",
+          "image": {
+            "hash": "ac37dc7a32933d6da87e669d37bc7511c380c2d1ce2753cb7911a5cd03e571e3",
+            "description": "Seattle's days of 2025 by kind. bar chart of Days by Kind"
+          }
         }
       }
     ],
@@ -507,7 +527,11 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "906786b5641e6882266dc1e268646c4dd2e84c4c6cc904f34b08abc314f7ed79"
+          "hash": "906786b5641e6882266dc1e268646c4dd2e84c4c6cc904f34b08abc314f7ed79",
+          "image": {
+            "hash": "a9a44cb278c7ed335bf3e8aa925a1bd66771c2ff27cf347a21e369cb902602c9",
+            "description": "Seattle's days of 2025 by kind, drawn with lattice"
+          }
         }
       }
     ],
@@ -573,7 +597,11 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "db00f612231f662a9a8d86f3461e37651df5a40e2d725a53748037b29e1ec962"
+          "hash": "db00f612231f662a9a8d86f3461e37651df5a40e2d725a53748037b29e1ec962",
+          "image": {
+            "hash": "d82b0478e465acb2949d6eea49eec96ac841454da166c6ccf21e161800089e95",
+            "description": "Seattle's daily highs in 2025, a panel for each kind of day, drawn with Vega-Lite"
+          }
         }
       }
     ],
@@ -640,7 +668,11 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "78081af25661f586266ae1038cb495d85893e668fef42cb2a261cc52860a4a45"
+          "hash": "78081af25661f586266ae1038cb495d85893e668fef42cb2a261cc52860a4a45",
+          "image": {
+            "hash": "d82b0478e465acb2949d6eea49eec96ac841454da166c6ccf21e161800089e95",
+            "description": "Seattle's daily highs in 2025, a panel for each kind of day, drawn with Altair"
+          }
         }
       }
     ],
@@ -696,7 +728,11 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "b7a4dc0316f0be49b4a97006451201d92b1cb5948a873418b8496619d1c09188"
+          "hash": "b7a4dc0316f0be49b4a97006451201d92b1cb5948a873418b8496619d1c09188",
+          "image": {
+            "hash": "db5526f350d051ed64dc7924607bf1d8e46b514a83d08d92b4fd1686a9f2f5f1",
+            "description": "Seattle's daily highs in 2025, a panel for each kind of day, drawn with ggplot2"
+          }
         }
       }
     ],
@@ -762,7 +798,11 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "c9a54d010a041d996886a37d1a27f8cba2d3fe2ed39947e43577da8b8806e842"
+          "hash": "c9a54d010a041d996886a37d1a27f8cba2d3fe2ed39947e43577da8b8806e842",
+          "image": {
+            "hash": "d7e474f375285618432a178782c21fed4aa96e535a7b6f690e6bcf214cd0d1b4",
+            "description": "Seattle's rain in each month of 2025, wettest first, drawn with Vega-Lite"
+          }
         }
       }
     ],
@@ -829,7 +869,11 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "7f42287ff6100ebd8682af19196710042797d987eb24273abddf3c88208f31d3"
+          "hash": "7f42287ff6100ebd8682af19196710042797d987eb24273abddf3c88208f31d3",
+          "image": {
+            "hash": "d7e474f375285618432a178782c21fed4aa96e535a7b6f690e6bcf214cd0d1b4",
+            "description": "Seattle's rain in each month of 2025, wettest first, drawn with Altair"
+          }
         }
       }
     ],
@@ -895,7 +939,11 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "bc58c29f7b9565ab61fcd32d0cd5e48a33171f34002e7ecde2ba15d0f86cc830"
+          "hash": "bc58c29f7b9565ab61fcd32d0cd5e48a33171f34002e7ecde2ba15d0f86cc830",
+          "image": {
+            "hash": "8ca6bcda0f72825173710ee613ed27baaa6cf891851d00940a36cee5c723a0da",
+            "description": "Chart of Month by Rain (mm)"
+          }
         }
       }
     ],
@@ -961,7 +1009,11 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "1ce15098d21aff3a6e5ae07d1bed551e117823b0c4b9edb7d570c95775fdabeb"
+          "hash": "b9a81dd26b213f92aa369e26eee395cf0affb82094b91354f97d40c709a96551",
+          "image": {
+            "hash": "00518e5a096a9848174cf162560e9dc2a9eb74ab63702240e292956f1be77851",
+            "description": "Seattle's monthly mean daily highs relative to the 2025 annual mean, drawn with Vega-Lite"
+          }
         }
       }
     ],
@@ -1028,7 +1080,11 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "2389ceae22d6d4980f925dd921ed5f045c6a7d8e0b4d008caffae81fbcb4341b"
+          "hash": "4fa03f8a5adbf91e79e17079eba77f3f6edce1383f55c076e7635372bcf7e86b",
+          "image": {
+            "hash": "00518e5a096a9848174cf162560e9dc2a9eb74ab63702240e292956f1be77851",
+            "description": "Seattle's monthly mean daily highs relative to the 2025 annual mean, drawn with Altair"
+          }
         }
       }
     ],
@@ -1094,19 +1150,15 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "dc6cb4c79b39822968d8190fd6a4597c1c7180d3cdcd948b8104bb6b9e5f9777"
+          "hash": "aa6c7665787f76e1b1a6eafd50bb24229497a265c8c573017cb649826104af49",
+          "image": {
+            "hash": "d6f7718c63d1499b9d6ce9c0df6e4f0312127ee58c1808bf6ac725fb61728a4f",
+            "description": "Chart of Difference from annual mean (°C) by Month"
+          }
         }
       }
     ]
   ],
-  "omitted": [
-    "intro",
-    "magnitude",
-    "bars",
-    "multiples",
-    "ranking",
-    "ranked",
-    "deviation",
-    "diverging"
-  ]
+  "omitted": [],
+  "unfinishedOutputs": []
 }

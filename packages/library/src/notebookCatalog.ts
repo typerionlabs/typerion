@@ -98,7 +98,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.charts,
     section: 'cells',
     title: 'Charts',
-    summary: 'One pick across chart libraries and languages, with zoom, pan and 3D.',
+    summary: 'Use chart picks to filter data across TypeScript, Python, R and SQL.',
     load: () => import('#/notebooks/charts.typerion.md?raw')
   },
   {
@@ -133,7 +133,8 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.overTimeAndSpread,
     section: 'chart-types',
     title: 'Over time and spread',
-    summary: 'Lines, calendars, histograms, violins, scatters, contours and hexbins, in every language.',
+    summary:
+      'Choose charts for change over time, the spread of daily highs and relationships between measurements.',
     load: () => import('#/notebooks/over-time-and-spread.typerion.md?raw')
   },
   {
@@ -141,7 +142,8 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.comparing,
     section: 'chart-types',
     title: 'Comparing',
-    summary: 'Bars, small multiples, and ranked and diverging bars, in every language.',
+    summary:
+      'Compare weather counts, rank months by precipitation and show differences from the annual mean.',
     load: () => import('#/notebooks/comparing.typerion.md?raw')
   },
   {
@@ -149,7 +151,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.partsAndFlows,
     section: 'chart-types',
     title: 'Parts and flows',
-    summary: 'Donuts, waffles, treemaps, sunbursts, waterfalls, trees, funnels and Sankeys.',
+    summary: 'Choose charts for shares, nested groups, monthly changes and flows between categories.',
     load: () => import('#/notebooks/parts-and-flows.typerion.md?raw')
   },
   {
@@ -157,7 +159,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.maps,
     section: 'chart-types',
     title: 'Maps',
-    summary: "Each country's population on a map, in Vega-Lite, Altair and ggplot2, picked and queried.",
+    summary: 'Compare mapped population estimates and combine picks from three maps in one SQL table.',
     load: () => import('#/notebooks/maps.typerion.md?raw')
   },
   {

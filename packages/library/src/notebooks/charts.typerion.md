@@ -1,21 +1,27 @@
 ---
 typerion: 1
 title: "Charts"
-summary: "One pick across chart libraries and languages, with zoom, pan and 3D."
+summary: "Use chart picks to filter data across TypeScript, Python, R and SQL."
 preview: "series-plotly"
 ---
 
 <!-- cell intro -->
-Make a chart an input, then use its pick to filter another cell's data. The examples assume you can
-import a cell's rows and draw a chart in TypeScript, Python or R.
+Use a chart pick to filter data in another cell. These examples assume you can import rows and draw a
+chart in TypeScript, Python or R. Drag across the first line chart to pick a date range.
 
-Drag across a chart or use the controls under it to pick values in the data's own units.
-Cells that read the pick run again when it changes.
+Each chart has its own pick. Cells that read that pick run again when it changes.
+The examples progress from ranges to categories, series and individual rows, then cover zoom and 3D views.
 
-The data is a year of Seattle's weather, 2025, from Open-Meteo's historical archive [@openMeteo]: each
-day's high in °C, rain in millimeters and weather code grouped into `clear`, `cloudy`, `wet` or `snow`.
-For examples organized by chart type, see [Over time and spread](/examples/over-time-and-spread),
-[Comparing](/examples/comparing), [Parts and flows](/examples/parts-and-flows) and [Maps](/examples/maps).
+## Weather data
+
+The `days` data cell holds Seattle's weather for 2025, from Open-Meteo's historical archive
+[@openMeteo]. Each row has a date as `day`, a daily high in °C as `high`, precipitation in millimeters
+as `rain`, and a weather code grouped as `kind`: `clear`, `cloudy`, `wet` or `snow`.
+The charts label precipitation as rain.
+
+For help choosing a chart type, see [Comparing](/examples/comparing),
+[Over time and spread](/examples/over-time-and-spread), [Parts and flows](/examples/parts-and-flows)
+and [Maps](/examples/maps).
 
 ```csv {#days key=day set=kind read=""}
 day,high,rain,kind
@@ -387,20 +393,20 @@ day,high,rain,kind
 ```
 
 <!-- cell libraries -->
-## Picking a date range
+## Pick a date range
 
-These charts draw the same daily highs with independent picks. Drag across one or set its dates
-to select a range. In TypeScript, pass `{pick: 'x'}` as an options object. Python uses `pick='x'`,
-and R uses `pick = "x"`.
+These line charts show daily highs, with a separate date-range pick for each chart.
+Drag horizontally across a chart or open its **Calendar** control to set the range.
+TypeScript uses `{pick: 'x'}`, Python uses `pick='x'`, and R uses `pick = "x"`.
 
-The examples use each library's own chart object. Typerion reads its axes so the range contains
-dates in every language.
+Pass each library's chart object to `chart`. The date axis determines the pick's units.
+With no range set, the pick includes every date.
 
 ```ts {#vega read="code output"}
 import {chart} from 'typerion:view';
 import {rows} from 'cell:days';
 
-// Vega-Lite, in TypeScript. The pick is typed by the spec: a temporal axis gives Dates.
+// A temporal axis makes the pick a date range.
 export const vegaDays = chart(
   {
     $schema: 'https://vega.github.io/schema/vega-lite/v6.json',
@@ -422,7 +428,7 @@ import altair as alt
 from typerion.view import chart
 from cell.days import rows
 
-# Altair, in Python. The pick's range is a pair of dates.
+# A temporal axis makes the pick a date range.
 values = [{'day': row['day'], 'high': row['high']} for row in rows]
 altair_days = chart(alt.Chart(alt.Data(values=values)).mark_line(strokeWidth=1).encode(
     x=alt.X('day:T', title='Day'),
@@ -439,7 +445,7 @@ from datetime import date
 from typerion.view import chart
 from cell.days import rows
 
-# Matplotlib, in Python. It draws an SVG, and the pick is read from its axes, as dates.
+# Date values on the axis keep the pick in date units.
 figure, axes = plt.subplots(figsize=(7, 2.2))
 axes.plot([date.fromisoformat(row['day']) for row in rows], [row['high'] for row in rows], linewidth=1)
 axes.set_xlabel('Day')
@@ -451,10 +457,9 @@ __all__ = ['matplotlib_days']
 ```
 
 ```r {#base shares="" read="code output"}
-# Base R's own plot. The pick is read from the plot's coordinates, and from the Dates its axis drew.
+# Date values on the axis keep the pick in date units.
 days <- cell.days::rows
 base_days <- typerion::chart({
-  # Narrow margins, since the plot is short.
   par(mar = c(4, 4, 1, 1))
   plot(as.Date(days$day), days$high, type = "l", xlab = "Day", ylab = "High (°C)")
 }, alt = "Seattle's daily high through 2025, drawn with base R", pick = "x", label = "Days, base R",
@@ -462,7 +467,7 @@ base_days <- typerion::chart({
 ```
 
 ```r {#lattice shares="" read="code output"}
-# lattice, in R. The pick is read from its panel's limits.
+# The panel limits determine the pick's range.
 days <- cell.days::rows
 days$day <- as.Date(days$day)
 lattice_days <- typerion::chart(
@@ -475,7 +480,7 @@ lattice_days <- typerion::chart(
 ```r {#ggplot shares=ggplot_days:import('typerion:view').Pick<Date> read="code output"}
 library(ggplot2)
 
-# ggplot2, in R. The pick is read from the plot's built scales, and its range is a pair of Dates.
+# Date values on the axis keep the pick in date units.
 days <- cell.days::rows
 days$day <- as.Date(days$day)
 #' @export
@@ -489,24 +494,26 @@ ggplot_days <- typerion::chart(
 <!-- cell across -->
 ## A pick across languages
 
-The **Days, ggplot2** pick supplies a date range to TypeScript and SQL. Set that chart's start date to
-July 1 and end date to July 31: `pickedDays` below becomes 31, and the query groups those days by weather kind.
+The **Days, ggplot2** pick supplies a date range to TypeScript and SQL.
+Open its **Calendar** control and set July 1 through July 31, 2025.
+Then `pickedDays` below is 31, and the SQL table groups those days by weather kind.
 
-TypeScript reads this R export as a `Pick<Date>` and filters with `contains`. SQL reads the same
-range after `between`. Other charts' date picks are independent and do not change these results.
+TypeScript imports the R pick as a `Pick<Date>` and filters rows with `contains`.
+SQL uses the same range after `between`. Other charts' picks do not change these results.
+Reset this pick to include the whole year again.
 
 ```ts {#warmest read="code output"}
 import {rows} from 'cell:days';
 import {ggplot_days} from 'cell:ggplot';
 
-// The R chart's pick, typed as a Pick<Date>, with the same contains as one made in TypeScript.
+// Convert the stored date string before testing the date-range pick.
 const picked = rows.filter(({day}) => ggplot_days.contains(new Date(day)));
 export const pickedDays = picked.length;
 export const warmest = picked.reduce((best, row) => (row.high > best.high ? row : best), picked[0] ?? rows[0]);
 ```
 
 ```sql {#between columns="kind:text days:number rain:number" read="code output"}
--- The same pick, read by SQL: after between, its first and last days.
+-- `between` reads the date range, including both endpoints.
 select kind, count(*) as days, round(sum(rain), 1) as rain
 from cell.days
 where cast(day as date) between $cell.ggplot.ggplot_days
@@ -515,11 +522,12 @@ order by days desc
 ```
 
 <!-- cell categories -->
-## Categories
+## Pick categories
 
-On a category axis, `pick: 'x'` selects categories. Click a bar or drag across several, or use the
-controls under the chart. Choose **clear** to show its days in the table below.
-With nothing selected, the table includes every kind.
+On a category axis, `pick: 'x'` selects category names rather than a numeric range.
+Click a bar, drag across several bars, or use the checkboxes under the chart.
+Choose **clear** to show clear days in the table below.
+With no categories picked, the table includes every kind.
 
 ```ts {#kinds read="code output"}
 import {chart} from 'typerion:view';
@@ -528,7 +536,6 @@ import {rows} from 'cell:days';
 const KINDS = ['clear', 'cloudy', 'wet', 'snow'] as const;
 const counts = KINDS.map(kind => ({kind, days: rows.filter(row => row.kind === kind).length}));
 
-// The days of each kind. A click on a bar picks its kind, typed as the data cell's kinds.
 export const kindPick = chart(
   {
     $schema: 'https://vega.github.io/schema/vega-lite/v6.json',
@@ -550,20 +557,21 @@ import {table} from 'typerion:view';
 import {rows} from 'cell:days';
 import {kindPick} from 'cell:kinds';
 
-// The days of the picked kinds, filtered by the pick in one call.
 const pick = kindPick.get();
 table(rows.filter(({kind}) => pick.contains(kind)));
 ```
 
 <!-- cell series -->
-## Series
+## Pick series
 
-Use `pick: 'color'` to select series by name. Each chart plots daily rain against the high, with a
-series for each kind of day. The controls under each chart select its series.
+Use `pick: 'color'` to pick series by name. Each scatter plot shows daily precipitation against the
+daily high, with a series for each weather kind.
+Use the checkboxes under a chart to pick its series.
 
-In Vega-Lite, Matplotlib and ggplot2, clicking a legend entry also selects a series.
-Plotly's legend hides a series instead, so use its controls below the chart to make a pick.
-Choose **wet** under **Kinds, ggplot2** and the query below returns only that kind.
+In Vega-Lite, Matplotlib and ggplot2, clicking a legend entry also picks a series.
+Plotly's legend hides series instead, so use the checkboxes below that chart.
+Choose **wet** under **Kinds, ggplot2** to restrict the SQL table to wet days.
+With no series picked, the query includes every kind.
 
 ```ts {#series-vega read="code output"}
 import {chart} from 'typerion:view';
@@ -635,7 +643,7 @@ ggplot_series <- typerion::chart(
 ```
 
 ```sql {#picked-series columns="kind:text days:number rain:number" read="code output"}
--- A pick of series is its picked names after `in`: every kind until a reader picks.
+-- `in` reads the picked series names. An empty pick includes every kind.
 select kind, count(*) as days, round(sum(rain), 1) as rain
 from cell.days
 where kind in $cell.series_ggplot.ggplot_series
@@ -644,20 +652,22 @@ order by days desc
 ```
 
 <!-- cell one-day -->
-## One mark
+## Pick one row
 
-Use `pick: 'point'` to select one mark and read its `row`. Until a reader picks, there is no row.
-Click or tap a mark, or navigate with the arrow keys and press Enter. Select it again to clear it.
+Use `pick: 'point'` to select one mark and read its `row`. Before you pick, `row` is `undefined`.
+Click or tap a mark, or focus the chart and use the arrow keys followed by Enter.
+Select the same mark again to clear the pick.
 
-Open **Show data** on the Vega-Lite chart and select a day's row: `picked` below shows its date
-and rain. The Python example picks a month's rain, while the R example picks a month's mean high
-and passes that month's date to SQL.
+On the Vega-Lite chart, open **Show data** and select a day's row.
+The `picked` export below changes from **No day picked** to that day's date and precipitation.
+The Python chart picks a month's total precipitation.
+The R chart picks a month's mean high, and SQL counts that month's days by weather kind.
+Without an R pick, the query returns no rows.
 
 ```ts {#rain read="code output"}
 import {chart} from 'typerion:view';
 import {rows} from 'cell:days';
 
-// Vega-Lite, in TypeScript: each day's rain. The pick is the day's row, typed by the spec's data.
 export const rainyDay = chart(
   {
     $schema: 'https://vega.github.io/schema/vega-lite/v6.json',
@@ -677,7 +687,6 @@ export const rainyDay = chart(
 ```ts {#rainy read="code output"}
 import {rainyDay} from 'cell:rain';
 
-// The picked day's row, or none until a reader picks.
 const {row} = rainyDay.get();
 export const picked = row === undefined ? 'No day picked' : `${row.day}: ${row.rain} mm`;
 ```
@@ -687,7 +696,6 @@ import matplotlib.pyplot as plt
 from typerion.view import chart
 from cell.days import rows
 
-# Matplotlib, in Python: each month's rain. The pick is the bar's row, named by the axes.
 MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 totals = [round(sum(row['rain'] for row in rows if int(row['day'][5:7]) == month), 1) for month in range(1, 13)]
 figure, axes = plt.subplots(figsize=(7, 2.2))
@@ -704,7 +712,7 @@ __all__ = ['month_pick', 'picked_month']
 ```r {#warm shares="" read="code output"}
 library(ggplot2)
 
-# ggplot2, in R: each month's mean high. The pick's x is the month's first day, a Date.
+# The picked month is represented by its first day as a Date.
 days <- cell.days::rows
 days$month <- as.Date(paste0(substr(days$day, 1, 7), "-01"))
 months <- aggregate(high ~ month, data = days, FUN = mean)
@@ -717,7 +725,7 @@ warm_month <- typerion::chart(
 ```
 
 ```sql {#that-month columns="" read="code output"}
--- The R chart's pick, read by SQL: after =, the picked month's first day. No row until a pick.
+-- `=` reads the picked month's first day. An empty pick returns no rows.
 select kind, count(*) as days
 from cell.days
 where date_trunc('month', cast(day as date)) = $cell.warm.warm_month
@@ -728,16 +736,19 @@ order by days desc
 <!-- cell zooming -->
 ## Zoom and pan
 
-A chart zooms when its author asks, in the library's own way: Vega-Lite's `bind: 'scales'`, Altair's
-`.interactive()`, or `zoom=True` for a Matplotlib figure, which Python draws again at the new limits.
-With a mouse, hold Ctrl or ⌘ and scroll to zoom, and drag to pan. On a phone, pinch with two fingers,
-and one finger still scrolls the page. The keyboard zooms with + and −, and 0 goes back.
+Enable zoom and pan through the chart library: Vega-Lite uses `bind: 'scales'`, Altair uses
+`.interactive()`, and Matplotlib uses `zoom=True`.
+Matplotlib redraws the figure at the new axis limits.
+
+With a mouse, hold Ctrl or ⌘ and scroll to zoom, then drag to pan.
+On a phone, pinch with two fingers. One finger still scrolls the page.
+With the chart focused, use + or − to zoom and 0 to reset.
 
 ```ts {#scatter read="code output"}
 import {chart} from 'typerion:view';
 import {rows} from 'cell:days';
 
-// Each day's rain against its high. The param bound to the scales asks for zoom and pan.
+// Binding the scales enables zoom and pan.
 chart({
   $schema: 'https://vega.github.io/schema/vega-lite/v6.json',
   description: "Seattle's rain against its high, each day of 2025, drawn with Vega-Lite",
@@ -758,7 +769,7 @@ import altair as alt
 from typerion.view import chart
 from cell.days import rows
 
-# The same, in Altair, whose .interactive() asks for zoom and pan.
+# `.interactive()` enables zoom and pan.
 chart(alt.Chart(alt.Data(values=rows)).mark_point(size=14, opacity=0.6).encode(
     x=alt.X('high:Q', title='High (°C)'),
     y=alt.Y('rain:Q', title='Rain (mm)'),
@@ -771,7 +782,7 @@ import matplotlib.pyplot as plt
 from typerion.view import chart
 from cell.days import rows
 
-# The same, in Matplotlib, with zoom=True. Python draws the figure again as the reader zooms.
+# `zoom=True` redraws the figure at the new axis limits.
 figure, axes = plt.subplots(figsize=(7, 2.8))
 axes.scatter([row['high'] for row in rows], [row['rain'] for row in rows], s=8, alpha=0.6)
 axes.set_xlabel('High (°C)')
@@ -784,13 +795,14 @@ chart(figure, alt="Seattle's rain against its high, each day of 2025, drawn with
 ## A custom 3D view
 
 A browser-compatible npm package can draw in a TypeScript view without using `chart`.
-Here Python turns the weather into 3D coordinates, and three.js draws them.
-Move **Turn** to rotate the scene.
+Python scales the date, daily high and precipitation to coordinates from −1 to 1.
+The three.js view draws those points without axes or a pick.
+Move **Turn** to rotate the view.
 
 ```python {#cloud read="code output"}
 from cell.days import rows
 
-# Each day of the year as a point in a unit cube: its day along, its high up, its rain across.
+# Scale date, daily high and precipitation independently to coordinates from -1 to 1.
 highs = [row['high'] for row in rows]
 rains = [row['rain'] for row in rows]
 low, high = min(highs), max(highs)
@@ -816,12 +828,11 @@ import {caption, size, theme, view} from 'typerion:view';
 import {points} from 'cell:cloud';
 
 const FIELD_OF_VIEW = 40;
-// Every point lies in the box, from -1 to 1 on each axis, so the sphere through its corners holds all.
+// A sphere through the cube's corners encloses every point.
 const RADIUS = Math.sqrt(3);
-// How far above the box the camera looks down from.
 const TILT = THREE.MathUtils.degToRad(17);
 
-// The slider turns the scene, so a finger on it never fights the page's scroll.
+// A slider leaves touch scrolling available on the page.
 export const turn = slider({label: 'Turn', min: 0, max: 360, value: 30, step: 1, unit: '°'});
 
 const renderer = new THREE.WebGLRenderer({antialias: true, alpha: true});
@@ -837,7 +848,7 @@ const box = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry
 const scene = new THREE.Scene().add(cloud, box);
 const camera = new THREE.PerspectiveCamera(FIELD_OF_VIEW, 16 / 9, 0.1, 100);
 
-// The points and the box take an ink, read off the view, each time the theme flips.
+// Read the view's current color after each theme change.
 view.dataset.ink = 'blue';
 effect(() => {
   theme.get();
@@ -848,7 +859,7 @@ effect(() => {
   renderer.setSize(width, height, false);
   camera.aspect = width / height;
   camera.updateProjectionMatrix();
-  // Far enough back that the sphere fits the narrower field of view, at any turn and any shape.
+  // Fit the enclosing sphere within the narrower field of view at every rotation.
   const half = THREE.MathUtils.degToRad(FIELD_OF_VIEW) / 2;
   const narrower = Math.min(half, Math.atan(Math.tan(half) * camera.aspect));
   const angle = THREE.MathUtils.degToRad(turn.get());
@@ -857,7 +868,7 @@ effect(() => {
   renderer.render(scene, camera);
 });
 
-caption('three.js, fed by a Python cell: each day of 2025, its day along, its high up and its rain across.');
+caption('Each point is a day in 2025. Date runs left to right, high temperature runs vertically, and precipitation runs front to back before rotation.');
 ```
 
 ```html {for=scene}
@@ -876,13 +887,16 @@ canvas {
 ```
 
 <!-- cell plotly -->
-## Plotly's own extras
+## Pick several rows with Plotly
 
-Plotly supports picking several marks with `pick='points'`. Use its lasso or select rows under
-**Show data**: the table below shows the chosen days with their weather.
-The `hover_data=['day']` option keeps each day's identifier in the picked row so Python can join it back to the table.
+Plotly supports multiple row picks with `pick='points'`.
+Choose the lasso tool and draw around points, or select rows under **Show data**.
+The table below lists the picked days. It is empty until you pick.
 
-The next example uses Plotly's 3D chart. Drag it to rotate the view.
+The `hover_data=['day']` option includes the date in each picked row.
+Python uses that date to find the complete weather row.
+The final Python example is a Plotly 3D chart. Drag it to rotate the view.
+Rotation changes the view, not a pick.
 
 ```python {#lasso read="code output"}
 import pandas as pd
@@ -890,14 +904,12 @@ import plotly.express as px
 from typerion.view import chart
 from cell.days import rows
 
-# Plotly Express, in Python. pick='points' gives the days a lasso or box takes, as rows, and hover_data
-# puts each one's day in its row, which joins it back to the data.
+# Include the date so picked rows can be matched to the original data.
 frame = pd.DataFrame(rows)
 lassoed = chart(
     px.scatter(frame, x='high', y='rain', color='kind', hover_data=['day'],
                labels={'high': 'High (°C)', 'rain': 'Rain (mm)', 'kind': 'Kind'}),
     alt="Seattle's rain against its high, each day of 2025, drawn with Plotly", pick='points', label='Days, Plotly')
-# The lassoed days, joined back to the data by their day.
 lassoed_days = frame[frame['day'].isin([row['day'] for row in lassoed.rows])].to_dict('records')
 
 __all__ = ['lassoed_days']
@@ -907,7 +919,6 @@ __all__ = ['lassoed_days']
 from typerion.view import table
 from cell.lasso import lassoed_days
 
-# The days the lasso took, with all of their data.
 table(lassoed_days)
 ```
 
@@ -916,8 +927,6 @@ import plotly.graph_objects as go
 from typerion.view import chart
 from cell.days import rows
 
-# Plotly's 3D, in Python: each day's high and rain, along the year. Drag to turn it, or use two
-# fingers on a phone.
 figure = go.Figure(go.Scatter3d(
     x=[row['day'] for row in rows], y=[row['high'] for row in rows], z=[row['rain'] for row in rows],
     mode='markers', marker={'size': 2},
@@ -933,15 +942,16 @@ chart(figure, alt="Seattle's 2025 in 3D, each day's high and rain along the year
 <!-- cell plotly-r -->
 ## Plotly in R
 
-R's `ggplotly()` converts a ggplot into a Plotly chart with hover details and a pick.
-Here `dynamicTicks = TRUE` preserves the date axis as the chart zooms, so `pick = "x"` returns a date range.
+R's `ggplotly()` converts a ggplot into an interactive Plotly chart.
+Here `dynamicTicks = TRUE` keeps the horizontal axis in date units as you zoom.
+With `pick = "x"`, drag horizontally or use **Calendar** to pick a date range.
+This chart's pick is independent of the earlier examples.
 
 ```r {#ggplotly shares="" read="code output"}
 library(ggplot2)
 library(plotly)
 
-# A ggplot, made a Plotly chart by ggplotly. dynamicTicks keeps the days as Dates, so the pick reads a
-# range of them, and the axis labels its days again as the chart zooms.
+# Keep the axis in date units as Plotly updates its ticks during zoom.
 days <- cell.days::rows
 days$day <- as.Date(days$day)
 plotly_days <- typerion::chart(

@@ -1,21 +1,27 @@
 ---
 typerion: 1
 title: "Comparing"
-summary: "Bars, small multiples, and ranked and diverging bars, in every language."
+summary: "Compare weather counts, rank months by precipitation and show differences from the annual mean."
 preview: "legend-altair"
 ---
 
 <!-- cell intro -->
-Draw charts that compare counts, rank values and show differences from an average in TypeScript,
-Python and R. Start with [Charts](/examples/charts) if you have not used `chart` or a pick before.
+Choose a chart to compare counts, rank values or show differences from an average.
+These examples assume you can draw a chart and use a pick, as covered in [Charts](/examples/charts).
+Click a bar in the first chart to pick a weather kind.
 
-The examples use Vega-Lite in TypeScript, Altair in Python and ggplot2 in R.
-The first section also shows the same counts with Matplotlib, Plotly and lattice.
-Each passes a library's chart to `chart`, which adds the pick and **Show data**.
+The main examples use Vega-Lite in TypeScript, Altair in Python and ggplot2 in R.
+The bar charts also include Matplotlib, Plotly and lattice.
+Each passes a library's chart to `chart`, which adds pick controls and **Show data**.
+Picks here are independent. They do not filter the other charts.
+With no categories picked, a category pick includes every category.
 
-The `days` data cell holds Seattle's weather through 2025, from Open-Meteo's historical archive
-[@openMeteo]: `day`, the daily high in °C, precipitation in mm as `rain`, and a grouped weather code as
-`kind`. Each chart imports the same rows.
+## Weather data
+
+The `days` data cell holds Seattle's weather for 2025, from Open-Meteo's historical archive
+[@openMeteo]. Each row has a date as `day`, a daily high in °C as `high`, precipitation in millimeters
+as `rain`, and a weather code grouped as `kind`: `clear`, `cloudy`, `wet` or `snow`.
+The charts label precipitation as rain.
 
 ```csv {#days key=day set=kind read=""}
 day,high,rain,kind
@@ -387,16 +393,19 @@ day,high,rain,kind
 ```
 
 <!-- cell magnitude -->
-## Magnitude
+## Compare counts and groups
 
-How many days of each kind the year had, and each kind's highs through the year.
+Start with bars to compare weather-kind counts.
+Then use separate panels to compare daily highs without overlapping the groups.
 
 <!-- cell bars -->
 ### Bars and legends
 
-A bar chart compares the number of days in each `kind`.
-Vega-Lite, Altair and ggplot2 count the rows in the chart; the other examples calculate the counts first.
-Click a bar to pick its kind. Altair's `color` pick also lets you pick kinds from its legend.
+A bar's height shows the number of days in a weather kind.
+Vega-Lite, Altair and ggplot2 count the rows within the chart.
+Matplotlib, Plotly and lattice receive counts calculated before drawing.
+Click a bar or use the checkboxes below its chart to pick a kind.
+Altair's `color` pick also supports clicking a legend entry.
 
 ```ts {#bars-vega read="code output"}
 import {chart} from 'typerion:view';
@@ -487,9 +496,11 @@ lattice_kinds <- typerion::chart(
 <!-- cell multiples -->
 ### Small multiples
 
-Small multiples put each kind of day in its own panel, with shared date and temperature scales.
+Small multiples give each weather kind a panel, with shared date and temperature scales.
+This keeps the groups separate while preserving direct comparisons.
 The `facet` encoding or `facet_wrap` splits the rows into panels.
-Drag in one panel to pick the same date range across that chart's panels.
+Drag horizontally in a panel to pick a date range across that chart's panels.
+Reset the range to include the whole year.
 
 ```ts {#panels-vega read="code output"}
 import {chart} from 'typerion:view';
@@ -542,17 +553,18 @@ ggplot_panels <- typerion::chart(
 ```
 
 <!-- cell ranking -->
-## Ranking
+## Rank values
 
-The months in order of their rain.
+Sorting months by total precipitation makes the wettest and driest months easier to compare than calendar order does.
 
 <!-- cell ranked -->
-### Sorted bar
+### Sorted bars
 
-Rank months by total rain: sum `rain` for each month, then sort the bars from wettest to driest.
-Vega-Lite and Altair sort the month axis with `'-x'`; R uses `reorder(month, rain)`.
-In edit mode, reverse that sort to put the driest month first.
-Click a bar to pick its month, or drag across bars to pick several.
+Sum `rain` for each month, then order the bars from wettest to driest.
+Vega-Lite and Altair sort the month axis with `'-x'`.
+R uses `reorder(month, rain)`.
+Choose **Edit a copy** to open Edit mode, then reverse the sort to put the driest month first.
+Click a bar or drag vertically across several bars to pick months.
 
 ```ts {#ranked-vega read="code output"}
 import {chart} from 'typerion:view';
@@ -605,16 +617,17 @@ ggplot_ranked <- typerion::chart(
 ```
 
 <!-- cell deviation -->
-## Deviation
+## Compare with an average
 
-The months above and below the year's average high.
+Use zero as a common reference to distinguish months above and below the annual mean.
 
 <!-- cell diverging -->
-### Diverging bar
+### Diverging bars
 
-A diverging bar shows how far each month's average high is above or below the average of all daily
-highs that year. Calculate the annual mean before grouping the days into months, then subtract it from
-each monthly mean. Bars below zero mark cooler months. Click a bar to pick its month.
+Each bar shows a month's mean daily high minus the annual mean daily high.
+Calculate the annual mean from all days, then subtract it from each monthly mean.
+This weights each day equally, rather than giving short and long months equal weight.
+Negative bars mark months below the annual mean. Click a bar to pick its month.
 
 ```ts {#diverging-vega read="code output"}
 import {chart} from 'typerion:view';
@@ -625,7 +638,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 export const vegaDiverging = chart(
   {
     $schema: 'https://vega.github.io/schema/vega-lite/v6.json',
-    description: "How far each month's average high in Seattle in 2025 was from the year's, drawn with Vega-Lite",
+    description: "Seattle's monthly mean daily highs relative to the 2025 annual mean, drawn with Vega-Lite",
     height: 180,
     data: {values: rows.map(({day, high}) => ({month: MONTHS[Number(day.slice(5, 7)) - 1], high}))},
     transform: [
@@ -636,7 +649,7 @@ export const vegaDiverging = chart(
     mark: 'bar',
     encoding: {
       x: {field: 'month', type: 'ordinal', sort: MONTHS, title: 'Month'},
-      y: {field: 'difference', type: 'quantitative', title: "Above the year's average (°C)"}
+      y: {field: 'difference', type: 'quantitative', title: 'Difference from annual mean (°C)'}
     }
   },
   {pick: 'x', label: 'Months, Vega-Lite'}
@@ -658,8 +671,8 @@ altair_diverging = chart(alt.Chart(alt.Data(values=values)).transform_joinaggreg
     difference='datum.average - datum.year',
 ).mark_bar().encode(
     x=alt.X('month:O', sort=MONTHS, title='Month'),
-    y=alt.Y('difference:Q', title="Above the year's average (°C)"),
-).properties(description="How far each month's average high in Seattle in 2025 was from the year's, drawn with Altair", height=180, width='container'),
+    y=alt.Y('difference:Q', title='Difference from annual mean (°C)'),
+).properties(description="Seattle's monthly mean daily highs relative to the 2025 annual mean, drawn with Altair", height=180, width='container'),
     pick='x', label='Months, Altair')
 
 __all__ = ['altair_diverging']
@@ -673,7 +686,7 @@ days$month <- factor(month.abb[as.integer(format(as.Date(days$day), "%m"))], lev
 months <- aggregate(high ~ month, data = days, FUN = mean)
 months$difference <- months$high - mean(days$high)
 ggplot_diverging <- typerion::chart(
-  ggplot(months, aes(month, difference)) + geom_col() + labs(x = "Month", y = "Above the year's average (°C)"),
+  ggplot(months, aes(month, difference)) + geom_col() + labs(x = "Month", y = "Difference from annual mean (°C)"),
   pick = "x", label = "Months, ggplot2"
 )
 ```

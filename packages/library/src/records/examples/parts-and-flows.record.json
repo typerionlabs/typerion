@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "notebookHash": "51366686058b1691b6407ff4972f0fe4b8da039e1ea519a2e6d414ca7113d938",
-  "frameCssHash": "6c49be73f393d524d4057e5f2cef36ff3c24f5b80d9ec069543c63ae2ece4283",
+  "notebookHash": "a3e4ebc038f90398ddb5d79a01ec9bc142fcfff0cc172f6fd87c5e1486148d00",
+  "frameCssHash": "44df0da1753ef0bf888fcf64fb0f6e786a8937375d099f12abd98215385fc286",
   "cells": [
     [
       "days",
@@ -172,7 +172,11 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "1c60458b213e4e859185b5679c58631f3657c2bbeabf14c625fc5a81fb805077"
+          "hash": "1c60458b213e4e859185b5679c58631f3657c2bbeabf14c625fc5a81fb805077",
+          "image": {
+            "hash": "5115f7ea6acb5b530133408b5b43c538b50a2dc59a08759be29df7af57aee84d",
+            "description": "Seattle's days of 2025 by kind, drawn with Vega-Lite"
+          }
         }
       }
     ],
@@ -235,7 +239,11 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "e2636b2d060a481c4650941f13e0d95648b301c406dae619e1edc95616a382f4"
+          "hash": "e2636b2d060a481c4650941f13e0d95648b301c406dae619e1edc95616a382f4",
+          "image": {
+            "hash": "5115f7ea6acb5b530133408b5b43c538b50a2dc59a08759be29df7af57aee84d",
+            "description": "Seattle's days of 2025 by kind, drawn with Altair"
+          }
         }
       }
     ],
@@ -293,7 +301,11 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "e7d011ca23067fe809630eaef2369e91b50fb2d6b243567ce7993f2b7d5a057e"
+          "hash": "e7d011ca23067fe809630eaef2369e91b50fb2d6b243567ce7993f2b7d5a057e",
+          "image": {
+            "hash": "48b53bcb7e0512a147e8eec1d7eb6ce69abff413ea395dc1f43cbf4fe8bd4eee",
+            "description": "Seattle's days of 2025 by kind, drawn with ggplot2"
+          }
         }
       }
     ],
@@ -385,7 +397,11 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "bca256f2ba9176554ce67f7c977efaecfded1f5fed4c684cded6ad05a4a473fe"
+          "hash": "bca256f2ba9176554ce67f7c977efaecfded1f5fed4c684cded6ad05a4a473fe",
+          "image": {
+            "hash": "420673d0d263d0557d6fd177ebe8dec53d987287563046fe94062885761070d0",
+            "description": "Seattle's days of 2025 by kind, a square for every five days, drawn with Observable Plot"
+          }
         }
       }
     ],
@@ -438,7 +454,11 @@
         "controls": [],
         "display": {
           "kind": "figure",
-          "hash": "74a2e717c7f2c50c5bf2f850c74fc868d7f383d51a0b1b0435f3d8e18d5b74e2"
+          "hash": "74a2e717c7f2c50c5bf2f850c74fc868d7f383d51a0b1b0435f3d8e18d5b74e2",
+          "image": {
+            "hash": "803b3b67b69021b475e503a33f755351bdaef2c5af9171e02bd1ed241f8c5be4",
+            "description": "Seattle's days of 2025 by season and kind. Treemap of Summer, Spring, Autumn, Winter"
+          }
         }
       }
     ],
@@ -552,7 +572,11 @@
         "controls": [],
         "display": {
           "kind": "figure",
-          "hash": "be2705c81b32a2c55f47664bf553a9ef0229ec95d84959a923f5700231cc7221"
+          "hash": "be2705c81b32a2c55f47664bf553a9ef0229ec95d84959a923f5700231cc7221",
+          "image": {
+            "hash": "8318e007ec25871613a91606d9943318179bda4de8252542b2de6a979864be2a",
+            "description": "Seattle's days of 2025 by season and kind. Treemap of Autumn, Spring, Summer, Winter"
+          }
         }
       }
     ],
@@ -605,7 +629,11 @@
         "controls": [],
         "display": {
           "kind": "figure",
-          "hash": "e07f3702b0cec07d088402281559e538cb1bbbfa1596b44a5ffc9977f15c303a"
+          "hash": "e07f3702b0cec07d088402281559e538cb1bbbfa1596b44a5ffc9977f15c303a",
+          "image": {
+            "hash": "2c2308aad7d6f2b62af32a61f2ed3c0c1d514bd2d58f522f46d317c29da697af",
+            "description": "Seattle's days of 2025 by season and kind. Sunburst of Summer, Spring, Autumn, Winter"
+          }
         }
       }
     ],
@@ -658,7 +686,11 @@
         "controls": [],
         "display": {
           "kind": "figure",
-          "hash": "5bedbc98b7e4db77c4f87084734f853b58d2227bbcfc7cbaa976f78a707e554a"
+          "hash": "5bedbc98b7e4db77c4f87084734f853b58d2227bbcfc7cbaa976f78a707e554a",
+          "image": {
+            "hash": "0ccb279769e958fd685852be04409b2692952e7179de2aa6a22c13b3e4de8fc1",
+            "description": "Seattle's days of 2025 by season and kind. Sunburst of Autumn, Spring, Summer, Winter"
+          }
         }
       }
     ],
@@ -715,7 +747,11 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "ade8f2de477d09bd65c30ea07b2d15f0e2c56e107b9db3a91770d792809fb7de"
+          "hash": "ade8f2de477d09bd65c30ea07b2d15f0e2c56e107b9db3a91770d792809fb7de",
+          "image": {
+            "hash": "e9243e352f63dae985d3e6966de2e0fef6678028cbbe7bae353bda22f3cc18a3",
+            "description": "Seattle's days of 2025 as a tree of seasons and kinds of day, drawn with Observable Plot"
+          }
         }
       }
     ],
@@ -791,7 +827,11 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "191a635190194912e541bf75a2beec705b475298abcb46fbe31ef10c813facec"
+          "hash": "191a635190194912e541bf75a2beec705b475298abcb46fbe31ef10c813facec",
+          "image": {
+            "hash": "7a68ccb52e7fedcc4b787d487360a79ba26c0d9afeea2ea41353a88b145630ad",
+            "description": "The change in Seattle's average high from each month of 2025 to the next, drawn with Vega-Lite"
+          }
         }
       }
     ],
@@ -873,7 +913,11 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "9df38373c32186a752a8fc1c980040e7a95c4a4042ccbf6420a68fd49a8e2052"
+          "hash": "9df38373c32186a752a8fc1c980040e7a95c4a4042ccbf6420a68fd49a8e2052",
+          "image": {
+            "hash": "0113c5779612409d0d533a4f489348c483dc42b5ecba024755dd8cdee5f9a1e4",
+            "description": "waterfall chart of Average high (°C) by Month"
+          }
         }
       }
     ],
@@ -939,7 +983,11 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "0408f9b3113479aeee3aa4018e534be13149b73a7e2dec053406a31dc94586fc"
+          "hash": "0408f9b3113479aeee3aa4018e534be13149b73a7e2dec053406a31dc94586fc",
+          "image": {
+            "hash": "c446a1544cce3d9fe999c1c5a5c62320e5e04139ef669ea41ec9d73ac7b55735",
+            "description": "Chart of Average high (°C) by Month"
+          }
         }
       }
     ],
@@ -997,7 +1045,11 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "18ebc8c17ca9c311750e4b8af0025b50b2e7a5d48268ff3199de23b8e0c3a32e"
+          "hash": "18ebc8c17ca9c311750e4b8af0025b50b2e7a5d48268ff3199de23b8e0c3a32e",
+          "image": {
+            "hash": "8571de2082484a5f8f4eb0fcec5ed32c65a9b678f35cb5c205a6142f12f532e8",
+            "description": "Seattle's days of 2025 narrowed to the dry, warm, clear ones, drawn with Vega-Lite"
+          }
         }
       }
     ],
@@ -1071,7 +1123,11 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "d8f1b2e6f1c84c6e39bed62745387d094dfe6c97a170e0dc2fc768731afe1e3d"
+          "hash": "d8f1b2e6f1c84c6e39bed62745387d094dfe6c97a170e0dc2fc768731afe1e3d",
+          "image": {
+            "hash": "fdac5f9c275ee71ee7a6a55352e00db77b2c78a177e897813454fb5847e33194",
+            "description": "funnel chart of Step by Days"
+          }
         }
       }
     ],
@@ -1129,7 +1185,11 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "72c91b75efb9ea3a93a39a2b54312805f488be79d95235979ef6f1f0605fc2a3"
+          "hash": "72c91b75efb9ea3a93a39a2b54312805f488be79d95235979ef6f1f0605fc2a3",
+          "image": {
+            "hash": "0743b280a910a9849ff8f5eb75189fd387f9870d96078aaec1ae41d3efd8cf62",
+            "description": "Chart"
+          }
         }
       }
     ],
@@ -1172,7 +1232,11 @@
         "controls": [],
         "display": {
           "kind": "figure",
-          "hash": "b68fb9ddf87181ca798a2fd0c690463d05741b4fd02ea35d439084b0d86f26cb"
+          "hash": "b68fb9ddf87181ca798a2fd0c690463d05741b4fd02ea35d439084b0d86f26cb",
+          "image": {
+            "hash": "7f8182a02edbbc5562d1c397fa32b1c58b78b3b1c0c5dadf1bf17fde53146bf0",
+            "description": "Sankey from Winter, Spring, Summer, Autumn to wet, cloudy, clear, snow"
+          }
         }
       }
     ],
@@ -1215,22 +1279,15 @@
         "controls": [],
         "display": {
           "kind": "figure",
-          "hash": "535b375484a68a94f5b0c93b401cef138ffdb84ba9cf1b837e1a4dbc2d13eb1d"
+          "hash": "535b375484a68a94f5b0c93b401cef138ffdb84ba9cf1b837e1a4dbc2d13eb1d",
+          "image": {
+            "hash": "361840e4a6d2a249bfd27463daa4c3c0827f0895f265309208daa2f236817cde",
+            "description": "Sankey from Winter, Spring, Summer, Autumn to clear, cloudy, snow, wet"
+          }
         }
       }
     ]
   ],
-  "omitted": [
-    "intro",
-    "part-to-whole",
-    "pies",
-    "waffles",
-    "treemaps",
-    "sunbursts",
-    "trees",
-    "waterfalls",
-    "flow",
-    "funnels",
-    "sankeys"
-  ]
+  "omitted": [],
+  "unfinishedOutputs": []
 }

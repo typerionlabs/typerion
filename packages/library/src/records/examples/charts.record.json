@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "notebookHash": "4bcd8c3a1d3342dbbb65d1b637244fe625092b611e2d1582bbf5901c821ceaec",
-  "frameCssHash": "775f48eb9db286a925437d27448e2609131280e51776c66503978e8eeac6f113",
+  "notebookHash": "6a603789e02ec514ca43cd67182dd23156ef2d41bdaf33c589a4b4798c5275f8",
+  "frameCssHash": "44df0da1753ef0bf888fcf64fb0f6e786a8937375d099f12abd98215385fc286",
   "cells": [
     [
       "days",
@@ -166,7 +166,11 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "07d07ccc5e92aa94be6f4f6fab8dd62c42c0bbded9e130557c763ce73570d1dc"
+          "hash": "07d07ccc5e92aa94be6f4f6fab8dd62c42c0bbded9e130557c763ce73570d1dc",
+          "image": {
+            "hash": "ada252e9e2ee9827e33c63568b1f979dd33c2c59096009dd42b38415f5d07330",
+            "description": "Seattle's daily high through 2025, drawn with Vega-Lite"
+          }
         }
       }
     ],
@@ -223,7 +227,11 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "4b751158f54728569bcdf9c29d6f94594d787fec45de4df59a7f9e9d646ceb82"
+          "hash": "4b751158f54728569bcdf9c29d6f94594d787fec45de4df59a7f9e9d646ceb82",
+          "image": {
+            "hash": "ada252e9e2ee9827e33c63568b1f979dd33c2c59096009dd42b38415f5d07330",
+            "description": "Seattle's daily high through 2025, drawn with Altair"
+          }
         }
       }
     ],
@@ -285,7 +293,11 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "5b8251e7985e9830cb09fd165af599e6aa8ef5ed56cdc911cf2c8d7644eac82c"
+          "hash": "5b8251e7985e9830cb09fd165af599e6aa8ef5ed56cdc911cf2c8d7644eac82c",
+          "image": {
+            "hash": "435f80a491a188a54d53e3511e10e77fde8572af612aeb0c357be7d37fe0f2e0",
+            "description": "Seattle's daily high through 2025, drawn with Matplotlib"
+          }
         }
       }
     ],
@@ -341,7 +353,11 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "2a930e46cf3798688052ef81f88a45ddb15aa915acc44a0a40b52c183b55396f"
+          "hash": "2a930e46cf3798688052ef81f88a45ddb15aa915acc44a0a40b52c183b55396f",
+          "image": {
+            "hash": "22f7da50a45e48427ef011d364ab866235bdea95d13c6129e158f592904c65f7",
+            "description": "Seattle's daily high through 2025, drawn with base R"
+          }
         }
       }
     ],
@@ -397,7 +413,11 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "977e471a0909031950e50507095e849a1b1109295d84611a62c976ab9fbb78c4"
+          "hash": "977e471a0909031950e50507095e849a1b1109295d84611a62c976ab9fbb78c4",
+          "image": {
+            "hash": "546a2592cacca6d54868532fc78b11b67b81294a1fc5ffb6d8544c46e37b24e7",
+            "description": "Seattle's daily high through 2025, drawn with lattice"
+          }
         }
       }
     ],
@@ -459,7 +479,11 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "b548147e6d5858fc009f1c6c0ea3005bc706ac42321e1da016e5e640e95cbf86"
+          "hash": "b548147e6d5858fc009f1c6c0ea3005bc706ac42321e1da016e5e640e95cbf86",
+          "image": {
+            "hash": "e5aa8e5196d586f81c52d61a15fd9713a1398b6e05b8d6b5f1a922fabbbd9a94",
+            "description": "Seattle's daily high through 2025, drawn with ggplot2"
+          }
         }
       }
     ],
@@ -594,7 +618,11 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "52c293e236a68bb55155f9b3e4682f01ed00c06743b4232c6500c9feac62a1cf"
+          "hash": "52c293e236a68bb55155f9b3e4682f01ed00c06743b4232c6500c9feac62a1cf",
+          "image": {
+            "hash": "3ef12f177a00672be704b0c6b7a496f715aefdfaa3077420cdca27ca5a6fc55e",
+            "description": "Seattle's days of 2025 by kind"
+          }
         }
       }
     ],
@@ -763,7 +791,11 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "f7e1932700ebdae78331b93c1be1f98cd20579feda09e93eff03ab32130550fa"
+          "hash": "f7e1932700ebdae78331b93c1be1f98cd20579feda09e93eff03ab32130550fa",
+          "image": {
+            "hash": "ed77d1b6d597272fc22e8ad3fe5829f983cb28153ac271fa19685365f47f5625",
+            "description": "Seattle's rain against its high, each day of 2025 by kind, drawn with Vega-Lite"
+          }
         }
       }
     ],
@@ -833,7 +865,11 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "fc2237fa83fe714a9bf26a59b2edc332b427d840ecc48feb262c93febd876bc3"
+          "hash": "fc2237fa83fe714a9bf26a59b2edc332b427d840ecc48feb262c93febd876bc3",
+          "image": {
+            "hash": "5dd06d02bb8a704eceeb53e239566608f5c91c8a8be3475367075da19cf8a8b8",
+            "description": "Seattle's rain against its high, each day of 2025 by kind, drawn with Matplotlib"
+          }
         }
       }
     ],
@@ -937,7 +973,11 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "c7b5ebbde2d3b1a3d4e895f2c8c89c06a9621da4aea1493f900ef3172c751cc8"
+          "hash": "c7b5ebbde2d3b1a3d4e895f2c8c89c06a9621da4aea1493f900ef3172c751cc8",
+          "image": {
+            "hash": "4ebde724fccbd87be1e711b0068f01a93f6b6afbfeca46bb024a9fd316f5a2a9",
+            "description": "Seattle's rain against its high, each day of 2025 by kind. scatter chart of Rain (mm) by High (°C)"
+          }
         }
       }
     ],
@@ -1007,7 +1047,11 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "ed21abf12c5929995d7fb536c9cb2f4237f3babea8b47ca13211959852c98d3a"
+          "hash": "ed21abf12c5929995d7fb536c9cb2f4237f3babea8b47ca13211959852c98d3a",
+          "image": {
+            "hash": "1fb59197ab285b1e86271294b579930f00ef99ac497403062820d903f4f7b91c",
+            "description": "Seattle's rain against its high, each day of 2025 by kind, drawn with ggplot2"
+          }
         }
       }
     ],
@@ -1116,7 +1160,11 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "f7c370eba9e3ecdcbcc57e595695301ed6aa3740a60f70dd9c0e02d2e0adee40"
+          "hash": "f7c370eba9e3ecdcbcc57e595695301ed6aa3740a60f70dd9c0e02d2e0adee40",
+          "image": {
+            "hash": "4bd6e1d51e010e55569f53cdbf347a2eda1164320887c90411e024bda72d5661",
+            "description": "Seattle's rain each day of 2025, drawn with Vega-Lite"
+          }
         }
       }
     ],
@@ -1193,7 +1241,11 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "fdf0d534b1593441559a4f368bbeac2ba24cbdb110d67cc8c608828f1d26ba3b"
+          "hash": "fdf0d534b1593441559a4f368bbeac2ba24cbdb110d67cc8c608828f1d26ba3b",
+          "image": {
+            "hash": "8f9863b2769b9745023b245629d8c67b7f94c1908a6da40a8f836552dabf0fe7",
+            "description": "Seattle's rain each month of 2025, drawn with Matplotlib"
+          }
         }
       }
     ],
@@ -1251,7 +1303,11 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "806925134a06c91020e567b22bdf91bc566a4418c487b95189651febf744ddca"
+          "hash": "806925134a06c91020e567b22bdf91bc566a4418c487b95189651febf744ddca",
+          "image": {
+            "hash": "f25804229f152ad453ff4b944ffa37db42c33d52ab40cbf4ef7dc7ed83ed6498",
+            "description": "Seattle's mean high each month of 2025, drawn with ggplot2"
+          }
         }
       }
     ],
@@ -1310,7 +1366,11 @@
         "controls": [],
         "display": {
           "kind": "figure",
-          "hash": "8efbb309c9c900db8b045dcedfc9b2feefe8cc52f12bca379dc4579748e86168"
+          "hash": "8efbb309c9c900db8b045dcedfc9b2feefe8cc52f12bca379dc4579748e86168",
+          "image": {
+            "hash": "1307b84946c8049998f6f1ee329d36678fb5a51b835966e34a99484e4764be0a",
+            "description": "Seattle's rain against its high, each day of 2025, drawn with Vega-Lite"
+          }
         }
       }
     ],
@@ -1338,7 +1398,11 @@
         "controls": [],
         "display": {
           "kind": "figure",
-          "hash": "0fe14e7af0a5865c3ea9f89ef832f3f13813dd5e882e1ce89f41e6fc782a9193"
+          "hash": "0fe14e7af0a5865c3ea9f89ef832f3f13813dd5e882e1ce89f41e6fc782a9193",
+          "image": {
+            "hash": "1307b84946c8049998f6f1ee329d36678fb5a51b835966e34a99484e4764be0a",
+            "description": "Seattle's rain against its high, each day of 2025, drawn with Altair"
+          }
         }
       }
     ],
@@ -1371,7 +1435,11 @@
         "controls": [],
         "display": {
           "kind": "figure",
-          "hash": "57e85b4c08656edc5fda5745a36a3a566e15e5d8e1e51bc4a20e17cd0715b0f7"
+          "hash": "57e85b4c08656edc5fda5745a36a3a566e15e5d8e1e51bc4a20e17cd0715b0f7",
+          "image": {
+            "hash": "b86162f85a88a6d76a72bc96cb6d7b65d974a147d07d71a676874ceeb13c436f",
+            "description": "Seattle's rain against its high, each day of 2025, drawn with Matplotlib"
+          }
         }
       }
     ],
@@ -1396,7 +1464,7 @@
       {
         "logs": [],
         "omittedLogs": 0,
-        "caption": "three.js, fed by a Python cell: each day of 2025, its day along, its high up and its rain across.",
+        "caption": "Each point is a day in 2025. Date runs left to right, high temperature runs vertically, and precipitation runs front to back before rotation.",
         "sizing": {
           "view": [
             {
@@ -1518,7 +1586,11 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "e8b615f3fdd9be94dd3d1d2041e2af406f287cb845765df53b6066874a0cb2a5"
+          "hash": "e8b615f3fdd9be94dd3d1d2041e2af406f287cb845765df53b6066874a0cb2a5",
+          "image": {
+            "hash": "85b305da5b21ea8f3e755876186ee621a7934ac7ba5915e02b8fe7efafbb361c",
+            "description": "Seattle's rain against its high, each day of 2025, drawn with Plotly"
+          }
         }
       }
     ],
@@ -1578,7 +1650,11 @@
         "controls": [],
         "display": {
           "kind": "figure",
-          "hash": "384ad1b7c164bc7a461d57b638578fd44eefd1e645ecfd8bd5b729db6629125c"
+          "hash": "384ad1b7c164bc7a461d57b638578fd44eefd1e645ecfd8bd5b729db6629125c",
+          "image": {
+            "hash": "917108e57c01bfe807b6b079775f293537f368857f954d913e7de977df4f1b8b",
+            "description": "Seattle's 2025 in 3D, each day's high and rain along the year, drawn with Plotly"
+          }
         }
       }
     ],
@@ -1705,21 +1781,15 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "b9ac5714dac79f346b6c069f90478ecf9cedb95452a3338898fba53fda15a2b2"
+          "hash": "b9ac5714dac79f346b6c069f90478ecf9cedb95452a3338898fba53fda15a2b2",
+          "image": {
+            "hash": "c43f8b2da58bc6e412c3f94f8f920183544fda63aa517a3066f1ea86cde83536",
+            "description": "Seattle's daily high through 2025, drawn with ggplot2 and ggplotly"
+          }
         }
       }
     ]
   ],
-  "omitted": [
-    "intro",
-    "libraries",
-    "across",
-    "categories",
-    "series",
-    "one-day",
-    "zooming",
-    "way-out",
-    "plotly",
-    "plotly-r"
-  ]
+  "omitted": [],
+  "unfinishedOutputs": []
 }

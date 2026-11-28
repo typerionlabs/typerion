@@ -1,21 +1,29 @@
 ---
 typerion: 1
 title: "Over time and spread"
-summary: "Lines, calendars, histograms, violins, scatters, contours and hexbins, in every language."
+summary: "Choose charts for change over time, the spread of daily highs and relationships between measurements."
 preview: "calendar-vega"
 ---
 
 <!-- cell intro -->
-Draw charts for change over time, distributions and relationships in TypeScript, Python and R.
-Start with [Charts](/examples/charts) if you have not used `chart` or a pick before.
+Choose a chart to show change over time, a distribution or a relationship between measurements.
+These examples assume you can draw a chart and use a pick, as covered in [Charts](/examples/charts).
+Drag across the first line chart to pick a date range.
 
-Each example passes a library's chart to `chart`: Vega-Lite in TypeScript, Altair in Python and ggplot2
-in R, with Observable Plot and Matplotlib for the contour and hexbin examples. Read the versions in
-your language together, or compare how the libraries draw the same data.
+The main examples use Vega-Lite in TypeScript, Altair in Python and ggplot2 in R.
+The contour and hexbin examples also use Observable Plot and Matplotlib.
+Each passes a library's chart to `chart`.
+Picks here are independent. They do not filter the other charts.
+A range or category pick includes all values until you restrict it.
+A `points` pick starts with no rows.
+Open **Show data** to inspect a chart's rows and pick values.
 
-The `days` data cell holds Seattle's weather through 2025, from Open-Meteo's historical archive
-[@openMeteo]: `day`, the daily high in °C, precipitation in mm as `rain`, and a grouped weather code as
-`kind`. Each chart imports the same rows. Hover for details, or choose **Show data** to inspect them.
+## Weather data
+
+The `days` data cell holds Seattle's weather for 2025, from Open-Meteo's historical archive
+[@openMeteo]. Each row has a date as `day`, a daily high in °C as `high`, precipitation in millimeters
+as `rain`, and a weather code grouped as `kind`: `clear`, `cloudy`, `wet` or `snow`.
+The charts label precipitation as rain.
 
 ```csv {#days key=day set=kind read=""}
 day,high,rain,kind
@@ -389,14 +397,15 @@ day,high,rain,kind
 <!-- cell change-over-time -->
 ## Change over time
 
-The year's weather day by day: its highs, its rain as it added up, and every day's high in a calendar.
+Use a line to follow daily highs, an area to show accumulated precipitation, or a calendar to compare dates by color.
 
 <!-- cell lines -->
 ### Line
 
-A line joins each day's high in date order. Map `day` to the horizontal axis and `high` to the vertical
-axis, then pass the chart to `chart` with `pick: 'x'` (`pick='x'` in Python or `pick = "x"` in R).
-Drag across a chart to pick a date range.
+A line joins daily highs in date order, making seasonal changes and short fluctuations visible.
+Map `day` to the horizontal axis and `high` to the vertical axis.
+Use `pick: 'x'` in TypeScript, `pick='x'` in Python or `pick = "x"` in R.
+Drag horizontally to pick a date range, or set dates with **Calendar** below the chart.
 
 ```ts {#line-vega read="code output"}
 import {chart} from 'typerion:view';
@@ -447,9 +456,10 @@ ggplot_line <- typerion::chart(
 <!-- cell areas -->
 ### Area
 
-An area shows rain accumulating through the year, with flatter stretches when little rain fell.
-Vega-Lite and Altair use a windowed sum of `rain`; R uses `cumsum`. Plot that total against `day`,
-then drag across the chart to pick a date range.
+The area shows cumulative precipitation from the start of the year.
+Flat stretches mark days with no precipitation. Steeper stretches mark faster accumulation.
+Vega-Lite and Altair use a windowed sum of `rain`. R uses `cumsum`.
+Plot the total against `day`, then drag horizontally to pick a date range.
 
 ```ts {#rain-vega read="code output"}
 import {chart} from 'typerion:view';
@@ -505,8 +515,10 @@ ggplot_rain <- typerion::chart(
 ### Calendar heat map
 
 Color shows each day's high, with months as rows and days of the month as columns.
-Vega-Lite and Altair extract those date parts in the encoding; R creates `date` and `month` columns.
-With `pick: 'points'`, click or tap a day to pick it, then click it again to remove it from the pick.
+Vega-Lite and Altair extract those date parts in the encoding.
+R creates `date` and `month` columns.
+With a `points` pick, click or tap dates to add them, then click them again to remove them.
+Each picked row describes a day, not a monthly average.
 
 ```ts {#calendar-vega read="code output"}
 import {chart} from 'typerion:view';
@@ -550,7 +562,7 @@ library(ggplot2)
 days <- cell.days::rows
 dates <- as.Date(days$day)
 days$date <- format(dates, "%d")
-# January at the top, as a calendar reads down.
+# Reverse the month levels to place January at the top.
 days$month <- factor(month.abb[as.integer(format(dates, "%m"))], levels = rev(month.abb))
 ggplot_calendar <- typerion::chart(
   ggplot(days, aes(date, month, fill = high)) + geom_tile() + labs(x = "Day", y = "Month", fill = "High (°C)"),
@@ -562,14 +574,15 @@ ggplot_calendar <- typerion::chart(
 <!-- cell distribution -->
 ## Distribution
 
-How the year's highs spread: in bins, in boxes, as violins, and as a smooth curve.
+These charts summarize how often daily highs fall within a temperature range, without preserving date order.
 
 <!-- cell histograms -->
 ### Histogram
 
-A histogram counts days in 2 °C bins. Vega-Lite and Altair set the bin's `step`; ggplot2 sets
-`binwidth`. In edit mode, change that value to `4` to see how wider bins hide detail.
-Drag across the bars to pick a range of highs, or click a bar to pick its bin.
+A histogram counts days in 2 °C bins.
+Vega-Lite and Altair set the bin's `step`. ggplot2 sets `binwidth`.
+Choose **Edit a copy** to open Edit mode, then change the bin width to `4` to compare a coarser grouping.
+Click a bar to pick its temperature bin, or drag horizontally to pick a wider range.
 
 ```ts {#highs-vega read="code output"}
 import {chart} from 'typerion:view';
@@ -620,9 +633,10 @@ ggplot_highs <- typerion::chart(
 <!-- cell boxes -->
 ### Box plot
 
-A box plot compares highs by kind of day: the box holds the middle half, and its line marks the median.
-These examples extend the whiskers to the minimum and maximum with `extent: 'min-max'` or `coef = Inf`.
-Click a box to pick its kind, or drag across boxes to pick several.
+A box plot compares daily highs by weather kind.
+The box holds the middle half of the highs, and its line marks the median.
+Here the whiskers reach the minimum and maximum, set by `extent: 'min-max'` or `coef = Inf`.
+Click a box to pick its kind, or drag horizontally across boxes to pick several kinds.
 
 ```ts {#kinds-vega read="code output"}
 import {chart} from 'typerion:view';
@@ -673,9 +687,11 @@ ggplot_kinds <- typerion::chart(
 <!-- cell violins -->
 ### Violin
 
-A violin shows an estimated density of highs for each kind of day: wider parts mean highs are more
-concentrated there. Vega-Lite and Altair calculate a density per `kind`; ggplot2 uses `geom_violin`.
-The `color` pick selects kinds through the chart or its legend.
+A violin shows the estimated distribution of daily highs within each weather kind.
+Wider parts mark temperature ranges with greater estimated density.
+Width does not compare the total number of days across kinds.
+Vega-Lite and Altair calculate density by `kind`. ggplot2 uses `geom_violin`.
+Use a legend entry or a checkbox below the chart to pick kinds with the `color` pick.
 
 ```ts {#violins-vega read="code output"}
 import {chart} from 'typerion:view';
@@ -733,9 +749,10 @@ ggplot_violins <- typerion::chart(
 <!-- cell densities -->
 ### Density
 
-A density curve smooths the distribution of all daily highs. Compare its shape with the histogram
-above: the vertical axis measures density, rather than days per bin. Vega-Lite and Altair use a
-`density` transform; ggplot2 uses `geom_density`. Drag to pick a range of highs.
+A density curve smooths the distribution of all daily highs.
+Its vertical axis measures estimated density, unlike a histogram's count of days per bin.
+Vega-Lite and Altair use a `density` transform. ggplot2 uses `geom_density`.
+Drag horizontally to pick a temperature range.
 
 ```ts {#density-vega read="code output"}
 import {chart} from 'typerion:view';
@@ -786,16 +803,18 @@ ggplot_density <- typerion::chart(
 ```
 
 <!-- cell correlation -->
-## Correlation
+## Relationships
 
-Compare two measurements with points, then use contours or hexagons to reveal where observations
-cluster. The scatter uses high and rain; the remaining examples use day of the year and high.
+Use a scatter plot to compare two measurements for each day.
+Contours and hexbins summarize where days cluster by time of year and temperature.
+These charts describe patterns. They do not calculate a correlation or establish a cause.
 
 <!-- cell scatters -->
-### Scatter
+### Scatter plot
 
-A scatter places each day at its high and rain amount. Map `high` to the horizontal axis and `rain`
-to the vertical axis. With the `xy` pick, drag a box to pick ranges on both axes.
+Each point places one day's precipitation against its daily high.
+Map `high` to the horizontal axis and `rain` to the vertical axis.
+With `pick: 'xy'`, drag a rectangle to pick a range on each axis.
 
 ```ts {#scatter-vega read="code output"}
 import {chart} from 'typerion:view';
@@ -843,15 +862,16 @@ ggplot_scatter <- typerion::chart(
 ```
 
 <!-- cell contours -->
-### Contour
+### Contours
 
-Contours join areas with similar counts of days by time of year and high.
-The first Observable Plot example, Matplotlib and ggplot2 count days in a 12-by-10 grid before drawing
-contours. Their bin boundaries and contour levels differ, so compare the overall pattern.
+Contours trace equal levels of a surface.
+The first Observable Plot chart, Matplotlib and ggplot2 count days in a 12-by-10 grid, then draw contours from those counts.
+Their bin boundaries and contour levels differ, so compare the overall pattern rather than individual boundaries.
 
-The second Observable Plot example estimates a smooth 2D density directly from the days.
-Its color scale measures density rather than counts. Each chart uses an `xy` pick: drag a box to
-pick ranges of days and highs.
+The second Observable Plot chart estimates a smooth two-dimensional density directly from the days.
+Its color scale measures density, not days per grid cell.
+All four charts place day of year horizontally and daily high vertically.
+Drag a rectangle to pick ranges on both axes with the `xy` pick.
 
 ```ts {#contour-plot read="code output"}
 import * as Plot from '@observablehq/plot';
@@ -861,7 +881,7 @@ import {rows} from 'cell:days';
 const DAY_MS = 86_400_000;
 const yearDay = (day: string): number => (Date.parse(day) - Date.parse('2025-01-01')) / DAY_MS + 1;
 
-// Days counted in a grid of 12 by 10 cells, as the other languages count them, then contoured.
+// Count days in a grid before interpolating the contour surface.
 const [days, highs] = [rows.map(({day}) => yearDay(day)), rows.map(({high}) => high)];
 const cell = (value: number, low: number, high: number, count: number): number =>
   Math.min(count - 1, Math.floor(((value - low) / (high - low)) * count));
@@ -893,10 +913,10 @@ import {rows} from 'cell:days';
 const DAY_MS = 86_400_000;
 const yearDay = (day: string): number => (Date.parse(day) - Date.parse('2025-01-01')) / DAY_MS + 1;
 
-// A 2D density: Plot estimates how thickly the days lie, and draws its contours.
+// Estimate density directly from the observations rather than from grid counts.
 export const plotDensity = chart(
   Plot.plot({
-    ariaLabel: "How thickly Seattle's days in 2025 lie by time of year and high, drawn with Observable Plot",
+    ariaLabel: "Estimated density of Seattle's 2025 days by day of year and daily high, drawn with Observable Plot",
     height: 220,
     x: {label: 'Day of the year'},
     y: {label: 'High (°C)'},
@@ -933,7 +953,7 @@ library(ggplot2)
 
 days <- cell.days::rows
 year_day <- as.integer(format(as.Date(days$day), "%j"))
-# Days counted in a grid of 12 by 10 cells, as Matplotlib's histogram2d counts them, then contoured.
+# Count days in a grid before interpolating the contour surface.
 day_cut <- cut(year_day, 12)
 high_cut <- cut(days$high, 10)
 counts <- as.data.frame(table(day_cut, high_cut), responseName = "days")
@@ -950,10 +970,11 @@ ggplot_contour <- typerion::chart(
 <!-- cell hexbins -->
 ### Hexbin
 
-Hexagons group nearby days and highs, with color showing the count in each hexagon.
-These examples use Observable Plot, Matplotlib and ggplot2, with a different bin size in each.
-In edit mode, change `binWidth`, `gridsize` or `binwidth` to compare coarse and fine groupings.
-Drag a box to pick ranges on both axes.
+Each hexagon groups nearby observations by day of year and daily high.
+Color shows the number of days in the hexagon.
+Observable Plot, Matplotlib and ggplot2 use different bin sizes here, so their boundaries do not match.
+In Edit mode, change `binWidth`, `gridsize` or `binwidth` to compare coarse and fine groupings.
+Drag a rectangle to pick ranges on both axes.
 
 ```ts {#hexbin-plot read="code output"}
 import * as Plot from '@observablehq/plot';

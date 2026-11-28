@@ -1,22 +1,28 @@
 ---
 typerion: 1
 title: "Maps"
-summary: "Each country's population on a map, in Vega-Lite, Altair and ggplot2, picked and queried."
+summary: "Compare mapped population estimates and combine picks from three maps in one SQL table."
 ---
 
 <!-- cell intro -->
-Draw a population map in TypeScript, Python and R, then use picked countries in a SQL query.
-Start with [Charts](/examples/charts) if you have not used `chart` or a pick before.
+Draw population maps in TypeScript, Python and R, then combine their picks in SQL.
+These examples assume you can draw a chart and use a pick, as covered in [Charts](/examples/charts).
+Click a country or territory on the first map to add its population estimate to the table below the maps.
 
-The examples pass Vega-Lite, Altair and ggplot2 charts to `chart`.
-Each uses the same population rows and country shapes, so a pick can feed the same query.
+The examples use Vega-Lite in TypeScript, Altair in Python and ggplot2 in R.
+Each passes a library's chart to `chart` and uses the same population rows and geographic shapes.
 
 <!-- cell spatial -->
-## Country data
+## Geographic data
 
 The `countries` data cell holds names, continents and population estimates from Natural Earth
 [@naturalEarth]. Its rows match the countries and territories in the 1:110 million shapes used here.
-The map's coverage follows that shape file.
+The `country` field names both countries and territories.
+Coverage follows the shape file, so places absent from that file are absent from these maps.
+
+These are stored estimates, not a live population feed.
+The table does not record their reference year, so do not treat them as current counts.
+Color represents total population, not population per unit of area.
 
 ```csv {#countries key=country set=continent read=""}
 country,continent,population
@@ -200,20 +206,24 @@ eSwatini,Africa,1148130
 ```
 
 <!-- cell maps -->
-## Draw and pick countries
+## Map population estimates
 
-The shapes come from `/data/countries-110m.json`, a TopoJSON file served by Typerion.
-Vega-Lite and Altair look up each `country` in the shapes' `properties.name`.
-R reads the shapes with `sf`, splits them at the dateline and merges them with the population rows.
-When adapting the example to another dataset, match the names on both sides of that join.
+The shapes come from `/data/countries-110m.json`, a TopoJSON file served with the notebook.
+Vega-Lite and Altair match `country` to the shapes' `properties.name`.
+R reads the shapes with `sf`, splits them at the dateline and joins them to the population rows.
+When adapting these examples, match the names on both sides of the join.
 
-Color uses a logarithmic population scale, so equal steps in color represent ratios rather than
-equal numbers of people. All three maps use an Equal Earth projection.
-Hover for a country's name and population, or choose **Show data** to inspect the rows.
+All three maps use an Equal Earth projection, which preserves relative areas.
+The logarithmic population scale makes equal color steps represent ratios, not equal numbers of people.
+Large land area does not imply large population.
+Use **Show data** to inspect names and estimates. Vega-Lite and Altair also show them on hover.
 
-With the `points` pick, click or tap countries to toggle them in the pick.
-The SQL query below the maps combines picks from all three with `union`, which removes duplicates,
-then sorts by population. Pick the same country on two maps to see that it appears only once.
+## Combine map picks
+
+With a `points` pick, click or tap countries and territories to add them, then click them again to remove them.
+The SQL query below the maps combines all three picks with `union` and sorts the rows by population.
+With nothing picked on any map, the query returns no rows.
+Pick the same place on two maps to see it listed only once.
 
 ```ts {#world-vega read="code output"}
 import {chart} from 'typerion:view';
@@ -221,7 +231,7 @@ import {rows} from 'cell:countries';
 
 export const vegaCountries = chart({
   $schema: 'https://vega.github.io/schema/vega-lite/v6.json',
-  description: "Each country's population, from Natural Earth's estimates, drawn with Vega-Lite",
+  description: "Population estimates for mapped countries and territories, from Natural Earth, drawn with Vega-Lite",
   width: 560,
   height: 280,
   data: {values: rows},
@@ -232,7 +242,7 @@ export const vegaCountries = chart({
       as: 'shape'
     }
   ],
-  // The whole world, scaled to the chart's width, since a fit to shapes that cross 180° misses.
+  // Use a fixed world extent because shapes crossing the dateline can distort an automatic fit.
   projection: {type: 'equalEarth', scale: 103, translate: [280, 140]},
   mark: 'geoshape',
   encoding: {
@@ -259,7 +269,7 @@ altair_countries = chart(alt.Chart(alt.Data(values=rows)).transform_lookup(
     color=alt.Color('population:Q', scale=alt.Scale(type='log'), title='Population'),
     tooltip=[alt.Tooltip('country:N', title='Country'), alt.Tooltip('population:Q', title='Population', format=',')],
 ).project(type='equalEarth', scale=103, translate=[280, 140]).properties(
-    description="Each country's population, from Natural Earth's estimates, drawn with Altair", width=560, height=280,
+    description="Population estimates for mapped countries and territories, from Natural Earth, drawn with Altair", width=560, height=280,
 ), pick='points', label='Countries, Altair')
 
 __all__ = ['altair_countries']
@@ -268,9 +278,7 @@ __all__ = ['altair_countries']
 ```r {#world-ggplot shares="ggplot_countries:import('typerion:view').PointsPick<{country:string;continent:string;population:number}>" read="code output"}
 library(ggplot2)
 
-# TopoJSON names no projection, so its shapes are read as longitude and latitude, and split where they
-# cross 180°, which a projection would otherwise draw across the whole map. GDAL warns of each ring it
-# closes as it splits them.
+# Read longitude and latitude explicitly, then split shapes at the dateline to avoid lines across the map.
 shapes <- sf::st_read("/data/countries-110m.json", layer = "countries", crs = 4326, quiet = TRUE)
 shapes <- suppressWarnings(sf::st_wrap_dateline(shapes))
 world <- merge(shapes[, "name"], cell.countries::rows, by.x = "name", by.y = "country")
@@ -280,13 +288,13 @@ ggplot_countries <- typerion::chart(
   ggplot(world) + geom_sf(aes(fill = population), linewidth = 0.1) +
     scale_fill_continuous(trans = "log10", labels = scales::label_comma()) +
     coord_sf(crs = "+proj=eqearth") + labs(fill = "Population") + theme_void(),
-  alt = "Each country's population, from Natural Earth's estimates, drawn with ggplot2", pick = "points",
+  alt = "Population estimates for mapped countries and territories, from Natural Earth, drawn with ggplot2", pick = "points",
   label = "Countries, ggplot2", width = 7, height = 3.4
 )
 ```
 
 ```sql {#picked-countries columns="country:text continent:text population:number" read="code output"}
--- The countries picked on any of the three maps, each a table of its picked rows.
+-- `union` removes duplicate rows when a place is picked on more than one map.
 select country, continent, population from cell.world_vega.vegaCountries
 union select country, continent, population from cell.world_altair.altair_countries
 union select country, continent, population from cell.world_ggplot.ggplot_countries

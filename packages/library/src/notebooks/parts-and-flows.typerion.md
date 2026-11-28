@@ -1,20 +1,26 @@
 ---
 typerion: 1
 title: "Parts and flows"
-summary: "Donuts, waffles, treemaps, sunbursts, waterfalls, trees, funnels and Sankeys."
+summary: "Choose charts for shares, nested groups, monthly changes and flows between categories."
 ---
 
 <!-- cell intro -->
-Draw charts that show shares, hierarchies and flows in TypeScript, Python and R.
-Start with [Charts](/examples/charts) if you have not used `chart` or a pick before.
+Choose a chart to show shares, nested groups, changes or flows between categories.
+These examples assume you can draw a chart and use a pick, as covered in [Charts](/examples/charts).
+Click a slice in the first donut to see that weather kind in the SQL table below the three donuts.
 
-Each example passes a library's chart to `chart`. The donuts use Vega-Lite, Altair and ggplot2;
-later examples use Observable Plot or Plotly where their marks suit the chart.
-The same data connects the examples, so you can compare what each shape reveals.
+The donuts use Vega-Lite in TypeScript, Altair in Python and ggplot2 in R.
+Later examples use Observable Plot or Plotly for their specialized chart types.
+Each passes a library's chart to `chart`.
+Open **Show data** to inspect a chart's rows.
+Only the first donut feeds the SQL query. The other picks are independent.
 
-The `days` data cell holds Seattle's weather through 2025, from Open-Meteo's historical archive
-[@openMeteo]: `day`, the daily high in °C, precipitation in mm as `rain`, and a grouped weather code as
-`kind`. Hover for details, or choose **Show data** to inspect a chart's rows.
+## Weather data
+
+The `days` data cell holds Seattle's weather for 2025, from Open-Meteo's historical archive
+[@openMeteo]. Each row has a date as `day`, a daily high in °C as `high`, precipitation in millimeters
+as `rain`, and a weather code grouped as `kind`: `clear`, `cloudy`, `wet` or `snow`.
+The charts label precipitation as rain.
 
 ```csv {#days key=day set=kind read=""}
 day,high,rain,kind
@@ -386,20 +392,23 @@ day,high,rain,kind
 ```
 
 <!-- cell part-to-whole -->
-## Part-to-whole
+## Shares, groups and changes
 
-The year's days by kind and by season, and the year's warming and cooling month by month.
+Donuts and waffles compare shares of the year's days.
+Treemaps, sunbursts and trees show nested groups.
+A waterfall follows changes in the monthly mean daily high.
 
 <!-- cell pies -->
-### Pie or donut
+### Donut
 
-A donut divides the year into shares by kind of day. Count the days in each `kind`, then map that count
-to slice size and `kind` to color. The `points` pick lets you click or tap several slices, toggling
-each one.
+A donut divides the year into shares by weather kind.
+Count days in each `kind`, then map that count to slice size and `kind` to color.
+With a `points` pick, click or tap slices to add them, then click them again to remove them.
 
-Pick a slice on the Vega-Lite donut to populate the query below the three charts.
-The query joins the picked `kind` values to the original days, then counts those days and averages their
-highs. A pick with no slices gives no rows.
+Pick a slice on the Vega-Lite donut to populate the SQL table below the three charts.
+The query joins picked `kind` values to the original days.
+It reports each picked kind's day count and mean daily high.
+With no slices picked, the query returns no rows.
 
 ```ts {#slices-vega read="code output"}
 import {chart} from 'typerion:view';
@@ -457,7 +466,7 @@ ggplot_slices <- typerion::chart(
 ```
 
 ```sql {#picked-kinds columns="kind:text days:number average_high:number" read="code output"}
--- A pick of points is a table: the slices picked on the Vega-Lite donut, none until a reader picks.
+-- Join picked kinds to daily rows before calculating counts and means.
 select d.kind, count(*) as days, round(avg(d.high), 1) as average_high
 from cell.days d
 join cell.slices_vega.vegaSlices s on s.kind = d.kind
@@ -469,9 +478,9 @@ order by days desc
 ### Waffle
 
 A waffle uses one full square for five days, with partial squares for remainders.
-This TypeScript example uses Observable Plot's `waffleY` with `unit: 5`.
-In edit mode, change `unit` to `1` to draw a square for each day.
-Click a kind's squares to toggle it in the pick.
+This TypeScript example sets Observable Plot's `waffleY` option to `unit: 5`.
+Choose **Edit a copy** to open Edit mode, then set `unit` to `1` for one square per day.
+Click a kind's squares to toggle that kind in the `points` pick, which starts empty.
 
 ```ts {#waffle-plot read="code output"}
 import * as Plot from '@observablehq/plot';
@@ -496,10 +505,12 @@ export const plotWaffle = chart(
 <!-- cell treemaps -->
 ### Treemap
 
-A treemap nests kinds of day inside seasons, with box area proportional to the number of days.
-Both examples use Plotly: Python supplies a `path` of `Season` and `Kind`; R supplies each node's
-`ids`, `parents` and `values`. Winter groups January, February and December.
-Click a season's box to zoom into it. This navigation does not create a Typerion pick.
+A treemap nests weather kinds inside seasons, with rectangle area proportional to day count.
+Both examples use Plotly.
+Python supplies a `path` of `Season` and `Kind`. R supplies node `ids`, `parents` and `values`.
+Winter combines January, February and December of 2025, rather than one continuous winter.
+Click a season's rectangle to zoom into it.
+This navigation does not create a pick that another cell can read.
 
 ```py {#treemap-plotly read="code output"}
 import pandas as pd
@@ -533,9 +544,10 @@ typerion::chart(layout(plot_ly(
 <!-- cell sunbursts -->
 ### Sunburst
 
-A sunburst draws the same hierarchy in rings: seasons inside, kinds of day outside.
-The Python example keeps the treemap's `path` and values; R keeps its node IDs and parents.
-Click a season to zoom into its ring. This is Plotly navigation, separate from a Typerion pick.
+A sunburst draws the same seasonal groups in rings, with seasons inside and weather kinds outside.
+Python keeps the treemap's `path` and values. R keeps its node IDs and parents.
+Click a season to zoom into its ring.
+As with the treemap, navigation does not create a pick that another cell can read.
 
 ```py {#sunburst-plotly read="code output"}
 import pandas as pd
@@ -569,10 +581,10 @@ typerion::chart(layout(plot_ly(
 <!-- cell trees -->
 ### Tree
 
-A tree shows the year, its seasons and their kinds of day as connected nodes.
-The leaf labels include the day counts. This TypeScript example builds slash-separated paths for
-Observable Plot's `tree`; the layout shows hierarchy rather than shares.
-Click a node to toggle it in the pick.
+A tree shows the year, seasons and weather kinds as connected nodes.
+Leaf labels include day counts, but node size does not encode those counts.
+This TypeScript example builds slash-separated paths for Observable Plot's `tree`.
+Click a node to toggle it in the `points` pick, which starts empty.
 
 ```ts {#tree-plot read="code output"}
 import * as Plot from '@observablehq/plot';
@@ -604,10 +616,15 @@ export const plotTree = chart(
 <!-- cell waterfalls -->
 ### Waterfall
 
-A waterfall starts at January's average high and adds each month's change from the previous month.
-Vega-Lite calculates the previous mean with `lag`, Python supplies an absolute start followed by
-relative changes, and R calculates the start and end of each bar.
-Rises are orange and falls are blue. Click a bar to pick its month.
+A waterfall starts at January's mean daily high, then shows each month's change from the previous month.
+Vega-Lite finds the previous mean with `lag`.
+Python supplies an absolute start followed by relative changes.
+R calculates each bar's start and end.
+
+Rising bars are orange, falling bars are blue, and January's starting bar is gray.
+Read the bar endpoints to compare monthly means.
+Click a bar or use the controls below it to pick a month.
+With no month picked, the category pick includes every month.
 
 ```ts {#waterfall-vega read="code output"}
 import {chart} from 'typerion:view';
@@ -686,17 +703,21 @@ ggplot_waterfall <- typerion::chart(
 ```
 
 <!-- cell flow -->
-## Flow
+## Filtering and flows
 
-The year's days narrowed step by step, and flowing from each season to each kind of day.
+A funnel shows nested subsets of days.
+A Sankey groups the same days two ways and connects seasons to weather kinds.
+Neither example represents days moving through a process.
 
 <!-- cell funnels -->
 ### Funnel
 
 A funnel counts a smaller subset at each step: all days, dry days, dry days above 15 °C,
-then clear days within that warm, dry subset. Each filter uses the previous step's rows.
-In edit mode, change `15` to `20` to see the last two steps narrow.
-Click a step to pick it.
+then clear days within that warm, dry subset.
+Here dry means `rain` is zero, and warm means the daily high exceeds 15 °C.
+In Edit mode, change `15` to `20` to compare the last two subsets.
+Click a step or use the checkboxes below the chart to pick steps.
+With no steps picked, the category pick includes every step.
 
 ```ts {#funnel-vega read="code output"}
 import {chart} from 'typerion:view';
@@ -753,7 +774,7 @@ warm <- dry[dry$high > 15, ]
 steps <- c("Every day", "Dry", "Dry, above 15 °C", "Dry, above 15 °C, clear")
 funnel <- data.frame(Step = factor(steps, levels = rev(steps)),
   Days = c(nrow(days), nrow(dry), nrow(warm), sum(warm$kind == "clear")))
-# Each step a bar centered on one line, as a funnel narrows.
+# Center every bar on zero to make the nested counts comparable.
 ggplot_funnel <- typerion::chart(
   ggplot(funnel, aes(y = Step, xmin = -Days / 2, xmax = Days / 2)) + geom_rect(height = 0.9) +
     scale_x_continuous(NULL, breaks = NULL) + labs(y = NULL),
@@ -764,10 +785,12 @@ ggplot_funnel <- typerion::chart(
 <!-- cell sankeys -->
 ### Sankey
 
-A Sankey connects seasons to kinds of day, with each band's width proportional to its day count.
-Both examples use Plotly's node labels and links: `source` and `target` are zero-based node indexes,
-and `value` is the count. These charts have no Typerion pick.
-Hover over a band or choose **Show data** to inspect its flow.
+A Sankey connects seasons to weather kinds, with each band's width proportional to its day count.
+The bands show category membership, not movement over time.
+Both examples use Plotly's node labels and links.
+The `source` and `target` fields are zero-based node indexes, and `value` is the day count.
+These charts have no pick that another cell can read.
+Hover over a band or open **Show data** to inspect its count.
 
 ```py {#sankey-plotly read="code output"}
 import plotly.graph_objects as go

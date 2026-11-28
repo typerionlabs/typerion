@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "notebookHash": "0e2a147b73cf7a40aed71dbd8828bcc9700cba434297f91589a796d92410dfca",
-  "frameCssHash": "775f48eb9db286a925437d27448e2609131280e51776c66503978e8eeac6f113",
+  "notebookHash": "7dd6d489fd32f39ef5af5679fbb41c412e0bd1e48e49207b1a3fba927228da3a",
+  "frameCssHash": "44df0da1753ef0bf888fcf64fb0f6e786a8937375d099f12abd98215385fc286",
   "cells": [
     [
       "countries",
@@ -168,7 +168,11 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "378da58bae3f209f4d2aa371179fd48051553ae78119a24166c5e56066cca36b"
+          "hash": "bf932c8b86a03b247332ece2ce223bcae57a54baf148252d8018fd1390cb5c83",
+          "image": {
+            "hash": "6adfa1a536161a57a26ce11a19a2cf753a1e40f0fae9059c3dfaab251b5c53bf",
+            "description": "Population estimates for mapped countries and territories, from Natural Earth, drawn with Vega-Lite"
+          }
         }
       }
     ],
@@ -241,7 +245,11 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "5d16472f2eba4009ec0f43b84e84812c12678f20b559d3c4c3aaf33757f657cb"
+          "hash": "2a04d076482201f3a4470c4a88679afa2d53f8b6bf54b0efb937533bf5bb9987",
+          "image": {
+            "hash": "6adfa1a536161a57a26ce11a19a2cf753a1e40f0fae9059c3dfaab251b5c53bf",
+            "description": "Population estimates for mapped countries and territories, from Natural Earth, drawn with Altair"
+          }
         }
       }
     ],
@@ -299,7 +307,11 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "649214ceb6ae8f3eed63553ac3d2f75e097b56bc0cacb731e40d242d0f8215a8"
+          "hash": "7d41c4552f65067007e870203fece6b9f5e696088a6e491861e9f54cc8f3d6a8",
+          "image": {
+            "hash": "83526fc4e852b5680e16b611a0d9acf586449d1d6bb4cb09bef225f6676bcc12",
+            "description": "Population estimates for mapped countries and territories, from Natural Earth, drawn with ggplot2"
+          }
         }
       }
     ],
@@ -339,9 +351,6 @@
       }
     ]
   ],
-  "omitted": [
-    "intro",
-    "spatial",
-    "maps"
-  ]
+  "omitted": [],
+  "unfinishedOutputs": []
 }
