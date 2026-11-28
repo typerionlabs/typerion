@@ -28,7 +28,7 @@ env:
 jobs:
   static:
     name: Static checks and dependency preparation
-    runs-on: ubuntu-latest
+    runs-on: ubicloud-standard-2
     timeout-minutes: 10
     permissions:
       contents: read
@@ -64,7 +64,7 @@ jobs:
 
   suites:
     name: ${{ matrix.suite }} ${{ matrix.shard }}
-    runs-on: ubuntu-latest
+    runs-on: ubicloud-standard-2
     timeout-minutes: 35
     strategy:
       fail-fast: false
@@ -117,7 +117,7 @@ jobs:
 
   e2e:
     name: E2e ${{ matrix.shard }}/12
-    runs-on: ubuntu-latest
+    runs-on: ubicloud-standard-2
     timeout-minutes: 35
     strategy:
       fail-fast: false
@@ -149,7 +149,7 @@ jobs:
 
   built:
     name: Built first-load and reader checks
-    runs-on: ubuntu-latest
+    runs-on: ubicloud-standard-2
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v7.0.1
@@ -175,7 +175,7 @@ jobs:
     name: ci
     if: always()
     needs: [static, suites, e2e, built]
-    runs-on: ubuntu-latest
+    runs-on: ubicloud-standard-2
     timeout-minutes: 2
     permissions: {}
     steps:
