@@ -99,6 +99,7 @@ const chromeTheme = EditorView.theme({
     gap: token.var('spacing.tip.block'),
     marginTop: token.var('spacing.tip.actions')
   },
+  '.cm-typerion-symbol-actions': {marginTop: token.var('spacing.tip.actions')},
   '.cm-typerion-active-parameter': {
     fontWeight: token.var('fontWeights.current'),
     textDecoration: 'underline',
