@@ -6,14 +6,7 @@
 import type {RuntimeMessage} from '@typerionlabs/runtime';
 import {useSyncExternalStore} from 'react';
 
-import {
-  applyRuntimeMessage,
-  forgetRunSignatures,
-  IDLE_RUN,
-  NO_RUN,
-  readCellTurn,
-  retainRunSources
-} from '#/runStates.ts';
+import {applyRuntimeMessage, IDLE_RUN, NO_RUN, readCellTurn, retainRunSources} from '#/runStates.ts';
 import type {CellRun, CellTurn, NotebookRun} from '#/runStates.ts';
 
 /*
@@ -102,48 +95,4 @@ export function createRunStore(initial: NotebookRun = NO_RUN): RunStore {
       return () => reportListeners.delete(onReport);
     }
   };
-}
-
-/** A renamed cell keeps its displayed run and pending controls until its next run replaces them. */
-export function moveRunCellName(run: NotebookRun, from: string, to: string): NotebookRun {
-  const cell = run.cells.get(from);
-  const cells = new Map(run.cells);
-  cells.delete(from);
-  if (cell !== undefined) {
-    cells.set(to, cell);
-  }
-  const prefix = `${from}#`;
-  const rename = (key: string): string =>
-    key.startsWith(prefix) ? `${to}#${key.slice(prefix.length)}` : key;
-  const sent = new Map([...run.sent].map(([key, value]) => [rename(key), value] as const));
-  const unsent = new Set([...run.unsent].map(rename));
-  const preparing = movePreparingName(run, from, to);
-  return {...forgetRunSignatures(run, [from, to]), cells, sent, unsent, preparing};
-}
-
-/** A deleted cell leaves no output or pending reader move for a later reuse of its name. */
-export function removeRunCell(run: NotebookRun, cellName: string): NotebookRun {
-  const cells = new Map(run.cells);
-  cells.delete(cellName);
-  const prefix = `${cellName}#`;
-  const sent = new Map([...run.sent].filter(([key]) => !key.startsWith(prefix)));
-  const unsent = new Set([...run.unsent].filter(key => !key.startsWith(prefix)));
-  const preparing = movePreparingName(run, cellName, undefined);
-  return {...forgetRunSignatures(run, [cellName]), cells, sent, unsent, preparing};
-}
-
-function movePreparingName(run: NotebookRun, from: string, to: string | undefined): NotebookRun['preparing'] {
-  const preparing = new Map(run.preparing);
-  for (const [request, names] of preparing) {
-    if (!names.has(from)) {
-      continue;
-    }
-    const moved = new Set(names);
-    moved.delete(from);
-    if (to !== undefined) {
-      moved.add(to);
-    }
-    preparing.set(request, moved);
-  }
-  return preparing;
 }

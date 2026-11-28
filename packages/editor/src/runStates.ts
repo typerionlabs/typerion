@@ -114,9 +114,6 @@ export type TablePicks = {
 
 type FileChoice = Extract<ControlValue, {readonly files: readonly File[]}>;
 
-type RunSignatures =
-  NotebookRun['signaturesByRun'] extends ReadonlyMap<number, infer Signatures> ? Signatures : never;
-
 export type NotebookRun = {
   readonly cells: ReadonlyMap<string, CellRun>;
   /** Run intent stays visible while checking and restoring the runtime before admission. */
@@ -268,25 +265,6 @@ export function readCellTurn(run: NotebookRun, cellName: string): CellTurn {
     }
   }
   return 'not queued';
-}
-
-/** Retiring an identity prevents its successful or queued inputs from reaching a reused name. */
-export function forgetRunSignatures(run: NotebookRun, names: readonly string[]): NotebookRun {
-  const lastRunSignatureByCell = new Map(run.lastRunSignatureByCell);
-  const signaturesByRun = new Map<number, RunSignatures>();
-  for (const name of names) {
-    lastRunSignatureByCell.delete(name);
-  }
-  for (const [runId, signatures] of run.signaturesByRun) {
-    const byCell = new Map(signatures.byCell);
-    const queued = new Set(signatures.queued);
-    for (const name of names) {
-      byCell.delete(name);
-      queued.delete(name);
-    }
-    signaturesByRun.set(runId, {byCell, queued});
-  }
-  return {...run, lastRunSignatureByCell, signaturesByRun};
 }
 
 /** `run` with each cell that sits out for another's errors waiting on it, its last output kept. */

@@ -2,8 +2,9 @@ import type {RuntimeMessage} from '@typerionlabs/runtime';
 import {expect, test, vi} from 'vitest';
 
 import {prepareRunSignatures, prepareRunSources} from '#/readerProgram.ts';
+import {moveRunCellName, removeRunCell} from '#/runCellIdentity.ts';
 import {applyRuntimeMessage, readCellTurn, readPlannedSignatures, sendControlValue} from '#/runStates.ts';
-import {createRunStore, moveRunCellName, removeRunCell} from '#/runStore.ts';
+import {createRunStore} from '#/runStore.ts';
 
 /*
  * Tests.
