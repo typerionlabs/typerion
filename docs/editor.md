@@ -164,6 +164,7 @@ computer's modifier. Shift+Enter runs code and moves to the next cell.
 The next text cell opens for editing. At the end, Shift+Enter adds an empty code cell of the same
 language and focuses it. The empty cell runs with its predecessor, so leaving it untouched does not
 block publishing and adds nothing to the reader's page.
+Adding, editing or moving plain text preserves run readiness once checking confirms the same executable cells and inputs.
 Shift+Enter in a text cell inserts a newline. On a phone, these shortcuts need a hardware keyboard.
 ⌘/Ctrl+Shift+Enter runs all cells. Completion lists and dialogs keep their own keys.
 
