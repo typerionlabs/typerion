@@ -28,6 +28,10 @@ the already painted fallback. The Capsize-derived fallbacks in `src/theme/fontFa
 advances and vertical metrics, not the width of every word. Changing one scale cannot match arbitrary
 headings.
 
+App roots register these files with React DOM's `preload` API, not router head links. React retains
+the resource links through hydration. Recreating a font preload can revalidate a face already in use
+and temporarily select its fallback, changing a text control's width even though the face was preloaded.
+
 `Wordmark` owns the mark and uppercase text together. Its `compact`, `title` and `notice` variants use
 the existing type scale. Callers wrap it in a link when the brand leads somewhere.
 Every size reserves its final text width even if a stylesheet refresh reselects the face.

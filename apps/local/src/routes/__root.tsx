@@ -9,6 +9,7 @@ import {
   LOCALE_PENDING_SCRIPT,
   THEME_SCRIPT
 } from '@typerionlabs/ui';
+import {preload} from 'react-dom';
 
 import {SITE_DESCRIPTION} from '#/lib/siteDescription.ts';
 import {PageError} from '#/PageError.tsx';
@@ -29,17 +30,8 @@ export const Route = createRootRouteWithContext<{queryClient: QueryClient; host:
       // A page with a summary of its own replaces this one.
       {name: 'description', content: SITE_DESCRIPTION}
     ],
-    // The stylesheet and the fonts, linked in the server-rendered head, so the first frame paints
-    // styled and in the design system's fonts.
     links: [
       {rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg'},
-      ...FONT_PRELOADS.map(href => ({
-        rel: 'preload',
-        href,
-        as: 'font',
-        type: 'font/woff2',
-        crossOrigin: 'anonymous' as const
-      })),
       {rel: 'stylesheet', href: stylesheet}
     ],
     // Theme, locale, input and shell controls are ready before the app's code loads.
@@ -58,6 +50,10 @@ export const Route = createRootRouteWithContext<{queryClient: QueryClient; host:
 function RootDocument() {
   const router = useRouter();
   const {queryClient, host} = Route.useRouteContext();
+  // React retains these resources through hydration rather than revalidating a face already in use.
+  for (const href of FONT_PRELOADS) {
+    preload(href, {as: 'font', type: 'font/woff2', crossOrigin: 'anonymous'});
+  }
   return (
     // Theme and locale scripts mark the page before it hydrates, which React would otherwise warn of.
     <html lang="en" suppressHydrationWarning>
