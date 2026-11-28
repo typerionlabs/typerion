@@ -35,6 +35,10 @@ type SwitchWindow = Window & {
   notebookSwitch?: {paints: string[]; isStopped: boolean; release: () => void};
 };
 
+type GridPaintWindow = Window & {
+  gridPaints?: {placeholder: string | undefined; isPending: boolean; isInert: boolean}[];
+};
+
 /*
  * Constants.
  */
@@ -555,6 +559,26 @@ test('a restored R packages data grid keeps its final box at every reload paint'
     await held.promise;
     await route.fallback();
   });
+  await page.addInitScript(() => {
+    const browser = window as GridPaintWindow;
+    browser.gridPaints = [];
+    function sample(): void {
+      const cell = document.querySelector('[data-cell="days"]');
+      if (cell !== null && cell.getBoundingClientRect().height > 0) {
+        const input = cell.querySelector<HTMLInputElement>('input[type="search"]');
+        browser.gridPaints = [
+          ...browser.gridPaints!,
+          {
+            placeholder: input?.getAttribute('placeholder') ?? undefined,
+            isPending: cell.closest('[data-pending-cells]') !== null,
+            isInert: input?.closest('[inert]') !== null && input !== null
+          }
+        ];
+      }
+      requestAnimationFrame(sample);
+    }
+    requestAnimationFrame(sample);
+  });
   await page.addInitScript(startMeasurement, {
     selectors: ['[data-cell="days"]', '[data-cell="weekdays-intro"]'],
     shiftScope: '[data-cell="days"], [data-cell="weekdays-intro"]'
@@ -566,11 +590,21 @@ test('a restored R packages data grid keeps its final box at every reload paint'
     await settlePaint(page);
     expect(await cell.boundingBox()).toEqual(finalBox);
     await expect(page.locator('[data-grid-stand-in]')).toHaveCount(0);
+    const pendingSearch = cell.locator('input[type="search"]');
+    await expect(pendingSearch).toHaveAttribute('placeholder', 'Find in table');
+    await pendingSearch.evaluate((input: HTMLInputElement) => input.focus());
+    await page.keyboard.type('discarded');
+    await expect(pendingSearch).toHaveValue('');
     held.resolve();
     await expect(grid).toBeVisible();
     await expect(page.getByText(/^No type errors · \d+ ms$/)).toBeVisible();
     await settlePaint(page);
     await expectStable(page);
+    const paints = await page.evaluate(() => (window as GridPaintWindow).gridPaints!);
+    expect(paints.some(paint => paint.isPending)).toBe(true);
+    expect(paints.every(paint => paint.placeholder === 'Find in table')).toBe(true);
+    expect(paints.filter(paint => paint.isPending).every(paint => paint.isInert)).toBe(true);
+    await expect(cell.locator('input[type="search"]')).toHaveValue('');
   } finally {
     held.resolve();
   }

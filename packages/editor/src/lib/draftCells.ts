@@ -173,8 +173,16 @@ export function readDraftCells(key: string | undefined): string {
     if (element.matches(transientSurfaces)) {
       return undefined;
     }
-    // Inputs keep their visual box without restoring an editable or resource-bearing control.
+    // Text inputs retain native placeholder rendering without accepting focus or edits.
     if (element instanceof HTMLInputElement) {
+      if (element.type === 'search' || element.type === 'text') {
+        const input = document.createElement('input');
+        input.type = element.type;
+        input.placeholder = element.placeholder;
+        input.readOnly = true;
+        input.inert = true;
+        return input;
+      }
       return element.type === 'hidden' ? undefined : document.createElement('span');
     }
     if (element.namespaceURI === 'http://www.w3.org/2000/svg') {

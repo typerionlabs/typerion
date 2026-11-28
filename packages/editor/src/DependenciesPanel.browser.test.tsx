@@ -3,6 +3,7 @@ import {resolveModifier} from '@tanstack/react-hotkeys';
 import {QueryClient} from '@tanstack/react-query';
 import {computePublishedNotebookHash} from '@typerionlabs/format';
 import {SidePanel} from '@typerionlabs/ui';
+import {readKeyboardPlatform} from '@typerionlabs/ui/keyboard-platform';
 import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {page, userEvent} from 'vitest/browser';
@@ -61,6 +62,12 @@ export const color = peak;
 
 /** A phone's width, where a panel is a sheet and the notebooks are a drawer. */
 const NARROW_PX = 390;
+
+/** A Macintosh user agent must not override the app's keyboard platform. */
+const LINUX_WEBKIT = {
+  platform: 'Linux x86_64',
+  userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15'
+};
 
 /*
  * Tests.
@@ -236,6 +243,11 @@ test('the core and host panels open one at a time and keep the active opener', a
 });
 
 test('on a narrow window the notebooks drawer closes the panel’s sheet, so the two never stack', async () => {
+  vi.spyOn(navigator, 'platform', 'get').mockReturnValue(LINUX_WEBKIT.platform);
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(LINUX_WEBKIT.userAgent);
+  onTestFinished(() => {
+    vi.restoreAllMocks();
+  });
   const {screen} = await openPanelDraft('core');
   await resizeViewport(NARROW_PX);
   const direct = page.getByRole('button', {name: /^Dependencies/});
@@ -248,7 +260,7 @@ test('on a narrow window the notebooks drawer closes the panel’s sheet, so the
   const sheet = screen.getByRole('dialog', {name: 'Dependencies'});
   await expect.element(sheet).toBeVisible();
 
-  const modifier = resolveModifier('Mod');
+  const modifier = resolveModifier('Mod', readKeyboardPlatform());
   await userEvent.keyboard(`{${modifier}>}b{/${modifier}}`);
 
   await expect.element(screen.getByRole('dialog', {name: 'Your notebooks'})).toBeVisible();

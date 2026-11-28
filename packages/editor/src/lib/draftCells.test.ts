@@ -23,14 +23,16 @@ test('a stored recording keeps cell text without restoring executable content, c
   expect(container.querySelector('[data-cell="first"]')?.textContent).toBe('export const answer = 43;A link');
   expect(container.querySelector('.cm-content')?.getAttribute('style')).toBe('height: 80px;');
   expect(
-    container.querySelector('script, iframe, img, input, [id], [onclick], [contenteditable], [href]')
+    container.querySelector(
+      'script, iframe, img, input:not([readonly][inert]), [autofocus], [id], [onclick], [contenteditable], [href]'
+    )
   ).toBeNull();
 });
 
 test('a cached grid keeps its tracks and virtual row geometry without admitting resource styles', () => {
   sessionStorage.setItem(
     `${SNAPSHOT_KEY}:cells`,
-    `<div style="--data-column-tracks: var(--data-row-header) 12ch 8ch; --data-viewport-rows: 14; --data-body-height: calc(var(--data-row-height) * 365); --unknown: 99px"><div style="--data-row-offset: calc(var(--data-row-height) * 2)">A row</div><input class="search" type="search" value="private" style="display: inline-block; box-sizing: border-box; width: 240px; height: 32px"><input type="hidden" style="height: 40px"><div style="--data-body-height: url(https://example.test/track)">Unsafe</div></div>`
+    `<div style="--data-column-tracks: var(--data-row-header) 12ch 8ch; --data-viewport-rows: 14; --data-body-height: calc(var(--data-row-height) * 365); --unknown: 99px"><div style="--data-row-offset: calc(var(--data-row-height) * 2)">A row</div><input class="search" type="search" placeholder="Find in table" value="private" autofocus oninput="alert(1)" formaction="https://example.test/track" style="display: inline-block; box-sizing: border-box; width: 240px; height: 32px"><input type="hidden" style="height: 40px"><div style="--data-body-height: url(https://example.test/track)">Unsafe</div></div>`
   );
   onTestFinished(() => sessionStorage.removeItem(`${SNAPSHOT_KEY}:cells`));
   const container = document.createElement('div');
@@ -42,13 +44,17 @@ test('a cached grid keeps its tracks and virtual row geometry without admitting 
   expect(grid.style.getPropertyValue('--unknown')).toBe('');
   const row = grid.firstElementChild as HTMLElement;
   expect(row.style.getPropertyValue('--data-row-offset')).toBe('calc(var(--data-row-height) * 2)');
-  const search = grid.querySelector<HTMLElement>('.search')!;
-  expect(search.tagName).toBe('SPAN');
+  const search = grid.querySelector<HTMLInputElement>('.search')!;
+  expect(search.tagName).toBe('INPUT');
+  expect(search.type).toBe('search');
+  expect(search.placeholder).toBe('Find in table');
+  expect(search.readOnly).toBe(true);
+  expect(search.inert).toBe(true);
   expect(search.style.width).toBe('240px');
   expect(search.style.height).toBe('32px');
   expect(search.textContent).toBe('');
-  expect(search.hasAttribute('value')).toBe(false);
-  expect(grid.querySelector('input')).toBeNull();
+  expect(search.matches('[value], [autofocus], [oninput], [formaction], [id]')).toBe(false);
+  expect(grid.querySelectorAll('input')).toHaveLength(1);
   expect(grid.lastElementChild?.getAttribute('style')).toBeNull();
 });
 

@@ -174,6 +174,11 @@ fit 320 px without selection adding horizontal scroll. Chromium grants only `cli
 WebKit receives no permission grants. Automation does not prove real Safari's clipboard, popup or
 share-sheet permissions.
 
+Browser-mode shortcut tests resolve `Mod` with `readKeyboardPlatform` from
+`@typerionlabs/ui/keyboard-platform`, matching the app's registrations. Playwright's default WebKit
+user agent names Macintosh even on Linux, so TanStack's default detector can send Command while
+the app expects Control. The Dependencies sheet-to-drawer test covers those mismatched fields.
+
 `DisplayFrame.test.tsx`, `cellRuntimeView.test.tsx` and `ChartData.test.tsx` also run in WebKit for
 sandbox-frame gestures, focus and chart footers. `chartZoom.spec.ts` proves Vega-Lite, Plotly and
 Matplotlib zoom in Chromium and WebKit. `chartGestures.touch.spec.ts` proves phone scrolling,
