@@ -26,6 +26,7 @@ import {computeCellStatus} from '#/cellStatus.ts';
 import type {CellStatus} from '#/cellStatus.ts';
 import {computeChangeMarkName} from '#/changeMarks.ts';
 import {DiagnosticText} from '#/DiagnosticText.tsx';
+import {computeRunHint} from '#/EditorKeyboardHint.tsx';
 import {useCellAnchor} from '#/lib/cellAnchor.ts';
 import {HELD_OUTPUT, heldOutputStyles} from '#/lib/controlAnchors.ts';
 import {HEADER_WORD} from '#/lib/headerText.ts';
@@ -74,9 +75,6 @@ const QUIET_TEXT_STATUS: CellStatus = {
   tone: 'muted',
   isSilent: true
 };
-
-/** How to run a cell, which every empty output says the same way. */
-const RUN_HINT = 'Run or ⌘/Ctrl+Enter runs this cell. Shift+Enter runs code and moves to the next cell.';
 
 const HIDDEN_IN_READ = 'Hidden in read mode';
 
@@ -766,7 +764,7 @@ function CellOutput({
   if (run.status === 'idle' && run.error === undefined) {
     return (
       <div className={outputBody}>
-        <EmptyOutputHint visibility={emptyOutput} text={RUN_HINT} />
+        <EmptyOutputHint visibility={emptyOutput} text={computeRunHint()} />
       </div>
     );
   }
@@ -850,7 +848,7 @@ function EmptyOutputHint({text, visibility = 'shown'}: {text?: string; visibilit
   return (
     <div className={emptyOutputSlot}>
       <p className={emptyOutputMeasure} aria-hidden="true">
-        {RUN_HINT}
+        {computeRunHint()}
       </p>
       <p className={outputPlaceholder}>{text}</p>
     </div>

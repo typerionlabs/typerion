@@ -1,3 +1,5 @@
+import {detectPlatform} from '@tanstack/react-hotkeys';
+
 import {css} from '#styled-system/css/index.js';
 
 /*
@@ -9,9 +11,6 @@ import {css} from '#styled-system/css/index.js';
  * a keyboard user needs to hear that Escape then Tab moves on.
  */
 export const EDITOR_KEYBOARD_HINT_ID = 'editor-keyboard-hint';
-
-const EDITOR_KEYBOARD_HINT =
-  'Tab indents. Press Escape, then Tab, to move to the next control. Command or Control plus Enter runs this cell. Shift plus Enter runs code and moves to the next cell.';
 
 /*
  * Components.
@@ -28,7 +27,9 @@ export function EditorKeyboardHint({placement = 'description'}: {placement?: 'de
   }
   return (
     <p className={hint} id={EDITOR_KEYBOARD_HINT_ID}>
-      {EDITOR_KEYBOARD_HINT}
+      Tab indents. Press Escape, then Tab, to move to the next control.{' '}
+      {detectPlatform() === 'mac' ? 'Command' : 'Control'} plus Enter runs this cell. Shift plus Enter runs
+      code and moves to the next cell.
     </p>
   );
 }
@@ -51,3 +52,13 @@ const inlineHint = css({
     visibility: 'visible'
   }
 });
+
+/*
+ * Helpers.
+ */
+
+/** Names only the modifier that the cell editor's `Mod-Enter` binding accepts. */
+export function computeRunHint(): string {
+  const modifier = detectPlatform() === 'mac' ? '⌘' : 'Ctrl';
+  return `Run or ${modifier}+Enter runs this cell. Shift+Enter runs code and moves to the next cell.`;
+}

@@ -111,6 +111,8 @@ While a notebook control is in use, output hosts keep their tallest height and t
 control in place. The reader's own scroll still moves it. Outputs settle back after release without
 stretching the sandboxed frame.
 
+Clock buttons reserve their full 44 px touch targets without overlapping adjacent controls.
+
 A reload returns to the first visible cell and its offset in that tab. A cell fragment takes priority.
 It saves the last visible layout, before a departing document can change its media features.
 When session storage is unavailable, navigation keeps the browser's normal behavior.
@@ -155,7 +157,8 @@ has no symbol actions. Shortcut hints use the same platform-aware display as UI 
 CodeMirror owns hover placement, pointer travel into the tooltip and dismissal. Documentation
 stays selectable, modifier-click still follows definitions, and the browser keeps its context menu.
 
-Run or ⌘/Ctrl+Enter runs this cell. Shift+Enter runs code and moves to the next cell.
+Run or ⌘+Enter on macOS and Ctrl+Enter elsewhere runs this cell. The editor hints name only this
+computer's modifier. Shift+Enter runs code and moves to the next cell.
 The next text cell opens for editing. At the end, Shift+Enter adds an empty code cell of the same
 language and focuses it. The empty cell runs with its predecessor, so leaving it untouched does not
 block publishing and adds nothing to the reader's page.
