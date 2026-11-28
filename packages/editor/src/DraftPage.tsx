@@ -8,6 +8,7 @@ import type {ReactNode, RefObject} from 'react';
 import {flushSync} from 'react-dom';
 
 import {useApp} from '#/AppProvider.tsx';
+import {loadDataGrid} from '#/DataCellBody.tsx';
 import {DependenciesPanel, useDependencies} from '#/DependenciesPanel.tsx';
 import {DraftConflict} from '#/DraftConflict.tsx';
 import {computeFollowAuthor, createDraftFollow} from '#/draftFollow.ts';
@@ -312,10 +313,14 @@ function DraftEditor({
       if (read.notebook === undefined) {
         throw new Error('The notebook must be readable before preparing its text.');
       }
-      return prepareArticleText({
-        cells: read.notebook.cells.map(cell => ({id: cell.name, cell})),
-        references: read.notebook.references
-      });
+      const [text] = await Promise.all([
+        prepareArticleText({
+          cells: read.notebook.cells.map(cell => ({id: cell.name, cell})),
+          references: read.notebook.references
+        }),
+        read.notebook.cells.some(cell => cell.language === 'data') ? loadDataGrid() : undefined
+      ]);
+      return text;
     },
     enabled: read.notebook !== undefined,
     staleTime: Infinity,
@@ -810,7 +815,10 @@ function computeDraftPrimary(
 
 /** Code-only openings need no asynchronous renderer, including their server-rendered first paint. */
 function readOpeningText(notebook: Notebook | undefined): ArticleText | undefined {
-  if (notebook === undefined || notebook.cells.some(cell => cell.language === 'md')) {
+  if (
+    notebook === undefined ||
+    notebook.cells.some(cell => cell.language === 'md' || cell.language === 'data')
+  ) {
     return undefined;
   }
   return {

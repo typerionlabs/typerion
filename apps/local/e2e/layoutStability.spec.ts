@@ -531,6 +531,42 @@ test('Edit and Preview keep the heading and bar controls still in both direction
   await expectStable(page);
 });
 
+test('a restored R packages data grid keeps its final box at every reload paint', async ({page}) => {
+  await gotoHydrated(page, '/examples/r-packages');
+  await page.getByRole('button', {name: 'Edit a copy', exact: true}).click();
+  const grid = page.getByRole('grid', {name: 'Data of cell days', exact: true});
+  await expect(grid).toBeVisible();
+  await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  await settlePaint(page);
+  const cell = page.locator('[data-cell="days"]');
+  const finalBox = await cell.boundingBox();
+  const held = Promise.withResolvers<void>();
+  await page.route(/\/DataGrid(?:\.tsx|-[^/]+\.js)(?:\?|$)/, async route => {
+    await held.promise;
+    await route.fallback();
+  });
+  await page.addInitScript(startMeasurement, {
+    selectors: ['[data-cell="days"]', '[data-cell="weekdays-intro"]'],
+    shiftScope: '[data-cell="days"], [data-cell="weekdays-intro"]'
+  });
+  try {
+    await page.reload();
+    await waitForHydration(page);
+    await expect(cell).toBeVisible();
+    await settlePaint(page);
+    expect(await cell.boundingBox()).toEqual(finalBox);
+    await expect(page.locator('[data-grid-stand-in]')).toHaveCount(0);
+    held.resolve();
+    await expect(grid).toBeVisible();
+    await expect(page.getByText(/^No type errors · \d+ ms$/)).toBeVisible();
+    await settlePaint(page);
+    await expectStable(page);
+  } finally {
+    held.resolve();
+  }
+});
+
 test('a returning notebook reserves its first frame height before the sandbox arrives', async ({page}) => {
   await openNotebookText(page, 'drawing.typerion.md', FRAME_NOTEBOOK);
   const frame = page.locator(FRAME_ANCHORS[0]!);

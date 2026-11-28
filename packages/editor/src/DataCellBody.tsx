@@ -5,12 +5,16 @@ import {useIsHydrated} from '@typerionlabs/ui';
 import {lazy, Suspense, useRef, useState} from 'react';
 
 import {gridFallback} from '#/DataGrid.styles.ts';
+import type {DataGrid as GridComponent} from '#/DataGrid.tsx';
 import type {DataGridActions} from '#/types/dataGrid.ts';
 import type {CellEditorLinks} from '#/types/source.ts';
 import {readEntryColumn, VIM_ENTER_EVENT} from '#/vimCells.ts';
 import type {VimEntry} from '#/vimCells.ts';
 
-const DataGrid = lazy(() => import('#/DataGrid.tsx').then(module => ({default: module.DataGrid})));
+const gridModule: {Component: typeof GridComponent | undefined} = {
+  Component: undefined
+};
+const LazyDataGrid = lazy(loadDataGrid);
 const FALLBACK_LINES = 13;
 
 /** A notebook without data never loads the grid's editing code. */
@@ -26,6 +30,7 @@ export function DataCellBody({
   readonly onActionsChange: (actions: DataGridActions | undefined) => void;
 }) {
   const isHydrated = useIsHydrated();
+  const [DataGrid] = useState(() => gridModule.Component ?? LazyDataGrid);
   const arrival = useRef<{entry: VimEntry | undefined; wantsFocus: boolean}>({
     entry: undefined,
     wantsFocus: false
@@ -92,6 +97,16 @@ export function DataCellBody({
 /*
  * Helpers.
  */
+
+/**
+ * Keeps grid editing code out of notebooks without data cells.
+ * @sideEffect Loads the grid before a prepared draft replaces its cached cells.
+ */
+export async function loadDataGrid() {
+  const module = await import('#/DataGrid.tsx');
+  gridModule.Component = module.DataGrid;
+  return {default: module.DataGrid};
+}
 
 function computeEntrySpan(
   source: string,
