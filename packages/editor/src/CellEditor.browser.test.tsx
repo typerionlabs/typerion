@@ -9,7 +9,7 @@ import {userEvent} from 'vitest/browser';
 
 import {createDeferred} from '#/async.fixture.ts';
 import {CellEditor} from '#/CellEditor.tsx';
-import {EditorKeyboardHint} from '#/EditorKeyboardHint.tsx';
+import {EditorKeyboardHint, EDITOR_KEYBOARD_HINT_ID} from '#/EditorKeyboardHint.tsx';
 import {createEditorRegistry} from '#/editorRegistry.ts';
 import type {EditorRegistry} from '#/editorRegistry.ts';
 import {readFirstCellExample} from '#/firstCellExample.ts';
@@ -237,6 +237,24 @@ test('Escape then Tab leaves the untouched offer for its keyboard-reachable acti
   await userEvent.keyboard('{Enter}');
   expect(source.current).toBe(readFirstCellExample('ts'));
   await expect.element(editor).toHaveFocus();
+});
+
+test('every modifier advertised by the editor description runs without editing the source', async () => {
+  const {screen, source, onRun} = await renderExample('ts');
+  const editor = screen.getByRole('textbox', {name: 'Source of cell first'});
+  await expect.element(editor).toBeVisible();
+  await userEvent.fill(editor, SOURCE);
+  const description = document.getElementById(EDITOR_KEYBOARD_HINT_ID)!;
+  const modifiers = [...description.textContent.matchAll(/Command|Control/g)].map(match =>
+    match[0] === 'Command' ? 'Meta' : 'Control'
+  );
+  expect(modifiers).not.toEqual([]);
+  for (const modifier of modifiers) {
+    onRun.mockClear();
+    await userEvent.keyboard(`{${modifier}>}{Enter}{/${modifier}}`);
+    expect(onRun).toHaveBeenCalledOnce();
+    expect(source.current).toBe(SOURCE);
+  }
 });
 
 /*
