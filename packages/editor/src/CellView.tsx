@@ -836,7 +836,9 @@ function RunExports({
     return <EmptyOutputHint />;
   }
   return run.status === 'finished' && figure === undefined ? (
-    <EmptyOutputHint text="No exports." />
+    <div role="group" aria-label="Exports">
+      <EmptyOutputHint text="No exports." />
+    </div>
   ) : undefined;
 }
 

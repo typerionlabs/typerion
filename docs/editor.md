@@ -123,6 +123,7 @@ Drafts prepare Markdown before the notebook first appears, so raw source never c
 height as it becomes prose. Editable headings use intrinsic text sizing to keep the same fractional
 geometry as Preview. Empty outputs reserve the run hint's wrapped height through idle, running and
 finished states, so replacing it with “No exports.” never pulls the following cell upward.
+Empty export states stay in the named Exports group, separate from console output.
 Returning views and figures reuse their remembered height while the sandbox loads at the same column
 width. Live figures without a saved picture draw even below the viewport. Recorded figures show a
 saved picture and its description immediately, or a named stand-in with **Show figure** when no
