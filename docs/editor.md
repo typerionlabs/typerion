@@ -4,11 +4,8 @@ Contributor reference for the behavior of the current implementation. For notebo
 
 ## Opening and diagnostics
 
-```sh
-bun install
-bun run check
-bun run test
-```
+Use the [session validation rules](../AGENTS.md#toolchain) for editor changes.
+The [development reference](development.md) lists the full suites reserved for CI.
 
 New notebook opens one empty cell in the language last added or switched to in this browser.
 TypeScript is the default on the first visit. Focus is ready for typing.

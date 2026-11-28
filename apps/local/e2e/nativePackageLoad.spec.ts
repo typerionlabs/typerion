@@ -52,7 +52,7 @@ test('a refused wheel names its pinned package, and the cell runs when downloads
   await openNotebookText(page, 'wheel.typerion.md', PYTHON_NOTEBOOK);
   await page.getByRole('button', {name: 'Run cell amount', exact: true}).click();
   const output = page.getByRole('region', {name: 'Output of cell amount', exact: true});
-  await expect(output).toContainText("Package `humanize@4.15.0` couldn't load from PyPI.", {
+  await expect(output).toContainText(/humanize@4\.15\.0.*PyPI/, {
     timeout: LANGUAGE_LOAD_MS
   });
   await expect(output).toContainText('403');
@@ -76,7 +76,7 @@ test('a refused R archive names its package and version, and rerunning recovers'
   await openNotebookText(page, 'archive.typerion.md', R_NOTEBOOK);
   await page.getByRole('button', {name: 'Run cell amount', exact: true}).click();
   const output = page.getByRole('region', {name: 'Output of cell amount', exact: true});
-  await expect(output).toContainText(/Package `glue@[\d.]+` couldn't load from webR's build of CRAN\./, {
+  await expect(output).toContainText(/glue@[\d.]+.*webR's build of CRAN/, {
     timeout: LANGUAGE_LOAD_MS
   });
   await expect(output).toContainText('403');

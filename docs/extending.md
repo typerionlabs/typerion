@@ -63,6 +63,11 @@ enter, focus, touch start and post-paint idle, and folded menu items prepare on 
 use `useIntentPreparation` from `ui` for the same scheduling on their own controls.
 `createLazyPart` and `useLazyPart` from `ui` share prepared code without a new Suspense delay on opening.
 
+Notebook menu slots can read state outside React, such as a publication ledger. Notify the notebook's
+store subscribers when that state changes. Core refreshes the menu's actions, note and deletion text
+from those notifications, even when its notebook props stay the same. Opening a menu also reads the
+latest state, including changes made while it was closed.
+
 `DeferredShell` from `@typerionlabs/editor/reader` reserves the shell and opener in server markup.
 Its `Sidebar` component prepares on opener intent or post-paint idle, including the host's notebook
 queries. While the host is unavailable, its actions, group heading, notebook rows and corner use

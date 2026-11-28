@@ -1,0 +1,45 @@
+name: Summarize Playwright failures
+description: List failing specs by project even when a shard stops at its failure cap.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        node <<'NODE'
+        const fs = require('node:fs');
+        const report = process.env.PLAYWRIGHT_JSON_OUTPUT_NAME;
+        const lines = ['## Playwright failures', ''];
+        if (!fs.existsSync(report)) {
+          lines.push('No JSON report was produced. Inspect the failed step for startup errors or a timeout.');
+        } else {
+          const result = JSON.parse(fs.readFileSync(report, 'utf8'));
+          const failed = new Set();
+          function visit(suite) {
+            for (const spec of suite.specs ?? []) {
+              for (const test of spec.tests ?? []) {
+                if (test.status === 'unexpected' || test.status === 'flaky') {
+                  failed.add(JSON.stringify([test.projectName, spec.file ?? suite.file, spec.line, spec.title]));
+                }
+              }
+            }
+            for (const child of suite.suites ?? []) {
+              visit(child);
+            }
+          }
+          for (const suite of result.suites ?? []) {
+            visit(suite);
+          }
+          for (const entry of failed) {
+            const [project, file, line, title] = JSON.parse(entry);
+            lines.push('- ' + [project, file + ':' + line, title].map(value => JSON.stringify(value)).join(' — '));
+          }
+          for (const error of result.errors ?? []) {
+            lines.push('- Runner error: ' + JSON.stringify(error.message ?? error));
+          }
+          lines.push('', 'Counts: ' + JSON.stringify(result.stats));
+          if (failed.size === 0 && (result.errors ?? []).length === 0) {
+            lines.push('No failing specs were reported.');
+          }
+        }
+        fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join('\n') + '\n');
+        NODE

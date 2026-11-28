@@ -74,15 +74,10 @@ export function NotebookMenu(props: NotebookMenuProps) {
     host,
     props
   );
-  const actions = host.slots?.notebookMenuActions?.(notebook, store, access) ?? NO_ACTIONS;
+  const {content, refresh} = useNotebookMenuContent(host, notebook, store, access);
+  const {actions, note, heading, consequence} = content;
   const currentActions = useRef<NotebookMenuActions>({actions, download});
   const triggerSlot = useRef<HTMLSpanElement>(null);
-  const note = host.slots?.notebookMenuNote?.(notebook, store);
-  const heading = chooseHostWords(host.slots?.notebookDeletionHeading?.(notebook, store), DELETION_HEADING);
-  const consequence = chooseHostWords(
-    host.slots?.notebookDeletionConsequence?.(notebook, store),
-    DELETION_CONSEQUENCE
-  );
 
   useLayoutEffect(() => {
     currentActions.current = {actions, download};
@@ -135,7 +130,15 @@ export function NotebookMenu(props: NotebookMenuProps) {
     </MenuItem>
   ];
   const menu = (
-    <MenuTrigger isOpen={isMenuOpen} onOpenChange={setIsMenuOpen}>
+    <MenuTrigger
+      isOpen={isMenuOpen}
+      onOpenChange={isNextOpen => {
+        if (isNextOpen) {
+          refresh();
+        }
+        setIsMenuOpen(isNextOpen);
+      }}
+    >
       <span ref={triggerSlot} className={triggerSlotStyle}>
         {trigger}
       </span>
@@ -466,6 +469,26 @@ function useNotebookMenuOwner(host: EditorHost, props: NotebookMenuProps) {
   return {isOpen, setIsOpen, isMenuOpen, setIsMenuOpen, revision: shownOwner.revision, defer, result};
 }
 
+/** @sideEffect Subscribes host menu content to the store that owns its external state. */
+function useNotebookMenuContent(
+  host: EditorHost,
+  notebook: NotebookMenuProps['notebook'],
+  store: NotebookStore,
+  access: DraftActionApi | undefined
+) {
+  const [source, setSource] = useState(() => createMenuSource(host, notebook, store, access));
+  if (
+    source.host !== host ||
+    source.notebook !== notebook ||
+    source.store !== store ||
+    source.access !== access
+  ) {
+    setSource(createMenuSource(host, notebook, store, access));
+  }
+  const content = useSyncExternalStore(source.subscribe, source.read, source.read);
+  return {content, refresh: () => setSource(createMenuSource(host, notebook, store, access))};
+}
+
 /** @sideEffect Subscribes row actions to their store's mounted editor. */
 function useMountedDraftAccess(
   {notebook, store, access}: NotebookMenuProps,
@@ -491,6 +514,41 @@ function useMountedDraftAccess(
 /*
  * Helpers.
  */
+
+/** Host slots read external state, so their results change with store notifications, not just props. */
+function createMenuSource(
+  host: EditorHost,
+  notebook: NotebookMenuProps['notebook'],
+  store: NotebookStore,
+  access: DraftActionApi | undefined
+) {
+  const readContent = () => ({
+    actions: host.slots?.notebookMenuActions?.(notebook, store, access) ?? NO_ACTIONS,
+    note: host.slots?.notebookMenuNote?.(notebook, store),
+    heading: chooseHostWords(host.slots?.notebookDeletionHeading?.(notebook, store), DELETION_HEADING),
+    consequence: chooseHostWords(
+      host.slots?.notebookDeletionConsequence?.(notebook, store),
+      DELETION_CONSEQUENCE
+    )
+  });
+  const snapshot = {current: readContent()};
+  return {
+    host,
+    notebook,
+    store,
+    access,
+    read: () => snapshot.current,
+    subscribe: (listener: () => void) => {
+      const update = (): void => {
+        snapshot.current = readContent();
+        listener();
+      };
+      const stop = store.subscribe(update);
+      update();
+      return stop;
+    }
+  };
+}
 
 function renderRowTrigger(title: string, triggerId: string | undefined, earlyAction: string | undefined) {
   return (
