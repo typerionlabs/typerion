@@ -737,6 +737,11 @@ test('host menu actions and notes follow store changes without replacing the not
   await expect.element(screen.getByRole('menuitem', {name: 'Unpublish…'})).not.toBeInTheDocument();
   await expect.element(screen.getByText('Published', {exact: true})).not.toBeInTheDocument();
   await userEvent.keyboard('{Escape}');
+  publication.isLive = true;
+  await screen.getByRole('button', {name: 'Orbits'}).click();
+  await expect.element(screen.getByRole('menuitem', {name: 'Unpublish…'})).toBeVisible();
+  await expect.element(screen.getByText('Published', {exact: true})).toBeVisible();
+  await userEvent.keyboard('{Escape}');
 });
 
 test('a host dialog opens after menu focus returns and restores focus to the title', async () => {

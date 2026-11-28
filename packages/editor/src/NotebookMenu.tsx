@@ -74,7 +74,8 @@ export function NotebookMenu(props: NotebookMenuProps) {
     host,
     props
   );
-  const {actions, note, heading, consequence} = useNotebookMenuContent(host, notebook, store, access);
+  const {content, refresh} = useNotebookMenuContent(host, notebook, store, access);
+  const {actions, note, heading, consequence} = content;
   const currentActions = useRef<NotebookMenuActions>({actions, download});
   const triggerSlot = useRef<HTMLSpanElement>(null);
 
@@ -129,7 +130,15 @@ export function NotebookMenu(props: NotebookMenuProps) {
     </MenuItem>
   ];
   const menu = (
-    <MenuTrigger isOpen={isMenuOpen} onOpenChange={setIsMenuOpen}>
+    <MenuTrigger
+      isOpen={isMenuOpen}
+      onOpenChange={isNextOpen => {
+        if (isNextOpen) {
+          refresh();
+        }
+        setIsMenuOpen(isNextOpen);
+      }}
+    >
       <span ref={triggerSlot} className={triggerSlotStyle}>
         {trigger}
       </span>
@@ -476,7 +485,8 @@ function useNotebookMenuContent(
   ) {
     setSource(createMenuSource(host, notebook, store, access));
   }
-  return useSyncExternalStore(source.subscribe, source.read, source.read);
+  const content = useSyncExternalStore(source.subscribe, source.read, source.read);
+  return {content, refresh: () => setSource(createMenuSource(host, notebook, store, access))};
 }
 
 /** @sideEffect Subscribes row actions to their store's mounted editor. */
