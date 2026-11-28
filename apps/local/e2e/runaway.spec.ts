@@ -6,7 +6,7 @@ import {expect, test} from './test.fixture.ts';
  */
 
 const RUN_MS = 60_000;
-const STUCK_WAIT_MS = 11_000;
+const CPU_RATES = [1, 6] as const;
 const FROZEN_NOTICE = "Its last run never finished, so it didn't run.";
 const LOST_NOTICE = 'This cell ran out of memory or stopped answering, so the page restarted without it.';
 const NOTEBOOK = `---
@@ -29,6 +29,33 @@ export const after = deep;
 
 \`\`\`ts {#beside}
 export const beside = 7;
+\`\`\`
+`;
+
+// Finish the safe producer before freezing so the watchdog holds only `deep`.
+const FROZEN_NOTEBOOK = `---
+typerion: 1
+title: Frozen
+---
+
+\`\`\`ts {#beside}
+export const beside = 7;
+\`\`\`
+
+\`\`\`ts {#deep}
+import {beside} from 'cell:beside';
+
+function spin(): Promise<void> {
+  return Promise.resolve().then(spin);
+}
+void spin();
+export const deep = beside;
+\`\`\`
+
+\`\`\`ts {#after}
+import {deep} from 'cell:deep';
+
+export const after = deep;
 \`\`\`
 `;
 
@@ -57,42 +84,41 @@ test('a cell that overflows its stack fails on its own, skips what reads it, and
   expect(errors).toEqual([]);
 });
 
-test('a notebook whose last visit froze opens without that cell and runs the rest', async ({
-  page,
-  context
-}) => {
-  const now = Date.now();
-  await page.clock.setFixedTime(now);
-  const frozen = NOTEBOOK.replace(
-    'function down(n: number): number {\n  return down(n + 1) + 1;\n}\nexport const deep = down(0);',
-    'function spin(): Promise<void> {\n  return Promise.resolve().then(spin);\n}\nvoid spin();\nexport const deep = 0;'
-  );
-  await openNotebookText(page, 'frozen.typerion.md', frozen);
-  const url = page.url();
-  await page.waitForFunction(() =>
-    Object.keys(localStorage).some(key => {
-      if (!key.startsWith('typerion:running:')) {
-        return false;
-      }
-      return JSON.parse(localStorage.getItem(key)!).cells.includes('deep');
-    })
-  );
-  await page.clock.setFixedTime(now + STUCK_WAIT_MS);
-  await page.close({runBeforeUnload: false});
-  const reopened = await context.newPage();
-  await reopened.goto(url);
-  const deep = reopened.getByRole('article', {name: 'Cell deep', exact: true});
-  await expect(deep).toContainText(FROZEN_NOTICE, {timeout: RUN_MS});
-  await expect(deep.getByRole('button', {name: 'Run cell deep', exact: true})).toBeVisible();
-  await expect(reopened.getByRole('article', {name: 'Cell after', exact: true})).toContainText(
-    /Waiting.*deep/s
-  );
-  await expect(
-    reopened.getByRole('article', {name: 'Cell beside', exact: true}).locator('header [role="status"][title]')
-  ).toHaveAttribute('title', /^Ran in \d+ ms$/, {timeout: RUN_MS});
-  await choosePreview(reopened);
-  await expect(reopened.getByRole('listitem', {name: 'Cell deep', exact: true})).toContainText(FROZEN_NOTICE);
-});
+for (const cpuRate of CPU_RATES) {
+  test(`a notebook whose last visit froze opens without that cell and runs the rest (${cpuRate}× CPU slowdown)`, async ({
+    page,
+    context
+  }) => {
+    const session = await context.newCDPSession(page);
+    await session.send('Emulation.setCPUThrottlingRate', {rate: cpuRate});
+    await openNotebookText(page, 'frozen.typerion.md', FROZEN_NOTEBOOK);
+    const url = page.url();
+    // Clock updates would need the frozen frame to answer. The watchdog owns the persisted hold.
+    await expect(page.getByRole('article', {name: 'Cell deep', exact: true})).toContainText(LOST_NOTICE, {
+      timeout: RUN_MS
+    });
+    await page.close({runBeforeUnload: false});
+    const reopened = await context.newPage();
+    const reopenedSession = await context.newCDPSession(reopened);
+    await reopenedSession.send('Emulation.setCPUThrottlingRate', {rate: cpuRate});
+    await reopened.goto(url);
+    const deep = reopened.getByRole('article', {name: 'Cell deep', exact: true});
+    await expect(deep).toContainText(FROZEN_NOTICE, {timeout: RUN_MS});
+    await expect(deep.getByRole('button', {name: 'Run cell deep', exact: true})).toBeVisible();
+    await expect(reopened.getByRole('article', {name: 'Cell after', exact: true})).toContainText(
+      /Waiting.*deep/s
+    );
+    await expect(
+      reopened
+        .getByRole('article', {name: 'Cell beside', exact: true})
+        .locator('header [role="status"][title]')
+    ).toHaveAttribute('title', /^Ran in \d+ ms$/, {timeout: RUN_MS});
+    await choosePreview(reopened);
+    await expect(reopened.getByRole('listitem', {name: 'Cell deep', exact: true})).toContainText(
+      FROZEN_NOTICE
+    );
+  });
+}
 
 test('a silent frame restarts without its executing cell and holds it on the next visit', async ({page}) => {
   const silent = NOTEBOOK.replace(
