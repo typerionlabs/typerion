@@ -181,6 +181,11 @@ E2e startup opens a disposable draft before timed cases, so cold dev-server comp
 their assertion time. Each case still starts with its own browser storage.
 Page actions time out after 30 seconds, independently of longer language-startup test budgets.
 
+`runaway.spec.ts` waits for the watchdog's lost-cell notice before closing the frozen visit and
+reopening its notebook. It covers normal CPU speed and sixfold Chromium CPU
+throttling. Keep clock updates out of the frozen visit: Playwright evaluates them in every frame,
+including the runtime frame whose event loop cannot answer.
+
 E2e source replacements select all with `ControlOrMeta+A` before `keyboard.insertText()`, so CodeMirror
 receives the selection change. Playwright's `fill()` can insert beside its existing source instead.
 Editor source assertions read CodeMirror's document, so placeholder text never counts as notebook code.
