@@ -25,7 +25,7 @@ const COPY_FAILURE = 'Could not copy. Select the text and copy it.';
  * Components.
  */
 
-/** Selectable code or a prompt, with one announcement and reserved room for clipboard feedback. */
+/** Selectable code or a prompt, with a check mark and one announcement per copy. */
 export function CopyBlock({text, label = 'Copy'}: CopyBlockProps) {
   const classes = copyBlock();
   const [feedback, setFeedback] = useState({text: '', count: 0});
@@ -57,10 +57,13 @@ export function CopyBlock({text, label = 'Copy'}: CopyBlockProps) {
           </Tooltip>
         </div>
       </div>
-      <div className={classes.feedback}>
-        <span role="status">
-          <span key={feedback.count}>{feedback.text}</span>
-        </span>
+      <div
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        className={feedback.text === COPY_FAILURE ? classes.feedback : classes.announcement}
+      >
+        <span key={feedback.count}>{feedback.text}</span>
       </div>
     </div>
   );
