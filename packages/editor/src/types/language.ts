@@ -20,6 +20,8 @@ export type PackageSelection = {readonly source: 'npm' | 'pypi'; readonly name: 
 
 export type PackageHover = CellHover & {
   readonly pinned?: PackageSelection & {readonly version: string};
+  /** A source definition can be opened, rather than only a package's declaration. */
+  readonly hasDefinition?: boolean;
 };
 export type SqlCompletionOption = {
   readonly label: string;
