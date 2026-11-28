@@ -1,15 +1,15 @@
 ---
 typerion: 1
 title: "Sailing upwind"
-summary: "Sails and keels, and how a boat makes its way against the wind."
+summary: "How a sail and keel turn wind into forward motion, and how a zigzag course reaches an upwind harbor."
 preview: "keel"
 ---
 
 <!-- cell intro -->
-The wind blows from the north, and the harbor lies to the north too. How can a sailboat get there
-without an engine? It sails at an angle to the wind, then turns and approaches from the other side.
-The sail and keel make this possible by acting on air and water. The diagrams below follow the
-forces on each, then show how to choose a course and steer it.
+The wind blows from the north, and the harbor lies to the north too. A sailboat reaches it without
+an engine by sailing at an angle to the wind, then turning to approach from the other side.
+The diagrams below show how forces on the sail and keel make this possible, then let you choose
+a course and steer it.
 
 ```ts {#vectors read=""}
 import {DEGREES_PER_RADIAN, RADIANS_PER_DEGREE} from 'typerion:constants/math';
@@ -86,7 +86,7 @@ export type Sailing = {
   readonly push: Vector;
   /** The part of the push along the boat, which moves it. */
   readonly forward: number;
-  /** The part across the boat, which the keel refuses. Positive is to the left of the bow. */
+  /** The force across the boat, balanced by the keel. Positive is to the left of the bow. */
   readonly sideways: number;
   /**
    * How far to windward of the way it moves the hull points. A keel pushes back only on water that
@@ -1051,11 +1051,11 @@ who feels a headwind on a still day, the boat's motion changes the airflow it fe
 heading, the resulting push is mostly across the boat. The readout below the diagram gives its angle
 off the bow.
 
-Move **Heading off the wind** toward 0° and the lift disappears. The sail flaps, or *luffs*, but
-drag remains and blows the boat backwards. A boat unable to sail away from a head-to-wind position
-is *in irons*. Move the slider toward 180° and the sail acts more like a parachute, driven by drag
-rather than lift. In a real sail, airflow can separate from the cloth when its angle to the airflow
-is too large, causing a stall. This model does not calculate that separation.
+Move the first diagram's **Heading off the wind** toward 0° and the lift disappears. The sail flaps,
+or *luffs*, but drag remains and blows the boat backward. A boat unable to sail away from a
+head-to-wind position is *in irons*. Move the slider toward 180° and the sail acts more like a
+parachute, driven by drag rather than lift. In a real sail, airflow can separate from the cloth
+when its angle to the airflow is too large, causing a stall. This model does not calculate that separation.
 
 ```ts {#wing}
 import {play, slider} from 'typerion:input';
@@ -1083,7 +1083,7 @@ legend([
   {ink: INK.push, label: 'push on the sail'}
 ]);
 caption(
-  'Drag the slider to point the bow. The arrows are the wind and the dots the water. At upwind headings, the sail turns the wind aside and gets a push mostly across the boat, not along the bow.'
+  'Use Heading off the wind to point the bow. Wind arrows and water dots show the flow past the boat. The orange arrow shows the sail’s push, mostly sideways at upwind headings.'
 );
 
 // What the picture is saying right now, set by the drawing and shown by the host as text.
@@ -1136,16 +1136,17 @@ canvas {
 ```
 
 <!-- cell the-squeeze -->
-## The squeeze
+## Forces across and along the boat
 
-The next diagram splits the sail's push into components across and along the boat. On an upwind
-heading, most of it acts across the boat toward the leeward side, shown by the red arrow. The hull
-and its keel, a fin below the water, resist this sideways motion much more than motion along the
-hull. At a steady heading, the water's sideways force on the keel balances the sail's sideways force.
-The purple arrow shows that balance, not how quickly the boat reaches it.
+The keel diagram splits the sail's push into components across and along the boat. On an upwind
+heading, most of it acts across the boat toward the leeward side, away from the wind. The red arrow
+shows this component. The hull and its keel, a fin below the water, resist sideways motion much more
+than motion along the hull. During steady sailing, the water's sideways force on the keel balances
+the sail's sideways force. The purple arrow shows that balance, not how quickly the boat reaches it.
 
-The green arrow shows the remaining component along the boat. It drives the boat forward, but the
-picture leaves out the hull's drag. At a steady speed, that drag balances the forward component too.
+The green arrow shows the remaining component along the boat. At an upwind sailing heading, it
+drives the boat forward. The picture leaves out the hull's drag, which balances that component at
+a steady speed. Use this diagram's **Heading off the wind** to compare the components at other headings.
 
 An old analogy compares the boat to a wet seed squeezed between finger and thumb. The finger stands
 for the force on the sail, and the thumb for the water's resistance at the keel. The seed slips out
@@ -1255,23 +1256,20 @@ import {computeSailing} from 'cell:forces';
 const degrees = heading.get();
 const keel = computeSailing(degrees);
 
-/**
- * What the sliver does at this heading, as a whole sentence, so it is true at every stop of the
- * slider. Its size is the readout's to tell, under the picture.
- */
+/** Describes the force balance at the keel diagram's selected heading. */
 export const keelSentence = describeKeel();
 
 function describeKeel(): string {
   if (keel.isLuffing) {
-    return `At ${degrees}° off the wind there is no sliver. The sail flaps, the loose cloth drags, and the boat is blown astern. Sailors call a boat stuck like this in irons.`;
+    return `At ${degrees}° off the wind the sail supplies no lift. The flapping cloth still produces drag, and the boat is blown backward. A boat stuck like this is in irons.`;
   }
   if (keel.forward <= 0) {
-    return `At ${degrees}° off the wind the sail is only part full, and what push it gives along the boat points aft, so the boat is still blown astern.`;
+    return `At ${degrees}° off the wind the sail is only partly filled. Its force along the boat points backward, so the boat still moves away from the harbor.`;
   }
   if (Math.abs(keel.sideways) < keel.forward) {
-    return `At ${degrees}° off the wind most of the push is along the boat already, with little for the keel to refuse.`;
+    return `At ${degrees}° off the wind most of the sail's push acts along the boat. The sideways component balanced by the keel is smaller.`;
   }
-  return `At ${degrees}° off the wind the sliver is enough: the boat gathers way until the water's drag on the hull has grown to match it.`;
+  return `At ${degrees}° off the wind the forward component drives the boat despite the larger sideways force. Its steady speed is where hull drag balances that forward component.`;
 }
 ```
 
@@ -1292,9 +1290,9 @@ and low on the keel, so they tend to roll the boat. The diagram shows their dire
 
 The boat can make progress on either side of the wind, even though it cannot sail straight into it.
 To reach the harbor, it alternates between these upwind legs. Turning the bow through the wind is
-*tacking*, and the zigzag course is *beating to windward*. Press play under the course below, then
-change **Tack angle**. Watch both the route and the dot on the graph that follows: they show how the
-chosen heading affects progress toward the harbor.
+*tacking*, and the zigzag course is *beating to windward*. Press **Play voyage** under the course,
+then change **Tack angle**. Watch both the route and the dot on the graph that follows. They show
+how the chosen heading affects progress toward the harbor.
 
 ```ts {#beating}
 import {play, slider} from 'typerion:input';
@@ -1372,7 +1370,7 @@ effect(() => {
 const start = {x: 0, y: START_Y};
 const harbor = {x: 0, y: HARBOR_Y};
 caption(
-  'A zigzag to the harbor at the tack angle on the slider. The faint line is the whole course, and the solid line the part sailed so far.'
+  'A zigzag route to the harbor at the selected Tack angle. The faint line shows the planned course, and the solid line shows the part sailed so far.'
 );
 
 /**
@@ -1625,7 +1623,7 @@ const BOTTOM = 340;
 const MADE_GOOD_MAX = WIND_SPEED / 2;
 
 caption(
-  'Ground gained toward the harbor at every heading off the wind. The large dot follows the tack slider, the small one marks the best angle.'
+  'Speed toward the harbor at each heading off the wind. The large dot follows Tack angle, and the small dot marks the model’s best upwind heading.'
 );
 const xOf = (degrees: number) => LEFT + (degrees / 180) * (RIGHT - LEFT);
 const yOf = (madeGood: number) => TOP + ((MADE_GOOD_MAX - madeGood) / (2 * MADE_GOOD_MAX)) * (BOTTOM - TOP);
@@ -1714,15 +1712,15 @@ function describeCourse(): string {
     return `At ${degrees}° the sail flaps and the boat is in irons, drifting away from the harbor.`;
   }
   if (course.speed <= 0) {
-    return `At ${degrees}° the sail is only part full, the drag on it still wins, and the boat is blown astern.`;
+    return `At ${degrees}° the sail is only partly filled. Drag overcomes its forward lift component, and the boat is blown backward.`;
   }
   if (arrival === undefined || bestArrival === undefined) {
-    return `At ${degrees}° the boat is quick and gains next to nothing: nearly all of that speed is sideways.`;
+    return `At ${degrees}° nearly all the boat's speed is across the wind, with no useful progress toward the harbor.`;
   }
   const seconds = Math.round(arrival);
   const bestSeconds = Math.round(bestArrival);
   if (degrees === best.headingDegrees) {
-    return `At ${degrees}° the harbor is ${seconds} seconds away, sooner than at any other angle.`;
+    return `At ${degrees}° the model puts the harbor ${seconds} seconds away, sooner than at any other whole-degree angle.`;
   }
   if (seconds === bestSeconds) {
     return `At ${degrees}° the harbor is ${seconds} seconds away, as soon as at the best angle, ${best.headingDegrees}°.`;
@@ -1732,9 +1730,9 @@ function describeCourse(): string {
 ```
 
 <!-- cell the-best-angle -->
-For an upwind destination, speed matters only insofar as it brings the boat closer. That component
-is its speed *made good*. Point too close to the wind and the sail barely fills. Point too far off
-and more of the boat's speed carries it across the wind rather than toward the harbor.
+For an upwind destination, the useful part of the boat's speed is the component toward the harbor,
+called its speed *made good*. Point too close to the wind and the sail barely fills. Point too far
+off and more of the boat's speed carries it across the wind rather than toward the harbor.
 ${cell.courseNumbers.courseSentence} The graph above shows this tradeoff across the model's headings.
 Its peak marks the best angle. Near head-to-wind, the curve falls below the horizontal zero line
 because the boat is blown astern. It crosses that line again on a beam reach, when the boat moves
@@ -1830,7 +1828,7 @@ legend([
   {ink: INK.push, label: 'push on the sail'}
 ]);
 caption(
-  'The whole thing. The boat tacks itself to the harbor, straight upwind, the push on its sail never once pointing there. Drag on the water to take the helm, and hand it back when you have seen enough.'
+  'The autopilot alternates upwind legs and turns through the wind to reach the harbor. Drag on the water to steer, then choose Autopilot under Helm to return control.'
 );
 
 /** The camera holds still, with the start low on the canvas and the harbor straight up from it. */

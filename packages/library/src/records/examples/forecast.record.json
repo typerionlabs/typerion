@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "notebookHash": "6a87d7183dcad659a83d1551dea10f427b4f731eb2c68a7f7cfa6d9e28f0ab91",
-  "frameCssHash": "775f48eb9db286a925437d27448e2609131280e51776c66503978e8eeac6f113",
+  "notebookHash": "4626b6844e282e0653547c8191264644177763bd425408932626f545bfd09485",
+  "frameCssHash": "44df0da1753ef0bf888fcf64fb0f6e786a8937375d099f12abd98215385fc286",
   "cells": [
     [
       "config",
@@ -247,26 +247,6 @@
           "display": [
             {
               "fromWidth": 200,
-              "height": 24,
-              "slope": 10
-            },
-            {
-              "fromWidth": 204,
-              "height": 374,
-              "slope": 0
-            },
-            {
-              "fromWidth": 228,
-              "height": 374,
-              "slope": -10
-            },
-            {
-              "fromWidth": 232,
-              "height": 24,
-              "slope": 10
-            },
-            {
-              "fromWidth": 236,
               "height": 374,
               "slope": 0
             },
@@ -282,13 +262,15 @@
         "controls": [],
         "display": {
           "kind": "figure",
-          "hash": "4beb13d74019cfa354536efe804e7983acecdd3d551b90c7f8f6bfd0e927283e"
+          "hash": "4beb13d74019cfa354536efe804e7983acecdd3d551b90c7f8f6bfd0e927283e",
+          "image": {
+            "hash": "58841912342f44a8bb025c8afe11209185d0ca42ab6a160b3e78b773cf191d0f",
+            "description": "Earthquake magnitudes over the past day, from the US Geological Survey"
+          }
         }
       }
     ]
   ],
-  "omitted": [
-    "intro",
-    "credit"
-  ]
+  "omitted": [],
+  "unfinishedOutputs": []
 }

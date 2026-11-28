@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "notebookHash": "34ee310d500bd52731b986b2ee3db4821e9ea09605dd82c38241f871ec253d4a",
-  "frameCssHash": "81d3bd7d04d12d770c91df6ece0042f2056587649bebc51172137a2277471f50",
+  "notebookHash": "ba8a46e83f5aa84e211820d3ec07cfedca2b8cd1d8fc099d234f3374fa19b396",
+  "frameCssHash": "44df0da1753ef0bf888fcf64fb0f6e786a8937375d099f12abd98215385fc286",
   "cells": [
     [
       "light",
@@ -57,7 +57,7 @@
             "label": "where it is brightest"
           }
         ],
-        "caption": "A black body's spectrum, scaled to its peak. The colored strip marks visible wavelengths; the circle shows their combined color.",
+        "caption": "A black body's spectrum, scaled to its peak. The colored strip marks visible wavelengths. The circle shows their combined color.",
         "readout": "brightest at 502 nm, in the green",
         "sizing": {
           "view": [
@@ -366,7 +366,7 @@
       {
         "logs": [],
         "omittedLogs": 0,
-        "caption": "Stars of magnitude 5 or brighter, compared at 10 parsecs and colored by their estimated temperatures. The slider highlights a temperature band. Data: the HYG database, CC BY-SA 4.0.",
+        "caption": "Stars of apparent magnitude 5 or brighter, with temperatures estimated from catalog colors. Brightness is compared at 10 parsecs. The slider highlights a temperature band. Data: the HYG database, CC BY-SA 4.0.",
         "readout": "33 stars from 5,570 to 6,030 K\nthe brightest, Wezen, outshines the dimmest 48,000 times over",
         "sizing": {
           "view": [
@@ -416,7 +416,7 @@
       {
         "logs": [],
         "omittedLogs": 0,
-        "caption": "The same stars where they are in the sky, in the colors their temperatures give them, with Orion drawn in. Drag to look around.",
+        "caption": "Catalog stars at their positions in the sky, with colors modeled from color-based temperature estimates. Orion is outlined. Drag to look around.",
         "sizing": {
           "view": [
             {
@@ -473,10 +473,6 @@
       }
     ]
   ],
-  "omitted": [
-    "intro",
-    "why-white",
-    "same-color",
-    "outro"
-  ]
+  "omitted": [],
+  "unfinishedOutputs": []
 }
