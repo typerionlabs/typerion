@@ -699,6 +699,46 @@ test('the menu note updates with its notebook and disappears for a new store', a
   await expect.element(page.getByRole('menuitem', {name: 'Delete…'})).toBeVisible();
 });
 
+test('host menu actions and notes follow store changes without replacing the notebook', async () => {
+  const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const listeners = new Set<() => void>();
+  const publication = {isLive: false};
+  const store: NotebookStore = {
+    ...base.store,
+    subscribe: listener => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    }
+  };
+  const host: EditorHost = {
+    ...base,
+    store,
+    slots: {
+      notebookMenuNote: () => (publication.isLive ? 'Published' : undefined),
+      notebookMenuActions: () =>
+        publication.isLive ? [{id: 'unpublish', label: 'Unpublish…', onAction: () => undefined}] : []
+    }
+  };
+  const screen = await render(titleMenu(host, store, new QueryClient(), 'Orbits'));
+  await screen.getByRole('button', {name: 'Orbits'}).click();
+  await expect.element(screen.getByRole('menuitem', {name: 'Unpublish…'})).not.toBeInTheDocument();
+  publication.isLive = true;
+  for (const listener of listeners) {
+    listener();
+  }
+  await expect.element(screen.getByRole('menuitem', {name: 'Unpublish…'})).toBeVisible();
+  await expect.element(screen.getByText('Published', {exact: true})).toBeVisible();
+  publication.isLive = false;
+  for (const listener of listeners) {
+    listener();
+  }
+  await expect.element(screen.getByRole('menuitem', {name: 'Unpublish…'})).not.toBeInTheDocument();
+  await expect.element(screen.getByText('Published', {exact: true})).not.toBeInTheDocument();
+  await userEvent.keyboard('{Escape}');
+});
+
 test('a host dialog opens after menu focus returns and restores focus to the title', async () => {
   await render(<HostDialogMenu />);
   const trigger = page.getByRole('button', {name: 'Circle'});
