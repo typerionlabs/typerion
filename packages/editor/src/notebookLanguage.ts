@@ -190,9 +190,12 @@ export function createNotebookLanguage(
     // R has no checker, so these ask R itself about the cell as it last ran.
     const askR = (feature: Feature, question: RQuestion): Promise<RAnswer | undefined> =>
       readPage().askR(readName(), question, {signal: startQuestion(cellId, feature)});
-    const askRHover = async (source: string, offset: number) => {
+    const askRHover = async (source: string, offset: number, signal: AbortSignal) => {
       const span = readRNameAt(source, offset, 'chain');
-      const answer = span === undefined ? undefined : await askR('hover', {kind: 'hover', name: span.name});
+      const answer =
+        span === undefined
+          ? undefined
+          : await readPage().askR(readName(), {kind: 'hover', name: span.name}, {signal});
       return span !== undefined && answer?.kind === 'hover' ? computeRHover(span, answer) : undefined;
     };
     const askRCompletions = async (source: string, offset: number) => {
@@ -244,18 +247,31 @@ export function createNotebookLanguage(
       const outcome = await checker.complete(ask(readName(), source, offset), {signal, triggerCharacter});
       return outcome.kind === 'answered' ? outcome.value : undefined;
     };
+    const readHover = async (source: string, offset: number, signal: AbortSignal) => {
+      if (checkIsRCell()) {
+        return readRTableHover(source, offset) ?? (await askRHover(source, offset, signal));
+      }
+      const outcome = await checker.hover(ask(readName(), source, offset), {signal});
+      return outcome.kind === 'answered' ? outcome.value : undefined;
+    };
     return {
       hover: async (source, offset) => {
         const pinned = readPage().readPackageHover(readName(), source, offset);
         if (pinned !== undefined) {
           return pinned;
         }
-        if (checkIsRCell()) {
-          return readRTableHover(source, offset) ?? (await askRHover(source, offset));
-        }
         const signal = startQuestion(cellId, 'hover');
-        const outcome = await checker.hover(ask(readName(), source, offset), {signal});
-        return outcome.kind === 'answered' ? outcome.value : undefined;
+        const hover = await readHover(source, offset, signal);
+        if (hover === undefined || signal.aborted) {
+          return undefined;
+        }
+        const definition = await checker.definition(ask(readName(), source, offset), {signal});
+        if (signal.aborted) {
+          return undefined;
+        }
+        const hasDefinition =
+          definition.kind === 'answered' && definition.value.some(target => target.kind !== 'declaration');
+        return {...hover, hasDefinition};
       },
       openPackage: selection => readPage().openPackage(selection),
       complete: async (source, offset, triggerCharacter) => {

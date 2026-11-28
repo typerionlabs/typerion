@@ -502,7 +502,7 @@ function computeLanguageFeatures(
   if (language === 'sql') {
     return [
       autocompletion({defaultKeymap: false, override: [sqlCompletionSource(service, highlightStyle)]}),
-      languageHover(service, highlightStyle),
+      languageHover(service, highlightStyle, announce, 'symbols'),
       cursorHover(service, highlightStyle, announce, 'symbols'),
       goToDefinition(service, announce),
       computeSymbolEditing('symbols', service, announce)
@@ -518,7 +518,7 @@ function computeLanguageFeatures(
       defaultKeymap: false,
       override: [...proseSources, ...languageCompletionSources(service, highlightStyle, sourceMode, announce)]
     }),
-    languageHover(service, highlightStyle),
+    languageHover(service, highlightStyle, announce, actions),
     cursorHover(service, highlightStyle, announce, actions),
     signatureHelp(service, highlightStyle, announce),
     actions === 'docs-only' ? [] : goToDefinition(service, announce),

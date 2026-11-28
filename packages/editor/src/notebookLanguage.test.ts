@@ -6,6 +6,7 @@ import {expect, test, vi} from 'vitest';
 import {createDeferred} from '#/async.fixture.ts';
 import {searchNoNodes} from '#/host.fixture.ts';
 import {computeSymbolReferences, createNotebookLanguage} from '#/notebookLanguage.ts';
+import type {LanguagePage} from '#/notebookLanguage.ts';
 
 /*
  * Types.
@@ -188,6 +189,37 @@ test("a definition in another notebook or a package's types says why it doesn't 
   expect(calls.reveals).toEqual([]);
 });
 
+test.each([
+  {targets: [{kind: 'cell', cell: 'config', from: 13, to: 18}], hasDefinition: true},
+  {targets: [{kind: 'declaration', path: '/lib.es5.d.ts'}], hasDefinition: false},
+  {targets: [], hasDefinition: false}
+] satisfies readonly {targets: readonly DefinitionTarget[]; hasDefinition: boolean}[])(
+  'hover navigation follows source definitions, not language declarations ($hasDefinition)',
+  async ({targets, hasDefinition}) => {
+    const {service, calls, prepareNodeNavigation} = setUp({
+      hover: async () => ({kind: 'answered', value: {from: 48, to: 53, markdown: 'Docs'}}),
+      definition: () => ({kind: 'answered', value: targets})
+    });
+    expect((await service.hover(USE, 50))?.hasDefinition).toBe(hasDefinition);
+    expect(calls.reveals).toEqual([]);
+    expect(prepareNodeNavigation).not.toHaveBeenCalled();
+  }
+);
+
+test('an R hover keeps its runtime answer alive while checking its source definition', async () => {
+  const askR = vi.fn<LanguagePage['askR']>(async () => ({kind: 'hover', summary: ' num 3'}));
+  const {language, checker} = setUp({
+    askR,
+    definition: () => ({kind: 'answered', value: [{kind: 'cell', cell: 'fit', from: 0, to: 5}]})
+  });
+
+  const hover = await language.forCell('fit').hover('speed <- 3', 1);
+
+  expect(hover).toMatchObject({hasDefinition: true, markdown: '```\n num 3\n```'});
+  expect(askR.mock.calls[0]?.[2].signal.aborted).toBe(false);
+  expect(checker.hover).not.toHaveBeenCalled();
+});
+
 test("an edit ends the cell's questions in flight, and a newer question ends the one before it", async () => {
   const signals: AbortSignal[] = [];
   const {service} = setUp({
@@ -254,6 +286,7 @@ function setUp(answers: {
   readonly rename?: LanguageOutcome<unknown>;
   readonly definition?: () => LanguageOutcome<unknown> | Promise<LanguageOutcome<unknown>>;
   readonly hover?: (options: {readonly signal: AbortSignal}) => Promise<LanguageOutcome<unknown>>;
+  readonly askR?: LanguagePage['askR'];
 }) {
   const sources = new Map(NOTEBOOK.cells.map(cell => [cell.name, cell.source]));
   const calls: Calls = {edits: [], reveals: []};
@@ -282,7 +315,7 @@ function setUp(answers: {
     reveal: (cellName, span) => calls.reveals.push([cellName, span]),
     readCellName: cellId => cellId,
     readSharedNames: () => undefined,
-    askR: () => Promise.resolve(undefined),
+    askR: answers.askR ?? (() => Promise.resolve(undefined)),
     prepareNodeNavigation
   });
   return {

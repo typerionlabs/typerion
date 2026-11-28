@@ -144,6 +144,13 @@ imports. TypeScript source and Markdown's live `${…}` expressions have hover, 
 help, definition and reference navigation, and symbol rename. Plain prose and literal code stay outside
 the language service.
 
+Pointer hovers and the cursor hover (`⌘/Ctrl+K`, then `⌘/Ctrl+I`, or a touch word selection)
+share their symbol actions below the documentation: Go to definition (`F12`), Find references
+(`Shift+F12`) and Rename… (`F2`). R offers definition only. Documentation with no source definition
+has no symbol actions. Shortcut hints use the same platform-aware display as UI tooltips.
+CodeMirror owns hover placement, pointer travel into the tooltip and dismissal. Documentation
+stays selectable, modifier-click still follows definitions, and the browser keeps its context menu.
+
 Run or ⌘/Ctrl+Enter runs this cell. Shift+Enter runs code and moves to the next cell.
 The next text cell opens for editing. At the end, Shift+Enter adds an empty code cell of the same
 language and focuses it. The empty cell runs with its predecessor, so leaving it untouched does not
@@ -204,8 +211,7 @@ computed receivers, and schemas created by unevaluated transformations remain un
 neither executes those edits nor starts an interpreter or acquires packages.
 
 Check explains missing members of canonical Python cells with their owner's `__all__` contract.
-General Python body diagnostics, guidance for non-Python owners, and Python definition, reference
-and rename actions remain unavailable.
+General Python body diagnostics and guidance for non-Python owners remain unavailable.
 
 A cell's Run checks the latest draft and executes that cell, changed or never-run inputs, and their
 readers. Unselected JavaScript cells keep their values and effects. Python and R cells keep their
