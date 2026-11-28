@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "notebookHash": "a2bac777ba94e07a9bd76a8dfddb1ea37455abeeb114c086ad40bba9f49f3cf0",
-  "frameCssHash": "81d3bd7d04d12d770c91df6ece0042f2056587649bebc51172137a2277471f50",
+  "notebookHash": "6d610425e26853ff321e9fc614074cbf04fc54b4e54a6251da43cc061020d8f8",
+  "frameCssHash": "44df0da1753ef0bf888fcf64fb0f6e786a8937375d099f12abd98215385fc286",
   "cells": [
     [
       "catalog",
@@ -375,7 +375,11 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "45e808ac7ef31f8c0a268c0b2e369571bed56b2cbcf57e49133a5c324a0155ac"
+          "hash": "45e808ac7ef31f8c0a268c0b2e369571bed56b2cbcf57e49133a5c324a0155ac",
+          "image": {
+            "hash": "525a96cf5852addb8365db5e908a66d827cc6a66f225642080c0c4de1eb1569d",
+            "description": "Planets found each year, by method. bar chart of Planets by Year"
+          }
         }
       }
     ],
@@ -433,7 +437,11 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "36acaff170f7b09f9721b55b5c7d493e858022f310ea0c6a3eea381a983448bf"
+          "hash": "36acaff170f7b09f9721b55b5c7d493e858022f310ea0c6a3eea381a983448bf",
+          "image": {
+            "hash": "f58dd287ab570944cafeffe0b4bb7294213a5065fa696080a4f60c36a42e64c2",
+            "description": "450 planets, mass against radius. circle chart of Radius (Earths) by Mass (Earths)"
+          }
         }
       }
     ],
@@ -487,19 +495,19 @@
         "legend": [
           {
             "ink": "green",
-            "label": "where water could be liquid"
+            "label": "the model’s temperature band"
           },
           {
             "ink": "blue",
-            "label": "the planets, sized by radius"
+            "label": "planets, sized by radius"
           },
           {
             "ink": "grey",
-            "label": "the Earth’s distance from the Sun"
+            "label": "Earth’s distance from the Sun"
           }
         ],
         "caption": "Orbital distances on a log scale, with the temperature band from the simplified model. Dot sizes reflect planet radii.",
-        "readout": "7 planets round a 2566 K star, 2 in the band",
+        "readout": "7 planets around a 2566 K star, 2 in the model's band",
         "sizing": {
           "view": [
             {
@@ -655,10 +663,6 @@
       }
     ]
   ],
-  "omitted": [
-    "intro",
-    "transits",
-    "water",
-    "outro"
-  ]
+  "omitted": [],
+  "unfinishedOutputs": []
 }

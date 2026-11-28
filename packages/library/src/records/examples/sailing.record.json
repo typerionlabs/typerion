@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "notebookHash": "3da64ae3a3e4d8635017362b83e2e730639b7612e5c48c71b237ca49fd8e3841",
-  "frameCssHash": "81d3bd7d04d12d770c91df6ece0042f2056587649bebc51172137a2277471f50",
+  "notebookHash": "4e562ebb778dc568754066305187795273df1273ccb88ff74ce5602736f8df36",
+  "frameCssHash": "44df0da1753ef0bf888fcf64fb0f6e786a8937375d099f12abd98215385fc286",
   "cells": [
     [
       "vectors",
@@ -233,7 +233,7 @@
             "label": "push on the sail"
           }
         ],
-        "caption": "Drag the slider to point the bow. The arrows are the wind and the dots the water. At upwind headings, the sail turns the wind aside and gets a push mostly across the boat, not along the bow.",
+        "caption": "Use Heading off the wind to point the bow. Wind arrows and water dots show the flow past the boat. The orange arrow shows the sail’s push, mostly sideways at upwind headings.",
         "readout": "the wind's push on the sail points 73° off the bow",
         "sizing": {
           "view": [
@@ -367,7 +367,7 @@
         "exports": [
           {
             "name": "keelSentence",
-            "preview": "\"At 45° off the wind the sliver is enough: the boat gathers way until the water's drag on the hull has grown to match i…"
+            "preview": "\"At 45° off the wind the forward component drives the boat despite the larger sideways force. Its steady speed is where…"
           }
         ],
         "controls": []
@@ -379,7 +379,7 @@
         "logs": [],
         "omittedLogs": 0,
         "text": [
-          "At 45° off the wind the sliver is enough: the boat gathers way until the water's drag on the hull has grown to match it."
+          "At 45° off the wind the forward component drives the boat despite the larger sideways force. Its steady speed is where hull drag balances that forward component."
         ],
         "status": "finished",
         "exports": [],
@@ -391,7 +391,7 @@
       {
         "logs": [],
         "omittedLogs": 0,
-        "caption": "A zigzag to the harbor at the tack angle on the slider. The faint line is the whole course, and the solid line the part sailed so far.",
+        "caption": "A zigzag route to the harbor at the selected Tack angle. The faint line shows the planned course, and the solid line shows the part sailed so far.",
         "readout": "0 s",
         "sizing": {
           "view": [
@@ -455,7 +455,7 @@
       {
         "logs": [],
         "omittedLogs": 0,
-        "caption": "Ground gained toward the harbor at every heading off the wind. The large dot follows the tack slider, the small one marks the best angle.",
+        "caption": "Speed toward the harbor at each heading off the wind. The large dot follows Tack angle, and the small dot marks the model’s best upwind heading.",
         "sizing": {
           "view": [
             {
@@ -489,7 +489,7 @@
         "exports": [
           {
             "name": "courseSentence",
-            "preview": "\"At 50° the harbor is 17 seconds away, sooner than at any other angle.\""
+            "preview": "\"At 50° the model puts the harbor 17 seconds away, sooner than at any other whole-degree angle.\""
           }
         ],
         "controls": []
@@ -501,7 +501,7 @@
         "logs": [],
         "omittedLogs": 0,
         "text": [
-          "At 50° the harbor is 17 seconds away, sooner than at any other angle."
+          "At 50° the model puts the harbor 17 seconds away, sooner than at any other whole-degree angle."
         ],
         "status": "finished",
         "exports": [],
@@ -527,7 +527,7 @@
             "label": "push on the sail"
           }
         ],
-        "caption": "The whole thing. The boat tacks itself to the harbor, straight upwind, the push on its sail never once pointing there. Drag on the water to take the helm, and hand it back when you have seen enough.",
+        "caption": "The autopilot alternates upwind legs and turns through the wind to reach the harbor. Drag on the water to steer, then choose Autopilot under Helm to return control.",
         "readout": "beating upwind, gaining ground",
         "sizing": {
           "view": [
@@ -599,12 +599,6 @@
       }
     ]
   ],
-  "omitted": [
-    "intro",
-    "a-sail-is-a-wing",
-    "the-squeeze",
-    "getting-there",
-    "take-the-helm",
-    "two-wings"
-  ]
+  "omitted": [],
+  "unfinishedOutputs": []
 }
