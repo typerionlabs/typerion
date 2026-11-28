@@ -61,7 +61,7 @@ test('a newer pending registry reveal wins over ordinary and Vim stand-in arriva
   }
   const cells = ['focus-pending', 'vim-pending'].map(name => ({...opened, name}));
   const registry = createEditorRegistry();
-  const screen = await render(
+  const renderCells = () => (
     <Provider store={createEditorStore()}>
       {cells.map(cell => (
         <DataCellBody
@@ -79,6 +79,7 @@ test('a newer pending registry reveal wins over ordinary and Vim stand-in arriva
       ))}
     </Provider>
   );
+  const screen = await render(renderCells());
   await expect.poll(() => gridLoading.state.requested).toBe(true);
   const ordinary = screen.getByLabelText('Data of cell focus-pending').element() as HTMLElement;
   const vim = screen.getByLabelText('Data of cell vim-pending');
@@ -104,6 +105,10 @@ test('a newer pending registry reveal wins over ordinary and Vim stand-in arriva
     await expect.element(stale).toHaveAttribute('aria-selected', 'false');
   }
   const lastGrid = screen.getByRole('grid', {name: 'Data of cell vim-pending'});
+  await expect
+    .element(lastGrid.element().querySelector<HTMLElement>('[data-row="1"][data-column="1"]')!)
+    .toHaveFocus();
+  await screen.rerender(renderCells());
   await expect
     .element(lastGrid.element().querySelector<HTMLElement>('[data-row="1"][data-column="1"]')!)
     .toHaveFocus();

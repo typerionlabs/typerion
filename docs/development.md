@@ -178,6 +178,10 @@ in WebKit for deferred editor focus and near-screen admission.
 `ui` tests run in Chromium. `recipes/button.test.tsx` also runs in WebKit, where a truncating button's
 label must keep its first letters once it overflows.
 
+Tests that inspect resting feedback must move the pointer away first. Removing a hovered control
+does not move the browser's pointer, so its replacement can inherit hover. In forced colors,
+buttons draw a dotted hover contour and a solid keyboard-focus ring.
+
 E2e startup opens a disposable draft before timed cases, so cold dev-server compilation does not consume
 their assertion time. Each case still starts with its own browser storage.
 Page actions time out after 30 seconds, independently of longer language-startup test budgets.
@@ -298,6 +302,20 @@ When library or fixture imports change, trace the affected browser suites in `fi
 `libraryNotebooks.spec.ts`. Use `--trace on` in Playwright or `--browser.trace on` in Vitest. Add the
 allowed upstream requests and reported misses to the request list, run the fill, then use a `strict`
 run to check that nothing still needs the network.
+
+For the library notebook catalog, fill once and prove the same files with upstream downloads blocked:
+
+```sh
+TYPERION_TEST_ASSETS_MODE=fill bun run --cwd apps/local e2e libraryNotebooks.spec.ts --project desktop --workers 1 --retries 0
+TYPERION_TEST_ASSETS_MODE=strict bun run --cwd apps/local e2e libraryNotebooks.spec.ts --project desktop --workers 1 --retries 0
+```
+
+Use the same `TYPERION_TEST_ASSETS` directory for both runs if overriding the default. Strict mode
+refuses a missing or corrupt file before making any upstream request. A failed fill is a dependency
+preparation failure, not a notebook pass obtained by rerunning.
+The Live earthquakes notebook is separate: `replayLibraryFeeds` answers its USGS URL from the
+committed `packages/library/src/replays/usgs-all-day.json`, so this spec checks the notebook's
+computation, not the live feed's availability.
 
 The default directory is `~/Library/Caches/typerion-test-assets` on macOS, or
 `${XDG_CACHE_HOME:-$HOME/.cache}/typerion-test-assets` elsewhere. `TYPERION_TEST_ASSETS` overrides it

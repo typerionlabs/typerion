@@ -15,8 +15,9 @@ truncation, wrapping and caller-owned alignment keep the same layout.
 ## Copy blocks
 
 `CopyBlock` shows selectable text with a quiet copy button. Every block uses the same button treatment.
-Pass `text` and an optional accessible `label`. Clipboard feedback reserves its own space, so copying
-or a failure does not move the content below it.
+Pass `text` and an optional accessible `label`. A check mark confirms a successful copy, and a
+visually hidden polite live region announces it once. Success reserves no feedback space and moves
+no content. A refused copy adds a visible message below the block with manual-copy instructions.
 
 ## Skeletons and cached content
 

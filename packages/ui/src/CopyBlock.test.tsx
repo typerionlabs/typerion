@@ -26,7 +26,7 @@ test('server markup leaves clipboard feedback empty until a copy is attempted', 
 });
 
 for (const theme of ['light', 'dark']) {
-  test(`a refused clipboard leaves selectable text and one announcement without moving the ${theme} phone layout`, async () => {
+  test(`a refused clipboard shows a recovery message in the ${theme} phone layout`, async () => {
     await page.viewport(320, 640);
     const previousTheme = document.documentElement.className;
     document.documentElement.className = theme;
@@ -43,11 +43,10 @@ for (const theme of ['light', 'dark']) {
     const screen = await render(<CopyBlock text={text} label="Copy address" />);
     expect(screen.container.textContent).not.toContain('Could not copy.');
     await expect.element(screen.getByRole('status')).toHaveTextContent('');
-    const before = screen.container.getBoundingClientRect();
     await userEvent.click(screen.getByRole('button', {name: 'Copy address'}));
     const status = screen.getByRole('status');
     await expect.element(status).toHaveTextContent('Could not copy. Select the text and copy it.');
-    expect(screen.container.getBoundingClientRect().height).toBe(before.height);
+    await expect.element(status).toBeVisible();
     expect(screen.container.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
     expect(getComputedStyle(screen.container.querySelector('pre')!).userSelect).toBe('text');
     const pre = screen.container.querySelector('pre')!.getBoundingClientRect();
@@ -57,7 +56,7 @@ for (const theme of ['light', 'dark']) {
     expect((await axe.run(screen.container)).violations).toEqual([]);
     await userEvent.click(screen.getByRole('button', {name: 'Copy address'}));
     await expect.element(status).toHaveTextContent('Copied.');
-    expect(screen.container.getBoundingClientRect().height).toBe(before.height);
+    expect(status.element().getBoundingClientRect().height).toBeLessThanOrEqual(1);
     await userEvent.unhover(screen.getByRole('button', {name: 'Copy address'}));
     await userEvent.hover(screen.getByRole('button', {name: 'Copy address'}));
     await expect.element(page.getByRole('tooltip', {includeHidden: true})).toHaveTextContent('Copied');
@@ -96,9 +95,17 @@ test('each copy is announced once and restarts its brief confirmation', async ()
   observer.observe(status, {childList: true, subtree: true, characterData: true});
   onTestFinished(() => observer.disconnect());
   const copy = screen.getByRole('button', {name: 'Copy address'});
+  const before = screen.container.getBoundingClientRect().toJSON();
+  const root = screen.container.firstElementChild!;
+  expect(root.getBoundingClientRect().height).toBe(root.firstElementChild!.getBoundingClientRect().height);
 
   await copy.click();
   await expect.element(screen.getByRole('status')).toHaveTextContent('Copied.');
+  expect(screen.container.getBoundingClientRect().toJSON()).toEqual(before);
+  expect(status.getAttribute('aria-live')).toBe('polite');
+  expect(status.getBoundingClientRect().height).toBeLessThanOrEqual(1);
+  expect(status.getBoundingClientRect().width).toBeLessThanOrEqual(1);
+  expect(getComputedStyle(status).position).toBe('absolute');
   await vi.advanceTimersByTimeAsync(CONFIRMATION_MS / 2);
   await copy.click();
   await expect.element(screen.getByRole('status')).toHaveTextContent('Copied.');

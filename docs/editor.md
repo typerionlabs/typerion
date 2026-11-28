@@ -26,6 +26,8 @@ sidebar connection or mounts a second sidebar beside it.
 
 A returning editor reveals its heading and cached cells together, after restoring this tab's snapshot.
 Without JavaScript, the server-rendered controls and placeholders remain visible.
+Cached grids retain their column tracks, virtual row positions and inert input boxes. Drafts with
+data cells prepare the grid module before replacing that snapshot, so reloads never swap it for CSV.
 
 Python syntax diagnostics on the line being typed wait for the existing 250 ms typing pause.
 Moving the caret to another line or leaving the editor reveals them immediately. Type errors and
@@ -121,6 +123,7 @@ Drafts prepare Markdown before the notebook first appears, so raw source never c
 height as it becomes prose. Editable headings use intrinsic text sizing to keep the same fractional
 geometry as Preview. Empty outputs reserve the run hint's wrapped height through idle, running and
 finished states, so replacing it with “No exports.” never pulls the following cell upward.
+Empty export states stay in the named Exports group, separate from console output.
 Returning views and figures reuse their remembered height while the sandbox loads at the same column
 width. Live figures without a saved picture draw even below the viewport. Recorded figures show a
 saved picture and its description immediately, or a named stand-in with **Show figure** when no
