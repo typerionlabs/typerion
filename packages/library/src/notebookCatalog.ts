@@ -167,7 +167,8 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.stars,
     section: 'articles',
     title: 'The colors of stars',
-    summary: "How heat shapes starlight, and what a star's color tells us.",
+    summary:
+      'How surface temperature shapes starlight, and why stars with similar colors can differ in brightness.',
     load: () => import('#/notebooks/stars.typerion.md?raw')
   },
   {
@@ -175,7 +176,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.orbits,
     section: 'articles',
     title: 'Orbits',
-    summary: "Kepler's three laws, and how the planets move around the Sun.",
+    summary: "How an orbit's shape sets a planet's speed, and how its size sets the length of a year.",
     load: () => import('#/notebooks/orbits.typerion.md?raw')
   },
   {
@@ -183,7 +184,8 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.sailing,
     section: 'articles',
     title: 'Sailing upwind',
-    summary: 'Sails and keels, and how a boat makes its way against the wind.',
+    summary:
+      'How a sail and keel turn wind into forward motion, and how a zigzag course reaches an upwind harbor.',
     load: () => import('#/notebooks/sailing.typerion.md?raw')
   },
   {
@@ -191,7 +193,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.phyllotaxis,
     section: 'articles',
     title: 'Phyllotaxis',
-    summary: 'The golden angle, and why sunflower seeds spiral.',
+    summary: 'How the angle between successive seeds changes a sunflower-like pattern in a geometric model.',
     load: () => import('#/notebooks/phyllotaxis.typerion.md?raw')
   },
   {
@@ -199,7 +201,8 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.exoplanets,
     section: 'articles',
     title: 'Exoplanets',
-    summary: 'The planets of other stars, read with Polars and DuckDB, and where water could be liquid.',
+    summary:
+      'How planets beyond the Solar System are found, how their sizes compare, and what a simple temperature model can tell us.',
     load: () => import('#/notebooks/exoplanets.typerion.md?raw')
   },
   {
@@ -207,7 +210,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.forecast,
     section: 'articles',
     title: 'Live earthquakes',
-    summary: "The past day's earthquakes, fetched from USGS, checked, tabulated and charted.",
+    summary: 'Compare the magnitudes, times and locations of earthquakes reported by USGS over the past day.',
     load: () => import('#/notebooks/forecast.typerion.md?raw')
   },
   {

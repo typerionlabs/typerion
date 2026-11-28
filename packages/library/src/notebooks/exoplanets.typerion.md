@@ -1,15 +1,18 @@
 ---
 typerion: 1
 title: "Exoplanets"
-summary: "The planets of other stars, read with Polars and DuckDB, and where water could be liquid."
+summary: "How planets beyond the Solar System are found, how their sizes compare, and what a simple temperature model can tell us."
 preview: "sizes"
 ---
 
 <!-- cell intro -->
-The NASA Exoplanet Archive [@nasaExoplanetArchive] catalogs confirmed planets beyond the Solar System.
-This article uses a saved copy of its composite table: Polars reads the data, DuckDB groups it with
-SQL, and Altair plots the results. The final figure compares a star's planets with a simple estimate
-of where temperatures could allow liquid water.
+Planets beyond the Solar System differ in size, orbit and the stars they circle. A saved snapshot of
+the NASA Exoplanet Archive [@nasaExoplanetArchive] connects those properties with how each planet was
+found. Compare the discoveries and sizes below, then explore orbital temperatures in a model that
+leaves out atmospheres.
+
+The archive's composite table combines published measurements and calculated values. Polars reads
+the saved data, DuckDB groups it with SQL, and Altair plots the results.
 
 ```python {#catalog read="code output"}
 import polars as pl
@@ -36,10 +39,11 @@ table(planets.select(
 <!-- cell count -->
 This snapshot contains ${cell.catalog.planet_count} planets, with discovery years starting in
 ${cell.catalog.first_year}. The bars below group discoveries by year and method. Most are recent,
-and most were found by transits. Select a range with **Years** to filter the mass-radius plot that follows.
+and most were found by transits. Drag across the bars or adjust **Years** to filter the mass-radius
+plot that follows. Before you pick a range, it includes all years.
 
 ```sql {#by-year columns="year:number method:text found:number" read=code}
--- SQL says this one best: the planets found each year, by how they were found.
+-- Group discoveries by year and method.
 select disc_year as year, discoverymethod as method, count(*) as found
 from cell.catalog.planets
 group by all
@@ -69,8 +73,11 @@ A transit dims a star as a planet crosses in front of it, repeating each orbit. 
 planet's radius relative to the star. Radial velocity measures the star's wobble and constrains the
 planet's mass, often only its minimum mass. Mass and radius help distinguish compact rock-and-iron
 planets from larger, gas-rich ones. The composite table also includes calculated values, so this plot
-is not independent evidence of composition. Compare **Transit** and **Radial Velocity** under **Found by**,
-and use **Stars up to** to set the maximum stellar temperature.
+is not independent evidence of composition.
+
+Compare **Transit** and **Radial Velocity** under **Found by**. Use **Stars up to** to set the maximum
+stellar temperature in kelvin. Planets without both a mass and a radius are omitted. If no points
+remain, widen **Years** or raise the temperature limit.
 
 ```python {#sizes read="code output"}
 import altair as alt
@@ -107,11 +114,11 @@ chart(alt.Chart(drawn, title=f'{shown.height} planets, mass against radius').mar
 ```
 
 <!-- cell water -->
-## Where water could be liquid
+## A temperature band without atmospheres
 
-The mass-radius plot describes the planets' sizes. Their temperatures require a different model:
-balance absorbed starlight against heat radiated over the whole planet. Using the Stefan-Boltzmann
-law, a planet reflecting a fraction $A$ of a star's luminosity $L$ has equilibrium temperature $T$ at distance
+The mass-radius plot compares sizes, not temperatures. To estimate temperature, balance absorbed
+starlight against heat radiated over the whole planet. The Stefan-Boltzmann law gives the distance
+at which a planet has equilibrium temperature $T$, for stellar luminosity $L$ and reflected fraction $A$:
 
 $$d = \sqrt{\frac{(1 - A)\,L}{16 \pi \sigma T^4}}$$
 
@@ -150,7 +157,7 @@ class System(TypedDict):
 
 
 def warm_distance_au(luminosity: float, kelvin: float) -> float:
-    """Where a planet keeping (1 - ALBEDO) of the light, and glowing from its whole surface, is at kelvin."""
+    """Distance in au for a planet radiating absorbed starlight over its whole surface, without an atmosphere."""
     watts = luminosity * NOMINAL_SOLAR_LUMINOSITY
     meters = math.sqrt((1 - ALBEDO) * watts / (16 * math.pi * STEFAN_BOLTZMANN_CONSTANT * kelvin**4))
     return meters / ASTRONOMICAL_UNIT
@@ -198,7 +205,7 @@ import {signal} from 'typerion:signal';
 import {canvas, caption, legend, readout} from 'typerion:view';
 import {systems} from 'cell:zone';
 
-/** Seven planets round a cool, dim star, with some of them in its band. */
+/** TRAPPIST-1 provides a compact system around a cool, dim star for the initial comparison. */
 const FIRST_HOST = 'TRAPPIST-1';
 
 export const host = choice({
@@ -264,14 +271,14 @@ canvas(({context, width, height, color}) => {
 
   const inBand = system.planets.filter(planet => planet.au >= system.inner_au && planet.au <= system.outer_au);
   said.set(
-    `${system.planets.length} planets round a ${Math.round(system.kelvin)} K star, ${inBand.length} in the band`
+    `${system.planets.length} planets around a ${Math.round(system.kelvin)} K star, ${inBand.length} in the model's band`
   );
 });
 
 legend([
-  {ink: 'green', label: 'where water could be liquid'},
-  {ink: 'blue', label: 'the planets, sized by radius'},
-  {ink: 'grey', label: 'the Earth’s distance from the Sun'}
+  {ink: 'green', label: 'the model’s temperature band'},
+  {ink: 'blue', label: 'planets, sized by radius'},
+  {ink: 'grey', label: 'Earth’s distance from the Sun'}
 ]);
 caption('Orbital distances on a log scale, with the temperature band from the simplified model. Dot sizes reflect planet radii.');
 ```

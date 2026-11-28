@@ -1,16 +1,21 @@
 ---
 typerion: 1
 title: "Live earthquakes"
-summary: "The past day's earthquakes, fetched from USGS, checked, tabulated and charted."
+summary: "Compare the magnitudes, times and locations of earthquakes reported by USGS over the past day."
 ---
 
 <!-- cell intro -->
-This notebook uses TypeScript to fetch the past day's earthquakes from the
-[US Geological Survey (USGS)](https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php).
-It checks the response with valibot, then passes the same rows to a table and a chart.
+Earthquakes reported over the past day vary in magnitude, depth and location. The
+[US Geological Survey (USGS)](https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php)
+feed brings these events together. Use the table to inspect individual reports and the chart to
+compare magnitudes over time.
 
-USGS updates this public-domain feed every minute. No API key is needed. The notebook fetches
-it once per run rather than polling for updates. Treat magnitudes and locations as preliminary:
+USGS updates this public-domain feed every minute. The TypeScript code fetches it without an API
+key, then uses valibot to check that the expected fields are present and have the expected types.
+It passes the same rows to the table and chart.
+
+The notebook fetches the feed once per run rather than polling for updates. Check the generation
+time below before treating the display as current. Magnitudes and locations are preliminary:
 USGS may revise them as more data arrives.
 
 ```ts {#config read="code output"}
@@ -93,8 +98,8 @@ export const earthquakes = feed.features.map(({id, properties, geometry}) => ({
 ## The past day
 
 The feed generated at ${cell.fetchEarthquakes.generated.toISOString()} contains ${cell.series.earthquakes.length} events.
-In the table below, blank magnitudes and places mean USGS supplied no value, not a zero or an
-invented location. Read the event details in the table, then compare magnitudes over time in the chart.
+In the table below, blank magnitudes and places mean USGS supplied no value. A blank magnitude
+is not a zero. Read the event details in the table, then compare magnitudes over time in the chart.
 
 ```ts {#earthquake-table read="code output"}
 import {table} from 'typerion:view';

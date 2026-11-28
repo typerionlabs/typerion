@@ -1,15 +1,17 @@
 ---
 typerion: 1
 title: "Orbits"
-summary: "Kepler's three laws, and how the planets move around the Sun."
+summary: "How an orbit's shape sets a planet's speed, and how its size sets the length of a year."
 ---
 
 <!-- cell intro -->
-In 1609 Johannes Kepler published two laws of planetary motion based on Tycho Brahe's measurements of
-Mars. Planets follow ellipses, with the Sun at a focus, and move faster when they are closer to it.
-Ten years later he published a third law relating a planet's year to the size of its orbit. Newton
-later showed how all three follow from gravity. The figures below explore these laws, then use them
-to show the eight planets' approximate positions over time.
+Planets move faster near the Sun and take longer to complete larger orbits. Kepler's three laws
+connect these changes to the geometry of an ellipse. Vary the shape and size below, then compare
+the eight planets' approximate positions over time.
+
+In 1609 Johannes Kepler published his first two laws from Tycho Brahe's measurements of Mars.
+Ten years later he published the third, relating a planet's year to the size of its orbit.
+Newton later showed how all three follow from gravity.
 
 ```ts {#kepler read=""}
 import {ASTRONOMICAL_UNIT, JULIAN_YEAR, NOMINAL_SOLAR_MASS_PARAMETER} from 'typerion:constants/astronomy';
@@ -18,9 +20,8 @@ const NEWTON_STEPS = 30;
 const NEWTON_TOLERANCE = 1e-12;
 
 /**
- * Where a planet is round its ellipse, as the eccentric anomaly, given how far round it is in time,
- * the mean anomaly, both in radians: Kepler's equation, M = E − e sin E, solved by Newton's method from
- * the start JPL recommends.
+ * Solves Kepler's equation, M = E − e sin E, for eccentric anomaly from mean anomaly, both in radians.
+ * Newton's method starts from JPL's recommended approximation.
  */
 export function solveEccentricAnomaly(meanAnomaly: number, eccentricity: number): number {
   let anomaly = meanAnomaly + eccentricity * Math.sin(meanAnomaly);
@@ -56,7 +57,7 @@ export function computePeriodYears(semiMajorAxisAu: number): number {
 ```
 
 <!-- cell equal-areas -->
-## Ellipses, and equal areas
+## Shape and speed along an ellipse
 
 Kepler's first law describes the orbit's shape: an ellipse with the Sun at one of its two foci.
 Move **Eccentricity** to stretch the orbit. At 0 it is a circle. At 0.9 it is as elongated as many
@@ -135,7 +136,7 @@ canvas(({context, width, height, color}) => {
   const ratio = computeSpeedRatio(e);
   said.set(
     ratio < 1.005
-      ? 'a circle: the same speed all the way round'
+      ? 'a circle: the same speed all the way around'
       : `closest to the Sun it moves ${ratio.toFixed(ratio < 10 ? 2 : 1)} times as fast as when farthest`
   );
 });
@@ -208,14 +209,14 @@ Newton's law of gravity gives the period below when the planet's mass is negligi
 
 $$T = 2\pi \sqrt{\frac{a^3}{G M_\odot}}$$
 
-The line follows this formula. It agrees with periods derived from JPL's fitted longitude rates
-[@standish1992, Table 1] to within 0.07% for all eight planets. Jupiter differs by 0.045%. Its mass
-helps explain the difference: both Jupiter and the Sun orbit their shared center of mass, shortening
-the year by about 0.05% compared with a negligible-mass planet. Uranus and Neptune differ a little
-more, so this simple model does not account for every departure.
-
 Move **Distance from the Sun** between the planets. The readout gives the year for an orbit of that
-size in this model.
+size in this model. The line follows the formula, while the dots use periods derived from JPL's
+fitted longitude rates [@standish1992, Table 1].
+
+The line and dots agree to within 0.07% for all eight planets. Jupiter differs by 0.045%. Both
+Jupiter and the Sun orbit their shared center of mass. Including Jupiter's mass shortens its year
+by about 0.05% compared with a negligible-mass planet, helping explain the difference. Uranus and
+Neptune differ a little more, so this simple model does not account for every departure.
 
 ```ts {#periods}
 import {slider} from 'typerion:input';
@@ -279,7 +280,7 @@ canvas(({context, width, height, color}) => {
   context.textAlign = 'right';
   context.fillText(`${FARTHEST} au`, right, bottom + 12);
 
-  said.set(`a planet ${formatNumber(au)} au from the Sun goes round in ${formatYears(years)}`);
+  said.set(`an orbit with semimajor axis ${formatNumber(au)} au takes ${formatYears(years)}`);
 });
 
 function formatNumber(value: number): string {
@@ -314,11 +315,14 @@ canvas {
 <!-- cell outro -->
 ## Nearly flat
 
-The period chart compares orbital sizes and years. The next view adds the orbits' tilts: drag it
-edge-on to see how nearly they share a plane, inherited from the spinning disc in which the planets
-formed. Mercury tilts most, by 7°. Neptune, discovered in 1846, completed its first orbit since then
-in 2011. Select **Outer** and increase **Years per second** to follow it. The ellipses use the same
-geometry as the first figure, with sizes, tilts and motion taken from JPL's fitted elements and rates.
+The period chart compares orbital sizes and years. The view below adds the orbits' tilts. Drag it
+edge-on to see how nearly they share a plane, inherited from the spinning disk in which the planets
+formed. Mercury tilts most, by 7°.
+
+Neptune, discovered in 1846, completed its first orbit since then in 2011. Select **Outer** under
+**Planets** and increase **Years per second** to follow it. Deselect both groups to leave only the Sun.
+The ellipses use the first figure's geometry, with sizes, tilts and motion from JPL's fitted elements
+and rates. The model holds the orbital shapes and tilts fixed rather than including their slow drift.
 
 ```ts {#system}
 import * as THREE from 'three';

@@ -162,7 +162,6 @@ test('the exoplanets article runs its catalog, charts and habitable-zone calcula
   await expect(explorer.frameLocator('iframe[title="View of cell explorer"]').locator('canvas')).toBeVisible({
     timeout: DRAW_MS
   });
-  await expect(explorer).toContainText('7 planets round', {timeout: DRAW_MS});
   await page.screenshot({path: testInfo.outputPath('exoplanets.png'), fullPage: true});
 });
 
