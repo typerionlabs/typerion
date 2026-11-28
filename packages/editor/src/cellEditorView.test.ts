@@ -1,6 +1,7 @@
 import '#/index.css';
 import {completionStatus, startCompletion} from '@codemirror/autocomplete';
 import {redo, undo} from '@codemirror/commands';
+import {diagnosticCount, forEachDiagnostic} from '@codemirror/lint';
 import {EditorView} from '@codemirror/view';
 import type {CellCompletions, CellSignatureHelp} from '@typerionlabs/compiler';
 import {expect, onTestFinished, test, vi} from 'vitest';
@@ -125,6 +126,45 @@ test.each(['ts', 'py', 'r', 'sql'] as const)(
     expect(undo(view)).toBe(true);
     expect(view.state.doc.toString()).toBe('');
     expect(parent.querySelector('.cm-placeholder')?.checkVisibility()).toBe(true);
+  }
+);
+
+test.each(['ts', 'py'] as const)(
+  '%s edits retire tooltip fixes while preserving mapped diagnostics until a fresh check',
+  async language => {
+    const {editor, view} = mount('name()', undefined, language);
+    const problems = [
+      {
+        from: 0,
+        to: 4,
+        line: 1,
+        column: 1,
+        severity: 'error',
+        message: 'Import this name.',
+        code: undefined,
+        isTypeError: true,
+        fixes: [{kind: 'edit', title: 'Import name', edits: [{from: 0, to: 0, insert: 'import name\n'}]}]
+      }
+    ] as const;
+    editor.showProblems(problems, vi.fn());
+    await vi.waitFor(() => expect(diagnosticCount(view.state)).toBe(1));
+    view.dispatch({changes: {from: 0, insert: '\n'}});
+
+    await vi.waitFor(() => {
+      expect(diagnosticCount(view.state)).toBe(1);
+      forEachDiagnostic(view.state, (diagnostic, from, to) => {
+        expect(diagnostic.actions).toEqual([]);
+        expect({from, to}).toEqual({from: 1, to: 5});
+        expect(diagnostic.message).toBe(problems[0].message);
+      });
+    });
+    editor.showProblems([{...problems[0], from: 1, to: 5, line: 2}], vi.fn());
+    await vi.waitFor(() => {
+      expect(diagnosticCount(view.state)).toBe(1);
+      forEachDiagnostic(view.state, diagnostic => {
+        expect(diagnostic.actions?.map(action => action.name)).toEqual(['Import name']);
+      });
+    });
   }
 );
 
