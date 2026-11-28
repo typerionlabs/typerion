@@ -97,8 +97,9 @@ dispatched full run before it is eligible for deployment.
 Failure artifacts retain Playwright traces and HTML reports, plus Vitest browser failure screenshots,
 for three days. Linux jobs cache Bun packages,
 version-keyed Playwright browsers and `~/.cache/typerion-test-assets`. The preparation step fills
-and verifies the asset cache. Shards use `fill` mode so a new allowlisted request can populate a
-missing entry without weakening content-pin checks. Chromium uses a certificate-pinned local
+and verifies the asset cache, including IPython's pinned dependency closure. Shards use `fill`
+mode so new allowlisted requests can fill missing entries without weakening content-pin checks.
+Chromium uses a certificate-pinned local
 proxy to preserve browser caching. WebKit uses context routing: Linux WebKit does not honor
 `ignoreHTTPSErrors` for every cross-origin frame request through the proxy.
 Linux WebKit's emulated user agent matches its native Linux platform, keeping app shortcuts and

@@ -11,14 +11,15 @@ import {listPyodideAssets} from '#/testAssets.ts';
 test('lists the core files by their base64 pins, then each package and its dependencies once by its hex pin', () => {
   const distribution = {
     packages: new Map([
-      ['pandas', createPackage('pandas', ['numpy', 'six'])],
+      ['pandas', createPackage('pandas', ['numpy', 'six', 'prompt_toolkit'])],
       ['numpy', createPackage('numpy', [])],
       ['six', createPackage('six', [])],
+      ['prompt-toolkit', createPackage('prompt-toolkit', [])],
       ['unasked', createPackage('unasked', [])]
     ])
   };
 
-  const assets = listPyodideAssets(distribution, ['six', 'pandas']);
+  const assets = listPyodideAssets(distribution, ['six', 'pandas', 'prompt-toolkit']);
 
   expect(assets.slice(0, Object.keys(PYODIDE_CORE_FILES).length)).toEqual(
     Object.values(PYODIDE_CORE_FILES).map(file =>
@@ -31,7 +32,7 @@ test('lists the core files by their base64 pins, then each package and its depen
     )
   );
   expect(assets.slice(Object.keys(PYODIDE_CORE_FILES).length)).toEqual(
-    ['numpy', 'pandas', 'six'].map(name => ({
+    ['numpy', 'pandas', 'prompt-toolkit', 'six'].map(name => ({
       name: `${name}.whl`,
       url: `${PYODIDE_URL}${name}.whl`,
       sha256: `${name}-hex`,
