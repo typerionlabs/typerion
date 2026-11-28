@@ -107,8 +107,6 @@ Choose Download in the editor to export the current notebook as `.typerion.md`, 
 source, metadata and the lock. Download works offline and does not wait for checks or runs.
 A save conflict still offers Download mine, keeping your local edits.
 
-The shared reader’s heading explains that control changes affect only this screen and that reloading restores the author’s values.
-
 While a notebook control is in use, output hosts keep their tallest height and the page keeps the
 control in place. The reader's own scroll still moves it. Outputs settle back after release without
 stretching the sandboxed frame.
