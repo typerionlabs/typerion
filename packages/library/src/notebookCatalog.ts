@@ -106,7 +106,8 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.packages,
     section: 'packages',
     title: 'JavaScript packages',
-    summary: 'Five kinds of JavaScript library a cell can import, from a 3D renderer to one with no types.',
+    summary:
+      'Load npm packages in TypeScript cells, use their results, and distinguish missing types from browser incompatibility.',
     load: () => import('#/notebooks/packages.typerion.md?raw')
   },
   {
@@ -114,7 +115,8 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.pythonPackages,
     section: 'packages',
     title: 'Python packages',
-    summary: "Four kinds of Python package a cell can import, from Pyodide's build, PyPI, or nowhere.",
+    summary:
+      'Load Python packages from Pyodide or PyPI, use their results, and check which packages can run in the browser.',
     load: () => import('#/notebooks/python-packages.typerion.md?raw')
   },
   {
@@ -122,7 +124,8 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.rPackages,
     section: 'packages',
     title: 'R packages',
-    summary: "Three kinds of R package a cell can load from webR's build of CRAN, from small to missing.",
+    summary:
+      "Load R packages from webR's browser builds, use their results, and recognize when a required build is unavailable.",
     load: () => import('#/notebooks/r-packages.typerion.md?raw')
   },
   {

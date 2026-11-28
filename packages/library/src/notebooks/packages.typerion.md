@@ -1,18 +1,18 @@
 ---
 typerion: 1
 title: "JavaScript packages"
-summary: "Five kinds of JavaScript library a cell can import, from a 3D renderer to one with no types."
+summary: "Load npm packages in TypeScript cells, use their results, and distinguish missing types from browser incompatibility."
 ---
 
 <!-- cell intro -->
-Import browser-compatible npm packages directly into TypeScript cells, with no install command.
+Import browser-compatible npm packages into TypeScript cells without an install command.
 These examples assume you know TypeScript's `import` and `export` syntax.
+Choose **Edit a copy** and run the `digest` cell to compute a SHA-256 digest.
 
-## An import and a function call
+## Load a package
 
-`hash-wasm` computes a SHA-256 digest using WebAssembly in the sandbox. A cell can `await` the result
-and export it like any other value. Choose **Edit a copy**, change `'typerion'` to `'hello'`, and run
-the cell to see a different digest.
+`hash-wasm` computes the digest using WebAssembly. The `digest` cell waits for the result with `await`
+and exports it as a string. Change `'typerion'` to `'hello'` and run the cell again to see a different digest.
 
 ```ts {#digest read="code output"}
 import {sha256} from 'hash-wasm';
@@ -21,13 +21,13 @@ export const digest = await sha256('typerion');
 ```
 
 <!-- cell cube-intro -->
-## A package with a view
+## Use package results
 
-`three` draws a 3D scene, and `ArcballControls` comes from the package's `addons` subpath. Drag the
-cube to turn it.
+Packages can draw a display as well as return a value. Here, `three` draws a 3D cube.
+Drag the cube to turn it with `ArcballControls`, imported from the package's `addons` subpath.
 
-The HTML tab supplies `<div data-view>`, which the code reads as `view` from `typerion:view`. The
-package draws inside that element, with the CSS tab setting its shape.
+The **HTML** and **CSS** tabs define the view shell. The code imports its `<div data-view>` as `view`
+from `typerion:view`, then places the package's canvas inside it.
 
 ```ts {#cube read="code output"}
 import * as THREE from 'three';
@@ -35,13 +35,12 @@ import {ArcballControls} from 'three/addons/controls/ArcballControls.js';
 import {effect} from 'typerion:signal';
 import {caption, size, view} from 'typerion:view';
 
-// three draws on a WebGL canvas of its own, in the view's element, at the size the view has.
 const renderer = new THREE.WebGLRenderer({antialias: true, alpha: true});
-// Sharp on a dense screen, capped at two device pixels per CSS pixel as the host's own canvases are.
+// Cap resolution to keep dense screens from making the canvas too expensive to draw.
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 view.append(renderer.domElement);
 
-// The cube takes an ink, resolved for the page's theme from an element that wears it.
+// Read the theme's blue from the view shell so the cube matches the page.
 view.dataset.ink = 'blue';
 const ink = new THREE.Color(getComputedStyle(view).color);
 const cube = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({color: ink}));
@@ -51,7 +50,6 @@ const scene = new THREE.Scene().add(cube, light, new THREE.AmbientLight('white',
 
 const camera = new THREE.PerspectiveCamera(45, 16 / 9, 0.1, 100);
 camera.position.set(2.2, 1.6, 2.6);
-// A subpath import, with its own types: drag to turn the cube any way at all.
 const controls = new ArcballControls(camera, renderer.domElement, scene);
 controls.setGizmosVisible(false);
 controls.addEventListener('change', () => renderer.render(scene, camera));
@@ -63,13 +61,13 @@ effect(() => {
   camera.updateProjectionMatrix();
   renderer.render(scene, camera);
 });
-// An effect that reads nothing runs once, and its cleanup runs when the cell does again.
+// Release the renderer and controls when the cell runs again.
 effect(() => () => {
   controls.dispose();
   renderer.dispose();
 });
 
-caption('A cube drawn by three, with its arcball controls. Drag to turn it.');
+caption('A cube drawn with three. Drag to turn it.');
 ```
 
 ```html {for=cube}
@@ -93,10 +91,13 @@ canvas:active {
 ```
 
 <!-- cell axis-intro -->
-## A package with a control
+## Package differences
 
-`d3` draws an SVG axis inside the view. Move **Decades** to change its upper limit: at 3, the axis runs
-from 1 to 1,000. The `effect` reads the slider's signal and redraws the axis when it changes.
+### JavaScript packages and controls
+
+`d3` draws an SVG axis inside `view`. Move **Decades** to change its upper limit.
+At 3, the axis runs from 1 to 1,000. The `effect` reads the slider's signal with `decades.get()`
+and redraws the axis when that value changes.
 
 ```ts {#axis read="code output"}
 import {axisBottom, scaleLog, select} from 'd3';
@@ -106,7 +107,6 @@ import {caption, size, view} from 'typerion:view';
 
 export const decades = slider({label: 'Decades', min: 1, max: 6, value: 3, step: 1});
 
-// d3 builds SVG inside the view's element, at the width the view has.
 effect(() => {
   const {width} = size.get();
   const scale = scaleLog()
@@ -116,7 +116,7 @@ effect(() => {
   select(view).append('g').attr('transform', 'translate(0 8)').call(axisBottom(scale).ticks(decades.get(), '~s'));
 });
 
-caption('A logarithmic axis from d3, one tick label for each decade.');
+caption('A logarithmic axis with labeled powers of ten.');
 ```
 
 ```html {for=axis}
@@ -131,16 +131,15 @@ svg {
 ```
 
 <!-- cell badge-intro -->
-## A package that writes CSS
+### JavaScript packages and styles
 
-`goober` returns a class name for the CSS in `css`. Applying that class to a span gives the badge its
-rounded border. The HTML tab supplies the paragraph that holds it, and the CSS tab centers it.
+`goober` returns a class name for the rules passed to `css`. Applying that class to a span gives the
+badge its rounded border. The **HTML** tab supplies its containing paragraph, and the **CSS** tab centers it.
 
 ```ts {#badge read="code output"}
 import {css} from 'goober';
 import {view} from 'typerion:view';
 
-// goober writes its rules into a stylesheet of its own, and the class it returns applies them.
 const pill = css`
   display: inline-block;
   padding: 0.4rem 1rem;
@@ -167,11 +166,16 @@ p {
 ```
 
 <!-- cell sound-intro -->
-## A package without types
+## Limits
 
-`jsfxr` generates sound parameters in `coin`; this cell does not play audio. Its import has a warning
-because the checker cannot find type declarations. The cell still runs, but the checker treats the
-package's values as `any` and cannot catch mistakes in how you use them.
+### Missing JavaScript types
+
+`jsfxr` generates sound parameters in `coin`. This cell does not play audio.
+Its import has a warning because the checker cannot find type declarations.
+Without them, the package's values have type `any`, so the checker cannot catch mistakes in their use.
+
+Missing types are different from browser incompatibility. A package can run without types.
+A package that requires Node.js APIs cannot run in a browser cell, even if its types are available.
 
 ```ts {#sound read="code output"}
 import {sfxr} from 'jsfxr';
@@ -180,14 +184,14 @@ export const coin = sfxr.generate('pickupCoin');
 ```
 
 <!-- cell rules -->
-## Version pins and types
+## Version pins
 
 Typerion fetches npm packages from esm.sh and records their exact versions in the notebook's lock.
-In edit mode, open **Dependencies** to see the pins for these examples.
+In Edit mode, open **Dependencies** to inspect the version pins for these examples.
 
-The editor loads declarations from the package or its types package, including declarations for
-subpaths such as `three/addons/controls/ArcballControls.js`. When neither supplies types, it shows the
-warning demonstrated by `jsfxr`.
+Type declarations come from the package or its types package. They also cover subpaths such as
+`three/addons/controls/ArcballControls.js`. If neither source supplies declarations, the import has
+the missing-types warning shown for `jsfxr`.
 
 ```toml {.lock}
 [npm]
