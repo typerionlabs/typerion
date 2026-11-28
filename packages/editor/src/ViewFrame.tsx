@@ -10,6 +10,7 @@ import {PendingLabel, useMediaQuery} from '@typerionlabs/ui';
 import {useEffect, useEffectEvent, useRef, useState} from 'react';
 import type {ComponentProps, CSSProperties, ReactNode} from 'react';
 
+import {computeRunHint} from '#/EditorKeyboardHint.tsx';
 import {readFrameTheme} from '#/lib/colorScheme.ts';
 import {HELD_OUTPUT, heldOutputStyles} from '#/lib/controlAnchors.ts';
 import {RecordedHeight} from '#/RecordedHeight.tsx';
@@ -42,9 +43,6 @@ type Surfaces = {
 /*
  * Constants.
  */
-
-/** How a view says it hasn't drawn yet, in a box with no height of its own. */
-const NOT_DRAWN = 'Run or ⌘/Ctrl+Enter runs this cell. Shift+Enter runs code and moves to the next cell.';
 
 /** A reader can't run a cell, so their view only says it is on its way. */
 const LOADING = 'Loading the view…';
@@ -238,7 +236,7 @@ function NotDrawn({placeholder}: {placeholder: ViewPlaceholder}) {
     return undefined;
   }
   if (placeholder === 'run-hint') {
-    return <p className={notDrawn}>{NOT_DRAWN}</p>;
+    return <p className={notDrawn}>{computeRunHint()}</p>;
   }
   // A status, so a screen reader that reaches the box hears what is coming rather than nothing.
   return (
