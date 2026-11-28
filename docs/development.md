@@ -181,6 +181,24 @@ E2e startup opens a disposable draft before timed cases, so cold dev-server comp
 their assertion time. Each case still starts with its own browser storage.
 Page actions time out after 30 seconds, independently of longer language-startup test budgets.
 
+The shared `TEST_ASSET_FIXTURES` watches failed requests across the test context's pages and sandbox
+frames. If a test fails or times out after `net::ERR_NETWORK_CHANGED`, its report gains an
+`environment fault` annotation and this extra error line, preserving the original failure:
+
+> the host's network changed during this test: environment fault, rerun is legitimate
+
+The fixture never retries, skips or changes a test's status. Passing tests and other request errors
+are not labeled. Both apps already import this core export. Hosted picks up the diagnostic when
+its core submodule advances.
+
+Loopback immunity is unproven: no host network settings were changed to test it.
+Chromium's [socket-pool IP-change handler](https://github.com/chromium/chromium/blob/main/net/socket/transport_client_socket_pool.cc)
+flushes with `ERR_NETWORK_CHANGED` without a hostname exemption. Its narrower IPv6 temporary-address
+exception is [enabled by default](https://github.com/chromium/chromium/blob/main/net/base/features.cc).
+No supported launch option was established as protection. Playwright's `internetdisconnected` abort
+produces a different error, so the fixture-level regression simulates `net::ERR_NETWORK_CHANGED`
+directly rather than treating a disconnection as proof of a host change.
+
 `runaway.spec.ts` waits for the watchdog's lost-cell notice before closing the frozen visit and
 reopening its notebook. It covers normal CPU speed and sixfold Chromium CPU
 throttling. Keep clock updates out of the frozen visit: Playwright evaluates them in every frame,

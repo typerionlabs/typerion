@@ -3,23 +3,53 @@ import type {
   PlaywrightTestArgs,
   PlaywrightTestOptions,
   PlaywrightWorkerArgs,
-  PlaywrightWorkerOptions
+  PlaywrightWorkerOptions,
+  Request
 } from 'playwright/test';
 
 import {startTestAssetProxy} from '#/testAssetProxy.ts';
 import {checkIsTestAsset, createTestAssetCache, registerTestAssetProxy} from '#/testAssets.ts';
 
 /*
+ * Constants.
+ */
+
+const HOST_NETWORK_CHANGED =
+  "the host's network changed during this test: environment fault, rerun is legitimate";
+
+/*
  * Config.
  */
 
-/** Chromium replays through a proxy to preserve HTTP caching. WebKit uses context routes for TLS safety. */
+/** Shared local-run asset caching and failure-only host-network diagnostics. */
 export const TEST_ASSET_FIXTURES: Fixtures<
   PlaywrightTestArgs & PlaywrightTestOptions,
   {testAssetProxy: Awaited<ReturnType<typeof startTestAssetProxy>> | undefined},
   PlaywrightTestArgs & PlaywrightTestOptions,
   PlaywrightWorkerArgs & PlaywrightWorkerOptions
 > = {
+  context: async ({context}, use, testInfo) => {
+    const networkChange = {observed: false};
+    const onRequestFailed = (request: Request): void => {
+      if (request.failure()?.errorText === 'net::ERR_NETWORK_CHANGED') {
+        networkChange.observed = true;
+      }
+    };
+    // A context covers existing pages, popups and sandbox frames without a page-creation race.
+    context.on('requestfailed', onRequestFailed);
+    try {
+      await use(context);
+    } finally {
+      context.off('requestfailed', onRequestFailed);
+      if (networkChange.observed && (testInfo.status === 'failed' || testInfo.status === 'timedOut')) {
+        testInfo.annotations = [
+          ...testInfo.annotations,
+          {type: 'environment fault', description: HOST_NETWORK_CHANGED}
+        ];
+        testInfo.errors = [...testInfo.errors, {message: HOST_NETWORK_CHANGED}];
+      }
+    }
+  },
   testAssetProxy: [
     async ({playwright: _playwright, browserName}, use, workerInfo) => {
       const baseURL = workerInfo.project.use.baseURL;
