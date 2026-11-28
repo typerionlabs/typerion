@@ -1,0 +1,40 @@
+name: Cache test dependencies
+description: Restore verified offline assets and the pinned browser binaries.
+inputs:
+  browsers:
+    description: Install Chromium and WebKit with their operating system libraries.
+    default: 'false'
+  warm:
+    description: Fill and verify the shared dependency cache for later jobs and runs.
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - if: inputs.warm == 'true'
+      uses: actions/cache@v6.1.0
+      with:
+        path: ~/.cache/typerion-test-assets
+        key: test-assets-${{ runner.os }}-${{ hashFiles('bun.lock', 'tools/repo/src/testAsset*.ts', 'tools/config/src/testAssets*.ts', 'packages/python/src/distribution.ts', 'packages/runtime/src/runtimeAssets.ts') }}
+        restore-keys: test-assets-${{ runner.os }}-
+    - if: inputs.warm != 'true'
+      uses: actions/cache/restore@v6.1.0
+      with:
+        path: ~/.cache/typerion-test-assets
+        key: test-assets-${{ runner.os }}-${{ hashFiles('bun.lock', 'tools/repo/src/testAsset*.ts', 'tools/config/src/testAssets*.ts', 'packages/python/src/distribution.ts', 'packages/runtime/src/runtimeAssets.ts') }}
+        restore-keys: test-assets-${{ runner.os }}-
+    - if: inputs.warm == 'true'
+      shell: bash
+      run: bun run test-assets
+    - if: inputs.browsers == 'true'
+      id: playwright
+      shell: bash
+      run: echo "version=$(bun -e 'console.log(require("./tools/config/package.json").devDependencies.playwright)')" >> "$GITHUB_OUTPUT"
+    - if: inputs.browsers == 'true'
+      uses: actions/cache@v6.1.0
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}
+    - if: inputs.browsers == 'true'
+      shell: bash
+      run: bun x --no-install playwright install --with-deps chromium webkit
+      working-directory: apps/local

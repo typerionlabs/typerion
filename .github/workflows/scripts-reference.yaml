@@ -1,0 +1,30 @@
+name: Scripts reference
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - docs/scripts.md
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  scripts-reference:
+    name: Scripts reference
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/install-bun-and-dependencies
+      - uses: github/gh-actions-lock@verify/v0.5.1
+        with:
+          args: --verify --fail-on-warning
+      - run: bun run --cwd tools/repo test src/readmeScripts.test.ts --bail=20 --maxWorkers=2

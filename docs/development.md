@@ -2,6 +2,84 @@
 
 Local servers, test ports and dependency caches. Start with the [quick start](../README.md#quick-start) for installation and the local app.
 
+## Continuous integration
+
+Sessions run static checks and the tests that exercise their change, then land on `develop`.
+The coordinator promotes a batch by fast-forwarding `main` from `develop`. Pushing `develop`
+starts no CI. Deploy only the exact `main` commit whose **Continuous integration** run passed.
+CI never deploys.
+
+`.github/workflows/continuous-integration.yaml` runs on pushes to `main` and manual dispatches.
+Documentation-only pushes skip the full run. `docs/scripts.md` has a small **Scripts reference**
+workflow so the scripts table is still checked. A `package.json` change runs the full suite.
+Executable `.typerion.md` notebooks and source Markdown still run CI. Ordered `paths` filters
+keep those inputs included while excluding documentation.
+One run finishes while at most one newer run waits. Another push replaces that waiting run,
+not the active run.
+
+Static checks and tests start together, subject to the account's 20-job limit. Static checks cover
+format, lint, types, comment formatting, fallow and the Actions lockfile. The test matrix has six
+runtime shards, four editor shards, UI, Python, the remaining package suites, six local e2e shards
+across the configured desktop, phone and WebKit projects, and built first-load checks.
+The configured functional suites keep their existing `@timing` exclusions.
+Shards continue independently after another shard fails. Each test command stops at 20 failures
+(`--bail=20` in Vitest, `--max-failures=20` in Playwright), with at most two workers.
+Playwright stops a shard after 13 minutes so its reporters can finish before the job timeout.
+A static failure requests ordinary run cancellation with `gh run cancel`. Only the static job has
+`actions: write`. Test failures never cancel sibling shards.
+
+For a manual full pass, the coordinator uses the same suite entry points. Sessions do not run
+this set:
+
+```sh
+bun run check
+bun run comment-fmt:check
+bun run fallow:audit
+bun run test
+bun run e2e
+```
+
+The final **ci** job and its reporting step use `always()`. They fail when any required job fails,
+is canceled or is skipped. A static-triggered cancellation can label the run **Cancelled**:
+inspect the failing static step and the failed **ci** check, not that run label alone.
+Force-cancel bypasses `always()` and is not used. Open the run's summary for failed Playwright
+specs by project, then inspect the failed step:
+
+```sh
+gh run list --workflow continuous-integration.yaml --branch main
+gh run view <run-id> --log-failed
+gh run rerun <run-id> --failed
+```
+
+Do not make this post-promotion job a required pre-merge check: it cannot run before promotion,
+and documentation path filters can skip it. A documentation-only `main` commit needs a manually
+dispatched full run before it is eligible for deployment.
+
+Failure artifacts retain traces and an HTML report for three days. Linux jobs cache Bun packages,
+version-keyed Playwright browsers and `~/.cache/typerion-test-assets`. The preparation step fills
+and verifies the asset cache. Shards use `fill` mode so a new allowlisted request can populate a
+missing entry without weakening content-pin checks.
+
+The static job prints `bun run gate -- <base-ref> --plan` in the summary, using the previous
+successful `main` push run's commit. It reports a missing baseline on the first run. This is
+shadow selection only: no job is skipped. A shadow failure is reported without blocking the full
+matrix.
+
+After changing a workflow or composite action, update and verify its dependencies:
+
+```sh
+gh extension install github/gh-actions-lock
+gh actions-lock
+gh actions-lock --verify --fail-on-warning
+```
+
+Commit the generated `.github/workflows/actions.lock` with the workflow. Never edit it by hand.
+Readable action tags resolve to its locked commits. Same-repository composites use `$/…` so the
+lockfile also covers their remote dependencies. Dependabot checks `github-actions` weekly, targets
+`develop` and groups minor and patch updates. Major updates stay separate. It updates existing lock
+entries with action version changes. New workflows still need onboarding with `gh actions-lock`.
+Avoid external reusable workflows unless their calls use full commit SHAs.
+
 ## Test servers
 
 | Server                  | Setting                      | Default ports   |

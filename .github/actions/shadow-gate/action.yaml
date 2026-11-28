@@ -1,0 +1,20 @@
+name: Print shadow gate selection
+description: Compare with the last successful main push without skipping any checks.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        base=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/continuous-integration.yaml/runs" \
+          -f branch=main -f event=push -f status=success -f per_page=1 \
+          --jq '.workflow_runs[0].head_sha // empty')
+        if [ -z "$base" ]; then
+          echo '## Shadow gate: no successful main push baseline yet. All suites run.' >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+        fi
+        echo "## Shadow gate since $base (selection only)" >> "$GITHUB_STEP_SUMMARY"
+        echo '```json' >> "$GITHUB_STEP_SUMMARY"
+        bun run gate -- "$base" --plan | tee -a "$GITHUB_STEP_SUMMARY"
+        echo '```' >> "$GITHUB_STEP_SUMMARY"
