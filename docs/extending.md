@@ -83,6 +83,8 @@ just as it does for `AppShell`.
 
 Reader cells load value inspection separately, only when they have exports to show. Open rows stay
 with the cell output so loading the inspector never resets their state.
+Editor-only cell renames, deletions and their pending-run cleanup live in `runCellIdentity.ts`,
+outside the reader's shared run store. Result captions remain synchronous in both views.
 
 App lists draw cached rows while refreshing and keep them beside a refresh error. Known-empty
 local lists show the empty state at once. An uncached account list uses delayed skeleton rows.
@@ -193,14 +195,15 @@ The notebook's check line reserves one line before its first result. Its visible
 left edge through pending states, results and changing timing digits. A separate live outcome omits
 timings, so routine rechecks with the same outcome stay quiet for screen readers.
 
-An explicit Run announces one polite outcome without moving focus. A single cell speaks a short
-console result or export value, or counts console lines, exports or table rows. Long results stay
-in the named output region after the cell's source. Run all counts the cells that ran, says whether
-any failed and names the first failure. A one-cell batch also includes its short outcome.
-A blocked run announces its type-error count, including on repeated presses. A control change speaks
-its settled short results, including a readout updated without rerunning its cell. Rapid changes
-coalesce, and later background updates stay quiet until the next interaction. New control-driven
-failures still name the failed cell once.
+An explicit Run announces that it is running, then one polite outcome without moving focus.
+A single cell speaks a short console result or export value, or counts console lines, exports or table
+rows. Long results stay in the named output region after the cell's source. Run all counts the cells
+that ran, says whether any failed and names the first failure. A one-cell batch includes its short outcome.
+A blocked run announces its type-error count, including on repeated presses. A control change announces
+progress, then its settled short results, including a readout updated without rerunning its cell.
+Rapid changes coalesce, and later background updates stay quiet until the next interaction.
+Progress uses the last interaction time instead of scheduling another timer for every drag event.
+New control-driven failures still name the failed cell once.
 Refusal reasons remain in a named note in the cell, and runtime errors in a named error group, without
 another live announcement. Both remain readable in a text cell's prose and editing modes.
 Data work coalesced with a refused cell run announces only new failures, not a second success summary.

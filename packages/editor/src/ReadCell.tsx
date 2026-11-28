@@ -19,7 +19,7 @@ import {OutputBoundary} from '#/OutputBoundary.tsx';
 import {ReadCodeBlock} from '#/ReadCodeBlock.tsx';
 import {DEFAULT_READ_PARTS} from '#/readPresentation.ts';
 import {ResultOutput} from '#/ResultOutput.tsx';
-import type {CellRun} from '#/runStates.ts';
+import type {CellRun, CellTurn} from '#/runStates.ts';
 import {useRunValue} from '#/runStore.ts';
 import {TextProse} from '#/TextProse.tsx';
 import type {TextMarks} from '#/textTemplate.ts';
@@ -166,7 +166,7 @@ function ReadOutput({
   readonly prepared: PreparedTemplate | undefined;
   readonly marks: TextMarks;
   readonly run: CellRun;
-  readonly turn: 'queued' | 'not queued';
+  readonly turn: CellTurn;
   readonly reason: string | undefined;
   readonly runtime: ReaderRuntime;
   readonly renderView: ((controls: ReactNode) => ReactNode) | undefined;
@@ -207,7 +207,7 @@ function ReadOutput({
     <ResultOutput
       cellName={cell.name}
       run={run}
-      textSource={cell.language === 'md' ? cell.source : undefined}
+      language={cell.language}
       prepared={prepared}
       turn={turn}
       reason={reason}

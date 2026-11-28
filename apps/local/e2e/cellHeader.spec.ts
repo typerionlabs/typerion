@@ -122,11 +122,12 @@ test('cell-header ink shares a baseline, and rename and status changes keep its 
     await source.press('End');
     await source.press('Enter');
     await source.pressSequentially('void 0;');
-    await expect(configHeader.locator('[role="status"][title]')).toHaveAttribute('title', /, edited since$/);
+    await expect(config.getByRole('region', {name: 'Output of cell config'})).toHaveAccessibleDescription(
+      /.+/
+    );
     const afterStatus = await readAnchors(configHeader, 'config');
     const afterWidth = await readStatusWidth(configHeader, status);
     evidence.set('afterStatus', {anchors: afterStatus, width: afterWidth});
-    expect.soft(afterWidth).not.toBe(beforeWidth);
     expect.soft(afterStatus).toEqual(beforeStatus);
 
     const editedInk = await readInk(

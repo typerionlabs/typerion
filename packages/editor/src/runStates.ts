@@ -30,6 +30,9 @@ import type {TextRunOutput} from '#/textTemplate.ts';
 
 export type RunSources = ReadonlyMap<string, NonNullable<CellRun['textSource']>>;
 
+/** Distinguishes a press awaiting checks from a body already admitted to the execution queue. */
+export type CellTurn = 'requested' | 'queued' | 'not queued';
+
 /** What a cell's first run downloaded for its packages, and which packages brought it. */
 export type PackageCost = {readonly packages: readonly string[]; readonly bytes: number};
 
@@ -39,6 +42,8 @@ export type CellRun = {
   readonly startedAtMs: number | undefined;
   /** Advances only when the runtime commits a successful output, not on reader moves or failures. */
   readonly completedRevision: number;
+  /** A successful published recording stays identifiable until a live result replaces it. */
+  readonly hasRecordedResult: boolean;
   /** The checked inputs behind the last successful result, retained through failures. */
   readonly resultInputs: ResultInputs | undefined;
   readonly outdated: string | undefined;
@@ -109,11 +114,10 @@ export type TablePicks = {
 
 type FileChoice = Extract<ControlValue, {readonly files: readonly File[]}>;
 
-type RunSignatures =
-  NotebookRun['signaturesByRun'] extends ReadonlyMap<number, infer Signatures> ? Signatures : never;
-
 export type NotebookRun = {
   readonly cells: ReadonlyMap<string, CellRun>;
+  /** Run intent stays visible while checking and restoring the runtime before admission. */
+  readonly preparing: ReadonlyMap<symbol, ReadonlySet<string>>;
   readonly resultSources: ReadonlyMap<string, string>;
   readonly resultInputsByRun: ReadonlyMap<number, ResultInputs>;
   /** How an author would write each imported module the latest admitted run captured. */
@@ -162,6 +166,7 @@ export const IDLE_RUN: CellRun = {
   status: 'idle',
   startedAtMs: undefined,
   completedRevision: 0,
+  hasRecordedResult: false,
   resultInputs: undefined,
   outdated: undefined,
   durationMs: undefined,
@@ -190,6 +195,7 @@ export const IDLE_RUN: CellRun = {
 
 export const NO_RUN: NotebookRun = {
   cells: new Map(),
+  preparing: new Map(),
   resultSources: new Map(),
   resultInputsByRun: new Map(),
   spellingByModule: new Map(),
@@ -241,10 +247,15 @@ export function readPlannedSignatures(run: NotebookRun): ReadonlyMap<string, str
 }
 
 /**
- * Whether a cell waits its turn in a run that was sent, as the cells below the first do during Run all.
- * A cell running now is not waiting, even when a later run also queues it.
+ * Whether a cell has a request awaiting admission or execution. An admitted running cell is no
+ * longer queued unless a newer press is still being checked.
  */
-export function readCellTurn(run: NotebookRun, cellName: string): 'queued' | 'not queued' {
+export function readCellTurn(run: NotebookRun, cellName: string): CellTurn {
+  for (const names of run.preparing.values()) {
+    if (names.has(cellName)) {
+      return 'requested';
+    }
+  }
   if (run.cells.get(cellName)?.status === 'running') {
     return 'not queued';
   }
@@ -254,25 +265,6 @@ export function readCellTurn(run: NotebookRun, cellName: string): 'queued' | 'no
     }
   }
   return 'not queued';
-}
-
-/** Retiring an identity prevents its successful or queued inputs from reaching a reused name. */
-export function forgetRunSignatures(run: NotebookRun, names: readonly string[]): NotebookRun {
-  const lastRunSignatureByCell = new Map(run.lastRunSignatureByCell);
-  const signaturesByRun = new Map<number, RunSignatures>();
-  for (const name of names) {
-    lastRunSignatureByCell.delete(name);
-  }
-  for (const [runId, signatures] of run.signaturesByRun) {
-    const byCell = new Map(signatures.byCell);
-    const queued = new Set(signatures.queued);
-    for (const name of names) {
-      byCell.delete(name);
-      queued.delete(name);
-    }
-    signaturesByRun.set(runId, {byCell, queued});
-  }
-  return {...run, lastRunSignatureByCell, signaturesByRun};
 }
 
 /** `run` with each cell that sits out for another's errors waiting on it, its last output kept. */
@@ -335,6 +327,7 @@ export function applyRuntimeMessage(run: NotebookRun, message: RuntimeMessage): 
             status: 'finished',
             startedAtMs: undefined,
             completedRevision: cell.completedRevision + 1,
+            hasRecordedResult: false,
             durationMs: message.durationMs,
             exports: message.exports,
             leakedGlobals: [],

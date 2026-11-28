@@ -618,15 +618,6 @@ test('on a phone a cell not yet run keeps its status whole, and its badge leaves
   expect(readSpokenStatus(header)).toBe('Not run');
 });
 
-test('a cell waiting its turn shows Queued without speaking it, so Run all never reads out every cell', async () => {
-  const {header} = await renderPhoneHeader(RAN_RUN, 'planets', 'ready', undefined, 'queued');
-
-  const status = header.querySelector('[role="status"][title]');
-  expect(status?.getAttribute('title')).toBe('Queued');
-  expect(status?.textContent).toContain('Queued');
-  expect(status?.getAttribute('aria-live')).toBe('off');
-});
-
 test('a status that must be heard is spoken as it changes, and a run outcome is not', async () => {
   const {header, rerun} = await renderPhoneHeader(RAN_RUN, 'planets');
   const speech = recordLiveSpeech();

@@ -12,6 +12,7 @@ import {page, userEvent} from 'vitest/browser';
 
 import {AppProvider} from '#/AppProvider.tsx';
 import {createDeferred} from '#/async.fixture.ts';
+import {CHECK_DELAY_MS} from '#/cellProblems.ts';
 import {FOLLOW_QUIET_MS} from '#/draftFollow.ts';
 import {DraftPage} from '#/DraftPage.tsx';
 import {SAVE_DELAY_MS} from '#/draftSaver.ts';
@@ -32,6 +33,9 @@ type Runtime = {
   readonly host: RuntimeModule.RuntimeHost;
   readonly report: (message: RuntimeModule.RuntimeMessage) => void;
 };
+
+/** React's queued selection notifications settle without consuming the typing pause. */
+const RENDER_POLL = {interval: 0};
 
 const state = vi.hoisted(() => ({
   checks: [] as readonly PendingCheck[],
@@ -270,7 +274,9 @@ test('a check the checker never answered offers Check again, a Run checks afresh
 
   await screen.getByRole('button', {name: 'Check again'}).click();
   await vi.waitFor(() => expect(state.checks).toHaveLength(2));
-  state.checks[1]?.resolve({kind: 'unanswered', message: UNANSWERED});
+  const retryFailure = 'The checker stopped during the retry.';
+  state.checks[1]?.resolve({kind: 'unanswered', message: retryFailure});
+  await expect.element(screen.getByRole('status').filter({hasText: retryFailure})).toBeVisible();
   await expect.element(screen.getByRole('button', {name: 'Check again'})).toBeVisible();
 
   await pressRunAll();
@@ -650,7 +656,9 @@ test("an edited SQL cell shows DuckDB's problem before it runs, and only opening
   });
   await userEvent.click(editor);
   await userEvent.keyboard('{ControlOrMeta>}a{/ControlOrMeta}');
-  await userEvent.keyboard('select targt from cell.missions');
+  const clipboardData = new DataTransfer();
+  clipboardData.setData('text/plain', 'select targt from cell.missions');
+  editor.dispatchEvent(new ClipboardEvent('paste', {clipboardData, bubbles: true, cancelable: true}));
   await vi.waitFor(() => expect(state.checks).toHaveLength(2));
   state.checks[1]!.resolve(successfulCheck(state.checks[1]!.notebook));
 
@@ -1162,32 +1170,53 @@ test('Python syntax errors wait on the typed line, not other lines or type error
     });
   typeSpace();
   await vi.advanceTimersByTimeAsync(0);
-  expect(screen.container.textContent).not.toContain('Unfinished first line');
+  await vi.waitFor(
+    () => expect(screen.container.textContent).not.toContain('Unfinished first line'),
+    RENDER_POLL
+  );
   expect(screen.container.textContent).toContain('Wrong type on first line');
   expect(screen.container.textContent).toContain('Unfinished second line');
   expect(editor.querySelectorAll('.cm-lintRange-error')).toHaveLength(2);
   await vi.advanceTimersByTimeAsync(249);
   typeSpace();
   await vi.advanceTimersByTimeAsync(1);
-  expect(screen.container.textContent).not.toContain('Unfinished first line');
+  await vi.waitFor(
+    () => expect(screen.container.textContent).not.toContain('Unfinished first line'),
+    RENDER_POLL
+  );
   await vi.advanceTimersByTimeAsync(249);
-  expect(screen.container.textContent).toContain('Unfinished first line');
+  await vi.waitFor(
+    () => expect(screen.container.textContent).toContain('Unfinished first line'),
+    RENDER_POLL
+  );
   expect(editor.querySelectorAll('.cm-lintRange-error')).toHaveLength(3);
 
   typeSpace();
   await vi.advanceTimersByTimeAsync(0);
-  expect(screen.container.textContent).not.toContain('Unfinished first line');
+  await vi.waitFor(
+    () => expect(screen.container.textContent).not.toContain('Unfinished first line'),
+    RENDER_POLL
+  );
   view.dispatch({selection: {anchor: view.state.doc.line(2).from}});
   await vi.advanceTimersByTimeAsync(0);
-  expect(screen.container.textContent).toContain('Unfinished first line');
+  await vi.waitFor(
+    () => expect(screen.container.textContent).toContain('Unfinished first line'),
+    RENDER_POLL
+  );
   expect(editor.querySelectorAll('.cm-lintRange-error')).toHaveLength(3);
 
   typeSpace();
   await vi.advanceTimersByTimeAsync(0);
-  expect(screen.container.textContent).not.toContain('Unfinished first line');
+  await vi.waitFor(
+    () => expect(screen.container.textContent).not.toContain('Unfinished first line'),
+    RENDER_POLL
+  );
   editor.blur();
   await vi.advanceTimersByTimeAsync(0);
-  expect(screen.container.textContent).toContain('Unfinished first line');
+  await vi.waitFor(
+    () => expect(screen.container.textContent).toContain('Unfinished first line'),
+    RENDER_POLL
+  );
 });
 
 test('a source edit during the load check waits for and runs the edited build once', async () => {
@@ -1324,6 +1353,97 @@ test.each(['rows', 'match'] as const)(
     ).toBe(true);
   }
 );
+
+test.each(['cell', 'all', 'shortcut'] as const)(
+  'an edit followed immediately by Run via %s marks retained output while its check is pending',
+  async action => {
+    const screen = await render(
+      <Page
+        host={createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN})}
+        queryClient={new QueryClient()}
+        id={OTHER_ID}
+      />
+    );
+    await vi.waitFor(() => expect(state.checks).toHaveLength(1));
+    state.checks[0]!.resolve(successfulCheck(state.checks[0]!.notebook));
+    const runtime = state.runtimes[0]!;
+    await vi.waitFor(() => expect(runtime.host.run).toHaveBeenCalledTimes(1));
+    runtime.report({
+      channel: 'typerion-runtime',
+      type: 'cell-finished',
+      runId: 1,
+      name: 'other',
+      durationMs: 7,
+      exports: [{name: 'answer', preview: '81'}],
+      controls: []
+    });
+    const output = screen.getByRole('region', {name: 'Output of cell other'});
+    await expect.element(output).not.toHaveAccessibleDescription();
+    const editor = await readEditor('other');
+    const view = EditorView.findFromDOM(editor)!;
+    view.dispatch({changes: {from: view.state.doc.length, insert: '\nconsole.log(82);'}});
+    expect(output.element()).not.toHaveAccessibleDescription();
+    if (action === 'all') {
+      await pressRunAll();
+    } else if (action === 'cell') {
+      await userEvent.click(screen.getByRole('button', {name: 'Run cell other', exact: true}));
+    } else {
+      editor.focus();
+      const modifier = /Mac|iPhone|iPad/.test(navigator.platform) ? 'Meta' : 'Control';
+      await userEvent.keyboard(`{${modifier}>}{Enter}{/${modifier}}`);
+    }
+    await expect.element(output).toHaveAccessibleDescription('Replacing previous result…');
+    const header = screen.getByRole('article', {name: 'Cell other'}).element().querySelector('header')!;
+    expect(header.querySelector('[role="status"]')?.getAttribute('title')).toBe('Running…');
+    expect(output.element().textContent).toContain('81');
+    expect(getComputedStyle(output.element()).outlineStyle).toBe('none');
+    await vi.waitFor(() => expect(state.checks.length).toBeGreaterThan(1));
+    const latest = state.checks.at(-1)!;
+    latest.resolve(successfulCheck(latest.notebook));
+  }
+);
+
+test('retained results become edited only after the check debounce and stay edited through rechecking', async () => {
+  const screen = await render(
+    <Page
+      host={createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN})}
+      queryClient={new QueryClient()}
+      id={OTHER_ID}
+    />
+  );
+  await vi.waitFor(() => expect(state.checks).toHaveLength(1));
+  state.checks[0]!.resolve(successfulCheck(state.checks[0]!.notebook));
+  const runtime = state.runtimes[0]!;
+  await vi.waitFor(() => expect(runtime.host.run).toHaveBeenCalledTimes(1));
+  runtime.report({
+    channel: 'typerion-runtime',
+    type: 'cell-finished',
+    runId: 1,
+    name: 'other',
+    durationMs: 7,
+    exports: [{name: 'answer', preview: '81'}],
+    controls: []
+  });
+  const output = screen.getByRole('region', {name: 'Output of cell other'});
+  await expect.element(output).not.toHaveAccessibleDescription();
+  const view = EditorView.findFromDOM(await readEditor('other'))!;
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  view.dispatch({changes: {from: view.state.doc.length, insert: '\nconsole.log(82);'}});
+  await vi.advanceTimersByTimeAsync(CHECK_DELAY_MS - 1);
+  expect(output.element()).not.toHaveAccessibleDescription();
+  view.dispatch({changes: {from: view.state.doc.length, insert: '\nconsole.log(83);'}});
+  await vi.advanceTimersByTimeAsync(CHECK_DELAY_MS - 1);
+  expect(output.element()).not.toHaveAccessibleDescription();
+  await vi.advanceTimersByTimeAsync(1);
+  await expect.element(output).toHaveAccessibleDescription('Edited since last run');
+  const latest = state.checks.at(-1)!;
+  latest.resolve(successfulCheck(latest.notebook));
+  await vi.advanceTimersByTimeAsync(CHECK_DELAY_MS);
+  expect(output.element()).toHaveAccessibleDescription('Edited since last run');
+});
 
 /** The query's run, which found `columns`. */
 function finishedQuery(

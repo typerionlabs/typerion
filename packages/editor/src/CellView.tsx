@@ -34,7 +34,7 @@ import {NotebookExportsBadge} from '#/NotebookExportsBadge.tsx';
 import {OutputBoundary} from '#/OutputBoundary.tsx';
 import {PackageCostNote} from '#/PackageCostNote.tsx';
 import {ResultOutput} from '#/ResultOutput.tsx';
-import type {CellRun, PackageCost} from '#/runStates.ts';
+import type {CellRun, CellTurn, PackageCost} from '#/runStates.ts';
 import {useRuntimeLoad} from '#/runtimeLoadContext.tsx';
 import type {ChangeMark} from '#/state/cells.ts';
 import {createStatusSettler} from '#/statusSettler.ts';
@@ -98,8 +98,7 @@ export function CellView(props: {
   readonly links: CellEditorLinks;
   readonly problems: readonly CellProblem[];
   readonly run: CellRun;
-  /** Whether the cell waits its turn in a run that was sent. */
-  readonly turn?: 'queued' | 'not queued';
+  readonly turn?: CellTurn;
   /** Why the last press of Run in this cell did nothing. */
   readonly runBlock: string | undefined;
   /** Who just changed the cell in a version saved elsewhere, until the mark expires. */
@@ -162,6 +161,7 @@ export function CellView(props: {
         language={sourceCell.language}
         status={status}
         onStatusPress={computeStatusPress(status, props)}
+        turn={props.turn}
         run={run}
         authoring={authoring}
         changeMark={changeMark}
@@ -228,7 +228,7 @@ function CellOutputArea({
 }: {
   readonly cellName: string;
   readonly reason: string | undefined;
-  readonly turn: 'queued' | 'not queued' | undefined;
+  readonly turn: CellTurn | undefined;
   readonly run: CellRun;
   readonly runBlock: string | undefined;
   readonly fileWait: string | undefined;
@@ -335,6 +335,7 @@ function TextCellView(
         status={textStatus}
         onStatusPress={computeStatusPress(textStatus, props)}
         run={run}
+        turn={props.turn}
         authoring={authoring}
         changeMark={props.changeMark}
         notebookExports={undefined}
@@ -361,7 +362,7 @@ function TextCellView(
           <ResultOutput
             cellName={cellName}
             run={run}
-            textSource={sourceCell.source}
+            language="md"
             prepared={props.prepared}
             reason={readCellResultReason(props)}
             turn={props.turn}
@@ -377,7 +378,7 @@ function TextCellView(
           <ResultOutput
             cellName={cellName}
             run={run}
-            textSource={sourceCell.source}
+            language="md"
             prepared={props.prepared}
             reason={readCellResultReason(props)}
             turn={props.turn}
@@ -465,6 +466,7 @@ function CellHeader({
   onStatusPress,
   run,
   authoring,
+  turn,
   changeMark,
   notebookExports,
   dataActions,
@@ -475,6 +477,7 @@ function CellHeader({
   cellName: string;
   language: CellLanguage;
   status: CellStatus;
+  turn: CellTurn | undefined;
   /** What a press of the status does, when it names something to fix. */
   onStatusPress: (() => void) | undefined;
   run: CellRun;
@@ -487,7 +490,7 @@ function CellHeader({
   textAction?: ReactNode;
 }) {
   const isStoppable = useIsLongRunning(run) && STOPPABLE_LANGUAGES.has(language);
-  const shownStatus = useSettledStatus(isStoppable ? STILL_RUNNING_STATUS : status, run.status);
+  const shownStatus = useSettledStatus(isStoppable ? STILL_RUNNING_STATUS : status, run, turn);
   return (
     <header className={cellHeader} data-status-kind={shownStatus.shortKind}>
       <CellHeading cellName={cellName} language={language} authoring={authoring} />
@@ -583,7 +586,7 @@ function StatusText({
 }) {
   const onPress = press.forText === status.text ? press.onPress : undefined;
   // A region that turns live as its text changes may go unheard, so the status never speaks itself.
-  useSpokenStatus(status.isSilent === true ? undefined : status.text);
+  useSpokenStatus(status);
   const forms = (
     <>
       <span className={statusFull}>
@@ -608,18 +611,23 @@ function StatusText({
 }
 
 /**
- * Speaks `text` as it changes to it, through the page's live region, which is there before any status
- * changes. A status that is already showing, or `undefined` for a silent one, says nothing.
+ * Speaks changed errors through the page's live region. Silent progress keeps the prior error heard,
+ * so a refused run does not announce that error twice.
  * @sideEffect Announces to screen readers.
  */
-function useSpokenStatus(text: string | undefined): void {
+function useSpokenStatus(status: CellStatus): void {
+  const text = status.isSilent === true ? undefined : status.text;
   const heard = useRef(text);
+  const isPending = status.tone === 'busy';
   useEffect(() => {
+    if (isPending) {
+      return;
+    }
     if (text !== undefined && text !== heard.current) {
       announce(text);
     }
     heard.current = text;
-  }, [text]);
+  }, [text, isPending]);
 }
 
 /**
@@ -1085,7 +1093,10 @@ const outputBody = css({
   gap: 'output.section'
 });
 
-const outputPlaceholder = css({fontSize: 'note', color: 'text.muted'});
+const outputPlaceholder = css({
+  fontSize: 'note',
+  color: 'text.muted'
+});
 
 const emptyOutputSlot = css({display: 'grid', '& > *': {gridArea: '1 / 1'}});
 
@@ -1116,21 +1127,17 @@ const outputError = css({
  * Hooks.
  */
 
-/**
- * The status the header shows, changed only when there's something new to tell, so a quick run never
- * flashes "Running…" and a playing clock's runs don't churn a status a screen reader reads out.
- * @sideEffect Schedules the status's later changes, and cancels them on unmount.
- */
-function useSettledStatus(status: CellStatus, runStatus: CellRun['status']): CellStatus {
+/** @sideEffect Schedules settled timing updates and cancels pending changes on unmount. */
+function useSettledStatus(status: CellStatus, run: CellRun, turn: CellTurn | undefined): CellStatus {
   const [shown, setShown] = useState(status);
   const [settler] = useState(() => createStatusSettler<CellStatus>(setShown));
   const {text, shortText, shortKind, tone, isSilent} = status;
-  const phase = computeStatusPhase(tone, runStatus);
+  const phase = computeStatusPhase(tone, run, turn);
   useEffect(() => {
     settler.update({text, shortText, shortKind, tone, isSilent}, phase);
   }, [settler, text, shortText, shortKind, tone, isSilent, phase]);
   useEffect(() => settler.dispose, [settler]);
-  return shown;
+  return phase === 'busy' ? status : shown;
 }
 
 /*
@@ -1144,7 +1151,7 @@ function computeTextCellStatus({cell, problems, run, edits, turn, prepared}: Cel
     (run.status !== 'idle' && run.status !== 'finished') ||
     status.tone === 'error' ||
     status.goesTo !== undefined ||
-    turn === 'queued'
+    status.tone === 'busy'
   ) {
     return status;
   }
@@ -1189,11 +1196,11 @@ function readOutputError(run: CellRun): string | undefined {
   return run.error;
 }
 
-function computeStatusPhase(tone: CellStatus['tone'], runStatus: CellRun['status']): StatusPhase {
+function computeStatusPhase(tone: CellStatus['tone'], run: CellRun, turn: CellTurn | undefined): StatusPhase {
   if (tone === 'busy') {
-    return 'busy';
+    return run.completedRevision === 0 && turn !== 'requested' ? 'opening' : 'busy';
   }
-  return runStatus === 'finished' && tone !== 'error' ? 'finished' : 'other';
+  return run.status === 'finished' && tone !== 'error' ? 'finished' : 'other';
 }
 
 /** The status's press: to the cell's own first error, or to the first error of the cell it waits on. */

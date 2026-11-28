@@ -1,7 +1,7 @@
 import type {CellLanguage} from '@typerionlabs/format';
 
 import type {CellProblem} from '#/cellProblems.ts';
-import type {CellRun} from '#/runStates.ts';
+import type {CellRun, CellTurn} from '#/runStates.ts';
 
 /*
  * Types.
@@ -38,8 +38,11 @@ export function computeCellStatus(
   run: CellRun,
   edits: 'edited' | 'unedited',
   language: CellLanguage,
-  turn: 'queued' | 'not queued' = 'not queued'
+  turn: CellTurn = 'not queued'
 ): CellStatus {
+  if (turn === 'requested') {
+    return {text: 'Running…', shortText: 'Running…', shortKind: 'word', tone: 'busy', isSilent: true};
+  }
   const errors = problems.filter(problem => problem.severity === 'error');
   if (errors.length > 0) {
     return computeErrorStatus(errors, language);
@@ -63,7 +66,7 @@ export function computeCellStatus(
     return {text: 'Waiting for a file', shortText: 'Waiting', shortKind: 'word', tone: 'muted'};
   }
   if (turn === 'queued') {
-    return {text: 'Queued', shortText: 'Queued', shortKind: 'word', tone: 'busy', isSilent: true};
+    return {text: 'Running…', shortText: 'Running…', shortKind: 'word', tone: 'busy', isSilent: true};
   }
   switch (run.status) {
     case 'idle':
@@ -80,20 +83,11 @@ export function computeCellStatus(
       return {text: 'Skipped', shortText: 'Skipped', shortKind: 'word', tone: 'muted', isSilent: true};
     case 'finished': {
       const milliseconds = `${Math.round(run.durationMs ?? 0)} ms`;
-      if (edits === 'edited') {
-        return {
-          text: `Ran in ${milliseconds}, edited since`,
-          shortText: 'Edited',
-          shortKind: 'word',
-          tone: 'muted',
-          isSilent: true
-        };
-      }
       return {
         text: `Ran in ${milliseconds}`,
         shortText: milliseconds,
         shortKind: 'timing',
-        tone: 'ok',
+        tone: edits === 'edited' || run.outdated !== undefined ? 'muted' : 'ok',
         isSilent: true
       };
     }

@@ -174,6 +174,19 @@ columns update immediately, with batched redraws that leave the pending source c
 Cell headers keep their height and control positions while renaming or when the run status changes
 width. Names and status share a baseline, with badge capitals centered beside them.
 
+Run, Run all and the run shortcuts show Running immediately, including while checking the edited
+code. A retained result says “Replacing previous result…” until its replacement arrives. Input-driven
+reruns use the same result label when execution starts. Output stays mounted, without an outline or
+dimming. After the existing 250 ms typing pause, one caption beside the result reports an edit or a
+changed input. The header keeps the execution status and timing, without repeating that caption.
+The output owns its caption and accessible description together, without a separate DOM-mutation effect.
+Automatic first runs keep the short loading delay, so a quick notebook opening does not flash a wider
+status through the header. Pressed runs and live reruns keep Running visible while completion timings settle.
+Empty results reserve the run hint's wrapped height, so hydration and a quick first run do not move
+the following cell.
+Published results stay labeled after a failed first live replacement, until a successful run replaces them.
+`Editor/Cell states` in Storybook shows first runs, replacements, edits, changed inputs and failures.
+
 Python cells have native ty hover, completion and signature help, including local names outside
 `__all__`. Queries use the current source, standard library and already-checked package sources.
 They neither execute Python nor acquire packages. Completion edits refresh when the source changes.

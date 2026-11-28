@@ -25,7 +25,8 @@ test('a type error outranks the last run, which no longer reflects the code', ()
     text: '1 type error',
     tone: 'error'
   });
-  expect(computeCellStatus([], finished, 'edited', 'ts')).toMatchObject({text: 'Ran in 3 ms, edited since'});
+  expect(computeCellStatus([problem], finished, 'unedited', 'ts', 'queued').tone).toBe('error');
+  expect(computeCellStatus([problem], finished, 'unedited', 'ts', 'requested').tone).toBe('busy');
 });
 
 test('a run the reader stopped says how long it ran, not that it failed', () => {
@@ -72,19 +73,6 @@ test('a cell kept out of a run for an error above waits on that cell, muted, tho
   });
   expect(computeCellStatus([readError('type checker')], held, 'unedited', 'ts')).toMatchObject({
     text: '1 type error'
-  });
-});
-
-test('a cell waiting its turn says so over its last run, though a wait on an erring cell outranks it', () => {
-  const finished = {...IDLE_RUN, status: 'finished' as const, durationMs: 3};
-
-  expect(computeCellStatus([], finished, 'unedited', 'ts', 'queued')).toMatchObject({
-    text: 'Queued',
-    tone: 'busy',
-    isSilent: true
-  });
-  expect(computeCellStatus([], {...finished, waitingOn: 'stars'}, 'unedited', 'ts', 'queued')).toMatchObject({
-    text: 'Waiting on stars'
   });
 });
 

@@ -8,7 +8,7 @@ import {page} from 'vitest/browser';
 import {CellView} from '#/CellView.tsx';
 import {IDLE_AUTHORING, IDLE_LINKS} from '#/fixableCell.fixture.tsx';
 import {IDLE_RUN} from '#/runStates.ts';
-import type {CellRun} from '#/runStates.ts';
+import type {CellRun, CellTurn} from '#/runStates.ts';
 import {RuntimeAt} from '#/runtimeLoad.fixture.tsx';
 import {createEditorStore} from '#/state/store.ts';
 
@@ -47,7 +47,7 @@ export async function renderPhoneHeader(
   name: string = LONG_CELL_NAME,
   load: RuntimeLoad = 'ready',
   onRevealCellError?: (cellName: string) => void,
-  turn: 'queued' | 'not queued' = 'not queued'
+  turn: CellTurn = 'not queued'
 ) {
   const cell = {name, language: 'ts' as const, source: 'export const a = 1;'};
   const store = createEditorStore();

@@ -69,13 +69,14 @@ import {prepareResultInputs, trackResultSources} from '#/resultFreshness.ts';
 import {useRPackageProblems} from '#/rPackageChecks.ts';
 import {readRunAnnouncer} from '#/runAnnouncer.ts';
 import type {RunSpeech} from '#/runAnnouncer.ts';
+import {moveRunCellName, removeRunCell} from '#/runCellIdentity.ts';
 import {holdFrozenRuns} from '#/runHolds.ts';
 import {listCellsEditedSince, planRun} from '#/runPlan.ts';
 import type {RunAdmission, RunPlan, RunTargets} from '#/runPlan.ts';
 import {useRunRecordings} from '#/runRecordings.ts';
 import {askToStop, holdForErrors, readPlannedSignatures} from '#/runStates.ts';
 import type {RunSources} from '#/runStates.ts';
-import {moveRunCellName, removeRunCell, useRunValue} from '#/runStore.ts';
+import {useRunValue} from '#/runStore.ts';
 import type {RunStore} from '#/runStore.ts';
 import {RuntimeLoadProvider} from '#/runtimeLoadContext.tsx';
 import {useSavedInstall} from '#/savedInstall.ts';
@@ -554,7 +555,6 @@ export function NotebookView({
   /** Saves the notebook, and checks it once typing pauses. */
   const noteCellsChange = (): void => {
     const checking = checkingRef.current;
-    runs.update(current => trackResultSources(current, readNotebook().cells));
     presentation.noteEdit();
     checking.editCount += 1;
     dispatch(dependenciesChecked(undefined));
@@ -868,24 +868,30 @@ export function NotebookView({
     const checking = checkingRef.current;
     const {openings} = checking;
     const choice = pressedIn === undefined ? 'every cell' : [pressedIn];
-    await runtimeSession.runningRecord.prepareRun(trigger === 'press' ? choice : 'automatic');
-    if (!checkIsOpeningCurrent(checking, openings)) {
-      return;
+    const finishPreparing =
+      trigger === 'press' ? beginPressedRun(runs, readNotebook().cells, pressedIn) : undefined;
+    try {
+      await runtimeSession.runningRecord.prepareRun(trigger === 'press' ? choice : 'automatic');
+      if (!checkIsOpeningCurrent(checking, openings)) {
+        return;
+      }
+      const wasPreparing = checking.running !== undefined;
+      const promise = requestNotebookRun(
+        checking,
+        pressedIn,
+        trigger,
+        checkNow,
+        startCheckedRun,
+        runs,
+        targets
+      );
+      if (!wasPreparing) {
+        draft?.prepare(promise, () => checking.isOpen && checking.openings === openings);
+      }
+      await promise;
+    } finally {
+      finishPreparing?.();
     }
-    const wasPreparing = checking.running !== undefined;
-    const promise = requestNotebookRun(
-      checking,
-      pressedIn,
-      trigger,
-      checkNow,
-      startCheckedRun,
-      runs,
-      targets
-    );
-    if (!wasPreparing) {
-      draft?.prepare(promise, () => checking.isOpen && checking.openings === openings);
-    }
-    return promise;
   };
   const presentation = useNotebookPresentation({
     notebookId,
@@ -2787,6 +2793,24 @@ function scheduleDataRun(
       runTargets(names);
     }
   }, DATA_EDIT_RUN_DEBOUNCE_MS);
+}
+
+/** @sideEffect Shows and announces intent before the asynchronous check, until admission or refusal. */
+function beginPressedRun(runs: RunStore, cells: readonly Cell[], pressedIn: string | undefined): () => void {
+  const requestId = Symbol();
+  const preparing = new Set(
+    cells.filter(cell => pressedIn === undefined || cell.name === pressedIn).map(cell => cell.name)
+  );
+  runs.update(current => ({...current, preparing: new Map(current.preparing).set(requestId, preparing)}));
+  readRunAnnouncer(runs).silence();
+  announce(pressedIn === undefined ? 'Running all cells.' : `Running cell ${pressedIn}.`);
+  return () => {
+    runs.update(current => {
+      const pending = new Map(current.preparing);
+      pending.delete(requestId);
+      return {...current, preparing: pending};
+    });
+  };
 }
 
 /** @sideEffect Coalesces automatic targets beside the latest explicit press. */

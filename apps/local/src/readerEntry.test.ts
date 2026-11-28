@@ -33,6 +33,8 @@ const AUTHOR_MODULES: readonly RegExp[] = [
   /\/packages\/editor\/src\/EditorProvider\.tsx$/,
   /\/packages\/editor\/src\/NotebookView\.tsx$/,
   /\/packages\/editor\/src\/(?:CellEditor|firstCellExample)\.tsx?$/,
+  /\/packages\/editor\/src\/runCellIdentity\.ts$/,
+  /\.stories\.tsx?$/,
   // Imports are captured while a reader is prepared, so their translation never ships to a reader.
   /\/packages\/editor\/src\/runtimeDependencies\.ts$/,
   /\/packages\/editor\/src\/state\//,
@@ -59,6 +61,7 @@ const AUTHOR_ENTRY = fileURLToPath(new URL('./reader-boundary-author.ts', import
 const AUTHOR_SOURCE = `
 export {writeNotebookFile} from '@typerionlabs/format';
 export {Menu} from '@typerionlabs/ui';
+export {moveRunCellName, removeRunCell} from ${JSON.stringify(fileURLToPath(new URL('../../../packages/editor/src/runCellIdentity.ts', import.meta.url)))};
 `;
 
 /*

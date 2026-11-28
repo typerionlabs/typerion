@@ -20,6 +20,7 @@ type Report = readonly [cellName: string, outcome: Outcome];
  */
 
 const CHANNEL = 'typerion-runtime';
+const INTERACTION_PAUSE_MS = 1000;
 
 /** The notebook's cells. Anything else a run reports, as an imported cell, isn't spoken. */
 const CELLS = new Set(['first', 'chart', 'map', 'table', 'after', 'apart', 'more']);
@@ -93,7 +94,7 @@ test('a run an edit or a control set off speaks only a failure, once until that 
   report(runs, 3, [['chart', 'finished']]);
   report(runs, 4, [['chart', 'failed']]);
 
-  expect(spoken).toEqual(['Cell chart failed.', 'Cell chart failed.']);
+  expect(spoken).toEqual(['Updating results.', 'Cell chart failed.', 'Cell chart failed.']);
 });
 
 test('a rerun nobody announced says nothing until someone acts, then speaks its failures', () => {
@@ -104,7 +105,7 @@ test('a rerun nobody announced says nothing until someone acts, then speaks its 
   announcer.noteAct();
   report(runs, 1, [['map', 'failed']]);
 
-  expect(spoken).toEqual(['Cell map failed.']);
+  expect(spoken).toEqual(['Updating results.', 'Cell map failed.']);
 });
 
 test('a cell that takes the name of a renamed or deleted failing cell is heard when it fails', () => {
@@ -115,7 +116,7 @@ test('a cell that takes the name of a renamed or deleted failing cell is heard w
   announcer.forget(['chart']);
   report(runs, 2, [['chart', 'failed']]);
 
-  expect(spoken).toEqual(['Cell chart failed.', 'Cell chart failed.']);
+  expect(spoken).toEqual(['Updating results.', 'Cell chart failed.', 'Cell chart failed.']);
 });
 
 test('the run that opens a notebook says nothing, and a stopped cell or an imported one is no failure', () => {
@@ -158,7 +159,7 @@ test('a run a newer one superseded stays quiet after someone acts, as Run all, t
   report(runs, 1, [['chart', 'failed']]);
   finish(runs, 1);
 
-  expect(spoken).toEqual(['Cell apart ran.']);
+  expect(spoken).toEqual(['Cell apart ran.', 'Updating results.']);
 });
 
 test('the run a page opens with names the cells that failed as it ends, and says nothing when clean', () => {
@@ -207,7 +208,7 @@ test("someone's act ends the opening, so its rerun's failure is theirs, named as
   report(runs, 1, [['chart', 'failed']]);
   vi.advanceTimersByTime(OPENING_QUIET_MS);
 
-  expect(spoken).toEqual(['Cell chart failed.']);
+  expect(spoken).toEqual(['Updating results.', 'Cell chart failed.']);
 });
 
 test("an imported notebook's cells keep no opening open, so the page's own failure is named", () => {
@@ -301,14 +302,25 @@ test('a control speaks only its settled readout, and later background changes st
   announcer.noteAct();
   readout('55%');
   vi.advanceTimersByTime(300);
+  announcer.noteAct();
   readout('56%');
   vi.advanceTimersByTime(300);
-  expect(spoken).toEqual([]);
+  expect(spoken).toEqual(['Updating results.']);
   vi.advanceTimersByTime(OPENING_QUIET_MS);
-  expect(spoken).toEqual(['Cell first updated: 56%']);
+  expect(spoken).toEqual(['Updating results.', 'Cell first updated: 56%']);
   readout('57%');
   vi.advanceTimersByTime(OPENING_QUIET_MS);
-  expect(spoken).toEqual(['Cell first updated: 56%']);
+  expect(spoken).toEqual(['Updating results.', 'Cell first updated: 56%']);
+});
+
+test('a new control burst speaks progress after a quiet pause while an earlier run is pending', () => {
+  const {runs, spoken, announcer} = createAnnouncedRuns();
+  announcer.expect({runId: 1, speech: 'silent', cellNames: CELLS});
+  announcer.noteAct();
+  receive(runs, {channel: CHANNEL, type: 'cell-started', runId: 1, name: 'first'});
+  vi.advanceTimersByTime(INTERACTION_PAUSE_MS);
+  announcer.noteAct();
+  expect(spoken).toEqual(['Updating results.', 'Updating results.']);
 });
 
 test('a control result waits for completion, and leaving cancels pending speech', () => {
@@ -318,15 +330,15 @@ test('a control result waits for completion, and leaving cancels pending speech'
   receive(runs, {channel: CHANNEL, type: 'cell-started', runId: 1, name: 'first'});
   runs.receive({channel: CHANNEL, type: 'cell-readout', name: 'first', text: '81'}, 0, new Set([1]));
   vi.advanceTimersByTime(OPENING_QUIET_MS);
-  expect(spoken).toEqual([]);
+  expect(spoken).toEqual(['Updating results.']);
   receive(runs, readOutcome(1, 'first', 'finished'));
   vi.advanceTimersByTime(OPENING_QUIET_MS);
-  expect(spoken).toEqual(['Cell first finished: 81']);
+  expect(spoken).toEqual(['Updating results.', 'Cell first finished: 81']);
   announcer.noteAct();
   runs.receive({channel: CHANNEL, type: 'cell-readout', name: 'first', text: '82'}, 0, new Set([1]));
   announcer.silence();
   vi.advanceTimersByTime(OPENING_QUIET_MS);
-  expect(spoken).toEqual(['Cell first finished: 81']);
+  expect(spoken).toEqual(['Updating results.', 'Cell first finished: 81', 'Updating results.']);
 });
 
 /*
