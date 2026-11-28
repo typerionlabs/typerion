@@ -27,6 +27,31 @@ test('a stored recording keeps cell text without restoring executable content, c
   ).toBeNull();
 });
 
+test('a cached grid keeps its tracks and virtual row geometry without admitting resource styles', () => {
+  sessionStorage.setItem(
+    `${SNAPSHOT_KEY}:cells`,
+    `<div style="--data-column-tracks: var(--data-row-header) 12ch 8ch; --data-viewport-rows: 14; --data-body-height: calc(var(--data-row-height) * 365); --unknown: 99px"><div style="--data-row-offset: calc(var(--data-row-height) * 2)">A row</div><input class="search" type="search" value="private" style="display: inline-block; box-sizing: border-box; width: 240px; height: 32px"><input type="hidden" style="height: 40px"><div style="--data-body-height: url(https://example.test/track)">Unsafe</div></div>`
+  );
+  onTestFinished(() => sessionStorage.removeItem(`${SNAPSHOT_KEY}:cells`));
+  const container = document.createElement('div');
+  container.innerHTML = readDraftCells(SNAPSHOT_KEY);
+  const grid = container.firstElementChild as HTMLElement;
+  expect(grid.style.getPropertyValue('--data-column-tracks')).toBe('var(--data-row-header) 12ch 8ch');
+  expect(grid.style.getPropertyValue('--data-viewport-rows')).toBe('14');
+  expect(grid.style.getPropertyValue('--data-body-height')).toBe('calc(var(--data-row-height) * 365)');
+  expect(grid.style.getPropertyValue('--unknown')).toBe('');
+  const row = grid.firstElementChild as HTMLElement;
+  expect(row.style.getPropertyValue('--data-row-offset')).toBe('calc(var(--data-row-height) * 2)');
+  const search = grid.querySelector<HTMLElement>('.search')!;
+  expect(search.tagName).toBe('SPAN');
+  expect(search.style.width).toBe('240px');
+  expect(search.style.height).toBe('32px');
+  expect(search.textContent).toBe('');
+  expect(search.hasAttribute('value')).toBe(false);
+  expect(grid.querySelector('input')).toBeNull();
+  expect(grid.lastElementChild?.getAttribute('style')).toBeNull();
+});
+
 test('a different notebook or owner cannot read another recording', () => {
   sessionStorage.setItem(`${SNAPSHOT_KEY}:cells`, '<p>Private cells</p>');
   onTestFinished(() => sessionStorage.removeItem(`${SNAPSHOT_KEY}:cells`));

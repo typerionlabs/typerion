@@ -20,10 +20,11 @@ export function useDraftCellsSnapshot(key: string | undefined): void {
         const liveElements = [cells, ...cells.querySelectorAll('*')];
         const recordedElements = [recording, ...recording.querySelectorAll('*')];
         for (const [index, element] of liveElements.entries()) {
+          const recorded = recordedElements[index];
+          recordInputBox(element, recorded);
           if (!element.closest('.cm-editor')) {
             continue;
           }
-          const recorded = recordedElements[index];
           if (recorded instanceof HTMLElement) {
             const style = getComputedStyle(element);
             // CodeMirror installs its layout rules at runtime, after this recording must paint.
@@ -172,6 +173,10 @@ export function readDraftCells(key: string | undefined): string {
     if (element.matches(transientSurfaces)) {
       return undefined;
     }
+    // Inputs keep their visual box without restoring an editable or resource-bearing control.
+    if (element instanceof HTMLInputElement) {
+      return element.type === 'hidden' ? undefined : document.createElement('span');
+    }
     if (element.namespaceURI === 'http://www.w3.org/2000/svg') {
       const shapes = ['svg', 'g', 'path', 'line', 'polyline', 'polygon', 'circle', 'rect', 'ellipse'];
       return shapes.includes(element.localName)
@@ -261,10 +266,14 @@ export function readDraftCells(key: string | undefined): string {
       'overflow-y',
       'clip',
       'clip-path',
-      'flex-shrink'
+      'flex-shrink',
+      '--data-column-tracks',
+      '--data-viewport-rows',
+      '--data-body-height',
+      '--data-row-offset'
     ]) {
       const value = source.style.getPropertyValue(property);
-      if (/^[\w\s#.,()%'" +-]+$/.test(value) && !/url\s*\(|expression/i.test(value)) {
+      if (/^[\w\s#.,()%'" *+-]+$/.test(value) && !/url\s*\(|expression/i.test(value)) {
         target.style.setProperty(property, value);
       }
     }
@@ -274,4 +283,16 @@ export function readDraftCells(key: string | undefined): string {
 /** Supplies the same safe recording reader before the editor's modules arrive. */
 export function computeDraftCellsReaderScript(): string {
   return readDraftCells.toString();
+}
+
+/** @sideEffect Reserves a removed control's box in the inert recording. */
+function recordInputBox(element: Element, recorded: Element | undefined): void {
+  if (!(element instanceof HTMLInputElement) || !(recorded instanceof HTMLElement)) {
+    return;
+  }
+  const box = element.getBoundingClientRect();
+  recorded.style.setProperty('display', box.height === 0 ? 'none' : 'inline-block');
+  recorded.style.setProperty('box-sizing', 'border-box');
+  recorded.style.setProperty('width', `${box.width}px`);
+  recorded.style.setProperty('height', `${box.height}px`);
 }

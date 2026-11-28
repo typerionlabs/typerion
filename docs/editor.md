@@ -26,6 +26,8 @@ sidebar connection or mounts a second sidebar beside it.
 
 A returning editor reveals its heading and cached cells together, after restoring this tab's snapshot.
 Without JavaScript, the server-rendered controls and placeholders remain visible.
+Cached grids retain their column tracks, virtual row positions and inert input boxes. Drafts with
+data cells prepare the grid module before replacing that snapshot, so reloads never swap it for CSV.
 
 Python syntax diagnostics on the line being typed wait for the existing 250 ms typing pause.
 Moving the caret to another line or leaving the editor reveals them immediately. Type errors and
