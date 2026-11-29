@@ -20,6 +20,7 @@ import {collectPickReferences, makeTransportPick} from '#/sandbox/pickTransport.
 import MATPLOTLIB_CHART from '#/sandbox/python/matplotlibChart.py?raw';
 import {checkIsFatal} from '#/sandbox/python/pyodide.ts';
 import {readPythonColumnSidecar} from '#/sandbox/python/pythonColumns.ts';
+import {pythonDiagnostics} from '#/sandbox/python/pythonDiagnostics.ts';
 import {
   checkHasBrokenPythonPackages,
   installPythonPackages,
@@ -186,6 +187,7 @@ async function runCell(request: LaneRunRequest): Promise<LaneReply> {
   try {
     python = await readPython();
     await installPythonPackages(python, request.source, request.pythonPackages);
+    pythonDiagnostics?.mark('packages installed', request.cellName);
     const ended = await readDataFiles(python).sync(request.id, request.notebookFiles);
     if (ended !== undefined) {
       return ended;
@@ -446,8 +448,9 @@ function forgetCell(python: Pyodide, request: LaneRunRequest): void {
  * @sideEffect Loads Pyodide on first use, and sends what cells print to the runtime.
  */
 function readPython(): Promise<Pyodide> {
-  loaded.python ??= loadPyodide(fetch, runtimeFiles.readCheckedFile()).then(
+  loaded.python ??= loadPyodide(fetch, runtimeFiles.readCheckedFile(), pythonDiagnostics?.mark).then(
     python => {
+      pythonDiagnostics?.mark('Pyodide started');
       // Python's own printing goes to the cell whose code printed. Only what Pyodide writes itself
       // comes here, which belongs to the cell running.
       python.setStdout({batched: text => recordRunningPrinted('log', text)});

@@ -908,14 +908,18 @@ async def run_cell(cell_name, module_path, source, inputs, live_paths, generatio
         _share_all(inputs)
         namespace = {'__name__': module_path, 'display': display_matplotlib}
         prepare_ipython_display()
+        # @python-diagnostics: imports done
         _relink_data(folder)
         os.chdir(folder)
         # Capture the result once without printing it, including calls such as `df.head()`.
+        # @python-diagnostics: author code started
         value = await eval_code_async(
             source, globals=namespace, filename=_CELL_FILE_PREFIX + cell_name,
             return_mode='last_expr', quiet_trailing_semicolon=False
         )
+        # @python-diagnostics: author code finished
         has_figure_value = finish_matplotlib(owner, value)
+        # @python-diagnostics: figure collection finished
         if owner['pending_pick'] is not None:
             prepared = await controls.prepareChart()
             owner['pending_pick']._resolve(prepared.to_py())

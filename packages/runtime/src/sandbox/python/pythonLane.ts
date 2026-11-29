@@ -3,6 +3,7 @@
  * loads it.
  */
 
+import {pythonDiagnostics} from '#/sandbox/python/pythonDiagnostics.ts';
 import {createWorkerLane} from '#/sandbox/workerLane.ts';
 import type {ChartLane, LaneEvents} from '#/sandbox/workerLane.ts';
 
@@ -20,8 +21,14 @@ export function createPythonLane(
 ): ChartLane {
   return createWorkerLane(
     {
-      startWorker: () =>
-        new Worker(new URL('./pythonWorker.ts', import.meta.url), {type: 'module', credentials: 'omit'}),
+      startWorker: () => {
+        const worker = new Worker(new URL('./pythonWorker.ts', import.meta.url), {
+          type: 'module',
+          credentials: 'omit'
+        });
+        pythonDiagnostics?.workerCreated(worker);
+        return worker;
+      },
       disposal: 'terminate',
       languageName: 'Python',
       sharedNamePattern: IDENTIFIER_PATTERN,

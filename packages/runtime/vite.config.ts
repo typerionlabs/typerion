@@ -31,6 +31,7 @@ const RUNTIME_FILES_ROOT = fileURLToPath(new URL('./src/runtimeFilesPage/', impo
 /** Suites that run in Node rather than a browser. */
 const NODE_SUITES = [
   'src/sandboxPublisher.test.ts',
+  'src/pythonDiagnosticsBuild.test.ts',
   'src/schemas/messages.test.ts',
   'src/schemas/displays.test.ts',
   'src/schemas/chartPicks.test.ts',

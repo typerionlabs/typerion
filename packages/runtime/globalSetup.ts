@@ -15,6 +15,7 @@ import type {TestProject} from 'vite-plus/test/node';
 
 import {CONFIGURED_PAGE_PATHS, computeSandboxPolicy, fillSandboxConfig, readSandboxFile} from '#/pages.ts';
 import type {SandboxConfig} from '#/pages.ts';
+import {pythonDiagnosticsBuild} from '#/pythonDiagnosticsBuild.fixture.ts';
 import type {RunCell} from '#/schemas/messages.ts';
 
 import {
@@ -26,7 +27,6 @@ import {
   buildSqlGraphFixture
 } from './capturedGraph.fixture.ts';
 import type {CapturedGraphFixture} from './capturedGraph.fixture.ts';
-import {pythonDiagnosticsBuild} from './pythonDiagnosticsBuild.fixture.ts';
 
 /*
  * Types.
