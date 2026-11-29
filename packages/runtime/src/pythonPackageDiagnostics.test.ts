@@ -1,5 +1,5 @@
 import {loadPyodide} from '@typerionlabs/python/pyodide';
-import {expect, test} from 'vite-plus/test';
+import {expect, test, vi} from 'vite-plus/test';
 
 import {createBarrier} from '#/barrier.fixture.ts';
 import {observePythonPackageInstallation} from '#/pythonPackageDiagnostics.fixture.ts';
@@ -68,6 +68,65 @@ test(
     } finally {
       body.resolve();
       globalThis.fetch = fetchFile;
+    }
+  },
+  PYTHON_READY_MS
+);
+
+test(
+  'names and bounds a pending native library without losing its eventual settlement',
+  async () => {
+    const python = await loadPyodide();
+    const module = python.runPython('from pyodide_js import _module\n_module') as {
+      getPromise: (handle: number) => Promise<unknown>;
+    };
+    const getPromise = module.getPromise.bind(module);
+    const reading = createBarrier<void>();
+    const body = createBarrier<void>();
+    const settled = createBarrier<void>();
+    const trace = {marks: [] as string[]};
+    const errors = new Set<string>();
+    module.getPromise = handle => {
+      const result = getPromise(handle);
+      vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+      return result.then(async value => {
+        reading.resolve();
+        await body.promise;
+        return value;
+      });
+    };
+    try {
+      observePythonPackageInstallation(python, stage => {
+        trace.marks = [...trace.marks, stage];
+        if (stage.startsWith('native dlopen finished: ')) {
+          settled.resolve();
+        }
+      });
+      const installing = python.loadPackage('kiwisolver', {
+        messageCallback: () => undefined,
+        errorCallback: message => errors.add(message)
+      });
+      await Promise.race([
+        reading.promise,
+        installing.then(() => {
+          throw new Error(`Native probe finished before reaching dlopen: ${[...errors].join('\n')}`);
+        })
+      ]);
+      const started = trace.marks.find(stage => stage.startsWith('native dlopen started: '))!;
+      const subject = started.slice('native dlopen started: '.length);
+      expect(subject).toMatch(/\.so \(\d+ bytes\)$/);
+      expect(trace.marks).toContain(`native dlopen waiting: ${subject}`);
+      expect(trace.marks.some(stage => stage.startsWith('native Wasm instantiate finished: '))).toBe(true);
+      await vi.runOnlyPendingTimersAsync();
+      await installing;
+      expect([...errors].some(error => error.includes(subject) && error.includes('timed out'))).toBe(true);
+      expect(trace.marks).toContain(`native dlopen timed out: ${subject}`);
+      body.resolve();
+      await settled.promise;
+      expect(trace.marks).toContain(`native dlopen finished: ${subject}`);
+    } finally {
+      body.resolve();
+      vi.useRealTimers();
     }
   },
   PYTHON_READY_MS

@@ -126,6 +126,11 @@ reserves its width before the page draws. Blocked storage falls back to the page
 Replaying the reader's root bootstrap during hydration preserves an app page's already chosen default.
 Phones always start with their temporary drawer closed. Theme stays in the top bar, and page actions
 fold into More actions when the bar narrows.
+
+`SidebarToggle` is the page trigger. `SidebarColumnToggle` contains the column's native hide
+control and early phone-drawer close. `SidebarDrawerCloseButton` contains the enclosing sheet's
+close button. `SidebarContents` receives its control as content, not a placement selector.
+
 Pressing a sidebar toggle moves focus to its visible counterpart. Mod+B keeps focus in the page.
 The quiet sidebar toggle stays at the far left of the top row, centered over the New notebook and
 Open notebook icons. Its box stays fixed when the column or phone drawer opens and closes.
@@ -223,6 +228,8 @@ Pointer hovers and the cursor hover (`⌘/Ctrl+K`, then `⌘/Ctrl+I`, or a touch
 share their symbol actions below the documentation: Go to definition (`F12`), Find references
 (`Shift+F12`) and Rename… (`F2`). R offers definition only. Documentation with no source definition
 has no symbol actions. Shortcut hints use the same platform-aware display as UI tooltips.
+Pointer documentation runs only on devices that can hover. A touch device's compatibility mouse events
+cannot replace or cancel the hover opened by selecting a word.
 CodeMirror owns hover placement, pointer travel into the tooltip and dismissal. Documentation
 stays selectable, modifier-click still follows definitions, and the browser keeps its context menu.
 Hover action checks and definition navigation use separate checker request lanes. Moving the pointer

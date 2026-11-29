@@ -4,6 +4,7 @@ import {flushSync} from 'react-dom';
 
 import {SIDEBAR_CHROME} from '#/shellScript.ts';
 import {SidebarContents} from '#/SidebarContents.tsx';
+import {SidebarDrawerCloseButton} from '#/SidebarDrawerCloseButton.tsx';
 import type {SidebarNotebookGroup} from '#/types/sidebar.ts';
 import {css} from '#styled-system/css/index.js';
 
@@ -94,7 +95,7 @@ export function SidebarDrawer({
       label={{text: DRAWER_LABEL}}
     >
       <nav className={contents} aria-label={DRAWER_LABEL}>
-        <SidebarContents placement="drawer" currentId={currentId} groups={groups} />
+        <SidebarContents control={<SidebarDrawerCloseButton />} currentId={currentId} groups={groups} />
       </nav>
     </Sheet>
   );

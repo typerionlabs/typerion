@@ -196,6 +196,8 @@ The reader's recording regression checks that a figure draw failure remains a fa
 error string, without pinning the message's wording or punctuation.
 `CellEditor.browser.test.tsx`, `lib/nearScreen.test.ts` and `NotebookArticle.browser.test.tsx` also run
 in WebKit for deferred editor focus and near-screen admission.
+`matplotlibChart.test.ts` skips WebKit on Linux because Matplotlib's native libraries intermittently
+hang while loading there. Chart zoom stays covered in WebKit by `chartZoom.spec.ts`.
 
 `ui` tests run in Chromium. `recipes/button.test.tsx` also runs in WebKit, where a truncating button's
 label must keep its first letters once it overflows.
@@ -291,6 +293,9 @@ once in light mode at desktop width, then restores the viewport. Set `parameters
 the meta to the args that change its examples, or `controls.disable` for fixed examples. A variant can
 narrow the list or set `argTypes.<name>.table.disable`. Hide handlers, refs, class names and JSX children.
 Give string children a text control, and declare an explicit `argTypes` control when its initial arg is absent.
+
+Editor story checks keep axe's page-landmark rule enabled. Give isolated components their page
+context with a `<main>` wrapper. Stories that render a complete page use that page's own landmarks.
 
 The control check uses Storybook's control inference and conditional visibility, flips each shown arg
 once, and restores it. It compares the story root and its portals, including native input values and

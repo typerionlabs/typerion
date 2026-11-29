@@ -10,7 +10,7 @@ import {
   useIsHydrated
 } from '@typerionlabs/ui';
 import {lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState} from 'react';
-import type {KeyboardEvent, RefObject} from 'react';
+import type {KeyboardEvent, ReactNode, RefObject} from 'react';
 
 import {useApp} from '#/AppProvider.tsx';
 import {isOwnedNotebookListCache} from '#/lib/notebookList.ts';
@@ -35,7 +35,6 @@ import {
   emptyLine,
   problem
 } from '#/sidebarStyles.ts';
-import {SidebarToggle} from '#/SidebarToggle.tsx';
 import type {EditorHost, NotebookGroup, NotebookStore, NotebookSummary} from '#/types/host.ts';
 import type {SidebarNotebookGroup} from '#/types/sidebar.ts';
 
@@ -91,11 +90,11 @@ const NotebookMenu = lazy(() =>
 
 /** The same notebooks and actions inhabit the column and the phone drawer. */
 export function SidebarContents({
-  placement,
+  control,
   currentId,
   groups
 }: {
-  placement: 'sidebar' | 'drawer';
+  control: ReactNode;
   currentId: string | undefined;
   groups: readonly SidebarNotebookGroup[];
 }) {
@@ -109,7 +108,7 @@ export function SidebarContents({
   return (
     <>
       <div className={brandRow}>
-        <SidebarToggle placement={placement} />
+        {control}
         <SidebarBrand home={host.paths.home} />
       </div>
       <div className={actions}>

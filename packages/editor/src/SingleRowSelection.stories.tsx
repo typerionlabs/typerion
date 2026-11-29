@@ -22,10 +22,12 @@ export const Selected: Story = {render: () => renderTable(['p01'])};
 function renderTable(rowIds: readonly string[]) {
   const runtime = createFakeRuntime();
   return (
-    <TableHarness
-      table={runtime.display(1, 3, 'one')}
-      onQuery={runtime.onQuery}
-      initialPicks={{rowIds, revision: 0, dropped: 0}}
-    />
+    <main>
+      <TableHarness
+        table={runtime.display(1, 3, 'one')}
+        onQuery={runtime.onQuery}
+        initialPicks={{rowIds, revision: 0, dropped: 0}}
+      />
+    </main>
   );
 }

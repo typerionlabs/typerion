@@ -5,8 +5,8 @@ import {page} from 'vitest/browser';
 
 import {ShellContext} from '#/shellContext.ts';
 import {SidebarBrand} from '#/SidebarBrand.tsx';
+import {SidebarColumnToggle} from '#/SidebarColumnToggle.tsx';
 import {brandRow} from '#/sidebarStyles.ts';
-import {SidebarToggle} from '#/SidebarToggle.tsx';
 
 /*
  * Constants.
@@ -25,7 +25,7 @@ test('the toggle keeps a separate finger target beside the home link', async () 
       value={{isSidebarShown: true, isDrawerOpen: false, mode: 'column', toggleSidebar, closeDrawer: vi.fn()}}
     >
       <div className={brandRow}>
-        <SidebarToggle placement="sidebar" />
+        <SidebarColumnToggle />
         <SidebarBrand home="/" />
       </div>
     </ShellContext>

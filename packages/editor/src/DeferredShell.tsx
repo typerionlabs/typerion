@@ -6,9 +6,9 @@ import {ShellContext} from '#/shellContext.ts';
 import {ShellLayout} from '#/ShellLayout.tsx';
 import {SHELL_SCRIPT, SIDEBAR_CHROME} from '#/shellScript.ts';
 import {SidebarBrand} from '#/SidebarBrand.tsx';
+import {SidebarColumnToggle} from '#/SidebarColumnToggle.tsx';
 import {SidebarPendingRows} from '#/SidebarPendingRows.tsx';
 import {actions, brandRow, corner, listHeading, notebooksSection} from '#/sidebarStyles.ts';
-import {SidebarToggle} from '#/SidebarToggle.tsx';
 import type {ShellChrome} from '#/types/chrome.ts';
 import {css} from '#styled-system/css/index.js';
 
@@ -107,7 +107,7 @@ function SidebarSkeleton() {
   return (
     <>
       <div ref={headerRef} className={brandRow}>
-        <SidebarToggle placement="sidebar" />
+        <SidebarColumnToggle />
         <SidebarBrand />
       </div>
       <span role="status" className={screenReaderOnly}>
