@@ -331,12 +331,14 @@ test.each([WIDE, PHONE])('keyboard focus stays visible on open and close at $wid
   const screen = await render(<PanelDemo />);
   const opener = screen.getByRole('button', {name: 'Publish'});
   await userEvent.keyboard('{Tab}{Enter}');
-  const initialFocus =
+  const panel =
     viewport === PHONE
       ? screen.getByRole('dialog', {name: 'Publish'})
-      : screen.getByRole('heading', {name: 'Publish'});
-  await expect.element(initialFocus).toHaveFocus();
-  expect(getComputedStyle(initialFocus.element()).outlineStyle).toBe('solid');
+      : screen.getByRole('region', {name: 'Publish'});
+  await expect.poll(() => panel.element().contains(document.activeElement)).toBe(true);
+  const focused = document.activeElement!;
+  expect(getComputedStyle(focused).outlineStyle).toBe('solid');
+  expect(Number.parseFloat(getComputedStyle(focused).outlineWidth)).toBeGreaterThan(0);
   await userEvent.keyboard('{Escape}');
   await expect.element(opener).toHaveFocus();
   expect(getComputedStyle(opener.element()).outlineStyle).toBe('solid');

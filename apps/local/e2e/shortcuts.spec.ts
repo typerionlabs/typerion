@@ -48,7 +48,12 @@ test('shortcut help is reachable from the menu, readable on a phone and leaves t
   await expect(opener).toBeFocused();
   await page.keyboard.type('?');
   await expect(dialog).toBeVisible();
-  await expect(dialog).toBeFocused();
+  const close = dialog.getByRole('button', {name: 'Close dialog', exact: true});
+  await expect(close).toBeFocused();
+  await expect(close).toHaveCSS('outline-style', 'solid');
+  expect(
+    Number.parseFloat(await close.evaluate(element => getComputedStyle(element).outlineWidth))
+  ).toBeGreaterThan(0);
   await expect(page.getByRole('tooltip', {includeHidden: true})).toBeHidden();
   await expect(dialog.getByRole('button', {name: 'Close dialog', exact: true})).toHaveAccessibleName(
     'Close dialog'

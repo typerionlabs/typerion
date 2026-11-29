@@ -19,15 +19,14 @@ test('a dialog takes focus as it opens, and Escape gives it back to what opened 
 
   await userEvent.keyboard('{Tab}{Enter}');
   const dialog = screen.getByRole('dialog', {name: 'Settings'});
-  await expect.element(dialog).toHaveFocus();
-  expect(getComputedStyle(dialog.element()).outlineStyle).toBe('solid');
+  await expect.element(dialog).toHaveAccessibleName('Settings');
   const close = screen.getByRole('button', {name: 'Close dialog'});
+  await expect.element(close).toHaveFocus();
+  expect(getComputedStyle(close.element()).outlineStyle).toBe('solid');
+  expect(Number.parseFloat(getComputedStyle(close.element()).outlineWidth)).toBeGreaterThan(0);
   await expect.element(close).toHaveAccessibleName('Close dialog');
   await expect.element(screen.getByRole('tooltip', {includeHidden: true})).not.toBeInTheDocument();
   expect((await axe.run(dialog.element())).violations).toEqual([]);
-  await userEvent.keyboard('{Tab}');
-  await expect.element(close).toHaveFocus();
-  await expect.element(screen.getByText('Close dialog', {exact: true})).toBeVisible();
   await userEvent.keyboard('{Tab}{Shift>}{Tab}{/Shift}');
   await expect.element(close).toHaveFocus();
   await expect.element(screen.getByText('Close dialog', {exact: true})).toBeVisible();
@@ -47,6 +46,15 @@ test('hover still names a dialog close button after the dialog takes initial foc
   await hoverMouse(close.element());
   await expect.element(screen.getByText('Close dialog', {exact: true})).toBeVisible();
   await expect.element(close).toHaveAccessibleName('Close dialog');
+});
+
+test('opening by mouse focuses the first control without a keyboard ring or tooltip', async () => {
+  const screen = await render(<SettingsDemo isBusy={false} />);
+  await userEvent.click(screen.getByRole('button', {name: 'Settings'}));
+  const close = screen.getByRole('button', {name: 'Close dialog'});
+  await expect.element(close).toHaveFocus();
+  expect(getComputedStyle(close.element()).outlineStyle).toBe('none');
+  await expect.element(screen.getByRole('tooltip', {includeHidden: true})).not.toBeInTheDocument();
 });
 
 test('a busy dialog stays open through Escape', async () => {

@@ -41,13 +41,15 @@ test('a sheet takes focus as it starts to slide, so Escape closes it before it h
 
   await userEvent.keyboard('{Tab}{Enter}');
   const dialog = screen.getByRole('dialog', {name: 'Your notebooks'});
-  await expect.element(dialog).toHaveFocus();
-  expect(getComputedStyle(dialog.element()).outlineStyle).toBe('solid');
+  await expect.element(dialog).toHaveAccessibleName('Your notebooks');
   const close = screen.getByRole('button', {name: 'Close notebooks'});
+  await expect.element(close).toHaveFocus();
+  expect(getComputedStyle(close.element()).outlineStyle).toBe('solid');
+  expect(Number.parseFloat(getComputedStyle(close.element()).outlineWidth)).toBeGreaterThan(0);
   await expect.element(close).toHaveAccessibleName('Close notebooks');
   await expect.element(screen.getByRole('tooltip', {includeHidden: true})).not.toBeInTheDocument();
   expect((await axe.run(dialog.element())).violations).toEqual([]);
-  await userEvent.keyboard('{Tab}');
+  await userEvent.keyboard('{Tab}{Shift>}{Tab}{/Shift}');
   await expect.element(close).toHaveFocus();
   await expect.element(screen.getByText('Close notebooks', {exact: true})).toBeVisible();
   await userEvent.keyboard('{Escape}');
@@ -57,6 +59,19 @@ test('a sheet takes focus as it starts to slide, so Escape closes it before it h
   expect(getComputedStyle(screen.getByRole('button', {name: 'Notebooks'}).element()).outlineStyle).toBe(
     'solid'
   );
+});
+
+test('a sheet without available controls keeps visible focus on its named container', async () => {
+  await userEvent.keyboard('{Tab}');
+  const screen = await render(
+    <Sheet side="start" isOpen onOpenChange={() => undefined} label={{text: 'Details'}}>
+      <Button isDisabled>Unavailable</Button>
+    </Sheet>
+  );
+  const dialog = screen.getByRole('dialog', {name: 'Details'});
+  await expect.element(dialog).toHaveFocus();
+  expect(getComputedStyle(dialog.element()).outlineStyle).toBe('solid');
+  expect(Number.parseFloat(getComputedStyle(dialog.element()).outlineWidth)).toBeGreaterThan(0);
 });
 
 test('a sheet says once it has slid in, flush with its edge', async () => {
@@ -307,6 +322,7 @@ function DrawerDemo({
         <div className={css({display: 'flex', justifyContent: 'flex-end'})}>
           <IconButton glyph={closeGlyph} label="Close notebooks" slot="close" />
         </div>
+        <Button>New notebook</Button>
       </Sheet>
     </>
   );

@@ -4,6 +4,7 @@ import {Dialog as AriaDialog, Heading, Modal, ModalOverlay} from 'react-aria-com
 import {Button} from '#/Button.tsx';
 import {closeGlyph} from '#/glyphs.tsx';
 import {IconButton} from '#/IconButton.tsx';
+import {handleOverlayFocus} from '#/overlayFocus.ts';
 import {dialog} from '#styled-system/recipes/index.js';
 
 /*
@@ -105,7 +106,11 @@ function DialogFrame({
       isKeyboardDismissDisabled={isBusy}
     >
       <Modal className={classes.modal}>
-        <AriaDialog className={classes.dialog} role={role}>
+        <AriaDialog
+          className={classes.dialog}
+          role={role}
+          render={props => <section {...props} onFocusCapture={handleOverlayFocus} />}
+        >
           <div className={classes.header}>
             <Heading slot="title" className={classes.heading}>
               {title}
