@@ -21,8 +21,8 @@ const LIFT_OFF: DateTimePickerProps = {
 /** Wider than a range's or a date and time's field beside its reset, and narrower. */
 const WIDE_LINE_PX = 640;
 const NARROW_LINE_PX = 240;
-/** The actual control-line width inside a 320px Preview, after its two page gutters. */
-const CELL_LINE_PX = 264;
+/** The control line inside a 320px Preview, after page gutters and the output card's insets. */
+const CELL_LINE_PX = 238;
 
 /** Past the pause after typing that sends a typed date. */
 const TYPING_SETTLED_MS = 400;
@@ -46,13 +46,14 @@ test('the woken datetime writes the server value in the same box', async () => {
   expect(woken.getBoundingClientRect().width).toBe(restingWidth);
 });
 
-test('a date and time stays beside its zone and reset, stacking its time only on a narrow line', async () => {
+test('a date and time stays on one line while its zone and reset wrap clear of the field', async () => {
   const lines = [
-    {name: 'Wide', width: WIDE_LINE_PX, timeZone: undefined, isStacked: false},
-    {name: 'Narrow', width: NARROW_LINE_PX, timeZone: undefined, isStacked: true},
-    {name: 'Zoned', width: CELL_LINE_PX, timeZone: 'Europe/London', isStacked: true}
+    {name: 'Wide', width: WIDE_LINE_PX, timeZone: undefined, isWrapped: false},
+    {name: 'Narrow', width: NARROW_LINE_PX, timeZone: undefined, isWrapped: true},
+    {name: 'Zoned', width: CELL_LINE_PX, timeZone: 'America/Los_Angeles', isWrapped: true}
   ] as const;
-  const screen = await render(
+  await document.fonts.ready;
+  const server = renderOnServer(
     <>
       {lines.map(({name, width, timeZone}) => (
         <section key={name} aria-label={`${name} line`} style={{width}}>
@@ -61,31 +62,53 @@ test('a date and time stays beside its zone and reset, stacking its time only on
       ))}
     </>
   );
-  await document.fonts.ready;
+  const restingBoxes = [...server.container.querySelectorAll('section')].map(section =>
+    section.getBoundingClientRect().toJSON()
+  );
+  await server.hydrate();
 
-  for (const {name, isStacked} of lines) {
-    const field = screen.getByRole('group', {name});
+  for (const [index, {name, isWrapped}] of lines.entries()) {
+    const field = page.getByRole('group', {name});
     await expect.element(field.getByRole('spinbutton').first()).toBeInTheDocument();
     const group = field.element();
     const box = group.getBoundingClientRect();
-    const line = screen
+    const line = page
       .getByRole('region', {name: `${name} line`})
       .element()
       .getBoundingClientRect();
-    const reset = screen
+    const reset = page
       .getByRole('button', {name: `Reset ${name}`})
       .element()
       .getBoundingClientRect();
-    const monthTop = group.querySelector('[data-type="month"]')!.getBoundingClientRect().top;
-    const hourTop = group.querySelector('[data-type="hour"]')!.getBoundingClientRect().top;
+    const calendar = field
+      .getByRole('button', {name: /Calendar/})
+      .element()
+      .getBoundingClientRect();
+    const segments = [...group.querySelectorAll<HTMLElement>('[role="spinbutton"]')];
 
+    expect(line.toJSON()).toEqual(restingBoxes[index]);
+    expect(new Set(segments.map(segment => segment.getBoundingClientRect().top)).size).toBe(1);
+    expect(segments.at(-1)!.getBoundingClientRect().right).toBeLessThanOrEqual(calendar.left);
+    expect(calendar.right).toBeLessThanOrEqual(box.right);
     expect(box.left).toBeGreaterThanOrEqual(line.left);
-    expect(box.right).toBeLessThanOrEqual(reset.left);
+    expect(box.right).toBeLessThanOrEqual(line.right);
     expect(reset.right).toBeLessThanOrEqual(line.right);
-    expect(reset.top < box.bottom && reset.bottom > box.top).toBe(true);
-    expect(hourTop > monthTop).toBe(isStacked);
+    expect(reset.top >= box.bottom).toBe(isWrapped);
+    await userEvent.click(field.getByRole('spinbutton', {name: /hour/}));
+    await userEvent.keyboard('{ArrowUp}');
+    expect(
+      page
+        .getByRole('region', {name: `${name} line`})
+        .element()
+        .getBoundingClientRect()
+        .toJSON()
+    ).toEqual(restingBoxes[index]);
   }
-  await expect.element(screen.getByText('London')).toBeVisible();
+  const zone = page.getByText('Los Angeles').element().getBoundingClientRect();
+  const zonedField = page.getByRole('group', {name: 'Zoned'}).element().getBoundingClientRect();
+  const zonedReset = page.getByRole('button', {name: 'Reset Zoned'}).element().getBoundingClientRect();
+  expect(zone.top).toBeGreaterThanOrEqual(zonedField.bottom);
+  expect(zone.right).toBeLessThanOrEqual(zonedReset.left);
 });
 
 test('a time in a fixed zone marks today as that zone has it', async () => {

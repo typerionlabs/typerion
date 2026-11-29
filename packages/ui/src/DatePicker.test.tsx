@@ -361,7 +361,7 @@ test('every digit group of a date, a date and time and a range is a target of at
   expect(await findSmallTargets(screen.container)).toEqual([]);
 });
 
-test('stacked phone date fields fill the line up to Reset before and after waking', async () => {
+test('phone date fields fill their available line before and after waking', async () => {
   const opening = {width: window.innerWidth, height: window.innerHeight};
   onTestFinished(() => page.viewport(opening.width, opening.height));
   await page.viewport(PHONE_LINE_PX, 844);
@@ -377,7 +377,12 @@ test('stacked phone date fields fill the line up to Reset before and after wakin
     const line = reset.parentElement!;
     const field = line.firstElementChild!;
     const gap = Number.parseFloat(getComputedStyle(line).columnGap);
-    expect(field.getBoundingClientRect().right).toBeCloseTo(reset.getBoundingClientRect().left - gap, 1);
+    if (label === LIFT_OFF.label) {
+      expect(field.getBoundingClientRect().right).toBe(line.getBoundingClientRect().right);
+      expect(reset.getBoundingClientRect().top).toBeGreaterThanOrEqual(field.getBoundingClientRect().bottom);
+    } else {
+      expect(field.getBoundingClientRect().right).toBeCloseTo(reset.getBoundingClientRect().left - gap, 1);
+    }
     const before = field.getBoundingClientRect().width;
     await userEvent.click(screen.getByRole('button', {name: `Calendar ${label}`}));
     await expect.element(screen.getByRole('dialog')).toBeVisible();

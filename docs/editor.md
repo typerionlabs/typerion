@@ -142,6 +142,8 @@ title follows the toggle instead. The real toggle and brand keep their final pla
 Hover and keyboard focus belong to each control: the logo link underlines its wordmark on hover
 and keeps its link focus ring. Neither state brightens the neighbouring sidebar toggle.
 The toggle keeps its own button feedback and a separate 44 px touch target.
+Standalone page bars use the same `SidebarBrand` link, including its underline, focus ring and touch
+target. Their caller supplies the destination, so an agent site's logo can stay on that site.
 The toggle, mark, wordmark capitals, notebook title, save status and right-side controls share one
 vertical center on desktop and phone. The brand wrapper uses flex layout to avoid an inline baseline
 gap, and the wordmark trims to its cap height where the browser supports `text-box`.

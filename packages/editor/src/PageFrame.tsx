@@ -4,7 +4,6 @@ import {
   computeThemeToggleLabel,
   Icon,
   IconButton,
-  Link,
   Menu,
   MenuItem,
   RadioMenuSection,
@@ -15,8 +14,7 @@ import {
   themeDarkGlyph,
   themeLightGlyph,
   useIntentPreparation,
-  useShownTheme,
-  Wordmark
+  useShownTheme
 } from '@typerionlabs/ui';
 import type {RadioMenuSectionProps} from '@typerionlabs/ui';
 import {useContext, useEffect, useLayoutEffect, useRef, useState} from 'react';
@@ -25,6 +23,7 @@ import type {ReactNode, RefObject} from 'react';
 import {useApp} from '#/AppProvider.tsx';
 import {MODE_OPTIONS, ModeSwitch} from '#/ModeSwitch.tsx';
 import {ShellContext} from '#/shellContext.ts';
+import {SidebarBrand} from '#/SidebarBrand.tsx';
 import {SidebarToggle} from '#/SidebarToggle.tsx';
 import type {NotebookMode, PageAction, PageFrameProps, PageModes} from '#/types/chrome.ts';
 import {css, cva} from '#styled-system/css/index.js';
@@ -144,13 +143,7 @@ function BarStart({
     return (
       <div className={barStart}>
         <BarName titleMenu={titleMenu} status={status} />
-        {titleMenu === undefined && (
-          <div className={wordmark}>
-            <Link href={homeHref} aria-label="Typerion">
-              <Wordmark />
-            </Link>
-          </div>
-        )}
+        {titleMenu === undefined && <SidebarBrand home={homeHref} />}
       </div>
     );
   }
@@ -439,14 +432,6 @@ const overflow = cva({
         [FAILED_BAR]: {'@pageBar/pageEndFailedWideDown': {display: 'flex'}}
       }
     }
-  }
-});
-const wordmark = css({
-  '& > a': {
-    display: 'flex',
-    alignItems: 'center',
-    color: 'text',
-    textDecoration: 'none'
   }
 });
 
