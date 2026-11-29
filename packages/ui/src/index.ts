@@ -167,6 +167,12 @@ export {TabBar} from '#/TabBar.tsx';
 export type {Tab, TabBarProps} from '#/TabBar.tsx';
 export {TextField} from '#/TextField.tsx';
 export type {TextFieldProps} from '#/TextField.tsx';
+export {TextAreaField} from '#/TextAreaField.tsx';
+export type {TextAreaFieldProps} from '#/TextAreaField.tsx';
+export {EmailField} from '#/EmailField.tsx';
+export type {EmailFieldProps} from '#/EmailField.tsx';
+export {PasswordField} from '#/PasswordField.tsx';
+export type {PasswordFieldProps} from '#/PasswordField.tsx';
 export {TextInput} from '#/TextInput.tsx';
 export {TextArea} from '#/TextArea.tsx';
 export {

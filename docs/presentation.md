@@ -15,6 +15,14 @@ accessible description before opening and stays open after a press.
 Both have component-named Storybook entries. `Button` and `IconButton` expose only visual emphasis
 through `variant`, not these compositions.
 
+## Text entry fields
+
+`TextField` contains a single-line text input. Use `TextAreaField` for multiline text, `EmailField`
+for native email validation and `PasswordField` for masked text. They share the same field frame,
+label, description, problem and pre-hydration input adoption. Only `TextAreaField` accepts `rows`.
+None accepts `type`. Every caller supplies `autoComplete`, including the password form's choice
+of `current-password` or `new-password`.
+
 ## Notebook presentation
 
 Edit and Preview share the same running notebook. Switching with the mode control or Mod+E keeps
