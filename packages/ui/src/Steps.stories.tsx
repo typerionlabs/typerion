@@ -28,7 +28,7 @@ export const Failed: Story = {
     steps: [
       {label: 'Sending', state: 'done'},
       {label: 'Checking', state: 'done'},
-      {label: 'Building', state: 'failed', message: 'The compiler is unavailable. Try publishing again.'},
+      {label: 'Building', state: 'failed', message: 'Publishing failed on our side. Try again.'},
       {label: 'Publishing', state: 'not-started'}
     ]
   }
