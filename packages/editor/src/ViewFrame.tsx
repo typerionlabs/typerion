@@ -241,9 +241,7 @@ function NotDrawn({placeholder}: {placeholder: ViewPlaceholder}) {
   // A status, so a screen reader that reaches the box hears what is coming rather than nothing.
   return (
     <p className={notDrawn} role="status">
-      <PendingLabel isPending placement="leading">
-        {LOADING}
-      </PendingLabel>
+      <PendingLabel isPending>{LOADING}</PendingLabel>
     </p>
   );
 }

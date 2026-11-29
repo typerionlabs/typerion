@@ -60,6 +60,10 @@ start. `PendingLabel` is for a text status outside a button.
 Ordinary labels keep their text and icons in the button's own flex row, including while pending, so
 truncation, wrapping and caller-owned alignment keep the same layout.
 
+`PendingLabel` uses a leading spinner and keeps its slot when `isPending` becomes `false`.
+Unchanged text and neighboring controls stay still. It has no placement variant.
+The caller owns the status text, its containing layout and its announcement.
+
 ## Copy blocks
 
 `CopyBlock` shows selectable text with a quiet copy button. Every block uses the same button treatment.
