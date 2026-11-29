@@ -35,6 +35,7 @@ const WEBKIT_SUITES = [
   'src/ChartData.test.tsx',
   // Phone table geometry depends on each engine's intrinsic sizing and footer wrapping.
   'src/DataTable.test.tsx',
+  'src/RowSelection.test.tsx',
   // A menu's focus and dismissal follow each engine's own focus rules.
   'src/NotebookMenu.test.tsx',
   // Phones hand the early drawer over in WebKit, whose focus may leave an element as it turns inert.
