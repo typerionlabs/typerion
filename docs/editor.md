@@ -126,6 +126,11 @@ reserves its width before the page draws. Blocked storage falls back to the page
 Replaying the reader's root bootstrap during hydration preserves an app page's already chosen default.
 Phones always start with their temporary drawer closed. Theme stays in the top bar, and page actions
 fold into More actions when the bar narrows.
+
+`SidebarToggle` is the page trigger. `SidebarColumnToggle` contains the column's native hide
+control and early phone-drawer close. `SidebarDrawerCloseButton` contains the enclosing sheet's
+close button. `SidebarContents` receives its control as content, not a placement selector.
+
 Pressing a sidebar toggle moves focus to its visible counterpart. Mod+B keeps focus in the page.
 The quiet sidebar toggle stays at the far left of the top row, centered over the New notebook and
 Open notebook icons. Its box stays fixed when the column or phone drawer opens and closes.

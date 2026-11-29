@@ -6,8 +6,8 @@ import {userEvent} from 'vitest/browser';
 
 import {ShellContext} from '#/shellContext.ts';
 import {SidebarBrand} from '#/SidebarBrand.tsx';
+import {SidebarColumnToggle} from '#/SidebarColumnToggle.tsx';
 import {brandRow} from '#/sidebarStyles.ts';
-import {SidebarToggle} from '#/SidebarToggle.tsx';
 
 /*
  * Tests.
@@ -31,7 +31,7 @@ for (const theme of ['light', 'dark'] as const) {
         }}
       >
         <div className={brandRow}>
-          <SidebarToggle placement="sidebar" />
+          <SidebarColumnToggle />
           <SidebarBrand home="/" />
         </div>
       </ShellContext>

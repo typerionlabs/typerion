@@ -774,7 +774,7 @@ function Route({host}: {host: EditorHost}) {
       <AppProvider host={host} queryClient={queryClient}>
         <AppShell currentId={id}>
           <main>
-            <SidebarToggle placement="page" />
+            <SidebarToggle />
             <h1>{pathname}</h1>
           </main>
         </AppShell>

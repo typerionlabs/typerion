@@ -14,6 +14,7 @@ import {computeNotebookList, NOTEBOOKS_QUERY_KEY} from '#/lib/notebookList.ts';
 import {ShellContext} from '#/shellContext.ts';
 import {ShellLayout} from '#/ShellLayout.tsx';
 import {focusSidebarToggle, SHELL_SCRIPT, SIDEBAR_CHROME, SIDEBAR_HOTKEY} from '#/shellScript.ts';
+import {SidebarColumnToggle} from '#/SidebarColumnToggle.tsx';
 import {SidebarContents} from '#/SidebarContents.tsx';
 import {useAppDispatch, useAppSelector, useAppStore} from '#/state/app.ts';
 import type {AppState} from '#/state/app.ts';
@@ -140,7 +141,7 @@ function ShellBody({
   sidebarMount: DeferredSidebarProps | undefined;
   children: ReactNode;
 }) {
-  const sidebar = <SidebarContents placement="sidebar" currentId={currentId} groups={groups} />;
+  const sidebar = <SidebarContents control={<SidebarColumnToggle />} currentId={currentId} groups={groups} />;
   if (sidebarMount !== undefined) {
     return createPortal(sidebar, sidebarMount.target);
   }

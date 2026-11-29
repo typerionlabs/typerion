@@ -156,7 +156,7 @@ function BarStart({
   }
   return (
     <div className={barStart}>
-      <SidebarToggle placement="page" />
+      <SidebarToggle />
       <BarName titleMenu={titleMenu} status={status} />
       {titleMenu === undefined && titleVisibility !== 'hidden' && <span className={barTitle}>{title}</span>}
     </div>

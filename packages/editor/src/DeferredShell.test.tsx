@@ -38,7 +38,7 @@ test('the server keeps sidebar contents outside the reader render', () => {
   renderToString(
     <DeferredShell Sidebar={lazy(load)} Script={Script}>
       <header data-page-bar>
-        <SidebarToggle placement="page" />
+        <SidebarToggle />
       </header>
       <h1>Tides</h1>
     </DeferredShell>
@@ -72,7 +72,7 @@ test.each(['pointer', 'keyboard'] as const)(
     const screen = await render(
       <DeferredShell Sidebar={lazy(() => pending.promise)} Script={Script}>
         <header data-page-bar>
-          <SidebarToggle placement="page" />
+          <SidebarToggle />
         </header>
       </DeferredShell>
     );
@@ -141,7 +141,7 @@ test.each(['hover', 'focus', 'touch', 'idle'] as const)(
     const screen = await render(
       <DeferredShell Sidebar={SidebarContents} Script={Script}>
         <header data-page-bar>
-          <SidebarToggle placement="page" />
+          <SidebarToggle />
         </header>
         <input aria-label="Reader note" />
       </DeferredShell>
@@ -195,7 +195,7 @@ test('opening the deferred sidebar keeps the reader mounted and hands the drawer
     <DeferredShell Sidebar={lazy(async () => ({default: Sidebar}))} Script={Script}>
       <main>
         <header data-page-bar>
-          <SidebarToggle placement="page" />
+          <SidebarToggle />
         </header>
         <input aria-label="Reader note" defaultValue="Keep this" />
       </main>
@@ -271,7 +271,7 @@ test.each(['default', 'grouped'] as const)(
       <DeferredShell Sidebar={lazy(() => pending.promise)} Script={Script}>
         <main>
           <header data-page-bar>
-            <SidebarToggle placement="page" />
+            <SidebarToggle />
           </header>
           Reader
         </main>
