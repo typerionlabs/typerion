@@ -8,6 +8,10 @@ import {focusByKeyboard, hoverFirst, pressFirst} from '#/storybook.fixture.tsx';
  * Constants.
  */
 
+const PREVIEW_SOURCE = `data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630"/>'
+)}`;
+
 const meta = {
   title: 'UI/Card',
   component: Card,
@@ -42,5 +46,5 @@ export const Focused: Story = {play: focusByKeyboard};
 
 /** Stands in for a recorded preview image, at the size every preview is recorded at, with nothing drawn. */
 function Preview() {
-  return <img alt="" width={1200} height={630} />;
+  return <img alt="" src={PREVIEW_SOURCE} width={1200} height={630} />;
 }
