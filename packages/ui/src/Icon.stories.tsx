@@ -28,7 +28,14 @@ type Story = StoryObj<typeof meta>;
 export const Decorative: Story = {};
 
 /** Standing alone as an image with its own name. */
-export const Labelled: Story = {args: {label: 'Settings'}};
+export const Labeled: Story = {
+  args: {label: 'Settings'},
+  render: args => (
+    <Example label={args.label === undefined ? 'Decorative' : `Accessible name: ${args.label}`}>
+      <Icon {...args} />
+    </Example>
+  )
+};
 
 export const Sizes: Story = {
   parameters: {controls: {disable: true}},

@@ -17,6 +17,11 @@ accessible description before opening and stays open after a press.
 Both have component-named Storybook entries. `Button` and `IconButton` expose only visual emphasis
 through `variant`, not these compositions.
 
+## Icon names
+
+An `Icon` without `label` is decorative. With `label` it is a named image, not visible text.
+The `Labeled` story captions that accessible name outside the icon so the distinction can be seen.
+
 ## Menu sections
 
 `Menu` and `MenuSection` hold actions. `RadioMenuSection` holds one choice with `menuitemradio` rows
