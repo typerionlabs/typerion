@@ -24,19 +24,14 @@ const EDIT_PATH = /\/drafts\/[a-z2-7]+\/edit$/;
  */
 
 test('a checker that failed to load once checks afresh when a cell is run', async ({page}) => {
-  const failures = {left: 1};
-  await page.route(CHECKER_WORKER, route => {
-    if (failures.left === 0) {
-      return route.fallback();
-    }
-    failures.left -= 1;
-    return route.abort();
-  });
+  // Development effect replay can replace the first worker before it reports the outage.
+  await page.route(CHECKER_WORKER, route => route.abort());
   await openNewNotebook(page);
 
   await expect(page.getByRole('status').filter({hasText: UNANSWERED})).toBeVisible();
   await expect(page.getByRole('button', {name: 'Check again', exact: true})).toBeVisible();
 
+  await page.unroute(CHECKER_WORKER);
   await page.getByRole('button', {name: 'Run cell cell-1'}).click();
   await expect(
     page.getByRole('status').filter({has: page.getByText(/^No type errors · \d+ ms$/)})

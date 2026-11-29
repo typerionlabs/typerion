@@ -265,7 +265,10 @@ export function createNotebookLanguage(
         if (hover === undefined || signal.aborted) {
           return undefined;
         }
-        const definition = await checker.definition(ask(readName(), source, offset), {signal});
+        const definition = await checker.definition(ask(readName(), source, offset), {
+          signal,
+          purpose: 'hover'
+        });
         if (signal.aborted) {
           return undefined;
         }

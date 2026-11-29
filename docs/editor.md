@@ -47,6 +47,10 @@ editable fields' line boxes, padding and borders. An uncached title cannot reser
 The live code editor resolves its initial line metrics before first paint, so line numbers do not
 drop into the content padding a frame later.
 
+New text and data notebooks prepare their first content before navigation. Grid naming comes from
+`format/data`, and draft fields share a checker-free holds context. Warming that content never loads
+the checker into an article page, even through a later dynamic import.
+
 New notebook and Open keep their labels, colors and geometry from first paint through hydration.
 Shared buttons remember an early press and act on it once when ready, including menus and client-only
 forms. Native links navigate immediately, and Open uses the browser's file picker before hydration.
@@ -206,6 +210,9 @@ share their symbol actions below the documentation: Go to definition (`F12`), Fi
 has no symbol actions. Shortcut hints use the same platform-aware display as UI tooltips.
 CodeMirror owns hover placement, pointer travel into the tooltip and dismissal. Documentation
 stays selectable, modifier-click still follows definitions, and the browser keeps its context menu.
+Hover action checks and definition navigation use separate checker request lanes. Moving the pointer
+cannot cancel a pending `F12`, modifier-click or Go to definition action. Newer requests still replace
+older requests within each lane.
 Bare `Unknown`, `Any`, `any` and empty documentation stay hidden, without removing available
 symbol actions. A signature or authored documentation containing those types still appears.
 Action labels and right-aligned shortcut hints share columns with the menu trailing-gap token.

@@ -18,6 +18,10 @@ Before measuring a restored notebook's reload paints, wait for the initial check
 the saved draft. WebKit can log a navigation-cancelled checker download as an access-control error.
 Keep the console guard strict rather than filtering that error.
 
+Checker recovery specs keep the worker unavailable until the recovery action. A freshly seeded
+notebook can start checking before React's development effect replay replaces its first worker.
+Aborting one request can hit that discarded worker instead of the checker whose status is shown.
+
 The dependency graph explains the wider coverage: `runtime` consumes `ui` and `compiler`.
 `editor` and both apps consume `runtime`'s built pages, so those consumers belong in CI's full run,
 even when a local change needs only a component's tests.
@@ -164,6 +168,11 @@ a sandbox page is missing.
 `ui` and editor touch tests, `*.touch.test.ts(x)`, run in a `chromium-touch` instance that is a
 touch screen from its first page. On Linux, a page switched to touch partway never gets a fine
 pointer back.
+
+Coordinate-based touch input needs a painted target. After mounting an overlay, wait through two
+animation frames before tapping its controls. DOM visibility and focus can settle before Chromium's
+native touch hit testing sees the overlay.
+
 The editor's field checks render real controls, including text and numeric column filters, and
 require at least 16 px text on coarse pointers to prevent Safari's field-focus zoom.
 

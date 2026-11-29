@@ -22,7 +22,11 @@ const meta = {
     <MenuTrigger>
       <Button>Actions</Button>
       <Menu>
-        <MenuItem {...args} />
+        {args.labelOverflow === 'truncates' ? (
+          <MenuItem {...args} labelOverflow="truncates" />
+        ) : (
+          <MenuItem {...args} labelOverflow="wraps" />
+        )}
       </Menu>
     </MenuTrigger>
   ),

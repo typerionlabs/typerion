@@ -78,6 +78,13 @@ const DATE_ONLY_LENGTH = 10;
 /** A key column has no limit, since its union is what catches a misspelled key. */
 const MAX_SET_VALUES = 20;
 
+export const DATA_KEY_LOOKUP = 'byKey';
+
+const LOOKUP_PREFIX = 'by';
+
+/** A header that is already a name, and a type name derived from one, which `_1` is not. */
+const IDENTIFIER_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
 const KIND_PLURALS: Readonly<Record<DataColumnType, string>> = {
   number: 'numbers',
   text: 'texts',
@@ -98,6 +105,32 @@ const KIND_ORDER: readonly DataColumnType[] = ['text', 'number', 'date', 'boolea
 /*
  * Helpers.
  */
+
+/**
+ * The lookup a key column names for itself, as `byName` for `name`, or `undefined` when its header
+ * names none or names `byKey` itself.
+ */
+export function computeKeyLookupName(column: string): string | undefined {
+  const typeName = computeColumnTypeName(column);
+  if (typeName === undefined) {
+    return undefined;
+  }
+  const lookup = `${LOOKUP_PREFIX}${typeName}`;
+  return lookup === DATA_KEY_LOOKUP ? undefined : lookup;
+}
+
+/** The name a column gives its values, as `StarName` for `star_name`, if its header is a name. */
+export function computeColumnTypeName(column: string): string | undefined {
+  if (!IDENTIFIER_PATTERN.test(column)) {
+    return undefined;
+  }
+  const typeName = column
+    .split('_')
+    .filter(part => part !== '')
+    .map(part => `${part.charAt(0).toUpperCase()}${part.slice(1)}`)
+    .join('');
+  return IDENTIFIER_PATTERN.test(typeName) ? typeName : undefined;
+}
 
 export function readDataTable(cell: DataSettings & Pick<DataCell, 'name' | 'source'>): DataTable {
   const parsed = parseCsv(cell.source);

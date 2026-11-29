@@ -1,17 +1,27 @@
 import '#/index.css';
 import {useState} from 'react';
-import {expect, test} from 'vitest';
+import {expect, onTestFinished, test} from 'vitest';
 import {render} from 'vitest-browser-react';
+import {page} from 'vitest/browser';
 
 import {Button} from '#/Button.tsx';
 import {Dialog} from '#/Dialog.tsx';
 import {tapFinger} from '#/pointer.fixture.ts';
 
 /*
+ * Constants.
+ */
+
+const PHONE = {width: 414, height: 896};
+
+/*
  * Tests.
  */
 
 test('a tap opens a named dialog without a keyboard ring or close tooltip', async () => {
+  const {innerWidth, innerHeight} = window;
+  await page.viewport(PHONE.width, PHONE.height);
+  onTestFinished(() => page.viewport(innerWidth, innerHeight));
   const screen = await render(<DetailsDemo />);
   await tapFinger(screen.getByRole('button', {name: 'Details'}).element());
   await expect.element(screen.getByRole('dialog', {name: 'Details'})).toBeVisible();
@@ -19,6 +29,9 @@ test('a tap opens a named dialog without a keyboard ring or close tooltip', asyn
   await expect.element(close).toHaveFocus();
   expect(getComputedStyle(close.element()).outlineStyle).toBe('none');
   await expect.element(screen.getByRole('tooltip', {includeHidden: true})).not.toBeInTheDocument();
+  // Native touch hit testing needs a painted overlay, not just its focused DOM.
+  await new Promise(requestAnimationFrame);
+  await new Promise(requestAnimationFrame);
   await tapFinger(close.element());
   await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
 });

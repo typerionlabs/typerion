@@ -1,7 +1,8 @@
 import type {CellEdit, CellSpan, DefinitionTarget} from '@typerionlabs/compiler';
+import {createNotebookChecker} from '@typerionlabs/compiler/browser';
 import type {LanguageOutcome, NotebookChecker} from '@typerionlabs/compiler/browser';
 import type {Cell, Notebook} from '@typerionlabs/format';
-import {expect, test, vi} from 'vitest';
+import {expect, onTestFinished, test, vi} from 'vitest';
 
 import {createDeferred} from '#/async.fixture.ts';
 import {searchNoNodes} from '#/host.fixture.ts';
@@ -206,6 +207,40 @@ test.each([
   }
 );
 
+test('a hover finishing during definition navigation preserves both the target and its actions', async () => {
+  const checker = createNotebookChecker({resolve: async () => ({kind: 'missing'})});
+  const hovered = createDeferred<void>();
+  const releaseHover = createDeferred<void>();
+  onTestFinished(() => {
+    releaseHover.resolve();
+    checker.dispose();
+  });
+  const {service, calls} = setUp({
+    checker: {
+      ...checker,
+      hover: async (...args) => {
+        const answer = await checker.hover(...args);
+        hovered.resolve();
+        await releaseHover.promise;
+        return answer;
+      },
+      definition: (...args) => {
+        const answer = checker.definition(...args);
+        if (args[1]?.purpose !== 'hover') {
+          releaseHover.resolve();
+        }
+        return answer;
+      }
+    }
+  });
+  const hover = service.hover(USE, 50);
+  await hovered.promise;
+  await service.goToDefinition(USE, 50);
+
+  expect(calls.reveals).toEqual([['config', {from: 13, to: 18}]]);
+  expect(await hover).toMatchObject({hasDefinition: true});
+});
+
 test('an R hover keeps its runtime answer alive while checking its source definition', async () => {
   const askR = vi.fn<LanguagePage['askR']>(async () => ({kind: 'hover', summary: ' num 3'}));
   const {language, checker} = setUp({
@@ -283,6 +318,7 @@ test('cancelling a definition releases its window even if the checker returns an
 
 /** The `use` cell's service over a checker answering as `answers` say, and what it asked of the page. */
 function setUp(answers: {
+  readonly checker?: NotebookChecker;
   readonly rename?: LanguageOutcome<unknown>;
   readonly definition?: () => LanguageOutcome<unknown> | Promise<LanguageOutcome<unknown>>;
   readonly hover?: (options: {readonly signal: AbortSignal}) => Promise<LanguageOutcome<unknown>>;
@@ -290,11 +326,13 @@ function setUp(answers: {
 }) {
   const sources = new Map(NOTEBOOK.cells.map(cell => [cell.name, cell.source]));
   const calls: Calls = {edits: [], reveals: []};
-  const checker = {
-    rename: vi.fn(() => Promise.resolve(answers.rename)),
-    definition: vi.fn(() => Promise.resolve(answers.definition?.())),
-    hover: vi.fn((_at: unknown, options: {readonly signal: AbortSignal}) => answers.hover?.(options))
-  } as unknown as NotebookChecker;
+  const checker =
+    answers.checker ??
+    ({
+      rename: vi.fn(() => Promise.resolve(answers.rename)),
+      definition: vi.fn(() => Promise.resolve(answers.definition?.())),
+      hover: vi.fn((_at: unknown, options: {readonly signal: AbortSignal}) => answers.hover?.(options))
+    } as unknown as NotebookChecker);
   const language = createNotebookLanguage(checker, searchNoNodes);
   const navigation = {
     open: vi.fn(

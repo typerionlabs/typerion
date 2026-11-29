@@ -1272,6 +1272,50 @@ number: int = "not an integer"
     expect(await signatureHelp).toEqual({kind: 'answered', value: undefined});
   });
 
+  it.each(['navigation', 'hover'] as const)(
+    'a %s definition and the other purpose both keep their answers',
+    async purpose => {
+      const silent = createSilentWorker();
+      checker = createCheckerClient(() => silent, resolveConstants);
+      const targets = [{kind: 'cell', cell: 'speed', from: 0, to: 5}] as const;
+      const first = checker.definition(AT, {purpose});
+      const second = checker.definition(AT, {purpose: purpose === 'hover' ? 'navigation' : 'hover'});
+
+      for (const request of silent.sent) {
+        if (request.kind === 'ask') {
+          silent.reply({kind: 'answered', id: request.id, answer: {feature: 'definition', value: targets}});
+        }
+      }
+
+      expect(await Promise.all([first, second])).toEqual([
+        {kind: 'answered', value: targets},
+        {kind: 'answered', value: targets}
+      ]);
+    }
+  );
+
+  it.each(['navigation', 'hover'] as const)(
+    'a newer %s definition replaces only its own purpose',
+    async purpose => {
+      const silent = createSilentWorker();
+      checker = createCheckerClient(() => silent, resolveConstants);
+      const replaced = checker.definition(AT, {purpose});
+      const independent = checker.definition(AT, {purpose: purpose === 'hover' ? 'navigation' : 'hover'});
+      const latest = checker.definition({...AT, offset: AT.offset + 1}, {purpose});
+      const targets = [{kind: 'cell', cell: 'speed', from: 0, to: 5}] as const;
+
+      for (const request of silent.sent) {
+        if (request.kind === 'ask') {
+          silent.reply({kind: 'answered', id: request.id, answer: {feature: 'definition', value: targets}});
+        }
+      }
+
+      expect(await replaced).toEqual({kind: 'cancelled'});
+      expect(await independent).toEqual({kind: 'answered', value: targets});
+      expect(await latest).toEqual({kind: 'answered', value: targets});
+    }
+  );
+
   it("cancels a question when the caller's signal aborts, and drops the worker's late answer", async () => {
     const silent = createSilentWorker();
     checker = createCheckerClient(() => silent, resolveConstants);

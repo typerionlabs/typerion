@@ -2,6 +2,12 @@
 
 Component contracts for workspace consumers. Run `bun run storybook` from the repository root to try the components. See [presentation](../../docs/presentation.md) for app composition and [editor hosts](../../docs/extending.md) for extension points.
 
+## Menu labels
+
+`MenuItem` wraps action labels and truncates data labels with `labelOverflow="truncates"`.
+Stories render each overflow variant explicitly so Panda extracts both, including when a Storybook
+control chooses the variant at runtime.
+
 ## Sheets
 
 Closing a `Sheet` lets the page receive its next swipe while the exit slide finishes.
