@@ -15,6 +15,10 @@ editor keymap against the descriptions in both directions. Contextual dismissal 
 documentation and parameter gestures stay out of the list. Find and Select next match are not
 installed editor commands, so the list does not advertise them.
 
+Icon controls serialize parsed bindings directly for `aria-keyshortcuts`. Display formatting and its
+platform labels load with `KeyboardShortcut`, behind tooltip, menu and dialog boundaries, not with a
+published reader's first view.
+
 Dialogs and sheets use React Aria's initial container focus unless a child explicitly requests
 autofocus. Confirmations keep initial focus on their safe cancel action. Keyboard focus rings remain
 visible, and icon buttons show their names on deliberate keyboard focus or hover.
