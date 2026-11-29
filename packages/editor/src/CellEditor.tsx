@@ -133,11 +133,6 @@ export function CellEditor({
           )}
         </div>
       </ExampleEditor>
-      {isLoadingBindings && (
-        <p className={standIn} role="status">
-          Loading Vim key bindings…
-        </p>
-      )}
       {keyBindings.problem !== undefined && (
         <p className={standIn} role="alert">
           {keyBindings.problem}
