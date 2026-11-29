@@ -94,6 +94,7 @@ test('a conflict keeps journaling this page’s text, and Keep mine saves it ove
   await saver.keepMine();
 
   expect(store.journal).toHaveBeenCalledWith('a', 'mine, edited', '1');
+  expect(store.save).toHaveBeenLastCalledWith('a', 'mine, edited', '7', {reason: 'conflict'});
   expect(states.at(-1)).toEqual({kind: 'saved'});
 });
 
@@ -110,6 +111,7 @@ test('serialization errors during Keep mine preserve the conflict and allow a co
 
   saver.edit(() => 'corrected');
   await saver.keepMine();
+  expect(store.save).toHaveBeenLastCalledWith('a', 'corrected', '2', {reason: 'conflict'});
   expect(onState).toHaveBeenLastCalledWith({kind: 'saved'});
 });
 
@@ -122,10 +124,12 @@ test('a refused Keep mine preserves the conflict and allows a corrected retry', 
   const saver = createDraftSaver(store, {...OPENING, conflict: '2'}, onState, () => true);
   saver.edit(() => 'mine');
   await saver.keepMine();
+  expect(store.save).toHaveBeenLastCalledWith('a', 'mine', '2', {reason: 'conflict'});
   expect(onState).toHaveBeenLastCalledWith({kind: 'conflict', current: '2', problem: 'Not allowed.'});
 
   saver.edit(() => 'corrected');
   await saver.keepMine();
+  expect(store.save).toHaveBeenLastCalledWith('a', 'corrected', '2', {reason: 'conflict'});
   expect(onState).toHaveBeenLastCalledWith({kind: 'saved'});
 });
 

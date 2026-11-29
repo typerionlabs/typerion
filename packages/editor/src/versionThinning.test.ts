@@ -11,26 +11,93 @@ const HOUR_MS = 60 * 60 * 1_000;
 const DAY_MS = 24 * HOUR_MS;
 const WEEK_MS = 7 * DAY_MS;
 const NOW = Date.UTC(2026, 10, 29, 12);
+const CAPTURES_PER_WORKING_DAY = 48;
+const AUTOMATIC_INTERVAL_MS = HOUR_MS / 6;
+const CASES = [
+  {name: 'exactly 25', count: 25, step: 1, expected: 25},
+  {name: '26 in one hour', count: 26, step: 1, expected: 10},
+  {name: 'all in one hour', count: 40, step: 1, expected: 10},
+  {name: 'two working days of automatic captures', count: 96, step: undefined, expected: undefined}
+];
 
 /*
  * Tests.
  */
 
-test('a history below the cap retains every admitted state without mutation', () => {
+test.each(CASES)('$name preserves the dense tail and oldest within the cap', ({count, step, expected}) => {
   const versions = Object.freeze(
-    Array.from({length: MAX_NOTEBOOK_VERSIONS}, (_, index) => version(index, NOW))
+    Array.from({length: count}, (_, index) =>
+      version(index, step === undefined ? computeWorkingCaptureTime(index) : NOW + index * step)
+    )
   );
-  expect(thinNotebookVersions(versions)).toBe(versions);
-});
-
-test('overflow preserves the newest eight and the oldest, thinning dense hourly captures', () => {
-  const versions = Array.from({length: 40}, (_, index) => version(index, NOW + index));
   const kept = thinNotebookVersions(versions);
-  expect(kept.map(entry => entry.id)).toEqual(['0', '31', '32', '33', '34', '35', '36', '37', '38', '39']);
-  expect(versions.map(entry => entry.id)).toEqual(Array.from({length: 40}, (_, index) => String(index)));
+  expect(kept.length).toBeLessThanOrEqual(MAX_NOTEBOOK_VERSIONS);
+  if (expected !== undefined) {
+    expect(kept).toHaveLength(expected);
+  }
+  expect(kept[0]).toBe(versions[0]);
+  expect(kept.slice(-8)).toEqual(versions.slice(-8));
+  expect(thinNotebookVersions(kept)).toEqual(kept);
+  expect(versions).toHaveLength(count);
 });
 
-test('sparse history uses UTC hour, day and Monday week buckets, keeping the latest representative', () => {
+test.each(['conflict', 'other-writer'] as const)(
+  '25 quick %s captures cannot evict the preceding human capture, including when it is not the oldest',
+  reason => {
+    const original = [version(0, NOW - DAY_MS), version(1, NOW)];
+    const kept = Array.from({length: 25}, (_, index) => index).reduce<readonly NotebookVersion[]>(
+      (history, index) =>
+        thinNotebookVersions([...history, {...version(index + 2, NOW + index + 1), reason}]),
+      original
+    );
+    expect(kept.some(entry => entry.id === '1')).toBe(true);
+    expect(kept.some(entry => entry.id === '2')).toBe(true);
+    expect(kept.slice(-8).map(entry => entry.id)).toEqual(['19', '20', '21', '22', '23', '24', '25', '26']);
+    expect(kept.length).toBeLessThanOrEqual(MAX_NOTEBOOK_VERSIONS);
+  }
+);
+
+test('a sparse bucket prefers own work over newer intermediate other-writer captures', () => {
+  const versions = [
+    version(0, NOW - WEEK_MS),
+    version(1, NOW - HOUR_MS),
+    {...version(2, NOW - HOUR_MS + 1), reason: 'other-writer' as const},
+    ...Array.from({length: 25}, (_, index) => version(index + 3, NOW + index))
+  ];
+  const kept = thinNotebookVersions(versions);
+  expect(kept.some(entry => entry.id === '1')).toBe(true);
+  expect(kept.some(entry => entry.id === '2')).toBe(false);
+});
+
+test('two working days cannot crowd daily and weekly ranges out with hourly representatives', () => {
+  const older = [40 * DAY_MS, 22 * DAY_MS, 15 * DAY_MS, 6 * DAY_MS, 4 * DAY_MS, 2 * DAY_MS].map(
+    (age, index) => version(index, NOW - age)
+  );
+  const kept = Array.from({length: 96}, (_, index) => index).reduce<readonly NotebookVersion[]>(
+    (history, index) =>
+      thinNotebookVersions([...history, version(index + older.length, computeWorkingCaptureTime(index))]),
+    older
+  );
+  expect(kept.some(entry => entry.id === '1')).toBe(true);
+  expect(kept.some(entry => entry.id === '3')).toBe(true);
+  expect(kept.length).toBeLessThanOrEqual(MAX_NOTEBOOK_VERSIONS);
+});
+
+test('a full day of hourly candidates cannot consume the daily and weekly reservations', () => {
+  const weekly = Array.from({length: 6}, (_, index) => version(index, NOW - (7 - index) * WEEK_MS));
+  const daily = Array.from({length: 5}, (_, index) => version(index + 6, NOW - (6 - index) * DAY_MS));
+  const hourly = Array.from({length: 24}, (_, index) =>
+    version(index + 11, NOW - (24 - index) * HOUR_MS + HOUR_MS / 2)
+  );
+  const dense = Array.from({length: 8}, (_, index) => version(index + 35, NOW + index));
+  const kept = thinNotebookVersions([...weekly, ...daily, ...hourly, ...dense]);
+  expect(kept).toHaveLength(MAX_NOTEBOOK_VERSIONS);
+  expect(kept.filter(entry => daily.includes(entry))).toHaveLength(4);
+  expect(kept.filter(entry => weekly.includes(entry))).toHaveLength(5);
+  expect(kept.slice(-8)).toEqual(dense);
+});
+
+test('sparse history uses UTC hour, day and Monday week buckets with the latest own-work representative', () => {
   const ages = [
     40 * DAY_MS,
     22 * DAY_MS,
@@ -47,7 +114,7 @@ test('sparse history uses UTC hour, day and Monday week buckets, keeping the lat
   expect(kept.slice(-8)).toEqual(dense.slice(-8));
 });
 
-test('more distinct weekly buckets than slots drops older representatives before the oldest anchor', () => {
+test('weekly overflow drops older representatives before the oldest anchor', () => {
   const versions = Array.from({length: 50}, (_, index) => version(index, NOW - (50 - index) * WEEK_MS));
   const kept = thinNotebookVersions(versions);
   expect(kept).toHaveLength(MAX_NOTEBOOK_VERSIONS);
@@ -62,4 +129,12 @@ test('more distinct weekly buckets than slots drops older representatives before
 
 function version(index: number, capturedAt: number): NotebookVersion {
   return {id: String(index), capturedAt, reason: 'automatic'};
+}
+
+function computeWorkingCaptureTime(index: number): number {
+  return (
+    NOW +
+    Math.floor(index / CAPTURES_PER_WORKING_DAY) * DAY_MS +
+    (index % CAPTURES_PER_WORKING_DAY) * AUTOMATIC_INTERVAL_MS
+  );
 }

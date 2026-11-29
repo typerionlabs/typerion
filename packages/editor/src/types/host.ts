@@ -91,6 +91,7 @@ export type ChangeAuthor = {readonly name: string | undefined};
 /** Why source was captured, not a separate kind of version. */
 export type NotebookVersionReason = 'automatic' | 'before-revert' | 'revert' | 'conflict' | 'other-writer';
 
+/** Capture metadata never selects source: `save` keeps its predecessor, `capture` keeps its `text`. */
 export type NotebookVersionCapture = {
   readonly reason: NotebookVersionReason;
   readonly origin?: string;
@@ -100,8 +101,20 @@ export type NotebookVersionCapture = {
 export type NotebookVersion = NotebookVersionCapture & {
   readonly id: string;
   readonly capturedAt: number;
+  /** Lineage only. Thinning may remove the referenced source, including during this revert. */
   readonly revertedFrom?: string;
 };
+
+/** Expected storage refusals are answers, including for metadata and source reads. */
+export type NotebookVersionAnswer<Value> =
+  | {readonly kind: 'ok'; readonly value: Value}
+  | {readonly kind: 'refused'; readonly message: string};
+
+/** A capture leaves the draft and its concurrency token unchanged. */
+export type NotebookCaptureAnswer =
+  | {readonly kind: 'captured'}
+  | {readonly kind: 'conflict'; readonly current: string}
+  | {readonly kind: 'refused'; readonly message: string};
 
 /**
  * Optional whole-notebook source history. Version ids are independent of save concurrency tokens.
@@ -109,15 +122,15 @@ export type NotebookVersion = NotebookVersionCapture & {
  */
 export type NotebookVersions = {
   /** Oldest first, without loading source content. */
-  readonly list: (id: string) => Promise<readonly NotebookVersion[]>;
-  readonly read: (id: string, versionId: string) => Promise<string | undefined>;
-  /** Captures without changing the draft. A stale `over` conflicts and writes nothing. */
+  readonly list: (id: string) => Promise<NotebookVersionAnswer<readonly NotebookVersion[]>>;
+  readonly read: (id: string, versionId: string) => Promise<NotebookVersionAnswer<string | undefined>>;
+  /** Keeps exactly `text` for every reason. A stale `over` writes nothing. */
   readonly capture: (
     id: string,
     text: string,
     over: string,
     capture: NotebookVersionCapture
-  ) => Promise<SaveAnswer>;
+  ) => Promise<NotebookCaptureAnswer>;
   /** A failure preserves the draft and history. Callers save any live edits before reverting. */
   readonly revert: (id: string, versionId: string, over: string) => Promise<SaveAnswer>;
 };
@@ -166,7 +179,9 @@ export type NotebookStore = {
    * Writes canonical content. The active editor owns journal rebasing and cleanup. A save whose text
    * equals the stored version's answers `saved` with that version, whatever its base, so two editors
    * saving the same text converge instead of meeting a conflict.
-   * Automatic capture keeps the incoming text. Other capture reasons preserve the stored predecessor.
+   * Every reason captures the stored predecessor when due, not incoming `text`, which stays the draft.
+   * `automatic` follows the interval. `conflict` and `other-writer` bypass it, including without a page.
+   * A host forwarding a versions-capable store must forward the capture context as well.
    */
   readonly save: (
     id: string,

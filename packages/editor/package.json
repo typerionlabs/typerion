@@ -65,8 +65,7 @@
     },
     "./types": {
       "types": "./styled-system/types/index.d.ts"
-    },
-    "./versions": "./src/versions.ts"
+    }
   },
   "scripts": {
     "campaign": "node --import vite-plus/register --experimental-vm-modules src/runOrderings.campaign.ts",

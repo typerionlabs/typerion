@@ -189,9 +189,7 @@ export function createDraftSaver(
       state.error = undefined;
       state.failureRevision = undefined;
       markSaved(answer.version, text, journalCountAtStart);
-      if (answer.versionCaptureError !== undefined) {
-        console.warn('The draft was saved without a notebook version.', answer.versionCaptureError);
-      }
+      reportVersionCaptureError(answer.versionCaptureError);
       show({kind: 'saved'});
     } else if (answer.kind === 'conflict') {
       state.conflict = answer.current;
@@ -460,6 +458,13 @@ export function computeOpeningState(opening: NotebookOpening): SaveState {
     return {kind: 'conflict', current: opening.conflict, problem: undefined};
   }
   return opening.text === opening.savedText ? {kind: 'saved'} : {kind: 'saving'};
+}
+
+/** @sideEffect Reports a missing history capture without changing the confirmed draft's save state. */
+export function reportVersionCaptureError(error: string | undefined): void {
+  if (error !== undefined) {
+    console.warn('The draft was saved without a notebook version.', error);
+  }
 }
 
 function describeError(error: unknown): string {

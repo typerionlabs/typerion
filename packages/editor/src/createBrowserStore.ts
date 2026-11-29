@@ -19,7 +19,7 @@ import type {
   RemoveAnswer,
   SaveAnswer
 } from '#/types/host.ts';
-import {AUTOMATIC_VERSION_INTERVAL_MS, checkShouldCaptureVersion} from '#/versionCapture.ts';
+import {checkHasCaptureIntervalPassed, checkShouldCaptureVersion} from '#/versionCapture.ts';
 import {thinNotebookVersions} from '#/versionThinning.ts';
 
 /*
@@ -248,39 +248,48 @@ export function createBrowserStore(): NotebookStore {
       return saved.answer;
     },
     versions: {
-      list: id => withStore('readonly', store => listVersions(store, id)),
-      read: (id, versionId) => withStore('readonly', store => readVersionSource(store, id, versionId)),
+      list: id =>
+        answerVersionOperation(async () => ({
+          kind: 'ok' as const,
+          value: await withStore('readonly', store => listVersions(store, id))
+        })),
+      read: (id, versionId) =>
+        answerVersionOperation(async () => ({
+          kind: 'ok' as const,
+          value: await withStore('readonly', store => readVersionSource(store, id, versionId))
+        })),
       capture: async (id, text, over, capture) => {
         const title = await readTitle(text);
-        return withStore('readwrite', async store => {
-          const found = await readDraft(store, id);
-          if (found === undefined) {
-            return {kind: 'refused', message: 'The saved notebook is no longer available.'};
-          }
-          if (String(found.version) !== over) {
-            return {kind: 'conflict', current: String(found.version)};
-          }
-          await captureVersion(store, id, {text, title}, capture);
-          return {kind: 'saved', version: over};
+        return answerVersionOperation(async () => {
+          return withStore('readwrite', async store => {
+            const found = await readVersionDraft(store, id, over);
+            if ('kind' in found) {
+              return found;
+            }
+            await captureVersion(store, id, {text, title}, capture);
+            return {kind: 'captured'} as const;
+          });
         });
       },
       revert: async (id, versionId, over) => {
-        const saved = await withStore('readwrite', async store => {
-          const found = await readDraft(store, id);
-          if (found === undefined) {
-            throw new StoreRefusal('The saved notebook is no longer available.');
-          }
-          if (String(found.version) !== over) {
-            return {answer: {kind: 'conflict', current: String(found.version)} as const, draft: undefined};
-          }
-          const source = await readVersionRecord(store, id, versionId);
-          if (source === undefined) {
-            throw new StoreRefusal('The notebook version is no longer available.');
-          }
-          await captureVersion(store, id, found, {reason: 'before-revert'});
-          await captureVersion(store, id, source, {reason: 'revert'}, versionId);
-          return saveDraft(store, {id, ...source}, over);
+        const saved = await answerVersionOperation(async () => {
+          return withStore('readwrite', async store => {
+            const found = await readVersionDraft(store, id, over);
+            if ('kind' in found) {
+              return found;
+            }
+            const source = await readVersionRecord(store, id, versionId);
+            if (source === undefined) {
+              return {kind: 'refused', message: 'The notebook version is no longer available.'} as const;
+            }
+            await captureVersion(store, id, found, {reason: 'before-revert'});
+            await captureVersion(store, id, source, {reason: 'revert'}, versionId);
+            return saveDraft(store, {id, text: source.text, title: source.title}, over);
+          });
         });
+        if ('kind' in saved) {
+          return saved;
+        }
         if (saved.draft !== undefined) {
           updateKeptList(id, computeSummary(saved.draft));
           announce();
@@ -610,6 +619,22 @@ async function readVersionSource(
   return (await readVersionRecord(store, id, versionId))?.text;
 }
 
+/** Checks the same authoritative draft fence for every history mutation. */
+async function readVersionDraft(
+  store: IDBObjectStore,
+  id: string,
+  over: string
+): Promise<Draft | Extract<SaveAnswer, {kind: 'refused' | 'conflict'}>> {
+  const found = await readDraft(store, id);
+  if (found === undefined) {
+    return {kind: 'refused', message: 'The saved notebook is no longer available.'};
+  }
+  if (String(found.version) !== over) {
+    return {kind: 'conflict', current: String(found.version)};
+  }
+  return found;
+}
+
 /** @sideEffect Captures source and metadata, then thins both in the caller's transaction. */
 async function captureVersion(
   store: IDBObjectStore,
@@ -621,11 +646,7 @@ async function captureVersion(
   const versions = await listVersions(store, id);
   const last = versions.at(-1);
   const now = Date.now();
-  if (
-    last !== undefined &&
-    capture.reason === 'automatic' &&
-    now - last.capturedAt < AUTOMATIC_VERSION_INTERVAL_MS
-  ) {
+  if (capture.reason === 'automatic' && !checkHasCaptureIntervalPassed(last?.capturedAt, now)) {
     return;
   }
   const previous = await readCapturePredecessor(store, id, last);
@@ -633,7 +654,13 @@ async function captureVersion(
     return;
   }
   const sequence = Number(last?.id ?? 0) + 1;
-  const version: NotebookVersion = {id: String(sequence), capturedAt: now, ...capture, revertedFrom};
+  const version: NotebookVersion = {
+    id: String(sequence),
+    capturedAt: now,
+    reason: capture.reason,
+    origin: capture.origin,
+    revertedFrom
+  };
   const history = versionStore(store);
   await request(history.add(version, [id, 'metadata', sequence]));
   await request(history.add({text: source.text, title: source.title}, [id, 'source', sequence]));
@@ -692,8 +719,7 @@ async function saveDraft(
   }
   if (versioning !== undefined) {
     versioning.attempt.hasCapture = true;
-    const source = versioning.capture.reason === 'automatic' ? {text, title} : found;
-    await captureVersion(store, id, source, versioning.capture);
+    await captureVersion(store, id, found, versioning.capture);
   }
   const draft = {...found, text, title, editedAt: Date.now(), version: found.version + 1};
   await request(store.put(draft));
@@ -788,10 +814,19 @@ async function withStore<Result>(
   work: (store: IDBObjectStore) => Promise<Result>
 ): Promise<Result> {
   const database = await openDatabase();
+  const state = {hasMoved: false};
+  database.addEventListener('versionchange', () => {
+    state.hasMoved = true;
+    database.close();
+  });
   try {
-    return await runInStore(database, mode, work);
+    const result = await runInStore(database, mode, work);
+    if (state.hasMoved) {
+      throw new StoreRefusal(REFUSED_STORAGE);
+    }
+    return result;
   } catch (error) {
-    throw checkIsQuotaError(error) ? new Error(STORAGE_FULL) : error;
+    throw checkIsQuotaError(error) ? new StoreRefusal(STORAGE_FULL) : error;
   } finally {
     database.close();
   }
@@ -861,13 +896,19 @@ function openDatabase(): Promise<IDBDatabase> {
       return;
     }
     opening.addEventListener('upgradeneeded', event => {
-      if (event.oldVersion === 0) {
+      if (event.oldVersion < 1) {
         opening.result.createObjectStore(STORE_NAME, {keyPath: 'id'});
       }
-      opening.result.createObjectStore(VERSIONS_STORE_NAME);
+      if (event.oldVersion < 2) {
+        opening.result.createObjectStore(VERSIONS_STORE_NAME);
+      }
     });
     opening.addEventListener('success', () => resolve(opening.result));
     opening.addEventListener('error', () => {
+      if (opening.error?.name === 'VersionError') {
+        reject(new StoreRefusal(REFUSED_STORAGE));
+        return;
+      }
       const reason = opening.error === null ? '' : describeError(opening.error);
       reject(
         new StoreRefusal(
@@ -876,6 +917,20 @@ function openDatabase(): Promise<IDBDatabase> {
       );
     });
   });
+}
+
+/** @sideEffect Runs a versions operation, returning expected storage failures without throwing. */
+async function answerVersionOperation<Value>(
+  work: () => Promise<Value>
+): Promise<Value | {readonly kind: 'refused'; readonly message: string}> {
+  try {
+    return await work();
+  } catch (error) {
+    if (error instanceof StoreRefusal || error instanceof StorageBusy || error instanceof DOMException) {
+      return {kind: 'refused', message: describeError(error)};
+    }
+    throw error;
+  }
 }
 
 function request<Result>(pending: IDBRequest<Result>): Promise<Result> {

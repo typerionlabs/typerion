@@ -2,7 +2,7 @@ import {vi} from 'vitest';
 
 import {createDeferred} from '#/async.fixture.ts';
 import {createBrowserStore} from '#/createBrowserStore.ts';
-import type {NotebookStore} from '#/types/host.ts';
+import type {NotebookStore, NotebookVersionAnswer} from '#/types/host.ts';
 
 /*
  * Constants.
@@ -57,4 +57,15 @@ export function createClosedPageStore(): NotebookStore {
   } finally {
     request.mockRestore();
   }
+}
+
+/** Unwraps a successful history read so a refusal fails at the boundary. */
+export async function readVersionValue<Value>(
+  pending: Promise<NotebookVersionAnswer<Value>>
+): Promise<Value> {
+  const answer = await pending;
+  if (answer.kind === 'refused') {
+    throw new Error(answer.message);
+  }
+  return answer.value;
 }

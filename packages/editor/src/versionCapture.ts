@@ -26,7 +26,14 @@ export function checkShouldCaptureVersion({
   if (last?.text === text) {
     return false;
   }
-  return (
-    last === undefined || reason !== 'automatic' || now - last.capturedAt >= AUTOMATIC_VERSION_INTERVAL_MS
-  );
+  return reason !== 'automatic' || checkHasCaptureIntervalPassed(last?.capturedAt, now);
+}
+
+/** Clock rollback must not suspend captures until wall time catches up. */
+export function checkHasCaptureIntervalPassed(lastCapturedAt: number | undefined, now: number): boolean {
+  if (lastCapturedAt === undefined) {
+    return true;
+  }
+  const elapsed = now - lastCapturedAt;
+  return elapsed < 0 || elapsed >= AUTOMATIC_VERSION_INTERVAL_MS;
 }

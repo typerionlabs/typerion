@@ -1,6 +1,6 @@
 import {readNotebookFile} from '@typerionlabs/format';
 
-import {INACTIVE_DRAFT} from '#/draftSaver.ts';
+import {INACTIVE_DRAFT, reportVersionCaptureError} from '#/draftSaver.ts';
 import type {DraftSaver} from '#/draftSaver.ts';
 import type {DraftActionApi} from '#/types/draftActions.ts';
 import type {NotebookOpening, NotebookStore, NotebookVersionReason} from '#/types/host.ts';
@@ -91,19 +91,15 @@ export async function captureReplacedDraft(
   text: string,
   over: string,
   reason: NotebookVersionReason
-): Promise<void> {
-  const answer = await store.versions?.capture(id, text, over, {reason});
-  if (answer === undefined) {
-    return;
-  }
-  if (answer.kind === 'conflict') {
-    throw new Error('The notebook was changed elsewhere.');
-  }
-  if (answer.kind === 'refused') {
-    throw new Error(answer.message);
-  }
-  if (answer.versionCaptureError !== undefined) {
-    throw new Error(answer.versionCaptureError);
+): Promise<string | undefined> {
+  try {
+    const answer = await store.versions?.capture(id, text, over, {reason});
+    if (answer === undefined || answer.kind === 'captured') {
+      return undefined;
+    }
+    return answer.kind === 'conflict' ? 'The notebook was changed elsewhere.' : answer.message;
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
   }
 }
 
@@ -127,6 +123,10 @@ async function preserveReplacementSource(
     throw new Error('The saved notebook is no longer available.');
   }
   const reason = saver.checkHasUnsavedText() ? 'conflict' : 'other-writer';
-  await captureReplacedDraft(store, id, text, current.version, reason);
+  const warning = await captureReplacedDraft(store, id, text, current.version, reason);
+  if (warning !== undefined && reason === 'conflict') {
+    throw new Error(warning);
+  }
+  reportVersionCaptureError(warning);
   checkUnchanged();
 }

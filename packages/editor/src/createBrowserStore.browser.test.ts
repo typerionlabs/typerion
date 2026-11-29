@@ -1,10 +1,13 @@
-import {afterEach, beforeEach, expect, test, vi} from 'vitest';
+import {readNotebookFile, writeNotebookFile} from '@typerionlabs/format';
+import {afterEach, beforeEach, expect, onTestFinished, test, vi} from 'vitest';
 
 import {createDeferred} from '#/async.fixture.ts';
-import {resetBrowserStore} from '#/browserStore.fixture.ts';
+import {readVersionValue, resetBrowserStore} from '#/browserStore.fixture.ts';
 import {createBrowserStore} from '#/createBrowserStore.ts';
 import {createDraftReplacement} from '#/draftReplacement.ts';
 import {createDraftSaver} from '#/draftSaver.ts';
+import type {SaveState} from '#/draftSaver.ts';
+import {StoreRefusal} from '#/storeRefusal.ts';
 import {AUTOMATIC_VERSION_INTERVAL_MS} from '#/versionCapture.ts';
 import {MAX_NOTEBOOK_VERSIONS} from '#/versionThinning.ts';
 
@@ -38,62 +41,180 @@ test('a real version-1 database upgrades without rewriting or losing its drafts'
 
   const store = createBrowserStore();
   expect(await store.readSaved(id)).toMatchObject({text: ORIGINAL, savedText: ORIGINAL, version: '7'});
-  expect(await store.versions!.list(id)).toEqual([]);
+  expect(await readVersionValue(store.versions!.list(id))).toEqual([]);
   expect(await store.save(id, EDITED, '7')).toEqual({kind: 'saved', version: '8'});
-  expect(await store.versions!.read(id, '1')).toBe(EDITED);
+  expect(await readVersionValue(store.versions!.read(id, '1'))).toBe(ORIGINAL);
   const upgraded = await nativeRequest(indexedDB.open('typerion'));
   expect(upgraded.version).toBe(2);
   expect(Array.from(upgraded.objectStoreNames)).toEqual(['drafts', 'versions']);
   upgraded.close();
 });
 
-test('capture uses two version writes and one draft write, while frequent saves write only the draft', async () => {
+test('a future 2 to 3 open runs no earlier schema step and preserves drafts and versions', async () => {
+  const store = createBrowserStore();
+  const {id, version} = await store.create(readNotebookFile(ORIGINAL).notebook!);
+  await store.save(id, EDITED, version);
+  const open = indexedDB.open.bind(indexedDB);
+  vi.spyOn(indexedDB, 'open').mockImplementation((name, requested) =>
+    open(name, requested === 2 ? 3 : requested)
+  );
+  onTestFinished(async () => {
+    vi.restoreAllMocks();
+    await nativeRequest(indexedDB.deleteDatabase('typerion'));
+  });
+  expect((await store.readSaved(id))?.text).toBe(EDITED);
+  expect(await readVersionValue(store.versions!.read(id, '1'))).toBe(ORIGINAL);
+});
+
+test('a live old connection closes for another connection upgrade and reports storage refusal', async () => {
+  const store = createBrowserStore();
+  const {id} = await store.create();
+  const upgraded = createDeferred<IDBDatabase>();
+  const transact = Object.getOwnPropertyDescriptor(IDBDatabase.prototype, 'transaction')!
+    .value as IDBDatabase['transaction'];
+  const transactionSpy = vi.spyOn(IDBDatabase.prototype, 'transaction');
+  transactionSpy.mockImplementationOnce(function (this: IDBDatabase, names, mode, options) {
+    transactionSpy.mockRestore();
+    const transaction = transact.call(this, names, mode, options);
+    const state = {hasMoved: false};
+    this.addEventListener('versionchange', () => {
+      state.hasMoved = true;
+    });
+    const keepAlive = (): void => {
+      if (!state.hasMoved) {
+        transaction.objectStore('drafts').getKey('').addEventListener('success', keepAlive);
+      }
+    };
+    keepAlive();
+    nativeRequest(indexedDB.open('typerion', 3)).then(upgraded.resolve, upgraded.reject);
+    return transaction;
+  });
+  const reading = store.readSaved(id);
+  await expect(reading).rejects.toEqual(
+    new StoreRefusal('This browser refuses to keep notebooks, as a private window may.')
+  );
+  const database = await upgraded.promise;
+  database.close();
+  await nativeRequest(indexedDB.deleteDatabase('typerion'));
+});
+
+test('an older build refuses a newer database through the save failure state and journals its edits', async () => {
+  const store = createBrowserStore();
+  const {id} = await store.create();
+  const opening = (await store.open(id))!;
+  const state: {latest: SaveState | undefined} = {latest: undefined};
+  const saver = createDraftSaver(
+    store,
+    opening,
+    next => {
+      state.latest = next;
+    },
+    () => true
+  );
+  onTestFinished(() => saver.discard());
+  const open = indexedDB.open.bind(indexedDB);
+  const otherConnection = await nativeRequest(open('typerion', 2));
+  vi.spyOn(indexedDB, 'open').mockImplementation(name => open(name, 1));
+  saver.edit(() => EDITED);
+  await expect(saver.save()).rejects.toThrow('This browser refuses to keep notebooks');
+  expect(state.latest).toEqual({
+    kind: 'failed',
+    message: 'This browser refuses to keep notebooks, as a private window may.',
+    retry: 'later'
+  });
+  saver.leave();
+  await saver.suspend();
+  expect(Object.values(localStorage).some(value => value.includes('Edited'))).toBe(true);
+  otherConnection.close();
+});
+
+test('committed capture writes two history records and one draft, while frequent saves write only the draft', async () => {
   const store = createBrowserStore();
   const {id, version} = await store.create();
-  const add = vi.spyOn(IDBObjectStore.prototype, 'add');
-  const put = vi.spyOn(IDBObjectStore.prototype, 'put');
+  const counts = {draft: 0, history: 0};
+  const add = Object.getOwnPropertyDescriptor(IDBObjectStore.prototype, 'add')!
+    .value as IDBObjectStore['add'];
+  const put = Object.getOwnPropertyDescriptor(IDBObjectStore.prototype, 'put')!
+    .value as IDBObjectStore['put'];
+  vi.spyOn(IDBObjectStore.prototype, 'add').mockImplementation(function (this: IDBObjectStore, value, key) {
+    const pending = add.call(this, value, key);
+    pending.addEventListener('success', () => {
+      if (this.name === 'versions') {
+        counts.history += 1;
+      }
+    });
+    return pending;
+  });
+  vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, value, key) {
+    const pending = put.call(this, value, key);
+    pending.addEventListener('success', () => {
+      if (this.name === 'drafts') {
+        counts.draft += 1;
+      }
+    });
+    return pending;
+  });
   const now = vi.spyOn(Date, 'now').mockReturnValue(1_000);
   await store.save(id, ORIGINAL, version);
-  expect(add).toHaveBeenCalledTimes(2);
-  expect(put).toHaveBeenCalledTimes(1);
-  add.mockClear();
-  put.mockClear();
+  expect(counts).toEqual({draft: 1, history: 2});
   await store.save(id, EDITED, '2');
-  expect(add).not.toHaveBeenCalled();
-  expect(put).toHaveBeenCalledTimes(1);
+  expect(counts).toEqual({draft: 2, history: 2});
   now.mockReturnValue(1_000 + AUTOMATIC_VERSION_INTERVAL_MS);
   await store.save(id, notebookText('Later'), '3');
-  expect(add).toHaveBeenCalledTimes(2);
-  expect(put).toHaveBeenCalledTimes(2);
+  expect(counts).toEqual({draft: 3, history: 4});
 });
 
-test('listing performs one metadata read and no source reads, loading source only on demand', async () => {
+test('listing reads only metadata records and loads source only on demand', async () => {
   const store = createBrowserStore();
-  const {id, version} = await store.create();
-  await store.save(id, ORIGINAL, version);
-  const get = vi.spyOn(IDBObjectStore.prototype, 'get');
-  const getAll = vi.spyOn(IDBObjectStore.prototype, 'getAll');
-  const rows = await store.versions!.list(id);
-  expect(get).not.toHaveBeenCalled();
-  expect(getAll).toHaveBeenCalledTimes(1);
-  const range = getAll.mock.calls[0][0] as IDBKeyRange;
-  expect(range.includes([id, 'metadata', 1])).toBe(true);
-  expect(range.includes([id, 'source', 1])).toBe(false);
-  expect(await store.versions!.read(id, rows[0].id)).toBe(ORIGINAL);
-  expect(get).toHaveBeenCalledTimes(1);
+  const {id, version} = await store.create(readNotebookFile(ORIGINAL).notebook!);
+  await store.save(id, EDITED, version);
+  const counts = {metadata: 0, source: 0};
+  const get = Object.getOwnPropertyDescriptor(IDBObjectStore.prototype, 'get')!
+    .value as IDBObjectStore['get'];
+  const getAll = Object.getOwnPropertyDescriptor(IDBObjectStore.prototype, 'getAll')!
+    .value as IDBObjectStore['getAll'];
+  vi.spyOn(IDBObjectStore.prototype, 'get').mockImplementation(function (this: IDBObjectStore, key) {
+    const pending = get.call(this, key);
+    pending.addEventListener('success', () => {
+      if (this.name === 'versions' && Array.isArray(key) && key[1] === 'source') {
+        counts.source += 1;
+      }
+    });
+    return pending;
+  });
+  vi.spyOn(IDBObjectStore.prototype, 'getAll').mockImplementation(function (
+    this: IDBObjectStore,
+    query,
+    count
+  ) {
+    const pending = getAll.call(this, query, count);
+    pending.addEventListener('success', () => {
+      if (this.name === 'versions') {
+        for (const row of pending.result) {
+          if ('text' in row) {
+            counts.source += 1;
+          } else {
+            counts.metadata += 1;
+          }
+        }
+      }
+    });
+    return pending;
+  });
+  const rows = await readVersionValue(store.versions!.list(id));
+  expect(counts).toEqual({metadata: 1, source: 0});
+  expect(await readVersionValue(store.versions!.read(id, rows[0].id))).toBe(ORIGINAL);
+  expect(counts).toEqual({metadata: 1, source: 1});
 });
 
-test('identical source skips both save and protective capture writes', async () => {
+test('identical source preserves the saved token and adds no consecutive history entry', async () => {
   const store = createBrowserStore();
-  const {id, version} = await store.create();
-  await store.save(id, ORIGINAL, version);
-  const add = vi.spyOn(IDBObjectStore.prototype, 'add');
-  const put = vi.spyOn(IDBObjectStore.prototype, 'put');
-  expect(await store.save(id, ORIGINAL, version)).toEqual({kind: 'saved', version: '2'});
-  await store.versions!.capture(id, ORIGINAL, '2', {reason: 'conflict'});
-  expect(add).not.toHaveBeenCalled();
-  expect(put).not.toHaveBeenCalled();
-  expect((await store.versions!.list(id)).map(row => row.id)).toEqual(['1']);
+  const {id, version} = await store.create(readNotebookFile(ORIGINAL).notebook!);
+  await store.save(id, EDITED, version);
+  expect(await store.save(id, EDITED, version)).toEqual({kind: 'saved', version: '2'});
+  expect(await store.versions!.capture(id, ORIGINAL, '2', {reason: 'conflict'})).toEqual({kind: 'captured'});
+  expect((await store.readSaved(id))?.text).toBe(EDITED);
+  expect((await readVersionValue(store.versions!.list(id))).map(row => row.id)).toEqual(['1']);
 });
 
 test('the cap thins metadata and source together, retaining admission order and the newest eight', async () => {
@@ -105,12 +226,12 @@ test('the cap thins metadata and source together, retaining admission order and 
       origin: 'opaque'
     });
   }
-  const versions = await store.versions!.list(id);
+  const versions = await readVersionValue(store.versions!.list(id));
   expect(versions.length).toBeLessThanOrEqual(MAX_NOTEBOOK_VERSIONS);
   expect(versions[0].id).toBe('1');
   expect(versions.slice(-8).map(row => row.id)).toEqual(['53', '54', '55', '56', '57', '58', '59', '60']);
-  expect(await store.versions!.read(id, '2')).toBeUndefined();
-  expect(await store.versions!.read(id, '60')).toBe(notebookText('59'));
+  expect(await readVersionValue(store.versions!.read(id, '2'))).toBeUndefined();
+  expect(await readVersionValue(store.versions!.read(id, '60'))).toBe(notebookText('59'));
   const database = await nativeRequest(indexedDB.open('typerion'));
   expect(await nativeRequest(database.transaction('versions').objectStore('versions').count())).toBe(
     versions.length * 2
@@ -120,34 +241,38 @@ test('the cap thins metadata and source together, retaining admission order and 
 
 test('reverting twice copies forward and returns to the original current source and title', async () => {
   const store = createBrowserStore();
-  const {id, version} = await store.create();
-  await store.save(id, ORIGINAL, version);
-  await store.save(id, EDITED, '2');
+  const {id, version} = await store.create(readNotebookFile(ORIGINAL).notebook!);
+  await store.save(id, EDITED, version);
+  await store.save(id, notebookText('Current'), '2');
   expect(await store.versions!.revert(id, '1', '3')).toEqual({kind: 'saved', version: '4'});
   expect((await store.readSaved(id))?.text).toBe(ORIGINAL);
   expect((await store.list())[0].title).toBe('Original');
-  const versions = await store.versions!.list(id);
+  const versions = await readVersionValue(store.versions!.list(id));
   expect(versions.map(row => row.reason)).toEqual(['automatic', 'before-revert', 'revert']);
   expect(versions.at(-1)?.revertedFrom).toBe('1');
   expect(await store.versions!.revert(id, '2', '4')).toEqual({kind: 'saved', version: '5'});
-  expect((await store.readSaved(id))?.text).toBe(EDITED);
-  expect((await store.list())[0].title).toBe('Edited');
+  expect((await store.readSaved(id))?.text).toBe(notebookText('Current'));
+  expect((await store.list())[0].title).toBe('Current');
   expect(
-    await Promise.all((await store.versions!.list(id)).map(row => store.versions!.read(id, row.id)))
-  ).toEqual([ORIGINAL, EDITED, ORIGINAL, EDITED]);
+    await Promise.all(
+      (await readVersionValue(store.versions!.list(id))).map(row =>
+        readVersionValue(store.versions!.read(id, row.id))
+      )
+    )
+  ).toEqual([ORIGINAL, notebookText('Current'), ORIGINAL, notebookText('Current')]);
 });
 
 test('stale revert and capture do not change source or history', async () => {
   const store = createBrowserStore();
   const {id, version} = await store.create();
   await store.save(id, ORIGINAL, version);
-  const before = await store.versions!.list(id);
+  const before = await readVersionValue(store.versions!.list(id));
   expect(await store.versions!.revert(id, '1', version)).toEqual({kind: 'conflict', current: '2'});
   expect(await store.versions!.capture(id, EDITED, version, {reason: 'conflict'})).toEqual({
     kind: 'conflict',
     current: '2'
   });
-  expect(await store.versions!.list(id)).toEqual(before);
+  expect(await readVersionValue(store.versions!.list(id))).toEqual(before);
   expect((await store.readSaved(id))?.text).toBe(ORIGINAL);
 });
 
@@ -155,6 +280,7 @@ test('deleting the notebook removes all versions in the same atomic operation', 
   const store = createBrowserStore();
   const {id, version} = await store.create();
   await store.save(id, ORIGINAL, version);
+  const predecessor = await readVersionValue(store.versions!.read(id, '1'));
   const remove = Object.getOwnPropertyDescriptor(IDBObjectStore.prototype, 'delete')!
     .value as IDBObjectStore['delete'];
   vi.spyOn(IDBObjectStore.prototype, 'delete').mockImplementation(function (this: IDBObjectStore, key) {
@@ -165,24 +291,24 @@ test('deleting the notebook removes all versions in the same atomic operation', 
   });
   await expect(store.remove(id)).rejects.toThrow('Version deletion refused');
   expect((await store.readSaved(id))?.text).toBe(ORIGINAL);
-  expect(await store.versions!.read(id, '1')).toBe(ORIGINAL);
+  expect(await readVersionValue(store.versions!.read(id, '1'))).toBe(predecessor);
   vi.restoreAllMocks();
   await store.remove(id);
   expect(await store.readSaved(id)).toBeUndefined();
-  expect(await store.versions!.list(id)).toEqual([]);
-  expect(await store.versions!.read(id, '1')).toBeUndefined();
+  expect(await readVersionValue(store.versions!.list(id))).toEqual([]);
+  expect(await readVersionValue(store.versions!.read(id, '1'))).toBeUndefined();
 });
 
 test('two tab stores admit one competing save and capture only the accepted source', async () => {
   const first = createBrowserStore();
   const second = createBrowserStore();
   const {id, version} = await first.create();
+  const predecessor = (await first.readSaved(id))!.savedText;
   const answers = await Promise.all([first.save(id, ORIGINAL, version), second.save(id, EDITED, version)]);
   expect(answers.filter(answer => answer.kind === 'saved')).toHaveLength(1);
   expect(answers.filter(answer => answer.kind === 'conflict')).toHaveLength(1);
-  const saved = (await first.readSaved(id))!;
-  expect(await first.versions!.read(id, '1')).toBe(saved.text);
-  expect((await second.versions!.list(id)).map(row => row.id)).toEqual(['1']);
+  expect(await readVersionValue(first.versions!.read(id, '1'))).toBe(predecessor);
+  expect((await readVersionValue(second.versions!.list(id))).map(row => row.id)).toEqual(['1']);
 });
 
 test.each(['synchronous', 'request-abort'] as const)(
@@ -209,7 +335,7 @@ test.each(['synchronous', 'request-abort'] as const)(
       versionCaptureError: expect.any(String)
     });
     expect((await store.readSaved(id))?.text).toBe(ORIGINAL);
-    expect(await store.versions!.list(id)).toEqual([]);
+    expect(await readVersionValue(store.versions!.list(id))).toEqual([]);
   }
 );
 
@@ -218,13 +344,16 @@ test('quota refusal during revert leaves both the current draft and retained ver
   const {id, version} = await store.create();
   await store.save(id, ORIGINAL, version);
   await store.save(id, EDITED, '2');
-  const before = await store.versions!.list(id);
+  const before = await readVersionValue(store.versions!.list(id));
   vi.spyOn(IDBObjectStore.prototype, 'add').mockImplementation(() => {
     throw new DOMException('Quota refused the version', 'QuotaExceededError');
   });
-  await expect(store.versions!.revert(id, '1', '3')).rejects.toThrow("This browser's storage is full.");
+  expect(await store.versions!.revert(id, '1', '3')).toEqual({
+    kind: 'refused',
+    message: "This browser's storage is full."
+  });
   expect((await store.readSaved(id))?.text).toBe(EDITED);
-  expect(await store.versions!.list(id)).toEqual(before);
+  expect(await readVersionValue(store.versions!.list(id))).toEqual(before);
 });
 
 test('Keep mine preserves the authoritative loser, and Take theirs preserves unsaved page source', async () => {
@@ -244,9 +373,9 @@ test('Keep mine preserves the authoritative loser, and Take theirs preserves uns
   await expect(saver.save()).rejects.toThrow('changed elsewhere');
   await saver.keepMine();
   expect((await store.readSaved(id))?.text).toBe(EDITED);
-  expect(await store.versions!.read(id, '1')).toBe(ORIGINAL);
-  expect(await store.versions!.read(id, '2')).toBe(other);
-  expect((await store.versions!.list(id)).at(-1)?.reason).toBe('conflict');
+  expect(await readVersionValue(store.versions!.read(id, '1'))).toBe(opening.savedText);
+  expect(await readVersionValue(store.versions!.read(id, '2'))).toBe(other);
+  expect((await readVersionValue(store.versions!.list(id))).at(-1)?.reason).toBe('conflict');
   const unsaved = notebookText('Unsaved');
   saver.edit(() => unsaved);
   const installed = {text: ''};
@@ -260,8 +389,8 @@ test('Keep mine preserves the authoritative loser, and Take theirs preserves uns
     }
   });
   await replace(async () => ({version: (await store.readSaved(id))!.version}));
-  const versions = await store.versions!.list(id);
-  expect(await store.versions!.read(id, versions.at(-1)!.id)).toBe(unsaved);
+  const versions = await readVersionValue(store.versions!.list(id));
+  expect(await readVersionValue(store.versions!.read(id, versions.at(-1)!.id))).toBe(unsaved);
   expect(versions.at(-1)?.reason).toBe('conflict');
   expect(installed.text).toBe(EDITED);
 });
@@ -288,7 +417,9 @@ test('a failed replacement capture keeps the page source and recovery journal wi
       installed.text = next.text;
     }
   });
-  const capture = vi.spyOn(store.versions!, 'capture').mockRejectedValue(new Error('Capture refused.'));
+  const capture = vi
+    .spyOn(store.versions!, 'capture')
+    .mockResolvedValue({kind: 'refused', message: 'Capture refused.'});
   await expect(replace(async () => ({version: opening.version}))).rejects.toThrow('Capture refused.');
   expect(saver.readText()).toBe(EDITED);
   expect(saver.readLife()).toBe('live');
@@ -298,12 +429,141 @@ test('a failed replacement capture keeps the page source and recovery journal wi
   capture.mockRestore();
 });
 
+test('a backward injected clock allows another automatic predecessor capture', async () => {
+  const store = createBrowserStore();
+  const {id, version} = await store.create(readNotebookFile(ORIGINAL).notebook!);
+  const now = vi.spyOn(Date, 'now').mockReturnValue(10_000);
+  await store.save(id, EDITED, version);
+  now.mockReturnValue(9_000);
+  await store.save(id, notebookText('Later'), '2');
+  const versions = await readVersionValue(store.versions!.list(id));
+  expect(versions.map(entry => entry.capturedAt)).toEqual([10_000, 9_000]);
+  expect(await readVersionValue(store.versions!.read(id, versions[1].id))).toBe(EDITED);
+});
+
+test('a writer without an open page captures the stored predecessor inside the automatic interval', async () => {
+  const store = createBrowserStore();
+  const {id, version} = await store.create(readNotebookFile(ORIGINAL).notebook!);
+  vi.spyOn(Date, 'now').mockReturnValue(1_000);
+  await store.save(id, EDITED, version);
+  await createBrowserStore().save(id, notebookText('Other writer'), '2', {reason: 'other-writer'});
+  const versions = await readVersionValue(store.versions!.list(id));
+  expect(versions.map(entry => entry.reason)).toEqual(['automatic', 'other-writer']);
+  expect(await readVersionValue(store.versions!.read(id, versions[1].id))).toBe(EDITED);
+  expect((await store.readSaved(id))?.text).toBe(notebookText('Other writer'));
+});
+
+test('caller extras never enter stored metadata or override its admission fields', async () => {
+  const store = createBrowserStore();
+  const {id, version} = await store.create();
+  const capture = {
+    reason: 'other-writer' as const,
+    origin: 'opaque',
+    id: 'poison',
+    capturedAt: -1,
+    extra: 'unexpected'
+  };
+  expect(await store.versions!.capture(id, ORIGINAL, version, capture)).toEqual({kind: 'captured'});
+  const versions = await readVersionValue(store.versions!.list(id));
+  expect(versions[0]).toMatchObject({id: '1', reason: 'other-writer', origin: 'opaque'});
+  expect(versions[0].capturedAt).not.toBe(-1);
+  expect(versions[0]).not.toHaveProperty('extra');
+});
+
+test('revert lineage may name a source removed by the same operations thinning', async () => {
+  const store = createBrowserStore();
+  const {id, version} = await store.create(readNotebookFile(ORIGINAL).notebook!);
+  vi.spyOn(Date, 'now').mockReturnValue(1_000);
+  for (const index of Array.from({length: MAX_NOTEBOOK_VERSIONS}, (_, index) => index)) {
+    await store.versions!.capture(id, notebookText(String(index)), version, {reason: 'other-writer'});
+  }
+  const selected = await readVersionValue(store.versions!.read(id, '2'));
+  expect(await store.versions!.revert(id, '2', version)).toEqual({kind: 'saved', version: '2'});
+  expect((await store.readSaved(id))?.text).toBe(selected);
+  expect(await readVersionValue(store.versions!.read(id, '2'))).toBeUndefined();
+  const versions = await readVersionValue(store.versions!.list(id));
+  expect(versions.at(-1)?.revertedFrom).toBe('2');
+  expect(await readVersionValue(store.versions!.read(id, versions.at(-1)!.id))).toBe(selected);
+});
+
+test('missing revert targets and capture notebooks return refusals without mutating history', async () => {
+  const store = createBrowserStore();
+  const {id, version} = await store.create();
+  expect(await store.versions!.revert(id, '999', version)).toMatchObject({kind: 'refused'});
+  await store.remove(id);
+  expect(await store.versions!.revert(id, '1', version)).toMatchObject({kind: 'refused'});
+  expect(await store.versions!.capture(id, ORIGINAL, version, {reason: 'conflict'})).toMatchObject({
+    kind: 'refused'
+  });
+  expect(await readVersionValue(store.versions!.list(id))).toEqual([]);
+});
+
+test('a draft-only fallback still conflicts with a real intervening storage write', async () => {
+  const store = createBrowserStore();
+  const {id, version} = await store.create(readNotebookFile(ORIGINAL).notebook!);
+  const state = {hasRefused: false, hasCompeted: false};
+  const add = Object.getOwnPropertyDescriptor(IDBObjectStore.prototype, 'add')!
+    .value as IDBObjectStore['add'];
+  vi.spyOn(IDBObjectStore.prototype, 'add').mockImplementation(function (this: IDBObjectStore, value, key) {
+    if (this.name === 'versions' && !state.hasRefused) {
+      state.hasRefused = true;
+      throw new DOMException('Quota refused capture', 'QuotaExceededError');
+    }
+    return add.call(this, value, key);
+  });
+  const transact = Object.getOwnPropertyDescriptor(IDBDatabase.prototype, 'transaction')!
+    .value as IDBDatabase['transaction'];
+  vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (
+    this: IDBDatabase,
+    names,
+    mode,
+    options
+  ) {
+    if (state.hasRefused && !state.hasCompeted && mode === 'readwrite') {
+      state.hasCompeted = true;
+      const competing = transact.call(this, names, mode, options).objectStore('drafts');
+      const reading = competing.get(id);
+      reading.addEventListener('success', () => competing.put({...reading.result, text: EDITED, version: 2}));
+    }
+    return transact.call(this, names, mode, options);
+  });
+  expect(await store.save(id, notebookText('Stale fallback'), version)).toEqual({
+    kind: 'conflict',
+    current: '2'
+  });
+  expect((await store.readSaved(id))?.text).toBe(EDITED);
+  expect(await readVersionValue(store.versions!.list(id))).toEqual([]);
+});
+
+test.each(['list', 'read', 'capture', 'revert'] as const)(
+  '%s returns an expected storage refusal as an answer',
+  async operation => {
+    const store = createBrowserStore();
+    const {id, version} = await store.create();
+    const open = indexedDB.open.bind(indexedDB);
+    vi.spyOn(indexedDB, 'open').mockImplementation(name => open(name, 1));
+    const operations = {
+      list: () => store.versions!.list(id),
+      read: () => store.versions!.read(id, '1'),
+      capture: () => store.versions!.capture(id, ORIGINAL, version, {reason: 'conflict'}),
+      revert: () => store.versions!.revert(id, '1', version)
+    };
+    expect(await operations[operation]()).toEqual({
+      kind: 'refused',
+      message: 'This browser refuses to keep notebooks, as a private window may.'
+    });
+  }
+);
+
 /*
  * Helpers.
  */
 
 function notebookText(title: string): string {
-  return `---\ntyperion: 1\ntitle: ${title}\nsummary: ''\n---\n\n${title}.\n`;
+  return writeNotebookFile(
+    readNotebookFile(`---\ntyperion: 1\ntitle: ${JSON.stringify(title)}\nsummary: ''\n---\n\n${title}.\n`)
+      .notebook!
+  );
 }
 
 /** @sideEffect Observes a native IndexedDB request. */

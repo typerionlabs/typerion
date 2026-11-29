@@ -40,7 +40,7 @@ test('automatic capture starts on the first saved edit and respects the exact in
   ).toBe(true);
   expect(
     checkShouldCaptureVersion({last: LAST, now: LAST.capturedAt - 1, reason: 'automatic', text: 'B'})
-  ).toBe(false);
+  ).toBe(true);
 });
 
 test.each(REASONS)('%s never repeats the preceding source', reason => {

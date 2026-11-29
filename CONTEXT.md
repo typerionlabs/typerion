@@ -44,8 +44,8 @@ Typerion's domain terms. Use them in code, comments and commits.
 - **Read mode:** the article view, which shows each cell's chosen parts (code, output or both) and no
   editor.
 - **Draft:** the working copy of a notebook, saved as the author edits.
-- **Version:** a retained snapshot of a whole notebook's source, independent of its save concurrency token.
-- **Publish:** making a notebook available to readers at a stable address.
+- **Version:** a published snapshot of a notebook, identified by its content hash.
+- **Publish:** turning a draft into a new version that readers can open at a stable address.
 - **Record:** the recorded first render of a version, which paints the article before any runtime
   starts.
 - **Card:** a notebook's preview picture, from its chosen preview cell or first figure.

@@ -15,7 +15,12 @@ import {computeFollowAuthor, createDraftFollow} from '#/draftFollow.ts';
 import type {DraftFollow, FollowOutcome} from '#/draftFollow.ts';
 import {DraftPending} from '#/DraftPending.tsx';
 import {captureReplacedDraft, createDraftReplacement} from '#/draftReplacement.ts';
-import {computeOpeningState, createDraftSaver, INACTIVE_DRAFT} from '#/draftSaver.ts';
+import {
+  computeOpeningState,
+  createDraftSaver,
+  INACTIVE_DRAFT,
+  reportVersionCaptureError
+} from '#/draftSaver.ts';
 import type {DraftSaver, SaveState} from '#/draftSaver.ts';
 import {DraftTitleMenu} from '#/DraftTitleMenu.tsx';
 import {EditorPlaceProvider} from '#/EditorPlaceProvider.tsx';
@@ -1054,7 +1059,7 @@ async function installInPlace({
     if (access === undefined) {
       return 'rebuild';
     }
-    await captureReplacedDraft(
+    const captureError = await captureReplacedDraft(
       store,
       notebookId,
       saver.readSavedSnapshot().text,
@@ -1074,6 +1079,7 @@ async function installInPlace({
       return applied;
     }
     saver.markInstalled(saved.version, writeNotebookFile(notebook));
+    reportVersionCaptureError(captureError);
     return 'installed';
   } finally {
     if (saver.checkIsCurrent()) {

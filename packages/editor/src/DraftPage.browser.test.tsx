@@ -17,7 +17,7 @@ import type {Locator} from 'vitest/browser';
 import {AppProvider} from '#/AppProvider.tsx';
 import {AppShell} from '#/AppShell.tsx';
 import {createDeferred} from '#/async.fixture.ts';
-import {createClosedPageStore} from '#/browserStore.fixture.ts';
+import {createClosedPageStore, readVersionValue} from '#/browserStore.fixture.ts';
 import {createBrowserStore} from '#/createBrowserStore.ts';
 import {FOLLOW_QUIET_MS} from '#/draftFollow.ts';
 import {DraftPage} from '#/DraftPage.tsx';
@@ -921,14 +921,46 @@ test('a clean editor follows a version an agent saved, and saves over that versi
   announce({notebookId: id, version: followed, by: {name: 'Milo’s agent'}});
   await expect.element(title).toHaveValue(REPLACEMENT_TITLE);
   expect(save).not.toHaveBeenCalled();
-  const captured = (await store.versions!.list(id)).at(-1)!;
-  expect(captured.reason).toBe('other-writer');
-  expect(await store.versions!.read(id, captured.id)).toBe(original);
+  const captured = (await readVersionValue(store.versions!.list(id))).at(-1)!;
+  expect(await readVersionValue(store.versions!.read(id, captured.id))).toBe(original);
   await userEvent.click(title);
   await userEvent.keyboard('{End} again');
   await expect.poll(() => save.mock.lastCall?.[2], {timeout: SAVE_DELAY_MS * 4}).toBe(followed);
   await agentTab.remove(id);
 });
+
+test.each(['refused', 'conflict'] as const)(
+  'a %s follow capture warns but installs the saved source and rebases the next edit',
+  async kind => {
+    const {id, agentTab, store, announce, saveAsAgent} = await createFollowedNotebook();
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(store.versions!, 'capture').mockResolvedValue(
+      kind === 'refused' ? {kind, message: 'Capture refused.'} : {kind, current: '99'}
+    );
+    const screen = await render(
+      <Page
+        host={{...createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN}), store}}
+        queryClient={new QueryClient()}
+        id={id}
+      />
+    );
+    const title = screen.getByRole('textbox', {name: 'Title'});
+    await expect.element(title).toBeVisible();
+    const followed = await saveAsAgent(REPLACEMENT_TITLE);
+    announce({notebookId: id, version: followed, by: {name: 'Milo’s agent'}});
+    await expect.element(title).toHaveValue(REPLACEMENT_TITLE);
+    expect(warning).toHaveBeenCalledWith(
+      'The draft was saved without a notebook version.',
+      expect.any(String)
+    );
+    await userEvent.fill(title, `${REPLACEMENT_TITLE} again`);
+    await expect
+      .poll(async () => (await agentTab.readSaved(id))?.text)
+      .toContain(`${REPLACEMENT_TITLE} again`);
+    expect(screen.getByRole('button', {name: 'Keep mine'}).query()).toBeNull();
+    await agentTab.remove(id);
+  }
+);
 
 test('a followed version’s changed cells say who changed them, and the rest say nothing', async () => {
   const {id, agentTab, store, announce, saveAsAgent} = await createFollowedNotebook();
