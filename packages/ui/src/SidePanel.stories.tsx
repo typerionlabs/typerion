@@ -14,7 +14,7 @@ const meta = {
   title: 'UI/SidePanel',
   component: SidePanel,
   args: {title: 'Publish', isOpen: false, onClose: () => undefined, children: undefined},
-  parameters: {controls: {disable: true}},
+  parameters: {controls: {disable: true}, layout: 'fullscreen'},
   render: () => <PanelDemo />
 } satisfies Meta<typeof SidePanel>;
 
@@ -36,6 +36,17 @@ const row = css({display: 'flex', alignItems: 'flex-start'});
 
 const page = css({flex: '1', minWidth: 'none', padding: 'sheet'});
 
+const header = css({
+  height: 'pageBar',
+  display: 'flex',
+  alignItems: 'center',
+  paddingInline: 'sheet',
+  borderBottomWidth: 'sidePanel',
+  borderBottomStyle: 'solid',
+  borderBottomColor: 'border',
+  backgroundColor: 'surface'
+});
+
 /*
  * Helpers.
  */
@@ -43,14 +54,18 @@ const page = css({flex: '1', minWidth: 'none', padding: 'sheet'});
 function PanelDemo() {
   const [isOpen, setIsOpen] = useState(false);
   return (
-    <div className={row}>
-      <main className={page}>
+    <>
+      <header className={header}>
         <Button onPress={() => setIsOpen(true)}>Publish</Button>
-        <p>The notebook’s page, which an open panel pushes over where the window has room.</p>
-      </main>
-      <SidePanel title="Publish" isOpen={isOpen} onClose={() => setIsOpen(false)}>
-        <p>Anyone with the link can read it for 7 days.</p>
-      </SidePanel>
-    </div>
+      </header>
+      <div className={row}>
+        <main className={page}>
+          <p>The notebook’s page, which an open panel pushes over where the window has room.</p>
+        </main>
+        <SidePanel title="Publish" isOpen={isOpen} onClose={() => setIsOpen(false)}>
+          <p>Anyone with the link can read it for 7 days.</p>
+        </SidePanel>
+      </div>
+    </>
   );
 }

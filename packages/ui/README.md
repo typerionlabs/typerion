@@ -17,6 +17,11 @@ control chooses the variant at runtime.
 
 Closing a `Sheet` lets the page receive its next swipe while the exit slide finishes.
 
+## Side panels
+
+`SidePanel` docks below the app's `pageBar` and reaches the viewport's bottom. Its fullscreen story
+includes that header so the panel's offset is occupied, as it is in the app. On phones it uses `Sheet`.
+
 ## Dialog focus
 
 `Dialog` and `Sheet` focus the first enabled, visible control when they open. Explicit autofocus
