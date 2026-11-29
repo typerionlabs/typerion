@@ -12,7 +12,7 @@ import type {Step} from '#/Steps.tsx';
  */
 
 const LABELS = ['Sending', 'Checking', 'Building', 'Publishing'];
-const FAILURE = 'The compiler is unavailable. Try publishing again.';
+const FAILURE = 'Publishing failed on our side. Try again.';
 
 /*
  * Tests.
