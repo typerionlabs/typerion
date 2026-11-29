@@ -39,8 +39,9 @@ for Run before executing it. SQL, text and data cells offer no example.
 Other empty code cells keep the quiet typing prompt. Both prompts are editor chrome, never
 saved notebook content.
 
-Creation hands its admitted text and version directly to the first editor. It never reopens that
-known notebook behind a skeleton. Existing notebooks still use their cached heading and cells,
+Creation hands its admitted text and version directly to the first editor, keyed by the store's
+saved reader so creation-only wrappers keep that handoff. It never reopens the known notebook
+behind a skeleton. Existing notebooks still use their cached heading and cells,
 or placeholders while their content is unknown. Known pending titles and descriptions use the
 editable fields' line boxes, padding and borders. An uncached title cannot reserve unknown wrapping.
 The live code editor resolves its initial line metrics before first paint, so line numbers do not

@@ -379,9 +379,10 @@ test('a new notebook opens its admitted text without waiting for a second store 
   const store = createBrowserStore();
   const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
   const opening = createDeferred<NotebookOpening | undefined>();
-  const host: EditorHost = {...base, store: {...store, open: () => opening.promise}};
+  const readingStore = {...store, open: () => opening.promise};
+  const host: EditorHost = {...base, store: {...readingStore}};
   host.navigate(host.paths.home);
-  const screen = await render(<DraftRoute host={host} />);
+  const screen = await render(<DraftRoute host={host} store={readingStore} />);
   onTestFinished(() => opening.resolve(undefined));
   await screen.getByRole('button', {name: 'New notebook'}).first().click();
   const source = screen.getByRole('textbox', {name: 'Source of cell cell-1', exact: true});
@@ -818,14 +819,16 @@ function Route({host}: {host: EditorHost}) {
   );
 }
 
-function DraftRoute({host}: {host: EditorHost}) {
+function DraftRoute({host, store}: {host: EditorHost; store?: EditorHost['store']}) {
   const pathname = host.usePathname();
   const [queryClient] = useState(() => new QueryClient());
   const id = pathname.split('/')[2];
   return (
     <LinkProvider navigate={host.navigate}>
       <AppProvider host={host} queryClient={queryClient}>
-        <AppShell currentId={id}>{id === undefined ? <h1>{pathname}</h1> : <DraftPage id={id} />}</AppShell>
+        <AppShell currentId={id}>
+          {id === undefined ? <h1>{pathname}</h1> : <DraftPage id={id} store={store} />}
+        </AppShell>
       </AppProvider>
     </LinkProvider>
   );
