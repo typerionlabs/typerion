@@ -13,9 +13,9 @@ const DAY_MS = 24 * HOUR_MS;
 const WEEK_MS = 7 * DAY_MS;
 // The epoch starts on Thursday. This offset makes week buckets start on Monday in UTC.
 const WEEK_OFFSET_MS = 3 * DAY_MS;
-const OTHER_WRITER_REASONS: Readonly<Partial<Record<NotebookVersion['reason'], true>>> = {
-  conflict: true,
-  'other-writer': true
+const OWN_WORK_REASONS: Readonly<Partial<Record<NotebookVersion['reason'], true>>> = {
+  automatic: true,
+  'before-revert': true
 };
 const TIME_RANGES = [
   {name: 'hour', size: HOUR_MS, offset: 0},
@@ -27,18 +27,18 @@ const TIME_RANGES = [
  * Helpers.
  */
 
-/** Oldest first in and out. A continuing other-writer run cannot thin its preceding own-work anchor. */
+/** Oldest first in and out. The latest captured own work stays within the same fixed cap. */
 export function thinNotebookVersions(versions: readonly NotebookVersion[]): readonly NotebookVersion[] {
   if (versions.length <= MAX_NOTEBOOK_VERSIONS) {
     return versions;
   }
   const newest = versions.at(-1)!;
   const denseStart = versions.length - DENSE_VERSION_COUNT;
-  const ownIndex = versions.findLastIndex(version => !OTHER_WRITER_REASONS[version.reason]);
-  const anchors = OTHER_WRITER_REASONS[newest.reason]
-    ? versions.slice(Math.max(0, ownIndex), ownIndex + 2)
-    : [];
-  const kept = new Set([versions[0], ...versions.slice(denseStart), ...anchors]);
+  const own = versions.findLast(version => version.isOwnWork ?? OWN_WORK_REASONS[version.reason]);
+  const kept = new Set([versions[0], ...versions.slice(denseStart)]);
+  if (own !== undefined) {
+    kept.add(own);
+  }
   const buckets = new Map<
     string,
     {version: NotebookVersion; range: 'hour' | 'day' | 'week'; index: number}
@@ -47,14 +47,6 @@ export function thinNotebookVersions(versions: readonly NotebookVersion[]): read
     const age = newest.capturedAt - version.capturedAt;
     const range = TIME_RANGES[Number(age >= DAY_MS) + Number(age >= WEEK_MS)];
     const key = `${range.name}:${Math.floor((version.capturedAt + range.offset) / range.size)}`;
-    const preceding = buckets.get(key);
-    if (
-      preceding !== undefined &&
-      !OTHER_WRITER_REASONS[preceding.version.reason] &&
-      OTHER_WRITER_REASONS[version.reason]
-    ) {
-      continue;
-    }
     buckets.set(key, {version, range: range.name, index});
   }
   const representatives = [...buckets.values()].toSorted((first, second) => second.index - first.index);
@@ -69,6 +61,9 @@ export function thinNotebookVersions(versions: readonly NotebookVersion[]): read
       break;
     }
     kept.add(version);
+  }
+  for (let index = denseStart - 1; kept.size < MAX_NOTEBOOK_VERSIONS && index > 0; index -= 1) {
+    kept.add(versions[index]);
   }
   return versions.filter(version => kept.has(version));
 }

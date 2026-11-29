@@ -15,8 +15,8 @@ const CAPTURES_PER_WORKING_DAY = 48;
 const AUTOMATIC_INTERVAL_MS = HOUR_MS / 6;
 const CASES = [
   {name: 'exactly 25', count: 25, step: 1, expected: 25},
-  {name: '26 in one hour', count: 26, step: 1, expected: 10},
-  {name: 'all in one hour', count: 40, step: 1, expected: 10},
+  {name: '26 in one hour', count: 26, step: 1, expected: 25},
+  {name: 'all in one hour', count: 40, step: 1, expected: 25},
   {name: 'two working days of automatic captures', count: 96, step: undefined, expected: undefined}
 ];
 
@@ -41,32 +41,52 @@ test.each(CASES)('$name preserves the dense tail and oldest within the cap', ({c
   expect(versions).toHaveLength(count);
 });
 
-test.each(['conflict', 'other-writer'] as const)(
-  '25 quick %s captures cannot evict the preceding human capture, including when it is not the oldest',
+test.each(['automatic', 'before-revert', 'conflict', 'other-writer'] as const)(
+  'the newest own-work %s capture survives 30 other-writer captures',
   reason => {
-    const original = [version(0, NOW - DAY_MS), version(1, NOW)];
-    const kept = Array.from({length: 25}, (_, index) => index).reduce<readonly NotebookVersion[]>(
+    const own = {...version(0, NOW), reason, isOwnWork: true};
+    const kept = Array.from({length: 30}, (_, index) => index).reduce<readonly NotebookVersion[]>(
       (history, index) =>
-        thinNotebookVersions([...history, {...version(index + 2, NOW + index + 1), reason}]),
-      original
+        thinNotebookVersions([
+          ...history,
+          {...version(index + 1, NOW + index + 1), reason: 'other-writer', isOwnWork: false}
+        ]),
+      [own]
     );
-    expect(kept.some(entry => entry.id === '1')).toBe(true);
-    expect(kept.some(entry => entry.id === '2')).toBe(true);
-    expect(kept.slice(-8).map(entry => entry.id)).toEqual(['19', '20', '21', '22', '23', '24', '25', '26']);
-    expect(kept.length).toBeLessThanOrEqual(MAX_NOTEBOOK_VERSIONS);
+    expect(kept).toHaveLength(MAX_NOTEBOOK_VERSIONS);
+    expect(kept).toContain(own);
+    expect(kept.filter(entry => !entry.isOwnWork)).toHaveLength(24);
+    expect(kept.slice(-8).map(entry => entry.id)).toEqual(['23', '24', '25', '26', '27', '28', '29', '30']);
   }
 );
 
-test('a sparse bucket prefers own work over newer intermediate other-writer captures', () => {
-  const versions = [
-    version(0, NOW - WEEK_MS),
-    version(1, NOW - HOUR_MS),
-    {...version(2, NOW - HOUR_MS + 1), reason: 'other-writer' as const},
-    ...Array.from({length: 25}, (_, index) => version(index + 3, NOW + index))
-  ];
+test('without own work there is no pin or start-of-burst anchor', () => {
+  const versions = Array.from({length: 31}, (_, index) => ({
+    ...version(index, NOW + index),
+    reason: 'other-writer' as const,
+    isOwnWork: false
+  }));
   const kept = thinNotebookVersions(versions);
-  expect(kept.some(entry => entry.id === '1')).toBe(true);
-  expect(kept.some(entry => entry.id === '2')).toBe(false);
+  expect(kept).toEqual([versions[0], ...versions.slice(-24)]);
+});
+
+test('a newer own-work capture moves the pin without displacing the head or restored source', () => {
+  const versions: NotebookVersion[] = Array.from({length: 40}, (_, index) => ({
+    ...version(index, NOW + index),
+    reason: 'other-writer' as const,
+    isOwnWork: false
+  }));
+  const former = {...versions[1], reason: 'automatic' as const, isOwnWork: true};
+  const current = {...versions[2], reason: 'conflict' as const, isOwnWork: true};
+  const restored = {...versions[39], reason: 'revert' as const};
+  versions[1] = former;
+  versions[2] = current;
+  versions[39] = restored;
+  const kept = thinNotebookVersions(versions);
+  expect(kept).toHaveLength(MAX_NOTEBOOK_VERSIONS);
+  expect(kept).not.toContain(former);
+  expect(kept).toContain(current);
+  expect(kept.at(-1)).toBe(restored);
 });
 
 test('two working days cannot crowd daily and weekly ranges out with hourly representatives', () => {
@@ -97,7 +117,7 @@ test('a full day of hourly candidates cannot consume the daily and weekly reserv
   expect(kept.slice(-8)).toEqual(dense);
 });
 
-test('sparse history uses UTC hour, day and Monday week buckets with the latest own-work representative', () => {
+test('sparse history keeps latest UTC hour, day and Monday week representatives', () => {
   const ages = [
     40 * DAY_MS,
     22 * DAY_MS,
@@ -110,7 +130,12 @@ test('sparse history uses UTC hour, day and Monday week buckets with the latest 
   const older = ages.map((age, index) => version(index, NOW - age));
   const dense = Array.from({length: 25}, (_, index) => version(index + older.length, NOW + index));
   const kept = thinNotebookVersions([...older, ...dense]);
-  expect(kept.slice(0, 4).map(entry => entry.id)).toEqual(['0', '2', '4', '6']);
+  expect(kept.filter(entry => ['0', '2', '4', '6'].includes(entry.id)).map(entry => entry.id)).toEqual([
+    '0',
+    '2',
+    '4',
+    '6'
+  ]);
   expect(kept.slice(-8)).toEqual(dense.slice(-8));
 });
 

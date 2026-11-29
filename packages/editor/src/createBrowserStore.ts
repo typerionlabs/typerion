@@ -97,7 +97,8 @@ const draftSchema = v.strictObject({
   text: v.string(),
   title: v.string(),
   editedAt: v.number(),
-  version: v.pipe(v.number(), v.safeInteger(), v.minValue(1))
+  version: v.pipe(v.number(), v.safeInteger(), v.minValue(1)),
+  isOwnWork: v.optional(v.boolean(), true)
 });
 
 const summariesSchema = v.array(v.strictObject({id: idSchema, title: v.string(), editedAt: v.number()}));
@@ -116,7 +117,8 @@ const versionSchema = v.strictObject({
   capturedAt: v.pipe(v.number(), v.finite()),
   reason: v.picklist(['automatic', 'before-revert', 'revert', 'conflict', 'other-writer']),
   origin: v.optional(v.string()),
-  revertedFrom: v.optional(v.string())
+  revertedFrom: v.optional(v.string()),
+  isOwnWork: v.optional(v.boolean())
 });
 
 const versionSourceSchema = v.strictObject({text: v.string(), title: v.string()});
@@ -187,7 +189,7 @@ export function createBrowserStore(): NotebookStore {
       if (readHasJournalForCreate(id)) {
         throw new StoreRefusal('This browser already has unsaved work for a notebook with this id.');
       }
-      const added: Draft = {id, text, title, editedAt: Date.now(), version: 1};
+      const added: Draft = {id, text, title, editedAt: Date.now(), version: 1, isOwnWork: true};
       await request(store.add(added));
       return added;
     });
@@ -239,7 +241,11 @@ export function createBrowserStore(): NotebookStore {
     },
     save: async (id, text, over, capture = {reason: 'automatic'}) => {
       const title = await readTitle(text);
-      const saved = await saveWithVersions({id, text, title}, over, capture);
+      const saved = await saveWithVersions(
+        {id, text, title, isOwnWork: capture.reason !== 'other-writer'},
+        over,
+        capture
+      );
       if (saved.draft === undefined) {
         return saved.answer;
       }
@@ -266,7 +272,7 @@ export function createBrowserStore(): NotebookStore {
             if ('kind' in found) {
               return found;
             }
-            await captureVersion(store, id, {text, title}, capture);
+            await captureVersion(store, id, {text, title, isOwnWork: capture.reason !== 'revert'}, capture);
             return {kind: 'captured'} as const;
           });
         });
@@ -283,8 +289,8 @@ export function createBrowserStore(): NotebookStore {
               return {kind: 'refused', message: 'The notebook version is no longer available.'} as const;
             }
             await captureVersion(store, id, found, {reason: 'before-revert'});
-            await captureVersion(store, id, source, {reason: 'revert'}, versionId);
-            return saveDraft(store, {id, text: source.text, title: source.title}, over);
+            await captureVersion(store, id, {...source, isOwnWork: false}, {reason: 'revert'}, versionId);
+            return saveDraft(store, {id, text: source.text, title: source.title, isOwnWork: false}, over);
           });
         });
         if ('kind' in saved) {
@@ -565,7 +571,7 @@ function computeOpening(draft: Draft, journals: ReturnType<typeof listJournals>)
 
 /** @sideEffect Retries only the draft, with the original concurrency fence, after a failed capture. */
 async function saveWithVersions(
-  draft: {readonly id: string; readonly text: string; readonly title: string},
+  draft: {readonly id: string; readonly text: string; readonly title: string; readonly isOwnWork: boolean},
   over: string,
   capture: NotebookVersionCapture
 ): ReturnType<typeof saveDraft> {
@@ -639,7 +645,7 @@ async function readVersionDraft(
 async function captureVersion(
   store: IDBObjectStore,
   id: string,
-  source: {readonly text: string; readonly title: string},
+  source: {readonly text: string; readonly title: string; readonly isOwnWork: boolean},
   capture: NotebookVersionCapture,
   revertedFrom?: string
 ): Promise<void> {
@@ -658,6 +664,7 @@ async function captureVersion(
     id: String(sequence),
     capturedAt: now,
     reason: capture.reason,
+    isOwnWork: source.isOwnWork,
     origin: capture.origin,
     revertedFrom
   };
@@ -695,7 +702,17 @@ async function readCapturePredecessor(
  */
 async function saveDraft(
   store: IDBObjectStore,
-  {id, text, title}: {readonly id: string; readonly text: string; readonly title: string},
+  {
+    id,
+    text,
+    title,
+    isOwnWork
+  }: {
+    readonly id: string;
+    readonly text: string;
+    readonly title: string;
+    readonly isOwnWork: boolean;
+  },
   over: string,
   versioning?: {
     readonly capture: NotebookVersionCapture;
@@ -721,7 +738,7 @@ async function saveDraft(
     versioning.attempt.hasCapture = true;
     await captureVersion(store, id, found, versioning.capture);
   }
-  const draft = {...found, text, title, editedAt: Date.now(), version: found.version + 1};
+  const draft = {...found, text, title, isOwnWork, editedAt: Date.now(), version: found.version + 1};
   await request(store.put(draft));
   return {answer: {kind: 'saved', version: String(draft.version)}, draft};
 }

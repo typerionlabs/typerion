@@ -101,6 +101,11 @@ export type NotebookVersionCapture = {
 export type NotebookVersion = NotebookVersionCapture & {
   readonly id: string;
   readonly capturedAt: number;
+  /**
+   * Whether the captured source belongs to the page's own editing, independent of the replacing writer.
+   * Omitted legacy metadata counts only `automatic` and `before-revert` as own work.
+   */
+  readonly isOwnWork?: boolean;
   /** Lineage only. Thinning may remove the referenced source, including during this revert. */
   readonly revertedFrom?: string;
 };
@@ -124,7 +129,7 @@ export type NotebookVersions = {
   /** Oldest first, without loading source content. */
   readonly list: (id: string) => Promise<NotebookVersionAnswer<readonly NotebookVersion[]>>;
   readonly read: (id: string, versionId: string) => Promise<NotebookVersionAnswer<string | undefined>>;
-  /** Keeps exactly `text` for every reason. A stale `over` writes nothing. */
+  /** Keeps exactly the page's own `text` for every reason. A stale `over` writes nothing. */
   readonly capture: (
     id: string,
     text: string,

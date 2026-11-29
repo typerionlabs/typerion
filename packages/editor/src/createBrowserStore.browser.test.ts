@@ -168,7 +168,10 @@ test('listing reads only metadata records and loads source only on demand', asyn
   const store = createBrowserStore();
   const {id, version} = await store.create(readNotebookFile(ORIGINAL).notebook!);
   await store.save(id, EDITED, version);
-  const counts = {metadata: 0, source: 0};
+  for (let index = 1; index < MAX_NOTEBOOK_VERSIONS; index += 1) {
+    await store.versions!.capture(id, notebookText(String(index)), '2', {reason: 'other-writer'});
+  }
+  const counts = {metadataReads: 0, metadata: 0, source: 0};
   const get = Object.getOwnPropertyDescriptor(IDBObjectStore.prototype, 'get')!
     .value as IDBObjectStore['get'];
   const getAll = Object.getOwnPropertyDescriptor(IDBObjectStore.prototype, 'getAll')!
@@ -190,6 +193,7 @@ test('listing reads only metadata records and loads source only on demand', asyn
     const pending = getAll.call(this, query, count);
     pending.addEventListener('success', () => {
       if (this.name === 'versions') {
+        counts.metadataReads += 1;
         for (const row of pending.result) {
           if ('text' in row) {
             counts.source += 1;
@@ -202,9 +206,9 @@ test('listing reads only metadata records and loads source only on demand', asyn
     return pending;
   });
   const rows = await readVersionValue(store.versions!.list(id));
-  expect(counts).toEqual({metadata: 1, source: 0});
+  expect(counts).toEqual({metadataReads: 1, metadata: MAX_NOTEBOOK_VERSIONS, source: 0});
   expect(await readVersionValue(store.versions!.read(id, rows[0].id))).toBe(ORIGINAL);
-  expect(counts).toEqual({metadata: 1, source: 1});
+  expect(counts).toEqual({metadataReads: 1, metadata: MAX_NOTEBOOK_VERSIONS, source: 1});
 });
 
 test('identical source preserves the saved token and adds no consecutive history entry', async () => {
@@ -452,6 +456,70 @@ test('a writer without an open page captures the stored predecessor inside the a
   expect(await readVersionValue(store.versions!.read(id, versions[1].id))).toBe(EDITED);
   expect((await store.readSaved(id))?.text).toBe(notebookText('Other writer'));
 });
+
+test('30 other-writer captures leave one own-work version and 24 others', async () => {
+  const store = createBrowserStore();
+  const {id, version} = await store.create(readNotebookFile(ORIGINAL).notebook!);
+  const state = {version};
+  for (let index = 0; index <= 30; index += 1) {
+    const answer = await store.save(id, notebookText(String(index)), state.version, {reason: 'other-writer'});
+    expect(answer.kind).toBe('saved');
+    if (answer.kind === 'saved') {
+      state.version = answer.version;
+    }
+  }
+  const versions = await readVersionValue(store.versions!.list(id));
+  expect(versions).toHaveLength(MAX_NOTEBOOK_VERSIONS);
+  expect(versions.filter(entry => entry.isOwnWork).map(entry => entry.id)).toEqual(['1']);
+  expect(await readVersionValue(store.versions!.read(id, '1'))).toBe(ORIGINAL);
+  expect(versions.filter(entry => !entry.isOwnWork)).toHaveLength(24);
+});
+
+test('a revert at the cap preserves a non-oldest own-work pin and the restored head', async () => {
+  const store = createBrowserStore();
+  const {id, version} = await store.create(readNotebookFile(ORIGINAL).notebook!);
+  await store.save(id, notebookText('External'), version, {reason: 'other-writer'});
+  await store.save(id, EDITED, '2', {reason: 'conflict'});
+  await store.save(id, notebookText('External again'), '3', {reason: 'other-writer'});
+  const state = {version: '4'};
+  for (let index = 0; index < 30; index += 1) {
+    const answer = await store.save(id, notebookText(String(index)), state.version, {reason: 'other-writer'});
+    if (answer.kind !== 'saved') {
+      throw new Error('The competing save did not commit.');
+    }
+    state.version = answer.version;
+  }
+  const before = await readVersionValue(store.versions!.list(id));
+  expect(before).toHaveLength(MAX_NOTEBOOK_VERSIONS);
+  expect(before.filter(entry => entry.isOwnWork).map(entry => entry.id)).toEqual(['1', '3']);
+  expect(await readVersionValue(store.versions!.read(id, '3'))).toBe(EDITED);
+  expect(await store.versions!.revert(id, '1', state.version)).toMatchObject({kind: 'saved'});
+  const after = await readVersionValue(store.versions!.list(id));
+  expect(after).toHaveLength(MAX_NOTEBOOK_VERSIONS);
+  expect(await readVersionValue(store.versions!.read(id, '3'))).toBe(EDITED);
+  expect(after.slice(-2).map(entry => [entry.reason, entry.isOwnWork])).toEqual([
+    ['before-revert', false],
+    ['revert', false]
+  ]);
+  expect(await readVersionValue(store.versions!.read(id, after.at(-1)!.id))).toBe(ORIGINAL);
+  expect((await store.readSaved(id))?.text).toBe(ORIGINAL);
+});
+
+test.each(['conflict', 'other-writer'] as const)(
+  'standalone %s captures keep the supplied page side rather than crediting the replacing writer',
+  async reason => {
+    const store = createBrowserStore();
+    const {id, version} = await store.create();
+    await store.save(id, ORIGINAL, version, {reason: 'other-writer'});
+    await store.save(id, EDITED, '2', {reason: 'conflict'});
+    await store.versions!.capture(id, notebookText('Page source'), '3', {reason});
+    const versions = await readVersionValue(store.versions!.list(id));
+    expect(versions.map(entry => entry.isOwnWork)).toEqual([true, false, true]);
+    expect(await readVersionValue(store.versions!.read(id, versions.at(-1)!.id))).toBe(
+      notebookText('Page source')
+    );
+  }
+);
 
 test('caller extras never enter stored metadata or override its admission fields', async () => {
   const store = createBrowserStore();

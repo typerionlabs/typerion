@@ -1,7 +1,7 @@
 # Notebook versions
 
-A history entry keeps a whole notebook's source text, separate from cell undo and the opaque
-concurrency token returned by `save`. Entries follow store admission order, not the page's clock.
+A version keeps a whole notebook's source text for History, separate from cell undo and the opaque
+concurrency token returned by `save`. Versions follow store admission order, not the page's clock.
 Each has an id, capture time, reason and optional opaque origin. A reverted head records the id it
 copied in `revertedFrom`. This is lineage, not a live reference: thinning may remove that source,
 including during the same revert.
@@ -28,17 +28,29 @@ Both captures and the draft update commit in one transaction. Callers save live 
 
 ## Storage and limits
 
-Keep at most 25 entries, including the newest eight, the oldest, and the captures immediately before
-and at the start of an ongoing run from other writers.
-Keep one other entry per UTC hour in the last day, day in the last week, or Monday-based week,
-preferring own work over intermediate states and then newer admissions.
-Reserve up to four daily and four weekly entries before filling remaining slots with newer
-representatives, so intermediate states give way instead of raising the cap.
+Never keep identical consecutive versions, and keep at most 25: the newest eight, the oldest and the
+newest own-work version, if one exists.
+Choose the newest remaining representative per UTC hour in the last day, day in the last week, or
+Monday-based week beyond that, reserving up to four daily and four weekly slots.
+Fill unused slots with the newest remaining versions and thin quietly on every capture, including revert.
+
+Own work describes the captured source, not the writer replacing it.
+The store records `isOwnWork` on metadata and tracks it on the saved draft.
+Ordinary and Keep mine saves mark incoming source as own work, while `other-writer` saves and
+restored copies do not.
+An `automatic`, `before-revert`, `conflict` or `other-writer` save capture inherits the stored
+predecessor's provenance, so the first outside save protects this page's former work without
+pinning each later outside state.
+Standalone captures preserve supplied page source and count as own work, except `revert`.
+Restoring outside source leaves the existing own-work pin in place.
+A newer own-work capture moves the pin.
+For older metadata without the field, only `automatic` and `before-revert` count as own work.
 
 The browser database upgrades from schema 1 to schema 2 without rewriting existing drafts.
-This schema bump cannot be rolled back: once upgraded, a build opening schema 1 refuses storage.
+New code always reads old data, but an older build cannot open an upgraded database.
 The `versions` object store keeps metadata and source in separate notebook-scoped key ranges.
-Listing reads metadata only. Reading an entry loads its source on demand.
+Listing uses one bounded metadata read for at most 25 versions, without source reads.
+Reading a version loads its source on demand.
 Removing a notebook removes its entries in the same transaction.
 
 ## Failure contract
