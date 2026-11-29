@@ -206,6 +206,9 @@ share their symbol actions below the documentation: Go to definition (`F12`), Fi
 has no symbol actions. Shortcut hints use the same platform-aware display as UI tooltips.
 CodeMirror owns hover placement, pointer travel into the tooltip and dismissal. Documentation
 stays selectable, modifier-click still follows definitions, and the browser keeps its context menu.
+Hover action checks and definition navigation use separate checker request lanes. Moving the pointer
+cannot cancel a pending `F12`, modifier-click or Go to definition action. Newer requests still replace
+older requests within each lane.
 Bare `Unknown`, `Any`, `any` and empty documentation stay hidden, without removing available
 symbol actions. A signature or authored documentation containing those types still appears.
 Action labels and right-aligned shortcut hints share columns with the menu trailing-gap token.

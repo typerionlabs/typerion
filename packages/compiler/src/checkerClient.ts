@@ -31,6 +31,7 @@ import type {
  * thread.
  *
  * A newer question of the same feature cancels the one before, so fast typing never queues stale work.
+ * Hover definition checks use a separate lane from navigation, so neither cancels the other's answer.
  *
  * An answer holds for the text it was asked about, which may have changed by the time it arrives. A
  * completion, a resolved completion, and each cell of a rename or of references carry that text, and the
@@ -68,7 +69,7 @@ export type NotebookChecker = {
   ) => Promise<LanguageOutcome<CellSignatureHelp | undefined>>;
   readonly definition: (
     at: CellOffset,
-    options?: QuestionOptions
+    options?: QuestionOptions & {readonly purpose?: 'navigation' | 'hover'}
   ) => Promise<LanguageOutcome<readonly DefinitionTarget[]>>;
   /** Every place the cells use the name at `at`, its definitions included. */
   readonly references: (
@@ -103,6 +104,8 @@ type SettlingReply = Exclude<CheckerReply, {readonly kind: 'resolve' | 'progress
 type Settlement = SettlingReply | {readonly kind: 'unanswered'; readonly message: string};
 
 type Settle = (outcome: LanguageOutcome<unknown>) => void;
+
+type QuestionLane = LanguageFeature | 'hoverDefinition';
 
 type Lane = {
   isInWorker: boolean;
@@ -164,7 +167,7 @@ export function createCheckerClient(
   const pending = new Map<number, (settlement: Settlement) => void>();
   // `let` because each check and question takes the next id.
   let nextId = 0;
-  const lanes = new Map<LanguageFeature, Lane>();
+  const lanes = new Map<QuestionLane, Lane>();
   // `let` because each sign of progress starts it again.
   let watchdog: ReturnType<typeof setTimeout> | undefined;
 
@@ -250,7 +253,7 @@ export function createCheckerClient(
     rearm();
   };
 
-  const readLane = (feature: LanguageFeature): Lane => {
+  const readLane = (feature: QuestionLane): Lane => {
     const known = lanes.get(feature);
     if (known !== undefined) {
       return known;
@@ -260,8 +263,8 @@ export function createCheckerClient(
     return lane;
   };
 
-  const sendNext = (feature: LanguageFeature): void => {
-    const lane = readLane(feature);
+  const sendNext = (laneName: QuestionLane): void => {
+    const lane = readLane(laneName);
     if (lane.isInWorker || lane.waiting === undefined) {
       return;
     }
@@ -275,15 +278,16 @@ export function createCheckerClient(
       lane.isInWorker = false;
       const caller = lane.caller;
       lane.caller = undefined;
-      caller?.(readLanguageOutcome(reply, feature));
-      sendNext(feature);
+      caller?.(readLanguageOutcome(reply, question.feature));
+      sendNext(laneName);
     });
     send(id, {kind: 'ask', id, question});
   };
 
   const ask = <Feature extends LanguageFeature>(
     question: Extract<LanguageQuestion, {readonly feature: Feature}>,
-    signal: AbortSignal | undefined
+    signal: AbortSignal | undefined,
+    laneName: QuestionLane = question.feature
   ): Promise<LanguageOutcome<LanguageAnswers[Feature]>> => {
     if (!checkIsAnswerable(question)) {
       return Promise.reject(
@@ -295,7 +299,7 @@ export function createCheckerClient(
     if (signal?.aborted === true) {
       return Promise.resolve(CANCELLED);
     }
-    const lane = readLane(question.feature);
+    const lane = readLane(laneName);
     lane.waiting?.settle(CANCELLED);
     lane.caller?.(CANCELLED);
     lane.caller = undefined;
@@ -317,7 +321,7 @@ export function createCheckerClient(
       lane.waiting = {question, settle};
       signal?.addEventListener('abort', onAbort, {once: true});
     });
-    sendNext(question.feature);
+    sendNext(laneName);
     // The worker answers each feature in its own shape, which `readLanguageOutcome` checks.
     return outcome as Promise<LanguageOutcome<LanguageAnswers[Feature]>>;
   };
@@ -368,7 +372,12 @@ export function createCheckerClient(
       ask({feature: 'resolveCompletion', notebook: at.notebook, cell: at.cell, item}, options.signal),
     signatureHelp: (at, options = {}) =>
       ask({feature: 'signatureHelp', ...at, triggerCharacter: options.triggerCharacter}, options.signal),
-    definition: (at, options = {}) => ask({feature: 'definition', ...at}, options.signal),
+    definition: (at, options = {}) =>
+      ask(
+        {feature: 'definition', ...at},
+        options.signal,
+        options.purpose === 'hover' ? 'hoverDefinition' : 'definition'
+      ),
     references: (at, options = {}) => ask({feature: 'references', ...at}, options.signal),
     rename: (at, newName, options = {}) => ask({feature: 'rename', ...at, newName}, options.signal),
     dispose: () => {

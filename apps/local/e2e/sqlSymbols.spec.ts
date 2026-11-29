@@ -1,6 +1,6 @@
 import type {Page} from '@playwright/test';
 
-import {openNotebookText} from './page.fixture.ts';
+import {openNotebookText, waitForRuntimeIdle} from './page.fixture.ts';
 import {expect, test} from './test.fixture.ts';
 
 /*
@@ -104,6 +104,12 @@ test("a query's run records its columns, which its reader's hover and completion
   page
 }) => {
   test.setTimeout(DUCKDB_READY_MS * 2);
+  // Keep the pre-run hover observable even when automatic execution beats the pointer.
+  const sql = Promise.withResolvers<void>();
+  await page.route('**/duckdb-eh.wasm', async route => {
+    await sql.promise;
+    await route.fallback();
+  });
   await openNotebookText(page, 'farthest.typerion.md', COLUMNS_NOTEBOOK);
   await expect(
     page.getByRole('status').filter({has: page.getByText(/^No type errors · \d+ ms$/)})
@@ -114,10 +120,12 @@ test("a query's run records its columns, which its reader's hover and completion
   await hoverWord(page, 'first', 'farthest');
   await expect(hover).toContainText('Its columns aren’t known yet.');
 
+  sql.resolve();
   await page.getByRole('button', {name: 'Run cell farthest', exact: true}).click();
   await expect(page.getByRole('cell', {name: 'Jupiter', exact: true}).first()).toBeVisible({
     timeout: DUCKDB_READY_MS
   });
+  await waitForRuntimeIdle(page);
   await page.mouse.move(5, 5);
   await expect(hover).toHaveCount(0);
   await hoverWord(page, 'first', 'farthest');
