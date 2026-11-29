@@ -13,7 +13,12 @@ import type {PackageSelection} from '#/types/language.ts';
 
 type DependencyState = {
   readonly checked: DependencyCheck | undefined;
-  readonly panel: 'dependencies' | 'host' | undefined;
+  /** History stays with its notebook across engine replacements. */
+  readonly panel:
+    | 'dependencies'
+    | 'host'
+    | {readonly kind: 'history'; readonly notebookId: string}
+    | undefined;
   readonly choosing: PackageSelection | undefined;
   /** The panel to show again once the page reopens this notebook on a version it saved itself. */
   readonly heldPanel:
@@ -85,12 +90,22 @@ export const dependenciesSlice = createSlice({
   extraReducers: builder => {
     // A hold is for the notebook that asked, never another opened in its place.
     builder.addCase(notebookLaidOut, (state, action) => {
+      if (typeof state.panel === 'object' && state.panel.notebookId !== action.payload.id) {
+        state.panel = undefined;
+      }
       if (state.heldPanel?.notebookId !== action.payload.id) {
         state.heldPanel = undefined;
       }
     });
-    builder.addCase(notebookOpened, state => ({...initialState, panel: state.heldPanel?.panel}));
-    builder.addCase(notebookClosed, state => ({...initialState, heldPanel: state.heldPanel}));
+    builder.addCase(notebookOpened, state => ({
+      ...initialState,
+      panel: typeof state.panel === 'object' ? state.panel : state.heldPanel?.panel
+    }));
+    builder.addCase(notebookClosed, state => ({
+      ...initialState,
+      panel: typeof state.panel === 'object' ? state.panel : undefined,
+      heldPanel: state.heldPanel
+    }));
   },
   selectors: {
     selectDependencies: state => state.checked,

@@ -2,10 +2,27 @@ import {useQuery} from '@tanstack/react-query';
 import {readNotebookFile, writeNotebookFile} from '@typerionlabs/format';
 import type {Notebook} from '@typerionlabs/format';
 import {parseBibtex} from '@typerionlabs/format/references';
-import {AlertNotice, Button, ButtonLink, packageGlyph, useIsSidePanelSheet} from '@typerionlabs/ui';
-import {useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState} from 'react';
+import {
+  AlertNotice,
+  Button,
+  ButtonLink,
+  packageGlyph,
+  useIsHydrated,
+  useIsSidePanelSheet
+} from '@typerionlabs/ui';
+import {historyGlyph} from '@typerionlabs/ui/history-glyph';
+import {
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore
+} from 'react';
 import type {ReactNode, RefObject} from 'react';
-import {flushSync} from 'react-dom';
+import {createPortal, flushSync} from 'react-dom';
 
 import {useApp} from '#/AppProvider.tsx';
 import {loadDataGrid} from '#/DataCellBody.tsx';
@@ -25,6 +42,8 @@ import type {DraftSaver, SaveState} from '#/draftSaver.ts';
 import {DraftTitleMenu} from '#/DraftTitleMenu.tsx';
 import {EditorPlaceProvider} from '#/EditorPlaceProvider.tsx';
 import {EditorProvider, useEditor} from '#/EditorProvider.tsx';
+import {HistoryContext, HistoryMount, HistoryPanel} from '#/HistoryPanel.tsx';
+import type {HistorySurface} from '#/HistoryPanel.tsx';
 import {createDraftHolds} from '#/lib/draftText.ts';
 import type {DraftHolds} from '#/lib/draftText.ts';
 import {readFreshNotebookOpening, readFreshNotebookText} from '#/lib/freshNotebooks.ts';
@@ -123,6 +142,7 @@ type DraftFollowing = {
  */
 
 const NOT_FOUND = 'not-found';
+const HISTORY_LABEL = 'History';
 
 const INSTALL_FAILED = "This page couldn't take in a change made elsewhere. Your edits are saved.";
 
@@ -189,6 +209,10 @@ function DraftPageContent({
     refetchOnWindowFocus: false,
     retry: retryUnlessRefused
   });
+  const {shouldWait, value: history} = useDraftVersions(store, id, pageId, ownerRevision);
+  if (shouldWait) {
+    return <DraftPending notebookId={id} store={store} />;
+  }
   if (opening.isPending) {
     return <DraftPending notebookId={id} store={store} />;
   }
@@ -221,13 +245,39 @@ function DraftPageContent({
   }
   // A new opening, of another notebook or of this one afresh, is a new editor with its own saves.
   return (
-    <DraftSession
-      key={`${opening.data.id}:${opening.dataUpdatedAt}`}
-      opening={opening.data}
+    <HistoryContext value={history}>
+      <DraftSession
+        key={`${opening.data.id}:${opening.dataUpdatedAt}`}
+        opening={opening.data}
+        store={store}
+        editorPlaceKey={editorPlaceKey}
+        holds={holds}
+      />
+      <DraftHistory key={id} id={id} store={store} />
+    </HistoryContext>
+  );
+}
+
+function DraftHistory({id, store}: {id: string; store: NotebookStore}) {
+  const history = useContext(HistoryContext);
+  const api = useHistoryAccess(store, id);
+  const panel = useEditorSelector(selectDraftPanel);
+  const dispatch = useEditorDispatch();
+  if (history?.surface === undefined) {
+    return null;
+  }
+  return createPortal(
+    <HistoryPanel
+      key={`${id}:${history.visit}`}
+      draft={{notebookId: id, api}}
       store={store}
-      editorPlaceKey={editorPlaceKey}
-      holds={holds}
-    />
+      isOpen={typeof panel === 'object' && panel.kind === 'history' && panel.notebookId === id}
+      onClose={() => {
+        dispatch(draftPanelChanged(undefined));
+        requestAnimationFrame(returnHistoryFocus);
+      }}
+    />,
+    history.surface.element
   );
 }
 
@@ -646,10 +696,9 @@ function DraftFrame({
   store: NotebookStore;
   installer: DraftInstaller;
 }) {
-  const {host} = useEditor();
+  const {host, open, isHistoryOpen, canOpenHistory, startHistoryVisit} = useDraftPanels(api.notebookId);
   const {drafts} = useApp();
   const connection = useRef<ReturnType<typeof drafts.connectAccess> | undefined>(undefined);
-  const open = useEditorSelector(selectDraftPanel);
   const dispatch = useEditorDispatch();
   const dependencies = useDependencies();
   useLayoutEffect(() => {
@@ -700,6 +749,7 @@ function DraftFrame({
         store={store}
         readNodePath={specifier => host.paths.node?.(specifier, undefined)}
       />
+      <HistoryMount />
       {Panel !== undefined && (
         <Panel api={api} isOpen={open === 'host'} onOpen={openPanel} onClose={closePanel} />
       )}
@@ -707,6 +757,17 @@ function DraftFrame({
   );
   const actions = [
     ...(frame.actions ?? []),
+    ...computeHistoryActions({
+      versions: store.versions,
+      isOpen: isHistoryOpen,
+      canOpen: canOpenHistory,
+      onAction: () => {
+        startHistoryVisit?.();
+        dispatch(
+          draftPanelChanged(isHistoryOpen ? undefined : {kind: 'history', notebookId: api.notebookId})
+        );
+      }
+    }),
     ...(frame.modes?.mode === 'read'
       ? []
       : [
@@ -753,6 +814,104 @@ const contents = css({display: 'contents'});
 /*
  * Hooks.
  */
+
+/** @sideEffect Subscribes to the draft's panel selection. */
+function useDraftPanels(notebookId: string) {
+  const {host} = useEditor();
+  const open = useEditorSelector(selectDraftPanel);
+  const history = useContext(HistoryContext);
+  return {
+    host,
+    open,
+    isHistoryOpen: typeof open === 'object' && open.kind === 'history' && open.notebookId === notebookId,
+    canOpenHistory: history?.answer !== undefined,
+    startHistoryVisit: history?.startVisit
+  };
+}
+
+/** @sideEffect Subscribes to the mounted editor without owning its lifetime. */
+function useHistoryAccess(store: NotebookStore, notebookId: string): DraftActionApi | undefined {
+  const {drafts} = useApp();
+  const read = () => drafts.readAccess(store, notebookId);
+  return useSyncExternalStore(listener => drafts.subscribeAccess(store, notebookId, listener), read, read);
+}
+
+/** @sideEffect Carries one mounted panel and its focus between editor frames. */
+function useHistoryMount(store: NotebookStore, notebookId: string) {
+  const isHydrated = useIsHydrated();
+  const [owner, setOwner] = useState<{notebookId: string; surface: HistorySurface | undefined}>(() => ({
+    notebookId,
+    surface: undefined
+  }));
+  const [visit, setVisit] = useState(0);
+  if (
+    owner.notebookId !== notebookId ||
+    (isHydrated && store.versions !== undefined && owner.surface === undefined)
+  ) {
+    setOwner({
+      notebookId,
+      surface: isHydrated && store.versions !== undefined ? createHistorySurface() : undefined
+    });
+  }
+  useLayoutEffect(() => () => owner.surface?.element.remove(), [owner.surface]);
+  return {surface: owner.surface, visit, startVisit: () => setVisit(value => value + 1)};
+}
+
+/** @sideEffect Refreshes metadata for the next History visit without moving the current one. */
+function useDraftVersions(store: NotebookStore, id: string, pageId: string, ownerRevision: number) {
+  const mount = useHistoryMount(store, id);
+  // A newly admitted notebook already has its real editor, so only History waits for its metadata.
+  const [creation, setCreation] = useState(() => ({
+    id,
+    isFresh: readFreshNotebookOpening(store, id) !== undefined
+  }));
+  if (creation.id !== id) {
+    setCreation({id, isFresh: readFreshNotebookOpening(store, id) !== undefined});
+  }
+  const query = useQuery({
+    queryKey: ['draft-versions', id, pageId, ownerRevision],
+    queryFn: async () => (await store.versions?.list(id)) ?? {kind: 'ok' as const, value: []},
+    enabled: store.versions !== undefined,
+    staleTime: Infinity,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    retry: retryUnlessRefused
+  });
+  const refresh = async () => {
+    const result = await query.refetch();
+    if (result.error !== null) {
+      throw result.error;
+    }
+    if (result.data === undefined) {
+      throw new Error('History could not be loaded. Close History and try again.');
+    }
+    return result.data;
+  };
+  const hearVersions = useEffectEvent(() => void query.refetch());
+  useEffect(() => {
+    if (store.versions === undefined) {
+      return undefined;
+    }
+    return store.subscribe(change => {
+      if (change === undefined || change.notebookId === id) {
+        hearVersions();
+      }
+    });
+  }, [store, id]);
+  return {
+    shouldWait: store.versions !== undefined && query.isPending && !creation.isFresh,
+    value: {
+      ...mount,
+      answer: query.isPending
+        ? undefined
+        : (query.data ?? {
+            kind: 'refused' as const,
+            message: query.error?.message ?? 'History could not be loaded. Close History and try again.'
+          }),
+      refresh
+    }
+  };
+}
 
 /**
  * A page's answer to an install that fails partway: the elements it holds and focuses, and how far it has
@@ -1191,4 +1350,68 @@ async function readSavedVersion(store: NotebookStore, id: string): Promise<{read
     throw new Error('The saved notebook is no longer available.');
   }
   return {version: saved.version};
+}
+
+/** @sideEffect Creates the panel's movable DOM mount. */
+function createHistorySurface(): HistorySurface {
+  const element = document.createElement('div');
+  element.className = contents;
+  let focus: HTMLElement | undefined;
+  return {
+    element,
+    attach: target => {
+      if (target === null) {
+        const active = document.activeElement;
+        focus = active instanceof HTMLElement && element.contains(active) ? active : undefined;
+        return;
+      }
+      if (element.parentElement !== target) {
+        target.append(element);
+      }
+      if (focus?.isConnected) {
+        focus.focus({preventScroll: true});
+        focus = undefined;
+      }
+    }
+  };
+}
+
+/**
+ * Revert replaces the opener's DOM, so focus follows the action rather than its retired button.
+ * @sideEffect Focuses the current History control or its overflow.
+ */
+function returnHistoryFocus(): void {
+  for (const trigger of document.querySelectorAll<HTMLElement>('[data-page-bar] button[aria-pressed]')) {
+    if (trigger.textContent?.trim() === HISTORY_LABEL && trigger.getClientRects().length > 0) {
+      trigger.focus();
+      return;
+    }
+  }
+  document.querySelector<HTMLElement>('button[aria-label="More actions"]')?.focus();
+}
+
+function computeHistoryActions({
+  versions,
+  isOpen,
+  canOpen,
+  onAction
+}: {
+  readonly versions: NotebookStore['versions'];
+  readonly isOpen: boolean;
+  readonly canOpen: boolean;
+  readonly onAction: () => void;
+}): readonly PageAction[] {
+  if (versions === undefined) {
+    return [];
+  }
+  return [
+    {
+      id: 'history',
+      label: HISTORY_LABEL,
+      glyph: historyGlyph,
+      isPressed: isOpen,
+      isDisabled: !canOpen,
+      onAction
+    }
+  ];
 }

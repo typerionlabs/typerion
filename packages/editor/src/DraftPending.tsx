@@ -7,10 +7,12 @@ import {
   Skeleton,
   useIsHydrated
 } from '@typerionlabs/ui';
-import {useId} from 'react';
+import {historyGlyph} from '@typerionlabs/ui/history-glyph';
+import {useContext, useId} from 'react';
 
 import {useApp} from '#/AppProvider.tsx';
 import {draftTitle} from '#/draftTitle.styles.ts';
+import {HistoryContext, HistoryMount} from '#/HistoryPanel.tsx';
 import {CHECK_STATUS_ROW_SIZE} from '#/lib/checkStatusRow.ts';
 import {computeDraftCellsReaderScript, readDraftCells} from '#/lib/draftCells.ts';
 import {
@@ -60,6 +62,12 @@ const PENDING_ACTIONS: readonly PageAction[] = [
   }
 ];
 
+const HISTORY_PENDING_ACTIONS: readonly PageAction[] = PENDING_ACTIONS.toSpliced(
+  PENDING_ACTIONS.findIndex(action => action.id === 'dependencies'),
+  0,
+  {id: 'history', label: 'History', glyph: historyGlyph, isDisabled: true, onAction: refusePendingAction}
+);
+
 /*
  * Components.
  */
@@ -75,6 +83,7 @@ export function DraftPending({
   notebook?: {readonly title: string; readonly summary: string};
 }) {
   const {host} = useApp();
+  const tools = usePendingTools(store);
   const isHydrated = useIsHydrated();
   const pendingId = useId();
   const pathname = host.usePathname();
@@ -143,8 +152,9 @@ export function DraftPending({
           />
         }
         modes={{mode: 'edit', onModeChange: refusePendingAction, isDisabled: true}}
-        actions={PENDING_ACTIONS}
+        actions={tools.actions}
         primary={computePendingPrimary(host.slots, notebookId, store)}
+        beside={tools.beside}
         heading={
           <header className={pageHeading.column}>
             <h1 className={pageHeading.title} aria-label={pendingLabel} suppressHydrationWarning>
@@ -207,6 +217,18 @@ const unknownCells = css({
   '[data-pending-cells]:not(:empty) + &': {display: 'none'}
 });
 const pendingBlock = css({animation: 'none', opacity: 'inherit'});
+
+/*
+ * Hooks.
+ */
+
+function usePendingTools(store: NotebookStore) {
+  const history = useContext(HistoryContext);
+  return {
+    actions: store.versions === undefined ? PENDING_ACTIONS : HISTORY_PENDING_ACTIONS,
+    beside: history?.surface === undefined ? undefined : <HistoryMount />
+  };
+}
 
 /*
  * Helpers.
