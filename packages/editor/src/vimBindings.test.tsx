@@ -14,6 +14,7 @@ import {DataGrid} from '#/DataGrid.tsx';
 import {keyBindingsChanged} from '#/state/preferences.ts';
 import {createEditorStore} from '#/state/store.ts';
 import type * as BindingsModule from '#/vimBindings.ts';
+import {loadEditorVim} from '#/vimLoad.ts';
 import {readVimRegister, writeVimLines} from '#/vimRegister.ts';
 
 const bindingsLoading = vi.hoisted(() => ({
@@ -28,6 +29,8 @@ vi.mock('#/vimBindings.ts', async original => {
   }
   return original<typeof BindingsModule>();
 });
+
+vi.mock('#/vimLoad.ts', {spy: true});
 
 const CSV = 'name,count\nmilo,10\nVega,20';
 const SETTINGS: DataSettings = {key: 'name', set: [], types: []};
@@ -65,6 +68,9 @@ test('review.vim.bindings.cold: requested Vim cannot type a pending normal-mode 
   await requested.promise;
   const surface = screen.getByLabelText('Source of cell cold');
   await expect.element(surface).toBeVisible();
+  const host = screen.container.querySelector<HTMLElement>('[data-cell-editor]')!;
+  await expect.element(host).toHaveAttribute('aria-busy', 'true');
+  await expect.element(screen.getByRole('status')).not.toBeInTheDocument();
   await userEvent.click(surface);
   await userEvent.keyboard('i');
   expect(source.current).toBe(original);
@@ -83,6 +89,40 @@ test('review.vim.bindings.cold: requested Vim cannot type a pending normal-mode 
   editor.dispatch({selection: {anchor: 0}});
   await userEvent.keyboard('dd');
   await expect.poll(() => source.current).toBe('export const last = 2;');
+});
+
+test('a failed Vim load explains recovery and keeps commands out of source', async () => {
+  vi.mocked(loadEditorVim).mockRejectedValueOnce(new Error('The bindings chunk is unavailable.'));
+  onTestFinished(() => vi.mocked(loadEditorVim).mockRestore());
+  const store = createEditorStore();
+  store.dispatch(keyBindingsChanged('vim'));
+  const onSourceChange = vi.fn();
+  const screen = await render(
+    <Provider store={store}>
+      <CellEditor
+        cell={{name: 'failed', language: 'ts', source: 'const answer = 42;'}}
+        readSource={() => 'const answer = 42;'}
+        problems={[]}
+        checkedSource={undefined}
+        links={{
+          onSourceChange,
+          onRun: () => undefined,
+          languageService: undefined,
+          onViewChange: () => undefined
+        }}
+      />
+    </Provider>
+  );
+  await expect
+    .element(screen.getByRole('alert'))
+    .toHaveTextContent(
+      "Vim couldn't load its key bindings. Reload the page or choose Standard keys in Settings to continue."
+    );
+  const content = screen.getByRole('textbox', {name: 'Source of cell failed', exact: true});
+  await expect.element(content).toHaveAttribute('contenteditable', 'false');
+  await userEvent.click(content);
+  await userEvent.keyboard('i');
+  expect(onSourceChange).not.toHaveBeenCalled();
 });
 
 test('Vim crosses real editors and virtual grid rows, shares its register, edits, undoes and switches off live', async () => {
