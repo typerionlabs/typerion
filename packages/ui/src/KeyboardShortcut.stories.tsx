@@ -5,7 +5,7 @@ import {KeyboardShortcut} from '#/KeyboardShortcut.tsx';
 const meta = {
   title: 'UI/KeyboardShortcut',
   component: KeyboardShortcut,
-  args: {shortcut: 'Mod+Enter', exposure: 'content'},
+  args: {shortcut: 'Mod+Enter'},
   parameters: {controls: {include: ['shortcut']}}
 } satisfies Meta<typeof KeyboardShortcut>;
 

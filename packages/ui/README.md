@@ -119,6 +119,9 @@ saved theme intact. Without `fragmentKey`, the script leaves fragments alone.
 at least 44 px in both directions. Table pick columns leave room for that reach without overlapping
 the next header. Fine-pointer layouts stay unchanged. Links inside a visible label keep their own navigation.
 
+`MultiChoicePills` presents independent checkbox choices. Its `value` and `onChange` use arrays of
+option values, including an empty array when nothing is selected.
+
 ## Slider controls
 
 `Slider` and `RangeSlider` from `@typerionlabs/ui` accept `isDisabled`. While disabled, they need no

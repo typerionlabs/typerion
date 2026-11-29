@@ -22,7 +22,8 @@ import {
   TextArea,
   Menu,
   MenuItem,
-  MenuSection,
+  CheckboxMenuSection,
+  RadioMenuSection,
   MenuSeparator,
   Tooltip,
   useMediaQuery
@@ -1081,7 +1082,7 @@ function ColumnMenu({
   const isPlain = column.role === 'plain';
   return (
     <>
-      <MenuSection title="Type" selectionMode="single" selectedKeys={[override ?? 'automatic']}>
+      <RadioMenuSection title="Type" selectedKeys={[override ?? 'automatic']}>
         <MenuItem
           id="automatic"
           isDisabled={!isPlain}
@@ -1099,11 +1100,10 @@ function ColumnMenu({
             {TYPE_LABELS[type]}
           </MenuItem>
         ))}
-      </MenuSection>
+      </RadioMenuSection>
       <MenuSeparator />
-      <MenuSection
+      <CheckboxMenuSection
         aria-label="Column constraints"
-        selectionMode="multiple"
         selectedKeys={column.role === 'plain' ? [] : [column.role]}
       >
         <MenuItem
@@ -1122,7 +1122,7 @@ function ColumnMenu({
         >
           One of a fixed set
         </MenuItem>
-      </MenuSection>
+      </CheckboxMenuSection>
       <MenuSeparator />
       <MenuItem id="insert-before" onAction={() => onInsert('before')}>
         Insert column before

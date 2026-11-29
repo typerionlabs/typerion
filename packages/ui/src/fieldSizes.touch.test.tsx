@@ -1,13 +1,10 @@
 import '#/index.css';
 import {expect, test} from 'vitest';
 import {render} from 'vitest-browser-react';
-import {userEvent} from 'vitest/browser';
 
 import {ColorPicker} from '#/ColorPicker.tsx';
 import {DatePicker, DateRangePicker} from '#/DatePicker.tsx';
 import {ExactNumberField} from '#/ExactNumberField.tsx';
-import {MultiSelect} from '#/MultiSelect.tsx';
-import type {MultiSelectOption} from '#/multiSelection.ts';
 import {NativeSelect} from '#/NativeSelect.tsx';
 import {NumberField} from '#/NumberField.tsx';
 import {RangeSlider} from '#/RangeSlider.tsx';
@@ -28,11 +25,6 @@ const FIELD_FONT_PX = 16;
 /** Every field a person types into: not a box, a choice, a slider's track or a file picker. */
 const TYPED_FIELDS =
   'input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"]), textarea, select, [contenteditable="true"]';
-
-const MOONS: readonly MultiSelectOption[] = Array.from({length: 13}, (_, index) => ({
-  value: `moon-${index}`,
-  label: `Moon ${index + 1}`
-}));
 
 /*
  * Tests.
@@ -68,12 +60,9 @@ test('on a touch screen typed fields keep text at 16px, so a phone never zooms i
         max={10}
         step={1}
       />
-      <MultiSelect label="Moons" options={MOONS} selected="all" onChange={noop} />
     </form>
   );
   await expect.element(screen.getByRole('spinbutton').first()).toBeInTheDocument();
-  await userEvent.click(screen.getByRole('button', {name: 'Moons: All'}));
-  await expect.element(screen.getByRole('searchbox', {name: /Moons/})).toBeVisible();
 
   expect(matchMedia('(pointer: coarse)').matches).toBe(true);
   expect(readSmallFields()).toEqual([]);

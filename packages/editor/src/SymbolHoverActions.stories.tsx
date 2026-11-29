@@ -2,18 +2,17 @@ import type {Meta, StoryObj} from '@storybook/react-vite';
 import {useState} from 'react';
 import {userEvent, within} from 'storybook/test';
 
-import {HoverActions} from '#/HoverActions.tsx';
+import {SymbolHoverActions} from '#/SymbolHoverActions.tsx';
 
 /*
  * Constants.
  */
 
-const meta: Meta<typeof HoverActions> = {
-  title: 'Editor/HoverActions',
-  component: HoverActions,
+const meta: Meta<typeof SymbolHoverActions> = {
+  title: 'Editor/SymbolHoverActions',
+  component: SymbolHoverActions,
   parameters: {controls: {disable: true}},
-  args: {mode: 'symbols'},
-  render: args => <ActionsStory mode={args.mode} />
+  render: () => <ActionsStory />
 };
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -30,18 +29,16 @@ export const Focused: Story = {
     await userEvent.keyboard('{Tab}{Shift>}{Tab}{/Shift}');
   }
 };
-export const DefinitionOnly: Story = {name: 'Definition only', args: {mode: 'definition'}};
 
 /*
  * Components.
  */
 
-function ActionsStory({mode}: {mode: 'symbols' | 'definition'}) {
+function ActionsStory() {
   const [action, setAction] = useState('');
   return (
     <main>
-      <HoverActions
-        mode={mode}
+      <SymbolHoverActions
         onDefinition={() => setAction('Definition requested.')}
         onReferences={() => setAction('References requested.')}
         onRename={() => setAction('Rename requested.')}
