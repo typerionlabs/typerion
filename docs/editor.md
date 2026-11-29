@@ -277,6 +277,11 @@ The word “Output” never shrinks or moves. Only the flag truncates, with the 
 accessible description. Fresh text has no label. A stale text caption sits inside the existing top
 padding, without adding a row or moving prose. Source changes use the existing page announcer once per
 changed reason. Run progress and outcomes keep their existing announcements.
+
+`ResultOutput` owns the editor heading. `OutputOverlay` owns the reader and text-preview overlay,
+including `hasOutput` to keep empty reader results unlabeled. Both contain the shared output frame,
+which preserves the region's identity, retained-result description and changed-input announcement.
+
 Automatic first runs keep the short loading delay, so a quick notebook opening does not flash a wider
 status through the header. Fast input-driven reruns keep the last completion timing until 500 ms
 after the burst stops. A rerun of a previously slow cell shows progress immediately. A previously

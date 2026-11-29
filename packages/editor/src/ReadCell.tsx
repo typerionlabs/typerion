@@ -16,9 +16,9 @@ import {useCellAnchor} from '#/lib/cellAnchor.ts';
 import {HELD_OUTPUT, heldOutputStyles} from '#/lib/controlAnchors.ts';
 import {useCellRunWithFileWait} from '#/lib/fileWait.ts';
 import {OutputBoundary} from '#/OutputBoundary.tsx';
+import {OutputOverlay} from '#/OutputOverlay.tsx';
 import {ReadCodeBlock} from '#/ReadCodeBlock.tsx';
 import {DEFAULT_READ_PARTS} from '#/readPresentation.ts';
-import {ResultOutput} from '#/ResultOutput.tsx';
 import type {CellRun, CellTurn} from '#/runStates.ts';
 import {useRunValue} from '#/runStore.ts';
 import {TextProse} from '#/TextProse.tsx';
@@ -205,14 +205,14 @@ function ReadOutput({
     useRunValue(runtime.runs, notebookRun => notebookRun.load)
   );
   return (
-    <ResultOutput
+    <OutputOverlay
       cellName={cell.name}
       run={run}
       language={cell.language}
       prepared={prepared}
       turn={turn}
       reason={reason}
-      label={hasOutput ? 'overlay' : 'hidden'}
+      hasOutput={hasOutput}
       className={outputArea}
     >
       <OutputBoundary
@@ -239,7 +239,7 @@ function ReadOutput({
         />
       </OutputBoundary>
       <ReadRunActions cellName={cell.name} run={run} canStop={canStop} runtime={runtime} />
-    </ResultOutput>
+    </OutputOverlay>
   );
 }
 
