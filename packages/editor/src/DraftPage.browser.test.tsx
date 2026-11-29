@@ -1778,6 +1778,13 @@ test('adding and moving plain text keeps a single-cell run ready for publishing'
   await resizeViewport(DESKTOP_WIDTH);
   const host = createSlotHost(`http://other.localhost:${SANDBOX_PORT}`);
   const screen = await render(<Page host={host} queryClient={new QueryClient()} id={OTHER_ID} />);
+  // A cell press replaces a pending opening run, so first establish the retained result.
+  await screen.getByRole('button', {name: 'Draft tools', exact: true}).click();
+  await waitForPanel(screen.getByRole('dialog', {name: 'Draft tools panel'}));
+  await expect.element(screen.getByTestId('run-freshness')).toHaveTextContent('current');
+  await expect.element(screen.getByTestId('run-pending')).toHaveTextContent('false');
+  await expect.poll(() => screen.getByTestId('run-unrun').element().textContent).toBe('');
+  await screen.getByRole('button', {name: 'Close draft tools'}).click();
   await screen.getByRole('button', {name: 'Add a TypeScript cell'}).click();
   await typeAtEnd('Source of cell cell-1', '1');
   await screen.getByRole('button', {name: 'Run cell cell-1', exact: true}).click();

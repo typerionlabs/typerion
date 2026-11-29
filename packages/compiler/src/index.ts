@@ -1,6 +1,5 @@
 export {buildNotebook, checkStopsRun, listStoppedCells} from '#/buildNotebook.ts';
 export {BUILT_IN_MODULE_TYPES, listBuiltInExports} from '#/builtInModules.ts';
-export {computeKeyLookupName} from '#/dataCells.ts';
 export {checkRenameName} from '#/rename.ts';
 export {readSqlCompletionCatalog} from '#/sqlCompletionCatalog.ts';
 export {computeSqlCheckRequest} from '#/sqlQueryCheck.ts';
