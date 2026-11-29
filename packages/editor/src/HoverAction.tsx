@@ -1,25 +1,15 @@
 import type {HotkeyChord} from '@tanstack/react-hotkeys';
 import {Button, EarlyButton, ShortcutHint} from '@typerionlabs/ui';
+import type {ReactNode} from 'react';
 
-import {SHORTCUTS} from '#/shortcuts.ts';
 import {css} from '#styled-system/css/index.js';
 
 /*
  * Components.
  */
 
-/** Symbol commands shared by pointer, keyboard and touch documentation. */
-export function HoverActions({
-  mode,
-  onDefinition,
-  onReferences,
-  onRename
-}: {
-  mode: 'symbols' | 'definition';
-  onDefinition: () => void;
-  onReferences: () => void;
-  onRename: () => void;
-}) {
+/** Keeps action labels and their shortcut hints in shared columns. */
+export function HoverActionGroup({children}: {children: ReactNode}) {
   return (
     <div
       className={css({
@@ -29,30 +19,12 @@ export function HoverActions({
         rowGap: 'tip.gap'
       })}
     >
-      <HoverAction
-        label={SHORTCUTS.definition.label}
-        shortcut={SHORTCUTS.definition.keys[0]}
-        onPress={onDefinition}
-      />
-      {mode === 'symbols' && (
-        <>
-          <HoverAction
-            label={SHORTCUTS.references.label}
-            shortcut={SHORTCUTS.references.keys[0]}
-            onPress={onReferences}
-          />
-          <HoverAction
-            label={SHORTCUTS.rename.label}
-            shortcut={SHORTCUTS.rename.keys[0]}
-            onPress={onRename}
-          />
-        </>
-      )}
+      {children}
     </div>
   );
 }
 
-function HoverAction({
+export function HoverAction({
   label,
   shortcut,
   onPress

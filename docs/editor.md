@@ -217,6 +217,9 @@ Bare `Unknown`, `Any`, `any` and empty documentation stay hidden, without removi
 symbol actions. A signature or authored documentation containing those types still appears.
 Action labels and right-aligned shortcut hints share columns with the menu trailing-gap token.
 An actions-only cursor hover announces “Symbol actions” instead of the checker's placeholder.
+`DefinitionHoverActions` owns the definition-only set. `SymbolHoverActions` owns definition,
+references and rename. Both contain shared `HoverAction` rows, each with a `Button` and
+`ShortcutHint`. The language adapter selects the component and omits actions for documentation alone.
 
 Run or ⌘+Enter on macOS and Ctrl+Enter elsewhere runs this cell. The editor hints name only this
 computer's modifier. Shift+Enter runs code and moves to the next cell.
