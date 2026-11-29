@@ -191,7 +191,7 @@ export const buttonRecipe = defineRecipe({
       // Its look is a compound below, since it overrides what every size sets.
       chip: {},
       text: {},
-      textRow: {},
+      disclosureRow: {},
       inline: {
         color: 'text.muted',
         backgroundColor: 'transparent',
@@ -336,11 +336,12 @@ export const buttonRecipe = defineRecipe({
     },
     {variant: 'quiet', tone: 'danger', css: {borderColor: 'transparent'}},
     {
-      variant: 'textRow',
+      variant: 'disclosureRow',
       // Bleed into the column's gutter so the contents keep the prose's alignment.
       css: {
         display: 'flex',
         justifyContent: 'flex-start',
+        fontWeight: 'sectionHeading',
         width: 'calc(100% + token(spacing.row.inline) * 2)',
         maxWidth: 'initial',
         marginInline: '-row.inline',

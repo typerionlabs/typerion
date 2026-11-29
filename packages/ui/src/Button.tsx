@@ -12,9 +12,8 @@ import type {ButtonVariant} from '#styled-system/recipes/index.js';
  * Types.
  */
 
-/** A button's look. `inline` belongs to `IconButton` alone, since only an icon sits in a line of text. */
 export type ButtonLook = {
-  variant?: Exclude<ButtonVariant['variant'], 'inline' | 'disclosure'>;
+  variant?: 'primary' | 'secondary' | 'quiet' | 'insert' | 'chip' | 'text';
   size?: ButtonVariant['size'];
   labelOverflow?: ButtonVariant['labelOverflow'];
 };
