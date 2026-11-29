@@ -13,6 +13,19 @@ with a visible caption for every sample. Each component has one alphabetically s
 Stories render each overflow variant explicitly so Panda extracts both, including when a Storybook
 control chooses the variant at runtime.
 
+## Tab bars
+
+`TabBar` keeps native radio selection and CSS-switched panels working before hydration. Hover changes
+`text.muted` to `text`, without a second underline or cursor change. Keyboard focus has its own inset
+`focusRing` outline. After hydration, one decorative underline slides with `durations.short` (150 ms)
+and the `out` easing. Reduced motion jumps immediately. The underline uses an `accent` border, which
+maps to a system color under forced colors.
+
+Panels share a grid row sized by their largest content, so changing tabs never moves the next cell.
+Tabs wrap when space runs out and retain 44 px touch targets. Selection changes, including native arrow
+keys and optional controlled `value`/`onChange`, reposition the indicator. Resizing jumps to the new
+geometry. The native selected border supplies first paint and the no-script fallback.
+
 ## Sheets
 
 Closing a `Sheet` lets the page receive its next swipe while the exit slide finishes.

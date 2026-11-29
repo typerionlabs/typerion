@@ -13,7 +13,7 @@ import {MAX_TABS} from '#/theme/tabs.ts';
 const PANEL_RULES = Object.fromEntries(
   Array.from({length: MAX_TABS}, (_, index) => [
     `:has(> :first-child > label:nth-child(${index + 1}) > input:checked) > &:nth-child(${index + 2})`,
-    {display: 'flex'}
+    {visibility: 'visible'}
   ])
 );
 
@@ -29,11 +29,14 @@ const PANEL_RULES = Object.fromEntries(
 export const tabBarRecipe = defineSlotRecipe({
   className: 'tab-bar',
   jsx: ['TabBar'],
-  slots: ['root', 'bar', 'tab', 'input', 'badge', 'problems', 'panel'],
+  slots: ['root', 'bar', 'tab', 'input', 'indicator', 'badge', 'problems', 'panel'],
   base: {
-    root: {display: 'flex', flexDirection: 'column', minWidth: '0'},
+    // Stacked panels share their largest intrinsic height, so selection never moves the next cell.
+    root: {display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', minWidth: '0'},
     bar: {
+      position: 'relative',
       display: 'flex',
+      flexWrap: 'wrap',
       gap: 'tab.gap',
       borderBlockEndWidth: 'control',
       borderBlockEndStyle: 'solid',
@@ -54,15 +57,19 @@ export const tabBarRecipe = defineSlotRecipe({
       borderBlockEndStyle: 'solid',
       borderBlockEndColor: 'transparent',
       cursor: 'default',
-      _nativeHover: {color: 'text'},
+      ':not([data-placed]) > &': {_nativeHover: {color: 'text'}},
+      _hover: {color: 'text'},
       '&:has(input:checked)': {color: 'text', borderBlockEndColor: 'accent'},
+      '[data-placed] &:has(input:checked)': {borderBlockEndColor: 'transparent'},
+      // System tokens already supply the ink. Preserve transparent borders on unselected tabs.
+      _highContrast: {forcedColorAdjust: 'none'},
       '&:has(input:focus-visible)': {
         outlineWidth: 'focusRing',
         outlineStyle: 'solid',
         outlineColor: 'focusRing',
         outlineOffset: 'focusRing.inside'
       },
-      _pointerCoarse: {minHeight: 'touchTarget'}
+      _pointerCoarse: {minHeight: 'touchTarget', minWidth: 'touchTarget'}
     },
     // Out of sight but focusable and keyboard operable, while its label is what people see and tap.
     input: {
@@ -72,6 +79,27 @@ export const tabBarRecipe = defineSlotRecipe({
       margin: '0',
       opacity: '0',
       pointerEvents: 'none'
+    },
+    indicator: {
+      position: 'absolute',
+      top: '0',
+      left: '0',
+      width: 'var(--tab-width)',
+      height: 'var(--tab-height)',
+      transform: 'translate(var(--tab-left), var(--tab-top))',
+      borderBlockEndWidth: 'underline',
+      borderBlockEndStyle: 'solid',
+      borderBlockEndColor: 'accent',
+      pointerEvents: 'none',
+      visibility: 'hidden',
+      '[data-placed] > &': {visibility: 'visible'},
+      _highContrast: {forcedColorAdjust: 'none'},
+      '&[data-slide]': {
+        transitionProperty: 'transform, width, height',
+        transitionDuration: 'short',
+        transitionTimingFunction: 'out',
+        _motionReduce: {transitionProperty: 'none'}
+      }
     },
     badge: {
       minWidth: 'tab.badge',
@@ -84,6 +112,13 @@ export const tabBarRecipe = defineSlotRecipe({
       borderRadius: 'pill'
     },
     problems: {srOnly: true},
-    panel: {display: 'none', flexDirection: 'column', minWidth: '0', ...PANEL_RULES}
+    panel: {
+      display: 'flex',
+      flexDirection: 'column',
+      gridArea: '2 / 1',
+      visibility: 'hidden',
+      minWidth: '0',
+      ...PANEL_RULES
+    }
   }
 });
