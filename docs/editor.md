@@ -320,9 +320,11 @@ move the following cell.
 Published results stay labeled after a failed first live replacement, until a successful run replaces them.
 `Editor/CellView` in Storybook shows each output state with the real cell component.
 
-Editor stories use `Editor/<ComponentName>` entries and production component metadata. The live
-diagnostic and saved-message comparisons stay under `CellView`. Data correction hints live under
-`DataGrid`, symbol documentation under `CellEditor`, and inspection recovery under `ValueInspector`.
+Editor stories use `Editor/<ComponentName>` entries and production component metadata. Live
+diagnostics, saved failures and output hints stay under `CellView`, with one named story per case.
+Live cases check their full dependency notebook but render only the selected cell.
+Data correction hints live under `DataGrid`, symbol documentation under `CellEditor`, and inspection
+recovery under `ValueInspector`.
 The clock transport, numeric column filter and draft replacement notice use the real `CellControls`,
 `ColumnPanel` and `DraftConflict` components rather than arrangements of UI primitives.
 

@@ -297,7 +297,7 @@ const INSPECTION_LABELS = {
  * Components.
  */
 
-export function LiveCellHints() {
+export function LiveCellHints({cellName}: {cellName: string}) {
   const [store] = useState(createEditorStore);
   const [notebook, setNotebook] = useState(EXAMPLES);
   const [checked, setChecked] = useState<
@@ -323,75 +323,69 @@ export function LiveCellHints() {
     };
   }, [checker, notebook]);
   const status = checked === undefined ? 'Checking examples…' : 'Hints ready';
-  const visible = notebook.cells.filter(cell =>
-    checked?.problems.some(problem => problem.kind === 'cell' && problem.cell === cell.name)
-  );
+  const cell = notebook.cells.find(example => example.name === cellName);
+  if (cell === undefined) {
+    throw new Error(`Unknown live diagnostic example: ${cellName}`);
+  }
   return (
     <Provider store={store}>
       <ReadyRuntime>
         <main className={gallery}>
           <EditorKeyboardHint />
           <h1>Hints and quick fixes</h1>
-          <p>Hover an underline for its message, or use the same fix below the code.</p>
-          <p>Live examples recheck edits and fixes. Output and recovery states use saved messages.</p>
           <p role="status">{error ?? status}</p>
           <Button size="sm" onPress={() => setNotebook(EXAMPLES)}>
             Reset examples
           </Button>
-          <div className={cards}>
-            {visible.map(cell => (
-              <HintCell
-                key={cell.name}
-                cell={cell}
-                problems={computeCellProblems(checked?.problems ?? [], cell.name, cell.source)}
-                checkedSource={checked?.notebook.cells.find(each => each.name === cell.name)?.source}
-                onSourceChange={source =>
-                  setNotebook(current => ({
-                    ...current,
-                    cells: current.cells.map(each => (each.name === cell.name ? {...each, source} : each))
-                  }))
-                }
-                onApplyFix={(_problem, fix) => {
-                  if (fix.kind === 'view') {
-                    setNotebook(current => ({
-                      ...current,
-                      cells: current.cells.map(each =>
-                        each.name === cell.name
-                          ? {...each, shell: {html: '<div data-view></div>', css: ''}}
-                          : each
-                      )
-                    }));
-                    return;
-                  }
-                  const plan = planFix(
-                    notebook.cells,
-                    cell.name,
-                    fix,
-                    checked?.notebook.cells.find(each => each.name === cell.name)?.source
-                  );
-                  if (plan !== undefined) {
-                    setNotebook(current => ({
-                      ...current,
-                      cells: current.cells.map(each =>
-                        each.name === plan.cellName
-                          ? {
-                              ...each,
-                              source: plan.edits
-                                .toSorted((left, right) => right.from - left.from)
-                                .reduce(
-                                  (source, edit) =>
-                                    source.slice(0, edit.from) + edit.insert + source.slice(edit.to),
-                                  each.source
-                                )
-                            }
-                          : each
-                      )
-                    }));
-                  }
-                }}
-              />
-            ))}
-          </div>
+          <HintCell
+            cell={cell}
+            problems={computeCellProblems(checked?.problems ?? [], cell.name, cell.source)}
+            checkedSource={checked?.notebook.cells.find(each => each.name === cell.name)?.source}
+            onSourceChange={source =>
+              setNotebook(current => ({
+                ...current,
+                cells: current.cells.map(each => (each.name === cell.name ? {...each, source} : each))
+              }))
+            }
+            onApplyFix={(_problem, fix) => {
+              if (fix.kind === 'view') {
+                setNotebook(current => ({
+                  ...current,
+                  cells: current.cells.map(each =>
+                    each.name === cell.name
+                      ? {...each, shell: {html: '<div data-view></div>', css: ''}}
+                      : each
+                  )
+                }));
+                return;
+              }
+              const plan = planFix(
+                notebook.cells,
+                cell.name,
+                fix,
+                checked?.notebook.cells.find(each => each.name === cell.name)?.source
+              );
+              if (plan !== undefined) {
+                setNotebook(current => ({
+                  ...current,
+                  cells: current.cells.map(each =>
+                    each.name === plan.cellName
+                      ? {
+                          ...each,
+                          source: plan.edits
+                            .toSorted((left, right) => right.from - left.from)
+                            .reduce(
+                              (source, edit) =>
+                                source.slice(0, edit.from) + edit.insert + source.slice(edit.to),
+                              each.source
+                            )
+                        }
+                      : each
+                  )
+                }));
+              }
+            }}
+          />
         </main>
       </ReadyRuntime>
     </Provider>
@@ -415,6 +409,10 @@ function HintCell({
 }) {
   const [view, setView] = useState<CellSourceView | undefined>();
   const [typingLine, onTypingLineChange] = useState<number | undefined>();
+  // Fixes and resets replace fixture state without remounting its editor.
+  useEffect(() => {
+    view?.replaceSource(cell.source);
+  }, [cell.source, view]);
   const shownProblems = problems.filter(
     problem => typingLine === undefined || problem.isSyntaxError !== true || problem.line !== typingLine
   );
@@ -511,41 +509,45 @@ export function InspectorHint({
   );
 }
 
-export function OutputCellHints() {
+export function OutputCellHints({cellName}: {cellName: string}) {
+  const example = OUTPUT_EXAMPLES.find(entry => entry.cell.name === cellName);
+  if (example === undefined) {
+    throw new Error(`Unknown output hint example: ${cellName}`);
+  }
   return (
     <EditorStoryHost>
       <EditorKeyboardHint />
-      {OUTPUT_EXAMPLES.map(example => (
-        <HintCell key={example.cell.name} {...example} problems={[]} checkedSource={example.cell.source} />
-      ))}
+      <HintCell {...example} problems={[]} checkedSource={example.cell.source} />
     </EditorStoryHost>
   );
 }
 
-export function CapturedCellHints() {
+export function CapturedCellHints({cellName}: {cellName: string}) {
+  const example = CAPTURED_HINTS.find(entry => entry.name === cellName);
+  if (example === undefined) {
+    throw new Error(`Unknown captured diagnostic example: ${cellName}`);
+  }
   return (
     <EditorStoryHost>
       <EditorKeyboardHint />
-      {CAPTURED_HINTS.map(example => (
-        <div key={example.name} data-hint-origin={example.origin}>
-          <HintCell
-            cell={example}
-            checkedSource={example.source}
-            problems={[
-              {
-                from: 0,
-                to: example.source.split('\n')[0]!.length,
-                line: 1,
-                column: 1,
-                severity: example.severity,
-                message: example.message,
-                code: undefined,
-                isTypeError: false
-              }
-            ]}
-          />
-        </div>
-      ))}
+      <div data-hint-origin={example.origin}>
+        <HintCell
+          cell={example}
+          checkedSource={example.source}
+          problems={[
+            {
+              from: 0,
+              to: example.source.split('\n')[0]!.length,
+              line: 1,
+              column: 1,
+              severity: example.severity,
+              message: example.message,
+              code: undefined,
+              isTypeError: false
+            }
+          ]}
+        />
+      </div>
     </EditorStoryHost>
   );
 }
@@ -560,12 +562,6 @@ const gallery = css({
   padding: 'notebook',
   color: 'text',
   backgroundColor: 'page'
-});
-const cards = css({
-  display: 'grid',
-  gridTemplateColumns: {base: 'minmax(0, 1fr)', sidebar: 'repeat(2, minmax(0, 1fr))'},
-  gap: 'notebook.cells',
-  alignItems: 'start'
 });
 
 /*

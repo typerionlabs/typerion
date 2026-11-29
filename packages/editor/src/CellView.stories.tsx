@@ -1,7 +1,7 @@
 import type {Meta, StoryObj} from '@storybook/react-vite';
 import {useState} from 'react';
 import {Provider} from 'react-redux';
-import {within} from 'storybook/test';
+import {expect, waitFor, within} from 'storybook/test';
 
 import {CellView} from '#/CellView.tsx';
 import {IDLE_AUTHORING, IDLE_LINKS} from '#/fixableCell.fixture.tsx';
@@ -16,6 +16,8 @@ import {createEditorStore} from '#/state/store.ts';
 /*
  * Constants.
  */
+
+const CHECKER_READY_MS = 60_000;
 
 const CURRENT: CellRun = {
   ...IDLE_RUN,
@@ -159,15 +161,177 @@ export const LongChangedTextInput: Story = {
   name: 'Long changed text input',
   render: () => renderOutputState('LongChangedTextInput')
 };
-export const LiveDiagnosticFixes: Story = {
-  name: 'Live diagnostic fixes',
-  render: () => <LiveCellHints />,
-  play: async ({canvasElement}) => {
-    await within(canvasElement).findByText('Hints ready', {}, {timeout: 60_000});
-  }
+export const ObservableSlider: Story = {
+  ...createLiveDiagnosticStory('observable-slider'),
+  name: 'Observable slider arguments'
 };
-export const CapturedDiagnostics: Story = {name: 'Captured diagnostics', render: () => <CapturedCellHints />};
-export const OutputHints: Story = {name: 'Output hints', render: () => <OutputCellHints />};
+export const SliderBounds: Story = {
+  ...createLiveDiagnosticStory('slider-bounds'),
+  name: 'Slider bounds arguments'
+};
+export const MissingImport: Story = {...createLiveDiagnosticStory('missing-import'), name: 'Missing import'};
+export const PrivateName: Story = {...createLiveDiagnosticStory('private-name'), name: 'Private name'};
+export const ObservableViewof: Story = {
+  ...createLiveDiagnosticStory('observable-viewof'),
+  name: 'Observable viewof syntax'
+};
+export const MissingHtml: Story = {...createLiveDiagnosticStory('missing-html'), name: 'Missing HTML view'};
+export const CanvasHtml: Story = {
+  ...createLiveDiagnosticStory('canvas-html'),
+  name: 'Missing canvas HTML view'
+};
+export const RegistryPrefix: Story = {
+  ...createLiveDiagnosticStory('registry-prefix'),
+  name: 'Registry prefix'
+};
+export const NodeImport: Story = {...createLiveDiagnosticStory('node-import'), name: 'Node import'};
+export const JsrImport: Story = {...createLiveDiagnosticStory('jsr-import'), name: 'JSR import'};
+export const UrlImport: Story = {...createLiveDiagnosticStory('url-import'), name: 'URL import'};
+export const PythonImport: Story = {
+  ...createLiveDiagnosticStory('python-import'),
+  name: 'Missing Python import'
+};
+export const PythonShare: Story = {...createLiveDiagnosticStory('python-share'), name: 'Private Python name'};
+export const PythonMagic: Story = {
+  ...createLiveDiagnosticStory('python-magic'),
+  name: 'Python notebook magic'
+};
+export const PythonSyntax: Story = {...createLiveDiagnosticStory('python-syntax'), name: 'Python syntax'};
+export const PythonQualify: Story = {
+  ...createLiveDiagnosticStory('python-qualify'),
+  name: 'Python module qualification'
+};
+export const PythonNameFixes: Story = {
+  ...createLiveDiagnosticStory('python-name-fixes'),
+  name: 'Python name fixes'
+};
+export const PythonDynamicImport: Story = {
+  ...createLiveDiagnosticStory('python-dynamic-import'),
+  name: 'Dynamic Python exports'
+};
+export const PythonCodeImport: Story = {
+  ...createLiveDiagnosticStory('python-code-import'),
+  name: 'TypeScript code in Python'
+};
+export const RCodeImport: Story = {
+  ...createLiveDiagnosticStory('r-code-import'),
+  name: 'TypeScript code in R'
+};
+export const PythonCodeInTypescript: Story = {
+  ...createLiveDiagnosticStory('python-code-in-typescript'),
+  name: 'Python code in TypeScript'
+};
+export const RShare: Story = {...createLiveDiagnosticStory('r-share'), name: 'Private R name'};
+export const SqlName: Story = {...createLiveDiagnosticStory('sql-name'), name: 'SQL table name'};
+export const SqlValue: Story = {...createLiveDiagnosticStory('sql-value'), name: 'SQL scalar used as table'};
+export const SqlExport: Story = {...createLiveDiagnosticStory('sql-export'), name: 'SQL export name'};
+export const SqlNotTable: Story = {
+  ...createLiveDiagnosticStory('sql-not-table'),
+  name: 'SQL export is not a table'
+};
+export const SqlParameter: Story = {
+  ...createLiveDiagnosticStory('sql-parameter'),
+  name: 'SQL table used as parameter'
+};
+export const SqlMissingValue: Story = {
+  ...createLiveDiagnosticStory('sql-missing-value'),
+  name: 'SQL missing parameter export'
+};
+export const SqlTableName: Story = {
+  ...createLiveDiagnosticStory('sql-table-name'),
+  name: 'SQL unfinished table name'
+};
+export const SqlTableValue: Story = {...createLiveDiagnosticStory('sql-table-value'), name: 'SQL row export'};
+export const ForwardImport: Story = {...createLiveDiagnosticStory('forward-import'), name: 'Forward import'};
+
+export const PackageConnection: Story = {
+  ...createCapturedDiagnosticStory('package-connection'),
+  name: 'Package connection failure'
+};
+export const PackageVersion: Story = {
+  ...createCapturedDiagnosticStory('package-version'),
+  name: 'Package version failure'
+};
+export const RuntimePackageConnection: Story = {
+  ...createCapturedDiagnosticStory('runtime-package-connection'),
+  name: 'Runtime package connection failure'
+};
+export const PackageUntyped: Story = {
+  ...createCapturedDiagnosticStory('package-untyped'),
+  name: 'Untyped package'
+};
+export const PackageTypesTooLarge: Story = {
+  ...createCapturedDiagnosticStory('package-types-too-large'),
+  name: 'Package types too large'
+};
+export const PackageTypesIncomplete: Story = {
+  ...createCapturedDiagnosticStory('package-types-incomplete'),
+  name: 'Incomplete package types'
+};
+export const RCodeNotebook: Story = {
+  ...createCapturedDiagnosticStory('r-code-notebook'),
+  name: 'R code in TypeScript'
+};
+export const DotLiveValue: Story = {
+  ...createCapturedDiagnosticStory('dot-live-value'),
+  name: 'Invalid live DOT value'
+};
+export const MermaidLiveValue: Story = {
+  ...createCapturedDiagnosticStory('mermaid-live-value'),
+  name: 'Invalid live Mermaid value'
+};
+export const MermaidLabel: Story = {
+  ...createCapturedDiagnosticStory('mermaid-label'),
+  name: 'Unsafe Mermaid label'
+};
+export const DotSyntax: Story = {...createCapturedDiagnosticStory('dot-syntax'), name: 'DOT syntax'};
+export const DotAttributes: Story = {
+  ...createCapturedDiagnosticStory('dot-attributes'),
+  name: 'DOT attributes'
+};
+export const MermaidSyntax: Story = {
+  ...createCapturedDiagnosticStory('mermaid-syntax'),
+  name: 'Mermaid syntax'
+};
+export const MermaidDiagramType: Story = {
+  ...createCapturedDiagnosticStory('mermaid-diagram-type'),
+  name: 'Mermaid diagram type'
+};
+export const MermaidConnection: Story = {
+  ...createCapturedDiagnosticStory('mermaid-connection'),
+  name: 'Mermaid connection failure'
+};
+export const DiagramCheckUnavailable: Story = {
+  ...createCapturedDiagnosticStory('diagram-check-unavailable'),
+  name: 'Diagram check unavailable'
+};
+
+export const PageElement: Story = {...createOutputHintStory('page-element'), name: 'Exported page element'};
+export const PythonLastValue: Story = {
+  ...createOutputHintStory('python-last-value'),
+  name: 'Unshown Python last value'
+};
+export const PythonDataFrame: Story = {
+  ...createOutputHintStory('python-data-frame'),
+  name: 'Unshown Python data frame'
+};
+export const RuntimeMissingHtml: Story = {
+  ...createOutputHintStory('runtime-missing-html'),
+  name: 'Runtime missing HTML view'
+};
+export const CanvasElement: Story = {
+  ...createOutputHintStory('canvas-element'),
+  name: 'Wrong canvas element'
+};
+export const ImportedValue: Story = {
+  ...createOutputHintStory('imported-value'),
+  name: 'Imported value mutation'
+};
+export const SharedDataLimit: Story = {
+  ...createOutputHintStory('shared-data-limit'),
+  name: 'Shared data limit'
+};
+export const GlobalValue: Story = {...createOutputHintStory('global-value'), name: 'Leaked global value'};
 
 /*
  * Components.
@@ -199,4 +363,43 @@ function CellState({run, edits}: {run: CellRun; edits: 'edited' | 'unedited'}) {
       </ReadyRuntime>
     </Provider>
   );
+}
+
+/*
+ * Helpers.
+ */
+
+function createLiveDiagnosticStory(cellName: string): Story {
+  return {
+    render: () => <LiveCellHints cellName={cellName} />,
+    play: async context => {
+      await within(context.canvasElement).findByText('Hints ready', {}, {timeout: CHECKER_READY_MS});
+      await waitForSingleCell(context);
+      // The editor applies checked underlines after its mount reaches React.
+      await waitFor(
+        () => expect(context.canvasElement.querySelector('.cm-lintRange, .cm-lintPoint')).not.toBeNull(),
+        {timeout: CHECKER_READY_MS}
+      );
+    }
+  };
+}
+
+function createCapturedDiagnosticStory(cellName: string): Story {
+  return {render: () => <CapturedCellHints cellName={cellName} />, play: waitForSingleCell};
+}
+
+function createOutputHintStory(cellName: string): Story {
+  return {render: () => <OutputCellHints cellName={cellName} />, play: waitForSingleCell};
+}
+
+/** A diagnostic canvas owns one cell, including after its lazy editor mounts. */
+async function waitForSingleCell({canvasElement}: {canvasElement: HTMLElement}): Promise<void> {
+  const canvas = within(canvasElement);
+  await canvas.findByRole('article', {name: /^Cell /});
+  if (canvas.queryByRole('button', {name: /^Edit text of cell /}) !== null) {
+    return;
+  }
+  await waitFor(() => expect(canvasElement.querySelector('.cm-content')).not.toBeNull(), {
+    timeout: CHECKER_READY_MS
+  });
 }
