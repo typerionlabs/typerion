@@ -10,6 +10,7 @@ import {focusByKeyboard} from '#/storybook.fixture.tsx';
  */
 
 const meta = {
+  title: 'UI/SearchField',
   component: SearchField,
   args: {
     label: 'Search orbits',

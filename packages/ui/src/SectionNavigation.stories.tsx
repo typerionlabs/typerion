@@ -10,6 +10,7 @@ import {hoverFirst, pressFirst} from '#/storybook.fixture.tsx';
  */
 
 const meta = {
+  title: 'UI/SectionNavigation',
   component: SectionNavigation,
   args: {
     label: 'Settings sections',
@@ -42,6 +43,6 @@ type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
 export const Phone: Story = {globals: {viewport: {value: 'phone', isRotated: false}}};
-export const AddressedSection: Story = {args: {selected: 'files'}};
-export const ActiveHovered: Story = {play: context => hoverFirst(context, 'tab')};
+export const AddressedSection: Story = {name: 'Addressed section', args: {selected: 'files'}};
+export const ActiveHovered: Story = {name: 'Active and hovered', play: context => hoverFirst(context, 'tab')};
 export const Pressed: Story = {play: context => pressFirst(context, 'tab')};

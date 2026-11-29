@@ -2,7 +2,7 @@ import type {Meta, StoryObj} from '@storybook/react-vite';
 import {useState} from 'react';
 
 import {Button} from '#/Button.tsx';
-import {AlertDialog, Dialog} from '#/Dialog.tsx';
+import {Dialog} from '#/Dialog.tsx';
 import {clickFirst} from '#/storybook.fixture.tsx';
 import {Switch} from '#/Switch.tsx';
 
@@ -11,6 +11,7 @@ import {Switch} from '#/Switch.tsx';
  */
 
 const meta = {
+  title: 'UI/Dialog',
   component: Dialog,
   args: {
     title: 'Settings',
@@ -32,13 +33,8 @@ export const Open: Story = {play: context => clickFirst(context, 'button')};
 
 /** An action that failed says why above the buttons. */
 export const WithProblem: Story = {
+  name: 'With problem',
   render: () => <SettingsDemo problem="Your settings couldn’t be saved. Try again." />,
-  play: context => clickFirst(context, 'button')
-};
-
-/** Asks before deleting, in the danger tone. */
-export const Alert: Story = {
-  render: () => <DeleteDemo />,
   play: context => clickFirst(context, 'button')
 };
 
@@ -57,28 +53,6 @@ function SettingsDemo({problem}: {problem: string | undefined}) {
           Vim key bindings
         </Switch>
       </Dialog>
-    </>
-  );
-}
-
-function DeleteDemo() {
-  const [isOpen, setIsOpen] = useState(false);
-  return (
-    <>
-      <Button tone="danger" onPress={() => setIsOpen(true)}>
-        Delete
-      </Button>
-      <AlertDialog
-        title="Delete “Orbits”?"
-        isOpen={isOpen}
-        onOpenChange={setIsOpen}
-        cancelLabel="Keep it"
-        actionLabel="Delete"
-        tone="danger"
-        onAction={() => setIsOpen(false)}
-      >
-        It’s gone for good, with its versions.
-      </AlertDialog>
     </>
   );
 }

@@ -7,6 +7,7 @@ import {CopyBlock} from '#/CopyBlock.tsx';
  */
 
 const meta = {
+  title: 'UI/CopyBlock',
   component: CopyBlock,
   args: {
     text: 'Read https://typerion.ai/llms.txt so you can write Typerion notebooks. Then tell me what you can help me make.',

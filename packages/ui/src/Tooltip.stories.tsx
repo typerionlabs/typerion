@@ -9,6 +9,7 @@ import {Tooltip} from '#/Tooltip.tsx';
  */
 
 const meta = {
+  title: 'UI/Tooltip',
   component: Tooltip,
   args: {
     label: 'Runs every cell from the top',
@@ -23,9 +24,13 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 /** Shown after a resting mouse's delay. */
-export const OnHover: Story = {play: context => hoverForTooltip(context, 'button')};
+export const OnHover: Story = {name: 'Hovered', play: context => hoverForTooltip(context, 'button')};
 
 /** Shown at once on keyboard focus. */
-export const OnFocus: Story = {play: focusForTooltip};
+export const OnFocus: Story = {name: 'Focused', play: focusForTooltip};
 
-export const WithoutShortcut: Story = {args: {shortcut: undefined}, play: focusForTooltip};
+export const WithoutShortcut: Story = {
+  name: 'Without shortcut',
+  args: {shortcut: undefined},
+  play: focusForTooltip
+};

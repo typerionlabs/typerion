@@ -23,9 +23,9 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const TextColumnRow: Story = {};
-export const TextColumnRowHovered: Story = {play: context => hoverFirst(context, 'button')};
-export const TextColumnRowFocused: Story = {play: focusByKeyboard};
+export const TextColumnRow: Story = {name: 'Default'};
+export const TextColumnRowHovered: Story = {name: 'Hovered', play: context => hoverFirst(context, 'button')};
+export const TextColumnRowFocused: Story = {name: 'Focused', play: focusByKeyboard};
 
 /*
  * Helpers.

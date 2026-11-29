@@ -18,6 +18,15 @@ export type PlayContext = {canvasElement: HTMLElement};
 /** Whether `THEME_SCRIPT` has run on this page, which it does once, as a page's head runs it. */
 const themeScriptState = {hasRun: false};
 
+/** Shared native editing states keep the bare single-line and multiline surfaces comparable. */
+export const TEXT_SURFACE_STATES = {
+  focused: {play: focusByKeyboard},
+  disabled: {args: {disabled: true}}
+};
+
+/** How long a cold dev server may take to serve a picker's code. */
+const PICKER_LOAD_MS = 10_000;
+
 /*
  * Components.
  */
@@ -114,6 +123,17 @@ export async function hoverForTooltip(context: PlayContext, role: string): Promi
 /** The tooltip loads lazily at the first hover or focus, so a check that follows must wait for it. */
 export async function waitForTooltip(): Promise<void> {
   await within(document.body).findByRole('tooltip', {hidden: true});
+}
+
+/**
+ * Opens a calendar once its lazy field replaces the resting one.
+ * @sideEffect Presses the calendar button.
+ */
+export async function openCalendar({canvasElement}: PlayContext): Promise<void> {
+  const canvas = within(canvasElement);
+  await canvas.findAllByRole('spinbutton', {}, {timeout: PICKER_LOAD_MS});
+  await userEvent.click(canvas.getByRole('button', {name: /Calendar/}));
+  await within(document.body).findByRole('dialog');
 }
 
 function findFirst(canvasElement: HTMLElement, role: string): HTMLElement {

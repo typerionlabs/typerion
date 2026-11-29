@@ -8,6 +8,7 @@ import {ThemeToggle} from '#/ThemeToggle.tsx';
  */
 
 const meta = {
+  title: 'UI/ThemeToggle',
   component: ThemeToggle,
   parameters: {controls: {disable: true}},
   decorators: [

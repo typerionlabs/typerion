@@ -11,6 +11,7 @@ import {css} from '#styled-system/css/index.js';
  */
 
 const meta = {
+  title: 'UI/RangeSlider',
   component: RangeSlider,
   args: {
     label: 'Years',

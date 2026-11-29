@@ -11,6 +11,7 @@ import {css} from '#styled-system/css/index.js';
  */
 
 const meta = {
+  title: 'UI/SidePanel',
   component: SidePanel,
   args: {title: 'Publish', isOpen: false, onClose: () => undefined, children: undefined},
   parameters: {controls: {disable: true}},
@@ -25,7 +26,7 @@ type Story = StoryObj<typeof meta>;
  * A panel opened by a press. It pushes while the page can split its cells, covers at intermediate
  * widths, and becomes a sheet on a phone.
  */
-export const Beside: Story = {play: context => clickFirst(context, 'button')};
+export const Beside: Story = {name: 'Open', play: context => clickFirst(context, 'button')};
 
 /*
  * Styles.

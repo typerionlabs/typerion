@@ -9,6 +9,7 @@ import {focusByKeyboard, focusForTooltip, hoverFirst, pressFirst, Row} from '#/s
  */
 
 const meta = {
+  title: 'UI/NativeButton',
   component: NativeButton,
   args: {children: 'Play', onPress: () => undefined, variant: 'secondary', size: 'sm', isDisabled: false},
   argTypes: {
@@ -52,4 +53,4 @@ export const Clock: Story = {
 };
 
 /** Keyboard focus shows an icon-only button's name at once. */
-export const ClockFocused: Story = {...Clock, play: focusForTooltip};
+export const ClockFocused: Story = {name: 'Clock focused', ...Clock, play: focusForTooltip};

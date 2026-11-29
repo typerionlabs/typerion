@@ -13,6 +13,7 @@ import type {ColorPickerProps} from '#/ColorPicker.tsx';
 const PICKER_LOAD_MS = 10_000;
 
 const meta = {
+  title: 'UI/ColorPicker',
   component: ColorPicker,
   args: {label: 'Line', value: '#1f77b4', onChange: () => undefined, defaultValue: '#1f77b4'},
   parameters: {controls: {include: ['label']}},

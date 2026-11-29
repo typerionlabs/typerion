@@ -36,7 +36,7 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Single: Story = {};
+export const Single: Story = {name: 'Default'};
 
 /** An icon before each option's words, hidden from assistive technology, since the words name it. */
 export const Icons: Story = {

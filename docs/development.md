@@ -272,6 +272,11 @@ stories together. Each workspace's own Storybook runs beside it, `ui` at port 60
 `bun run storybook --tailscale`, also serves all three on your tailnet, as `dev:tailscale` serves the
 app.
 
+The sidebar keeps UI before Editor and sorts entries alphabetically within each group. Stories within
+an entry keep their declaration order. The composed and workspace previews set Storybook's
+`parameters.options.storySort` with `method: 'alphabetical'` and `includeNames: false`. Each workspace
+sorts its own index before the composed Storybook reads it.
+
 **Editor → Hints → Every hint** compares diagnostics, fixes, data issues, runtime messages, and
 inspector notes in their real components. Code examples recheck edits and quick fixes. Runtime,
 package, and diagram messages use saved examples. Resize the page and choose either theme to review

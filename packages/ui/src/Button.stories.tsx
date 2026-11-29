@@ -11,6 +11,7 @@ import {css} from '#styled-system/css/index.js';
 const LONG_LABEL = 'Import PLACES from cell:a-notebook-cell-whose-name-is-long';
 
 const meta = {
+  title: 'UI/Button',
   component: Button,
   args: {children: 'Save', variant: 'secondary', size: 'md', isDisabled: false, isPending: false},
   argTypes: {
@@ -31,6 +32,7 @@ export const Default: Story = {};
 export const Pending: Story = {args: {isPending: true}};
 
 export const ChangingLabel: Story = {
+  name: 'Changing label',
   args: {children: 'Sign in', pendingLabel: 'Signing in…', isPending: true}
 };
 
@@ -81,6 +83,7 @@ export const Looks: Story = {
  * column's name stays on one line and ends in an ellipsis.
  */
 export const LongLabels: Story = {
+  name: 'Long labels',
   parameters: {controls: {disable: true}},
   render: () => (
     <div className={css({display: 'grid', gap: 'control.inline', maxWidth: 'form.column'})}>
@@ -104,20 +107,27 @@ export const Pressed: Story = {play: context => pressFirst(context, 'button')};
 export const Focused: Story = {play: focusByKeyboard};
 
 export const FilledHovered: Story = {
+  name: 'Filled and hovered',
   args: {variant: 'primary'},
   play: context => hoverFirst(context, 'button')
 };
 export const FilledPressed: Story = {
+  name: 'Filled and pressed',
   args: {variant: 'primary'},
   play: context => pressFirst(context, 'button')
 };
 export const Active: Story = {args: {'aria-pressed': true}};
 export const ActiveHovered: Story = {
+  name: 'Active and hovered',
   args: {'aria-pressed': true},
   play: context => hoverFirst(context, 'button')
 };
-export const FilledActive: Story = {args: {variant: 'primary', 'aria-pressed': true}};
+export const FilledActive: Story = {
+  name: 'Filled and active',
+  args: {variant: 'primary', 'aria-pressed': true}
+};
 export const FilledActiveHovered: Story = {
+  name: 'Filled, active and hovered',
   args: {variant: 'primary', 'aria-pressed': true},
   play: context => hoverFirst(context, 'button')
 };

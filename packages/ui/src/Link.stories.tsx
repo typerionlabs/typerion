@@ -9,6 +9,7 @@ import {focusByKeyboard, hoverFirst} from '#/storybook.fixture.tsx';
  */
 
 const meta = {
+  title: 'UI/Link',
   component: Link,
   args: {href: '#notebooks', children: 'Your notebooks', variant: 'text', placement: 'inline'},
   argTypes: {
@@ -25,10 +26,14 @@ type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
 
-export const NewTab: Story = {args: {href: 'https://example.com', children: 'Guide', isNewTab: true}};
+export const NewTab: Story = {
+  name: 'New tab',
+  args: {href: 'https://example.com', children: 'Guide', isNewTab: true}
+};
 
 /** Copying keeps the plain address. Following the link adds the visit fragment. */
 export const PreparedDestination: Story = {
+  name: 'Prepared destination',
   args: {href: 'https://example.com', children: 'Example site', isNewTab: true},
   render: args => (
     <LinkProvider

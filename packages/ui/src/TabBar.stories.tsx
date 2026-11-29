@@ -9,6 +9,7 @@ import {TabBar} from '#/TabBar.tsx';
  */
 
 const meta = {
+  title: 'UI/TabBar',
   component: TabBar,
   args: {
     label: 'Editors',

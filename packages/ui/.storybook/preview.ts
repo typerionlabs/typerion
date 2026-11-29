@@ -7,6 +7,11 @@ import type {Preview, ReactRenderer} from '@storybook/react-vite';
  */
 
 const preview: Preview = {
+  parameters: {
+    options: {
+      storySort: {method: 'alphabetical', order: ['UI', 'Editor'], includeNames: false}
+    }
+  },
   decorators: [
     withThemeByClassName<ReactRenderer>({themes: {light: 'light', dark: 'dark'}, defaultTheme: 'light'})
   ]

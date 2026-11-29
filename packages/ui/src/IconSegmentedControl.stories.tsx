@@ -31,7 +31,7 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const IconsAlone: Story = {play: context => hoverForTooltip(context, 'radio')};
+export const IconsAlone: Story = {name: 'Hovered', play: context => hoverForTooltip(context, 'radio')};
 
 /*
  * Helpers.

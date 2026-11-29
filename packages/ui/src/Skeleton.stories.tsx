@@ -7,6 +7,7 @@ import {Skeleton} from '#/Skeleton.tsx';
  */
 
 const meta = {
+  title: 'UI/Skeleton',
   component: Skeleton,
   args: {shape: 'line', width: 'menu', motion: 'pulse'},
   argTypes: {

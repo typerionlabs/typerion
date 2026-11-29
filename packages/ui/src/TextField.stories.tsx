@@ -10,6 +10,7 @@ import type {TextFieldProps} from '#/TextField.tsx';
  */
 
 const meta = {
+  title: 'UI/TextField',
   component: TextField,
   args: {
     label: 'Email',
@@ -59,6 +60,7 @@ export const Placeholder: Story = {args: {placeholder: 'name@example.com'}};
 export const Disabled: Story = {args: {isDisabled: true, value: 'milo@example.com'}};
 
 export const ReadOnly: Story = {
+  name: 'Read only',
   args: {isReadOnly: true, value: 'https://app.example/guest/abcdefghijklmnop'}
 };
 

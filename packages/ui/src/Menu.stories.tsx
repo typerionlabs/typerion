@@ -1,5 +1,4 @@
 import type {Meta, StoryObj} from '@storybook/react-vite';
-import {userEvent, within} from 'storybook/test';
 
 import {Button} from '#/Button.tsx';
 import {
@@ -20,9 +19,8 @@ import {clickFirst, openByKeyboard} from '#/storybook.fixture.tsx';
  * Constants.
  */
 
-const LONG_LABEL = 'milo-whose-handle-runs-on-without-a-single-space-to-break-at';
-
 const meta = {
+  title: 'UI/Menu',
   component: Menu,
   parameters: {controls: {disable: true}},
   render: () => (
@@ -66,33 +64,4 @@ type Story = StoryObj<typeof meta>;
 export const Open: Story = {play: context => clickFirst(context, 'button')};
 
 /** Opened from the keyboard, which rings the first row. */
-export const OpenByKeyboard: Story = {play: openByKeyboard};
-
-/** The trailing arrow takes the row's ink only while that row is active. */
-export const TrailingIconHovered: Story = {
-  play: async context => {
-    await clickFirst(context, 'button');
-    await userEvent.hover(within(document.body).getByRole('menuitem', {name: 'Open in a new tab'}));
-  }
-};
-
-/** A label with no break in it, such as a username: wrapped in full, or cut to one line. */
-export const LongLabel: StoryObj<{labelOverflow: 'wraps' | 'truncates'}> = {
-  args: {labelOverflow: 'wraps'},
-  argTypes: {labelOverflow: {control: 'inline-radio', options: ['wraps', 'truncates']}},
-  parameters: {controls: {disable: false, include: ['labelOverflow']}},
-  render: ({labelOverflow}) => (
-    <MenuTrigger>
-      <Button>Account</Button>
-      <Menu>
-        {labelOverflow === 'truncates' ? (
-          <MenuItem labelOverflow="truncates">{LONG_LABEL}</MenuItem>
-        ) : (
-          <MenuItem labelOverflow="wraps">{LONG_LABEL}</MenuItem>
-        )}
-        <MenuItem>Sign out</MenuItem>
-      </Menu>
-    </MenuTrigger>
-  ),
-  play: context => clickFirst(context, 'button')
-};
+export const OpenByKeyboard: Story = {name: 'Open by keyboard', play: openByKeyboard};
