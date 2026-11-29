@@ -1,8 +1,8 @@
 import type {DataCell} from '@typerionlabs/format';
-import {writeCsv} from '@typerionlabs/format/data';
+import {computeKeyLookupName, writeCsv} from '@typerionlabs/format/data';
 import {describe, expect, it} from 'vite-plus/test';
 
-import {compileDataCell, computeKeyLookupName} from '#/dataCells.ts';
+import {compileDataCell} from '#/dataCells.ts';
 import {executeEmittedCell} from '#/emittedCell.fixture.ts';
 
 /*

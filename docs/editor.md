@@ -47,6 +47,10 @@ editable fields' line boxes, padding and borders. An uncached title cannot reser
 The live code editor resolves its initial line metrics before first paint, so line numbers do not
 drop into the content padding a frame later.
 
+New text and data notebooks prepare their first content before navigation. Grid naming comes from
+`format/data`, and draft fields share a checker-free holds context. Warming that content never loads
+the checker into an article page, even through a later dynamic import.
+
 New notebook and Open keep their labels, colors and geometry from first paint through hydration.
 Shared buttons remember an early press and act on it once when ready, including menus and client-only
 forms. Native links navigate immediately, and Open uses the browser's file picker before hydration.
