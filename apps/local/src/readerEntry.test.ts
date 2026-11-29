@@ -100,6 +100,8 @@ test(
             moduleId
           ) ||
           moduleId.endsWith('/packages/ui/src/ResizeHandle.tsx') ||
+          /\/packages\/ui\/src\/(?:deferredGlyphs|socialGlyphs)\.tsx$/.test(moduleId) ||
+          moduleId.endsWith('/packages/editor/src/ColumnPanel.tsx') ||
           moduleId.endsWith('/packages/ui/src/overlayFocus.ts') ||
           /\/@tanstack\/hotkeys\/dist\/(?:format|display-labels)\.js$/.test(moduleId) ||
           moduleId.endsWith('/packages/editor/src/runCellImports.ts') ||

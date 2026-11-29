@@ -22,6 +22,12 @@ through `variant`, not these compositions.
 An `Icon` without `label` is decorative. With `label` it is a named image, not visible text.
 The `Labeled` story captions that accessible name outside the icon so the distinction can be seen.
 
+Social-media marks live in `socialGlyphs.tsx`, apart from control glyphs. This keeps a deferred
+sharing menu's drawings out of pages that load a control glyph first.
+Menu, dialog and authoring glyphs live in `deferredGlyphs.tsx`. Their consumers import that
+module directly, so native controls never load those drawings through `glyphs.tsx`.
+Only the Icon story combines all three sets into a gallery.
+
 ## Menu sections
 
 `Menu` and `MenuSection` hold actions. `RadioMenuSection` holds one choice with `menuitemradio` rows
@@ -29,6 +35,9 @@ and closes on selection. `CheckboxMenuSection` holds independent `menuitemcheckb
 keeps the menu open while toggled. Both contain the shared section/header face and accept selection
 state, not a selection mode or dismissal policy. A consumer may still dismiss its own menu when
 applying a change, as the data grid does after changing column settings.
+
+`DataTable` loads `ColumnPanel` only when a reader opens a column's options. The table stays mounted
+while that code loads. The panel still takes initial field focus and returns it on close.
 
 ## Shortcut content and hints
 
@@ -164,8 +173,11 @@ precede **Download .typerion.md** in the title menu. Destructive actions precede
 **Delete…** in both menus. Download reads the live editor and works offline. Other pages may provide
 their own `PageFrame.titleMenu` node without changing their heading.
 
-Notebook titles and descriptions keep their line boxes between Edit and Preview, including an empty
-description. Ordinary page headings omit an empty description.
+Notebook titles and descriptions keep their line boxes between Edit, Preview and published readers,
+including an empty description. `pageBody` owns their heading origin and the home page's frame edge.
+Its `reader` region leaves the body full width, while its nested `heading` region takes the same
+centered frame as an editor. An article inside a normal frame adds no second top inset. Ordinary
+non-notebook page headings omit an empty description.
 
 An action may return or resolve to a short string. Core shows it by that menu's trigger for a few
 seconds and announces it once. A row reserves space for the note beside its menu, truncating the title

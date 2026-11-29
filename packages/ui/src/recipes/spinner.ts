@@ -31,7 +31,8 @@ export const spinnerRecipe = defineSlotRecipe({
       // Top alignment keeps the flex box from adding baseline space, so a line's height doesn't change.
       verticalAlign: 'top',
       alignItems: 'center',
-      gap: 'spinner'
+      gap: 'spinner',
+      color: 'text.muted'
     },
     indicator: {
       display: 'flex',

@@ -83,11 +83,7 @@ test(
       throw new Error(`The stored build didn't read: ${reading.message}`);
     }
     const html = renderToString(
-      <NotebookReader
-        source={reading.source}
-        sandboxOrigin="https://reader.example.test"
-        headingPlacement="pageEdge"
-      />
+      <NotebookReader source={reading.source} sandboxOrigin="https://reader.example.test" />
     );
 
     expect(html).toContain('Results before JavaScript');
@@ -117,11 +113,7 @@ test(
     const newer = {...source, page: {...source.page, version: source.page.version + 1}};
 
     const html = renderToString(
-      <NotebookReader
-        source={newer}
-        sandboxOrigin="https://reader.example.test"
-        headingPlacement="pageEdge"
-      />
+      <NotebookReader source={newer} sandboxOrigin="https://reader.example.test" />
     );
 
     expect(html).toBe('');
@@ -134,11 +126,7 @@ test(
   'a stored build renders a cell named `constructor` as any other',
   async () => {
     const html = renderToString(
-      <NotebookReader
-        source={await readBuild(RECORDS_TEXT)}
-        sandboxOrigin="https://reader.example.test"
-        headingPlacement="pageEdge"
-      />
+      <NotebookReader source={await readBuild(RECORDS_TEXT)} sandboxOrigin="https://reader.example.test" />
     );
 
     expect(html).toContain('<strong>constructed</strong>');
@@ -157,22 +145,8 @@ test(
     expect(reversed).toEqual(source);
     expect(JSON.stringify(reversed)).not.toBe(JSON.stringify(source));
     expect(
-      renderToString(
-        <NotebookReader
-          source={reversed}
-          sandboxOrigin="https://reader.example.test"
-          headingPlacement="pageEdge"
-        />
-      )
-    ).toBe(
-      renderToString(
-        <NotebookReader
-          source={source}
-          sandboxOrigin="https://reader.example.test"
-          headingPlacement="pageEdge"
-        />
-      )
-    );
+      renderToString(<NotebookReader source={reversed} sandboxOrigin="https://reader.example.test" />)
+    ).toBe(renderToString(<NotebookReader source={source} sandboxOrigin="https://reader.example.test" />));
   },
   PREPARE_TIMEOUT_MS
 );
@@ -184,7 +158,6 @@ test(
       <NotebookReader
         source={await readBuild(RECORDS_TEXT)}
         sandboxOrigin="https://reader.example.test"
-        headingPlacement="pageEdge"
         record={{
           version: 2,
           notebookHash: '',

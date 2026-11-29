@@ -16,10 +16,9 @@ import {
   sortAscendingGlyph,
   sortDescendingGlyph
 } from '@typerionlabs/ui';
-import {useEffect, useEffectEvent, useId, useRef, useState} from 'react';
+import {lazy, Suspense, useEffect, useEffectEvent, useId, useRef, useState} from 'react';
 import type {ComponentProps, CSSProperties, ReactNode} from 'react';
 
-import {ColumnPanel} from '#/ColumnPanel.tsx';
 import {MultipleRowSelection, readIsRowPicked, SingleRowSelection, usePressReach} from '#/RowSelection.tsx';
 import type {PressReach, RowSelectionParts} from '#/RowSelection.tsx';
 import type {TablePicks} from '#/runStates.ts';
@@ -104,6 +103,8 @@ type FrozenCell = {readonly 'data-frozen'?: 'inner' | 'edge'; readonly style?: C
 /*
  * Constants.
  */
+
+const ColumnPanel = lazy(() => import('#/ColumnPanel.tsx').then(module => ({default: module.ColumnPanel})));
 
 /** How long typing rests before a search or a filter is asked for, so each key doesn't send a query. */
 const TYPING_REST_MS = 200;
@@ -290,19 +291,21 @@ function OpenColumnPanel({
     return undefined;
   }
   return (
-    <ColumnPanel
-      key={column.name}
-      id={options.panelId}
-      column={column}
-      label={readColumnLabel(columnLabels, column.name)}
-      filter={filters.find(filter => filter.column === column.name)}
-      canHide={options.shown.length > 1}
-      isFrozen={freeze.frozen.includes(column.name)}
-      onFreeze={placement => freeze.setPlacement(column.name, placement)}
-      onFilter={onFilter}
-      onHide={() => options.hide(column.name)}
-      onClose={options.close}
-    />
+    <Suspense fallback={undefined}>
+      <ColumnPanel
+        key={column.name}
+        id={options.panelId}
+        column={column}
+        label={readColumnLabel(columnLabels, column.name)}
+        filter={filters.find(filter => filter.column === column.name)}
+        canHide={options.shown.length > 1}
+        isFrozen={freeze.frozen.includes(column.name)}
+        onFreeze={placement => freeze.setPlacement(column.name, placement)}
+        onFilter={onFilter}
+        onHide={() => options.hide(column.name)}
+        onClose={options.close}
+      />
+    </Suspense>
   );
 }
 

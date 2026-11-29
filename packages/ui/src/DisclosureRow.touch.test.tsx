@@ -3,8 +3,8 @@ import axe from 'axe-core';
 import {expect, test} from 'vitest';
 import {render} from 'vitest-browser-react';
 
+import {robotGlyph} from '#/deferredGlyphs.tsx';
 import {DisclosureRow} from '#/DisclosureRow.tsx';
-import {robotGlyph} from '#/glyphs.tsx';
 import {tapFinger} from '#/pointer.fixture.ts';
 
 /*

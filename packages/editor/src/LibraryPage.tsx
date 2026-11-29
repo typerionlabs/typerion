@@ -205,7 +205,6 @@ export function ArticleReading({
     <NotebookReader
       source={source}
       sandboxOrigin={sandboxOrigin}
-      headingPlacement="readingColumn"
       recordingIdentity={recording === undefined ? undefined : {...recording, cellNames}}
       record={readRecord(record)}
       readRecordedTable={readRecordedTable}

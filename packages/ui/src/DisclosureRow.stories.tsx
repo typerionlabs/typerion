@@ -1,9 +1,9 @@
 import type {Meta, StoryObj} from '@storybook/react-vite';
 import {useId, useState} from 'react';
 
+import {robotGlyph} from '#/deferredGlyphs.tsx';
 import {DisclosureRow} from '#/DisclosureRow.tsx';
 import type {DisclosureRowProps} from '#/DisclosureRow.tsx';
-import {robotGlyph} from '#/glyphs.tsx';
 import {focusByKeyboard, hoverFirst} from '#/storybook.fixture.tsx';
 import {css} from '#styled-system/css/index.js';
 
