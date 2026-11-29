@@ -55,6 +55,24 @@ for (const summary of [SUMMARY, '']) {
   );
 }
 
+test.each(WIDTHS)(
+  'at %i px a streamed description keeps its line box before its span arrives',
+  async width => {
+    const previous = {width: window.innerWidth, height: window.innerHeight};
+    onTestFinished(() => page.viewport(previous.width, previous.height));
+    await page.viewport(width, HEIGHT);
+    const screen = await render(<PageHeading title="Notes" lede="A short summary." lines="fields" />);
+    await document.fonts.ready;
+    const description = screen.container.querySelector('p')!;
+    const populated = readBox(description);
+    const contents = Array.from(description.childNodes);
+    description.replaceChildren();
+    const opening = readBox(description);
+    description.append(...contents);
+    expect(opening).toEqual(populated);
+  }
+);
+
 test.each([1280, 1440, 1920, 390])(
   'at %i px a full-width description wraps only at its column edge',
   async width => {

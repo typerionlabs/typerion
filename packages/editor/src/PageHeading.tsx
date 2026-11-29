@@ -34,7 +34,7 @@ export function PageHeading({
         </span>
       </h1>
       {(lede !== '' || lines === 'fields') && (
-        <p className={pageHeading.lede} data-width={ledeWidth}>
+        <p className={pageHeading.lede} data-width={ledeWidth} data-lines={lines}>
           <span className={lineClass}>{lede}</span>
         </p>
       )}
@@ -69,7 +69,9 @@ export const pageHeading = {
     color: 'text.muted',
     overflowWrap: 'break-word',
     textWrap: 'wrap',
-    '&[data-width=full]': {maxWidth: 'unset'}
+    '&[data-width=full]': {maxWidth: 'unset'},
+    // A streamed paragraph can paint before its field span arrives.
+    '&[data-lines=fields]': {minHeight: 'heroLine'}
   }),
   /** A line's box: outdented by its padding and edged like a field, so its text sits where a field's does. */
   line: css({

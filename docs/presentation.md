@@ -167,8 +167,10 @@ their own `PageFrame.titleMenu` node without changing their heading.
 Notebook titles and descriptions keep their line boxes between Edit, Preview and published readers,
 including an empty description. `pageBody` owns their heading origin and the home page's frame edge.
 Its `reader` region leaves the body full width, while its nested `heading` region takes the same
-centered frame as an editor. An article inside a normal frame adds no second top inset. Ordinary
-non-notebook page headings omit an empty description.
+centered frame as an editor. An article inside a normal frame adds no second top inset. Field
+descriptions reserve their existing minimum line box even before streamed child markup arrives.
+Hosts reuse `@typerionlabs/ui/recipes/page-body` rather than bundling another recipe factory.
+Ordinary non-notebook page headings omit an empty description.
 
 An action may return or resolve to a short string. Core shows it by that menu's trigger for a few
 seconds and announces it once. A row reserves space for the note beside its menu, truncating the title
