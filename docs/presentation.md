@@ -58,6 +58,13 @@ Pass its required `inputRef` and open that ref within the menu's native user ges
 selection before opening so the same file can be picked again, and refuses picks from dialogs that
 predate disabling. Use `FileButton` for a visible picker or `FileField` for a drop zone.
 
+## Notebook creation actions
+
+`NewNotebookButton` contains the page's primary native action. `SidebarNewNotebookButton` contains
+the quiet action with its add glyph and the sidebar's duplicate-list failure announcement. Both
+share store-owned creation and refusal descriptions, and fix their own early-action identity.
+Neither accepts a placement. Only the sidebar action accepts list problems and a focus-return ref.
+
 ## Notebook presentation
 
 Edit and Preview share the same running notebook. Switching with the mode control or Mod+E keeps
