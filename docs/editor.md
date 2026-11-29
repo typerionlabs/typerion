@@ -76,8 +76,9 @@ only their visual boxes. Drafts with data cells prepare the grid module before r
 so reloads never swap it for CSV.
 
 Live and cached check-status rows reserve a small action's height, including its touch target on coarse
-pointers. Check again and Retry runtime can appear without moving the notebook below it, in Edit
-or Preview. A restored data-grid layout is watched through runtime idle, not just checker completion.
+pointers. Their text shares the title and cell column's left edge. Check again and Retry runtime can
+appear without moving the notebook below it, in Edit or Preview. A restored data-grid layout is watched
+through runtime idle, not just checker completion.
 
 An empty code output keeps room for its wrapped run hint and one exported value, including the value
 row's touch target. The first scalar export replaces that space without moving later cells or their
