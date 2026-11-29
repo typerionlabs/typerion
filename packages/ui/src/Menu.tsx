@@ -1,9 +1,6 @@
-import type {ReactNode} from 'react';
 import {
-  Header,
   Menu as AriaMenu,
   MenuItem as AriaMenuItem,
-  MenuSection as AriaMenuSection,
   MenuTrigger as AriaMenuTrigger,
   Popover,
   Separator
@@ -11,7 +8,6 @@ import {
 import type {
   MenuItemProps as AriaMenuItemProps,
   MenuProps as AriaMenuProps,
-  MenuSectionProps as AriaMenuSectionProps,
   MenuTriggerProps,
   PopoverProps
 } from 'react-aria-components';
@@ -19,6 +15,8 @@ import type {
 import {checkGlyph} from '#/glyphs.tsx';
 import {Icon} from '#/Icon.tsx';
 import type {Glyph} from '#/Icon.tsx';
+import {MenuSectionFace} from '#/MenuSectionFace.tsx';
+import type {MenuSectionFaceProps} from '#/MenuSectionFace.tsx';
 import {menu} from '#styled-system/recipes/index.js';
 import type {MenuVariant} from '#styled-system/recipes/index.js';
 
@@ -26,7 +24,17 @@ import type {MenuVariant} from '#styled-system/recipes/index.js';
  * Types.
  */
 
-export type MenuProps<T extends object> = Omit<AriaMenuProps<T>, 'className' | 'style'> &
+export type MenuProps<T extends object> = Omit<
+  AriaMenuProps<T>,
+  | 'className'
+  | 'style'
+  | 'selectionMode'
+  | 'selectedKeys'
+  | 'defaultSelectedKeys'
+  | 'onSelectionChange'
+  | 'disallowEmptySelection'
+  | 'escapeKeyBehavior'
+> &
   Pick<PopoverProps, 'placement' | 'isOpen' | 'onOpenChange' | 'triggerRef'>;
 
 export type MenuItemProps<T extends object> = Pick<MenuVariant, 'tone'> &
@@ -40,10 +48,10 @@ export type MenuItemProps<T extends object> = Pick<MenuVariant, 'tone'> &
     iconEnd?: Glyph;
   };
 
-export type MenuSectionProps<T extends object> = Omit<AriaMenuSectionProps<T>, 'className' | 'style'> & {
-  title?: string;
-  children: ReactNode;
-};
+export type MenuSectionProps<T extends object> = Omit<
+  MenuSectionFaceProps<T>,
+  'selectionMode' | 'selectedKeys' | 'defaultSelectedKeys' | 'onSelectionChange' | 'disallowEmptySelection'
+>;
 
 /*
  * Components.
@@ -72,7 +80,7 @@ export function Menu<T extends object>({
   );
 }
 
-/** A row of a menu. In a section with a `selectionMode`, the chosen row ends in a check. */
+/** A menu row. A selected choice ends in a check. */
 export function MenuItem<T extends object>({
   tone,
   labelOverflow,
@@ -102,13 +110,8 @@ export function MenuItem<T extends object>({
   );
 }
 
-export function MenuSection<T extends object>({title, children, ...props}: MenuSectionProps<T>) {
-  return (
-    <AriaMenuSection {...props}>
-      {title !== undefined && <Header className={menu().heading}>{title}</Header>}
-      {children}
-    </AriaMenuSection>
-  );
+export function MenuSection<T extends object>(props: MenuSectionProps<T>) {
+  return <MenuSectionFace {...props} selectionMode="none" />;
 }
 
 export function MenuSeparator() {

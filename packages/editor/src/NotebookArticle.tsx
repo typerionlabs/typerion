@@ -1,5 +1,5 @@
 import type {ReaderImports} from '@typerionlabs/runtime';
-import {Button, Notice} from '@typerionlabs/ui';
+import {Button, StatusNotice} from '@typerionlabs/ui';
 import {useEffect, useEffectEvent, useRef, useState} from 'react';
 import type {MouseEvent, Ref} from 'react';
 
@@ -177,11 +177,11 @@ export function NotebookArticle({
     <article ref={root} className={articleColumn} onClickCapture={rememberCitation}>
       {shown !== undefined && shown.place === undefined && (
         <div className={readingColumn}>
-          <Notice role="status">
+          <StatusNotice>
             <p>
               This notebook doesn’t define <code>{shown.name}</code>.
             </p>
-          </Notice>
+          </StatusNotice>
         </div>
       )}
       <ol ref={listRef} className={cellList} aria-label="Notebook cells">
