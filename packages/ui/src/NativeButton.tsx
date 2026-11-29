@@ -5,12 +5,10 @@ import {Focusable} from 'react-aria-components';
 import {placeLabel} from '#/Button.tsx';
 import type {ButtonLook} from '#/Button.tsx';
 import {EarlyButton} from '#/EarlyButton.tsx';
-import {EARLY_PRESS_ATTRIBUTE} from '#/earlyInput.ts';
 import {Icon} from '#/Icon.tsx';
 import type {Glyph} from '#/Icon.tsx';
 import {computeAriaShortcuts} from '#/shortcuts.ts';
 import {Tooltip} from '#/Tooltip.tsx';
-import type {NativePress} from '#/types/controls.ts';
 import {cx} from '#styled-system/css/index.js';
 import {button} from '#styled-system/recipes/index.js';
 
@@ -19,7 +17,6 @@ import {button} from '#styled-system/recipes/index.js';
  */
 
 export type NativeButtonProps = ButtonLook &
-  NativePress &
   Pick<
     ComponentProps<'button'>,
     | 'id'
@@ -30,6 +27,7 @@ export type NativeButtonProps = ButtonLook &
     | 'ref'
     | 'suppressHydrationWarning'
   > & {
+    onPress: () => void;
     isDisabled?: boolean;
     children: ReactNode;
     /** An icon before the words, as decoration: the words name the action. */
@@ -41,10 +39,10 @@ export type NativeButtonProps = ButtonLook &
 
 /** `label` is both its name and its tooltip, such as `Play clock`. */
 export type NativeIconButtonProps = Pick<ButtonLook, 'size' | 'variant'> &
-  NativePress &
   Pick<
     NativeButtonProps,
     | 'id'
+    | 'onPress'
     | 'isDisabled'
     | 'aria-controls'
     | 'aria-expanded'
@@ -83,25 +81,22 @@ export function NativeButton({
   size,
   labelOverflow,
   className,
-  beforeHydration = 'adopt',
   'aria-label': ariaLabel,
   ...attributes
 }: NativeButtonProps) {
-  const Face = beforeHydration === 'adopt' ? EarlyButton : 'button';
   return (
-    <Face
+    <EarlyButton
       className={cx(button({variant, size, labelOverflow, element: 'native'}), className)}
       type="button"
       {...NATIVE_BUTTON_ATTRIBUTES}
       {...attributes}
-      {...{[EARLY_PRESS_ATTRIBUTE]: beforeHydration === 'handoff' ? '' : undefined}}
       onClick={onPress}
       disabled={isDisabled}
       aria-label={ariaLabel}
     >
       {glyph !== undefined && <Icon glyph={glyph} size="label" />}
       {placeLabel(children, labelOverflow)}
-    </Face>
+    </EarlyButton>
   );
 }
 
@@ -109,7 +104,11 @@ export function NativeButton({
  * A `NativeButton` that is only an icon, for a glyph everyone reads, such as a clock's play. Its name
  * shows as a tooltip once the page's code loads, and never describes it again.
  */
-export function NativeIconButton({
+export function NativeIconButton(props: NativeIconButtonProps) {
+  return <NativeIconButtonFace {...props} as={EarlyButton} />;
+}
+
+export function NativeIconButtonFace({
   glyph,
   label,
   shortcut,
@@ -117,10 +116,12 @@ export function NativeIconButton({
   isDisabled = false,
   variant,
   size,
-  beforeHydration = 'adopt',
+  as,
   ...attributes
-}: NativeIconButtonProps) {
-  const Face = beforeHydration === 'adopt' ? EarlyButton : 'button';
+}: Omit<NativeIconButtonProps, 'onPress'> & {
+  as: typeof EarlyButton | 'button';
+  onPress?: () => void;
+}) {
   return (
     <Tooltip label={label} shortcut={shortcut}>
       {/* Told when its button can't take focus, which it otherwise expects of it. */}
@@ -130,8 +131,7 @@ export function NativeIconButton({
           type="button"
           {...NATIVE_BUTTON_ATTRIBUTES}
           {...attributes}
-          {...{[EARLY_PRESS_ATTRIBUTE]: beforeHydration === 'handoff' ? '' : undefined}}
-          as={Face}
+          as={as}
           onClick={onPress}
           disabled={isDisabled}
           aria-label={label}

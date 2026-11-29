@@ -87,7 +87,17 @@ const DISCLOSURE_ACTIVE = '&:is([aria-expanded="true"], [data-set])';
  */
 export const buttonRecipe = defineRecipe({
   className: 'button',
-  jsx: ['Button', 'IconButton', 'IconButtonFace', 'ButtonLink', 'NativeButton'],
+  jsx: [
+    'Button',
+    'IconButton',
+    'IconButtonFace',
+    'ButtonLink',
+    'NativeButton',
+    'NativeIconButton',
+    'NativeIconButtonFace',
+    'ScriptIconButton',
+    'IconButtonStandIn'
+  ],
   base: {
     position: 'relative',
     display: 'inline-flex',

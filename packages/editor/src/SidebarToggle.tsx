@@ -1,4 +1,4 @@
-import {closeGlyph, IconButton, NativeIconButton, sidebarHideGlyph, sidebarShowGlyph} from '@typerionlabs/ui';
+import {closeGlyph, IconButton, ScriptIconButton, sidebarHideGlyph, sidebarShowGlyph} from '@typerionlabs/ui';
 import {useContext, useRef} from 'react';
 
 import {ShellContext} from '#/shellContext.ts';
@@ -27,12 +27,11 @@ export function SidebarToggle({placement}: {placement: 'page' | 'sidebar' | 'dra
   const isColumn = shell.mode === 'column';
   const isExpanded = isColumn ? shell.isSidebarShown : shell.isDrawerOpen;
   const toggle = (
-    <NativeIconButton
+    <ScriptIconButton
       glyph={placement === 'sidebar' ? sidebarHideGlyph : sidebarShowGlyph}
       label={placement === 'sidebar' || isExpanded ? SIDEBAR_CHROME.closeLabel : SIDEBAR_CHROME.openLabel}
       shortcut={SIDEBAR_HOTKEY}
       variant="quiet"
-      beforeHydration="external"
       data-sidebar-toggle=""
       aria-controls={isColumn ? SIDEBAR_CHROME.sidebarId : undefined}
       aria-haspopup={isColumn ? undefined : 'dialog'}
@@ -69,12 +68,11 @@ export function SidebarToggle({placement}: {placement: 'page' | 'sidebar' | 'dra
     <>
       <span className={outsideEarlyDrawer}>{toggle}</span>
       <span className={earlyDrawerOnly}>
-        <NativeIconButton
+        <ScriptIconButton
           glyph={closeGlyph}
           label={SIDEBAR_CHROME.closeLabel}
           shortcut={SIDEBAR_HOTKEY}
           variant="quiet"
-          beforeHydration="external"
           {...{[SIDEBAR_CHROME.closeAttribute]: ''}}
           onPress={shell.closeDrawer}
         />
