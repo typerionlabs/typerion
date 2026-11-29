@@ -15,6 +15,7 @@ import {CellEditor} from '#/CellEditor.tsx';
 import type {CellEditorLanguage} from '#/cellEditorView.ts';
 import type * as EditorModule from '#/cellEditorView.ts';
 import type {CellProblem} from '#/cellProblems.ts';
+import {EditorKeyboardHint} from '#/EditorKeyboardHint.tsx';
 import {createEditorRegistry} from '#/editorRegistry.ts';
 import {searchNoNodes} from '#/host.fixture.ts';
 import {createNotebookLanguage} from '#/notebookLanguage.ts';
@@ -669,11 +670,17 @@ test('relabeling preserves the editor’s text, history and current diagnostic r
   expect(current.source).toBe(props.cell.source);
 });
 
-test.each(['ts', 'md'] as const)(
-  'a %s editor shows its escape hint without moving the next control',
-  async language => {
+test.each(
+  (['ts', 'py', 'r', 'sql', 'md', 'data', 'bibtex', 'html', 'css'] as const).flatMap(language =>
+    [1100, PHONE_WIDTH].map(width => ({language, width}))
+  )
+)(
+  'a $language editor at $width px describes its exit without a footer or focus layout shift',
+  async ({language, width}) => {
+    await page.viewport(width, PHONE_HEIGHT);
     const screen = await render(
       <Provider store={createEditorStore()}>
+        <EditorKeyboardHint />
         <CellEditor
           cell={{name: 'hinted', language, source: SOURCE}}
           readSource={() => SOURCE}
@@ -684,20 +691,23 @@ test.each(['ts', 'md'] as const)(
         <button type="button">Next control</button>
       </Provider>
     );
-    const editor = screen.getByRole('textbox', {name: 'Source of cell hinted'});
+    const editor = screen.getByRole('textbox');
     await expect.element(editor).toBeVisible();
-    const hint = screen.getByText('Escape, then Tab to leave the editor.');
+    const host = editor.element().closest('[data-cell-editor]')!;
+    const content = host.querySelector('.cm-editor')!;
     const next = screen.getByRole('button', {name: 'Next control'});
-    const before = next.element().getBoundingClientRect().toJSON();
-    await expect.element(hint).not.toBeVisible();
+    const before = host.getBoundingClientRect().toJSON();
+    const nextBefore = next.element().getBoundingClientRect().toJSON();
+    expect(before.height).toBe(content.getBoundingClientRect().height);
     await userEvent.keyboard('{Tab}');
     await expect.element(editor).toHaveFocus();
-    await expect.element(hint).toBeVisible();
-    expect(next.element().getBoundingClientRect().toJSON()).toEqual(before);
+    await expect.element(editor).toHaveAccessibleDescription(/Tab indents.*Escape, then Tab/);
+    expect(host.getBoundingClientRect().toJSON()).toEqual(before);
+    expect(next.element().getBoundingClientRect().toJSON()).toEqual(nextBefore);
     await userEvent.keyboard('{Escape}{Tab}');
     await expect.element(next).toHaveFocus();
-    await expect.element(hint).not.toBeVisible();
-    expect(next.element().getBoundingClientRect().toJSON()).toEqual(before);
+    expect(host.getBoundingClientRect().toJSON()).toEqual(before);
+    expect(next.element().getBoundingClientRect().toJSON()).toEqual(nextBefore);
   }
 );
 

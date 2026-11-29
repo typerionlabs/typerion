@@ -19,6 +19,12 @@ Dialogs and sheets use React Aria's initial container focus unless a child expli
 autofocus. Confirmations keep initial focus on their safe cancel action. Keyboard focus rings remain
 visible, and icon buttons show their names on deliberate keyboard focus or hover.
 
+Cell editors describe Tab indentation and Escape, then Tab through a shared, visually hidden
+`aria-describedby` instruction. It is stable while typing, not a live announcement. The Keyboard
+shortcuts dialog lists Leave a cell editor from `EDITOR_SEQUENCES` in the same shared descriptions
+module. No editor footer or reserved space accompanies that instruction. The separate run hint
+in empty outputs and the optional first-cell example action keep their own surfaces.
+
 ## Opening and diagnostics
 
 Use the [session validation rules](../AGENTS.md#toolchain) for editor changes.
