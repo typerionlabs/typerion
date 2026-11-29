@@ -160,8 +160,18 @@ controlled value, including a cleared field, and retires the captured value afte
 Controls disabled at hydration discard captured input, so enabling them needs a fresh interaction.
 A native button also stops replay if adopting an earlier press disables it.
 
+`ChoicePills` uses native radios and a string value for one pick. `MultiChoicePills` uses independent
+native checkboxes and a `readonly string[]` value, returning picks in option order. Both take `label`,
+`options`, and `onChange`, share the same pill layout, and adopt early input. Neither takes a selection
+mode. A disabled group may omit its callback.
+
 `TextField` puts its label above the field by default. Set `labelPlacement="inline"` to place it beside
 a shrinkable input. Descriptions and errors stay below both.
+
+`SegmentedControl` shows option labels, with optional icons. `IconSegmentedControl` requires a label
+and icon for every option and shows name tooltips with an optional `shortcut`. The editor's Edit/Preview
+switch uses it and owns the shortcut handler. Both contain the same segmented track: arrows move
+focus, and Space or Enter selects. Neither exposes `show`, and only the icon control accepts `shortcut`.
 
 For a standalone reader, prepare the exact notebook and its real compiler build with
 `prepareNotebookReader` from `@typerionlabs/editor/reader/prepare` at the build or server boundary.

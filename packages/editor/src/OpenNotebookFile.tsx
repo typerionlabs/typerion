@@ -1,6 +1,6 @@
 import {useMutation} from '@tanstack/react-query';
 import type {UseMutationResult} from '@tanstack/react-query';
-import {downloadGlyph, FileField} from '@typerionlabs/ui';
+import {downloadGlyph, FileButton} from '@typerionlabs/ui';
 import {useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState} from 'react';
 import type {ReactNode, RefObject} from 'react';
 
@@ -69,15 +69,13 @@ export function OpenNotebookFile({
   if (presentation === 'button') {
     return (
       <div aria-busy={isLeaving}>
-        <FileField
-          presentation="button"
+        <FileButton
           label="Open notebook"
           glyph={downloadGlyph}
           className={openButton}
           variant="quiet"
           accept={NOTEBOOK_FILE_TYPES}
           count="one"
-          value={[]}
           onChange={choose}
           isDisabled={isLeaving}
           aria-disabled={refusal !== undefined || undefined}
@@ -132,12 +130,10 @@ function OpenNotebookRow({
   return (
     <div className={openRow} aria-busy={isLeaving}>
       <NewNotebookButton placement="pageRow" creationProblemId={problemId} />
-      <FileField
-        presentation="button"
+      <FileButton
         label="Open…"
         accept={NOTEBOOK_FILE_TYPES}
         count="one"
-        value={[]}
         onChange={choose}
         isDisabled={isLeaving || isRefused}
       />

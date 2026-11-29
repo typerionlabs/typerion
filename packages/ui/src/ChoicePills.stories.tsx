@@ -17,13 +17,6 @@ const PLANETS: readonly PillOption[] = [
   {value: 'mars', label: 'Mars'}
 ];
 
-/** Series colors, as a chart draws them beside each pill. */
-const SERIES: readonly PillOption[] = [
-  {value: 'co2', label: 'CO₂', swatch: '#1f77b4'},
-  {value: 'ch4', label: 'Methane', swatch: '#ff7f0e'},
-  {value: 'n2o', label: 'Nitrous oxide', swatch: '#2ca02c'}
-];
-
 /** An icon before each option's words, as an author may give one. */
 const TRANSPORT: readonly PillOption[] = [
   {value: 'play', label: 'Play', icon: playGlyph},
@@ -32,25 +25,18 @@ const TRANSPORT: readonly PillOption[] = [
 ];
 
 const meta = {
-  component: SinglePicks,
-  args: {label: 'Planet'},
+  title: 'UI/ChoicePills',
+  component: ChoicePills,
+  args: {label: 'Planet', options: PLANETS, value: 'earth', onChange: () => undefined},
+  render: args => <SinglePicks label={args.label} options={args.options} />,
   parameters: {controls: {include: ['label']}}
-} satisfies Meta<typeof SinglePicks>;
+} satisfies Meta<typeof ChoicePills>;
 
 export default meta;
 
 type Story = StoryObj<typeof meta>;
 
 export const Single: Story = {};
-
-/** Each pill turns on and off by itself. */
-export const Multiple: Story = {render: args => <MultiplePicks label={args.label} options={PLANETS} />};
-
-/** A series' color beside its words, ringed so it shows on a picked pill too. */
-export const Swatches: Story = {
-  args: {label: 'Gases'},
-  render: args => <MultiplePicks label={args.label} options={SERIES} />
-};
 
 /** An icon before each option's words, hidden from assistive technology, since the words name it. */
 export const Icons: Story = {
@@ -60,9 +46,7 @@ export const Icons: Story = {
 
 /** Showing a recorded pick that can't change, with no handler. */
 export const Disabled: Story = {
-  render: args => (
-    <ChoicePills selectionMode="single" label={args.label} options={PLANETS} value="venus" isDisabled />
-  )
+  render: args => <ChoicePills label={args.label} options={PLANETS} value="venus" isDisabled />
 };
 
 export const Hovered: Story = {play: context => hoverFirst(context, 'radio')};
@@ -79,14 +63,5 @@ export const Focused: Story = {play: focusByKeyboard};
 /** One pick, kept, so picking in a story shows. */
 function SinglePicks({label, options = PLANETS}: {label: string; options?: readonly PillOption[]}) {
   const [pick, setPick] = useState(options.at(-2)?.value ?? '');
-  return (
-    <ChoicePills selectionMode="single" label={label} options={options} value={pick} onChange={setPick} />
-  );
-}
-
-function MultiplePicks({label, options}: {label: string; options: readonly PillOption[]}) {
-  const [picks, setPicks] = useState<readonly string[]>([options[0]?.value ?? '']);
-  return (
-    <ChoicePills selectionMode="multiple" label={label} options={options} value={picks} onChange={setPicks} />
-  );
+  return <ChoicePills label={label} options={options} value={pick} onChange={setPick} />;
 }

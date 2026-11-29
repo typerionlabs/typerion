@@ -126,3 +126,8 @@ The same loss releases a dismissed `Toggletip`'s outside-click guard, so the nex
 
 Pass `isDisabled` to `FileField` while an operation is pending. Choosing, dropping, pasting and Remove
 stay unavailable, and the field keeps its current files.
+
+`FileField` is the drop zone with the current files, Replace and Remove. `FileButton` contains the
+same native picker and choice checks, but shows only its label, optional glyph and refusal message.
+It accepts no current value, `labelId` or `presentation`. Use `isDisabled` while an operation is pending,
+and `aria-describedby` to connect an existing explanation to the button.

@@ -1,5 +1,5 @@
 import '#/index.css';
-import {expect, test, vi} from 'vitest';
+import {expect, test} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {userEvent} from 'vitest/browser';
 
@@ -21,26 +21,12 @@ const PLANETS: readonly PillOption[] = [
  */
 
 test('disabled pills need no callback, read as faded on a touch screen, and a tap picks nothing', async () => {
-  const onChange = vi.fn();
-  const screen = await render(
-    <>
-      <ChoicePills selectionMode="single" label="Planet" options={PLANETS} value="venus" isDisabled />
-      <ChoicePills
-        selectionMode="multiple"
-        label="Planets"
-        options={PLANETS}
-        value={['earth']}
-        isDisabled
-        onChange={onChange}
-      />
-    </>
-  );
+  const screen = await render(<ChoicePills label="Planet" options={PLANETS} value="venus" isDisabled />);
 
-  await expect.element(screen.getByRole('radio', {name: 'Venus'})).toBeDisabled();
-  await userEvent.click(screen.getByText('Mercury').nth(1), {force: true});
-  await expect.element(screen.getByRole('checkbox', {name: 'Mercury'})).not.toBeChecked();
-  expect(onChange).not.toHaveBeenCalled();
-  for (const group of screen.getByRole('group').elements()) {
-    expect(Number(getComputedStyle(group).opacity)).toBeLessThan(1);
+  for (const radio of screen.getByRole('radio').elements()) {
+    expect(radio).toBeDisabled();
   }
+  await userEvent.click(screen.getByText('Mercury'), {force: true});
+  await expect.element(screen.getByRole('radio', {name: 'Venus'})).toBeChecked();
+  expect(Number(getComputedStyle(screen.getByRole('group').element()).opacity)).toBeLessThan(1);
 });

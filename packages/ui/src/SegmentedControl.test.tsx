@@ -6,8 +6,6 @@ import {render} from 'vitest-browser-react';
 import {cdp, userEvent} from 'vitest/browser';
 
 import {Button} from '#/Button.tsx';
-import {editGlyph, previewGlyph} from '#/glyphs.tsx';
-import {readKeyboardPlatform} from '#/keyboardPlatform.ts';
 import {emulateReaderMode} from '#/media.fixture.ts';
 import {SegmentedControl} from '#/SegmentedControl.tsx';
 
@@ -26,14 +24,6 @@ const THEMES = [
   {id: 'light', label: 'Light'},
   {id: 'dark', label: 'Dark'}
 ] as const;
-
-const MODES = [
-  {id: 'edit', label: 'Edit', icon: editGlyph},
-  {id: 'preview', label: 'Preview', icon: previewGlyph}
-] as const;
-
-/** `Mod+E` as this computer writes it. */
-const MODE_SHORTCUT_TEXT = readKeyboardPlatform() === 'mac' ? '⌘E' : 'Ctrl+E';
 
 /** How far two insets may differ, as a renderer rounds a fraction of a pixel. */
 const TOLERANCE_PX = 0.5;
@@ -57,28 +47,6 @@ test('Tab and arrows only move focus, while Space and Enter choose', async () =>
   expect(onChange).toHaveBeenLastCalledWith('dark');
 });
 
-test('Tab through the icon toolbar leaves the mode unchanged in both directions', async () => {
-  const onChange = vi.fn();
-  const screen = await render(
-    <>
-      <Button>Before</Button>
-      <SegmentedControl label="Mode" show="icon" options={MODES} selected="edit" onChange={onChange} />
-      <Button>After</Button>
-    </>
-  );
-  await userEvent.keyboard('{Tab}{Tab}');
-  await expect.element(screen.getByRole('radio', {name: 'Edit'})).toHaveFocus();
-  await userEvent.keyboard('{Tab}');
-  await expect.element(screen.getByRole('button', {name: 'After'})).toHaveFocus();
-  await userEvent.keyboard('{Shift>}{Tab}{/Shift}');
-  await expect.element(screen.getByRole('radio', {name: 'Edit'})).toHaveFocus();
-  await userEvent.keyboard('{Shift>}{Tab}{/Shift}');
-  await expect.element(screen.getByRole('button', {name: 'Before'})).toHaveFocus();
-  expect(onChange).not.toHaveBeenCalled();
-  await expect.element(screen.getByRole('radio', {name: 'Edit'})).toBeChecked();
-  expect((await axe.run(screen.container)).violations).toEqual([]);
-});
-
 test('an unavailable choice leaves the native tab order and reads as unavailable without hover', async () => {
   const screen = await render(
     <>
@@ -96,35 +64,6 @@ test('an unavailable choice leaves the native tab order and reads as unavailable
   const track = screen.getByRole('radiogroup', {name: 'Appearance'}).element();
   expect(Number(getComputedStyle(track).opacity)).toBeLessThan(1);
   expect((await axe.run(screen.container)).violations).toEqual([]);
-});
-
-test('a temporary wait keeps keyboard focus without allowing a choice, then resumes from there', async () => {
-  const onChange = vi.fn();
-  const screen = await render(
-    <SegmentedControl label="Mode" show="icon" options={MODES} selected="edit" onChange={onChange} />
-  );
-  await userEvent.keyboard('{Tab}{ArrowRight}');
-  const preview = screen.getByRole('radio', {name: 'Preview'});
-  await expect.element(preview).toHaveFocus();
-  await screen.rerender(
-    <SegmentedControl
-      label="Mode"
-      show="icon"
-      options={MODES}
-      selected="edit"
-      onChange={onChange}
-      isDisabled
-    />
-  );
-  await expect.element(preview).toHaveFocus();
-  await userEvent.keyboard(' ');
-  expect(onChange).not.toHaveBeenCalled();
-  await screen.rerender(
-    <SegmentedControl label="Mode" show="icon" options={MODES} selected="edit" onChange={onChange} />
-  );
-  await expect.element(preview).toHaveFocus();
-  await userEvent.keyboard('{Enter}');
-  expect(onChange).toHaveBeenCalledWith('preview');
 });
 
 test('the pill sits evenly inset under the chosen option, and slides only when the choice changes', async () => {
@@ -204,48 +143,6 @@ test('a moving pill keeps inactive text readable while its native transition is 
   }
   await Promise.all(motions.map(animation => animation.finished));
   await expect.poll(() => getComputedStyle(lightFace).color).toBe(inactiveColor);
-});
-
-test('options shown as icons are squares, each named, and a hover shows the name and the shortcut', async () => {
-  const screen = await render(
-    <SegmentedControl
-      label="Mode"
-      show="icon"
-      shortcut="Mod+E"
-      options={MODES}
-      selected="edit"
-      onChange={() => undefined}
-    />
-  );
-  for (const {label} of MODES) {
-    const option = screen.getByRole('radio', {name: label});
-    const box = option.element().getBoundingClientRect();
-    expect(box.width).toBe(box.height);
-    await userEvent.hover(document.body);
-    await userEvent.hover(option.element());
-    await expect
-      .element(screen.getByRole('tooltip', {includeHidden: true}))
-      .toHaveTextContent(`${label}${MODE_SHORTCUT_TEXT}`);
-    await expect.element(option).not.toHaveAttribute('aria-describedby');
-  }
-  await expect
-    .element(screen.getByRole('radiogroup', {name: 'Mode'}))
-    .toHaveAttribute('aria-keyshortcuts', 'Meta+E Control+E');
-});
-
-test('both mode icons keep their names and tooltips on keyboard focus without selecting', async () => {
-  const onChange = vi.fn();
-  const screen = await render(
-    <SegmentedControl label="Mode" show="icon" options={MODES} selected="edit" onChange={onChange} />
-  );
-  await userEvent.keyboard('{Tab}');
-  for (const {label} of MODES) {
-    await expect.element(screen.getByRole('radio', {name: label})).toHaveFocus();
-    await expect.element(screen.getByRole('tooltip', {includeHidden: true})).toHaveTextContent(label);
-    expect((await axe.run(screen.container)).violations).toEqual([]);
-    await userEvent.keyboard('{ArrowRight}');
-  }
-  expect(onChange).not.toHaveBeenCalled();
 });
 
 /*

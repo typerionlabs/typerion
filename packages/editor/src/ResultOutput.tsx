@@ -1,11 +1,22 @@
 import type {CellLanguage} from '@typerionlabs/format';
-import {useId} from 'react';
+import {announce} from '@typerionlabs/ui';
+import {useEffect, useId, useRef} from 'react';
 import type {ReactNode} from 'react';
 
 import {HELD_OUTPUT} from '#/lib/controlAnchors.ts';
 import type {CellRun, CellTurn} from '#/runStates.ts';
 import type {PreparedTemplate} from '#/types/reader.ts';
 import {css, cx} from '#styled-system/css/index.js';
+
+/*
+ * Types.
+ */
+
+type OutputLabel = {
+  readonly flag: string;
+  readonly description: string;
+  readonly freshness?: string;
+};
 
 /*
  * Components.
@@ -34,7 +45,9 @@ export function ResultOutput({
   readonly children: ReactNode;
 }) {
   const descriptionId = useId();
-  const description = describeResultOutput(run, reason, turn, language, prepared);
+  const state = describeResultOutput(run, reason, turn, language, prepared);
+  const description = state?.description;
+  useSpokenFreshness(cellName, state?.freshness);
   return (
     <section
       className={cx(result, className)}
@@ -42,13 +55,26 @@ export function ResultOutput({
       aria-describedby={description === undefined ? undefined : descriptionId}
       {...HELD_OUTPUT}
     >
-      {(description !== undefined || label === 'heading') && (
+      {(state !== undefined || language !== 'md') && (
         <span
-          id={descriptionId}
-          className={cx(resultLabel, label === 'overlay' && overlayLabel)}
+          className={cx(
+            resultLabel,
+            label === 'overlay' && overlayLabel,
+            label === 'heading' && language === 'md' && textPreviewLabel
+          )}
           title={description}
+          aria-hidden="true"
+          data-output-label
         >
-          {description ?? 'Output'}
+          <span className={outputWord} data-output-word>
+            Output
+          </span>
+          {state !== undefined && <span className={outputFlag}> · {state.flag}</span>}
+        </span>
+      )}
+      {description !== undefined && (
+        <span id={descriptionId} className={heardOnly}>
+          {description}
         </span>
       )}
       {children}
@@ -69,11 +95,17 @@ const result = css({
 });
 
 const resultLabel = css({
-  display: 'block',
+  display: 'flex',
   minWidth: 'none',
   fontSize: 'caption',
   color: 'text.muted',
-  whiteSpace: 'nowrap',
+  whiteSpace: 'nowrap'
+});
+
+const outputWord = css({flexShrink: 0});
+const outputFlag = css({
+  whiteSpace: 'pre',
+  minWidth: 'none',
   overflow: 'hidden',
   textOverflow: 'ellipsis'
 });
@@ -81,11 +113,39 @@ const resultLabel = css({
 const overlayLabel = css({
   position: 'absolute',
   insetBlockStart: 'none',
+  insetInlineStart: 'none',
+  width: 'fill',
+  transform: 'translateY(-100%)',
+  lineHeight: 'control'
+});
+
+const textPreviewLabel = css({
+  position: 'absolute',
+  insetBlockStart: 'none',
   insetInlineStart: 'output',
   maxWidth: 'calc(100% - 2 * {spacing.output})',
-  transform: 'translateY(-50%)',
-  backgroundColor: 'surface'
+  lineHeight: 'control'
 });
+
+const heardOnly = css({srOnly: true});
+
+/*
+ * Hooks.
+ */
+
+/**
+ * Run progress and outcomes already use the page announcer. Source changes have no runtime message.
+ * @sideEffect Speaks changed inputs through the same page announcer.
+ */
+function useSpokenFreshness(cellName: string, freshness: string | undefined): void {
+  const heard = useRef(freshness);
+  useEffect(() => {
+    if (freshness !== undefined && freshness !== heard.current) {
+      announce(`Cell ${cellName}. ${freshness}`);
+    }
+    heard.current = freshness;
+  }, [cellName, freshness]);
+}
 
 /*
  * Helpers.
@@ -97,18 +157,50 @@ function describeResultOutput(
   turn: CellTurn,
   language: CellLanguage | undefined,
   prepared: PreparedTemplate | undefined
-): string | undefined {
+): OutputLabel | undefined {
   if (!checkHasRetainedResult(run, language, prepared)) {
-    return undefined;
+    if (language === 'md') {
+      return undefined;
+    }
+    if (run.status === 'running' || turn !== 'not queued') {
+      return {flag: 'Not ready', description: 'This cell is running for the first time.'};
+    }
+    return run.status === 'idle'
+      ? {flag: 'Not run', description: 'Run this cell to make its output.'}
+      : undefined;
   }
   if (run.status === 'running' || turn !== 'not queued') {
-    return 'Replacing previous result…';
+    return {flag: 'Updating…', description: 'The previous output stays visible while this cell runs.'};
   }
-  const outdated = describeEarlierResult(run, reason);
-  if (outdated === 'Source changed since this ran') {
-    return 'Edited since last run';
+  const previous = describePreviousResult(run, reason);
+  if (previous !== undefined) {
+    return {flag: 'Previous result', description: `${previous} This is the previous output.`};
   }
-  return outdated === undefined ? undefined : `From an earlier run · ${outdated}`;
+  return describeChangedInputs(run.outdated, reason);
+}
+
+function describeChangedInputs(
+  inputs: CellRun['outdated'],
+  reason: string | undefined
+): OutputLabel | undefined {
+  if (inputs === 'code' || reason === 'Code changed') {
+    const description = 'This cell’s code changed since this output was made.';
+    return {flag: 'Code changed', description, freshness: description};
+  }
+  if (inputs === undefined || inputs.length === 0) {
+    return undefined;
+  }
+  const first = inputs[0]!;
+  const more = inputs.length === 1 ? '' : ` and ${inputs.length - 1} more`;
+  const action = inputs.every(input => input.kind === 'removed') ? 'removed' : 'changed';
+  const description = inputs
+    .map(input =>
+      input.kind === 'removed'
+        ? `Input cell ${input.name} was removed after this output was made.`
+        : `Input cell ${input.name} changed since this output was made.`
+    )
+    .join(' ');
+  return {flag: `${first.name}${more} ${action}`, description, freshness: description};
 }
 
 /** Prose can render its current source without using any previous run values. */
@@ -156,15 +248,18 @@ function checkHasResultExpression(
   return false;
 }
 
-function describeEarlierResult(run: CellRun, reason: string | undefined): string | undefined {
+function describePreviousResult(run: CellRun, reason: string | undefined): string | undefined {
   if (run.waitingOn !== undefined) {
-    return `Waiting on ${run.waitingOn}`;
+    return `This cell is waiting on input cell ${run.waitingOn}.`;
+  }
+  if (run.waitingForFile !== undefined) {
+    return 'Choose a file to run again.';
   }
   if (run.status === 'failed') {
-    return run.stop === 'stopped' ? 'Run stopped' : 'Last run failed';
+    return run.stop === 'stopped' ? 'The last run was stopped.' : 'The last run failed.';
   }
   if (run.status === 'skipped') {
-    return `Waiting on ${run.blockedBy ?? 'an input'}`;
+    return `The last run was skipped because ${run.blockedBy ?? 'an input'} did not finish.`;
   }
-  return run.outdated ?? reason;
+  return reason === 'Fix errors to run again' ? 'Fix this cell’s errors to run again.' : undefined;
 }

@@ -1170,7 +1170,7 @@ function readCellResultReason(props: CellViewProps): string | undefined {
   if (props.run.resultInputs !== undefined) {
     return undefined;
   }
-  return props.edits === 'edited' ? 'Source changed since this ran' : undefined;
+  return props.edits === 'edited' ? 'Code changed' : undefined;
 }
 
 function computeDataMenuActions(
