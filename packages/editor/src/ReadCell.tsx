@@ -3,6 +3,7 @@ import {Button, TabBar} from '@typerionlabs/ui';
 import {lazy, Suspense} from 'react';
 import type {ReactNode} from 'react';
 
+import {ArticleProse} from '#/ArticleProse.tsx';
 import {BlockerName} from '#/BlockerName.tsx';
 import {CellControls} from '#/CellControls.tsx';
 import {
@@ -21,7 +22,6 @@ import {ReadCodeBlock} from '#/ReadCodeBlock.tsx';
 import {DEFAULT_READ_PARTS} from '#/readPresentation.ts';
 import type {CellRun, CellTurn} from '#/runStates.ts';
 import {useRunValue} from '#/runStore.ts';
-import {TextProse} from '#/TextProse.tsx';
 import type {TextMarks} from '#/textTemplate.ts';
 import type {ArticleCell, PreparedTemplate, ReaderProblem, ReaderRuntime} from '#/types/reader.ts';
 import {useValueInspection} from '#/valueInspection.ts';
@@ -308,13 +308,12 @@ function ReadProse({
   }
   return (
     <div className={proseArea} {...HELD_OUTPUT}>
-      <TextProse
+      <ArticleProse
         source={cell.source}
         prepared={prepared}
         output={output}
         marks={marks}
         anchorPrefix={id}
-        mode="article"
       />
     </div>
   );

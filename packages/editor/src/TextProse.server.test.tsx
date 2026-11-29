@@ -1,6 +1,7 @@
 import {renderToString} from 'react-dom/server';
 import {expect, test, vi} from 'vitest';
 
+import {ArticleProse} from '#/ArticleProse.tsx';
 import {TextProse} from '#/TextProse.tsx';
 import type {PreparedTextTemplate} from '#/textTemplate.ts';
 
@@ -39,7 +40,7 @@ test('server-renders JSON-prepared prose and duplicate values with no browser gl
   };
   const prepared = JSON.parse(JSON.stringify(recorded)) as PreparedTextTemplate;
   const html = renderToString(
-    <TextProse
+    <ArticleProse
       source={source}
       prepared={prepared}
       output={{expressions: ['next()', 'next()'], values: ['first', '<second>']}}

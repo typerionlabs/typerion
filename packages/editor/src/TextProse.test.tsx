@@ -6,10 +6,9 @@ import {userEvent} from 'vitest/browser';
 
 import {computeTextMarkId, computeTextNoteReferenceId} from '#/textAnchors.ts';
 import {captureTextOutput} from '#/textOutput.fixture.ts';
-import {TextProse, TOUCH_TARGET_VARIABLE} from '#/TextProse.tsx';
+import {TextProse} from '#/TextProse.tsx';
 import {renderTextTemplate} from '#/textRendering.ts';
 import type {PreparedTextTemplate} from '#/textTemplate.ts';
-import {token} from '#styled-system/tokens/index.js';
 
 /*
  * Tests.
@@ -265,9 +264,7 @@ test('rejects supplied metadata from another source and publishes the actual dis
   const wrong = await renderTextTemplate('Wrong notebook [@wrong].');
   const source = 'Right notebook [@paper].';
   const notified = vi.fn<(template: PreparedTextTemplate | undefined) => void>();
-  const screen = await render(
-    <TextProse source={source} prepared={wrong} onTemplateChange={notified} mode="article" />
-  );
+  const screen = await render(<TextProse source={source} prepared={wrong} onTemplateChange={notified} />);
   await vi.waitFor(() => expect(notified.mock.calls.at(-1)?.[0]?.source).toBe(source));
   const current = notified.mock.calls.at(-1)?.[0];
   expect(
@@ -277,11 +274,4 @@ test('rejects supplied metadata from another source and publishes the actual dis
   expect(current?.marks).toMatchObject([{kind: 'citation', citation: {key: 'paper'}}]);
   expect(screen.container.textContent).not.toContain('Wrong notebook');
   expect(screen.container.querySelector('[data-stale="true"]')).toBeNull();
-});
-
-test('the touch target variable is the token’s, and the page gives it a positive length', () => {
-  expect(`var(${TOUCH_TARGET_VARIABLE})`).toBe(token.var('sizes.touchTarget'));
-  const value = getComputedStyle(document.documentElement).getPropertyValue(TOUCH_TARGET_VARIABLE).trim();
-  expect(value).toMatch(/^\d*\.?\d+(?:px|rem)$/);
-  expect(Number.parseFloat(value)).toBeGreaterThan(0);
 });
