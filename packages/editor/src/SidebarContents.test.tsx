@@ -17,7 +17,7 @@ import {NOTEBOOKS_QUERY_KEY} from '#/lib/notebookList.ts';
 import {SIDEBAR_CHROME} from '#/shellScript.ts';
 import {SidebarToggle} from '#/SidebarToggle.tsx';
 import {StoreRefusal} from '#/storeRefusal.ts';
-import type {EditorHost, NotebookSummary, RemoveAnswer} from '#/types/host.ts';
+import type {EditorHost, NotebookOpening, NotebookSummary, RemoveAnswer} from '#/types/host.ts';
 
 /*
  * Constants.
@@ -372,6 +372,24 @@ test('Up and Down move between the rows, and stop at either end', async () => {
   await expect.element(first!).toHaveFocus();
   await userEvent.keyboard('{ArrowUp}');
   await expect.element(first!).toHaveFocus();
+});
+
+test('a new notebook opens its admitted text without waiting for a second store read', async () => {
+  await prepareSidebar();
+  const store = createBrowserStore();
+  const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const opening = createDeferred<NotebookOpening | undefined>();
+  const host: EditorHost = {...base, store: {...store, open: () => opening.promise}};
+  host.navigate(host.paths.home);
+  const screen = await render(<DraftRoute host={host} />);
+  onTestFinished(() => opening.resolve(undefined));
+  await screen.getByRole('button', {name: 'New notebook'}).first().click();
+  const source = screen.getByRole('textbox', {name: 'Source of cell cell-1', exact: true});
+  await expect.element(source).toBeVisible();
+  await expect.element(source).toHaveFocus();
+  await expect.element(source).toHaveAccessibleName('Source of cell cell-1');
+  await expect.element(screen.getByRole('textbox', {name: 'Title', exact: true})).toHaveValue('');
+  await expect.element(screen.getByRole('region', {name: 'Notebook cells'})).not.toBeInTheDocument();
 });
 
 test("a new notebook's first cell takes the focus, and an opened notebook's doesn't", async () => {

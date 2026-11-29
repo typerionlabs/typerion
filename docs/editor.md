@@ -28,6 +28,13 @@ for Run before executing it. SQL, text and data cells offer no example.
 Other empty code cells keep the quiet typing prompt. Both prompts are editor chrome, never
 saved notebook content.
 
+Creation hands its admitted text and version directly to the first editor. It never reopens that
+known notebook behind a skeleton. Existing notebooks still use their cached heading and cells,
+or placeholders while their content is unknown. Known pending titles and descriptions use the
+editable fields' line boxes, padding and borders. An uncached title cannot reserve unknown wrapping.
+The live code editor resolves its initial line metrics before first paint, so line numbers do not
+drop into the content padding a frame later.
+
 New notebook and Open keep their labels, colors and geometry from first paint through hydration.
 Shared buttons remember an early press and act on it once when ready, including menus and client-only
 forms. Native links navigate immediately, and Open uses the browser's file picker before hydration.

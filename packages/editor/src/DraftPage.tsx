@@ -22,6 +22,7 @@ import {EditorPlaceProvider} from '#/EditorPlaceProvider.tsx';
 import {EditorProvider, useEditor} from '#/EditorProvider.tsx';
 import {createDraftHolds} from '#/lib/draftText.ts';
 import type {DraftHolds} from '#/lib/draftText.ts';
+import {readFreshNotebookOpening, readFreshNotebookText} from '#/lib/freshNotebooks.ts';
 import {waitForInstallOutcome} from '#/lib/installOutcome.ts';
 import {downloadNotebookText} from '#/lib/notebookDownload.ts';
 import {reloadPage} from '#/lib/pageReload.ts';
@@ -173,6 +174,7 @@ function DraftPageContent({
   const {host, holds} = useEditor();
   const opening = useQuery({
     queryKey: computeOpeningKey(id, pageId, ownerRevision),
+    ...computeFreshOpeningOptions(readFreshNotebookOpening(store, id)),
     // A query's data can't be `undefined`, so a notebook that isn't there is said with its own value.
     queryFn: async () => (await store.open(id)) ?? NOT_FOUND,
     // The editor owns the text once it's open, so the opening is never fetched again behind it. It's
@@ -308,7 +310,7 @@ function DraftEditor({
   const preparationId = useId();
   const prepared = useQuery({
     queryKey: ['draft-text', preparationId],
-    initialData: () => readOpeningText(read.notebook),
+    initialData: () => readFreshNotebookText(store, opening.id) ?? readOpeningText(read.notebook),
     queryFn: async () => {
       if (read.notebook === undefined) {
         throw new Error('The notebook must be readable before preparing its text.');
@@ -828,6 +830,13 @@ function readOpeningText(notebook: Notebook | undefined): ArticleText | undefine
       references: {source: notebook.references, parsed: parseBibtex(notebook.references)}
     })
   };
+}
+
+function computeFreshOpeningOptions(opening: NotebookOpening | undefined): {initialData?: NotebookOpening} {
+  if (opening === undefined) {
+    return {};
+  }
+  return {initialData: opening};
 }
 
 /**

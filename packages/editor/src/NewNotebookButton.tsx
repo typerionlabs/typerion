@@ -1,3 +1,4 @@
+import type {Notebook} from '@typerionlabs/format';
 import {NativeButton, addGlyph, announce} from '@typerionlabs/ui';
 import {useId, useLayoutEffect, useRef, useState} from 'react';
 import type {RefObject} from 'react';
@@ -7,6 +8,7 @@ import {useCreationRefusal} from '#/lib/creationRefusal.ts';
 import {markFreshNotebook} from '#/lib/freshNotebooks.ts';
 import {computeNewNotebook, readLastCellLanguage} from '#/newNotebook.ts';
 import type {EditorHost} from '#/types/host.ts';
+import type {ArticleText} from '#/types/reader.ts';
 import type {ListProblem} from '#/types/sidebar.ts';
 import {css} from '#styled-system/css/index.js';
 
@@ -118,9 +120,20 @@ function useNotebookCreation(host: EditorHost) {
         return undefined;
       }
       starting.current = true;
-      const {id} = await owner.store.create(computeNewNotebook(readLastCellLanguage()));
-      markFreshNotebook(owner.store, id);
+      const notebook = computeNewNotebook(readLastCellLanguage());
+      // Keep editor-only parsers and renderers out of the reader's first-load bundle.
+      const [{id, version}, {writeNotebookFile}, preparedText] = await Promise.all([
+        owner.store.create(notebook, {creation: 'new'}),
+        import('@typerionlabs/format'),
+        prepareNewNotebook(notebook)
+      ]);
       if (currentOwner.current === owner) {
+        const text = writeNotebookFile(notebook);
+        markFreshNotebook(
+          owner.store,
+          {id, version, text, savedText: text, conflict: undefined, journals: []},
+          preparedText
+        );
         owner.host.navigate(owner.host.paths.edit(id));
       }
       return undefined;
@@ -140,6 +153,24 @@ function useNotebookCreation(host: EditorHost) {
 /*
  * Helpers.
  */
+
+/** @sideEffect Loads renderers only for the new notebook's chosen language. */
+async function prepareNewNotebook(notebook: Notebook): Promise<ArticleText | undefined> {
+  const language = notebook.cells[0]?.language;
+  if (language !== 'md' && language !== 'data') {
+    return undefined;
+  }
+  // Text and grid renderers belong to the editor's lazy boundary, not the reader's bundle.
+  const {prepareArticleText} = await import('#/readerPreparation.ts');
+  const [text] = await Promise.all([
+    prepareArticleText({
+      cells: notebook.cells.map(cell => ({id: cell.name, cell})),
+      references: notebook.references
+    }),
+    language === 'data' ? import('#/DataCellBody.tsx').then(module => module.loadDataGrid()) : undefined
+  ]);
+  return text;
+}
 
 /** Points New notebook at whichever sentence says why it failed or can't start. */
 function computeCreationDescriptionId({

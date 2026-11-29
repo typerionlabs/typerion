@@ -40,6 +40,10 @@ type GridPaintWindow = Window & {
   gridPaints?: {placeholder: string | undefined; isPending: boolean; isInert: boolean}[];
 };
 
+type NewNotebookWindow = Window & {
+  newNotebookPaint?: {hasPending: boolean; release: () => void};
+};
+
 /*
  * Constants.
  */
@@ -150,6 +154,66 @@ const test = base.extend<{pageConsole: void}>({
     },
     {auto: true}
   ]
+});
+
+test('a new notebook paints its real heading and empty cell without a skeleton', async ({page}) => {
+  await gotoHydrated(page, '/');
+  await page.evaluate(() => document.fonts.ready);
+  await page.evaluate(() => {
+    const descriptor = Object.getOwnPropertyDescriptor(IDBObjectStore.prototype, 'get')!;
+    const original = descriptor.value as IDBObjectStore['get'];
+    const state = {hasPending: false, releases: [] as (() => void)[]};
+    Object.assign(window, {newNotebookPaint: state});
+    IDBObjectStore.prototype.get = function (key) {
+      const request = original.call(this, key);
+      if (this.name === 'drafts' && this.transaction.mode === 'readonly') {
+        request.addEventListener(
+          'success',
+          event => {
+            event.stopImmediatePropagation();
+            state.releases = [...state.releases, () => request.dispatchEvent(new Event('success'))];
+          },
+          {capture: true, once: true}
+        );
+      }
+      return request;
+    };
+    const observer = new MutationObserver(() => {
+      state.hasPending ||= document.querySelector('[data-pending-cells]') !== null;
+    });
+    observer.observe(document.body, {childList: true, subtree: true});
+    Object.assign(state, {
+      release: () => {
+        observer.disconnect();
+        IDBObjectStore.prototype.get = original;
+        for (const release of state.releases) {
+          release();
+        }
+      }
+    });
+  });
+  try {
+    await page.evaluate(startMeasurement, {
+      selectors: ['textarea[aria-label="Title"]', 'textarea[aria-label="Description"]', '#cell-cell-1']
+    });
+    await page.getByRole('main').getByRole('button', {name: 'New notebook', exact: true}).click();
+    const source = page.getByRole('textbox', {name: 'Source of cell cell-1', exact: true});
+    await expect(source).toBeVisible();
+    await expect(source).toBeFocused();
+    await expect(source).toHaveAccessibleName('Source of cell cell-1');
+    await expect(page.getByRole('textbox', {name: 'Title', exact: true})).toHaveValue('');
+    await expect(page.getByText(/^No type errors · \d+ ms$/)).toBeVisible();
+    await waitForRuntimeIdle(page);
+    await settlePaint(page);
+    await expectStable(page);
+    expect(await page.evaluate(() => (window as NewNotebookWindow).newNotebookPaint!.hasPending)).toBe(false);
+    await captureNotebookPaint(page, 'new-notebook');
+  } catch (error) {
+    await captureNotebookPaint(page, 'new-notebook-failed');
+    throw error;
+  } finally {
+    await page.evaluate(() => (window as NewNotebookWindow).newNotebookPaint!.release());
+  }
 });
 
 test('the notebook listing keeps its frame and card grid still from first paint', async ({page}) => {
