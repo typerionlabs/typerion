@@ -22,6 +22,8 @@ test('shortcut help is reachable from the menu, readable on a phone and leaves t
     await page.setViewportSize({width: PHONE_WIDTH, height: PHONE_HEIGHT});
   }
   await openNotebookText(page, 'shortcuts.typerion.md', NOTEBOOK);
+  const source = page.getByRole('textbox', {name: 'Source of cell answer', exact: true});
+  await expect(source).toBeVisible();
   const sidebar = await openSidebar(page);
   const opener = sidebar.getByRole('button', {name: 'Settings', exact: true});
   await opener.click();
@@ -69,7 +71,6 @@ test('shortcut help is reachable from the menu, readable on a phone and leaves t
   await expect(
     isMobile ? page.getByRole('button', {name: 'Show sidebar', exact: true}) : opener
   ).toBeFocused();
-  const source = page.getByRole('textbox', {name: 'Source of cell answer', exact: true});
   await source.click();
   await page.keyboard.type('?');
   await expect(dialog).toBeHidden();
