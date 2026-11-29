@@ -15,6 +15,12 @@ accessible description before opening and stays open after a press.
 Both have component-named Storybook entries. `Button` and `IconButton` expose only visual emphasis
 through `variant`, not these compositions.
 
+## Shortcut content and hints
+
+`KeyboardShortcut` contains platform-formatted key content that assistive technology can read.
+Use it in the shortcuts dialog. `ShortcutHint` contains that content in an `aria-hidden` wrapper
+beside an action that already exposes `aria-keyshortcuts`. Neither component takes an exposure mode.
+
 ## Notebook presentation
 
 Edit and Preview share the same running notebook. Switching with the mode control or Mod+E keeps

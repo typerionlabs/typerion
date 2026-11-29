@@ -1,5 +1,5 @@
 import type {HotkeyChord} from '@tanstack/react-hotkeys';
-import {Button, EarlyButton, KeyboardShortcut} from '@typerionlabs/ui';
+import {Button, EarlyButton, ShortcutHint} from '@typerionlabs/ui';
 
 import {SHORTCUTS} from '#/shortcuts.ts';
 import {css} from '#styled-system/css/index.js';
@@ -78,7 +78,7 @@ function HoverAction({
       render={props => <EarlyButton {...props} aria-keyshortcuts={shortcut} />}
     >
       <span className={css({minWidth: 'none', overflowWrap: 'anywhere'})}>{label}</span>
-      <KeyboardShortcut shortcut={shortcut} className={css({color: 'text.muted', justifySelf: 'end'})} />
+      <ShortcutHint shortcut={shortcut} className={css({color: 'text.muted', justifySelf: 'end'})} />
     </Button>
   );
 }
