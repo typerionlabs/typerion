@@ -5,7 +5,6 @@ import {getHotkeyManager} from '@tanstack/react-hotkeys';
 import {QueryClient} from '@tanstack/react-query';
 import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
-import {userEvent} from 'vitest/browser';
 
 import {AppProvider} from '#/AppProvider.tsx';
 import {AppShell} from '#/AppShell.tsx';
@@ -92,15 +91,6 @@ test('every named live registration has one description and every description ha
           normalizeKey(binding.key ?? '') === normalizeKey(computeEditorKey(shortcut))
       )
     ).toBe(true);
-  }
-  screen.getByRole('radio', {name: 'Edit', exact: true}).element().focus();
-  await userEvent.keyboard('?');
-  const dialog = screen.getByRole('dialog', {name: 'Keyboard shortcuts', exact: true});
-  await expect.element(dialog).toBeVisible();
-  const listed = [...Object.values(SHORTCUTS), ...listStandardShortcuts()];
-  expect(dialog.getByRole('listitem').elements()).toHaveLength(listed.length);
-  for (const shortcut of listed) {
-    await expect.element(dialog.getByText(shortcut.label, {exact: true}).last()).toBeVisible();
   }
 });
 

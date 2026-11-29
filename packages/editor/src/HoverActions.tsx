@@ -21,7 +21,14 @@ export function HoverActions({
   onRename: () => void;
 }) {
   return (
-    <div className={css({display: 'grid', gap: 'tip.gap'})}>
+    <div
+      className={css({
+        display: 'grid',
+        gridTemplateColumns: 'minmax(0, 1fr) max-content',
+        columnGap: 'menu.trailing',
+        rowGap: 'tip.gap'
+      })}
+    >
       <HoverAction
         label={SHORTCUTS.definition.label}
         shortcut={SHORTCUTS.definition.keys[0]}
@@ -59,15 +66,19 @@ function HoverAction({
       size="sm"
       variant="quiet"
       className={css({
-        justifyContent: 'space-between',
+        display: 'grid',
+        gridColumn: '1 / -1',
+        gridTemplateColumns: 'subgrid',
+        columnGap: 'menu.trailing',
+        textAlign: 'start',
         width: 'fill',
         _pointerCoarse: {minHeight: 'touchTarget'}
       })}
       onPress={onPress}
       render={props => <EarlyButton {...props} aria-keyshortcuts={shortcut} />}
     >
-      {label}
-      <KeyboardShortcut shortcut={shortcut} className={css({color: 'text.muted'})} />
+      <span className={css({minWidth: 'none', overflowWrap: 'anywhere'})}>{label}</span>
+      <KeyboardShortcut shortcut={shortcut} className={css({color: 'text.muted', justifySelf: 'end'})} />
     </Button>
   );
 }

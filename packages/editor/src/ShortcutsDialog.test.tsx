@@ -22,6 +22,9 @@ test('the notebook menu opens accessible help and Escape restores the menu trigg
   const dialog = screen.getByRole('dialog', {name: 'Keyboard shortcuts', exact: true});
   await expect.element(dialog).toBeVisible();
   await expect.element(dialog.getByRole('region', {name: 'Running cells'})).toBeVisible();
+  const leave = dialog.getByRole('listitem').filter({hasText: 'Leave a cell editor'});
+  await expect.element(leave).toBeVisible();
+  expect(leave.element().textContent).toMatch(/Esc then ⇥/);
   expect((await axe.run(dialog.element())).violations).toEqual([]);
   await userEvent.keyboard('{Escape}');
   await expect.element(dialog).not.toBeInTheDocument();

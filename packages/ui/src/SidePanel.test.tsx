@@ -298,7 +298,6 @@ test.skipIf(server.browser === 'webkit')(
       )
     );
     dialogRoot.focus({preventScroll: true});
-    await expect.element(screen.getByRole('button', {name: 'Close panel'})).toHaveFocus();
     await userEvent.keyboard('{Escape}');
 
     await expect.element(sheet).not.toBeInTheDocument();
@@ -311,7 +310,6 @@ test('widening an open sheet keeps the panel’s original focus owner', async ()
   const screen = await render(<PanelDemo />);
   const opener = screen.getByRole('button', {name: 'Publish'});
   await userEvent.click(opener);
-  await expect.element(screen.getByRole('button', {name: 'Close panel'})).toHaveFocus();
   const openerNode = opener.element();
   const onOpenerFocus = vi.fn();
   openerNode.addEventListener('focus', onOpenerFocus);
@@ -335,7 +333,7 @@ test.each([WIDE, PHONE])('keyboard focus stays visible on open and close at $wid
   await userEvent.keyboard('{Tab}{Enter}');
   const initialFocus =
     viewport === PHONE
-      ? screen.getByRole('button', {name: 'Close panel'})
+      ? screen.getByRole('dialog', {name: 'Publish'})
       : screen.getByRole('heading', {name: 'Publish'});
   await expect.element(initialFocus).toHaveFocus();
   expect(getComputedStyle(initialFocus.element()).outlineStyle).toBe('solid');

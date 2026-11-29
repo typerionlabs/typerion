@@ -149,6 +149,77 @@ test.each([
   }
 });
 
+test.each(['Unknown', '```python\nUnknown\n```', 'Any', '```typescript\nany\n```', '   '])(
+  'a placeholder-only hover keeps named symbol commands without empty documentation: %s',
+  async markdown => {
+    const announce = vi.fn();
+    const view = mount(
+      'figure',
+      cursorHover(
+        {
+          hover: async () => ({from: 0, to: 6, markdown, hasDefinition: true})
+        } as unknown as CellLanguageService,
+        classHighlighter,
+        announce,
+        'symbols'
+      )
+    );
+    view.focus();
+    await showCursorHover();
+    await vi.waitFor(() => expect(announce).toHaveBeenCalledWith('Symbol actions.'));
+    const region = document.querySelector<HTMLElement>('.cm-typerion-docs')!;
+    await expect.element(region).toHaveAccessibleName('Symbol actions');
+    expect(region.querySelector('pre, p')).toBeNull();
+    const buttons = [...region.querySelectorAll('button')];
+    for (const [index, label] of ['Go to definition', 'Find references', 'Rename…'].entries()) {
+      await expect.element(buttons[index]!).toHaveAccessibleName(label);
+    }
+    await userEvent.keyboard('{Escape}');
+    expect(document.querySelector('.cm-typerion-docs')).toBeNull();
+  }
+);
+
+test.each(['Unknown', 'any', ''])(
+  'a placeholder-only hover without commands stays closed: %s',
+  async markdown => {
+    const announce = vi.fn();
+    const view = mount(
+      'value',
+      cursorHover(
+        {hover: async () => ({from: 0, to: 5, markdown})} as unknown as CellLanguageService,
+        classHighlighter,
+        announce,
+        'symbols'
+      )
+    );
+    view.focus();
+    await showCursorHover();
+    await vi.waitFor(() => expect(announce).toHaveBeenCalledWith('Nothing to show here.'));
+    expect(document.querySelector('.cm-typerion-docs')).toBeNull();
+  }
+);
+
+test.each(['```typescript\nconst value: any\n```', '```python\nUnknown\n```\n\nAuthored documentation.'])(
+  'a useful signature or documentation survives a placeholder type: %s',
+  async markdown => {
+    const view = mount(
+      'value',
+      cursorHover(
+        {hover: async () => ({from: 0, to: 5, markdown})} as unknown as CellLanguageService,
+        classHighlighter,
+        vi.fn(),
+        'symbols'
+      )
+    );
+    view.focus();
+    await showCursorHover();
+    await vi.waitFor(() => expect(document.querySelector('.cm-typerion-docs pre')).not.toBeNull());
+    await expect
+      .element(document.querySelector<HTMLElement>('.cm-typerion-docs')!)
+      .toHaveAccessibleName('Documentation');
+  }
+);
+
 test('documentation without a source definition offers no symbol actions', async () => {
   const view = mount(
     'Math',
