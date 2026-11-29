@@ -164,6 +164,11 @@ a sandbox page is missing.
 `ui` and editor touch tests, `*.touch.test.ts(x)`, run in a `chromium-touch` instance that is a
 touch screen from its first page. On Linux, a page switched to touch partway never gets a fine
 pointer back.
+
+Coordinate-based touch input needs a painted target. After mounting an overlay, wait through two
+animation frames before tapping its controls. DOM visibility and focus can settle before Chromium's
+native touch hit testing sees the overlay.
+
 The editor's field checks render real controls, including text and numeric column filters, and
 require at least 16 px text on coarse pointers to prevent Safari's field-focus zoom.
 
