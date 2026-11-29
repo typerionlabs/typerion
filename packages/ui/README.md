@@ -2,6 +2,11 @@
 
 Component contracts for workspace consumers. Run `bun run storybook` from the repository root to try the components. See [presentation](../../docs/presentation.md) for app composition and [editor hosts](../../docs/extending.md) for extension points.
 
+## Storybook examples
+
+Give each interaction or lifecycle state its own story. Keep look and size comparisons together,
+with a visible caption for every sample. Each component has one alphabetically sorted entry.
+
 ## Menu labels
 
 `MenuItem` wraps action labels and truncates data labels with `labelOverflow="truncates"`.
@@ -11,6 +16,11 @@ control chooses the variant at runtime.
 ## Sheets
 
 Closing a `Sheet` lets the page receive its next swipe while the exit slide finishes.
+
+## Side panels
+
+`SidePanel` docks below the app's `pageBar` and reaches the viewport's bottom. Its fullscreen story
+includes that header so the panel's offset is occupied, as it is in the app. On phones it uses `Sheet`.
 
 ## Dialog focus
 
@@ -50,6 +60,10 @@ start. `PendingLabel` is for a text status outside a button.
 Ordinary labels keep their text and icons in the button's own flex row, including while pending, so
 truncation, wrapping and caller-owned alignment keep the same layout.
 
+`PendingLabel` uses a leading spinner and keeps its slot when `isPending` becomes `false`.
+Unchanged text and neighboring controls stay still. It has no placement variant.
+The caller owns the status text, its containing layout and its announcement.
+
 ## Copy blocks
 
 `CopyBlock` shows selectable text with a quiet copy button. Every block uses the same button treatment.
@@ -70,6 +84,8 @@ or `control.md`. Omit them to fill the parent at one text line. `fraction` accep
 or `threeQuarters`. Compose surfaces in the owning component's layout. `motion="none"` disables the
 opacity pulse, as reduced motion does automatically. Existing `border` and `row` tokens supply the color and radius in every mode.
 Shapes reserve their boxes immediately but become visible only after 300 ms.
+Storybook shows the primitive under `UI/Skeleton` and the real row composition under
+`Editor/SidebarPendingRows`, rather than inventing a notebook layout in the primitive's story.
 
 Shapes are inert, ignore pointer events and are hidden from assistive technology. A pending row's
 container must also be inert so its loaded-row hover, focus and pressed styles cannot activate.

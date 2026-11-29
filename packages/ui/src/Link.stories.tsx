@@ -1,7 +1,7 @@
 import type {Meta, StoryObj} from '@storybook/react-vite';
 
 import {Link} from '#/Link.tsx';
-import {focusByKeyboard, hoverFirst} from '#/storybook.fixture.tsx';
+import {Example, focusByKeyboard, hoverFirst} from '#/storybook.fixture.tsx';
 
 /*
  * Constants.
@@ -33,23 +33,29 @@ export const Looks: Story = {
   parameters: {controls: {disable: true}},
   render: () => (
     <>
-      <p>
-        <Link href="#notebooks" variant="text">
-          Your notebooks
-        </Link>
-      </p>
-      <p>
-        The{' '}
-        <Link href="#guide" variant="prose">
-          guide
-        </Link>{' '}
-        says how to write one.
-      </p>
-      <p>
-        <Link href="#case" placement="standalone">
-          Case
-        </Link>
-      </p>
+      <Example label="Text, inline">
+        <p>
+          <Link href="#notebooks" variant="text">
+            Your notebooks
+          </Link>
+        </p>
+      </Example>
+      <Example label="Prose, inline">
+        <p>
+          The{' '}
+          <Link href="#guide" variant="prose">
+            guide
+          </Link>{' '}
+          says how to write one.
+        </p>
+      </Example>
+      <Example label="Standalone">
+        <p>
+          <Link href="#case" placement="standalone">
+            Case
+          </Link>
+        </p>
+      </Example>
     </>
   )
 };

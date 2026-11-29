@@ -7,6 +7,8 @@ Contributor reference for the behavior of the current implementation. For notebo
 `DisclosureRow` contains a `Button`, an optional leading glyph, a filling label and a state chevron.
 Pass `label`, `isExpanded`, `controls` and `onPress`. The caller owns the disclosed content and state.
 The row owns its column alignment and expanded semantics.
+It does not render a hint or a panel. Its story puts the context above the row and only the setup
+instruction below it when expanded.
 
 `InfoTip` contains the shared icon-button face and a `TipAnchor`. Pass `label`, `tip` and optional
 `size`. Its fixed information glyphs switch on hover, focus and opening. The tip supplies the
@@ -14,6 +16,11 @@ accessible description before opening and stays open after a press.
 
 Both have component-named Storybook entries. `Button` and `IconButton` expose only visual emphasis
 through `variant`, not these compositions.
+
+## Icon names
+
+An `Icon` without `label` is decorative. With `label` it is a named image, not visible text.
+The `Labeled` story captions that accessible name outside the icon so the distinction can be seen.
 
 ## Menu sections
 

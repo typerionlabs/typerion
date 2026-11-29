@@ -2,7 +2,7 @@ import type {Meta, StoryObj} from '@storybook/react-vite';
 
 import {closeGlyph, settingsGlyph} from '#/glyphs.tsx';
 import {IconButton} from '#/IconButton.tsx';
-import {focusForTooltip, hoverForTooltip, pressFirst, Row} from '#/storybook.fixture.tsx';
+import {Example, focusForTooltip, hoverForTooltip, pressFirst, Row} from '#/storybook.fixture.tsx';
 
 /*
  * Constants.
@@ -33,20 +33,31 @@ type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
 
-/** Every look at both sizes, at rest and unavailable. */
+/** Every look at both sizes. */
 export const Looks: Story = {
   parameters: {controls: {disable: true}},
   render: () => (
     <Row>
-      <IconButton glyph={settingsGlyph} label="Settings" variant="primary" />
-      <IconButton glyph={settingsGlyph} label="Settings" variant="secondary" />
-      <IconButton glyph={closeGlyph} label="Close" variant="quiet" />
-      <IconButton glyph={settingsGlyph} label="Settings" variant="secondary" size="sm" />
-      <IconButton glyph={closeGlyph} label="Close" variant="quiet" size="sm" />
-      <IconButton glyph={settingsGlyph} label="Settings" variant="secondary" isDisabled />
+      <Example label="Primary, medium">
+        <IconButton glyph={settingsGlyph} label="Settings" variant="primary" />
+      </Example>
+      <Example label="Secondary, medium">
+        <IconButton glyph={settingsGlyph} label="Settings" variant="secondary" />
+      </Example>
+      <Example label="Quiet, medium">
+        <IconButton glyph={closeGlyph} label="Close" variant="quiet" />
+      </Example>
+      <Example label="Secondary, small">
+        <IconButton glyph={settingsGlyph} label="Settings" variant="secondary" size="sm" />
+      </Example>
+      <Example label="Quiet, small">
+        <IconButton glyph={closeGlyph} label="Close" variant="quiet" size="sm" />
+      </Example>
     </Row>
   )
 };
+
+export const Disabled: Story = {args: {variant: 'secondary', isDisabled: true}};
 
 /** Keyboard focus rings it and shows its tooltip at once. */
 export const Focused: Story = {play: focusForTooltip};

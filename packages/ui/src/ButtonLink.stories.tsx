@@ -1,7 +1,7 @@
 import type {Meta, StoryObj} from '@storybook/react-vite';
 
 import {ButtonLink} from '#/ButtonLink.tsx';
-import {focusByKeyboard, hoverFirst, pressFirst, Row} from '#/storybook.fixture.tsx';
+import {Example, focusByKeyboard, hoverFirst, pressFirst, Row} from '#/storybook.fixture.tsx';
 
 /*
  * Constants.
@@ -30,21 +30,31 @@ export const Looks: Story = {
   parameters: {controls: {disable: true}},
   render: () => (
     <Row>
-      <ButtonLink href="#new" variant="primary">
-        New notebook
-      </ButtonLink>
-      <ButtonLink href="#guide" variant="secondary">
-        Guide
-      </ButtonLink>
-      <ButtonLink href="#home" variant="quiet">
-        Home
-      </ButtonLink>
-      <ButtonLink href="#new" variant="primary" size="sm">
-        New
-      </ButtonLink>
-      <ButtonLink href="#guide" variant="secondary" size="sm">
-        Guide
-      </ButtonLink>
+      <Example label="Primary, medium">
+        <ButtonLink href="#new" variant="primary">
+          New notebook
+        </ButtonLink>
+      </Example>
+      <Example label="Secondary, medium">
+        <ButtonLink href="#guide" variant="secondary">
+          Guide
+        </ButtonLink>
+      </Example>
+      <Example label="Quiet, medium">
+        <ButtonLink href="#home" variant="quiet">
+          Home
+        </ButtonLink>
+      </Example>
+      <Example label="Primary, small">
+        <ButtonLink href="#new" variant="primary" size="sm">
+          New
+        </ButtonLink>
+      </Example>
+      <Example label="Secondary, small">
+        <ButtonLink href="#guide" variant="secondary" size="sm">
+          Guide
+        </ButtonLink>
+      </Example>
     </Row>
   )
 };

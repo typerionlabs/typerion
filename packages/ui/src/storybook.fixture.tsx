@@ -59,6 +59,16 @@ export function Row({children}: {children: ReactNode}) {
   );
 }
 
+/** A visible key for each sample in a comparison gallery. */
+export function Example({label, children}: {label: string; children: ReactNode}) {
+  return (
+    <figure className={css({display: 'flex', flexDirection: 'column', gap: 'control.gap', margin: 'none'})}>
+      <figcaption className={css({fontSize: 'hint', color: 'text.muted'})}>{label}</figcaption>
+      <div>{children}</div>
+    </figure>
+  );
+}
+
 /*
  * Helpers.
  */
