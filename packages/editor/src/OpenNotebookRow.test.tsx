@@ -14,7 +14,7 @@ import {AppProvider} from '#/AppProvider.tsx';
 import {createDeferred} from '#/async.fixture.ts';
 import {createBrowserStore} from '#/createBrowserStore.ts';
 import {createMemoryHost, SAMPLE_ID, SAMPLE_OPENING} from '#/host.fixture.ts';
-import {OpenNotebookFile} from '#/OpenNotebookFile.tsx';
+import {OpenNotebookRow} from '#/OpenNotebookRow.tsx';
 import type {OtherNotebook} from '#/otherNotebook.ts';
 import type {EditorHost} from '#/types/host.ts';
 
@@ -63,7 +63,7 @@ test('the home picker shows a known creation refusal as unavailable', async () =
   const query = new QueryClient();
   const screen = await render(
     <AppProvider host={host} queryClient={query}>
-      <OpenNotebookFile host={host} />
+      <OpenNotebookRow host={host} />
     </AppProvider>
   );
 
@@ -77,79 +77,87 @@ test('the home picker shows a known creation refusal as unavailable', async () =
   await expect.element(screen.getByText(REFUSAL, {exact: true})).not.toBeInTheDocument();
 });
 
-test('sidebar Open follows the current store and does not open a refused picker', async () => {
-  const first = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
-  const second = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
-  const firstListeners = new Set<() => void>();
-  const secondListeners = new Set<() => void>();
-  const firstPolicy: {refusal: string | undefined} = {refusal: REFUSAL};
-  const secondPolicy: {refusal: string | undefined} = {refusal: undefined};
-  const firstHost: EditorHost = {
-    ...first,
-    store: {
-      ...first.store,
-      readCreationRefusal: () => firstPolicy.refusal,
-      subscribe: notify => {
-        firstListeners.add(notify);
-        return () => firstListeners.delete(notify);
-      }
-    }
-  };
-  const secondHost: EditorHost = {
-    ...second,
-    store: {
-      ...second.store,
-      readCreationRefusal: () => secondPolicy.refusal,
-      subscribe: notify => {
-        secondListeners.add(notify);
-        return () => secondListeners.delete(notify);
-      }
-    }
-  };
-  const nativeClick = vi.spyOn(HTMLInputElement.prototype, 'click');
-  onTestFinished(() => nativeClick.mockRestore());
-  const query = new QueryClient();
+test('the note takes a line of its own under the row, and fits a phone with its long address', async () => {
+  const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
   const screen = await render(
-    <AppProvider host={firstHost} queryClient={query}>
-      <OpenNotebookFile host={firstHost} presentation="button" />
+    <AppProvider host={host} queryClient={new QueryClient()}>
+      <OpenNotebookRow host={host} />
     </AppProvider>
   );
-  const button = screen.getByRole('button', {name: 'Open notebook', exact: true});
-  await expect.element(screen.getByText(REFUSAL, {exact: true})).toBeVisible();
-  expect((button.element() as HTMLButtonElement).tabIndex).toBeGreaterThanOrEqual(0);
-  await expect.element(button).toHaveAttribute('aria-disabled', 'true');
-  button.element().focus();
-  await expect.element(button).toHaveFocus();
-  await userEvent.keyboard('{Enter}');
-  expect(nativeClick).not.toHaveBeenCalled();
-  const retired = [...firstListeners];
+  await userEvent.upload(
+    screen.getByRole('button', {name: 'Open…', exact: true}),
+    new File([JUPYTER_TEXT], 'stars.ipynb')
+  );
+  const note = screen.getByRole('group', {name: 'Convert stars.ipynb', exact: true});
+  await expect.element(note).toBeVisible();
+  const previous = {width: window.innerWidth, height: window.innerHeight};
+  onTestFinished(() => page.viewport(previous.width, previous.height));
 
-  await screen.rerender(
-    <AppProvider host={secondHost} queryClient={query}>
-      <OpenNotebookFile host={secondHost} presentation="button" />
+  await page.viewport(WIDE_WIDTH, PAGE_HEIGHT);
+  const newNotebook = screen.getByRole('button', {name: 'New notebook', exact: true}).element();
+  await expect
+    .poll(() => note.element().getBoundingClientRect().top - newNotebook.getBoundingClientRect().bottom)
+    .toBeGreaterThanOrEqual(0);
+
+  await page.viewport(PHONE_WIDTH, PAGE_HEIGHT);
+  await expect.poll(() => computeWidestOverflow(note.element())).toBeLessThanOrEqual(0);
+});
+
+test('a notebook dropped anywhere on the page opens as a new draft', async () => {
+  const store = createBrowserStore();
+  const before = await store.list();
+  onTestFinished(async () => {
+    for (const item of await store.list()) {
+      if (!before.some(earlier => earlier.id === item.id)) {
+        await store.remove(item.id);
+      }
+    }
+  });
+  const host: EditorHost = {...createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'}), store};
+  const screen = await render(
+    <AppProvider host={host} queryClient={new QueryClient()}>
+      <Route host={host} />
     </AppProvider>
   );
-  await expect.element(button).not.toHaveAttribute('aria-disabled', 'true');
-  expect(firstListeners.size).toBe(0);
-  firstPolicy.refusal = 'A retired store refuses creation.';
-  for (const notify of retired) {
-    notify();
-  }
-  await expect.element(button).not.toHaveAttribute('aria-disabled', 'true');
-  expect(screen.container.textContent).not.toContain(firstPolicy.refusal);
 
-  secondPolicy.refusal = REFUSAL;
-  for (const notify of secondListeners) {
-    notify();
-  }
-  await expect.element(button).toHaveAttribute('aria-disabled', 'true');
-  await expect.element(screen.getByText(REFUSAL, {exact: true})).toBeVisible();
-  secondPolicy.refusal = undefined;
-  for (const notify of secondListeners) {
-    notify();
-  }
-  await expect.element(button).not.toHaveAttribute('aria-disabled', 'true');
-  await expect.element(screen.getByText(REFUSAL, {exact: true})).not.toBeInTheDocument();
+  dropOnPage(new File([SAMPLE_OPENING.text], 'dropped.typerion.md', {type: 'text/markdown'}));
+
+  await expect.poll(async () => (await store.list()).length).toBe(before.length + 1);
+  const draft = (await store.list()).find(item => !before.some(earlier => earlier.id === item.id));
+  await expect
+    .element(screen.getByRole('heading', {name: host.paths.edit(draft!.id), exact: true}))
+    .toBeVisible();
+});
+
+test('a dropped file that isn’t a notebook says why under the row, and opens nothing', async () => {
+  const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const screen = await render(
+    <AppProvider host={host} queryClient={new QueryClient()}>
+      <OpenNotebookRow host={host} />
+    </AppProvider>
+  );
+
+  const before = await host.store.list();
+
+  dropOnPage(new File(['Just a shopping list.'], 'list.txt', {type: 'text/plain'}));
+
+  const alert = screen.getByRole('alert');
+  await expect.element(alert).toBeVisible();
+  expect(alert.element().textContent).toMatch(/^Couldn’t open list\.txt: line \d+: /);
+  expect(await host.store.list()).toEqual(before);
+});
+
+test('the drop hint shows only where a pointer can drag files', async () => {
+  const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const screen = await render(
+    <AppProvider host={host} queryClient={new QueryClient()}>
+      <OpenNotebookRow host={host} />
+    </AppProvider>
+  );
+  const hint = screen.getByText('or drop a .typerion.md file anywhere on this page.');
+  const canDrop = window.matchMedia(DROP_POINTER).matches;
+
+  expect(getComputedStyle(hint.element()).display !== 'none').toBe(canDrop);
 });
 
 test('Open notebook honors a changing creation policy', async () => {
@@ -232,7 +240,7 @@ test('a changing refusal does not discard an import error', async () => {
   const query = new QueryClient();
   const screen = await render(
     <AppProvider host={host} queryClient={query}>
-      <OpenNotebookFile host={host} />
+      <OpenNotebookRow host={host} />
     </AppProvider>
   );
   const file = new File([SAMPLE_OPENING.text], 'draft.typerion.md', {type: 'text/markdown'});
@@ -521,7 +529,7 @@ test('Copy prompt copies the prompt from the keyboard and says so politely', asy
   const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
   const screen = await render(
     <AppProvider host={host} queryClient={new QueryClient()}>
-      <OpenNotebookFile host={host} />
+      <OpenNotebookRow host={host} />
     </AppProvider>
   );
   await chooseFile(screen, new File([JUPYTER_TEXT], 'stars.ipynb'));
@@ -544,7 +552,7 @@ test("a host's convert prompt takes the place of the file prompt", async () => {
   const host: EditorHost = {...base, slots: {convertPrompt}};
   const screen = await render(
     <AppProvider host={host} queryClient={new QueryClient()}>
-      <OpenNotebookFile host={host} />
+      <OpenNotebookRow host={host} />
     </AppProvider>
   );
 
@@ -565,7 +573,7 @@ test('a file name with markup shows as written in the note and the prompt', asyn
   const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
   const screen = await render(
     <AppProvider host={host} queryClient={new QueryClient()}>
-      <OpenNotebookFile host={host} />
+      <OpenNotebookRow host={host} />
     </AppProvider>
   );
 
@@ -585,7 +593,7 @@ test('a Python file that is no notebook says so, and replaces the note of an ear
   const before = await host.store.list();
   const screen = await render(
     <AppProvider host={host} queryClient={new QueryClient()}>
-      <OpenNotebookFile host={host} />
+      <OpenNotebookRow host={host} />
     </AppProvider>
   );
   await chooseFile(screen, new File([JUPYTER_TEXT], 'stars.ipynb'));
@@ -600,103 +608,19 @@ test('a Python file that is no notebook says so, and replaces the note of an ear
   expect(await host.store.list()).toEqual(before);
 });
 
-test("the sidebar's Open notebook shows the note too", async () => {
-  const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
-  const screen = await render(
-    <AppProvider host={host} queryClient={new QueryClient()}>
-      <OpenNotebookFile host={host} presentation="button" />
-    </AppProvider>
-  );
-  const picker = screen.container.querySelector<HTMLInputElement>('input[type="file"]');
-
-  await userEvent.upload(page.elementLocator(picker!), new File([JUPYTER_TEXT], 'stars.ipynb'));
-
-  await expect.element(screen.getByRole('group', {name: 'Convert stars.ipynb'})).toBeVisible();
-});
-
-test('the note takes a line of its own under the row, and fits a phone with its long address', async () => {
-  const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
-  const screen = await render(
-    <AppProvider host={host} queryClient={new QueryClient()}>
-      <OpenNotebookFile host={host} />
-    </AppProvider>
-  );
-  await chooseFile(screen, new File([JUPYTER_TEXT], 'stars.ipynb'));
-  const note = screen.getByRole('group', {name: 'Convert stars.ipynb', exact: true});
-  await expect.element(note).toBeVisible();
-  const previous = {width: window.innerWidth, height: window.innerHeight};
-  onTestFinished(() => page.viewport(previous.width, previous.height));
-
-  await page.viewport(WIDE_WIDTH, PAGE_HEIGHT);
-  const newNotebook = screen.getByRole('button', {name: 'New notebook', exact: true}).element();
-  await expect
-    .poll(() => note.element().getBoundingClientRect().top - newNotebook.getBoundingClientRect().bottom)
-    .toBeGreaterThanOrEqual(0);
-
-  await page.viewport(PHONE_WIDTH, PAGE_HEIGHT);
-  await expect.poll(() => computeWidestOverflow(note.element())).toBeLessThanOrEqual(0);
-});
-
-test('a notebook dropped anywhere on the page opens as a new draft', async () => {
-  const store = createBrowserStore();
-  const before = await store.list();
-  onTestFinished(async () => {
-    for (const item of await store.list()) {
-      if (!before.some(earlier => earlier.id === item.id)) {
-        await store.remove(item.id);
-      }
-    }
-  });
-  const host: EditorHost = {...createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'}), store};
-  const screen = await render(
-    <AppProvider host={host} queryClient={new QueryClient()}>
-      <Route host={host} />
-    </AppProvider>
-  );
-
-  dropOnPage(new File([SAMPLE_OPENING.text], 'dropped.typerion.md', {type: 'text/markdown'}));
-
-  await expect.poll(async () => (await store.list()).length).toBe(before.length + 1);
-  const draft = (await store.list()).find(item => !before.some(earlier => earlier.id === item.id));
-  await expect
-    .element(screen.getByRole('heading', {name: host.paths.edit(draft!.id), exact: true}))
-    .toBeVisible();
-});
-
-test('a dropped file that isn’t a notebook says why under the row, and opens nothing', async () => {
-  const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
-  const screen = await render(
-    <AppProvider host={host} queryClient={new QueryClient()}>
-      <OpenNotebookFile host={host} />
-    </AppProvider>
-  );
-
-  const before = await host.store.list();
-
-  dropOnPage(new File(['Just a shopping list.'], 'list.txt', {type: 'text/plain'}));
-
-  const alert = screen.getByRole('alert');
-  await expect.element(alert).toBeVisible();
-  expect(alert.element().textContent).toMatch(/^Couldn’t open list\.txt: line \d+: /);
-  expect(await host.store.list()).toEqual(before);
-});
-
-test('the drop hint shows only where a pointer can drag files', async () => {
-  const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
-  const screen = await render(
-    <AppProvider host={host} queryClient={new QueryClient()}>
-      <OpenNotebookFile host={host} />
-    </AppProvider>
-  );
-  const hint = screen.getByText('or drop a .typerion.md file anywhere on this page.');
-  const canDrop = window.matchMedia(DROP_POINTER).matches;
-
-  expect(getComputedStyle(hint.element()).display !== 'none').toBe(canDrop);
-});
-
 /*
  * Helpers.
  */
+
+function Route({host}: {host: EditorHost}) {
+  const pathname = host.usePathname();
+  return (
+    <>
+      <h1>{pathname}</h1>
+      <OpenNotebookRow host={host} />
+    </>
+  );
+}
 
 /** @sideEffect Holds one real file read so a host change can precede its creation. */
 function holdFileText(name: string) {
@@ -730,34 +654,10 @@ async function waitForMutations(query: QueryClient): Promise<void> {
   await settled.promise;
 }
 
-function Route({host}: {host: EditorHost}) {
-  const pathname = host.usePathname();
-  return (
-    <>
-      <h1>{pathname}</h1>
-      <OpenNotebookFile host={host} />
-    </>
-  );
-}
-
-/** The approved prompt, written out here so a change to its words fails a test. */
-function writeExpectedPrompt(fileName: string): string {
-  return `Convert my Jupyter notebook ${fileName} into a Typerion notebook. Read ${window.location.origin}/guide/converting.md first and follow it. Save it as a .typerion.md file I can open here, and tell me anything that couldn't come across.`;
-}
-
 /** How far the widest of the note's paragraphs runs past the note, or less than 0 when all fit. */
 function computeWidestOverflow(note: Element): number {
   const noteWidth = note.getBoundingClientRect().width;
   return Math.max(...[...note.querySelectorAll('p')].map(paragraph => paragraph.scrollWidth - noteWidth));
-}
-
-function readParagraphs(element: Element): readonly (string | null)[] {
-  return [...element.querySelectorAll('p')].map(paragraph => paragraph.textContent);
-}
-
-/** @sideEffect Chooses `file` through the row's Open…. */
-async function chooseFile(screen: RenderResult, file: File): Promise<void> {
-  await userEvent.upload(screen.getByRole('button', {name: 'Open…', exact: true}), file);
 }
 
 /** @sideEffect Drops `file` on the page's body, as a file manager's drag does. */
@@ -769,4 +669,18 @@ function dropOnPage(file: File): void {
       new DragEvent(type, {bubbles: true, cancelable: true, dataTransfer: transfer})
     );
   }
+}
+
+/** The approved prompt, written out here so a change to its words fails a test. */
+function writeExpectedPrompt(fileName: string): string {
+  return `Convert my Jupyter notebook ${fileName} into a Typerion notebook. Read ${window.location.origin}/guide/converting.md first and follow it. Save it as a .typerion.md file I can open here, and tell me anything that couldn't come across.`;
+}
+
+function readParagraphs(element: Element): readonly (string | null)[] {
+  return [...element.querySelectorAll('p')].map(paragraph => paragraph.textContent);
+}
+
+/** @sideEffect Chooses `file` through the row's Open…. */
+async function chooseFile(screen: RenderResult, file: File): Promise<void> {
+  await userEvent.upload(screen.getByRole('button', {name: 'Open…', exact: true}), file);
 }

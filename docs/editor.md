@@ -256,6 +256,10 @@ Arrow keys move focus. Space or Enter selects the focused mode. Icon-only choice
 and shortcut on hover and keyboard focus, never touch. A focused choice keeps focus while it is
 temporarily unavailable, but cannot change the selection.
 
+`DataTable` adapts runtime selection descriptors once. Its private `SingleRowSelection` contains the
+current-page radio group. `MultipleRowSelection` contains checkbox rows, range picks and filter-wide
+selection. Both supply header, row and footer pieces to the same table frame, preserving its layout.
+
 Code and Markdown editors use Tab to indent. Press Escape, then Tab, to move on, even when Escape
 also dismisses a completion or language popup.
 Each editor has an accessible description and a quiet keyboard-focus hint. Its hint reserves its

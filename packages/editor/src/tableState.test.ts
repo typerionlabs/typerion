@@ -104,10 +104,9 @@ test('the header lets go of only the rows a search or filter keeps, so a pick it
   expect(releaseKeptPicks({rowIds: ['a', 'z']}, filtered, undefined)).toEqual({kind: 'rows', rowIds: []});
 });
 
-test('a table of one pick holds the row picked last, which picking again keeps', () => {
-  expect(toggleRow(['a'], 'b', 'one')).toEqual(['b']);
-  expect(toggleRow(['a'], 'a', 'one')).toEqual(['a']);
-  expect(toggleRow(['a'], 'b', 'many')).toEqual(['a', 'b']);
+test('a checkbox pick toggles its row without changing other picks', () => {
+  expect(toggleRow(['a'], 'b')).toEqual(['a', 'b']);
+  expect(toggleRow(['a', 'b'], 'b')).toEqual(['a']);
 });
 
 test("Shift picks the rows from the last one clicked, or lets them go when the target's picked", () => {

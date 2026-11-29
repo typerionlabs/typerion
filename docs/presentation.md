@@ -65,6 +65,13 @@ the quiet action with its add glyph and the sidebar's duplicate-list failure ann
 share store-owned creation and refusal descriptions, and fix their own early-action identity.
 Neither accepts a placement. Only the sidebar action accepts list problems and a focus-return ref.
 
+## Notebook opening actions
+
+`OpenNotebookRow` from `@typerionlabs/editor/app` contains the page's creation action, file button
+and drop hint. It owns page-wide file drops only while mounted. `OpenNotebookButton` contains the
+sidebar's quiet file button and does not claim page drops. Both take `host` and an optional shared
+`problemId`. They share store-owned imports, admission checks and opening or conversion feedback.
+
 ## Notebook presentation
 
 Edit and Preview share the same running notebook. Switching with the mode control or Mod+E keeps

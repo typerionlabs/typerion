@@ -14,7 +14,7 @@ import type {KeyboardEvent, RefObject} from 'react';
 
 import {useApp} from '#/AppProvider.tsx';
 import {isOwnedNotebookListCache} from '#/lib/notebookList.ts';
-import {OpenNotebookFile} from '#/OpenNotebookFile.tsx';
+import {OpenNotebookButton} from '#/OpenNotebookRow.tsx';
 import {SidebarBrand} from '#/SidebarBrand.tsx';
 import {SidebarNewNotebookButton} from '#/SidebarNewNotebookButton.tsx';
 import {SidebarPendingRows} from '#/SidebarPendingRows.tsx';
@@ -119,10 +119,9 @@ export function SidebarContents({
           creationProblemId={creationProblemId}
           listProblems={listProblems}
         />
-        <OpenNotebookFile
+        <OpenNotebookButton
           key={currentId === undefined ? 'home' : `notebook:${currentId}`}
           host={host}
-          presentation="button"
           problemId={creationProblemId}
         />
       </div>

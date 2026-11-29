@@ -3,7 +3,6 @@ import type {NumberPrecision} from '@typerionlabs/format/numbers';
 import type {DisplayValue, TableMatch, TablePage, TableQuery} from '@typerionlabs/runtime';
 import {
   Button,
-  Checkbox,
   closeGlyph,
   DisclosureButton,
   Icon,
@@ -13,45 +12,35 @@ import {
   nextGlyph,
   NativeSelect,
   previousGlyph,
-  Radio,
-  RadioGroup,
   SearchField,
   sortAscendingGlyph,
   sortDescendingGlyph
 } from '@typerionlabs/ui';
 import {useEffect, useEffectEvent, useId, useRef, useState} from 'react';
-import type {ComponentProps, CSSProperties, KeyboardEvent, PointerEvent, ReactNode} from 'react';
+import type {ComponentProps, CSSProperties, ReactNode} from 'react';
 
 import {ColumnPanel} from '#/ColumnPanel.tsx';
+import {MultipleRowSelection, readIsRowPicked, SingleRowSelection, usePressReach} from '#/RowSelection.tsx';
+import type {PressReach, RowSelectionParts} from '#/RowSelection.tsx';
 import type {TablePicks} from '#/runStates.ts';
 import {
   checkIsFirstPage,
   checkIsPaged,
   checkIsSettled,
   clampPage,
-  computeHeaderPick,
   computeNextSorting,
   computeTableChrome,
   computeTableQuery,
-  describeDropped,
   describeFilter,
-  describeMatchedSelection,
   describeHiddenColumns,
   describePage,
   describeRows,
-  describeSelection,
-  describeWidestSelection,
   FIRST_ASK,
-  joinSentences,
   listActiveFilters,
   PAGE_SIZES,
   readQueryProblem,
   readReaderLocale,
-  replaceFilter,
-  selectRange,
-  toggleMatchRow,
-  releaseKeptPicks,
-  toggleRow
+  replaceFilter
 } from '#/tableState.ts';
 import type {TableAsk, TableDraft, TableFilter} from '#/tableState.ts';
 import {useTableFreeze} from '#/useTableFreeze.ts';
@@ -66,9 +55,6 @@ import {css} from '#styled-system/css/index.js';
 export type PickOutcome = 'sent' | 'refused';
 
 export type TableDisplay = Extract<DisplayValue, {kind: 'table'}>;
-
-/** Whether a press acts on its own row or column, or reaches from the last one, as Shift does. */
-type PressReach = 'one' | 'add';
 
 /** A table's column options: the one open, the columns shown, and the reader's changes to them. */
 type ColumnOptions = {
@@ -134,8 +120,6 @@ const SELECTABLE_START_PADDING = `max(0px, calc(token(spacing.table.inline) - to
 
 const UNANSWERED = 'The table didn’t answer. Run its cell again.';
 
-const PICKS_REFUSED = 'Too many rows to pick at once. Narrow the filter first.';
-
 const SORT_REACH = {one: 'replace', add: 'add'} as const;
 
 /*
@@ -185,9 +169,7 @@ function ShapedTable({
   const columnLabels = computeColumnLabels(table.columns);
   const [ask, setAsk] = useState(FIRST_ASK);
   const [draft, setDraft] = useTableDraft(ask, setAsk);
-  const [pickProblem, setPickProblem] = useState<string | undefined>(undefined);
   const chrome = computeTableChrome(table.rowCount, table.columns.length);
-  const selectionMode = pickSource?.mode;
   const shown = useTablePage(cellName, table, ask, picks, onQuery, setAsk, pickSource?.pointProjection);
   const scrollRef = useRef<HTMLDivElement>(null);
   // A page's first row stands for the page, whose table a one-pick group draws afresh.
@@ -200,14 +182,6 @@ function ShapedTable({
     setDraft(current => ({...current, filters}));
     setAsk(current => ({...current, filters: listActiveFilters(filters), pageIndex: 0}));
   };
-  const pick = (rowIds: readonly string[]): void => {
-    const outcome = onPick(rowIds);
-    setPickProblem(describePickOutcome(outcome));
-  };
-  const match = (nextMatch: TableMatch): void => {
-    const outcome = onMatch(nextMatch);
-    setPickProblem(describePickOutcome(outcome));
-  };
   const sort = (column: string, reach: PressReach): void => {
     const mode = SORT_REACH[reach];
     setAsk(current => ({
@@ -216,106 +190,85 @@ function ShapedTable({
       pageIndex: 0
     }));
   };
-  const pickAll = (): void => {
-    if (shown.page.rowPoints === undefined) {
-      setPickProblem(PICKS_REFUSED);
-      return;
-    }
-    pick(shown.page.rowPoints.map(pointId));
-  };
   const isToolbarShown = checkIsToolbarShown(chrome, besideSearch);
   const options = useColumnOptions(table, label);
   const freeze = useTableFreeze(scrollRef, options.shown, pageKey);
 
-  return (
-    <div className={dataTable} role="group" aria-label={label}>
-      {isToolbarShown && (
-        <div className={toolbar}>
-          {chrome.isSearchShown && (
-            <SearchField
-              label={`Search ${label}`}
-              placeholder="Search"
-              value={draft.search}
-              onChange={search => setDraft(current => ({...current, search}))}
-            />
-          )}
-          {besideSearch}
-          <FilterMarkers
-            filters={ask.filters}
-            columnLabels={columnLabels}
-            hiddenCount={options.hiddenCount}
-            onRemove={removeFilter}
-            onShowAll={options.showAll}
-          />
-        </div>
-      )}
-      <OpenColumnPanel
-        options={options}
-        columnLabels={columnLabels}
-        filters={draft.filters}
-        freeze={freeze}
-        onFilter={setFilter}
-      />
-      <div ref={scrollRef} className={tableScroll} aria-busy={shown.isBusy}>
-        <PickGroup
+  const renderTable = (selection?: RowSelectionParts): ReactNode => {
+    const tableContent = (
+      <table
+        className={tableStyle}
+        style={{[TABLE_COLUMN_COUNT_VAR]: Math.max(1, freeze.columns.length)} as CSSProperties}
+      >
+        <TableHead
+          columns={freeze.columns}
+          options={chrome.isColumnMenuShown ? {...options, filters: draft.filters} : undefined}
+          selection={selection}
+          columnLabels={columnLabels}
+          ask={ask}
+          freeze={freeze}
+          onSort={sort}
+        />
+        <TableRows
           table={table}
-          selectionMode={selectionMode}
-          isReadOnly={shown.isPickUnavailable}
-          label={label}
+          columns={freeze.columns}
+          numberPrecision={numberPrecision}
+          selection={selection}
+          page={shown.page}
           picks={picks}
-          shownIds={shown.page.pageRowIds}
-          pageKey={pageKey}
-          onPick={pick}
-        >
-          <table
-            className={tableStyle}
-            style={{[TABLE_COLUMN_COUNT_VAR]: Math.max(1, freeze.columns.length)} as CSSProperties}
-          >
-            <TableHead
-              table={table}
-              columns={freeze.columns}
-              options={chrome.isColumnMenuShown ? {...options, filters: draft.filters} : undefined}
-              selectionMode={selectionMode}
+          freeze={freeze}
+        />
+      </table>
+    );
+    return (
+      <div className={dataTable} role="group" aria-label={label}>
+        {isToolbarShown && (
+          <div className={toolbar}>
+            {chrome.isSearchShown && (
+              <SearchField
+                label={`Search ${label}`}
+                placeholder="Search"
+                value={draft.search}
+                onChange={search => setDraft(current => ({...current, search}))}
+              />
+            )}
+            {besideSearch}
+            <FilterMarkers
+              filters={ask.filters}
               columnLabels={columnLabels}
-              ask={ask}
-              picks={picks}
-              keptIds={shown.keptIds}
-              page={shown.page}
-              isBusy={shown.isPickUnavailable}
-              freeze={freeze}
-              onSort={sort}
-              onPick={pick}
-              onMatch={match}
-              onPickAll={pickAll}
+              hiddenCount={options.hiddenCount}
+              onRemove={removeFilter}
+              onShowAll={options.showAll}
             />
-            <TableRows
-              table={table}
-              columns={freeze.columns}
-              numberPrecision={numberPrecision}
-              selectionMode={selectionMode}
-              page={shown.page}
-              picks={picks}
-              keptIds={shown.keptIds}
-              isBusy={shown.isPickUnavailable}
-              freeze={freeze}
-              onPick={pick}
-              onMatch={match}
-            />
-          </table>
-        </PickGroup>
+          </div>
+        )}
+        <OpenColumnPanel
+          options={options}
+          columnLabels={columnLabels}
+          filters={draft.filters}
+          freeze={freeze}
+          onFilter={setFilter}
+        />
+        <div ref={scrollRef} className={tableScroll} aria-busy={shown.isBusy}>
+          {selection?.wrapTable === undefined ? tableContent : selection.wrapTable(tableContent)}
+        </div>
+        <TableFooter table={table} shown={shown} ask={ask} onAsk={setAsk} selection={selection?.footer} />
       </div>
-      <TableFooter
-        table={table}
-        externalPicks={pickSource !== undefined}
-        shown={shown}
-        ask={ask}
-        picks={picks}
-        pickProblem={pickProblem}
-        onAsk={setAsk}
-        onPick={pick}
-      />
-    </div>
-  );
+    );
+  };
+  return renderTableSelection({
+    table,
+    picks,
+    pickSource,
+    onPick,
+    onMatch,
+    label,
+    shown,
+    ask,
+    freeze,
+    pageKey,
+    renderTable
+  });
 }
 
 /** The open column's options, keyed by the column so each opens fresh, or nothing while none is open. */
@@ -353,123 +306,29 @@ function OpenColumnPanel({
   );
 }
 
-/** A table of one pick holds its rows' radios in one group, so the arrow keys move the pick. */
-function PickGroup({
-  table,
-  selectionMode,
-  isReadOnly,
-  label,
-  picks,
-  shownIds,
-  pageKey,
-  onPick,
-  children
-}: {
-  table: TableDisplay;
-  selectionMode: 'one' | 'many' | undefined;
-  isReadOnly: boolean;
-  label: string;
-  picks: TablePicks;
-  shownIds: readonly string[] | undefined;
-  pageKey: string;
-  onPick: (rowIds: readonly string[]) => void;
-  children: ReactNode;
-}) {
-  if ((selectionMode ?? table.selection?.mode) !== 'one') {
-    return children;
-  }
-  // A pick on another page leaves the group with no value, so its first radio keeps the tab stop.
-  const [picked] = picks.rowIds;
-  const shownPick = picked !== undefined && shownIds?.includes(picked) === true ? picked : undefined;
-  return (
-    // React Aria keeps the radio focused last as the tab stop, which another page doesn't show, so each
-    // page draws a group of its own.
-    <RadioGroup
-      key={pageKey}
-      label={`Selected row of ${label}`}
-      isLabelHidden
-      isReadOnly={isReadOnly}
-      value={shownPick}
-      onChange={rowId => {
-        if (isReadOnly) {
-          return;
-        }
-        onPick([rowId]);
-      }}
-    >
-      {children}
-    </RadioGroup>
-  );
-}
-
-/** The headers: each sorts its column, and a table of many picks has a box that picks every kept row. */
+/** Sorting and selection headers share one row without sharing their interaction contracts. */
 function TableHead({
-  table,
   columns,
   options,
-  selectionMode,
+  selection,
   columnLabels,
   ask,
-  picks,
-  keptIds,
-  page,
-  isBusy,
   freeze,
-  onSort,
-  onPick,
-  onMatch,
-  onPickAll
+  onSort
 }: {
-  table: TableDisplay;
   columns: readonly ShownColumn[];
-  /** Each column's options, for a table large enough to offer them. */
   options: (ColumnOptions & {readonly filters: readonly TableFilter[]}) | undefined;
-  selectionMode: 'one' | 'many' | undefined;
+  selection: RowSelectionParts | undefined;
   columnLabels: ReadonlyMap<string, string>;
   ask: TableAsk;
-  picks: TablePicks;
-  keptIds: readonly string[] | undefined;
-  page: TablePage;
-  isBusy: boolean;
   freeze: TableFreeze;
   onSort: (column: string, reach: PressReach) => void;
-  onPick: (rowIds: readonly string[]) => void;
-  onMatch: (match: TableMatch) => void;
-  onPickAll: () => void;
 }) {
-  // Shift with a press adds its column to the order.
   const reach = usePressReach();
-  const mode = selectionMode ?? table.selection?.mode;
-  const pickedCount = readKeptPickCount(picks, page, keptIds);
-  const headerPick = computeHeaderPick(pickedCount, page.rowCount);
-  const changeHeaderPick = (): void => {
-    if (headerPick !== 'none') {
-      const released = releaseKeptPicks(picks, ask, keptIds);
-      if (released.kind === 'match') {
-        onMatch(released.match);
-        return;
-      }
-      onPick(released.rowIds);
-      return;
-    }
-    if (selectionMode !== undefined) {
-      onPickAll();
-      return;
-    }
-    const query = computeTableQuery(ask, table.selection, readReaderLocale());
-    onMatch({search: query.search, filters: query.filters, exceptRowIds: []});
-  };
   return (
     <thead onPointerDownCapture={reach.note} onKeyDownCapture={reach.note}>
       <tr>
-        <HeaderPickCell
-          mode={mode}
-          headerPick={headerPick}
-          isBusy={isBusy}
-          rowCount={page.rowCount}
-          freeze={freeze}
-          onChange={changeHeaderPick}
-        />
+        {selection?.header}
         {columns.map(({column}, position) => (
           <SortHeader
             key={column.name}
@@ -477,7 +336,7 @@ function TableHead({
             label={readColumnLabel(columnLabels, column.name)}
             sorting={ask.sorting}
             hasOptions={options !== undefined}
-            frozen={readFrozenCell(freeze, position, mode)}
+            frozen={readFrozenCell(freeze, position, selection)}
             onSort={() => onSort(column.name, reach.take())}
           >
             {options !== undefined && (
@@ -494,48 +353,6 @@ function TableHead({
         ))}
       </tr>
     </thead>
-  );
-}
-
-function HeaderPickCell({
-  mode,
-  headerPick,
-  isBusy,
-  rowCount,
-  freeze,
-  onChange
-}: {
-  mode: 'one' | 'many' | undefined;
-  headerPick: 'none' | 'some' | 'all';
-  isBusy: boolean;
-  rowCount: number;
-  freeze: TableFreeze;
-  onChange: () => void;
-}) {
-  if (mode === undefined) {
-    return null;
-  }
-  return (
-    <th
-      scope="col"
-      className={selectCell}
-      data-select=""
-      data-frozen={freeze.frozen.length > 0 ? 'select' : undefined}
-    >
-      {mode === 'one' && <span className={srOnly}>Selected</span>}
-      {mode === 'many' && (
-        <Checkbox
-          isLabelHidden
-          isSelected={headerPick === 'all'}
-          isIndeterminate={headerPick === 'some'}
-          isDisabled={rowCount === 0}
-          isReadOnly={isBusy}
-          onChange={onChange}
-        >
-          {headerPick === 'none' ? 'Select all rows' : 'Deselect all rows'}
-        </Checkbox>
-      )}
-    </th>
   );
 }
 
@@ -597,66 +414,34 @@ function SortHeader({
   );
 }
 
-/**
- * One page of rows, each picked by the identity the runtime gave it and named by its key. A row of a
- * table of one pick is picked by a click anywhere on it.
- */
+/** Selection owners supply rows without duplicating value formatting or frozen offsets. */
 function TableRows({
   table,
   columns,
   numberPrecision = 'computed',
-  selectionMode,
+  selection,
   page,
   picks,
-  keptIds,
-  freeze,
-  isBusy,
-  onPick,
-  onMatch
+  freeze
 }: {
   table: TableDisplay;
   columns: readonly ShownColumn[];
   numberPrecision: NumberPrecision | undefined;
-  selectionMode: 'one' | 'many' | undefined;
+  selection: RowSelectionParts | undefined;
   page: TablePage;
   picks: TablePicks;
-  keptIds: readonly string[] | undefined;
   freeze: TableFreeze;
-  isBusy: boolean;
-  onPick: (rowIds: readonly string[]) => void;
-  onMatch: (match: TableMatch) => void;
 }) {
-  const mode = selectionMode ?? table.selection?.mode;
   const locale = readReaderLocale();
-  // Shift with a click picks the rows from the last one clicked.
-  const reach = usePressReach();
-  const anchorRef = useRef<string | undefined>(undefined);
   const nameIndex = Math.max(
     0,
     table.columns.findIndex(column => column.name === table.selection?.key)
   );
   const pageIds = page.pageRowIds ?? [];
-  const pickRow = (rowId: string): void => {
-    if (mode === undefined || isBusy) {
-      return;
-    }
-    const anchor = anchorRef.current;
-    anchorRef.current = rowId;
-    const pressReach = reach.take();
-    if (picks.match !== undefined) {
-      onMatch(computeMatchPick(picks.match, picks, page, pageIds, keptIds, anchor, rowId, pressReach));
-      return;
-    }
-    if (pressReach === 'add' && mode === 'many') {
-      onPick(selectRange(picks.rowIds, keptIds ?? pageIds, anchor, rowId));
-      return;
-    }
-    onPick(toggleRow(picks.rowIds, rowId, mode));
-  };
   return (
     <tbody
-      onPointerDownCapture={reach.note}
-      onKeyDownCapture={reach.note}
+      onPointerDownCapture={selection?.notePress}
+      onKeyDownCapture={selection?.notePress}
       // Shift with a click would select the page's text from the last click to this one.
       onMouseDown={event => {
         if (event.shiftKey) {
@@ -666,56 +451,25 @@ function TableRows({
     >
       {page.rows.map((row, rowIndex) => {
         const rowId = pageIds[rowIndex];
-        const isPicked = readIsRowPicked(picks, page, rowIndex, rowId);
         const name = `Select ${row[nameIndex] ?? ''}`;
-        return (
-          // A page's rows have no identity the page can rely on, and every page replaces them all.
-          <tr
-            key={rowIndex}
-            data-picked={isPicked}
-            onClick={event => {
-              // The radio picks its own row, and the click on it reaches the row too.
-              const isOnRadio = event.target instanceof Element && event.target.closest('label') !== null;
-              if (mode === 'one' && rowId !== undefined && !isPicked && !isOnRadio) {
-                pickRow(rowId);
-              }
-            }}
+        const cells = columns.map(({column, index}, position) => (
+          <td
+            key={column.name}
+            data-align={column.align}
+            title={column.align === 'end' ? row[index] : undefined}
+            {...readFrozenCell(freeze, position, selection)}
           >
-            {mode !== undefined && (
-              <td
-                className={selectCell}
-                data-select=""
-                data-frozen={freeze.frozen.length > 0 ? 'select' : undefined}
-              >
-                {rowId !== undefined && mode === 'many' && (
-                  <Checkbox
-                    isLabelHidden
-                    isSelected={isPicked}
-                    isReadOnly={isBusy}
-                    onChange={() => pickRow(rowId)}
-                  >
-                    {name}
-                  </Checkbox>
-                )}
-                {rowId !== undefined && mode === 'one' && (
-                  <Radio value={rowId} isLabelHidden>
-                    {name}
-                  </Radio>
-                )}
-              </td>
-            )}
-            {columns.map(({column, index}, position) => (
-              <td
-                key={column.name}
-                data-align={column.align}
-                title={column.align === 'end' ? row[index] : undefined}
-                {...readFrozenCell(freeze, position, mode)}
-              >
-                {column.align === 'end'
-                  ? formatDisplayNumberText(row[index] ?? '', locale, numberPrecision)
-                  : row[index]}
-              </td>
-            ))}
+            {column.align === 'end'
+              ? formatDisplayNumberText(row[index] ?? '', locale, numberPrecision)
+              : row[index]}
+          </td>
+        ));
+        if (selection !== undefined) {
+          return selection.renderRow({rowId, rowIndex, name, children: cells});
+        }
+        return (
+          <tr key={rowIndex} data-picked={readIsRowPicked(picks, page, rowIndex, rowId)}>
+            {cells}
           </tr>
         );
       })}
@@ -726,27 +480,20 @@ function TableRows({
 /** What the rows shown are of, the pages, the page size, and the picks with Clear. */
 function TableFooter({
   table,
-  externalPicks,
   shown,
   ask,
-  picks,
-  pickProblem,
   onAsk,
-  onPick
+  selection
 }: {
   table: TableDisplay;
-  externalPicks: boolean;
   shown: TableView;
   ask: TableAsk;
-  picks: TablePicks;
-  pickProblem: string | undefined;
   onAsk: (change: (current: TableAsk) => TableAsk) => void;
-  onPick: (rowIds: readonly string[]) => void;
+  selection: ReactNode;
 }) {
   const chrome = computeTableChrome(table.rowCount, table.columns.length);
   const {rowCount} = shown.page;
   const pageCount = Math.max(1, Math.ceil(rowCount / shown.ask.pageSize));
-  const hasSelection = table.selection !== undefined || externalPicks;
   // The last page writes the widest numbers, so its words hold the width every page's take.
   const lastPage = {...shown.ask, pageIndex: pageCount - 1};
   return (
@@ -785,16 +532,7 @@ function TableFooter({
           />
         </span>
       )}
-      {hasSelection && (
-        <SelectionStatus
-          table={table}
-          externalPicks={externalPicks}
-          shown={shown}
-          picks={picks}
-          pickProblem={pickProblem}
-          onPick={onPick}
-        />
-      )}
+      {selection}
     </div>
   );
 }
@@ -806,48 +544,6 @@ function SteadyText({widest, children}: {widest: string; children: ReactNode}) {
       {children}
       <span className={steadySizer} aria-hidden="true">
         {widest}
-      </span>
-    </span>
-  );
-}
-
-/** Keeps selection status and Clear in the footer independently of paging. */
-function SelectionStatus({
-  table,
-  externalPicks,
-  shown,
-  picks,
-  pickProblem,
-  onPick
-}: {
-  table: TableDisplay;
-  externalPicks: boolean;
-  shown: TableView;
-  picks: TablePicks;
-  pickProblem: string | undefined;
-  onPick: (rowIds: readonly string[]) => void;
-}) {
-  const selection =
-    picks.match === undefined
-      ? describeSelection(picks.rowIds, shown.keptIds)
-      : describeMatchedSelection(shown.page.pickedCount);
-  const status = joinSentences([selection, describeDropped(picks.dropped), pickProblem]);
-  const selectionStatus = externalPicks ? pickProblem : status;
-  return (
-    // Reserve room for the count and Clear so a first pick never rewraps the footer.
-    <span className={pager}>
-      <span className={steadyText}>
-        <span role="status">{selectionStatus}</span>
-        {!externalPicks && (
-          <span className={steadySizer} aria-hidden="true">
-            {describeWidestSelection(table.rowCount)}
-          </span>
-        )}
-      </span>
-      <span className={clearHolder} data-hidden={picks.match === undefined && picks.rowIds.length === 0}>
-        <NativeButton size="sm" onPress={() => onPick([])}>
-          Clear
-        </NativeButton>
       </span>
     </span>
   );
@@ -991,8 +687,6 @@ const tableStyle = css({
   }
 });
 
-const selectCell = css({width: 'none', _pointerCoarse: {minWidth: 'touchTarget'}});
-
 const srOnly = css({srOnly: true});
 
 /** The cell supplies the edge, so the button adds no border inset before the values' padding. */
@@ -1047,9 +741,6 @@ const pageSize = css({
 const steadyText = css({display: 'inline-grid', '& > *': {gridArea: '1 / 1'}});
 
 const steadySizer = css({visibility: 'hidden'});
-
-/** Hidden, not removed, with nothing picked, so the footer keeps its size. */
-const clearHolder = css({'&[data-hidden="true"]': {visibility: 'hidden'}});
 
 /*
  * Hooks.
@@ -1138,30 +829,6 @@ function useTablePage(
 }
 
 /**
- * Whether the press under way carries Shift, noted as it starts, since a press's own handler isn't given
- * its event. A press starts with a pointer down, or a Space or Enter, and its reach is read once.
- */
-function usePressReach(): {
-  readonly note: (event: PointerEvent | KeyboardEvent) => void;
-  readonly take: () => PressReach;
-} {
-  const reachRef = useRef<PressReach>('one');
-  return {
-    note: event => {
-      if ('key' in event && event.key !== ' ' && event.key !== 'Enter') {
-        return;
-      }
-      reachRef.current = event.shiftKey ? 'add' : 'one';
-    },
-    take: () => {
-      const reach = reachRef.current;
-      reachRef.current = 'one';
-      return reach;
-    }
-  };
-}
-
-/**
  * Which column's options are open, one at a time, and which columns the reader hid. Closing the options
  * returns focus to their column's button, and Hide gives it to a neighbour's, never to a button gone.
  */
@@ -1210,10 +877,80 @@ function useColumnOptions(table: TableDisplay, label: string): ColumnOptions {
  * Helpers.
  */
 
+function renderTableSelection({
+  table,
+  picks,
+  pickSource,
+  onPick,
+  onMatch,
+  label,
+  shown,
+  ask,
+  freeze,
+  pageKey,
+  renderTable
+}: Pick<ComponentProps<typeof DataTable>, 'table' | 'picks' | 'pickSource' | 'onPick' | 'onMatch'> & {
+  label: string;
+  shown: TableView;
+  ask: TableAsk;
+  freeze: TableFreeze;
+  pageKey: string;
+  renderTable: (selection?: RowSelectionParts) => ReactNode;
+}): ReactNode {
+  const mode = pickSource?.mode ?? table.selection?.mode;
+  if (mode === 'one') {
+    return (
+      <SingleRowSelection
+        label={label}
+        rowId={picks.rowIds[0]}
+        shownIds={shown.page.pageRowIds}
+        pageKey={pageKey}
+        keptIds={shown.keptIds}
+        dropped={picks.dropped}
+        totalRowCount={table.rowCount}
+        isExternal={pickSource !== undefined}
+        isReadOnly={shown.isPickUnavailable}
+        hasFrozenColumns={freeze.frozen.length > 0}
+        onPick={rowId => onPick(rowId === undefined ? [] : [rowId])}
+      >
+        {renderTable}
+      </SingleRowSelection>
+    );
+  }
+  if (mode === 'many') {
+    return (
+      <MultipleRowSelection
+        picks={picks}
+        page={shown.page}
+        keptIds={shown.keptIds}
+        ask={ask}
+        readMatchQuery={
+          pickSource === undefined
+            ? () => {
+                const query = computeTableQuery(ask, table.selection, readReaderLocale());
+                return {search: query.search, filters: query.filters};
+              }
+            : undefined
+        }
+        readBatchRowIds={() => shown.page.rowPoints?.map(pointId)}
+        totalRowCount={table.rowCount}
+        isExternal={pickSource !== undefined}
+        isReadOnly={shown.isPickUnavailable}
+        hasFrozenColumns={freeze.frozen.length > 0}
+        onPick={onPick}
+        onMatch={onMatch}
+      >
+        {renderTable}
+      </MultipleRowSelection>
+    );
+  }
+  return renderTable();
+}
+
 function readFrozenCell(
   freeze: TableFreeze,
   position: number,
-  selection: 'one' | 'many' | undefined
+  selection: RowSelectionParts | undefined
 ): FrozenCell {
   if (position >= freeze.frozen.length) {
     return {};
@@ -1225,13 +962,6 @@ function readFrozenCell(
   };
 }
 
-function describePickOutcome(outcome: PickOutcome): string | undefined {
-  if (outcome === 'refused') {
-    return PICKS_REFUSED;
-  }
-  return undefined;
-}
-
 function checkIsToolbarShown(
   chrome: {readonly isSearchShown: boolean; readonly isColumnMenuShown: boolean},
   besideSearch: ReactNode
@@ -1239,25 +969,6 @@ function checkIsToolbarShown(
   return (
     chrome.isSearchShown || chrome.isColumnMenuShown || (besideSearch !== undefined && besideSearch !== false)
   );
-}
-
-function computeMatchPick(
-  match: TableMatch,
-  picks: TablePicks,
-  page: TablePage,
-  pageIds: readonly string[],
-  keptIds: readonly string[] | undefined,
-  anchor: string | undefined,
-  rowId: string,
-  reach: PressReach
-): TableMatch {
-  const rowIndex = pageIds.indexOf(rowId);
-  const action = readIsRowPicked(picks, page, rowIndex, rowId) ? 'unpick' : 'pick';
-  if (reach === 'add') {
-    const range = selectRange([], keptIds ?? pageIds, anchor, rowId);
-    return range.reduce((current, id) => toggleMatchRow(current, id, action), match);
-  }
-  return toggleMatchRow(match, rowId, action);
 }
 
 /** Blank headers need distinct reader labels without changing their query keys. */
@@ -1294,30 +1005,6 @@ function readColumnLabel(labels: ReadonlyMap<string, string>, column: string): s
 /** A table's columns and how it's picked from. A rerun that changes them shows a new table. */
 function computeShapeKey(table: TableDisplay): string {
   return JSON.stringify([table.columns, table.selection]);
-}
-
-function readKeptPickCount(
-  picks: TablePicks,
-  page: TablePage,
-  keptIds: readonly string[] | undefined
-): number {
-  if (picks.match !== undefined || keptIds === undefined) {
-    return page.pickedCount?.kept ?? 0;
-  }
-  const picked = new Set(picks.rowIds);
-  return keptIds.reduce((count, rowId) => count + Number(picked.has(rowId)), 0);
-}
-
-function readIsRowPicked(
-  picks: TablePicks,
-  page: TablePage,
-  rowIndex: number,
-  rowId: string | undefined
-): boolean {
-  if (picks.match !== undefined) {
-    return page.pagePicked?.[rowIndex] ?? false;
-  }
-  return rowId !== undefined && picks.rowIds.includes(rowId);
 }
 
 function readTableQueryProblem(isOwnPage: boolean, cellName: string, query: TableQuery): string | undefined {
