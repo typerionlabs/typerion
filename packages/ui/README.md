@@ -75,6 +75,8 @@ or `control.md`. Omit them to fill the parent at one text line. `fraction` accep
 or `threeQuarters`. Compose surfaces in the owning component's layout. `motion="none"` disables the
 opacity pulse, as reduced motion does automatically. Existing `border` and `row` tokens supply the color and radius in every mode.
 Shapes reserve their boxes immediately but become visible only after 300 ms.
+Storybook shows the primitive under `UI/Skeleton` and the real row composition under
+`Editor/SidebarPendingRows`, rather than inventing a notebook layout in the primitive's story.
 
 Shapes are inert, ignore pointer events and are hidden from assistive technology. A pending row's
 container must also be inert so its loaded-row hover, focus and pressed styles cannot activate.

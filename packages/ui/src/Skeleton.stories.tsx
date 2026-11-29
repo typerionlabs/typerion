@@ -30,14 +30,3 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Pending: Story = {};
-
-export const Composed: Story = {
-  parameters: {controls: {disable: true}},
-  render: () => (
-    <section aria-label="Notebook" aria-busy="true">
-      <Skeleton shape="block" width="icon" height="icon" />
-      <Skeleton fraction="twoThirds" />
-      <Skeleton shape="block" height="file.lines" />
-    </section>
-  )
-};
