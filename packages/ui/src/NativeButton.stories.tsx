@@ -1,8 +1,7 @@
 import type {Meta, StoryObj} from '@storybook/react-vite';
 
-import {pauseGlyph, playGlyph, restartGlyph} from '#/glyphs.tsx';
-import {NativeButton, NativeIconButton} from '#/NativeButton.tsx';
-import {focusByKeyboard, focusForTooltip, hoverFirst, pressFirst, Row} from '#/storybook.fixture.tsx';
+import {NativeButton} from '#/NativeButton.tsx';
+import {focusByKeyboard, hoverFirst, pressFirst} from '#/storybook.fixture.tsx';
 
 /*
  * Constants.
@@ -34,23 +33,3 @@ export const Hovered: Story = {args: {variant: 'primary'}, play: context => hove
 export const Pressed: Story = {play: context => pressFirst(context, 'button')};
 
 export const Focused: Story = {play: focusByKeyboard};
-
-/**
- * A clock's transport: play or pause as the glyph every player shows, named by its tooltip, and Restart
- * in words after its glyph.
- */
-export const Clock: Story = {
-  parameters: {controls: {disable: true}},
-  render: () => (
-    <Row>
-      <NativeIconButton size="sm" glyph={playGlyph} label="Play clock" onPress={() => undefined} />
-      <NativeIconButton size="sm" glyph={pauseGlyph} label="Pause clock" onPress={() => undefined} />
-      <NativeButton size="sm" glyph={restartGlyph} aria-label="Restart clock" onPress={() => undefined}>
-        Restart
-      </NativeButton>
-    </Row>
-  )
-};
-
-/** Keyboard focus shows an icon-only button's name at once. */
-export const ClockFocused: Story = {name: 'Clock focused', ...Clock, play: focusForTooltip};

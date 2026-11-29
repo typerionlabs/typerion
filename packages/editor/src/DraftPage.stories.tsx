@@ -2,7 +2,7 @@ import type {Meta, StoryObj} from '@storybook/react-vite';
 import {QueryClient} from '@tanstack/react-query';
 import {Button, SidePanel} from '@typerionlabs/ui';
 import {useState} from 'react';
-import {within} from 'storybook/test';
+import {expect, userEvent, waitFor, within} from 'storybook/test';
 
 import {AppProvider} from '#/AppProvider.tsx';
 import {AppShell} from '#/AppShell.tsx';
@@ -21,8 +21,11 @@ const UNSERVED_SANDBOX = 'http://sandbox.localhost:1';
 
 /** The first check loads the checker's WebAssembly, which takes a while. */
 const CHECK_TIMEOUT_MS = 30_000;
+const GRID_SOURCE =
+  'name,kind,mass,rings,discovered\nSaturn,planet,95.16,yes,1610-07-01\nNeptune,planet,17.15,yes,1846-09-23\nCeres,dwarf,0.00015,no,1801-01-01';
 
 const meta = {
+  title: 'Editor/DraftPage',
   component: DraftPage,
   args: {id: SAMPLE_ID},
   parameters: {layout: 'fullscreen', controls: {disable: true}},
@@ -44,12 +47,33 @@ export const Draft: Story = {
 };
 
 export const HostExtensions: Story = {
+  name: 'Host extensions',
   render: args => <DraftStory id={args.id} createHost={createExtendedHost} />
 };
 
 export const MissingDraft: Story = {
+  name: 'Missing draft',
   args: {id: 'missing'},
   render: args => <DraftStory id={args.id} createHost={createExtendedHost} />
+};
+export const WithDataCell: Story = {
+  name: 'With data cell',
+  parameters: {layout: 'fullscreen'},
+  render: () => <ConnectedGridStory />,
+  play: async ({canvasElement}) => {
+    const canvas = within(canvasElement);
+    const body = within(canvasElement.ownerDocument.body);
+    await canvas.findByRole('grid', {name: 'Data of cell observations'});
+    await userEvent.click(canvas.getByRole('button', {name: 'Actions for cell observations'}));
+    const menu = await body.findByRole('menu');
+    await expect(await body.findByRole('menuitem', {name: 'Import table…'})).not.toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
+    await expect(await body.findByRole('menuitem', {name: 'Export CSV'})).toBeVisible();
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(menu).not.toBeInTheDocument());
+  }
 };
 
 /*
@@ -63,6 +87,24 @@ function DraftStory({id, createHost}: {id: string; createHost?: () => EditorHost
     <AppProvider host={host} queryClient={queryClient}>
       <AppShell currentId={id}>
         <DraftPage id={id} />
+      </AppShell>
+    </AppProvider>
+  );
+}
+function ConnectedGridStory() {
+  const [queryClient] = useState(() => new QueryClient());
+  const [host] = useState(() =>
+    createMemoryHost({
+      sandboxOrigin: UNSERVED_SANDBOX,
+      notebooks: {
+        grid: `---\ntyperion: 1\ntitle: Editable observations\nsummary: ''\n---\n\n\`\`\`csv {#observations key=name set=kind}\n${GRID_SOURCE}\n\`\`\`\n`
+      }
+    })
+  );
+  return (
+    <AppProvider host={host} queryClient={queryClient}>
+      <AppShell currentId="grid">
+        <DraftPage id="grid" />
       </AppShell>
     </AppProvider>
   );

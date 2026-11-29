@@ -22,6 +22,20 @@ Both contain the same package-private notice frame and accept paragraph children
 `actions`. Neither accepts a role or urgency prop. Their layout, warning edge and focus behavior
 are identical. `DraftConflict` owns the replacement confirmation, not the notice frame.
 
+## Shortcut content and hints
+
+`KeyboardShortcut` contains platform-formatted key content that assistive technology can read.
+Use it in the shortcuts dialog. `ShortcutHint` contains that content in an `aria-hidden` wrapper
+beside an action that already exposes `aria-keyshortcuts`. Neither component takes an exposure mode.
+
+## Text entry fields
+
+`TextField` contains a single-line text input. Use `TextAreaField` for multiline text, `EmailField`
+for native email validation and `PasswordField` for masked text. They share the same field frame,
+label, description, problem and pre-hydration input adoption. Only `TextAreaField` accepts `rows`.
+None accepts `type`. Every caller supplies `autoComplete`, including the password form's choice
+of `current-password` or `new-password`.
+
 ## Notebook presentation
 
 Edit and Preview share the same running notebook. Switching with the mode control or Mod+E keeps

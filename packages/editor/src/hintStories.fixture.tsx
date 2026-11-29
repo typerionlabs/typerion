@@ -1,16 +1,13 @@
-import type {Meta, StoryObj} from '@storybook/react-vite';
 import type {CompileProblem} from '@typerionlabs/compiler';
 import {createNotebookChecker} from '@typerionlabs/compiler/browser';
 import {readNotebookFile} from '@typerionlabs/format';
 import type {Cell, Notebook} from '@typerionlabs/format';
 import {describeMissingHtmlView} from '@typerionlabs/format/cells';
 import type {DataSettings} from '@typerionlabs/format/data';
-import {readDataTable} from '@typerionlabs/format/data';
 import type {RuntimeLoad} from '@typerionlabs/runtime';
 import {Button} from '@typerionlabs/ui';
 import {useEffect, useState} from 'react';
 import {Provider} from 'react-redux';
-import {within} from 'storybook/test';
 
 import {CellEditor} from '#/CellEditor.tsx';
 import {computeCellProblems} from '#/cellProblems.ts';
@@ -24,6 +21,7 @@ import {IDLE_RUN} from '#/runStates.ts';
 import type {CellRun} from '#/runStates.ts';
 import {ReadyRuntime} from '#/runtimeLoad.fixture.tsx';
 import {createEditorStore} from '#/state/store.ts';
+import {EditorStoryHost} from '#/storybook.fixture.tsx';
 import type {CellEditorLinks, CellSourceView} from '#/types/source.ts';
 import {ValueInspector} from '#/ValueInspector.tsx';
 import {css} from '#styled-system/css/index.js';
@@ -283,7 +281,7 @@ const OUTPUT_EXAMPLES: readonly {
 ];
 
 const OVERSIZED_SET_VALUE_COUNT = 21;
-const OVERSIZED_SET_SOURCE = [
+export const OVERSIZED_DATA_HINT = [
   'kind',
   ...Array.from({length: OVERSIZED_SET_VALUE_COUNT}, (_, index) => `kind-${index}`)
 ].join('\n');
@@ -295,26 +293,11 @@ const INSPECTION_LABELS = {
   unreachable: 'Notebook could not run'
 } as const;
 
-const meta = {
-  title: 'Editor/Hints',
-  component: HintGallery,
-  parameters: {controls: {disable: true}, layout: 'fullscreen'}
-} satisfies Meta<typeof HintGallery>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const EveryHint: Story = {
-  play: async ({canvasElement}) => {
-    await within(canvasElement).findByText('Hints ready', {}, {timeout: 60_000});
-  }
-};
-
 /*
  * Components.
  */
 
-function HintGallery() {
+export function LiveCellHints() {
   const [store] = useState(createEditorStore);
   const [notebook, setNotebook] = useState(EXAMPLES);
   const [checked, setChecked] = useState<
@@ -408,44 +391,6 @@ function HintGallery() {
                 }}
               />
             ))}
-            {OUTPUT_EXAMPLES.map(example => (
-              <HintCell
-                key={example.cell.name}
-                {...example}
-                problems={[]}
-                checkedSource={example.cell.source}
-              />
-            ))}
-            {CAPTURED_HINTS.map(example => (
-              <div key={example.name} data-hint-origin={example.origin}>
-                <HintCell
-                  cell={example}
-                  problems={[
-                    {
-                      from: 0,
-                      to: example.source.split('\n')[0]!.length,
-                      line: 1,
-                      column: 1,
-                      severity: example.severity,
-                      message: example.message,
-                      code: undefined,
-                      isTypeError: false
-                    }
-                  ]}
-                  checkedSource={example.source}
-                />
-              </div>
-            ))}
-            <DataHint columnType="number" source={'count\nmany'} />
-            <DataHint columnType="boolean" source={'checked\nmaybe'} />
-            <DataHint columnType="date" source={'observed\nnot-a-date'} />
-            <DataHint columnType="text" source={'count\n12\nother'} />
-            <DataHint columnType="text" role="set" source={OVERSIZED_SET_SOURCE} />
-            <DataHint columnType="number" role="key" source={'record\n12'} />
-            <InspectorHint outcome="gone" />
-            <InspectorHint outcome="unanswered" />
-            <InspectorHint outcome="loading" />
-            <InspectorHint outcome="unreachable" />
           </div>
         </main>
       </ReadyRuntime>
@@ -459,8 +404,7 @@ function HintCell({
   checkedSource,
   run = IDLE_RUN,
   onSourceChange = IDLE_LINKS.onSourceChange,
-  onApplyFix,
-  renderSource
+  onApplyFix
 }: {
   readonly cell: Pick<Cell, 'name' | 'language' | 'source'>;
   readonly problems: Parameters<typeof CellView>[0]['problems'];
@@ -468,7 +412,6 @@ function HintCell({
   readonly run?: CellRun;
   readonly onSourceChange?: CellEditorLinks['onSourceChange'];
   readonly onApplyFix?: CellEditorLinks['onApplyFix'];
-  readonly renderSource?: Parameters<typeof CellView>[0]['renderSource'];
 }) {
   const [view, setView] = useState<CellSourceView | undefined>();
   const [typingLine, onTypingLineChange] = useState<number | undefined>();
@@ -491,23 +434,20 @@ function HintCell({
       onInspectValue={async () => undefined}
       onRevealProblem={problem => view?.reveal(problem, 'focus')}
       links={{...IDLE_LINKS, onSourceChange, onApplyFix, onViewChange: setView, onTypingLineChange}}
-      renderSource={
-        renderSource ??
-        (links => (
-          <CellEditor
-            cell={cell}
-            readSource={() => cell.source}
-            problems={shownProblems}
-            checkedSource={checkedSource}
-            links={links}
-          />
-        ))
-      }
+      renderSource={links => (
+        <CellEditor
+          cell={cell}
+          readSource={() => cell.source}
+          problems={shownProblems}
+          checkedSource={checkedSource}
+          links={links}
+        />
+      )}
     />
   );
 }
 
-function DataHint({
+export function DataHint({
   columnType,
   source,
   role
@@ -516,6 +456,7 @@ function DataHint({
   readonly source: string;
   readonly role?: 'key' | 'set';
 }) {
+  const [store] = useState(createEditorStore);
   const columnName = source.split('\n')[0]!;
   const [snapshot, setSnapshot] = useState<{source: string; columns: DataSettings}>(() => ({
     source,
@@ -526,44 +467,28 @@ function DataHint({
     }
   }));
   const cellName = `data-${role ?? columnType}`;
-  const problems = readDataTable({name: cellName, source: snapshot.source, ...snapshot.columns}).issues.map(
-    issue => {
-      const span = issue.span ?? {from: 0, to: columnName.length};
-      const before = snapshot.source.slice(0, span.from);
-      return {
-        ...span,
-        line: before.split('\n').length,
-        column: span.from - before.lastIndexOf('\n'),
-        severity: issue.severity,
-        message: issue.message,
-        code: undefined,
-        isTypeError: false
-      };
-    }
-  );
   return (
-    <section>
-      <h2>Data: {role ?? columnType}</h2>
-      <HintCell
-        cell={{name: cellName, language: 'data', source: snapshot.source}}
-        problems={problems}
-        checkedSource={snapshot.source}
-        renderSource={links => (
-          <DataGrid
-            cellName={cellName}
-            {...snapshot}
-            onChange={(source, columns) => setSnapshot({source, columns})}
-            onViewChange={links.onViewChange}
-            onActionsChange={() => undefined}
-            onRun={() => undefined}
-          />
-        )}
-      />
-    </section>
+    <Provider store={store}>
+      <section>
+        <h2>Data: {role ?? columnType}</h2>
+        <DataGrid
+          cellName={cellName}
+          {...snapshot}
+          onChange={(source, columns) => setSnapshot({source, columns})}
+          onViewChange={() => undefined}
+          onActionsChange={() => undefined}
+          onRun={() => undefined}
+        />
+      </section>
+    </Provider>
   );
 }
 
-function InspectorHint({outcome}: {readonly outcome: 'gone' | 'unanswered' | 'loading' | 'unreachable'}) {
+export function InspectorHint({
+  outcome
+}: {
+  readonly outcome: 'gone' | 'unanswered' | 'loading' | 'unreachable';
+}) {
   const [expandedIds, onExpandedChange] = useState<ReadonlySet<string>>(
     () => new Set([JSON.stringify(['value'])])
   );
@@ -583,6 +508,45 @@ function InspectorHint({outcome}: {readonly outcome: 'gone' | 'unanswered' | 'lo
         }}
       />
     </section>
+  );
+}
+
+export function OutputCellHints() {
+  return (
+    <EditorStoryHost>
+      <EditorKeyboardHint />
+      {OUTPUT_EXAMPLES.map(example => (
+        <HintCell key={example.cell.name} {...example} problems={[]} checkedSource={example.cell.source} />
+      ))}
+    </EditorStoryHost>
+  );
+}
+
+export function CapturedCellHints() {
+  return (
+    <EditorStoryHost>
+      <EditorKeyboardHint />
+      {CAPTURED_HINTS.map(example => (
+        <div key={example.name} data-hint-origin={example.origin}>
+          <HintCell
+            cell={example}
+            checkedSource={example.source}
+            problems={[
+              {
+                from: 0,
+                to: example.source.split('\n')[0]!.length,
+                line: 1,
+                column: 1,
+                severity: example.severity,
+                message: example.message,
+                code: undefined,
+                isTypeError: false
+              }
+            ]}
+          />
+        </div>
+      ))}
+    </EditorStoryHost>
   );
 }
 

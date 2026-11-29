@@ -35,17 +35,20 @@ const PROBLEMS: readonly CellProblem[] = [
   }
 ];
 
-const meta = {
-  component: SourcesExample,
+const meta: Meta<typeof SourcesEditor> = {
+  title: 'Editor/SourcesEditor',
+  component: SourcesEditor,
   args: {problems: []},
+  render: args => <SourcesExample problems={args.problems ?? []} />,
   parameters: {controls: {disable: true}}
-} satisfies Meta<typeof SourcesExample>;
+};
 
 export default meta;
 
 type Story = StoryObj<typeof meta>;
 
 export const BibtexSources: Story = {
+  name: 'BibTeX sources',
   play: async ({canvasElement}) => {
     const canvas = within(canvasElement);
     await canvas.findByText('Editor ready');
@@ -55,7 +58,7 @@ export const BibtexSources: Story = {
   }
 };
 
-export const UncitedSource: Story = {args: {problems: PROBLEMS}};
+export const UncitedSource: Story = {name: 'Uncited source', args: {problems: PROBLEMS}};
 
 /*
  * Components.

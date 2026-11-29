@@ -34,6 +34,7 @@ const SOURCE = [
 ].join('\n');
 
 const meta = {
+  title: 'Editor/TextProse',
   component: TextProse,
   args: {
     source: SOURCE,
@@ -60,6 +61,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const RichText: Story = {
+  name: 'Rich text',
   play: async ({canvasElement}) => {
     const canvas = within(canvasElement);
     await canvas.findByRole('heading', {name: 'A live notebook'});
@@ -70,6 +72,7 @@ export const RichText: Story = {
 };
 
 export const PendingValues: Story = {
+  name: 'Pending values',
   args: {source: '## Waiting for a run\n\nThe current value is ${value}.', output: undefined},
   play: async ({canvasElement}) => {
     await within(canvasElement).findByText('…');
@@ -77,6 +80,7 @@ export const PendingValues: Story = {
 };
 
 export const ReadableFailures: Story = {
+  name: 'Readable failures',
   args: {source: '## An unfinished edit\n\n$\\frac{x$\n\n```dot\ndigraph { a -> }\n```'},
   play: async ({canvasElement}) => {
     await within(canvasElement).findByText(/Graphviz can’t read/, {}, {timeout: 30_000});
