@@ -1,5 +1,6 @@
+import {TextArea} from 'react-aria-components';
+
 import {FieldFrame} from '#/FieldFrame.tsx';
-import {TextArea} from '#/TextArea.tsx';
 import type {TextEntryProps} from '#/types/textFields.ts';
 
 export type TextAreaFieldProps = TextEntryProps & {rows?: number};
