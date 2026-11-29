@@ -11,11 +11,13 @@ import {useApp} from '#/AppProvider.tsx';
 import type {DeferredSidebarProps} from '#/DeferredShell.tsx';
 import {watchControlAnchors} from '#/lib/controlAnchors.ts';
 import {computeNotebookList, NOTEBOOKS_QUERY_KEY} from '#/lib/notebookList.ts';
+import {formatSidebarPreference, parseSidebarPreference} from '#/lib/sidebarPreference.ts';
 import {ShellContext} from '#/shellContext.ts';
 import {ShellLayout} from '#/ShellLayout.tsx';
 import {focusSidebarToggle, SHELL_SCRIPT, SIDEBAR_CHROME, SIDEBAR_HOTKEY} from '#/shellScript.ts';
 import {SidebarColumnToggle} from '#/SidebarColumnToggle.tsx';
 import {SidebarContents} from '#/SidebarContents.tsx';
+import {SidebarInteractions} from '#/SidebarInteractions.tsx';
 import {useAppDispatch, useAppSelector, useAppStore} from '#/state/app.ts';
 import type {AppState} from '#/state/app.ts';
 import {
@@ -27,7 +29,8 @@ import {
   selectShellMode,
   shellConnected,
   shellViewportChanged,
-  sidebarToggled
+  sidebarToggled,
+  sidebarResized
 } from '#/state/chrome.ts';
 import {retryUnlessRefused} from '#/storeRefusal.ts';
 import type {EditorHost, NotebookGroup, NotebookStore, NotebookSummary} from '#/types/host.ts';
@@ -141,7 +144,21 @@ function ShellBody({
   sidebarMount: DeferredSidebarProps | undefined;
   children: ReactNode;
 }) {
-  const sidebar = <SidebarContents control={<SidebarColumnToggle />} currentId={currentId} groups={groups} />;
+  const sidebar = (
+    <SidebarContents
+      control={
+        <>
+          <SidebarColumnToggle />
+          <SidebarInteractions
+            currentId={currentId}
+            preparation={sidebarMount === undefined ? 'direct' : 'deferred'}
+          />
+        </>
+      }
+      currentId={currentId}
+      groups={groups}
+    />
+  );
   if (sidebarMount !== undefined) {
     return createPortal(sidebar, sidebarMount.target);
   }
@@ -419,6 +436,10 @@ function connectShell(store: Store<AppState>, browser: Window): () => void {
   const root = browser.document.documentElement;
   const sidebar = browser.document.getElementById(SIDEBAR_CHROME.sidebarId);
   const column = browser.matchMedia(SIDEBAR_CHROME.columnQuery);
+  const width = Number(root.style.getPropertyValue('--sidebar-width').replace('px', ''));
+  if (width > 0) {
+    store.dispatch(sidebarResized(width));
+  }
   store.dispatch(
     shellConnected({
       sidebar: readSidebarChoice(browser),
@@ -430,10 +451,12 @@ function connectShell(store: Store<AppState>, browser: Window): () => void {
     store.dispatch(drawerOpened());
   }
   let previous = store.getState().chrome.sidebar;
+  const remembered = {width: store.getState().chrome.sidebarWidth};
   const render = (): void => {
     const chrome = store.getState().chrome;
     const choice = chrome.sidebar;
     root.dataset.sidebar = choice;
+    root.style.setProperty('--sidebar-width', `${chrome.sidebarWidth}px`);
     root.setAttribute(
       SIDEBAR_CHROME.pressOwnerAttribute,
       chrome.mode === 'column' ? '' : SIDEBAR_CHROME.sidebarId
@@ -441,10 +464,14 @@ function connectShell(store: Store<AppState>, browser: Window): () => void {
     if (!chrome.isDrawerOpen && root.dataset.sidebarDrawer === SIDEBAR_CHROME.earlyDrawer) {
       retireEarlyDrawer(browser.document);
     }
-    if (choice !== previous) {
+    if (choice !== previous || chrome.sidebarWidth !== remembered.width) {
       previous = choice;
+      remembered.width = chrome.sidebarWidth;
       try {
-        browser.localStorage.setItem(SIDEBAR_CHROME.storageKey, choice);
+        browser.localStorage.setItem(
+          SIDEBAR_CHROME.storageKey,
+          formatSidebarPreference(choice, chrome.sidebarWidth)
+        );
       } catch {
         // A browser that refuses storage still keeps the current page's choice.
       }
@@ -479,7 +506,10 @@ function readSidebarChoice(browser: Window): 'open' | 'closed' {
     return choice;
   }
   try {
-    return browser.localStorage.getItem(SIDEBAR_CHROME.storageKey) === 'open' ? 'open' : 'closed';
+    return parseSidebarPreference(
+      browser.localStorage.getItem(SIDEBAR_CHROME.storageKey) ?? undefined,
+      'closed'
+    ).sidebar;
   } catch {
     return 'closed';
   }

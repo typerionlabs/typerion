@@ -123,6 +123,20 @@ test('phone bootstrap and native drawer close return focus without changing the 
   expect(localStorage.getItem(SIDEBAR_CHROME.storageKey)).toBe('open');
 });
 
+test.each([232, 288, 420])('a remembered %i px column paints at its hydrated width', async width => {
+  const shell = await renderEarlyShell({viewport: DESKTOP, storedChoice: `open:${width}`});
+  const sidebar = document.getElementById(SIDEBAR_CHROME.sidebarId)!;
+  const main = shell.container.querySelector('main')!;
+  const first = main.getBoundingClientRect().toJSON();
+  expect(sidebar.getBoundingClientRect().width).toBe(width);
+  await shell.hydrate();
+  expect(main.getBoundingClientRect().toJSON()).toEqual(first);
+  expect(sidebar.getBoundingClientRect().width).toBe(width);
+  await page.getByRole('button', {name: 'Hide sidebar', exact: true}).click();
+  await page.getByRole('button', {name: 'Show sidebar', exact: true}).click();
+  expect(sidebar.getBoundingClientRect().width).toBe(width);
+});
+
 /*
  * Helpers.
  */

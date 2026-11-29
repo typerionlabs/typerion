@@ -2,7 +2,9 @@ import {parseHotkey} from '@tanstack/react-hotkeys';
 import {EARLY_PRESS_OWNER_ATTRIBUTE} from '@typerionlabs/ui';
 import {breakpoints} from '@typerionlabs/ui/breakpoints';
 import {readKeyboardPlatform} from '@typerionlabs/ui/keyboard-platform';
+import {SIDEBAR_WIDTH} from '@typerionlabs/ui/sidebar-sizing';
 
+import {parseSidebarPreference} from '#/lib/sidebarPreference.ts';
 import {SHORTCUTS} from '#/shortcuts.ts';
 
 /*
@@ -66,10 +68,10 @@ export const SIDEBAR_CHROME = {
 } satisfies SidebarConfig;
 
 /** Pins the stored column width before the body paints, independently of client hydration. */
-export const SHELL_HEAD_SCRIPT = `(${restoreSidebarChoice.toString()})(${JSON.stringify(SIDEBAR_CHROME.storageKey)}, "open");`;
+export const SHELL_HEAD_SCRIPT = `(${restoreSidebarChoice.toString()})(${JSON.stringify(SIDEBAR_CHROME.storageKey)}, "open", ${parseSidebarPreference.toString()}, ${JSON.stringify(SIDEBAR_WIDTH)});`;
 
 /** A root reader default must not overwrite an app page's choice when head scripts replay at hydration. */
-export const READER_SHELL_HEAD_SCRIPT = `if (!document.documentElement.hasAttribute("data-sidebar-default")) { (${restoreSidebarChoice.toString()})(${JSON.stringify(SIDEBAR_CHROME.storageKey)}, "closed"); }`;
+export const READER_SHELL_HEAD_SCRIPT = `if (!document.documentElement.hasAttribute("data-sidebar-default")) { (${restoreSidebarChoice.toString()})(${JSON.stringify(SIDEBAR_CHROME.storageKey)}, "closed", ${parseSidebarPreference.toString()}, ${JSON.stringify(SIDEBAR_WIDTH)}); }`;
 
 /** Runs after the shell markup, before hydration. Theme and citation behavior keep their own owners. */
 export const SHELL_SCRIPT = `(${installSidebar.toString()})(${JSON.stringify(SIDEBAR_CHROME)}, ${checkIsSidebarHotkey.toString()}, ${checkIsSidebarKey.toString()}, ${focusSidebarToggle.toString()}, ${readKeyboardPlatform.toString()});`;
@@ -79,15 +81,24 @@ export const SHELL_SCRIPT = `(${installSidebar.toString()})(${JSON.stringify(SID
  */
 
 /** @sideEffect Sets the first-paint column state from browser storage. */
-export function restoreSidebarChoice(storageKey: string, pageDefault: 'open' | 'closed'): void {
+export function restoreSidebarChoice(
+  storageKey: string,
+  pageDefault: 'open' | 'closed',
+  parse: typeof parseSidebarPreference = parseSidebarPreference,
+  widths: typeof SIDEBAR_WIDTH = SIDEBAR_WIDTH
+): void {
   const root = document.documentElement;
   root.dataset.sidebarDefault = pageDefault;
-  try {
-    const stored = window.localStorage.getItem(storageKey);
-    root.dataset.sidebar = stored === 'open' || stored === 'closed' ? stored : pageDefault;
-  } catch {
-    root.dataset.sidebar = pageDefault;
-  }
+  const readStored = (): string | undefined => {
+    try {
+      return window.localStorage.getItem(storageKey) ?? undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  const preference = parse(readStored(), pageDefault, widths);
+  root.dataset.sidebar = preference.sidebar;
+  root.style.setProperty('--sidebar-width', `${preference.width}px`);
 }
 
 /** @sideEffect Moves a focused sidebar toggle to its visible counterpart. */
@@ -201,7 +212,9 @@ function installSidebar(
       root.dataset.sidebar = 'closed';
     }
     try {
-      window.localStorage.setItem(config.storageKey, isOpening ? 'open' : 'closed');
+      const choice = isOpening ? 'open' : 'closed';
+      const width = window.localStorage.getItem(config.storageKey)?.split(':')[1];
+      window.localStorage.setItem(config.storageKey, width === undefined ? choice : `${choice}:${width}`);
     } catch {
       // The current page still works when storage is unavailable.
     }

@@ -67,7 +67,7 @@ const sidebarStyle = css({
     top: 'none',
     flex: 'none',
     boxSizing: 'border-box',
-    width: 'sidebar',
+    width: 'var(--sidebar-width, token(sizes.sidebar))',
     height: 'fullHeight',
     flexDirection: 'column',
     gap: 'sidebar.gap',

@@ -130,6 +130,19 @@ Replaying the reader's root bootstrap during hydration preserves an app page's a
 Phones always start with their temporary drawer closed. Theme stays in the top bar, and page actions
 fold into More actions when the bar narrows.
 
+The docked column remembers a width from 232 to 420 px, starting at 288 px. Its head script restores
+that width before first paint. `typerion:sidebar` accepts the old `open` and `closed` values at the
+default width and extends them as `open:232` or `closed:420`. Resizing uses the design system's
+`ResizeHandle`: arrow keys move 16 px, and Home and End select the limits. A pointer drag holds at
+232 px, then collapses below one third of that width. Docking and collapsing are instantaneous.
+
+On a hover-capable desktop, hovering Show sidebar peeks over the page at the remembered width.
+Leaving both the toggle and panel starts a 180 ms close delay. Returning cancels it. The peek fades
+for 140 ms and slides 4 px for 180 ms, with no motion under reduced motion. It is `aria-hidden`
+and removes its controls from tab order while keeping pointer actions available. Keyboard and
+screen-reader users dock the column with the toggle or Mod+B. Escape, page focus and navigation
+close a peek. Phones retain the existing sheet and never offer resizing or peeking.
+
 `SidebarToggle` is the page trigger. `SidebarColumnToggle` contains the column's native hide
 control and early phone-drawer close. `SidebarDrawerCloseButton` contains the enclosing sheet's
 close button. `SidebarContents` receives its control as content, not a placement selector.

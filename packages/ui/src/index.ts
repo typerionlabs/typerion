@@ -149,6 +149,8 @@ export {Radio, RadioGroup} from '#/RadioGroup.tsx';
 export type {RadioGroupProps, RadioProps} from '#/RadioGroup.tsx';
 export {RangeSlider} from '#/RangeSlider.tsx';
 export type {RangeSliderProps, RangeValue} from '#/RangeSlider.tsx';
+export {ResizeHandle} from '#/ResizeHandle.tsx';
+export type {ResizeHandleProps} from '#/ResizeHandle.tsx';
 export {SearchField} from '#/SearchField.tsx';
 export type {SearchFieldProps} from '#/SearchField.tsx';
 export {SectionNavigation} from '#/SectionNavigation.tsx';

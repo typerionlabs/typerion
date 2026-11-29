@@ -96,6 +96,8 @@ test(
         moduleId =>
           RECORDER_MODULES.test(moduleId) ||
           SETTINGS_MODULES.test(moduleId) ||
+          /\/packages\/editor\/src\/(?:SidebarInteractions\.tsx|lib\/sidebarPeek\.ts)$/.test(moduleId) ||
+          moduleId.endsWith('/packages/ui/src/ResizeHandle.tsx') ||
           moduleId.endsWith('/packages/ui/src/overlayFocus.ts') ||
           /\/@tanstack\/hotkeys\/dist\/(?:format|display-labels)\.js$/.test(moduleId) ||
           moduleId.endsWith('/packages/editor/src/runCellImports.ts') ||
