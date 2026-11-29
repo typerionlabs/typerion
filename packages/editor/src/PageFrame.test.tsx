@@ -167,6 +167,25 @@ test('a page keeps its column centered on a wide window, with more room above it
   expect(readOffset(phone.container, 'h1')).toEqual({left: EDGE_PX, top: PHONE_TOP_PX});
 });
 
+test('a standalone brand has the sidebar brand hover and keyboard focus without moving', async () => {
+  const screen = await render(
+    <PageFrame homeHref="/" title="Guide">
+      Guide content
+    </PageFrame>
+  );
+  const home = screen.getByRole('link', {name: 'Typerion', exact: true});
+  const words = home.element().querySelector('[role="img"] > span')!;
+  const before = home.element().getBoundingClientRect().toJSON();
+  await userEvent.hover(home);
+  await expect.poll(() => getComputedStyle(words).textDecorationLine).toBe('underline');
+  expect(getComputedStyle(home.element()).cursor).toBe('pointer');
+  await userEvent.unhover(home);
+  await userEvent.tab();
+  await expect.element(home).toHaveFocus();
+  expect(getComputedStyle(home.element()).outlineStyle).toBe('solid');
+  expect(home.element().getBoundingClientRect().toJSON()).toEqual(before);
+});
+
 test('a standalone page renders its title menu in place of the wordmark', async () => {
   const screen = await render(<Frame width={1000} titleMenu={<button>Notebook menu</button>} />);
 
