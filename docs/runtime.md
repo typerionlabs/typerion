@@ -269,12 +269,35 @@ marks with no download starting can identify a wait on Pyodide's interpreter-loc
 These observers wrap the pinned Pyodide 314.0.7 manager only in test workers. Missing manager methods
 produce `boundary not instrumented` marks.
 
+After unpacking an SDK wheel, Pyodide awaits its native libraries in sequence. Each library first
+awaits the installer's interpreter-local native-loader lock, then Emscripten's `dlopen` promise.
+Emscripten reads the unpacked Wasm library from its virtual filesystem, loads any needed libraries,
+awaits `WebAssembly.instantiate(bytes, imports)`, then relocates and initializes it. This is not the
+interpreter's `instantiateStreaming` fallback. SDK installation finishes before Matplotlib imports,
+font-cache creation, configuration writes or chart-font preparation begin.
+
+Native marks list queued libraries and their file sizes, entry into `dlopen` after lock acquisition,
+the outstanding promise, virtual-filesystem reads and Wasm instantiation with its input size. Reads
+associate dependent-library instantiations with their own paths. A queued library without a
+`dlopen started` mark is still before that entry. An unmatched Wasm start distinguishes instantiation
+from later relocation or initialization. The public `loadDynlib` hook uses a different loader instance,
+so these observers wrap the shared Emscripten entry instead.
+
+In browser tests only, an unsettled native `dlopen` promise rejects after 60 seconds with its library
+path and size. Package admission reports the error and retires incomplete interpreters. This deadline
+does not interrupt synchronous Wasm work or change release behavior. A worker heartbeat every second
+reports its current Wasm linear-memory capacity and JavaScript heap usage when the browser exposes it.
+Failure traces retain the latest heartbeat separately from boundaries, print its age and memory
+figures, and include worker error, message-error and explicit termination events. A stale heartbeat
+alone cannot distinguish a blocked event loop from a dead worker. Unavailable heap usage is explicit.
+
 Python raw scripts use diagnostics-owned `# @python-diagnostics:` markers, because they cannot import
 the TypeScript hook. Only those comments are expanded in test builds. Missing or duplicate markers
 add `boundary not instrumented: <name>` to failure traces without aborting setup.
 `src/pythonDiagnosticsBuild.test.ts` checks the static seams in Node.
 `src/pythonPackageDiagnostics.test.ts` holds and rejects a real SDK wheel body, then confirms a later
-load and import still work.
+load and import still work. It also holds a real native library's completion to exercise the named
+deadline and its eventual settlement.
 
 ## Retired view output
 

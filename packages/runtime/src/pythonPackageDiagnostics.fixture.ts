@@ -8,10 +8,19 @@ type Mark = (stage: string) => void;
 type Operation = (...args: unknown[]) => unknown;
 type NativeManager = Record<string, Operation | undefined>;
 
+type NativeModule = NativeManager & {
+  readonly UTF8ToString: (pointer: number) => string;
+  readonly FS: {
+    readonly stat: (path: string) => {readonly size: number};
+    readFile: (path: string, options: unknown) => unknown;
+  };
+};
+
 /*
  * Constants.
  */
 
+const NATIVE_LOAD_TIMEOUT_MS = 60_000;
 const PYTHON_PACKAGE_OBSERVERS = `
 def _observe_typerion_packages(mark):
     import importlib._bootstrap
@@ -28,6 +37,10 @@ def _observe_typerion_packages(mark):
             mark('package unpack failed: ' + filename)
             raise
         mark('package unpack finished: ' + filename)
+        if kwargs.get('calculate_dynlibs'):
+            from pathlib import Path
+            for path in result:
+                mark('native library queued: ' + path + ' (' + str(Path(path).stat().st_size) + ' bytes)')
         return result
     package_loader.unpack_buffer = unpack_buffer
 
@@ -77,17 +90,24 @@ export function observePythonPackageInstallation(python: Pyodide, mark: (stage: 
     python.globals.delete('__typerion_package_mark');
   }
   observeWheelFetch(mark);
+  observeNativeInstallation(python, mark);
 }
 
 /** @sideEffect Records both settlement paths while preserving synchronous operations and failures. */
-function observeOperation(manager: NativeManager, method: string, stage: string, mark: Mark): void {
+function observeOperation(
+  manager: NativeManager,
+  method: string,
+  stage: string,
+  mark: Mark,
+  describe: (value: unknown) => string = describePackage
+): void {
   const operation = manager[method];
   if (typeof operation !== 'function') {
     mark(`boundary not instrumented: ${stage}`);
     return;
   }
   manager[method] = function (...args: unknown[]): unknown {
-    const subject = describePackage(args[0]);
+    const subject = describe(args[0]);
     mark(`${stage} started: ${subject}`);
     try {
       const result = operation.apply(this, args);
@@ -145,7 +165,106 @@ function observeWheelFetch(mark: Mark): void {
   };
 }
 
+/**
+ * SDK installation owns a private loader, so observing the public `loadDynlib` misses its calls.
+ * @sideEffect Observes the shared Emscripten entry and bounds its promise in browser tests.
+ */
+function observeNativeInstallation(python: Pyodide, mark: Mark): void {
+  const module = python.runPython('from pyodide_js import _module\n_module') as NativeModule;
+  const pending = new Map<unknown, string>();
+  const context = {library: '<outside dlopen>'};
+  const dlopen = module._emscripten_dlopen_promise;
+  const getPromise = module.getPromise;
+  const libraries = observeNativeReads(module, mark);
+  if (dlopen === undefined || getPromise === undefined) {
+    mark('boundary not instrumented: native dlopen');
+    return;
+  }
+  module._emscripten_dlopen_promise = function (...args: unknown[]): unknown {
+    const path = module.UTF8ToString(args[0] as number);
+    const subject = `${path} (${module.FS.stat(path).size} bytes)`;
+    context.library = subject;
+    mark(`native dlopen started: ${subject}`);
+    try {
+      const handle = dlopen.apply(this, args);
+      pending.set(handle, subject);
+      return handle;
+    } catch (cause) {
+      mark(`native dlopen failed: ${subject}`);
+      throw cause;
+    }
+  };
+  module.getPromise = function (...args: unknown[]): unknown {
+    const result = getPromise.apply(this, args);
+    const subject = pending.get(args[0]);
+    if (subject === undefined || !(result instanceof Promise)) {
+      return result;
+    }
+    pending.delete(args[0]);
+    mark(`native dlopen waiting: ${subject}`);
+    return awaitNativeLoad(result, subject, mark).finally(() => {
+      context.library = '<outside dlopen>';
+    });
+  };
+  observeOperation(
+    WebAssembly as unknown as NativeManager,
+    'instantiate',
+    'native Wasm instantiate',
+    mark,
+    value => `${libraries.get(value as object) ?? context.library}: ${describePackage(value)}`
+  );
+}
+
+/** @sideEffect Associates dependent-library instantiations with the file bytes Emscripten read. */
+function observeNativeReads(module: NativeModule, mark: Mark): WeakMap<object, string> {
+  const libraries = new WeakMap<object, string>();
+  const readFile = module.FS.readFile.bind(module.FS);
+  module.FS.readFile = (path, options) => {
+    if (!path.endsWith('.so')) {
+      return readFile(path, options);
+    }
+    mark(`native library read started: ${path}`);
+    try {
+      const bytes = readFile(path, options);
+      if (ArrayBuffer.isView(bytes) || bytes instanceof ArrayBuffer) {
+        libraries.set(bytes, path);
+        mark(`native library read finished: ${path} (${bytes.byteLength} bytes)`);
+      }
+      return bytes;
+    } catch (cause) {
+      mark(`native library read failed: ${path}`);
+      throw cause;
+    }
+  };
+  return libraries;
+}
+
+/** @sideEffect Clears the deadline on either settlement path without hiding late rejections. */
+function awaitNativeLoad(result: Promise<unknown>, subject: string, mark: Mark): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    const deadline = setTimeout(() => {
+      mark(`native dlopen timed out: ${subject}`);
+      reject(new Error(`Python native dlopen timed out after ${NATIVE_LOAD_TIMEOUT_MS} ms: ${subject}`));
+    }, NATIVE_LOAD_TIMEOUT_MS);
+    result.then(
+      value => {
+        clearTimeout(deadline);
+        mark(`native dlopen finished: ${subject}`);
+        resolve(value);
+      },
+      (cause: unknown) => {
+        clearTimeout(deadline);
+        mark(`native dlopen failed: ${subject}`);
+        reject(cause);
+      }
+    );
+  });
+}
+
 function describePackage(value: unknown): string {
+  if (ArrayBuffer.isView(value) || value instanceof ArrayBuffer) {
+    return `${value.byteLength} bytes`;
+  }
   if (typeof value === 'object' && value !== null && 'name' in value) {
     return String(value.name);
   }

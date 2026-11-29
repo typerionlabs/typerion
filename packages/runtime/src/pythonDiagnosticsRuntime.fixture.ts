@@ -8,6 +8,9 @@ import type {PythonDiagnostics} from '#/sandbox/python/pythonDiagnostics.ts';
  */
 
 const CHANNEL = 'typerion-python-test-stage';
+const HEALTH_CHANNEL = 'typerion-python-test-health';
+const HEARTBEAT_MS = 1000;
+const interpreter: {module: {readonly HEAPU8: Uint8Array} | undefined} = {module: undefined};
 const context: {cell: string | undefined} = {cell: undefined};
 
 export const testPythonDiagnostics: PythonDiagnostics = {
@@ -22,6 +25,16 @@ export const testPythonDiagnostics: PythonDiagnostics = {
  */
 
 Object.assign(globalThis, {__typerionPythonTestStage: mark});
+if (typeof window === 'undefined' && typeof self !== 'undefined') {
+  setInterval(() => {
+    self.postMessage({
+      channel: HEALTH_CHANNEL,
+      at: performance.timeOrigin + performance.now(),
+      wasmBytes: interpreter.module?.HEAPU8.byteLength,
+      jsHeapBytes: readJsHeapBytes()
+    });
+  }, HEARTBEAT_MS);
+}
 
 /*
  * Helpers.
@@ -30,6 +43,9 @@ Object.assign(globalThis, {__typerionPythonTestStage: mark});
 /** @sideEffect Observes package work in browser-test workers only. */
 function observeInterpreter(python: Pyodide): void {
   observePythonPackageInstallation(python, mark);
+  interpreter.module = python.runPython('from pyodide_js import _module\n_module') as {
+    readonly HEAPU8: Uint8Array;
+  };
 }
 
 /** @sideEffect Sends test-only marks without changing the runtime's message protocol. */
@@ -47,15 +63,26 @@ function mark(stage: string, cell?: string): void {
 function workerCreated(worker: Worker): void {
   const workerId = crypto.randomUUID();
   const forward = (data: Record<string, unknown>): void => {
-    window.parent.postMessage({...data, channel: CHANNEL, workerId}, '*');
+    window.parent.postMessage({channel: CHANNEL, ...data, workerId}, '*');
   };
   forward({stage: 'worker created', at: performance.timeOrigin + performance.now()});
+  const terminate = worker.terminate.bind(worker);
+  worker.terminate = () => {
+    forward({stage: 'worker terminated', at: performance.timeOrigin + performance.now()});
+    terminate();
+  };
+  worker.addEventListener('error', event => {
+    forward({stage: `worker error: ${event.message}`, at: performance.timeOrigin + performance.now()});
+  });
+  worker.addEventListener('messageerror', () => {
+    forward({stage: 'worker message error', at: performance.timeOrigin + performance.now()});
+  });
   worker.addEventListener('message', (event: MessageEvent<unknown>) => {
     if (
       typeof event.data === 'object' &&
       event.data !== null &&
       'channel' in event.data &&
-      event.data.channel === CHANNEL
+      (event.data.channel === CHANNEL || event.data.channel === HEALTH_CHANNEL)
     ) {
       event.stopImmediatePropagation();
       forward(event.data as Record<string, unknown>);
@@ -75,4 +102,9 @@ export function reportMissingBoundaries(boundaries: readonly string[]): void {
   for (const boundary of boundaries) {
     mark(`boundary not instrumented: ${boundary}`);
   }
+}
+
+function readJsHeapBytes(): number | undefined {
+  return (performance as Performance & {readonly memory?: {readonly usedJSHeapSize: number}}).memory
+    ?.usedJSHeapSize;
 }

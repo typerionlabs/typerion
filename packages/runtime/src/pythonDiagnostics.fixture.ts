@@ -15,6 +15,14 @@ const stageSchema = v.object({
   cell: v.optional(v.string())
 });
 
+const healthSchema = v.object({
+  channel: v.literal('typerion-python-test-health'),
+  at: v.number(),
+  workerId: v.string(),
+  wasmBytes: v.optional(v.number()),
+  jsHeapBytes: v.optional(v.number())
+});
+
 /*
  * Helpers.
  */
@@ -37,8 +45,14 @@ export function capturePythonDiagnostics(
       }
     ] as v.InferOutput<typeof stageSchema>[]
   };
+  const health = new Map<string, v.InferOutput<typeof healthSchema>>();
   const listen = (event: MessageEvent<unknown>): void => {
     if (event.source !== frame.contentWindow || event.origin !== origin) {
+      return;
+    }
+    const status = v.safeParse(healthSchema, event.data);
+    if (status.success) {
+      health.set(status.output.workerId, status.output);
       return;
     }
     const parsed = v.safeParse(stageSchema, event.data);
@@ -59,8 +73,18 @@ export function capturePythonDiagnostics(
         .join(' ');
       return `  +${(mark.at - started).toFixed(1)} ms (delta ${(mark.at - previous).toFixed(1)} ms) ${mark.stage} ${context}`;
     });
+    const workers = [...new Set(marks.flatMap(mark => mark.workerId ?? []))].map(workerId => {
+      const status = health.get(workerId);
+      const workerMarks = marks.filter(mark => mark.workerId === workerId);
+      const lastWorkerMark = workerMarks.at(-1)!;
+      const age =
+        status === undefined
+          ? 'never received'
+          : `${(performance.timeOrigin + performance.now() - status.at).toFixed(1)} ms`;
+      return `  worker=${workerId} last="${lastWorkerMark.stage}" heartbeat age=${age} wasmBytes=${status?.wasmBytes ?? 'unavailable'} jsHeapBytes=${status?.jsHeapBytes ?? 'unavailable'}`;
+    });
     console.error(
-      `Python runtime boundaries: last reached "${last.stage}", ${elapsed.toFixed(1)} ms since last mark\n${lines.join('\n')}`
+      `Python runtime boundaries: last reached "${last.stage}", ${elapsed.toFixed(1)} ms since last mark\n${workers.join('\n')}\n${lines.join('\n')}`
     );
   });
   return {
