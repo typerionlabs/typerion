@@ -39,6 +39,7 @@ for (const theme of ['light', 'dark'] as const) {
     const toggle = screen.getByRole('button', {name: 'Hide sidebar'});
     const home = screen.getByRole('link', {name: 'Typerion', exact: true});
     const words = home.element().querySelector('[role="img"] > span')!;
+    await userEvent.unhover(toggle);
     const resting = getComputedStyle(toggle.element()).color;
     await userEvent.hover(home);
     expect(getComputedStyle(toggle.element()).color).toBe(resting);

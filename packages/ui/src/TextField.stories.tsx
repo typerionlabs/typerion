@@ -1,6 +1,7 @@
 import type {Meta, StoryObj} from '@storybook/react-vite';
 import {useState} from 'react';
 
+import {TEXT_ENTRY_CONTROLS} from '#/storybook.fixture.tsx';
 import {TextField} from '#/TextField.tsx';
 import type {TextFieldProps} from '#/TextField.tsx';
 
@@ -18,11 +19,7 @@ const meta = {
     autoComplete: 'off',
     isReadOnly: true
   },
-  parameters: {
-    controls: {
-      include: ['label', 'description', 'problem', 'isRequired', 'placeholder', 'isDisabled', 'isReadOnly']
-    }
-  },
+  ...TEXT_ENTRY_CONTROLS,
   render: args => <ControlledTextField {...args} />
 } satisfies Meta<typeof TextField>;
 

@@ -144,6 +144,8 @@ export default defineConfig({
   // Bundled before the first test loads, since a dependency found mid-run reloads the page under it.
   optimizeDeps: {
     include: [
+      'storybook/internal/csf',
+      'storybook/preview-api',
       '@codemirror/lang-markdown',
       '@codemirror/legacy-modes/mode/r',
       '@viz-js/viz',

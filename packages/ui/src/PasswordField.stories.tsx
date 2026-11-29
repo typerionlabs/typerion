@@ -3,16 +3,13 @@ import {useState} from 'react';
 
 import {PasswordField} from '#/PasswordField.tsx';
 import type {PasswordFieldProps} from '#/PasswordField.tsx';
+import {TEXT_ENTRY_CONTROLS} from '#/storybook.fixture.tsx';
 
 const meta = {
   title: 'UI/PasswordField',
   component: PasswordField,
   args: {label: 'Password', autoComplete: 'current-password', value: '', onChange: () => undefined},
-  parameters: {
-    controls: {
-      include: ['label', 'description', 'problem', 'isRequired', 'placeholder', 'isDisabled', 'isReadOnly']
-    }
-  },
+  ...TEXT_ENTRY_CONTROLS,
   render: args => <ControlledField {...args} />
 } satisfies Meta<typeof PasswordField>;
 

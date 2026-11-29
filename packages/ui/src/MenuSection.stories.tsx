@@ -11,6 +11,7 @@ const meta = {
     title: 'Show',
     children: SECTION_ITEMS
   },
+  argTypes: {title: {control: 'text'}},
   parameters: {controls: {include: ['title']}},
   render: args => (
     <MenuSectionHost>

@@ -4,6 +4,7 @@ import {Button} from '#/Button.tsx';
 import {Popover, PopoverTrigger} from '#/Popover.tsx';
 import {clickFirst, openByKeyboard} from '#/storybook.fixture.tsx';
 import {css} from '#styled-system/css/index.js';
+import {center} from '#styled-system/patterns/index.js';
 
 /*
  * Constants.
@@ -17,6 +18,13 @@ const meta = {
     placement: {control: 'inline-radio', options: ['bottom start', 'bottom', 'bottom end', 'top start']}
   },
   parameters: {controls: {include: ['placement']}},
+  decorators: [
+    Story => (
+      <div className={center()}>
+        <Story />
+      </div>
+    )
+  ],
   render: ({label, placement}) => (
     <PopoverTrigger>
       <Button>Exports</Button>

@@ -8,6 +8,7 @@ const meta = {
   title: 'UI/ShortcutHint',
   component: ShortcutHint,
   args: {shortcut: 'F12'},
+  argTypes: {shortcut: {control: 'text'}},
   parameters: {controls: {include: ['shortcut']}},
   render: args => (
     <Button render={props => <EarlyButton {...props} aria-keyshortcuts={args.shortcut} />}>

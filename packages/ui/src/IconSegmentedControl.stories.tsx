@@ -23,6 +23,7 @@ const meta = {
     selected: 'edit',
     onChange: () => undefined
   },
+  argTypes: {shortcut: {control: 'text'}},
   parameters: {controls: {include: ['label', 'shortcut']}},
   render: args => <ControlledIconSegmentedControl {...args} />
 } satisfies Meta<typeof IconSegmentedControl<string>>;

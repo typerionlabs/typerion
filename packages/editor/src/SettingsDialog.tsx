@@ -39,7 +39,6 @@ const THEMES: readonly SegmentOption<'light' | 'dark'>[] = [
 export function SettingsDialog({
   isOpen,
   onOpenChange,
-  onExited,
   onNavigate,
   sections,
   selected,
@@ -47,7 +46,6 @@ export function SettingsDialog({
 }: {
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
-  onExited: () => void;
   onNavigate: () => void;
   sections: NonNullable<EditorHost['slots']>['settings'];
   selected: string | undefined;
@@ -56,13 +54,6 @@ export function SettingsDialog({
   const hasSections = sections !== undefined && sections.length > 0;
   const isSheet = useIsSidePanelSheet();
   const headingId = useId();
-  /** @sideEffect Changes Settings visibility. */
-  const changeOpen = (isNextOpen: boolean): void => {
-    onOpenChange(isNextOpen);
-    if (!isNextOpen && !isSheet) {
-      onExited();
-    }
-  };
   const content = hasSections ? (
     <SectionNavigation
       label="Settings sections"
@@ -79,7 +70,7 @@ export function SettingsDialog({
           id: extra.id,
           label: extra.label,
           glyph: extra.glyph,
-          children: extra.render({onClose: () => changeOpen(false), onNavigate})
+          children: extra.render({onClose: () => onOpenChange(false), onNavigate})
         }))
       ]}
     />
@@ -88,14 +79,7 @@ export function SettingsDialog({
   );
   if (isSheet) {
     return (
-      <Sheet
-        side="end"
-        layout="edge"
-        isOpen={isOpen}
-        onOpenChange={changeOpen}
-        onExited={onExited}
-        label={{headingId}}
-      >
+      <Sheet side="end" layout="edge" isOpen={isOpen} onOpenChange={onOpenChange} label={{headingId}}>
         <div className={sheetHeader}>
           <h2 id={headingId} className={sheetHeading}>
             Settings
@@ -104,7 +88,7 @@ export function SettingsDialog({
             glyph={closeGlyph}
             label="Close dialog"
             variant="quiet"
-            onPress={() => changeOpen(false)}
+            onPress={() => onOpenChange(false)}
           />
         </div>
         {hasSections ? content : <div className={sheetBody}>{content}</div>}
@@ -116,7 +100,7 @@ export function SettingsDialog({
       title="Settings"
       size={hasSections ? 'sections' : 'standard'}
       isOpen={isOpen}
-      onOpenChange={changeOpen}
+      onOpenChange={onOpenChange}
     >
       {content}
     </Dialog>

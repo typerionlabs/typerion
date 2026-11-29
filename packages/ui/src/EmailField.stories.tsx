@@ -3,7 +3,7 @@ import {useState} from 'react';
 
 import {EmailField} from '#/EmailField.tsx';
 import type {EmailFieldProps} from '#/EmailField.tsx';
-import {focusByKeyboard} from '#/storybook.fixture.tsx';
+import {focusByKeyboard, TEXT_ENTRY_CONTROLS} from '#/storybook.fixture.tsx';
 
 /*
  * Constants.
@@ -20,11 +20,7 @@ const meta = {
     description: 'Where we send sign-in links.',
     isRequired: false
   },
-  parameters: {
-    controls: {
-      include: ['label', 'description', 'problem', 'isRequired', 'placeholder', 'isDisabled', 'isReadOnly']
-    }
-  },
+  ...TEXT_ENTRY_CONTROLS,
   render: args => <ControlledEmailField {...args} />
 } satisfies Meta<typeof EmailField>;
 

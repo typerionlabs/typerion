@@ -13,7 +13,10 @@ const meta = {
   title: 'UI/Icon',
   component: Icon,
   args: {glyph: glyphs.settingsGlyph, size: 'md'},
-  argTypes: {size: {control: 'inline-radio', options: ['xs', 'md', 'xl', 'label', 'text']}},
+  argTypes: {
+    label: {control: 'text'},
+    size: {control: 'inline-radio', options: ['xs', 'md', 'xl', 'label', 'text']}
+  },
   parameters: {controls: {include: ['label', 'size']}}
 } satisfies Meta<typeof Icon>;
 

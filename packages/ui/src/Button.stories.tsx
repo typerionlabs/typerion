@@ -15,6 +15,7 @@ const meta = {
   component: Button,
   args: {children: 'Save', variant: 'secondary', size: 'md', isDisabled: false, isPending: false},
   argTypes: {
+    pendingLabel: {control: 'text'},
     variant: {control: 'inline-radio', options: ['primary', 'secondary', 'quiet', 'insert', 'chip', 'text']},
     size: {control: 'inline-radio', options: ['md', 'sm']}
   },
