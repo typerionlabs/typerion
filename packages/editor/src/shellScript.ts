@@ -4,7 +4,7 @@ import {breakpoints} from '@typerionlabs/ui/breakpoints';
 import {readKeyboardPlatform} from '@typerionlabs/ui/keyboard-platform';
 import {SIDEBAR_WIDTH} from '@typerionlabs/ui/sidebar-sizing';
 
-import {parseSidebarPreference} from '#/lib/sidebarPreference.ts';
+import {parseSidebarPreference} from '#/lib/sidebarBootstrap.ts';
 import {SHORTCUTS} from '#/shortcuts.ts';
 
 /*
@@ -89,14 +89,13 @@ export function restoreSidebarChoice(
 ): void {
   const root = document.documentElement;
   root.dataset.sidebarDefault = pageDefault;
-  const readStored = (): string | undefined => {
-    try {
-      return window.localStorage.getItem(storageKey) ?? undefined;
-    } catch {
-      return undefined;
-    }
-  };
-  const preference = parse(readStored(), pageDefault, widths);
+  let stored: string | undefined;
+  try {
+    stored = window.localStorage.getItem(storageKey) ?? undefined;
+  } catch {
+    // The page default remains usable when the browser refuses storage.
+  }
+  const preference = parse(stored, pageDefault, widths);
   root.dataset.sidebar = preference.sidebar;
   root.style.setProperty('--sidebar-width', `${preference.width}px`);
 }

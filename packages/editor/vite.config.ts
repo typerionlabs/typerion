@@ -101,6 +101,7 @@ const NODE_SUITES = [
   'src/runAnnouncer.test.ts',
   'src/lib/runAnnouncerLoad.test.ts',
   'src/lib/notebookList.test.ts',
+  'src/lib/sidebarBootstrap.test.ts',
   'src/lib/sidebarPreference.test.ts',
   'src/RecordedHeight.test.ts',
   'src/recordedRun.test.ts',

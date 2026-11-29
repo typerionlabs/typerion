@@ -138,6 +138,9 @@ default width and extends them as `open:232` or `closed:420`. Resizing uses the 
 232 px, then collapses below one third of that width. Docking and collapsing are instantaneous,
 including when docking interrupts a peek's slide.
 
+The before-paint parser lives in `sidebarBootstrap.ts`, separate from the app-only persistence and
+resize helpers. Reader bundle guards keep those helpers, the handle and peek interactions deferred.
+
 On a hover-capable desktop, hovering Show sidebar peeks over the page at the remembered width.
 Leaving both the toggle and panel starts a 180 ms close delay. Returning cancels it. The peek fades
 for 140 ms and slides 4 px for 180 ms, with no motion under reduced motion. It is `aria-hidden`
