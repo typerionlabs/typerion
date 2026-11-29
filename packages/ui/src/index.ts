@@ -42,8 +42,8 @@ export {FileButton} from '#/FileButton.tsx';
 export type {FileButtonProps} from '#/FileButton.tsx';
 export {FileField} from '#/FileField.tsx';
 export type {FileFieldProps} from '#/FileField.tsx';
-export {FileTrigger} from '#/FileTrigger.tsx';
-export type {FileTriggerProps} from '#/FileTrigger.tsx';
+export {HiddenFileInput} from '#/HiddenFileInput.tsx';
+export type {HiddenFileInputProps} from '#/HiddenFileInput.tsx';
 export {FONT_PRELOADS} from '#/fonts.ts';
 export {
   addGlyph,

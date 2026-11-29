@@ -17,7 +17,7 @@ import {
   chevronDownGlyph,
   Button,
   Checkbox,
-  FileTrigger,
+  HiddenFileInput,
   SearchField,
   TextArea,
   Menu,
@@ -405,7 +405,7 @@ export function DataGrid({
           </Button>
         </p>
       )}
-      <FileTrigger
+      <HiddenFileInput
         inputRef={files.inputRef}
         accept={['.csv', '.tsv', 'text/csv', 'text/tab-separated-values']}
         count="one"
