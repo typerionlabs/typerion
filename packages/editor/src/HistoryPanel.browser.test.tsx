@@ -1,9 +1,10 @@
 import '#/index.css';
 import {QueryClient} from '@tanstack/react-query';
+import {readNotebookFile, writeNotebookFile} from '@typerionlabs/format';
 import {StrictMode} from 'react';
 import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
-import {page, userEvent} from 'vitest/browser';
+import {cdp, page, userEvent} from 'vitest/browser';
 
 import {AppProvider} from '#/AppProvider.tsx';
 import {AppShell} from '#/AppShell.tsx';
@@ -50,7 +51,7 @@ test('preloads metadata with the notebook and omits History when the store has n
   const trigger = screen.getByRole('button', {name: 'History', exact: true});
   await expect.element(trigger, {timeout: WAIT_MS}).toBeEnabled();
   await trigger.click();
-  await expect.element(screen.getByText('No versions yet.')).toBeVisible();
+  await expect.element(screen.getByText('No versions yet')).toBeVisible();
   await screen.unmount();
   const store = {...fixture.store, versions: undefined};
   const without = await render(
@@ -88,14 +89,18 @@ test('a freshly created notebook keeps its real editor while only History waits 
   pending.resolve({kind: 'ok', value: []});
   await expect.element(trigger).toBeEnabled();
   await trigger.click();
-  await expect.element(screen.getByText('No versions yet.')).toBeVisible();
+  await expect.element(screen.getByText('No versions yet')).toBeVisible();
 });
 
-test('keyboard previews inert source, returns to the row, reverts and recovers the previous draft', async () => {
+test('keyboard previews inert source, returns to the row, restores and recovers the previous draft', async () => {
   const {screen, fixture} = await openHistory(3);
   const original = (await fixture.store.readSaved(fixture.id))!.savedText;
   const trigger = screen.getByRole('button', {name: 'History', exact: true});
   const rows = screen.getByRole('button', {name: /^Version,/});
+  await expect.element(trigger).toHaveAttribute('aria-pressed', 'true');
+  await expect
+    .element(screen.getByRole('button', {name: 'Current draft'}))
+    .toHaveAttribute('aria-current', 'true');
   rows.first().element().focus();
   await userEvent.keyboard('{Enter}');
   const preview = screen.getByRole('region', {name: 'Version preview'});
@@ -106,9 +111,22 @@ test('keyboard previews inert source, returns to the row, reverts and recovers t
   expect((await fixture.store.readSaved(fixture.id))!.savedText).toBe(original);
   await screen.getByRole('button', {name: 'Back to history'}).click();
   await expect.element(rows.first()).toHaveFocus();
+  await expect.element(rows.first()).toHaveAttribute('aria-pressed', 'true');
+  await expect.element(rows.first()).toMatchTextContent(/Previewed/);
+  await cdp().send('Emulation.setEmulatedMedia', {
+    features: [{name: 'forced-colors', value: 'active'}]
+  });
+  try {
+    const selectedRow = rows.first().element();
+    for (const label of selectedRow.querySelectorAll('time > span')) {
+      expect(getComputedStyle(label).color).toBe(getComputedStyle(selectedRow).color);
+    }
+  } finally {
+    await cdp().send('Emulation.setEmulatedMedia', {features: []});
+  }
   await userEvent.keyboard(' ');
-  await expect.element(screen.getByRole('button', {name: 'Revert version'})).toBeEnabled();
-  await screen.getByRole('button', {name: 'Revert version'}).click();
+  await expect.element(screen.getByRole('button', {name: 'Restore this version'})).toBeEnabled();
+  await screen.getByRole('button', {name: 'Restore this version'}).click();
   await expect
     .element(screen.getByRole('button', {name: /Version,.*restored/i}), {timeout: WAIT_MS})
     .toBeVisible();
@@ -118,15 +136,15 @@ test('keyboard previews inert source, returns to the row, reverts and recovers t
   expect(await readVersionValue(fixture.store.versions!.read(fixture.id, history.at(-2)!.id))).toBe(original);
   await rows.nth(1).click();
   await expect.element(preview.getByRole('heading', {name: 'Sampling, explained'})).toBeVisible();
-  await screen.getByRole('button', {name: 'Revert version'}).click();
+  await screen.getByRole('button', {name: 'Restore this version'}).click();
   await vi.waitFor(async () => expect((await fixture.store.readSaved(fixture.id))!.savedText).toBe(original));
-  await expect.element(screen.getByRole('button', {name: 'Return to draft'})).toBeVisible();
+  await expect.element(screen.getByRole('button', {name: 'Close history'})).toBeVisible();
   await userEvent.keyboard('{Escape}');
   await expect.element(trigger).toHaveFocus();
 });
 
 for (const count of [0, 3, 25]) {
-  test(`${count} versions keep the region, rows and footer fixed through arrivals, loading, preview and revert`, async () => {
+  test(`${count} versions keep the region, rows and footer fixed through arrivals, loading, preview and restore`, async () => {
     const {screen, fixture} = await openHistory(count);
     expect(screen.getByRole('button', {name: /^Version,/}).elements()).toHaveLength(count);
     const geometry = readGeometry();
@@ -136,7 +154,7 @@ for (const count of [0, 3, 25]) {
     });
     expect(readGeometry()).toEqual(geometry);
     if (count === 0) {
-      await expect.element(screen.getByText('No versions yet.')).toBeVisible();
+      await expect.element(screen.getByText('No versions yet')).toBeVisible();
       return;
     }
     const pending = createDeferred<void>();
@@ -156,7 +174,7 @@ for (const count of [0, 3, 25]) {
     expect(readGeometry()).toEqual(geometry);
     pending.resolve();
     await expect
-      .element(screen.getByRole('button', {name: 'Revert version'}), {timeout: WAIT_MS})
+      .element(screen.getByRole('button', {name: 'Restore this version'}), {timeout: WAIT_MS})
       .toBeEnabled();
     expect(readGeometry()).toEqual(geometry);
     await screen.getByRole('button', {name: 'Back to history'}).click();
@@ -172,8 +190,8 @@ for (const count of [0, 3, 25]) {
       .getByRole('button', {name: /^Version,/})
       .first()
       .click();
-    await expect.element(screen.getByRole('button', {name: 'Revert version'})).toBeEnabled();
-    await screen.getByRole('button', {name: 'Revert version'}).click();
+    await expect.element(screen.getByRole('button', {name: 'Restore this version'})).toBeEnabled();
+    await screen.getByRole('button', {name: 'Restore this version'}).click();
     await expect
       .element(screen.getByRole('button', {name: /Version,.*restored/i}), {timeout: WAIT_MS})
       .toBeVisible();
@@ -187,7 +205,7 @@ for (const count of [0, 3, 25]) {
   });
 }
 
-test('unavailable source and a refused revert keep the draft safe and the panel fixed', async () => {
+test('unavailable source and a refused restore keep the draft safe and the panel fixed', async () => {
   const {screen, fixture} = await openHistory(3);
   const original = (await fixture.store.readSaved(fixture.id))!.savedText;
   const geometry = readGeometry();
@@ -216,10 +234,56 @@ test('unavailable source and a refused revert keep the draft safe and the panel 
     .first()
     .click();
   await expect.element(preview.getByRole('heading', {name: 'Sampling, step 3'})).toBeVisible();
-  await screen.getByRole('button', {name: 'Revert version'}).click();
+  await screen.getByRole('button', {name: 'Restore this version'}).click();
   await expect.element(screen.getByRole('alert')).toBeVisible();
   expect(readGeometry()).toEqual(geometry);
   expect((await fixture.store.readSaved(fixture.id))!.savedText).toBe(original);
+});
+
+test('a 320 px sheet truncates long titles and cell names while source scrolls inside its own box', async () => {
+  const {screen, fixture} = await openHistory(3);
+  const read = fixture.store.versions!.read;
+  const spy = vi.spyOn(fixture.store.versions!, 'read').mockImplementation(async (...args) => {
+    const answer = await read(...args);
+    if (answer.kind !== 'ok' || answer.value === undefined) {
+      return answer;
+    }
+    const notebook = readNotebookFile(answer.value).notebook!;
+    return {
+      kind: 'ok',
+      value: writeNotebookFile({
+        ...notebook,
+        title: 'A title that needs more than one narrow sheet '.repeat(4),
+        cells: notebook.cells.map(cell => ({...cell, name: 'long-cell-name-'.repeat(12)}))
+      })
+    };
+  });
+  onTestFinished(() => spy.mockRestore());
+  await resizeViewport(320);
+  await screen
+    .getByRole('button', {name: /^Version,/})
+    .first()
+    .click();
+  const preview = screen.getByRole('region', {name: 'Version preview'});
+  await expect.element(preview.getByRole('heading', {level: 3})).toBeVisible();
+  const title = preview.getByRole('heading', {level: 3}).element();
+  const cell = preview.getByRole('heading', {level: 4}).element();
+  const code = preview.getByRole('group', {name: 'TypeScript source'}).element();
+  for (const heading of [title, cell]) {
+    expect(heading.scrollWidth).toBeGreaterThan(heading.clientWidth);
+    expect(getComputedStyle(heading).textOverflow).toBe('ellipsis');
+  }
+  expect(code.scrollWidth).toBeGreaterThan(code.clientWidth);
+  code.scrollLeft = code.scrollWidth;
+  expect(code.scrollLeft).toBeGreaterThan(0);
+  expect(document.documentElement.scrollWidth).toBe(window.innerWidth);
+  const footer = document.querySelector('[data-history-footer]')!;
+  const footerBox = footer.getBoundingClientRect();
+  for (const button of footer.querySelectorAll('button')) {
+    const box = button.getBoundingClientRect();
+    expect(box.left).toBeGreaterThanOrEqual(footerBox.left);
+    expect(box.right).toBeLessThanOrEqual(footerBox.right);
+  }
 });
 
 /*

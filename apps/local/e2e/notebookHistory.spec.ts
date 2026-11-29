@@ -22,7 +22,7 @@ export const answer = 42;
  * Tests.
  */
 
-test('an edit becomes a version, preview leaves the draft safe, and two reverts recover both states', async ({
+test('an edit becomes a version, preview leaves the draft safe, and two restores recover both states', async ({
   page
 }) => {
   await openNotebookText(page, 'sample.typerion.md', TEXT);
@@ -45,7 +45,7 @@ test('an edit becomes a version, preview leaves the draft safe, and two reverts 
   await expect(preview.getByRole('heading', {name: 'A sample', exact: true})).toBeVisible();
   await expect(preview.locator('iframe, textarea, [contenteditable=true]')).toHaveCount(0);
   expect(await readSavedTitle(page, notebookId)).toBe('A larger sample');
-  await panel.getByRole('button', {name: 'Revert version'}).click();
+  await panel.getByRole('button', {name: 'Restore this version'}).click();
   await expect(panel.getByRole('button', {name: /Version,.*restored/i})).toBeVisible();
   expect(await readSavedTitle(page, notebookId)).toBe('A sample');
   await panel
@@ -53,9 +53,9 @@ test('an edit becomes a version, preview leaves the draft safe, and two reverts 
     .nth(1)
     .click();
   await expect(preview.getByRole('heading', {name: 'A larger sample', exact: true})).toBeVisible();
-  await panel.getByRole('button', {name: 'Revert version'}).click();
+  await panel.getByRole('button', {name: 'Restore this version'}).click();
   await expect.poll(() => readSavedTitle(page, notebookId)).toBe('A larger sample');
-  await panel.getByRole('button', {name: 'Return to draft'}).click();
+  await panel.getByRole('button', {name: 'Close history'}).click();
   await expect(title).toHaveText('A larger sample');
 });
 

@@ -88,7 +88,14 @@ export function createHistoryDates(now: number, locale?: string, timeZone?: stri
         const days = readDay(now) - key;
         const label =
           days === 0 || days === 1 ? relative.format(-days, 'day') : day.format(version.capturedAt);
-        return [...groups, {key, label, versions: [version]}];
+        return [...groups, {key, label: capitalizeHistoryHeading(label, locale), versions: [version]}];
       }, [])
   };
+}
+
+/** Sentence-cases a heading's first grapheme without changing formatter text used in a sentence. */
+export function capitalizeHistoryHeading(text: string, locale?: string): string {
+  const first = new Intl.Segmenter(locale, {granularity: 'grapheme'}).segment(text)[Symbol.iterator]().next()
+    .value?.segment;
+  return first === undefined ? text : first.toLocaleUpperCase(locale) + text.slice(first.length);
 }

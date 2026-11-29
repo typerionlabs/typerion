@@ -399,3 +399,24 @@ Fresh runtimes restore the latest controls and table picks.
 
 A module graph that stops arriving for 30 seconds counts as a load failure. The watch ends when
 the cell body begins, so a cell's own `await` can wait longer without replacing the runtime.
+
+## History
+
+History stays in the authoring panel and previews source without opening another notebook or running
+its cells. The current draft has its own named row. Returning from a preview marks the last previewed
+snapshot with text and the shared selected tint. Retained snapshots are not assumed to be the current
+draft: saving captures the predecessor, while explicit captures need not change the draft.
+
+History rows use the sidebar's row typography, inset, radius and interaction tints. Their two-line
+timestamps keep a fixed 64 px height. Day headings capitalize only their first locale-aware grapheme,
+while relative dates inside row labels keep the formatter's casing. Source previews use `ReadCodeBlock`,
+with horizontal scrolling inside each block and truncated notebook titles and cell names.
+
+The panel shares Dependencies' opening focus, Escape, close control and focus return. Its list and
+preview share one scroller above a fixed footer. Busy actions use `PendingLabel` and string
+announcements, which survive the editor replacement during restore.
+
+The panel and its header action are named History. An empty list says “No versions yet”. A preview
+starts with “Earlier version” and offers “Back to history” and “Restore this version”. A restored
+snapshot says “Restored”. “Close history” leaves the panel. Internal store operations keep their
+`revert` identifiers.

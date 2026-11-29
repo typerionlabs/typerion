@@ -1,7 +1,7 @@
 import {useQuery} from '@tanstack/react-query';
 import {readNotebookFile} from '@typerionlabs/format';
 import type {Notebook} from '@typerionlabs/format';
-import {announce, Button, SidePanel, Spinner, Tooltip} from '@typerionlabs/ui';
+import {AlertNotice, announce, Button, PendingLabel, SidePanel, Tooltip} from '@typerionlabs/ui';
 import {createContext, useContext, useLayoutEffect, useRef, useState} from 'react';
 
 import {createHistoryDates} from '#/historyDates.ts';
@@ -66,17 +66,11 @@ export function HistoryPanel({
   const history = useContext(HistoryContext);
   const [visit, setVisit] = useState(() => ({answer: history?.answer, now: Date.now()}));
   const [selected, setSelected] = useState<NotebookVersion>();
+  const [previewedId, setPreviewedId] = useState<string>();
   const [problem, setProblem] = useState<string>();
   const [isReverting, setIsReverting] = useState(false);
   const rowsRef = useRef<HTMLDivElement>(null);
-  const previewRef = useRef<HTMLElement>(null);
-  const regionRef = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    if (selected !== undefined) {
-      regionRef.current?.scrollTo({top: 0});
-      previewRef.current?.focus({preventScroll: true});
-    }
-  }, [selected]);
+  const {previewRef, regionRef} = useHistoryPreviewFocus(selected);
   const dates = createHistoryDates(visit.now);
   const source = useQuery({
     queryKey: ['history-source', notebookId, selected?.id],
@@ -135,8 +129,11 @@ export function HistoryPanel({
               <HistoryRows
                 answer={visit.answer}
                 dates={dates}
+                previewedId={previewedId}
+                onClose={onClose}
                 onSelect={version => {
                   setSelected(version);
+                  setPreviewedId(version.id);
                   setProblem(undefined);
                 }}
               />
@@ -151,7 +148,7 @@ export function HistoryPanel({
               />
             </section>
           )}
-          {problem !== undefined && <p role="alert">{problem}</p>}
+          {problem !== undefined && <AlertNotice>{problem}</AlertNotice>}
         </div>
         <HistoryFooter
           selected={selected}
@@ -177,54 +174,68 @@ export function HistoryPanel({
 function HistoryRows({
   answer,
   dates,
+  previewedId,
+  onClose,
   onSelect
 }: {
   readonly answer: HistoryAnswer | undefined;
   readonly dates: HistoryDates;
+  readonly previewedId: string | undefined;
+  readonly onClose: () => void;
   readonly onSelect: (version: NotebookVersion) => void;
 }) {
   if (answer === undefined) {
     return null;
   }
   if (answer.kind === 'refused') {
-    return <p role="alert">{answer.message}</p>;
+    return <AlertNotice>{answer.message}</AlertNotice>;
   }
   if (answer.value.length === 0) {
-    return <p className={note}>No versions yet.</p>;
+    return <p className={note}>No versions yet</p>;
   }
-  return dates.groups(answer.value).map((group, groupIndex) => (
-    <section key={`${group.key}:${groupIndex}`} aria-label={group.label}>
-      {group.versions.length > 1 && <h3 className={dayHeading}>{group.label}</h3>}
-      <ul className={list}>
-        {group.versions.map(version => {
-          const time = dates.row(version.capturedAt);
-          const state = version.reason === 'revert' ? ' · Restored' : '';
-          return (
-            <li key={version.id}>
-              <Tooltip label={time.exact}>
-                <Button
-                  variant="quiet"
-                  className={row}
-                  data-history-version={version.id}
-                  aria-label={`Version, ${time.age} ${time.clock}${state}`}
-                  aria-description={time.exact}
-                  onPress={() => onSelect(version)}
-                >
-                  <time dateTime={time.datetime} className={rowTime}>
-                    <span className={age}>{time.age}</span>{' '}
-                    <span className={note}>
-                      {time.clock}
-                      {state}
-                    </span>
-                  </time>
-                </Button>
-              </Tooltip>
-            </li>
-          );
-        })}
-      </ul>
-    </section>
-  ));
+  return (
+    <div className={groups}>
+      <Button variant="quiet" className={row} aria-current="true" data-selected onPress={onClose}>
+        Current draft
+      </Button>
+      {dates.groups(answer.value).map((group, groupIndex) => (
+        <section key={`${group.key}:${groupIndex}`} aria-label={group.label}>
+          <h3 className={dayHeading}>{group.label}</h3>
+          <ul className={list}>
+            {group.versions.map(version => {
+              const time = dates.row(version.capturedAt);
+              const state =
+                (version.reason === 'revert' ? ' · Restored' : '') +
+                (version.id === previewedId ? ' · Previewed' : '');
+              return (
+                <li key={version.id}>
+                  <Tooltip label={time.exact}>
+                    <Button
+                      variant="quiet"
+                      className={row}
+                      data-history-version={version.id}
+                      aria-pressed={version.id === previewedId}
+                      aria-label={`Version, ${time.age} ${time.clock}${state}`}
+                      aria-description={time.exact}
+                      onPress={() => onSelect(version)}
+                    >
+                      <time dateTime={time.datetime} className={rowTime}>
+                        <span className={age}>{time.age}</span>{' '}
+                        <span className={note}>
+                          {time.clock}
+                          {state}
+                        </span>
+                      </time>
+                    </Button>
+                  </Tooltip>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
 }
 
 function HistoryPreview({
@@ -242,19 +253,29 @@ function HistoryPreview({
   return (
     <>
       <div className={previewHeading}>
-        <p>Earlier version</p>
+        <p>
+          <PendingLabel status={notebook === undefined && error === undefined ? 'pending' : 'settled'}>
+            Earlier version
+          </PendingLabel>
+        </p>
         <time dateTime={time.datetime} className={note}>
           {time.exact}
         </time>
       </div>
-      {error !== undefined && <p role="alert">{error.message}</p>}
+      {error !== undefined && <AlertNotice>{error.message}</AlertNotice>}
       {notebook !== undefined && (
         <>
-          <h3 className={title}>{notebook.title}</h3>
-          {notebook.summary !== '' && <p className={note}>{notebook.summary}</p>}
+          <div className={previewHeading}>
+            <h3 className={title} title={notebook.title}>
+              {notebook.title}
+            </h3>
+            {notebook.summary !== '' && <p className={note}>{notebook.summary}</p>}
+          </div>
           {notebook.cells.map(cell => (
-            <section key={cell.name} aria-label={cell.name}>
-              <h4 className={dayHeading}>{cell.name}</h4>
+            <section key={cell.name} aria-label={cell.name} className={previewCell}>
+              <h4 className={cellHeading} title={cell.name}>
+                {cell.name}
+              </h4>
               <ReadCodeBlock source={cell.source} language={cell.language} />
               {cell.shell !== undefined && (
                 <>
@@ -265,8 +286,8 @@ function HistoryPreview({
             </section>
           ))}
           {notebook.references !== '' && (
-            <section aria-label="Sources">
-              <h4 className={dayHeading}>Sources</h4>
+            <section aria-label="Sources" className={previewCell}>
+              <h4 className={cellHeading}>Sources</h4>
               <ReadCodeBlock source={notebook.references} language="md" />
             </section>
           )}
@@ -292,29 +313,18 @@ function HistoryFooter({
   readonly onRevert: () => void;
 }) {
   return (
-    <footer className={footer} data-history-footer>
+    <footer className={footer} data-history-footer aria-busy={selected !== undefined && isBusy}>
       {selected === undefined ? (
         <Button variant="quiet" onPress={onClose}>
-          Return to draft
+          Close history
         </Button>
       ) : (
         <>
           <Button variant="quiet" onPress={() => onBack(selected)}>
             Back to history
           </Button>
-          <Button
-            className={revertControl}
-            aria-label="Revert version"
-            aria-busy={isBusy}
-            isDisabled={isBusy || hasError}
-            onPress={onRevert}
-          >
-            <span data-history-action-label>Revert version</span>
-            {isBusy && (
-              <span className={progress}>
-                <Spinner />
-              </span>
-            )}
+          <Button aria-label="Restore this version" isDisabled={isBusy || hasError} onPress={onRevert}>
+            <PendingLabel status={isBusy ? 'pending' : 'settled'}>Restore this version</PendingLabel>
           </Button>
         </>
       )}
@@ -346,10 +356,14 @@ const scrollRegion = css({
   scrollbarGutter: 'stable',
   overflowAnchor: 'none'
 });
+const groups = css({display: 'flex', flexDirection: 'column', gap: 'sidePanel'});
 const list = css({
   listStyle: 'none',
   margin: 'none',
   padding: 'none',
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 'sidebar.rowGap',
   '& > li > span': {display: 'flex', width: 'fill'}
 });
 const row = css({
@@ -358,9 +372,14 @@ const row = css({
   minHeight: 'calc(2 * {sizes.control.md})',
   justifyContent: 'flex-start',
   textAlign: 'start',
-  borderRadius: 'control',
-  paddingInline: 'control.inline',
-  fontVariantNumeric: 'tabular-nums',
+  borderRadius: 'row',
+  borderWidth: 'none',
+  paddingInline: 'row.inline',
+  paddingBlock: 'row.block',
+  fontSize: 'row',
+  fontWeight: 'inherit',
+  lineHeight: 'body',
+  _focusVisible: {outlineOffset: 'calc(-1 * {spacing.focusRing.offset})'},
   overflow: 'hidden',
   '& > span': {width: 'fill'}
 });
@@ -369,53 +388,92 @@ const rowTime = css({
   flexDirection: 'column',
   gap: 'control.gap',
   minWidth: 'none',
-  width: 'fill'
+  width: 'fill',
+  '& > span': {
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+    _highContrast: {color: 'inherit'}
+  }
 });
-const age = css({overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'text'});
+const age = css({overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap'});
 const note = css({fontSize: 'note', color: 'text.muted', margin: 'none'});
 const dayHeading = css({
   fontSize: 'note',
-  fontWeight: 'heading',
+  fontWeight: 'sectionHeading',
   color: 'text.muted',
-  marginBlockStart: 'sidePanel',
-  marginBlockEnd: 'control.gap',
-  paddingInline: 'control.inline'
+  marginBlockEnd: 'sidePanel.gap',
+  paddingInline: 'row.inline'
 });
 const footer = css({
   display: 'flex',
   justifyContent: 'space-between',
   alignItems: 'center',
+  gap: 'control.gap',
   height: 'touchTarget',
   flex: 'none',
   borderBlockStartWidth: 'control',
   borderBlockStartStyle: 'solid',
   borderBlockStartColor: 'border',
   paddingBlockStart: 'sidePanel.gap',
-  boxSizing: 'content-box'
+  boxSizing: 'content-box',
+  '& > button': {minWidth: 'none', flexShrink: '1'},
+  '& button > span': {minWidth: 'none', color: 'inherit'}
 });
 
-// String announcements survive the focused control being replaced by the restored notebook.
-const revertControl = css({
-  '&[aria-busy="true"] [data-history-action-label]': {visibility: 'hidden'}
+const preview = css({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 'sidePanel',
+  minWidth: 'none',
+  _focusVisible: {
+    outlineWidth: 'focusRing',
+    outlineStyle: 'solid',
+    outlineColor: 'focusRing',
+    outlineOffset: 'calc(-1 * {spacing.focusRing.offset})'
+  }
 });
-const progress = css({
-  position: 'absolute',
-  inset: 'none',
-  display: 'grid',
-  placeItems: 'center',
-  pointerEvents: 'none'
+const previewCell = css({display: 'flex', flexDirection: 'column', gap: 'field.gap', minWidth: 'none'});
+const cellHeading = css({
+  fontFamily: 'code',
+  fontSize: 'code',
+  fontWeight: 'name',
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap'
 });
-const preview = css({display: 'flex', flexDirection: 'column', gap: 'sidePanel.gap', minWidth: 'none'});
 const previewHeading = css({
-  position: 'sticky',
-  top: 'none',
-  zIndex: 'lifted',
-  backgroundColor: 'surface',
-  paddingBlock: 'control.block',
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 'field.gap',
   '& p': {margin: 'none'},
   '& time': {display: 'block'}
 });
-const title = css({fontSize: 'sidePanelHeading', fontWeight: 'sidePanelHeading', margin: 'none'});
+const title = css({
+  fontSize: 'sidePanelHeading',
+  fontWeight: 'sidePanelHeading',
+  margin: 'none',
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap'
+});
+
+/*
+ * Hooks.
+ */
+
+/** @sideEffect Starts each source preview at its heading without moving the panel. */
+function useHistoryPreviewFocus(selected: NotebookVersion | undefined) {
+  const previewRef = useRef<HTMLElement>(null);
+  const regionRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (selected !== undefined) {
+      regionRef.current?.scrollTo({top: 0});
+      previewRef.current?.focus({preventScroll: true});
+    }
+  }, [selected]);
+  return {previewRef, regionRef};
+}
 
 /*
  * Helpers.
@@ -445,7 +503,7 @@ async function readHistorySource(
 }
 
 /**
- * @sideEffect Commits the revert before reading its new
+ * @sideEffect Commits the restore before reading its new
  * metadata, without hiding a committed write on a list failure.
  */
 async function revertSavedVersion({

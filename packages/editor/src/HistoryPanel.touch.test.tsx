@@ -70,7 +70,7 @@ test('the phone sheet previews by touch without stuck hover and returns safely t
   await expect
     .element(dialog.getByRole('region', {name: 'Version preview'}), {timeout: WAIT_MS})
     .toBeVisible();
-  await expect.element(dialog.getByRole('button', {name: 'Revert version'})).toBeEnabled();
+  await expect.element(dialog.getByRole('button', {name: 'Restore this version'})).toBeEnabled();
   await expect.element(dialog.getByText('Earlier notes.')).toBeVisible();
   expect(readPhoneGeometry()).toEqual(geometry);
   expect((await fixture.store.readSaved(fixture.id))!.savedText).toBe(draft);
@@ -86,9 +86,9 @@ test('the phone sheet previews by touch without stuck hover and returns safely t
   expect(readPhoneGeometry()).toEqual(geometry);
   for (const versionIndex of [NEWEST_VERSION_INDEX, REPLACED_VERSION_INDEX]) {
     await tapFinger(dialog.getByRole('button', {name: /^Version,/}).elements()[versionIndex]!);
-    await expect.element(dialog.getByRole('button', {name: 'Revert version'})).toBeEnabled();
-    await tapFinger(dialog.getByRole('button', {name: 'Revert version'}).element());
-    await expect.element(dialog.getByRole('button', {name: 'Return to draft'})).toBeVisible();
+    await expect.element(dialog.getByRole('button', {name: 'Restore this version'})).toBeEnabled();
+    await tapFinger(dialog.getByRole('button', {name: 'Restore this version'}).element());
+    await expect.element(dialog.getByRole('button', {name: 'Close history'})).toBeVisible();
     expect(readPhoneGeometry()).toEqual(geometry);
     expect(
       dialog

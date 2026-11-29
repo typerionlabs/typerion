@@ -1,5 +1,6 @@
 import type {Meta, StoryObj} from '@storybook/react-vite';
 import {QueryClient} from '@tanstack/react-query';
+import {readNotebookFile, writeNotebookFile} from '@typerionlabs/format';
 import {useEffect, useState} from 'react';
 import {expect, userEvent, waitFor, within} from 'storybook/test';
 
@@ -26,17 +27,66 @@ type Story = StoryObj<typeof meta>;
 export const Empty: Story = {args: {count: 0}, play: openHistory};
 export const Few: Story = {play: openHistory};
 export const Full: Story = {args: {count: 25}, play: openHistory};
-export const Previewing: Story = {
+export const Hovered: Story = {
   play: async () => {
     await openHistory();
-    await userEvent.click(within(document.body).getAllByRole('button', {name: /^Version,/})[0]!);
+    await userEvent.hover(within(document.body).getAllByRole('button', {name: /^Version,/})[0]!);
+  }
+};
+export const KeyboardFocused: Story = {
+  play: async () => {
+    await openHistory();
+    await userEvent.tab();
+    within(document.body)
+      .getAllByRole('button', {name: /^Version,/})[0]!
+      .focus();
+    await expect(within(document.body).getAllByRole('button', {name: /^Version,/})[0]!).toHaveFocus();
+  }
+};
+export const Previewing: Story = {
+  play: async () => {
+    await openPreview();
     await expect(await within(document.body).findByRole('heading', {name: 'Sampling, step 3'})).toBeVisible();
   }
 };
-export const JustReverted: Story = {
+export const Previewed: Story = {
   play: async context => {
     await Previewing.play!(context);
-    await userEvent.click(within(document.body).getByRole('button', {name: 'Revert version'}));
+    await userEvent.click(within(document.body).getByRole('button', {name: 'Back to history'}));
+    await expect(within(document.body).getByRole('button', {name: /Version,.*Previewed/})).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+  }
+};
+export const LoadingPreview: Story = {
+  render: () => <HistoryStory count={3} source="pending" />,
+  play: async () => {
+    await openPreview();
+    const button = within(document.body).getByRole('button', {name: 'Restore this version'});
+    await expect(button).toBeDisabled();
+    await expect(button.closest('footer')).toHaveAttribute('aria-busy', 'true');
+  }
+};
+export const UnavailablePreview: Story = {
+  render: () => <HistoryStory count={3} source="refused" />,
+  play: async () => {
+    await openPreview();
+    await expect(await within(document.body).findByRole('alert')).toBeVisible();
+  }
+};
+export const LongPreview: Story = {
+  render: () => <HistoryStory count={3} source="long" />,
+  play: async () => {
+    await openPreview();
+    await expect(await within(document.body).findByRole('heading', {level: 4})).toBeVisible();
+  }
+};
+export const JustReverted: Story = {
+  name: 'Restored',
+  play: async context => {
+    await Previewing.play!(context);
+    await userEvent.click(within(document.body).getByRole('button', {name: 'Restore this version'}));
     await expect(
       await within(document.body).findByRole('button', {name: /Version,.*restored/i})
     ).toBeVisible();
@@ -54,7 +104,15 @@ export const WithoutVersions: Story = {
  * Components.
  */
 
-function HistoryStory({count, capability = 'present'}: {count: number; capability?: 'present' | 'absent'}) {
+function HistoryStory({
+  count,
+  capability = 'present',
+  source = 'ready'
+}: {
+  count: number;
+  capability?: 'present' | 'absent';
+  source?: 'ready' | 'pending' | 'refused' | 'long';
+}) {
   const [fixture, setFixture] = useState<HistoryDraft>();
   const [queryClient] = useState(() => new QueryClient());
   useEffect(() => {
@@ -63,6 +121,40 @@ function HistoryStory({count, capability = 'present'}: {count: number; capabilit
       owned.remove = async () => {
         await next.store.remove(next.id);
       };
+      const versions = next.store.versions!;
+      if (source !== 'ready') {
+        const store: HistoryDraft['store'] = {
+          ...next.store,
+          versions: {
+            ...versions,
+            read: async (...args) => {
+              if (source === 'pending') {
+                return new Promise(() => {});
+              }
+              if (source === 'refused') {
+                return {
+                  kind: 'refused',
+                  message: 'This version is no longer available. Close History and try again.'
+                };
+              }
+              const answer = await versions.read(...args);
+              if (answer.kind !== 'ok' || answer.value === undefined) {
+                return answer;
+              }
+              const notebook = readNotebookFile(answer.value).notebook!;
+              return {
+                kind: 'ok',
+                value: writeNotebookFile({
+                  ...notebook,
+                  title: 'A notebook title that fills a narrow panel '.repeat(4),
+                  cells: notebook.cells.map(cell => ({...cell, name: 'long-cell-name-'.repeat(12)}))
+                })
+              };
+            }
+          }
+        };
+        next = {...next, store, host: {...next.host, store}};
+      }
       if (owned.isClosed) {
         void owned.remove?.();
         return;
@@ -79,7 +171,7 @@ function HistoryStory({count, capability = 'present'}: {count: number; capabilit
       void owned.remove?.();
       queryClient.clear();
     };
-  }, [count, capability, queryClient]);
+  }, [count, capability, source, queryClient]);
   if (fixture === undefined) {
     return null;
   }
@@ -110,4 +202,9 @@ async function openHistory() {
     await userEvent.click(item);
   }
   await expect(await body.findByRole('heading', {name: 'History'})).toBeVisible();
+}
+
+async function openPreview() {
+  await openHistory();
+  await userEvent.click(within(document.body).getAllByRole('button', {name: /^Version,/})[0]!);
 }

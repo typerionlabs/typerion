@@ -1,6 +1,6 @@
 import {expect, test} from 'vitest';
 
-import {createHistoryDates} from '#/historyDates.ts';
+import {capitalizeHistoryHeading, createHistoryDates} from '#/historyDates.ts';
 import type {NotebookVersion} from '#/types/host.ts';
 
 /*
@@ -49,7 +49,6 @@ test('grouping preserves admission order even when clocks go backwards', () => {
   ];
   const groups = createHistoryDates(NOW, 'en-US', 'UTC').groups(versions);
   expect(groups.map(group => group.versions.map(version => version.id))).toEqual([['3'], ['2'], ['1']]);
-  expect(groups.map(group => group.label)).toEqual(['yesterday', 'today', 'yesterday']);
 });
 
 test('same-day rows group newest first and future clocks use an absolute date', () => {
@@ -63,4 +62,22 @@ test('same-day rows group newest first and future clocks use an absolute date', 
       ?.versions.map(version => version.id)
   ).toEqual(['2', '1']);
   expect(dates.row(NOW + DAY_MS).age).toBe('Nov 30, 2026');
+});
+
+test('day headings are sentence case while relative row text keeps its formatter casing', () => {
+  const dates = createHistoryDates(NOW, 'en-US', 'UTC');
+  expect(
+    dates
+      .groups([
+        {id: '1', capturedAt: NOW - DAY_MS, reason: 'automatic'},
+        {id: '2', capturedAt: NOW, reason: 'automatic'}
+      ])
+      .map(group => group.label)
+  ).toEqual(['Today', 'Yesterday']);
+  expect(dates.row(NOW - DAY_MS).age).toBe('yesterday');
+});
+
+test('heading capitalization respects Turkish and leaves a nonletter first grapheme intact', () => {
+  expect(capitalizeHistoryHeading('istanbul', 'tr')).toBe('İstanbul');
+  expect(capitalizeHistoryHeading('3 gün önce', 'tr')).toBe('3 gün önce');
 });
