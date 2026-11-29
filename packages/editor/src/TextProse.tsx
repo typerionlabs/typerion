@@ -114,6 +114,8 @@ export function useProseSurface(
   mode: 'article' | 'editing',
   parts: TextTemplateParts = 'all'
 ) {
+  // Preserve the surface's original execution without adding a per-prop cache to a reader's first load.
+  'use no memo';
   const namespace = useId();
   const {template, problem} = usePreparedText(source, prepared, mode, onTemplateChange);
   const root = useTextAnchorNavigation(template, problem);
