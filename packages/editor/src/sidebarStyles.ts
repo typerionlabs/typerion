@@ -31,9 +31,12 @@ const brandRow = css({
   borderBlockEndStyle: 'solid',
   borderBlockEndColor: 'transparent',
   gap: 'sidebar.gap',
-  '& button': {color: 'text.muted', _highContrast: {color: 'text'}},
-  _nativeHover: {'& button': {color: 'text'}},
-  '&:has(:focus-visible)': {'& button': {color: 'text'}}
+  '& button': {
+    color: 'text.muted',
+    _nativeHover: {color: 'text'},
+    _focusVisible: {color: 'text'},
+    _highContrast: {color: 'text'}
+  }
 });
 const pageToggle = css({
   ...TOGGLE_POSITION,
@@ -50,6 +53,14 @@ const brandLink = css({
     color: 'text',
     textDecoration: 'none',
     _pointerCoarse: {minHeight: 'touchTarget'}
+  },
+  '& > a': {
+    _hover: {
+      '& [role="img"] > span': {
+        textDecoration: 'underline',
+        textUnderlineOffset: '{spacing.underlineOffset}'
+      }
+    }
   }
 });
 const actions = css({

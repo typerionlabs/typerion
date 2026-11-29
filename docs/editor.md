@@ -106,6 +106,9 @@ The quiet sidebar toggle stays at the far left of the top row, centered over the
 Open notebook icons. Its box stays fixed when the column or phone drawer opens and closes.
 The mark and uppercase wordmark sit to its right only while the sidebar is open. Closed, the notebook
 title follows the toggle instead. The real toggle and brand keep their final places from first paint.
+Hover and keyboard focus belong to each control: the logo link underlines its wordmark on hover
+and keeps its link focus ring. Neither state brightens the neighbouring sidebar toggle.
+The toggle keeps its own button feedback and a separate 44 px touch target.
 The toggle, mark, wordmark capitals, notebook title, save status and right-side controls share one
 vertical center on desktop and phone. The brand wrapper uses flex layout to avoid an inline baseline
 gap, and the wordmark trims to its cap height where the browser supports `text-box`.
