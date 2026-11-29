@@ -5,7 +5,7 @@ import {TooltipTrigger, TooltipTriggerStateContext} from 'react-aria-components'
 import {flushSync} from 'react-dom';
 
 import {useMediaQuery} from '#/lib/mediaQuery.ts';
-import {INITIAL_OVERLAY_FOCUS} from '#/overlayFocus.ts';
+import {INITIAL_OVERLAY_FOCUS} from '#/overlayFocusMarker.ts';
 import {TOOLTIP_DELAY_MS, useTooltipPopup} from '#/tooltipLoad.ts';
 import {tooltip} from '#styled-system/recipes/index.js';
 

@@ -37,6 +37,10 @@ label, description, problem and pre-hydration input adoption. Only `TextAreaFiel
 None accepts `type`. Every caller supplies `autoComplete`, including the password form's choice
 of `current-password` or `new-password`.
 
+The field frame supplies the input's complete slot styles. Field wrappers compose React Aria's input
+surfaces directly, so a reader does not also load the standalone `TextInput` and `TextArea` styling
+wrappers used by editor composites.
+
 ## Date pickers
 
 `DatePicker` accepts ISO days and optional `min` and `max` day bounds. `DateTimePicker` accepts ISO
@@ -179,6 +183,8 @@ and hovering the selected row uses the shared active-hover layer.
 control has a tooltip and is unavailable while busy. Action dialogs keep their real footer actions.
 Their bodies scroll at the frame's outer edge, with inside padding and a stable scrollbar gutter.
 Omit `Dialog.actions` when dismissal is its only action.
+Tooltips share only the initial-focus marker with overlays. The code that moves dialog focus loads
+with the overlay, not with a reader's tooltip triggers.
 
 `CopyBlock` from `@typerionlabs/ui` shows selectable code or a prompt with a copy icon at the right,
 centered for one line and top-aligned for multiple lines. Pass `text` and an optional accessible `label`.
