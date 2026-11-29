@@ -29,6 +29,16 @@ test('flips booleans, bounded numbers and enumerated values without changing the
   expect(args).toEqual({isDisabled: false, count: 4, size: 'sm'});
 });
 
+test('rejects number controls without an in-range alternate', () => {
+  expect(() =>
+    findControlFlips({
+      args: {count: 1},
+      argTypes: {count: {name: 'count', control: {type: 'range', min: 1, max: 1, step: 1}}},
+      parameters: {controls: {include: ['count']}}
+    })
+  ).toThrow(/count.*controls\.include/);
+});
+
 test('excludes hidden and conditional controls while retaining documented interaction effects', () => {
   expect(
     findControlFlips({
@@ -55,5 +65,5 @@ test.each(['onChange', 'ref', 'className', 'children'])('rejects meaningless %s 
       argTypes: {[name]: {control: 'object'}},
       parameters: {controls: {include: [name]}}
     })
-  ).toThrow('Hide control');
+  ).toThrow(/controls\.include.*table\.disable/);
 });

@@ -53,7 +53,7 @@ export function findControlFlips(story: {
     assertOptOutReason(name, reason);
     const value = Array.isArray(argType.options)
       ? argType.options.find(option => !Object.is(option, story.args[name]))
-      : chooseAlternate(argType, story.args[name]);
+      : chooseAlternate(name, argType, story.args[name]);
     return [{name, value, reason}];
   });
 }
@@ -134,7 +134,7 @@ function readControlSnapshot(root: Element): string {
   return JSON.stringify([readNode(root), ...overlays.map(readNode)]);
 }
 
-function chooseAlternate(argType: StrictArgTypes[string], current: unknown): unknown {
+function chooseAlternate(controlName: string, argType: StrictArgTypes[string], current: unknown): unknown {
   const control = argType.control;
   const config = typeof control === 'object' ? control : {};
   const type = typeof control === 'string' ? control : config.type;
@@ -143,7 +143,7 @@ function chooseAlternate(argType: StrictArgTypes[string], current: unknown): unk
       return !current;
     case 'number':
     case 'range':
-      return chooseNumber(current, config);
+      return chooseNumber(current, config, controlName);
     case 'color':
       return current === '#ff0000' ? '#0000ff' : '#ff0000';
     case 'date':
@@ -155,14 +155,21 @@ function chooseAlternate(argType: StrictArgTypes[string], current: unknown): unk
 
 function chooseNumber(
   current: unknown,
-  config: {type?: string; min?: number; max?: number; step?: number}
+  config: {type?: string; min?: number; max?: number; step?: number},
+  controlName: string
 ): number {
   const base = typeof current === 'number' ? current : (config.min ?? 0);
   const step = config.step ?? 1;
-  if (base + step <= (config.max ?? Infinity)) {
-    return base + step;
+  const min = config.min ?? -Infinity;
+  const max = config.max ?? Infinity;
+  const increase = base + step;
+  const alternate = increase <= max ? increase : base - step;
+  if (alternate < min || alternate > max) {
+    throw new Error(
+      `Control "${controlName}" has no alternate in range. Widen its bounds or hide it with controls.include.`
+    );
   }
-  return base - step;
+  return alternate;
 }
 
 function changeDate(current: unknown): number {

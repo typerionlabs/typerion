@@ -43,7 +43,7 @@ test('control guard rejects discarded args even when generated IDs change', asyn
     checkControlFlips('ignored-args', [discardedControl], screen.container, () =>
       screen.rerender(<input id="next" aria-label="Value" defaultValue="4" />)
     )
-  ).rejects.toThrow('ignored-args control "label" fails');
+  ).rejects.toThrow(/ignored-args.*label/);
 });
 
 test('control guard observes native input values and restores the original value', async () => {

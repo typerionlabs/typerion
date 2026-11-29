@@ -12,6 +12,7 @@ const meta = {
   component: NewTabLink,
   args: {href: 'https://example.com', children: 'Guide', variant: 'text', placement: 'inline'},
   argTypes: {
+    children: {control: 'text'},
     variant: {control: 'inline-radio', options: ['text', 'prose']},
     placement: {control: 'inline-radio', options: ['inline', 'standalone']}
   },
