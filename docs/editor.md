@@ -142,6 +142,9 @@ notebook has a soft tint that deepens on hover without changing its size. Touch 
 44 px tall. Open notebook uses the same tray icon as file selection.
 Hosts that replace the sidebar corner provide Settings there. Without a replacement, the local app
 keeps its Settings button.
+Closing Settings removes its section fragment as the close starts. Hosts honor `navigate`'s
+`scroll: 'preserve'` for that replacement, so a sheet finishes sliding out without resetting the
+reader's position. A host remounted during the exit cannot reopen the dismissed section.
 Notebook lists load most recently edited first. New notebooks join at the top without replacing the
 rows already shown. Saving the open notebook may move it to the top immediately. Other rows keep their
 relative order until the list is next loaded.

@@ -87,6 +87,26 @@ test('initial and client-side section addresses open the chosen section, includi
   await expect.element(screen.getByRole('switch', {name: 'Vim key bindings'})).toBeVisible();
 });
 
+test('a host replaced during the phone Settings exit does not reopen the closed address', async () => {
+  await page.viewport(390, 844);
+  onTestFinished(() => page.viewport(1280, 900));
+  const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const queryClient = new QueryClient();
+  host.navigate('/#settings/general');
+  const tree = (owner: string) => (
+    <AppProvider key={owner} host={host} queryClient={queryClient}>
+      <button type="button">Use page</button>
+    </AppProvider>
+  );
+  const screen = await render(tree('account'));
+  const dialog = screen.getByRole('dialog', {name: 'Settings', exact: true});
+  await expect.element(dialog).toBeVisible();
+  await userEvent.click(dialog.getByRole('button', {name: 'Close dialog', exact: true}));
+  await screen.rerender(tree('guest'));
+  await screen.getByRole('button', {name: 'Use page'}).click();
+  await expect.element(screen.getByRole('dialog', {name: 'Settings', exact: true})).not.toBeInTheDocument();
+});
+
 test.each([
   {width: 1280, height: 900},
   {width: 390, height: 844}
