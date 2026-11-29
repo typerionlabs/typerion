@@ -259,11 +259,22 @@ Browser-test global setup replaces the typed, inert `pythonDiagnostics` hook. Re
 its optional calls. The Pyodide loader accepts an optional checked-assets callback, costing one
 optional call when unused. Runtime message schemas are unchanged.
 
+Inside package installation, test-only observers name each SDK resolution, download and install,
+wheel fetch, response arrival, body consumption and native unpack. Root-module import marks cover
+both runtime preparation and authored imports. SDK, body, unpack and import starts pair with finished
+or failed marks. Wheel fetches pair with response-received or fetch-failed marks. Unmatched starts
+identify outstanding work even when another parallel package finishes later. A download that finishes
+without an install starting is waiting on dependency installation. SDK load and resolve
+marks with no download starting can identify a wait on Pyodide's interpreter-local package lock.
+These observers wrap the pinned Pyodide 314.0.7 manager only in test workers. Missing manager methods
+produce `boundary not instrumented` marks.
+
 Python raw scripts use diagnostics-owned `# @python-diagnostics:` markers, because they cannot import
 the TypeScript hook. Only those comments are expanded in test builds. Missing or duplicate markers
 add `boundary not instrumented: <name>` to failure traces without aborting setup.
-`src/pythonDiagnosticsBuild.test.ts` checks every boundary in Node, so instrumentation loss fails
-quickly without launching a browser.
+`src/pythonDiagnosticsBuild.test.ts` checks the static seams in Node.
+`src/pythonPackageDiagnostics.test.ts` holds and rejects a real SDK wheel body, then confirms a later
+load and import still work.
 
 ## Retired view output
 

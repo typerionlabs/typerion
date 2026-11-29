@@ -1,12 +1,15 @@
+import type {Pyodide} from '@typerionlabs/python/pyodide';
+
 /*
  * Types.
  */
 
 export type PythonDiagnostics = {
   readonly mark: (
-    stage: 'cached assets checked' | 'Pyodide started' | 'packages installed',
+    stage: 'cached assets checked' | 'Pyodide started' | 'package admission started' | 'packages installed',
     cell?: string
   ) => void;
+  readonly observeInterpreter: (python: Pyodide) => void;
   readonly workerCreated: (worker: Worker) => void;
   readonly messagePosted: (event: {readonly type: string; readonly name?: string}) => void;
 };

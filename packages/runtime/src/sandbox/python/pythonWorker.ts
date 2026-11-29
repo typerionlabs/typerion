@@ -186,6 +186,7 @@ async function runCell(request: LaneRunRequest): Promise<LaneReply> {
   let python: Pyodide | undefined;
   try {
     python = await readPython();
+    pythonDiagnostics?.mark('package admission started', request.cellName);
     await installPythonPackages(python, request.source, request.pythonPackages);
     pythonDiagnostics?.mark('packages installed', request.cellName);
     const ended = await readDataFiles(python).sync(request.id, request.notebookFiles);
@@ -451,6 +452,7 @@ function readPython(): Promise<Pyodide> {
   loaded.python ??= loadPyodide(fetch, runtimeFiles.readCheckedFile(), pythonDiagnostics?.mark).then(
     python => {
       pythonDiagnostics?.mark('Pyodide started');
+      pythonDiagnostics?.observeInterpreter(python);
       // Python's own printing goes to the cell whose code printed. Only what Pyodide writes itself
       // comes here, which belongs to the cell running.
       python.setStdout({batched: text => recordRunningPrinted('log', text)});

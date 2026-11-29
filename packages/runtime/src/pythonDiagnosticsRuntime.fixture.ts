@@ -1,3 +1,6 @@
+import type {Pyodide} from '@typerionlabs/python/pyodide';
+
+import {observePythonPackageInstallation} from '#/pythonPackageDiagnostics.fixture.ts';
 import type {PythonDiagnostics} from '#/sandbox/python/pythonDiagnostics.ts';
 
 /*
@@ -10,6 +13,7 @@ const context: {cell: string | undefined} = {cell: undefined};
 export const testPythonDiagnostics: PythonDiagnostics = {
   mark,
   workerCreated,
+  observeInterpreter,
   messagePosted
 };
 
@@ -22,6 +26,11 @@ Object.assign(globalThis, {__typerionPythonTestStage: mark});
 /*
  * Helpers.
  */
+
+/** @sideEffect Observes package work in browser-test workers only. */
+function observeInterpreter(python: Pyodide): void {
+  observePythonPackageInstallation(python, mark);
+}
 
 /** @sideEffect Sends test-only marks without changing the runtime's message protocol. */
 function mark(stage: string, cell?: string): void {
