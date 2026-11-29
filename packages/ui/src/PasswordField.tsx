@@ -7,7 +7,7 @@ export type PasswordFieldProps = TextEntryProps;
 export function PasswordField({placeholder, ...props}: PasswordFieldProps) {
   return (
     <FieldFrame {...props} type="password">
-      <TextInput placeholder={placeholder} />
+      {className => <TextInput className={className} placeholder={placeholder} />}
     </FieldFrame>
   );
 }

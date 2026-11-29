@@ -7,7 +7,7 @@ export type TextFieldProps = TextEntryProps;
 export function TextField({placeholder, ...props}: TextFieldProps) {
   return (
     <FieldFrame {...props}>
-      <TextInput placeholder={placeholder} />
+      {className => <TextInput className={className} placeholder={placeholder} />}
     </FieldFrame>
   );
 }

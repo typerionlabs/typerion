@@ -7,7 +7,7 @@ export type EmailFieldProps = TextEntryProps;
 export function EmailField({placeholder, ...props}: EmailFieldProps) {
   return (
     <FieldFrame {...props} type="email">
-      <TextInput placeholder={placeholder} />
+      {className => <TextInput className={className} placeholder={placeholder} />}
     </FieldFrame>
   );
 }

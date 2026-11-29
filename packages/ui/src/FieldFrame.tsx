@@ -16,7 +16,10 @@ export function FieldFrame({
   isRequired = false,
   children,
   ...props
-}: Omit<TextEntryProps, 'placeholder'> & {type?: 'text' | 'email' | 'password'; children: ReactNode}) {
+}: Omit<TextEntryProps, 'placeholder'> & {
+  type?: 'text' | 'email' | 'password';
+  children: (className: string) => ReactNode;
+}) {
   const classes = textField({labelPlacement});
   const inputId = useId();
   useEarlyInput(
@@ -41,7 +44,7 @@ export function FieldFrame({
       validationBehavior="native"
     >
       <Label className={classes.label}>{label}</Label>
-      {children}
+      {children(classes.input)}
       {description !== undefined && !isInvalid && (
         <Text slot="description" className={classes.description}>
           {description}
