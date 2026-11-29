@@ -5,7 +5,8 @@ Contributor reference for the behavior of the current implementation. For notebo
 ## Keyboard shortcuts
 
 The notebook menu opens Keyboard shortcuts. Press `?` outside an input or editable region to open
-the same dialog. Escape closes it and restores focus.
+the same dialog. Its named container takes initial focus, so opening it does not show the close
+button's tooltip. Tab reaches Close dialog and shows its tooltip. Escape closes it and restores focus.
 
 `packages/editor/src/shortcuts.ts` supplies the descriptions used by app hotkeys, custom editor
 keymaps and the dialog. Standard Undo, Redo and Comment a line keys come from the installed
@@ -13,6 +14,16 @@ CodeMirror keymap in `editorKeymap.ts`. The drift test compares the live app reg
 editor keymap against the descriptions in both directions. Contextual dismissal and unnamed
 documentation and parameter gestures stay out of the list. Find and Select next match are not
 installed editor commands, so the list does not advertise them.
+
+Dialogs and sheets use React Aria's initial container focus unless a child explicitly requests
+autofocus. Confirmations keep initial focus on their safe cancel action. Keyboard focus rings remain
+visible, and icon buttons show their names on deliberate keyboard focus or hover.
+
+Cell editors describe Tab indentation and Escape, then Tab through a shared, visually hidden
+`aria-describedby` instruction. It is stable while typing, not a live announcement. The Keyboard
+shortcuts dialog lists Leave a cell editor from `EDITOR_SEQUENCES` in the same shared descriptions
+module. No editor footer or reserved space accompanies that instruction. The separate run hint
+in empty outputs and the optional first-cell example action keep their own surfaces.
 
 ## Opening and diagnostics
 
@@ -27,6 +38,13 @@ permanently, with no example text to delete or save. A fresh notebook checks its
 for Run before executing it. SQL, text and data cells offer no example.
 Other empty code cells keep the quiet typing prompt. Both prompts are editor chrome, never
 saved notebook content.
+
+Creation hands its admitted text and version directly to the first editor. It never reopens that
+known notebook behind a skeleton. Existing notebooks still use their cached heading and cells,
+or placeholders while their content is unknown. Known pending titles and descriptions use the
+editable fields' line boxes, padding and borders. An uncached title cannot reserve unknown wrapping.
+The live code editor resolves its initial line metrics before first paint, so line numbers do not
+drop into the content padding a frame later.
 
 New notebook and Open keep their labels, colors and geometry from first paint through hydration.
 Shared buttons remember an early press and act on it once when ready, including menus and client-only
@@ -48,6 +66,10 @@ so reloads never swap it for CSV.
 Live and cached check-status rows reserve a small action's height, including its touch target on coarse
 pointers. Check again and Retry runtime can appear without moving the notebook below it, in Edit
 or Preview. A restored data-grid layout is watched through runtime idle, not just checker completion.
+
+Vim bindings load without a loading line or announcement. Editors expose `aria-busy` while waiting
+and reject typing until the requested bindings arrive, so normal-mode commands cannot become source.
+A failed load still shows an alert with reload and Standard keys recovery options.
 
 Python syntax diagnostics on the line being typed wait for the existing 250 ms typing pause.
 Moving the caret to another line or leaving the editor reveals them immediately. Type errors and
@@ -96,6 +118,9 @@ The quiet sidebar toggle stays at the far left of the top row, centered over the
 Open notebook icons. Its box stays fixed when the column or phone drawer opens and closes.
 The mark and uppercase wordmark sit to its right only while the sidebar is open. Closed, the notebook
 title follows the toggle instead. The real toggle and brand keep their final places from first paint.
+Hover and keyboard focus belong to each control: the logo link underlines its wordmark on hover
+and keeps its link focus ring. Neither state brightens the neighbouring sidebar toggle.
+The toggle keeps its own button feedback and a separate 44 px touch target.
 The toggle, mark, wordmark capitals, notebook title, save status and right-side controls share one
 vertical center on desktop and phone. The brand wrapper uses flex layout to avoid an inline baseline
 gap, and the wordmark trims to its cap height where the browser supports `text-box`.
@@ -176,6 +201,10 @@ share their symbol actions below the documentation: Go to definition (`F12`), Fi
 has no symbol actions. Shortcut hints use the same platform-aware display as UI tooltips.
 CodeMirror owns hover placement, pointer travel into the tooltip and dismissal. Documentation
 stays selectable, modifier-click still follows definitions, and the browser keeps its context menu.
+Bare `Unknown`, `Any`, `any` and empty documentation stay hidden, without removing available
+symbol actions. A signature or authored documentation containing those types still appears.
+Action labels and right-aligned shortcut hints share columns with the menu trailing-gap token.
+An actions-only cursor hover announces “Symbol actions” instead of the checker's placeholder.
 
 Run or ⌘+Enter on macOS and Ctrl+Enter elsewhere runs this cell. The editor hints name only this
 computer's modifier. Shift+Enter runs code and moves to the next cell.

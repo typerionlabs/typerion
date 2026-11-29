@@ -7,7 +7,7 @@ import {flushSync} from 'react-dom';
 import {EDITOR_PROMPTS} from '#/cellEditorPrompt.ts';
 import type {CellEditorLanguage, CellEditorView} from '#/cellEditorView.ts';
 import type {CellProblem} from '#/cellProblems.ts';
-import {EditorKeyboardHint, EDITOR_KEYBOARD_HINT_ID} from '#/EditorKeyboardHint.tsx';
+import {EDITOR_KEYBOARD_HINT_ID} from '#/EditorKeyboardHint.tsx';
 import {computeExampleSelection, readFirstCellExample} from '#/firstCellExample.ts';
 import {useKeyBindings} from '#/keyBindings.ts';
 import {trackCodeFocus} from '#/lib/codeFocus.ts';
@@ -133,11 +133,6 @@ export function CellEditor({
           )}
         </div>
       </ExampleEditor>
-      {isLoadingBindings && (
-        <p className={standIn} role="status">
-          Loading Vim key bindings…
-        </p>
-      )}
       {keyBindings.problem !== undefined && (
         <p className={standIn} role="alert">
           {keyBindings.problem}
@@ -175,9 +170,7 @@ function ExampleEditor({
           </div>
         )}
       </div>
-      {source === undefined ? (
-        <EditorKeyboardHint placement="inline" />
-      ) : (
+      {source !== undefined && (
         <div className={examplePrompt} role="note">
           <span id={hintId} className={exampleDescription}>
             Optional slider example. Tab accepts it. Escape then Tab moves on.

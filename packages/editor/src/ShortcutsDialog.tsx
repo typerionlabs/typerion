@@ -2,7 +2,7 @@ import {Dialog, KeyboardShortcut} from '@typerionlabs/ui';
 import {useId} from 'react';
 
 import {listStandardShortcuts} from '#/editorKeymap.ts';
-import {SHORTCUTS} from '#/shortcuts.ts';
+import {EDITOR_SEQUENCES, SHORTCUTS} from '#/shortcuts.ts';
 import {css} from '#styled-system/css/index.js';
 
 /*
@@ -24,7 +24,11 @@ export function ShortcutsDialog({
   onOpenChange: (isOpen: boolean) => void;
 }) {
   const headingId = useId();
-  const shortcuts = [...Object.values(SHORTCUTS), ...listStandardShortcuts()];
+  const shortcuts = [
+    ...Object.values(SHORTCUTS),
+    ...Object.values(EDITOR_SEQUENCES),
+    ...listStandardShortcuts()
+  ];
   return (
     <Dialog title="Keyboard shortcuts" isOpen={isOpen} onOpenChange={onOpenChange}>
       <div className={css({display: 'grid', gap: 'page.gap'})}>

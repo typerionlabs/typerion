@@ -180,8 +180,8 @@ export function languageHover(
       if (!checkIsPointerOver(view)) {
         return null;
       }
-      const hover = await service.hover(view.state.doc.toString(), pos);
-      if (hover === undefined || hover.markdown.trim() === '' || !checkIsPointerOver(view)) {
+      const hover = prepareSymbolHover(await service.hover(view.state.doc.toString(), pos), actions, service);
+      if (hover === undefined || !checkIsPointerOver(view)) {
         return null;
       }
       return {
@@ -244,7 +244,7 @@ export function cursorHover(
     const revision = ++pending.revision;
     const {doc, selection} = view.state;
     const offset = selection.main.head;
-    void service.hover(doc.toString(), offset).then(hover => {
+    void service.hover(doc.toString(), offset).then(answer => {
       if (
         view.plugin(viewLifetime)?.isActive !== true ||
         pending.revision !== revision ||
@@ -253,9 +253,13 @@ export function cursorHover(
       ) {
         return;
       }
-      const isEmpty = hover === undefined || hover.markdown.trim() === '';
-      view.dispatch({effects: setCursorHover.of(isEmpty ? undefined : hover)});
-      announce(isEmpty ? 'Nothing to show here.' : readPlainText(hover.markdown));
+      const hover = prepareSymbolHover(answer, actions, service);
+      view.dispatch({effects: setCursorHover.of(hover)});
+      if (hover === undefined) {
+        announce('Nothing to show here.');
+        return;
+      }
+      announce(hover.markdown === '' ? 'Symbol actions.' : readPlainText(hover.markdown));
     });
     return true;
   };
@@ -522,6 +526,27 @@ function computeOption(
   };
 }
 
+/** Keeps commands available when the checker has only an uninformative type placeholder. */
+function prepareSymbolHover(
+  hover: PackageHover | undefined,
+  actions: SymbolActions,
+  service: CellLanguageService
+): PackageHover | undefined {
+  if (hover === undefined) {
+    return undefined;
+  }
+  const content = hover.markdown.trim();
+  const signature = /^```\w*\s*\n([\s\S]*?)\n```$/.exec(content)?.[1]?.trim() ?? content;
+  const markdown = ['', 'Unknown', 'Any', 'any'].includes(signature) ? '' : hover.markdown;
+  const hasActions =
+    (actions !== 'docs-only' && hover.hasDefinition === true) ||
+    (hover.pinned !== undefined && service.openPackage !== undefined);
+  if (markdown === '' && !hasActions) {
+    return undefined;
+  }
+  return {...hover, markdown};
+}
+
 /** @sideEffect Mounts documentation and shared symbol commands in CodeMirror's tooltip. */
 function renderSymbolHover(
   hover: PackageHover,
@@ -541,6 +566,9 @@ function renderSymbolHover(
   }
 ): TooltipView {
   const root = renderLanguageDocs(hover.markdown, highlighter, LANGUAGE_DOCS_CLASS);
+  if (hover.markdown === '') {
+    root.setAttribute('aria-label', 'Symbol actions');
+  }
   const close = (): void => {
     dismiss();
   };

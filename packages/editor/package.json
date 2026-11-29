@@ -68,10 +68,12 @@
     }
   },
   "scripts": {
+    "campaign": "node --import vite-plus/register --experimental-vm-modules src/runOrderings.campaign.ts",
     "codegen": "panda codegen && panda lib",
     "dev": "panda codegen && panda lib --watch",
     "storybook": "panda codegen && storybook dev --host 127.0.0.1 --port 6007 --exact-port",
     "test": "vp run suites",
+    "test:node": "vp test --project node",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -124,6 +126,7 @@
     "@types/react-dom": "19.3.0",
     "@vitest/browser-playwright": "5.1.0",
     "axe-core": "4.14.0",
+    "fast-check": "4.11.0",
     "playwright": "1.65.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",

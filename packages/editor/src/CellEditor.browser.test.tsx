@@ -257,6 +257,25 @@ test('every modifier advertised by the editor description runs without editing t
   }
 });
 
+test('typing keeps the focus description quiet and unchanged', async () => {
+  const {screen} = await renderExample('ts');
+  const editor = screen.getByRole('textbox', {name: 'Source of cell first'});
+  await expect.element(editor).toBeVisible();
+  await userEvent.click(editor);
+  await userEvent.keyboard('x');
+  await expect.element(editor).toHaveAccessibleDescription(/Tab indents.*Escape, then Tab/);
+  const description = document.getElementById(EDITOR_KEYBOARD_HINT_ID)!;
+  expect(description.closest('[aria-live], [role="status"], [role="alert"]')).toBeNull();
+  const announce = vi.fn();
+  const observer = new MutationObserver(announce);
+  onTestFinished(() => observer.disconnect());
+  observer.observe(description, {subtree: true, childList: true, characterData: true});
+  observer.observe(editor.element(), {attributes: true, attributeFilter: ['aria-describedby']});
+  await userEvent.keyboard('abc');
+  expect(observer.takeRecords()).toEqual([]);
+  expect(announce).not.toHaveBeenCalled();
+});
+
 /*
  * Helpers.
  */

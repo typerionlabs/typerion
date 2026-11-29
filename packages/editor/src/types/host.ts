@@ -107,7 +107,11 @@ export type NotebookStore = {
    */
   readonly create: (
     notebook?: Notebook,
-    options?: {readonly id?: string}
+    options?: {
+      readonly id?: string;
+      /** A blank notebook may open from a locally admitted copy before remote creation finishes. */
+      readonly creation?: 'new';
+    }
   ) => Promise<{readonly id: string; readonly version: string}>;
   /** A host's current reason to refuse a new notebook, including a file import. */
   readonly readCreationRefusal?: () => string | undefined;

@@ -146,6 +146,8 @@ export default defineConfig({
       },
       {
         files: ['packages/editor/src/**'],
+        // The ordering model runs the real compiler in Node, without a browser checker worker.
+        excludeFiles: ['packages/editor/src/runOrderings.fixture.ts'],
         rules: {
           'no-restricted-imports': [
             'error',
