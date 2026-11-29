@@ -4,9 +4,10 @@ Contributor reference for the behavior of the current implementation. For notebo
 
 ## Keyboard shortcuts
 
-The notebook menu opens Keyboard shortcuts. Press `?` outside an input or editable region to open
-the same dialog. Its named container takes initial focus, so opening it does not show the close
-button's tooltip. Tab reaches Close dialog and shows its tooltip. Escape closes it and restores focus.
+The sidebar corner menu opens Keyboard shortcuts beside Settings, not in each notebook's menu.
+The local app keeps its gear trigger. Hosts reuse `CornerMenuItems` inside their own corner menu.
+Its keyboard glyph and `?` hint identify the app-wide reference. Press `?` outside an input or editable
+region to open the same dialog. Escape closes it and restores focus to the corner trigger.
 
 `packages/editor/src/shortcuts.ts` supplies the descriptions used by app hotkeys, custom editor
 keymaps and the dialog. Standard Undo, Redo and Comment a line keys come from the installed

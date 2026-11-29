@@ -1,4 +1,4 @@
-import {openNotebookText} from './page.fixture.ts';
+import {openNotebookText, openSidebar} from './page.fixture.ts';
 import {expect, test} from './test.fixture.ts';
 
 /*
@@ -22,9 +22,11 @@ test('shortcut help is reachable from the menu, readable on a phone and leaves t
     await page.setViewportSize({width: PHONE_WIDTH, height: PHONE_HEIGHT});
   }
   await openNotebookText(page, 'shortcuts.typerion.md', NOTEBOOK);
-  const opener = page.getByRole('button', {name: 'Shortcuts', exact: true});
+  const sidebar = await openSidebar(page);
+  const opener = sidebar.getByRole('button', {name: 'Settings', exact: true});
   await opener.click();
   await page.getByRole('menuitem', {name: 'Keyboard shortcuts', exact: true}).click();
+  await expect(page.getByRole('menu')).toBeHidden();
   const dialog = page.getByRole('dialog', {name: 'Keyboard shortcuts', exact: true});
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('heading', {name: 'Running cells'})).toBeVisible();
@@ -46,6 +48,11 @@ test('shortcut help is reachable from the menu, readable on a phone and leaves t
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await expect(opener).toBeFocused();
+  if (isMobile) {
+    await page.keyboard.press('Escape');
+    await expect(sidebar).toBeHidden();
+    await expect(page.getByRole('button', {name: 'Show sidebar', exact: true})).toBeFocused();
+  }
   await page.keyboard.type('?');
   await expect(dialog).toBeVisible();
   const close = dialog.getByRole('button', {name: 'Close dialog', exact: true});
@@ -59,7 +66,9 @@ test('shortcut help is reachable from the menu, readable on a phone and leaves t
     'Close dialog'
   );
   await page.keyboard.press('Escape');
-  await expect(opener).toBeFocused();
+  await expect(
+    isMobile ? page.getByRole('button', {name: 'Show sidebar', exact: true}) : opener
+  ).toBeFocused();
   const source = page.getByRole('textbox', {name: 'Source of cell answer', exact: true});
   await source.click();
   await page.keyboard.type('?');

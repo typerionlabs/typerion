@@ -7,18 +7,27 @@ import {render} from 'vitest-browser-react';
 import {userEvent} from 'vitest/browser';
 
 import {AppProvider} from '#/AppProvider.tsx';
-import {createMemoryHost, SAMPLE_ID} from '#/host.fixture.ts';
-import {NotebookMenu} from '#/NotebookMenu.tsx';
+import {createMemoryHost} from '#/host.fixture.ts';
+import {SettingsCorner} from '#/SettingsCorner.tsx';
 
 /*
  * Tests.
  */
 
-test('the notebook menu opens accessible help and Escape restores the menu trigger', async () => {
+test('the corner menu opens accessible help and Escape restores the menu trigger', async () => {
   const screen = await render(<ShortcutPage />);
-  const opener = screen.getByRole('button', {name: 'More for Shortcuts'});
-  await opener.click();
-  await screen.getByRole('menuitem', {name: 'Keyboard shortcuts', exact: true}).click();
+  const opener = screen.getByRole('button', {name: 'Settings', exact: true});
+  opener.element().focus();
+  await userEvent.keyboard('{Enter}');
+  await expect.element(opener).toHaveAttribute('aria-expanded', 'true');
+  await expect.element(screen.getByRole('menuitem', {name: 'Settings', exact: true})).toHaveFocus();
+  await userEvent.keyboard('{ArrowDown}');
+  const item = screen.getByRole('menuitem', {name: 'Keyboard shortcuts', exact: true});
+  await expect.element(item).toHaveFocus();
+  await expect.element(item).toHaveAttribute('aria-keyshortcuts', '?');
+  await userEvent.keyboard('{Enter}');
+  await expect.element(screen.getByRole('menu')).not.toBeInTheDocument();
+  await expect.element(opener).toHaveAttribute('aria-expanded', 'false');
   const dialog = screen.getByRole('dialog', {name: 'Keyboard shortcuts', exact: true});
   await expect.element(dialog).toBeVisible();
   await expect.element(dialog.getByRole('region', {name: 'Running cells'})).toBeVisible();
@@ -70,12 +79,7 @@ function ShortcutPage() {
   return (
     <AppProvider host={host} queryClient={new QueryClient()}>
       <main>
-        <NotebookMenu
-          notebook={{id: SAMPLE_ID, title: 'Shortcuts'}}
-          store={host.store}
-          ownerKey={undefined}
-          onRemove={async () => undefined}
-        />
+        <SettingsCorner />
         <Button>Focus here</Button>
         <input aria-label="Title" />
         <input type="search" aria-label="Search" />

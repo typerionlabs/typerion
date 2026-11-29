@@ -43,6 +43,7 @@ test('the sidebar gear opens local appearance and editor settings, and every dis
   await userEvent.click(screen.getByRole('button', {name: 'Show sidebar', exact: true}));
   const gear = screen.getByRole('button', {name: 'Settings', exact: true});
   await userEvent.click(gear);
+  await screen.getByRole('menuitem', {name: 'Settings', exact: true}).click();
   await expect.element(screen.getByRole('dialog', {name: 'Settings'})).toBeVisible();
   await expect.element(screen.getByRole('tablist')).not.toBeInTheDocument();
   await expect.element(screen.getByRole('switch', {name: 'Vim key bindings'})).not.toBeChecked();
@@ -57,6 +58,7 @@ test('the sidebar gear opens local appearance and editor settings, and every dis
   await userEvent.keyboard('{Escape}');
   await expect.element(gear).toHaveFocus();
   await userEvent.click(gear);
+  await screen.getByRole('menuitem', {name: 'Settings', exact: true}).click();
   await expect.element(screen.getByRole('switch', {name: 'Vim key bindings'})).toBeChecked();
   await userEvent.click(screen.getByRole('button', {name: 'Close dialog', exact: true}));
   await expect.element(gear).toHaveFocus();

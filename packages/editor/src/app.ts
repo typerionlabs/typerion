@@ -1,6 +1,7 @@
 export {AppProvider, useApp} from '#/AppProvider.tsx';
 export type {AppContextValue} from '#/AppProvider.tsx';
 export {AppShell} from '#/AppShell.tsx';
+export {CornerMenuItems} from '#/CornerMenuItems.tsx';
 export {ConstantsArticle} from '#/ConstantsArticle.tsx';
 export type {ConstantEntry} from '#/ConstantsArticle.tsx';
 export {createBrowserStore} from '#/createBrowserStore.ts';

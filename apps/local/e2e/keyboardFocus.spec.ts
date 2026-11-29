@@ -184,6 +184,8 @@ test('keyboard-only visitors can find and leave panels, modes, dialogs and cell 
   await expect(sidebar).toBeVisible();
   await tabTo(page, sidebar.getByRole('button', {name: 'Settings', exact: true}));
   await page.keyboard.press('Enter');
+  await expect(page.getByRole('menuitem', {name: 'Settings', exact: true})).toBeFocused();
+  await page.keyboard.press('Enter');
   const settings = page.getByRole('dialog', {name: 'Settings', exact: true});
   await expect(settings).toBeVisible();
   await expectVisibleFocus(page);

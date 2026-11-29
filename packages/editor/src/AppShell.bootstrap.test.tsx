@@ -1,4 +1,5 @@
 import '#/index.css';
+import {EARLY_INPUT_SCRIPT} from '@typerionlabs/ui';
 import {expect, test} from 'vitest';
 import {page, userEvent} from 'vitest/browser';
 
@@ -67,6 +68,23 @@ test('a saved desktop column is visible before hydration and remains the connect
   await userEvent.keyboard('{ControlOrMeta>}b{/ControlOrMeta}');
   await expect.element(sidebar).not.toBeVisible();
   expect(localStorage.getItem(SIDEBAR_CHROME.storageKey)).toBe('closed');
+});
+
+test('the server-painted corner keeps its geometry and replays an early press into its menu', async () => {
+  const script = document.createElement('script');
+  script.textContent = EARLY_INPUT_SCRIPT;
+  document.head.append(script);
+  script.remove();
+  const shell = await renderEarlyShell({viewport: DESKTOP, storedChoice: 'open'});
+  const trigger = page.getByRole('button', {name: 'Settings', exact: true});
+  const before = trigger.element().getBoundingClientRect().toJSON();
+  await trigger.click();
+  await shell.hydrate();
+  await expect.element(page.getByRole('menuitem', {name: 'Keyboard shortcuts'})).toBeVisible();
+  expect(trigger.element().getBoundingClientRect().toJSON()).toEqual(before);
+  await expect.element(trigger).toHaveAttribute('aria-expanded', 'true');
+  await userEvent.keyboard('{Escape}');
+  await expect.element(trigger).toHaveFocus();
 });
 
 test.each(SIDEBAR_KEYS)(

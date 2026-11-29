@@ -49,6 +49,14 @@ const SAVE_CASES: readonly {state: SaveState; confirmedAt: number | undefined}[]
  * Tests.
  */
 
+test('a notebook menu contains only actions for that notebook', async () => {
+  const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const screen = await render(row(host, new QueryClient(), removeFrom(host.store)));
+  await screen.getByRole('button', {name: 'More for Circle'}).click();
+  await expect.element(screen.getByRole('menuitem', {name: 'Delete…'})).toBeVisible();
+  await expect.element(screen.getByRole('menuitem', {name: 'Keyboard shortcuts'})).not.toBeInTheDocument();
+});
+
 test.each(['none', 'saved'] as const)(
   'a long title-menu result fits a narrow bar with %s status',
   async saveStatus => {

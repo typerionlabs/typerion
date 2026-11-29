@@ -1,3 +1,5 @@
+import type {HotkeyChord} from '@tanstack/react-hotkeys';
+import {createElement} from 'react';
 import {
   Menu as AriaMenu,
   MenuItem as AriaMenuItem,
@@ -17,6 +19,8 @@ import {Icon} from '#/Icon.tsx';
 import type {Glyph} from '#/Icon.tsx';
 import {MenuSectionFace} from '#/MenuSectionFace.tsx';
 import type {MenuSectionFaceProps} from '#/MenuSectionFace.tsx';
+import {ShortcutHint} from '#/ShortcutHint.tsx';
+import {computeAriaShortcuts} from '#/shortcuts.ts';
 import {menu} from '#styled-system/recipes/index.js';
 import type {MenuVariant} from '#styled-system/recipes/index.js';
 
@@ -46,6 +50,7 @@ export type MenuItemProps<T extends object> = Pick<MenuVariant, 'tone'> &
     /** With no `icon`, `icon-room` leaves an icon's room, in a menu whose other rows lead with one. */
     lead?: 'none' | 'icon-room';
     iconEnd?: Glyph;
+    shortcut?: HotkeyChord;
   };
 
 export type MenuSectionProps<T extends object> = Omit<
@@ -87,17 +92,33 @@ export function MenuItem<T extends object>({
   icon,
   lead = 'none',
   iconEnd,
+  shortcut,
   children,
   ...props
 }: MenuItemProps<T>) {
   const classes = menu({tone, labelOverflow});
+  const tag = props.href === undefined ? 'div' : 'a';
   return (
-    <AriaMenuItem {...props} className={classes.item} textValue={children}>
+    <AriaMenuItem
+      {...props}
+      className={classes.item}
+      textValue={children}
+      render={
+        shortcut === undefined
+          ? props.render
+          : itemProps =>
+              createElement(tag, {
+                ...itemProps,
+                'aria-keyshortcuts': computeAriaShortcuts(shortcut)
+              })
+      }
+    >
       {({isSelected}) => (
         <>
           {icon !== undefined && <Icon glyph={icon} className={classes.icon} />}
           {icon === undefined && lead === 'icon-room' && <span className={classes.iconRoom} />}
           <span className={classes.label}>{children}</span>
+          {shortcut !== undefined && <ShortcutHint shortcut={shortcut} className={classes.trailing} />}
           {isSelected && <Icon glyph={checkGlyph} className={classes.check} />}
           {iconEnd !== undefined && (
             <span className={classes.trailing}>

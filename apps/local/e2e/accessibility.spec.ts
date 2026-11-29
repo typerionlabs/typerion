@@ -100,6 +100,7 @@ for (const colorScheme of COLOR_SCHEMES) {
     expect(await readViolations(page)).toEqual([]);
     const sidebar = await openSidebar(page);
     await sidebar.getByRole('button', {name: 'Settings', exact: true}).click();
+    await page.getByRole('menuitem', {name: 'Settings', exact: true}).click();
     const settings = page.getByRole('dialog', {name: 'Settings', exact: true});
     await expect(settings).toBeVisible();
     expect(await readViolations(page)).toEqual([]);

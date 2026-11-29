@@ -120,6 +120,7 @@ test('Settings above the phone drawer returns focus without stranding the drawer
   const drawer = screen.getByRole('dialog', {name: 'Your notebooks', exact: true});
   const gear = drawer.getByRole('button', {name: 'Settings', exact: true});
   await userEvent.click(gear);
+  await screen.getByRole('menuitem', {name: 'Settings', exact: true}).click();
   const settings = screen.getByRole('dialog', {name: 'Settings', exact: true});
   await expect.element(settings).toBeVisible();
   await userEvent.click(screen.getByRole('button', {name: 'Close dialog', exact: true}));
@@ -163,6 +164,7 @@ test('navigation from Settings retires the containing phone drawer even on the s
   await screen.getByRole('button', {name: 'Show sidebar', exact: true}).click();
   const drawer = screen.getByRole('dialog', {name: 'Your notebooks', exact: true});
   await drawer.getByRole('button', {name: 'Settings', exact: true}).click();
+  await screen.getByRole('menuitem', {name: 'Settings', exact: true}).click();
   const settings = screen.getByRole('dialog', {name: 'Settings', exact: true});
   await expect.element(settings).toBeVisible();
   await settings.getByRole('tab', {name: 'Help', exact: true}).click();

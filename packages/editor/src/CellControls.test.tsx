@@ -288,6 +288,7 @@ test(
       await userEvent.click(openSidebar);
     }
     await userEvent.click(screen.getByRole('button', {name: 'Settings', exact: true}));
+    await screen.getByRole('menuitem', {name: 'Settings', exact: true}).click();
     const settings = screen.getByRole('dialog', {name: 'Settings', exact: true});
     await userEvent.click(settings.getByText('Vim key bindings', {exact: true}));
     await expect.element(settings.getByRole('switch', {name: 'Vim key bindings', exact: true})).toBeChecked();

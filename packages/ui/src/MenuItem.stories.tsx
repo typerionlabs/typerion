@@ -56,3 +56,7 @@ export const LongLabel: Story = {
   name: 'Long label',
   args: {children: LONG_LABEL, icon: undefined, iconEnd: undefined}
 };
+export const WithShortcut: Story = {
+  name: 'With shortcut',
+  args: {children: 'Keyboard shortcuts', shortcut: '?', iconEnd: undefined}
+};

@@ -1,20 +1,12 @@
 import type {UseQueryResult} from '@tanstack/react-query';
-import {
-  Icon,
-  IconButtonStandIn,
-  IconButton,
-  InfoTip,
-  Link,
-  moreHorizontalGlyph,
-  settingsGlyph,
-  useIsHydrated
-} from '@typerionlabs/ui';
+import {Icon, IconButtonStandIn, InfoTip, Link, moreHorizontalGlyph, useIsHydrated} from '@typerionlabs/ui';
 import {lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState} from 'react';
 import type {KeyboardEvent, ReactNode, RefObject} from 'react';
 
 import {useApp} from '#/AppProvider.tsx';
 import {isOwnedNotebookListCache} from '#/lib/notebookList.ts';
 import {OpenNotebookButton} from '#/OpenNotebookRow.tsx';
+import {SettingsCorner} from '#/SettingsCorner.tsx';
 import {SidebarBrand} from '#/SidebarBrand.tsx';
 import {SidebarNewNotebookButton} from '#/SidebarNewNotebookButton.tsx';
 import {SidebarPendingRows} from '#/SidebarPendingRows.tsx';
@@ -165,25 +157,6 @@ export function SidebarContents({
       )}
       <div className={corner}>{host.slots?.corner ?? <SettingsCorner />}</div>
     </>
-  );
-}
-
-function SettingsCorner() {
-  const {openSettings} = useApp();
-  return (
-    <IconButton
-      data-early-action="sidebar-settings"
-      glyph={settingsGlyph}
-      label="Settings"
-      variant="quiet"
-      onPress={event => {
-        // A drawer still sliding in moves under this press, and focus must not scroll it.
-        if (event.target instanceof HTMLElement) {
-          event.target.focus({preventScroll: true});
-        }
-        openSettings();
-      }}
-    />
   );
 }
 

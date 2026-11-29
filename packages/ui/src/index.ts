@@ -87,6 +87,7 @@ export {
   hiddenGlyph,
   infoFilledGlyph,
   infoGlyph,
+  keyboardGlyph,
   laptopGlyph,
   linkGlyph,
   moreHorizontalGlyph,

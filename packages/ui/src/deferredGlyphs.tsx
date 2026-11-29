@@ -9,6 +9,20 @@ import type {Glyph} from '#/Icon.tsx';
  * Constants.
  */
 
+/** Nucleo Sharp's `keyboard-4`. */
+export const keyboardGlyph: Glyph = (
+  <>
+    <path d="M22 6H2V18H22V6Z" stroke="currentColor" strokeWidth="2" fill="none" />
+    <path d="M14 14H10" stroke="currentColor" strokeWidth="2" strokeLinecap="square" fill="none" />
+    <path d="M6 10H6.01" stroke="currentColor" strokeWidth="2" strokeLinecap="square" fill="none" />
+    <path d="M6 14H6.01" stroke="currentColor" strokeWidth="2" strokeLinecap="square" fill="none" />
+    <path d="M10 10H10.01" stroke="currentColor" strokeWidth="2" strokeLinecap="square" fill="none" />
+    <path d="M14 10H14.01" stroke="currentColor" strokeWidth="2" strokeLinecap="square" fill="none" />
+    <path d="M18 10H18.01" stroke="currentColor" strokeWidth="2" strokeLinecap="square" fill="none" />
+    <path d="M18 14H18.01" stroke="currentColor" strokeWidth="2" strokeLinecap="square" fill="none" />
+  </>
+);
+
 /** Nucleo Sharp's `plus`. */
 export const addGlyph: Glyph = (
   <>
