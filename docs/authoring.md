@@ -103,11 +103,12 @@ not Markdown, HTML, TeX or diagram instructions.
 
 ### Markdown rendering
 
-`TextProse` takes a raw Markdown `source`. Its shared `useProseSurface` also backs `ArticleProse`
-and `TextNotes`. Edit's split preview uses `TextProse`. Resting text cells, Preview, library articles
-and published notebooks use `ArticleProse`, through `CellView` or `ReadCell`. They share the same
-heading scale, list markers, code, tables and spacing. The notebook title remains larger than a cell's
-level-one heading, including on phones. First and last block margins stay inside the cell's padding.
+`TextProse` takes a raw Markdown `source`. It contains `ProseSurface`, the same rendering component
+that `ArticleProse` and `TextNotes` contain. Edit's split preview uses `TextProse`. Resting text cells,
+Preview, library articles and published notebooks use `ArticleProse`, through `CellView` or `ReadCell`.
+They share the same heading scale, list markers, code, tables and spacing. The notebook title remains
+larger than a cell's level-one heading, including on phones. First and last block margins stay inside
+the cell's padding.
 
 `renderTextTemplate` prepares trusted markup at the source boundary. `prepareArticleText` prepares
 local articles and `prepareNotebookReader` supplies published readers with serializable templates.
