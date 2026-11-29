@@ -15,12 +15,13 @@ accessible description before opening and stays open after a press.
 Both have component-named Storybook entries. `Button` and `IconButton` expose only visual emphasis
 through `variant`, not these compositions.
 
-## Page notices
+## Menu sections
 
-`StatusNotice` announces page news politely. `AlertNotice` announces an urgent message immediately.
-Both contain the same package-private notice frame and accept paragraph children and optional
-`actions`. Neither accepts a role or urgency prop. Their layout, warning edge and focus behavior
-are identical. `DraftConflict` owns the replacement confirmation, not the notice frame.
+`Menu` and `MenuSection` hold actions. `RadioMenuSection` holds one choice with `menuitemradio` rows
+and closes on selection. `CheckboxMenuSection` holds independent `menuitemcheckbox` choices and
+keeps the menu open while toggled. Both contain the shared section/header face and accept selection
+state, not a selection mode or dismissal policy. A consumer may still dismiss its own menu when
+applying a change, as the data grid does after changing column settings.
 
 ## Shortcut content and hints
 
@@ -229,3 +230,10 @@ the full held manifest. Visibility separately controls clock ticks.
 
 The app's Mod+B, Mod+E and Mod+Shift+Enter shortcuts also work from focused views and figures.
 Keys handled inside a view's widget stay local.
+
+## Page notices
+
+`StatusNotice` announces page news politely. `AlertNotice` announces an urgent message immediately.
+Both contain the same package-private notice frame and accept paragraph children and optional
+`actions`. Neither accepts a role or urgency prop. Their layout, warning edge and focus behavior
+are identical. `DraftConflict` owns the replacement confirmation, not the notice frame.

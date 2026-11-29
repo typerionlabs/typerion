@@ -7,7 +7,7 @@ import {
   Link,
   Menu,
   MenuItem,
-  MenuSection,
+  RadioMenuSection,
   MenuSeparator,
   MenuTrigger,
   moreVerticalGlyph,
@@ -18,7 +18,7 @@ import {
   useShownTheme,
   Wordmark
 } from '@typerionlabs/ui';
-import type {MenuSectionProps} from '@typerionlabs/ui';
+import type {RadioMenuSectionProps} from '@typerionlabs/ui';
 import {useContext, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import type {ReactNode, RefObject} from 'react';
 
@@ -35,7 +35,7 @@ const NO_ACTIONS: readonly PageAction[] = [];
 
 type Fold = 'none' | 'normal' | 'wide';
 
-type MenuSelection = Parameters<NonNullable<MenuSectionProps<object>['onSelectionChange']>>[0];
+type MenuSelection = Parameters<NonNullable<RadioMenuSectionProps<object>['onSelectionChange']>>[0];
 
 /** The page's sole main landmark, with its own sticky bar and editable heading. */
 export function PageFrame({homeHref, ...props}: PageFrameProps) {
@@ -270,9 +270,8 @@ function BarOverflow({
         <Menu placement="bottom end" aria-label="More actions" autoFocus="first">
           {modes !== undefined && (
             <>
-              <MenuSection
+              <RadioMenuSection
                 aria-label="Mode"
-                selectionMode="single"
                 selectedKeys={[modes.mode]}
                 disallowEmptySelection
                 onSelectionChange={keys => {
@@ -287,7 +286,7 @@ function BarOverflow({
                     {option.label}
                   </MenuItem>
                 ))}
-              </MenuSection>
+              </RadioMenuSection>
               <MenuSeparator />
             </>
           )}
