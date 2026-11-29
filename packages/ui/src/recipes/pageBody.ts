@@ -23,7 +23,7 @@ export const pageBodyRecipe = defineRecipe({
       body: {'--page-body-top': 'var(--page-heading-top)'},
       reader: {
         '--page-body-top': '{spacing.page}',
-        maxWidth: 'none',
+        maxWidth: 'unset',
         gap: 'notebook',
         paddingBlock: 'page'
       },
@@ -38,5 +38,6 @@ export const pageBodyRecipe = defineRecipe({
   },
   defaultVariants: {
     region: 'body'
-  }
+  },
+  staticCss: ['*']
 });
