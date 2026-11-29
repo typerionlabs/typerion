@@ -98,7 +98,7 @@ test(
         moduleId =>
           RECORDER_MODULES.test(moduleId) ||
           SETTINGS_MODULES.test(moduleId) ||
-          /\/packages\/ui\/src\/(?:TabBarEnhancement|deferredGlyphs|socialGlyphs)\.tsx$/.test(moduleId) ||
+          /\/packages\/ui\/src\/(?:deferredGlyphs|socialGlyphs)\.tsx$/.test(moduleId) ||
           moduleId.endsWith('/packages/editor/src/ColumnPanel.tsx') ||
           moduleId.endsWith('/packages/ui/src/overlayFocus.ts') ||
           /\/@tanstack\/hotkeys\/dist\/(?:format|display-labels)\.js$/.test(moduleId) ||

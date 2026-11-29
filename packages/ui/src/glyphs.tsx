@@ -518,35 +518,3 @@ export const themeLightGlyph: Glyph = (
     />
   </>
 );
-
-export {
-  addGlyph,
-  arrowDownGlyph,
-  arrowUpGlyph,
-  circleGlyph,
-  cloudGlyph,
-  codeGlyph,
-  copyGlyph,
-  deleteGlyph,
-  exportGlyph,
-  hiddenGlyph,
-  infoFilledGlyph,
-  infoGlyph,
-  laptopGlyph,
-  linkGlyph,
-  moreHorizontalGlyph,
-  newTabGlyph,
-  outputGlyph,
-  packageGlyph,
-  pinnedGlyph,
-  previewGlyph,
-  publishGlyph,
-  robotGlyph,
-  settingsGlyph,
-  shieldGlyph,
-  signOutGlyph,
-  unpublishGlyph,
-  userGlyph,
-  warningGlyph
-} from '#/deferredGlyphs.tsx';
-export {blueskyGlyph, hackerNewsGlyph, redditGlyph, xLogoGlyph} from '#/socialGlyphs.tsx';

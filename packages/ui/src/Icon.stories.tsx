@@ -1,13 +1,18 @@
 import type {Meta, StoryObj} from '@storybook/react-vite';
 
-import * as glyphs from '#/glyphs.tsx';
+import * as deferredGlyphs from '#/deferredGlyphs.tsx';
+import * as controlGlyphs from '#/glyphs.tsx';
 import {Icon} from '#/Icon.tsx';
+import * as socialGlyphs from '#/socialGlyphs.tsx';
 import {Example, Row} from '#/storybook.fixture.tsx';
 import {css} from '#styled-system/css/index.js';
 
 /*
  * Constants.
  */
+
+const glyphs = {...controlGlyphs, ...deferredGlyphs, ...socialGlyphs};
+const GLYPH_ENTRIES = Object.entries(glyphs).toSorted(([left], [right]) => left.localeCompare(right));
 
 const meta = {
   title: 'UI/Icon',
@@ -26,16 +31,6 @@ type Story = StoryObj<typeof meta>;
 
 /** Beside the name its control already has, hidden from assistive technology. */
 export const Decorative: Story = {};
-
-/** Standing alone as an image with its own name. */
-export const Labeled: Story = {
-  args: {label: 'Settings'},
-  render: args => (
-    <Example label={args.label === undefined ? 'Decorative' : `Accessible name: ${args.label}`}>
-      <Icon {...args} />
-    </Example>
-  )
-};
 
 export const Sizes: Story = {
   parameters: {controls: {disable: true}},
@@ -64,16 +59,48 @@ export const Sizes: Story = {
   )
 };
 
-/** Every glyph, each named by its export, so a port can be checked against its source by eye. */
+/** Every glyph at its native size, with its export name below. */
 export const Glyphs: Story = {
   parameters: {controls: {disable: true}},
   render: () => (
-    <Row>
-      {Object.entries(glyphs).map(([name, glyph]) => (
-        <Example key={name} label={name}>
-          <Icon glyph={glyph} size="xl" />
-        </Example>
+    <div
+      className={css({
+        display: 'grid',
+        gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, token(sizes.menu)), token(sizes.menu)))',
+        gap: 'control.inline'
+      })}
+    >
+      {GLYPH_ENTRIES.map(([name, glyph]) => (
+        <figure
+          key={name}
+          className={css({
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: 'control.gap',
+            minWidth: 'none',
+            margin: 'none'
+          })}
+        >
+          <Icon glyph={glyph} size="md" />
+          <figcaption
+            title={name}
+            className={css({
+              width: 'fill',
+              height: 'icon',
+              lineHeight: 'control',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+              textAlign: 'center',
+              fontSize: 'hint',
+              color: 'text.muted'
+            })}
+          >
+            {name}
+          </figcaption>
+        </figure>
       ))}
-    </Row>
+    </div>
   )
 };

@@ -6,12 +6,12 @@ const meta = {
   title: 'UI/Steps',
   component: Steps,
   args: {
-    label: 'Publishing progress',
+    label: 'Calculation progress',
     steps: [
-      {label: 'Sending', state: 'done'},
+      {label: 'Reading', state: 'done'},
       {label: 'Checking', state: 'done'},
-      {label: 'Building', state: 'in-progress'},
-      {label: 'Publishing', state: 'not-started'}
+      {label: 'Calculating', state: 'in-progress'},
+      {label: 'Finishing', state: 'not-started'}
     ]
   },
   parameters: {controls: {disable: true}}
@@ -21,15 +21,15 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Building: Story = {};
+export const Calculating: Story = {};
 
 export const Failed: Story = {
   args: {
     steps: [
-      {label: 'Sending', state: 'done'},
+      {label: 'Reading', state: 'done'},
       {label: 'Checking', state: 'done'},
-      {label: 'Building', state: 'failed', message: 'Publishing failed on our side. Try again.'},
-      {label: 'Publishing', state: 'not-started'}
+      {label: 'Calculating', state: 'failed', message: 'The calculation failed. Try again.'},
+      {label: 'Finishing', state: 'not-started'}
     ]
   }
 };

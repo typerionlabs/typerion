@@ -3,7 +3,8 @@ import {useState} from 'react';
 import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 
-import {editGlyph, previewGlyph} from '#/glyphs.tsx';
+import {previewGlyph} from '#/deferredGlyphs.tsx';
+import {editGlyph} from '#/glyphs.tsx';
 import {IconSegmentedControl} from '#/IconSegmentedControl.tsx';
 import {tapFinger} from '#/pointer.fixture.ts';
 import {TOOLTIP_DELAY_MS} from '#/tooltipLoad.ts';

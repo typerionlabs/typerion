@@ -24,9 +24,9 @@ The `Labeled` story captions that accessible name outside the icon so the distin
 
 Social-media marks live in `socialGlyphs.tsx`, apart from control glyphs. This keeps a deferred
 sharing menu's drawings out of pages that load a control glyph first.
-Menu, dialog and authoring glyphs live in `deferredGlyphs.tsx`. The `glyphs.tsx` catalog
-re-exports them without making native controls load their drawings. Keep new overlay-only
-glyphs on that side of the boundary.
+Menu, dialog and authoring glyphs live in `deferredGlyphs.tsx`. Their consumers import that
+module directly, so native controls never load those drawings through `glyphs.tsx`.
+Only the Icon story combines all three sets into a gallery.
 
 ## Menu sections
 
@@ -38,12 +38,6 @@ applying a change, as the data grid does after changing column settings.
 
 `DataTable` loads `ColumnPanel` only when a reader opens a column's options. The table stays mounted
 while that code loads. The panel still takes initial field focus and returns it on close.
-
-## Tab enhancement
-
-`TabBar` paints native radio selection first. Its sliding-indicator measurement and resize observer
-load after that paint. The first measurement is unanimated and replaces the native border in place.
-Native selection, hover and keyboard focus remain available while the enhancement loads.
 
 ## Shortcut content and hints
 
@@ -182,8 +176,10 @@ their own `PageFrame.titleMenu` node without changing their heading.
 Notebook titles and descriptions keep their line boxes between Edit, Preview and published readers,
 including an empty description. `pageBody` owns their heading origin and the home page's frame edge.
 Its `reader` region leaves the body full width, while its nested `heading` region takes the same
-centered frame as an editor. An article inside a normal frame adds no second top inset. Ordinary
-non-notebook page headings omit an empty description.
+centered frame as an editor. An article inside a normal frame adds no second top inset. Field
+descriptions reserve their existing minimum line box even before streamed child markup arrives.
+Hosts reuse `@typerionlabs/ui/recipes/page-body` rather than bundling another recipe factory.
+Ordinary non-notebook page headings omit an empty description.
 
 An action may return or resolve to a short string. Core shows it by that menu's trigger for a few
 seconds and announces it once. A row reserves space for the note beside its menu, truncating the title

@@ -3,8 +3,8 @@ import {expect, onTestFinished, test} from 'vitest';
 import {page, userEvent} from 'vitest/browser';
 
 import {Button} from '#/Button.tsx';
+import {moreHorizontalGlyph} from '#/deferredGlyphs.tsx';
 import {EARLY_PRESS_OWNER_ATTRIBUTE} from '#/EarlyButton.tsx';
-import {moreHorizontalGlyph} from '#/glyphs.tsx';
 import {renderOnServer} from '#/hydration.fixture.tsx';
 import {IconButtonStandIn} from '#/IconButtonStandIn.tsx';
 import {Menu, MenuItem, MenuTrigger} from '#/Menu.tsx';
