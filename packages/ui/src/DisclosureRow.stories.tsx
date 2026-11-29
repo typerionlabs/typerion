@@ -27,23 +27,27 @@ export const TextColumnRow: Story = {name: 'Default'};
 export const TextColumnRowHovered: Story = {name: 'Hovered', play: context => hoverFirst(context, 'button')};
 export const TextColumnRowFocused: Story = {name: 'Focused', play: focusByKeyboard};
 
+export const Expanded: Story = {args: {isExpanded: true}};
+
 /*
  * Helpers.
  */
 
-function TextColumnExample(props: Pick<DisclosureRowProps, 'label' | 'glyph' | 'isDisabled'>) {
-  const [isExpanded, setIsExpanded] = useState(false);
+function TextColumnExample({
+  isExpanded: initialIsExpanded,
+  ...props
+}: Pick<DisclosureRowProps, 'label' | 'glyph' | 'isDisabled' | 'isExpanded'>) {
+  const [isExpanded, setIsExpanded] = useState(initialIsExpanded);
   const contentId = useId();
   return (
     <div className={css({padding: 'sidePanel', maxWidth: 'readableColumn'})}>
-      <p>Choose your agent for setup, then approve access.</p>
+      <p>Write notebooks from your terminal.</p>
       <DisclosureRow
         {...props}
         isExpanded={isExpanded}
         controls={isExpanded ? contentId : undefined}
         onPress={() => setIsExpanded(!isExpanded)}
       />
-      <p>Write notebooks from your terminal.</p>
       {isExpanded && <p id={contentId}>Run the setup command in your project folder.</p>}
     </div>
   );

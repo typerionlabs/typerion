@@ -297,6 +297,9 @@ Give string children a text control, and declare an explicit `argTypes` control 
 Editor story checks keep axe's page-landmark rule enabled. Give isolated components their page
 context with a `<main>` wrapper. Stories that render a complete page use that page's own landmarks.
 
+The Card stories use a transparent 1200 × 630 SVG for their blank preview. An image without a source
+draws the browser's missing-image border, which looks clipped inside the card's rounded corners.
+
 The control check uses Storybook's control inference and conditional visibility, flips each shown arg
 once, and restores it. It compares the story root and its portals, including native input values and
 computed styles. Generated IDs and animated opacity and transforms do not count as changes.

@@ -49,7 +49,6 @@ export {
   addGlyph,
   arrowDownGlyph,
   arrowUpGlyph,
-  blueskyGlyph,
   calendarGlyph,
   checkGlyph,
   chevronDownGlyph,
@@ -66,7 +65,6 @@ export {
   fileOtherGlyph,
   fileTableGlyph,
   flagGlyph,
-  hackerNewsGlyph,
   hiddenGlyph,
   infoFilledGlyph,
   infoGlyph,
@@ -86,7 +84,6 @@ export {
   previewGlyph,
   previousGlyph,
   publishGlyph,
-  redditGlyph,
   renameGlyph,
   resetGlyph,
   restartGlyph,
@@ -102,9 +99,9 @@ export {
   themeDarkGlyph,
   themeLightGlyph,
   unpublishGlyph,
-  userGlyph,
-  xLogoGlyph
+  userGlyph
 } from '#/glyphs.tsx';
+export {blueskyGlyph, hackerNewsGlyph, redditGlyph, xLogoGlyph} from '#/socialGlyphs.tsx';
 export {HYDRATING_ATTRIBUTE} from '#/hydratingMark.ts';
 export {Icon} from '#/Icon.tsx';
 export type {Glyph, IconProps} from '#/Icon.tsx';

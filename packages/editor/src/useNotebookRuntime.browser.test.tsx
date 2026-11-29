@@ -75,13 +75,7 @@ test('a draft page pins what a run reports it installed', async () => {
 
 test('a reader page never pins, since it keeps no lock of its own', async () => {
   const source = await prepare(NOTEBOOK);
-  await render(
-    <NotebookReader
-      source={source}
-      sandboxOrigin={`http://pins.localhost:${SANDBOX_PORT}`}
-      headingPlacement="pageEdge"
-    />
-  );
+  await render(<NotebookReader source={source} sandboxOrigin={`http://pins.localhost:${SANDBOX_PORT}`} />);
 
   await deliverToLatestRuntime(INSTALLED);
 

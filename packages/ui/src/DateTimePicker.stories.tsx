@@ -28,7 +28,7 @@ type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
 
-/** On a line too narrow for the field and its reset, the time goes under the day. */
+/** A narrow line keeps the date and time together, with its zone and reset below. */
 export const Narrow: Story = {
   render: args => (
     <div className={css({width: 'pickerField.dateTime'})}>

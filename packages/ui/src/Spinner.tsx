@@ -12,8 +12,6 @@ import {spinner} from '#styled-system/recipes/index.js';
 
 export type PendingLabelProps = {
   isPending: boolean;
-  /** Which side of the status text holds the spinner. */
-  placement: 'leading' | 'trailing';
   children: ReactNode;
 };
 
@@ -58,24 +56,20 @@ export function NavigationProgress() {
       aria-atomic="true"
       className={spinner().navigation}
     >
-      {isAnnounced && (
-        <PendingLabel isPending placement="leading">
-          Loading…
-        </PendingLabel>
-      )}
+      {isAnnounced && <PendingLabel isPending>Loading…</PendingLabel>}
     </div>
   );
 }
 
-export function PendingLabel({isPending, placement, children}: PendingLabelProps) {
-  if (!isPending) {
-    return children;
-  }
+/** Keeps the leading spinner's box when a text status settles. */
+export function PendingLabel({isPending, children}: PendingLabelProps) {
+  const classes = spinner();
   return (
-    <span className={spinner().label}>
-      {placement === 'leading' && <Spinner />}
+    <span className={classes.label}>
+      <span className={classes.indicator} aria-hidden="true">
+        {isPending && <Spinner />}
+      </span>
       {children}
-      {placement === 'trailing' && <Spinner />}
     </span>
   );
 }

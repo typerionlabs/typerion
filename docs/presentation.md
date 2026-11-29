@@ -7,6 +7,8 @@ Contributor reference for the behavior of the current implementation. For notebo
 `DisclosureRow` contains a `Button`, an optional leading glyph, a filling label and a state chevron.
 Pass `label`, `isExpanded`, `controls` and `onPress`. The caller owns the disclosed content and state.
 The row owns its column alignment and expanded semantics.
+It does not render a hint or a panel. Its story puts the context above the row and only the setup
+instruction below it when expanded.
 
 `InfoTip` contains the shared icon-button face and a `TipAnchor`. Pass `label`, `tip` and optional
 `size`. Its fixed information glyphs switch on hover, focus and opening. The tip supplies the
@@ -15,6 +17,14 @@ accessible description before opening and stays open after a press.
 Both have component-named Storybook entries. `Button` and `IconButton` expose only visual emphasis
 through `variant`, not these compositions.
 
+## Icon names
+
+An `Icon` without `label` is decorative. With `label` it is a named image, not visible text.
+The `Labeled` story captions that accessible name outside the icon so the distinction can be seen.
+
+Social-media marks live in `socialGlyphs.tsx`, apart from control glyphs. This keeps a deferred
+sharing menu's drawings out of pages that load a control glyph first.
+
 ## Menu sections
 
 `Menu` and `MenuSection` hold actions. `RadioMenuSection` holds one choice with `menuitemradio` rows
@@ -22,6 +32,15 @@ and closes on selection. `CheckboxMenuSection` holds independent `menuitemcheckb
 keeps the menu open while toggled. Both contain the shared section/header face and accept selection
 state, not a selection mode or dismissal policy. A consumer may still dismiss its own menu when
 applying a change, as the data grid does after changing column settings.
+
+`DataTable` loads `ColumnPanel` only when a reader opens a column's options. The table stays mounted
+while that code loads. The panel still takes initial field focus and returns it on close.
+
+## Tab enhancement
+
+`TabBar` paints native radio selection first. Its sliding-indicator measurement and resize observer
+load after that paint. The first measurement is unanimated and replaces the native border in place.
+Native selection, hover and keyboard focus remain available while the enhancement loads.
 
 ## Shortcut content and hints
 
@@ -50,6 +69,9 @@ has no day bounds, and a day has no time zone.
 Both contain the same private `PickerField`, lazy `DatePickerField` and `ResetButton`. The shared
 recipe owns their resting and interactive geometry. A calendar press before hydration still opens
 the picker when it loads. `DateRangePicker` keeps its two-day contract and the same shared face.
+
+Date-time segments stay on one line. Where the control line cannot hold the field, zone and Reset,
+the zone and Reset wrap below the full-width field. Resting, loaded and typed values share this geometry.
 
 ## Composite file pickers
 
@@ -154,8 +176,11 @@ precede **Download .typerion.md** in the title menu. Destructive actions precede
 **Delete…** in both menus. Download reads the live editor and works offline. Other pages may provide
 their own `PageFrame.titleMenu` node without changing their heading.
 
-Notebook titles and descriptions keep their line boxes between Edit and Preview, including an empty
-description. Ordinary page headings omit an empty description.
+Notebook titles and descriptions keep their line boxes between Edit, Preview and published readers,
+including an empty description. `pageBody` owns their heading origin and the home page's frame edge.
+Its `reader` region leaves the body full width, while its nested `heading` region takes the same
+centered frame as an editor. An article inside a normal frame adds no second top inset. Ordinary
+non-notebook page headings omit an empty description.
 
 An action may return or resolve to a short string. Core shows it by that menu's trigger for a few
 seconds and announces it once. A row reserves space for the note beside its menu, truncating the title

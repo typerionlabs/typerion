@@ -51,6 +51,9 @@ editable fields' line boxes, padding and borders. An uncached title cannot reser
 The live code editor resolves its initial line metrics before first paint, so line numbers do not
 drop into the content padding a frame later.
 
+Empty source stand-ins keep the live editor's first line box. Text previews keep one prose line,
+with paragraph spacing only between blocks, so focusing or typing the first line adds no blank strip.
+
 New text and data notebooks prepare their first content before navigation. Grid naming comes from
 `format/data`, and draft fields share a checker-free holds context. Warming that content never loads
 the checker into an article page, even through a later dynamic import.
@@ -73,8 +76,9 @@ only their visual boxes. Drafts with data cells prepare the grid module before r
 so reloads never swap it for CSV.
 
 Live and cached check-status rows reserve a small action's height, including its touch target on coarse
-pointers. Check again and Retry runtime can appear without moving the notebook below it, in Edit
-or Preview. A restored data-grid layout is watched through runtime idle, not just checker completion.
+pointers. Their text shares the title and cell column's left edge. Check again and Retry runtime can
+appear without moving the notebook below it, in Edit or Preview. A restored data-grid layout is watched
+through runtime idle, not just checker completion.
 
 An empty code output keeps room for its wrapped run hint and one exported value, including the value
 row's touch target. The first scalar export replaces that space without moving later cells or their
@@ -139,6 +143,8 @@ title follows the toggle instead. The real toggle and brand keep their final pla
 Hover and keyboard focus belong to each control: the logo link underlines its wordmark on hover
 and keeps its link focus ring. Neither state brightens the neighbouring sidebar toggle.
 The toggle keeps its own button feedback and a separate 44 px touch target.
+Standalone page bars use the same `SidebarBrand` link, including its underline, focus ring and touch
+target. Their caller supplies the destination, so an agent site's logo can stay on that site.
 The toggle, mark, wordmark capitals, notebook title, save status and right-side controls share one
 vertical center on desktop and phone. The brand wrapper uses flex layout to avoid an inline baseline
 gap, and the wordmark trims to its cap height where the browser supports `text-box`.
@@ -315,9 +321,11 @@ move the following cell.
 Published results stay labeled after a failed first live replacement, until a successful run replaces them.
 `Editor/CellView` in Storybook shows each output state with the real cell component.
 
-Editor stories use `Editor/<ComponentName>` entries and production component metadata. The live
-diagnostic and saved-message comparisons stay under `CellView`. Data correction hints live under
-`DataGrid`, symbol documentation under `CellEditor`, and inspection recovery under `ValueInspector`.
+Editor stories use `Editor/<ComponentName>` entries and production component metadata. Live
+diagnostics, saved failures and output hints stay under `CellView`, with one named story per case.
+Live cases check their full dependency notebook but render only the selected cell.
+Data correction hints live under `DataGrid`, symbol documentation under `CellEditor`, and inspection
+recovery under `ValueInspector`.
 The clock transport, numeric column filter and draft replacement notice use the real `CellControls`,
 `ColumnPanel` and `DraftConflict` components rather than arrangements of UI primitives.
 

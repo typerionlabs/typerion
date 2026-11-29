@@ -135,6 +135,21 @@ table([3, 6, 12].map(months => ({months, saved: months * monthly.get()})));
 \`\`\`
 `;
 
+const EMPTY_TEXT_NOTEBOOK = `---
+typerion: 1
+title: Text cell layout
+summary: Empty text remains still.
+---
+
+<!-- cell intro -->
+## MD intro
+
+<!-- cell empty -->
+
+<!-- cell after -->
+After the empty editor.
+`;
+
 /*
  * Tests.
  */
@@ -433,6 +448,67 @@ test('Vim bindings keep opening and reload anchors still while loading', async (
     load.held.resolve();
   }
 });
+for (const keys of ['standard', 'vim'] as const) {
+  test(`an empty text cell keeps its reload height with ${keys} keys`, async ({page}) => {
+    await page.addInitScript(keys => localStorage.setItem('typerion:key-bindings', keys), keys);
+    await openNotebookText(page, 'empty-text.typerion.md', EMPTY_TEXT_NOTEBOOK);
+    await expect(page.locator('#cell-empty .cm-content')).toBeVisible();
+    await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
+    const held = Promise.withResolvers<void>();
+    await page.route(/\/cellEditorView(?:\.ts|-[^/]+\.js)(?:\?|$)/, async route => {
+      await held.promise;
+      await route.fallback();
+    });
+    await page.addInitScript(startMeasurement, {
+      selectors: ['#cell-empty', '#cell-after'],
+      shiftScope: '#cell-empty, #cell-after'
+    });
+    try {
+      await page.reload();
+      await expect(page.locator('#cell-empty [data-editor-stand-in]')).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      await settlePaint(page);
+      held.resolve();
+      await expect(page.locator('#cell-empty .cm-content')).toBeVisible();
+      await expect(page.locator('#cell-empty [data-cell-editor]')).toHaveAttribute('aria-busy', 'false');
+      await settlePaint(page);
+      await expectStable(page);
+    } finally {
+      held.resolve();
+    }
+  });
+
+  test(`an empty text cell stays still through focus, typing and blur with ${keys} keys`, async ({page}) => {
+    await page.addInitScript(keys => localStorage.setItem('typerion:key-bindings', keys), keys);
+    await openNotebookText(page, 'empty-text.typerion.md', EMPTY_TEXT_NOTEBOOK);
+    const editor = page.locator('#cell-empty .cm-content');
+    await expect(editor).toBeVisible();
+    await expect(page.locator('#cell-empty [data-cell-editor]')).toHaveAttribute('aria-busy', 'false');
+    await expect(page.locator('#cell-empty [data-text-prose]')).not.toHaveAttribute('aria-busy');
+    await page.evaluate(() => document.fonts.ready);
+    await settlePaint(page);
+    await page.evaluate(startMeasurement, {
+      selectors: ['#cell-empty', '#cell-after'],
+      shiftScope: '#cell-after'
+    });
+    await editor.click();
+    await expect(editor).toHaveAccessibleDescription(/Tab indents.*Escape, then Tab/);
+    if (keys === 'vim') {
+      await page.keyboard.press('i');
+    }
+    await page.keyboard.type('Hello');
+    await expect(page.locator('#cell-empty [data-text-prose]')).toHaveText('Hello');
+    await page.getByRole('textbox', {name: 'Title', exact: true}).click();
+    await settlePaint(page);
+    await expectStable(page);
+    await editor.click();
+    await page.keyboard.press('ControlOrMeta+End');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('Another line');
+    await expect(editor.locator('.cm-line')).toHaveCount(2);
+    await expect(page.locator('#cell-empty [data-text-prose]')).toContainText('Another line');
+  });
+}
 
 for (const persistence of ['saved', 'journal'] as const) {
   test(`a ${persistence} draft reload keeps its known heading and header controls through prose preparation`, async ({

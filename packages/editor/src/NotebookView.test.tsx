@@ -213,6 +213,49 @@ beforeEach(() => {
   state.runtimes = [];
 });
 
+test.each(
+  [1280, 390].flatMap(width =>
+    (['errors', 'no errors', 'unavailable'] as const).map(outcome => ({width, outcome}))
+  )
+)(
+  'the $outcome check row at $width px shares the title and cell edge without losing its height',
+  async ({width, outcome}) => {
+    await page.viewport(width, 900);
+    const screen = await render(
+      <Page
+        host={createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN})}
+        queryClient={new QueryClient()}
+        id={OTHER_ID}
+      />
+    );
+    await vi.waitFor(() => expect(state.checks).toHaveLength(1));
+    const status = screen.container.querySelector<HTMLElement>('[data-draft-cells] p[role="status"]')!;
+    const title = screen.getByRole('textbox', {name: 'Title', exact: true}).element();
+    const cell = screen.container.querySelector<HTMLElement>('[data-draft-cells] article')!;
+    await document.fonts.ready;
+    const height = status.parentElement!.getBoundingClientRect().height;
+    assertCheckRowEdge(status, title, cell);
+    const pending = state.checks[0]!;
+    if (outcome === 'unavailable') {
+      pending.resolve({kind: 'unanswered', message: UNANSWERED});
+      await expect.element(screen.getByRole('button', {name: 'Check again'})).toBeVisible();
+    } else {
+      const result = successfulResult(pending.notebook);
+      pending.resolve({
+        kind: 'checked',
+        result: {...result, problems: outcome === 'errors' ? [FIXABLE_PROBLEM] : []}
+      });
+      if (outcome === 'errors') {
+        await expect.element(screen.getByText(FIXABLE_PROBLEM.message, {exact: true})).toBeVisible();
+      } else {
+        await expect.element(screen.getByRole('status').filter({hasText: 'No type errors'})).toBeVisible();
+      }
+    }
+    assertCheckRowEdge(status, title, cell);
+    expect(status.parentElement!.getBoundingClientRect().height).toBe(height);
+  }
+);
+
 test("a closed notebook's late check says nothing about the notebook opened after it", async () => {
   const host = createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN});
   const queryClient = new QueryClient();
@@ -1476,6 +1519,17 @@ test('retained results become edited only after the check debounce and stay edit
     'This cell’s code changed since this output was made.'
   );
 });
+
+function assertCheckRowEdge(status: HTMLElement, title: Element, cell: HTMLElement): void {
+  const text = status.querySelector('[aria-hidden]')!.getBoundingClientRect();
+  const titleStyle = getComputedStyle(title);
+  const titleLeft =
+    title.getBoundingClientRect().left +
+    Number.parseFloat(titleStyle.paddingLeft) +
+    Number.parseFloat(titleStyle.borderLeftWidth);
+  expect(text.left).toBe(cell.getBoundingClientRect().left);
+  expect(Math.abs(text.left - titleLeft)).toBeLessThanOrEqual(1);
+}
 
 /** The query's run, which found `columns`. */
 function finishedQuery(

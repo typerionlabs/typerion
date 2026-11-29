@@ -47,5 +47,7 @@ export const skeletonRecipe = defineRecipe({
       none: {}
     }
   },
-  defaultVariants: {shape: 'line', motion: 'pulse'}
+  defaultVariants: {shape: 'line', motion: 'pulse'},
+  // Width and height controls choose recipe variants at runtime.
+  staticCss: ['*']
 });

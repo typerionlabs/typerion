@@ -1,4 +1,4 @@
-import {useId} from 'react';
+import {lazy, Suspense, useEffect, useId, useRef, useState} from 'react';
 import type {ReactNode} from 'react';
 
 import {MAX_TABS} from '#/theme/tabs.ts';
@@ -20,7 +20,17 @@ export type TabBarProps<Value extends string> = {
   label: string;
   tabs: readonly Tab<Value>[];
   defaultValue: Value;
+  value?: Value;
+  onChange?: (value: Value) => void;
 };
+
+/*
+ * Constants.
+ */
+
+const TabBarEnhancement = lazy(() =>
+  import('#/TabBarEnhancement.tsx').then(module => ({default: module.TabBarEnhancement}))
+);
 
 /*
  * Components.
@@ -31,31 +41,56 @@ export type TabBarProps<Value extends string> = {
  * the checked one, so switching works from the server's markup, before the page's code loads, and every
  * panel stays mounted, keeping its state.
  */
-export function TabBar<Value extends string>({label, tabs, defaultValue}: TabBarProps<Value>) {
+export function TabBar<Value extends string>({
+  label,
+  tabs,
+  defaultValue,
+  value,
+  onChange
+}: TabBarProps<Value>) {
   const groupName = useId();
+  const barRef = useRef<HTMLDivElement>(null);
+  const isAfterPaint = useIsAfterPaint();
   if (tabs.length > MAX_TABS) {
     throw new Error(`The tabs "${label}" have ${tabs.length} tabs, past the ${MAX_TABS} a bar shows.`);
   }
-  if (!tabs.some(tab => tab.value === defaultValue)) {
-    throw new Error(`"${defaultValue}" is none of the tabs of "${label}".`);
+  if (!tabs.some(tab => tab.value === (value ?? defaultValue))) {
+    throw new Error(`"${value ?? defaultValue}" is none of the tabs of "${label}".`);
   }
   const classes = tabBar();
   return (
     <div className={classes.root}>
-      <div className={classes.bar} role="radiogroup" aria-label={label}>
+      <div ref={barRef} className={classes.bar} role="radiogroup" aria-label={label}>
         {tabs.map((tab, index) => (
-          <label className={classes.tab} key={tab.value}>
+          <label
+            className={classes.tab}
+            key={tab.value}
+            onPointerEnter={event => {
+              if (event.pointerType !== 'touch') {
+                event.currentTarget.setAttribute('data-hovered', '');
+              }
+            }}
+            onPointerLeave={event => event.currentTarget.removeAttribute('data-hovered')}
+          >
             <input
               className={classes.input}
               type="radio"
               name={groupName}
               value={tab.value}
-              defaultChecked={tab.value === defaultValue}
+              defaultChecked={value === undefined ? tab.value === defaultValue : undefined}
+              checked={value === undefined ? undefined : tab.value === value}
+              onChange={() => onChange?.(tab.value)}
             />
             <span id={computeNameId(groupName, index)}>{tab.label}</span>
             <ProblemBadge count={tab.problemCount ?? 0} />
           </label>
         ))}
+        <span className={classes.indicator} aria-hidden="true" data-tab-indicator="" />
+        {isAfterPaint && (
+          <Suspense fallback={undefined}>
+            <TabBarEnhancement barRef={barRef} value={value} tabs={tabs} />
+          </Suspense>
+        )}
       </div>
       {/* Each panel is named by its tab, so a screen reader moving on from the tabs hears whose it is. */}
       {tabs.map((tab, index) => (
@@ -87,6 +122,26 @@ function ProblemBadge({count}: {count: number}) {
       <span className={classes.problems}>{` ${words}`}</span>
     </>
   );
+}
+
+/*
+ * Hooks.
+ */
+
+/** @sideEffect Waits for a native selection-border paint before loading the sliding indicator. */
+function useIsAfterPaint(): boolean {
+  const [isAfterPaint, setIsAfterPaint] = useState(false);
+  useEffect(() => {
+    const frames = {afterPaint: 0};
+    const paint = requestAnimationFrame(() => {
+      frames.afterPaint = requestAnimationFrame(() => setIsAfterPaint(true));
+    });
+    return () => {
+      cancelAnimationFrame(paint);
+      cancelAnimationFrame(frames.afterPaint);
+    };
+  }, []);
+  return isAfterPaint;
 }
 
 /*

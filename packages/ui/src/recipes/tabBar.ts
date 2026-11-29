@@ -1,6 +1,7 @@
 import {defineSlotRecipe} from '@pandacss/dev';
 
 import {MAX_TABS} from '#/theme/tabs.ts';
+import {TOUCH_REACH} from '#/theme/touchReach.ts';
 
 /*
  * Constants.
@@ -24,16 +25,17 @@ const PANEL_RULES = Object.fromEntries(
 /**
  * Tabs drawn over native radios, so a tab switches its panel from the server's markup on, before the
  * page's code loads, and needs no script afterward. The chosen tab's underline sits on the bar's own
- * border, so choosing a tab moves nothing.
+ * border, so the selection mark takes no layout space.
  */
 export const tabBarRecipe = defineSlotRecipe({
   className: 'tab-bar',
   jsx: ['TabBar'],
-  slots: ['root', 'bar', 'tab', 'input', 'badge', 'problems', 'panel'],
+  slots: ['root', 'bar', 'tab', 'input', 'indicator', 'badge', 'problems', 'panel'],
   base: {
-    root: {display: 'flex', flexDirection: 'column', minWidth: '0'},
+    root: {position: 'relative', display: 'flex', flexDirection: 'column', minWidth: '0'},
     bar: {
       display: 'flex',
+      flexWrap: 'wrap',
       gap: 'tab.gap',
       borderBlockEndWidth: 'control',
       borderBlockEndStyle: 'solid',
@@ -54,15 +56,23 @@ export const tabBarRecipe = defineSlotRecipe({
       borderBlockEndStyle: 'solid',
       borderBlockEndColor: 'transparent',
       cursor: 'default',
-      _nativeHover: {color: 'text'},
+      ':not([data-placed]) > &': {_nativeHover: {color: 'text'}},
+      _hover: {color: 'text'},
       '&:has(input:checked)': {color: 'text', borderBlockEndColor: 'accent'},
+      '[data-placed] &:has(input:checked)': {borderBlockEndColor: 'transparent'},
+      // System tokens already supply the ink. Preserve transparent borders on unselected tabs.
+      _highContrast: {forcedColorAdjust: 'none'},
       '&:has(input:focus-visible)': {
         outlineWidth: 'focusRing',
         outlineStyle: 'solid',
         outlineColor: 'focusRing',
         outlineOffset: 'focusRing.inside'
       },
-      _pointerCoarse: {minHeight: 'touchTarget'}
+      _pointerCoarse: {
+        minHeight: 'touchTarget',
+        '&::after': TOUCH_REACH,
+        '& > span[id]': {position: 'relative', zIndex: 'lifted'}
+      }
     },
     // Out of sight but focusable and keyboard operable, while its label is what people see and tap.
     input: {
@@ -72,6 +82,27 @@ export const tabBarRecipe = defineSlotRecipe({
       margin: '0',
       opacity: '0',
       pointerEvents: 'none'
+    },
+    indicator: {
+      position: 'absolute',
+      top: '0',
+      left: '0',
+      width: 'var(--tab-width)',
+      height: 'var(--tab-height)',
+      transform: 'translate(var(--tab-left), var(--tab-top))',
+      borderBlockEndWidth: 'underline',
+      borderBlockEndStyle: 'solid',
+      borderBlockEndColor: 'accent',
+      pointerEvents: 'none',
+      visibility: 'hidden',
+      '[data-placed] > &': {visibility: 'visible'},
+      _highContrast: {forcedColorAdjust: 'none'},
+      '&[data-slide]': {
+        transitionProperty: 'transform, width, height',
+        transitionDuration: 'short',
+        transitionTimingFunction: 'out',
+        _motionReduce: {transitionProperty: 'none'}
+      }
     },
     badge: {
       minWidth: 'tab.badge',

@@ -42,9 +42,6 @@ const CALENDAR_BUTTON = {
 /** A range's line too narrow for its field and its reset side by side, as on a phone. */
 const RANGE_STACKED = '@/dateRangeStackDown';
 
-/** A date and time's line too narrow for its field and its reset side by side. */
-const DATE_TIME_STACKED = '@/dateTimeStackDown';
-
 /*
  * Recipes.
  */
@@ -243,19 +240,20 @@ export const datePickerRecipe = defineSlotRecipe({
         }
       },
       datetime: {
-        group: {
+        line: {flexWrap: 'wrap'},
+        field: {
+          flex: '0 0 auto',
           width: 'pickerField.dateTime',
-          narrowDown: {width: '100%'},
-          [DATE_TIME_STACKED]: {narrow: {width: 'pickerField.date'}}
+          maxWidth: '100%',
+          narrowDown: {flex: '0 0 auto'},
+          '@/dateTimeWrapDown': {width: '100%'}
         },
-        // The time goes under the day: the separator of no width before the hour takes a line of its
-        // own, so the time starts the next one whole.
-        input: {
-          [DATE_TIME_STACKED]: {
-            flexWrap: 'wrap',
-            '& [data-type="literal"]:has(+ [data-type="hour"])': {flexBasis: '100%', height: '0'}
-          }
-        }
+        group: {
+          width: '100%',
+          '@/dateTimeWrapDown': {paddingInlineStart: 'pickerField.compact'}
+        },
+        input: {flexShrink: '0'},
+        reset: {marginInlineStart: 'auto'}
       }
     }
   },

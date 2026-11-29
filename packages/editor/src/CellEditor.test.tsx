@@ -89,9 +89,20 @@ test('late code, Vim and BibTeX editors retain spans while the newest sources re
           links={{...IDLE_LINKS, onViewChange: view => registry.attach(cell.name, view)}}
         />
       ))}
+      <CellEditor
+        cell={{name: 'empty-text', language: 'md', source: ''}}
+        readSource={() => ''}
+        problems={[]}
+        checkedSource={undefined}
+        links={IDLE_LINKS}
+      />
     </Provider>
   );
   await expect.poll(() => editorLoading.state.requested).toBe(true);
+  await document.fonts.ready;
+  const emptyText = screen.getByLabelText('Source of cell empty-text');
+  const emptyHost = emptyText.element().closest('[data-cell-editor]')!;
+  const emptyHeight = emptyHost.getBoundingClientRect().height;
   const ordinary = screen.getByLabelText('Source of cell focus-pending').element() as HTMLElement;
   const vim = screen.getByLabelText('Source of cell vim-pending');
   await expect.element(vim).toHaveAttribute('data-editor-stand-in', '');
@@ -128,6 +139,8 @@ test('late code, Vim and BibTeX editors retain spans while the newest sources re
     expect(editor.state.selection.main.to).toBe(to);
     expect(editor.state.sliceDoc(from, to)).toBe('target');
   }
+  await expect.element(emptyText).toHaveAttribute('contenteditable', 'true');
+  expect(emptyHost.getBoundingClientRect().height).toBe(emptyHeight);
   await expect.element(screen.getByLabelText('Notebook sources')).toHaveFocus();
   registry.reveal('vim-pending', {from, to});
   await expect.element(screen.getByLabelText('Source of cell vim-pending')).toHaveFocus();
