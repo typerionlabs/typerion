@@ -1,7 +1,8 @@
 import type {Meta, StoryObj} from '@storybook/react-vite';
 import {useState} from 'react';
 
-import {editGlyph, previewGlyph} from '#/glyphs.tsx';
+import {previewGlyph} from '#/deferredGlyphs.tsx';
+import {editGlyph} from '#/glyphs.tsx';
 import {IconSegmentedControl} from '#/IconSegmentedControl.tsx';
 import type {IconSegmentedControlProps} from '#/IconSegmentedControl.tsx';
 import {hoverForTooltip} from '#/storybook.fixture.tsx';

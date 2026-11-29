@@ -5,7 +5,8 @@ import {render} from 'vitest-browser-react';
 import {userEvent} from 'vitest/browser';
 
 import {Button} from '#/Button.tsx';
-import {editGlyph, previewGlyph} from '#/glyphs.tsx';
+import {previewGlyph} from '#/deferredGlyphs.tsx';
+import {editGlyph} from '#/glyphs.tsx';
 import {IconSegmentedControl} from '#/IconSegmentedControl.tsx';
 import {readKeyboardPlatform} from '#/keyboardPlatform.ts';
 

@@ -2,7 +2,8 @@ import type {ReactNode} from 'react';
 import {useId} from 'react';
 import {ProgressBar} from 'react-aria-components';
 
-import {checkGlyph, circleGlyph, warningGlyph} from '#/glyphs.tsx';
+import {circleGlyph, warningGlyph} from '#/deferredGlyphs.tsx';
+import {checkGlyph} from '#/glyphs.tsx';
 import {Icon} from '#/Icon.tsx';
 import {Spinner} from '#/Spinner.tsx';
 import {steps as stepsRecipe} from '#styled-system/recipes/index.js';

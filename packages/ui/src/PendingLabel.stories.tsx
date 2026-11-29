@@ -5,13 +5,17 @@ import {PendingLabel} from '#/Spinner.tsx';
 const meta = {
   title: 'UI/PendingLabel',
   component: PendingLabel,
-  args: {isPending: true, children: 'Saving…'},
-  argTypes: {children: {control: 'text'}},
-  parameters: {controls: {include: ['isPending', 'children']}}
+  args: {status: 'pending', children: "Checking that you're human…"},
+  argTypes: {
+    status: {control: 'select', options: ['pending', 'complete', 'settled']},
+    children: {control: 'text'}
+  },
+  parameters: {controls: {include: ['status', 'children']}}
 } satisfies Meta<typeof PendingLabel>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {};
-export const Settled: Story = {args: {isPending: false, children: 'Saved'}};
+export const Pending: Story = {};
+export const Complete: Story = {args: {status: 'complete', children: 'Human check complete.'}};
+export const Settled: Story = {args: {status: 'settled', children: 'Human check stopped.'}};

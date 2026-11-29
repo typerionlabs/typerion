@@ -1,6 +1,7 @@
 import type {Meta, StoryObj} from '@storybook/react-vite';
 
-import {closeGlyph, settingsGlyph} from '#/glyphs.tsx';
+import {settingsGlyph} from '#/deferredGlyphs.tsx';
+import {closeGlyph} from '#/glyphs.tsx';
 import {IconButton} from '#/IconButton.tsx';
 import {Example, focusForTooltip, hoverForTooltip, pressFirst, Row} from '#/storybook.fixture.tsx';
 
