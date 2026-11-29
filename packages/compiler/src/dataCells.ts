@@ -1,5 +1,12 @@
 import type {DataCell, DataColumnType} from '@typerionlabs/format';
-import {readCheckbox, readDataTable, readDate} from '@typerionlabs/format/data';
+import {
+  computeColumnTypeName,
+  computeKeyLookupName,
+  DATA_KEY_LOOKUP,
+  readCheckbox,
+  readDataTable,
+  readDate
+} from '@typerionlabs/format/data';
 import type {CsvRecord, DataColumn, DataTable} from '@typerionlabs/format/data';
 
 import type {SourceProblem} from '#/types/compile.ts';
@@ -42,13 +49,6 @@ const ROW_TYPE = 'Row';
 
 const ROWS_EXPORT = 'rows';
 
-const KEY_LOOKUP = 'byKey';
-
-const LOOKUP_PREFIX = 'by';
-
-/** A header that is already a name, and a type name derived from one, which `_1` is not. */
-const IDENTIFIER_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
-
 /**
  * TypeScript's library types the module reads, as a date column's `Date` and the lookup's
  * `Readonly<Record<…>>`. A key or set column named `date` would otherwise declare its own `Date` and break
@@ -57,7 +57,12 @@ const IDENTIFIER_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const LIBRARY_TYPE_NAMES = ['Date', 'Readonly', 'Record'] as const;
 
 /** Names the module declares or reads, which a derived name never shadows. */
-const FIXED_NAMES: ReadonlySet<string> = new Set([ROW_TYPE, ROWS_EXPORT, KEY_LOOKUP, ...LIBRARY_TYPE_NAMES]);
+const FIXED_NAMES: ReadonlySet<string> = new Set([
+  ROW_TYPE,
+  ROWS_EXPORT,
+  DATA_KEY_LOOKUP,
+  ...LIBRARY_TYPE_NAMES
+]);
 
 /** Fits any type, so the module still checks. The value's own error stops the cell from running. */
 const MISFIT_VALUE = 'undefined!';
@@ -126,32 +131,6 @@ export function compileDataCell(cell: DataCell): {
 /*
  * Helpers.
  */
-
-/**
- * The lookup a key column names for itself, as `byName` for `name`, or `undefined` when its header
- * names none or names `byKey` itself.
- */
-export function computeKeyLookupName(column: string): string | undefined {
-  const typeName = computeColumnTypeName(column);
-  if (typeName === undefined) {
-    return undefined;
-  }
-  const lookup = `${LOOKUP_PREFIX}${typeName}`;
-  return FIXED_NAMES.has(lookup) ? undefined : lookup;
-}
-
-/** The name a column gives its values, as `StarName` for `star_name`, if its header is a name. */
-function computeColumnTypeName(column: string): string | undefined {
-  if (!IDENTIFIER_PATTERN.test(column)) {
-    return undefined;
-  }
-  const typeName = column
-    .split('_')
-    .filter(part => part !== '')
-    .map(part => `${part.charAt(0).toUpperCase()}${part.slice(1)}`)
-    .join('');
-  return IDENTIFIER_PATTERN.test(typeName) ? typeName : undefined;
-}
 
 /** The key's names come first, then each set column's in order, so the first to claim a name keeps it. */
 function claimDerivedNames(key: DataColumn | undefined, sets: readonly DataColumn[]): DerivedNames {
@@ -229,7 +208,7 @@ function writeKeyExports(writer: DataWriter, table: DataTable, key: DataColumn, 
   const propertyName = JSON.stringify(key.name);
   const keyType = derived.types.get(key) ?? `${ROW_TYPE}[${propertyName}]`;
   appendText(writer, '/** Each key selects its original row object. */\nexport const ');
-  appendField(writer, KEY_LOOKUP, table.header[key.index]);
+  appendField(writer, DATA_KEY_LOOKUP, table.header[key.index]);
   appendText(
     writer,
     ` = Object.fromEntries(${ROWS_EXPORT}.map((row): readonly [${keyType}, ${ROW_TYPE}] => [row[${propertyName}], row])) as Readonly<Record<${keyType}, ${ROW_TYPE}>>;\n`
@@ -239,10 +218,10 @@ function writeKeyExports(writer: DataWriter, table: DataTable, key: DataColumn, 
   }
   appendText(
     writer,
-    `/** Each row by its \`${key.name}\`, the same lookup as \`${KEY_LOOKUP}\`. */\nexport const `
+    `/** Each row by its \`${key.name}\`, the same lookup as \`${DATA_KEY_LOOKUP}\`. */\nexport const `
   );
   appendField(writer, derived.keyLookup, table.header[key.index]);
-  appendText(writer, ` = ${KEY_LOOKUP};\n`);
+  appendText(writer, ` = ${DATA_KEY_LOOKUP};\n`);
 }
 
 /**

@@ -47,6 +47,10 @@ editable fields' line boxes, padding and borders. An uncached title cannot reser
 The live code editor resolves its initial line metrics before first paint, so line numbers do not
 drop into the content padding a frame later.
 
+New text and data notebooks prepare their first content before navigation. Grid naming comes from
+`format/data`, and draft fields share a checker-free holds context. Warming that content never loads
+the checker into an article page, even through a later dynamic import.
+
 New notebook and Open keep their labels, colors and geometry from first paint through hydration.
 Shared buttons remember an early press and act on it once when ready, including menus and client-only
 forms. Native links navigate immediately, and Open uses the browser's file picker before hydration.
@@ -221,6 +225,8 @@ runtime, regardless of which other cells ran with it. Adding, editing or moving 
 neither those execution inputs nor the result's currency once checking confirms the same program.
 Host readiness includes every executable cell, including cells omitted from the latest Run cell request.
 Retained results with changed source or inputs still count as unrun.
+A cell press during the pending opening check replaces that request's targets. Unrelated cells
+can remain unrun. Browser tests of retained opening results wait for readiness before a cell press.
 Shift+Enter in a text cell inserts a newline. On a phone, these shortcuts need a hardware keyboard.
 ⌘/Ctrl+Shift+Enter runs all cells. Completion lists and dialogs keep their own keys.
 

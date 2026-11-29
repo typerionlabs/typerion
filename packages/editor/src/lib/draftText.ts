@@ -1,7 +1,5 @@
-import {useEffect, useRef, useState} from 'react';
+import {createContext, useContext, useEffect, useRef, useState} from 'react';
 import type {ChangeEvent, KeyboardEvent} from 'react';
-
-import {useDraftHolds} from '#/EditorProvider.tsx';
 
 /*
  * Types.
@@ -19,6 +17,16 @@ export type DraftKey<Via extends string> = {readonly end: 'commit' | 'cancel'; r
 
 /** Whether a commit closed the field, or the field refused the draft and stays open on it. */
 export type DraftCommit = 'closed' | 'open';
+
+/*
+ * Constants.
+ */
+
+export const DraftHoldsContext = createContext<DraftHolds | undefined>(undefined);
+
+/*
+ * Hooks.
+ */
 
 /**
  * A field that holds notebook text until it's committed keeps it here, so a newer saved version never
@@ -45,7 +53,7 @@ export function useDraftText<
     readonly onBlur: () => void;
   };
 } {
-  const holds = useDraftHolds();
+  const holds = useContext(DraftHoldsContext);
   const [draft, setDraft] = useState(field.initial);
   // A commit or cancel moves focus, and the blur it causes must not commit again.
   const session = useRef<{isEnded: boolean; release: (() => void) | undefined}>({

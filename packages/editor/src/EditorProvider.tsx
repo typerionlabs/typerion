@@ -5,6 +5,7 @@ import type {ReactNode} from 'react';
 import {Provider} from 'react-redux';
 
 import {useApp} from '#/AppProvider.tsx';
+import {DraftHoldsContext} from '#/lib/draftText.ts';
 import type {DraftHolds} from '#/lib/draftText.ts';
 import {useAppStore} from '#/state/app.ts';
 import {injectEditorStore} from '#/state/store.ts';
@@ -42,7 +43,9 @@ export function EditorProvider({holds, children}: {holds?: DraftHolds; children:
   useEffect(() => () => checker.dispose(), [checker]);
   return (
     <Provider store={store}>
-      <EditorContext value={{host, checker, holds}}>{children}</EditorContext>
+      <EditorContext value={{host, checker, holds}}>
+        <DraftHoldsContext value={holds}>{children}</DraftHoldsContext>
+      </EditorContext>
     </Provider>
   );
 }
@@ -58,9 +61,4 @@ export function useEditor() {
     throw new Error('An editor page rendered outside its `EditorProvider`.');
   }
   return context;
-}
-
-/** The draft page's holds, or none for a field outside one, such as in Storybook. */
-export function useDraftHolds(): DraftHolds | undefined {
-  return useContext(EditorContext)?.holds;
 }

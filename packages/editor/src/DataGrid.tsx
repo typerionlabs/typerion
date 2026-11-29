@@ -1,6 +1,6 @@
-import {computeKeyLookupName} from '@typerionlabs/compiler';
 import type {DataColumnType as DataType} from '@typerionlabs/format';
 import {
+  computeKeyLookupName,
   readCheckbox,
   readDataTable,
   readTableFile,
