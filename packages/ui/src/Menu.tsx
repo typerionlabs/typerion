@@ -33,7 +33,7 @@ export type MenuProps<T extends object> = Omit<
   | 'defaultSelectedKeys'
   | 'onSelectionChange'
   | 'disallowEmptySelection'
-  | 'selectionBehavior'
+  | 'escapeKeyBehavior'
 > &
   Pick<PopoverProps, 'placement' | 'isOpen' | 'onOpenChange' | 'triggerRef'>;
 
@@ -50,12 +50,7 @@ export type MenuItemProps<T extends object> = Pick<MenuVariant, 'tone'> &
 
 export type MenuSectionProps<T extends object> = Omit<
   MenuSectionFaceProps<T>,
-  | 'selectionMode'
-  | 'selectedKeys'
-  | 'defaultSelectedKeys'
-  | 'onSelectionChange'
-  | 'disallowEmptySelection'
-  | 'selectionBehavior'
+  'selectionMode' | 'selectedKeys' | 'defaultSelectedKeys' | 'onSelectionChange' | 'disallowEmptySelection'
 >;
 
 /*
