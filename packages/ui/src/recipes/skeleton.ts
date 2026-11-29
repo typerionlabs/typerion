@@ -35,14 +35,7 @@ export const skeletonRecipe = defineRecipe({
     },
     shape: {
       line: {},
-      block: {},
-      row: {
-        display: 'flex',
-        alignItems: 'center',
-        gap: 'row.gap',
-        height: 'auto',
-        _before: {content: 'none'}
-      }
+      block: {}
     },
     motion: {
       pulse: {
