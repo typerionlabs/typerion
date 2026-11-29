@@ -21,6 +21,14 @@ through `variant`, not these compositions.
 Use it in the shortcuts dialog. `ShortcutHint` contains that content in an `aria-hidden` wrapper
 beside an action that already exposes `aria-keyshortcuts`. Neither component takes an exposure mode.
 
+## Text entry fields
+
+`TextField` contains a single-line text input. Use `TextAreaField` for multiline text, `EmailField`
+for native email validation and `PasswordField` for masked text. They share the same field frame,
+label, description, problem and pre-hydration input adoption. Only `TextAreaField` accepts `rows`.
+None accepts `type`. Every caller supplies `autoComplete`, including the password form's choice
+of `current-password` or `new-password`.
+
 ## Notebook presentation
 
 Edit and Preview share the same running notebook. Switching with the mode control or Mod+E keeps
