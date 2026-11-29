@@ -1,8 +1,10 @@
 import '#/index.css';
+import {announce} from '@typerionlabs/ui';
 import axe from 'axe-core';
-import {expect, test} from 'vitest';
+import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 
+import {observeDeferredSpeech, recordLiveSpeech} from '#/liveSpeech.fixture.ts';
 import {readRecordedRun} from '#/recordedRun.ts';
 import {ResultOutput} from '#/ResultOutput.tsx';
 import {applyRuntimeMessage, IDLE_RUN, NO_RUN} from '#/runStates.ts';
@@ -43,11 +45,11 @@ const RECORDED = readRecordedRun(
 )!;
 
 const STATES: readonly {readonly name: string; readonly run: CellRun; readonly reason?: string}[] = [
-  {name: 'edited source', run: {...GOOD, outdated: 'Source changed since this ran'}},
-  {name: 'edited input', run: {...GOOD, outdated: 'b changed since this ran'}},
+  {name: 'edited source', run: {...GOOD, outdated: 'code' as const}},
+  {name: 'edited input', run: {...GOOD, outdated: [{name: 'b', kind: 'changed' as const}]}},
   {name: 'own type errors', run: GOOD, reason: 'Fix errors to run again'},
   {name: 'upstream errors', run: {...GOOD, waitingOn: 'b'}},
-  {name: 'deleted producer', run: {...GOOD, outdated: 'b was deleted'}},
+  {name: 'deleted producer', run: {...GOOD, outdated: [{name: 'b', kind: 'removed' as const}]}},
   {name: 'failed replacement', run: {...GOOD, status: 'failed', error: 'Failed'}},
   {name: 'skipped replacement', run: {...GOOD, status: 'skipped', blockedBy: 'b'}}
 ];
@@ -67,7 +69,9 @@ test('a published result is labeled through its first live replacement and a fai
   const output = screen.getByRole('region', {name: 'Output of cell a'});
   expect(output.element()).not.toHaveAccessibleDescription();
   await screen.rerender(draw({...recorded, status: 'running'}));
-  expect(output.element()).toHaveAccessibleDescription('Replacing previous result…');
+  expect(output.element()).toHaveAccessibleDescription(
+    'The previous output stays visible while this cell runs.'
+  );
   expect(screen.getByText('110').element().isConnected).toBe(true);
   const failed = applyRuntimeMessage(RECORDED, {
     channel: 'typerion-runtime',
@@ -78,7 +82,7 @@ test('a published result is labeled through its first live replacement and a fai
     error: 'Failed'
   }).cells.get('a')!;
   await screen.rerender(draw(failed));
-  expect(output.element()).toHaveAccessibleDescription('From an earlier run · Last run failed');
+  expect(output.element()).toHaveAccessibleDescription('The last run failed. This is the previous output.');
   expect(screen.getByText('110').element().isConnected).toBe(true);
   await screen.rerender(draw(GOOD));
   expect(output.element()).not.toHaveAccessibleDescription();
@@ -128,7 +132,7 @@ test.each(STATES)(
 test.each(['running', 'queued', 'requested'] as const)(
   '%s immediately replaces an edited result label and keeps its content mounted',
   async pending => {
-    const edited = {...GOOD, outdated: 'Source changed since this ran'};
+    const edited = {...GOOD, outdated: 'code' as const};
     const draw = (run: CellRun, turn: CellTurn = 'not queued') => (
       <ResultOutput cellName="a" run={run} turn={turn} label="heading">
         <p>110</p>
@@ -140,7 +144,9 @@ test.each(['running', 'queued', 'requested'] as const)(
     const next = pending === 'running' ? {...edited, status: 'running' as const} : edited;
     const turn = pending === 'running' ? 'not queued' : pending;
     await screen.rerender(draw(next, turn));
-    expect(output.element()).toHaveAccessibleDescription('Replacing previous result…');
+    expect(output.element()).toHaveAccessibleDescription(
+      'The previous output stays visible while this cell runs.'
+    );
     expect(value.isConnected).toBe(true);
     expect(getComputedStyle(output.element()).outlineStyle).toBe('none');
     await screen.rerender(draw({...GOOD, completedRevision: 2}));
@@ -151,7 +157,7 @@ test.each(['running', 'queued', 'requested'] as const)(
 test('prose that no longer shows a retained value is current without another run', async () => {
   const run: CellRun = {
     ...GOOD,
-    outdated: 'Source changed since this ran',
+    outdated: 'code' as const,
     text: {expressions: ['cell.b.value'], values: ['110']}
   };
   const draw = (prepared: PreparedTextTemplate) => (
@@ -162,7 +168,9 @@ test('prose that no longer shows a retained value is current without another run
   const screen = await render(draw(await renderTextTemplate('${cell.b.value}')));
   const output = screen.getByRole('region', {name: 'Output of cell a'});
   await expect.element(screen.getByText('110', {exact: true})).toBeVisible();
-  await expect.element(output).toHaveAccessibleDescription('Edited since last run');
+  await expect
+    .element(output)
+    .toHaveAccessibleDescription('This cell’s code changed since this output was made.');
   await screen.rerender(draw(await renderTextTemplate('Current prose.')));
   await expect.element(screen.getByText('Current prose.', {exact: true})).toBeVisible();
   await expect.element(output).not.toHaveAccessibleDescription();
@@ -175,7 +183,7 @@ test.each([
 ])('prepared value slots mark only expressions still shown in %s', async source => {
   const run: CellRun = {
     ...GOOD,
-    outdated: 'b changed since this ran',
+    outdated: [{name: 'b', kind: 'changed' as const}],
     text: {expressions: ['cell.b.value'], values: ['110']}
   };
   const draw = (prepared: PreparedTextTemplate) => (
@@ -185,7 +193,78 @@ test.each([
   );
   const screen = await render(draw(await renderTextTemplate(source)));
   const output = screen.getByRole('region', {name: 'Output of cell a'});
-  await expect.element(output).toHaveAccessibleDescription('From an earlier run · b changed since this ran');
+  await expect
+    .element(output)
+    .toHaveAccessibleDescription('Input cell b changed since this output was made.');
   await screen.rerender(draw(await renderTextTemplate(source.replace('cell.b.value', 'cell.c.value'))));
   await expect.element(output).not.toHaveAccessibleDescription();
+});
+
+test('only the flag truncates through every retained output state', async () => {
+  const draw = (run: CellRun) => (
+    <div style={{width: 160}}>
+      <ResultOutput cellName="a" run={run} label="heading">
+        <p>110</p>
+      </ResultOutput>
+    </div>
+  );
+  const screen = await render(draw(GOOD));
+  await document.fonts.ready;
+  const output = screen.getByRole('region', {name: 'Output of cell a'}).element();
+  const word = output.querySelector('[data-output-word]')!;
+  const wordBox = word.getBoundingClientRect().toJSON();
+  const value = screen.getByText('110').element();
+  const valueBox = value.getBoundingClientRect().toJSON();
+  const inputs = ['days_with_a_long_name', 'hours', 'minutes'].map(name => ({
+    name,
+    kind: 'changed' as const
+  }));
+  await screen.rerender(draw({...GOOD, outdated: inputs}));
+  expect(output.querySelector('[data-output-label]')!.textContent).toBe(
+    'Output · days_with_a_long_name and 2 more changed'
+  );
+  expect(output).toHaveAccessibleDescription(
+    inputs.map(input => `Input cell ${input.name} changed since this output was made.`).join(' ')
+  );
+  const flag = output.querySelector('[data-output-word]')!.nextElementSibling!;
+  expect(flag.scrollWidth).toBeGreaterThan(flag.clientWidth);
+  for (const run of [...STATES.map(state => state.run), {...GOOD, status: 'running' as const}, GOOD]) {
+    await screen.rerender(draw(run));
+    expect(word.getBoundingClientRect().toJSON()).toEqual(wordBox);
+    expect(value.getBoundingClientRect().toJSON()).toEqual(valueBox);
+    expect(output.scrollWidth).toBeLessThanOrEqual(output.clientWidth);
+  }
+});
+
+test('changed reasons speak once through the existing page announcer, without repeating run speech', async () => {
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  announce('Ready.');
+  await observeDeferredSpeech();
+  const speech = recordLiveSpeech();
+  onTestFinished(speech.stop);
+  const draw = (run: CellRun) => (
+    <ResultOutput cellName="a" run={run} label="heading">
+      <p>110</p>
+    </ResultOutput>
+  );
+  const screen = await render(draw(GOOD));
+  const changed: CellRun = {...GOOD, outdated: [{name: 'days', kind: 'changed'}]};
+  await screen.rerender(draw(changed));
+  await observeDeferredSpeech();
+  await screen.rerender(draw({...changed, durationMs: 5}));
+  await observeDeferredSpeech();
+  await screen.rerender(draw({...GOOD, outdated: [{name: 'days', kind: 'removed'}]}));
+  await observeDeferredSpeech();
+  await screen.rerender(draw({...GOOD, status: 'running'}));
+  await screen.rerender(draw({...GOOD, status: 'failed'}));
+  await observeDeferredSpeech();
+  expect(speech.read()).toEqual([
+    'Cell a. Input cell days changed since this output was made.',
+    'Cell a. Input cell days was removed after this output was made.'
+  ]);
+  expect(screen.container.querySelector('[aria-live]')).toBeNull();
+  expect(document.querySelectorAll('[aria-live="polite"]')).toHaveLength(1);
 });

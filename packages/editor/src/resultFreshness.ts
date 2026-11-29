@@ -2,7 +2,7 @@ import type {Cell} from '@typerionlabs/format';
 import type {RunCell} from '@typerionlabs/runtime';
 
 import {listCellReads} from '#/runHolds.ts';
-import type {NotebookRun} from '#/runStates.ts';
+import type {CellRun, NotebookRun} from '#/runStates.ts';
 
 /*
  * Types.
@@ -17,7 +17,7 @@ export type ResultInputs = {
     name: string,
     inputs: ResultInputs,
     sources: ReadonlyMap<string, string>
-  ) => string | undefined;
+  ) => CellRun['outdated'];
 };
 
 /*
@@ -33,7 +33,7 @@ export function trackResultSources(run: NotebookRun, cells: readonly Cell[]): No
   const changed = new Map(run.cells);
   for (const [name, cell] of run.cells) {
     const outdated = describeChangedResult(name, cell.resultInputs, sources);
-    if (outdated !== cell.outdated) {
+    if (!checkAreSameChanges(outdated, cell.outdated)) {
       changed.set(name, {...cell, outdated});
     }
   }
@@ -53,9 +53,12 @@ function describeChangedResult(
   name: string,
   inputs: ResultInputs | undefined,
   sources: ReadonlyMap<string, string>
-): string | undefined {
+): CellRun['outdated'] {
   if (inputs === undefined) {
     return undefined;
+  }
+  if (inputs.sources.get(name) !== sources.get(name)) {
+    return 'code';
   }
   const visited = new Set<string>();
   const pending = [name];
@@ -65,16 +68,25 @@ function describeChangedResult(
       continue;
     }
     visited.add(input);
-    if (inputs.sources.get(input) === sources.get(input)) {
-      pending.push(...(inputs.imports.get(input) ?? []));
-      continue;
-    }
-    if (!sources.has(input)) {
-      return `${input} was deleted`;
-    }
-    return input === name ? 'Source changed since this ran' : `${input} changed since this ran`;
+    pending.push(...(inputs.imports.get(input) ?? []));
   }
-  return undefined;
+  const changed = [...inputs.sources.keys()]
+    .filter(input => visited.has(input) && inputs.sources.get(input) !== sources.get(input))
+    .map(input => ({name: input, kind: sources.has(input) ? ('changed' as const) : ('removed' as const)}));
+  return changed.length === 0 ? undefined : changed;
+}
+
+function checkAreSameChanges(left: CellRun['outdated'], right: CellRun['outdated']): boolean {
+  if (left === right) {
+    return true;
+  }
+  if (left === undefined || right === undefined || left === 'code' || right === 'code') {
+    return false;
+  }
+  return (
+    left.length === right.length &&
+    left.every((input, index) => input.name === right[index]!.name && input.kind === right[index]!.kind)
+  );
 }
 
 function readResultSources(cells: readonly Cell[]): ReadonlyMap<string, string> {

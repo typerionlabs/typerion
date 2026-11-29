@@ -53,7 +53,7 @@ test('editing a producer labels its unchanged reader until a successful run repl
   await expect(output).toHaveAccessibleDescription('');
   const before = await output.getByRole('group', {name: 'Exports', exact: true}).boundingBox();
   await replaceProducerSource(page, GOOD_SOURCE.replace('110', '120'));
-  await expect(output).toHaveAccessibleDescription('From an earlier run · a changed since this ran');
+  await expect(output).toHaveAccessibleDescription('Input cell a changed since this output was made.');
   await expect(output.getByRole('group', {name: 'Exports', exact: true})).toContainText('220');
   expect(await output.getByRole('group', {name: 'Exports', exact: true}).boundingBox()).toEqual(before);
   await page.getByRole('button', {name: 'Run cell a', exact: true}).click();
@@ -76,7 +76,7 @@ test('typing and immediately pressing Run labels the previous answer until the c
   await replaceProducerSource(page, replacement);
   await page.getByRole('button', {name: 'Run cell a', exact: true}).click();
   await expect(cell.locator('header [role="status"]')).toHaveAttribute('title', 'Running…');
-  await expect(output).toHaveAccessibleDescription('Replacing previous result…');
+  await expect(output).toHaveAccessibleDescription('The previous output stays visible while this cell runs.');
   await expect(output).toContainText('mean: 110 ms');
   expect(await output.evaluate(element => getComputedStyle(element).outlineStyle)).toBe('none');
   await expect(output).toContainText('mean: 120 ms');

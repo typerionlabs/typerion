@@ -26,7 +26,7 @@ test('a blank query keeps an earlier result until its empty source has run, then
     ...IDLE_RUN,
     status: 'finished' as const,
     completedRevision: 1,
-    outdated: 'Source changed since this ran',
+    outdated: 'code' as const,
     exports: [{name: 'rows', preview: '[]'}]
   };
   runtime.runs.update(run => ({...run, cells: new Map([['query', result]])}));

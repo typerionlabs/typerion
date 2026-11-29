@@ -1144,6 +1144,44 @@ test('a package cost arriving after output is drawn lands below it', async () =>
   );
 });
 
+test.each([320, 390])(
+  'stale text captions stay inside the cell without moving prose at %i px',
+  async width => {
+    const fresh: CellRun = {
+      ...IDLE_RUN,
+      status: 'finished',
+      completedRevision: 1,
+      text: {expressions: ['cell.days.value'], values: ['18.4 °C']}
+    };
+    const draw = (run: CellRun) => (
+      <div style={{width}}>
+        <TextCell source="${cell.days.value}" run={run} />
+      </div>
+    );
+    const screen = await render(draw(fresh));
+    const prose = screen.getByText('18.4 °C', {exact: true});
+    await expect.element(prose).toBeVisible();
+    await document.fonts.ready;
+    const before = prose.element().getBoundingClientRect().toJSON();
+    const article = screen.getByRole('article', {name: 'Cell text'}).element();
+    expect(article.querySelector('[data-output-label]')).toBeNull();
+    for (const run of [
+      {...fresh, outdated: [{name: LONG_CELL_NAME, kind: 'changed' as const}]},
+      {...fresh, status: 'running' as const}
+    ]) {
+      await screen.rerender(draw(run));
+      const caption = article.querySelector<HTMLElement>('[data-output-label]')!;
+      const header = article.querySelector('header')!.getBoundingClientRect();
+      expect(caption.getBoundingClientRect().top).toBeGreaterThanOrEqual(header.bottom);
+      expect(caption.getBoundingClientRect().bottom).toBeLessThanOrEqual(before.top);
+      expect(prose.element().getBoundingClientRect().toJSON()).toEqual(before);
+      expect(article.scrollWidth).toBeLessThanOrEqual(article.clientWidth);
+    }
+    await screen.rerender(draw(fresh));
+    expect(article.querySelector('[data-output-label]')).toBeNull();
+  }
+);
+
 /*
  * Helpers.
  */
