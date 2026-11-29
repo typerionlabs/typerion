@@ -83,7 +83,7 @@ export function ShortcutsDialog({
                       {shortcut.keys.map((key, index) => (
                         <span key={key}>
                           {index > 0 && <span> then </span>}
-                          <KeyboardShortcut shortcut={key} exposure="content" />
+                          <KeyboardShortcut shortcut={key} />
                         </span>
                       ))}
                     </span>

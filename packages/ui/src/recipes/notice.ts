@@ -6,7 +6,7 @@ import {defineSlotRecipe} from '@pandacss/dev';
  */
 export const noticeRecipe = defineSlotRecipe({
   className: 'notice',
-  jsx: ['Notice'],
+  jsx: ['NoticeFrame', 'StatusNotice', 'AlertNotice'],
   slots: ['root', 'text', 'actions'],
   base: {
     root: {

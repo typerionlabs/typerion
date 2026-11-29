@@ -6,9 +6,7 @@ import {notice} from '#styled-system/recipes/index.js';
  * Types.
  */
 
-export type NoticeProps = {
-  /** `alert` for something that needs a choice or went wrong, `status` for news that needs none. */
-  role: 'status' | 'alert';
+export type NoticeContentProps = {
   /** One or more paragraphs. */
   children: ReactNode;
   /** Buttons, on the text's line when there is room and under it when not. */
@@ -23,7 +21,7 @@ export type NoticeProps = {
  * Something a person should know about the page they are on, in its flow rather than over it, so it never
  * takes the focus from what they are doing.
  */
-export function Notice({role, children, actions}: NoticeProps) {
+export function NoticeFrame({role, children, actions}: NoticeContentProps & {role: 'status' | 'alert'}) {
   const styles = notice();
   return (
     <div className={styles.root} role={role}>

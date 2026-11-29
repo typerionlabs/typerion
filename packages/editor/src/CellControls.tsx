@@ -17,6 +17,7 @@ import {
   ColorPicker,
   DatePicker,
   DateRangePicker,
+  DateTimePicker,
   ExactNumberField,
   FileField,
   MultiChoicePills,
@@ -30,6 +31,7 @@ import {
   restartGlyph,
   Slider,
   Switch,
+  TextAreaField,
   TextField
 } from '@typerionlabs/ui';
 import type {Glyph, PillOption} from '@typerionlabs/ui';
@@ -216,13 +218,17 @@ function TextControl({control, name, onChange}: ControlViewProps<KindOf<'text'>>
         }
       }}
     >
-      <TextField
-        label={name}
-        value={draft ?? control.value}
-        rows={control.lines > 1 ? control.lines : undefined}
-        autoComplete="off"
-        onChange={write}
-      />
+      {control.lines > 1 ? (
+        <TextAreaField
+          label={name}
+          value={draft ?? control.value}
+          rows={control.lines}
+          autoComplete="off"
+          onChange={write}
+        />
+      ) : (
+        <TextField label={name} value={draft ?? control.value} autoComplete="off" onChange={write} />
+      )}
     </div>
   );
 }
@@ -363,9 +369,8 @@ function DateRangeControl({control, name, onChange}: ControlViewProps<KindOf<'da
 /** A time as its zone's clock reads it. Without a zone, it's the reader's own. */
 function DateTimeControl({control, name, onChange}: ControlViewProps<KindOf<'datetime'>>) {
   return (
-    <DatePicker
+    <DateTimePicker
       label={name}
-      granularity="minute"
       timeZone={control.timeZone}
       value={control.value}
       defaultValue={control.defaultValue}

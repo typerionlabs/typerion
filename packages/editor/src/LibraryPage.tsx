@@ -1,6 +1,6 @@
 import type {SourceRecord} from '@typerionlabs/format/references';
 import type {RecordedViewSnapshot} from '@typerionlabs/runtime/recording';
-import {downloadGlyph, Notice, renameGlyph} from '@typerionlabs/ui';
+import {AlertNotice, downloadGlyph, renameGlyph} from '@typerionlabs/ui';
 import {useState} from 'react';
 
 import {useApp} from '#/AppProvider.tsx';
@@ -194,9 +194,9 @@ export function ArticleReading({
 }) {
   if (reading.kind !== 'read') {
     return (
-      <Notice role="alert">
+      <AlertNotice>
         <p>{reading.message}</p>
-      </Notice>
+      </AlertNotice>
     );
   }
   const {source, recording, record} = reading;

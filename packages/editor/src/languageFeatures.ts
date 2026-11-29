@@ -22,7 +22,7 @@ import {createElement} from 'react';
 import {flushSync} from 'react-dom';
 import {createRoot} from 'react-dom/client';
 
-import {HoverActions} from '#/HoverActions.tsx';
+import {DefinitionHoverActions} from '#/DefinitionHoverActions.tsx';
 import {
   dismissDocsOnEscape,
   readPlainText,
@@ -31,6 +31,7 @@ import {
 } from '#/languageDocs.ts';
 import {languageKeymap} from '#/languageKeymap.ts';
 import {computeEditorKey, SHORTCUTS, UNNAMED_EDITOR_KEYS} from '#/shortcuts.ts';
+import {SymbolHoverActions} from '#/SymbolHoverActions.tsx';
 import {openReferencesAt} from '#/symbolReferences.ts';
 import {openRenameAt} from '#/symbolRename.ts';
 import {defineTooltipField} from '#/tooltipField.ts';
@@ -590,23 +591,25 @@ function renderSymbolHover(
   const actions = document.createElement('div');
   actions.className = 'cm-typerion-symbol-actions';
   const buttons = createRoot(actions);
+  const onDefinition = (): void => {
+    close();
+    followDefinition(view, hover.from, service, announce);
+  };
   flushSync(() => {
     buttons.render(
-      createElement(HoverActions, {
-        mode: actionMode,
-        onDefinition: () => {
-          close();
-          followDefinition(view, hover.from, service, announce);
-        },
-        onReferences: () => {
-          close();
-          openReferencesAt(view, hover.from);
-        },
-        onRename: () => {
-          close();
-          openRenameAt(view, hover.from);
-        }
-      })
+      actionMode === 'definition'
+        ? createElement(DefinitionHoverActions, {onDefinition})
+        : createElement(SymbolHoverActions, {
+            onDefinition,
+            onReferences: () => {
+              close();
+              openReferencesAt(view, hover.from);
+            },
+            onRename: () => {
+              close();
+              openRenameAt(view, hover.from);
+            }
+          })
     );
   });
   root.append(actions);
