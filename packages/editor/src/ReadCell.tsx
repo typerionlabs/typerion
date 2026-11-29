@@ -199,6 +199,7 @@ function ReadOutput({
     </div>
   );
   const showsValues = renderView === undefined && figure === undefined && cellControls === undefined;
+  const hasOutput = checkHasReadOutput(cell.language, run, renderView, figure, cellControls);
   const inspection = useValueInspection(
     runtime.onInspectValue,
     useRunValue(runtime.runs, notebookRun => notebookRun.load)
@@ -211,7 +212,7 @@ function ReadOutput({
       prepared={prepared}
       turn={turn}
       reason={reason}
-      label="overlay"
+      label={hasOutput ? 'overlay' : 'hidden'}
       className={outputArea}
     >
       <OutputBoundary
@@ -533,6 +534,22 @@ const errorText = css({
 /*
  * Helpers.
  */
+
+function checkHasReadOutput(
+  language: ArticleCell['cell']['language'],
+  run: CellRun,
+  renderView: ((controls: ReactNode) => ReactNode) | undefined,
+  figure: ReactNode,
+  controls: ReactNode
+): boolean {
+  if (language === 'md' || renderView !== undefined || controls !== undefined) {
+    return true;
+  }
+  if (run.status === 'idle' && run.completedRevision === 0) {
+    return false;
+  }
+  return figure !== undefined || run.logs.length > 0 || run.exports.length > 0;
+}
 
 /** A blank query shares `rows` for imports. An earlier result stays until its replacement runs. */
 function checkCanShowOutput(cell: ArticleCell['cell'], run: CellRun, parts: readonly ReadPart[]): boolean {

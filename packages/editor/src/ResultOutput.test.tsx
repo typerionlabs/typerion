@@ -58,6 +58,35 @@ const STATES: readonly {readonly name: string; readonly run: CellRun; readonly r
  * Tests.
  */
 
+test('a surface with no output omits its caption, accessible description and stale announcement', async () => {
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  announce('Ready.');
+  await observeDeferredSpeech();
+  const speech = recordLiveSpeech();
+  onTestFinished(speech.stop);
+  const draw = (run: CellRun, content: 'shown' | 'empty') => (
+    <ResultOutput cellName="a" run={run} label={content === 'shown' ? 'overlay' : 'hidden'}>
+      {content === 'shown' && <p>110</p>}
+    </ResultOutput>
+  );
+  const screen = await render(draw(GOOD, 'empty'));
+  const output = screen.getByRole('region', {name: 'Output of cell a'}).element();
+  await screen.rerender(draw({...GOOD, outdated: 'code'}, 'empty'));
+  await observeDeferredSpeech();
+  expect(output.textContent).toBe('');
+  expect(output).not.toHaveAccessibleDescription();
+  expect(output.getBoundingClientRect().height).toBe(0);
+  expect(speech.read()).toEqual([]);
+  await screen.rerender(draw({...GOOD, outdated: 'code'}, 'shown'));
+  await observeDeferredSpeech();
+  expect(output.querySelector('[data-output-label]')!.textContent).toBe('Output · Code changed');
+  expect(output).toHaveAccessibleDescription('This cell’s code changed since this output was made.');
+  expect(speech.read()).toEqual(['Cell a. This cell’s code changed since this output was made.']);
+});
+
 test('a published result is labeled through its first live replacement and a failed replacement', async () => {
   const recorded = RECORDED.cells.get('a')!;
   const draw = (run: CellRun) => (

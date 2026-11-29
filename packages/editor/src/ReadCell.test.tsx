@@ -5,6 +5,7 @@ import {render} from 'vitest-browser-react';
 import {idleRuntime} from '#/notebookArticle.fixture.tsx';
 import {ReadCell} from '#/ReadCell.tsx';
 import {IDLE_RUN} from '#/runStates.ts';
+import type {CellRun} from '#/runStates.ts';
 import type {ReaderCell, ReaderProblem} from '#/types/reader.ts';
 
 /*
@@ -19,6 +20,44 @@ const PROBLEMS: readonly ReaderProblem[] = [
 /*
  * Tests.
  */
+
+test.each([
+  {language: 'ts', source: ''},
+  {language: 'ts', source: 'void 0;'},
+  {language: 'py', source: 'pass'},
+  {language: 'r', source: 'invisible()'},
+  {language: 'sql', source: ''}
+] as const)(
+  'an empty $language reader output from "$source" has no label, flag or height throughout a run',
+  async ({language, source}) => {
+    const runtime = idleRuntime();
+    const screen = await render(
+      <ol>
+        <ReadCell
+          entry={{id: 'empty', cell: {name: 'empty', language, source}}}
+          prepared={undefined}
+          marks={{citations: new Map(), notes: new Map()}}
+          problems={[]}
+          runtime={runtime}
+        />
+      </ol>
+    );
+    const states: readonly CellRun[] = [
+      IDLE_RUN,
+      {...IDLE_RUN, status: 'running'},
+      {...IDLE_RUN, status: 'finished', completedRevision: 1},
+      {...IDLE_RUN, status: 'finished', completedRevision: 1, outdated: 'code'},
+      {...IDLE_RUN, status: 'running', completedRevision: 1}
+    ];
+    for (const state of states) {
+      runtime.runs.update(run => ({...run, cells: new Map([['empty', state]])}));
+      await expect.poll(() => screen.container.textContent).toBe('');
+      expect(screen.container.querySelector('[data-output-label]')).toBeNull();
+      expect(screen.container.querySelector('[aria-describedby]')).toBeNull();
+      expect(screen.container.querySelector('ol')!.getBoundingClientRect().height).toBe(0);
+    }
+  }
+);
 
 test('a blank query keeps an earlier result until its empty source has run, then leaves no output', async () => {
   const runtime = idleRuntime();

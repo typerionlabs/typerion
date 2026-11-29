@@ -250,8 +250,10 @@ dimming. After the existing 250 ms typing pause, the caption says “Code change
 input, such as “days changed”. Several inputs use “days and 2 more changed”, counted once in notebook
 order, including changes through other inputs. A deleted input says “days removed”.
 Failed, stopped, skipped and held replacements say “Previous result”. Their reason stays in the header
-and the output message. A first run says “Not ready”, and an idle cell says “Not run”. Empty and failed
-first results keep plain “Output”, because the area below already explains them.
+and the output message. In Edit, a first run says “Not ready”, and an idle cell says “Not run”. Empty
+and failed first results keep plain “Output”, because the area below already explains them.
+In Preview and published pages, a cell with no output has no label, flag or description and no output
+height. This includes never-run cells, first runs with nothing to show yet, and completed empty results.
 The word “Output” never shrinks or moves. Only the flag truncates, with the full reason in the output’s
 accessible description. Fresh text has no label. A stale text caption sits inside the existing top
 padding, without adding a row or moving prose. Source changes use the existing page announcer once per
@@ -261,8 +263,8 @@ status through the header. Fast input-driven reruns keep the last completion tim
 after the burst stops. A rerun of a previously slow cell shows progress immediately. A previously
 fast cell shows progress if its rerun reaches 300 ms. Once progress is visible, completion replaces
 it with the new result, without a settling delay.
-Empty results reserve the run hint's wrapped height, so hydration and a quick first run do not move
-the following cell.
+In Edit, empty results reserve the run hint's wrapped height, so hydration and a quick first run do not
+move the following cell.
 Published results stay labeled after a failed first live replacement, until a successful run replaces them.
 `Editor/Output label` in Storybook shows each output state with the real cell component.
 

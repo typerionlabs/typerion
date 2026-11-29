@@ -1,7 +1,7 @@
 import type {CellLanguage} from '@typerionlabs/format';
 import {announce} from '@typerionlabs/ui';
 import {useEffect, useId, useRef} from 'react';
-import type {ReactNode} from 'react';
+import type {ComponentProps, ReactNode} from 'react';
 
 import {HELD_OUTPUT} from '#/lib/controlAnchors.ts';
 import type {CellRun, CellTurn} from '#/runStates.ts';
@@ -40,13 +40,15 @@ export function ResultOutput({
   readonly language?: CellLanguage | undefined;
   readonly prepared?: PreparedTemplate | undefined;
   readonly turn?: CellTurn;
-  readonly label: 'heading' | 'overlay';
+  /** Hidden when a reader has no output to label. */
+  readonly label: 'heading' | 'overlay' | 'hidden';
   readonly className?: string;
   readonly children: ReactNode;
 }) {
   const descriptionId = useId();
-  const state = describeResultOutput(run, reason, turn, language, prepared);
+  const state = describeResultOutput(run, reason, turn, language, prepared, label);
   const description = state?.description;
+  const hasLabel = label !== 'hidden' && (state !== undefined || language !== 'md');
   useSpokenFreshness(cellName, state?.freshness);
   return (
     <section
@@ -55,7 +57,7 @@ export function ResultOutput({
       aria-describedby={description === undefined ? undefined : descriptionId}
       {...HELD_OUTPUT}
     >
-      {(state !== undefined || language !== 'md') && (
+      {hasLabel && (
         <span
           className={cx(
             resultLabel,
@@ -156,18 +158,14 @@ function describeResultOutput(
   reason: string | undefined,
   turn: CellTurn,
   language: CellLanguage | undefined,
-  prepared: PreparedTemplate | undefined
+  prepared: PreparedTemplate | undefined,
+  label: ComponentProps<typeof ResultOutput>['label']
 ): OutputLabel | undefined {
+  if (label === 'hidden') {
+    return undefined;
+  }
   if (!checkHasRetainedResult(run, language, prepared)) {
-    if (language === 'md') {
-      return undefined;
-    }
-    if (run.status === 'running' || turn !== 'not queued') {
-      return {flag: 'Not ready', description: 'This cell is running for the first time.'};
-    }
-    return run.status === 'idle'
-      ? {flag: 'Not run', description: 'Run this cell to make its output.'}
-      : undefined;
+    return describeFirstOutput(run, turn, language);
   }
   if (run.status === 'running' || turn !== 'not queued') {
     return {flag: 'Updating…', description: 'The previous output stays visible while this cell runs.'};
@@ -177,6 +175,22 @@ function describeResultOutput(
     return {flag: 'Previous result', description: `${previous} This is the previous output.`};
   }
   return describeChangedInputs(run.outdated, reason);
+}
+
+function describeFirstOutput(
+  run: CellRun,
+  turn: CellTurn,
+  language: CellLanguage | undefined
+): OutputLabel | undefined {
+  if (language === 'md') {
+    return undefined;
+  }
+  if (run.status === 'running' || turn !== 'not queued') {
+    return {flag: 'Not ready', description: 'This cell is running for the first time.'};
+  }
+  return run.status === 'idle'
+    ? {flag: 'Not run', description: 'Run this cell to make its output.'}
+    : undefined;
 }
 
 function describeChangedInputs(
