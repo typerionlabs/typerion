@@ -52,8 +52,61 @@ const MathStyles = lazy(() => import('#/MathStyles.tsx').then(module => ({defaul
  */
 
 /** Editable prose preserves last-good formulas and diagrams while source changes. */
-export function TextProse(props: Parameters<typeof useProseSurface>[0]) {
-  return useProseSurface(props, 'editing');
+export function TextProse(props: Omit<Parameters<typeof ProseSurface>[0], 'mode' | 'parts'>) {
+  return <ProseSurface {...props} mode="editing" />;
+}
+
+/** Safe prose aligns ordered run values by expression and occurrence as its source changes. */
+export function ProseSurface({
+  source,
+  output,
+  marks,
+  anchorPrefix,
+  prepared,
+  onTemplateChange,
+  mode,
+  parts = 'all'
+}: {
+  readonly source: string;
+  readonly output?: TextRunOutput;
+  readonly marks?: TextMarks;
+  readonly anchorPrefix?: string;
+  /** Only a trusted build-time template for this exact source, never notebook-authored HTML. */
+  readonly prepared?: PreparedTemplate;
+  readonly onTemplateChange?: (template: PreparedTextTemplate | undefined) => void;
+  readonly mode: 'article' | 'editing';
+  readonly parts?: TextTemplateParts;
+}) {
+  // Preserve the surface's original execution without adding a per-prop cache to a reader's first load.
+  'use no memo';
+  const namespace = useId();
+  const {template, problem} = usePreparedText(source, prepared, mode, onTemplateChange);
+  const root = useTextAnchorNavigation(template, problem);
+  const prefix = anchorPrefix ?? namespace;
+  const displayedParts = mode === 'article' || parts === 'notes' ? parts : undefined;
+  const diagrams = useTextDiagrams(template, output, marks, prefix, displayedParts);
+  if (problem !== undefined || template === undefined) {
+    return <TextProseFallback source={source} problem={problem} parts={parts} />;
+  }
+  const shownDiagrams = computeShownDiagrams(diagrams, mode);
+  const html = fillTextTemplate(template, output, marks, shownDiagrams, prefix, displayedParts);
+  const hasMath = template.slots.some(slot => 'formula' in slot);
+  // This HTML comes only from our html:false Markdown renderer, fixed wrappers and sanitized SVG images.
+  return (
+    <>
+      {hasMath && (
+        <Suspense>
+          <MathStyles />
+        </Suspense>
+      )}
+      <div
+        ref={root}
+        data-text-prose=""
+        data-stale={template.source !== source}
+        dangerouslySetInnerHTML={{__html: html}}
+      />
+    </>
+  );
 }
 
 function TextProseFallback({
@@ -91,59 +144,6 @@ function computeShownDiagrams(
 /*
  * Hooks.
  */
-
-/** Safe prose aligns ordered run values by expression and occurrence as its source changes. */
-export function useProseSurface(
-  {
-    source,
-    output,
-    marks,
-    anchorPrefix,
-    prepared,
-    onTemplateChange
-  }: {
-    readonly source: string;
-    readonly output?: TextRunOutput;
-    readonly marks?: TextMarks;
-    readonly anchorPrefix?: string;
-    /** Only a trusted build-time template for this exact source, never notebook-authored HTML. */
-    readonly prepared?: PreparedTemplate;
-    readonly onTemplateChange?: (template: PreparedTextTemplate | undefined) => void;
-  },
-  mode: 'article' | 'editing',
-  parts: TextTemplateParts = 'all'
-) {
-  // Preserve the surface's original execution without adding a per-prop cache to a reader's first load.
-  'use no memo';
-  const namespace = useId();
-  const {template, problem} = usePreparedText(source, prepared, mode, onTemplateChange);
-  const root = useTextAnchorNavigation(template, problem);
-  const prefix = anchorPrefix ?? namespace;
-  const displayedParts = mode === 'article' || parts === 'notes' ? parts : undefined;
-  const diagrams = useTextDiagrams(template, output, marks, prefix, displayedParts);
-  if (problem !== undefined || template === undefined) {
-    return <TextProseFallback source={source} problem={problem} parts={parts} />;
-  }
-  const shownDiagrams = computeShownDiagrams(diagrams, mode);
-  const html = fillTextTemplate(template, output, marks, shownDiagrams, prefix, displayedParts);
-  const hasMath = template.slots.some(slot => 'formula' in slot);
-  // This HTML comes only from our html:false Markdown renderer, fixed wrappers and sanitized SVG images.
-  return (
-    <>
-      {hasMath && (
-        <Suspense>
-          <MathStyles />
-        </Suspense>
-      )}
-      <div
-        ref={root}
-        data-text-prose=""
-        data-stale={template.source !== source}
-        dangerouslySetInnerHTML={{__html: html}}
-      />
-    </>
-  );
-}
 
 function usePreparedText(
   source: string,
