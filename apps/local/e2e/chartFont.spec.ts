@@ -81,10 +81,32 @@ type PythonWidths = v.InferOutput<typeof pythonWidthsSchema>;
  * Tests.
  */
 
-test('R and Matplotlib draw words at the widths their real renderers measured', async ({page}, testInfo) => {
+test('R and Matplotlib draw words at the widths their real renderers measured', async ({
+  context,
+  page
+}, testInfo) => {
   test.setTimeout(NATIVE_TEST_MS);
+  await context.addInitScript(() => {
+    if (location.hostname.endsWith('.localhost')) {
+      document.cookie = 'chart-font-probe=notebook; Path=/; SameSite=None; Secure';
+    }
+  });
+  const fontRequests = new Map<string, Promise<Record<string, string>>>();
+  context.on('request', request => {
+    if (/\/assets\/typerion-sans-latin-(400|600)-[^/]+\.woff$/.test(new URL(request.url()).pathname)) {
+      fontRequests.set(request.url(), request.allHeaders());
+    }
+  });
   const errors = collectErrors(page);
   await openNotebookText(page, 'native-fonts.typerion.md', NATIVE_NOTEBOOK);
+  await expect
+    .poll(() =>
+      page
+        .frameLocator('iframe[title="Notebook runtime"]')
+        .locator('html')
+        .evaluate(() => document.cookie)
+    )
+    .toBe('chart-font-probe=notebook');
   await runCell(page, 'rfont');
   const rChart = figureOf(page, 'rfont');
   await expect(rChart.locator('svg[aria-label="R"] text').first()).toBeAttached({timeout: FIRST_RUN_MS});
@@ -138,6 +160,8 @@ test('R and Matplotlib draw words at the widths their real renderers measured', 
     expect(Math.abs(drawn[word] / measured[word] - 1), `Matplotlib's "${word}"`).toBeLessThan(FIT_TOLERANCE);
   }
   expect(errors).toEqual([]);
+  const sentFontHeaders = await Promise.all(fontRequests.values());
+  expect(sentFontHeaders.map(headers => headers.cookie)).toEqual([undefined, undefined]);
   await testInfo.attach('native-font-widths', {
     body: JSON.stringify({r: rFits, python: {measured, drawn}}),
     contentType: 'application/json'

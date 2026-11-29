@@ -19,7 +19,8 @@ const SHARED_NAME_PATTERN = /^[^`\p{Cc}]+$/u;
 export function createRLane(events: LaneEvents, openRuntimeFilesPort?: () => MessagePort | undefined): RLane {
   return createWorkerLane(
     {
-      startWorker: () => new Worker(new URL('./rWorker.ts', import.meta.url), {type: 'module'}),
+      startWorker: () =>
+        new Worker(new URL('./rWorker.ts', import.meta.url), {type: 'module', credentials: 'omit'}),
       disposal: 'close',
       languageName: 'R',
       sharedNamePattern: SHARED_NAME_PATTERN,

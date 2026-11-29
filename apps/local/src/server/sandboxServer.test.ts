@@ -70,9 +70,11 @@ test('each network’s pages take only the app on that network as their parent',
   try {
     const local = await readRuntimePage(`abc.localhost:${sandboxPort}`, sandboxPort);
     expect(local.policy).toContain(`frame-ancestors http://127.0.0.1:${appPort}`);
+    expect(local.agentCluster).toBe('?1');
     expect(local.body).not.toContain(TAILNET_HOSTNAME);
     const tailnet = await readRuntimePage(`${TAILNET_HOSTNAME}:${sandboxPort}`, sandboxPort);
     expect(tailnet.policy).toContain(`frame-ancestors https://${TAILNET_HOSTNAME}:${appPort}`);
+    expect(tailnet.agentCluster).toBe('?1');
     expect(tailnet.body).toContain(`https://${TAILNET_HOSTNAME}:${appPort}`);
     expect(tailnet.body).not.toContain(`http://127.0.0.1:${appPort}`);
   } finally {
@@ -117,7 +119,7 @@ async function findFreePort(): Promise<number> {
 function readRuntimePage(
   host: string,
   port: number
-): Promise<{readonly policy: string; readonly body: string}> {
+): Promise<{readonly policy: string; readonly agentCluster: string; readonly body: string}> {
   return new Promise((resolve, reject) => {
     const outgoing = request({host: '127.0.0.1', port, path: '/runtime.html', headers: {host}}, response => {
       const chunks: Buffer[] = [];
@@ -125,6 +127,7 @@ function readRuntimePage(
       response.on('end', () => {
         resolve({
           policy: String(response.headers['content-security-policy'] ?? ''),
+          agentCluster: String(response.headers['origin-agent-cluster'] ?? ''),
           body: Buffer.concat(chunks).toString('utf8')
         });
       });

@@ -90,7 +90,7 @@ async def prepare_matplotlib():
     _prepare_matplotlib_backend(matplotlib)
 
     for face in _chart_config['fonts']:
-        response = await pyfetch(face['url'])
+        response = await pyfetch(face['url'], credentials='omit')
         if not response.ok:
             raise RuntimeError('The chart font could not load: ' + face['file'])
         font = TTFont(io.BytesIO(await response.bytes()))

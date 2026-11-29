@@ -1,8 +1,8 @@
 /*
- * The pinned runtime files a shared origin may serve to every notebook's sandbox. Browsers key their
- * HTTP cache by site, so a notebook on a site of its own downloads Pyodide and webR again, unless one
- * origin serves them to all. Each file keeps the URL and SHA-256 its runtime pins, and both ends check
- * its bytes against that hash, so a fault on the shared origin can never feed a runtime other bytes.
+ * Notebooks have separate sandbox origins but share one site on the hosted domain. A shared runtime
+ * files origin gives Python and R stable file URLs and one fetching frame even when notebook origins
+ * fall into different cache partitions. Both ends check each file's pinned SHA-256, so a fault on the
+ * shared origin cannot feed a runtime other bytes.
  */
 
 import {PYODIDE_CORE_FILES, PYODIDE_URL, PYODIDE_VERSION} from '@typerionlabs/python/distribution';

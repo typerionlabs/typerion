@@ -92,7 +92,10 @@ export function createRPackageChecker(
  * @throws When the Worker can't read it.
  */
 export async function readPackageIndexInWorker(): Promise<ReadonlyMap<string, string>> {
-  const worker = new Worker(new URL('./rPackageIndexWorker.ts', import.meta.url), {type: 'module'});
+  const worker = new Worker(new URL('./rPackageIndexWorker.ts', import.meta.url), {
+    type: 'module',
+    credentials: 'omit'
+  });
   try {
     return await new Promise((resolve, reject) => {
       worker.addEventListener('message', event => {

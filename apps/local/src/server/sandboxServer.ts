@@ -147,6 +147,7 @@ function serveSandboxRequest(
     readonly sites: ReadonlyMap<SandboxNetwork, SandboxSite>;
   }
 ): void {
+  response.setHeader('Origin-Agent-Cluster', '?1');
   const sandboxRequest = readSandboxRequest(
     request.headers.host,
     request.url ?? '/',

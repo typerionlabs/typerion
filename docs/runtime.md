@@ -2,6 +2,16 @@
 
 Contributor reference for the behavior of the current implementation. For notebook-writing instructions, start with the [author guide](../packages/library/src/guide/start.md).
 
+## Sandbox origins and credentials
+
+Sandbox and shared runtime-files responses send `Origin-Agent-Cluster: ?1`. This opts browsers such
+as Firefox into origin-keyed agent clusters. It is a resource-isolation hint, not a guarantee of a
+separate process. It does not enable cross-origin isolation or change the content security policy.
+
+Python chart-font fetches and the runtime's module-worker loads omit credentials. Author fetches
+keep their own credential options. Browser-managed frame, script and CSS-font loads can still carry
+eligible cookies. The local sandbox servers neither inspect cookies nor set them.
+
 ## View browser globals
 
 Cell code and its packages run in a hidden runtime frame. The shared browser-global bridge keeps

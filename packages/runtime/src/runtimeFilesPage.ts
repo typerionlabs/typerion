@@ -1,7 +1,7 @@
 /*
- * The page on the shared runtime files origin. The app frames it once and hands it a port for each
- * sandbox frame. It reads files only from its own origin, so the browser caches each one once for every
- * notebook rather than once per notebook's site.
+ * Notebooks have separate sandbox origins but share one site on the hosted domain. This page gives
+ * them one fetching origin and stable file URLs across notebook changes, including when their cache
+ * partitions differ. The app hands it a port for each sandbox, and it reads only its own files.
  */
 
 import * as v from 'valibot';

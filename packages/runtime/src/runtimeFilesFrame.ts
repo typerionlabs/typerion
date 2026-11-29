@@ -1,7 +1,7 @@
 /*
- * The shared runtime files origin's frame on the app's page: a hidden frame that hands every notebook's
- * sandbox the Python and R files, so a browser that keys its cache by site keeps each file once. It is
- * made only when a notebook first starts Python or R, never with the page, and once per page.
+ * Notebooks have separate sandbox origins but share one site on the hosted domain. One shared runtime
+ * files frame keeps their Python and R reads on stable URLs in one cache partition. It starts only
+ * when Python or R first needs it, so other notebooks pay no loading cost.
  */
 
 import {RUNTIME_FILES_PAGE_PATH} from '#/frames.ts';

@@ -86,6 +86,7 @@ export async function startRuntimeFilesServer(
   }
   const files = new Map<string, ServedFile>([[RUNTIME_FILES_PAGE_PATH, readPage({appOrigins})]]);
   const handler = (request: IncomingMessage, response: ServerResponse): void => {
+    response.setHeader('Origin-Agent-Cluster', '?1');
     if (request.headers.host !== host) {
       response.writeHead(MISDIRECTED).end();
       return;

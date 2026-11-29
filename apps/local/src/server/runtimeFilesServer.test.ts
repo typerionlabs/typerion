@@ -52,6 +52,7 @@ test('starts with no network, serving its page to the app on either network, and
     await downloads;
     const page = await readPath(host, port, '/runtime-files.html');
     expect(page.status).toBe(200);
+    expect(page.agentCluster).toBe('?1');
     expect(page.policy).toContain(
       `frame-ancestors http://127.0.0.1:${APP_PORT} https://${TAILNET_HOSTNAME}:${APP_PORT}`
     );
@@ -82,14 +83,15 @@ function readPath(
   host: string,
   port: number,
   path: string
-): Promise<{readonly status: number | undefined; readonly policy: string}> {
+): Promise<{readonly status: number | undefined; readonly policy: string; readonly agentCluster: string}> {
   return new Promise((resolve, reject) => {
     const outgoing = request({host: '127.0.0.1', port, path, headers: {host}}, response => {
       response.resume();
       response.on('end', () => {
         resolve({
           status: response.statusCode,
-          policy: String(response.headers['content-security-policy'] ?? '')
+          policy: String(response.headers['content-security-policy'] ?? ''),
+          agentCluster: String(response.headers['origin-agent-cluster'] ?? '')
         });
       });
     });

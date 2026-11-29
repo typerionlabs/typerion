@@ -1,7 +1,7 @@
 /*
- * The shared runtime files origin: Python and R get their pinned files from one origin for every
- * notebook, so a browser that keys its cache by site downloads each file once, not once per notebook.
- * Each notebook has a sandbox origin of its own here, as on a deployed instance.
+ * Notebooks have separate sandbox origins but share one site on the hosted domain. These localhost
+ * hosts can fall into different cache partitions. A shared runtime files origin gives them stable
+ * file URLs and one fetching frame, so notebook changes can reuse the Python and R downloads.
  */
 
 import {mkdtempSync, rmSync} from 'node:fs';

@@ -20,7 +20,8 @@ export function createPythonLane(
 ): ChartLane {
   return createWorkerLane(
     {
-      startWorker: () => new Worker(new URL('./pythonWorker.ts', import.meta.url), {type: 'module'}),
+      startWorker: () =>
+        new Worker(new URL('./pythonWorker.ts', import.meta.url), {type: 'module', credentials: 'omit'}),
       disposal: 'terminate',
       languageName: 'Python',
       sharedNamePattern: IDENTIFIER_PATTERN,
