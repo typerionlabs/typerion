@@ -1,5 +1,5 @@
-import {NoticeFrame} from '#/Notice.tsx';
-import type {NoticeContentProps} from '#/Notice.tsx';
+import {NoticeFrame} from '#/NoticeFrame.tsx';
+import type {NoticeContentProps} from '#/NoticeFrame.tsx';
 
 /*
  * Types.

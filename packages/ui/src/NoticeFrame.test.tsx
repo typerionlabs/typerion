@@ -4,7 +4,7 @@ import {render} from 'vitest-browser-react';
 import {page} from 'vitest/browser';
 
 import {Button} from '#/Button.tsx';
-import {NoticeFrame} from '#/Notice.tsx';
+import {NoticeFrame} from '#/NoticeFrame.tsx';
 
 /*
  * Constants.
