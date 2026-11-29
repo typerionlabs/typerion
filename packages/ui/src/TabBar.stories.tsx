@@ -1,7 +1,7 @@
 import type {Meta, StoryObj} from '@storybook/react-vite';
 import {userEvent, within} from 'storybook/test';
 
-import {Example, focusByKeyboard, Row} from '#/storybook.fixture.tsx';
+import {focusByKeyboard} from '#/storybook.fixture.tsx';
 import {TabBar} from '#/TabBar.tsx';
 
 /*
@@ -47,19 +47,3 @@ export const Hovered: Story = {
 };
 
 export const Focused: Story = {play: focusByKeyboard};
-
-/** Branch-only candidates, sharing the same selection and keyboard behavior. */
-export const HoverCandidates: Story = {
-  render: args => (
-    <Row>
-      <Example label="A · Hover tint">
-        <TabBar {...args} />
-      </Example>
-      <Example label="B · Neutral underline">
-        <div data-tab-hover="underline">
-          <TabBar {...args} />
-        </div>
-      </Example>
-    </Row>
-  )
-};

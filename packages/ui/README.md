@@ -17,12 +17,12 @@ control chooses the variant at runtime.
 
 ## Tab bars
 
-`TabBar` keeps native radio selection and CSS-switched panels working before hydration. This review
-branch compares two hover candidates: A uses `hoverTint` with rounded top corners, leaving the bar's
-baseline square. B uses a one-pixel `text.muted` underline on unselected tabs. Set
-`data-tab-hover="underline"` on an ancestor to try B, or use the Hover candidates story. Both strengthen
-`text.muted` to `text`, keep the default cursor, and gate hover to devices that hover. Forced colors
-replace A's tint with a dotted neutral contour. Keyboard focus keeps its solid inset `focusRing`.
+`TabBar` keeps native radio selection and CSS-switched panels working before hydration. Unselected
+tabs use `hoverTint` and strengthen `text.muted` to `text`, with no hover fill on the selected tab.
+This review branch compares fully rounded `radii.control` corners with sharp corners, both filling
+the slot through the baseline. `TINT_SHAPE` in `TabBar.tsx` picks the default. There is no hover line
+or fade on selection. Hover is gated to devices that hover. Forced colors replace the tint with a
+dotted neutral contour. Keyboard focus keeps its solid inset `focusRing`.
 After hydration, one decorative selection underline slides with `durations.short` (150 ms) and the
 `out` easing. Reduced motion jumps immediately. The selection underline uses an `accent` border,
 which maps to a system color under forced colors.
@@ -32,6 +32,8 @@ box throughout the underline's motion. Tabs wrap when space runs out and retain 
 through the shared invisible touch reach. Selection changes, including native arrow keys and optional
 controlled `value`/`onChange`, reposition the indicator. Resizing jumps to the new geometry. The native
 selected border supplies first paint and the no-script fallback.
+Adjacent tabs have no inline gap. Each owns half the former gap in its padding, except at the
+outer edges, preserving label positions and the bar's box. The underline measures the whole slot.
 
 ## Sheets
 

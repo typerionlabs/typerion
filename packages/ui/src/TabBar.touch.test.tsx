@@ -17,10 +17,10 @@ const HIT_EDGE_INSET_PX = 1;
  * Tests.
  */
 
-for (const candidate of ['tint', 'underline'] as const) {
-  test(`${candidate} touch chooses a tab without leaving hover behind`, async () => {
+for (const shape of ['rounded', 'sharp'] as const) {
+  test(`${shape} touch chooses a tab without leaving hover behind`, async () => {
     const screen = await render(
-      <div data-tab-hover={candidate} style={{width: 320}}>
+      <div style={{width: 320, padding: TOUCH_TARGET_PX}}>
         <TabBar
           label="Editors"
           defaultValue="ts"
@@ -33,6 +33,7 @@ for (const candidate of ['tint', 'underline'] as const) {
       </div>
     );
     const bar = screen.getByRole('radiogroup').element();
+    bar.parentElement!.setAttribute('data-tab-tint-shape', shape);
     const indicator = bar.querySelector('[data-tab-indicator]')!;
     for (const label of ['CSS', 'HTML', 'TS']) {
       const input = screen.getByRole('radio', {name: label});
@@ -56,10 +57,10 @@ for (const candidate of ['tint', 'underline'] as const) {
         await tapFinger(screen.getByRole('radio', {name: 'HTML'}).element().closest('label')!);
         const box = face.getBoundingClientRect();
         const point = {
-          x: box.left + box.width / 2 + reach.width / 2 - HIT_EDGE_INSET_PX,
+          x: box.right - reach.width + HIT_EDGE_INSET_PX,
           y: box.top + box.height / 2
         };
-        expect(point.x).toBeGreaterThan(box.right);
+        expect(point.x).toBeLessThan(box.left);
         await pressMouse(point);
         await releaseMouse(point);
         await expect.element(input).toBeChecked();

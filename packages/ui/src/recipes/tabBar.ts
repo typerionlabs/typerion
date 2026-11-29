@@ -28,20 +28,6 @@ const HOVER_FEEDBACK = {
       outlineColor: 'text.muted',
       outlineOffset: 'focusRing.inside'
     }
-  },
-  '[data-tab-hover="underline"] &': {
-    bgImage: 'none',
-    '&:not(:has(input:checked))::before': {
-      content: '""',
-      position: 'absolute',
-      insetInline: '0',
-      bottom: 'calc(-1 * token(borderWidths.underline))',
-      borderBlockEndWidth: 'control',
-      borderBlockEndStyle: 'solid',
-      borderBlockEndColor: 'text.muted',
-      pointerEvents: 'none'
-    },
-    _highContrast: {'&:not(:has(input:focus-visible))': {outline: 'none'}}
   }
 } as const;
 
@@ -63,7 +49,7 @@ export const tabBarRecipe = defineSlotRecipe({
     bar: {
       display: 'flex',
       flexWrap: 'wrap',
-      gap: 'tab.gap',
+      rowGap: 'tab.gap',
       borderBlockEndWidth: 'control',
       borderBlockEndStyle: 'solid',
       borderBlockEndColor: 'border'
@@ -75,6 +61,13 @@ export const tabBarRecipe = defineSlotRecipe({
       gap: 'tab.badgeGap',
       paddingBlock: 'tab.block',
       paddingInline: 'tab.inline',
+      // Each neighbour owns half the former gap, keeping every label at its original position.
+      '&:not(:first-of-type)': {
+        paddingInlineStart: 'calc(token(spacing.tab.inline) + token(spacing.tab.gap) / 2)'
+      },
+      '&:not(:last-of-type)': {
+        paddingInlineEnd: 'calc(token(spacing.tab.inline) + token(spacing.tab.gap) / 2)'
+      },
       marginBlockEnd: 'calc(-1 * token(borderWidths.control))',
       fontFamily: 'body',
       fontSize: 'tab',
@@ -83,10 +76,12 @@ export const tabBarRecipe = defineSlotRecipe({
       borderBlockEndStyle: 'solid',
       borderBlockEndColor: 'transparent',
       cursor: 'default',
-      borderStartStartRadius: 'control',
-      borderStartEndRadius: 'control',
-      ':not([data-placed]) > &': {_nativeHover: HOVER_FEEDBACK},
-      _hover: HOVER_FEEDBACK,
+      borderRadius: 'control',
+      '[data-tab-tint-shape="sharp"] &': {borderRadius: '0'},
+      '&:not(:has(input:checked))': {
+        ':not([data-placed]) > &': {_nativeHover: HOVER_FEEDBACK},
+        _hover: HOVER_FEEDBACK
+      },
       '&:has(input:checked)': {color: 'text', borderBlockEndColor: 'accent'},
       '[data-placed] &:has(input:checked)': {borderBlockEndColor: 'transparent'},
       // System tokens already supply the ink. Preserve transparent borders on unselected tabs.
@@ -100,6 +95,19 @@ export const tabBarRecipe = defineSlotRecipe({
       _pointerCoarse: {
         minHeight: 'touchTarget',
         '&::after': TOUCH_REACH,
+        // Short outer tabs extend away from their neighbours now that the slots meet.
+        '&:first-of-type::after': {
+          insetInlineStart: 'auto',
+          insetInlineEnd: '0',
+          width: 'pct100',
+          minWidth: 'touchTarget'
+        },
+        '&:last-of-type::after': {
+          insetInlineStart: '0',
+          insetInlineEnd: 'auto',
+          width: 'pct100',
+          minWidth: 'touchTarget'
+        },
         '& > span[id]': {position: 'relative', zIndex: 'lifted'}
       }
     },
