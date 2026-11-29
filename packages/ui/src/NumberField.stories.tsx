@@ -3,7 +3,7 @@ import {useState} from 'react';
 
 import {NumberField} from '#/NumberField.tsx';
 import type {NumberFieldProps} from '#/NumberField.tsx';
-import {focusByKeyboard, Row} from '#/storybook.fixture.tsx';
+import {focusByKeyboard} from '#/storybook.fixture.tsx';
 
 /*
  * Constants.
@@ -22,17 +22,6 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
-
-/** Two fields as a range, either end left open while empty. */
-export const Range: Story = {
-  parameters: {controls: {disable: true}},
-  render: () => (
-    <Row>
-      <ControlledNumberField label="From" value={1.5} onChange={() => undefined} />
-      <ControlledNumberField label="to" value={undefined} onChange={() => undefined} />
-    </Row>
-  )
-};
 
 export const Focused: Story = {play: focusByKeyboard};
 
