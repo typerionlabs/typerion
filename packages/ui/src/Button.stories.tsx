@@ -1,7 +1,7 @@
 import type {Meta, StoryObj} from '@storybook/react-vite';
 
 import {Button} from '#/Button.tsx';
-import {focusByKeyboard, hoverFirst, pressFirst, Row} from '#/storybook.fixture.tsx';
+import {Example, focusByKeyboard, hoverFirst, pressFirst, Row} from '#/storybook.fixture.tsx';
 import {css} from '#styled-system/css/index.js';
 
 /*
@@ -37,46 +37,73 @@ export const ChangingLabel: Story = {
   args: {children: 'Sign in', pendingLabel: 'Signing in…', isPending: true}
 };
 
-/** Every look at both sizes, at rest and unavailable, and the danger tone for an action that destroys. */
+/** Every look at both sizes, and the danger tone for an action that destroys. */
 export const Looks: Story = {
   parameters: {controls: {disable: true}},
   render: () => (
     <Row>
-      <Button variant="primary">Run all</Button>
-      <Button variant="secondary">Share</Button>
-      <Button variant="quiet">Cancel</Button>
-      <Button variant="insert">+ Text</Button>
-      <Button variant="chip" size="sm">
-        No exports
-      </Button>
-      <Button variant="text">Waiting on stars</Button>
-      <Button variant="primary" size="sm">
-        Run
-      </Button>
-      <Button variant="secondary" size="sm">
-        Share
-      </Button>
-      <Button variant="quiet" size="sm">
-        Cancel
-      </Button>
-      <Button variant="primary" isDisabled>
-        Run all
-      </Button>
-      <Button variant="secondary" isDisabled>
-        Share
-      </Button>
-      <Button variant="quiet" isDisabled>
-        Cancel
-      </Button>
-      <Button tone="danger">Delete</Button>
-      <Button variant="primary" tone="danger">
-        Delete
-      </Button>
-      <Button variant="quiet" tone="danger">
-        Delete
-      </Button>
+      <Example label="Primary, medium">
+        <Button variant="primary">Run all</Button>
+      </Example>
+      <Example label="Secondary, medium">
+        <Button variant="secondary">Share</Button>
+      </Example>
+      <Example label="Quiet, medium">
+        <Button variant="quiet">Cancel</Button>
+      </Example>
+      <Example label="Insert, medium">
+        <Button variant="insert">+ Text</Button>
+      </Example>
+      <Example label="Chip, small">
+        <Button variant="chip" size="sm">
+          No exports
+        </Button>
+      </Example>
+      <Example label="Text, medium">
+        <Button variant="text">Waiting on stars</Button>
+      </Example>
+      <Example label="Primary, small">
+        <Button variant="primary" size="sm">
+          Run
+        </Button>
+      </Example>
+      <Example label="Secondary, small">
+        <Button variant="secondary" size="sm">
+          Share
+        </Button>
+      </Example>
+      <Example label="Quiet, small">
+        <Button variant="quiet" size="sm">
+          Cancel
+        </Button>
+      </Example>
+      <Example label="Secondary, danger">
+        <Button tone="danger">Delete</Button>
+      </Example>
+      <Example label="Primary, danger">
+        <Button variant="primary" tone="danger">
+          Delete
+        </Button>
+      </Example>
+      <Example label="Quiet, danger">
+        <Button variant="quiet" tone="danger">
+          Delete
+        </Button>
+      </Example>
     </Row>
   )
+};
+
+export const Disabled: Story = {args: {isDisabled: true}};
+
+export const FilledDisabled: Story = {
+  name: 'Filled and disabled',
+  args: {variant: 'primary', isDisabled: true}
+};
+
+export const QuietDisabled: Story = {
+  name: 'Quiet and disabled',
+  args: {variant: 'quiet', isDisabled: true}
 };
 
 /**
@@ -88,14 +115,22 @@ export const LongLabels: Story = {
   parameters: {controls: {disable: true}},
   render: () => (
     <div className={css({display: 'grid', gap: 'control.inline', maxWidth: 'form.column'})}>
-      <Button>{LONG_LABEL}</Button>
-      <Button size="sm">{LONG_LABEL}</Button>
-      <Button labelOverflow="truncates">
-        <span>{LONG_LABEL}</span>
-      </Button>
-      <Button size="sm" labelOverflow="truncates">
-        <span>{LONG_LABEL}</span>
-      </Button>
+      <Example label="Wrapping, medium">
+        <Button>{LONG_LABEL}</Button>
+      </Example>
+      <Example label="Wrapping, small">
+        <Button size="sm">{LONG_LABEL}</Button>
+      </Example>
+      <Example label="Truncating, medium">
+        <Button labelOverflow="truncates">
+          <span>{LONG_LABEL}</span>
+        </Button>
+      </Example>
+      <Example label="Truncating, small">
+        <Button size="sm" labelOverflow="truncates">
+          <span>{LONG_LABEL}</span>
+        </Button>
+      </Example>
     </div>
   )
 };

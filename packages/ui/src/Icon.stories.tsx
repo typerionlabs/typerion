@@ -2,7 +2,7 @@ import type {Meta, StoryObj} from '@storybook/react-vite';
 
 import * as glyphs from '#/glyphs.tsx';
 import {Icon} from '#/Icon.tsx';
-import {Row} from '#/storybook.fixture.tsx';
+import {Example, Row} from '#/storybook.fixture.tsx';
 import {css} from '#styled-system/css/index.js';
 
 /*
@@ -34,15 +34,25 @@ export const Sizes: Story = {
   parameters: {controls: {disable: true}},
   render: () => (
     <Row>
-      <Icon glyph={glyphs.settingsGlyph} size="xs" />
-      <Icon glyph={glyphs.settingsGlyph} size="md" />
-      <Icon glyph={glyphs.settingsGlyph} size="xl" />
-      <span className={css({fontSize: 'control'})}>
-        <Icon glyph={glyphs.settingsGlyph} size="label" /> Settings
-      </span>
-      <span>
-        Open <Icon glyph={glyphs.settingsGlyph} size="text" /> settings to choose a theme.
-      </span>
+      <Example label="Extra small">
+        <Icon glyph={glyphs.settingsGlyph} size="xs" />
+      </Example>
+      <Example label="Medium">
+        <Icon glyph={glyphs.settingsGlyph} size="md" />
+      </Example>
+      <Example label="Extra large">
+        <Icon glyph={glyphs.settingsGlyph} size="xl" />
+      </Example>
+      <Example label="Control label">
+        <span className={css({fontSize: 'control'})}>
+          <Icon glyph={glyphs.settingsGlyph} size="label" /> Settings
+        </span>
+      </Example>
+      <Example label="Running text">
+        <span>
+          Open <Icon glyph={glyphs.settingsGlyph} size="text" /> settings to choose a theme.
+        </span>
+      </Example>
     </Row>
   )
 };
@@ -53,7 +63,9 @@ export const Glyphs: Story = {
   render: () => (
     <Row>
       {Object.entries(glyphs).map(([name, glyph]) => (
-        <Icon key={name} glyph={glyph} size="xl" label={name.replace(/Glyph$/, '')} />
+        <Example key={name} label={name}>
+          <Icon glyph={glyph} size="xl" />
+        </Example>
       ))}
     </Row>
   )

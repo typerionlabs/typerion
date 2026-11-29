@@ -2,6 +2,11 @@
 
 Component contracts for workspace consumers. Run `bun run storybook` from the repository root to try the components. See [presentation](../../docs/presentation.md) for app composition and [editor hosts](../../docs/extending.md) for extension points.
 
+## Storybook examples
+
+Give each interaction or lifecycle state its own story. Keep look and size comparisons together,
+with a visible caption for every sample. Each component has one alphabetically sorted entry.
+
 ## Menu labels
 
 `MenuItem` wraps action labels and truncates data labels with `labelOverflow="truncates"`.
