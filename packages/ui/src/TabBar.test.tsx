@@ -109,8 +109,7 @@ test('the native animation clock slides once and ends under the selected tab in 
   expect(indicator.getAnimations()).toEqual([]);
   expect(readIndicatorError(bar)).toBeLessThanOrEqual(TOLERANCE_PX);
   const start = indicator.getBoundingClientRect().left;
-  const panels = [...bar.parentElement!.children];
-  const boxes = panels.map(panel => panel.getBoundingClientRect().toJSON());
+  const box = bar.getBoundingClientRect().toJSON();
   await userEvent.click(screen.getByText('CSS', {exact: true}));
   const motions = indicator.getAnimations();
   expect(
@@ -124,11 +123,12 @@ test('the native animation clock slides once and ends under the selected tab in 
   const target = bar.querySelector('input:checked')!.closest('label')!.getBoundingClientRect().left;
   expect(indicator.getBoundingClientRect().left).toBeGreaterThan(start);
   expect(indicator.getBoundingClientRect().left).toBeLessThan(target);
-  expect(panels.map(panel => panel.getBoundingClientRect().toJSON())).toEqual(boxes);
+  expect(bar.getBoundingClientRect().toJSON()).toEqual(box);
   for (const motion of motions) {
     motion.currentTime = SLIDE_MS;
   }
   expect(readIndicatorError(bar)).toBeLessThanOrEqual(TOLERANCE_PX);
+  expect(bar.getBoundingClientRect().toJSON()).toEqual(box);
 });
 
 test('reduced motion jumps and forced colors retain a structural selection mark', async () => {
@@ -154,7 +154,7 @@ test('reduced motion jumps and forced colors retain a structural selection mark'
 });
 
 for (const direction of ['ltr', 'rtl'] as const) {
-  test(`wrapped ${direction} tabs keep the bar, unequal panels and following content still`, async () => {
+  test(`wrapped ${direction} tabs keep the bar still while panels take their own height`, async () => {
     const tabs = EDITORS.map(tab => ({
       ...tab,
       panel: <div style={{height: tab.value === 'html' ? 120 : 40}}>{tab.panel}</div>
@@ -168,14 +168,17 @@ for (const direction of ['ltr', 'rtl'] as const) {
     const bar = screen.getByRole('radiogroup').element();
     const root = bar.parentElement!;
     const following = screen.getByText('Following cell').element();
-    const readBoxes = () =>
-      [bar, ...root.children, following].map(element => element.getBoundingClientRect().toJSON());
-    const before = readBoxes();
+    const before = bar.getBoundingClientRect().toJSON();
+    const shortHeight = root.getBoundingClientRect().height;
+    const followingTop = following.getBoundingClientRect().top;
     for (const label of ['HTML', 'CSS', 'TypeScript']) {
       await userEvent.click(screen.getByText(label, {exact: true}));
-      expect(readBoxes()).toEqual(before);
+      expect(bar.getBoundingClientRect().toJSON()).toEqual(before);
+      const growth = label === 'HTML' ? 80 : 0;
+      expect(root.getBoundingClientRect().height).toBe(shortHeight + growth);
+      expect(following.getBoundingClientRect().top).toBe(followingTop + growth);
       await expect.poll(() => readIndicatorError(bar)).toBeLessThanOrEqual(TOLERANCE_PX);
-      expect(readBoxes()).toEqual(before);
+      expect(bar.getBoundingClientRect().toJSON()).toEqual(before);
     }
     const selected = bar.querySelector('input:checked')!.closest('label')!;
     const oldWidth = selected.getBoundingClientRect().width;

@@ -1,6 +1,7 @@
 import {defineSlotRecipe} from '@pandacss/dev';
 
 import {MAX_TABS} from '#/theme/tabs.ts';
+import {TOUCH_REACH} from '#/theme/touchReach.ts';
 
 /*
  * Constants.
@@ -13,7 +14,7 @@ import {MAX_TABS} from '#/theme/tabs.ts';
 const PANEL_RULES = Object.fromEntries(
   Array.from({length: MAX_TABS}, (_, index) => [
     `:has(> :first-child > label:nth-child(${index + 1}) > input:checked) > &:nth-child(${index + 2})`,
-    {visibility: 'visible'}
+    {display: 'flex'}
   ])
 );
 
@@ -24,17 +25,15 @@ const PANEL_RULES = Object.fromEntries(
 /**
  * Tabs drawn over native radios, so a tab switches its panel from the server's markup on, before the
  * page's code loads, and needs no script afterward. The chosen tab's underline sits on the bar's own
- * border, so choosing a tab moves nothing.
+ * border, so the selection mark takes no layout space.
  */
 export const tabBarRecipe = defineSlotRecipe({
   className: 'tab-bar',
   jsx: ['TabBar'],
   slots: ['root', 'bar', 'tab', 'input', 'indicator', 'badge', 'problems', 'panel'],
   base: {
-    // Stacked panels share their largest intrinsic height, so selection never moves the next cell.
-    root: {display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', minWidth: '0'},
+    root: {position: 'relative', display: 'flex', flexDirection: 'column', minWidth: '0'},
     bar: {
-      position: 'relative',
       display: 'flex',
       flexWrap: 'wrap',
       gap: 'tab.gap',
@@ -69,7 +68,11 @@ export const tabBarRecipe = defineSlotRecipe({
         outlineColor: 'focusRing',
         outlineOffset: 'focusRing.inside'
       },
-      _pointerCoarse: {minHeight: 'touchTarget', minWidth: 'touchTarget'}
+      _pointerCoarse: {
+        minHeight: 'touchTarget',
+        '&::after': TOUCH_REACH,
+        '& > span[id]': {position: 'relative', zIndex: 'lifted'}
+      }
     },
     // Out of sight but focusable and keyboard operable, while its label is what people see and tap.
     input: {
@@ -112,13 +115,6 @@ export const tabBarRecipe = defineSlotRecipe({
       borderRadius: 'pill'
     },
     problems: {srOnly: true},
-    panel: {
-      display: 'flex',
-      flexDirection: 'column',
-      gridArea: '2 / 1',
-      visibility: 'hidden',
-      minWidth: '0',
-      ...PANEL_RULES
-    }
+    panel: {display: 'none', flexDirection: 'column', minWidth: '0', ...PANEL_RULES}
   }
 });

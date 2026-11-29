@@ -21,10 +21,11 @@ control chooses the variant at runtime.
 and the `out` easing. Reduced motion jumps immediately. The underline uses an `accent` border, which
 maps to a system color under forced colors.
 
-Panels share a grid row sized by their largest content, so changing tabs never moves the next cell.
-Tabs wrap when space runs out and retain 44 px touch targets. Selection changes, including native arrow
-keys and optional controlled `value`/`onChange`, reposition the indicator. Resizing jumps to the new
-geometry. The native selected border supplies first paint and the no-script fallback.
+Each panel takes its own content height, so switching tabs can move the next cell. The bar keeps its
+box throughout the underline's motion. Tabs wrap when space runs out and retain 44 px touch targets
+through the shared invisible touch reach. Selection changes, including native arrow keys and optional
+controlled `value`/`onChange`, reposition the indicator. Resizing jumps to the new geometry. The native
+selected border supplies first paint and the no-script fallback.
 
 ## Sheets
 
