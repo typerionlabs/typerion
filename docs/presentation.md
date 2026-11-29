@@ -15,6 +15,13 @@ accessible description before opening and stays open after a press.
 Both have component-named Storybook entries. `Button` and `IconButton` expose only visual emphasis
 through `variant`, not these compositions.
 
+## Page notices
+
+`StatusNotice` announces page news politely. `AlertNotice` announces an urgent message immediately.
+Both contain the same package-private notice frame and accept paragraph children and optional
+`actions`. Neither accepts a role or urgency prop. Their layout, warning edge and focus behavior
+are identical. `DraftConflict` owns the replacement confirmation, not the notice frame.
+
 ## Notebook presentation
 
 Edit and Preview share the same running notebook. Switching with the mode control or Mod+E keeps

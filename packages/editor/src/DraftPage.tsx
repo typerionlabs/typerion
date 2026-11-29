@@ -2,7 +2,7 @@ import {useQuery} from '@tanstack/react-query';
 import {readNotebookFile, writeNotebookFile} from '@typerionlabs/format';
 import type {Notebook} from '@typerionlabs/format';
 import {parseBibtex} from '@typerionlabs/format/references';
-import {Button, ButtonLink, Notice, packageGlyph, useIsSidePanelSheet} from '@typerionlabs/ui';
+import {AlertNotice, Button, ButtonLink, packageGlyph, useIsSidePanelSheet} from '@typerionlabs/ui';
 import {useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState} from 'react';
 import type {ReactNode, RefObject} from 'react';
 import {flushSync} from 'react-dom';
@@ -618,8 +618,7 @@ function DraftNotices({
 /** Says the page can't go on with the notebook it shows, and offers the reload that can. */
 function FailedInstallNotice({reloadRef}: {reloadRef: RefObject<HTMLButtonElement | null>}) {
   return (
-    <Notice
-      role="alert"
+    <AlertNotice
       actions={
         <Button ref={reloadRef} variant="secondary" onPress={reloadPage}>
           Reload page
@@ -627,7 +626,7 @@ function FailedInstallNotice({reloadRef}: {reloadRef: RefObject<HTMLButtonElemen
       }
     >
       <p>{INSTALL_FAILED}</p>
-    </Notice>
+    </AlertNotice>
   );
 }
 
