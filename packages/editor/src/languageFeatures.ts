@@ -90,6 +90,9 @@ const viewLifetime = ViewPlugin.define(() => ({
 /** On touch screens there is no pointer to hover with, so selecting a word shows its hover instead. */
 const COARSE_POINTER_QUERY = '(pointer: coarse)';
 
+/** Touch leaves `:hover` behind, so only a hovering pointer may ask for pointer documentation. */
+const HOVER_POINTER_QUERY = '(hover: hover)';
+
 /** Identifier characters: typing more of them narrows the current list instead of asking again. */
 const IDENTIFIER_PATTERN = /^[\w$]*$/;
 const PYTHON_IDENTIFIER_PATTERN = /^[\p{ID_Continue}]*$/u;
@@ -664,7 +667,7 @@ function renderAction(label: string, onClick: () => void): HTMLButtonElement {
 }
 
 function checkIsPointerOver(view: EditorView): boolean {
-  return view.dom.matches(':hover');
+  return readMediaQuery(HOVER_POINTER_QUERY)?.matches === true && view.dom.matches(':hover');
 }
 
 function wait(ms: number): Promise<void> {

@@ -228,6 +228,8 @@ Pointer hovers and the cursor hover (`⌘/Ctrl+K`, then `⌘/Ctrl+I`, or a touch
 share their symbol actions below the documentation: Go to definition (`F12`), Find references
 (`Shift+F12`) and Rename… (`F2`). R offers definition only. Documentation with no source definition
 has no symbol actions. Shortcut hints use the same platform-aware display as UI tooltips.
+Pointer documentation runs only on devices that can hover. A touch device's compatibility mouse events
+cannot replace or cancel the hover opened by selecting a word.
 CodeMirror owns hover placement, pointer travel into the tooltip and dismissal. Documentation
 stays selectable, modifier-click still follows definitions, and the browser keeps its context menu.
 Hover action checks and definition navigation use separate checker request lanes. Moving the pointer
