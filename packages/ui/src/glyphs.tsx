@@ -1,8 +1,7 @@
 /*
- * The icons `Icon` draws, each the inner markup of a 24 by 24 drawing in `currentColor`, and each its
- * own export, so a page ships only the glyphs it draws. The drawings are Nucleo's, licensed to Greg
- * Linscheid for this repository. They come from Nucleo Sharp, whose outlines suit the type, and from
- * Nucleo core where a face must be filled. A site's logo comes from Nucleo's social-media family.
+ * Control glyphs are the inner markup of 24 by 24 drawings in `currentColor`. The drawings are Nucleo's,
+ * licensed to Greg Linscheid for this repository. They come from Nucleo Sharp, whose outlines suit the
+ * type, and from Nucleo core where a face must be filled.
  */
 
 import type {Glyph} from '#/Icon.tsx';
@@ -90,13 +89,6 @@ export const externalLinkGlyph: Glyph = (
     <path d="M9 11H15V17" stroke="currentColor" strokeWidth="2" strokeLinecap="square" fill="none" />
     <path d="M21 23H7.24414L9.24414 21H19V3H5V16.7598L3 18.7598V1H21V23Z" fill="currentColor" />
   </>
-);
-
-/** Bluesky's logo, Nucleo social-media's `bluesky`, drawn in a 32 by 32 box and scaled to fit. */
-export const blueskyGlyph: Glyph = (
-  <g transform="scale(0.75)" fill="currentColor">
-    <path d="M23.931,5.298c-3.21,2.418-6.663,7.32-7.931,9.951-1.267-2.631-4.721-7.533-7.931-9.951-2.316-1.744-6.069-3.094-6.069,1.201,0,.857,.49,7.206,.778,8.237,.999,3.583,4.641,4.497,7.881,3.944-5.663,.967-7.103,4.169-3.992,7.372,5.908,6.083,8.492-1.526,9.154-3.476,.123-.36,.179-.527,.179-.379,0-.148,.057,.019,.179,.379,.662,1.949,3.245,9.558,9.154,3.476,3.111-3.203,1.671-6.405-3.992-7.372,3.24,.553,6.882-.361,7.881-3.944,.288-1.031,.778-7.38,.778-8.237,0-4.295-3.753-2.945-6.069-1.201Z" />
-  </g>
 );
 
 /** Nucleo Sharp's `calendar`. */
@@ -361,20 +353,6 @@ export const flagGlyph: Glyph = (
     <path d="M4 4H14V14H4" stroke="currentColor" strokeWidth="2" strokeLinecap="square" fill="none" />
     <path d="M4 22V2" stroke="currentColor" strokeWidth="2" strokeLinecap="square" fill="none" />
   </>
-);
-
-/**
- * Hacker News's mark, which Nucleo lacks: Simple Icons' `ycombinator` (CC0), redrawn as Nucleo
- * social-media draws a logo, in a 26 unit square with corners of 2.889 and its Y at the family's stroke
- * weight. The mark is Y Combinator's trademark.
- */
-export const hackerNewsGlyph: Glyph = (
-  <g transform="scale(0.75)" fill="currentColor">
-    <path
-      d="M26.111,3H5.889c-1.595,0-2.889,1.293-2.889,2.889V26.111c0,1.595,1.293,2.889,2.889,2.889H26.111c1.595,0,2.889-1.293,2.889-2.889V5.889c0-1.595-1.293-2.889-2.889-2.889ZM9,7.75H12.4L16,13.95L19.6,7.75H23L17.5,17.15V24.25H14.5V17.15Z"
-      fillRule="evenodd"
-    />
-  </g>
 );
 
 /** Nucleo Sharp's `eye-slash`. */
@@ -730,13 +708,6 @@ export const publishGlyph: Glyph = (
   </>
 );
 
-/** Reddit's logo, Nucleo social-media's `reddit`, drawn in a 32 by 32 box and scaled to fit. */
-export const redditGlyph: Glyph = (
-  <g transform="scale(0.75)" fill="currentColor">
-    <path d="M27.332,10.323c-1.07,0-2.055,.361-2.842,.967-2.143-1.326-4.848-2.16-7.807-2.271v-.013c0-1.983,1.474-3.629,3.386-3.9v-.003c.347,1.47,1.666,2.564,3.242,2.564,1.84,0,3.331-1.491,3.331-3.331s-1.491-3.331-3.331-3.331c-1.609,0-2.95,1.14-3.262,2.657-2.694,.289-4.798,2.574-4.798,5.343v.017c-2.93,.123-5.605,.957-7.729,2.274-.789-.611-1.779-.974-2.853-.974-2.578,0-4.668,2.09-4.668,4.668,0,1.871,1.099,3.483,2.688,4.228,.155,5.419,6.06,9.778,13.323,9.778s13.176-4.364,13.323-9.787c1.576-.75,2.666-2.357,2.666-4.217,0-2.578-2.09-4.668-4.668-4.668ZM7.334,17.952c.078-1.693,1.203-2.992,2.51-2.992s2.307,1.373,2.229,3.066c-.078,1.693-1.054,2.308-2.363,2.308s-2.453-.689-2.375-2.382Zm13.596,4.424c-.804,1.922-2.703,3.273-4.919,3.273s-4.114-1.351-4.919-3.273c-.095-.228,.061-.483,.306-.508,1.437-.145,2.991-.225,4.613-.225s3.175,.08,4.613,.225c.245,.025,.401,.28,.306,.508Zm1.384-2.043c-1.307,0-2.285-.614-2.363-2.308-.078-1.693,.92-3.066,2.229-3.066s2.433,1.299,2.51,2.992c.078,1.693-1.068,2.382-2.375,2.382Z" />
-  </g>
-);
-
 /** Nucleo Sharp's `pen`. */
 export const editGlyph: Glyph = (
   <path
@@ -1047,11 +1018,4 @@ export const userGlyph: Glyph = (
       fill="none"
     />
   </>
-);
-
-/** X's logo, Nucleo social-media's `x-twitter`, drawn in a 32 by 32 box and scaled to fit. */
-export const xLogoGlyph: Glyph = (
-  <g transform="scale(0.75)" fill="currentColor">
-    <path d="M18.42,14.009L27.891,3h-2.244l-8.224,9.559L10.855,3H3.28l9.932,14.455L3.28,29h2.244l8.684-10.095,6.936,10.095h7.576l-10.301-14.991h0Zm-3.074,3.573l-1.006-1.439L6.333,4.69h3.447l6.462,9.243,1.006,1.439,8.4,12.015h-3.447l-6.854-9.804h0Z" />
-  </g>
 );
