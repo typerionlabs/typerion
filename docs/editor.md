@@ -176,6 +176,10 @@ share their symbol actions below the documentation: Go to definition (`F12`), Fi
 has no symbol actions. Shortcut hints use the same platform-aware display as UI tooltips.
 CodeMirror owns hover placement, pointer travel into the tooltip and dismissal. Documentation
 stays selectable, modifier-click still follows definitions, and the browser keeps its context menu.
+Bare `Unknown`, `Any`, `any` and empty documentation stay hidden, without removing available
+symbol actions. A signature or authored documentation containing those types still appears.
+Action labels and right-aligned shortcut hints share columns with the menu trailing-gap token.
+An actions-only cursor hover announces “Symbol actions” instead of the checker's placeholder.
 
 Run or ⌘+Enter on macOS and Ctrl+Enter elsewhere runs this cell. The editor hints name only this
 computer's modifier. Shift+Enter runs code and moves to the next cell.
