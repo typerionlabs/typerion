@@ -12,7 +12,7 @@ import {AppShell} from '#/AppShell.tsx';
 import {resetBrowserStore} from '#/browserStore.fixture.ts';
 import {createBrowserStore} from '#/createBrowserStore.ts';
 import {createMemoryHost} from '#/host.fixture.ts';
-import {OpenNotebookFile} from '#/OpenNotebookFile.tsx';
+import {OpenNotebookRow} from '#/OpenNotebookRow.tsx';
 import {PageFrame} from '#/PageFrame.tsx';
 import {SIDEBAR_CHROME} from '#/shellScript.ts';
 import type {EditorHost} from '#/types/host.ts';
@@ -165,7 +165,7 @@ function Route({host, queryClient}: {host: EditorHost; queryClient: QueryClient}
       <AppProvider host={host} queryClient={queryClient}>
         <AppShell currentId={currentId}>
           <PageFrame title="Notebooks" heading={<h1>{pathname}</h1>}>
-            <OpenNotebookFile host={host} />
+            <OpenNotebookRow host={host} />
           </PageFrame>
         </AppShell>
       </AppProvider>

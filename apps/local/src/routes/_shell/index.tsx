@@ -1,5 +1,5 @@
 import {createFileRoute} from '@tanstack/react-router';
-import {OpenNotebookFile, PageFrame, PageHeading} from '@typerionlabs/editor/app';
+import {OpenNotebookRow, PageFrame, PageHeading} from '@typerionlabs/editor/app';
 import {Wordmark} from '@typerionlabs/ui';
 
 import {SITE_DESCRIPTION} from '#/lib/siteDescription.ts';
@@ -26,7 +26,7 @@ function Home() {
             ledeWidth="full"
             layout="listing"
           />
-          <OpenNotebookFile host={host} />
+          <OpenNotebookRow host={host} />
         </>
       }
     >

@@ -46,74 +46,58 @@ const NOTEBOOK_FILE_TYPES = ['.typerion.md', '.ipynb', '.py'];
  * Components.
  */
 
-/** Opens a picked or dropped notebook as a new draft, leaving existing drafts alone. */
-export function OpenNotebookFile({
+/** Offers notebook creation, file selection and page-wide notebook drops. */
+export function OpenNotebookRow({
   host,
-  presentation = 'row',
-  problemId: sharedProblemId
+  problemId
 }: {
   host: EditorHost;
-  presentation?: 'row' | 'button';
   /** The ID of a shared failure or refusal description. */
   problemId?: string;
 }) {
-  const ownProblemId = useId();
-  const problemId = sharedProblemId ?? ownProblemId;
-  const {opening, choose} = useNotebookImport(host);
-  const refusal = useCreationRefusal(host.store);
-  // Keep the choice unavailable through navigation, not just through the storage write.
-  const isLeaving = opening.isPending || opening.data?.outcome === 'opened';
-  const problem = computeOpeningProblem(opening, refusal);
-  const writePrompt: WritePrompt = (other, origin) =>
-    chooseHostWords(host.slots?.convertPrompt?.(other, origin), writeConvertPrompt(other, origin));
-  if (presentation === 'button') {
-    return (
-      <div aria-busy={isLeaving}>
-        <FileButton
-          label="Open notebook"
-          glyph={downloadGlyph}
-          className={openButton}
-          variant="quiet"
-          accept={NOTEBOOK_FILE_TYPES}
-          count="one"
-          onChange={choose}
-          isDisabled={isLeaving}
-          aria-disabled={refusal !== undefined || undefined}
-          aria-describedby={problem !== undefined ? problemId : undefined}
-        />
-        <OpenNotebookFeedback
-          opening={opening}
-          isLeaving={isLeaving}
-          problemId={problemId}
-          problem={problem}
-          writePrompt={writePrompt}
-        />
-      </div>
-    );
-  }
+  const state = useNotebookImport(host, problemId);
   return (
-    <OpenNotebookRow
-      choose={choose}
-      isLeaving={isLeaving}
-      isRefused={refusal !== undefined}
-      problemId={problemId}
+    <NotebookDropRow
+      choose={state.choose}
+      isLeaving={state.isLeaving}
+      isRefused={state.refusal !== undefined}
+      problemId={state.problemId}
     >
-      <OpenNotebookFeedback
-        opening={opening}
-        isLeaving={isLeaving}
-        problemId={problemId}
-        problem={problem}
-        writePrompt={writePrompt}
-      />
-    </OpenNotebookRow>
+      <NotebookImportFeedback {...state} />
+    </NotebookDropRow>
   );
 }
 
-/**
- * New notebook, Open… and the hint, with the whole page as the place to drop a notebook file, as long as
- * the row is on it.
- */
-function OpenNotebookRow({
+/** Opens a picked notebook as a new draft without claiming page drops. */
+export function OpenNotebookButton({
+  host,
+  problemId
+}: {
+  host: EditorHost;
+  /** The ID of a shared failure or refusal description. */
+  problemId?: string;
+}) {
+  const state = useNotebookImport(host, problemId);
+  return (
+    <div aria-busy={state.isLeaving}>
+      <FileButton
+        label="Open notebook"
+        glyph={downloadGlyph}
+        className={openButton}
+        variant="quiet"
+        accept={NOTEBOOK_FILE_TYPES}
+        count="one"
+        onChange={state.choose}
+        isDisabled={state.isLeaving}
+        aria-disabled={state.refusal !== undefined || undefined}
+        aria-describedby={state.problem !== undefined ? state.problemId : undefined}
+      />
+      <NotebookImportFeedback {...state} />
+    </div>
+  );
+}
+
+function NotebookDropRow({
   choose,
   isLeaving,
   isRefused,
@@ -143,24 +127,26 @@ function OpenNotebookRow({
   );
 }
 
-function OpenNotebookFeedback({
-  opening,
+function NotebookImportFeedback({
+  fileName,
+  other,
   isLeaving,
   problemId,
   problem,
   writePrompt
 }: {
-  opening: NotebookImportMutation;
+  fileName: string | undefined;
+  other: OtherNotebook | undefined;
   isLeaving: boolean;
   problemId: string;
   problem: string | undefined;
-  writePrompt: WritePrompt;
+  writePrompt: NonNullable<NonNullable<EditorHost['slots']>['convertPrompt']>;
 }) {
   return (
     <>
       {isLeaving && (
         <p className={feedback} role="status">
-          Opening {opening.variables?.file.name}…
+          Opening {fileName}…
         </p>
       )}
       {problem !== undefined && (
@@ -168,9 +154,7 @@ function OpenNotebookFeedback({
           {problem}
         </p>
       )}
-      {opening.data?.outcome === 'other' && (
-        <OtherNotebookNote other={opening.data.other} writePrompt={writePrompt} />
-      )}
+      {other !== undefined && <OtherNotebookNote other={other} writePrompt={writePrompt} />}
     </>
   );
 }
@@ -244,7 +228,9 @@ function usePageDrop(choose: (files: readonly File[]) => void): void {
  * The chooser and the page's drop share one store-owned import and its current refusal.
  * @sideEffect Reads native file choices, starts imports and resets retired requests.
  */
-function useNotebookImport(host: EditorHost) {
+function useNotebookImport(host: EditorHost, sharedProblemId: string | undefined) {
+  const ownProblemId = useId();
+  const problemId = sharedProblemId ?? ownProblemId;
   const pathname = host.usePathname();
   const [, setAdmissionCheck] = useState(0);
   const [owner, setOwner] = useState<OpeningOwner>(() => ({host, store: host.store, pathname}));
@@ -277,7 +263,22 @@ function useNotebookImport(host: EditorHost) {
     isOpening.current = true;
     opening.mutate({file, owner});
   };
-  return {opening, choose};
+  const refusal = useCreationRefusal(host.store);
+  // Keep the choice unavailable through navigation, not just through the storage write.
+  const isLeaving = opening.isPending || opening.data?.outcome === 'opened';
+  const problem = computeOpeningProblem(opening, refusal);
+  const writePrompt: WritePrompt = (other, origin) =>
+    chooseHostWords(host.slots?.convertPrompt?.(other, origin), writeConvertPrompt(other, origin));
+  return {
+    choose,
+    refusal,
+    isLeaving,
+    problem,
+    problemId,
+    writePrompt,
+    fileName: opening.variables?.file.name,
+    other: opening.data?.outcome === 'other' ? opening.data.other : undefined
+  };
 }
 
 /**
