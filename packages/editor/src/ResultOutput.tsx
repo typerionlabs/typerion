@@ -1,6 +1,6 @@
 import {OutputFrame} from '#/OutputFrame.tsx';
 import type {OutputProps} from '#/OutputFrame.tsx';
-import {css} from '#styled-system/css/index.js';
+import {css, cx} from '#styled-system/css/index.js';
 
 /*
  * Components.
@@ -8,12 +8,24 @@ import {css} from '#styled-system/css/index.js';
 
 /** Labels an editor result, reserving the text preview's existing caption space. */
 export function ResultOutput(props: OutputProps) {
-  return <OutputFrame {...props} captionClassName={props.language === 'md' ? textPreviewLabel : undefined} />;
+  return (
+    <OutputFrame
+      {...props}
+      className={cx(props.className, props.language === 'md' ? textPreview : undefined)}
+      captionClassName={props.language === 'md' ? textPreviewLabel : undefined}
+    />
+  );
 }
 
 /*
  * Styles.
  */
+
+const textPreview = css({
+  '& > [data-text-prose]': {minHeight: 'calc(1em * {lineHeights.body})'},
+  '& > [data-text-prose] > :first-child': {marginBlockStart: 'none'},
+  '& > [data-text-prose] > :last-child': {marginBlockEnd: 'none'}
+});
 
 const textPreviewLabel = css({
   position: 'absolute',
