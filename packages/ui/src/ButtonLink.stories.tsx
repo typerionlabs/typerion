@@ -12,6 +12,7 @@ const meta = {
   component: ButtonLink,
   args: {href: '#new', children: 'New notebook', variant: 'secondary', size: 'md'},
   argTypes: {
+    children: {control: 'text'},
     variant: {control: 'inline-radio', options: ['primary', 'secondary', 'quiet']},
     size: {control: 'inline-radio', options: ['md', 'sm']}
   },

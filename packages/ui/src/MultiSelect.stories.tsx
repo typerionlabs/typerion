@@ -35,6 +35,10 @@ const meta = {
     isDisabled: false,
     maxPills: 10
   },
+  argTypes: {
+    isDisabled: {control: 'boolean'},
+    maxPills: {control: 'inline-radio', options: [1, 10]}
+  },
   parameters: {
     controls: {include: ['label', 'isDisabled', 'maxPills']},
     a11y: {config: OPTION_LIST_AXE_CONFIG}
@@ -53,10 +57,13 @@ export const Few: Story = {};
 export const Disabled: Story = {args: {isDisabled: true}};
 
 /** More options than pills could show, behind a button that names the selection. */
-export const Many: Story = {args: {label: 'Stars', options: STARS, selected: ['star-0', 'star-41']}};
+export const Many: Story = {
+  args: {label: 'Stars', options: STARS, selected: ['star-0', 'star-41']},
+  argTypes: {maxPills: {table: {disable: true}}}
+};
 
 /** Only its button fades, so it reads as unavailable on a touch screen too, and its name stays legible. */
-export const ManyDisabled: Story = {name: 'Many disabled', args: {...Many.args, isDisabled: true}};
+export const ManyDisabled: Story = {...Many, name: 'Many disabled', args: {...Many.args, isDisabled: true}};
 
 /** Opened by a press, with a search above rows drawn only while in view. */
 export const Open: Story = {...Many, play: context => clickFirst(context, 'button')};

@@ -11,6 +11,7 @@ const meta = {
   title: 'UI/Chip',
   component: Chip,
   args: {children: 'Python'},
+  argTypes: {children: {control: 'text'}},
   parameters: {controls: {include: ['children']}},
   render: args => (
     <Row>

@@ -13,7 +13,13 @@ const meta = {
   title: 'UI/ExactNumberField',
   component: ExactNumberField,
   args: {label: 'Mass', value: 4, onChange: () => undefined, isDisabled: false},
-  parameters: {controls: {include: ['label', 'minValue', 'maxValue', 'isDisabled']}},
+  argTypes: {minValue: {control: 'number'}, maxValue: {control: 'number'}},
+  parameters: {
+    controls: {
+      include: ['label', 'minValue', 'maxValue', 'isDisabled'],
+      untested: {maxValue: 'Bounds the next committed edit without changing the current value.'}
+    }
+  },
   render: args => <KeptNumber {...args} />
 } satisfies Meta<typeof ExactNumberField>;
 
@@ -22,7 +28,10 @@ type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
 export const Focused: Story = {play: focusByKeyboard};
-export const Disabled: Story = {args: {isDisabled: true}};
+export const Disabled: Story = {
+  args: {isDisabled: true},
+  argTypes: {maxValue: {table: {disable: true}}}
+};
 
 /*
  * Helpers.

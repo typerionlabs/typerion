@@ -286,6 +286,21 @@ an entry keep their declaration order. The composed and workspace previews set S
 `parameters.options.storySort` with `method: 'alphabetical'` and `includeNames: false`. Each workspace
 sorts its own index before the composed Storybook reads it.
 
+Story tests discover every story and run axe in all five reader modes. A separate control check runs
+once in light mode at desktop width, then restores the viewport. Set `parameters.controls.include` on
+the meta to the args that change its examples, or `controls.disable` for fixed examples. A variant can
+narrow the list or set `argTypes.<name>.table.disable`. Hide handlers, refs, class names and JSX children.
+Give string children a text control, and declare an explicit `argTypes` control when its initial arg is absent.
+
+The control check uses Storybook's control inference and conditional visibility, flips each shown arg
+once, and restores it. It compares the story root and its portals, including native input values and
+computed styles. Generated IDs and animated opacity and transforms do not count as changes.
+A failure names the story and control: pass the arg through `render`, or hide the control.
+
+For a useful control whose effect needs input or time, put a one-line reason under
+`parameters.controls.untested`, keyed by the control's name, beside the affected story. The check prints
+these exceptions. Prove their effect through the interaction before adding one, and keep the list short.
+
 **Editor → Hints → Every hint** compares diagnostics, fixes, data issues, runtime messages, and
 inspector notes in their real components. Code examples recheck edits and quick fixes. Runtime,
 package, and diagram messages use saved examples. Resize the page and choose either theme to review

@@ -18,6 +18,7 @@ const meta = {
       </MenuItem>
     ]
   },
+  argTypes: {title: {control: 'text'}},
   parameters: {controls: {include: ['title']}},
   render: args => (
     <MenuTrigger>

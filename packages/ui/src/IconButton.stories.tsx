@@ -20,6 +20,7 @@ const meta = {
     isDisabled: false
   },
   argTypes: {
+    shortcut: {control: 'text'},
     variant: {control: 'inline-radio', options: ['primary', 'secondary', 'quiet']},
     size: {control: 'inline-radio', options: ['md', 'sm']}
   },

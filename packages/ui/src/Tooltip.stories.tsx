@@ -16,6 +16,7 @@ const meta = {
     shortcut: 'Mod+Shift+Enter',
     children: <Button>Run all</Button>
   },
+  argTypes: {shortcut: {control: 'text'}},
   parameters: {controls: {include: ['label', 'shortcut']}}
 } satisfies Meta<typeof Tooltip>;
 

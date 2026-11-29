@@ -18,6 +18,11 @@ const meta = {
     isDisabled: false,
     children: 'Also save its data cells'
   },
+  argTypes: {
+    children: {control: 'text'},
+    isIndeterminate: {control: 'boolean'},
+    isLabelHidden: {control: 'boolean'}
+  },
   parameters: {
     controls: {include: ['isDisabled', 'isIndeterminate', 'isLabelHidden', 'children']}
   },

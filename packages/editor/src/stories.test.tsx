@@ -1,10 +1,11 @@
 import '#/index.css';
 import {composeStories} from '@storybook/react-vite';
 import type {composeStory} from '@storybook/react-vite';
+import {checkControlFlips, CONTROL_VIEWPORT, findControlFlips} from '@typerionlabs/storybook/controls';
 import axe from 'axe-core';
 import {afterEach, expect, test} from 'vitest';
 import {render} from 'vitest-browser-react';
-import {cdp} from 'vitest/browser';
+import {cdp, page} from 'vitest/browser';
 
 /*
  * Types.
@@ -45,6 +46,27 @@ afterEach(async () => {
 
 for (const [path, storyModule] of Object.entries(STORY_MODULES)) {
   for (const [storyName, Story] of Object.entries<ComposedStory>(composeStories(storyModule))) {
+    test(
+      `${path} ${storyName} controls change the story`,
+      async () => {
+        const flips = findControlFlips(Story);
+        if (flips.length === 0) {
+          return;
+        }
+        const viewport = {width: window.innerWidth, height: window.innerHeight};
+        await page.viewport(CONTROL_VIEWPORT.width, CONTROL_VIEWPORT.height);
+        try {
+          const screen = await render(<Story />);
+          await Story.play?.({canvasElement: screen.container});
+          await checkControlFlips(Story.id, flips, screen.container, args =>
+            screen.rerender(<Story {...args} />)
+          );
+        } finally {
+          await page.viewport(viewport.width, viewport.height);
+        }
+      },
+      STORY_TIMEOUT_MS
+    );
     for (const [mode, features] of Object.entries(READER_MODES)) {
       test(
         `${path} ${storyName} has no axe violations in ${mode}`,

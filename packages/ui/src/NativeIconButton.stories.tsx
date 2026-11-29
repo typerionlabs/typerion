@@ -8,7 +8,11 @@ const meta = {
   title: 'UI/NativeIconButton',
   component: NativeIconButton,
   args: {label: 'Play clock', glyph: playGlyph, size: 'sm', onPress: () => undefined},
-  argTypes: {size: {control: 'inline-radio', options: ['md', 'sm']}},
+  argTypes: {
+    isDisabled: {control: 'boolean'},
+    shortcut: {control: 'text'},
+    size: {control: 'inline-radio', options: ['md', 'sm']}
+  },
   parameters: {controls: {include: ['label', 'size', 'isDisabled', 'shortcut']}}
 } satisfies Meta<typeof NativeIconButton>;
 

@@ -13,6 +13,7 @@ const meta = {
   title: 'UI/Radio',
   component: Radio,
   args: {value: 'venus', children: 'Venus', isDisabled: false},
+  argTypes: {children: {control: 'text'}, isLabelHidden: {control: 'boolean'}},
   parameters: {controls: {include: ['children', 'isDisabled', 'isLabelHidden']}},
   render: args => <KeptRadio {...args} />
 } satisfies Meta<typeof Radio>;

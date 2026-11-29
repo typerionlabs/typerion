@@ -16,7 +16,10 @@ const meta = {
   title: 'UI/MenuItem',
   component: MenuItem,
   args: {children: 'Open in a new tab', icon: fileOtherGlyph, iconEnd: newTabGlyph, labelOverflow: 'wraps'},
-  argTypes: {labelOverflow: {control: 'inline-radio', options: ['wraps', 'truncates']}},
+  argTypes: {
+    isDisabled: {control: 'boolean'},
+    labelOverflow: {control: 'inline-radio', options: ['wraps', 'truncates']}
+  },
   parameters: {controls: {include: ['children', 'isDisabled', 'labelOverflow']}},
   render: args => (
     <MenuTrigger>

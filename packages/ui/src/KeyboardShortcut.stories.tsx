@@ -6,6 +6,7 @@ const meta = {
   title: 'UI/KeyboardShortcut',
   component: KeyboardShortcut,
   args: {shortcut: 'Mod+Enter', exposure: 'content'},
+  argTypes: {shortcut: {control: 'text'}},
   parameters: {controls: {include: ['shortcut']}}
 } satisfies Meta<typeof KeyboardShortcut>;
 

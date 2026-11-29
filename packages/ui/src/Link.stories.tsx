@@ -13,6 +13,7 @@ const meta = {
   component: Link,
   args: {href: '#notebooks', children: 'Your notebooks', variant: 'text', placement: 'inline'},
   argTypes: {
+    children: {control: 'text'},
     variant: {control: 'inline-radio', options: ['text', 'prose']},
     placement: {control: 'inline-radio', options: ['inline', 'standalone']},
     isNewTab: {control: 'boolean'}

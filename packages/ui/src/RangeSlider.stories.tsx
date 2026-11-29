@@ -24,6 +24,7 @@ const meta = {
     defaultValue: [1990, 2010],
     isReversed: false
   },
+  argTypes: {isDisabled: {control: 'boolean'}, unit: {control: 'text'}},
   parameters: {controls: {include: ['label', 'isReversed', 'unit', 'isDisabled']}},
   render: args => (
     <div className={css({maxWidth: 'readableColumn'})}>

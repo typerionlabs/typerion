@@ -23,6 +23,7 @@ const meta = {
     className: numberField().input,
     onCommit: () => undefined
   },
+  argTypes: {isDisabled: {control: 'boolean'}},
   parameters: {controls: {include: ['name', 'isDisabled']}},
   render: args => <KeptValue {...args} />
 } satisfies Meta<typeof ValueBox>;

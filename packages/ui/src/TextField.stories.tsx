@@ -21,7 +21,15 @@ const meta = {
     description: 'Where we send sign-in links.',
     isRequired: false
   },
-  argTypes: {type: {control: 'inline-radio', options: ['text', 'email', 'password']}},
+  argTypes: {
+    type: {control: 'inline-radio', options: ['text', 'email', 'password'], if: {arg: 'rows', exists: false}},
+    description: {control: 'text', if: {arg: 'problem', exists: false}},
+    problem: {control: 'text'},
+    rows: {control: {type: 'number', min: 1, max: 10}},
+    placeholder: {control: 'text'},
+    isDisabled: {control: 'boolean'},
+    isReadOnly: {control: 'boolean'}
+  },
   parameters: {
     controls: {
       include: [
