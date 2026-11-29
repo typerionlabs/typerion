@@ -30,6 +30,7 @@ import {
   restartGlyph,
   Slider,
   Switch,
+  TextAreaField,
   TextField
 } from '@typerionlabs/ui';
 import type {Glyph, PillOption} from '@typerionlabs/ui';
@@ -216,13 +217,17 @@ function TextControl({control, name, onChange}: ControlViewProps<KindOf<'text'>>
         }
       }}
     >
-      <TextField
-        label={name}
-        value={draft ?? control.value}
-        rows={control.lines > 1 ? control.lines : undefined}
-        autoComplete="off"
-        onChange={write}
-      />
+      {control.lines > 1 ? (
+        <TextAreaField
+          label={name}
+          value={draft ?? control.value}
+          rows={control.lines}
+          autoComplete="off"
+          onChange={write}
+        />
+      ) : (
+        <TextField label={name} value={draft ?? control.value} autoComplete="off" onChange={write} />
+      )}
     </div>
   );
 }

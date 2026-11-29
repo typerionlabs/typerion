@@ -14,6 +14,7 @@ import {RangeSlider} from '#/RangeSlider.tsx';
 import {SearchField} from '#/SearchField.tsx';
 import {Slider} from '#/Slider.tsx';
 import {TextArea} from '#/TextArea.tsx';
+import {TextAreaField} from '#/TextAreaField.tsx';
 import {TextField} from '#/TextField.tsx';
 import {TextInput} from '#/TextInput.tsx';
 
@@ -42,7 +43,7 @@ test('on a touch screen typed fields keep text at 16px, so a phone never zooms i
   const screen = await render(
     <form>
       <TextField label="Name" value="" onChange={noop} autoComplete="off" />
-      <TextField label="Notes" value="" onChange={noop} autoComplete="off" rows={3} />
+      <TextAreaField label="Notes" value="" onChange={noop} autoComplete="off" rows={3} />
       <TextInput aria-label="Plain" />
       <TextArea aria-label="Plain lines" />
       <SearchField label="Search orbits" value="" onChange={noop} />
