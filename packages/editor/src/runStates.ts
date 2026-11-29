@@ -46,7 +46,10 @@ export type CellRun = {
   readonly hasRecordedResult: boolean;
   /** The checked inputs behind the last successful result, retained through failures. */
   readonly resultInputs: ResultInputs | undefined;
-  readonly outdated: string | undefined;
+  readonly outdated:
+    | 'code'
+    | readonly {readonly name: string; readonly kind: 'changed' | 'removed'}[]
+    | undefined;
   readonly durationMs: number | undefined;
   readonly exports: Extract<RuntimeMessage, {type: 'cell-finished'}>['exports'];
   /** The global names the last run's body made, which the cell asks to share with `export` instead. */
