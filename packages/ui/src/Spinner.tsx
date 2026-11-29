@@ -2,7 +2,7 @@ import {useEffect, useState} from 'react';
 import type {ReactNode} from 'react';
 import {ProgressBar} from 'react-aria-components';
 
-import {loaderGlyph} from '#/glyphs.tsx';
+import {checkGlyph, loaderGlyph} from '#/glyphs.tsx';
 import {Icon} from '#/Icon.tsx';
 import {spinner} from '#styled-system/recipes/index.js';
 
@@ -11,7 +11,7 @@ import {spinner} from '#styled-system/recipes/index.js';
  */
 
 export type PendingLabelProps = {
-  isPending: boolean;
+  status: 'pending' | 'complete' | 'settled';
   children: ReactNode;
 };
 
@@ -56,18 +56,19 @@ export function NavigationProgress() {
       aria-atomic="true"
       className={spinner().navigation}
     >
-      {isAnnounced && <PendingLabel isPending>Loading…</PendingLabel>}
+      {isAnnounced && <PendingLabel status="pending">Loading…</PendingLabel>}
     </div>
   );
 }
 
-/** Keeps the leading spinner's box when a text status settles. */
-export function PendingLabel({isPending, children}: PendingLabelProps) {
+/** Keeps one decorative indicator slot through pending, successful and other settled statuses. */
+export function PendingLabel({status, children}: PendingLabelProps) {
   const classes = spinner();
   return (
     <span className={classes.label}>
       <span className={classes.indicator} aria-hidden="true">
-        {isPending && <Spinner />}
+        {status === 'pending' && <Spinner />}
+        {status === 'complete' && <Icon glyph={checkGlyph} size="text" />}
       </span>
       {children}
     </span>
