@@ -15,6 +15,38 @@ accessible description before opening and stays open after a press.
 Both have component-named Storybook entries. `Button` and `IconButton` expose only visual emphasis
 through `variant`, not these compositions.
 
+## Menu sections
+
+`Menu` and `MenuSection` hold actions. `RadioMenuSection` holds one choice with `menuitemradio` rows
+and closes on selection. `CheckboxMenuSection` holds independent `menuitemcheckbox` choices and
+keeps the menu open while toggled. Both contain the shared section/header face and accept selection
+state, not a selection mode or dismissal policy. A consumer may still dismiss its own menu when
+applying a change, as the data grid does after changing column settings.
+
+## Shortcut content and hints
+
+`KeyboardShortcut` contains platform-formatted key content that assistive technology can read.
+Use it in the shortcuts dialog. `ShortcutHint` contains that content in an `aria-hidden` wrapper
+beside an action that already exposes `aria-keyshortcuts`. Neither component takes an exposure mode.
+
+## Text entry fields
+
+`TextField` contains a single-line text input. Use `TextAreaField` for multiline text, `EmailField`
+for native email validation and `PasswordField` for masked text. They share the same field frame,
+label, description, problem and pre-hydration input adoption. Only `TextAreaField` accepts `rows`.
+None accepts `type`. Every caller supplies `autoComplete`, including the password form's choice
+of `current-password` or `new-password`.
+
+## Date pickers
+
+`DatePicker` accepts ISO days and optional `min` and `max` day bounds. `DateTimePicker` accepts ISO
+date-times to the minute and an optional IANA `timeZone`. Neither exposes `granularity`. A date-time
+has no day bounds, and a day has no time zone.
+
+Both contain the same private `PickerField`, lazy `DatePickerField` and `ResetButton`. The shared
+recipe owns their resting and interactive geometry. A calendar press before hydration still opens
+the picker when it loads. `DateRangePicker` keeps its two-day contract and the same shared face.
+
 ## Notebook presentation
 
 Edit and Preview share the same running notebook. Switching with the mode control or Mod+E keeps
@@ -208,3 +240,10 @@ the full held manifest. Visibility separately controls clock ticks.
 
 The app's Mod+B, Mod+E and Mod+Shift+Enter shortcuts also work from focused views and figures.
 Keys handled inside a view's widget stay local.
+
+## Page notices
+
+`StatusNotice` announces page news politely. `AlertNotice` announces an urgent message immediately.
+Both contain the same package-private notice frame and accept paragraph children and optional
+`actions`. Neither accepts a role or urgency prop. Their layout, warning edge and focus behavior
+are identical. `DraftConflict` owns the replacement confirmation, not the notice frame.

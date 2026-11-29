@@ -39,7 +39,7 @@ const AUTHOR_MODULES: readonly RegExp[] = [
   /\/packages\/editor\/src\/runtimeDependencies\.ts$/,
   /\/packages\/editor\/src\/state\//,
   /\/packages\/format\/src\/(?:writeNotebookFile|writeChecks)\.ts$/,
-  /\/packages\/ui\/src\/(?:Menu|SidePanel|Sheet|MultiSelect)\.tsx$/
+  /\/packages\/ui\/src\/(?:Menu|SidePanel|Sheet)\.tsx$/
 ];
 /**
  * What only a server reads a stored build with: the notebook's file reader and its YAML and TOML

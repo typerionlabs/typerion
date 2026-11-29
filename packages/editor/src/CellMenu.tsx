@@ -12,7 +12,7 @@ import {
   IconButton,
   Menu,
   MenuItem,
-  MenuSection,
+  CheckboxMenuSection,
   MenuSeparator,
   MenuTrigger,
   moreHorizontalGlyph,
@@ -210,11 +210,9 @@ export function CellMenu({
             </>
           )}
           <MenuSeparator />
-          <MenuSection
+          <CheckboxMenuSection
             title="In read mode"
-            selectionMode="multiple"
             selectedKeys={actions.readParts}
-            shouldCloseOnSelect={false}
             onSelectionChange={keys => {
               const parts: ReadPart[] = [];
               if (keys === 'all' || keys.has('code')) {
@@ -232,19 +230,17 @@ export function CellMenu({
             <MenuItem id="output" icon={outputGlyph}>
               Output
             </MenuItem>
-          </MenuSection>
+          </CheckboxMenuSection>
           <MenuSeparator />
-          <MenuSection
+          <CheckboxMenuSection
             aria-label="Notebook preview"
-            selectionMode="multiple"
             selectedKeys={actions.isPreview ? PREVIEW_KEYS : NO_PREVIEW_KEYS}
-            shouldCloseOnSelect={false}
             onSelectionChange={actions.onTogglePreview}
           >
             <MenuItem id="preview" icon={previewGlyph}>
               Use as preview
             </MenuItem>
-          </MenuSection>
+          </CheckboxMenuSection>
           {notebookExports !== undefined && (
             <>
               <MenuSeparator />

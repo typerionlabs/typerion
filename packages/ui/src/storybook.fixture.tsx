@@ -1,7 +1,9 @@
+import type {Meta} from '@storybook/react-vite';
 import type {ReactNode} from 'react';
 import {userEvent, within} from 'storybook/test';
 
 import {THEME_SCRIPT} from '#/themeScript.ts';
+import type {TextEntryProps} from '#/types/textFields.ts';
 import {css} from '#styled-system/css/index.js';
 
 /*
@@ -23,6 +25,23 @@ export const TEXT_SURFACE_STATES = {
   focused: {play: focusByKeyboard},
   disabled: {args: {disabled: true}}
 };
+
+/** `FieldFrame` owns the same states for each text entry. */
+export const TEXT_ENTRY_CONTROLS = {
+  argTypes: {
+    description: {control: 'text', if: {arg: 'problem', exists: false}},
+    problem: {control: 'text'},
+    isRequired: {control: 'boolean'},
+    placeholder: {control: 'text'},
+    isDisabled: {control: 'boolean'},
+    isReadOnly: {control: 'boolean'}
+  },
+  parameters: {
+    controls: {
+      include: ['label', 'description', 'problem', 'isRequired', 'placeholder', 'isDisabled', 'isReadOnly']
+    }
+  }
+} satisfies Pick<Meta<TextEntryProps>, 'argTypes' | 'parameters'>;
 
 /** How long a cold dev server may take to serve a picker's code. */
 const PICKER_LOAD_MS = 10_000;

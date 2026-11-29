@@ -21,14 +21,6 @@ const LAUNCH: DatePickerProps = {
   onChange: () => undefined
 };
 
-const LIFT_OFF: DatePickerProps = {
-  label: 'Lift-off',
-  granularity: 'minute',
-  value: '2026-10-29T09:00',
-  defaultValue: '2026-10-29T09:00',
-  onChange: () => undefined
-};
-
 const WEEK: DateRangePickerProps = {
   label: 'Week',
   value: ['2026-10-12', '2026-10-18'],
@@ -112,7 +104,6 @@ test('on a touch screen every digit group is a target of at least 24 px or clear
   const screen = await render(
     <div style={{width: PHONE_LINE_PX}}>
       <DatePicker {...LAUNCH} />
-      <DatePicker {...LIFT_OFF} />
       <DateRangePicker {...WEEK} />
     </div>
   );
