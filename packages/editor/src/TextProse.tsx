@@ -15,7 +15,6 @@ import type {
   TextTemplateParts
 } from '#/textTemplate.ts';
 import type {PreparedTemplate} from '#/types/reader.ts';
-import {css} from '#styled-system/css/index.js';
 
 type TouchAnchorGesture = {
   readonly identifier: number;
@@ -67,7 +66,7 @@ function TextProseFallback({
   readonly parts: TextTemplateParts;
 }) {
   return (
-    <div className={prose} data-text-prose="" aria-busy={problem === undefined ? true : undefined}>
+    <div data-text-prose="" aria-busy={problem === undefined ? true : undefined}>
       {problem !== undefined && (
         <p role="status">{parts === 'notes' ? 'These notes can’t be rendered.' : problem}</p>
       )}
@@ -138,7 +137,6 @@ export function useProseSurface(
       )}
       <div
         ref={root}
-        className={prose}
         data-text-prose=""
         data-stale={template.source !== source}
         dangerouslySetInnerHTML={{__html: html}}
@@ -574,55 +572,3 @@ function measurePointDistance(box: DOMRect, x: number, y: number): number {
   const block = Math.max(box.top - y, 0, y - box.bottom);
   return inline * inline + block * block;
 }
-
-/*
- * Styles.
- */
-
-const prose = css({
-  color: 'text',
-  fontFamily: 'body',
-  lineHeight: 'body',
-  overflowWrap: 'anywhere',
-  minWidth: 'none',
-  '& :where(p, ul, ol, pre, blockquote, table, .diagram)': {marginBlock: 'row.gap'},
-  '& :is(h1, h2, h3, h4, h5, h6)': {
-    fontFamily: 'heading',
-    fontWeight: 'heading',
-    marginBlock: 'row.headingTop'
-  },
-  '& a': {color: 'accent', textDecoration: 'underline', textUnderlineOffset: 'underlineOffset'},
-  '& :is(.citation, .note-reference, ol.notes > li)': {scrollMarginTop: '{sizes.cellScrollClearance}'},
-  '& a:focus-visible': {
-    outlineColor: 'focusRing',
-    outlineStyle: 'solid',
-    outlineWidth: 'focusRing',
-    outlineOffset: 'focusRing.offset'
-  },
-  '& code, & pre': {fontFamily: 'code', color: 'code.text', background: 'code.bg'},
-  '& pre': {padding: 'control.inline', overflowX: 'auto', whiteSpace: 'pre-wrap'},
-  '& blockquote': {
-    borderInlineStartWidth: 'control',
-    borderInlineStartStyle: 'solid',
-    borderColor: 'border',
-    paddingInlineStart: 'control.inline'
-  },
-  // Deeper quotes must leave a phone's remaining text column readable.
-  '& blockquote blockquote blockquote blockquote': {
-    paddingInlineStart: 'none',
-    borderInlineStartWidth: 'none'
-  },
-  '& table': {display: 'block', overflowX: 'auto', borderCollapse: 'collapse'},
-  '& th, & td': {padding: 'field.block', borderWidth: 'control', borderStyle: 'solid', borderColor: 'border'},
-  '& data.live-value': {fontVariantNumeric: 'tabular-nums', whiteSpace: 'pre-wrap'},
-  '& :where([data-pending=true])': {color: 'text.muted'},
-  '& .formula[data-stale=true], & .diagram[data-state=stale]': {opacity: 'busy'},
-  '& .math-error, & .math-problem, & .diagram-problem, & .text-problem': {color: 'danger'},
-  '& .diagram': {overflowX: 'auto', maxWidth: 'fill'},
-  '& img': {maxWidth: 'fill', height: 'auto'},
-  '& ol.notes': {color: 'text.muted', paddingInlineStart: 'control.inline'},
-  '& .katex-display': {overflowX: 'auto', overflowY: 'hidden'},
-  // A single math box cannot break across lines.
-  '& :is(p, li):has(.katex)': {overflowX: 'auto', overflowY: 'hidden'},
-  _highContrast: {'& .diagram': {borderWidth: 'control', borderStyle: 'solid', borderColor: 'text'}}
-});
