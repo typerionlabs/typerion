@@ -225,6 +225,8 @@ runtime, regardless of which other cells ran with it. Adding, editing or moving 
 neither those execution inputs nor the result's currency once checking confirms the same program.
 Host readiness includes every executable cell, including cells omitted from the latest Run cell request.
 Retained results with changed source or inputs still count as unrun.
+A cell press during the pending opening check replaces that request's targets. Unrelated cells
+can remain unrun. Browser tests of retained opening results wait for readiness before a cell press.
 Shift+Enter in a text cell inserts a newline. On a phone, these shortcuts need a hardware keyboard.
 ⌘/Ctrl+Shift+Enter runs all cells. Completion lists and dialogs keep their own keys.
 
