@@ -30,11 +30,6 @@ export function HiddenFileInput({
   isDisabled = false
 }: HiddenFileInputProps) {
   const dialog = useDialogFence(isDisabled ? 'disabled' : 'enabled');
-  const choose = (files: FileList | null) => {
-    if (dialog.checkPickIsCurrent() && files !== null && files.length > 0) {
-      onSelect?.([...files]);
-    }
-  };
   return (
     <Input
       type="file"
@@ -48,7 +43,12 @@ export function HiddenFileInput({
         event.currentTarget.value = '';
         dialog.open();
       }}
-      onChange={event => choose(event.currentTarget.files)}
+      onChange={event => {
+        const files = event.currentTarget.files;
+        if (dialog.checkPickIsCurrent() && files !== null && files.length > 0) {
+          onSelect?.([...files]);
+        }
+      }}
     />
   );
 }
