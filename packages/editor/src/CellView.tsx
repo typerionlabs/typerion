@@ -33,6 +33,7 @@ import {HEADER_WORD} from '#/lib/headerText.ts';
 import type {NotebookExports} from '#/notebookExports.ts';
 import {NotebookExportsBadge} from '#/NotebookExportsBadge.tsx';
 import {OutputBoundary} from '#/OutputBoundary.tsx';
+import {OutputOverlay} from '#/OutputOverlay.tsx';
 import {PackageCostNote} from '#/PackageCostNote.tsx';
 import {ResultOutput} from '#/ResultOutput.tsx';
 import type {CellRun, CellTurn, PackageCost} from '#/runStates.ts';
@@ -242,14 +243,7 @@ function CellOutputArea({
       <CellControls cellName={cellName} controls={run.controls} onChange={onControlChange} />
     );
   return (
-    <ResultOutput
-      cellName={cellName}
-      run={run}
-      reason={reason}
-      turn={turn}
-      label="heading"
-      className={output}
-    >
+    <ResultOutput cellName={cellName} run={run} reason={reason} turn={turn} className={output}>
       {runBlock !== undefined && (
         <p className={outputNotice} role="note" aria-label={`Run stopped for cell ${cellName}`}>
           {runBlock}
@@ -364,7 +358,6 @@ function TextCellView(
             prepared={props.prepared}
             reason={readCellResultReason(props)}
             turn={props.turn}
-            label="heading"
             className={output}
           >
             {prose}
@@ -373,14 +366,13 @@ function TextCellView(
         </div>
       ) : (
         <div className={textBody}>
-          <ResultOutput
+          <OutputOverlay
             cellName={cellName}
             run={run}
             language="md"
             prepared={props.prepared}
             reason={readCellResultReason(props)}
             turn={props.turn}
-            label="overlay"
           >
             {/* The header's Edit is the accessible control. A prose tap is only a pointer convenience. */}
             <div
@@ -396,7 +388,7 @@ function TextCellView(
             </div>
             <ProblemList problems={problems} onReveal={onRevealProblem} onApplyFix={links.onApplyFix} />
             {runOutput}
-          </ResultOutput>
+          </OutputOverlay>
         </div>
       )}
     </article>
