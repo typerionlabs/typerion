@@ -43,10 +43,10 @@ opening one when hydrated chrome replaces a tapped control in the same place.
 Repeated cell and notebook-row menu buttons keep their accessible names without visual tooltips.
 `IconButton` uses `tooltip="none"` for this case. Other icon buttons show their name by default.
 
-Use `Button variant="textRow"` for a full-width hoverable row in a text column. Its state box and focus
-ring bleed by `row.inline` on both sides, while its contents keep the prose's alignment.
+Use `DisclosureRow` for a full-width disclosure in a text column. Its state box and focus ring bleed
+by `row.inline` on both sides, while its label and glyphs keep the prose's alignment.
 Keep at least the page's standard gutter around the column. Sidebar rows, bordered cards and table
-rows keep their inset geometry and do not use this variant.
+rows keep their inset geometry and do not use this component.
 
 ## Typed number controls
 

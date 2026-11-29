@@ -203,6 +203,10 @@ Panda's docs; don't invent a pattern.
 - **`ui` owns every primitive.** Each wraps React Aria, even when the wrapper is thin, and fixes our
   defaults once: touch targets, focus rings, the tooltip on an icon-only control. Callers pass only
   what varies.
+- **Compose, don't configure.** Props such as `variant`, `size` and `tone` change how a component
+  looks, never what it does. When something needs its own structure, behavior or accessibility
+  contract, make it a component that renders the primitive and sets what it needs. Do not add another
+  value to the primitive's props. A specific component contains a general one.
 - **One icon component:** `<Icon glyph={…} label="…" />`. Pass the glyph itself, so only used icons
   ship.
 - **Lint bans,** outside `ui`: importing `react-aria-components`, raw SVG icons, and raw colors.
@@ -289,6 +293,9 @@ Panda's docs; don't invent a pattern.
 - **axe** runs on every `ui` component and every Storybook story from the start.
 - **Storybook** per workspace (`ui`, `editor`), composed by `tools/storybook`, which holds no stories.
   A story shows only controls that change it: omit Storybook's inferred no-op controls on purpose.
+- **A story belongs to the component it shows.** A story file is named for its component and shows
+  that component's states. A composite gets its own file, and never sits under a component it merely
+  uses.
 
 ## Accessibility and touch
 

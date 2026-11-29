@@ -1,9 +1,6 @@
 import type {Meta, StoryObj} from '@storybook/react-vite';
-import {useId, useState} from 'react';
 
 import {Button} from '#/Button.tsx';
-import {chevronDownGlyph, chevronRightGlyph, robotGlyph} from '#/glyphs.tsx';
-import {Icon} from '#/Icon.tsx';
 import {focusByKeyboard, hoverFirst, pressFirst, Row} from '#/storybook.fixture.tsx';
 import {css} from '#styled-system/css/index.js';
 
@@ -124,41 +121,3 @@ export const FilledActiveHovered: Story = {
   args: {variant: 'primary', 'aria-pressed': true},
   play: context => hoverFirst(context, 'button')
 };
-
-export const TextColumnRow: Story = {
-  parameters: {controls: {disable: true}},
-  render: () => <TextColumnExample />
-};
-
-export const TextColumnRowHovered: Story = {
-  ...TextColumnRow,
-  play: context => hoverFirst(context, 'button')
-};
-
-export const TextColumnRowFocused: Story = {...TextColumnRow, play: focusByKeyboard};
-
-/*
- * Helpers.
- */
-
-function TextColumnExample() {
-  const [isExpanded, setIsExpanded] = useState(false);
-  const contentId = useId();
-  return (
-    <div className={css({padding: 'sidePanel', maxWidth: 'readableColumn'})}>
-      <p>Choose your agent for setup, then approve access.</p>
-      <Button
-        variant="textRow"
-        aria-expanded={isExpanded}
-        aria-controls={isExpanded ? contentId : undefined}
-        onPress={() => setIsExpanded(!isExpanded)}
-      >
-        <Icon glyph={robotGlyph} />
-        <span className={css({flex: '1', textAlign: 'start'})}>Claude Code</span>
-        <Icon glyph={isExpanded ? chevronDownGlyph : chevronRightGlyph} />
-      </Button>
-      <p>Write notebooks from your terminal.</p>
-      {isExpanded && <p id={contentId}>Run the setup command in your project folder.</p>}
-    </div>
-  );
-}

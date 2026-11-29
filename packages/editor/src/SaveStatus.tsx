@@ -1,5 +1,5 @@
 import {useQueryClient} from '@tanstack/react-query';
-import {announce, IconButton, infoFilledGlyph, infoGlyph} from '@typerionlabs/ui';
+import {announce, InfoTip} from '@typerionlabs/ui';
 import {useEffect, useRef, useState, useSyncExternalStore} from 'react';
 
 import type {SaveState} from '#/draftSaver.ts';
@@ -96,14 +96,7 @@ export function SaveStatus({
           <span className={failureWhole}>{sentence}</span>
           <span className={failureShort}>
             <span className={failureWord}>{FAILURE_SHORT}</span>
-            <IconButton
-              glyph={infoGlyph}
-              activeGlyph={infoFilledGlyph}
-              label={TIP_LABEL}
-              tip={sentence}
-              variant="inline"
-              size="sm"
-            />
+            <InfoTip label={TIP_LABEL} tip={sentence} size="sm" />
           </span>
         </span>
         <span className={wordsMeasure} aria-hidden data-word={sentence} />
@@ -157,14 +150,7 @@ function SettledLabel({
         })}
       </span>
       {saveState.kind === 'conflict' && (
-        <IconButton
-          glyph={infoGlyph}
-          activeGlyph={infoFilledGlyph}
-          label={TIP_LABEL}
-          tip={saveState.problem ?? CONFLICT_SENTENCE}
-          variant="inline"
-          size="sm"
-        />
+        <InfoTip label={TIP_LABEL} tip={saveState.problem ?? CONFLICT_SENTENCE} size="sm" />
       )}
     </span>
   );

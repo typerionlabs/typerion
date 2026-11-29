@@ -1,13 +1,10 @@
 import '#/index.css';
-import axe from 'axe-core';
-import {expect, onTestFinished, test} from 'vitest';
+import {expect, test} from 'vitest';
 import {render} from 'vitest-browser-react';
-import {page, userEvent} from 'vitest/browser';
 
 import {Button} from '#/Button.tsx';
-import {checkGlyph, chevronRightGlyph, robotGlyph} from '#/glyphs.tsx';
+import {checkGlyph} from '#/glyphs.tsx';
 import {Icon} from '#/Icon.tsx';
-import {css} from '#styled-system/css/index.js';
 
 /*
  * Constants.
@@ -23,9 +20,6 @@ const FLOORED_ROW_PX = 80;
 
 /** Rounding a browser leaves between boxes that should line up. */
 const LAYOUT_SLACK_PX = 0.5;
-
-const TEXT_COLUMN_WIDTHS = [320, 390, 1280];
-const PAGE_GUTTER_PX = 16;
 
 /*
  * Tests.
@@ -87,48 +81,6 @@ test('a truncating label keeps accented capitals and descenders inside its clip'
       );
     }
   }
-});
-
-test.each(TEXT_COLUMN_WIDTHS)('a text row bleeds without moving prose or scrolling at %i px', async width => {
-  const originalViewport = {width: window.innerWidth, height: window.innerHeight};
-  onTestFinished(() => page.viewport(originalViewport.width, originalViewport.height));
-  await page.viewport(width, originalViewport.height);
-  const screen = await render(
-    <main style={{width: width - PAGE_GUTTER_PX * 2, marginInline: PAGE_GUTTER_PX}}>
-      <p>Choose your agent for setup.</p>
-      <Button variant="textRow" aria-expanded={false}>
-        <Icon glyph={robotGlyph} />
-        <span className={css({flex: '1', textAlign: 'start'})}>Claude Code</span>
-        <Icon glyph={chevronRightGlyph} />
-      </Button>
-      <p>Write notebooks from your terminal.</p>
-    </main>
-  );
-  const button = screen.getByRole('button', {name: 'Claude Code'}).element();
-  const prose = screen.getByText('Choose your agent for setup.').element().getBoundingClientRect();
-  const row = button.getBoundingClientRect();
-  const icons = button.querySelectorAll('svg');
-  const first = icons[0]!.getBoundingClientRect();
-  const last = icons[1]!.getBoundingClientRect();
-  expect(first.left).toBeCloseTo(prose.left);
-  expect(last.right).toBeCloseTo(prose.right);
-  expect(row.left).toBeLessThan(prose.left);
-  expect(row.right).toBeGreaterThan(prose.right);
-  expect(first.left - row.left).toBeCloseTo(row.right - last.right);
-  const rest = getComputedStyle(button).backgroundImage;
-  await userEvent.hover(button);
-  await expect.poll(() => getComputedStyle(button).backgroundImage).not.toBe(rest);
-  await userEvent.unhover(button);
-  await userEvent.keyboard('{Tab}');
-  await expect.element(button).toHaveFocus();
-  const focus = getComputedStyle(button);
-  const ringReach = Number.parseFloat(focus.outlineWidth) + Number.parseFloat(focus.outlineOffset);
-  expect(focus.outlineStyle).toBe('solid');
-  expect(row.left - ringReach).toBeGreaterThan(0);
-  expect(row.right + ringReach).toBeLessThan(width);
-  expect(document.documentElement.scrollWidth).toBe(width);
-  expect(button.getBoundingClientRect().toJSON()).toEqual(row.toJSON());
-  expect((await axe.run(screen.container)).violations).toEqual([]);
 });
 
 /*
