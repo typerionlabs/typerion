@@ -17,7 +17,7 @@ import {NOTEBOOKS_QUERY_KEY} from '#/lib/notebookList.ts';
 import {SIDEBAR_CHROME} from '#/shellScript.ts';
 import {SidebarToggle} from '#/SidebarToggle.tsx';
 import {StoreRefusal} from '#/storeRefusal.ts';
-import type {EditorHost, NotebookSummary, RemoveAnswer} from '#/types/host.ts';
+import type {EditorHost, NotebookOpening, NotebookSummary, RemoveAnswer} from '#/types/host.ts';
 
 /*
  * Constants.
@@ -372,6 +372,25 @@ test('Up and Down move between the rows, and stop at either end', async () => {
   await expect.element(first!).toHaveFocus();
   await userEvent.keyboard('{ArrowUp}');
   await expect.element(first!).toHaveFocus();
+});
+
+test('a new notebook opens its admitted text without waiting for a second store read', async () => {
+  await prepareSidebar();
+  const store = createBrowserStore();
+  const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const opening = createDeferred<NotebookOpening | undefined>();
+  const readingStore = {...store, open: () => opening.promise};
+  const host: EditorHost = {...base, store: {...readingStore}};
+  host.navigate(host.paths.home);
+  const screen = await render(<DraftRoute host={host} store={readingStore} />);
+  onTestFinished(() => opening.resolve(undefined));
+  await screen.getByRole('button', {name: 'New notebook'}).first().click();
+  const source = screen.getByRole('textbox', {name: 'Source of cell cell-1', exact: true});
+  await expect.element(source).toBeVisible();
+  await expect.element(source).toHaveFocus();
+  await expect.element(source).toHaveAccessibleName('Source of cell cell-1');
+  await expect.element(screen.getByRole('textbox', {name: 'Title', exact: true})).toHaveValue('');
+  await expect.element(screen.getByRole('region', {name: 'Notebook cells'})).not.toBeInTheDocument();
 });
 
 test("a new notebook's first cell takes the focus, and an opened notebook's doesn't", async () => {
@@ -800,14 +819,16 @@ function Route({host}: {host: EditorHost}) {
   );
 }
 
-function DraftRoute({host}: {host: EditorHost}) {
+function DraftRoute({host, store}: {host: EditorHost; store?: EditorHost['store']}) {
   const pathname = host.usePathname();
   const [queryClient] = useState(() => new QueryClient());
   const id = pathname.split('/')[2];
   return (
     <LinkProvider navigate={host.navigate}>
       <AppProvider host={host} queryClient={queryClient}>
-        <AppShell currentId={id}>{id === undefined ? <h1>{pathname}</h1> : <DraftPage id={id} />}</AppShell>
+        <AppShell currentId={id}>
+          {id === undefined ? <h1>{pathname}</h1> : <DraftPage id={id} store={store} />}
+        </AppShell>
       </AppProvider>
     </LinkProvider>
   );

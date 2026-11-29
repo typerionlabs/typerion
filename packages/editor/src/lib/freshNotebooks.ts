@@ -1,16 +1,20 @@
 import {useState} from 'react';
 
-import type {NotebookStore} from '#/types/host.ts';
+import type {NotebookOpening, NotebookStore} from '#/types/host.ts';
+import type {ArticleText} from '#/types/reader.ts';
 
 /*
  * Constants.
  */
 
 /**
- * Notebooks this page just started, by their store, whose first cell takes the focus once as their
- * editor opens, so typing starts at once. A notebook opened or followed is never in it.
+ * Notebooks this page just started, whose first cell takes focus once. The saved reader identifies the
+ * store across creation-only wrappers while keeping different owners' readers separate.
  */
-const freshNotebooks = new WeakMap<NotebookStore, Set<string>>();
+const freshNotebooks = new WeakMap<
+  NotebookStore['readSaved'],
+  Map<string, {readonly opening: NotebookOpening; readonly text: ArticleText | undefined}>
+>();
 
 /*
  * Hooks.
@@ -21,7 +25,7 @@ const freshNotebooks = new WeakMap<NotebookStore, Set<string>>();
  * development sees the same answer.
  */
 export function useIsFreshNotebook(store: NotebookStore, id: string): boolean {
-  const [isFresh] = useState(() => freshNotebooks.get(store)?.has(id) === true);
+  const [isFresh] = useState(() => freshNotebooks.get(store.readSaved)?.has(id) === true);
   return isFresh;
 }
 
@@ -30,13 +34,30 @@ export function useIsFreshNotebook(store: NotebookStore, id: string): boolean {
  */
 
 /** @sideEffect Writes this page's memory of fresh notebooks. */
-export function markFreshNotebook(store: NotebookStore, id: string): void {
-  const ids = freshNotebooks.get(store) ?? new Set<string>();
-  ids.add(id);
-  freshNotebooks.set(store, ids);
+export function markFreshNotebook(
+  store: NotebookStore,
+  opening: NotebookOpening,
+  text: ArticleText | undefined
+): void {
+  const openings = freshNotebooks.get(store.readSaved) ?? new Map();
+  openings.set(opening.id, {opening, text});
+  freshNotebooks.set(store.readSaved, openings);
+}
+
+/** The exact text and version just admitted by this store, before its first editor opens. */
+export function readFreshNotebookOpening(
+  store: Pick<NotebookStore, 'readSaved'>,
+  id: string
+): NotebookOpening | undefined {
+  return freshNotebooks.get(store.readSaved)?.get(id)?.opening;
+}
+
+/** Prose and grid preparation already completed for this notebook's first editor. */
+export function readFreshNotebookText(store: NotebookStore, id: string): ArticleText | undefined {
+  return freshNotebooks.get(store.readSaved)?.get(id)?.text;
 }
 
 /** @sideEffect Writes this page's memory of fresh notebooks. */
 export function forgetFreshNotebook(store: NotebookStore, id: string): void {
-  freshNotebooks.get(store)?.delete(id);
+  freshNotebooks.get(store.readSaved)?.delete(id);
 }

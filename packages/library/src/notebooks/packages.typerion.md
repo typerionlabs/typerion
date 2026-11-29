@@ -36,8 +36,6 @@ import {effect} from 'typerion:signal';
 import {caption, size, view} from 'typerion:view';
 
 const renderer = new THREE.WebGLRenderer({antialias: true, alpha: true});
-// Cap resolution to keep dense screens from making the canvas too expensive to draw.
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 view.append(renderer.domElement);
 
 // Read the theme's blue from the view shell so the cube matches the page.
@@ -55,7 +53,8 @@ controls.setGizmosVisible(false);
 controls.addEventListener('change', () => renderer.render(scene, camera));
 
 effect(() => {
-  const {width, height} = size.get();
+  const {width, height, pixelRatio} = size.get();
+  renderer.setPixelRatio(pixelRatio);
   renderer.setSize(width, height, false);
   camera.aspect = width / height;
   camera.updateProjectionMatrix();

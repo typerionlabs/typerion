@@ -836,7 +836,6 @@ const TILT = THREE.MathUtils.degToRad(17);
 export const turn = slider({label: 'Turn', min: 0, max: 360, value: 30, step: 1, unit: '°'});
 
 const renderer = new THREE.WebGLRenderer({antialias: true, alpha: true});
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 view.append(renderer.domElement);
 effect(() => () => renderer.dispose());
 
@@ -855,7 +854,8 @@ effect(() => {
   const ink = getComputedStyle(view).color;
   material.color.set(ink);
   box.material.color.set(ink);
-  const {width, height} = size.get();
+  const {width, height, pixelRatio} = size.get();
+  renderer.setPixelRatio(pixelRatio);
   renderer.setSize(width, height, false);
   camera.aspect = width / height;
   camera.updateProjectionMatrix();

@@ -19,6 +19,16 @@ ordinary DOM APIs usable with elements in visible views. `getComputedStyle(eleme
 reads through the element's own window, including theme colors and pseudo-elements. Firefox otherwise
 returns empty styles from the hidden runtime, leaving graphics libraries with their default colors.
 
+Canvas views draw at the screen's density, up to 3× and roughly four million backing pixels (16 MB
+for an RGBA surface). The area bound keeps large desktop drawings from paying the full 9× pixel cost.
+`typerion:view`'s `canvas()` applies this policy automatically. A self-sized renderer reads
+`size.get().pixelRatio` alongside its CSS width and height and applies it before resizing. Drawing
+units, pointer coordinates and the figure's CSS dimensions do not change. Software rendering remains
+enabled for 2D canvases to avoid Firefox for Android's transform corruption.
+
+Canvas view records retain geometry and page text, not a bitmap. Orbits' drawings therefore appear
+only after their live views run. Recorded chart figures use a separate picture-capture path.
+
 ## Recorded first-terminal views
 
 `@typerionlabs/runtime/recording` produces portable output from one fresh `RuntimeHost`:

@@ -333,6 +333,8 @@ export function createCellEditorView(options: {
       ]
     })
   });
+  // Resolve content padding before the gutter's first paint, rather than one animation frame later.
+  view.lineBlockAtHeight(0);
   const enter = (event: Event) => {
     const entry = (event as CustomEvent<VimEntry>).detail;
     const {doc} = view.state;

@@ -36,9 +36,17 @@ const BINDING = {
  */
 
 describe('computeBackingSize', () => {
-  test('gives the canvas the pixels it shows at, up to two per CSS pixel', () => {
+  test('matches device density through three pixels per CSS pixel', () => {
     expect(computeBackingSize(DRAWING, {cssWidth: 320, pixelRatio: 1})).toEqual({width: 320, height: 260});
-    expect(computeBackingSize(DRAWING, {cssWidth: 320, pixelRatio: 3})).toEqual({width: 640, height: 520});
+    expect(computeBackingSize(DRAWING, {cssWidth: 320, pixelRatio: 2})).toEqual({width: 640, height: 520});
+    expect(computeBackingSize(DRAWING, {cssWidth: 320, pixelRatio: 3})).toEqual({width: 960, height: 780});
+    expect(computeBackingSize(DRAWING, {cssWidth: 320, pixelRatio: 4})).toEqual({width: 960, height: 780});
+  });
+
+  test('bounds the pixel area of a large drawing', () => {
+    const backing = computeBackingSize({width: 2000, height: 1000}, {cssWidth: 2000, pixelRatio: 3});
+    expect(backing.width).toBeCloseTo(2828, 0);
+    expect(backing.height).toBeCloseTo(1414, 0);
   });
 
   test('keeps the drawing its own size before layout gives the canvas a width', () => {
@@ -121,6 +129,20 @@ describe('createViewApi', () => {
     expect(() => legend([undefined])).toThrow("A legend's entry 0 is an object with an ink and a label");
     expect(() => legend([{ink: 'red'}])).toThrow("A legend's entry 0 needs a label as text");
     expect(() => legend([{ink: 'red', label: 3}])).toThrow("A legend's entry 0 needs a label as text");
+  });
+
+  test('sizes a mounted canvas at scale two and gives self-sized renderers the same density', () => {
+    const density = vi.spyOn(window, 'devicePixelRatio', 'get').mockReturnValue(2);
+    onTestFinished(() => density.mockRestore());
+    const element = mountCanvas();
+    const api = createViewApi({window, document, element, theme: signal('light')}, SCOPE, NO_PAGE_TEXT);
+    const canvas = api.canvas(() => undefined);
+    const box = element.getBoundingClientRect();
+
+    expect(element.width).toBe(Math.round(box.width * 2));
+    expect(element.height).toBe(Math.round(box.height * 2));
+    expect(api.size.get().pixelRatio).toBe(2);
+    expect([canvas.width, canvas.height]).toEqual([100, 50]);
   });
 
   test('keeps the drawing in the shell’s units when a run draws again on the resized canvas', () => {
