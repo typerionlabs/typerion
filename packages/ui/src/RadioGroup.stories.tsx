@@ -10,6 +10,7 @@ import {focusByKeyboard} from '#/storybook.fixture.tsx';
  */
 
 const meta = {
+  title: 'UI/RadioGroup',
   component: RadioGroup,
   args: {
     label: 'Planet',
@@ -40,7 +41,7 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {};
 
 /** Every option empty, as a table of one pick starts. */
-export const NonePicked: Story = {args: {value: undefined}};
+export const NonePicked: Story = {name: 'None picked', args: {value: undefined}};
 
 /** The picked option takes the keyboard's ring, and the arrow keys move the pick. */
 export const Focused: Story = {play: focusByKeyboard};

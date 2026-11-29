@@ -13,6 +13,7 @@ import {css} from '#styled-system/css/index.js';
  */
 
 const meta = {
+  title: 'UI/Sheet',
   component: Sheet,
   args: {
     side: 'start',
@@ -30,12 +31,13 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 /** The notebooks drawer on a phone, from the start edge, opened by a press. */
-export const Drawer: Story = {play: context => clickFirst(context, 'button')};
+export const Drawer: Story = {name: 'Start edge', play: context => clickFirst(context, 'button')};
 
 /**
  * A side panel on a window too narrow to keep a column beside it, from the end edge, named by its heading.
  */
 export const Panel: Story = {
+  name: 'End edge',
   render: () => <PanelDemo />,
   play: context => clickFirst(context, 'button')
 };

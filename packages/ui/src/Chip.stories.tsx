@@ -8,6 +8,7 @@ import {Row} from '#/storybook.fixture.tsx';
  */
 
 const meta = {
+  title: 'UI/Chip',
   component: Chip,
   args: {children: 'Python'},
   parameters: {controls: {include: ['children']}},

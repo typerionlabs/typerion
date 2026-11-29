@@ -11,9 +11,10 @@ import {css} from '#styled-system/css/index.js';
  */
 
 const meta = {
+  title: 'UI/Switch',
   component: Switch,
   args: {isSelected: false, onChange: () => undefined, isDisabled: false, children: 'Wrap long lines'},
-  parameters: {controls: {include: ['isSelected', 'isDisabled', 'children']}},
+  parameters: {controls: {include: ['isDisabled', 'children']}},
   render: args => (
     <div className={css({maxWidth: 'readableColumn'})}>
       <ControlledSwitch {...args} />

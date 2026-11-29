@@ -2,19 +2,18 @@ import type {Meta, StoryObj} from '@storybook/react-vite';
 
 import {BrandMark} from '#/BrandMark.tsx';
 import {Row} from '#/storybook.fixture.tsx';
-import {Wordmark} from '#/Wordmark.tsx';
 
 /*
  * Constants.
  */
 
 const meta = {
+  title: 'UI/BrandMark',
   component: BrandMark,
   args: {size: 28},
   parameters: {controls: {include: ['size']}},
   render: args => (
     <Row>
-      <Wordmark />
       <BrandMark {...args} />
       <BrandMark size={64} />
     </Row>
@@ -25,5 +24,5 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-/** Beside the wordmark that names it, as the page's bar shows it, and at a title's size. */
+/** The mark at navigation and title sizes. */
 export const Default: Story = {};

@@ -35,7 +35,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 /** Each pill turns on and off by itself. */
-export const Multiple: Story = {};
+export const Multiple: Story = {name: 'Default'};
 
 /** A series' color beside its words, ringed so it shows on a picked pill too. */
 export const Swatches: Story = {args: {label: 'Gases', options: SERIES}};

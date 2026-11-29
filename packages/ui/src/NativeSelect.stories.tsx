@@ -11,6 +11,7 @@ import {css} from '#styled-system/css/index.js';
  */
 
 const meta = {
+  title: 'UI/NativeSelect',
   component: NativeSelect,
   args: {
     label: 'Scale',
@@ -41,6 +42,7 @@ export const Disabled: Story = {args: {isDisabled: true}};
 
 /** A chosen option too long for its container ends in an ellipsis. */
 export const LongOption: Story = {
+  name: 'Long option',
   decorators: [
     Story => (
       <div className={css({maxWidth: 'form.column'})}>

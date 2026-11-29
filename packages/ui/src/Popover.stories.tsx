@@ -10,6 +10,7 @@ import {css} from '#styled-system/css/index.js';
  */
 
 const meta = {
+  title: 'UI/Popover',
   component: Popover,
   args: {label: 'Exports', placement: 'bottom start', children: undefined},
   argTypes: {
@@ -37,4 +38,4 @@ type Story = StoryObj<typeof meta>;
 export const Open: Story = {play: context => clickFirst(context, 'button')};
 
 /** Opened from the keyboard, which moves focus into it. */
-export const OpenByKeyboard: Story = {play: openByKeyboard};
+export const OpenByKeyboard: Story = {name: 'Open by keyboard', play: openByKeyboard};

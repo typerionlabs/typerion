@@ -30,8 +30,9 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const InlineTip: Story = {};
+export const InlineTip: Story = {name: 'Default'};
 export const InlineTipOpen: Story = {
+  name: 'Open',
   play: async context => {
     await clickFirst(context, 'button');
     await waitForTooltip();

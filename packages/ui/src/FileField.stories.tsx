@@ -63,6 +63,7 @@ export const Disabled: Story = {
 
 /** Photos, several at once, so large together that reading them may be slow. */
 export const LargePhotos: Story = {
+  name: 'Large photos',
   render: () => (
     <FileFieldDemo
       accept={['image/*']}

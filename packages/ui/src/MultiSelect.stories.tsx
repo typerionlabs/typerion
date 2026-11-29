@@ -25,6 +25,7 @@ const STARS: readonly MultiSelectOption[] = Array.from({length: 100_000}, (_, in
 }));
 
 const meta = {
+  title: 'UI/MultiSelect',
   component: MultiSelect,
   args: {
     label: 'Gases',
@@ -55,13 +56,13 @@ export const Disabled: Story = {args: {isDisabled: true}};
 export const Many: Story = {args: {label: 'Stars', options: STARS, selected: ['star-0', 'star-41']}};
 
 /** Only its button fades, so it reads as unavailable on a touch screen too, and its name stays legible. */
-export const ManyDisabled: Story = {args: {...Many.args, isDisabled: true}};
+export const ManyDisabled: Story = {name: 'Many disabled', args: {...Many.args, isDisabled: true}};
 
 /** Opened by a press, with a search above rows drawn only while in view. */
 export const Open: Story = {...Many, play: context => clickFirst(context, 'button')};
 
 /** Opened from the keyboard, with focus in the search, whose arrow keys move through the rows. */
-export const OpenByKeyboard: Story = {...Many, play: openByKeyboard};
+export const OpenByKeyboard: Story = {name: 'Open by keyboard', ...Many, play: openByKeyboard};
 
 /*
  * Helpers.

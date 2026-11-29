@@ -10,6 +10,7 @@ import {focusByKeyboard, Row} from '#/storybook.fixture.tsx';
  */
 
 const meta = {
+  title: 'UI/NumberField',
   component: NumberField,
   args: {label: 'From', value: undefined, onChange: () => undefined, isDisabled: false},
   parameters: {controls: {include: ['label', 'minValue', 'maxValue', 'step', 'isDisabled']}},

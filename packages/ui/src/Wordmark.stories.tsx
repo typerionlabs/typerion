@@ -8,6 +8,7 @@ import {Wordmark} from '#/Wordmark.tsx';
  */
 
 const meta = {
+  title: 'UI/Wordmark',
   component: Wordmark,
   args: {size: 'compact'},
   parameters: {controls: {include: ['size']}},

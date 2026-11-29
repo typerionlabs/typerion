@@ -10,6 +10,7 @@ import {css} from '#styled-system/css/index.js';
  */
 
 const meta = {
+  title: 'UI/Icon',
   component: Icon,
   args: {glyph: glyphs.settingsGlyph, size: 'md'},
   argTypes: {size: {control: 'inline-radio', options: ['xs', 'md', 'xl', 'label', 'text']}},

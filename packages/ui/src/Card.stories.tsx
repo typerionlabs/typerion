@@ -9,6 +9,7 @@ import {focusByKeyboard, hoverFirst, pressFirst} from '#/storybook.fixture.tsx';
  */
 
 const meta = {
+  title: 'UI/Card',
   component: Card,
   args: {
     href: '#charts',
@@ -17,15 +18,8 @@ const meta = {
   },
   parameters: {controls: {include: ['title', 'description']}},
   render: args => (
-    <CardGrid label="Examples">
+    <CardGrid label="Example">
       <Card {...args} preview={<Preview />} />
-      <Card
-        href="#text-cells"
-        title="Text cells"
-        description="What a text cell can write, with working examples."
-        preview={<Preview />}
-      />
-      <Card href="#constants" title="Mathematical constants" />
     </CardGrid>
   )
 } satisfies Meta<typeof Card>;

@@ -10,6 +10,7 @@ import {focusByKeyboard} from '#/storybook.fixture.tsx';
  */
 
 const meta = {
+  title: 'UI/Checkbox',
   component: Checkbox,
   args: {
     isSelected: false,
@@ -18,7 +19,7 @@ const meta = {
     children: 'Also save its data cells'
   },
   parameters: {
-    controls: {include: ['isSelected', 'isDisabled', 'isIndeterminate', 'isLabelHidden', 'children']}
+    controls: {include: ['isDisabled', 'isIndeterminate', 'isLabelHidden', 'children']}
   },
   render: args => <ControlledCheckbox {...args} />
 } satisfies Meta<typeof Checkbox>;
@@ -37,7 +38,10 @@ export const Focused: Story = {play: focusByKeyboard};
 export const Indeterminate: Story = {args: {isIndeterminate: true}};
 
 /** Its label names it for a screen reader alone, as a table row's box beside the row it picks. */
-export const HiddenLabel: Story = {args: {isLabelHidden: true, children: 'Pick Mercury'}};
+export const HiddenLabel: Story = {
+  name: 'Hidden label',
+  args: {isLabelHidden: true, children: 'Pick Mercury'}
+};
 
 /** Its box fades and its label quiets, so it reads as unavailable on a touch screen too. */
 export const Disabled: Story = {args: {isDisabled: true, isSelected: true}};

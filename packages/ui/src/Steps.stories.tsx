@@ -3,6 +3,7 @@ import type {Meta, StoryObj} from '@storybook/react-vite';
 import {Steps} from '#/Steps.tsx';
 
 const meta = {
+  title: 'UI/Steps',
   component: Steps,
   args: {
     label: 'Publishing progress',

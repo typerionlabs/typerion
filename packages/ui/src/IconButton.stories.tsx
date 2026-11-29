@@ -9,6 +9,7 @@ import {focusForTooltip, hoverForTooltip, pressFirst, Row} from '#/storybook.fix
  */
 
 const meta = {
+  title: 'UI/IconButton',
   component: IconButton,
   args: {
     glyph: closeGlyph,

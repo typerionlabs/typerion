@@ -10,6 +10,7 @@ import {Row} from '#/storybook.fixture.tsx';
  */
 
 const meta = {
+  title: 'UI/DisclosureButton',
   component: DisclosureButton,
   args: {
     label: 'Options for column day',

@@ -60,6 +60,7 @@ const FORECAST: readonly ValueTreeNode[] = [
 ];
 
 const meta = {
+  title: 'UI/ValueTree',
   component: ValueTree,
   args: {'aria-label': 'Exports', nodes: FORECAST, expandedIds: new Set(), onExpandedChange: () => undefined},
   parameters: {controls: {disable: true}},

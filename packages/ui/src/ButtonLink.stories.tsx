@@ -8,6 +8,7 @@ import {focusByKeyboard, hoverFirst, pressFirst, Row} from '#/storybook.fixture.
  */
 
 const meta = {
+  title: 'UI/ButtonLink',
   component: ButtonLink,
   args: {href: '#new', children: 'New notebook', variant: 'secondary', size: 'md'},
   argTypes: {
