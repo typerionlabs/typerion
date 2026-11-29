@@ -14,7 +14,15 @@ const meta = {
       {label: 'Publishing', state: 'not-started'}
     ]
   },
-  parameters: {controls: {disable: true}}
+  parameters: {
+    controls: {disable: true},
+    docs: {
+      description: {
+        component:
+          'Steps shows any labeled sequence of progress states. These sample steps show its use in the publishing panel.'
+      }
+    }
+  }
 } satisfies Meta<typeof Steps>;
 
 export default meta;

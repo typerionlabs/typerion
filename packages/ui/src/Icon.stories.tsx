@@ -27,16 +27,6 @@ type Story = StoryObj<typeof meta>;
 /** Beside the name its control already has, hidden from assistive technology. */
 export const Decorative: Story = {};
 
-/** Standing alone as an image with its own name. */
-export const Labeled: Story = {
-  args: {label: 'Settings'},
-  render: args => (
-    <Example label={args.label === undefined ? 'Decorative' : `Accessible name: ${args.label}`}>
-      <Icon {...args} />
-    </Example>
-  )
-};
-
 export const Sizes: Story = {
   parameters: {controls: {disable: true}},
   render: () => (
@@ -64,16 +54,50 @@ export const Sizes: Story = {
   )
 };
 
-/** Every glyph, each named by its export, so a port can be checked against its source by eye. */
+/** Every glyph at its native size, with its export name below. */
 export const Glyphs: Story = {
   parameters: {controls: {disable: true}},
   render: () => (
-    <Row>
-      {Object.entries(glyphs).map(([name, glyph]) => (
-        <Example key={name} label={name}>
-          <Icon glyph={glyph} size="xl" />
-        </Example>
-      ))}
-    </Row>
+    <div
+      className={css({
+        display: 'grid',
+        gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, token(sizes.menu)), token(sizes.menu)))',
+        gap: 'control.inline'
+      })}
+    >
+      {Object.entries(glyphs)
+        .toSorted(([left], [right]) => left.localeCompare(right))
+        .map(([name, glyph]) => (
+          <figure
+            key={name}
+            className={css({
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: 'control.gap',
+              minWidth: 'none',
+              margin: 'none'
+            })}
+          >
+            <Icon glyph={glyph} size="md" />
+            <figcaption
+              title={name}
+              className={css({
+                width: 'fill',
+                height: 'icon',
+                lineHeight: 'control',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+                textAlign: 'center',
+                fontSize: 'hint',
+                color: 'text.muted'
+              })}
+            >
+              {name}
+            </figcaption>
+          </figure>
+        ))}
+    </div>
   )
 };
