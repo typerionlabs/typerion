@@ -18,6 +18,33 @@ const PANEL_RULES = Object.fromEntries(
   ])
 );
 
+const HOVER_FEEDBACK = {
+  color: 'text',
+  bgGradient: 'hoverTint',
+  _highContrast: {
+    '&:not(:has(input:focus-visible))': {
+      outlineWidth: 'control',
+      outlineStyle: 'dotted',
+      outlineColor: 'text.muted',
+      outlineOffset: 'focusRing.inside'
+    }
+  },
+  '[data-tab-hover="underline"] &': {
+    bgImage: 'none',
+    '&:not(:has(input:checked))::before': {
+      content: '""',
+      position: 'absolute',
+      insetInline: '0',
+      bottom: 'calc(-1 * token(borderWidths.underline))',
+      borderBlockEndWidth: 'control',
+      borderBlockEndStyle: 'solid',
+      borderBlockEndColor: 'text.muted',
+      pointerEvents: 'none'
+    },
+    _highContrast: {'&:not(:has(input:focus-visible))': {outline: 'none'}}
+  }
+} as const;
+
 /*
  * Recipes.
  */
@@ -56,8 +83,10 @@ export const tabBarRecipe = defineSlotRecipe({
       borderBlockEndStyle: 'solid',
       borderBlockEndColor: 'transparent',
       cursor: 'default',
-      ':not([data-placed]) > &': {_nativeHover: {color: 'text'}},
-      _hover: {color: 'text'},
+      borderStartStartRadius: 'control',
+      borderStartEndRadius: 'control',
+      ':not([data-placed]) > &': {_nativeHover: HOVER_FEEDBACK},
+      _hover: HOVER_FEEDBACK,
       '&:has(input:checked)': {color: 'text', borderBlockEndColor: 'accent'},
       '[data-placed] &:has(input:checked)': {borderBlockEndColor: 'transparent'},
       // System tokens already supply the ink. Preserve transparent borders on unselected tabs.

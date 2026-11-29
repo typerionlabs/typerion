@@ -27,10 +27,10 @@ const SLIDE_MS = 150;
  */
 
 test('a tab shows its own panel alone, and the arrow keys move to the next', async () => {
-  const screen = await render(<TabBar label="Editors" tabs={EDITORS} defaultValue="typescript" />);
+  const screen = await render(<TabBar label="Editors" tabs={EDITORS} defaultValue="html" />);
 
-  await expect.element(screen.getByText('Script editor')).toBeVisible();
-  await expect.element(screen.getByText('Markup editor')).not.toBeVisible();
+  await expect.element(screen.getByText('Markup editor')).toBeVisible();
+  await expect.element(screen.getByText('Script editor')).not.toBeVisible();
 
   await userEvent.click(screen.getByText('CSS', {exact: true}));
   await expect.element(screen.getByText('Style editor')).toBeVisible();
@@ -77,24 +77,65 @@ test('a bar with more tabs than it can show says so', async () => {
   );
 });
 
-test('hover strengthens only the text, while keyboard focus has its own ring', async () => {
-  const screen = await render(<TabBar label="Editors" tabs={EDITORS} defaultValue="typescript" />);
-  const bar = screen.getByRole('radiogroup').element();
-  const chosen = bar.querySelector('label')!;
-  const html = screen.getByText('HTML', {exact: true});
-  const face = html.element().closest('label')!;
-  const muted = getComputedStyle(face).color;
-  await userEvent.hover(html);
-  expect(getComputedStyle(face).color).toBe(getComputedStyle(chosen).color);
-  expect(getComputedStyle(face).color).not.toBe(muted);
-  expect(getComputedStyle(face).borderBottomColor).toBe('rgba(0, 0, 0, 0)');
-  expect(getComputedStyle(face).cursor).toBe('default');
-  await userEvent.click(screen.getByText('TypeScript', {exact: true}));
-  await userEvent.keyboard('{ArrowRight}');
-  await expect.element(screen.getByRole('radio', {name: 'HTML 2 problems'})).toHaveFocus();
-  expect(getComputedStyle(face).outlineStyle).toBe('solid');
-  expect(Number.parseFloat(getComputedStyle(face).outlineWidth)).toBeGreaterThan(0);
-});
+for (const candidate of ['tint', 'underline'] as const) {
+  test(`${candidate} hover stays separate from selection and keyboard focus without moving tabs`, async () => {
+    const screen = await render(
+      <div data-tab-hover={candidate}>
+        <TabBar label="Editors" tabs={EDITORS} defaultValue="typescript" />
+      </div>
+    );
+    const bar = screen.getByRole('radiogroup').element();
+    const chosen = bar.querySelector('label')!;
+    const html = screen.getByText('HTML', {exact: true});
+    const face = html.element().closest('label')!;
+    const muted = getComputedStyle(face).color;
+    const before = face.getBoundingClientRect().toJSON();
+    await userEvent.hover(html);
+    expect(getComputedStyle(face).color).toBe(getComputedStyle(chosen).color);
+    expect(getComputedStyle(face).color).not.toBe(muted);
+    expect(face.getBoundingClientRect().toJSON()).toEqual(before);
+    expect(getComputedStyle(face).borderBottomColor).toBe('rgba(0, 0, 0, 0)');
+    expect(getComputedStyle(face).cursor).toBe('default');
+    if (candidate === 'tint') {
+      expect(getComputedStyle(face).backgroundImage).not.toBe('none');
+    } else {
+      expect(getComputedStyle(face).backgroundImage).toBe('none');
+      expect(getComputedStyle(face, '::before').borderBottomStyle).toBe('solid');
+      expect(getComputedStyle(face, '::before').borderBottomWidth).toBe('1px');
+    }
+    await userEvent.click(screen.getByText('TypeScript', {exact: true}));
+    await userEvent.keyboard('{ArrowRight}');
+    await expect.element(screen.getByRole('radio', {name: 'HTML 2 problems'})).toHaveFocus();
+    expect(getComputedStyle(face).outlineStyle).toBe('solid');
+    expect(Number.parseFloat(getComputedStyle(face).outlineWidth)).toBeGreaterThan(0);
+  });
+
+  test(`${candidate} hover, selection and focus remain distinct in forced colors`, async () => {
+    onTestFinished(() => emulateReaderMode('light'));
+    await emulateReaderMode('forced colors');
+    const screen = await render(
+      <div data-tab-hover={candidate}>
+        <TabBar label="Editors" tabs={EDITORS} defaultValue="typescript" />
+      </div>
+    );
+    const html = screen.getByText('HTML', {exact: true});
+    const face = html.element().closest('label')!;
+    await userEvent.hover(html);
+    if (candidate === 'tint') {
+      expect(getComputedStyle(face).outlineStyle).toBe('dotted');
+    } else {
+      expect(getComputedStyle(face, '::before').borderBottomStyle).toBe('solid');
+      expect(getComputedStyle(face, '::before').borderBottomWidth).toBe('1px');
+    }
+    const indicator = screen.getByRole('radiogroup').element().querySelector('[data-tab-indicator]')!;
+    expect(getComputedStyle(indicator).borderBottomWidth).toBe('2px');
+    await userEvent.click(screen.getByText('TypeScript', {exact: true}));
+    await userEvent.keyboard('{ArrowRight}');
+    expect(getComputedStyle(face).outlineStyle).toBe('solid');
+    expect(getComputedStyle(face).outlineWidth).toBe('2px');
+    expect(getComputedStyle(face, '::before').content).toBe('none');
+  });
+}
 
 test('the native animation clock slides once and ends under the selected tab in 150 ms', async () => {
   await cdp().send('Animation.enable');

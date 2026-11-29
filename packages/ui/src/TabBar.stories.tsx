@@ -1,7 +1,7 @@
 import type {Meta, StoryObj} from '@storybook/react-vite';
 import {userEvent, within} from 'storybook/test';
 
-import {focusByKeyboard} from '#/storybook.fixture.tsx';
+import {Example, focusByKeyboard, Row} from '#/storybook.fixture.tsx';
 import {TabBar} from '#/TabBar.tsx';
 
 /*
@@ -29,8 +29,6 @@ type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
 
-export const SelectedSecondTab: Story = {args: {defaultValue: 'html'}};
-
 /** A tab's count of problems beside its label. */
 export const Problems: Story = {
   args: {
@@ -49,3 +47,19 @@ export const Hovered: Story = {
 };
 
 export const Focused: Story = {play: focusByKeyboard};
+
+/** Branch-only candidates, sharing the same selection and keyboard behavior. */
+export const HoverCandidates: Story = {
+  render: args => (
+    <Row>
+      <Example label="A · Hover tint">
+        <TabBar {...args} />
+      </Example>
+      <Example label="B · Neutral underline">
+        <div data-tab-hover="underline">
+          <TabBar {...args} />
+        </div>
+      </Example>
+    </Row>
+  )
+};

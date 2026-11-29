@@ -17,11 +17,15 @@ control chooses the variant at runtime.
 
 ## Tab bars
 
-`TabBar` keeps native radio selection and CSS-switched panels working before hydration. Hover changes
-`text.muted` to `text`, without a second underline or cursor change. Keyboard focus has its own inset
-`focusRing` outline. After hydration, one decorative underline slides with `durations.short` (150 ms)
-and the `out` easing. Reduced motion jumps immediately. The underline uses an `accent` border, which
-maps to a system color under forced colors.
+`TabBar` keeps native radio selection and CSS-switched panels working before hydration. This review
+branch compares two hover candidates: A uses `hoverTint` with rounded top corners, leaving the bar's
+baseline square. B uses a one-pixel `text.muted` underline on unselected tabs. Set
+`data-tab-hover="underline"` on an ancestor to try B, or use the Hover candidates story. Both strengthen
+`text.muted` to `text`, keep the default cursor, and gate hover to devices that hover. Forced colors
+replace A's tint with a dotted neutral contour. Keyboard focus keeps its solid inset `focusRing`.
+After hydration, one decorative selection underline slides with `durations.short` (150 ms) and the
+`out` easing. Reduced motion jumps immediately. The selection underline uses an `accent` border,
+which maps to a system color under forced colors.
 
 Each panel takes its own content height, so switching tabs can move the next cell. The bar keeps its
 box throughout the underline's motion. Tabs wrap when space runs out and retain 44 px touch targets
