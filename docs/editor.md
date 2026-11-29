@@ -76,8 +76,9 @@ only their visual boxes. Drafts with data cells prepare the grid module before r
 so reloads never swap it for CSV.
 
 Live and cached check-status rows reserve a small action's height, including its touch target on coarse
-pointers. Check again and Retry runtime can appear without moving the notebook below it, in Edit
-or Preview. A restored data-grid layout is watched through runtime idle, not just checker completion.
+pointers. Their text shares the title and cell column's left edge. Check again and Retry runtime can
+appear without moving the notebook below it, in Edit or Preview. A restored data-grid layout is watched
+through runtime idle, not just checker completion.
 
 An empty code output keeps room for its wrapped run hint and one exported value, including the value
 row's touch target. The first scalar export replaces that space without moving later cells or their
@@ -333,9 +334,11 @@ move the following cell.
 Published results stay labeled after a failed first live replacement, until a successful run replaces them.
 `Editor/CellView` in Storybook shows each output state with the real cell component.
 
-Editor stories use `Editor/<ComponentName>` entries and production component metadata. The live
-diagnostic and saved-message comparisons stay under `CellView`. Data correction hints live under
-`DataGrid`, symbol documentation under `CellEditor`, and inspection recovery under `ValueInspector`.
+Editor stories use `Editor/<ComponentName>` entries and production component metadata. Live
+diagnostics, saved failures and output hints stay under `CellView`, with one named story per case.
+Live cases check their full dependency notebook but render only the selected cell.
+Data correction hints live under `DataGrid`, symbol documentation under `CellEditor`, and inspection
+recovery under `ValueInspector`.
 The clock transport, numeric column filter and draft replacement notice use the real `CellControls`,
 `ColumnPanel` and `DraftConflict` components rather than arrangements of UI primitives.
 

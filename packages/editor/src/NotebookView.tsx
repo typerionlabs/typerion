@@ -1524,7 +1524,6 @@ const checkLine = cva({
     flex: '1 1 0',
     minWidth: 'none',
     minHeight: 'statusLine',
-    paddingInline: 'cell.inline',
     fontSize: 'note',
     color: 'text.muted',
     // The check's timing changes with each check, so its digits keep one width.
