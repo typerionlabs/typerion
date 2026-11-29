@@ -1,6 +1,6 @@
 import type {RuntimeHost, SandboxSeparation} from '@typerionlabs/runtime';
 import type {RecordedViewIdentity, RecordedViewSnapshot} from '@typerionlabs/runtime/recording';
-import {Notice, useIsHydrated} from '@typerionlabs/ui';
+import {AlertNotice, useIsHydrated} from '@typerionlabs/ui';
 import {useEffect, useEffectEvent, useRef, useState} from 'react';
 
 import {watchControlAnchors} from '#/lib/controlAnchors.ts';
@@ -353,9 +353,9 @@ function NewerPage({version, browser}: {readonly version: number; readonly brows
 
 function PageRefusal({message}: {readonly message: string}) {
   return (
-    <Notice role="alert">
+    <AlertNotice>
       <p>{message}</p>
-    </Notice>
+    </AlertNotice>
   );
 }
 

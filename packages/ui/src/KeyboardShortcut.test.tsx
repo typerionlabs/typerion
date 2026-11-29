@@ -21,8 +21,9 @@ test.each([
     onTestFinished(() => {
       vi.restoreAllMocks();
     });
-    const screen = await render(<KeyboardShortcut shortcut="Mod+Enter" exposure="content" />);
+    const screen = await render(<KeyboardShortcut shortcut="Mod+Enter" />);
     await expect.element(screen.getByText(expected, {exact: true})).toBeVisible();
+    expect(screen.getByText(expected, {exact: true}).element().closest('[aria-hidden="true"]')).toBeNull();
     expect((await axe.run(screen.container)).violations).toEqual([]);
   }
 );

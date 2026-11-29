@@ -1,11 +1,10 @@
 import type {FocusEvent} from 'react';
 
+import {INITIAL_OVERLAY_FOCUS} from '#/overlayFocusMarker.ts';
+
 /*
  * Constants.
  */
-
-/** Initial focus identifies the dialog, rather than asking for a control's tooltip. */
-export const INITIAL_OVERLAY_FOCUS = 'data-overlay-initial-focus';
 
 const CONTROL_SELECTOR = 'button, a[href], input, select, textarea, [role="button"], [role="link"]';
 

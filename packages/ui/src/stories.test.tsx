@@ -1,9 +1,12 @@
 import '#/index.css';
 import {composeStories} from '@storybook/react-vite';
 import type {composeStory} from '@storybook/react-vite';
+import {checkControlFlips, CONTROL_VIEWPORT, findControlFlips} from '@typerionlabs/storybook/controls';
+import type {ControlFlip} from '@typerionlabs/storybook/controls';
 import axe from 'axe-core';
 import {afterEach, expect, test} from 'vitest';
 import {render} from 'vitest-browser-react';
+import {page} from 'vitest/browser';
 
 import {emulateReaderMode, READER_MODES} from '#/media.fixture.ts';
 
@@ -33,8 +36,49 @@ afterEach(async () => {
   await emulateReaderMode('light');
 });
 
+test('control guard rejects discarded args even when generated IDs change', async () => {
+  const screen = await render(<input id="first" aria-label="Value" defaultValue="4" />);
+  const discardedControl: ControlFlip = {name: 'label', value: 'Changed', reason: undefined};
+  await expect(
+    checkControlFlips('ignored-args', [discardedControl], screen.container, () =>
+      screen.rerender(<input id="next" aria-label="Value" defaultValue="4" />)
+    )
+  ).rejects.toThrow(/ignored-args.*label/);
+});
+
+test('control guard observes native input values and restores the original value', async () => {
+  const screen = await render(<input aria-label="Value" defaultValue="4" />);
+  const input = screen.container.querySelector('input')!;
+  await checkControlFlips(
+    'native-value',
+    [{name: 'value', value: '5', reason: undefined}],
+    screen.container,
+    async args => {
+      input.value = typeof args.value === 'string' ? args.value : '4';
+    }
+  );
+  expect(input.value).toBe('4');
+});
+
 for (const [path, storyModule] of Object.entries(STORY_MODULES)) {
   for (const [storyName, Story] of Object.entries<ComposedStory>(composeStories(storyModule))) {
+    test(`${path} ${storyName} controls change the story`, async () => {
+      const flips = findControlFlips(Story);
+      if (flips.length === 0) {
+        return;
+      }
+      const viewport = {width: window.innerWidth, height: window.innerHeight};
+      await page.viewport(CONTROL_VIEWPORT.width, CONTROL_VIEWPORT.height);
+      try {
+        const screen = await render(<Story />);
+        await Story.play?.({canvasElement: screen.container});
+        await checkControlFlips(Story.id, flips, screen.container, args =>
+          screen.rerender(<Story {...args} />)
+        );
+      } finally {
+        await page.viewport(viewport.width, viewport.height);
+      }
+    });
     for (const mode of READER_MODES) {
       test(`${path} ${storyName} is accessible in ${mode}`, async () => {
         await emulateReaderMode(mode);

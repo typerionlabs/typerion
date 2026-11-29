@@ -13,6 +13,7 @@ const meta = {
   title: 'UI/ResetButton',
   component: ResetButton,
   args: {name: 'Mass', isAtDefault: false, className: '', onReset: () => undefined},
+  argTypes: {isDisabled: {control: 'boolean'}},
   parameters: {controls: {include: ['name', 'isDisabled']}},
   render: args => <KeptReset {...args} />
 } satisfies Meta<typeof ResetButton>;
@@ -23,7 +24,11 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {};
 export const Focused: Story = {play: focusByKeyboard};
 export const Disabled: Story = {args: {isDisabled: true}};
-export const AtDefault: Story = {name: 'At default', args: {isAtDefault: true}};
+export const AtDefault: Story = {
+  name: 'At default',
+  args: {isAtDefault: true},
+  argTypes: {isDisabled: {table: {disable: true}}}
+};
 
 /*
  * Helpers.

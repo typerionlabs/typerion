@@ -1,4 +1,4 @@
-import {Button, Notice, useIsHydrated} from '@typerionlabs/ui';
+import {AlertNotice, Button, useIsHydrated} from '@typerionlabs/ui';
 import {useState} from 'react';
 
 import {css} from '#styled-system/css/index.js';
@@ -29,8 +29,7 @@ export function DraftConflict({
   // Each choice is a React handler, so they wait for hydration rather than doing nothing before it.
   const isHydrated = useIsHydrated();
   return (
-    <Notice
-      role="alert"
+    <AlertNotice
       actions={
         isAsking ? (
           <>
@@ -62,7 +61,7 @@ export function DraftConflict({
           : 'This notebook was changed somewhere else since you opened it.'}
       </p>
       {problem !== undefined && <p className={noticeProblem}>{problem}</p>}
-    </Notice>
+    </AlertNotice>
   );
 }
 

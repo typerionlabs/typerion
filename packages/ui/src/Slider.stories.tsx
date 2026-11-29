@@ -26,7 +26,10 @@ const meta = {
     isReversed: false,
     unit: 'm/s²'
   },
-  argTypes: {scale: {control: 'inline-radio', options: ['linear', 'log']}},
+  argTypes: {
+    isDisabled: {control: 'boolean'},
+    scale: {control: 'inline-radio', options: ['linear', 'log']}
+  },
   parameters: {controls: {include: ['label', 'isReversed', 'unit', 'isDisabled']}},
   render: args => (
     <div className={css({maxWidth: 'readableColumn'})}>

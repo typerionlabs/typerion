@@ -23,7 +23,7 @@ const WEBKIT_SUITES = [
 
 export default defineConfig({
   // Bundled before the first test loads, since a dependency found mid-run reloads the page under it.
-  optimizeDeps: {include: ['react-dom/server']},
+  optimizeDeps: {include: ['react-dom/server', 'storybook/internal/csf', 'storybook/preview-api']},
   test: {
     include: ['src/**/*.test.{ts,tsx}'],
     setupFiles: ['./browserSetup.ts'],

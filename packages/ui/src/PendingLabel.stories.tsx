@@ -6,7 +6,10 @@ const meta = {
   title: 'UI/PendingLabel',
   component: PendingLabel,
   args: {isPending: true, placement: 'trailing', children: 'Saving…'},
-  argTypes: {placement: {control: 'inline-radio', options: ['leading', 'trailing']}},
+  argTypes: {
+    children: {control: 'text'},
+    placement: {control: 'inline-radio', options: ['leading', 'trailing'], if: {arg: 'isPending'}}
+  },
   parameters: {controls: {include: ['isPending', 'placement', 'children']}}
 } satisfies Meta<typeof PendingLabel>;
 

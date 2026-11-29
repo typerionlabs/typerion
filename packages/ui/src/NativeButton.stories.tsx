@@ -12,6 +12,7 @@ const meta = {
   component: NativeButton,
   args: {children: 'Play', onPress: () => undefined, variant: 'secondary', size: 'sm', isDisabled: false},
   argTypes: {
+    children: {control: 'text'},
     variant: {control: 'inline-radio', options: ['primary', 'secondary', 'quiet']},
     size: {control: 'inline-radio', options: ['md', 'sm']}
   },

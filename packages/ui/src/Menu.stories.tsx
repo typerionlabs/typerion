@@ -1,17 +1,7 @@
 import type {Meta, StoryObj} from '@storybook/react-vite';
 
 import {Button} from '#/Button.tsx';
-import {
-  arrowUpGlyph,
-  codeGlyph,
-  copyGlyph,
-  deleteGlyph,
-  fileOtherGlyph,
-  newTabGlyph,
-  outputGlyph,
-  previewGlyph,
-  settingsGlyph
-} from '#/glyphs.tsx';
+import {arrowUpGlyph, copyGlyph, deleteGlyph, fileOtherGlyph, newTabGlyph, settingsGlyph} from '#/glyphs.tsx';
 import {Menu, MenuItem, MenuSection, MenuSeparator, MenuTrigger} from '#/Menu.tsx';
 import {clickFirst, openByKeyboard} from '#/storybook.fixture.tsx';
 
@@ -36,15 +26,9 @@ const meta = {
           Move up
         </MenuItem>
         <MenuSeparator />
-        <MenuSection title="Show" selectionMode="single" defaultSelectedKeys={['both']}>
-          <MenuItem id="code" icon={codeGlyph}>
-            Code
-          </MenuItem>
-          <MenuItem id="output" icon={outputGlyph}>
-            Output
-          </MenuItem>
-          <MenuItem id="both" icon={previewGlyph}>
-            Both
+        <MenuSection title="More">
+          <MenuItem id="settings" icon={settingsGlyph}>
+            Preferences
           </MenuItem>
         </MenuSection>
         <MenuSeparator />
