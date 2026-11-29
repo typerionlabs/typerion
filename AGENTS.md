@@ -296,6 +296,8 @@ Panda's docs; don't invent a pattern.
 - **A story belongs to the component it shows.** A story file is named for its component and shows
   that component's states. A composite gets its own file, and never sits under a component it merely
   uses.
+- **A story shows one state of its component,** such as hovered, disabled, open or empty. A story that
+  compares looks or sizes labels every sample.
 
 ## Accessibility and touch
 

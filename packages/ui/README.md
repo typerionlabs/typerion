@@ -7,6 +7,8 @@ Component contracts for workspace consumers. Run `bun run storybook` from the re
 Give each interaction or lifecycle state its own story. Keep look and size comparisons together,
 with a visible caption for every sample. Each component has one alphabetically sorted entry.
 
+The failed `Steps` example names publishing and its retry action, not the internal service that failed.
+
 ## Menu labels
 
 `MenuItem` wraps action labels and truncates data labels with `labelOverflow="truncates"`.
