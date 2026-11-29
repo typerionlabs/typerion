@@ -1,13 +1,18 @@
 import type {Meta, StoryObj} from '@storybook/react-vite';
 
-import * as glyphs from '#/glyphs.tsx';
+import * as deferredGlyphs from '#/deferredGlyphs.tsx';
+import * as controlGlyphs from '#/glyphs.tsx';
 import {Icon} from '#/Icon.tsx';
+import * as socialGlyphs from '#/socialGlyphs.tsx';
 import {Example, Row} from '#/storybook.fixture.tsx';
 import {css} from '#styled-system/css/index.js';
 
 /*
  * Constants.
  */
+
+const glyphs = {...controlGlyphs, ...deferredGlyphs, ...socialGlyphs};
+const GLYPH_ENTRIES = Object.entries(glyphs).toSorted(([left], [right]) => left.localeCompare(right));
 
 const meta = {
   title: 'UI/Icon',
@@ -69,7 +74,7 @@ export const Glyphs: Story = {
   parameters: {controls: {disable: true}},
   render: () => (
     <Row>
-      {Object.entries(glyphs).map(([name, glyph]) => (
+      {GLYPH_ENTRIES.map(([name, glyph]) => (
         <Example key={name} label={name}>
           <Icon glyph={glyph} size="xl" />
         </Example>

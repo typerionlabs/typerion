@@ -5,8 +5,8 @@ import {expect, onTestFinished, test} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {page, userEvent} from 'vitest/browser';
 
+import {robotGlyph} from '#/deferredGlyphs.tsx';
 import {DisclosureRow} from '#/DisclosureRow.tsx';
-import {robotGlyph} from '#/glyphs.tsx';
 
 /*
  * Constants.

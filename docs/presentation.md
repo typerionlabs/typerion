@@ -24,9 +24,9 @@ The `Labeled` story captions that accessible name outside the icon so the distin
 
 Social-media marks live in `socialGlyphs.tsx`, apart from control glyphs. This keeps a deferred
 sharing menu's drawings out of pages that load a control glyph first.
-Menu, dialog and authoring glyphs live in `deferredGlyphs.tsx`. The `glyphs.tsx` catalog
-re-exports them without making native controls load their drawings. Keep new overlay-only
-glyphs on that side of the boundary.
+Menu, dialog and authoring glyphs live in `deferredGlyphs.tsx`. Their consumers import that
+module directly, so native controls never load those drawings through `glyphs.tsx`.
+Only the Icon story combines all three sets into a gallery.
 
 ## Menu sections
 
@@ -38,12 +38,6 @@ applying a change, as the data grid does after changing column settings.
 
 `DataTable` loads `ColumnPanel` only when a reader opens a column's options. The table stays mounted
 while that code loads. The panel still takes initial field focus and returns it on close.
-
-## Tab enhancement
-
-`TabBar` paints native radio selection first. Its sliding-indicator measurement and resize observer
-load after that paint. The first measurement is unanimated and replaces the native border in place.
-Native selection, hover and keyboard focus remain available while the enhancement loads.
 
 ## Shortcut content and hints
 

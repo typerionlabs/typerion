@@ -2,7 +2,8 @@ import type {Meta, StoryObj} from '@storybook/react-vite';
 import {userEvent, within} from 'storybook/test';
 
 import {Button} from '#/Button.tsx';
-import {fileOtherGlyph, newTabGlyph} from '#/glyphs.tsx';
+import {newTabGlyph} from '#/deferredGlyphs.tsx';
+import {fileOtherGlyph} from '#/glyphs.tsx';
 import {Menu, MenuItem, MenuTrigger} from '#/Menu.tsx';
 import {clickFirst, openByKeyboard} from '#/storybook.fixture.tsx';
 

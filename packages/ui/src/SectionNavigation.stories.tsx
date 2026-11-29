@@ -1,7 +1,8 @@
 import type {Meta, StoryObj} from '@storybook/react-vite';
 import {useState} from 'react';
 
-import {fileOtherGlyph, settingsGlyph} from '#/glyphs.tsx';
+import {settingsGlyph} from '#/deferredGlyphs.tsx';
+import {fileOtherGlyph} from '#/glyphs.tsx';
 import {SectionNavigation} from '#/SectionNavigation.tsx';
 import {hoverFirst, pressFirst} from '#/storybook.fixture.tsx';
 

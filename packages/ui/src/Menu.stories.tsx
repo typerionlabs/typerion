@@ -1,7 +1,8 @@
 import type {Meta, StoryObj} from '@storybook/react-vite';
 
 import {Button} from '#/Button.tsx';
-import {arrowUpGlyph, copyGlyph, deleteGlyph, fileOtherGlyph, newTabGlyph, settingsGlyph} from '#/glyphs.tsx';
+import {arrowUpGlyph, copyGlyph, deleteGlyph, newTabGlyph, settingsGlyph} from '#/deferredGlyphs.tsx';
+import {fileOtherGlyph} from '#/glyphs.tsx';
 import {Menu, MenuItem, MenuSection, MenuSeparator, MenuTrigger} from '#/Menu.tsx';
 import {clickFirst, openByKeyboard} from '#/storybook.fixture.tsx';
 
