@@ -116,12 +116,25 @@ test('keyboard previews inert source, returns to the row, restores and recovers 
   await cdp().send('Emulation.setEmulatedMedia', {
     features: [{name: 'forced-colors', value: 'active'}]
   });
+  const systemSelection = document.createElement('span');
+  systemSelection.style.backgroundColor = 'Highlight';
+  systemSelection.style.color = 'HighlightText';
+  systemSelection.style.forcedColorAdjust = 'none';
+  document.body.append(systemSelection);
   try {
     const selectedRow = rows.first().element();
+    await userEvent.keyboard('{Tab}');
+    selectedRow.focus();
+    const selectionStyle = getComputedStyle(systemSelection);
+    const rowStyle = getComputedStyle(selectedRow);
+    expect(rowStyle.backgroundColor).toBe(selectionStyle.backgroundColor);
+    expect(rowStyle.color).toBe(selectionStyle.color);
+    expect(rowStyle.outlineColor).toBe(selectionStyle.color);
     for (const label of selectedRow.querySelectorAll('time > span')) {
       expect(getComputedStyle(label).color).toBe(getComputedStyle(selectedRow).color);
     }
   } finally {
+    systemSelection.remove();
     await cdp().send('Emulation.setEmulatedMedia', {features: []});
   }
   await userEvent.keyboard(' ');

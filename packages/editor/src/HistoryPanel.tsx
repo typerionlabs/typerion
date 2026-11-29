@@ -380,6 +380,13 @@ const row = css({
   fontWeight: 'inherit',
   lineHeight: 'body',
   _focusVisible: {outlineOffset: 'calc(-1 * {spacing.focusRing.offset})'},
+  _highContrast: {
+    '&:is([aria-pressed="true"], [data-selected])': {
+      backgroundColor: 'accent',
+      color: 'onAccent',
+      _focusVisible: {outlineColor: 'onAccent'}
+    }
+  },
   overflow: 'hidden',
   '& > span': {width: 'fill'}
 });

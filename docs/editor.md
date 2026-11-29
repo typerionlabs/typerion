@@ -411,6 +411,7 @@ History rows use the sidebar's row typography, inset, radius and interaction tin
 timestamps keep a fixed 64 px height. Day headings capitalize only their first locale-aware grapheme,
 while relative dates inside row labels keep the formatter's casing. Source previews use `ReadCodeBlock`,
 with horizontal scrolling inside each block and truncated notebook titles and cell names.
+In forced colors, selected rows use the system selection fill and ink, with an inset ring in that ink.
 
 The panel shares Dependencies' opening focus, Escape, close control and focus return. Its list and
 preview share one scroller above a fixed footer. Busy actions use `PendingLabel` and string
