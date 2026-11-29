@@ -208,11 +208,8 @@ export function describeFilter(filter: TableFilter, columnLabel = filter.column)
   return min === undefined ? columnLabel : `${columnLabel} ≥ ${formatNumber(min)}`;
 }
 
-/** One row picked or let go. A table of one pick holds the row picked last, which a pick never lets go. */
-export function toggleRow(picked: readonly string[], rowId: string, mode: 'one' | 'many'): readonly string[] {
-  if (mode === 'one') {
-    return [rowId];
-  }
+/** A checkbox pick toggles its row without changing the other picks. */
+export function toggleRow(picked: readonly string[], rowId: string): readonly string[] {
   return picked.includes(rowId) ? picked.filter(id => id !== rowId) : [...picked, rowId];
 }
 
@@ -229,7 +226,7 @@ export function selectRange(
   const from = anchor === undefined ? -1 : order.indexOf(anchor);
   const to = order.indexOf(target);
   if (from === -1 || to === -1) {
-    return toggleRow(picked, target, 'many');
+    return toggleRow(picked, target);
   }
   const range = new Set(order.slice(Math.min(from, to), Math.max(from, to) + 1));
   if (picked.includes(target)) {
