@@ -20,7 +20,13 @@ export function getRouter() {
     followLeavingPage();
   }
   const queryClient = new QueryClient();
-  const host = createLocalHost((href, options) => router.navigate({href, replace: options?.replace}));
+  const host = createLocalHost((href, options) =>
+    router.navigate({
+      href,
+      replace: options?.replace,
+      resetScroll: options?.scroll === 'preserve' ? false : undefined
+    })
+  );
   // Every route's error page, since a route without its own takes no parent's.
   const router = createRouter({
     routeTree,

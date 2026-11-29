@@ -243,7 +243,6 @@ function SettingsLayer({
   const hasOpened = useAppSelector(selectHasOpenedSettings);
   const selected = useAppSelector(selectSettingsSection);
   const dispatch = useAppDispatch();
-  const shouldPreserveAddress = useRef(false);
   const preparationId = useId();
   const prepared = useQuery({
     queryKey: ['settings-sections', preparationId],
@@ -264,23 +263,14 @@ function SettingsLayer({
       <SettingsDialog
         isOpen={isOpen}
         onOpenChange={isNextOpen => {
-          shouldPreserveAddress.current = false;
           dispatch(isNextOpen ? settingsOpened() : settingsClosed());
+          // Retire the address before another host mounts, without interrupting the sheet's scroll.
+          if (!isNextOpen && /^settings(?:\/|$)/.test(hash)) {
+            host.navigate(pathname + window.location.search, {replace: true, scroll: 'preserve'});
+          }
         }}
         onNavigate={() => {
-          shouldPreserveAddress.current = true;
           dispatch(settingsNavigated());
-        }}
-        onExited={() => {
-          // A link owns its destination while the sheet retires.
-          if (shouldPreserveAddress.current) {
-            shouldPreserveAddress.current = false;
-            return;
-          }
-          // Fragment navigation restores page scrolling, so it waits until the sheet's scroll finishes.
-          if (/^settings(?:\/|$)/.test(hash)) {
-            host.navigate(pathname + window.location.search, {replace: true});
-          }
         }}
         selected={selected}
         onSectionChange={section => dispatch(settingsSectionChanged(section))}

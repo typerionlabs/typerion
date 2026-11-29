@@ -187,7 +187,10 @@ export type EditorHost = {
      */
     readonly node?: (specifier: string, name: string | undefined) => string | undefined;
   };
-  readonly navigate: (href: string, options?: {readonly replace?: boolean}) => void;
+  readonly navigate: (
+    href: string,
+    options?: {readonly replace?: boolean; readonly scroll?: 'preserve'}
+  ) => void;
   /** The app's current route, kept reactive by its own router. */
   readonly usePathname: () => string;
   /** The current URL fragment without `#`, kept reactive by the host's router. */
