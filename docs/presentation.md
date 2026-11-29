@@ -23,6 +23,16 @@ label, description, problem and pre-hydration input adoption. Only `TextAreaFiel
 None accepts `type`. Every caller supplies `autoComplete`, including the password form's choice
 of `current-password` or `new-password`.
 
+## Date pickers
+
+`DatePicker` accepts ISO days and optional `min` and `max` day bounds. `DateTimePicker` accepts ISO
+date-times to the minute and an optional IANA `timeZone`. Neither exposes `granularity`. A date-time
+has no day bounds, and a day has no time zone.
+
+Both contain the same private `PickerField`, lazy `DatePickerField` and `ResetButton`. The shared
+recipe owns their resting and interactive geometry. A calendar press before hydration still opens
+the picker when it loads. `DateRangePicker` keeps its two-day contract and the same shared face.
+
 ## Notebook presentation
 
 Edit and Preview share the same running notebook. Switching with the mode control or Mod+E keeps

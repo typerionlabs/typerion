@@ -26,6 +26,8 @@ export type {CopyBlockProps} from '#/CopyBlock.tsx';
 export {COPY_CONFIRMATION_MS} from '#/copyFeedback.ts';
 export {DatePicker, DateRangePicker} from '#/DatePicker.tsx';
 export type {DatePickerProps, DateRangePickerProps} from '#/DatePicker.tsx';
+export {DateTimePicker} from '#/DateTimePicker.tsx';
+export type {DateTimePickerProps} from '#/DateTimePicker.tsx';
 export {AlertDialog, Dialog} from '#/Dialog.tsx';
 export type {AlertDialogProps, DialogProps} from '#/Dialog.tsx';
 export {DisclosureButton} from '#/DisclosureButton.tsx';

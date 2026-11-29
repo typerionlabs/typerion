@@ -17,6 +17,7 @@ import {
   ColorPicker,
   DatePicker,
   DateRangePicker,
+  DateTimePicker,
   ExactNumberField,
   FileField,
   MultiChoicePills,
@@ -368,9 +369,8 @@ function DateRangeControl({control, name, onChange}: ControlViewProps<KindOf<'da
 /** A time as its zone's clock reads it. Without a zone, it's the reader's own. */
 function DateTimeControl({control, name, onChange}: ControlViewProps<KindOf<'datetime'>>) {
   return (
-    <DatePicker
+    <DateTimePicker
       label={name}
-      granularity="minute"
       timeZone={control.timeZone}
       value={control.value}
       defaultValue={control.defaultValue}
