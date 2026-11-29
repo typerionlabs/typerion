@@ -93,6 +93,7 @@ const NODE_SUITES = [
   'src/rPackageChecks.test.ts',
   'src/rTableLanguage.test.ts',
   'src/runPlan.test.ts',
+  'src/runOrderings.test.ts',
   'src/runStates.test.ts',
   'src/runAnnouncer.test.ts',
   'src/lib/runAnnouncerLoad.test.ts',
@@ -166,7 +167,7 @@ export default defineConfig({
     projects: [
       {
         extends: true,
-        test: {name: 'node', include: NODE_SUITES}
+        test: {name: 'node', include: NODE_SUITES, execArgv: ['--experimental-vm-modules']}
       },
       {
         extends: true,

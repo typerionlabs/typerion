@@ -15,10 +15,13 @@ const SCRIPT_ROW = /^\|\s*`([^`]+)`\s*\|/;
  * Tests.
  */
 
-test('docs/scripts.md lists exactly the scripts in package.json', () => {
-  const {scripts} = JSON.parse(readRepoFile('package.json')) as {scripts: Record<string, string>};
-
-  expect(readDocumentedScripts()).toEqual(Object.keys(scripts).toSorted());
+test.each([
+  {manifest: 'package.json', document: 'docs/scripts.md', heading: 'Scripts'},
+  {manifest: 'packages/editor/package.json', document: 'docs/scripts.md', heading: 'Editor workspace'},
+  {manifest: 'packages/editor/package.json', document: 'packages/editor/README.md', heading: 'Scripts'}
+])('$document ($heading) lists exactly the scripts in $manifest', ({manifest, document, heading}) => {
+  const {scripts} = JSON.parse(readRepoFile(manifest)) as {scripts: Record<string, string>};
+  expect(readDocumentedScripts(document, heading)).toEqual(Object.keys(scripts).toSorted());
 });
 
 /*
@@ -29,10 +32,10 @@ function readRepoFile(path: string): string {
   return readFileSync(new URL(path, REPO_ROOT), 'utf8');
 }
 
-function readDocumentedScripts(): readonly string[] {
-  const [, scriptsSection] = readRepoFile('docs/scripts.md').split(/^## Scripts$/m);
+function readDocumentedScripts(document: string, heading: string): readonly string[] {
+  const [, scriptsSection] = readRepoFile(document).split(`## ${heading}\n`);
   if (scriptsSection === undefined) {
-    throw new Error('docs/scripts.md has no "## Scripts" section.');
+    throw new Error(`${document} has no "${heading}" section.`);
   }
   const [table = ''] = scriptsSection.split(/^## /m);
   return table

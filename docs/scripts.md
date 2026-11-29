@@ -56,3 +56,17 @@ even when it repeats an expired entry's words.
 | `test:timing`         | Runs tagged parser, runtime, editor and e2e wall-clock budgets serially with one worker.                                                                                                                                                                                                                                                                                                                   |
 | `tsrs:build`          | Rebuilds the compiler's vendored tsrs from its pinned release and patch. `--check` compares instead.                                                                                                                                                                                                                                                                                                       |
 | `typecheck`           | Runs every workspace's `typecheck` script, uncached.                                                                                                                                                                                                                                                                                                                                                       |
+
+## Editor workspace
+
+Run with `bun run --cwd packages/editor <script>`.
+
+| Script      | What it does                                                                                                                                                                                      |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `campaign`  | Runs 5,000 Node ordering sequences by hand, in bounded replay workers. Prints the seed and any shrunk failure with its replay command. Never runs in CI. Accepts `--seed`, `--runs` and `--path`. |
+| `codegen`   | Generates the editor's Panda styles and design-system library.                                                                                                                                    |
+| `dev`       | Generates styles, then watches the design-system library.                                                                                                                                         |
+| `storybook` | Serves editor stories on port 6007.                                                                                                                                                               |
+| `test`      | Runs editor Node and browser suites after building the runtime pages.                                                                                                                             |
+| `test:node` | Runs only editor Node suites, without building or starting browser pages. Accepts file filters.                                                                                                   |
+| `typecheck` | Checks editor TypeScript without emitting files.                                                                                                                                                  |
