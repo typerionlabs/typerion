@@ -6,6 +6,16 @@ Component contracts for workspace consumers. Run `bun run storybook` from the re
 
 Closing a `Sheet` lets the page receive its next swipe while the exit slide finishes.
 
+## Dialog focus
+
+`Dialog` and `Sheet` focus the first enabled, visible control when they open. Explicit autofocus
+(such as an `AlertDialog`'s safe Cancel action) takes precedence. With no available control, the
+named dialog container keeps focus. Keyboard focus is visibly indicated without moving content.
+Pointer and touch openings do not draw a keyboard focus ring.
+
+Initial focus does not open a control's tooltip. Hover or leaving and returning with Tab shows it
+normally. Escape closes the overlay and returns focus to its opener.
+
 ## Keyboard shortcuts
 
 `KeyboardShortcut` and editor run hints use `readKeyboardPlatform` from

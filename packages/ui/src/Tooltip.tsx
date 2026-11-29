@@ -5,6 +5,7 @@ import {TooltipTrigger, TooltipTriggerStateContext} from 'react-aria-components'
 import {flushSync} from 'react-dom';
 
 import {useMediaQuery} from '#/lib/mediaQuery.ts';
+import {INITIAL_OVERLAY_FOCUS} from '#/overlayFocus.ts';
 import {TOOLTIP_DELAY_MS, useTooltipPopup} from '#/tooltipLoad.ts';
 import {tooltip} from '#styled-system/recipes/index.js';
 
@@ -35,7 +36,15 @@ export function Tooltip({label, shortcut, isDisabled, children}: TooltipProps) {
   const [isOpen, setIsOpen] = useState(false);
   const canHover = useMediaQuery('(hover: hover)');
   return (
-    <span ref={anchor} className={tooltip().anchor} onPointerEnter={startLoad} onFocus={startLoad}>
+    <span
+      ref={anchor}
+      className={tooltip().anchor}
+      onPointerEnter={() => {
+        anchor.current?.querySelector(`[${INITIAL_OVERLAY_FOCUS}]`)?.removeAttribute(INITIAL_OVERLAY_FOCUS);
+        startLoad();
+      }}
+      onFocus={startLoad}
+    >
       <TooltipTrigger
         delay={TOOLTIP_DELAY_MS}
         isDisabled={isDisabled}
@@ -43,7 +52,11 @@ export function Tooltip({label, shortcut, isDisabled, children}: TooltipProps) {
         isOpen={isOpen}
         onOpenChange={isNextOpen => {
           // The browser retains an early tap that React Aria's cold focus tracking has not seen.
-          setIsOpen(isNextOpen && (canHover || Boolean(anchor.current?.querySelector(':focus-visible'))));
+          setIsOpen(
+            isNextOpen &&
+              anchor.current?.querySelector(`[${INITIAL_OVERLAY_FOCUS}]`) === null &&
+              (canHover || Boolean(anchor.current?.querySelector(':focus-visible')))
+          );
         }}
       >
         {children}

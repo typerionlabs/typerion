@@ -19,6 +19,10 @@ test('a sheet a finger opens slides in flush with its edge', async () => {
 
   const sheetContent = screen.getByRole('dialog', {name: 'Your notebooks'}).element();
   await vi.waitFor(() => expect(checkIsFlush(sheetContent)).toBe(true));
+  const close = screen.getByRole('button', {name: 'Close notebooks'});
+  await expect.element(close).toHaveFocus();
+  expect(getComputedStyle(close.element()).outlineStyle).toBe('none');
+  await expect.element(screen.getByRole('tooltip', {includeHidden: true})).not.toBeInTheDocument();
 });
 
 test('the first swipe after closing a sheet scrolls the page during its exit', async () => {
