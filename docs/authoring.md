@@ -122,8 +122,9 @@ Mermaid and Graphviz diagrams are Typerion's own extensions. Cell links use ordi
 
 Code examples in TypeScript, JavaScript, Python, R, SQL, Markdown, CSV, HTML and CSS use the reader's
 existing Shiki highlighter during preparation. Unknown fence languages and indented code stay plain.
-Wide tables and code scroll inside their own box. Remote Markdown images have no authored dimensions,
-so their intrinsic size becomes known when the browser loads them.
+Wide tables and code scroll inside their own box. Diagram images reserve their known SVG dimensions
+before decoding. Remote Markdown images have no authored dimensions, so their intrinsic size becomes
+known when the browser loads them.
 
 Authored HTML is escaped, not allowed through a tag whitelist. Live values remain escaped text.
 Static and live URLs reject control characters and `javascript:`, `vbscript:`, `file:` and `data:`,
