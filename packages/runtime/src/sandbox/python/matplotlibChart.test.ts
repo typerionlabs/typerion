@@ -17,7 +17,6 @@ import {CATEGORY_COLORS, SEQUENTIAL_COLORS} from '#/theme.ts';
 /**
  * Matplotlib's native libraries intermittently hang while loading only in Playwright's WebKit on Linux.
  * This never reproduces in macOS WebKit or Chromium. Playwright's WebKit on Linux is not Safari.
- * Review on 2026-12-31.
  */
 const SHOULD_SKIP_LINUX_WEBKIT = server.browser === 'webkit' && server.platform === 'linux';
 
