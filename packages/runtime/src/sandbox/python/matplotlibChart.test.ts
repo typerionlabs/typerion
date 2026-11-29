@@ -1,6 +1,7 @@
 import {createNotebookChecker} from '@typerionlabs/compiler/browser';
 import {readNotebookFile} from '@typerionlabs/format';
 import {afterEach, describe, expect, test} from 'vite-plus/test';
+import {server} from 'vitest/browser';
 
 import {disposers, readCellResult, readExport, runAndWait, startRuntime} from '#/runtimeHost.fixture.ts';
 import type {CellResult, Runtime} from '#/runtimeHost.fixture.ts';
@@ -12,6 +13,13 @@ import {CATEGORY_COLORS, SEQUENTIAL_COLORS} from '#/theme.ts';
 /*
  * Constants.
  */
+
+/**
+ * Matplotlib's native libraries intermittently hang while loading only in Playwright's WebKit on Linux.
+ * This never reproduces in macOS WebKit or Chromium. Playwright's WebKit on Linux is not Safari.
+ * Review on 2026-12-31.
+ */
+const SHOULD_SKIP_LINUX_WEBKIT = server.browser === 'webkit' && server.platform === 'linux';
 
 const PYODIDE_TEST_TIMEOUT_MS = 90_000;
 const PYODIDE_PACKAGES_TEST_TIMEOUT_MS = 300_000;
@@ -97,7 +105,7 @@ afterEach(() => {
   }
 });
 
-describe('Matplotlib figures through the public Python runtime', () => {
+describe.skipIf(SHOULD_SKIP_LINUX_WEBKIT)('Matplotlib figures through the public Python runtime', () => {
   test.each([
     {style: 'pyplot show', ending: 'plt.show()'},
     {style: 'figure show', ending: 'figure.show()'},

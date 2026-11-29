@@ -196,6 +196,8 @@ The reader's recording regression checks that a figure draw failure remains a fa
 error string, without pinning the message's wording or punctuation.
 `CellEditor.browser.test.tsx`, `lib/nearScreen.test.ts` and `NotebookArticle.browser.test.tsx` also run
 in WebKit for deferred editor focus and near-screen admission.
+`matplotlibChart.test.ts` skips WebKit on Linux because Matplotlib's native libraries intermittently
+hang while loading there. Chart zoom stays covered in WebKit by `chartZoom.spec.ts`.
 
 `ui` tests run in Chromium. `recipes/button.test.tsx` also runs in WebKit, where a truncating button's
 label must keep its first letters once it overflows.
