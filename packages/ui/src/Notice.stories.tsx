@@ -33,26 +33,3 @@ export const WithAction: Story = {
     actions: <Button onPress={() => undefined}>Try again</Button>
   }
 };
-
-export const SeveralActions: Story = {
-  name: 'Several actions',
-  args: {
-    children: (
-      <>
-        <p>This notebook was changed somewhere else since you opened it.</p>
-        <p>Your edits couldn’t be saved. Check your connection and try again.</p>
-      </>
-    ),
-    actions: (
-      <>
-        <Button variant="primary" onPress={() => undefined}>
-          Keep mine
-        </Button>
-        <Button variant="quiet" onPress={() => undefined}>
-          Download mine
-        </Button>
-        <Button onPress={() => undefined}>Take theirs</Button>
-      </>
-    )
-  }
-};

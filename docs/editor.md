@@ -279,7 +279,13 @@ it with the new result, without a settling delay.
 In Edit, empty results reserve the run hint's wrapped height, so hydration and a quick first run do not
 move the following cell.
 Published results stay labeled after a failed first live replacement, until a successful run replaces them.
-`Editor/Output label` in Storybook shows each output state with the real cell component.
+`Editor/CellView` in Storybook shows each output state with the real cell component.
+
+Editor stories use `Editor/<ComponentName>` entries and production component metadata. The live
+diagnostic and saved-message comparisons stay under `CellView`. Data correction hints live under
+`DataGrid`, symbol documentation under `CellEditor`, and inspection recovery under `ValueInspector`.
+The clock transport, numeric column filter and draft replacement notice use the real `CellControls`,
+`ColumnPanel` and `DraftConflict` components rather than arrangements of UI primitives.
 
 Python cells have native ty hover, completion and signature help, including local names outside
 `__all__`. Queries use the current source, standard library and already-checked package sources.

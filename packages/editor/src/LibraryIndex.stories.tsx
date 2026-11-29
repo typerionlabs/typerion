@@ -8,6 +8,7 @@ import {LibraryIndex} from '#/LibraryIndex.tsx';
  */
 
 const meta = {
+  title: 'Editor/LibraryIndex',
   component: LibraryIndex,
   // A story renders on the client, where no server markup runs the first row's preload.
   args: {sections: INDEX_SECTIONS, Script: () => undefined},

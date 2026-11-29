@@ -1,7 +1,7 @@
 import type {HotkeyChord} from '@tanstack/react-hotkeys';
 import {Tooltip as AriaTooltip} from 'react-aria-components';
 
-import {KeyboardShortcut} from '#/KeyboardShortcut.tsx';
+import {ShortcutHint} from '#/ShortcutHint.tsx';
 import {tooltip} from '#styled-system/recipes/index.js';
 import type {TooltipVariant} from '#styled-system/recipes/index.js';
 
@@ -30,7 +30,7 @@ export function TooltipPopup({
       render={props => <div {...props} aria-hidden="true" />}
     >
       {label}
-      {shortcut !== undefined && <KeyboardShortcut shortcut={shortcut} className={classes.shortcut} />}
+      {shortcut !== undefined && <ShortcutHint shortcut={shortcut} className={classes.shortcut} />}
     </AriaTooltip>
   );
 }

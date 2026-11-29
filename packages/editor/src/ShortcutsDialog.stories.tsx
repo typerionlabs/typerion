@@ -4,15 +4,25 @@ import {useState} from 'react';
 
 import {ShortcutsDialog} from '#/ShortcutsDialog.tsx';
 
-const meta = {
-  component: ShortcutExample,
+/*
+ * Constants.
+ */
+
+const meta: Meta<typeof ShortcutsDialog> = {
+  title: 'Editor/ShortcutsDialog',
+  component: ShortcutsDialog,
+  render: () => <ShortcutExample />,
   parameters: {controls: {disable: true}}
-} satisfies Meta<typeof ShortcutExample>;
+};
 
 export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Open: Story = {};
+
+/*
+ * Components.
+ */
 
 function ShortcutExample() {
   const [isOpen, setIsOpen] = useState(true);

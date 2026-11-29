@@ -1,4 +1,3 @@
-import type {Meta, StoryObj} from '@storybook/react-vite';
 import {useState} from 'react';
 import {Provider} from 'react-redux';
 
@@ -28,69 +27,48 @@ const TEXT: CellRun = {
 };
 const FAILED: CellRun = {...CURRENT, status: 'failed', error: 'The value must be a number.'};
 
-const meta = {
-  title: 'Editor/Output label',
-  component: OutputState,
-  parameters: {controls: {disable: true}},
-  args: {run: CURRENT},
-  render: args => <OutputState {...args} />
-} satisfies Meta<typeof OutputState>;
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Fresh: Story = {};
-export const OneChangedInput: Story = {
-  args: {run: {...CURRENT, outdated: [{name: 'days', kind: 'changed'}]}}
-};
-export const SeveralChangedInputs: Story = {
-  args: {
+const OUTPUT_STATES = {
+  Fresh: {},
+  OneChangedInput: {run: {...CURRENT, outdated: [{name: 'days', kind: 'changed'}]}},
+  SeveralChangedInputs: {
     run: {...CURRENT, outdated: ['days', 'hours', 'minutes'].map(name => ({name, kind: 'changed' as const}))}
-  }
-};
-export const OwnCodeChanged: Story = {args: {run: {...CURRENT, outdated: 'code'}}};
-export const Rerunning: Story = {args: {run: {...CURRENT, status: 'running'}}};
-export const FailedReplacement: Story = {args: {run: FAILED}};
-export const SkippedReplacement: Story = {args: {run: {...CURRENT, status: 'skipped', blockedBy: 'days'}}};
-export const NeverRun: Story = {args: {run: IDLE_RUN}};
-export const NoOutput: Story = {args: {run: {...CURRENT, exports: []}}};
-export const Held: Story = {args: {run: {...CURRENT, waitingOn: 'days'}}};
-export const RunRequested: Story = {args: {turn: 'requested'}};
-export const RunQueued: Story = {args: {turn: 'queued'}};
-export const FirstRun: Story = {args: {run: {...IDLE_RUN, status: 'running'}}};
-export const FirstRunFailed: Story = {args: {run: {...IDLE_RUN, status: 'failed', error: FAILED.error}}};
-export const StoppedReplacement: Story = {args: {run: {...FAILED, stop: 'stopped', durationMs: 2000}}};
-export const InputDeleted: Story = {
-  args: {run: {...CURRENT, outdated: [{name: 'days', kind: 'removed'}]}}
-};
-export const ErrorsBeforeRerun: Story = {args: {hasErrors: true}};
-export const WaitingForAFile: Story = {args: {run: {...FAILED, waitingForFile: 'file'}}};
-export const SkippedWithoutANamedInput: Story = {args: {run: {...CURRENT, status: 'skipped'}}};
-export const FreshTextOutput: Story = {args: {run: TEXT, language: 'md'}};
-export const ChangedTextInput: Story = {
-  args: {run: {...TEXT, outdated: [{name: 'days', kind: 'changed'}]}, language: 'md'}
-};
-export const UpdatingTextOutput: Story = {args: {run: {...TEXT, status: 'running'}, language: 'md'}};
-export const LongChangedTextInput: Story = {
-  args: {
+  },
+  OwnCodeChanged: {run: {...CURRENT, outdated: 'code'}},
+  Rerunning: {run: {...CURRENT, status: 'running'}},
+  FailedReplacement: {run: FAILED},
+  SkippedReplacement: {run: {...CURRENT, status: 'skipped', blockedBy: 'days'}},
+  NoOutput: {run: {...CURRENT, exports: []}},
+  Held: {run: {...CURRENT, waitingOn: 'days'}},
+  RunRequested: {turn: 'requested'},
+  RunQueued: {turn: 'queued'},
+  StoppedReplacement: {run: {...FAILED, stop: 'stopped', durationMs: 2000}},
+  InputDeleted: {run: {...CURRENT, outdated: [{name: 'days', kind: 'removed'}]}},
+  ErrorsBeforeRerun: {hasErrors: true},
+  WaitingForAFile: {run: {...FAILED, waitingForFile: 'file'}},
+  SkippedWithoutANamedInput: {run: {...CURRENT, status: 'skipped'}},
+  FreshTextOutput: {run: TEXT, language: 'md'},
+  ChangedTextInput: {run: {...TEXT, outdated: [{name: 'days', kind: 'changed'}]}, language: 'md'},
+  UpdatingTextOutput: {run: {...TEXT, status: 'running'}, language: 'md'},
+  LongChangedTextInput: {
     run: {
       ...TEXT,
       outdated: [{name: 'a_very_long_input_cell_name_that_does_not_fit_on_a_phone', kind: 'changed'}]
     },
     language: 'md'
   }
-};
+} satisfies Record<string, Parameters<typeof OutputState>[0]>;
 
 /*
  * Components.
  */
 
 function OutputState({
-  run,
+  run = CURRENT,
   turn,
   language = 'ts',
   hasErrors = false
 }: {
-  readonly run: CellRun;
+  readonly run?: CellRun;
   readonly turn?: CellTurn;
   readonly language?: 'ts' | 'md';
   readonly hasErrors?: boolean;
@@ -137,4 +115,13 @@ function OutputState({
       </ReadyRuntime>
     </Provider>
   );
+}
+
+/*
+ * Helpers.
+ */
+
+/** The real cell owns these output-label scenarios, including the header and text preview. */
+export function renderOutputState(state: keyof typeof OUTPUT_STATES) {
+  return <OutputState {...OUTPUT_STATES[state]} />;
 }
