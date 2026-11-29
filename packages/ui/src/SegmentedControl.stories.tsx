@@ -1,16 +1,16 @@
 import type {Meta, StoryObj} from '@storybook/react-vite';
 import {useState} from 'react';
 
-import {editGlyph, previewGlyph} from '#/glyphs.tsx';
 import {SegmentedControl} from '#/SegmentedControl.tsx';
 import type {SegmentedControlProps} from '#/SegmentedControl.tsx';
-import {focusByKeyboard, hoverForTooltip} from '#/storybook.fixture.tsx';
+import {focusByKeyboard} from '#/storybook.fixture.tsx';
 
 /*
  * Constants.
  */
 
 const meta = {
+  title: 'UI/SegmentedControl',
   component: SegmentedControl,
   args: {
     label: 'Appearance',
@@ -34,21 +34,6 @@ export const Default: Story = {};
 
 /** Arrows move keyboard focus. Space or Enter selects the focused option. */
 export const Focused: Story = {play: focusByKeyboard};
-
-/** Icons alone, each named by its tooltip, which gives the key that switches too. */
-export const IconsAlone: Story = {
-  args: {
-    label: 'Mode',
-    show: 'icon',
-    shortcut: 'Mod+E',
-    options: [
-      {id: 'edit', label: 'Edit', icon: editGlyph},
-      {id: 'preview', label: 'Preview', icon: previewGlyph}
-    ],
-    selected: 'edit'
-  },
-  play: context => hoverForTooltip(context, 'radio')
-};
 
 /*
  * Helpers.

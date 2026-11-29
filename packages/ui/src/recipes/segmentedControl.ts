@@ -24,7 +24,7 @@ const CHOSEN_OUTLINE = {
  */
 export const segmentedControlRecipe = defineSlotRecipe({
   className: 'segmented-control',
-  jsx: ['SegmentedControl'],
+  jsx: ['SegmentedControl', 'IconSegmentedControl'],
   slots: ['track', 'pill', 'segment'],
   base: {
     track: {

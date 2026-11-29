@@ -163,6 +163,11 @@ A native button also stops replay if adopting an earlier press disables it.
 `TextField` puts its label above the field by default. Set `labelPlacement="inline"` to place it beside
 a shrinkable input. Descriptions and errors stay below both.
 
+`SegmentedControl` shows option labels, with optional icons. `IconSegmentedControl` requires a label
+and icon for every option and shows name tooltips with an optional `shortcut`. The editor's Edit/Preview
+switch uses it and owns the shortcut handler. Both contain the same segmented track: arrows move
+focus, and Space or Enter selects. Neither exposes `show`, and only the icon control accepts `shortcut`.
+
 For a standalone reader, prepare the exact notebook and its real compiler build with
 `prepareNotebookReader` from `@typerionlabs/editor/reader/prepare` at the build or server boundary.
 Pass the trusted result to `NotebookReader` from `@typerionlabs/editor/reader`. It needs no editor

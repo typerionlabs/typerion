@@ -135,6 +135,8 @@ export {SectionNavigation} from '#/SectionNavigation.tsx';
 export type {NavigationSection} from '#/SectionNavigation.tsx';
 export {SegmentedControl} from '#/SegmentedControl.tsx';
 export type {SegmentedControlProps, SegmentOption} from '#/SegmentedControl.tsx';
+export {IconSegmentedControl} from '#/IconSegmentedControl.tsx';
+export type {IconSegmentedControlProps} from '#/IconSegmentedControl.tsx';
 export {Sheet} from '#/Sheet.tsx';
 export type {SheetProps} from '#/Sheet.tsx';
 export {SidePanel, useIsSidePanelSheet} from '#/SidePanel.tsx';
