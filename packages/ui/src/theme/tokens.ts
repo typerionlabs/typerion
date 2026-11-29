@@ -88,13 +88,12 @@ const SPLIT_COLUMN = '58rem';
 
 /**
  * Container widths, used as `@<name>/<size>`, such as `@article/split`. `split` is as wide as two
- * columns side by side need. Below `dateRangeStack` and `dateTimeStack` a date picker's line can't
- * hold its field and its reset side by side, so the field stacks.
+ * columns side by side need. Below `dateRangeStack` a date range stacks its two days.
  */
 export const containers = {
   split: SPLIT_COLUMN,
   dateRangeStack: '25rem',
-  dateTimeStack: '22rem',
+  dateTimeWrap: '28rem',
   pageActions: NARROW,
   pageActionsWide: '34.5rem'
 } as const;
@@ -633,7 +632,7 @@ export const semanticTokens = defineSemanticTokens({
       color: {value: '{sizes.38}'},
       date: {value: '{sizes.44}'},
       dateRange: {value: '{sizes.70}'},
-      dateTime: {value: '{sizes.58}'}
+      dateTime: {value: '{sizes.64}'}
     },
     // A calendar day: a comfortable target, shrinking on a narrow phone so seven fit the screen.
     calendarDay: {value: 'min({sizes.9}, calc((100vw - {sizes.12}) / 7 - {spacing.calendar.gap}))'},
@@ -748,6 +747,7 @@ export const semanticTokens = defineSemanticTokens({
       gap: {value: '{spacing.2}'},
       block: {value: '{spacing.1.4}'},
       inline: {value: '{spacing.2.4}'},
+      compact: {value: '{spacing.1}'},
       button: {value: '{spacing.0.8}'},
       segment: {value: '{spacing.0.2}'},
       dash: {value: '{spacing.1.4}'}

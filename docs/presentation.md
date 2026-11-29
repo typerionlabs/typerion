@@ -58,6 +58,9 @@ Both contain the same private `PickerField`, lazy `DatePickerField` and `ResetBu
 recipe owns their resting and interactive geometry. A calendar press before hydration still opens
 the picker when it loads. `DateRangePicker` keeps its two-day contract and the same shared face.
 
+Date-time segments stay on one line. Where the control line cannot hold the field, zone and Reset,
+the zone and Reset wrap below the full-width field. Resting, loaded and typed values share this geometry.
+
 ## Composite file pickers
 
 `HiddenFileInput` contains the native hidden input for a composite such as the data grid's menu.

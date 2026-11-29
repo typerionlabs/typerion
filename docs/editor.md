@@ -51,6 +51,9 @@ editable fields' line boxes, padding and borders. An uncached title cannot reser
 The live code editor resolves its initial line metrics before first paint, so line numbers do not
 drop into the content padding a frame later.
 
+Empty source stand-ins keep the live editor's first line box. Text previews keep one prose line,
+with paragraph spacing only between blocks, so focusing or typing the first line adds no blank strip.
+
 New text and data notebooks prepare their first content before navigation. Grid naming comes from
 `format/data`, and draft fields share a checker-free holds context. Warming that content never loads
 the checker into an article page, even through a later dynamic import.
@@ -139,6 +142,8 @@ title follows the toggle instead. The real toggle and brand keep their final pla
 Hover and keyboard focus belong to each control: the logo link underlines its wordmark on hover
 and keeps its link focus ring. Neither state brightens the neighbouring sidebar toggle.
 The toggle keeps its own button feedback and a separate 44 px touch target.
+Standalone page bars use the same `SidebarBrand` link, including its underline, focus ring and touch
+target. Their caller supplies the destination, so an agent site's logo can stay on that site.
 The toggle, mark, wordmark capitals, notebook title, save status and right-side controls share one
 vertical center on desktop and phone. The brand wrapper uses flex layout to avoid an inline baseline
 gap, and the wordmark trims to its cap height where the browser supports `text-box`.

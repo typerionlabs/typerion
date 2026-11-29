@@ -282,6 +282,7 @@ const standInGutter = css({
 const standInCode = css({
   paddingInline: 'code',
   font: 'inherit',
+  minHeight: 'calc(1em * {lineHeights.code})',
   tabSize: '2',
   '&[data-language=md], &[data-language=bibtex]': {
     minWidth: 'none',

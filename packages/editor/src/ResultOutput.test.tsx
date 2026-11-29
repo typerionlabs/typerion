@@ -8,6 +8,8 @@ import {observeDeferredSpeech, recordLiveSpeech} from '#/liveSpeech.fixture.ts';
 import {ResultOutput} from '#/ResultOutput.tsx';
 import {applyRuntimeMessage, IDLE_RUN, NO_RUN} from '#/runStates.ts';
 import type {CellRun, CellTurn} from '#/runStates.ts';
+import {TextProse} from '#/TextProse.tsx';
+import {renderTextTemplate} from '#/textRendering.ts';
 
 /*
  * Constants.
@@ -39,6 +41,23 @@ const STATES: readonly {readonly name: string; readonly run: CellRun; readonly r
 /*
  * Tests.
  */
+
+test('an empty text preview holds one line without adding outer paragraph spacing', async () => {
+  const draw = async (source: string) => (
+    <ResultOutput cellName="text" language="md" run={IDLE_RUN}>
+      <TextProse source={source} prepared={await renderTextTemplate(source)} />
+    </ResultOutput>
+  );
+  const screen = await render(await draw(''));
+  const output = screen.getByRole('region', {name: 'Output of cell text'}).element();
+  const emptyHeight = output.getBoundingClientRect().height;
+  await screen.rerender(await draw('Hello'));
+  expect(output.getBoundingClientRect().height).toBe(emptyHeight);
+  await screen.rerender(await draw('Hello\n\nAnother paragraph'));
+  expect(output.getBoundingClientRect().height).toBeGreaterThan(emptyHeight);
+  const [first, last] = output.querySelectorAll('p');
+  expect(last!.getBoundingClientRect().top).toBeGreaterThan(first!.getBoundingClientRect().bottom);
+});
 
 test('a first failed run has no earlier result to mark', async () => {
   const screen = await render(
