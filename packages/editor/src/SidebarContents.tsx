@@ -3,10 +3,9 @@ import {
   Icon,
   NativeIconButton,
   IconButton,
+  InfoTip,
   Link,
   moreHorizontalGlyph,
-  infoFilledGlyph,
-  infoGlyph,
   settingsGlyph,
   useIsHydrated
 } from '@typerionlabs/ui';
@@ -371,16 +370,7 @@ function NotebookGroupHeading({group, headingId}: {group: NotebookGroup; heading
     <div className={groupHeading}>
       {group.glyph !== undefined && <Icon glyph={group.glyph} size="label" />}
       <h2 id={headingId}>{group.label}</h2>
-      {group.info !== undefined && (
-        <IconButton
-          glyph={infoGlyph}
-          activeGlyph={infoFilledGlyph}
-          label={`About ${group.label}`}
-          tip={group.info}
-          variant="inline"
-          size="sm"
-        />
-      )}
+      {group.info !== undefined && <InfoTip label={`About ${group.label}`} tip={group.info} size="sm" />}
     </div>
   );
 }

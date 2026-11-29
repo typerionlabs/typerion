@@ -105,6 +105,8 @@ export type {Glyph, IconProps} from '#/Icon.tsx';
 export {IconButton} from '#/IconButton.tsx';
 export {KeyboardShortcut} from '#/KeyboardShortcut.tsx';
 export type {IconButtonProps} from '#/IconButton.tsx';
+export {InfoTip} from '#/InfoTip.tsx';
+export type {InfoTipProps} from '#/InfoTip.tsx';
 export {createLazyPart, useLazyPart} from '#/lazyPart.ts';
 export {LOCALE_PENDING_SCRIPT} from '#/localeMark.ts';
 export {Link} from '#/Link.tsx';

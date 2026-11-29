@@ -2,8 +2,7 @@ import '#/index.css';
 import {expect, test} from 'vitest';
 import {render} from 'vitest-browser-react';
 
-import {infoFilledGlyph, infoGlyph} from '#/glyphs.tsx';
-import {IconButton} from '#/IconButton.tsx';
+import {InfoTip} from '#/InfoTip.tsx';
 import {readTouchReach} from '#/pointer.fixture.ts';
 
 /*
@@ -26,14 +25,7 @@ test("on a touch screen an inline ⓘ keeps its small face, so its heading's row
   const screen = await render(
     <p style={{display: 'flex', alignItems: 'center', margin: 0}}>
       Shared with you
-      <IconButton
-        glyph={infoGlyph}
-        activeGlyph={infoFilledGlyph}
-        variant="inline"
-        size="sm"
-        label="About shared with you"
-        tip={TIP}
-      />
+      <InfoTip size="sm" label="About shared with you" tip={TIP} />
     </p>
   );
   const button = screen.getByRole('button', {name: 'About shared with you'}).element();

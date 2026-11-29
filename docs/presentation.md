@@ -2,6 +2,19 @@
 
 Contributor reference for the behavior of the current implementation. For notebook-writing instructions, start with the [author guide](../packages/library/src/guide/start.md).
 
+## Shared disclosure and information controls
+
+`DisclosureRow` contains a `Button`, an optional leading glyph, a filling label and a state chevron.
+Pass `label`, `isExpanded`, `controls` and `onPress`. The caller owns the disclosed content and state.
+The row owns its column alignment and expanded semantics.
+
+`InfoTip` contains the shared icon-button face and a `TipAnchor`. Pass `label`, `tip` and optional
+`size`. Its fixed information glyphs switch on hover, focus and opening. The tip supplies the
+accessible description before opening and stays open after a press.
+
+Both have component-named Storybook entries. `Button` and `IconButton` expose only visual emphasis
+through `variant`, not these compositions.
+
 ## Notebook presentation
 
 Edit and Preview share the same running notebook. Switching with the mode control or Mod+E keeps

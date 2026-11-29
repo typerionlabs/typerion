@@ -8,8 +8,8 @@ import {TOUCH_REACH} from '#/theme/touchReach.ts';
  */
 
 /**
- * An inline icon button's two faces, its outline at rest and its filled glyph while active: under a
- * hovering pointer, on keyboard focus, or while its tip is open.
+ * An information tip's outline at rest and filled glyph under a hovering pointer, on keyboard focus,
+ * or while its tip is open.
  */
 const REST_FACE = '& > :first-child';
 const ACTIVE_FACE = '& > :nth-child(2)';
@@ -82,12 +82,12 @@ const DISCLOSURE_ACTIVE = '&:is([aria-expanded="true"], [data-set])';
  * opens something, drawn as the chip recipe draws a plain one. `text` is words that act within a line of
  * other words, such as a status that goes to what it names: in the line's own type and color, with a
  * dotted underline that turns solid while active.
- * `inline` is an icon button beside text, such as a heading's ⓘ: muted with no tint box, it turns to
- * its filled face in the text's full color while active.
+ * `infoTip` is an information control beside text, muted with no tint box. It turns to its filled face
+ * in the text's full color while active.
  */
 export const buttonRecipe = defineRecipe({
   className: 'button',
-  jsx: ['Button', 'IconButton', 'ButtonLink', 'NativeButton'],
+  jsx: ['Button', 'IconButton', 'IconButtonFace', 'ButtonLink', 'NativeButton'],
   base: {
     position: 'relative',
     display: 'inline-flex',
@@ -192,7 +192,7 @@ export const buttonRecipe = defineRecipe({
       chip: {},
       text: {},
       disclosureRow: {},
-      inline: {
+      infoTip: {
         color: 'text.muted',
         backgroundColor: 'transparent',
         borderColor: 'transparent',
@@ -291,7 +291,7 @@ export const buttonRecipe = defineRecipe({
     // An inline glyph starts where its box does, so it sits by the text as a character would, while its
     // box and focus ring reach back over the space before it, the ring a pixel clear of the text.
     {
-      variant: 'inline',
+      variant: 'infoTip',
       size: 'sm',
       css: {
         marginInlineStart: 'calc((token(sizes.icon.xs) - token(sizes.control.sm)) / 2)',
@@ -300,7 +300,7 @@ export const buttonRecipe = defineRecipe({
       }
     },
     {
-      variant: 'inline',
+      variant: 'infoTip',
       size: 'md',
       css: {
         marginInlineStart: 'calc((token(sizes.icon) - token(sizes.control.md)) / 2)',
