@@ -1,7 +1,7 @@
 import type {UseQueryResult} from '@tanstack/react-query';
 import {
   Icon,
-  NativeIconButton,
+  IconButtonStandIn,
   IconButton,
   InfoTip,
   Link,
@@ -535,14 +535,13 @@ function NotebookRowMenuStandIn({
   title?: string;
 }) {
   return (
-    <NativeIconButton
+    <IconButtonStandIn
       id={triggerId}
-      data-early-action={earlyAction}
+      earlyAction={earlyAction}
       glyph={moreHorizontalGlyph}
       label={`More for ${title}`}
       variant="quiet"
       size="sm"
-      beforeHydration="handoff"
     />
   );
 }

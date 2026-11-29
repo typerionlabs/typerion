@@ -31,6 +31,15 @@ TanStack hotkeys or parsing frame shortcuts. The helper matches CodeMirror's `Mo
 A Mac user agent alone does not select Command on a Linux browser. Keep this plain helper safe to
 embed in the pre-hydration sidebar script and load in sandbox frames without UI components.
 
+## Native press ownership
+
+`NativeButton` and `NativeIconButton` adopt one queued early press through `EarlyButton`.
+`ScriptIconButton` leaves early presses to the page's bootstrap script and optionally handles live
+presses with `onPress`. `IconButtonStandIn` queues presses for its replacement, never handles them
+itself, and requires the replacement's stable `id` and `earlyAction` key.
+All three icon controls contain the same native face and tooltip, so changing ownership does not
+change their markup, geometry or accessible name.
+
 ## Pending buttons
 
 `Button` and `IconButton` use React Aria's `isPending`: the control stays focusable, ignores presses,
