@@ -15,6 +15,14 @@ accessible description before opening and stays open after a press.
 Both have component-named Storybook entries. `Button` and `IconButton` expose only visual emphasis
 through `variant`, not these compositions.
 
+## Menu sections
+
+`Menu` and `MenuSection` hold actions. `RadioMenuSection` holds one choice with `menuitemradio` rows
+and closes on selection. `CheckboxMenuSection` holds independent `menuitemcheckbox` choices and
+keeps the menu open while toggled. Both contain the shared section/header face and accept selection
+state, not a selection mode or dismissal policy. A consumer may still dismiss its own menu when
+applying a change, as the data grid does after changing column settings.
+
 ## Notebook presentation
 
 Edit and Preview share the same running notebook. Switching with the mode control or Mod+E keeps
