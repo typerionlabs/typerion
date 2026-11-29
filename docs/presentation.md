@@ -51,6 +51,13 @@ Both contain the same private `PickerField`, lazy `DatePickerField` and `ResetBu
 recipe owns their resting and interactive geometry. A calendar press before hydration still opens
 the picker when it loads. `DateRangePicker` keeps its two-day contract and the same shared face.
 
+## Composite file pickers
+
+`HiddenFileInput` contains the native hidden input for a composite such as the data grid's menu.
+Pass its required `inputRef` and open that ref within the menu's native user gesture. It clears each
+selection before opening so the same file can be picked again, and refuses picks from dialogs that
+predate disabling. Use `FileButton` for a visible picker or `FileField` for a drop zone.
+
 ## Notebook presentation
 
 Edit and Preview share the same running notebook. Switching with the mode control or Mod+E keeps
