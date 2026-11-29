@@ -505,11 +505,11 @@ test('a cell read mode leaves out says so in its header, and the mark stands sti
 });
 
 test.each([DESKTOP_PX, PHONE_PX])(
-  'an empty output keeps its height from idle through running to finished at $width px',
+  'empty and single-export outputs keep their first-run height at $width px',
   async viewport => {
     await holdViewport(viewport);
     const store = createEditorStore();
-    const view = (status: 'idle' | 'running' | 'finished') => (
+    const view = (status: 'idle' | 'running' | 'finished', exports: CellRun['exports'] = []) => (
       <Provider store={store}>
         <CellView
           cell={{name: 'empty', language: 'ts', source: 'void 0;'}}
@@ -517,7 +517,7 @@ test.each([DESKTOP_PX, PHONE_PX])(
           renderSource={() => undefined}
           links={IDLE_LINKS}
           problems={[]}
-          run={{...IDLE_RUN, status}}
+          run={{...IDLE_RUN, status, exports}}
           runBlock={undefined}
           edits="unedited"
           renderView={undefined}
@@ -539,6 +539,9 @@ test.each([DESKTOP_PX, PHONE_PX])(
     await screen.rerender(view('finished'));
     expect(output.element().querySelector('[data-output-label]')!.textContent).toBe('Output');
     await expect.element(output.getByText('No exports.', {exact: true})).toBeVisible();
+    expect(output.element().getBoundingClientRect().height).toBe(before);
+    await screen.rerender(view('finished', [{name: 'answer', preview: '42'}]));
+    await expect.element(output.getByText('answer', {exact: true})).toBeVisible();
     expect(output.element().getBoundingClientRect().height).toBe(before);
   }
 );
@@ -1105,10 +1108,13 @@ test('a cell with controls and no view draws them where it always has, in its ou
 
   const controls = screen.getByRole('list', {name: 'Controls of cell running'});
   await expect.element(controls).toBeVisible();
-  const result = screen.getByRole('group', {name: 'Exports'}).element().parentElement;
+  const result = screen.getByRole('group', {name: 'Exports'}).element();
+  const output = screen.getByRole('region', {name: 'Output of cell running'}).element();
   expect(controls.element().closest('figure')).toBeNull();
-  expect(controls.element().parentElement).toBe(result?.parentElement);
-  expect(controls.element().nextElementSibling).toBe(result);
+  expect(output.contains(controls.element())).toBe(true);
+  expect(controls.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(
+    result.getBoundingClientRect().top
+  );
 });
 
 test('a package cost note on a first run moves nothing above the output, and stays through a rerun', async () => {

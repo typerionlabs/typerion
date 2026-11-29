@@ -763,9 +763,9 @@ function CellOutput({
 }) {
   if (run.status === 'idle' && run.error === undefined) {
     return (
-      <div className={outputBody}>
+      <OutputBody emptyOutput={emptyOutput}>
         <EmptyOutputHint visibility={emptyOutput} text={computeRunHint()} />
-      </div>
+      </OutputBody>
     );
   }
   if (fileWait !== undefined) {
@@ -778,7 +778,7 @@ function CellOutput({
   }
   const error = readOutputError(run);
   return (
-    <div className={outputBody} {...HELD_OUTPUT}>
+    <OutputBody emptyOutput={emptyOutput}>
       {run.status === 'skipped' && (
         <p className={outputNotice}>
           Skipped because <BlockerName blockedBy={run.blockedBy} /> did not finish.
@@ -795,6 +795,20 @@ function CellOutput({
       />
       {run.leakedGlobals.length > 0 && <LeakedGlobalsNotice names={run.leakedGlobals} />}
       {run.logs.length > 0 && <ConsoleLog run={run} />}
+    </OutputBody>
+  );
+}
+
+/** Keeps the first result within the wrapped hint's space and one exported value's minimum. */
+function OutputBody({emptyOutput, children}: {emptyOutput: EmptyOutput; children: ReactNode}) {
+  return (
+    <div className={outputSlot} {...HELD_OUTPUT}>
+      {emptyOutput === 'shown' && (
+        <p className={emptyOutputMeasure} aria-hidden="true">
+          {computeRunHint()}
+        </p>
+      )}
+      <div className={outputBody}>{children}</div>
     </div>
   );
 }
@@ -840,19 +854,12 @@ function RunExports({
   ) : undefined;
 }
 
-/** Reserves the wrapped run hint while an empty result changes its label. */
+/** Shows an empty result's current hint without changing its reserved space. */
 function EmptyOutputHint({text, visibility = 'shown'}: {text?: string; visibility?: EmptyOutput}) {
   if (visibility === 'hidden') {
     return undefined;
   }
-  return (
-    <div className={emptyOutputSlot}>
-      <p className={emptyOutputMeasure} aria-hidden="true">
-        {computeRunHint()}
-      </p>
-      <p className={outputPlaceholder}>{text}</p>
-    </div>
-  );
+  return <p className={outputPlaceholder}>{text}</p>;
 }
 
 /** The console log, with a line for the oldest entries it left out. */
@@ -1087,7 +1094,7 @@ const output = css({
 });
 
 const outputBody = css({
-  ...heldOutputStyles,
+  minWidth: 'none',
   display: 'flex',
   flexDirection: 'column',
   gap: 'output.section'
@@ -1098,9 +1105,22 @@ const outputPlaceholder = css({
   color: 'text.muted'
 });
 
-const emptyOutputSlot = css({display: 'grid', '& > *': {gridArea: '1 / 1'}});
+const outputSlot = css({
+  ...heldOutputStyles,
+  display: 'grid',
+  minWidth: 'none',
+  '& > *': {gridArea: '1 / 1', minWidth: 'none'}
+});
 
-const emptyOutputMeasure = css({fontSize: 'note', visibility: 'hidden'});
+const emptyOutputMeasure = css({
+  fontSize: 'note',
+  visibility: 'hidden',
+  minHeight:
+    'calc({fontSizes.caption} * {lineHeights.body} + {spacing.output.label} + {sizes.pointerTarget})',
+  _pointerCoarse: {
+    minHeight: 'calc({fontSizes.caption} * {lineHeights.body} + {spacing.output.label} + {sizes.touchTarget})'
+  }
+});
 
 const outputNotice = css({fontSize: 'code', color: 'warning'});
 

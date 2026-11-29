@@ -68,6 +68,10 @@ Live and cached check-status rows reserve a small action's height, including its
 pointers. Check again and Retry runtime can appear without moving the notebook below it, in Edit
 or Preview. A restored data-grid layout is watched through runtime idle, not just checker completion.
 
+An empty code output keeps room for its wrapped run hint and one exported value, including the value
+row's touch target. The first scalar export replaces that space without moving later cells or their
+fragment targets. This reservation stays out of view cells, which own their output dimensions.
+
 Vim bindings load without a loading line or announcement. Editors expose `aria-busy` while waiting
 and reject typing until the requested bindings arrive, so normal-mode commands cannot become source.
 A failed load still shows an alert with reload and Standard keys recovery options.
