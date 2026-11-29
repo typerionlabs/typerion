@@ -27,6 +27,11 @@ export const SHORTCUTS = {
   shortcuts: {label: 'Keyboard shortcuts', group: 'The app', keys: ['?']}
 } as const satisfies Record<string, Shortcut>;
 
+/** Built-in editor gestures combine commands rather than registering a chord. */
+export const EDITOR_SEQUENCES = {
+  leave: {label: 'Leave a cell editor', group: 'Editing', keys: ['Escape', 'Tab']}
+} as const satisfies Record<string, Shortcut>;
+
 /** These editor gestures have no reader-facing action name yet. */
 export const UNNAMED_EDITOR_KEYS = {
   hover: 'Mod-k Mod-i',

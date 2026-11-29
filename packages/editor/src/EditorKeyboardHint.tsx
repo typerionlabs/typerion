@@ -16,15 +16,8 @@ export const EDITOR_KEYBOARD_HINT_ID = 'editor-keyboard-hint';
  * Components.
  */
 
-/** Describes every editor once, with a quiet reminder beside the editor that has keyboard focus. */
-export function EditorKeyboardHint({placement = 'description'}: {placement?: 'description' | 'inline'}) {
-  if (placement === 'inline') {
-    return (
-      <p className={inlineHint} aria-hidden="true">
-        Escape, then Tab to leave the editor.
-      </p>
-    );
-  }
+/** Describes every editor on focus without taking space or announcing source edits. */
+export function EditorKeyboardHint() {
   return (
     <p className={hint} id={EDITOR_KEYBOARD_HINT_ID}>
       Tab indents. Press Escape, then Tab, to move to the next control.{' '}
@@ -39,19 +32,6 @@ export function EditorKeyboardHint({placement = 'description'}: {placement?: 'de
  */
 
 const hint = css({srOnly: true});
-
-const inlineHint = css({
-  margin: 'none',
-  paddingInline: 'code',
-  paddingBlock: 'control.gap',
-  color: 'text.muted',
-  fontFamily: 'body',
-  fontSize: 'hint',
-  visibility: 'hidden',
-  '[data-cell-editor]:has(.cm-content:focus-visible, [data-editor-stand-in]:focus-visible) > &': {
-    visibility: 'visible'
-  }
-});
 
 /*
  * Helpers.

@@ -14,6 +14,12 @@ editor keymap against the descriptions in both directions. Contextual dismissal 
 documentation and parameter gestures stay out of the list. Find and Select next match are not
 installed editor commands, so the list does not advertise them.
 
+Cell editors describe Tab indentation and Escape, then Tab through a shared, visually hidden
+`aria-describedby` instruction. It is stable while typing, not a live announcement. The Keyboard
+shortcuts dialog lists Leave a cell editor from `EDITOR_SEQUENCES` in the same shared descriptions
+module. No editor footer or reserved space accompanies that instruction. The separate run hint
+in empty outputs and the optional first-cell example action keep their own surfaces.
+
 ## Opening and diagnostics
 
 Use the [session validation rules](../AGENTS.md#toolchain) for editor changes.
