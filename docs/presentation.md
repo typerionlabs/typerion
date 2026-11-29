@@ -164,8 +164,11 @@ precede **Download .typerion.md** in the title menu. Destructive actions precede
 **Delete…** in both menus. Download reads the live editor and works offline. Other pages may provide
 their own `PageFrame.titleMenu` node without changing their heading.
 
-Notebook titles and descriptions keep their line boxes between Edit and Preview, including an empty
-description. Ordinary page headings omit an empty description.
+Notebook titles and descriptions keep their line boxes between Edit, Preview and published readers,
+including an empty description. `pageBody` owns their heading origin and the home page's frame edge.
+Its `reader` region leaves the body full width, while its nested `heading` region takes the same
+centered frame as an editor. An article inside a normal frame adds no second top inset. Ordinary
+non-notebook page headings omit an empty description.
 
 An action may return or resolve to a short string. Core shows it by that menu's trigger for a few
 seconds and announces it once. A row reserves space for the note beside its menu, truncating the title

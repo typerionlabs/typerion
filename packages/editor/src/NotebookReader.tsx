@@ -31,22 +31,11 @@ import type {
 } from '#/types/reader.ts';
 import {useNotebookRuntime} from '#/useNotebookRuntime.ts';
 import {css} from '#styled-system/css/index.js';
+import {pageBody} from '#styled-system/recipes/index.js';
 
 /*
  * Types.
  */
-
-/**
- * Where a reader's title sits: in the reading column, so an article's title starts where its first
- * paragraph does, or at the page's edge, where its host's other headings sit.
- */
-export type HeadingPlacement = 'readingColumn' | 'pageEdge';
-
-/** How a page presents its article: where its title sits, and the definition its address names. */
-type ArticlePresentation = {
-  readonly headingPlacement: HeadingPlacement;
-  readonly linkedDefinition: LinkedDefinition | undefined;
-};
 
 type ReaderAdmission = {
   readonly runtime: RuntimeHost;
@@ -96,7 +85,6 @@ const WINDOW_BROWSER: ReaderBrowser = {
 export function NotebookReader({
   source,
   sandboxOrigin,
-  headingPlacement,
   separation = 'host',
   browser = WINDOW_BROWSER,
   record,
@@ -109,7 +97,6 @@ export function NotebookReader({
 }: {
   readonly source: NotebookReaderSource;
   readonly sandboxOrigin: string;
-  readonly headingPlacement: HeadingPlacement;
   readonly separation?: SandboxSeparation;
   readonly browser?: ReaderBrowser;
   /**
@@ -159,7 +146,7 @@ export function NotebookReader({
       key={session.revision}
       source={source}
       sandboxOrigin={sandboxOrigin}
-      presentation={{headingPlacement, linkedDefinition}}
+      linkedDefinition={linkedDefinition}
       separation={separation}
       record={record}
       recordingIdentity={recordingIdentity}
@@ -174,7 +161,7 @@ export function NotebookReader({
 function ReaderSession({
   source,
   sandboxOrigin,
-  presentation,
+  linkedDefinition,
   separation,
   record,
   recordingIdentity,
@@ -185,7 +172,7 @@ function ReaderSession({
 }: {
   readonly source: NotebookReaderSource;
   readonly sandboxOrigin: string;
-  readonly presentation: ArticlePresentation;
+  readonly linkedDefinition: LinkedDefinition | undefined;
   readonly separation: SandboxSeparation;
   readonly record: RecordedViewSnapshot | undefined;
   readonly recordingIdentity: RecordedViewIdentity | undefined;
@@ -317,8 +304,8 @@ function ReaderSession({
   };
   return (
     <div className={readerColumn}>
-      <div className={headingArea} data-placement={presentation.headingPlacement}>
-        <PageHeading title={source.page.title} lede={source.page.summary} />
+      <div className={pageBody({region: 'heading'})}>
+        <PageHeading title={source.page.title} lede={source.page.summary} lines="fields" ledeWidth="full" />
       </div>
       <NotebookArticle
         cells={cells}
@@ -330,7 +317,7 @@ function ReaderSession({
           imports: source.program.imports,
           onPreload: () => admitted.current?.runtime.preloadPython()
         }}
-        linkedDefinition={presentation.linkedDefinition}
+        linkedDefinition={linkedDefinition}
       />
       <iframe key={frameKey} ref={frameRef} title="Notebook runtime" hidden />
     </div>
@@ -369,9 +356,6 @@ const readerColumn = css({
   display: 'flex',
   flexDirection: 'column',
   gap: 'notebook'
-});
-const headingArea = css({
-  '&[data-placement=readingColumn]': {width: 'fill', maxWidth: 'readableColumn', marginInline: 'auto'}
 });
 
 /*
