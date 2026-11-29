@@ -1,5 +1,5 @@
-import {OutputFrame} from '#/outputFrame.tsx';
-import type {OutputProps} from '#/outputFrame.tsx';
+import {OutputFrame} from '#/OutputFrame.tsx';
+import type {OutputProps} from '#/OutputFrame.tsx';
 import {css} from '#styled-system/css/index.js';
 
 /*

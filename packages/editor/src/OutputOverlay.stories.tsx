@@ -3,13 +3,15 @@ import type {Meta, StoryObj} from '@storybook/react-vite';
 import {OutputOverlay} from '#/OutputOverlay.tsx';
 import {IDLE_RUN} from '#/runStates.ts';
 
+const CAPTION_SPACE_PX = 32;
+
 const meta: Meta<typeof OutputOverlay> = {
   title: 'Editor/OutputOverlay',
   component: OutputOverlay,
   parameters: {controls: {disable: true}},
   decorators: [
     Story => (
-      <main style={{paddingBlockStart: 32}}>
+      <main style={{paddingBlockStart: CAPTION_SPACE_PX}}>
         <Story />
       </main>
     )
