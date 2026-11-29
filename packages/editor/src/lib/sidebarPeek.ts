@@ -20,6 +20,10 @@ const FOCUSABLE_SELECTOR = 'a[href], button, input, select, textarea, [tabindex]
  */
 
 const peek = css({
+  // Docking cancels an in-flight peek rather than carrying its slide into the column.
+  ':root[data-sidebar-ready][data-sidebar="open"] &': {
+    sidebar: {transition: 'none'}
+  },
   ':root[data-sidebar-ready][data-sidebar="closed"] &': {
     sidebar: {
       display: 'flex',

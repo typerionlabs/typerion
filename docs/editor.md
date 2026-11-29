@@ -135,7 +135,8 @@ The docked column remembers a width from 232 to 420 px, starting at 288 px. Its 
 that width before first paint. `typerion:sidebar` accepts the old `open` and `closed` values at the
 default width and extends them as `open:232` or `closed:420`. Resizing uses the design system's
 `ResizeHandle`: arrow keys move 16 px, and Home and End select the limits. A pointer drag holds at
-232 px, then collapses below one third of that width. Docking and collapsing are instantaneous.
+232 px, then collapses below one third of that width. Docking and collapsing are instantaneous,
+including when docking interrupts a peek's slide.
 
 On a hover-capable desktop, hovering Show sidebar peeks over the page at the remembered width.
 Leaving both the toggle and panel starts a 180 ms close delay. Returning cancels it. The peek fades
