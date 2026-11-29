@@ -2,7 +2,6 @@ import {renderToString} from 'react-dom/server';
 import {expect, test, vi} from 'vitest';
 
 import {ArticleProse} from '#/ArticleProse.tsx';
-import {TextProse} from '#/TextProse.tsx';
 import type {PreparedTextTemplate} from '#/textTemplate.ts';
 
 /*
@@ -52,7 +51,7 @@ test('server-renders JSON-prepared prose and duplicate values with no browser gl
 
 test('server-renders readable escaped source before any parser or drawing engine is needed', () => {
   const html = renderToString(
-    <TextProse source={'<img onerror="bad()">\n\n```mermaid\nflowchart LR\nA --> B\n```'} />
+    <ArticleProse source={'<img onerror="bad()">\n\n```mermaid\nflowchart LR\nA --> B\n```'} />
   );
   expect(html).toContain('aria-busy="true"');
   expect(html).toContain('&lt;img');

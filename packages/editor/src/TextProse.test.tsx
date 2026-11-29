@@ -259,19 +259,3 @@ test('global note backlinks return to the actual references across cells without
   }
   expect((await axe.run(screen.container)).violations).toEqual([]);
 });
-
-test('rejects supplied metadata from another source and publishes the actual displayed template', async () => {
-  const wrong = await renderTextTemplate('Wrong notebook [@wrong].');
-  const source = 'Right notebook [@paper].';
-  const notified = vi.fn<(template: PreparedTextTemplate | undefined) => void>();
-  const screen = await render(<TextProse source={source} prepared={wrong} onTemplateChange={notified} />);
-  await vi.waitFor(() => expect(notified.mock.calls.at(-1)?.[0]?.source).toBe(source));
-  const current = notified.mock.calls.at(-1)?.[0];
-  expect(
-    notified.mock.calls.every(([template]) => template === undefined || template.source === source)
-  ).toBe(true);
-  expect(current?.source).toBe(source);
-  expect(current?.marks).toMatchObject([{kind: 'citation', citation: {key: 'paper'}}]);
-  expect(screen.container.textContent).not.toContain('Wrong notebook');
-  expect(screen.container.querySelector('[data-stale="true"]')).toBeNull();
-});

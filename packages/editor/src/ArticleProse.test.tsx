@@ -18,16 +18,18 @@ test('replaces a last-good diagram with its current failure in a reader', async 
   await expect.element(screen.getByRole('img', {name: 'Graphviz diagram'})).not.toBeInTheDocument();
 }, 30_000);
 
-test('publishes matching metadata when Preview prepares a changed source', async () => {
-  const prepared = await renderTextTemplate('Old text [@old].');
-  const source = 'New text [@paper].';
-  const onTemplateChange = vi.fn<(template: PreparedTextTemplate | undefined) => void>();
-  const screen = await render(
-    <ArticleProse source={source} prepared={prepared} onTemplateChange={onTemplateChange} />
-  );
-  await expect.poll(() => onTemplateChange.mock.calls.at(-1)?.[0]?.source).toBe(source);
-  expect(onTemplateChange.mock.calls.at(-1)?.[0]?.marks).toMatchObject([
-    {kind: 'citation', citation: {key: 'paper'}}
-  ]);
-  expect(screen.container.textContent).not.toContain('Old text');
+test('rejects supplied metadata from another source and publishes the actual displayed template', async () => {
+  const wrong = await renderTextTemplate('Wrong notebook [@wrong].');
+  const source = 'Right notebook [@paper].';
+  const notified = vi.fn<(template: PreparedTextTemplate | undefined) => void>();
+  const screen = await render(<ArticleProse source={source} prepared={wrong} onTemplateChange={notified} />);
+  await vi.waitFor(() => expect(notified.mock.calls.at(-1)?.[0]?.source).toBe(source));
+  const current = notified.mock.calls.at(-1)?.[0];
+  expect(
+    notified.mock.calls.every(([template]) => template === undefined || template.source === source)
+  ).toBe(true);
+  expect(current?.source).toBe(source);
+  expect(current?.marks).toMatchObject([{kind: 'citation', citation: {key: 'paper'}}]);
+  expect(screen.container.textContent).not.toContain('Wrong notebook');
+  expect(screen.container.querySelector('[data-stale="true"]')).toBeNull();
 });
