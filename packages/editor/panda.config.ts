@@ -225,6 +225,14 @@ export default defineConfig({
           statusLine: {value: '{sizes.lh100}'}
         },
         fontSizes: {
+          prose: {
+            h1: {DEFAULT: {value: '{fontSizes.1.4}'}, narrow: {value: '{fontSizes.1.15}'}},
+            h2: {DEFAULT: {value: '{fontSizes.1.25}'}, narrow: {value: '{fontSizes.1.1}'}},
+            h3: {DEFAULT: {value: '{fontSizes.1.2}'}, narrow: {value: '{fontSizes.1.05}'}},
+            h4: {DEFAULT: {value: '{fontSizes.1.15}'}, narrow: {value: '{fontSizes.1}'}},
+            h5: {DEFAULT: {value: '{fontSizes.1.1}'}, narrow: {value: '{fontSizes.0.95}'}},
+            h6: {DEFAULT: {value: '{fontSizes.1.05}'}, narrow: {value: '{fontSizes.0.9}'}}
+          },
           code: {value: '{fontSizes.0.85}'},
           badge: {value: '{fontSizes.0.7}'},
           status: {value: '{fontSizes.0.8}'},

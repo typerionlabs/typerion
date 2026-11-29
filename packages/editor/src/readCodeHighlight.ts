@@ -192,6 +192,12 @@ function yieldToMainThread(): Promise<void> {
   if (scheduler?.yield !== undefined) {
     return scheduler.yield();
   }
+  // Server-side preparation also runs in Workers, which have timers but no message channels.
+  if (typeof MessageChannel === 'undefined') {
+    return new Promise(resolve => {
+      setTimeout(resolve);
+    });
+  }
   return new Promise(resolve => {
     const channel = new MessageChannel();
     channel.port1.onmessage = () => {

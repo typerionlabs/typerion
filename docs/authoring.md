@@ -100,6 +100,42 @@ arrow. Notes listed separately keep returns to distant references, and Sources k
 returns. Return links and note-reference fragments land below the page bar.
 Note ownership and citation numbering follow the notebook's cell order. Live strings remain text,
 not Markdown, HTML, TeX or diagram instructions.
+
+### Markdown rendering
+
+`TextProse` takes a raw Markdown `source`. Its shared `useProseSurface` also backs `ArticleProse`
+and `TextNotes`. Edit's split preview uses `TextProse`. Resting text cells, Preview, library articles
+and published notebooks use `ArticleProse`, through `CellView` or `ReadCell`. They share the same
+heading scale, list markers, code, tables and spacing. The notebook title remains larger than a cell's
+level-one heading, including on phones. First and last block margins stay inside the cell's padding.
+
+`renderTextTemplate` prepares trusted markup at the source boundary. `prepareArticleText` prepares
+local articles and `prepareNotebookReader` supplies published readers with serializable templates.
+Prepared readers fill live values without importing Markdown, KaTeX or highlighting engines.
+
+The parser is `markdown-it`'s default preset with `html: false`, `linkify: true` and
+`typographer: true`, with no plugins. It supports headings 1–6, paragraphs, emphasis, strikethrough,
+inline and block code, links and reference links, autolinks, nested ordered and unordered lists,
+blockquotes, horizontal rules, tables, images, escapes, and hard and soft breaks. Task-list syntax
+remains ordinary list text, not interactive checkboxes. Notes, citations, formulas, live values and
+Mermaid and Graphviz diagrams are Typerion's own extensions. Cell links use ordinary Markdown links.
+
+Code examples in TypeScript, JavaScript, Python, R, SQL, Markdown, CSV, HTML and CSS use the reader's
+existing Shiki highlighter during preparation. Unknown fence languages and indented code stay plain.
+Wide tables and code scroll inside their own box. Remote Markdown images have no authored dimensions,
+so their intrinsic size becomes known when the browser loads them.
+
+Authored HTML is escaped, not allowed through a tag whitelist. Live values remain escaped text.
+Static and live URLs reject control characters and `javascript:`, `vbscript:`, `file:` and `data:`,
+except raster `data:image/gif`, `png`, `jpeg` and `webp` URLs. Markdown links use `Link`'s prose
+recipe with native same-tab navigation. Generated diagrams use DOMPurify's SVG, SVG-filter, HTML and
+MathML profiles, permit `foreignObject` and `style`, and forbid `script`, links, images and URL
+attributes. Their sized SVG stays isolated in an image document. This policy does not permit raw SVG
+or HTML in Markdown.
+
+Storybook's `Editor/TextProse` → **Every element** renders one Markdown string with the supported
+elements, notes and formulas. Its content and the reader wrappers exercise the same styles.
+
 Reference syntax inside a Markdown link label stays literal, so the authored link keeps its whole label
 and destination.
 

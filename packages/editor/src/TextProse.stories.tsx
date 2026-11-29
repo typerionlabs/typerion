@@ -1,6 +1,7 @@
 import type {Meta, StoryObj} from '@storybook/react-vite';
 import {expect, waitFor, within} from 'storybook/test';
 
+import {ELEMENT_MARKS, EVERY_ELEMENT} from '#/textElements.fixture.ts';
 import {captureTextOutput} from '#/textOutput.fixture.ts';
 import {TextProse} from '#/TextProse.tsx';
 
@@ -84,5 +85,13 @@ export const ReadableFailures: Story = {
   args: {source: '## An unfinished edit\n\n$\\frac{x$\n\n```dot\ndigraph { a -> }\n```'},
   play: async ({canvasElement}) => {
     await within(canvasElement).findByText(/Graphviz can’t read/, {}, {timeout: 30_000});
+  }
+};
+
+export const EveryElement: Story = {
+  name: 'Every element',
+  args: {source: EVERY_ELEMENT, output: undefined, marks: ELEMENT_MARKS},
+  play: async ({canvasElement}) => {
+    await within(canvasElement).findByRole('heading', {name: 'Markdown elements'});
   }
 };
