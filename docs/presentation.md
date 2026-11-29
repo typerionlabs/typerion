@@ -24,6 +24,9 @@ The `Labeled` story captions that accessible name outside the icon so the distin
 
 Social-media marks live in `socialGlyphs.tsx`, apart from control glyphs. This keeps a deferred
 sharing menu's drawings out of pages that load a control glyph first.
+Menu, dialog and authoring glyphs live in `deferredGlyphs.tsx`. The `glyphs.tsx` catalog
+re-exports them without making native controls load their drawings. Keep new overlay-only
+glyphs on that side of the boundary.
 
 ## Menu sections
 
