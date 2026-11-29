@@ -19,6 +19,7 @@ export default defineConfig({
       lineHeight: 'body',
       overflowWrap: 'anywhere',
       minWidth: 'none',
+      maxWidth: 'readableColumn',
       '& :where(p, ul, ol, pre, blockquote, table, hr, .diagram)': {marginBlock: 'output'},
       '& > :first-child, & :is(blockquote, li) > :first-child': {marginBlockStart: 'none'},
       '& > :last-child, & :is(blockquote, li) > :last-child': {marginBlockEnd: 'none'},
@@ -88,6 +89,9 @@ export default defineConfig({
       '& .katex-display': {overflowX: 'auto', overflowY: 'hidden'},
       // A single math box cannot break across lines.
       '& :is(p, li):has(.katex)': {overflowX: 'auto', overflowY: 'hidden'},
+      // An outside marker would be clipped by the formula's scroll box.
+      '& li:has(.katex)': {listStylePosition: 'inside'},
+      '& li:has(.katex) > p:first-child': {display: 'inline'},
       _highContrast: {'& .diagram': {borderWidth: 'control', borderStyle: 'solid', borderColor: 'text'}}
     }
   },

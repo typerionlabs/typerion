@@ -38,6 +38,7 @@ test('renders every Markdown element with one heading scale, visible list marker
       expect(getComputedStyle(root.querySelector('ul')!).listStyleType).toBe('disc');
       expect(getComputedStyle(root.querySelector('ul ul')!).listStyleType).toBe('circle');
       expect(getComputedStyle(root.querySelector('ol')!).listStyleType).toBe('decimal');
+      expect(getComputedStyle(root.querySelector('ol.notes > li')!).listStylePosition).toBe('inside');
       expect(getComputedStyle(root.querySelector('strong')!).fontWeight).not.toBe(
         getComputedStyle(root).fontWeight
       );
