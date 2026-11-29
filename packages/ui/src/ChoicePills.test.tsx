@@ -26,7 +26,7 @@ const PLANETS: readonly PillOption[] = [
 test('single pills read as one group, and the arrow keys pick the pill they move to', async () => {
   const onChange = vi.fn();
   const screen = await render(
-    <ChoicePills selectionMode="single" label="Planet" options={PLANETS} value="venus" onChange={onChange} />
+    <ChoicePills label="Planet" options={PLANETS} value="venus" onChange={onChange} />
   );
 
   await userEvent.keyboard('{Tab}');
@@ -36,29 +36,9 @@ test('single pills read as one group, and the arrow keys pick the pill they move
   expect(onChange).toHaveBeenLastCalledWith('earth');
 });
 
-test("multiple pills each turn on and off, and the picks go back in the options' order", async () => {
-  const onChange = vi.fn();
-  const screen = await render(
-    <ChoicePills
-      selectionMode="multiple"
-      label="Planets"
-      options={PLANETS}
-      value={['earth']}
-      onChange={onChange}
-    />
-  );
-
-  await userEvent.click(screen.getByRole('checkbox', {name: 'Mercury'}));
-  expect(onChange).toHaveBeenLastCalledWith(['mercury', 'earth']);
-
-  await userEvent.click(screen.getByRole('checkbox', {name: 'Earth'}));
-  expect(onChange).toHaveBeenLastCalledWith([]);
-});
-
 test("an option's icon sits beside its words on their line, a little apart from them", async () => {
   const screen = await render(
     <ChoicePills
-      selectionMode="single"
       label="Clock"
       options={[{value: 'go', label: 'Go', icon: playGlyph}]}
       value="go"
@@ -75,32 +55,13 @@ test("an option's icon sits beside its words on their line, a little apart from 
   expect(text.left - icon.right).toBeCloseTo(0.375 * Number.parseFloat(getComputedStyle(face).fontSize), 0);
 });
 
-test('pills whose value is none of their options say so', async () => {
-  await expect(
-    render(
-      <ChoicePills
-        selectionMode="multiple"
-        label="Planets"
-        options={PLANETS}
-        value={['pluto']}
-        onChange={() => undefined}
-      />
-    )
-  ).rejects.toThrow('"pluto" is none of the options of "Planets".');
-});
-
-test('a pick made before the page hydrates survives hydration, for one pill or several', async () => {
+test('a radio picked before hydration survives hydration', async () => {
   const server = renderOnServer(<PlanetPicks />);
 
   await userEvent.click(page.getByRole('radio', {name: 'Earth'}));
-  await userEvent.click(page.getByRole('checkbox', {name: 'Mercury'}));
-  await userEvent.click(page.getByRole('checkbox', {name: 'Venus'}));
   await server.hydrate();
 
   await expect.element(page.getByRole('radio', {name: 'Earth'})).toBeChecked();
-  await expect.element(page.getByRole('checkbox', {name: 'Mercury'})).toBeChecked();
-  await expect.element(page.getByRole('checkbox', {name: 'Venus'})).not.toBeChecked();
-  await expect.element(page.getByText('Picked mercury', {exact: true})).toBeVisible();
 });
 
 test('picks made before the page hydrates disabled are dropped, and enabling never replays them', async () => {
@@ -112,7 +73,6 @@ test('picks made before the page hydrates disabled are dropped, and enabling nev
     group.disabled = false;
   }
   await userEvent.click(page.getByRole('radio', {name: 'Earth'}));
-  await userEvent.click(page.getByRole('checkbox', {name: 'Mercury'}));
   for (const group of groups) {
     group.disabled = true;
   }
@@ -120,21 +80,14 @@ test('picks made before the page hydrates disabled are dropped, and enabling nev
   await userEvent.click(page.getByRole('button', {name: 'Enable'}));
 
   await expect.element(page.getByRole('radio', {name: 'Venus'})).toBeChecked();
-  await expect.element(page.getByRole('checkbox', {name: 'Mercury'})).not.toBeChecked();
-  await expect.element(page.getByText('Picked venus', {exact: true})).toBeVisible();
 });
 
 /*
  * Helpers.
  */
 
-/**
- * One pick and several, each kept as a page keeps it, the several also written out. Disabled at the
- * start, they wait for Enable.
- */
 function PlanetPicks({isDisabledAtStart = false}: {isDisabledAtStart?: boolean}) {
   const [planet, setPlanet] = useState('venus');
-  const [planets, setPlanets] = useState<readonly string[]>(['venus']);
   const [isDisabled, setIsDisabled] = useState(isDisabledAtStart);
   return (
     <>
@@ -142,22 +95,12 @@ function PlanetPicks({isDisabledAtStart = false}: {isDisabledAtStart?: boolean})
         Enable
       </button>
       <ChoicePills
-        selectionMode="single"
         label="Planet"
         options={PLANETS}
         value={planet}
         onChange={setPlanet}
         isDisabled={isDisabled}
       />
-      <ChoicePills
-        selectionMode="multiple"
-        label="Planets"
-        options={PLANETS}
-        value={planets}
-        onChange={setPlanets}
-        isDisabled={isDisabled}
-      />
-      <p>Picked {planets.join(' ')}</p>
     </>
   );
 }

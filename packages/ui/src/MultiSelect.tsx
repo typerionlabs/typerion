@@ -4,9 +4,9 @@ import {Autocomplete, ListBox, ListBoxItem, ListLayout, useFilter, Virtualizer} 
 import type {Selection} from 'react-aria-components';
 
 import {Button} from '#/Button.tsx';
-import {ChoicePills} from '#/ChoicePills.tsx';
 import {checkGlyph, chevronDownGlyph} from '#/glyphs.tsx';
 import {Icon} from '#/Icon.tsx';
+import {MultiChoicePills} from '#/MultiChoicePills.tsx';
 import {
   checkCanClear,
   checkCanPick,
@@ -69,7 +69,7 @@ const COARSE_POINTER_QUERY = '(pointer: coarse)';
  */
 
 /**
- * Any number of options, picked as `all` or as a list. A few show as `ChoicePills`. More show behind a
+ * Any number of options, picked as `all` or as a list. A few show as `MultiChoicePills`. More show behind a
  * button, as a searchable list that draws only the rows in view, so it stays quick at any count.
  *
  * A browser test that opens the list needs `process.env.VIRT_ON` defined, as this package's Vitest
@@ -104,8 +104,7 @@ export function MultiSelect({
   if (options.length <= maxPills) {
     const value = known === 'all' ? options.map(option => option.value) : known;
     return (
-      <ChoicePills
-        selectionMode="multiple"
+      <MultiChoicePills
         label={label}
         options={options}
         value={value}

@@ -19,6 +19,7 @@ import {
   DateRangePicker,
   ExactNumberField,
   FileField,
+  MultiChoicePills,
   NativeButton,
   NativeIconButton,
   NativeSelect,
@@ -236,15 +237,7 @@ function ChoiceControl({control, name, onChange}: ControlViewProps<KindOf<'choic
   if (options.length > MAX_PILLS) {
     return <NativeSelect label={name} value={control.value} options={options} onChange={onChange} />;
   }
-  return (
-    <ChoicePills
-      label={name}
-      options={options}
-      selectionMode="single"
-      value={control.value}
-      onChange={onChange}
-    />
-  );
+  return <ChoicePills label={name} options={options} value={control.value} onChange={onChange} />;
 }
 
 function ToggleControl({control, name, onChange}: ControlViewProps<KindOf<'toggle'>>) {
@@ -268,10 +261,9 @@ function ButtonControl({control, onChange}: ControlViewProps<KindOf<'button'>>) 
 function MultiselectControl({control, name, onChange}: ControlViewProps<KindOf<'multiselect'>>) {
   const options = readOptions(control.options);
   return (
-    <ChoicePills
+    <MultiChoicePills
       label={name}
       options={options}
-      selectionMode="multiple"
       value={control.value}
       onChange={picks => onChange([...picks])}
     />
@@ -535,9 +527,8 @@ function CategoryPickTwin({axis, part, onPick}: PickTwinProps<Extract<ChartPickA
     }
   }
   return (
-    <ChoicePills
+    <MultiChoicePills
       label={axis.title}
-      selectionMode="multiple"
       options={axis.categories.map((category, index) => ({
         value: computeCategoryKey(category),
         label: formatAxisValue(axis, category, readReaderLocale()),
