@@ -476,8 +476,11 @@ function formatDiagram(shown: ShownDiagram | undefined, diagram: FilledDiagram):
       ? ''
       : `<p class="diagram-problem" role="status">${escapeHtml(shown.problem)}</p>`;
   // An image document isolates generated CSS and IDs from the trusted application.
-  const image = `data:image/svg+xml,${encodeURIComponent(shown.drawing.svg)}`;
-  return `<div class="diagram" data-state="${shown.isStale ? 'stale' : 'drawn'}"><img alt="${escapeHtml(describeDiagram(diagram))}" src="${escapeHtml(image)}"></div>${problem}`;
+  const svg = shown.drawing.svg;
+  const head = svg.slice(0, svg.indexOf('>') + 1);
+  const dimensions = head.match(/\s(?:width|height)="[1-9]\d*"/g)?.join('') ?? '';
+  const image = `data:image/svg+xml,${encodeURIComponent(svg)}`;
+  return `<div class="diagram" data-state="${shown.isStale ? 'stale' : 'drawn'}"><img${dimensions} alt="${escapeHtml(describeDiagram(diagram))}" src="${escapeHtml(image)}"></div>${problem}`;
 }
 
 function describeDiagram(diagram: FilledDiagram): string {

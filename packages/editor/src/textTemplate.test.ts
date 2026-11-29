@@ -1,3 +1,4 @@
+import '#/index.css';
 import {expect, it} from 'vitest';
 
 import {computeTextMarkId, computeTextNoteReferenceId} from '#/textAnchors.ts';
@@ -22,6 +23,30 @@ it('shows pending, first failure and stale failure as readable output with escap
   expect(stale).toContain('data-state="stale"');
   expect(stale).toContain('New source is invalid');
   expect(stale).not.toContain('<svg');
+});
+
+it('reserves a known drawing size before its image can load', async () => {
+  const template = await renderTextTemplate('```dot\ndigraph { a -> b }\n```');
+  const root = document.createElement('div');
+  root.dataset.textProse = '';
+  root.innerHTML = fillTextTemplate(template, undefined, undefined, [
+    {
+      drawing: {
+        svg: '<svg width="160" height="80" viewBox="0 0 160 80"><rect width="999" height="999"/></svg>'
+      },
+      isStale: false
+    }
+  ]);
+  const image = root.querySelector('img')!;
+  image.removeAttribute('src');
+  document.body.append(root);
+  try {
+    const box = image.getBoundingClientRect();
+    expect(box.width).toBe(160);
+    expect(box.height).toBe(80);
+  } finally {
+    root.remove();
+  }
 });
 
 it('keeps notebook-scoped backlinks as escaped fragments rather than another external URL channel', async () => {
