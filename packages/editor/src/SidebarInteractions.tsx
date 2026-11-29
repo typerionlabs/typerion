@@ -1,6 +1,6 @@
-import {ResizeHandle, useMediaQuery} from '@typerionlabs/ui';
+import {useMediaQuery} from '@typerionlabs/ui';
 import {SIDEBAR_WIDTH} from '@typerionlabs/ui/sidebar-sizing';
-import {useEffect} from 'react';
+import {lazy, Suspense, useEffect} from 'react';
 
 import {connectSidebarPeek} from '#/lib/sidebarPeek.ts';
 import {clampSidebarWidth, computeShouldCollapseSidebar} from '#/lib/sidebarPreference.ts';
@@ -13,6 +13,18 @@ import {
   sidebarResized,
   sidebarToggled
 } from '#/state/chrome.ts';
+
+/*
+ * Constants.
+ */
+
+const ResizeHandle = lazy(() =>
+  import('@typerionlabs/ui/resize-handle').then(module => ({default: module.ResizeHandle}))
+);
+
+/*
+ * Components.
+ */
 
 /** App-only interactions stay outside the published reader's first-load dependency graph. */
 export function SidebarInteractions({
@@ -35,22 +47,24 @@ export function SidebarInteractions({
     return undefined;
   }
   return (
-    <ResizeHandle
-      label="Resize sidebar"
-      controls={SIDEBAR_CHROME.sidebarId}
-      value={width}
-      min={SIDEBAR_WIDTH.min}
-      max={SIDEBAR_WIDTH.max}
-      step={SIDEBAR_WIDTH.step}
-      onResize={(next, source) => {
-        dispatch(sidebarResized(clampSidebarWidth(next)));
-        if (source === 'pointer' && computeShouldCollapseSidebar(next)) {
-          dispatch(sidebarToggled());
-          document
-            .querySelector<HTMLElement>('[data-page-bar] [data-sidebar-toggle]')
-            ?.focus({preventScroll: true});
-        }
-      }}
-    />
+    <Suspense fallback={undefined}>
+      <ResizeHandle
+        label="Resize sidebar"
+        controls={SIDEBAR_CHROME.sidebarId}
+        value={width}
+        min={SIDEBAR_WIDTH.min}
+        max={SIDEBAR_WIDTH.max}
+        step={SIDEBAR_WIDTH.step}
+        onResize={(next, source) => {
+          dispatch(sidebarResized(clampSidebarWidth(next)));
+          if (source === 'pointer' && computeShouldCollapseSidebar(next)) {
+            dispatch(sidebarToggled());
+            document
+              .querySelector<HTMLElement>('[data-page-bar] [data-sidebar-toggle]')
+              ?.focus({preventScroll: true});
+          }
+        }}
+      />
+    </Suspense>
   );
 }

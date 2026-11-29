@@ -13,6 +13,7 @@
     "./palette": "./src/palette.ts",
     "./breakpoints": "./src/breakpoints.ts",
     "./sidebar-sizing": "./src/sidebarSizing.ts",
+    "./resize-handle": "./src/ResizeHandle.tsx",
     "./markShapes": "./src/markShapes.ts",
     "./fileSize": "./src/fileSize.ts",
     "./testing/faces": "./src/productFaces.fixture.ts",

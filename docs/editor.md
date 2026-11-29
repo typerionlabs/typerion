@@ -140,6 +140,8 @@ including when docking interrupts a peek's slide.
 
 The before-paint parser lives in `sidebarBootstrap.ts`, separate from the app-only persistence and
 resize helpers. Reader bundle guards keep those helpers, the handle and peek interactions deferred.
+The handle loads from `@typerionlabs/ui/resize-handle` when a hover-capable column is shown.
+Its code stays outside the local article's first-load preloads.
 
 On a hover-capable desktop, hovering Show sidebar peeks over the page at the remembered width.
 Leaving both the toggle and panel starts a 180 ms close delay. Returning cancels it. The peek fades
