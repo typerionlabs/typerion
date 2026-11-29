@@ -244,11 +244,18 @@ Cell headers keep their height and control positions while renaming or when the 
 width. Names and status share a baseline, with badge capitals centered beside them.
 
 Run, Run all and the run shortcuts show Running immediately, including while checking the edited
-code. A retained result says “Replacing previous result…” until its replacement arrives. Input-driven
-reruns use the same result label when execution starts. Output stays mounted, without an outline or
-dimming. After the existing 250 ms typing pause, one caption beside the result reports an edit or a
-changed input. The header keeps the execution status and timing, without repeating that caption.
-The output owns its caption and accessible description together, without a separate DOM-mutation effect.
+code. Output keeps its label and adds “· Updating…” until its replacement arrives. Input-driven
+reruns use the same flag when execution starts. Output stays mounted, without an outline or
+dimming. After the existing 250 ms typing pause, the caption says “Code changed” or names the changed
+input, such as “days changed”. Several inputs use “days and 2 more changed”, counted once in notebook
+order, including changes through other inputs. A deleted input says “days removed”.
+Failed, stopped, skipped and held replacements say “Previous result”. Their reason stays in the header
+and the output message. A first run says “Not ready”, and an idle cell says “Not run”. Empty and failed
+first results keep plain “Output”, because the area below already explains them.
+The word “Output” never shrinks or moves. Only the flag truncates, with the full reason in the output’s
+accessible description. Fresh text has no label. A stale text caption sits inside the existing top
+padding, without adding a row or moving prose. Source changes use the existing page announcer once per
+changed reason. Run progress and outcomes keep their existing announcements.
 Automatic first runs keep the short loading delay, so a quick notebook opening does not flash a wider
 status through the header. Fast input-driven reruns keep the last completion timing until 500 ms
 after the burst stops. A rerun of a previously slow cell shows progress immediately. A previously
@@ -257,7 +264,7 @@ it with the new result, without a settling delay.
 Empty results reserve the run hint's wrapped height, so hydration and a quick first run do not move
 the following cell.
 Published results stay labeled after a failed first live replacement, until a successful run replaces them.
-`Editor/Cell states` in Storybook shows first runs, replacements, edits, changed inputs and failures.
+`Editor/Output label` in Storybook shows each output state with the real cell component.
 
 Python cells have native ty hover, completion and signature help, including local names outside
 `__all__`. Queries use the current source, standard library and already-checked package sources.

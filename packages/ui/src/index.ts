@@ -34,6 +34,8 @@ export {EARLY_INPUT_SCRIPT} from '#/earlyInput.ts';
 export {ExactNumberField} from '#/ExactNumberField.tsx';
 export type {ChosenFile, FileCount} from '#/fileChoice.ts';
 export {EarlyButton, EARLY_PRESS_OWNER_ATTRIBUTE} from '#/EarlyButton.tsx';
+export {FileButton} from '#/FileButton.tsx';
+export type {FileButtonProps} from '#/FileButton.tsx';
 export {FileField} from '#/FileField.tsx';
 export type {FileFieldProps} from '#/FileField.tsx';
 export {FileTrigger} from '#/FileTrigger.tsx';

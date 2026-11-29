@@ -3,6 +3,7 @@ import {expect, onTestFinished} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {page, userEvent} from 'vitest/browser';
 
+import {FileButton} from '#/FileButton.tsx';
 import type {ChosenFile} from '#/fileChoice.ts';
 import {FileField} from '#/FileField.tsx';
 
@@ -68,7 +69,7 @@ export async function expectSteadyField({width, accept, count, file}: SteadyCase
 }
 
 /**
- * Expects a field drawn as its button alone at `width` to keep its height once a file is chosen.
+ * Expects a file button at `width` to keep its height once a file is chosen.
  * @sideEffect Sets the page's width until the test ends, and chooses a file.
  */
 export async function expectSteadyButton(width: Width): Promise<void> {
@@ -97,14 +98,7 @@ function ChoosingButton() {
   const [value, setValue] = useState<readonly ChosenFile[]>([]);
   return (
     <>
-      <FileField
-        presentation="button"
-        label="Open…"
-        accept={['.csv']}
-        count="one"
-        value={value}
-        onChange={setValue}
-      />
+      <FileButton label="Open…" accept={['.csv']} count="one" onChange={setValue} />
       <output>{value.length} chosen</output>
     </>
   );

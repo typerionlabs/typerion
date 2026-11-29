@@ -23,9 +23,9 @@ const CELLS = [
 test('an edit marks its own result and transitive readers, but not an independent result', () => {
   const first = finishAll(prepare(CELLS, NO_RUN, 0), 0);
   const changed = trackResultSources(first, [makeCell('a', 'export const a = 2;'), ...CELLS.slice(1)]);
-  expect(changed.cells.get('a')?.outdated).toBe('Source changed since this ran');
-  expect(changed.cells.get('b')?.outdated).toBe('a changed since this ran');
-  expect(changed.cells.get('c')?.outdated).toBe('a changed since this ran');
+  expect(changed.cells.get('a')?.outdated).toBe('code');
+  expect(changed.cells.get('b')?.outdated).toEqual([{name: 'a', kind: 'changed'}]);
+  expect(changed.cells.get('c')?.outdated).toEqual([{name: 'a', kind: 'changed'}]);
   expect(changed.cells.get('apart')?.outdated).toBeUndefined();
   expect(trackResultSources(changed, CELLS).cells.get('c')?.outdated).toBeUndefined();
 });
@@ -33,8 +33,8 @@ test('an edit marks its own result and transitive readers, but not an independen
 test('deleting an input marks readers using the imports of the result still on screen', () => {
   const first = finishAll(prepare(CELLS, NO_RUN, 0), 0);
   const deleted = trackResultSources(first, CELLS.slice(1));
-  expect(deleted.cells.get('b')?.outdated).toBe('a was deleted');
-  expect(deleted.cells.get('c')?.outdated).toBe('a was deleted');
+  expect(deleted.cells.get('b')?.outdated).toEqual([{name: 'a', kind: 'removed'}]);
+  expect(deleted.cells.get('c')?.outdated).toEqual([{name: 'a', kind: 'removed'}]);
 });
 
 test('a data type edit invalidates readers even when the CSV text is unchanged', () => {
@@ -51,8 +51,8 @@ test('a data type edit invalidates readers even when the CSV text is unchanged',
     {...data, types: [{name: 'a', type: 'text'}]},
     ...CELLS.slice(1)
   ]);
-  expect(changed.cells.get('b')?.outdated).toBe('a changed since this ran');
-  expect(changed.cells.get('c')?.outdated).toBe('a changed since this ran');
+  expect(changed.cells.get('b')?.outdated).toEqual([{name: 'a', kind: 'changed'}]);
+  expect(changed.cells.get('c')?.outdated).toEqual([{name: 'a', kind: 'changed'}]);
 });
 
 test('a good run clears covered changes but cannot clear an edit made during its check or run', () => {
@@ -61,11 +61,37 @@ test('a good run clears covered changes but cannot clear an edit made during its
   const admitted = prepare(changed, trackResultSources(first, changed), 1);
   const newer = trackResultSources(admitted, [makeCell('a', 'export const a = 3;'), ...CELLS.slice(1)]);
   const oldAnswer = finishAll(newer, 1);
-  expect(oldAnswer.cells.get('c')?.outdated).toBe('a changed since this ran');
+  expect(oldAnswer.cells.get('c')?.outdated).toEqual([{name: 'a', kind: 'changed'}]);
   const latest = [makeCell('a', 'export const a = 3;'), ...CELLS.slice(1)];
   const current = finishAll(prepare(latest, oldAnswer, 2), 2);
   expect(current.cells.get('a')?.outdated).toBeUndefined();
   expect(current.cells.get('c')?.outdated).toBeUndefined();
+});
+
+test('counts changed inputs once in notebook order through shared and changed intermediates', () => {
+  const cells = [
+    ...CELLS,
+    makeCell('reader', 'import {a} from "cell:a"; import {b} from "cell:b"; import {c} from "cell:c";')
+  ];
+  const inputs = prepareResultInputs(
+    cells.map(cell => ({name: cell.name, javascript: cell.source})),
+    cells
+  );
+  const changed = new Map(inputs.sources);
+  for (const name of ['a', 'b', 'c']) {
+    changed.set(name, 'new source');
+  }
+  expect(inputs.describeChanged('reader', inputs, changed)).toEqual([
+    {name: 'a', kind: 'changed'},
+    {name: 'b', kind: 'changed'},
+    {name: 'c', kind: 'changed'}
+  ]);
+  changed.delete('a');
+  expect(inputs.describeChanged('reader', inputs, changed)).toEqual([
+    {name: 'a', kind: 'removed'},
+    {name: 'b', kind: 'changed'},
+    {name: 'c', kind: 'changed'}
+  ]);
 });
 
 /*

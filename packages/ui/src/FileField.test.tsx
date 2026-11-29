@@ -5,14 +5,9 @@ import {afterEach, expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {userEvent} from 'vitest/browser';
 
-import {Button} from '#/Button.tsx';
 import type {ChosenFile} from '#/fileChoice.ts';
-import {expectSteadyButton, expectSteadyField, STEADY_CASES} from '#/fileField.fixture.tsx';
+import {expectSteadyField, STEADY_CASES} from '#/fileField.fixture.tsx';
 import {FileField} from '#/FileField.tsx';
-
-/*
- * Constants.
- */
 
 /*
  * Tests.
@@ -87,13 +82,6 @@ test.each(STEADY_CASES)(
   'a $width field for $count of $accept, by mouse, is as tall chosen and after Remove as it was empty',
   async field => {
     await expectSteadyField(field);
-  }
-);
-
-test.each(['wide', 'narrow'] as const)(
-  'a %s field drawn as its button alone, by mouse, is as tall once a file is chosen, and offers no Remove',
-  async width => {
-    await expectSteadyButton(width);
   }
 );
 
@@ -185,52 +173,6 @@ test('a pick from a dialog opened before the field was disabled and enabled agai
   expect(onChange).toHaveBeenCalledOnce();
 });
 
-test('its button alone looks the same as a button beside it, at rest, hovered and focused, light and dark', async () => {
-  onTestFinished(() => document.documentElement.classList.remove('dark'));
-  const screen = await render(<ButtonRow />);
-  const plain = screen.getByRole('button', {name: 'New notebook'}).element();
-  const file = screen.getByText('Open…', {exact: true}).element();
-
-  for (const scheme of ['light', 'dark'] as const) {
-    document.documentElement.classList.toggle('dark', scheme === 'dark');
-    expect(readLook(file)).toEqual(readLook(plain));
-  }
-  await userEvent.hover(plain);
-  const hovered = readLook(plain);
-  await userEvent.hover(file);
-  expect(readLook(file)).toEqual(hovered);
-  await userEvent.unhover(file);
-  await userEvent.keyboard('{Tab}');
-  const focused = readLook(plain);
-  await userEvent.keyboard('{Tab}');
-  expect(readLook(file)).toEqual(focused);
-});
-
-test('its button alone is one stop for the keyboard, named as its label, and a control that chooses a file', async () => {
-  const screen = await render(<ButtonRow />);
-  const input = screen.getByRole('button', {name: 'Open…', exact: true});
-
-  await userEvent.keyboard('{Tab}');
-  await userEvent.keyboard('{Tab}');
-  await expect.element(input).toHaveFocus();
-  expect(input.element()).toHaveProperty('type', 'file');
-  await userEvent.keyboard('{Tab}');
-  await expect.element(input).not.toHaveFocus();
-});
-
-test('its button alone says why a file it doesn’t take is refused, on a line of its own', async () => {
-  const onChange = vi.fn();
-  const screen = await render(<ButtonRow onChange={onChange} />);
-  const input = screen.getByRole('button', {name: 'Open…', exact: true});
-
-  await userEvent.upload(input, new File(['hi'], 'notes.txt', {type: 'text/plain'}));
-
-  const refusal = screen.getByRole('alert');
-  await expect.element(refusal).toBeVisible();
-  await expect.element(input).toHaveAccessibleDescription(refusal.element().textContent ?? '');
-  expect(onChange).not.toHaveBeenCalled();
-});
-
 /*
  * Helpers.
  */
@@ -299,36 +241,4 @@ async function dropFiles(target: Element, files: readonly File[], afterDrop?: ()
     // Each step lands on a frame of its own, as a real drag's do.
     await new Promise(requestAnimationFrame);
   }
-}
-
-function ButtonRow({onChange = () => undefined}: {onChange?: (files: readonly File[]) => void}) {
-  return (
-    <div>
-      <Button>New notebook</Button>
-      <FileField
-        presentation="button"
-        label="Open…"
-        accept={['.typerion.md']}
-        count="one"
-        value={[]}
-        onChange={onChange}
-      />
-    </div>
-  );
-}
-
-/** What a reader sees of a button: its box, its colors, and its focus ring. */
-function readLook(element: Element) {
-  const style = getComputedStyle(element);
-  return {
-    height: element.getBoundingClientRect().height,
-    padding: style.padding,
-    border: style.border,
-    borderRadius: style.borderRadius,
-    color: style.color,
-    background: `${style.backgroundColor} ${style.backgroundImage}`,
-    font: style.font,
-    outline: style.outline,
-    outlineOffset: style.outlineOffset
-  };
 }

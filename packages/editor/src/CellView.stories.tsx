@@ -60,10 +60,10 @@ export const RunningFirstRun: Story = {args: {run: {...IDLE_RUN, status: 'runnin
 export const RunningOverOldResult: Story = {args: {run: {...CURRENT, status: 'running'}}};
 export const Current: Story = {};
 export const EditedSince: Story = {
-  args: {run: {...CURRENT, outdated: 'Source changed since this ran'}, edits: 'edited'}
+  args: {run: {...CURRENT, outdated: 'code' as const}, edits: 'edited'}
 };
 export const InputChangedSince: Story = {
-  args: {run: {...CURRENT, outdated: 'amount changed since this ran'}}
+  args: {run: {...CURRENT, outdated: [{name: 'amount', kind: 'changed' as const}]}}
 };
 export const Failed: Story = {
   args: {run: {...IDLE_RUN, status: 'failed', error: 'The value must be a number.'}}
@@ -73,7 +73,7 @@ export const FailedAfterEdit: Story = {
     run: {
       ...CURRENT,
       status: 'failed',
-      outdated: 'Source changed since this ran',
+      outdated: 'code' as const,
       error: 'The value must be a number.'
     },
     edits: 'edited'

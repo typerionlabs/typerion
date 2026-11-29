@@ -198,7 +198,7 @@ test('following the page-element hint adds a working HTML view and survives reop
   await expect(view.getByRole('spinbutton', {name: 'Multiplier', exact: true})).toBeVisible();
   await expect(cell).toContainText('Ran in');
   await expect(page.getByText('No type errors', {exact: true})).toBeVisible();
-  await expect(cell.getByText('From an earlier run', {exact: false})).toHaveCount(0);
+  await expect(cell.getByRole('region', {name: 'Output of cell chart'})).toHaveAccessibleDescription('');
   await expect(page.getByText('Saved', {exact: true})).toBeVisible();
   await page.reload();
   await page.getByRole('button', {name: 'Run cell chart', exact: true}).click();
