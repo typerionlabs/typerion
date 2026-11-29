@@ -92,7 +92,7 @@ export const mixed = choice({label: 'Mixed', options: ${JSON.stringify(LONG_OPTI
  */
 
 for (const width of WIDTHS) {
-  test(`at ${width}px, control parts stay apart and resets end their field's line`, async ({
+  test(`at ${width}px, control parts stay apart and resets end their control's line`, async ({
     page
   }, testInfo) => {
     await openControls(page, width);
@@ -115,8 +115,14 @@ for (const width of WIDTHS) {
         );
       }
       if (layout.reset !== undefined) {
-        expect(layout.isResetOnFieldLine, `${layout.name}: reset left its field's line`).toBe(true);
-        expect(layout.isResetAfterField, `${layout.name}: reset is not right of its field`).toBe(true);
+        if (layout.name === 'When') {
+          expect(layout.reset.top).toBeGreaterThanOrEqual(
+            Math.max(...layout.boxes.filter(box => box.name === 'Calendar When').map(box => box.bottom))
+          );
+        } else {
+          expect(layout.isResetOnFieldLine, `${layout.name}: reset left its field's line`).toBe(true);
+          expect(layout.isResetAfterField, `${layout.name}: reset is not right of its field`).toBe(true);
+        }
       }
     }
     const resetRights = layouts.flatMap(layout =>
@@ -263,14 +269,8 @@ function readLayouts(
             return false;
           }
           const isSharedTrack =
-            first.element instanceof HTMLInputElement &&
-            second.element instanceof HTMLInputElement &&
-            first.element.type === 'range' &&
-            second.element.type === 'range' &&
-            first.box.left === second.box.left &&
-            first.box.right === second.box.right &&
-            first.box.top === second.box.top &&
-            first.box.bottom === second.box.bottom;
+            [first, second].every(part => part.element.matches('input[type="range"]')) &&
+            (['left', 'right', 'top', 'bottom'] as const).every(edge => first.box[edge] === second.box[edge]);
           return (
             !isSharedTrack &&
             first.box.left < second.box.right - slack &&

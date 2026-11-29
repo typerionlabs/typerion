@@ -19,7 +19,7 @@ export type DateTimePickerProps = {
  * Components.
  */
 
-/** Contains the shared lazy picker field, its named zone and Reset. Narrow lines stack the time. */
+/** Contains the shared lazy picker field, with its zone and Reset wrapping below on narrow lines. */
 export function DateTimePicker(props: DateTimePickerProps) {
   for (const wallClock of [props.value, props.defaultValue]) {
     assertWallClock(props.label, wallClock);
