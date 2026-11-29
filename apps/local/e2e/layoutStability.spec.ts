@@ -338,6 +338,38 @@ test('opening a notebook keeps its first painted anchors still through editor hy
   }
 });
 
+test('Vim bindings keep opening and reload anchors still while loading', async ({page}) => {
+  await page.addInitScript(() => localStorage.setItem('typerion:key-bindings', 'vim'));
+  await page.addInitScript(startMeasurement, {selectors: OPENING_ANCHORS});
+  const load = {held: Promise.withResolvers<void>()};
+  await page.route(/\/vimBindings(?:\.ts|-[^/]+\.js)(?:\?|$)/, async route => {
+    await load.held.promise;
+    await route.fallback();
+  });
+  try {
+    for (const arrival of ['open', 'reload'] as const) {
+      if (arrival === 'open') {
+        await openNotebookText(page, 'vim-layout.typerion.md', NOTEBOOK);
+      } else {
+        load.held = Promise.withResolvers<void>();
+        await page.reload();
+      }
+      const editor = page.locator('#cell-first [data-cell-editor]');
+      await expect(editor).toHaveAttribute('aria-busy', 'true');
+      await expect(page.getByRole('textbox', {name: 'Source of cell first', exact: true})).toBeVisible();
+      await expect(page.getByText(/^No type errors · \d+ ms$/)).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      await settlePaint(page);
+      load.held.resolve();
+      await expect(editor).toHaveAttribute('aria-busy', 'false');
+      await settlePaint(page);
+      await expectStable(page);
+    }
+  } finally {
+    load.held.resolve();
+  }
+});
+
 for (const persistence of ['saved', 'journal'] as const) {
   test(`a ${persistence} draft reload keeps its known heading and header controls through prose preparation`, async ({
     page

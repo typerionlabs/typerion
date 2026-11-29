@@ -49,6 +49,10 @@ Live and cached check-status rows reserve a small action's height, including its
 pointers. Check again and Retry runtime can appear without moving the notebook below it, in Edit
 or Preview. A restored data-grid layout is watched through runtime idle, not just checker completion.
 
+Vim bindings load without a loading line or announcement. Editors expose `aria-busy` while waiting
+and reject typing until the requested bindings arrive, so normal-mode commands cannot become source.
+A failed load still shows an alert with reload and Standard keys recovery options.
+
 Python syntax diagnostics on the line being typed wait for the existing 250 ms typing pause.
 Moving the caret to another line or leaving the editor reveals them immediately. Type errors and
 syntax diagnostics elsewhere remain visible. This changes presentation only, not check or run results.
