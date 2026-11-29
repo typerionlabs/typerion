@@ -1,5 +1,5 @@
-import {lazy, Suspense, useEffect, useId, useRef, useState} from 'react';
-import type {ReactNode} from 'react';
+import {useId, useLayoutEffect, useRef} from 'react';
+import type {ReactNode, RefObject} from 'react';
 
 import {MAX_TABS} from '#/theme/tabs.ts';
 import {tabBar} from '#styled-system/recipes/index.js';
@@ -25,14 +25,6 @@ export type TabBarProps<Value extends string> = {
 };
 
 /*
- * Constants.
- */
-
-const TabBarEnhancement = lazy(() =>
-  import('#/TabBarEnhancement.tsx').then(module => ({default: module.TabBarEnhancement}))
-);
-
-/*
  * Components.
  */
 
@@ -50,7 +42,7 @@ export function TabBar<Value extends string>({
 }: TabBarProps<Value>) {
   const groupName = useId();
   const barRef = useRef<HTMLDivElement>(null);
-  const isAfterPaint = useIsAfterPaint();
+  useIndicatorPlace(barRef, value, tabs);
   if (tabs.length > MAX_TABS) {
     throw new Error(`The tabs "${label}" have ${tabs.length} tabs, past the ${MAX_TABS} a bar shows.`);
   }
@@ -86,11 +78,6 @@ export function TabBar<Value extends string>({
           </label>
         ))}
         <span className={classes.indicator} aria-hidden="true" data-tab-indicator="" />
-        {isAfterPaint && (
-          <Suspense fallback={undefined}>
-            <TabBarEnhancement barRef={barRef} value={value} tabs={tabs} />
-          </Suspense>
-        )}
       </div>
       {/* Each panel is named by its tab, so a screen reader moving on from the tabs hears whose it is. */}
       {tabs.map((tab, index) => (
@@ -128,20 +115,61 @@ function ProblemBadge({count}: {count: number}) {
  * Hooks.
  */
 
-/** @sideEffect Waits for a native selection-border paint before loading the sliding indicator. */
-function useIsAfterPaint(): boolean {
-  const [isAfterPaint, setIsAfterPaint] = useState(false);
-  useEffect(() => {
-    const frames = {afterPaint: 0};
-    const paint = requestAnimationFrame(() => {
-      frames.afterPaint = requestAnimationFrame(() => setIsAfterPaint(true));
-    });
-    return () => {
-      cancelAnimationFrame(paint);
-      cancelAnimationFrame(frames.afterPaint);
+/**
+ * Keeps native pre-hydration selection while enhancing its underline after hydration.
+ * @sideEffect Measures tabs, writes indicator styles and observes native selection and resizing.
+ */
+function useIndicatorPlace(
+  barRef: RefObject<HTMLDivElement | null>,
+  value: string | undefined,
+  tabs: readonly Tab<string>[]
+): void {
+  const placedFor = useRef<string | undefined>(undefined);
+  const lastPlace = useRef<string | undefined>(undefined);
+  useLayoutEffect(() => {
+    const bar = barRef.current;
+    const indicator = bar?.querySelector<HTMLElement>('[data-tab-indicator]');
+    if (bar === null || indicator === null || indicator === undefined) {
+      throw new Error('A tab bar lost its selection indicator.');
+    }
+    const place = (): void => {
+      const selected = bar.querySelector<HTMLInputElement>('input:checked');
+      const face = selected?.closest('label');
+      if (selected === null || face === null || face === undefined) {
+        throw new Error('A tab bar has no selected tab.');
+      }
+      const {offsetLeft, offsetTop, offsetWidth, offsetHeight} = face;
+      const nextPlace = `${selected.value}:${offsetLeft}:${offsetTop}:${offsetWidth}:${offsetHeight}`;
+      if (lastPlace.current === nextPlace) {
+        return;
+      }
+      const isChange = placedFor.current !== undefined && placedFor.current !== selected.value;
+      indicator.toggleAttribute('data-slide', isChange);
+      indicator.style.setProperty('--tab-left', `${offsetLeft}px`);
+      indicator.style.setProperty('--tab-top', `${offsetTop}px`);
+      indicator.style.setProperty('--tab-width', `${offsetWidth}px`);
+      indicator.style.setProperty('--tab-height', `${offsetHeight}px`);
+      bar.setAttribute('data-placed', '');
+      placedFor.current = selected.value;
+      lastPlace.current = nextPlace;
     };
-  }, []);
-  return isAfterPaint;
+    place();
+    const followNativeChange = (): void => {
+      if (value === undefined) {
+        place();
+      }
+    };
+    bar.addEventListener('change', followNativeChange);
+    const observer = new ResizeObserver(place);
+    observer.observe(bar);
+    for (const face of bar.querySelectorAll('label')) {
+      observer.observe(face, {box: 'border-box'});
+    }
+    return () => {
+      observer.disconnect();
+      bar.removeEventListener('change', followNativeChange);
+    };
+  }, [barRef, value, tabs]);
 }
 
 /*

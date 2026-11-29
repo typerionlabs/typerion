@@ -1,7 +1,7 @@
 import {useId} from 'react';
 
 import type {ButtonLook} from '#/Button.tsx';
-import {infoFilledGlyph, infoGlyph} from '#/glyphs.tsx';
+import {infoFilledGlyph, infoGlyph} from '#/deferredGlyphs.tsx';
 import {Icon} from '#/Icon.tsx';
 import {IconButtonFace} from '#/IconButtonFace.tsx';
 import {TipAnchor} from '#/Toggletip.tsx';

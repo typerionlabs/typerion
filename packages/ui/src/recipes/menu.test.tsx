@@ -4,7 +4,7 @@ import {render} from 'vitest-browser-react';
 import {userEvent} from 'vitest/browser';
 
 import {Button} from '#/Button.tsx';
-import {newTabGlyph, settingsGlyph} from '#/glyphs.tsx';
+import {newTabGlyph, settingsGlyph} from '#/deferredGlyphs.tsx';
 import {emulateReaderMode, READER_MODES} from '#/media.fixture.ts';
 import {Menu, MenuItem, MenuTrigger} from '#/Menu.tsx';
 

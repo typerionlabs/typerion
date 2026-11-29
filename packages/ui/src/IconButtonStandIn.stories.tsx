@@ -1,6 +1,6 @@
 import type {Meta, StoryObj} from '@storybook/react-vite';
 
-import {moreHorizontalGlyph} from '#/glyphs.tsx';
+import {moreHorizontalGlyph} from '#/deferredGlyphs.tsx';
 import {IconButtonStandIn} from '#/IconButtonStandIn.tsx';
 
 const meta = {

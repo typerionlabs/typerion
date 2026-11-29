@@ -1,13 +1,18 @@
 import type {Meta, StoryObj} from '@storybook/react-vite';
 
-import * as glyphs from '#/glyphs.tsx';
+import * as deferredGlyphs from '#/deferredGlyphs.tsx';
+import * as controlGlyphs from '#/glyphs.tsx';
 import {Icon} from '#/Icon.tsx';
+import * as socialGlyphs from '#/socialGlyphs.tsx';
 import {Example, Row} from '#/storybook.fixture.tsx';
 import {css} from '#styled-system/css/index.js';
 
 /*
  * Constants.
  */
+
+const glyphs = {...controlGlyphs, ...deferredGlyphs, ...socialGlyphs};
+const GLYPH_ENTRIES = Object.entries(glyphs).toSorted(([left], [right]) => left.localeCompare(right));
 
 const meta = {
   title: 'UI/Icon',
@@ -65,39 +70,37 @@ export const Glyphs: Story = {
         gap: 'control.inline'
       })}
     >
-      {Object.entries(glyphs)
-        .toSorted(([left], [right]) => left.localeCompare(right))
-        .map(([name, glyph]) => (
-          <figure
-            key={name}
+      {GLYPH_ENTRIES.map(([name, glyph]) => (
+        <figure
+          key={name}
+          className={css({
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: 'control.gap',
+            minWidth: 'none',
+            margin: 'none'
+          })}
+        >
+          <Icon glyph={glyph} size="md" />
+          <figcaption
+            title={name}
             className={css({
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              gap: 'control.gap',
-              minWidth: 'none',
-              margin: 'none'
+              width: 'fill',
+              height: 'icon',
+              lineHeight: 'control',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+              textAlign: 'center',
+              fontSize: 'hint',
+              color: 'text.muted'
             })}
           >
-            <Icon glyph={glyph} size="md" />
-            <figcaption
-              title={name}
-              className={css({
-                width: 'fill',
-                height: 'icon',
-                lineHeight: 'control',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap',
-                textAlign: 'center',
-                fontSize: 'hint',
-                color: 'text.muted'
-              })}
-            >
-              {name}
-            </figcaption>
-          </figure>
-        ))}
+            {name}
+          </figcaption>
+        </figure>
+      ))}
     </div>
   )
 };
