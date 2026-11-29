@@ -1,10 +1,12 @@
 import '#/index.css';
 import axe from 'axe-core';
-import {expect, test, vi} from 'vitest';
+import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
-import {userEvent} from 'vitest/browser';
+import {page, userEvent} from 'vitest/browser';
 
+import {ArticleProse} from '#/ArticleProse.tsx';
 import {computeTextMarkId, computeTextNoteReferenceId} from '#/textAnchors.ts';
+import {ELEMENT_MARKS, EVERY_ELEMENT} from '#/textElements.fixture.ts';
 import {captureTextOutput} from '#/textOutput.fixture.ts';
 import {TextProse} from '#/TextProse.tsx';
 import {renderTextTemplate} from '#/textRendering.ts';
@@ -13,6 +15,70 @@ import type {PreparedTextTemplate} from '#/textTemplate.ts';
 /*
  * Tests.
  */
+
+test('renders every Markdown element with one heading scale, visible list markers and contained phone overflow', async () => {
+  const previous = {width: innerWidth, height: innerHeight};
+  onTestFinished(() => page.viewport(previous.width, previous.height));
+  const prepared = await renderTextTemplate(EVERY_ELEMENT);
+  for (const Prose of [TextProse, ArticleProse]) {
+    const screen = await render(
+      <main>
+        <Prose source={EVERY_ELEMENT} prepared={prepared} marks={ELEMENT_MARKS} />
+        <section id="source-1" aria-label="Sources">
+          Example source.
+        </section>
+      </main>
+    );
+    const root = screen.container.querySelector<HTMLElement>('[data-text-prose]')!;
+    for (const width of [1024, 320]) {
+      await page.viewport(width, 900);
+      const headings = Array.from(root.querySelectorAll('h1,h2,h3,h4,h5,h6')).slice(0, 6);
+      const sizes = headings.map(heading => Number.parseFloat(getComputedStyle(heading).fontSize));
+      expect(sizes.every((size, index) => index === 0 || size < sizes[index - 1]!)).toBe(true);
+      expect(getComputedStyle(root.querySelector('ul')!).listStyleType).toBe('disc');
+      expect(getComputedStyle(root.querySelector('ul ul')!).listStyleType).toBe('circle');
+      expect(getComputedStyle(root.querySelector('ol')!).listStyleType).toBe('decimal');
+      expect(getComputedStyle(root.querySelector('ol.notes > li')!).listStylePosition).toBe('inside');
+      expect(getComputedStyle(root.querySelector('strong')!).fontWeight).not.toBe(
+        getComputedStyle(root).fontWeight
+      );
+      expect(getComputedStyle(root.querySelector('em')!).fontStyle).toBe('italic');
+      expect(getComputedStyle(root.querySelector('s')!).textDecorationLine).toBe('line-through');
+      expect(getComputedStyle(root.querySelector('blockquote')!).borderInlineStartStyle).toBe('solid');
+      expect(root.querySelector('br')).not.toBeNull();
+      expect(root.querySelector('hr')).not.toBeNull();
+      expect(root.querySelectorAll('table th')).toHaveLength(4);
+      expect(root.querySelector('ol[start="3"]')).not.toBeNull();
+      expect(root.querySelector('pre code.language-typescript')?.textContent).toBe(
+        "const message = '<not HTML>';\nconsole.log(message);\n"
+      );
+      expect(root.querySelector('pre code.language-typescript span')).not.toBeNull();
+      await expect.element(screen.getByRole('img', {name: 'A small square'})).toBeVisible();
+      await expect
+        .element(screen.getByRole('link', {name: 'Read the guide'}))
+        .toHaveAttribute('href', 'https://example.test/guide');
+      await expect.element(screen.getByRole('link', {name: 'Note 1', exact: true})).toBeVisible();
+      await expect.element(screen.getByRole('link', {name: 'Source 1, p. 2'})).toBeVisible();
+      expect(root.querySelector('math')).not.toBeNull();
+      expect(root.textContent).toContain('<strong>not an HTML element</strong>');
+      expect(root.querySelector('strong')?.textContent).toBe('strong emphasis');
+      expect(getComputedStyle(root.firstElementChild!).marginTop).toBe('0px');
+      expect(getComputedStyle(root.lastElementChild!).marginBottom).toBe('0px');
+      expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
+      if (width === 320) {
+        const table = root.querySelector('table')!;
+        expect(getComputedStyle(table).overflowX).toBe('auto');
+        expect(table.scrollWidth).toBeGreaterThan(table.clientWidth);
+        const code = root.querySelector<HTMLPreElement>('pre:has(.language-plain)')!;
+        code.focus();
+        await userEvent.keyboard('{ArrowRight}');
+        await vi.waitFor(() => expect(code.scrollLeft).toBeGreaterThan(0));
+      }
+    }
+    expect((await axe.run(screen.container)).violations).toEqual([]);
+    await screen.unmount();
+  }
+});
 
 test('adjacent notes keep semantic reading order and focusable citations without return arrows or axe violations', async () => {
   const source = '## Results\n\n**Count:** ${count}. See [@paper] and note [^n].\n\n[^n]: A useful note.';

@@ -1,5 +1,6 @@
 import {createTextMarkdown, parseTextCell, splitTextCell} from '@typerionlabs/format/cells';
 import type {TextPlaceholder, TextSegment} from '@typerionlabs/format/cells';
+import {link} from '@typerionlabs/ui/recipes';
 
 import {escapeHtml} from '#/textTemplate.ts';
 import type {
@@ -10,6 +11,7 @@ import type {
   TextValueKey
 } from '#/textTemplate.ts';
 import {parseIsSafeTextUrl, normalizeTextUrl} from '#/textUrls.ts';
+import type {ReadCodeLanguage} from '#/types/readCode.ts';
 
 /*
  * Types.
@@ -58,6 +60,22 @@ const MERMAID_MARKUP_CHARACTER = /[<>&`#%ﬂ¶\\]/u;
 const MERMAID_PLAIN_LINK = /(?:-{2,}|={2,}|-\.+-)>?/uy;
 const MERMAID_VALUE_PROBLEM =
   'Live Mermaid values work in plain quoted flowchart node labels, as in name["${…}"].';
+const PROSE_LINK_CLASS = link({variant: 'prose'});
+const CODE_LANGUAGES: Readonly<Record<string, ReadCodeLanguage>> = {
+  ts: 'ts',
+  typescript: 'ts',
+  js: 'ts',
+  javascript: 'ts',
+  py: 'py',
+  python: 'py',
+  r: 'r',
+  sql: 'sql',
+  md: 'md',
+  markdown: 'md',
+  csv: 'data',
+  html: 'html',
+  css: 'css'
+};
 
 /*
  * Helpers.
@@ -69,6 +87,10 @@ export async function renderTextTemplate(
   lastFormulas: readonly (MathDrawing | null)[] = []
 ): Promise<PreparedTextTemplate> {
   const renderer = createTextMarkdown();
+  renderer.renderer.rules.table_open = (tokens, index, options, _env, self) => {
+    tokens[index]!.attrSet('tabindex', '0');
+    return self.renderToken(tokens, index, options);
+  };
   const {segments, placeholders} = parseTextCell(source);
   const definitions = segments.flatMap(segment =>
     'noteDefinition' in segment ? [segment.noteDefinition] : []
@@ -150,6 +172,7 @@ export async function renderTextTemplate(
   const linkClose = renderer.renderer.rules.link_close;
   renderer.renderer.rules.link_open = (tokens, index, options, env, self) => {
     linkDepth += 1;
+    tokens[index]!.attrJoin('class', PROSE_LINK_CLASS);
     return linkOpen?.(tokens, index, options, env, self) ?? self.renderToken(tokens, index, options);
   };
   renderer.renderer.rules.link_close = (tokens, index, options, env, self) => {
@@ -300,17 +323,39 @@ export async function renderTextTemplate(
     }
     return writeFormula(segment.math, scope);
   };
-  const render = (markdown: string): string =>
-    renderer
-      .render(markdown)
+  const render = async (markdown: string): Promise<string> => {
+    const tokens = renderer.parse(markdown, {});
+    const highlighted = new Map(
+      await Promise.all(
+        tokens
+          .filter(token => token.type === 'fence')
+          .map(
+            async token =>
+              [
+                token,
+                await renderCodeExample(token.content, token.info.trim().split(/\s/u)[0] ?? '')
+              ] as const
+          )
+      )
+    );
+    const fence = renderer.renderer.rules.fence;
+    renderer.renderer.rules.fence = (tokens, index, options, env, self) =>
+      highlighted.get(tokens[index]!) ?? fence!(tokens, index, options, env, self);
+    const html = renderer.renderer
+      .render(tokens, renderer.options, {})
+      .replaceAll('<pre>', '<pre tabindex="0" role="group" aria-label="Code example">')
       .replace(/<p>(<!--typerion-slot:(\d+)-->)<\/p>\n?/g, (whole: string, marker: string, index: string) => {
         const slot = slots[Number(index)];
         return slot !== undefined && 'diagram' in slot ? marker : whole;
       });
+    renderer.renderer.rules.fence = fence;
+    return html;
+  };
   const proseScope: Scope = {offset: 0, withinNote: undefined};
-  const html = render(segments.map(segment => write(segment, proseScope)).join(''));
+  const html = await render(segments.map(segment => write(segment, proseScope)).join(''));
   const proseMarkCount = markEvents.length;
-  const notes = definitions.map((definition, definitionIndex) => {
+  const notes = [];
+  for (const [definitionIndex, definition] of definitions.entries()) {
     markEvents.push({
       kind: 'note-definition',
       definitionIndex,
@@ -320,11 +365,11 @@ export async function renderTextTemplate(
       idTo: definition.idTo
     });
     const scope: Scope = {offset: definition.contentFrom, withinNote: definitionIndex};
-    return {
+    notes.push({
       id: definition.id,
-      html: render(noteSegments[definitionIndex].map(part => write(part, scope)).join(''))
-    };
-  });
+      html: await render(noteSegments[definitionIndex].map(part => write(part, scope)).join(''))
+    });
+  }
   return {
     source,
     expressions: placeholders.map(placeholder => placeholder.expression.trim()),
@@ -334,6 +379,36 @@ export async function renderTextTemplate(
     notes,
     formulas
   };
+}
+
+/**
+ * Colors literal examples at preparation, so a published reader needs no highlighting engine.
+ * @sideEffect Loads the highlighter and its grammar cache.
+ */
+async function renderCodeExample(source: string, languageName: string): Promise<string | undefined> {
+  const normalizedLanguage = languageName.toLowerCase();
+  const language = Object.hasOwn(CODE_LANGUAGES, normalizedLanguage)
+    ? CODE_LANGUAGES[normalizedLanguage]
+    : undefined;
+  if (language === undefined) {
+    return undefined;
+  }
+  // Plain prose must not load the highlighting engine or any of its grammars.
+  const {highlightReadCode} = await import('#/readCodeHighlight.ts');
+  const lines = await highlightReadCode(source, language, new AbortController().signal);
+  const tokens = (lines ?? []).flat().filter(token => token.content.length > 0);
+  const colored = tokens
+    .map((token, index) => {
+      const previous = tokens[index - 1];
+      const from = previous === undefined ? 0 : previous.offset + previous.content.length;
+      const gap = escapeHtml(source.slice(from, token.offset));
+      const content = escapeHtml(token.content);
+      return `${gap}<span style="color:${escapeHtml(token.color ?? 'inherit')}">${content}</span>`;
+    })
+    .join('');
+  const last = tokens.at(-1);
+  const tail = escapeHtml(source.slice(last === undefined ? 0 : last.offset + last.content.length));
+  return `<pre><code class="language-${escapeHtml(languageName)}">${colored}${tail}</code></pre>\n`;
 }
 
 /**

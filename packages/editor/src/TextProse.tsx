@@ -15,7 +15,6 @@ import type {
   TextTemplateParts
 } from '#/textTemplate.ts';
 import type {PreparedTemplate} from '#/types/reader.ts';
-import {css} from '#styled-system/css/index.js';
 
 type TouchAnchorGesture = {
   readonly identifier: number;
@@ -53,67 +52,31 @@ const MathStyles = lazy(() => import('#/MathStyles.tsx').then(module => ({defaul
  */
 
 /** Editable prose preserves last-good formulas and diagrams while source changes. */
-export function TextProse(props: Parameters<typeof useProseSurface>[0]) {
-  return useProseSurface(props, 'editing');
+export function TextProse(props: Omit<Parameters<typeof ProseSurface>[0], 'mode' | 'parts'>) {
+  return <ProseSurface {...props} mode="editing" />;
 }
-
-function TextProseFallback({
-  source,
-  problem,
-  parts
-}: {
-  readonly source: string;
-  readonly problem: string | undefined;
-  readonly parts: TextTemplateParts;
-}) {
-  return (
-    <div className={prose} data-text-prose="" aria-busy={problem === undefined ? true : undefined}>
-      {problem !== undefined && (
-        <p role="status">{parts === 'notes' ? 'These notes can’t be rendered.' : problem}</p>
-      )}
-      {parts !== 'notes' && <pre>{source}</pre>}
-    </div>
-  );
-}
-
-function computeShownDiagrams(
-  diagrams: readonly ShownDiagram[],
-  mode: 'article' | 'editing'
-): readonly ShownDiagram[] {
-  if (mode === 'editing') {
-    return diagrams;
-  }
-  // Reading shows a drawing's error rather than its outdated image.
-  return diagrams.map(shown =>
-    shown.problem === undefined ? shown : {drawing: {problem: shown.problem}, isStale: false}
-  );
-}
-
-/*
- * Hooks.
- */
 
 /** Safe prose aligns ordered run values by expression and occurrence as its source changes. */
-export function useProseSurface(
-  {
-    source,
-    output,
-    marks,
-    anchorPrefix,
-    prepared,
-    onTemplateChange
-  }: {
-    readonly source: string;
-    readonly output?: TextRunOutput;
-    readonly marks?: TextMarks;
-    readonly anchorPrefix?: string;
-    /** Only a trusted build-time template for this exact source, never notebook-authored HTML. */
-    readonly prepared?: PreparedTemplate;
-    readonly onTemplateChange?: (template: PreparedTextTemplate | undefined) => void;
-  },
-  mode: 'article' | 'editing',
-  parts: TextTemplateParts = 'all'
-) {
+export function ProseSurface({
+  source,
+  output,
+  marks,
+  anchorPrefix,
+  prepared,
+  onTemplateChange,
+  mode,
+  parts = 'all'
+}: {
+  readonly source: string;
+  readonly output?: TextRunOutput;
+  readonly marks?: TextMarks;
+  readonly anchorPrefix?: string;
+  /** Only a trusted build-time template for this exact source, never notebook-authored HTML. */
+  readonly prepared?: PreparedTemplate;
+  readonly onTemplateChange?: (template: PreparedTextTemplate | undefined) => void;
+  readonly mode: 'article' | 'editing';
+  readonly parts?: TextTemplateParts;
+}) {
   // Preserve the surface's original execution without adding a per-prop cache to a reader's first load.
   'use no memo';
   const namespace = useId();
@@ -138,7 +101,6 @@ export function useProseSurface(
       )}
       <div
         ref={root}
-        className={prose}
         data-text-prose=""
         data-stale={template.source !== source}
         dangerouslySetInnerHTML={{__html: html}}
@@ -146,6 +108,42 @@ export function useProseSurface(
     </>
   );
 }
+
+function TextProseFallback({
+  source,
+  problem,
+  parts
+}: {
+  readonly source: string;
+  readonly problem: string | undefined;
+  readonly parts: TextTemplateParts;
+}) {
+  return (
+    <div data-text-prose="" aria-busy={problem === undefined ? true : undefined}>
+      {problem !== undefined && (
+        <p role="status">{parts === 'notes' ? 'These notes can’t be rendered.' : problem}</p>
+      )}
+      {parts !== 'notes' && <pre>{source}</pre>}
+    </div>
+  );
+}
+
+function computeShownDiagrams(
+  diagrams: readonly ShownDiagram[],
+  mode: 'article' | 'editing'
+): readonly ShownDiagram[] {
+  if (mode === 'editing') {
+    return diagrams;
+  }
+  // Reading shows a drawing's error rather than its outdated image.
+  return diagrams.map(shown =>
+    shown.problem === undefined ? shown : {drawing: {problem: shown.problem}, isStale: false}
+  );
+}
+
+/*
+ * Hooks.
+ */
 
 function usePreparedText(
   source: string,
@@ -574,55 +572,3 @@ function measurePointDistance(box: DOMRect, x: number, y: number): number {
   const block = Math.max(box.top - y, 0, y - box.bottom);
   return inline * inline + block * block;
 }
-
-/*
- * Styles.
- */
-
-const prose = css({
-  color: 'text',
-  fontFamily: 'body',
-  lineHeight: 'body',
-  overflowWrap: 'anywhere',
-  minWidth: 'none',
-  '& :where(p, ul, ol, pre, blockquote, table, .diagram)': {marginBlock: 'row.gap'},
-  '& :is(h1, h2, h3, h4, h5, h6)': {
-    fontFamily: 'heading',
-    fontWeight: 'heading',
-    marginBlock: 'row.headingTop'
-  },
-  '& a': {color: 'accent', textDecoration: 'underline', textUnderlineOffset: 'underlineOffset'},
-  '& :is(.citation, .note-reference, ol.notes > li)': {scrollMarginTop: '{sizes.cellScrollClearance}'},
-  '& a:focus-visible': {
-    outlineColor: 'focusRing',
-    outlineStyle: 'solid',
-    outlineWidth: 'focusRing',
-    outlineOffset: 'focusRing.offset'
-  },
-  '& code, & pre': {fontFamily: 'code', color: 'code.text', background: 'code.bg'},
-  '& pre': {padding: 'control.inline', overflowX: 'auto', whiteSpace: 'pre-wrap'},
-  '& blockquote': {
-    borderInlineStartWidth: 'control',
-    borderInlineStartStyle: 'solid',
-    borderColor: 'border',
-    paddingInlineStart: 'control.inline'
-  },
-  // Deeper quotes must leave a phone's remaining text column readable.
-  '& blockquote blockquote blockquote blockquote': {
-    paddingInlineStart: 'none',
-    borderInlineStartWidth: 'none'
-  },
-  '& table': {display: 'block', overflowX: 'auto', borderCollapse: 'collapse'},
-  '& th, & td': {padding: 'field.block', borderWidth: 'control', borderStyle: 'solid', borderColor: 'border'},
-  '& data.live-value': {fontVariantNumeric: 'tabular-nums', whiteSpace: 'pre-wrap'},
-  '& :where([data-pending=true])': {color: 'text.muted'},
-  '& .formula[data-stale=true], & .diagram[data-state=stale]': {opacity: 'busy'},
-  '& .math-error, & .math-problem, & .diagram-problem, & .text-problem': {color: 'danger'},
-  '& .diagram': {overflowX: 'auto', maxWidth: 'fill'},
-  '& img': {maxWidth: 'fill', height: 'auto'},
-  '& ol.notes': {color: 'text.muted', paddingInlineStart: 'control.inline'},
-  '& .katex-display': {overflowX: 'auto', overflowY: 'hidden'},
-  // A single math box cannot break across lines.
-  '& :is(p, li):has(.katex)': {overflowX: 'auto', overflowY: 'hidden'},
-  _highContrast: {'& .diagram': {borderWidth: 'control', borderStyle: 'solid', borderColor: 'text'}}
-});

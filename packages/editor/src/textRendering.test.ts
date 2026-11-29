@@ -27,6 +27,19 @@ describe('safe text rendering', () => {
     expect(html.match(/>second<\/data>/g)).toHaveLength(1);
   });
 
+  it('highlights literal code without executing markup or treating unknown language names as grammars', async () => {
+    const source =
+      '```typescript\nconst html = "<script>bad()</script>";\n```\n\n```constructor\n${literal}\n```\n';
+    const template = await renderTextTemplate(source);
+    const document = new DOMParser().parseFromString(template.html, 'text/html');
+    const code = document.querySelector('code.language-typescript');
+    expect(code?.textContent).toBe('const html = "<script>bad()</script>";\n');
+    expect(code?.querySelector('span')).not.toBeNull();
+    expect(document.querySelector('script')).toBeNull();
+    expect(document.querySelector('code.language-constructor')?.textContent).toBe('${literal}\n');
+    expect(template.expressions).toEqual([]);
+  });
+
   it('aligns by expression and occurrence after insertion and reordering, without collapsing duplicates', async () => {
     const template = await renderTextTemplate('${newValue} ${second} ${ first } ${first}');
     const html = fillTextTemplate(
@@ -242,7 +255,6 @@ describe('safe text rendering', () => {
       const source = [code, '', 'Live ${value}.'].join('\n');
       const template = await renderTextTemplate(source);
       const html = fillTextTemplate(template, captureTextOutput(source, ['visible prose output']));
-      expect(html).toContain('<pre><code');
       expect(html).toContain(literal);
       expect(html).toContain('>visible prose output</data>');
       expect(html).not.toMatch(/typerionslot/i);
