@@ -43,29 +43,22 @@ test('a pending line reserves the real text metrics without flashing or adding a
   expect((await axe.run(screen.container)).violations).toEqual([]);
 });
 
-test('reduced motion stops the pulse without removing reserved block and row geometry', async () => {
+test('reduced motion stops the pulse without removing reserved block geometry', async () => {
   await cdp().send('Emulation.setEmulatedMedia', {
     features: [{name: 'prefers-reduced-motion', value: 'reduce'}]
   });
-  const screen = await render(
-    <Skeleton shape="row">
-      <Skeleton shape="block" width="icon" height="icon" />
-      <Skeleton width="menu" />
-    </Skeleton>
-  );
-  const row = screen.container.firstElementChild as HTMLElement;
-  const block = row.firstElementChild as HTMLElement;
+  const screen = await render(<Skeleton shape="block" width="icon" height="icon" />);
+  const block = screen.container.firstElementChild as HTMLElement;
   expect(getComputedStyle(block, '::before').animationName).toBe('none');
-  expect(getComputedStyle(row).display).toBe('flex');
   expect(block.getBoundingClientRect().width).toBe(16);
   expect(block.getBoundingClientRect().height).toBe(16);
 });
 
-test('pending rows exclude descendants from pointer targeting, focus and assistive technology', async () => {
+test('pending shapes exclude descendants from pointer targeting, focus and assistive technology', async () => {
   const screen = await render(
     <main>
       <button>Before</button>
-      <Skeleton shape="row">
+      <Skeleton>
         <button>Unknown action</button>
       </Skeleton>
       <button>After</button>

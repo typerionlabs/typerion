@@ -11,7 +11,7 @@ const meta = {
   component: Skeleton,
   args: {shape: 'line', width: 'menu', motion: 'pulse'},
   argTypes: {
-    shape: {control: 'inline-radio', options: ['line', 'block', 'row']},
+    shape: {control: 'inline-radio', options: ['line', 'block']},
     width: {control: 'select', options: [undefined, 'menu', 'icon']},
     fraction: {control: 'select', options: [undefined, 'half', 'twoThirds', 'threeQuarters']},
     height: {control: 'select', options: [undefined, 'control.md', 'file.lines']},
@@ -20,14 +20,7 @@ const meta = {
   parameters: {controls: {include: ['shape', 'width', 'fraction', 'height', 'motion']}},
   render: args => (
     <section aria-label="Notebooks" aria-busy="true">
-      <Skeleton {...args}>
-        {args.shape === 'row' && (
-          <>
-            <Skeleton shape="block" width="icon" height="icon" motion={args.motion} />
-            <Skeleton fraction="twoThirds" motion={args.motion} />
-          </>
-        )}
-      </Skeleton>
+      <Skeleton {...args} />
     </section>
   )
 } satisfies Meta<typeof Skeleton>;
@@ -42,10 +35,8 @@ export const Composed: Story = {
   parameters: {controls: {disable: true}},
   render: () => (
     <section aria-label="Notebook" aria-busy="true">
-      <Skeleton shape="row">
-        <Skeleton shape="block" width="icon" height="icon" />
-        <Skeleton fraction="twoThirds" />
-      </Skeleton>
+      <Skeleton shape="block" width="icon" height="icon" />
+      <Skeleton fraction="twoThirds" />
       <Skeleton shape="block" height="file.lines" />
     </section>
   )

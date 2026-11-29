@@ -55,11 +55,11 @@ When the answer is known to be empty, show the existing empty state, never a ske
 Use a skeleton only when the answer is unknown, its shape is known and the wait is noticeable
 (about 300 ms). Shorter waits show nothing special.
 
-`Skeleton` from `@typerionlabs/ui` draws a `line`, `block` or `row`. Lines inherit the text's font
+`Skeleton` from `@typerionlabs/ui` draws a `line` or `block`. Lines inherit the text's font
 and line height. `width` accepts `menu`, `icon` or `control.md`. `height` accepts `file.lines`, `icon`
 or `control.md`. Omit them to fill the parent at one text line. `fraction` accepts `half`, `twoThirds`
-or `threeQuarters`. Rows compose shapes. `motion="none"` disables the opacity pulse, as reduced motion
-does automatically. Existing `border` and `row` tokens supply the color and radius in every mode.
+or `threeQuarters`. Compose surfaces in the owning component's layout. `motion="none"` disables the
+opacity pulse, as reduced motion does automatically. Existing `border` and `row` tokens supply the color and radius in every mode.
 Shapes reserve their boxes immediately but become visible only after 300 ms.
 
 Shapes are inert, ignore pointer events and are hidden from assistive technology. A pending row's
@@ -100,12 +100,12 @@ The caller owns live announcements, so progress is spoken once rather than by tw
 
 ## Links
 
-`Link` from `@typerionlabs/ui` accepts `isNewTab`. It sets `target="_blank"` and `rel="noopener"`,
-adds an external-link glyph, and includes “opens in a new tab” in its accessible name.
-`LinkProvider.shouldOpenInNewTab(href)` applies the same treatment by destination, without per-link
-flags. A link's explicit `isNewTab` still opens a new tab when the provider does not select it.
-`LinkProvider` accepts `prepareHref(href): string` for click-time outgoing addresses. `Link` and
-`ButtonLink` use it for ordinary, modifier, middle-button and keyboard activation. Rendered and copied
+`NewTabLink` contains the shared link face, an external-link glyph and a spoken “opens in a new tab”
+suffix. It fixes `target="_blank"` and always appends `noopener` to any relationship metadata.
+`Link` exposes ordinary navigation. `LinkProvider.shouldOpenInNewTab(href)` selects `NewTabLink`
+by destination without caller flags. Both components share the same look and placement options.
+`LinkProvider` accepts `prepareHref(href): string` for click-time outgoing addresses. `Link`,
+`NewTabLink` and `ButtonLink` use it for ordinary, modifier, middle-button and keyboard activation. Rendered and copied
 addresses stay unchanged. Return the original address for links that need no preparation.
 
 For a receiving site, `createThemeScript({fragmentKey})` replaces `THEME_SCRIPT` in the same head

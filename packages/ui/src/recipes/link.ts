@@ -2,7 +2,7 @@ import {defineRecipe} from '@pandacss/dev';
 
 export const linkRecipe = defineRecipe({
   className: 'link',
-  jsx: ['Link'],
+  jsx: ['Link', 'NewTabLink', 'LinkFace'],
   base: {
     color: 'accent',
     font: 'inherit',

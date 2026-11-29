@@ -120,6 +120,8 @@ export {Link} from '#/Link.tsx';
 export type {LinkProps} from '#/Link.tsx';
 export {LinkProvider} from '#/LinkProvider.tsx';
 export type {LinkProviderProps} from '#/LinkProvider.tsx';
+export {NewTabLink} from '#/NewTabLink.tsx';
+export type {NewTabLinkProps} from '#/NewTabLink.tsx';
 export {readMediaQuery, useMediaQuery} from '#/lib/mediaQuery.ts';
 export {Menu, MenuItem, MenuSection, MenuSeparator, MenuTrigger} from '#/Menu.tsx';
 export type {MenuItemProps, MenuProps, MenuSectionProps} from '#/Menu.tsx';
