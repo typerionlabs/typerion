@@ -191,9 +191,7 @@ test(
         '<!-- cell tail -->\n\n' + LONG_PROSE
       ].join('\n\n')
     );
-    const screen = await render(
-      <NotebookReader source={source} sandboxOrigin={SANDBOX_ORIGIN} headingPlacement="pageEdge" />
-    );
+    const screen = await render(<NotebookReader source={source} sandboxOrigin={SANDBOX_ORIGIN} />);
     await expect
       .element(screen.getByText(LONG_WORDS, {exact: true}), {timeout: LOAD_TIMEOUT_MS})
       .toBeVisible();
