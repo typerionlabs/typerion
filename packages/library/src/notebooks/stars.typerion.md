@@ -2185,7 +2185,6 @@ const LABEL_GAP = 8;
 const TURN_MS = 800;
 
 const renderer = new THREE.WebGLRenderer({antialias: true});
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 // The night sky is black in either theme: it is the subject, not the page.
 renderer.setClearColor('black');
 view.append(renderer.domElement);
@@ -2249,7 +2248,8 @@ controls.cursorStyle = 'grab';
 controls.addEventListener('change', draw);
 
 effect(() => {
-  const {width, height} = size.get();
+  const {width, height, pixelRatio} = size.get();
+  renderer.setPixelRatio(pixelRatio);
   renderer.setSize(width, height, false);
   camera.aspect = width / height;
   camera.updateProjectionMatrix();

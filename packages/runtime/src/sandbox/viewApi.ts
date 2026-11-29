@@ -48,7 +48,7 @@ export type ViewApi = {
   readonly legend: (entries: readonly LegendEntry[]) => void;
   readonly caption: (text: unknown) => void;
   readonly readout: (text: unknown) => void;
-  readonly size: Signal<ViewSize>;
+  readonly size: Signal<ViewSize & {readonly pixelRatio: number}>;
 };
 
 /**
@@ -72,11 +72,9 @@ export type Fit = {readonly cssWidth: number; readonly pixelRatio: number};
  * Constants.
  */
 
-/**
- * A phone reports three device pixels per CSS pixel. Two already make lines crisp, and a view draws on
- * a software canvas, where every pixel costs.
- */
-const PIXEL_RATIO_CAP = 2;
+/** Three device pixels keep phone drawings sharp. The area cap bounds software-canvas work. */
+const PIXEL_RATIO_CAP = 3;
+const MAX_BACKING_PIXELS = 4_000_000;
 
 /**
  * Each canvas's drawing units, read from the shell's `width` and `height` before its backing store is
@@ -131,8 +129,10 @@ export function createViewApi(
 
 /** Before layout, with no width to go by, this is the drawing's own size. */
 export function computeBackingSize(drawing: ViewSize, fit: Fit): ViewSize {
-  const pixelRatio = Math.min(fit.pixelRatio, PIXEL_RATIO_CAP);
-  const scale = fit.cssWidth === 0 ? 1 : (fit.cssWidth * pixelRatio) / drawing.width;
+  const cssWidth = fit.cssWidth === 0 ? drawing.width : fit.cssWidth;
+  const cssHeight = (cssWidth * drawing.height) / drawing.width;
+  const pixelRatio = computePixelRatio({width: cssWidth, height: cssHeight}, fit.pixelRatio);
+  const scale = fit.cssWidth === 0 ? 1 : (cssWidth * pixelRatio) / drawing.width;
   return {
     width: Math.max(1, Math.round(drawing.width * scale)),
     height: Math.max(1, Math.round(drawing.height * scale))
@@ -321,16 +321,27 @@ function watchFit(binding: ViewBinding, element: HTMLCanvasElement, scope: ViewS
  * Lets a self-sizing renderer, such as a WebGL scene, follow the frame without its own observer.
  * @sideEffect Observes the element until the run ends.
  */
-function watchSize(binding: ViewBinding, scope: ViewScope): Signal<ViewSize> {
-  const readSize = (): ViewSize => {
+function watchSize(binding: ViewBinding, scope: ViewScope): Signal<ViewSize & {readonly pixelRatio: number}> {
+  const readSize = (): ViewSize & {readonly pixelRatio: number} => {
     const box = binding.element.getBoundingClientRect();
-    return {width: box.width, height: box.height};
+    return {
+      width: box.width,
+      height: box.height,
+      pixelRatio: computePixelRatio(box, binding.window.devicePixelRatio)
+    };
   };
-  const size = signal(readSize(), {equals: (a, b) => a.width === b.width && a.height === b.height});
+  const size = signal(readSize(), {
+    equals: (a, b) => a.width === b.width && a.height === b.height && a.pixelRatio === b.pixelRatio
+  });
   const observer = new binding.window.ResizeObserver(() => size.set(readSize()));
   observer.observe(binding.element);
   scope.addDisposer(() => observer.disconnect());
   return size;
+}
+
+function computePixelRatio(size: ViewSize, devicePixelRatio: number): number {
+  const area = Math.max(1, size.width * size.height);
+  return Math.min(devicePixelRatio, PIXEL_RATIO_CAP, Math.sqrt(MAX_BACKING_PIXELS / area));
 }
 
 /** @sideEffect Resizing the store clears it and resets the context, which the caller sets up again. */

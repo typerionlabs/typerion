@@ -151,7 +151,6 @@ await app.init({
   autoStart: false,
   backgroundAlpha: 0,
   preference: 'webgl',
-  resolution: Math.min(window.devicePixelRatio, 2),
   autoDensity: true
 });
 view.append(app.canvas);
@@ -165,11 +164,11 @@ view.dataset.ink = 'green';
 effect(() => {
   theme.get();
   const ink = getComputedStyle(view).color;
-  const {width} = size.get();
+  const {width, pixelRatio} = size.get();
   const trackWidth = width * TRACK_FRACTION;
   const radius = width / 2 - trackWidth;
   const center = width / 2;
-  app.renderer.resize(width, width);
+  app.renderer.resize(width, width, pixelRatio);
   // Move to the arc's start to avoid joining it to the track.
   ring
     .clear()
@@ -229,7 +228,6 @@ const TRACK_OPACITY = 0.15;
 const TILT = -0.6;
 
 const renderer = new THREE.WebGLRenderer({antialias: true, alpha: true});
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 view.append(renderer.domElement);
 effect(() => () => renderer.dispose());
 
@@ -266,7 +264,8 @@ effect(() => {
   fill.material.color.set(ink);
   fill.geometry.dispose();
   fill.geometry = new THREE.TorusGeometry(RADIUS, TUBE, 24, 96, (level.get() / 100) * Math.PI * 2);
-  const {width, height} = size.get();
+  const {width, height, pixelRatio} = size.get();
+  renderer.setPixelRatio(pixelRatio);
   renderer.setSize(width, height, false);
   camera.aspect = width / height;
   camera.updateProjectionMatrix();

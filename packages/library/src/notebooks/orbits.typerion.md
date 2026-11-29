@@ -395,7 +395,6 @@ const said = signal('');
 readout(said);
 
 const renderer = new THREE.WebGLRenderer({antialias: true, alpha: true});
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 view.append(renderer.domElement);
 
 // Every planet is built once, in astronomical units, and the picked sets show or hide them. The
@@ -498,7 +497,8 @@ effect(() => {
 });
 
 effect(() => {
-  const {width, height} = size.get();
+  const {width, height, pixelRatio} = size.get();
+  renderer.setPixelRatio(pixelRatio);
   renderer.setSize(width, height, false);
   trailMaterial.resolution.set(width, height);
   for (const {lapLine} of bodies) {

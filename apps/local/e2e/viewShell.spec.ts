@@ -3,6 +3,7 @@
  */
 
 import type {Page} from '@playwright/test';
+import {cacheTestAssets, reportTestAssets} from '@typerionlabs/config/testAssets';
 import {replayLibraryFeeds} from '@typerionlabs/library/replays';
 
 import {gotoHydrated} from './page.fixture.ts';
@@ -57,6 +58,61 @@ test("an author edits a view's CSS in its tab, the view redraws with it, and a r
   await expect(editor).toHaveText(EDITED_CSS);
   await expect.poll(() => readWidth(page), {timeout: DRAW_MS}).toBeLessThanOrEqual(EDITED_WIDTH_PX);
 });
+
+for (const density of [2, 3]) {
+  test(`Orbits canvases match scale ${density} without changing their accessible names`, async ({
+    playwright,
+    isMobile,
+    baseURL
+  }) => {
+    // OOPIFs otherwise retain the process's native density under Chromium's mobile emulation.
+    const browser = await playwright.chromium.launch({
+      channel: 'chromium',
+      args: [`--force-device-scale-factor=${density}`]
+    });
+    const context = await browser.newContext({
+      baseURL,
+      viewport: isMobile ? {width: 390, height: 844} : {width: 1024, height: 900},
+      deviceScaleFactor: density,
+      isMobile,
+      hasTouch: isMobile
+    });
+    try {
+      await cacheTestAssets({context});
+      const page = await context.newPage();
+      await gotoHydrated(page, '/examples/orbits');
+      for (const cellName of ['orbit', 'periods', 'system']) {
+        const figureName = cellName === 'system' ? 'View' : 'Canvas';
+        const frame = page.locator(`iframe[title="View of cell ${cellName}"]`);
+        await frame.scrollIntoViewIfNeeded();
+        const canvas = page.frameLocator(`iframe[title="View of cell ${cellName}"]`).locator('canvas');
+        await expect(canvas).toBeVisible({timeout: DRAW_MS});
+        await expect
+          .poll(
+            () =>
+              canvas.evaluate(element => {
+                const surface = element as HTMLCanvasElement;
+                const box = element.getBoundingClientRect();
+                return {
+                  width: Math.round((surface.width / box.width) * 100) / 100,
+                  height: Math.round((surface.height / box.height) * 100) / 100,
+                  device: window.devicePixelRatio
+                };
+              }),
+            {timeout: DRAW_MS}
+          )
+          .toEqual({width: density, height: density, device: density});
+        await expect(
+          page.getByRole('figure', {name: `${figureName}. Cell ${cellName}.`, exact: true})
+        ).toBeVisible();
+      }
+    } finally {
+      reportTestAssets({context});
+      await context.close();
+      await browser.close();
+    }
+  });
+}
 
 /*
  * Helpers.

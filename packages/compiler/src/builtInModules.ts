@@ -227,8 +227,8 @@ declare module 'typerion:view' {
   export const theme: Signal<Theme>;
   /** Whether the reader asked for less motion. A clock marked \`autoplay\` then waits to be pressed, and a scene can hold still. */
   export const reducedMotion: Signal<boolean>;
-  export type ViewSize = {readonly width: number; readonly height: number};
-  /** The view element's box in CSS pixels, kept current as the frame resizes, for a renderer that sizes itself. */
+  export type ViewSize = {readonly width: number; readonly height: number; readonly pixelRatio: number};
+  /** The view's CSS size and bounded backing-store density, kept current as the frame resizes. */
   export const size: Signal<ViewSize>;
   /**
    * The caption the notebook shows under this cell's view, as page text that wraps and can be read
