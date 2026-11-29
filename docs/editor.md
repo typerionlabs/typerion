@@ -5,7 +5,8 @@ Contributor reference for the behavior of the current implementation. For notebo
 ## Keyboard shortcuts
 
 The notebook menu opens Keyboard shortcuts. Press `?` outside an input or editable region to open
-the same dialog. Escape closes it and restores focus.
+the same dialog. Its named container takes initial focus, so opening it does not show the close
+button's tooltip. Tab reaches Close dialog and shows its tooltip. Escape closes it and restores focus.
 
 `packages/editor/src/shortcuts.ts` supplies the descriptions used by app hotkeys, custom editor
 keymaps and the dialog. Standard Undo, Redo and Comment a line keys come from the installed
@@ -13,6 +14,10 @@ CodeMirror keymap in `editorKeymap.ts`. The drift test compares the live app reg
 editor keymap against the descriptions in both directions. Contextual dismissal and unnamed
 documentation and parameter gestures stay out of the list. Find and Select next match are not
 installed editor commands, so the list does not advertise them.
+
+Dialogs and sheets use React Aria's initial container focus unless a child explicitly requests
+autofocus. Confirmations keep initial focus on their safe cancel action. Keyboard focus rings remain
+visible, and icon buttons show their names on deliberate keyboard focus or hover.
 
 Cell editors describe Tab indentation and Escape, then Tab through a shared, visually hidden
 `aria-describedby` instruction. It is stable while typing, not a live announcement. The Keyboard

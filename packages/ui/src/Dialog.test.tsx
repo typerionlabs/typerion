@@ -7,6 +7,7 @@ import {page, userEvent} from 'vitest/browser';
 
 import {Button} from '#/Button.tsx';
 import {AlertDialog, Dialog} from '#/Dialog.tsx';
+import {hoverMouse, moveMouse} from '#/pointer.fixture.ts';
 
 /*
  * Tests.
@@ -17,16 +18,35 @@ test('a dialog takes focus as it opens, and Escape gives it back to what opened 
   const opener = screen.getByRole('button', {name: 'Settings'});
 
   await userEvent.keyboard('{Tab}{Enter}');
-  await expect.element(screen.getByRole('dialog', {name: 'Settings'})).toBeVisible();
+  const dialog = screen.getByRole('dialog', {name: 'Settings'});
+  await expect.element(dialog).toHaveFocus();
+  expect(getComputedStyle(dialog.element()).outlineStyle).toBe('solid');
   const close = screen.getByRole('button', {name: 'Close dialog'});
+  await expect.element(close).toHaveAccessibleName('Close dialog');
+  await expect.element(screen.getByRole('tooltip', {includeHidden: true})).not.toBeInTheDocument();
+  expect((await axe.run(dialog.element())).violations).toEqual([]);
+  await userEvent.keyboard('{Tab}');
   await expect.element(close).toHaveFocus();
-  expect(getComputedStyle(close.element()).outlineStyle).toBe('solid');
-  expect((await axe.run(screen.getByRole('dialog').element())).violations).toEqual([]);
+  await expect.element(screen.getByText('Close dialog', {exact: true})).toBeVisible();
+  await userEvent.keyboard('{Tab}{Shift>}{Tab}{/Shift}');
+  await expect.element(close).toHaveFocus();
+  await expect.element(screen.getByText('Close dialog', {exact: true})).toBeVisible();
+  await expect.element(close).toHaveAccessibleName('Close dialog');
   await userEvent.keyboard('{Escape}');
 
   await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
   await expect.element(opener).toHaveFocus();
   expect(getComputedStyle(opener.element()).outlineStyle).toBe('solid');
+});
+
+test('hover still names a dialog close button after the dialog takes initial focus', async () => {
+  const screen = await render(<SettingsDemo isBusy={false} />);
+  await userEvent.keyboard('{Tab}{Enter}');
+  const close = screen.getByRole('button', {name: 'Close dialog'});
+  await moveMouse({x: 0, y: 0});
+  await hoverMouse(close.element());
+  await expect.element(screen.getByText('Close dialog', {exact: true})).toBeVisible();
+  await expect.element(close).toHaveAccessibleName('Close dialog');
 });
 
 test('a busy dialog stays open through Escape', async () => {
