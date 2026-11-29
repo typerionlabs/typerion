@@ -1,6 +1,6 @@
 import type {ComponentProps} from 'react';
 
-import {ProseSurface} from '#/ProseSurface.tsx';
+import {ProseSurface} from '#/TextProse.tsx';
 import type {PreparedTemplate} from '#/types/reader.ts';
 
 /** Notes from a trusted template omit body markup and never expose raw source as a fallback. */
