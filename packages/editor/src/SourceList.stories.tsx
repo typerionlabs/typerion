@@ -8,16 +8,19 @@ import {SourceList} from '#/SourceList.tsx';
  * Constants.
  */
 
-const meta = {
-  component: SourcesExample,
+const meta: Meta<typeof SourceList> = {
+  title: 'Editor/SourceList',
+  component: SourceList,
+  render: () => <SourcesExample />,
   parameters: {controls: {disable: true}}
-} satisfies Meta<typeof SourcesExample>;
+};
 
 export default meta;
 
 type Story = StoryObj<typeof meta>;
 
 export const CitedSources: Story = {
+  name: 'Cited sources',
   play: async ({canvasElement}) => {
     const canvas = within(canvasElement);
     const backlink = canvas.getByRole('button', {name: 'Back to where the text cites source 3'});

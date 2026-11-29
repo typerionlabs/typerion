@@ -25,6 +25,10 @@ const READER_MODES = {
   light: [{name: 'prefers-color-scheme', value: 'light'}],
   dark: [{name: 'prefers-color-scheme', value: 'dark'}],
   'more contrast': [{name: 'prefers-contrast', value: 'more'}],
+  'dark with more contrast': [
+    {name: 'prefers-color-scheme', value: 'dark'},
+    {name: 'prefers-contrast', value: 'more'}
+  ],
   'forced colors': [{name: 'forced-colors', value: 'active'}]
 } as const;
 
