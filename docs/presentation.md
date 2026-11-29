@@ -160,6 +160,11 @@ controlled value, including a cleared field, and retires the captured value afte
 Controls disabled at hydration discard captured input, so enabling them needs a fresh interaction.
 A native button also stops replay if adopting an earlier press disables it.
 
+`ChoicePills` uses native radios and a string value for one pick. `MultiChoicePills` uses independent
+native checkboxes and a `readonly string[]` value, returning picks in option order. Both take `label`,
+`options`, and `onChange`, share the same pill layout, and adopt early input. Neither takes a selection
+mode. A disabled group may omit its callback.
+
 `TextField` puts its label above the field by default. Set `labelPlacement="inline"` to place it beside
 a shrinkable input. Descriptions and errors stay below both.
 

@@ -17,6 +17,8 @@ export {Chip} from '#/Chip.tsx';
 export type {ChipProps} from '#/Chip.tsx';
 export {ChoicePills} from '#/ChoicePills.tsx';
 export type {ChoicePillsProps, PillOption} from '#/ChoicePills.tsx';
+export {MultiChoicePills} from '#/MultiChoicePills.tsx';
+export type {MultiChoicePillsProps} from '#/MultiChoicePills.tsx';
 export {ColorPicker} from '#/ColorPicker.tsx';
 export type {ColorPickerProps} from '#/ColorPicker.tsx';
 export {CopyBlock} from '#/CopyBlock.tsx';
