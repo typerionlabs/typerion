@@ -5,7 +5,7 @@ import {render} from 'vitest-browser-react';
 import {page, userEvent} from 'vitest/browser';
 
 import {Button} from '#/Button.tsx';
-import {settingsGlyph} from '#/glyphs.tsx';
+import {settingsGlyph} from '#/deferredGlyphs.tsx';
 import {IconButton} from '#/IconButton.tsx';
 import {Menu, MenuItem, MenuTrigger} from '#/Menu.tsx';
 import type {MenuItemProps} from '#/Menu.tsx';

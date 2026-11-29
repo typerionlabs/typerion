@@ -3,7 +3,7 @@ import {expect, test, vi} from 'vitest';
 import {page, userEvent} from 'vitest/browser';
 
 import {Button} from '#/Button.tsx';
-import {copyGlyph} from '#/glyphs.tsx';
+import {copyGlyph} from '#/deferredGlyphs.tsx';
 import {renderOnServer} from '#/hydration.fixture.tsx';
 import {IconButton} from '#/IconButton.tsx';
 import {Menu, MenuItem, MenuTrigger} from '#/Menu.tsx';

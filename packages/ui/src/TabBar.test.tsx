@@ -61,8 +61,8 @@ test('a tab chosen before the page hydrates stays chosen, its panel showing', as
   await expect.element(page.getByRole('radio', {name: 'CSS'})).toBeChecked();
   await expect.element(page.getByText('Style editor')).toBeVisible();
   const bar = page.getByRole('radiogroup', {name: 'Editors'}).element();
-  await expect.poll(() => readIndicatorError(bar)).toBeLessThanOrEqual(TOLERANCE_PX);
   expect(bar.querySelector('[data-tab-indicator]')!.getAnimations()).toEqual([]);
+  expect(readIndicatorError(bar)).toBeLessThanOrEqual(TOLERANCE_PX);
 });
 
 test('a bar with more tabs than it can show says so', async () => {
@@ -105,7 +105,6 @@ test('the native animation clock slides once and ends under the selected tab in 
   });
   const screen = await render(<TabBar label="Editors" tabs={EDITORS} defaultValue="typescript" />);
   const bar = screen.getByRole('radiogroup').element();
-  await expect.element(screen.getByRole('radiogroup')).toHaveAttribute('data-placed');
   const indicator = bar.querySelector<HTMLElement>('[data-tab-indicator]')!;
   expect(indicator.getAnimations()).toEqual([]);
   expect(readIndicatorError(bar)).toBeLessThanOrEqual(TOLERANCE_PX);
@@ -145,7 +144,7 @@ test('reduced motion jumps and forced colors retain a structural selection mark'
   await userEvent.click(screen.getByText('CSS', {exact: true}));
   const indicator = bar.querySelector<HTMLElement>('[data-tab-indicator]')!;
   expect(indicator.getAnimations()).toEqual([]);
-  await expect.poll(() => readIndicatorError(bar)).toBeLessThanOrEqual(TOLERANCE_PX);
+  expect(readIndicatorError(bar)).toBeLessThanOrEqual(TOLERANCE_PX);
   expect(getComputedStyle(indicator).transitionProperty).toBe('none');
   expect(getComputedStyle(indicator).borderBottomStyle).toBe('solid');
   expect(Number.parseFloat(getComputedStyle(indicator).borderBottomWidth)).toBeGreaterThan(0);
@@ -196,7 +195,7 @@ test('external controlled selection follows its owner, including a refused click
   const bar = screen.getByRole('radiogroup').element();
   await userEvent.click(screen.getByText('HTML', {exact: true}));
   await expect.element(screen.getByRole('radio', {name: 'TypeScript'})).toBeChecked();
-  await expect.poll(() => readIndicatorError(bar)).toBeLessThanOrEqual(TOLERANCE_PX);
+  expect(readIndicatorError(bar)).toBeLessThanOrEqual(TOLERANCE_PX);
   await screen.rerender(<TabBar label="Editors" tabs={EDITORS} defaultValue="typescript" value="css" />);
   await expect.element(screen.getByRole('radio', {name: 'CSS'})).toBeChecked();
   await expect.poll(() => readIndicatorError(bar)).toBeLessThanOrEqual(TOLERANCE_PX);
