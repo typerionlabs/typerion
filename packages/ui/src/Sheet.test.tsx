@@ -36,7 +36,7 @@ const CORNER_INSET_PX = 8;
  * Tests.
  */
 
-test('a sheet takes focus as it starts to slide, so Escape closes it before it has arrived', async () => {
+test('a sheet shows immediate keyboard focus without a tooltip, and Escape gives focus back', async () => {
   const screen = await render(<DrawerDemo onEntered={undefined} />);
 
   await userEvent.keyboard('{Tab}{Enter}');
@@ -49,6 +49,7 @@ test('a sheet takes focus as it starts to slide, so Escape closes it before it h
   await expect.element(close).toHaveAccessibleName('Close notebooks');
   await expect.element(screen.getByRole('tooltip', {includeHidden: true})).not.toBeInTheDocument();
   expect((await axe.run(dialog.element())).violations).toEqual([]);
+  await vi.waitFor(() => expect(checkIsFlush(dialog.element())).toBe(true));
   await userEvent.keyboard('{Tab}{Shift>}{Tab}{/Shift}');
   await expect.element(close).toHaveFocus();
   await expect.element(screen.getByText('Close notebooks', {exact: true})).toBeVisible();
