@@ -14,6 +14,7 @@ import {
 import {useEffect, useEffectEvent, useId, useRef, useState} from 'react';
 import type {ComponentProps, ReactNode, RefObject} from 'react';
 
+import {ArticleProse} from '#/ArticleProse.tsx';
 import {BlockerName} from '#/BlockerName.tsx';
 import {CellControls} from '#/CellControls.tsx';
 import {CellHeading} from '#/CellHeading.tsx';
@@ -399,6 +400,7 @@ function renderTextProse(
   {cell: {source: initialSource}, run, marks, prepared, anchorPrefix, onTemplateChange}: CellViewProps,
   mode: 'article' | 'editing'
 ) {
+  const Prose = mode === 'editing' ? TextProse : ArticleProse;
   return (
     <>
       {mode === 'article' && initialSource.trim() === '' && (
@@ -406,13 +408,12 @@ function renderTextProse(
           Tap to write. Markdown, with live values as {'${'}expression{'}'}.
         </p>
       )}
-      <TextProse
+      <Prose
         source={initialSource}
         output={run.text}
         marks={marks}
         prepared={prepared}
         anchorPrefix={anchorPrefix}
-        mode={mode}
         onTemplateChange={onTemplateChange}
       />
     </>

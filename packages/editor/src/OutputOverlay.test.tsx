@@ -3,12 +3,12 @@ import {announce} from '@typerionlabs/ui';
 import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 
+import {ArticleProse} from '#/ArticleProse.tsx';
 import {observeDeferredSpeech, recordLiveSpeech} from '#/liveSpeech.fixture.ts';
 import {OutputOverlay} from '#/OutputOverlay.tsx';
 import {readRecordedRun} from '#/recordedRun.ts';
 import {applyRuntimeMessage, NO_RUN} from '#/runStates.ts';
 import type {CellRun} from '#/runStates.ts';
-import {TextProse} from '#/TextProse.tsx';
 import {renderTextTemplate} from '#/textRendering.ts';
 import type {PreparedTextTemplate} from '#/textTemplate.ts';
 
@@ -114,7 +114,7 @@ test('prose that no longer shows a retained value is current without another run
   };
   const draw = (prepared: PreparedTextTemplate) => (
     <OutputOverlay cellName="a" run={run} language="md" prepared={prepared}>
-      <TextProse source={prepared.source} prepared={prepared} output={run.text} mode="article" />
+      <ArticleProse source={prepared.source} prepared={prepared} output={run.text} />
     </OutputOverlay>
   );
   const screen = await render(draw(await renderTextTemplate('${cell.b.value}')));

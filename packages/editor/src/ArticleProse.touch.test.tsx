@@ -4,7 +4,7 @@ import {expect, onTestFinished, test} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {page} from 'vitest/browser';
 
-import {TextProse} from '#/TextProse.tsx';
+import {ArticleProse} from '#/ArticleProse.tsx';
 import {renderTextTemplate} from '#/textRendering.ts';
 
 /*
@@ -73,7 +73,7 @@ async function renderPhoneProse(source: string) {
   await page.viewport(PHONE.width, PHONE.height);
   onTestFinished(() => page.viewport(previous.width, previous.height));
   const prepared = await renderTextTemplate(source);
-  const screen = await render(<TextProse source={source} prepared={prepared} mode="article" />);
+  const screen = await render(<ArticleProse source={source} prepared={prepared} />);
   const prose = screen.container.querySelector('[data-text-prose]');
   if (prose === null) {
     throw new Error('The prepared prose did not render.');

@@ -188,6 +188,14 @@ height as it becomes prose. Editable headings use intrinsic text sizing to keep 
 geometry as Preview. Empty outputs reserve the run hint's wrapped height through idle, running and
 finished states, so replacing it with “No exports.” never pulls the following cell upward.
 Empty export states stay in the named Exports group, separate from console output.
+
+`TextProse` owns editing's last-good formulas and diagrams. `ArticleProse` shows current reader
+failures instead of outdated drawings. A shared rendering hook keeps their prose surface, trusted
+template filling, styles and anchor navigation together without an extra wrapper. `TextNotes` fixes
+that surface's reader policy to note-only markup, requires a prepared template, and exposes no
+template-publication callback.
+Preview's `ArticleProse` still publishes newly prepared metadata so citations and notes follow edits.
+
 Returning views and figures reuse their remembered height while the sandbox loads at the same column
 width. Live figures without a saved picture draw even below the viewport. Recorded figures show a
 saved picture and its description immediately, or a named stand-in with **Show figure** when no

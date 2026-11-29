@@ -12,7 +12,7 @@ import {DEFAULT_READ_PARTS} from '#/readPresentation.ts';
 import {useCellRun, useRunValue} from '#/runStore.ts';
 import {SourceList} from '#/SourceList.tsx';
 import {checkCanFollowTextAnchor, computeTextMarkId, computeTextNoteReferenceId} from '#/textAnchors.ts';
-import {TextProse} from '#/TextProse.tsx';
+import {TextNotes} from '#/TextNotes.tsx';
 import type {ShownTemplate, TextMarks} from '#/textTemplate.ts';
 import type {
   ArticleCell,
@@ -299,14 +299,12 @@ function ArticleNotes({
   const run = useCellRun(runtime.runs, entry.cell.name);
   return (
     <div data-reader-notes-owner={entry.id}>
-      <TextProse
+      <TextNotes
         source={entry.cell.source}
         prepared={prepared}
         output={run.text}
         marks={marks}
         anchorPrefix={entry.id}
-        mode="article"
-        parts="notes"
       />
     </div>
   );
