@@ -14,6 +14,12 @@ Run with `bun run --cwd packages/editor <script>`. See [repository scripts](../.
 | `test:node` | Runs only Node suites, with optional file filters.                                 |
 | `typecheck` | Checks TypeScript without emitting files.                                          |
 
+## Cold editor input
+
+Standard keys and pasted text entered before CodeMirror loads are replayed when it mounts.
+With Vim selected, the stand-in drops that input instead of replaying commands as source.
+The mounted editor remains read-only until Vim's bindings and shared register are ready.
+
 ## Edit and run orderings
 
 `src/runOrderings.test.ts` uses fast-check 4.11.0 (MIT), seed `40402026`, and 50 sequences of at most

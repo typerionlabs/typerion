@@ -10,6 +10,7 @@ import {userEvent} from 'vitest/browser';
 
 import {createDeferred} from '#/async.fixture.ts';
 import {CellEditor} from '#/CellEditor.tsx';
+import type * as EditorModule from '#/cellEditorView.ts';
 import {DataGrid} from '#/DataGrid.tsx';
 import {keyBindingsChanged} from '#/state/preferences.ts';
 import {createEditorStore} from '#/state/store.ts';
@@ -18,7 +19,13 @@ import {loadEditorVim} from '#/vimLoad.ts';
 import {readVimRegister, writeVimLines} from '#/vimRegister.ts';
 
 const bindingsLoading = vi.hoisted(() => ({
-  current: undefined as {readonly release: Promise<void>; readonly onRequest: () => void} | undefined
+  current: undefined as
+    | {
+        readonly release: Promise<void>;
+        readonly editorRelease: Promise<void>;
+        readonly onRequest: () => void;
+      }
+    | undefined
 }));
 
 vi.mock('#/vimBindings.ts', async original => {
@@ -28,6 +35,11 @@ vi.mock('#/vimBindings.ts', async original => {
     await held.release;
   }
   return original<typeof BindingsModule>();
+});
+
+vi.mock('#/cellEditorView.ts', async original => {
+  await bindingsLoading.current?.editorRelease;
+  return original<typeof EditorModule>();
 });
 
 vi.mock('#/vimLoad.ts', {spy: true});
@@ -40,9 +52,15 @@ test('review.vim.bindings.cold: requested Vim cannot type a pending normal-mode 
   const source = {current: original};
   const requested = createDeferred<void>();
   const release = createDeferred<void>();
-  bindingsLoading.current = {release: release.promise, onRequest: requested.resolve};
+  const editorRelease = createDeferred<void>();
+  bindingsLoading.current = {
+    release: release.promise,
+    editorRelease: editorRelease.promise,
+    onRequest: requested.resolve
+  };
   onTestFinished(() => {
     release.resolve();
+    editorRelease.resolve();
     bindingsLoading.current = undefined;
   });
   const store = createEditorStore();
@@ -74,14 +92,22 @@ test('review.vim.bindings.cold: requested Vim cannot type a pending normal-mode 
   await userEvent.click(surface);
   await userEvent.keyboard('i');
   expect(source.current).toBe(original);
+  const clipboardData = new DataTransfer();
+  clipboardData.setData('text/plain', 'pending paste');
+  surface.element().dispatchEvent(new ClipboardEvent('paste', {clipboardData, bubbles: true}));
 
-  release.resolve();
+  editorRelease.resolve();
   const content = screen.getByRole('textbox', {name: 'Source of cell cold'});
   await expect.element(content).toBeVisible();
   const editor = EditorView.findFromDOM(content.element() as HTMLElement);
   if (editor === null) {
-    throw new Error('The released binding load must reach the real editor.');
+    throw new Error('The released editor load must mount CodeMirror.');
   }
+  expect(editor.state.doc.toString()).toBe(original);
+  await expect.element(content).toHaveAttribute('contenteditable', 'false');
+  await userEvent.keyboard('i');
+  expect(editor.state.doc.toString()).toBe(original);
+  release.resolve();
   await expect.poll(() => getCM(editor)).not.toBeNull();
   expect(editor.state.doc.toString()).toBe(original);
   editor.focus();
