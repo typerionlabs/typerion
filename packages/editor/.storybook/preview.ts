@@ -15,6 +15,11 @@ const themeScriptState = {hasRun: false};
  */
 
 const preview: Preview = {
+  parameters: {
+    options: {
+      storySort: {method: 'alphabetical', order: ['UI', 'Editor'], includeNames: false}
+    }
+  },
   decorators: [
     Story => {
       if (!themeScriptState.hasRun) {
