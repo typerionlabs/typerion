@@ -292,6 +292,9 @@ the meta to the args that change its examples, or `controls.disable` for fixed e
 narrow the list or set `argTypes.<name>.table.disable`. Hide handlers, refs, class names and JSX children.
 Give string children a text control, and declare an explicit `argTypes` control when its initial arg is absent.
 
+Editor story checks keep axe's page-landmark rule enabled. Give isolated components their page
+context with a `<main>` wrapper. Stories that render a complete page use that page's own landmarks.
+
 The control check uses Storybook's control inference and conditional visibility, flips each shown arg
 once, and restores it. It compares the story root and its portals, including native input values and
 computed styles. Generated IDs and animated opacity and transforms do not count as changes.

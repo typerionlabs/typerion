@@ -21,5 +21,9 @@ export const Query: Story = {render: () => renderTable(23)};
 
 function renderTable(rowCount: number) {
   const runtime = createFakeRuntime();
-  return <TableHarness table={runtime.display(1, rowCount)} onQuery={runtime.onQuery} />;
+  return (
+    <main>
+      <TableHarness table={runtime.display(1, rowCount)} onQuery={runtime.onQuery} />
+    </main>
+  );
 }

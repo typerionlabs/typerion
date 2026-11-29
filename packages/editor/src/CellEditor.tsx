@@ -13,6 +13,7 @@ import {useKeyBindings} from '#/keyBindings.ts';
 import {trackCodeFocus} from '#/lib/codeFocus.ts';
 import {createNearScreenObserver} from '#/lib/nearScreen.ts';
 import {computeTypedCharacters, splitCharacters} from '#/standInTyping.ts';
+import type {KeyBindings} from '#/state/preferences.ts';
 import {useEditorSelector, useEditorStore} from '#/state/store.ts';
 import type {EditorState} from '#/state/store.ts';
 import type {CellEditorLinks} from '#/types/source.ts';
@@ -29,6 +30,8 @@ type EditorBindings = {
   readonly bindings: Extension | undefined;
   readonly problem: string | undefined;
 };
+
+type EditorKeyBindings = EditorBindings & {readonly mode: KeyBindings};
 
 type StandInArrival = {
   entry: VimEntry | undefined;
@@ -89,7 +92,7 @@ export function CellEditor({
     cell,
     readSource,
     {...links, onSourceChange},
-    keyBindings.bindings
+    keyBindings
   );
   const {suggestion, exampleHintId, dismissExample, acceptExample, handleKeyDown} = useCellExample(
     cell,
@@ -432,7 +435,7 @@ function useMountedCellEditor(
   cell: Parameters<typeof CellEditor>[0]['cell'],
   readSource: () => string,
   links: CellEditorLinks<CellEditorView>,
-  keyBindings: Extension | undefined
+  keyBindings: EditorKeyBindings
 ) {
   const hostRef = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<CellEditorView | undefined>(undefined);
@@ -440,6 +443,12 @@ function useMountedCellEditor(
   const isLongNotebook = useEditorSelector(checkIsLongNotebook);
   const [isWanted, setIsWanted] = useState(false);
   const arrivals = useRef<StandInArrival>({entry: undefined, typed: []});
+  // Replayed text bypasses CodeMirror's read-only guard, so Vim commands must never enter it.
+  const rememberTyping = useEffectEvent((typed: readonly string[]) => {
+    if (keyBindings.mode === 'standard') {
+      arrivals.current.typed = typed;
+    }
+  });
   // CodeMirror reaches current notebook ownership without rebuilding its document or history.
   const handleSourceChange = useEffectEvent((source: string) => links.onSourceChange(source));
   const handleTypingLineChange = useEffectEvent((line: number | undefined) =>
@@ -452,7 +461,7 @@ function useMountedCellEditor(
     source: readSource(),
     label: computeEditorLabel(cell.name, cell.language),
     language: cell.language,
-    keyBindings,
+    keyBindings: keyBindings.bindings,
     languageService: links.languageService,
     citations: links.citations,
     onRunAndAdvance: links.onRunAndAdvance === undefined ? undefined : handleRunAndAdvance
@@ -480,16 +489,16 @@ function useMountedCellEditor(
         return;
       }
       event.preventDefault();
-      arrivals.current.typed = typed;
       want();
+      rememberTyping(typed);
     };
     const onPaste = (event: ClipboardEvent) => {
       event.preventDefault();
-      arrivals.current.typed = [
+      want();
+      rememberTyping([
         ...arrivals.current.typed,
         ...splitCharacters(event.clipboardData?.getData('text/plain') ?? '')
-      ];
-      want();
+      ]);
     };
     const observer = isLongNotebook ? createNearScreenObserver(host.ownerDocument, want) : undefined;
     // Observe the row because WebKit can skip layout of an off-screen row's descendants.
@@ -589,7 +598,7 @@ function useMountedCellEditor(
  * Requested Vim stays unavailable rather than interpreting commands as text.
  * @sideEffect Loads Vim bindings.
  */
-function useEditorKeyBindings(): EditorBindings {
+function useEditorKeyBindings(): EditorKeyBindings {
   const keyBindings = useKeyBindings();
   const [vim, setVim] = useState<EditorBindings>({bindings: undefined, problem: undefined});
   useEffect(() => {
@@ -617,7 +626,7 @@ function useEditorKeyBindings(): EditorBindings {
       load.isCurrent = false;
     };
   }, [keyBindings, vim.bindings]);
-  return keyBindings === 'standard' ? STANDARD_BINDINGS : vim;
+  return {...(keyBindings === 'standard' ? STANDARD_BINDINGS : vim), mode: keyBindings};
 }
 
 /*

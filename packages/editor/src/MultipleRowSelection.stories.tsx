@@ -23,10 +23,12 @@ export const AllRows: Story = {render: () => renderTable(['p00', 'p01', 'p02'])}
 function renderTable(rowIds: readonly string[]) {
   const runtime = createFakeRuntime();
   return (
-    <TableHarness
-      table={runtime.display(1, 3, 'many')}
-      onQuery={runtime.onQuery}
-      initialPicks={{rowIds, revision: 0, dropped: 0}}
-    />
+    <main>
+      <TableHarness
+        table={runtime.display(1, 3, 'many')}
+        onQuery={runtime.onQuery}
+        initialPicks={{rowIds, revision: 0, dropped: 0}}
+      />
+    </main>
   );
 }
