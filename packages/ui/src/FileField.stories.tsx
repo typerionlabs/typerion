@@ -1,7 +1,6 @@
 import type {Meta, StoryObj} from '@storybook/react-vite';
 import {useId, useState} from 'react';
 
-import {Button} from '#/Button.tsx';
 import type {ChosenFile} from '#/fileChoice.ts';
 import {FileField} from '#/FileField.tsx';
 import type {FileFieldProps} from '#/FileField.tsx';
@@ -19,10 +18,19 @@ type DemoProps = Pick<FileFieldProps, 'accept' | 'count' | 'isDisabled'> & {init
  */
 
 const meta = {
-  component: FileFieldDemo,
-  args: {accept: ['.csv', '.tsv'], count: 'one', initial: []},
+  title: 'UI/FileField',
+  component: FileField,
+  args: {accept: ['.csv', '.tsv'], count: 'one', value: [], labelId: 'file-label', onChange: () => undefined},
+  render: args => (
+    <FileFieldDemo
+      accept={args.accept}
+      count={args.count}
+      initial={args.value}
+      isDisabled={args.isDisabled}
+    />
+  ),
   parameters: {controls: {disable: true}}
-} satisfies Meta<typeof FileFieldDemo>;
+} satisfies Meta<typeof FileField>;
 
 export default meta;
 
@@ -69,23 +77,6 @@ export const LargePhotos: Story = {
 
 /** The choose button takes the file input's focus ring, and a copied file can be pasted there. */
 export const Focused: Story = {play: focusByKeyboard};
-
-/** Its button alone, beside a button it looks the same as, for a page that takes a dropped file itself. */
-export const ButtonAlone: Story = {
-  render: () => (
-    <div className={css({display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 'control.gap'})}>
-      <Button>New notebook</Button>
-      <FileField
-        presentation="button"
-        label="Open…"
-        accept={['.typerion.md']}
-        count="one"
-        value={[]}
-        onChange={() => undefined}
-      />
-    </div>
-  )
-};
 
 /*
  * Helpers.

@@ -66,6 +66,7 @@ import {createPackageGlobals} from '#/sandbox/packageGlobals.ts';
 import {createStyleMirror} from '#/sandbox/packageStyles.ts';
 import {fetchPinnedFile} from '#/sandbox/pinnedFiles.ts';
 import {computePythonModulePath, describeOutOfMemory} from '#/sandbox/python/pythonCells.ts';
+import {pythonDiagnostics} from '#/sandbox/python/pythonDiagnostics.ts';
 import {createPythonLane} from '#/sandbox/python/pythonLane.ts';
 import {computeRNamespace, describeROutOfMemory} from '#/sandbox/r/rCells.ts';
 import {createRLane} from '#/sandbox/r/rLane.ts';
@@ -776,6 +777,7 @@ function postMessageToHost(message: RuntimeMessageBody, generation?: number): vo
     return;
   }
   window.parent.postMessage({channel: RUNTIME_CHANNEL, event}, parentOrigin);
+  pythonDiagnostics?.messagePosted(event);
 }
 
 /** @sideEffect Posts a cell event only with its originating incarnation. */
@@ -784,6 +786,7 @@ function postAsyncMessageToHost(event: RuntimeMessage, generation: number | unde
     throw new Error('An asynchronous cell event lost its originating incarnation.');
   }
   window.parent.postMessage({channel: RUNTIME_CHANNEL, event, generation}, parentOrigin);
+  pythonDiagnostics?.messagePosted(event);
 }
 
 function readRunCompletion() {

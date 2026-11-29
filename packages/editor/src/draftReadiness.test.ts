@@ -181,7 +181,7 @@ describe('draft readiness', () => {
     };
     const changed = {
       ...NO_RUN,
-      cells: new Map(cells).set('b', {...cells.get('b')!, outdated: 'a changed since this ran'}),
+      cells: new Map(cells).set('b', {...cells.get('b')!, outdated: [{name: 'a', kind: 'changed' as const}]}),
       lastRunSignatureByCell: new Map(signatureByCell).set('a', 'previous source')
     };
     expect(deriveDraftReadiness(previous, changed, 0, NO_DIAGRAMS).run.unrun).toEqual(['a', 'b']);

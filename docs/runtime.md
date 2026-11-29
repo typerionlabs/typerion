@@ -255,9 +255,15 @@ serialization, figure collection, and terminal messages posted to the host. The 
 adds actual cell and run receipt marks. `imports done` precedes author evaluation, whose own imports
 remain part of author code. Serialization marks also cover explicit charts drawn during that code.
 
-Instrumentation lives in `pythonDiagnosticsBuild.fixture.ts`, enabled only by browser-test global
-setup. Release builds and runtime message schemas are unchanged. A moved or ambiguous source boundary
-fails the test build rather than silently dropping a mark.
+Browser-test global setup replaces the typed, inert `pythonDiagnostics` hook. Release builds eliminate
+its optional calls. The Pyodide loader accepts an optional checked-assets callback, costing one
+optional call when unused. Runtime message schemas are unchanged.
+
+Python raw scripts use diagnostics-owned `# @python-diagnostics:` markers, because they cannot import
+the TypeScript hook. Only those comments are expanded in test builds. Missing or duplicate markers
+add `boundary not instrumented: <name>` to failure traces without aborting setup.
+`src/pythonDiagnosticsBuild.test.ts` checks every boundary in Node, so instrumentation loss fails
+quickly without launching a browser.
 
 ## Retired view output
 

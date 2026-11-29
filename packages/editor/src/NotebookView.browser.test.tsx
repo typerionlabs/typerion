@@ -1925,7 +1925,7 @@ ${counted('apart')}
     expect(readExport('apart', 'changed')).toBeUndefined();
     await expect
       .element(page.getByRole('region', {name: 'Output of cell apart', exact: true}))
-      .toHaveAccessibleDescription('Edited since last run');
+      .toHaveAccessibleDescription('This cell’s code changed since this output was made.');
     await userEvent.click(page.getByRole('button', {name: 'Run cell apart', exact: true}));
     await waitForExport('apart', 'runs', '3');
     await waitForExport('apart', 'changed', 'true');
@@ -2188,14 +2188,20 @@ test(
       .getByRole('note', {name: 'Run stopped for cell broken'});
     const reason = 'Fix the type errors in cell broken first.';
     await expect.element(report).toHaveTextContent(reason);
-    await expect.poll(() => speech.read()).toEqual(['Running cell broken.', reason]);
+    const inputChange = 'Cell second-reader. Input cell second-data changed since this output was made.';
+    await expect.poll(() => speech.read()).toEqual(['Running cell broken.', inputChange, reason]);
     expect(readExport('apart', 'runs')).toBe('1');
 
     await editDataAmount(screen.getByRole('grid', {name: 'Data of cell first-data'}), '5');
     await waitForExport('first-reader', 'value', '5');
     await waitForExport('first-reader', 'runs', '3');
     await expect.element(report).toHaveTextContent(reason);
-    expect(speech.read()).toEqual(['Running cell broken.', reason]);
+    expect(speech.read()).toEqual([
+      'Running cell broken.',
+      inputChange,
+      reason,
+      'Cell first-reader. Input cell first-data changed since this output was made.'
+    ]);
     expect(readExport('second-reader', 'runs')).toBe('2');
     expect(readExport('apart', 'runs')).toBe('1');
   },

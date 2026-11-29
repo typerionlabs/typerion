@@ -1,5 +1,5 @@
 import {useHotkey} from '@tanstack/react-hotkeys';
-import {editGlyph, previewGlyph, SegmentedControl, useIsHydrated} from '@typerionlabs/ui';
+import {editGlyph, IconSegmentedControl, previewGlyph, useIsHydrated} from '@typerionlabs/ui';
 import {readKeyboardPlatform} from '@typerionlabs/ui/keyboard-platform';
 
 import {checkIsPageCovered, MODE_HOTKEY} from '#/lib/appHotkeys.ts';
@@ -40,10 +40,9 @@ export function ModeSwitch({
     {enabled: isHydrated && !isDisabled, platform: readKeyboardPlatform()}
   );
   return (
-    <SegmentedControl
+    <IconSegmentedControl
       label="Mode"
       options={MODE_OPTIONS}
-      show="icon"
       shortcut={MODE_HOTKEY}
       selected={mode}
       onChange={onModeChange}

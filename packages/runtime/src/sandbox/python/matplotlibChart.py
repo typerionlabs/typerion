@@ -1446,6 +1446,7 @@ def _draw_matplotlib(figure, alt, kept, *, range_state=None, pick=None):
                     figure, range_state['channels'])
             except Exception as error:
                 geometry['rangeError'] = error
+    # @python-diagnostics: figure serialization started
     callback = canvas.mpl_connect('draw_event', capture_geometry)
     try:
         with matplotlib.rc_context({'svg.fonttype': 'none', 'svg.hashsalt': 'typerion'}):
@@ -1487,5 +1488,6 @@ def _draw_matplotlib(figure, alt, kept, *, range_state=None, pick=None):
             raise RuntimeError('Matplotlib did not report the saved plot geometry.')
         display['chartId'] = kept['chart_id']
         display['zoom'] = geometry['zoom']
+    # @python-diagnostics: figure serialized
     return display, geometry['rows']
 

@@ -1418,7 +1418,9 @@ test.each(['cell', 'all', 'shortcut'] as const)(
       const modifier = /Mac|iPhone|iPad/.test(navigator.platform) ? 'Meta' : 'Control';
       await userEvent.keyboard(`{${modifier}>}{Enter}{/${modifier}}`);
     }
-    await expect.element(output).toHaveAccessibleDescription('Replacing previous result…');
+    await expect
+      .element(output)
+      .toHaveAccessibleDescription('The previous output stays visible while this cell runs.');
     const header = screen.getByRole('article', {name: 'Cell other'}).element().querySelector('header')!;
     expect(header.querySelector('[role="status"]')?.getAttribute('title')).toBe('Running…');
     expect(output.element().textContent).toContain('81');
@@ -1464,11 +1466,15 @@ test('retained results become edited only after the check debounce and stay edit
   await vi.advanceTimersByTimeAsync(CHECK_DELAY_MS - 1);
   expect(output.element()).not.toHaveAccessibleDescription();
   await vi.advanceTimersByTimeAsync(1);
-  await expect.element(output).toHaveAccessibleDescription('Edited since last run');
+  await expect
+    .element(output)
+    .toHaveAccessibleDescription('This cell’s code changed since this output was made.');
   const latest = state.checks.at(-1)!;
   latest.resolve(successfulCheck(latest.notebook));
   await vi.advanceTimersByTimeAsync(CHECK_DELAY_MS);
-  expect(output.element()).toHaveAccessibleDescription('Edited since last run');
+  expect(output.element()).toHaveAccessibleDescription(
+    'This cell’s code changed since this output was made.'
+  );
 });
 
 /** The query's run, which found `columns`. */

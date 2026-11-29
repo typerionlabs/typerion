@@ -25,7 +25,8 @@ const WASM_URL = `${PYODIDE_URL}pyodide.asm.wasm`;
  */
 export async function loadPyodide(
   fetchFile: typeof fetch = fetch,
-  readCheckedFile?: CheckedFileReader
+  readCheckedFile?: CheckedFileReader,
+  onBoundary?: (stage: 'cached assets checked') => void
 ): Promise<Pyodide> {
   const [loader, module, wasm, stdlib, distribution] = await Promise.all([
     readPyodideFile('loader', fetchFile, readCheckedFile),
@@ -34,6 +35,7 @@ export async function loadPyodide(
     readPyodideFile('stdlib', fetchFile, readCheckedFile),
     readPyodideDistribution(fetchFile, readCheckedFile)
   ]);
+  onBoundary?.('cached assets checked');
   const loaderUrl = createBlobUrl(loader, 'text/javascript');
   const moduleUrl = createBlobUrl(module, 'text/javascript');
   const stdlibUrl = createBlobUrl(stdlib, 'application/zip');

@@ -13,7 +13,7 @@ The next text cell opens for editing. At the end, Shift+Enter adds an empty code
 language and focuses it. Leaving that cell empty adds nothing to the reader's page.
 Shift+Enter in a text cell inserts a newline. On a phone, these shortcuts need a hardware keyboard.
 Run all or ⌘/Ctrl+Shift+Enter runs all cells.
-A code edit waits for a run and shows "edited since", while opening Preview also runs pending edits.
+A code edit waits for a run and marks its output “Code changed”. Opening Preview also runs pending edits.
 Data-grid edits run automatically.
 
 Running a cell also reruns the cells that import from it, directly or through other cells, in dependency
@@ -27,7 +27,9 @@ R and SQL.
 
 Control changes let a running cell finish, then rerun it with the latest inputs, skipping intermediate values.
 
-When a cell cannot run, its previous result stays visible, marked “From an earlier run”, and its status says why.
+When a cell cannot run, its previous result stays visible, marked “Output · Previous result”. Its status
+says why. While it runs again, the label says “Output · Updating…”. If an input changes, the label names
+it, such as “Output · days changed”, or “Output · days and 2 more changed” for several inputs.
 
 A shared value belongs to the cell that made it. Importing cells cannot change its supported data.
 TypeScript freezes shared plain objects and arrays. This includes data-cell and SQL rows and the
