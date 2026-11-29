@@ -4,6 +4,8 @@
   // Third-party code kept exactly as its upstream ships it. Trimming its unused exports would turn every
   // update from a plain copy into a hand merge.
   "ignorePatterns": ["packages/*/src/vendor/**"],
+  // NotebookStore.versions.list/read/revert are deliberately host-callable without an interface yet.
+  // They stay on the reachable browser store, so this foundation needs no unused-export suppression.
   "overrides": [
     {
       // Override arrays replace the parent, so retain its generated-route policy.

@@ -702,7 +702,9 @@ test('a save rewrites its own row of the kept list, without reading every draft'
   const notebook = readNotebookFile(opened!.text).notebook!;
   await store.save(id, writeNotebookFile({...notebook, title: 'Renamed'}), opened!.version);
 
-  expect(getAll).not.toHaveBeenCalled();
+  expect(
+    getAll.mock.contexts.filter(store => store instanceof IDBObjectStore && store.name === 'drafts')
+  ).toHaveLength(0);
   expect(store.readKeptList()).toMatchObject([{id, title: 'Renamed'}]);
 });
 

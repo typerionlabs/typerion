@@ -9,7 +9,6 @@ import type {NotebookStore} from '#/types/host.ts';
  */
 
 const DATABASE_NAME = 'typerion';
-const STORE_NAME = 'drafts';
 
 /*
  * Helpers.
@@ -31,13 +30,15 @@ export async function resetBrowserStore(): Promise<void> {
   );
   const database = await opened.promise;
   try {
-    const transaction = database.transaction(STORE_NAME, 'readwrite');
+    const transaction = database.transaction(Array.from(database.objectStoreNames), 'readwrite');
     const committed = createDeferred<void>();
     transaction.addEventListener('complete', () => committed.resolve());
     transaction.addEventListener('abort', () =>
       committed.reject(transaction.error ?? new Error('Notebook test storage could not be reset.'))
     );
-    transaction.objectStore(STORE_NAME).clear();
+    for (const name of database.objectStoreNames) {
+      transaction.objectStore(name).clear();
+    }
     await committed.promise;
   } finally {
     database.close();

@@ -906,6 +906,7 @@ test("a notebook another tab saved over a closed tab's edits opens asking which 
 
 test('a clean editor follows a version an agent saved, and saves over that version from then on', async () => {
   const {id, agentTab, store, announce, saveAsAgent} = await createFollowedNotebook();
+  const original = (await agentTab.readSaved(id))!.savedText;
   const save = vi.spyOn(store, 'save');
   const screen = await render(
     <Page
@@ -920,6 +921,9 @@ test('a clean editor follows a version an agent saved, and saves over that versi
   announce({notebookId: id, version: followed, by: {name: 'Milo’s agent'}});
   await expect.element(title).toHaveValue(REPLACEMENT_TITLE);
   expect(save).not.toHaveBeenCalled();
+  const captured = (await store.versions!.list(id)).at(-1)!;
+  expect(captured.reason).toBe('other-writer');
+  expect(await store.versions!.read(id, captured.id)).toBe(original);
   await userEvent.click(title);
   await userEvent.keyboard('{End} again');
   await expect.poll(() => save.mock.lastCall?.[2], {timeout: SAVE_DELAY_MS * 4}).toBe(followed);

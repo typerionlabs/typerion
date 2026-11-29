@@ -189,6 +189,9 @@ export function createDraftSaver(
       state.error = undefined;
       state.failureRevision = undefined;
       markSaved(answer.version, text, journalCountAtStart);
+      if (answer.versionCaptureError !== undefined) {
+        console.warn('The draft was saved without a notebook version.', answer.versionCaptureError);
+      }
       show({kind: 'saved'});
     } else if (answer.kind === 'conflict') {
       state.conflict = answer.current;
@@ -226,9 +229,15 @@ export function createDraftSaver(
   const write = (text: string, over: string, mode: 'normal' | 'keep-mine'): Promise<void> => {
     const journalCountAtStart = state.journalCount;
     const revisionAtStart = state.revision;
+    const saveText = (): Promise<SaveAnswer> => {
+      if (mode === 'keep-mine') {
+        return store.save(opening.id, text, over, {reason: 'conflict'});
+      }
+      return store.save(opening.id, text, over);
+    };
     const pending = (async () => {
       try {
-        const answer = await store.save(opening.id, text, over);
+        const answer = await saveText();
         if (readIsLive()) {
           applyAnswer(answer, text, journalCountAtStart, revisionAtStart);
         }

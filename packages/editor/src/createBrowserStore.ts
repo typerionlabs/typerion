@@ -14,9 +14,13 @@ import type {
   NotebookOpening,
   NotebookStore,
   NotebookSummary,
+  NotebookVersion,
+  NotebookVersionCapture,
   RemoveAnswer,
   SaveAnswer
 } from '#/types/host.ts';
+import {AUTOMATIC_VERSION_INTERVAL_MS, checkShouldCaptureVersion} from '#/versionCapture.ts';
+import {thinNotebookVersions} from '#/versionThinning.ts';
 
 /*
  * Constants.
@@ -24,9 +28,10 @@ import type {
 
 const DATABASE_NAME = 'typerion';
 
-const DATABASE_VERSION = 1;
+const DATABASE_VERSION = 2;
 
 const STORE_NAME = 'drafts';
+const VERSIONS_STORE_NAME = 'versions';
 
 /** The list of drafts, kept beside them so a page draws its rows before IndexedDB answers. */
 const KEPT_LIST_KEY = 'typerion:drafts';
@@ -105,6 +110,16 @@ const markerSchema = v.picklist([PENDING_MARKER, RETIRED_MARKER]);
 
 /** `at` is when it was written, so the newest of several is taken first. */
 const journalSchema = v.strictObject({text: v.string(), over: v.string(), at: v.number()});
+
+const versionSchema = v.strictObject({
+  id: v.pipe(v.string(), v.regex(/^[1-9]\d*$/)),
+  capturedAt: v.pipe(v.number(), v.finite()),
+  reason: v.picklist(['automatic', 'before-revert', 'revert', 'conflict', 'other-writer']),
+  origin: v.optional(v.string()),
+  revertedFrom: v.optional(v.string())
+});
+
+const versionSourceSchema = v.strictObject({text: v.string(), title: v.string()});
 
 /*
  * Inferred types.
@@ -222,15 +237,56 @@ export function createBrowserStore(): NotebookStore {
       const draft = await withStore('readonly', store => readDraft(store, id));
       return draft === undefined ? undefined : computeOpening(draft, []);
     },
-    save: async (id, text, over) => {
+    save: async (id, text, over, capture = {reason: 'automatic'}) => {
       const title = await readTitle(text);
-      const saved = await withStore('readwrite', store => saveDraft(store, {id, text, title}, over));
+      const saved = await saveWithVersions({id, text, title}, over, capture);
       if (saved.draft === undefined) {
         return saved.answer;
       }
       updateKeptList(id, computeSummary(saved.draft));
       announce();
       return saved.answer;
+    },
+    versions: {
+      list: id => withStore('readonly', store => listVersions(store, id)),
+      read: (id, versionId) => withStore('readonly', store => readVersionSource(store, id, versionId)),
+      capture: async (id, text, over, capture) => {
+        const title = await readTitle(text);
+        return withStore('readwrite', async store => {
+          const found = await readDraft(store, id);
+          if (found === undefined) {
+            return {kind: 'refused', message: 'The saved notebook is no longer available.'};
+          }
+          if (String(found.version) !== over) {
+            return {kind: 'conflict', current: String(found.version)};
+          }
+          await captureVersion(store, id, {text, title}, capture);
+          return {kind: 'saved', version: over};
+        });
+      },
+      revert: async (id, versionId, over) => {
+        const saved = await withStore('readwrite', async store => {
+          const found = await readDraft(store, id);
+          if (found === undefined) {
+            throw new StoreRefusal('The saved notebook is no longer available.');
+          }
+          if (String(found.version) !== over) {
+            return {answer: {kind: 'conflict', current: String(found.version)} as const, draft: undefined};
+          }
+          const source = await readVersionRecord(store, id, versionId);
+          if (source === undefined) {
+            throw new StoreRefusal('The notebook version is no longer available.');
+          }
+          await captureVersion(store, id, found, {reason: 'before-revert'});
+          await captureVersion(store, id, source, {reason: 'revert'}, versionId);
+          return saveDraft(store, {id, ...source}, over);
+        });
+        if (saved.draft !== undefined) {
+          updateKeptList(id, computeSummary(saved.draft));
+          announce();
+        }
+        return saved.answer;
+      }
     },
     journal: (id, text, over) => {
       writeJournal(id, pageId, text, over);
@@ -498,6 +554,114 @@ function computeOpening(draft: Draft, journals: ReturnType<typeof listJournals>)
   };
 }
 
+/** @sideEffect Retries only the draft, with the original concurrency fence, after a failed capture. */
+async function saveWithVersions(
+  draft: {readonly id: string; readonly text: string; readonly title: string},
+  over: string,
+  capture: NotebookVersionCapture
+): ReturnType<typeof saveDraft> {
+  const attempt = {hasCapture: false};
+  try {
+    return await withStore('readwrite', store => saveDraft(store, draft, over, {capture, attempt}));
+  } catch (error) {
+    if (!attempt.hasCapture) {
+      throw error;
+    }
+    const saved = await withStore('readwrite', store => saveDraft(store, draft, over));
+    if (saved.answer.kind !== 'saved') {
+      return saved;
+    }
+    return {...saved, answer: {...saved.answer, versionCaptureError: describeError(error)}};
+  }
+}
+
+function versionStore(store: IDBObjectStore): IDBObjectStore {
+  return store.transaction.objectStore(VERSIONS_STORE_NAME);
+}
+
+/** Metadata and source occupy disjoint key ranges, so listing never loads notebook content. */
+async function listVersions(store: IDBObjectStore, id: string): Promise<readonly NotebookVersion[]> {
+  const rows: readonly unknown[] = await request(
+    versionStore(store).getAll(IDBKeyRange.bound([id, 'metadata'], [id, 'metadata', []]))
+  );
+  return rows.map(row => v.parse(versionSchema, row));
+}
+
+async function readVersionRecord(
+  store: IDBObjectStore,
+  id: string,
+  versionId: string
+): Promise<v.InferOutput<typeof versionSourceSchema> | undefined> {
+  if (!Number.isSafeInteger(Number(versionId)) || String(Number(versionId)) !== versionId) {
+    return undefined;
+  }
+  const row: unknown = await request(versionStore(store).get([id, 'source', Number(versionId)]));
+  if (row === undefined) {
+    return undefined;
+  }
+  return v.parse(versionSourceSchema, row);
+}
+
+async function readVersionSource(
+  store: IDBObjectStore,
+  id: string,
+  versionId: string
+): Promise<string | undefined> {
+  return (await readVersionRecord(store, id, versionId))?.text;
+}
+
+/** @sideEffect Captures source and metadata, then thins both in the caller's transaction. */
+async function captureVersion(
+  store: IDBObjectStore,
+  id: string,
+  source: {readonly text: string; readonly title: string},
+  capture: NotebookVersionCapture,
+  revertedFrom?: string
+): Promise<void> {
+  const versions = await listVersions(store, id);
+  const last = versions.at(-1);
+  const now = Date.now();
+  if (
+    last !== undefined &&
+    capture.reason === 'automatic' &&
+    now - last.capturedAt < AUTOMATIC_VERSION_INTERVAL_MS
+  ) {
+    return;
+  }
+  const previous = await readCapturePredecessor(store, id, last);
+  if (!checkShouldCaptureVersion({last: previous, now, reason: capture.reason, text: source.text})) {
+    return;
+  }
+  const sequence = Number(last?.id ?? 0) + 1;
+  const version: NotebookVersion = {id: String(sequence), capturedAt: now, ...capture, revertedFrom};
+  const history = versionStore(store);
+  await request(history.add(version, [id, 'metadata', sequence]));
+  await request(history.add({text: source.text, title: source.title}, [id, 'source', sequence]));
+  const all = [...versions, version];
+  const kept = new Set(thinNotebookVersions(all).map(entry => entry.id));
+  for (const removed of all) {
+    if (!kept.has(removed.id)) {
+      await request(history.delete([id, 'metadata', Number(removed.id)]));
+      await request(history.delete([id, 'source', Number(removed.id)]));
+    }
+  }
+}
+
+async function readCapturePredecessor(
+  store: IDBObjectStore,
+  id: string,
+  last: NotebookVersion | undefined
+): Promise<{readonly capturedAt: number; readonly text: string} | undefined> {
+  if (last === undefined) {
+    return undefined;
+  }
+  const text = await readVersionSource(store, id, last.id);
+  if (text === undefined) {
+    throw new Error('The preceding notebook version has no source.');
+  }
+  return {capturedAt: last.capturedAt, text};
+}
+
 /**
  * Reads and writes in one transaction, so two tabs' saves over one version can't both land. Returns the
  * draft as kept, when the save landed.
@@ -505,7 +669,11 @@ function computeOpening(draft: Draft, journals: ReturnType<typeof listJournals>)
 async function saveDraft(
   store: IDBObjectStore,
   {id, text, title}: {readonly id: string; readonly text: string; readonly title: string},
-  over: string
+  over: string,
+  versioning?: {
+    readonly capture: NotebookVersionCapture;
+    readonly attempt: {hasCapture: boolean};
+  }
 ): Promise<{readonly answer: SaveAnswer; readonly draft: Draft | undefined}> {
   const found = await readDraft(store, id);
   if (found === undefined) {
@@ -521,6 +689,11 @@ async function saveDraft(
   }
   if (String(found.version) !== over) {
     return {answer: {kind: 'conflict', current: String(found.version)}, draft: undefined};
+  }
+  if (versioning !== undefined) {
+    versioning.attempt.hasCapture = true;
+    const source = versioning.capture.reason === 'automatic' ? {text, title} : found;
+    await captureVersion(store, id, source, versioning.capture);
   }
   const draft = {...found, text, title, editedAt: Date.now(), version: found.version + 1};
   await request(store.put(draft));
@@ -543,6 +716,7 @@ async function removeDraft(store: IDBObjectStore, id: string, over: string | und
   }
   markBeforeDelete(id);
   await request(store.delete(id));
+  await request(versionStore(store).delete(IDBKeyRange.bound([id], [id, []])));
   return {kind: 'deleted'};
 }
 
@@ -628,7 +802,7 @@ async function runInStore<Result>(
   mode: IDBTransactionMode,
   work: (store: IDBObjectStore) => Promise<Result>
 ): Promise<Result> {
-  const transaction = database.transaction(STORE_NAME, mode);
+  const transaction = database.transaction([STORE_NAME, VERSIONS_STORE_NAME], mode);
   const committed = new Promise<void>((resolve, reject) => {
     transaction.addEventListener('complete', () => resolve());
     transaction.addEventListener('abort', () =>
@@ -686,8 +860,11 @@ function openDatabase(): Promise<IDBDatabase> {
       reject(new StoreRefusal(REFUSED_STORAGE));
       return;
     }
-    opening.addEventListener('upgradeneeded', () => {
-      opening.result.createObjectStore(STORE_NAME, {keyPath: 'id'});
+    opening.addEventListener('upgradeneeded', event => {
+      if (event.oldVersion === 0) {
+        opening.result.createObjectStore(STORE_NAME, {keyPath: 'id'});
+      }
+      opening.result.createObjectStore(VERSIONS_STORE_NAME);
     });
     opening.addEventListener('success', () => resolve(opening.result));
     opening.addEventListener('error', () => {

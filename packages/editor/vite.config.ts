@@ -78,6 +78,8 @@ const NODE_SUITES = [
   'src/checkedDependencies.test.ts',
   'src/draftReplacement.test.ts',
   'src/draftSaver.test.ts',
+  'src/versionCapture.test.ts',
+  'src/versionThinning.test.ts',
   'src/host.fixture.test.ts',
   'src/notebookText.test.ts',
   'src/otherNotebook.test.ts',

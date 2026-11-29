@@ -52,7 +52,12 @@ export type NotebookOpening = {
 };
 
 export type SaveAnswer =
-  | {readonly kind: 'saved'; readonly version: string}
+  | {
+      readonly kind: 'saved';
+      readonly version: string;
+      /** The draft committed without its attempted version capture. Never retry the draft for this. */
+      readonly versionCaptureError?: string;
+    }
   | {readonly kind: 'conflict'; readonly current: string}
   /** The store's own words, said to the author as they are. */
   | {readonly kind: 'refused'; readonly message: string};
@@ -82,6 +87,40 @@ export type NotebookChange =
 
 /** Who saved a change from outside the person's own editors, by the name it gave, if any. */
 export type ChangeAuthor = {readonly name: string | undefined};
+
+/** Why source was captured, not a separate kind of version. */
+export type NotebookVersionReason = 'automatic' | 'before-revert' | 'revert' | 'conflict' | 'other-writer';
+
+export type NotebookVersionCapture = {
+  readonly reason: NotebookVersionReason;
+  readonly origin?: string;
+};
+
+/** Immutable source metadata, ordered by store admission rather than the caller's clock. */
+export type NotebookVersion = NotebookVersionCapture & {
+  readonly id: string;
+  readonly capturedAt: number;
+  readonly revertedFrom?: string;
+};
+
+/**
+ * Optional whole-notebook source history. Version ids are independent of save concurrency tokens.
+ * Revert preserves the current saved source and appends the selected source in one atomic write.
+ */
+export type NotebookVersions = {
+  /** Oldest first, without loading source content. */
+  readonly list: (id: string) => Promise<readonly NotebookVersion[]>;
+  readonly read: (id: string, versionId: string) => Promise<string | undefined>;
+  /** Captures without changing the draft. A stale `over` conflicts and writes nothing. */
+  readonly capture: (
+    id: string,
+    text: string,
+    over: string,
+    capture: NotebookVersionCapture
+  ) => Promise<SaveAnswer>;
+  /** A failure preserves the draft and history. Callers save any live edits before reverting. */
+  readonly revert: (id: string, versionId: string, over: string) => Promise<SaveAnswer>;
+};
 
 /**
  * Where notebooks live. A version is opaque: only the store compares one with another.
@@ -127,8 +166,16 @@ export type NotebookStore = {
    * Writes canonical content. The active editor owns journal rebasing and cleanup. A save whose text
    * equals the stored version's answers `saved` with that version, whatever its base, so two editors
    * saving the same text converge instead of meeting a conflict.
+   * Automatic capture keeps the incoming text. Other capture reasons preserve the stored predecessor.
    */
-  readonly save: (id: string, text: string, over: string) => Promise<SaveAnswer>;
+  readonly save: (
+    id: string,
+    text: string,
+    over: string,
+    capture?: NotebookVersionCapture & {readonly reason: 'automatic' | 'conflict' | 'other-writer'}
+  ) => Promise<SaveAnswer>;
+  /** Omitted by stores that do not yet retain authored source history. */
+  readonly versions?: NotebookVersions;
   /**
    * Synchronous, for a page going away, which can't wait for a save. The next `open` takes it. Best
    * effort: a journal storage refuses is lost, never thrown.

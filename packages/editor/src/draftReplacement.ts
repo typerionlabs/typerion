@@ -3,7 +3,7 @@ import {readNotebookFile} from '@typerionlabs/format';
 import {INACTIVE_DRAFT} from '#/draftSaver.ts';
 import type {DraftSaver} from '#/draftSaver.ts';
 import type {DraftActionApi} from '#/types/draftActions.ts';
-import type {NotebookOpening, NotebookStore} from '#/types/host.ts';
+import type {NotebookOpening, NotebookStore, NotebookVersionReason} from '#/types/host.ts';
 
 /**
  * Retires a draft only after the replacement's canonical source can reopen.
@@ -44,6 +44,8 @@ export function createDraftReplacement({
       await saver.suspend();
       checkUnchanged();
       const snapshot = saver.readSavedSnapshot();
+      await preserveReplacementSource(store, opening.id, saver, checkUnchanged);
+      checkUnchanged();
       const receipt = await replace(snapshot);
       checkUnchanged();
       const reopened = await store.readSaved(opening.id);
@@ -76,4 +78,55 @@ export function createDraftReplacement({
       }
     }
   };
+}
+
+/*
+ * Helpers.
+ */
+
+/** @sideEffect Preserves replaced source before the editor or its recovery journals are discarded. */
+export async function captureReplacedDraft(
+  store: NotebookStore,
+  id: string,
+  text: string,
+  over: string,
+  reason: NotebookVersionReason
+): Promise<void> {
+  const answer = await store.versions?.capture(id, text, over, {reason});
+  if (answer === undefined) {
+    return;
+  }
+  if (answer.kind === 'conflict') {
+    throw new Error('The notebook was changed elsewhere.');
+  }
+  if (answer.kind === 'refused') {
+    throw new Error(answer.message);
+  }
+  if (answer.versionCaptureError !== undefined) {
+    throw new Error(answer.versionCaptureError);
+  }
+}
+
+/** @sideEffect Captures the page's exact source under the current saved version's concurrency fence. */
+async function preserveReplacementSource(
+  store: NotebookStore,
+  id: string,
+  saver: DraftSaver,
+  checkUnchanged: () => void
+): Promise<void> {
+  if (store.versions === undefined) {
+    return;
+  }
+  const text = saver.readText();
+  if (text === undefined) {
+    throw new Error('The notebook could not be serialized.');
+  }
+  const current = await store.readSaved(id);
+  checkUnchanged();
+  if (current === undefined) {
+    throw new Error('The saved notebook is no longer available.');
+  }
+  const reason = saver.checkHasUnsavedText() ? 'conflict' : 'other-writer';
+  await captureReplacedDraft(store, id, text, current.version, reason);
+  checkUnchanged();
 }

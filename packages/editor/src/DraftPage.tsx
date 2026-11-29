@@ -14,7 +14,7 @@ import {DraftConflict} from '#/DraftConflict.tsx';
 import {computeFollowAuthor, createDraftFollow} from '#/draftFollow.ts';
 import type {DraftFollow, FollowOutcome} from '#/draftFollow.ts';
 import {DraftPending} from '#/DraftPending.tsx';
-import {createDraftReplacement} from '#/draftReplacement.ts';
+import {captureReplacedDraft, createDraftReplacement} from '#/draftReplacement.ts';
 import {computeOpeningState, createDraftSaver, INACTIVE_DRAFT} from '#/draftSaver.ts';
 import type {DraftSaver, SaveState} from '#/draftSaver.ts';
 import {DraftTitleMenu} from '#/DraftTitleMenu.tsx';
@@ -1053,6 +1053,16 @@ async function installInPlace({
     const access = installer.readAccess();
     if (access === undefined) {
       return 'rebuild';
+    }
+    await captureReplacedDraft(
+      store,
+      notebookId,
+      saver.readSavedSnapshot().text,
+      saved.version,
+      'other-writer'
+    );
+    if (checkUnchanged() === 'held') {
+      return 'gave-way';
     }
     const applied = applyOrRebuild(
       installer,
