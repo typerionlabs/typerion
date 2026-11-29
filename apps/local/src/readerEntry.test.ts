@@ -96,12 +96,10 @@ test(
         moduleId =>
           RECORDER_MODULES.test(moduleId) ||
           SETTINGS_MODULES.test(moduleId) ||
-          /\/packages\/editor\/src\/(?:SidebarInteractions\.tsx|lib\/sidebar(?:Peek|Preference)\.ts)$/.test(
+          /\/packages\/editor\/src\/(?:(?:SidebarInteractions|ColumnPanel)\.tsx|lib\/sidebar(?:Peek|Preference)\.ts)$/.test(
             moduleId
           ) ||
-          moduleId.endsWith('/packages/ui/src/ResizeHandle.tsx') ||
-          /\/packages\/ui\/src\/(?:deferredGlyphs|socialGlyphs)\.tsx$/.test(moduleId) ||
-          moduleId.endsWith('/packages/editor/src/ColumnPanel.tsx') ||
+          /\/packages\/ui\/src\/(?:ResizeHandle|deferredGlyphs|socialGlyphs)\.tsx$/.test(moduleId) ||
           moduleId.endsWith('/packages/ui/src/overlayFocus.ts') ||
           /\/@tanstack\/hotkeys\/dist\/(?:format|display-labels)\.js$/.test(moduleId) ||
           moduleId.endsWith('/packages/editor/src/runCellImports.ts') ||
