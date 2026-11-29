@@ -14,9 +14,9 @@ import type {KeyboardEvent, RefObject} from 'react';
 
 import {useApp} from '#/AppProvider.tsx';
 import {isOwnedNotebookListCache} from '#/lib/notebookList.ts';
-import {NewNotebookButton} from '#/NewNotebookButton.tsx';
 import {OpenNotebookFile} from '#/OpenNotebookFile.tsx';
 import {SidebarBrand} from '#/SidebarBrand.tsx';
+import {SidebarNewNotebookButton} from '#/SidebarNewNotebookButton.tsx';
 import {SidebarPendingRows} from '#/SidebarPendingRows.tsx';
 import {
   brandRow,
@@ -113,9 +113,8 @@ export function SidebarContents({
         <SidebarBrand home={host.paths.home} />
       </div>
       <div className={actions}>
-        <NewNotebookButton
+        <SidebarNewNotebookButton
           key={currentId === undefined ? 'new:home' : `new:notebook:${currentId}`}
-          placement="sidebar"
           buttonRef={newNotebookButton}
           creationProblemId={creationProblemId}
           listProblems={listProblems}

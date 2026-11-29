@@ -129,7 +129,7 @@ function OpenNotebookRow({
   usePageDrop(choose);
   return (
     <div className={openRow} aria-busy={isLeaving}>
-      <NewNotebookButton placement="pageRow" creationProblemId={problemId} />
+      <NewNotebookButton creationProblemId={problemId} />
       <FileButton
         label="Open…"
         accept={NOTEBOOK_FILE_TYPES}
