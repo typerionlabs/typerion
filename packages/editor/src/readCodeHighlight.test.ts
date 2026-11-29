@@ -32,6 +32,18 @@ test('a browser without the `v` flag colors code from the plain grammar', async 
   expect(lines?.[1]?.find(entry => entry.content.includes('const'))?.color).not.toBe(COMMENT_COLOR);
 });
 
+test('server preparation colors code without browser scheduling APIs', async () => {
+  vi.stubGlobal('scheduler', undefined);
+  vi.stubGlobal('MessageChannel', undefined);
+  onTestFinished(() => {
+    vi.unstubAllGlobals();
+  });
+  const source = '// Preparation\nconst count = 42;';
+  const lines = await highlightReadCode(source, 'ts', new AbortController().signal);
+  expect(lines?.map(line => line.map(entry => entry.content).join('')).join('\n')).toBe(source);
+  expect(lines?.[0]?.find(entry => entry.content.includes('Preparation'))?.color).toBe(COMMENT_COLOR);
+});
+
 /*
  * Helpers.
  */
