@@ -13,7 +13,7 @@ import {expect, test} from './test.fixture.ts';
  * Types.
  */
 
-type ResizeWork = {callbacks: number; entries: number; targets: number};
+type ResizeWork = {entries: number; targets: number};
 type ResizeWindow = Window & {resizeWork?: ResizeWork};
 
 /*
@@ -94,24 +94,26 @@ test('drag, keyboard, snap and peek preserve the notebook and its resize work', 
   await expect(handle).toHaveAttribute('aria-valuenow', '232');
   expect(await handle.evaluate(element => getComputedStyle(element).outlineStyle)).toBe('solid');
 
-  for (const frame of page.frames()) {
-    await frame.evaluate(() => {
-      const work = (window as ResizeWindow).resizeWork;
-      if (work !== undefined) {
-        work.callbacks = 0;
+  const resizeLimits = await Promise.all(
+    page.frames().map(async frame => {
+      const targets = await frame.evaluate(() => {
+        const work = (window as ResizeWindow).resizeWork;
+        if (work === undefined) {
+          return 0;
+        }
         work.entries = 0;
-      }
-    });
-  }
+        return work.targets;
+      });
+      return {frame, maxEntries: targets * (DRAG_STEPS + 3)};
+    })
+  );
   const scroll = await page.evaluate(() => ({x: scrollX, y: scrollY}));
   await dragTo(page, 420);
   await expect(handle).toHaveAttribute('aria-valuenow', '420');
   await waitForRuntimeIdle(page);
-  for (const frame of page.frames()) {
-    const work = await frame.evaluate(() => (window as ResizeWindow).resizeWork);
-    if (work !== undefined) {
-      expect(work.entries).toBeLessThanOrEqual(work.targets * (DRAG_STEPS + 3));
-    }
+  for (const {frame, maxEntries} of resizeLimits) {
+    const entries = await frame.evaluate(() => (window as ResizeWindow).resizeWork?.entries ?? 0);
+    expect(entries).toBeLessThanOrEqual(maxEntries);
   }
   expect(await page.evaluate(() => ({x: scrollX, y: scrollY}))).toEqual(scroll);
   expect(await page.evaluate(() => getSelection()?.toString())).toBe('');
@@ -149,7 +151,6 @@ test('drag, keyboard, snap and peek preserve the notebook and its resize work', 
 
 /** @sideEffect Reloads with app scripts held so first-paint geometry is measured before hydration. */
 async function checkFirstPaintWidths(page: Page): Promise<void> {
-  await gotoHydrated(page, '/');
   for (const width of [232, 288, 420]) {
     await page.evaluate(width => localStorage.setItem('typerion:sidebar', `open:${width}`), width);
     const scripts = Promise.withResolvers<void>();
@@ -166,6 +167,8 @@ async function checkFirstPaintWidths(page: Page): Promise<void> {
       const first = (await page.getByRole('main').boundingBox())!;
       scripts.resolve();
       await waitForHydration(page);
+      await expect(page.locator('[data-draft-title] button')).toBeEnabled();
+      await expect(page.getByRole('main')).toBeVisible();
       const hydrated = (await page.getByRole('main').boundingBox())!;
       expect({left: hydrated.x, width: hydrated.width}).toEqual({left: first.x, width: first.width});
     } finally {
@@ -194,14 +197,13 @@ async function readNotebookBoxes(page: Page) {
 
 /** @sideEffect Counts real observer work in the page and every sandbox, without a wall-clock budget. */
 function watchResizeWork(): void {
-  const work: ResizeWork = {callbacks: 0, entries: 0, targets: 0};
+  const work: ResizeWork = {entries: 0, targets: 0};
   (window as ResizeWindow).resizeWork = work;
   const NativeObserver = window.ResizeObserver;
   window.ResizeObserver = class extends NativeObserver {
     private readonly targets = new Set<Element>();
     constructor(callback: ResizeObserverCallback) {
       super((entries, observer) => {
-        work.callbacks += 1;
         work.entries += entries.length;
         callback(entries, observer);
       });
