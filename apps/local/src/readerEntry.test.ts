@@ -86,7 +86,7 @@ test.each(['standalone', 'paired'] as const)(
 );
 
 test(
-  "a reader's first load carries no Settings, recorder or import parser",
+  "a reader's first load carries no Settings, recorder, import parser or dialog focus",
   async () => {
     const entry = fileURLToPath(import.meta.resolve('@typerionlabs/editor/reader'));
     const chunks = await buildReaderChunks(entry, 'standalone');
@@ -96,6 +96,7 @@ test(
         moduleId =>
           RECORDER_MODULES.test(moduleId) ||
           SETTINGS_MODULES.test(moduleId) ||
+          moduleId.endsWith('/packages/ui/src/overlayFocus.ts') ||
           moduleId.endsWith('/packages/editor/src/runCellImports.ts') ||
           /\/packages\/editor\/src\/(?:readerProgram|importSpellings)\.ts$/.test(moduleId) ||
           /\/node_modules\/(?:\.bun\/[^/]+\/node_modules\/)?markdown-it\//.test(moduleId)
