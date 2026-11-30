@@ -11,6 +11,7 @@ export function ResultOutput(props: OutputProps) {
   return (
     <OutputFrame
       {...props}
+      caption="result"
       className={cx(props.className, props.language === 'md' ? textPreview : undefined)}
       captionClassName={props.language === 'md' ? textPreviewLabel : undefined}
     />

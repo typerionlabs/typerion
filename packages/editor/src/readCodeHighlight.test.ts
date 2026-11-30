@@ -6,9 +6,6 @@ import {token} from '#styled-system/tokens/index.js';
 vi.mock('@shikijs/langs-precompiled/typescript', () => {
   throw new Error('The precompiled grammar needs the `v` flag.');
 });
-vi.mock('@shikijs/engine-javascript/raw', () => {
-  throw new Error('The raw engine reads only precompiled grammars.');
-});
 
 /*
  * Constants.

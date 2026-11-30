@@ -42,14 +42,19 @@ export function OutputFrame({
   prepared,
   turn = 'not queued',
   hasOutput = true,
+  caption,
   captionClassName,
   className,
   children
-}: OutputProps & {readonly hasOutput?: boolean; readonly captionClassName?: string}) {
+}: OutputProps & {
+  readonly hasOutput?: boolean;
+  readonly caption: 'result' | 'state';
+  readonly captionClassName?: string;
+}) {
   const descriptionId = useId();
   const state = hasOutput ? describeResultOutput(run, reason, turn, language, prepared) : undefined;
   const description = state?.description;
-  const hasLabel = hasOutput && (state !== undefined || language !== 'md');
+  const hasLabel = state !== undefined || (hasOutput && caption === 'result' && language !== 'md');
   useSpokenFreshness(cellName, state?.freshness);
   return (
     <section

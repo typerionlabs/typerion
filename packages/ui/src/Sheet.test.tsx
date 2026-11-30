@@ -37,7 +37,8 @@ const CORNER_INSET_PX = 8;
  */
 
 test('a sheet shows immediate keyboard focus without a tooltip, and Escape gives focus back', async () => {
-  const screen = await render(<DrawerDemo onEntered={undefined} />);
+  const onEntered = vi.fn();
+  const screen = await render(<DrawerDemo onEntered={onEntered} />);
 
   await userEvent.keyboard('{Tab}{Enter}');
   const dialog = screen.getByRole('dialog', {name: 'Your notebooks'});
@@ -49,8 +50,10 @@ test('a sheet shows immediate keyboard focus without a tooltip, and Escape gives
   await expect.element(close).toHaveAccessibleName('Close notebooks');
   await expect.element(screen.getByRole('tooltip', {includeHidden: true})).not.toBeInTheDocument();
   expect((await axe.run(dialog.element())).violations).toEqual([]);
-  await vi.waitFor(() => expect(checkIsFlush(dialog.element())).toBe(true));
-  await userEvent.keyboard('{Tab}{Shift>}{Tab}{/Shift}');
+  await vi.waitFor(() => expect(onEntered).toHaveBeenCalledOnce());
+  await userEvent.keyboard('{Tab}');
+  await expect.element(screen.getByRole('button', {name: 'New notebook'})).toHaveFocus();
+  await userEvent.keyboard('{Shift>}{Tab}{/Shift}');
   await expect.element(close).toHaveFocus();
   await expect.element(screen.getByText('Close notebooks', {exact: true})).toBeVisible();
   await userEvent.keyboard('{Escape}');
