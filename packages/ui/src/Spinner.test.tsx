@@ -6,7 +6,7 @@ import {page} from 'vitest/browser';
 import {Button} from '#/Button.tsx';
 import {resetGlyph} from '#/glyphs.tsx';
 import {emulateReaderMode, READER_MODES} from '#/media.fixture.ts';
-import {PendingLabel} from '#/Spinner.tsx';
+import {NavigationProgress, PendingLabel} from '#/Spinner.tsx';
 import type {PendingLabelProps} from '#/Spinner.tsx';
 
 /*
@@ -24,11 +24,13 @@ afterEach(async () => {
 });
 
 for (const mode of READER_MODES) {
-  test(`settling a text status keeps its occupied indicator, label and neighbor still in ${mode}`, async () => {
+  test(`text statuses stay flush with their neighbors through indicator swaps in ${mode}`, async () => {
     await emulateReaderMode(mode);
     await page.viewport(PHONE_VIEWPORT.width, PHONE_VIEWPORT.height);
     const draw = (status: PendingLabelProps['status']) => (
       <p>
+        <span>Reference edge</span>
+        <br />
         <span role="status">
           <PendingLabel status={status}>
             <span>Human check complete.</span>
@@ -42,8 +44,11 @@ for (const mode of READER_MODES) {
     const status = screen.getByRole('status').element();
     const neighbor = screen.getByText('Next action').element();
     const text = screen.getByText('Human check complete.').element();
+    const reference = screen.getByText('Reference edge').element();
+    expect(readBox(text).x).toBe(readBox(reference).x);
     const indicator = status.querySelector('[aria-hidden="true"]')!;
     const pendingGlyph = indicator.querySelector('svg')!;
+    expect(indicator.getBoundingClientRect().left).toBeGreaterThanOrEqual(text.getBoundingClientRect().right);
     const before = [status, neighbor, text, indicator, pendingGlyph].map(readBox);
     const pendingDrawing = pendingGlyph.innerHTML;
 
@@ -61,6 +66,24 @@ for (const mode of READER_MODES) {
     await screen.rerender(draw('settled'));
     expect(indicator.querySelector('svg')).toBeNull();
     expect([status, neighbor, text, indicator].map(readBox)).toEqual(before.slice(0, -1));
+  });
+
+  test(`navigation progress starts at its padded content edge in ${mode}`, async () => {
+    await emulateReaderMode(mode);
+    const screen = await render(<NavigationProgress />);
+    await expect.element(screen.getByText('Loading…', {exact: true})).toBeVisible();
+    await document.fonts.ready;
+    const status = screen.getByRole('status').element();
+    const label = screen.getByText('Loading…', {exact: true}).element();
+    const words = [...label.childNodes].find(node => node.nodeType === Node.TEXT_NODE)!;
+    const range = document.createRange();
+    range.selectNodeContents(words);
+    const style = getComputedStyle(status);
+    const contentLeft =
+      status.getBoundingClientRect().left +
+      Number.parseFloat(style.borderLeftWidth) +
+      Number.parseFloat(style.paddingLeft);
+    expect(range.getBoundingClientRect().left).toBeCloseTo(contentLeft, 1);
   });
 }
 
@@ -86,7 +109,9 @@ for (const mode of READER_MODES) {
         const words = text.getBoundingClientRect();
         expect(words.left - face.left).toBeCloseTo(face.right - words.right, 1);
       } else {
-        expect(button.querySelector('svg')).not.toBeNull();
+        expect(button.querySelector('svg')!.getBoundingClientRect().right).toBeLessThanOrEqual(
+          text.getBoundingClientRect().left
+        );
       }
       for (const status of ['pending', 'complete', 'settled'] as const) {
         await screen.rerender(draw(status));

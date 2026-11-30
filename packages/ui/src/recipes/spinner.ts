@@ -47,7 +47,9 @@ export const spinnerRecipe = defineSlotRecipe({
       alignItems: 'center',
       width: '1em',
       height: '1em',
-      flexShrink: '0'
+      flexShrink: '0',
+      order: '1',
+      'button &': {order: '-1'}
     },
     navigation: {
       position: 'fixed',

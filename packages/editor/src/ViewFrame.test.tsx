@@ -410,17 +410,29 @@ test.each(['loading', 'run-hint'] as const)(
   'only a reader hears a live loading status for the %s placeholder',
   async placeholder => {
     const screen = await render(
-      <ViewFrame
-        cellName="sketch"
-        sandboxOrigin={window.location.origin}
-        pageText={{legend: [], readout: undefined, caption: undefined}}
-        controls={undefined}
-        completedRevision={0}
-        placeholder={placeholder}
-      />
+      <div>
+        <p>Output content edge</p>
+        <ViewFrame
+          cellName="sketch"
+          sandboxOrigin={window.location.origin}
+          pageText={{legend: [], readout: undefined, caption: undefined}}
+          controls={undefined}
+          completedRevision={0}
+          placeholder={placeholder}
+        />
+      </div>
     );
-    // A reader hears the loading status, while the editor's hint stays plain text.
     expect(screen.getByRole('status').query() !== null).toBe(placeholder === 'loading');
+    if (placeholder === 'loading') {
+      const status = screen.getByRole('status').element();
+      const words = document.createTreeWalker(status, NodeFilter.SHOW_TEXT).nextNode()!;
+      const range = document.createRange();
+      range.selectNodeContents(words);
+      expect(range.getBoundingClientRect().left).toBeCloseTo(
+        screen.getByText('Output content edge').element().getBoundingClientRect().left,
+        1
+      );
+    }
   }
 );
 

@@ -82,10 +82,11 @@ start.
 Ordinary labels keep their text and icons in the button's own flex row, including while pending, so
 truncation, wrapping and caller-owned alignment keep the same layout.
 
-`PendingLabel` takes `status="pending"`, `"complete"` or `"settled"`: a leading spinner, a decorative
-check mark or its idle `glyph`, all in the same fixed slot. For a button with a natural icon, pass
-that glyph. Without one, equal room on both sides centers the words. Text statuses outside buttons
-keep their leading indicator slot. Indicators swap without moving the label or neighboring controls.
+`PendingLabel` takes `status="pending"`, `"complete"` or `"settled"`: a spinner, a decorative check mark
+or its idle `glyph`, all in the same fixed slot. Buttons keep the indicator before the words. Pass a
+natural action glyph where one exists. Without one, equal room on both sides centers the words. Text
+statuses outside buttons put the slot after the words, keeping their leading edge flush with nearby
+content. Indicators swap without moving the label or neighboring controls.
 The caller owns the words and announcement. Use `Button`'s `isPending` for ordinary action progress.
 
 ## Copy blocks
