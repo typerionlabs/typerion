@@ -2181,7 +2181,8 @@ function publishCurrentText(
       cellId,
       source: template.source,
       marks: template.marks,
-      notes: template.notes
+      notes: template.notes,
+      headings: template.headings
     })
   );
 }

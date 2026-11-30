@@ -3,7 +3,7 @@ import {lazy, Suspense, useEffect, useId, useRef, useState} from 'react';
 
 import {drawDiagram} from '#/diagramRendering.ts';
 import {createDiagramScheduler} from '#/diagramScheduler.ts';
-import {followTextAnchor} from '#/textAnchors.ts';
+import {followTextAnchor, restoreHeadingFragment} from '#/textAnchors.ts';
 import {fillTextTemplate, listTemplateDiagrams} from '#/textTemplate.ts';
 import type {
   MathDrawing,
@@ -81,7 +81,7 @@ export function ProseSurface({
   'use no memo';
   const namespace = useId();
   const {template, problem} = usePreparedText(source, prepared, mode, onTemplateChange);
-  const root = useTextAnchorNavigation(template, problem);
+  const root = useTextAnchorNavigation(template, problem, marks);
   const prefix = anchorPrefix ?? namespace;
   const displayedParts = mode === 'article' || parts === 'notes' ? parts : undefined;
   const diagrams = useTextDiagrams(template, output, marks, prefix, displayedParts);
@@ -217,8 +217,14 @@ function useTemplatePublication(
   }, [source, template, onTemplateChange]);
 }
 
-function useTextAnchorNavigation(template: ShownTemplate | undefined, problem: string | undefined) {
+function useTextAnchorNavigation(
+  template: ShownTemplate | undefined,
+  problem: string | undefined,
+  marks: TextMarks | undefined
+) {
   const root = useRef<HTMLDivElement>(null);
+  const restored = useRef(new Set<string>());
+  const headingIds = marks?.headingIds;
   useEffect(() => {
     if (template === undefined || problem !== undefined) {
       return;
@@ -230,11 +236,13 @@ function useTextAnchorNavigation(template: ShownTemplate | undefined, problem: s
     const follow = (event: MouseEvent): void => followTextAnchor(event, element);
     element.addEventListener('click', follow);
     const stopTouchReach = attachTouchAnchorReach(element);
+    const stopFragment = restoreHeadingFragment(element, restored.current);
     return () => {
+      stopFragment();
       stopTouchReach();
       element.removeEventListener('click', follow);
     };
-  }, [template, problem]);
+  }, [template, problem, headingIds]);
   return root;
 }
 

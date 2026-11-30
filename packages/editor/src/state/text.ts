@@ -47,15 +47,15 @@ export const textSlice = createSlice({
   reducers: {
     /** The view publishes only the trusted template it is currently displaying. */
     textPrepared: {
-      prepare: ({notebookId, cellId, source, marks, notes}: TextPrepared) => ({
-        payload: {notebookId, cellId, source, marks, notes: notes.map(note => ({id: note.id}))}
+      prepare: ({notebookId, cellId, source, marks, notes, headings}: TextPrepared) => ({
+        payload: {notebookId, cellId, source, marks, notes: notes.map(note => ({id: note.id})), headings}
       }),
       reducer: (state, action: PayloadAction<TextPrepared>) => {
-        const {notebookId, cellId, source, marks, notes} = action.payload;
+        const {notebookId, cellId, source, marks, notes, headings} = action.payload;
         if (state.notebookId !== notebookId || state.removedCellIds[cellId] === true) {
           return;
         }
-        cellsAdapter.setOne(state.cells, {cellId, source, marks, notes});
+        cellsAdapter.setOne(state.cells, {cellId, source, marks, notes, headings});
       }
     },
     textUnprepared: (state, action: PayloadAction<Pick<TextPrepared, 'notebookId' | 'cellId'>>) => {

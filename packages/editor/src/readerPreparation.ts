@@ -16,6 +16,7 @@ import {readReaderPage} from '#/readerPage.ts';
 import {readRunSources} from '#/readerProgram.ts';
 import {describeRunStop, planRun} from '#/runPlan.ts';
 import type {RunSources} from '#/runStates.ts';
+import {resolveHeadingIds} from '#/textTemplate.ts';
 import type {
   DiagramProblem,
   PreparedTextMark,
@@ -146,7 +147,8 @@ export async function prepareArticleText({
     anchorPrefix: id,
     source: template.source,
     marks: template.marks,
-    notes: template.notes
+    notes: template.notes,
+    headings: template.headings
   }));
   return {
     templates,
@@ -174,7 +176,12 @@ export function readReaderParts({
   const {marks, citations, referenceProblems} = text.notebook;
   return {
     text: {
-      templates: readRecord(text.templates, readReaderTemplate),
+      templates: Object.fromEntries(
+        [...text.templates].map(([id, template]) => [
+          id,
+          readReaderTemplate(template, text.notebook.marks.headingIds?.get(id))
+        ])
+      ),
       notebook: {
         marks: readReaderMarks(marks),
         citations: citations.map(({number, source}) => ({number, source: omitAbsentKeys(source)})),
@@ -186,13 +193,16 @@ export function readReaderParts({
   };
 }
 
-function readReaderTemplate({source, html, slots, marks, notes}: PreparedTextTemplate): ReaderTemplate {
+function readReaderTemplate(
+  {source, html, slots, marks, notes}: PreparedTextTemplate,
+  headingIds: readonly string[] | undefined
+): ReaderTemplate {
   return {
     source,
-    html,
+    html: resolveHeadingIds(html, headingIds),
     slots: slots.map(readReaderSlot),
     marks: marks.flatMap(readReaderNoteMark),
-    notes: notes.map(note => ({id: note.id, html: note.html}))
+    notes: notes.map(note => ({id: note.id, html: resolveHeadingIds(note.html, headingIds)}))
   };
 }
 

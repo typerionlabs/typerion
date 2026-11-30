@@ -169,3 +169,9 @@ Typography: "quoted" -- dash --- ellipsis... (c).
 `;
 
 export const ELEMENT_MARKS = {citations: new Map([['paper', 1]]), notes: new Map([['detail', 1]])};
+
+/** Ordered cells cover heading targets without changing the all-elements layout fixture. */
+export const HEADING_LINK_CELLS = [
+  '# Results\n\n[Same cell](#results)\n\n## Results\n\n## Results-1\n\n## **Bold** and `code` &amp; [links](https://example.test)\n\n## Café 中文 Привет\n\n## !!!\n\n## cell-intro\n\n## note-1\n\n## source-1\n\n## book-first-note-ref-1-1\n\n## notebooks-sidebar\n\n## page-load-notice\n\n## Live ${cell.value.count}',
+  '[Earlier cell](#results)\n\n[Later repeat](#results-2)\n\n[Unicode](#café-中文-привет)\n\n[Missing](#missing-heading)\n\nResults\n=======\n\n## Results-1\n\n## heading\n\n## book-note-1'
+] as const;
