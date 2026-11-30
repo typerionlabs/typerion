@@ -15,6 +15,7 @@ const meta = {
       {href: '/account', label: 'Connect your account'}
     ]
   },
+  argTypes: {currentHref: {control: 'select', options: ['/files', '/account']}},
   parameters: {controls: {include: ['label', 'currentHref']}}
 } satisfies Meta<typeof TabNavigation>;
 
