@@ -57,6 +57,17 @@ test('keeps the open panel through the reopen its notebook asked for, and only t
   expect(reduceReopen(reducer(held, panelHoldDropped()), 'pins').panel).toBeUndefined();
 });
 
+test('History belongs to its notebook, across engine reopens but not another notebook or an explicit close', () => {
+  const {reducer} = dependenciesSlice;
+  const panel = {kind: 'history', notebookId: 'pins'} as const;
+  const chosen = reducer(undefined, draftPanelChanged(panel));
+  const reopened = reduceReopen(chosen, 'pins');
+  expect(reopened.panel).toEqual(panel);
+  expect(reduceReopen(reopened, 'pins').panel).toEqual(panel);
+  expect(reduceReopen(reopened, 'another').panel).toBeUndefined();
+  expect(reduceReopen(reducer(reopened, draftPanelChanged(undefined)), 'pins').panel).toBeUndefined();
+});
+
 /*
  * Helpers.
  */

@@ -17,17 +17,23 @@ control chooses the variant at runtime.
 
 ## Tab bars
 
-`TabBar` keeps native radio selection and CSS-switched panels working before hydration. Hover changes
-`text.muted` to `text`, without a second underline or cursor change. Keyboard focus has its own inset
-`focusRing` outline. After hydration, one decorative underline slides with `durations.short` (150 ms)
-and the `out` easing. Reduced motion jumps immediately. The underline uses an `accent` border, which
-maps to a system color under forced colors.
+`TabBar` keeps native radio selection and CSS-switched panels working before hydration. Unselected
+tabs use `hoverTint` and strengthen `text.muted` to `text`, with no hover fill on the selected tab.
+The tint fills the tab's slot through the baseline, with the same fully rounded `radii.control`
+corners as quiet buttons. There is no hover line or fade on selection. Hover is gated to devices
+that hover. Forced colors replace the tint with a dotted neutral contour. Keyboard focus keeps its
+solid inset `focusRing`.
+After hydration, one decorative selection underline slides with `durations.short` (150 ms) and the
+`out` easing. Reduced motion jumps immediately. The selection underline uses an `accent` border,
+which maps to a system color under forced colors.
 
 Each panel takes its own content height, so switching tabs can move the next cell. The bar keeps its
 box throughout the underline's motion. Tabs wrap when space runs out and retain 44 px touch targets
 through the shared invisible touch reach. Selection changes, including native arrow keys and optional
 controlled `value`/`onChange`, reposition the indicator. Resizing jumps to the new geometry. The native
 selected border supplies first paint and the no-script fallback.
+Adjacent tabs have no inline gap. Each owns half the former gap in its padding, except at the
+outer edges, preserving label positions and the bar's box. The underline measures the whole slot.
 
 ## Sheets
 

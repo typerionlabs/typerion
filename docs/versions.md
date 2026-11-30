@@ -79,3 +79,22 @@ Browser quota, profile isolation, cleared site data and eviction still limit rec
 `NotebookStore.versions` remains optional for existing hosts. Hosts implementing it apply the pure
 capture and thinning policies at their authoritative write, and wrappers forward the fourth `save`
 argument. These operations retain authored source, not execution memory or archived rendered results.
+
+## History view
+
+Stores with `versions` get a labelled History control beside the notebook's other tools.
+`DraftPage` starts `open` and the bounded metadata list together. An unknown opening waits for both.
+A newly created notebook keeps its already known editor while only History waits for the list.
+Stores without the capability have no History control.
+The History glyph's `@typerionlabs/ui/history-glyph` entry keeps it out of the reader's static imports.
+
+History uses the existing right panel and its phone sheet. Its fixed-height rows scroll independently
+of the heading and footer. Each visit freezes the visible rows and their relative times, so a save
+cannot move a row under a pointer. Save notifications refresh the cached list for the next visit.
+Dates and exact-time tooltips use `Intl` in the browser's locale and time zone.
+The notebook-scoped panel stays mounted while a replacement prepares and opens its next editor.
+
+Selecting a version previews its source inside the panel without changing or running the live draft.
+Revert saves held edits first, then uses the store's atomic revert through guarded replacement.
+The new head and the replaced draft appear at the top, so reverting again can recover either state.
+Closing History returns to the draft.

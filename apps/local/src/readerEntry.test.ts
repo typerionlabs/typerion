@@ -33,6 +33,8 @@ const AUTHOR_MODULES: readonly RegExp[] = [
   /\/packages\/editor\/src\/EditorProvider\.tsx$/,
   /\/packages\/editor\/src\/NotebookView\.tsx$/,
   /\/packages\/editor\/src\/(?:CellEditor|firstCellExample)\.tsx?$/,
+  /\/packages\/editor\/src\/(?:HistoryPanel|historyDates)\.tsx?$/,
+  /\/packages\/ui\/src\/historyGlyph\.tsx$/,
   /\/packages\/editor\/src\/runCellIdentity\.ts$/,
   /\.stories\.tsx?$/,
   // Imports are captured while a reader is prepared, so their translation never ships to a reader.
