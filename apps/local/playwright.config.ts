@@ -91,7 +91,6 @@ export default defineConfig({
         'runScheduling.spec.ts',
         'barOverflow.spec.ts',
         'largeTable.spec.ts',
-        'narrowing.spec.ts',
         'nativePackages.spec.ts',
         'nativePackageLoad.spec.ts',
         'runaway.spec.ts',
