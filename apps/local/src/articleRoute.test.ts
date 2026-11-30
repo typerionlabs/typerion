@@ -15,6 +15,8 @@ type EmittedChunk = {
   readonly dynamicImports: readonly string[];
 };
 
+type Reach = 'deferred' | 'firstLoad';
+
 /*
  * Constants.
  */
@@ -59,10 +61,23 @@ test(
     expect(roots.length).toBeGreaterThan(0);
     const modules = collectModules(
       chunks,
-      roots.map(([fileName]) => fileName)
+      roots.map(([fileName]) => fileName),
+      'deferred'
     );
     expect(
       [...modules].filter(moduleId => SERVER_ONLY_MODULES.some(pattern => pattern.test(moduleId)))
+    ).toEqual([]);
+    const initial = collectModules(
+      chunks,
+      roots.map(([fileName]) => fileName),
+      'firstLoad'
+    );
+    expect(
+      [...initial].filter(
+        moduleId =>
+          moduleId.endsWith('/packages/editor/src/LibraryIndex.tsx') ||
+          moduleId.endsWith('/packages/library/src/recordedImages.ts')
+      )
     ).toEqual([]);
   },
   BUILD_TIMEOUT_MS
@@ -109,7 +124,8 @@ async function buildClientChunks(): Promise<ReadonlyMap<string, EmittedChunk>> {
  */
 function collectModules(
   chunks: ReadonlyMap<string, EmittedChunk>,
-  roots: readonly string[]
+  roots: readonly string[],
+  reach: Reach
 ): ReadonlySet<string> {
   const pending = new Set(roots);
   const modules = new Set<string>();
@@ -121,7 +137,8 @@ function collectModules(
     for (const moduleId of chunk.moduleIds) {
       modules.add(moduleId.replaceAll('\\', '/'));
     }
-    for (const dependency of [...chunk.imports, ...chunk.dynamicImports]) {
+    const dependencies = reach === 'deferred' ? [...chunk.imports, ...chunk.dynamicImports] : chunk.imports;
+    for (const dependency of dependencies) {
       if (!checkIsOffPathPart(chunks.get(dependency))) {
         pending.add(dependency);
       }

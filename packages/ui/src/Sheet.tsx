@@ -213,8 +213,8 @@ function useSlide({
 }
 
 /**
- * Keeps a covered sheet out of reach, and rests it at its edge at once when it is uncovered while open.
- * A layout effect, so neither shows for a frame. Focus moves in once the sheet is open and uncovered.
+ * Keeps covered and closing content out of reach. Closing content cannot reclaim focus through a late
+ * entry autofocus. An uncovered sheet rests at its edge at once, without a frame of movement.
  * @sideEffect Marks the content inert, scrolls the track and moves focus.
  */
 function useCover({
@@ -242,7 +242,7 @@ function useCover({
   useLayoutEffect(() => {
     const content = contentRef.current;
     if (content !== null) {
-      content.inert = isCovered;
+      content.inert = isCovered || !isOpen;
     }
     const wasCovered = wasCoveredRef.current;
     wasCoveredRef.current = isCovered;

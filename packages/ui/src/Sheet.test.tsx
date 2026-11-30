@@ -157,6 +157,49 @@ test('unmounting an open sheet does not report a close', async () => {
   expect(onExited).not.toHaveBeenCalled();
 });
 
+test('a closing sheet cannot take focus back from a source that has resumed typing', async () => {
+  const onEntered = vi.fn();
+  function Surface({isOpen}: {isOpen: boolean}) {
+    return (
+      <>
+        <textarea aria-label="Source" />
+        <Sheet
+          side="end"
+          isOpen={isOpen}
+          onOpenChange={() => undefined}
+          label={{text: 'Tools'}}
+          onEntered={onEntered}
+        >
+          <Button>Close tools</Button>
+        </Sheet>
+      </>
+    );
+  }
+  const screen = await render(<Surface isOpen />);
+  await vi.waitFor(() => expect(onEntered).toHaveBeenCalledOnce());
+  const content = screen.getByRole('dialog', {name: 'Tools'}).element() as HTMLElement;
+  const track = content.closest('[data-sheet-scroll]');
+  if (track === null) {
+    throw new Error('The sheet has no scroll track.');
+  }
+  // Keep the native exit pending while a late dialog autofocus reaches the retained content.
+  const holdExit = (event: Event): void => event.stopImmediatePropagation();
+  track.addEventListener('scrollend', holdExit, {capture: true});
+  onTestFinished(() => {
+    track.removeEventListener('scrollend', holdExit, {capture: true});
+    track.dispatchEvent(new Event('scrollend'));
+  });
+  await screen.rerender(<Surface isOpen={false} />);
+  expect(content.isConnected).toBe(true);
+  const source = screen.getByRole('textbox', {name: 'Source'});
+  await userEvent.click(source);
+  await userEvent.keyboard('after');
+  content.focus();
+  await userEvent.keyboard(' replacement');
+  await expect.element(source).toHaveValue('after replacement');
+  await expect.element(source).toHaveFocus();
+});
+
 test('widening an open responsive sheet does not report a close', async () => {
   const previous = {width: window.innerWidth, height: window.innerHeight};
   onTestFinished(async () => {

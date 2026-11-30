@@ -1,16 +1,9 @@
 import {ScriptOnce, useRouterState} from '@tanstack/react-router';
-import {createBrowserStore, LibraryIndex} from '@typerionlabs/editor/app';
+import {createBrowserStore} from '@typerionlabs/editor/app';
 import type {EditorHost} from '@typerionlabs/editor/app';
 import {computePageTitle} from '@typerionlabs/editor/page-title';
-import {
-  computeIndexSections,
-  createLibraryResolver,
-  LIBRARY_NODES,
-  LIBRARY_SECTIONS,
-  searchLibraryNodes
-} from '@typerionlabs/library';
+import {createLibraryResolver, LIBRARY_NODES, searchLibraryNodes} from '@typerionlabs/library';
 import {parsePackageStores} from '@typerionlabs/runtime/package-stores';
-import {createElement} from 'react';
 import * as v from 'valibot';
 
 import {computeSandboxOrigin} from '#/lib/origins.ts';
@@ -67,13 +60,7 @@ export function createLocalHost(navigate: EditorHost['navigate']): EditorHost {
     packageStores: readPackageStores(),
     runtimeFilesOrigin: readRuntimeFilesOrigin(),
     resolve: createLibraryResolver(),
-    searchImportableNodes: async query => searchLibraryNodes(LIBRARY_NODES, query),
-    slots: {
-      frontPage: createElement(LibraryIndex, {
-        sections: computeIndexSections(LIBRARY_SECTIONS, LIBRARY_NODES),
-        Script: ScriptOnce
-      })
-    }
+    searchImportableNodes: async query => searchLibraryNodes(LIBRARY_NODES, query)
   };
 }
 
