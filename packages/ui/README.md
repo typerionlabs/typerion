@@ -19,10 +19,10 @@ control chooses the variant at runtime.
 
 `TabBar` keeps native radio selection and CSS-switched panels working before hydration. Unselected
 tabs use `hoverTint` and strengthen `text.muted` to `text`, with no hover fill on the selected tab.
-This review branch compares fully rounded `radii.control` corners with sharp corners, both filling
-the slot through the baseline. `TINT_SHAPE` in `TabBar.tsx` picks the default. There is no hover line
-or fade on selection. Hover is gated to devices that hover. Forced colors replace the tint with a
-dotted neutral contour. Keyboard focus keeps its solid inset `focusRing`.
+The tint fills the tab's slot through the baseline, with the same fully rounded `radii.control`
+corners as quiet buttons. There is no hover line or fade on selection. Hover is gated to devices
+that hover. Forced colors replace the tint with a dotted neutral contour. Keyboard focus keeps its
+solid inset `focusRing`.
 After hydration, one decorative selection underline slides with `durations.short` (150 ms) and the
 `out` easing. Reduced motion jumps immediately. The selection underline uses an `accent` border,
 which maps to a system color under forced colors.

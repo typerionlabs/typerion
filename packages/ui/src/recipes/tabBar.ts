@@ -77,7 +77,6 @@ export const tabBarRecipe = defineSlotRecipe({
       borderBlockEndColor: 'transparent',
       cursor: 'default',
       borderRadius: 'control',
-      '[data-tab-tint-shape="sharp"] &': {borderRadius: '0'},
       '&:not(:has(input:checked))': {
         ':not([data-placed]) > &': {_nativeHover: HOVER_FEEDBACK},
         _hover: HOVER_FEEDBACK

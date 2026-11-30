@@ -25,13 +25,6 @@ export type TabBarProps<Value extends string> = {
 };
 
 /*
- * Constants.
- */
-
-/** Review choice: both tints fill the slot, with the button radius or square corners. */
-const TINT_SHAPE = 'rounded';
-
-/*
  * Components.
  */
 
@@ -58,7 +51,7 @@ export function TabBar<Value extends string>({
   }
   const classes = tabBar();
   return (
-    <div className={classes.root} data-tab-tint-shape={TINT_SHAPE}>
+    <div className={classes.root}>
       <div ref={barRef} className={classes.bar} role="radiogroup" aria-label={label}>
         {tabs.map((tab, index) => (
           <label
