@@ -67,12 +67,15 @@ export function NavigationProgress() {
 /** Keeps status indicators in place, balancing iconless labels inside buttons. */
 export function PendingLabel({status, glyph, children}: PendingLabelProps) {
   const classes = spinner();
+  const indicator = status === 'complete' ? checkGlyph : glyph;
   return (
     <span className={classes.label} data-has-glyph={glyph !== undefined || undefined}>
       <span className={classes.indicator} aria-hidden="true">
-        {status === 'pending' && <Spinner />}
-        {status === 'complete' && <Icon glyph={checkGlyph} size="text" />}
-        {status === 'settled' && glyph !== undefined && <Icon glyph={glyph} size="text" />}
+        {status === 'pending' ? (
+          <Spinner />
+        ) : (
+          indicator !== undefined && <Icon glyph={indicator} size="text" />
+        )}
       </span>
       {children}
     </span>
