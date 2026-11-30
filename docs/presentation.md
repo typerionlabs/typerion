@@ -29,6 +29,9 @@ through `variant`, not these compositions.
 `TabNavigation` uses `TabBar`'s recipe for page links. Pass `label`, `links` and `currentHref`.
 It renders a navigation landmark with real anchors and `aria-current="page"`, not a panel selector.
 Selection is visible before hydration. Hover, keyboard focus and touch targets match the panel tabs.
+After hydration both components use the same square-ended indicator and placement hook. Keep page
+navigation mounted across route changes so the underline slides, including on Back and Forward.
+Reduced motion removes the slide. A `LinkProvider` supplies client navigation and intent preloading.
 
 ## Icon names
 
