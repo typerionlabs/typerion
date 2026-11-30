@@ -1,6 +1,9 @@
 import {createTextMarkdown, parseTextCell, splitTextCell} from '@typerionlabs/format/cells';
 import type {TextPlaceholder, TextSegment} from '@typerionlabs/format/cells';
+import {checkGlyph, Icon} from '@typerionlabs/ui';
 import {link} from '@typerionlabs/ui/recipes';
+import {createElement} from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
 
 import {escapeHtml} from '#/textTemplate.ts';
 import type {
@@ -12,6 +15,7 @@ import type {
 } from '#/textTemplate.ts';
 import {parseIsSafeTextUrl, normalizeTextUrl} from '#/textUrls.ts';
 import type {ReadCodeLanguage} from '#/types/readCode.ts';
+import {css} from '#styled-system/css/index.js';
 
 /*
  * Types.
@@ -61,6 +65,19 @@ const MERMAID_PLAIN_LINK = /(?:-{2,}|={2,}|-\.+-)>?/uy;
 const MERMAID_VALUE_PROBLEM =
   'Live Mermaid values work in plain quoted flowchart node labels, as in name["${…}"].';
 const PROSE_LINK_CLASS = link({variant: 'prose'});
+const TASK_CHECKBOX_MARK_CLASS = css({
+  width: 'checkbox.mark',
+  height: 'checkbox.mark',
+  color: 'onAccent',
+  _highContrast: {color: 'surface'}
+});
+const TASK_CHECKBOX_MARK = renderToStaticMarkup(
+  createElement(
+    'span',
+    {className: 'task-list-box', 'aria-hidden': true},
+    createElement(Icon, {glyph: checkGlyph, className: `${TASK_CHECKBOX_MARK_CLASS} task-list-mark`})
+  )
+);
 const CODE_LANGUAGES: Readonly<Record<string, ReadCodeLanguage>> = {
   ts: 'ts',
   typescript: 'ts',
@@ -87,6 +104,52 @@ export async function renderTextTemplate(
   lastFormulas: readonly (MathDrawing | null)[] = []
 ): Promise<PreparedTextTemplate> {
   const renderer = createTextMarkdown();
+  // Strip task markers before inline parsing so reference definitions cannot claim `[x]`.
+  renderer.core.ruler.before('inline', 'task_markers', state => {
+    for (let index = 2; index < state.tokens.length; index += 1) {
+      const token = state.tokens[index]!;
+      const item = state.tokens[index - 2]!;
+      if (
+        token.type !== 'inline' ||
+        state.tokens[index - 1]!.type !== 'paragraph_open' ||
+        item.type !== 'list_item_open' ||
+        !/^\[[ xX]\](?:[ \t\n]|$)/u.test(token.content)
+      ) {
+        continue;
+      }
+      item.attrSet('class', 'task-list-item');
+      item.attrSet('data-task-checked', String(token.content[1] !== ' '));
+      token.content = token.content.slice(3).replace(/^[ \t]/u, '');
+    }
+  });
+  renderer.core.ruler.after('inline', 'task_checkboxes', state => {
+    for (let index = 2; index < state.tokens.length; index += 1) {
+      const token = state.tokens[index]!;
+      const item = state.tokens[index - 2]!;
+      const checked = item.attrGet('data-task-checked');
+      if (token.type !== 'inline' || checked === null) {
+        continue;
+      }
+      const label = new state.Token('label_open', 'label', 1);
+      label.attrSet('class', 'task-list-label');
+      const checkbox = new state.Token('task_checkbox', 'input', 0);
+      checkbox.attrSet('type', 'checkbox');
+      checkbox.attrSet('disabled', '');
+      if (checked === 'true') {
+        checkbox.attrSet('checked', '');
+        label.attrSet('data-selected', '');
+      }
+      const mark = new state.Token('html_inline', '', 0);
+      mark.content = TASK_CHECKBOX_MARK;
+      token.children = [
+        label,
+        checkbox,
+        mark,
+        ...(token.children ?? []),
+        new state.Token('label_close', 'label', -1)
+      ];
+    }
+  });
   renderer.renderer.rules.table_open = (tokens, index, options, _env, self) => {
     tokens[index]!.attrSet('tabindex', '0');
     return self.renderToken(tokens, index, options);

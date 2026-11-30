@@ -1,12 +1,10 @@
 import type {NotebookVersion} from '#/types/host.ts';
+import {assertNotebookVersionLimit, DENSE_VERSION_COUNT, MAX_NOTEBOOK_VERSIONS} from '#/versionLimit.ts';
 
 /*
  * Constants.
  */
 
-export const MAX_NOTEBOOK_VERSIONS = 25;
-
-const DENSE_VERSION_COUNT = 8;
 const OLDER_RANGE_RESERVE = 4;
 const HOUR_MS = 60 * 60 * 1_000;
 const DAY_MS = 24 * HOUR_MS;
@@ -32,9 +30,7 @@ export function thinNotebookVersions(
   versions: readonly NotebookVersion[],
   {limit = MAX_NOTEBOOK_VERSIONS}: {readonly limit?: number} = {}
 ): readonly NotebookVersion[] {
-  if (!Number.isSafeInteger(limit) || limit < DENSE_VERSION_COUNT + 2) {
-    throw new RangeError('The notebook version limit must be a safe integer of at least 10.');
-  }
+  assertNotebookVersionLimit(limit);
   if (versions.length <= limit) {
     return versions;
   }

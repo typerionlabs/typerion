@@ -9,7 +9,7 @@ import {createDraftSaver} from '#/draftSaver.ts';
 import type {SaveState} from '#/draftSaver.ts';
 import {StoreRefusal} from '#/storeRefusal.ts';
 import {AUTOMATIC_VERSION_INTERVAL_MS} from '#/versionCapture.ts';
-import {MAX_NOTEBOOK_VERSIONS} from '#/versionThinning.ts';
+import {MAX_NOTEBOOK_VERSIONS} from '#/versionLimit.ts';
 import {computeNotebookHistoryDigest} from '#/versionTransfer.ts';
 
 /*
