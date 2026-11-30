@@ -98,5 +98,8 @@ export const EveryElement: Story = {
       await canvas.findByRole('checkbox', {name: 'Unchecked task with strong text'})
     ).toBeDisabled();
     await expect(await canvas.findByRole('checkbox', {name: 'Checked task with a guide link'})).toBeChecked();
+    await waitFor(() => expect(canvas.getAllByRole('img', {name: /diagram$/})).toHaveLength(2), {
+      timeout: 30_000
+    });
   }
 };

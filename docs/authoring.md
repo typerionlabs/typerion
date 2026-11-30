@@ -119,9 +119,11 @@ The parser is `markdown-it`'s default preset with `html: false`, `linkify: true`
 `typographer: true`, with no plugins. It supports headings 1–6, paragraphs, emphasis, strikethrough,
 inline and block code, links and reference links, autolinks, nested ordered and unordered lists,
 blockquotes, horizontal rules, tables, images, escapes, and hard and soft breaks. A small core rule
-renders task-list markers as disabled, labelled checkboxes. Their checked state comes only from the
-source. Nested and mixed lists keep plain items' markers. Notes, citations, formulas, live values and
-Mermaid and Graphviz diagrams are Typerion's own extensions. Cell links use ordinary Markdown links.
+renders task-list markers as disabled, labelled checkboxes. The visible box uses `ui`'s checkbox tokens
+and `Icon`, prepared as markup with no reader script. Its checked state comes only from the source.
+Nested and mixed lists keep plain items' markers. Formulas scroll without clipping task boxes.
+Notes, citations, formulas, live values and Mermaid and Graphviz diagrams are Typerion's own extensions.
+Cell links use ordinary Markdown links.
 
 Code examples in TypeScript, JavaScript, Python, R, SQL, Markdown, CSV, HTML and CSS use the reader's
 existing Shiki highlighter during preparation. Unknown fence languages and indented code stay plain.

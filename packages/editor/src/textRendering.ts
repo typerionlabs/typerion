@@ -1,6 +1,9 @@
 import {createTextMarkdown, parseTextCell, splitTextCell} from '@typerionlabs/format/cells';
 import type {TextPlaceholder, TextSegment} from '@typerionlabs/format/cells';
+import {checkGlyph, Icon} from '@typerionlabs/ui';
 import {link} from '@typerionlabs/ui/recipes';
+import {createElement} from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
 
 import {escapeHtml} from '#/textTemplate.ts';
 import type {
@@ -12,6 +15,7 @@ import type {
 } from '#/textTemplate.ts';
 import {parseIsSafeTextUrl, normalizeTextUrl} from '#/textUrls.ts';
 import type {ReadCodeLanguage} from '#/types/readCode.ts';
+import {css} from '#styled-system/css/index.js';
 
 /*
  * Types.
@@ -61,6 +65,19 @@ const MERMAID_PLAIN_LINK = /(?:-{2,}|={2,}|-\.+-)>?/uy;
 const MERMAID_VALUE_PROBLEM =
   'Live Mermaid values work in plain quoted flowchart node labels, as in name["${…}"].';
 const PROSE_LINK_CLASS = link({variant: 'prose'});
+const TASK_CHECKBOX_MARK_CLASS = css({
+  width: 'checkbox.mark',
+  height: 'checkbox.mark',
+  color: 'onAccent',
+  _highContrast: {color: 'surface'}
+});
+const TASK_CHECKBOX_MARK = renderToStaticMarkup(
+  createElement(
+    'span',
+    {className: 'task-list-box', 'aria-hidden': true},
+    createElement(Icon, {glyph: checkGlyph, className: `${TASK_CHECKBOX_MARK_CLASS} task-list-mark`})
+  )
+);
 const CODE_LANGUAGES: Readonly<Record<string, ReadCodeLanguage>> = {
   ts: 'ts',
   typescript: 'ts',
@@ -120,10 +137,14 @@ export async function renderTextTemplate(
       checkbox.attrSet('disabled', '');
       if (checked === 'true') {
         checkbox.attrSet('checked', '');
+        label.attrSet('data-selected', '');
       }
+      const mark = new state.Token('html_inline', '', 0);
+      mark.content = TASK_CHECKBOX_MARK;
       token.children = [
         label,
         checkbox,
+        mark,
         ...(token.children ?? []),
         new state.Token('label_close', 'label', -1)
       ];

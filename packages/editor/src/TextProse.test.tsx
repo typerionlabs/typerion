@@ -29,6 +29,8 @@ test('renders every Markdown element with one heading scale, visible list marker
         </section>
       </main>
     );
+    await expect.element(screen.getByRole('img', {name: 'flowchart diagram'})).toBeVisible();
+    await expect.element(screen.getByRole('img', {name: 'Graphviz diagram'})).toBeVisible();
     const root = screen.container.querySelector<HTMLElement>('[data-text-prose]')!;
     for (const width of [1024, 320]) {
       await page.viewport(width, 900);
@@ -84,7 +86,7 @@ test('task checkboxes stay named, immutable and aligned with the first line in e
   const previous = {width: innerWidth, height: innerHeight};
   onTestFinished(() => page.viewport(previous.width, previous.height));
   const source =
-    '- [ ] **Review** ${count} observations with a long explanation that wraps across several lines on a phone\n- [x] Read the [guide](https://example.test/task)\n  - [X] Nested task\n  - Plain child\n- Plain sibling\n\n- [ ] Loose task\n\n  Second paragraph.\n\n[x]: https://example.test/not-a-task-link';
+    '- [ ] **Review** ${count} observations $x^2$ with a long explanation that wraps across several lines on a phone\n- [x] Read the [guide](https://example.test/task)\n  - [X] Nested task\n  - Plain child\n- Plain sibling\n\n- [ ] Loose task\n\n  Second paragraph.\n\n[x]: https://example.test/not-a-task-link';
   const prepared = await renderTextTemplate(source);
   for (const Prose of [TextProse, ArticleProse]) {
     const screen = await render(
@@ -101,9 +103,10 @@ test('task checkboxes stay named, immutable and aligned with the first line in e
       await page.viewport(width, 900);
       const label = input.closest('label')!;
       const firstLine = label.getClientRects()[0]!;
-      const box = input.getBoundingClientRect();
+      const box = label.querySelector('.task-list-box')!.getBoundingClientRect();
       expect(box.top).toBeGreaterThanOrEqual(firstLine.top - 4);
       expect(box.bottom).toBeLessThanOrEqual(firstLine.bottom + 4);
+      expect(box.left).toBeGreaterThanOrEqual(label.closest('li')!.getBoundingClientRect().left);
       expect(getComputedStyle(label.closest('li')!).listStyleType).toBe('none');
       const plain = [...screen.container.querySelectorAll('li')].find(
         item => item.textContent === 'Plain child'
