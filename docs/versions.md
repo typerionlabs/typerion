@@ -38,6 +38,7 @@ By default, keep at most 25: the newest eight, the oldest and the newest own-wor
 `MAX_NOTEBOOK_VERSIONS = 25` policy. The limit must be a safe integer of at least ten, enough for the
 dense tail and both pins. `createBrowserStore({versionLimit})` accepts the same limit and defaults to 25.
 No production caller opts into a larger browser cap yet.
+The browser prepares its thinning policy before opening a history write transaction, not during ordinary reading.
 
 Choose the newest remaining representative per UTC hour in the last day, day in the last week, or
 Monday-based week beyond that, reserving up to four daily and four weekly slots within the supplied cap.
@@ -122,6 +123,7 @@ The native browser store supplies optional
 `versions.clear(scope: string | readonly string[]): Promise<NotebookVersionAnswer<void>>`.
 One id clears one notebook's history. An array clears the complete supplied set atomically.
 A host resolves its own tags to ids under its existing mutation locks. Core reads no host tags.
+The erasure implementation, `browserHistoryClear.ts`, loads only when clear is called.
 
 Clear deletes all metadata and source records for those ids, leaving drafts, saved tokens, recovery
 journals and unrelated history unchanged. It also writes content-free, durable seals outside the

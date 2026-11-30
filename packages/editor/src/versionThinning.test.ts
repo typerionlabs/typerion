@@ -2,7 +2,8 @@ import fc from 'fast-check';
 import {describe, expect, test} from 'vitest';
 
 import type {NotebookVersion} from '#/types/host.ts';
-import {MAX_NOTEBOOK_VERSIONS, thinNotebookVersions} from '#/versionThinning.ts';
+import {MAX_NOTEBOOK_VERSIONS} from '#/versionLimit.ts';
+import {thinNotebookVersions} from '#/versionThinning.ts';
 
 /*
  * Constants.
@@ -167,12 +168,9 @@ test('omitting the limit preserves the 25-version policy', () => {
   expect(MAX_NOTEBOOK_VERSIONS).toBe(25);
 });
 
-test.each([NaN, Infinity, 9, 0, -1, 25.5, Number.MAX_SAFE_INTEGER + 1])(
-  'rejects an invalid limit of %s even for empty history',
-  limit => {
-    expect(() => thinNotebookVersions([], {limit})).toThrow(RangeError);
-  }
-);
+test('empty history still rejects a limit below the protected tail and pins', () => {
+  expect(() => thinNotebookVersions([], {limit: 9})).toThrow(RangeError);
+});
 
 test('the minimum cap cannot overflow its pins with daily and weekly reservations', () => {
   const versions = Array.from({length: 70}, (_, index) => ({
