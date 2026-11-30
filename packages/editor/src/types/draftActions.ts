@@ -110,17 +110,23 @@ export type DraftPanelProps = {
   readonly onClose: () => void;
 };
 
+export type HistoryVersionSlotProps = {
+  readonly draft: DraftIdentity;
+  readonly versionId: string | undefined;
+  /** Stable across preview, back and metadata refresh. Changes when History opens a new visit. */
+  readonly visit: number;
+};
+
 export type DraftSlots = {
   /** Reserves the host's primary control before the notebook exposes an action API. */
   readonly pendingDraftAction?: (draft: DraftIdentity) => PageAction | undefined;
   /** The page trigger toggles `draftPanel`, whose mounted component keeps its state. */
   readonly draftAction?: (api: DraftActionApi, togglePanel: () => void) => PageAction | undefined;
   readonly draftPanel?: ComponentType<DraftPanelProps>;
-  /** Inline text in History's existing second line. The component owns its accessible description. */
-  readonly historyVersionMarker?: ComponentType<{
-    readonly draft: DraftIdentity;
-    readonly versionId: string | undefined;
-  }>;
+  /** Passive inline content. Return nothing for an unmarked row. The component owns its description. */
+  readonly historyVersionMarker?: ComponentType<HistoryVersionSlotProps>;
+  /** Additional plain text for the row's tooltip. Return `undefined` when there is no contribution. */
+  readonly historyVersionTooltip?: (props: HistoryVersionSlotProps) => string | undefined;
 };
 
 /** The open editor's `DraftActionApi` for a notebook in a store, or `undefined` when none is open. */

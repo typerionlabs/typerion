@@ -41,3 +41,19 @@ it modeled failed-input gating and live controls incorrectly, with no demonstrat
 Each fresh Node worker replays at most 500 sequences from the same stream. On failure it shrinks and
 prints the sequence and exact `--path` replay command. Keep the thin transport stand-in aligned with
 `NotebookView` and the runtime when their admission or delivery contracts change.
+
+## History host slots
+
+`historyVersionMarker` receives `{draft, versionId, visit}`. An undefined `versionId` names Current draft.
+Render passive content, or nothing for an unmarked row. Keep the glyph non-shrinking inside the slot,
+and let its text truncate. The slot reserves at least `icon.xs`; marked rows give the actor the remaining
+room without changing unmarked rows or their 64 px height.
+
+`historyVersionTooltip` receives the same context and returns cached plain text or `undefined`.
+Retained rows append it to their exact-date tooltip. Current draft shows only the contribution.
+The existing row remains the only focus and touch target. Marker contents still own their accessible
+description.
+
+`visit` stays stable through preview, Back and metadata refresh, and changes on the next opening.
+It is the mounted editor's counter, not a global identifier. Scope retained host snapshots to the draft
+and controller lifetime as well as the visit.

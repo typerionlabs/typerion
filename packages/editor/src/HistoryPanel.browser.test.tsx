@@ -14,10 +14,11 @@ import {readVersionValue} from '#/browserStore.fixture.ts';
 import {DraftPage} from '#/DraftPage.tsx';
 import {createHistoryDraft} from '#/history.fixture.ts';
 import {createHistoryCapacityDraft, HISTORY_CAPACITY} from '#/historyCapacity.fixture.ts';
+import {HistoryMarkerContents} from '#/HistoryMarkerContents.fixture.tsx';
 import {HistoryContext, HistoryPanel} from '#/HistoryPanel.tsx';
 import {forgetFreshNotebook, markFreshNotebook} from '#/lib/freshNotebooks.ts';
+import type {DraftSlots, HistoryVersionSlotProps} from '#/types/draftActions.ts';
 import type {NotebookVersion, NotebookVersionAnswer} from '#/types/host.ts';
-import type {DraftIdentity} from '#/types/host.ts';
 import {resizeViewport} from '#/viewport.fixture.ts';
 
 /*
@@ -27,6 +28,10 @@ import {resizeViewport} from '#/viewport.fixture.ts';
 const WAIT_MS = 30_000;
 const DISPLAY_LABEL = '<Agent> with a very long registered name '.repeat(8);
 const MARKER_LABEL = 'Published';
+const MARKED_VERSION_ID = '3';
+const TOOLTIP_NOTE = 'Retained copy';
+// The widest twelve-hour clock leaves the actor the least room beside a marker.
+const WIDEST_CLOCK_CAPTURED_AT = new Date('2026-11-30T00:28:00').getTime();
 
 /*
  * Tests.
@@ -130,20 +135,23 @@ test('opening metadata fills History even while the separate list is still pendi
   pending.resolve({kind: 'ok', value: versions});
 });
 
-test.each([1700, 320, 232])('labels and markers keep identical row boxes at %i px', async width => {
+test.each([1700, 390, 320, 232])('labels and markers keep identical row boxes at %i px', async width => {
   await resizeViewport(width);
   const fixture = await createHistoryDraft(3);
   onTestFinished(async () => {
     await fixture.store.remove(fixture.id);
   });
-  const versions = await readVersionValue(fixture.store.versions!.list(fixture.id));
+  const versions = (await readVersionValue(fixture.store.versions!.list(fixture.id))).map(version => ({
+    ...version,
+    capturedAt: WIDEST_CLOCK_CAPTURED_AT
+  }));
   const client = new QueryClient();
   onTestFinished(() => client.clear());
-  const tree = (decoration: 'plain' | 'labelled') => (
+  const tree = (decoration: 'plain' | 'actors' | 'labelled') => (
     <AppProvider
       host={{
         ...fixture.host,
-        slots: decoration === 'plain' ? undefined : {historyVersionMarker: HistoryMarker}
+        slots: decoration === 'labelled' ? {historyVersionMarker: HistoryMarker} : undefined
       }}
       queryClient={client}
     >
@@ -184,6 +192,22 @@ test.each([1700, 320, 232])('labels and markers keep identical row boxes at %i p
     const {x, y, width, height} = element.getBoundingClientRect();
     return {x, y, width, height};
   });
+  await screen.rerender(tree('actors'));
+  await expect.element(rows.first()).toHaveAccessibleDescription(new RegExp('<Agent>'));
+  await vi.waitFor(() =>
+    expect(
+      document.querySelector('[data-history]')!.closest('section')!.getBoundingClientRect().right
+    ).toBeLessThanOrEqual(window.innerWidth)
+  );
+  const unmarkedGeometry = () =>
+    rows
+      .elements()
+      .slice(1)
+      .map(element => {
+        const actor = element.querySelector('[data-history-actor]')!;
+        return [actor.previousElementSibling!, actor].map(part => part.getBoundingClientRect().toJSON());
+      });
+  const unmarkedBoxes = unmarkedGeometry();
   await screen.rerender(tree('labelled'));
   await expect.element(rows.first()).toHaveAccessibleDescription(new RegExp(MARKER_LABEL));
   await expect.element(rows.first()).toHaveAccessibleDescription(new RegExp('<Agent>'));
@@ -209,10 +233,67 @@ test.each([1700, 320, 232])('labels and markers keep identical row boxes at %i p
   expect(getComputedStyle(label).textOverflow).toBe('ellipsis');
   const clock = label.previousElementSibling!;
   expect(clock.scrollWidth).toBe(clock.clientWidth);
+  expect(unmarkedGeometry()).toEqual(unmarkedBoxes);
+  const slot = label.nextElementSibling!;
+  const glyph = slot.querySelector('svg')!;
+  const slotBox = slot.getBoundingClientRect();
+  const glyphBox = glyph.getBoundingClientRect();
+  const textBox = glyph.nextElementSibling!.getBoundingClientRect();
+  expect(glyphBox.width).toBe(12);
+  expect(slotBox.width).toBeGreaterThanOrEqual(glyphBox.width);
+  expect(glyphBox.right).toBeLessThanOrEqual(slotBox.right);
+  expect(textBox.left).toBeGreaterThanOrEqual(glyphBox.right);
+  expect(textBox.right).toBeLessThanOrEqual(slotBox.right);
   expect(document.documentElement.scrollWidth).toBe(window.innerWidth);
   await expect
     .element(screen.getByRole('button', {name: `Current draft ${MARKER_LABEL}`, exact: true}))
     .toHaveAccessibleDescription(MARKER_LABEL);
+});
+
+test('row hints follow the same frozen visit through preview, back and reopening History', async () => {
+  const marker = {versionId: MARKED_VERSION_ID as string | undefined};
+  const snapshots = new Map<number, {readonly versionId: string | undefined}>();
+  const readSnapshot = (visit: number) => {
+    const previous = snapshots.get(visit);
+    if (previous !== undefined) {
+      return previous;
+    }
+    const next = {versionId: marker.versionId};
+    snapshots.set(visit, next);
+    return next;
+  };
+  const {screen} = await openHistory(3, {
+    historyVersionMarker: ({versionId, visit}) =>
+      readSnapshot(visit).versionId === versionId ? <span>{MARKER_LABEL}</span> : undefined,
+    historyVersionTooltip: ({versionId, visit}) =>
+      readSnapshot(visit).versionId === versionId ? TOOLTIP_NOTE : undefined
+  });
+  const rows = screen.getByRole('button', {name: /^Version,/});
+  const current = screen.getByRole('button', {name: /^Current draft/});
+  const first = rows.first();
+  await expect.element(first.getByText(MARKER_LABEL)).toBeVisible();
+  await userEvent.hover(first);
+  await expect.element(page.getByRole('tooltip', {includeHidden: true})).toMatchTextContent(TOOLTIP_NOTE);
+  await userEvent.unhover(first);
+  await expect.element(page.getByRole('tooltip', {includeHidden: true})).not.toBeInTheDocument();
+  current.element().focus();
+  await userEvent.keyboard('{Tab}');
+  await expect.element(first).toHaveFocus();
+  await expect.element(page.getByRole('tooltip', {includeHidden: true})).toMatchTextContent(TOOLTIP_NOTE);
+  await userEvent.keyboard('{Enter}');
+  const back = screen.getByRole('button', {name: 'Back to history'});
+  await expect.element(back).toBeVisible();
+  marker.versionId = undefined;
+  await back.click();
+  await expect.element(first).toHaveFocus();
+  await expect.element(first.getByText(MARKER_LABEL)).toBeVisible();
+  await expect.element(current.getByText(MARKER_LABEL)).not.toBeInTheDocument();
+  await screen.getByRole('button', {name: 'Close panel', exact: true}).click();
+  await screen.getByRole('button', {name: 'History', exact: true}).click();
+  await expect.element(current).toHaveAccessibleName(`Current draft ${MARKER_LABEL}`);
+  await expect.element(first.getByText(MARKER_LABEL)).not.toBeInTheDocument();
+  await userEvent.hover(current);
+  await expect.element(page.getByRole('tooltip', {includeHidden: true})).toHaveTextContent(TOOLTIP_NOTE);
 });
 
 test('keyboard previews inert source, returns to the row, restores and recovers the previous draft', async () => {
@@ -455,13 +536,14 @@ test('a 320 px sheet truncates long titles and cell names while source scrolls i
  * Helpers.
  */
 
-function HistoryMarker({draft, versionId}: {draft: DraftIdentity; versionId: string | undefined}) {
-  return draft.store.versions !== undefined && (versionId === undefined || versionId === '3') ? (
-    <span aria-label={MARKER_LABEL}>{MARKER_LABEL}</span>
+function HistoryMarker({draft, versionId}: HistoryVersionSlotProps) {
+  return draft.store.versions !== undefined &&
+    (versionId === undefined || versionId === MARKED_VERSION_ID) ? (
+    <HistoryMarkerContents label={MARKER_LABEL} />
   ) : undefined;
 }
 
-async function openHistory(count: number) {
+async function openHistory(count: number, slots?: DraftSlots) {
   await resizeViewport(1700);
   const fixture = await (count === HISTORY_CAPACITY
     ? createHistoryCapacityDraft()
@@ -473,7 +555,7 @@ async function openHistory(count: number) {
   onTestFinished(() => client.clear());
   const screen = await render(
     <StrictMode>
-      <AppProvider host={fixture.host} queryClient={client}>
+      <AppProvider host={slots === undefined ? fixture.host : {...fixture.host, slots}} queryClient={client}>
         <AppShell currentId={fixture.id}>
           <DraftPage id={fixture.id} />
         </AppShell>

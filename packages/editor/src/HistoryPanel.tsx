@@ -157,6 +157,7 @@ export function HistoryPanel({
           answer={visit.answer}
           draft={{notebookId, store}}
           dates={dates}
+          visit={history?.visit}
           onClose={onClose}
           onSelect={version => {
             setSelected(version);
@@ -274,16 +275,19 @@ function HistoryRows({
   answer,
   dates,
   draft,
+  visit = 0,
   onClose,
   onSelect
 }: {
   readonly answer: HistoryAnswer | undefined;
   readonly dates: HistoryDates;
   readonly draft: DraftIdentity;
+  readonly visit: number | undefined;
   readonly onClose: () => void;
   readonly onSelect: (version: NotebookVersion) => void;
 }) {
-  const Marker = useApp().host.slots?.historyVersionMarker;
+  const slots = useApp().host.slots;
+  const Marker = slots?.historyVersionMarker;
   const descriptionId = useId();
   if (answer === undefined) {
     return null;
@@ -291,34 +295,39 @@ function HistoryRows({
   if (answer.kind === 'refused') {
     return <AlertNotice>{answer.message}</AlertNotice>;
   }
+  const currentTooltip = slots?.historyVersionTooltip?.({draft, versionId: undefined, visit});
+  const currentRow = (
+    <Button
+      variant="quiet"
+      className={row}
+      aria-current="true"
+      aria-labelledby={`${descriptionId}-current-label`}
+      aria-describedby={Marker === undefined ? undefined : `${descriptionId}-current`}
+      onPress={onClose}
+    >
+      <span className={rowTime} id={`${descriptionId}-current-label`}>
+        <span>Current draft</span>
+        {Marker !== undefined && (
+          <span className={`${note} ${markerSlot}`} id={`${descriptionId}-current`} data-history-marker>
+            <Marker draft={draft} versionId={undefined} visit={visit} />
+          </span>
+        )}
+      </span>
+    </Button>
+  );
   return (
     <div className={groups}>
-      <Button
-        variant="quiet"
-        className={row}
-        aria-current="true"
-        aria-labelledby={`${descriptionId}-current-label`}
-        aria-describedby={Marker === undefined ? undefined : `${descriptionId}-current`}
-        onPress={onClose}
-      >
-        <span className={rowTime} id={`${descriptionId}-current-label`}>
-          <span>Current draft</span>
-          {Marker !== undefined && (
-            <span className={`${note} ${detailText}`} id={`${descriptionId}-current`}>
-              <Marker draft={draft} versionId={undefined} />
-            </span>
-          )}
-        </span>
-      </Button>
+      {currentTooltip === undefined ? currentRow : <Tooltip label={currentTooltip}>{currentRow}</Tooltip>}
       {dates.groups(answer.value).map((group, groupIndex) => (
         <section key={`${group.key}:${groupIndex}`} aria-label={group.label}>
           <h3 className={dayHeading}>{group.label}</h3>
           <ul className={list}>
             {group.versions.map(version => {
               const time = dates.row(version.capturedAt);
+              const extra = slots?.historyVersionTooltip?.({draft, versionId: version.id, visit});
               return (
                 <li key={version.id}>
-                  <Tooltip label={time.exact}>
+                  <Tooltip label={extra === undefined ? time.exact : `${time.exact}\n${extra}`}>
                     <Button
                       variant="quiet"
                       className={row}
@@ -337,11 +346,13 @@ function HistoryRows({
                             {version.reason === 'revert' ? ' · Restored' : ''}
                           </span>
                           {version.displayLabel !== undefined && (
-                            <span className={detailText}>{version.displayLabel}</span>
+                            <span className={detailText} data-history-actor>
+                              {version.displayLabel}
+                            </span>
                           )}
                           {Marker !== undefined && (
-                            <span className={detailText}>
-                              <Marker draft={draft} versionId={version.id} />
+                            <span className={markerSlot} data-history-marker>
+                              <Marker draft={draft} versionId={version.id} visit={visit} />
                             </span>
                           )}
                         </span>
@@ -496,10 +507,22 @@ const rowDetail = css({
   fontSize: 'note',
   color: 'text.muted',
   _highContrast: {color: 'inherit'},
-  '& > :first-child': {flexShrink: '0'}
+  '& > :first-child': {flexShrink: '0'},
+  '&:has(> [data-history-marker]:not(:empty))': {
+    gap: 'history.detailGap',
+    '& > [data-history-actor]': {flex: '1', maxWidth: 'contentMax'}
+  }
 });
 const detailText = css({
   minWidth: 'none',
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+  '&:empty': {display: 'none'}
+});
+const markerSlot = css({
+  minWidth: 'icon.xs',
+  maxWidth: 'fill',
   overflow: 'hidden',
   textOverflow: 'ellipsis',
   whiteSpace: 'nowrap',

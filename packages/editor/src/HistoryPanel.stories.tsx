@@ -11,8 +11,9 @@ import {DraftPage} from '#/DraftPage.tsx';
 import {createHistoryDraft} from '#/history.fixture.ts';
 import type {HistoryDraft} from '#/history.fixture.ts';
 import {createHistoryCapacityDraft, HISTORY_CAPACITY} from '#/historyCapacity.fixture.ts';
+import {HistoryMarkerContents} from '#/HistoryMarkerContents.fixture.tsx';
 import {HistoryPanel} from '#/HistoryPanel.tsx';
-import type {DraftIdentity} from '#/types/host.ts';
+import type {HistoryVersionSlotProps} from '#/types/draftActions.ts';
 
 /*
  * Constants.
@@ -242,10 +243,10 @@ function HistoryStory({
   );
 }
 
-function StoryMarker({versionId}: {draft: DraftIdentity; versionId: string | undefined}) {
+function StoryMarker({versionId}: HistoryVersionSlotProps) {
   return versionId === undefined || versionId === '3' ? (
     <span role="note" aria-label="Published. The version readers can open now.">
-      Published
+      <HistoryMarkerContents label="Published" />
     </span>
   ) : undefined;
 }

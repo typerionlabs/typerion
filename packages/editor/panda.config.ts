@@ -207,6 +207,7 @@ export default defineConfig({
             rowEnd: {value: '{spacing.1}'},
             focusRing: {value: '{spacing.focusRing.inside}'}
           },
+          history: {detailGap: {value: '{spacing.0.5}'}},
           notebook: {DEFAULT: {value: '{spacing.4}'}, cells: {value: '{spacing.6}'}},
           reader: {
             partGap: {value: '{spacing.1}'},
