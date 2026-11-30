@@ -6,9 +6,9 @@ import {css} from '#styled-system/css/index.js';
  * Components.
  */
 
-/** Labels visible reader output without adding a row or speaking about an empty result. */
+/** Names reader output accessibly, with a visible caption only when its state needs explaining. */
 export function OutputOverlay(props: OutputProps & {readonly hasOutput?: boolean}) {
-  return <OutputFrame {...props} captionClassName={overlayLabel} />;
+  return <OutputFrame {...props} caption="state" captionClassName={overlayLabel} />;
 }
 
 /*

@@ -331,6 +331,9 @@ and the output message. In Edit, a first run says “Not ready”, and an idle c
 and failed first results keep plain “Output”, because the area below already explains them.
 In Preview and published pages, a cell with no output has no label, flag or description and no output
 height. This includes never-run cells, first runs with nothing to show yet, and completed empty results.
+Fresh reader results keep the accessible name “Output of cell …” without a visible caption or reserved
+space. This applies to values, tables, charts and controls, including code shown above the output.
+Editor headings and reader captions that explain a retained result keep their visible labels.
 The word “Output” never shrinks or moves. Only the flag truncates, with the full reason in the output’s
 accessible description. Fresh text has no label. A stale text caption sits inside the existing top
 padding, without adding a row or moving prose. Source changes use the existing page announcer once per
