@@ -151,13 +151,11 @@ export default defineConfig({
       // time. Each is `saveStatusSlack` while what it measures fits, and below `saveStatusFits`, inside
       // that slack, what it measures no longer fits: the time goes first, then the settled status, and
       // a failure folds to its short form, whatever the refusal says and however many controls follow.
-      containerNames: ['cellHeader', 'saveStatusRoom', 'saveStatusTimeRoom', 'historyRow'],
+      containerNames: ['cellHeader', 'saveStatusRoom', 'saveStatusTimeRoom'],
       containers: {
         exports: '19.5rem',
         fullLabels: '34rem',
         pageEnd: '33rem',
-        // Below this room, the widest clock and marker leave only actor fragments.
-        historyActor: '12.5rem',
         // Wide hosts may spell out Share and Copy link instead of showing only their glyphs.
         pageEndWide: '48rem',
         pageEndFailed: '39rem',
@@ -179,8 +177,7 @@ export default defineConfig({
           pageBar: {value: 'pageBar'},
           cellHeader: {value: 'cellHeader'},
           saveStatusRoom: {value: 'saveStatusRoom'},
-          saveStatusTimeRoom: {value: 'saveStatusTimeRoom'},
-          historyRow: {value: 'historyRow'}
+          saveStatusTimeRoom: {value: 'saveStatusTimeRoom'}
         }
       },
       semanticTokens: {
@@ -299,6 +296,8 @@ export default defineConfig({
           heroLine: {value: '{sizes.heroLineBox}'},
           contentFit: {value: '{sizes.fitContent}'},
           contentMax: {value: '{sizes.maxContent}'},
+          // A truncated actor needs a readable initial beside its ellipsis.
+          historyActorFloor: {value: '{sizes.ch400}'},
           dataGrid: {
             compactRowHeader: {value: '{sizes.9}'},
             addColumn: {value: '{sizes.9}'},

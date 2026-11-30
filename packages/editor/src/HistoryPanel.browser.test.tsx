@@ -1,6 +1,7 @@
 import '#/index.css';
 import {QueryClient} from '@tanstack/react-query';
 import {readNotebookFile, writeNotebookFile} from '@typerionlabs/format';
+import {checkGlyph, Icon} from '@typerionlabs/ui';
 import axe from 'axe-core';
 import {StrictMode} from 'react';
 import {expect, onTestFinished, test, vi} from 'vitest';
@@ -266,6 +267,75 @@ test.each([1700, 390, 320, 232])('labels and markers keep identical row boxes at
   await expect
     .element(screen.getByRole('button', {name: `Current draft ${MARKER_LABEL}`, exact: true}))
     .toHaveAccessibleDescription(MARKER_LABEL);
+});
+
+test('232 px rows keep complete short actors before marker text and omit only unreadable fragments', async () => {
+  await resizeViewport(232);
+  const fixture = await createHistoryDraft(3);
+  const versions = (await readVersionValue(fixture.store.versions!.list(fixture.id))).map(version => ({
+    ...version,
+    displayLabel: version.id === MARKED_VERSION_ID ? DISPLAY_LABEL : 'You',
+    capturedAt: WIDEST_CLOCK_CAPTURED_AT
+  }));
+  const client = new QueryClient();
+  onTestFinished(async () => {
+    client.clear();
+    await fixture.store.remove(fixture.id);
+  });
+  const screen = await render(
+    <AppProvider
+      host={{
+        ...fixture.host,
+        slots: {
+          historyVersionMarker: ({versionId}) =>
+            versionId === '1' ? (
+              <Icon glyph={checkGlyph} size="xs" />
+            ) : (
+              <HistoryMarkerContents label={MARKER_LABEL} />
+            )
+        }
+      }}
+      queryClient={client}
+    >
+      <HistoryContext
+        value={{
+          answer: {kind: 'ok', value: versions},
+          surface: undefined,
+          visit: 0,
+          startVisit: () => undefined,
+          refresh: async () => ({kind: 'ok', value: versions})
+        }}
+      >
+        <HistoryPanel
+          draft={{notebookId: fixture.id, api: undefined}}
+          store={fixture.store}
+          isOpen
+          onClose={() => undefined}
+        />
+      </HistoryContext>
+    </AppProvider>
+  );
+  const rows = screen.getByRole('button', {name: /^Version,/});
+  await expect.element(rows.first()).toBeVisible();
+  for (const width of [232, 320, 232]) {
+    await resizeViewport(width);
+    await vi.waitFor(() => {
+      const longActor = rows.first().element().querySelector('[data-history-actor]')!;
+      expect(getComputedStyle(longActor).display === 'none').toBe(width === 232);
+      for (const row of rows.elements().slice(1)) {
+        const actor = row.querySelector('[data-history-actor]')!;
+        expect(getComputedStyle(actor).display).not.toBe('none');
+        expect(actor.scrollWidth).toBe(actor.clientWidth);
+        expect(actor.clientWidth).toBeGreaterThan(0);
+        expect(row.querySelector('svg')!.getBoundingClientRect().width).toBe(12);
+        expect(row.getBoundingClientRect().height).toBe(64);
+      }
+    });
+  }
+  await expect.element(rows.first()).toHaveAccessibleName(new RegExp('<Agent>'));
+  expect(
+    (await axe.run(document.body, {rules: {'label-content-name-mismatch': {enabled: true}}})).violations
+  ).toEqual([]);
 });
 
 test('row hints follow the same frozen visit through preview, back and reopening History', async () => {

@@ -19,7 +19,7 @@ import {useApp} from '#/AppProvider.tsx';
 import {createHistoryDates} from '#/historyDates.ts';
 import type {HistoryDates} from '#/historyDates.ts';
 import {ReadCodeBlock} from '#/ReadCodeBlock.tsx';
-import type {DraftActionApi} from '#/types/draftActions.ts';
+import type {DraftActionApi, DraftSlots} from '#/types/draftActions.ts';
 import type {
   DraftIdentity,
   NotebookStore,
@@ -289,6 +289,8 @@ function HistoryRows({
   const slots = useApp().host.slots;
   const Marker = slots?.historyVersionMarker;
   const descriptionId = useId();
+  const rowsRef = useRef<HTMLDivElement>(null);
+  useHistoryActorFit(rowsRef, answer, Marker);
   if (answer === undefined) {
     return null;
   }
@@ -316,7 +318,7 @@ function HistoryRows({
     </Button>
   );
   return (
-    <div className={groups}>
+    <div ref={rowsRef} className={groups}>
       {currentTooltip === undefined ? currentRow : <Tooltip label={currentTooltip}>{currentRow}</Tooltip>}
       {dates.groups(answer.value).map((group, groupIndex) => (
         <section key={`${group.key}:${groupIndex}`} aria-label={group.label}>
@@ -344,7 +346,11 @@ function HistoryRows({
                         <span className={age} id={`${descriptionId}-${version.id}-age`}>
                           {time.age}
                         </span>{' '}
-                        <span className={rowDetail} id={`${descriptionId}-${version.id}-detail`}>
+                        <span
+                          className={rowDetail}
+                          id={`${descriptionId}-${version.id}-detail`}
+                          data-history-detail
+                        >
                           <span className={detailText}>
                             {time.clock}
                             {version.reason === 'revert' ? ' · Restored' : ''}
@@ -499,8 +505,6 @@ const rowTime = css({
   gap: 'control.gap',
   minWidth: 'none',
   width: 'fill',
-  containerName: 'historyRow',
-  containerType: 'inline-size',
   '& > span': {
     overflow: 'hidden',
     textOverflow: 'ellipsis',
@@ -517,19 +521,17 @@ const rowDetail = css({
   color: 'text.muted',
   _highContrast: {color: 'inherit'},
   '& > :first-child': {flexShrink: '0'},
+  '&[data-history-actor-fit=omitted] > [data-history-actor]': {display: 'none'},
   '&:has(> [data-history-marker]:not(:empty))': {
+    _after: {content: '""', position: 'absolute', width: 'historyActorFloor', visibility: 'hidden'},
     '& > [data-history-actor]': {flex: '1', maxWidth: 'contentMax'},
-    '@historyRow/historyActorDown': {
-      '& > [data-history-actor]': {display: 'none'}
-    }
+    '&[data-history-actor-fit=whole] > [data-history-actor]': {flex: 'none'}
   }
 });
 // Keep the visible words contiguous for voice control before naming the omitted actor.
 const omittedActorName = css({
   display: 'none',
-  '@historyRow/historyActorDown': {
-    '[data-history-marker]:not(:empty) + &': {display: 'block', srOnly: true}
-  }
+  '[data-history-actor-fit=omitted] > &': {display: 'block', srOnly: true}
 });
 const detailText = css({
   minWidth: 'none',
@@ -615,6 +617,53 @@ const title = css({
 /*
  * Hooks.
  */
+
+/** @sideEffect Observes metadata geometry and updates actor visibility. */
+function useHistoryActorFit(
+  rowsRef: RefObject<HTMLDivElement | null>,
+  answer: HistoryAnswer | undefined,
+  marker: DraftSlots['historyVersionMarker']
+) {
+  useLayoutEffect(() => {
+    const root = rowsRef.current;
+    if (root === null || marker === undefined) {
+      return;
+    }
+    const range = document.createRange();
+    const details = root.querySelectorAll<HTMLElement>('[data-history-detail]');
+    const refit = () => {
+      for (const detail of details) {
+        fitHistoryActor(detail, range);
+      }
+    };
+    const observer = new ResizeObserver(refit);
+    const contents = new MutationObserver(records => {
+      const changed = new Set<HTMLElement>();
+      for (const record of records) {
+        const element = record.target instanceof Element ? record.target : record.target.parentElement;
+        const detail = element?.closest<HTMLElement>('[data-history-detail]');
+        if (detail !== undefined && detail !== null) {
+          changed.add(detail);
+        }
+      }
+      for (const detail of changed) {
+        fitHistoryActor(detail, range);
+      }
+    });
+    refit();
+    observer.observe(root);
+    contents.observe(root, {childList: true, subtree: true, characterData: true});
+    document.fonts.addEventListener('loadingdone', refit);
+    return () => {
+      observer.disconnect();
+      contents.disconnect();
+      for (const detail of details) {
+        delete detail.dataset.historyActorFit;
+      }
+      document.fonts.removeEventListener('loadingdone', refit);
+    };
+  }, [answer, marker, rowsRef]);
+}
 
 /** @sideEffect Focuses the back control so layered source cannot cover its ring. */
 function useHistoryPreviewFocus(selected: NotebookVersion | undefined) {
@@ -733,4 +782,35 @@ function formatHistoryHint(
   }
   const separator = kind === 'tooltip' ? '\n' : '. ';
   return `${exact}${separator}${contribution}`;
+}
+
+/** @sideEffect Updates the actor's content-fit attributes without changing its row box. */
+function fitHistoryActor(detail: HTMLElement, range: Range): void {
+  const actor = detail.querySelector<HTMLElement>('[data-history-actor]');
+  const marker = detail.querySelector<HTMLElement>('[data-history-marker]');
+  if (actor === null || marker === null || !marker.hasChildNodes()) {
+    delete detail.dataset.historyActorFit;
+    return;
+  }
+  const measuredActor = getComputedStyle(actor).display === 'none' ? marker.nextElementSibling! : actor;
+  range.selectNodeContents(measuredActor);
+  const actorWidth = Math.max(measuredActor.scrollWidth, range.getBoundingClientRect().width);
+  range.selectNodeContents(marker);
+  const markerWidth = range.getBoundingClientRect().width;
+  const style = getComputedStyle(detail);
+  const room =
+    detail.getBoundingClientRect().width -
+    actor.previousElementSibling!.getBoundingClientRect().width -
+    2 * Number.parseFloat(style.columnGap);
+  const floor = Math.min(actorWidth, Number.parseFloat(getComputedStyle(detail, '::after').width));
+  const canFitWholeActor = actorWidth <= room - Number.parseFloat(getComputedStyle(marker).minWidth);
+  let fit = 'truncated';
+  if (canFitWholeActor) {
+    fit = 'whole';
+  } else if (room - markerWidth < floor) {
+    fit = 'omitted';
+  }
+  if (detail.dataset.historyActorFit !== fit) {
+    detail.dataset.historyActorFit = fit;
+  }
 }

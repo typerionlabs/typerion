@@ -47,9 +47,10 @@ prints the sequence and exact `--path` replay command. Keep the thin transport s
 `historyVersionMarker` receives `{draft, versionId, visit}`. An undefined `versionId` names Current draft.
 Render passive content, or nothing for an unmarked row. Keep the glyph non-shrinking inside the slot,
 and let its text truncate. The slot reserves at least `icon.xs`. Every metadata row uses `control.gap`.
-Below `historyActor` room, a marked row omits its actor rather than showing an unreadable fragment.
-The full actor follows the visible marker in the accessible name, so voice-control words stay
-contiguous. Unmarked rows and all 64 px row boxes stay unchanged.
+Complete short actors take priority over marker text. Longer actors use the room beside the marker,
+and drop out only below the measured `historyActorFloor` (4ch). Width, not the presence of a marker,
+decides visibility. The full omitted actor follows the visible marker in the accessible name for
+voice control. Unmarked rows and all 64 px row boxes stay unchanged.
 
 `historyVersionTooltip` receives the same context and returns cached plain text or `undefined`.
 Retained rows show it on a new line after their exact date. The accessible description separates
