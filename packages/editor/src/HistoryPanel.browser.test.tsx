@@ -193,7 +193,7 @@ test.each([1700, 390, 320, 232])('labels and markers keep identical row boxes at
     return {x, y, width, height};
   });
   await screen.rerender(tree('actors'));
-  await expect.element(rows.first()).toHaveAccessibleDescription(new RegExp('<Agent>'));
+  await expect.element(rows.first()).toHaveAccessibleName(new RegExp('<Agent>'));
   await vi.waitFor(() =>
     expect(
       document.querySelector('[data-history]')!.closest('section')!.getBoundingClientRect().right
@@ -208,9 +208,11 @@ test.each([1700, 390, 320, 232])('labels and markers keep identical row boxes at
         return [actor.previousElementSibling!, actor].map(part => part.getBoundingClientRect().toJSON());
       });
   const unmarkedBoxes = unmarkedGeometry();
+  const expectedGap = Number.parseFloat(
+    getComputedStyle(rows.first().element().querySelector('[data-history-actor]')!.parentElement!).columnGap
+  );
   await screen.rerender(tree('labelled'));
-  await expect.element(rows.first()).toHaveAccessibleDescription(new RegExp(MARKER_LABEL));
-  await expect.element(rows.first()).toHaveAccessibleDescription(new RegExp('<Agent>'));
+  await expect.element(rows.first()).toHaveAccessibleName(new RegExp('<Agent>'));
   await vi.waitFor(() =>
     expect(
       document.querySelector('[data-history]')!.closest('section')!.getBoundingClientRect().right
@@ -219,21 +221,37 @@ test.each([1700, 390, 320, 232])('labels and markers keep identical row boxes at
   expect(
     (await axe.run(document.body, {rules: {'label-content-name-mismatch': {enabled: true}}})).violations
   ).toEqual([]);
-  await expect.element(rows.first()).toHaveAccessibleName(/^Version,.*<Agent>.*Published$/);
+  await expect.element(rows.first()).toHaveAccessibleName(new RegExp(MARKER_LABEL));
   expect(
     allRows.elements().map(element => {
       const {x, y, width, height} = element.getBoundingClientRect();
       return {x, y, width, height};
     })
   ).toEqual(boxes);
-  const label = screen.getByText(DISPLAY_LABEL, {exact: true}).first().element();
+  const label = rows.first().element().querySelector('[data-history-actor]')!;
   expect(label.querySelector('agent')).toBeNull();
   expect(label.textContent).toBe(DISPLAY_LABEL);
-  expect(label.scrollWidth).toBeGreaterThan(label.clientWidth);
+  if (width === 232) {
+    expect(getComputedStyle(label).display).toBe('none');
+  } else {
+    expect(label.scrollWidth).toBeGreaterThan(label.clientWidth);
+  }
   expect(getComputedStyle(label).textOverflow).toBe('ellipsis');
   const clock = label.previousElementSibling!;
   expect(clock.scrollWidth).toBe(clock.clientWidth);
   expect(unmarkedGeometry()).toEqual(unmarkedBoxes);
+  for (const element of rows.elements()) {
+    const detail = element.querySelector('[data-history-actor]')!.parentElement!;
+    expect(Number.parseFloat(getComputedStyle(detail).columnGap)).toBe(expectedGap);
+    const parts = Array.from(detail.children).filter(
+      part => getComputedStyle(part).display !== 'none' && getComputedStyle(part).position !== 'absolute'
+    );
+    for (let index = 1; index < parts.length; index++) {
+      expect(
+        parts[index]!.getBoundingClientRect().left - parts[index - 1]!.getBoundingClientRect().right
+      ).toBeCloseTo(expectedGap, 3);
+    }
+  }
   const slot = label.nextElementSibling!;
   const glyph = slot.querySelector('svg')!;
   const slotBox = slot.getBoundingClientRect();
@@ -274,6 +292,8 @@ test('row hints follow the same frozen visit through preview, back and reopening
   await expect.element(first.getByText(MARKER_LABEL)).toBeVisible();
   await userEvent.hover(first);
   await expect.element(page.getByRole('tooltip', {includeHidden: true})).toMatchTextContent(TOOLTIP_NOTE);
+  const exact = page.getByRole('tooltip', {includeHidden: true}).element().textContent!.split('\n')[0]!;
+  await expect.element(first).toHaveAccessibleDescription(`${exact}. ${TOOLTIP_NOTE}`);
   await userEvent.unhover(first);
   await expect.element(page.getByRole('tooltip', {includeHidden: true})).not.toBeInTheDocument();
   current.element().focus();

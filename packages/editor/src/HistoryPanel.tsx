@@ -327,13 +327,17 @@ function HistoryRows({
               const extra = slots?.historyVersionTooltip?.({draft, versionId: version.id, visit});
               return (
                 <li key={version.id}>
-                  <Tooltip label={extra === undefined ? time.exact : `${time.exact}\n${extra}`}>
+                  <Tooltip label={formatHistoryHint(time.exact, extra, 'tooltip')}>
                     <Button
                       variant="quiet"
                       className={row}
                       data-history-version={version.id}
                       aria-labelledby={`${descriptionId}-${version.id}-prefix ${descriptionId}-${version.id}-age ${descriptionId}-${version.id}-detail`}
-                      aria-describedby={`${descriptionId}-${version.id}-exact ${descriptionId}-${version.id}-detail`}
+                      aria-describedby={
+                        extra === undefined
+                          ? `${descriptionId}-${version.id}-exact ${descriptionId}-${version.id}-detail`
+                          : `${descriptionId}-${version.id}-exact`
+                      }
                       onPress={() => onSelect(version)}
                     >
                       <time dateTime={time.datetime} className={rowTime}>
@@ -355,13 +359,16 @@ function HistoryRows({
                               <Marker draft={draft} versionId={version.id} visit={visit} />
                             </span>
                           )}
+                          {Marker !== undefined && version.displayLabel !== undefined && (
+                            <span className={omittedActorName}>{version.displayLabel}</span>
+                          )}
                         </span>
                       </time>
                       <span hidden id={`${descriptionId}-${version.id}-prefix`}>
                         Version,
                       </span>
                       <span hidden id={`${descriptionId}-${version.id}-exact`}>
-                        {time.exact}
+                        {formatHistoryHint(time.exact, extra, 'description')}
                       </span>
                     </Button>
                   </Tooltip>
@@ -492,6 +499,8 @@ const rowTime = css({
   gap: 'control.gap',
   minWidth: 'none',
   width: 'fill',
+  containerName: 'historyRow',
+  containerType: 'inline-size',
   '& > span': {
     overflow: 'hidden',
     textOverflow: 'ellipsis',
@@ -509,8 +518,17 @@ const rowDetail = css({
   _highContrast: {color: 'inherit'},
   '& > :first-child': {flexShrink: '0'},
   '&:has(> [data-history-marker]:not(:empty))': {
-    gap: 'history.detailGap',
-    '& > [data-history-actor]': {flex: '1', maxWidth: 'contentMax'}
+    '& > [data-history-actor]': {flex: '1', maxWidth: 'contentMax'},
+    '@historyRow/historyActorDown': {
+      '& > [data-history-actor]': {display: 'none'}
+    }
+  }
+});
+// Keep the visible words contiguous for voice control before naming the omitted actor.
+const omittedActorName = css({
+  display: 'none',
+  '@historyRow/historyActorDown': {
+    '[data-history-marker]:not(:empty) + &': {display: 'block', srOnly: true}
   }
 });
 const detailText = css({
@@ -703,4 +721,16 @@ async function revertSavedVersion({
     message: error instanceof Error ? error.message : String(error)
   }));
   return {version: answer.version, history};
+}
+
+function formatHistoryHint(
+  exact: string,
+  contribution: string | undefined,
+  kind: 'tooltip' | 'description'
+): string {
+  if (contribution === undefined) {
+    return exact;
+  }
+  const separator = kind === 'tooltip' ? '\n' : '. ';
+  return `${exact}${separator}${contribution}`;
 }

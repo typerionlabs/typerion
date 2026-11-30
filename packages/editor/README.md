@@ -46,13 +46,15 @@ prints the sequence and exact `--path` replay command. Keep the thin transport s
 
 `historyVersionMarker` receives `{draft, versionId, visit}`. An undefined `versionId` names Current draft.
 Render passive content, or nothing for an unmarked row. Keep the glyph non-shrinking inside the slot,
-and let its text truncate. The slot reserves at least `icon.xs`; marked rows give the actor the remaining
-room without changing unmarked rows or their 64 px height.
+and let its text truncate. The slot reserves at least `icon.xs`. Every metadata row uses `control.gap`.
+Below `historyActor` room, a marked row omits its actor rather than showing an unreadable fragment.
+The full actor follows the visible marker in the accessible name, so voice-control words stay
+contiguous. Unmarked rows and all 64 px row boxes stay unchanged.
 
 `historyVersionTooltip` receives the same context and returns cached plain text or `undefined`.
-Retained rows append it to their exact-date tooltip. Current draft shows only the contribution.
-The existing row remains the only focus and touch target. Marker contents still own their accessible
-description.
+Retained rows show it on a new line after their exact date. The accessible description separates
+the two phrases with a period. Current draft shows only the contribution. The existing row remains
+the only focus and touch target. Marker contents still own their accessible description.
 
 `visit` stays stable through preview, Back and metadata refresh, and changes on the next opening.
 It is the mounted editor's counter, not a global identifier. Scope retained host snapshots to the draft
