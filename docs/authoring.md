@@ -133,14 +133,33 @@ known when the browser loads them.
 
 #### Deliberate differences from GitHub Markdown
 
-| Construct                                                 | Typerion behavior                                                                                                      | Reason                                                                                              |
-| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| Raw HTML, including `<details>`, `<br>` and `<img width>` | Escaped text, not elements. Typography also applies to that text.                                                      | Authored HTML must not execute or change the surrounding page. Use Markdown images and hard breaks. |
-| Quotes, dashes, ellipses and `(c)`                        | Typographic punctuation, including curly quotes.                                                                       | The existing `typographer` option gives prose its reading typography. Code stays literal.           |
-| Bare URLs and email addresses                             | Linkified by `markdown-it`, not GitHub's exact extended-autolink grammar.                                              | The shared `linkify` policy applies consistently on every prose surface.                            |
-| Task lists                                                | Disabled native checkboxes, named by the item's inline text. No bullet on task items.                                  | A reader cannot change notebook source. Links in task text remain links.                            |
-| Unsafe URLs                                               | Active schemes and non-raster data images are rejected.                                                                | Prose links and images must not become an execution channel.                                        |
-| Footnotes                                                 | Notebook-wide numbering, with adjacent notes below their owning text. Values inside static definitions remain literal. | Notes share notebook order and stay readable without running a cell.                                |
+| Construct                                                 | Typerion behavior                                                                                                                                                                                 | Reason                                                                                              |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Raw HTML, including `<details>`, `<br>` and `<img width>` | Escaped text, not elements. Typography also applies to that text.                                                                                                                                 | Authored HTML must not execute or change the surrounding page. Use Markdown images and hard breaks. |
+| Quotes, dashes, ellipses and `(c)`                        | Typographic punctuation, including curly quotes.                                                                                                                                                  | The existing `typographer` option gives prose its reading typography. Code stays literal.           |
+| Bare URLs and email addresses                             | Linkified by `markdown-it`, not GitHub's exact extended-autolink grammar.                                                                                                                         | The shared `linkify` policy applies consistently on every prose surface.                            |
+| Task lists                                                | Disabled native checkboxes, named by the item's inline text. No bullet on task items.                                                                                                             | A reader cannot change notebook source. Links in task text remain links.                            |
+| Unsafe URLs                                               | Active schemes and non-raster data images are rejected.                                                                                                                                           | Prose links and images must not become an execution channel.                                        |
+| Footnotes                                                 | Notebook-wide numbering, with adjacent notes below their owning text. Values inside static definitions remain literal.                                                                            | Notes share notebook order and stay readable without running a cell.                                |
+| Heading anchors                                           | Lowercase Unicode letters, marks and numbers, underscores and hyphens survive, whitespace becomes hyphens, other punctuation and symbols disappear. Repeats use `-1`, `-2` across all text cells. | One notebook is one document in Edit, Preview, articles and published readers.                      |
+
+Use `[see below](#results)` for `## Results`. Inline emphasis and links contribute their text, code
+contributes its literal text, and images contribute their alt text. Ids derive from authored text,
+never changing live values. Formula headings use their TeX source, with live expressions rather than
+their results. Notes' headings participate after their cell's body headings.
+Unlike GitHub, empty or symbol-only headings use `heading`. Structural namespaces (`cell-`,
+`source-N`, `note-N`, their prefixed forms, note-reference ids, `cites-`, `typerion-`, `page-`,
+`main-content`, `notebooks-sidebar`, `settings` and generated React ids) gain `heading-`, so prose cannot steal navigation or
+accessibility targets. Unicode categories,
+rather than GitHub's generated character table, keep non-Latin letters and combining marks.
+Suffix allocation also reserves literal suffixed headings, so `Results`, `Results-1`, `Results`
+become `results`, `results-1`, `results-2`.
+Heading links update the address and focus the heading below sticky chrome without animation.
+Initial fragments wait for fonts and use the existing article layout hold while earlier cells settle.
+Stored reader builds receive the same anchors from their trusted prepared HTML on the server, without
+changing their version or adding a reader parser or script.
+The notebook checker does not validate Markdown link destinations, so missing heading targets add
+no new checker finding.
 
 The fixed document is `packages/editor/src/textElements.fixture.ts`. Its renderer assertions live in
 `markdownConformance.test.ts`, with layout and accessibility checks in `TextProse.test.tsx`.

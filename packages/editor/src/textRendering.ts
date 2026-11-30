@@ -5,6 +5,7 @@ import {link} from '@typerionlabs/ui/recipes';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 
+import {prepareTextHeadings} from '#/headingPreparation.ts';
 import {escapeHtml} from '#/textTemplate.ts';
 import type {
   MathDrawing,
@@ -433,7 +434,7 @@ export async function renderTextTemplate(
       html: await render(noteSegments[definitionIndex].map(part => write(part, scope)).join(''))
     });
   }
-  return {
+  return prepareTextHeadings({
     source,
     expressions: placeholders.map(placeholder => placeholder.expression.trim()),
     html,
@@ -441,7 +442,7 @@ export async function renderTextTemplate(
     marks: mergeMarks(markEvents, proseMarkCount),
     notes,
     formulas
-  };
+  });
 }
 
 /**

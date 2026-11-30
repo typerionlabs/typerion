@@ -5,6 +5,7 @@ import type {MouseEvent, Ref} from 'react';
 
 import type {CellProblem} from '#/cellProblems.ts';
 import {computeCellAnchor} from '#/lib/cellAnchor.ts';
+import {holdInPlace, scrollToFragment} from '#/lib/fragmentNavigation.ts';
 import {createNearScreenObserver} from '#/lib/nearScreen.ts';
 import {RUNTIME_UNREACHABLE_TEXT} from '#/lib/runtimeLoad.ts';
 import {ReadCell} from '#/ReadCell.tsx';
@@ -34,12 +35,6 @@ type CitationOrigin = {
 };
 
 const NO_PROBLEMS: readonly CellProblem[] = [];
-
-/** How long the layout holds still before a linked definition's cell is left to move with the page. */
-const SETTLE_MS = 5000;
-
-/** What a reader does to move the page themselves, which ends the hold on a linked definition. */
-const READER_MOVES = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
 
 /** An ordered live article. Its host owns the heading, page frame and runtime session. */
 export function NotebookArticle({
@@ -239,48 +234,13 @@ function revealDefinition(article: HTMLElement | null, cellName: string | undefi
   if (section === null) {
     return holdNothing;
   }
-  section.scrollIntoView({block: 'start'});
+  scrollToFragment(section);
   const code = section.querySelector<HTMLElement>('[data-marked-line]')?.closest('pre');
   const active = article.ownerDocument.activeElement;
   if (code !== null && code !== undefined && (active === null || active === article.ownerDocument.body)) {
     code.focus({preventScroll: true});
   }
   return holdInPlace(article, section);
-}
-
-/**
- * Keeps `section` where it stands on screen as cells above it draw and change height, which a browser
- * without scroll anchoring would otherwise let push it away. The hold ends once the reader moves the
- * page, or the article's size holds still for `SETTLE_MS`.
- * @sideEffect Scrolls the page by each shift above the section.
- */
-function holdInPlace(article: HTMLElement, section: HTMLElement): () => void {
-  const view = article.ownerDocument.defaultView;
-  if (view === null) {
-    return holdNothing;
-  }
-  const top = section.getBoundingClientRect().top;
-  const moves = new AbortController();
-  const settling = {timer: 0};
-  const observer = new ResizeObserver(() => {
-    const shift = section.getBoundingClientRect().top - top;
-    if (shift !== 0) {
-      // WebKit sends an options object's scroll to the page's top, so this takes plain offsets.
-      view.scrollTo(0, view.scrollY + shift);
-    }
-    view.clearTimeout(settling.timer);
-    settling.timer = view.setTimeout(release, SETTLE_MS);
-  });
-  function release(): void {
-    moves.abort();
-    observer.disconnect();
-    view?.clearTimeout(settling.timer);
-  }
-  observer.observe(article);
-  for (const move of READER_MOVES) {
-    view.addEventListener(move, release, {capture: true, passive: true, signal: moves.signal});
-  }
-  return release;
 }
 
 function holdNothing(): void {}

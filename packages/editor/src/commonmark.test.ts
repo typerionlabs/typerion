@@ -74,6 +74,10 @@ function normalizeHtml(html: string): string {
     element.removeAttribute('style');
     element.removeAttribute('tabindex');
     element.removeAttribute('data-read-code-block');
+    if (element.matches('h1,h2,h3,h4,h5,h6')) {
+      element.removeAttribute('id');
+      element.removeAttribute('data-heading');
+    }
   }
   return document.body.innerHTML;
 }

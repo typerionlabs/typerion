@@ -1,6 +1,7 @@
 import type {ParsedBibtex, SourceRecord} from '@typerionlabs/format/references';
 
 import type {CellProblem} from '#/cellProblems.ts';
+import {allocateHeadingIds} from '#/headingIds.ts';
 import {computeTextNoteReferenceId} from '#/textAnchors.ts';
 import type {PreparedTextTemplate, TextMarks} from '#/textTemplate.ts';
 
@@ -11,6 +12,7 @@ import type {PreparedTextTemplate, TextMarks} from '#/textTemplate.ts';
 /** Trusted renderer metadata. HTML and runtime values never enter notebook state. */
 export type PreparedTextMetadata = Pick<PreparedTextTemplate, 'source' | 'marks'> & {
   readonly notes: readonly {readonly id: string}[];
+  readonly headings?: readonly string[];
 };
 
 export type NotebookTextCell = PreparedTextMetadata & {
@@ -62,7 +64,11 @@ export function computeNotebookText({cells, references, idPrefix}: NotebookTextI
   const notes = new Map<string, number>();
   const orderedCitations: NotebookText['citations'][number][] = [];
   const noteBacklinks = new Map<string, {readonly targetId: string; readonly label: string}[]>();
-  const marks: ResolvedTextMarks = {citations, notes, noteOwners, noteBacklinks, idPrefix};
+  const usedHeadingIds = new Set<string>();
+  const headingIds = new Map(
+    cells.map(cell => [cell.anchorPrefix, allocateHeadingIds(cell.headings ?? [], usedHeadingIds)])
+  );
+  const marks: ResolvedTextMarks = {citations, notes, noteOwners, noteBacklinks, idPrefix, headingIds};
   visitNotebookCells(cells, cellProblems, writers, (cell, problems, problem) => {
     numberCellMarks(cell, marks, sources, orderedCitations, problems, problem);
   });

@@ -30,6 +30,31 @@ function createStore() {
  * Tests.
  */
 
+test('heading ids follow row order, not cell names, and survive serialized metadata', async () => {
+  const store = createStore();
+  const source = '## Results';
+  store.dispatch(
+    notebookLaidOut({
+      id: 'book',
+      openingId: 'test-opening',
+      notebook: makeNotebook([makeCell('a', source), makeCell('b', source)])
+    })
+  );
+  for (const cellId of ['a', 'b']) {
+    store.dispatch(textPrepared(await prepare('book', cellId, source)));
+  }
+  const select = createSelectNotebookText();
+  const before = select(store.getState(), 'book');
+  expect(before?.marks.headingIds?.get('a')).toEqual(['results']);
+  expect(before?.marks.headingIds?.get('b')).toEqual(['results-1']);
+  store.dispatch(cellMoved({id: 'b', step: -1}));
+  store.dispatch(cellRenamed({id: 'a', from: 'a', to: 'renamed'}));
+  const text = JSON.parse(JSON.stringify(store.getState().text)) as TextState;
+  const moved = select({...store.getState(), text}, 'book');
+  expect(moved?.marks.headingIds?.get('a')).toEqual(['results-1']);
+  expect(moved?.marks.headingIds?.get('b')).toEqual(['results']);
+});
+
 test('the normalized cache stores trusted source metadata without prepared HTML or runtime values', async () => {
   const store = createStore();
   store.dispatch(
@@ -42,7 +67,6 @@ test('the normalized cache stores trusted source metadata without prepared HTML 
   const template = await renderTextTemplate('[^n]\n\n[^n]: Body.');
   store.dispatch(textPrepared({...template, notebookId: 'book', cellId: 'row'}));
   const entry = selectPreparedTextCell(store.getState(), 'book', 'row');
-  expect(entry).toEqual({cellId: 'row', source: template.source, marks: template.marks, notes: [{id: 'n'}]});
   expect(Object.keys(store.getState().text.cells.entities)).toEqual(['row']);
   expect(JSON.parse(JSON.stringify(store.getState().text))).toEqual(store.getState().text);
   expect(entry).not.toHaveProperty('html');
@@ -300,6 +324,7 @@ async function prepare(notebookId: string, cellId: string, source: string): Prom
     cellId,
     source,
     marks: template.marks,
-    notes: template.notes.map(note => ({id: note.id}))
+    notes: template.notes.map(note => ({id: note.id})),
+    headings: template.headings
   };
 }

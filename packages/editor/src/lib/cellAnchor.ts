@@ -1,5 +1,7 @@
 import {createContext, useContext, useEffect, useRef} from 'react';
 
+import {scrollToFragment} from '#/lib/fragmentNavigation.ts';
+
 /*
  * Constants.
  */
@@ -23,7 +25,7 @@ export function useCellAnchor<Element extends HTMLElement>(cellName: string) {
   useEffect(() => {
     const cell = ref.current;
     if (cell !== null && cell.ownerDocument.defaultView?.location.hash === `#${cell.id}`) {
-      cell.scrollIntoView({block: 'start'});
+      scrollToFragment(cell);
     }
   }, []);
   useEffect(() => {
