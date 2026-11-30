@@ -66,6 +66,7 @@ function FrameLayout({
   beside,
   children,
   homeHref,
+  headerLinks,
   pathname,
   shell
 }: PageFrameProps & {homeHref: string; pathname: string; shell: 'alone' | 'in-shell'}) {
@@ -83,6 +84,7 @@ function FrameLayout({
           shell={shell}
           homeHref={homeHref}
         />
+        <div className={barEnd({fold: 'none'})}>{headerLinks}</div>
         <BarControls actions={actions} modes={modes} primary={primary} fold={fold} />
         {fold !== 'none' && (
           <BarOverflow key={pathname} actions={controls} modes={modes} barRef={barRef} fold={fold} />

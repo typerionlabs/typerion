@@ -17,6 +17,12 @@ accessible description before opening and stays open after a press.
 Both have component-named Storybook entries. `Button` and `IconButton` expose only visual emphasis
 through `variant`, not these compositions.
 
+## Page navigation
+
+`TabNavigation` uses `TabBar`'s recipe for page links. Pass `label`, `links` and `currentHref`.
+It renders a navigation landmark with real anchors and `aria-current="page"`, not a panel selector.
+Selection is visible before hydration. Hover, keyboard focus and touch targets match the panel tabs.
+
 ## Icon names
 
 An `Icon` without `label` is decorative. With `label` it is a named image, not visible text.
@@ -242,7 +248,8 @@ content. A refused copy shows a recovery message below the block. The text remai
 
 Public pages outside `AppProvider` pass `homeHref` to `PageFrame`. They share the app's page bar,
 heading layout and theme control without creating notebook storage or an account session. Their route
-owns document metadata.
+owns document metadata. `headerLinks` accepts persistent link controls beside the page controls.
+Those links stay visible on narrow screens rather than folding into the actions menu.
 
 `onPreferenceChange` reports explicit theme and key-binding edits only. Initial loading, system
 changes, cross-tab updates and `useApp().restorePreferences(snapshot)` stay silent.
