@@ -506,7 +506,10 @@ const controlsArea = css({
   width: 'fill',
   maxWidth: 'readableColumn',
   marginInline: 'auto',
-  '&[data-width=figure]': {maxWidth: 'splitColumn'}
+  '&[data-width=figure]': {
+    maxWidth: 'splitColumn',
+    '@article/split': {width: 'auto', marginInline: '-output'}
+  }
 });
 const hiddenFrame = css({srOnly: true, pointerEvents: 'none'});
 const actions = css({display: 'flex', gap: 'cell.gap'});

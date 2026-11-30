@@ -1,6 +1,8 @@
+import {useRef} from 'react';
 import {Link as AriaLink} from 'react-aria-components';
 
 import {useLinkActivation, useLinkPreload} from '#/LinkProvider.tsx';
+import {useIndicatorPlace} from '#/useIndicatorPlace.ts';
 import {tabBar} from '#styled-system/recipes/index.js';
 
 export type NavigationLink = {readonly href: string; readonly label: string};
@@ -16,12 +18,15 @@ export function TabNavigation({
   currentHref: string;
 }) {
   const classes = tabBar();
+  const barRef = useRef<HTMLDivElement>(null);
+  useIndicatorPlace(barRef, currentHref, links);
   return (
     <nav aria-label={label} className={classes.root}>
-      <div className={classes.bar}>
+      <div ref={barRef} className={classes.bar}>
         {links.map(link => (
           <PageLink key={link.href} link={link} currentHref={currentHref} />
         ))}
+        <span className={classes.indicator} aria-hidden="true" data-tab-indicator="" />
       </div>
     </nav>
   );

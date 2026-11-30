@@ -1,7 +1,8 @@
 import {beforeAll, describe, expect, it} from 'vitest';
 
 import {drawDiagram} from '#/diagramRendering.ts';
-import {ELEMENT_MARKS, EVERY_ELEMENT} from '#/textElements.fixture.ts';
+import {prepareArticleText, readReaderParts} from '#/readerPreparation.ts';
+import {ELEMENT_MARKS, EVERY_ELEMENT, HEADING_LINK_CELLS} from '#/textElements.fixture.ts';
 import {captureTextOutput} from '#/textOutput.fixture.ts';
 import {renderTextTemplate} from '#/textRendering.ts';
 import {fillTextTemplate, listTemplateDiagrams} from '#/textTemplate.ts';
@@ -40,9 +41,9 @@ const CONSTRUCTS = [
   ['full reference link and title', 'a[href="https://example.test/reference"][title="Reference title"]', 1],
   ['collapsed reference link', 'a[href="/collapsed"]', 1],
   ['shortcut reference link', 'a[href="#cell-intro"]', 2],
-  ['heading link without generated anchor', 'a[href="#heading-without-generated-anchor"]', 1],
+  ['heading fragment link', 'a[href="#heading-without-generated-anchor"]', 1],
   ['raw HTML stays escaped', 'details,summary,img[alt="Raw image"]', 0],
-  ['no generated heading IDs', 'h1[id],h2[id],h3[id]', 0],
+  ['generated heading ids', '[data-heading][id]', 20],
   ['disabled task checkboxes', 'li.task-list-item label > input[type="checkbox"][disabled]', 6],
   ['checked tasks including uppercase marker', 'input[checked]', 3],
   ['nested task', 'li.task-list-item li.task-list-item', 1],
@@ -97,4 +98,61 @@ describe('fixed Markdown document', () => {
     expect(text).toContain('LongUnbrokenString'.repeat(10));
     expect(text).toContain('Live syntax ${literal} stays literal here.');
   });
+});
+
+it('shares stable unique heading targets across cells and serialized reader prose', async () => {
+  const cells = HEADING_LINK_CELLS.map((source, index) => ({
+    id: `prose-${index}`,
+    cell: {name: `prose-${index}`, language: 'md' as const, source}
+  }));
+  const text = await prepareArticleText({cells, references: '', idPrefix: 'book'});
+  const reader = JSON.parse(
+    JSON.stringify(
+      readReaderParts({
+        text,
+        sources: new Map(),
+        problems: new Map()
+      })
+    )
+  );
+  const ids = cells.flatMap(({id}) => {
+    const author = fillTextTemplate(text.templates.get(id)!, undefined, text.notebook.marks, [], id);
+    const preparedReader = reader.text.templates[id];
+    const published = fillTextTemplate(preparedReader);
+    const document = new DOMParser().parseFromString(author, 'text/html');
+    const readerDocument = new DOMParser().parseFromString(published, 'text/html');
+    const headings = [...document.querySelectorAll<HTMLElement>('[data-heading]')];
+    expect(headings.map(heading => heading.id)).toEqual(
+      [...readerDocument.querySelectorAll('[data-heading]')].map(heading => heading.id)
+    );
+    return headings.map(heading => heading.id);
+  });
+  expect(ids).toEqual([
+    'results',
+    'results-1',
+    'results-1-1',
+    'bold-and-code--links',
+    'café-中文-привет',
+    'heading',
+    'heading-cell-intro',
+    'heading-note-1',
+    'heading-source-1',
+    'heading-book-first-note-ref-1-1',
+    'heading-notebooks-sidebar',
+    'heading-page-load-notice',
+    'live-cellvaluecount',
+    'results-2',
+    'results-1-2',
+    'heading-1',
+    'heading-book-note-1'
+  ]);
+  expect(new Set(ids).size).toBe(ids.length);
+  const links = new DOMParser()
+    .parseFromString(fillTextTemplate(text.templates.get('prose-1')!), 'text/html')
+    .querySelectorAll<HTMLAnchorElement>('a');
+  for (const link of links) {
+    if (link.hash !== '#missing-heading') {
+      expect(ids).toContain(decodeURIComponent(link.hash.slice(1)));
+    }
+  }
 });

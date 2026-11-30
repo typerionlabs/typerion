@@ -87,6 +87,7 @@ export type PreparedTextTemplate = {
   readonly notes: readonly {readonly id: string; readonly html: string}[];
   /** JSON keeps failed positions as `null`, preserving formula ordinals across transport. */
   readonly formulas: readonly (MathDrawing | null)[];
+  readonly headings?: readonly string[];
 };
 /**
  * A prepared template as the shared renderers read it: an author's whole one or a reader's. They read
@@ -99,6 +100,7 @@ export type TextMarks = {
   readonly citations: ReadonlyMap<string, number>;
   readonly notes: ReadonlyMap<string, number>;
   readonly idPrefix?: string;
+  readonly headingIds?: ReadonlyMap<string, readonly string[]>;
   readonly noteOwners?: ReadonlyMap<
     string,
     {readonly anchorPrefix: string; readonly definitionIndex: number}
@@ -147,7 +149,7 @@ export function fillTextTemplate(
   const shownDefinitions = selectNoteDefinitions(template, marks, anchorPrefix);
   const localBacklinks = collectNoteBacklinks(template, marks, anchorPrefix, shownDefinitions);
   const fill = (html: string): string =>
-    html.replace(SLOT_PATTERN, (_, index: string) => {
+    resolveHeadingIds(html, marks.headingIds?.get(anchorPrefix)).replace(SLOT_PATTERN, (_, index: string) => {
       const slotIndex = Number(index);
       const slot = template.slots[slotIndex];
       if (slot === undefined) {
@@ -195,6 +197,18 @@ export function fillTextTemplate(
     .map(problem => `<p class="text-problem" role="status">${escapeHtml(problem)}</p>`)
     .join('');
   return html + problemHtml;
+}
+
+/** Applies notebook-wide ids to trusted heading markup, also when preparing a parser-free reader. */
+export function resolveHeadingIds(html: string, ids: readonly string[] | undefined): string {
+  if (ids === undefined) {
+    return html;
+  }
+  return html.replace(
+    /(<h[1-6] id=")[^"]*(" data-heading="(\d+)")/gu,
+    (whole: string, before: string, after: string, index: string) =>
+      ids[Number(index)] === undefined ? whole : `${before}${escapeHtml(ids[Number(index)]!)}${after}`
+  );
 }
 
 function selectNoteDefinitions(

@@ -83,7 +83,7 @@ export const tabBarRecipe = defineSlotRecipe({
         _hover: HOVER_FEEDBACK
       },
       '&:is(:has(input:checked), [aria-current="page"])': {color: 'text', borderBlockEndColor: 'accent'},
-      '[data-placed] &:has(input:checked)': {borderBlockEndColor: 'transparent'},
+      '[data-placed] &:is(:has(input:checked), [aria-current="page"])': {borderBlockEndColor: 'transparent'},
       // System tokens already supply the ink. Preserve transparent borders on unselected tabs.
       _highContrast: {forcedColorAdjust: 'none'},
       '&:is(:has(input:focus-visible), [data-focus-visible])': {

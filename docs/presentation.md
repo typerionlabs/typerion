@@ -29,6 +29,9 @@ through `variant`, not these compositions.
 `TabNavigation` uses `TabBar`'s recipe for page links. Pass `label`, `links` and `currentHref`.
 It renders a navigation landmark with real anchors and `aria-current="page"`, not a panel selector.
 Selection is visible before hydration. Hover, keyboard focus and touch targets match the panel tabs.
+After hydration both components use the same square-ended indicator and placement hook. Keep page
+navigation mounted across route changes so the underline slides, including on Back and Forward.
+Reduced motion removes the slide. A `LinkProvider` supplies client navigation and intent preloading.
 
 ## Icon names
 
@@ -133,6 +136,11 @@ Frame cards draw their edges inside the card without taking layout space, so the
 recorded sizer keep the same dimensions.
 Code, view, value and console cards share their outer edges. Checker problems wrap within that column,
 with their text inset to match the text inside the cards. Value and console cards do not change frame sizing.
+Input cards above generated figures share those edges when the article reaches the wide column
+(58 rem). Their controls keep their natural widths and left alignment. Narrower articles, standalone
+controls and table-only cells keep their existing inset. Custom-view controls stay below the picture.
+This rule applies to Preview, library articles and recorded or live published readers. Edit keeps its
+pane layout and inset controls. History previews show source only, with no running outputs.
 
 Below the `narrow` breakpoint (30 rem), a table's Search and a data grid's Find fill their block's
 visible width. Date and color fields use the room up to Reset, and numeric filters fill their

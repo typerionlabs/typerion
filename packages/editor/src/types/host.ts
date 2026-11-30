@@ -336,7 +336,7 @@ export type EditorHost = {
      * place of the one that asks it for a file to open here. An empty prompt keeps that one.
      */
     readonly convertPrompt?: (other: OtherNotebook, origin: string) => string;
-    /** Loads every section and its first-render data before Settings opens. */
+    /** Loads section code. Sections render cached values while their own data refreshes in place. */
     readonly loadSettings?: () => Promise<NonNullable<NonNullable<EditorHost['slots']>['settings']>>;
     readonly settings?: readonly {
       readonly id: string;

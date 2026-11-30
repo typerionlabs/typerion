@@ -4,8 +4,6 @@ import type {QueryClient} from '@tanstack/react-query';
 import {readKeyboardPlatform} from '@typerionlabs/ui/keyboard-platform';
 import {
   createContext,
-  lazy,
-  Suspense,
   useContext,
   useEffect,
   useEffectEvent,
@@ -51,6 +49,7 @@ import type {PreferenceChange, Preferences} from '#/types/preferences.ts';
 export type AppContextValue = {
   readonly host: EditorHost;
   readonly drafts: ReturnType<typeof createDraftSessions>;
+  readonly prepareDialogs: () => void;
   readonly openSettings: () => void;
   readonly openShortcuts: () => void;
   /** The page's chosen overrides, without system-derived defaults. */
@@ -59,17 +58,17 @@ export type AppContextValue = {
   readonly restorePreferences: (preferences: Preferences) => void;
 };
 
+type SettingsPreparation = {
+  sections: NonNullable<EditorHost['slots']>['settings'];
+  loadSections: NonNullable<EditorHost['slots']>['loadSettings'];
+  shouldPrepare: boolean;
+};
+
 /*
  * Constants.
  */
 
 export const AppContext = createContext<AppContextValue | undefined>(undefined);
-const SettingsDialog = lazy(() =>
-  import('#/SettingsDialog.tsx').then(module => ({default: module.SettingsDialog}))
-);
-const ShortcutsDialog = lazy(() =>
-  import('#/ShortcutsDialog.tsx').then(module => ({default: module.ShortcutsDialog}))
-);
 
 /*
  * Components.
@@ -89,8 +88,10 @@ export function AppProvider({
 }) {
   const [store] = useState(createAppStore);
   const [drafts] = useState(createDraftSessions);
-  const openSettings = useSettingsOpener(store, host);
-  const openShortcuts = useShortcutsOpener(store);
+  const [shouldPrepareDialogs, setShouldPrepareDialogs] = useState(false);
+  const prepareDialogs = () => setShouldPrepareDialogs(true);
+  const openSettings = useSettingsOpener(store, host, prepareDialogs);
+  const openShortcuts = useShortcutsOpener(store, prepareDialogs);
   const notifyChange = useEffectEvent((change: PreferenceChange) => onPreferenceChange?.(change));
   const hasChangeObserver = onPreferenceChange !== undefined;
   const readPreferences = () => readBrowserPreferences(store, window);
@@ -111,10 +112,24 @@ export function AppProvider({
   return (
     <QueryClientProvider client={queryClient}>
       <Provider store={store}>
-        <AppContext value={{host, drafts, openSettings, openShortcuts, readPreferences, restorePreferences}}>
+        <AppContext
+          value={{
+            host,
+            drafts,
+            openSettings,
+            openShortcuts,
+            prepareDialogs,
+            readPreferences,
+            restorePreferences
+          }}
+        >
           {children}
-          <SettingsLayer sections={host.slots?.settings} loadSections={host.slots?.loadSettings} />
-          <ShortcutsLayer />
+          <SettingsLayer
+            sections={host.slots?.settings}
+            loadSections={host.slots?.loadSettings}
+            shouldPrepare={shouldPrepareDialogs}
+          />
+          <ShortcutsLayer shouldPrepare={shouldPrepareDialogs} />
         </AppContext>
       </Provider>
     </QueryClientProvider>
@@ -135,7 +150,7 @@ export function useApp(): AppContextValue {
 }
 
 /** @sideEffect Defers Settings until the current focus scope retires. */
-function useSettingsOpener(store: AppStore, host: EditorHost): () => void {
+function useSettingsOpener(store: AppStore, host: EditorHost, prepareDialogs: () => void): () => void {
   const deferred = useRef<number | undefined>(undefined);
   const hash = host.useHash();
   useEffect(() => {
@@ -146,6 +161,7 @@ function useSettingsOpener(store: AppStore, host: EditorHost): () => void {
   }, [hash, store]);
   useEffect(() => () => window.cancelAnimationFrame(deferred.current ?? 0), []);
   return () => {
+    prepareDialogs();
     window.cancelAnimationFrame(deferred.current ?? 0);
     // Menus restore their opener before the dialog takes focus.
     deferred.current = window.requestAnimationFrame(() => {
@@ -157,10 +173,11 @@ function useSettingsOpener(store: AppStore, host: EditorHost): () => void {
 }
 
 /** @sideEffect Opens shortcut help after the menu restores its trigger's focus. */
-function useShortcutsOpener(store: AppStore): () => void {
+function useShortcutsOpener(store: AppStore, prepareDialogs: () => void): () => void {
   const deferred = useRef<number | undefined>(undefined);
   useEffect(() => () => window.cancelAnimationFrame(deferred.current ?? 0), []);
   const open = (): void => {
+    prepareDialogs();
     window.cancelAnimationFrame(deferred.current ?? 0);
     deferred.current = window.requestAnimationFrame(() => {
       deferred.current = window.requestAnimationFrame(() => store.dispatch(shortcutsOpened()));
@@ -181,7 +198,8 @@ function useShortcutsOpener(store: AppStore): () => void {
         return;
       }
       event.preventDefault();
-      open();
+      prepareDialogs();
+      store.dispatch(shortcutsOpened());
     },
     {
       ignoreInputs: false,
@@ -192,6 +210,37 @@ function useShortcutsOpener(store: AppStore): () => void {
     }
   );
   return open;
+}
+
+/** @sideEffect Retires the Settings address without interrupting the sheet's scroll. */
+function useSettingsOpenChange() {
+  const {host} = useApp();
+  const pathname = host.usePathname();
+  const hash = host.useHash();
+  const dispatch = useAppDispatch();
+  return (isNextOpen: boolean): void => {
+    dispatch(isNextOpen ? settingsOpened() : settingsClosed());
+    if (!isNextOpen && /^settings(?:\/|$)/.test(hash)) {
+      host.navigate(pathname + window.location.search, {replace: true, scroll: 'preserve'});
+    }
+  };
+}
+
+/** @sideEffect Loads a host's complete section code independently of its request-backed values. */
+function useSettingsSections({sections, loadSections, shouldPrepare}: SettingsPreparation) {
+  const preparationId = useId();
+  const prepared = useQuery({
+    queryKey: ['settings-sections', preparationId],
+    queryFn: loadSections ?? (() => sections ?? []),
+    enabled: shouldPrepare && loadSections !== undefined,
+    staleTime: Number.POSITIVE_INFINITY,
+    gcTime: 0,
+    retry: false
+  });
+  if (prepared.isError) {
+    throw prepared.error;
+  }
+  return loadSections === undefined ? sections : prepared.data;
 }
 
 /*
@@ -212,70 +261,63 @@ function checkIsTypingTarget(target: EventTarget | undefined): boolean {
   );
 }
 
-function ShortcutsLayer() {
+function ShortcutsLayer({shouldPrepare}: {readonly shouldPrepare: boolean}) {
   const isOpen = useAppSelector(selectIsShortcutsOpen);
   const hasOpened = useAppSelector(selectHasOpenedShortcuts);
   const dispatch = useAppDispatch();
-  if (!hasOpened) {
+  const code = useQuery({
+    queryKey: ['shortcuts-dialog-code'],
+    queryFn: () => import('#/ShortcutsDialog.tsx'),
+    enabled: shouldPrepare || hasOpened,
+    staleTime: Number.POSITIVE_INFINITY,
+    retry: false
+  });
+  if (code.isError) {
+    throw code.error;
+  }
+  const ShortcutsDialog = code.data?.ShortcutsDialog;
+  if (ShortcutsDialog === undefined) {
     return undefined;
   }
   return (
-    <Suspense>
-      <ShortcutsDialog
-        isOpen={isOpen}
-        onOpenChange={isNextOpen => dispatch(isNextOpen ? shortcutsOpened() : shortcutsClosed())}
-      />
-    </Suspense>
+    <ShortcutsDialog
+      isOpen={isOpen}
+      onOpenChange={isNextOpen => dispatch(isNextOpen ? shortcutsOpened() : shortcutsClosed())}
+    />
   );
 }
 
-function SettingsLayer({
-  sections,
-  loadSections
-}: {
-  sections: NonNullable<EditorHost['slots']>['settings'];
-  loadSections: NonNullable<EditorHost['slots']>['loadSettings'];
-}) {
-  const {host} = useApp();
-  const pathname = host.usePathname();
-  const hash = host.useHash();
+function SettingsLayer({sections, loadSections, shouldPrepare}: SettingsPreparation) {
+  const onOpenChange = useSettingsOpenChange();
   const isOpen = useAppSelector(selectIsSettingsOpen);
   const hasOpened = useAppSelector(selectHasOpenedSettings);
   const selected = useAppSelector(selectSettingsSection);
   const dispatch = useAppDispatch();
-  const preparationId = useId();
-  const prepared = useQuery({
-    queryKey: ['settings-sections', preparationId],
-    queryFn: loadSections ?? (() => sections ?? []),
-    enabled: hasOpened && loadSections !== undefined,
+  const prepared = useSettingsSections({sections, loadSections, shouldPrepare: shouldPrepare || hasOpened});
+  const code = useQuery({
+    queryKey: ['settings-dialog-code'],
+    queryFn: () => import('#/SettingsDialog.tsx'),
+    enabled: shouldPrepare || hasOpened,
     staleTime: Number.POSITIVE_INFINITY,
-    gcTime: 0,
     retry: false
   });
-  if (prepared.isError) {
-    throw prepared.error;
+  if (code.isError) {
+    throw code.error;
   }
-  if (!hasOpened || (loadSections !== undefined && prepared.isPending)) {
+  const SettingsDialog = code.data?.SettingsDialog;
+  if (SettingsDialog === undefined || (loadSections !== undefined && prepared === undefined)) {
     return undefined;
   }
   return (
-    <Suspense>
-      <SettingsDialog
-        isOpen={isOpen}
-        onOpenChange={isNextOpen => {
-          dispatch(isNextOpen ? settingsOpened() : settingsClosed());
-          // Retire the address before another host mounts, without interrupting the sheet's scroll.
-          if (!isNextOpen && /^settings(?:\/|$)/.test(hash)) {
-            host.navigate(pathname + window.location.search, {replace: true, scroll: 'preserve'});
-          }
-        }}
-        onNavigate={() => {
-          dispatch(settingsNavigated());
-        }}
-        selected={selected}
-        onSectionChange={section => dispatch(settingsSectionChanged(section))}
-        sections={loadSections === undefined ? sections : prepared.data}
-      />
-    </Suspense>
+    <SettingsDialog
+      isOpen={isOpen}
+      onOpenChange={onOpenChange}
+      onNavigate={() => {
+        dispatch(settingsNavigated());
+      }}
+      selected={selected}
+      onSectionChange={section => dispatch(settingsSectionChanged(section))}
+      sections={prepared}
+    />
   );
 }

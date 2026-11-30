@@ -16,6 +16,53 @@ import type {PreparedTextTemplate} from '#/textTemplate.ts';
  * Tests.
  */
 
+test.each([TextProse, ArticleProse])(
+  'heading links update the address, clear chrome and continue keyboard reading in $name',
+  async Prose => {
+    const original = location.href;
+    onTestFinished(() => history.replaceState(history.state, '', original));
+    const source = '[See results](#results)\n\n## Results\n\n[Continue](https://example.test/next)';
+    const screen = await render(
+      <article>
+        <div style={{height: '120vh'}} />
+        <Prose source={source} prepared={await renderTextTemplate(source)} />
+        <div style={{height: '120vh'}} />
+      </article>
+    );
+    const heading = screen.getByRole('heading', {name: 'Results'});
+    await screen.getByRole('link', {name: 'See results'}).click();
+    await expect.element(heading).toHaveFocus();
+    expect(location.hash).toBe('#results');
+    expect(heading.element().getBoundingClientRect().top).toBeCloseTo(
+      Number.parseFloat(getComputedStyle(heading.element()).scrollMarginTop),
+      0
+    );
+    await userEvent.tab();
+    await expect.element(screen.getByRole('link', {name: 'Continue'})).toHaveFocus();
+  }
+);
+
+test('an encoded initial heading fragment waits for prose and does not steal focus on a later update', async () => {
+  const original = location.href;
+  onTestFinished(() => history.replaceState(history.state, '', original));
+  history.replaceState(history.state, '', '#caf%C3%A9');
+  const source = '## Café\n\n[Continue](https://example.test/next)';
+  const prepared = await renderTextTemplate(source);
+  const screen = await render(
+    <article>
+      <TextProse source={source} prepared={prepared} />
+    </article>
+  );
+  await expect.element(screen.getByRole('heading', {name: 'Café'})).toHaveFocus();
+  screen.getByRole('link', {name: 'Continue'}).element().focus();
+  await screen.rerender(
+    <article>
+      <TextProse source={source} prepared={prepared} marks={{notes: new Map(), citations: new Map()}} />
+    </article>
+  );
+  await expect.element(screen.getByRole('link', {name: 'Continue'})).toHaveFocus();
+});
+
 test('renders every Markdown element with one heading scale, visible list markers and contained phone overflow', async () => {
   const previous = {width: innerWidth, height: innerHeight};
   onTestFinished(() => page.viewport(previous.width, previous.height));
