@@ -22,6 +22,10 @@ Checker recovery specs keep the worker unavailable until the recovery action. A 
 notebook can start checking before React's development effect replay replaces its first worker.
 Aborting one request can hit that discarded worker instead of the checker whose status is shown.
 
+In sheet keyboard tests, check initial focus before entry finishes. Wait for `Sheet.onEntered`
+before checking a tooltip reached with Tab. A flush bounding box can precede the final entry
+scroll event, which dismisses the tooltip.
+
 The dependency graph explains the wider coverage: `runtime` consumes `ui` and `compiler`.
 `editor` and both apps consume `runtime`'s built pages, so those consumers belong in CI's full run,
 even when a local change needs only a component's tests.
