@@ -183,6 +183,62 @@ test.each([1600, 390])('every reader cell wraps problems inside its code column 
   }
 });
 
+test.each([1280, 820, 390])(
+  'only wide figure input cards share the code and figure edges at %i px',
+  async width => {
+    const runtime = idleRuntime();
+    const results = [
+      {name: 'figure', display: FIGURE},
+      {name: 'table', display: OUTPUTS[1]!.result.display},
+      {name: 'standalone', display: undefined}
+    ];
+    runtime.runs.update(run => ({
+      ...run,
+      cells: new Map(
+        results.map(({name, display}) => [
+          name,
+          {...IDLE_RUN, status: 'finished', completedRevision: 1, controls: [CONTROL], display}
+        ])
+      )
+    }));
+    const screen = await render(
+      <div style={{width, containerName: 'article', containerType: 'inline-size'}}>
+        <ol>
+          {results.map(({name}) => (
+            <ReadCell
+              key={name}
+              entry={{
+                id: name,
+                cell: {name, language: 'ts', source: 'draw();', read: ['code', 'output']}
+              }}
+              prepared={undefined}
+              marks={{citations: new Map(), notes: new Map()}}
+              problems={[]}
+              runtime={runtime}
+            />
+          ))}
+        </ol>
+      </div>
+    );
+    for (const {name} of results) {
+      const cell = screen.getByRole('listitem', {name: `Cell ${name}`, exact: true}).element();
+      const code = cell.firstElementChild!.getBoundingClientRect();
+      const card = cell.querySelector('[data-cell-controls]')!.parentElement!.getBoundingClientRect();
+      if (name === 'figure' && width === 1280) {
+        const figure = cell.querySelector('figure')!.getBoundingClientRect();
+        expect(card.left).toBe(code.left);
+        expect(card.right).toBe(code.right);
+        expect(card.left).toBe(figure.left);
+        expect(card.right).toBe(figure.right);
+        expect(card.bottom).toBeLessThan(figure.top);
+      } else {
+        expect(card.left).toBeGreaterThan(code.left);
+        expect(card.right).toBeLessThan(code.right);
+      }
+    }
+  }
+);
+
 test.each([1280, 390])('reader value and console cards share the code edges at %i px', async width => {
   const runtime = idleRuntime();
   runtime.runs.update(run => ({

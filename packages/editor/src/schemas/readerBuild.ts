@@ -16,8 +16,9 @@ import type {
 import {readerImportsSchema, runCellsSchema} from '@typerionlabs/runtime/schemas';
 import * as v from 'valibot';
 
+import {prepareTextHeadings} from '#/headingPreparation.ts';
 import {NEWER_PAGE, readReaderPage, UNREADABLE_PAGE} from '#/readerPage.ts';
-import type {NotebookReaderSource} from '#/types/reader.ts';
+import type {NotebookReaderSource, ReaderTemplate} from '#/types/reader.ts';
 
 /*
  * Types.
@@ -227,7 +228,24 @@ export function readReaderBuild(stored: unknown, expectedText: string): ReaderBu
   if (notebook === undefined || !checkBelongsToNotebook(notebook, parts)) {
     return MALFORMED;
   }
-  return {kind: 'read', source: {page: readReaderPage(notebook), ...parts}};
+  const usedHeadings = new Set<string>();
+  const templates = Object.create(null) as Record<string, ReaderTemplate>;
+  for (const cell of notebook.cells) {
+    const template = parts.text.templates[cell.name];
+    if (template === undefined) {
+      continue;
+    }
+    const prepared = prepareTextHeadings(template, usedHeadings);
+    templates[cell.name] = {...template, html: prepared.html, notes: prepared.notes};
+  }
+  return {
+    kind: 'read',
+    source: {
+      page: readReaderPage(notebook),
+      ...parts,
+      text: {...parts.text, templates}
+    }
+  };
 }
 
 /**

@@ -68,9 +68,9 @@ const ATTRIBUTE_TEXT = FIXTURE_TEXT.replace(
 const ALLOWED_PACKAGES =
   /\/node_modules\/(?:valibot|yaml|smol-toml|markdown-it|mdurl|uc\.micro|linkify-it|entities|punycode\.js|es-module-lexer|@lezer\/[a-z]+)\//;
 
-/** Workspace code the subpath may reach: format, runtime's and python's schemas, and the page form. */
+/** The server reader also prepares heading anchors from stored prose, without DOM or rendering code. */
 const ALLOWED_SOURCES =
-  /\/packages\/(?:format\/src|runtime\/src\/(?:schemas|lib|frameShortcuts\.ts|theme\.ts)|python\/src|editor\/src\/(?:schemas|readerPage\.ts))\b/;
+  /\/packages\/(?:format\/src|runtime\/src\/(?:schemas|lib|frameShortcuts\.ts|theme\.ts)|python\/src|editor\/src\/(?:schemas|readerPage\.ts|headingIds\.ts|headingPreparation\.ts))\b/;
 
 /*
  * Tests.
@@ -146,6 +146,20 @@ describe('readReaderBuild', () => {
 
     expect(written).toEqual(pinned);
     expect(readReaderBuild(pinned, FIXTURE_TEXT).kind).toBe('read');
+  });
+
+  test('upgrades existing prepared prose headings on the server without changing the stored version', async () => {
+    const text = FIXTURE_TEXT.replace('<!-- cell intro -->', '<!-- cell intro -->\n## Results\n');
+    const stored = await writeFixture(text);
+    const templates = stored.text.templates as Record<string, {html: string}>;
+    templates['intro']!.html = templates['intro']!.html.replace(
+      / id="[^"]*" data-heading="\d+" tabindex="-1"/gu,
+      ''
+    );
+    const source = readStored(stored, text);
+    expect(source.text.templates['intro']?.html).toContain(
+      '<h2 id="results" data-heading="0" tabindex="-1">Results</h2>'
+    );
   });
 
   test("reads a build a newer Typerion wrote as newer, in a reader's words", async () => {

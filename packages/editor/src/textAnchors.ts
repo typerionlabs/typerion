@@ -1,3 +1,5 @@
+import {holdInPlace, scrollToFragment} from '#/lib/fragmentNavigation.ts';
+
 /*
  * Helpers.
  */
@@ -18,7 +20,7 @@ export function computeTextNoteReferenceId(
   return idPrefix === undefined ? id : `${idPrefix}-${id}`;
 }
 
-/** @sideEffect Focuses and scrolls managed same-document links without changing browser history. */
+/** @sideEffect Focuses and scrolls managed note links without changing browser history. */
 export function followTextAnchor(event: MouseEvent, root: HTMLElement): void {
   if (!checkCanFollowTextAnchor(event) || !(event.target instanceof Element)) {
     return;
@@ -40,6 +42,36 @@ export function followTextAnchor(event: MouseEvent, root: HTMLElement): void {
   target.scrollIntoView({block: link.classList.contains('note-backlink') ? 'start' : 'nearest'});
 }
 
+/** @sideEffect Corrects a heading fragment once prepared prose and fonts have reached the page. */
+export function restoreHeadingFragment(root: HTMLElement, restored: Set<string>): (() => void) | undefined {
+  const view = root.ownerDocument.defaultView;
+  const hash = view?.location.hash ?? '';
+  const target = findLinkedHeading(root, hash);
+  if (view === null || restored.has(hash) || target === undefined || !root.contains(target)) {
+    return;
+  }
+  const pending = {isCancelled: false, release: () => {}};
+  const active = root.ownerDocument.activeElement;
+  void root.ownerDocument.fonts.ready.then(() => {
+    if (
+      pending.isCancelled ||
+      !target.isConnected ||
+      view.location.hash !== hash ||
+      root.ownerDocument.activeElement !== active
+    ) {
+      return;
+    }
+    restored.add(hash);
+    target.focus({preventScroll: true});
+    scrollToFragment(target);
+    pending.release = holdInPlace(target.closest('article') ?? root, target);
+  });
+  return () => {
+    pending.isCancelled = true;
+    pending.release();
+  };
+}
+
 /** Whether same-document navigation should replace this browser activation. */
 export function checkCanFollowTextAnchor(
   event: Pick<MouseEvent, 'defaultPrevented' | 'button' | 'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey'>
@@ -52,4 +84,13 @@ export function checkCanFollowTextAnchor(
     !event.shiftKey &&
     !event.altKey
   );
+}
+/** Finds only prose headings, leaving cell anchors and missing fragments to native navigation. */
+function findLinkedHeading(root: HTMLElement, hash: string): HTMLElement | undefined {
+  try {
+    const target = root.ownerDocument.getElementById(decodeURIComponent(hash.slice(1)));
+    return target instanceof HTMLElement && target.matches('[data-heading]') ? target : undefined;
+  } catch {
+    return undefined;
+  }
 }

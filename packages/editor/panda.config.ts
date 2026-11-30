@@ -30,7 +30,8 @@ export default defineConfig({
         lineHeight: 'tip',
         textWrap: 'balance',
         marginBlockStart: 'reader.headingBefore',
-        marginBlockEnd: 'reader.headingAfter'
+        marginBlockEnd: 'reader.headingAfter',
+        scrollMarginTop: '{sizes.cellScrollClearance}'
       },
       '& h1': {fontSize: 'prose.h1', narrowDown: {fontSize: 'prose.h1.narrow'}},
       '& h2': {fontSize: 'prose.h2', narrowDown: {fontSize: 'prose.h2.narrow'}},
@@ -80,7 +81,7 @@ export default defineConfig({
       '& hr': {borderTopColor: 'border', borderTopWidth: 'control', borderTopStyle: 'solid'},
       '& a': {color: 'accent', textDecoration: 'underline', textUnderlineOffset: 'underlineOffset'},
       '& :is(.citation, .note-reference, ol.notes > li)': {scrollMarginTop: '{sizes.cellScrollClearance}'},
-      '& :is(a, pre, table):focus-visible': {
+      '& :is(a, pre, table, [data-heading]):focus-visible': {
         outlineColor: 'focusRing',
         outlineStyle: 'solid',
         outlineWidth: 'focusRing',

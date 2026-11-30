@@ -1,6 +1,6 @@
 import '#/index.css';
 import {createRef} from 'react';
-import {expect, test, vi} from 'vitest';
+import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {server, userEvent} from 'vitest/browser';
 
@@ -11,6 +11,27 @@ import {IDLE_RUN} from '#/runStates.ts';
 import type {CellRun} from '#/runStates.ts';
 import {computeTextMarkId, computeTextNoteReferenceId} from '#/textAnchors.ts';
 
+test('a heading link reaches a repeated heading in another cell without stealing note or cell targets', async () => {
+  const original = location.href;
+  onTestFinished(() => history.replaceState(history.state, '', original));
+  const cells = [
+    entry('intro', '## Results\n\n[Later results](#results-1)\n\n[Missing](#absent)'),
+    entry('later', '## Results\n\n## cell-intro\n\n[Continue](https://example.test)')
+  ];
+  const screen = await render(
+    <NotebookArticle cells={cells} {...await prepare(cells)} runtime={idleRuntime()} listRef={createRef()} />
+  );
+  await screen.getByRole('link', {name: 'Later results'}).click();
+  const headings = screen.getByRole('heading', {name: 'Results', exact: true}).elements();
+  expect(document.activeElement).toBe(headings[1]);
+  expect(location.hash).toBe('#results-1');
+  expect(screen.getByRole('heading', {name: 'cell-intro'}).element().id).toBe('heading-cell-intro');
+  expect(document.getElementById('cell-intro')).not.toBe(
+    screen.getByRole('heading', {name: 'cell-intro'}).element()
+  );
+  await screen.getByRole('link', {name: 'Missing'}).click();
+  await expect.element(screen.getByRole('heading', {name: 'cell-intro'})).toBeVisible();
+});
 test.each([
   {width: 320, read: ['code', 'output'] as const},
   {width: 320, read: ['output'] as const},
