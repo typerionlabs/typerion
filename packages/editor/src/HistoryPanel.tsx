@@ -88,7 +88,7 @@ export function HistoryPanel({
   const [restoreStatus, setRestoreStatus] = useState<'settled' | 'pending' | 'complete'>('settled');
   const isReverting = restoreStatus !== 'settled';
   const rowsRef = useRef<HTMLDivElement>(null);
-  const {previewRef, regionRef} = useHistoryPreviewFocus(selected);
+  const {backRef, regionRef} = useHistoryPreviewFocus(selected);
   const dates = createHistoryDates(visit.now);
   const source = useQuery({
     queryKey: ['history-source', notebookId, selected?.id],
@@ -165,7 +165,7 @@ export function HistoryPanel({
         />
       </div>
     ) : (
-      <section ref={previewRef} tabIndex={-1} aria-label="Version preview" className={preview}>
+      <section aria-label="Version preview" className={preview}>
         <HistoryPreview
           version={selected}
           dates={dates}
@@ -175,7 +175,7 @@ export function HistoryPanel({
       </section>
     );
   return (
-    <HistoryFrame isOpen={isOpen} view={view} onClose={onClose} onBack={back}>
+    <HistoryFrame isOpen={isOpen} view={view} onClose={onClose} onBack={back} backRef={backRef}>
       <div className={layout} data-history>
         <div ref={regionRef} className={scrollRegion} data-history-region>
           {content}
@@ -197,12 +197,14 @@ function HistoryFrame({
   view,
   onClose,
   onBack,
+  backRef,
   children
 }: {
   readonly isOpen: boolean;
   readonly view: 'list' | 'preview';
   readonly onClose: () => void;
   readonly onBack: () => void;
+  readonly backRef: RefObject<HTMLButtonElement | null>;
   readonly children: ReactNode;
 }) {
   return (
@@ -222,7 +224,13 @@ function HistoryFrame({
         onClose={onClose}
         heading={
           view === 'list' ? undefined : (
-            <Button variant="quiet" className={backControl} aria-label="Back to history" onPress={onBack}>
+            <Button
+              ref={backRef}
+              variant="quiet"
+              className={backControl}
+              aria-label="Back to history"
+              onPress={onBack}
+            >
               <Icon glyph={backGlyph} /> History
             </Button>
           )
@@ -528,20 +536,15 @@ const footer = css({
 const backControl = css({
   marginInlineStart: 'calc(-1 * {spacing.control.inline})',
   fontSize: 'inherit',
-  fontWeight: 'inherit'
+  fontWeight: 'inherit',
+  _focusVisible: {outlineOffset: 'calc(-1 * {spacing.focusRing.offset})'}
 });
 
 const preview = css({
   display: 'flex',
   flexDirection: 'column',
   gap: 'sidePanel',
-  minWidth: 'none',
-  _focusVisible: {
-    outlineWidth: 'focusRing',
-    outlineStyle: 'solid',
-    outlineColor: 'focusRing',
-    outlineOffset: 'calc(-1 * {spacing.focusRing.offset})'
-  }
+  minWidth: 'none'
 });
 const previewCell = css({display: 'flex', flexDirection: 'column', gap: 'field.gap', minWidth: 'none'});
 const cellHeading = css({
@@ -572,17 +575,17 @@ const title = css({
  * Hooks.
  */
 
-/** @sideEffect Starts each source preview at its heading without moving the panel. */
+/** @sideEffect Focuses the back control so layered source cannot cover its ring. */
 function useHistoryPreviewFocus(selected: NotebookVersion | undefined) {
-  const previewRef = useRef<HTMLElement>(null);
+  const backRef = useRef<HTMLButtonElement>(null);
   const regionRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (selected !== undefined) {
       regionRef.current?.scrollTo({top: 0});
-      previewRef.current?.focus({preventScroll: true});
+      backRef.current?.focus({preventScroll: true});
     }
   }, [selected]);
-  return {previewRef, regionRef};
+  return {backRef, regionRef};
 }
 
 /** @sideEffect Drops retained source when its store revokes access, including reads still in flight. */

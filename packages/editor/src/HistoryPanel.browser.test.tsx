@@ -230,6 +230,10 @@ test('keyboard previews inert source, returns to the row, restores and recovers 
   await expect
     .element(preview.getByRole('heading', {name: 'Sampling, step 3'}), {timeout: WAIT_MS})
     .toBeVisible();
+  const back = screen.getByRole('button', {name: 'Back to history'});
+  await expect.element(back).toHaveFocus();
+  expect(back.element().matches(':focus-visible')).toBe(true);
+  expect(getComputedStyle(back.element()).outlineStyle).toBe('solid');
   expect(preview.element().querySelector('iframe, textarea, [contenteditable="true"]')).toBeNull();
   expect((await fixture.store.readSaved(fixture.id))!.savedText).toBe(original);
   await screen.getByRole('button', {name: 'Back to history'}).click();
@@ -254,6 +258,9 @@ test('keyboard previews inert source, returns to the row, restores and recovers 
   expect(await readVersionValue(fixture.store.versions!.read(fixture.id, history.at(-2)!.id))).toBe(original);
   await rows.nth(1).click();
   await expect.element(preview.getByRole('heading', {name: 'Sampling, explained'})).toBeVisible();
+  await expect.element(back).toHaveFocus();
+  expect(back.element().matches(':focus-visible')).toBe(false);
+  expect(getComputedStyle(back.element()).outlineStyle).toBe('none');
   await screen.getByRole('button', {name: 'Restore this version'}).click();
   await vi.waitFor(async () => expect((await fixture.store.readSaved(fixture.id))!.savedText).toBe(original));
   await expect.element(screen.getByRole('button', {name: 'Current draft'})).toBeVisible();

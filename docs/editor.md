@@ -449,6 +449,8 @@ has no divider. In a preview, the header's back arrow and “History” button r
 as does Escape. The top-right close control closes the panel. The preview footer contains only
 “Restore this version”. Its permanent restore glyph swaps with a spinner and then a check mark after
 the write commits, without shifting the words. The list returns when replacement finishes.
+Opening a preview focuses its header back control. Its inset focus-visible ring stays clear of the
+layered source and inside the phone sheet. Mouse and touch opens keep that ring hidden.
 Announcements survive the editor replacement during restore. Internal store operations keep their
 `revert` identifiers.
 
