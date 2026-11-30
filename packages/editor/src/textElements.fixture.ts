@@ -33,6 +33,36 @@ A [cell link](#cell-intro), a source [@paper, p. 2], and a note [^detail].
 3. Third ordered item
 4. Fourth ordered item
 
+## Tasks
+
+- [ ] Unchecked task with **strong text**
+- [x] Checked task with a [guide link](https://example.test/task)
+  - [X] Nested completed task
+  - Plain nested item
+- Plain item beside tasks
+- [ ] A task long enough to wrap onto several lines on a phone while its checkbox stays on the first line
+
+- [ ] A loose task.
+
+  Another paragraph in the same task.
+
+1. [x] Ordered task
+2. Plain ordered item
+
+- \\[ ] Escaped marker stays text
+- \`[x]\` Code marker stays code
+- [x]without-separator
+
+## Blocks inside a list
+
+- A list item containing blocks:
+
+  \`\`\`nested
+  nested fence
+  \`\`\`
+
+  > A quote inside the list.
+
 ## Quotation
 
 > A blockquote keeps its own edge.
@@ -75,7 +105,67 @@ $$E = mc^2$$
 
 Raw HTML is text: <strong>not an HTML element</strong>.
 
-[^detail]: A note with **emphasis**, a [reference](https://example.test/note), and $x^2$.
+## CommonMark variants
+
+Setext first level
+==================
+
+Setext second level
+-------------------
+
+An alternative __strong__ and _emphasis_, ***both***, intraword foo_bar_baz and \`a  b\`.
+
+Backslash hard break\\
+continues here.
+
+Escapes: \\*literal asterisks\\* and \\[brackets\\] and \\\\.
+Entities: &amp; &lt; &gt; &quot; &#65; &#x1F680;.
+
+[Full reference][guide], [collapsed][], and [shortcut].
+<reader@example.test>
+
+[guide]: https://example.test/reference "Reference title"
+[collapsed]: /collapsed
+[shortcut]: #cell-intro
+
+~~~plain
+Tilde fence with <literal markup>.
+~~~
+
+***
+
+## Imported conventions
+
+<details><summary>Disclosure</summary>Hidden text</details>
+
+Raw break<br>stays text.
+
+<img src="https://example.test/remote.png" width="120" alt="Raw image">
+
+Emoji shortcode :smile: stays literal, Unicode 😄 stays Unicode.
+
+### Heading without generated anchor
+
+[Heading anchor](#heading-without-generated-anchor)
+
+LongUnbrokenStringLongUnbrokenStringLongUnbrokenStringLongUnbrokenStringLongUnbrokenStringLongUnbrokenStringLongUnbrokenStringLongUnbrokenStringLongUnbrokenStringLongUnbrokenString
+
+## Typerion additions
+
+Live value: \${count}. Repeated live value: \${count}.
+
+\`\`\`mermaid
+flowchart LR
+A["Start"] --> B["Finish"]
+\`\`\`
+
+\`\`\`dot
+digraph { a[label="Start"]; a -> b[label="Finish"] }
+\`\`\`
+
+Typography: "quoted" -- dash --- ellipsis... (c).
+
+[^detail]: A note with **emphasis**, a [reference](https://example.test/note), and $x^2$. Live syntax \${literal} stays literal here.
 `;
 
 export const ELEMENT_MARKS = {citations: new Map([['paper', 1]]), notes: new Map([['detail', 1]])};

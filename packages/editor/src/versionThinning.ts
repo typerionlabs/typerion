@@ -1,12 +1,10 @@
 import type {NotebookVersion} from '#/types/host.ts';
+import {assertNotebookVersionLimit, DENSE_VERSION_COUNT, MAX_NOTEBOOK_VERSIONS} from '#/versionLimit.ts';
 
 /*
  * Constants.
  */
 
-export const MAX_NOTEBOOK_VERSIONS = 25;
-
-const DENSE_VERSION_COUNT = 8;
 const OLDER_RANGE_RESERVE = 4;
 const HOUR_MS = 60 * 60 * 1_000;
 const DAY_MS = 24 * HOUR_MS;
@@ -27,9 +25,13 @@ const TIME_RANGES = [
  * Helpers.
  */
 
-/** Oldest first in and out. The latest captured own work stays within the same fixed cap. */
-export function thinNotebookVersions(versions: readonly NotebookVersion[]): readonly NotebookVersion[] {
-  if (versions.length <= MAX_NOTEBOOK_VERSIONS) {
+/** Oldest first in and out. The latest captured own work stays within the supplied cap. */
+export function thinNotebookVersions(
+  versions: readonly NotebookVersion[],
+  {limit = MAX_NOTEBOOK_VERSIONS}: {readonly limit?: number} = {}
+): readonly NotebookVersion[] {
+  assertNotebookVersionLimit(limit);
+  if (versions.length <= limit) {
     return versions;
   }
   const newest = versions.at(-1)!;
@@ -54,15 +56,18 @@ export function thinNotebookVersions(versions: readonly NotebookVersion[]): read
     representatives.filter(entry => entry.range === range).slice(0, OLDER_RANGE_RESERVE)
   );
   for (const {version} of reserved) {
-    kept.add(version);
-  }
-  for (const {version} of representatives) {
-    if (kept.size >= MAX_NOTEBOOK_VERSIONS) {
+    if (kept.size >= limit) {
       break;
     }
     kept.add(version);
   }
-  for (let index = denseStart - 1; kept.size < MAX_NOTEBOOK_VERSIONS && index > 0; index -= 1) {
+  for (const {version} of representatives) {
+    if (kept.size >= limit) {
+      break;
+    }
+    kept.add(version);
+  }
+  for (let index = denseStart - 1; kept.size < limit && index > 0; index -= 1) {
     kept.add(versions[index]);
   }
   return versions.filter(version => kept.has(version));

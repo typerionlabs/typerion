@@ -9,7 +9,7 @@ import {createDraftSaver} from '#/draftSaver.ts';
 import type {SaveState} from '#/draftSaver.ts';
 import {StoreRefusal} from '#/storeRefusal.ts';
 import {AUTOMATIC_VERSION_INTERVAL_MS} from '#/versionCapture.ts';
-import {MAX_NOTEBOOK_VERSIONS} from '#/versionThinning.ts';
+import {MAX_NOTEBOOK_VERSIONS} from '#/versionLimit.ts';
 import {computeNotebookHistoryDigest} from '#/versionTransfer.ts';
 
 /*
@@ -25,6 +25,22 @@ const EDITED = notebookText('Edited');
 
 beforeEach(resetBrowserStore);
 afterEach(() => vi.restoreAllMocks());
+
+test.each([9, 25.5, Infinity])('construction rejects an invalid version limit of %s', versionLimit => {
+  expect(() => createBrowserStore({versionLimit})).toThrow(RangeError);
+});
+
+test('clear seals an absent backing before a delayed creation can start capturing history', async () => {
+  const store = createBrowserStore();
+  const id = 'abcdefghijklmnop';
+  expect(await store.versions!.clear!(id)).toEqual({kind: 'ok', value: undefined});
+  const created = await store.create(readNotebookFile(ORIGINAL).notebook!, {id});
+  expect(await store.versions!.capture(id, EDITED, created.version, {reason: 'conflict'})).toMatchObject({
+    kind: 'refused'
+  });
+  expect(await readVersionValue(store.versions!.list(id))).toEqual([]);
+  expect((await store.readSaved(id))!.savedText).toBe(ORIGINAL);
+});
 
 test('a real version-1 database upgrades without rewriting or losing its drafts', async () => {
   await nativeRequest(indexedDB.deleteDatabase('typerion'));
@@ -316,36 +332,204 @@ test('listing reads only metadata records and loads source only on demand', asyn
   expect(counts).toEqual({metadataReads: 1, metadata: MAX_NOTEBOOK_VERSIONS, source: 1});
 });
 
-test('identical source preserves the saved token and adds no consecutive history entry', async () => {
-  const store = createBrowserStore();
-  const {id, version} = await store.create(readNotebookFile(ORIGINAL).notebook!);
-  await store.save(id, EDITED, version);
-  expect(await store.save(id, EDITED, version)).toEqual({kind: 'saved', version: '2'});
-  expect(await store.versions!.capture(id, ORIGINAL, '2', {reason: 'conflict'})).toEqual({kind: 'captured'});
-  expect((await store.readSaved(id))?.text).toBe(EDITED);
-  expect((await readVersionValue(store.versions!.list(id))).map(row => row.id)).toEqual(['1']);
-});
+test.each([undefined, 50])(
+  'the %s cap suppresses identical consecutive source and preserves the saved token',
+  async versionLimit => {
+    const store = createBrowserStore({versionLimit});
+    const {id, version} = await store.create(readNotebookFile(ORIGINAL).notebook!);
+    await store.save(id, EDITED, version);
+    expect(await store.save(id, EDITED, version)).toEqual({kind: 'saved', version: '2'});
+    expect(await store.versions!.capture(id, ORIGINAL, '2', {reason: 'conflict'})).toEqual({
+      kind: 'captured'
+    });
+    expect((await store.readSaved(id))?.text).toBe(EDITED);
+    expect((await readVersionValue(store.versions!.list(id))).map(row => row.id)).toEqual(['1']);
+  }
+);
 
-test('the cap thins metadata and source together, retaining admission order and the newest eight', async () => {
+test.each([undefined, 50])(
+  'the %s cap thins metadata and source together, retaining the newest eight',
+  async versionLimit => {
+    const store = createBrowserStore({versionLimit});
+    const {id, version} = await store.create();
+    for (const index of Array.from({length: 60}, (_, index) => index)) {
+      await store.versions!.capture(id, notebookText(String(index)), version, {
+        reason: 'other-writer',
+        origin: 'opaque'
+      });
+    }
+    const versions = await readVersionValue(store.versions!.list(id));
+    expect(versions).toHaveLength(versionLimit ?? MAX_NOTEBOOK_VERSIONS);
+    expect(versions[0].id).toBe('1');
+    expect(versions.slice(-8).map(row => row.id)).toEqual(['53', '54', '55', '56', '57', '58', '59', '60']);
+    expect(await readVersionValue(store.versions!.read(id, '2'))).toBeUndefined();
+    expect(await readVersionValue(store.versions!.read(id, '60'))).toBe(notebookText('59'));
+    const database = await nativeRequest(indexedDB.open('typerion'));
+    expect(await nativeRequest(database.transaction('versions').objectStore('versions').count())).toBe(
+      versions.length * 2
+    );
+    database.close();
+  }
+);
+
+test.each(['one', 'tagged-range'] as const)(
+  'history-only clear wipes %s from disk without changing drafts, journals or unrelated history',
+  async scope => {
+    const store = createBrowserStore();
+    const notebooks = await Promise.all(Array.from({length: 3}, () => store.create()));
+    for (const {id, version} of notebooks) {
+      await store.versions!.capture(id, `private sentinel ${id}`, version, {reason: 'conflict'});
+      store.journal(id, `unsaved sentinel ${id}`, version);
+    }
+    const ids = notebooks.slice(0, scope === 'one' ? 1 : 2).map(notebook => notebook.id);
+    const before = await Promise.all(ids.map(id => store.readSaved(id)));
+    const journals = Object.fromEntries(Object.entries(localStorage));
+    expect(await store.versions!.clear!(scope === 'one' ? ids[0] : ids)).toEqual({
+      kind: 'ok',
+      value: undefined
+    });
+    const database = await nativeRequest(indexedDB.open('typerion'));
+    try {
+      for (const id of ids) {
+        expect(
+          await nativeRequest(
+            database
+              .transaction('versions')
+              .objectStore('versions')
+              .getAll(IDBKeyRange.bound([id], [id, []]))
+          )
+        ).toEqual([]);
+      }
+      const untouched = notebooks.at(-1)!;
+      expect(
+        await nativeRequest(
+          database.transaction('versions').objectStore('versions').get([untouched.id, 'source', 1])
+        )
+      ).toMatchObject({text: `private sentinel ${untouched.id}`});
+    } finally {
+      database.close();
+    }
+    expect(await Promise.all(ids.map(id => store.readSaved(id)))).toEqual(before);
+    expect(Object.fromEntries(Object.entries(localStorage))).toEqual(journals);
+    const reopened = createBrowserStore();
+    expect(
+      await reopened.versions!.capture(ids[0], 'late private sentinel', before[0]!.version, {
+        reason: 'conflict'
+      })
+    ).toMatchObject({kind: 'refused'});
+    expect(await readVersionValue(reopened.versions!.list(ids[0]))).toEqual([]);
+  }
+);
+
+test('a capture suspended before its transaction cannot recreate cleared history', async () => {
   const store = createBrowserStore();
   const {id, version} = await store.create();
-  for (const index of Array.from({length: 60}, (_, index) => index)) {
-    await store.versions!.capture(id, notebookText(String(index)), version, {
-      reason: 'other-writer',
-      origin: 'opaque'
+  await store.versions!.capture(id, 'retained sentinel', version, {reason: 'conflict'});
+  const entered = createDeferred<void>();
+  const release = createDeferred<void>();
+  const open = indexedDB.open.bind(indexedDB);
+  const spy = vi.spyOn(indexedDB, 'open').mockImplementationOnce((name, schemaVersion) => {
+    spy.mockRestore();
+    const opening = open(name, schemaVersion);
+    const listen = opening.addEventListener.bind(opening);
+    opening.addEventListener = (
+      type: string,
+      listener: EventListenerOrEventListenerObject | null,
+      options?: boolean | AddEventListenerOptions
+    ) => {
+      if (listener === null) {
+        return;
+      }
+      if (type !== 'success') {
+        listen(type, listener, options);
+        return;
+      }
+      listen(
+        type,
+        event => {
+          entered.resolve();
+          void release.promise.then(() => {
+            if (typeof listener === 'function') {
+              listener.call(opening, event);
+            } else {
+              listener.handleEvent(event);
+            }
+          });
+        },
+        options
+      );
+    };
+    return opening;
+  });
+  onTestFinished(() => release.resolve());
+  const capturing = store.versions!.capture(id, 'late sentinel', version, {reason: 'conflict'});
+  await entered.promise;
+  expect(await createBrowserStore().versions!.clear!(id)).toMatchObject({kind: 'ok'});
+  release.resolve();
+  expect(await capturing).toMatchObject({kind: 'refused'});
+  const saved = await store.save(id, EDITED, version, {reason: 'other-writer'});
+  expect(saved).toMatchObject({kind: 'saved', versionCaptureError: expect.any(String)});
+  const database = await nativeRequest(indexedDB.open('typerion'));
+  try {
+    expect(
+      await nativeRequest(
+        database
+          .transaction('versions')
+          .objectStore('versions')
+          .getAll(IDBKeyRange.bound([id], [id, []]))
+      )
+    ).toEqual([]);
+    expect(await nativeRequest(database.transaction('drafts').objectStore('drafts').get(id))).toMatchObject({
+      text: EDITED
+    });
+  } finally {
+    database.close();
+  }
+});
+
+test('a failed range clear rolls back deletion and the seal for every notebook', async () => {
+  const store = createBrowserStore();
+  const notebooks = await Promise.all(Array.from({length: 2}, () => store.create()));
+  for (const {id, version} of notebooks) {
+    await store.versions!.capture(id, 'retained sentinel', version, {reason: 'conflict'});
+  }
+  const put = Object.getOwnPropertyDescriptor(IDBObjectStore.prototype, 'put')!
+    .value as IDBObjectStore['put'];
+  const spy = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (
+    this: IDBObjectStore,
+    value,
+    key
+  ) {
+    if (this.name === 'versions' && key === `cleared:${notebooks[1].id}`) {
+      throw new DOMException('Wipe refused', 'AbortError');
+    }
+    return put.call(this, value, key);
+  });
+  expect(await store.versions!.clear!(notebooks.map(notebook => notebook.id))).toMatchObject({
+    kind: 'refused'
+  });
+  spy.mockRestore();
+  for (const {id, version} of notebooks) {
+    expect(await readVersionValue(store.versions!.read(id, '1'))).toBe('retained sentinel');
+    expect(await store.versions!.capture(id, 'new sentinel', version, {reason: 'conflict'})).toEqual({
+      kind: 'captured'
     });
   }
-  const versions = await readVersionValue(store.versions!.list(id));
-  expect(versions.length).toBeLessThanOrEqual(MAX_NOTEBOOK_VERSIONS);
-  expect(versions[0].id).toBe('1');
-  expect(versions.slice(-8).map(row => row.id)).toEqual(['53', '54', '55', '56', '57', '58', '59', '60']);
-  expect(await readVersionValue(store.versions!.read(id, '2'))).toBeUndefined();
-  expect(await readVersionValue(store.versions!.read(id, '60'))).toBe(notebookText('59'));
-  const database = await nativeRequest(indexedDB.open('typerion'));
-  expect(await nativeRequest(database.transaction('versions').objectStore('versions').count())).toBe(
-    versions.length * 2
-  );
-  database.close();
+});
+
+test('only a committed clear notifies subscribers for the affected notebook', async () => {
+  const store = createBrowserStore();
+  const first = await store.create();
+  const second = await store.create();
+  const notified = createDeferred<string>();
+  const unrelated = vi.fn();
+  const unsubscribe = store.versions!.subscribeUnavailable!(first.id, notified.resolve);
+  const unsubscribeOther = store.versions!.subscribeUnavailable!(second.id, unrelated);
+  onTestFinished(unsubscribe);
+  onTestFinished(unsubscribeOther);
+  expect(await createBrowserStore().versions!.clear!(first.id)).toMatchObject({kind: 'ok'});
+  expect(await notified.promise).toBe('The notebook version is no longer available.');
+  expect(unrelated).not.toHaveBeenCalled();
 });
 
 test('reverting twice copies forward and returns to the original current source and title', async () => {
@@ -562,11 +746,11 @@ test('a writer without an open page captures the stored predecessor inside the a
   expect((await store.readSaved(id))?.text).toBe(notebookText('Other writer'));
 });
 
-test('30 other-writer captures leave one own-work version and 24 others', async () => {
-  const store = createBrowserStore();
+test.each([25, 50])('the %i cap keeps the own-work pin through outside saves', async versionLimit => {
+  const store = createBrowserStore({versionLimit});
   const {id, version} = await store.create(readNotebookFile(ORIGINAL).notebook!);
   const state = {version};
-  for (let index = 0; index <= 30; index += 1) {
+  for (let index = 0; index <= versionLimit + 5; index += 1) {
     const answer = await store.save(id, notebookText(String(index)), state.version, {reason: 'other-writer'});
     expect(answer.kind).toBe('saved');
     if (answer.kind === 'saved') {
@@ -574,41 +758,46 @@ test('30 other-writer captures leave one own-work version and 24 others', async 
     }
   }
   const versions = await readVersionValue(store.versions!.list(id));
-  expect(versions).toHaveLength(MAX_NOTEBOOK_VERSIONS);
+  expect(versions).toHaveLength(versionLimit);
   expect(versions.filter(entry => entry.isOwnWork).map(entry => entry.id)).toEqual(['1']);
   expect(await readVersionValue(store.versions!.read(id, '1'))).toBe(ORIGINAL);
-  expect(versions.filter(entry => !entry.isOwnWork)).toHaveLength(24);
+  expect(versions.filter(entry => !entry.isOwnWork)).toHaveLength(versionLimit - 1);
 });
 
-test('a revert at the cap preserves a non-oldest own-work pin and the restored head', async () => {
-  const store = createBrowserStore();
-  const {id, version} = await store.create(readNotebookFile(ORIGINAL).notebook!);
-  await store.save(id, notebookText('External'), version, {reason: 'other-writer'});
-  await store.save(id, EDITED, '2', {reason: 'conflict'});
-  await store.save(id, notebookText('External again'), '3', {reason: 'other-writer'});
-  const state = {version: '4'};
-  for (let index = 0; index < 30; index += 1) {
-    const answer = await store.save(id, notebookText(String(index)), state.version, {reason: 'other-writer'});
-    if (answer.kind !== 'saved') {
-      throw new Error('The competing save did not commit.');
+test.each([25, 50])(
+  'a revert at the %i cap preserves a non-oldest own-work pin and the restored head',
+  async versionLimit => {
+    const store = createBrowserStore({versionLimit});
+    const {id, version} = await store.create(readNotebookFile(ORIGINAL).notebook!);
+    await store.save(id, notebookText('External'), version, {reason: 'other-writer'});
+    await store.save(id, EDITED, '2', {reason: 'conflict'});
+    await store.save(id, notebookText('External again'), '3', {reason: 'other-writer'});
+    const state = {version: '4'};
+    for (let index = 0; index < versionLimit + 5; index += 1) {
+      const answer = await store.save(id, notebookText(String(index)), state.version, {
+        reason: 'other-writer'
+      });
+      if (answer.kind !== 'saved') {
+        throw new Error('The competing save did not commit.');
+      }
+      state.version = answer.version;
     }
-    state.version = answer.version;
+    const before = await readVersionValue(store.versions!.list(id));
+    expect(before).toHaveLength(versionLimit);
+    expect(before.filter(entry => entry.isOwnWork).map(entry => entry.id)).toEqual(['1', '3']);
+    expect(await readVersionValue(store.versions!.read(id, '3'))).toBe(EDITED);
+    expect(await store.versions!.revert(id, '1', state.version)).toMatchObject({kind: 'saved'});
+    const after = await readVersionValue(store.versions!.list(id));
+    expect(after).toHaveLength(versionLimit);
+    expect(await readVersionValue(store.versions!.read(id, '3'))).toBe(EDITED);
+    expect(after.slice(-2).map(entry => [entry.reason, entry.isOwnWork])).toEqual([
+      ['before-revert', false],
+      ['revert', false]
+    ]);
+    expect(await readVersionValue(store.versions!.read(id, after.at(-1)!.id))).toBe(ORIGINAL);
+    expect((await store.readSaved(id))?.text).toBe(ORIGINAL);
   }
-  const before = await readVersionValue(store.versions!.list(id));
-  expect(before).toHaveLength(MAX_NOTEBOOK_VERSIONS);
-  expect(before.filter(entry => entry.isOwnWork).map(entry => entry.id)).toEqual(['1', '3']);
-  expect(await readVersionValue(store.versions!.read(id, '3'))).toBe(EDITED);
-  expect(await store.versions!.revert(id, '1', state.version)).toMatchObject({kind: 'saved'});
-  const after = await readVersionValue(store.versions!.list(id));
-  expect(after).toHaveLength(MAX_NOTEBOOK_VERSIONS);
-  expect(await readVersionValue(store.versions!.read(id, '3'))).toBe(EDITED);
-  expect(after.slice(-2).map(entry => [entry.reason, entry.isOwnWork])).toEqual([
-    ['before-revert', false],
-    ['revert', false]
-  ]);
-  expect(await readVersionValue(store.versions!.read(id, after.at(-1)!.id))).toBe(ORIGINAL);
-  expect((await store.readSaved(id))?.text).toBe(ORIGINAL);
-});
+);
 
 test.each(['conflict', 'other-writer'] as const)(
   'standalone %s captures keep the supplied page side rather than crediting the replacing writer',

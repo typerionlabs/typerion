@@ -21,7 +21,9 @@ import type {
   SaveAnswer
 } from '#/types/host.ts';
 import {checkHasCaptureIntervalPassed, checkShouldCaptureVersion} from '#/versionCapture.ts';
-import {thinNotebookVersions} from '#/versionThinning.ts';
+import {assertNotebookVersionLimit, MAX_NOTEBOOK_VERSIONS} from '#/versionLimit.ts';
+// Readers validate options without loading the write-only thinning policy.
+import type {thinNotebookVersions} from '#/versionThinning.ts';
 import {computeNotebookHistoryDigest} from '#/versionTransfer.ts';
 
 /*
@@ -34,6 +36,9 @@ const DATABASE_VERSION = 2;
 
 const STORE_NAME = 'drafts';
 const VERSIONS_STORE_NAME = 'versions';
+const CLEARED_HISTORY_PREFIX = 'cleared:';
+const HISTORY_UNAVAILABLE_CHANNEL = 'typerion:history-unavailable';
+const HISTORY_UNAVAILABLE = 'The notebook version is no longer available.';
 
 /** The list of drafts, kept beside them so a page draws its rows before IndexedDB answers. */
 const KEPT_LIST_KEY = 'typerion:drafts';
@@ -148,7 +153,10 @@ type Marker = 'none' | 'pending' | 'retired' | 'unreadable';
  * storage refuses is logged, and never fails a draft IndexedDB has already kept.
  * @sideEffect Holds this page's recovery lock.
  */
-export function createBrowserStore(): NotebookStore {
+export function createBrowserStore({
+  versionLimit = MAX_NOTEBOOK_VERSIONS
+}: {readonly versionLimit?: number} = {}): NotebookStore {
+  assertNotebookVersionLimit(versionLimit);
   // Every tab hears a change on the channel, this one included, so it's the only notice.
   const announcer: {channel: BroadcastChannel | undefined} = {channel: undefined};
   // This page, as its journals name it. A store is made once per page load.
@@ -247,7 +255,8 @@ export function createBrowserStore(): NotebookStore {
       const saved = await saveWithVersions(
         {id, text, title, isOwnWork: capture.reason !== 'other-writer'},
         over,
-        capture
+        capture,
+        versionLimit
       );
       if (saved.draft === undefined) {
         return saved.answer;
@@ -257,6 +266,28 @@ export function createBrowserStore(): NotebookStore {
       return saved.answer;
     },
     versions: {
+      clear: scope =>
+        answerVersionOperation(async () => {
+          // A static import would put retirement machinery in every reader's first-load chunk.
+          const {clearBrowserHistory} = await import('#/browserHistoryClear.ts');
+          await clearBrowserHistory(
+            typeof scope === 'string' ? [scope] : scope,
+            work => withStore('readwrite', async store => work(versionStore(store))),
+            CLEARED_HISTORY_PREFIX,
+            HISTORY_UNAVAILABLE_CHANNEL
+          );
+          return {kind: 'ok' as const, value: undefined};
+        }),
+      subscribeUnavailable: (id, listener) => {
+        const channel = new BroadcastChannel(HISTORY_UNAVAILABLE_CHANNEL);
+        channel.addEventListener('message', event => {
+          const parsed = v.safeParse(v.array(idSchema), event.data);
+          if (parsed.success && parsed.output.includes(id)) {
+            listener(HISTORY_UNAVAILABLE);
+          }
+        });
+        return () => channel.close();
+      },
       list: id =>
         answerVersionOperation(async () => ({
           kind: 'ok' as const,
@@ -280,19 +311,28 @@ export function createBrowserStore(): NotebookStore {
         }),
       capture: async (id, text, over, capture) => {
         const title = await readTitle(text);
+        const {thinNotebookVersions} = await import('#/versionThinning.ts');
         return answerVersionOperation(async () => {
           return withStore('readwrite', async store => {
             const found = await readVersionDraft(store, id, over);
             if ('kind' in found) {
               return found;
             }
-            await captureVersion(store, id, {text, title, isOwnWork: capture.reason !== 'revert'}, capture);
+            await captureVersion(
+              store,
+              id,
+              {text, title, isOwnWork: capture.reason !== 'revert'},
+              capture,
+              versionLimit,
+              thinNotebookVersions
+            );
             return {kind: 'captured'} as const;
           });
         });
       },
       revert: async (id, versionId, over) => {
         const saved = await answerVersionOperation(async () => {
+          const {thinNotebookVersions} = await import('#/versionThinning.ts');
           return withStore('readwrite', async store => {
             const found = await readVersionDraft(store, id, over);
             if ('kind' in found) {
@@ -302,8 +342,23 @@ export function createBrowserStore(): NotebookStore {
             if (source === undefined) {
               return {kind: 'refused', message: 'The notebook version is no longer available.'} as const;
             }
-            await captureVersion(store, id, found, {reason: 'before-revert'});
-            await captureVersion(store, id, {...source, isOwnWork: false}, {reason: 'revert'}, versionId);
+            await captureVersion(
+              store,
+              id,
+              found,
+              {reason: 'before-revert'},
+              versionLimit,
+              thinNotebookVersions
+            );
+            await captureVersion(
+              store,
+              id,
+              {...source, isOwnWork: false},
+              {reason: 'revert'},
+              versionLimit,
+              thinNotebookVersions,
+              versionId
+            );
             return saveDraft(store, {id, text: source.text, title: source.title, isOwnWork: false}, over);
           });
         });
@@ -589,11 +644,16 @@ function computeOpening(draft: Draft, journals: ReturnType<typeof listJournals>)
 async function saveWithVersions(
   draft: {readonly id: string; readonly text: string; readonly title: string; readonly isOwnWork: boolean},
   over: string,
-  capture: NotebookVersionCapture
+  capture: NotebookVersionCapture,
+  limit: number
 ): ReturnType<typeof saveDraft> {
   const attempt = {hasCapture: false};
   try {
-    return await withStore('readwrite', store => saveDraft(store, draft, over, {capture, attempt}));
+    // Prepare the write policy before opening IndexedDB, which cannot await a module fetch.
+    const {thinNotebookVersions} = await import('#/versionThinning.ts');
+    return await withStore('readwrite', store =>
+      saveDraft(store, draft, over, {capture, attempt, limit, thin: thinNotebookVersions})
+    );
   } catch (error) {
     if (!attempt.hasCapture) {
       throw error;
@@ -689,14 +749,24 @@ async function readVersionDraft(
   return found;
 }
 
+/** @sideEffect Reads the durable seal inside the history writer's transaction. */
+async function assertHistoryAvailable(store: IDBObjectStore, id: string): Promise<void> {
+  if ((await request(versionStore(store).getKey(`${CLEARED_HISTORY_PREFIX}${id}`))) !== undefined) {
+    throw new StoreRefusal(HISTORY_UNAVAILABLE);
+  }
+}
+
 /** @sideEffect Captures source and metadata, then thins both in the caller's transaction. */
 async function captureVersion(
   store: IDBObjectStore,
   id: string,
   source: {readonly text: string; readonly title: string; readonly isOwnWork: boolean},
   capture: NotebookVersionCapture,
+  limit: number,
+  thin: typeof thinNotebookVersions,
   revertedFrom?: string
 ): Promise<void> {
+  await assertHistoryAvailable(store, id);
   const versions = await listVersions(store, id);
   const last = versions.at(-1);
   const now = Date.now();
@@ -720,7 +790,7 @@ async function captureVersion(
   await request(history.add(version, [id, 'metadata', sequence]));
   await request(history.add({text: source.text, title: source.title}, [id, 'source', sequence]));
   const all = [...versions, version];
-  const kept = new Set(thinNotebookVersions(all).map(entry => entry.id));
+  const kept = new Set(thin(all, {limit}).map(entry => entry.id));
   for (const removed of all) {
     if (!kept.has(removed.id)) {
       await request(history.delete([id, 'metadata', Number(removed.id)]));
@@ -764,6 +834,8 @@ async function saveDraft(
   over: string,
   versioning?: {
     readonly capture: NotebookVersionCapture;
+    readonly limit: number;
+    readonly thin: typeof thinNotebookVersions;
     readonly attempt: {hasCapture: boolean};
   }
 ): Promise<{readonly answer: SaveAnswer; readonly draft: Draft | undefined}> {
@@ -784,7 +856,7 @@ async function saveDraft(
   }
   if (versioning !== undefined) {
     versioning.attempt.hasCapture = true;
-    await captureVersion(store, id, found, versioning.capture);
+    await captureVersion(store, id, found, versioning.capture, versioning.limit, versioning.thin);
   }
   const draft = {...found, text, title, isOwnWork, editedAt: Date.now(), version: found.version + 1};
   await request(store.put(draft));

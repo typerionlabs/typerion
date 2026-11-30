@@ -33,11 +33,18 @@ Both captures and the draft update commit in one transaction. Callers save live 
 
 ## Storage and limits
 
-Never keep identical consecutive versions, and keep at most 25: the newest eight, the oldest and the
-newest own-work version, if one exists.
+By default, keep at most 25: the newest eight, the oldest and the newest own-work version, if one exists.
+`thinNotebookVersions(versions, {limit})` accepts a store-supplied cap. Omission keeps the existing
+`MAX_NOTEBOOK_VERSIONS = 25` policy. The limit must be a safe integer of at least ten, enough for the
+dense tail and both pins. `createBrowserStore({versionLimit})` accepts the same limit and defaults to 25.
+No production caller opts into a larger browser cap yet.
+The browser prepares its thinning policy before opening a history write transaction, not during ordinary reading.
+
 Choose the newest remaining representative per UTC hour in the last day, day in the last week, or
-Monday-based week beyond that, reserving up to four daily and four weekly slots.
+Monday-based week beyond that, reserving up to four daily and four weekly slots within the supplied cap.
 Fill unused slots with the newest remaining versions and thin quietly on every capture, including revert.
+Thinning at 50 and then at 25 selects the same metadata as thinning directly at 25.
+Consecutive identical capture suppression and the ten-minute cadence do not change with the cap.
 
 Own work describes the captured source, not the writer replacing it.
 The store records `isOwnWork` on metadata and tracks it on the saved draft.
@@ -54,7 +61,7 @@ For older metadata without the field, only `automatic` and `before-revert` count
 The browser database upgrades from schema 1 to schema 2 without rewriting existing drafts.
 New code always reads old data, but an older build cannot open an upgraded database.
 The `versions` object store keeps metadata and source in separate notebook-scoped key ranges.
-Listing uses one bounded metadata read for at most 25 versions, without source reads.
+Listing uses one bounded metadata read for the store's retained versions, without source reads.
 Reading a version loads its source on demand.
 Removing a notebook removes its entries in the same transaction.
 
@@ -109,6 +116,31 @@ to `remove`. The browser compares both supplied tokens and deletes draft and his
 transaction. A mismatch returns `changed` with the current draft token and removes nothing,
 including when only history changed. The history token is opaque and needs no database upgrade.
 Wrappers must forward both fences and fence the optional export operation with their own authority.
+
+## History-only erasure
+
+The native browser store supplies optional
+`versions.clear(scope: string | readonly string[]): Promise<NotebookVersionAnswer<void>>`.
+One id clears one notebook's history. An array clears the complete supplied set atomically.
+A host resolves its own tags to ids under its existing mutation locks. Core reads no host tags.
+The erasure implementation, `browserHistoryClear.ts`, loads only when clear is called.
+
+Clear deletes all metadata and source records for those ids, leaving drafts, saved tokens, recovery
+journals and unrelated history unchanged. It also writes content-free, durable seals outside the
+notebook source ranges in the same transaction. A delayed capture or a stale store instance cannot
+recreate erased history, including after reopening the database. The seal is permanent for that backing
+id. Use a new id for new history. This is a retirement primitive, not a History menu action.
+
+A failed clear rolls back the whole set, including seals. Later saves can still keep current source
+through the existing draft-only fallback, with `versionCaptureError`, but cannot retain new history
+for a sealed id. A stronger source-retirement policy must separately remove the draft and journals.
+Hosts still fence outstanding read and export answers against their own authority.
+
+Optional `versions.subscribeUnavailable(id, listener)` returns an unsubscribe function. The listener
+receives a refusal message when access is revoked. Native clear notifies notebook-scoped subscribers
+after commit through a browser channel. A mounted consumer must cancel pending source reads and
+discard cached and parsed preview source, not just refresh the metadata list. Disk erasure alone does
+not remove an already parsed preview.
 
 ## History view
 
