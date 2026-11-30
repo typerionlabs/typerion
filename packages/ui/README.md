@@ -37,7 +37,8 @@ outer edges, preserving label positions and the bar's box. The underline measure
 
 ## Sheets
 
-Closing a `Sheet` lets the page receive its next swipe while the exit slide finishes.
+Closing a `Sheet` lets the page receive its next swipe while the exit slide finishes. Its retained
+content is inert during exit, so late autofocus cannot take focus from someone typing on the page.
 
 ## Side panels
 
