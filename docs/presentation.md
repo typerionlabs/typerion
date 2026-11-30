@@ -2,6 +2,13 @@
 
 Contributor reference for the behavior of the current implementation. For notebook-writing instructions, start with the [author guide](../packages/library/src/guide/start.md).
 
+## Local library loading
+
+The local home route owns its `LibraryIndex`, so article pages do not load the card grid.
+The article loader resolves only its record's saved-image URLs and includes them in its page data.
+Saved figures still paint before hydration. The library-wide URL index loads only while preparing
+a route, not while hydrating the article. Client navigation uses the router's existing intent preload.
+
 ## Shared disclosure and information controls
 
 `DisclosureRow` contains a `Button`, an optional leading glyph, a filling label and a state chevron.

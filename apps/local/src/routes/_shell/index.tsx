@@ -1,5 +1,6 @@
-import {createFileRoute} from '@tanstack/react-router';
-import {OpenNotebookRow, PageFrame, PageHeading} from '@typerionlabs/editor/app';
+import {createFileRoute, ScriptOnce} from '@tanstack/react-router';
+import {LibraryIndex, OpenNotebookRow, PageFrame, PageHeading} from '@typerionlabs/editor/app';
+import {computeIndexSections, LIBRARY_NODES, LIBRARY_SECTIONS} from '@typerionlabs/library';
 import {Wordmark} from '@typerionlabs/ui';
 
 import {SITE_DESCRIPTION} from '#/lib/siteDescription.ts';
@@ -30,7 +31,7 @@ function Home() {
         </>
       }
     >
-      {host.slots?.frontPage}
+      <LibraryIndex sections={computeIndexSections(LIBRARY_SECTIONS, LIBRARY_NODES)} Script={ScriptOnce} />
     </PageFrame>
   );
 }

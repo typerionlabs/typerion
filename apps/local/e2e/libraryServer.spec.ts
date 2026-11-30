@@ -33,6 +33,21 @@ test("a library article's text is in the page the server sends, before any code 
   expect(card.headers()['content-type']).toBe('image/webp');
 });
 
+test('a saved chart paints before page scripts or a runtime can run', async ({browser, viewport}) => {
+  const context = await browser.newContext({javaScriptEnabled: false, viewport});
+  try {
+    const page = await context.newPage();
+    await page.goto('/examples/charts');
+    const image = page.locator('img[data-recorded-figure="vega"]');
+    await expect(image).toBeVisible();
+    await expect
+      .poll(() => image.evaluate(element => (element as HTMLImageElement).naturalWidth))
+      .toBeGreaterThan(0);
+  } finally {
+    await context.close();
+  }
+});
+
 test("an article's old editor address moves to it for good, and an address the library lacks isn't there", async ({
   request
 }) => {
