@@ -10,6 +10,7 @@ import type {SaveState} from '#/draftSaver.ts';
 import {StoreRefusal} from '#/storeRefusal.ts';
 import {AUTOMATIC_VERSION_INTERVAL_MS} from '#/versionCapture.ts';
 import {MAX_NOTEBOOK_VERSIONS} from '#/versionThinning.ts';
+import {computeNotebookHistoryDigest} from '#/versionTransfer.ts';
 
 /*
  * Constants.
@@ -48,6 +49,110 @@ test('a real version-1 database upgrades without rewriting or losing its drafts'
   expect(upgraded.version).toBe(2);
   expect(Array.from(upgraded.objectStoreNames)).toEqual(['drafts', 'versions']);
   upgraded.close();
+});
+
+test('export preserves legacy metadata and every source in admission order with a verifiable digest', async () => {
+  const store = createBrowserStore();
+  const {id, version} = await store.create(readNotebookFile(ORIGINAL).notebook!);
+  await store.save(id, EDITED, version);
+  await store.versions!.capture(id, notebookText('Held edits'), '2', {reason: 'conflict', origin: 'opaque'});
+  const database = await nativeRequest(indexedDB.open('typerion'));
+  const transaction = database.transaction('versions', 'readwrite');
+  const committed = waitForCommit(transaction);
+  transaction
+    .objectStore('versions')
+    .put({id: '1', capturedAt: 123, reason: 'automatic'}, [id, 'metadata', 1]);
+  await committed;
+  database.close();
+  store.journal(id, 'Unsaved journal', '2');
+  const bundle = (await readVersionValue(store.versions!.export!(id)))!;
+  expect(bundle).toMatchObject({notebookId: id, version: '2', text: EDITED});
+  expect(bundle.versions).toEqual([
+    {version: {id: '1', capturedAt: 123, reason: 'automatic'}, text: ORIGINAL},
+    {
+      version: expect.objectContaining({id: '2', reason: 'conflict', origin: 'opaque'}),
+      text: notebookText('Held edits')
+    }
+  ]);
+  expect(bundle.digest).toBe(await computeNotebookHistoryDigest(bundle));
+  expect((await readVersionValue(store.versions!.export!(id)))!.digest).toBe(bundle.digest);
+  expect(Object.values(localStorage).some(value => value.includes('Unsaved journal'))).toBe(true);
+});
+
+test('an export holds one snapshot while a competing save waits for its source reads', async () => {
+  const store = createBrowserStore();
+  const {id, version} = await store.create(readNotebookFile(ORIGINAL).notebook!);
+  await store.save(id, EDITED, version);
+  const state: {saving: Promise<unknown> | undefined} = {saving: undefined};
+  const getAll = Object.getOwnPropertyDescriptor(IDBObjectStore.prototype, 'getAll')!
+    .value as IDBObjectStore['getAll'];
+  const spy = vi.spyOn(IDBObjectStore.prototype, 'getAll').mockImplementation(function (
+    this: IDBObjectStore,
+    query,
+    count
+  ) {
+    const pending = getAll.call(this, query, count);
+    if (this.name === 'versions') {
+      spy.mockRestore();
+      pending.addEventListener('success', () => {
+        state.saving = store.save(id, notebookText('Concurrent'), '2', {reason: 'other-writer'});
+      });
+    }
+    return pending;
+  });
+  const bundle = (await readVersionValue(store.versions!.export!(id)))!;
+  expect(bundle.text).toBe(EDITED);
+  expect(bundle.version).toBe('2');
+  expect(bundle.versions.map(entry => entry.text)).toEqual([ORIGINAL]);
+  await state.saving;
+  expect((await store.readSaved(id))!.version).toBe('3');
+  expect(await store.remove(id, {over: bundle.version, historyOver: bundle.historyToken})).toEqual({
+    kind: 'changed',
+    version: '3'
+  });
+  expect((await readVersionValue(store.versions!.list(id))).map(entry => entry.id)).toEqual(['1', '2']);
+});
+
+test('a history-only arrival blocks removal without retiring the notebook or dropping journals', async () => {
+  const store = createBrowserStore();
+  const {id, version} = await store.create(readNotebookFile(ORIGINAL).notebook!);
+  const bundle = (await readVersionValue(store.versions!.export!(id)))!;
+  store.journal(id, 'Unsaved journal', version);
+  await store.versions!.capture(id, EDITED, version, {reason: 'conflict'});
+  expect(await store.remove(id, {over: version, historyOver: bundle.historyToken})).toEqual({
+    kind: 'changed',
+    version
+  });
+  expect((await store.readSaved(id))!.text).toBe(ORIGINAL);
+  expect(await readVersionValue(store.versions!.read(id, '1'))).toBe(EDITED);
+  expect(localStorage.getItem(`typerion:draft-retired:${id}`)).toBeNull();
+  expect(Object.values(localStorage).some(value => value.includes('Unsaved journal'))).toBe(true);
+  const current = (await readVersionValue(store.versions!.export!(id)))!;
+  expect(current.historyToken).not.toBe(bundle.historyToken);
+  expect(await store.remove(id, {over: current.version, historyOver: current.historyToken})).toEqual({
+    kind: 'removed'
+  });
+  expect(await store.readSaved(id)).toBeUndefined();
+  expect(await readVersionValue(store.versions!.list(id))).toEqual([]);
+  expect(await readVersionValue(store.versions!.export!(id))).toBeUndefined();
+});
+
+test('a missing retained source refuses export rather than approving an incomplete move', async () => {
+  const store = createBrowserStore();
+  const {id, version} = await store.create(readNotebookFile(ORIGINAL).notebook!);
+  await store.save(id, EDITED, version);
+  const database = await nativeRequest(indexedDB.open('typerion'));
+  const transaction = database.transaction('versions', 'readwrite');
+  const committed = waitForCommit(transaction);
+  transaction.objectStore('versions').delete([id, 'source', 1]);
+  await committed;
+  database.close();
+  expect(await store.versions!.export!(id)).toEqual({
+    kind: 'refused',
+    message: 'A notebook version has no source. The notebook was not exported.'
+  });
+  expect((await store.readSaved(id))!.text).toBe(EDITED);
+  expect((await readVersionValue(store.versions!.list(id))).map(entry => entry.id)).toEqual(['1']);
 });
 
 test('a future 2 to 3 open runs no earlier schema step and preserves drafts and versions', async () => {

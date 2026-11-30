@@ -209,7 +209,13 @@ function DraftPageContent({
     refetchOnWindowFocus: false,
     retry: retryUnlessRefused
   });
-  const {shouldWait, value: history} = useDraftVersions(store, id, pageId, ownerRevision);
+  const {shouldWait, value: history} = useDraftVersions(
+    store,
+    id,
+    pageId,
+    ownerRevision,
+    typeof opening.data === 'object' ? opening.data.versions : undefined
+  );
   if (shouldWait) {
     return <DraftPending notebookId={id} store={store} />;
   }
@@ -858,7 +864,13 @@ function useHistoryMount(store: NotebookStore, notebookId: string) {
 }
 
 /** @sideEffect Refreshes metadata for the next History visit without moving the current one. */
-function useDraftVersions(store: NotebookStore, id: string, pageId: string, ownerRevision: number) {
+function useDraftVersions(
+  store: NotebookStore,
+  id: string,
+  pageId: string,
+  ownerRevision: number,
+  openingVersions: NotebookOpening['versions']
+) {
   const mount = useHistoryMount(store, id);
   // A newly admitted notebook already has its real editor, so only History waits for its metadata.
   const [creation, setCreation] = useState(() => ({
@@ -872,6 +884,7 @@ function useDraftVersions(store: NotebookStore, id: string, pageId: string, owne
     queryKey: ['draft-versions', id, pageId, ownerRevision],
     queryFn: async () => (await store.versions?.list(id)) ?? {kind: 'ok' as const, value: []},
     enabled: store.versions !== undefined,
+    placeholderData: openingVersions === undefined ? undefined : {kind: 'ok', value: openingVersions},
     staleTime: Infinity,
     gcTime: 0,
     refetchOnWindowFocus: false,

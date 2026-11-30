@@ -49,6 +49,8 @@ export type NotebookOpening = {
    * is the saved text.
    */
   readonly journals: readonly string[];
+  /** Metadata from the same opening snapshot, when the store can supply it. */
+  readonly versions?: readonly NotebookVersion[];
 };
 
 export type SaveAnswer =
@@ -101,6 +103,8 @@ export type NotebookVersionCapture = {
 export type NotebookVersion = NotebookVersionCapture & {
   readonly id: string;
   readonly capturedAt: number;
+  /** Untrusted display text. Core gives it no authority or actor category. */
+  readonly displayLabel?: string;
   /**
    * Whether the captured source belongs to the page's own editing, independent of the replacing writer.
    * Omitted legacy metadata counts only `automatic` and `before-revert` as own work.
@@ -121,6 +125,22 @@ export type NotebookCaptureAnswer =
   | {readonly kind: 'conflict'; readonly current: string}
   | {readonly kind: 'refused'; readonly message: string};
 
+/** A complete retained source and its original metadata. */
+export type NotebookHistoryEntry = {
+  readonly version: NotebookVersion;
+  readonly text: string;
+};
+
+/** One atomic snapshot of canonical source and retained history, suitable for verified transfer. */
+export type NotebookHistoryBundle = {
+  readonly notebookId: string;
+  readonly version: string;
+  readonly text: string;
+  readonly historyToken: string;
+  readonly versions: readonly NotebookHistoryEntry[];
+  readonly digest: string;
+};
+
 /**
  * Optional whole-notebook source history. Version ids are independent of save concurrency tokens.
  * Revert preserves the current saved source and appends the selected source in one atomic write.
@@ -138,6 +158,8 @@ export type NotebookVersions = {
   ) => Promise<NotebookCaptureAnswer>;
   /** A failure preserves the draft and history. Callers save any live edits before reverting. */
   readonly revert: (id: string, versionId: string, over: string) => Promise<SaveAnswer>;
+  /** One snapshot, without adopting journals. Omitted when the store cannot export history atomically. */
+  readonly export?: (id: string) => Promise<NotebookVersionAnswer<NotebookHistoryBundle | undefined>>;
 };
 
 /**
@@ -204,11 +226,14 @@ export type NotebookStore = {
   /** Forgets this page's journal, or with `journal`, one an opening listed. */
   readonly dropJournal: (id: string, journal?: string) => void;
   /**
-   * Removes the notebook. With `options.over`, it removes only a notebook still at that version, checked
-   * in the same step as the removal, and otherwise answers `changed` and changes nothing. A store that
-   * can't check in the same step refuses `over` with a `StoreRefusal`.
+   * Removes the notebook. With `options.over` or `options.historyOver`, compares the supplied tokens
+   * and deletes draft and history atomically. A mismatch answers `changed` and changes nothing.
+   * A store unable to enforce a supplied fence refuses it with a `StoreRefusal`.
    */
-  readonly remove: (id: string, options?: {readonly over?: string}) => Promise<RemoveAnswer>;
+  readonly remove: (
+    id: string,
+    options?: {readonly over?: string; readonly historyOver?: string}
+  ) => Promise<RemoveAnswer>;
   /** One file of this notebook at `version`, by its SHA-256. A store that holds no files refuses. */
   readonly readFile: (id: string, version: string, sha256: string) => Promise<FileAnswer>;
 };

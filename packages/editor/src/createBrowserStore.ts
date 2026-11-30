@@ -11,6 +11,7 @@ import {readLocal, readLocalKeys, removeLocal, writeLocal} from '#/lib/localStor
 import {computeNewNotebook} from '#/newNotebook.ts';
 import {StorageBusy, StoreRefusal} from '#/storeRefusal.ts';
 import type {
+  NotebookHistoryBundle,
   NotebookOpening,
   NotebookStore,
   NotebookSummary,
@@ -21,6 +22,7 @@ import type {
 } from '#/types/host.ts';
 import {checkHasCaptureIntervalPassed, checkShouldCaptureVersion} from '#/versionCapture.ts';
 import {thinNotebookVersions} from '#/versionThinning.ts';
+import {computeNotebookHistoryDigest} from '#/versionTransfer.ts';
 
 /*
  * Constants.
@@ -117,6 +119,7 @@ const versionSchema = v.strictObject({
   capturedAt: v.pipe(v.number(), v.finite()),
   reason: v.picklist(['automatic', 'before-revert', 'revert', 'conflict', 'other-writer']),
   origin: v.optional(v.string()),
+  displayLabel: v.optional(v.string()),
   revertedFrom: v.optional(v.string()),
   isOwnWork: v.optional(v.boolean())
 });
@@ -264,6 +267,17 @@ export function createBrowserStore(): NotebookStore {
           kind: 'ok' as const,
           value: await withStore('readonly', store => readVersionSource(store, id, versionId))
         })),
+      export: id =>
+        answerVersionOperation(async () => {
+          const bundle = await withStore('readonly', store => exportHistory(store, id));
+          return {
+            kind: 'ok' as const,
+            value:
+              bundle === undefined
+                ? undefined
+                : {...bundle, digest: await computeNotebookHistoryDigest(bundle)}
+          };
+        }),
       capture: async (id, text, over, capture) => {
         const title = await readTitle(text);
         return answerVersionOperation(async () => {
@@ -313,7 +327,9 @@ export function createBrowserStore(): NotebookStore {
       }
     },
     remove: async (id, options): Promise<RemoveAnswer> => {
-      const removal = await withStore('readwrite', store => removeDraft(store, id, options?.over));
+      const removal = await withStore('readwrite', store =>
+        removeDraft(store, id, options?.over, options?.historyOver)
+      );
       if (removal.kind === 'changed') {
         return {kind: 'changed', version: removal.version};
       }
@@ -602,6 +618,38 @@ async function listVersions(store: IDBObjectStore, id: string): Promise<readonly
   return rows.map(row => v.parse(versionSchema, row));
 }
 
+/** The metadata is immutable and admission-ordered, so its canonical encoding fences history changes. */
+function computeHistoryToken(versions: readonly NotebookVersion[]): string {
+  return JSON.stringify(versions);
+}
+
+async function exportHistory(
+  store: IDBObjectStore,
+  id: string
+): Promise<Omit<NotebookHistoryBundle, 'digest'> | undefined> {
+  const draft = await readDraft(store, id);
+  if (draft === undefined) {
+    return undefined;
+  }
+  const versions = await listVersions(store, id);
+  const entries = await Promise.all(
+    versions.map(async version => {
+      const text = await readVersionSource(store, id, version.id);
+      if (text === undefined) {
+        throw new StoreRefusal('A notebook version has no source. The notebook was not exported.');
+      }
+      return {version, text};
+    })
+  );
+  return {
+    notebookId: id,
+    version: String(draft.version),
+    text: draft.text,
+    historyToken: computeHistoryToken(versions),
+    versions: entries
+  };
+}
+
 async function readVersionRecord(
   store: IDBObjectStore,
   id: string,
@@ -752,8 +800,13 @@ async function saveDraft(
  * @sideEffect Marks the id pending and removes the draft.
  * @throws `StoreRefusal` when the marker is one this code can't read or can't be written.
  */
-async function removeDraft(store: IDBObjectStore, id: string, over: string | undefined): Promise<Removal> {
-  const answer = await checkRemovable(store, id, over);
+async function removeDraft(
+  store: IDBObjectStore,
+  id: string,
+  over: string | undefined,
+  historyOver: string | undefined
+): Promise<Removal> {
+  const answer = await checkRemovable(store, id, over, historyOver);
   if (answer !== undefined) {
     return answer;
   }
@@ -770,22 +823,35 @@ async function removeDraft(store: IDBObjectStore, id: string, over: string | und
 async function checkRemovable(
   store: IDBObjectStore,
   id: string,
-  over: string | undefined
+  over: string | undefined,
+  historyOver: string | undefined
 ): Promise<Removal | undefined> {
-  if (over === undefined) {
+  if (over === undefined && historyOver === undefined) {
     if ((await request(store.getKey(id))) !== undefined) {
       return undefined;
     }
-    if (readMarker(id) === 'pending') {
-      keepLocal(retiredKey(id), RETIRED_MARKER);
-    }
-    return {kind: 'removed'};
+    return finishAbsentRemoval(id);
   }
   const found = await readDraft(store, id);
   if (found === undefined) {
     return {kind: 'absent'};
   }
-  return String(found.version) === over ? undefined : {kind: 'changed', version: String(found.version)};
+  const version = String(found.version);
+  if (over !== undefined && version !== over) {
+    return {kind: 'changed', version};
+  }
+  if (historyOver !== undefined && computeHistoryToken(await listVersions(store, id)) !== historyOver) {
+    return {kind: 'changed', version};
+  }
+  return undefined;
+}
+
+/** @sideEffect Finishes an interrupted retirement only after IndexedDB confirms the draft is absent. */
+function finishAbsentRemoval(id: string): Removal {
+  if (readMarker(id) === 'pending') {
+    keepLocal(retiredKey(id), RETIRED_MARKER);
+  }
+  return {kind: 'removed'};
 }
 
 /**

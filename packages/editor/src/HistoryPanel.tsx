@@ -2,13 +2,20 @@ import {useQuery} from '@tanstack/react-query';
 import {readNotebookFile} from '@typerionlabs/format';
 import type {Notebook} from '@typerionlabs/format';
 import {AlertNotice, announce, Button, PendingLabel, SidePanel, Tooltip} from '@typerionlabs/ui';
-import {createContext, useContext, useLayoutEffect, useRef, useState} from 'react';
+import {createContext, useContext, useId, useLayoutEffect, useRef, useState} from 'react';
 
+import {useApp} from '#/AppProvider.tsx';
 import {createHistoryDates} from '#/historyDates.ts';
 import type {HistoryDates} from '#/historyDates.ts';
 import {ReadCodeBlock} from '#/ReadCodeBlock.tsx';
 import type {DraftActionApi} from '#/types/draftActions.ts';
-import type {NotebookStore, NotebookVersion, NotebookVersionAnswer, NotebookVersions} from '#/types/host.ts';
+import type {
+  DraftIdentity,
+  NotebookStore,
+  NotebookVersion,
+  NotebookVersionAnswer,
+  NotebookVersions
+} from '#/types/host.ts';
 import {css} from '#styled-system/css/index.js';
 
 /*
@@ -128,6 +135,7 @@ export function HistoryPanel({
             <div ref={rowsRef}>
               <HistoryRows
                 answer={visit.answer}
+                draft={{notebookId, store}}
                 dates={dates}
                 previewedId={previewedId}
                 onClose={onClose}
@@ -174,16 +182,20 @@ export function HistoryPanel({
 function HistoryRows({
   answer,
   dates,
+  draft,
   previewedId,
   onClose,
   onSelect
 }: {
   readonly answer: HistoryAnswer | undefined;
   readonly dates: HistoryDates;
+  readonly draft: DraftIdentity;
   readonly previewedId: string | undefined;
   readonly onClose: () => void;
   readonly onSelect: (version: NotebookVersion) => void;
 }) {
+  const Marker = useApp().host.slots?.historyVersionMarker;
+  const descriptionId = useId();
   if (answer === undefined) {
     return null;
   }
@@ -195,8 +207,23 @@ function HistoryRows({
   }
   return (
     <div className={groups}>
-      <Button variant="quiet" className={row} aria-current="true" data-selected onPress={onClose}>
-        Current draft
+      <Button
+        variant="quiet"
+        className={row}
+        aria-current="true"
+        aria-label="Current draft"
+        aria-describedby={Marker === undefined ? undefined : `${descriptionId}-current`}
+        data-selected
+        onPress={onClose}
+      >
+        <span className={rowTime}>
+          <span>Current draft</span>
+          {Marker !== undefined && (
+            <span className={`${note} ${detailText}`} id={`${descriptionId}-current`}>
+              <Marker draft={draft} versionId={undefined} />
+            </span>
+          )}
+        </span>
       </Button>
       {dates.groups(answer.value).map((group, groupIndex) => (
         <section key={`${group.key}:${groupIndex}`} aria-label={group.label}>
@@ -216,16 +243,29 @@ function HistoryRows({
                       data-history-version={version.id}
                       aria-pressed={version.id === previewedId}
                       aria-label={`Version, ${time.age} ${time.clock}${state}`}
-                      aria-description={time.exact}
+                      aria-describedby={`${descriptionId}-${version.id}-exact ${descriptionId}-${version.id}-detail`}
                       onPress={() => onSelect(version)}
                     >
                       <time dateTime={time.datetime} className={rowTime}>
                         <span className={age}>{time.age}</span>{' '}
-                        <span className={note}>
-                          {time.clock}
-                          {state}
+                        <span className={rowDetail} id={`${descriptionId}-${version.id}-detail`}>
+                          <span className={detailText}>
+                            {time.clock}
+                            {state}
+                          </span>
+                          {version.displayLabel !== undefined && (
+                            <span className={detailText}>{version.displayLabel}</span>
+                          )}
+                          {Marker !== undefined && (
+                            <span className={detailText}>
+                              <Marker draft={draft} versionId={version.id} />
+                            </span>
+                          )}
                         </span>
                       </time>
+                      <span hidden id={`${descriptionId}-${version.id}-exact`}>
+                        {time.exact}
+                      </span>
                     </Button>
                   </Tooltip>
                 </li>
@@ -404,6 +444,22 @@ const rowTime = css({
   }
 });
 const age = css({overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap'});
+const rowDetail = css({
+  display: 'flex',
+  alignItems: 'baseline',
+  gap: 'control.gap',
+  fontSize: 'note',
+  color: 'text.muted',
+  _highContrast: {color: 'inherit'},
+  '& > :first-child': {flexShrink: '0'}
+});
+const detailText = css({
+  minWidth: 'none',
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+  '&:empty': {display: 'none'}
+});
 const note = css({fontSize: 'note', color: 'text.muted', margin: 'none'});
 const dayHeading = css({
   fontSize: 'note',

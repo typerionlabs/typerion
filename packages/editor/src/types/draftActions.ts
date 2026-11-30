@@ -116,6 +116,11 @@ export type DraftSlots = {
   /** The page trigger toggles `draftPanel`, whose mounted component keeps its state. */
   readonly draftAction?: (api: DraftActionApi, togglePanel: () => void) => PageAction | undefined;
   readonly draftPanel?: ComponentType<DraftPanelProps>;
+  /** Inline text in History's existing second line. The component owns its accessible description. */
+  readonly historyVersionMarker?: ComponentType<{
+    readonly draft: DraftIdentity;
+    readonly versionId: string | undefined;
+  }>;
 };
 
 /** The open editor's `DraftActionApi` for a notebook in a store, or `undefined` when none is open. */

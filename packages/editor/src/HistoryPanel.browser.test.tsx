@@ -12,8 +12,10 @@ import {createDeferred} from '#/async.fixture.ts';
 import {readVersionValue} from '#/browserStore.fixture.ts';
 import {DraftPage} from '#/DraftPage.tsx';
 import {createHistoryDraft} from '#/history.fixture.ts';
+import {HistoryContext, HistoryPanel} from '#/HistoryPanel.tsx';
 import {forgetFreshNotebook, markFreshNotebook} from '#/lib/freshNotebooks.ts';
 import type {NotebookVersion, NotebookVersionAnswer} from '#/types/host.ts';
+import type {DraftIdentity} from '#/types/host.ts';
 import {resizeViewport} from '#/viewport.fixture.ts';
 
 /*
@@ -21,6 +23,8 @@ import {resizeViewport} from '#/viewport.fixture.ts';
  */
 
 const WAIT_MS = 30_000;
+const DISPLAY_LABEL = '<Agent> with a very long registered name '.repeat(8);
+const MARKER_LABEL = 'Published';
 
 /*
  * Tests.
@@ -90,6 +94,108 @@ test('a freshly created notebook keeps its real editor while only History waits 
   await expect.element(trigger).toBeEnabled();
   await trigger.click();
   await expect.element(screen.getByText('No versions yet')).toBeVisible();
+});
+
+test('opening metadata fills History even while the separate list is still pending', async () => {
+  await resizeViewport(1700);
+  const fixture = await createHistoryDraft(3);
+  onTestFinished(async () => {
+    await fixture.store.remove(fixture.id);
+  });
+  const versions = await readVersionValue(fixture.store.versions!.list(fixture.id));
+  const open = fixture.store.open;
+  vi.spyOn(fixture.store, 'open').mockImplementation(async id => {
+    const opening = await open(id);
+    return opening === undefined ? undefined : {...opening, versions};
+  });
+  const pending = createDeferred<NotebookVersionAnswer<readonly NotebookVersion[]>>();
+  vi.spyOn(fixture.store.versions!, 'list').mockReturnValue(pending.promise);
+  onTestFinished(() => {
+    vi.restoreAllMocks();
+  });
+  const client = new QueryClient();
+  onTestFinished(() => client.clear());
+  const screen = await render(
+    <AppProvider host={fixture.host} queryClient={client}>
+      <DraftPage id={fixture.id} />
+    </AppProvider>
+  );
+  const trigger = screen.getByRole('button', {name: 'History', exact: true});
+  await expect.element(trigger, {timeout: WAIT_MS}).toBeEnabled();
+  await trigger.click();
+  await expect.element(screen.getByRole('button', {name: /^Version,/}).first()).toBeVisible();
+  expect(screen.getByRole('button', {name: /^Version,/}).elements()).toHaveLength(3);
+  pending.resolve({kind: 'ok', value: versions});
+});
+
+test.each([1700, 320, 232])('labels and markers keep identical row boxes at %i px', async width => {
+  await resizeViewport(width);
+  const fixture = await createHistoryDraft(3);
+  onTestFinished(async () => {
+    await fixture.store.remove(fixture.id);
+  });
+  const versions = await readVersionValue(fixture.store.versions!.list(fixture.id));
+  const client = new QueryClient();
+  onTestFinished(() => client.clear());
+  const tree = (decoration: 'plain' | 'labelled') => (
+    <AppProvider
+      host={{
+        ...fixture.host,
+        slots: decoration === 'plain' ? undefined : {historyVersionMarker: HistoryMarker}
+      }}
+      queryClient={client}
+    >
+      <HistoryContext
+        value={{
+          answer: {
+            kind: 'ok',
+            value: versions.map(version =>
+              decoration === 'plain' ? version : {...version, displayLabel: DISPLAY_LABEL}
+            )
+          },
+          surface: undefined,
+          visit: 0,
+          startVisit: () => undefined,
+          refresh: async () => ({kind: 'ok', value: versions})
+        }}
+      >
+        <HistoryPanel
+          key={decoration}
+          draft={{notebookId: fixture.id, api: undefined}}
+          store={fixture.store}
+          isOpen
+          onClose={() => undefined}
+        />
+      </HistoryContext>
+    </AppProvider>
+  );
+  const screen = await render(tree('plain'));
+  const rows = screen.getByRole('button', {name: /^Version,/});
+  await expect.element(rows.first()).toBeVisible();
+  const boxes = rows.elements().map(element => {
+    const {x, y, width, height} = element.getBoundingClientRect();
+    return {x, y, width, height};
+  });
+  await screen.rerender(tree('labelled'));
+  await expect.element(rows.first()).toHaveAccessibleDescription(new RegExp(MARKER_LABEL));
+  await expect.element(rows.first()).toHaveAccessibleDescription(new RegExp('<Agent>'));
+  expect(
+    rows.elements().map(element => {
+      const {x, y, width, height} = element.getBoundingClientRect();
+      return {x, y, width, height};
+    })
+  ).toEqual(boxes);
+  const label = screen.getByText(DISPLAY_LABEL, {exact: true}).first().element();
+  expect(label.querySelector('agent')).toBeNull();
+  expect(label.textContent).toBe(DISPLAY_LABEL);
+  expect(label.scrollWidth).toBeGreaterThan(label.clientWidth);
+  expect(getComputedStyle(label).textOverflow).toBe('ellipsis');
+  const clock = label.previousElementSibling!;
+  expect(clock.scrollWidth).toBe(clock.clientWidth);
+  expect(document.documentElement.scrollWidth).toBe(window.innerWidth);
+  await expect
+    .element(screen.getByRole('button', {name: 'Current draft', exact: true}))
+    .toHaveAccessibleDescription(MARKER_LABEL);
 });
 
 test('keyboard previews inert source, returns to the row, restores and recovers the previous draft', async () => {
@@ -302,6 +408,12 @@ test('a 320 px sheet truncates long titles and cell names while source scrolls i
 /*
  * Helpers.
  */
+
+function HistoryMarker({draft, versionId}: {draft: DraftIdentity; versionId: string | undefined}) {
+  return draft.store.versions !== undefined && (versionId === undefined || versionId === '3') ? (
+    <span aria-label={MARKER_LABEL}>{MARKER_LABEL}</span>
+  ) : undefined;
+}
 
 async function openHistory(count: number) {
   await resizeViewport(1700);

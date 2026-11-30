@@ -2,7 +2,7 @@
 
 A version keeps a whole notebook's source text for History, separate from cell undo and the opaque
 concurrency token returned by `save`. Versions follow store admission order, not the page's clock.
-Each has an id, capture time, reason and optional opaque origin. A reverted head records the id it
+Each has an id, capture time, reason and optional opaque origin and display label. A reverted head records the id it
 copied in `revertedFrom`. This is lineage, not a live reference: thinning may remove that source,
 including during the same revert.
 
@@ -21,6 +21,11 @@ Keep mine uses `save` with `conflict`. Take theirs and guarded replacement captu
 with `conflict` for unsaved edits or `other-writer` for saved source.
 Following another writer captures the saved source this page replaces.
 Identical consecutive captured text never creates another entry.
+
+Hosts can compare `{text, contentIdentity?}` with `checkIsSameVersionContent`. The optional identity
+includes content outside the text, such as input files. Both text and identity must match.
+`checkShouldCaptureVersion` accepts the same optional identity on its input and `last`.
+Callers omitting both identities keep text-only equality.
 
 Revert checks the save token, captures the current stored source as `before-revert` when it differs
 from the latest entry, then captures the selected source as `revert` and installs it as the draft.
@@ -80,12 +85,40 @@ Browser quota, profile isolation, cleared site data and eviction still limit rec
 capture and thinning policies at their authoritative write, and wrappers forward the fourth `save`
 argument. These operations retain authored source, not execution memory or archived rendered results.
 
+`@typerionlabs/editor/versions` exports `thinNotebookVersions`, `MAX_NOTEBOOK_VERSIONS`,
+`checkShouldCaptureVersion`, `checkHasCaptureIntervalPassed`, `AUTOMATIC_VERSION_INTERVAL_MS`,
+`checkIsSameVersionContent` and `computeNotebookHistoryDigest`, with the history types.
+This entry has no runtime React or browser imports, so a host can apply the same policy at a server write.
+
+## Verified transfer
+
+The browser store implements optional `versions.export(id)`. It reads the canonical draft token,
+source, history token and every retained version's metadata and source in one IndexedDB transaction.
+It returns `ok(undefined)` for a missing draft and refuses a retained version with missing source.
+It neither adopts nor removes recovery journals.
+
+`NotebookHistoryBundle` contains `notebookId`, `version`, `text`, `historyToken`, ordered `versions`
+and `digest`. Each `NotebookHistoryEntry` contains `version` metadata and `text`.
+After the snapshot commits, `computeNotebookHistoryDigest` hashes its canonical tuple with SHA-256.
+The digest covers both tokens, the notebook id, current source, admission order, all metadata and
+historical source. It is an integrity check, not permission to read or remove anything.
+
+A host must verify its destination's retained metadata, source and required file bytes before
+removing the browser copy. Pass both `over: bundle.version` and `historyOver: bundle.historyToken`
+to `remove`. The browser compares both supplied tokens and deletes draft and history in one
+transaction. A mismatch returns `changed` with the current draft token and removes nothing,
+including when only history changed. The history token is opaque and needs no database upgrade.
+Wrappers must forward both fences and fence the optional export operation with their own authority.
+
 ## History view
 
 Stores with `versions` get a labelled History control beside the notebook's other tools.
 `DraftPage` starts `open` and the bounded metadata list together. An unknown opening waits for both.
 A newly created notebook keeps its already known editor while only History waits for the list.
 Stores without the capability have no History control.
+An optional `NotebookOpening.versions` supplies initial metadata from the opening snapshot, so History
+can open filled while a separate list request is pending. A host should share the initial opening/list
+request, then use list for later refreshes.
 The History glyph's `@typerionlabs/ui/history-glyph` entry keeps it out of the reader's static imports.
 
 History uses the existing right panel and its phone sheet. Its fixed-height rows scroll independently
@@ -93,6 +126,12 @@ of the heading and footer. Each visit freezes the visible rows and their relativ
 cannot move a row under a pointer. Save notifications refresh the cached list for the next visit.
 Dates and exact-time tooltips use `Intl` in the browser's locale and time zone.
 The notebook-scoped panel stays mounted while a replacement prepares and opens its next editor.
+
+`NotebookVersion.displayLabel` is escaped text, truncated in the existing second line and included
+in the row's accessible description. Core assigns no actor categories or default credit.
+`DraftSlots.historyVersionMarker` receives `{draft: DraftIdentity, versionId: string | undefined}`.
+The undefined id means Current draft. Its component supplies inline text and its accessible
+description, or returns nothing. Core renders it in the same second line without changing row height.
 
 Selecting a version previews its source inside the panel without changing or running the live draft.
 Revert saves held edits first, then uses the store's atomic revert through guarded replacement.
