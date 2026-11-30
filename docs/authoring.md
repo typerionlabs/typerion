@@ -154,7 +154,8 @@ accessibility targets. Unicode categories,
 rather than GitHub's generated character table, keep non-Latin letters and combining marks.
 Suffix allocation also reserves literal suffixed headings, so `Results`, `Results-1`, `Results`
 become `results`, `results-1`, `results-2`.
-Heading links update the address and focus the heading below sticky chrome without animation.
+Native heading links update the address and focus the heading below sticky chrome without animation.
+The prepared heading's `tabindex="-1"` lets the browser own click and keyboard navigation.
 Initial fragments wait for fonts and use the existing article layout hold while earlier cells settle.
 Stored reader builds receive the same anchors from their trusted prepared HTML on the server, without
 changing their version or adding a reader parser or script.

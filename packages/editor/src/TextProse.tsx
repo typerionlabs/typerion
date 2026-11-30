@@ -238,7 +238,7 @@ function useTextAnchorNavigation(
     const stopTouchReach = attachTouchAnchorReach(element);
     const stopFragment = restoreHeadingFragment(element, restored.current);
     return () => {
-      stopFragment();
+      stopFragment?.();
       stopTouchReach();
       element.removeEventListener('click', follow);
     };
