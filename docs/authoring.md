@@ -83,8 +83,9 @@ value is formatted. A refusal fails its originating cell even if authored code c
 Retirement stops its subscriptions and makes retained `display` functions reject further use.
 
 Markdown cells show prose with live expressions such as `${cell.code.count}`. Edit opens the source
-and its preview. Done returns to prose. Editing keeps values matched by expression and occurrence
-until the next run supplies replacements.
+and its preview. Clicking non-link prose or the text cell's surrounding padding also opens its source.
+Done returns to prose. Editing keeps values matched by expression and occurrence until the next run
+supplies replacements.
 Text cells with live expressions keep their run status. Plain prose and literal code
 examples have no executable module, so their headers omit idle and completed run labels. Errors,
 active runs and waits remain visible, including after an expression is removed.
