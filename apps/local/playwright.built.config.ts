@@ -10,8 +10,15 @@ export default defineConfig({
   ...base,
   // Dev dependency warming requests source modules that the built app does not serve.
   globalSetup: undefined,
-  testMatch: [...BUILT_APP_SPECS, '**/servers.spec.ts', '**/layoutStability.spec.ts'],
-  projects: [DESKTOP],
+  testMatch: [...BUILT_APP_SPECS, '**/servers.spec.ts', '**/layoutStability.spec.ts', '**/shortcuts.spec.ts'],
+  projects: [
+    DESKTOP,
+    {
+      name: 'phone',
+      testMatch: '**/shortcuts.spec.ts',
+      use: {...DESKTOP.use, viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true}
+    }
+  ],
   webServer: {
     command: `bun run --cwd ../../packages/runtime build && bun run build --outDir dist/e2e-built/${E2E_PORT} && bun run preview --outDir dist/e2e-built/${E2E_PORT} --port ${E2E_PORT}`,
     url: BASE_URL,

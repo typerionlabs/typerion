@@ -1,7 +1,7 @@
 import type {Store} from '@reduxjs/toolkit';
 import {useHotkey} from '@tanstack/react-hotkeys';
 import {replaceEqualDeep, useQueries, useQueryClient} from '@tanstack/react-query';
-import {useIsHydrated} from '@typerionlabs/ui';
+import {useIntentPreparation, useIsHydrated} from '@typerionlabs/ui';
 import {readKeyboardPlatform} from '@typerionlabs/ui/keyboard-platform';
 import {lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState} from 'react';
 import type {ReactNode} from 'react';
@@ -87,6 +87,7 @@ export function AppShell({
   children: ReactNode;
 }) {
   const {host} = useApp();
+  useDialogPreparation(sidebarMount);
   const store = useAppStore();
   const dispatch = useAppDispatch();
   const groups = useNotebookGroups(host, currentId);
@@ -196,6 +197,12 @@ function ShellDrawer({
 /*
  * Hooks.
  */
+
+/** @sideEffect Warms app dialogs on idle, never from a reader's deferred sidebar. */
+function useDialogPreparation(sidebarMount: DeferredSidebarProps | undefined): void {
+  const {prepareDialogs} = useApp();
+  useIntentPreparation(sidebarMount === undefined ? prepareDialogs : undefined);
+}
 
 /** @sideEffect Subscribes each group to its own notebook changes. */
 function useNotebookGroups(host: EditorHost, currentId: string | undefined): readonly SidebarNotebookGroup[] {

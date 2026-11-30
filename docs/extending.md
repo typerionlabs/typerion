@@ -63,6 +63,17 @@ enter, focus, touch start and post-paint idle, and folded menu items prepare on 
 use `useIntentPreparation` from `ui` for the same scheduling on their own controls.
 `createLazyPart` and `useLazyPart` from `ui` share prepared code without a new Suspense delay on opening.
 
+`AppShell` prepares Settings and Keyboard shortcuts through native dynamic imports on idle after two
+paint frames. The corner trigger also prepares them on pointer entry, pointer down and focus, and
+the shortcut key starts preparation immediately. An in-flight import keeps the requested open state,
+without a Suspense fallback delay. The menu's focus handoff remains separate from code loading.
+`AppShell.sidebarMount` never schedules this dialog preparation for a published reader's sidebar.
+
+`EditorHost.slots.loadSettings` loads the complete section code, not its request-backed values.
+Each section shows cached or default values while refreshing inside its final layout. A host must
+reconcile field-level edits against the fresh answer or disable an unconfirmed destructive control.
+Ordinary page destinations continue to use TanStack Router's `preloadRoute`, not the dialog loader.
+
 Notebook menu slots can read state outside React, such as a publication ledger. Notify the notebook's
 store subscribers when that state changes. Core refreshes the menu's actions, note and deletion text
 from those notifications, even when its notebook props stay the same. Opening a menu also reads the

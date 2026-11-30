@@ -62,7 +62,7 @@ test('a host menu opens the shared Settings dialog and dismissal returns to its 
 });
 
 test.each(['menu', 'address'] as const)(
-  'Settings from a %s waits for every host section before exposing its navigation',
+  'Settings from a %s waits for section code before exposing its complete navigation',
   async entry => {
     await page.viewport(DESKTOP.width, DESKTOP.height);
     const ready = createDeferred<void>();
@@ -99,6 +99,46 @@ test.each(['menu', 'address'] as const)(
     expect(dialog.getByText('No agents connected.', {exact: true}).element()).toBeVisible();
   }
 );
+
+test('post-paint idle prepares complete Settings without opening it', async () => {
+  const idle: {run?: IdleRequestCallback} = {};
+  vi.spyOn(window, 'requestIdleCallback').mockImplementation(callback => {
+    idle.run = callback;
+    return 1;
+  });
+  vi.spyOn(window, 'cancelIdleCallback').mockImplementation(() => undefined);
+  onTestFinished(() => {
+    vi.restoreAllMocks();
+  });
+  const loadSettings = vi.fn(async () => [
+    {id: 'account', label: 'Account', render: () => <Button>Delete account…</Button>},
+    {id: 'agents', label: 'Agents', render: () => <Button>Copy address</Button>}
+  ]);
+  const host = {
+    ...createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'}),
+    slots: {loadSettings}
+  };
+  const screen = await render(
+    <AppProvider host={host} queryClient={new QueryClient()}>
+      <AppShell currentId={undefined}>
+        <PageFrame title="Notebooks">
+          <RestoreChoices />
+        </PageFrame>
+      </AppShell>
+    </AppProvider>
+  );
+  await expect.poll(() => idle.run).toBeDefined();
+  expect(loadSettings).not.toHaveBeenCalled();
+  idle.run!({didTimeout: false, timeRemaining: () => 50});
+  await expect.poll(() => loadSettings.mock.calls.length).toBe(1);
+  await expect.element(screen.getByRole('dialog', {name: 'Settings', exact: true})).not.toBeInTheDocument();
+  await screen.getByRole('button', {name: 'Show settings', exact: true}).click();
+  const dialog = screen.getByRole('dialog', {name: 'Settings', exact: true});
+  await expect.element(dialog.getByRole('tab', {name: 'Agents', exact: true})).toBeVisible();
+  await dialog.getByRole('tab', {name: 'Agents', exact: true}).click();
+  await expect.element(dialog.getByRole('button', {name: 'Copy address', exact: true})).toBeVisible();
+  expect(loadSettings).toHaveBeenCalledOnce();
+});
 
 test('Settings above the phone drawer returns focus without stranding the drawer', async () => {
   await page.viewport(PHONE.width, PHONE.height);
