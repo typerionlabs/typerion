@@ -22,7 +22,7 @@ const HOVER_FEEDBACK = {
   color: 'text',
   bgGradient: 'hoverTint',
   _highContrast: {
-    '&:not(:has(input:focus-visible))': {
+    '&:not(:has(input:focus-visible)):not([data-focus-visible])': {
       outlineWidth: 'control',
       outlineStyle: 'dotted',
       outlineColor: 'text.muted',
@@ -42,7 +42,7 @@ const HOVER_FEEDBACK = {
  */
 export const tabBarRecipe = defineSlotRecipe({
   className: 'tab-bar',
-  jsx: ['TabBar'],
+  jsx: ['TabBar', 'TabNavigation'],
   slots: ['root', 'bar', 'tab', 'input', 'indicator', 'badge', 'problems', 'panel'],
   base: {
     root: {position: 'relative', display: 'flex', flexDirection: 'column', minWidth: '0'},
@@ -77,15 +77,16 @@ export const tabBarRecipe = defineSlotRecipe({
       borderBlockEndColor: 'transparent',
       cursor: 'default',
       borderRadius: 'control',
-      '&:not(:has(input:checked))': {
+      '&[href]': {textDecoration: 'none'},
+      '&:not(:has(input:checked)):not([aria-current="page"])': {
         ':not([data-placed]) > &': {_nativeHover: HOVER_FEEDBACK},
         _hover: HOVER_FEEDBACK
       },
-      '&:has(input:checked)': {color: 'text', borderBlockEndColor: 'accent'},
+      '&:is(:has(input:checked), [aria-current="page"])': {color: 'text', borderBlockEndColor: 'accent'},
       '[data-placed] &:has(input:checked)': {borderBlockEndColor: 'transparent'},
       // System tokens already supply the ink. Preserve transparent borders on unselected tabs.
       _highContrast: {forcedColorAdjust: 'none'},
-      '&:has(input:focus-visible)': {
+      '&:is(:has(input:focus-visible), [data-focus-visible])': {
         outlineWidth: 'focusRing',
         outlineStyle: 'solid',
         outlineColor: 'focusRing',

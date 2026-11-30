@@ -1,4 +1,4 @@
-import type {GrammarState, HighlighterCore, RegexEngine, ThemeRegistration, ThemedToken} from '@shikijs/core';
+import type {GrammarState, HighlighterCore, ThemeRegistration, ThemedToken} from '@shikijs/core';
 
 import type {ReadCodeLanguage} from '#/types/readCode.ts';
 import {token} from '#styled-system/tokens/index.js';
@@ -42,50 +42,48 @@ const THEME: ThemeRegistration = {
 };
 
 /**
- * Each grammar comes precompiled, so tokenizing builds no regular expressions, which for TypeScript took a
- * phone's main thread for a third of a second. Its patterns use the `v` flag, so a browser without it
- * compiles the plain grammar instead.
+ * Static patterns stay precompiled to avoid blocking input while TypeScript's grammar compiles.
+ * Python's quote and Markdown's fence terminators refer back to their opening match. Their precompiled
+ * grammars erase those references, so these two must compile from the original patterns.
  */
 const LANGUAGES = {
   ts: {
     name: 'typescript',
-    load: () => import('@shikijs/langs-precompiled/typescript'),
-    loadPlain: () => import('@shikijs/langs/typescript')
+    loadPrecompiled: () => import('@shikijs/langs-precompiled/typescript'),
+    load: () => import('@shikijs/langs/typescript')
   },
   py: {
     name: 'python',
-    load: () => import('@shikijs/langs-precompiled/python'),
-    loadPlain: () => import('@shikijs/langs/python')
+    load: () => import('@shikijs/langs/python')
   },
   r: {
     name: 'r',
-    load: () => import('@shikijs/langs-precompiled/r'),
-    loadPlain: () => import('@shikijs/langs/r')
+    loadPrecompiled: () => import('@shikijs/langs-precompiled/r'),
+    load: () => import('@shikijs/langs/r')
   },
   sql: {
     name: 'sql',
-    load: () => import('@shikijs/langs-precompiled/sql'),
-    loadPlain: () => import('@shikijs/langs/sql')
+    loadPrecompiled: () => import('@shikijs/langs-precompiled/sql'),
+    load: () => import('@shikijs/langs/sql')
   },
   md: {
     name: 'markdown',
-    load: () => import('@shikijs/langs-precompiled/markdown'),
-    loadPlain: () => import('@shikijs/langs/markdown')
+    load: () => import('@shikijs/langs/markdown')
   },
   data: {
     name: 'csv',
-    load: () => import('@shikijs/langs-precompiled/csv'),
-    loadPlain: () => import('@shikijs/langs/csv')
+    loadPrecompiled: () => import('@shikijs/langs-precompiled/csv'),
+    load: () => import('@shikijs/langs/csv')
   },
   html: {
     name: 'html',
-    load: () => import('@shikijs/langs-precompiled/html'),
-    loadPlain: () => import('@shikijs/langs/html')
+    loadPrecompiled: () => import('@shikijs/langs-precompiled/html'),
+    load: () => import('@shikijs/langs/html')
   },
   css: {
     name: 'css',
-    load: () => import('@shikijs/langs-precompiled/css'),
-    loadPlain: () => import('@shikijs/langs/css')
+    loadPrecompiled: () => import('@shikijs/langs-precompiled/css'),
+    load: () => import('@shikijs/langs/css')
   }
 } as const;
 
@@ -123,7 +121,7 @@ export async function highlightReadCode(
   }
   const grammar = LANGUAGES[language];
   cache.languages[language] ??= highlighter.loadLanguage(
-    checkCanReadPrecompiled() ? grammar.load() : grammar.loadPlain()
+    'loadPrecompiled' in grammar && checkCanReadPrecompiled() ? grammar.loadPrecompiled() : grammar.load()
   );
   await cache.languages[language];
   return tokenizeInTasks(highlighter, source, grammar.name, signal);
@@ -135,8 +133,9 @@ export async function highlightReadCode(
 
 function loadHighlighter(): Promise<HighlighterCore> {
   // Static imports would put the engine on the reader's initial path instead of its near-screen boundary.
-  cache.highlighter ??= Promise.all([import('@shikijs/core'), loadEngine()]).then(
-    ([{createHighlighterCore}, engine]) => createHighlighterCore({engine, themes: [THEME], langs: []})
+  cache.highlighter ??= Promise.all([import('@shikijs/core'), import('@shikijs/engine-javascript')]).then(
+    ([{createHighlighterCore}, {createJavaScriptRegexEngine}]) =>
+      createHighlighterCore({engine: createJavaScriptRegexEngine(), themes: [THEME], langs: []})
   );
   return cache.highlighter;
 }
@@ -206,15 +205,6 @@ function yieldToMainThread(): Promise<void> {
     };
     channel.port2.postMessage(undefined);
   });
-}
-
-async function loadEngine(): Promise<RegexEngine> {
-  if (checkCanReadPrecompiled()) {
-    const {createJavaScriptRawEngine} = await import('@shikijs/engine-javascript/raw');
-    return createJavaScriptRawEngine();
-  }
-  const {createJavaScriptRegexEngine} = await import('@shikijs/engine-javascript');
-  return createJavaScriptRegexEngine();
 }
 
 /** Whether this browser parses the `v` flag the precompiled grammars' patterns carry. */

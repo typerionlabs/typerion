@@ -303,6 +303,13 @@ space so entering or leaving the editor does not move the cells below it.
 Read-only source and loading editor stand-ins keep the reader's scroll position when Tab enters
 an already visible block. Offscreen blocks reveal their nearest edge. Read-only source draws its
 focus ring inside the code edge, where cards cannot clip it. Arrow keys still scroll.
+
+Read-mode source, History previews and literal code in prose share `readCodeHighlight.ts`.
+Highlighting keeps grammar state across lines and yields between tasks without changing source geometry.
+Python and Markdown use their original grammars because their closing quotes and fences depend on
+the opening delimiter. The precompiled versions lose that match. Other languages keep precompiled
+patterns, including TypeScript's larger grammar. Grammar loading stays behind the code boundary.
+
 Mod+Shift+Enter runs every cell from notebook controls,
 including Publish, before a focused button can treat Enter as a press. Ordinary text fields keep
 their own keys.
@@ -324,6 +331,9 @@ and the output message. In Edit, a first run says “Not ready”, and an idle c
 and failed first results keep plain “Output”, because the area below already explains them.
 In Preview and published pages, a cell with no output has no label, flag or description and no output
 height. This includes never-run cells, first runs with nothing to show yet, and completed empty results.
+Fresh reader results keep the accessible name “Output of cell …” without a visible caption or reserved
+space. This applies to values, tables, charts and controls, including code shown above the output.
+Editor headings and reader captions that explain a retained result keep their visible labels.
 The word “Output” never shrinks or moves. Only the flag truncates, with the full reason in the output’s
 accessible description. Fresh text has no label. A stale text caption sits inside the existing top
 padding, without adding a row or moving prose. Source changes use the existing page announcer once per

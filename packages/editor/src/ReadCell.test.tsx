@@ -17,9 +17,76 @@ const PROBLEMS: readonly ReaderProblem[] = [
   {from: 0, line: 1, column: 1, message: `Cannot resolve '${'package-name'.repeat(80)}'.`}
 ];
 
+const CONTROL: CellRun['controls'][number] = {
+  kind: 'text',
+  id: 0,
+  label: 'Chart title',
+  value: 'Daily highs',
+  lines: 1,
+  placeholder: undefined,
+  defaultValue: 'Daily highs'
+};
+const FIGURE: CellRun['display'] = {
+  kind: 'svg',
+  markup: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle r="3"/></svg>'
+};
+const OUTPUTS: readonly {
+  readonly name: string;
+  readonly language: ReaderCell['language'];
+  readonly result: Partial<CellRun>;
+}[] = [
+  {name: 'values', language: 'ts', result: {exports: [{name: 'pickedDays', preview: '365'}]}},
+  {
+    name: 'table',
+    language: 'sql',
+    result: {
+      display: {
+        kind: 'table',
+        columns: [{name: 'days', align: 'end'}],
+        rows: [['365']],
+        rowCount: 1,
+        tableId: 0
+      }
+    }
+  },
+  {name: 'chart', language: 'ts', result: {display: FIGURE}},
+  {name: 'input', language: 'ts', result: {controls: [CONTROL]}},
+  {name: 'input and chart', language: 'ts', result: {controls: [CONTROL], display: FIGURE}}
+];
+
 /*
  * Tests.
  */
+
+test.each(OUTPUTS)(
+  'fresh reader $name has an accessible output name without a caption against its code',
+  async ({name, language, result}) => {
+    const runtime = idleRuntime();
+    runtime.runs.update(run => ({
+      ...run,
+      cells: new Map([['plot', {...IDLE_RUN, status: 'finished', completedRevision: 1, ...result}]])
+    }));
+    const screen = await render(
+      <ol>
+        <ReadCell
+          entry={{
+            id: 'plot',
+            cell: {name: 'plot', language, source: name, read: ['code', 'output']}
+          }}
+          prepared={undefined}
+          marks={{citations: new Map(), notes: new Map()}}
+          problems={[]}
+          runtime={runtime}
+        />
+      </ol>
+    );
+    const output = screen.getByRole('region', {name: 'Output of cell plot'}).element();
+    await expect.poll(() => output.getBoundingClientRect().height).toBeGreaterThan(0);
+    expect(output.querySelector('[data-output-label]')).toBeNull();
+    const code = screen.getByRole('listitem', {name: 'Cell plot'}).element().firstElementChild!;
+    expect(output.getBoundingClientRect().top).toBeGreaterThan(code.getBoundingClientRect().bottom);
+  }
+);
 
 test.each([
   {language: 'ts', source: ''},
