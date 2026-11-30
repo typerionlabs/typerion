@@ -303,6 +303,13 @@ space so entering or leaving the editor does not move the cells below it.
 Read-only source and loading editor stand-ins keep the reader's scroll position when Tab enters
 an already visible block. Offscreen blocks reveal their nearest edge. Read-only source draws its
 focus ring inside the code edge, where cards cannot clip it. Arrow keys still scroll.
+
+Read-mode source, History previews and literal code in prose share `readCodeHighlight.ts`.
+Highlighting keeps grammar state across lines and yields between tasks without changing source geometry.
+Python and Markdown use their original grammars because their closing quotes and fences depend on
+the opening delimiter. The precompiled versions lose that match. Other languages keep precompiled
+patterns, including TypeScript's larger grammar. Grammar loading stays behind the code boundary.
+
 Mod+Shift+Enter runs every cell from notebook controls,
 including Publish, before a focused button can treat Enter as a press. Ordinary text fields keep
 their own keys.
