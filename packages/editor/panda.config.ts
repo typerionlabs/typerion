@@ -48,6 +48,35 @@ export default defineConfig({
       '& ul ul ul': {listStyleType: 'square'},
       '& li + li': {marginBlockStart: 'reader.partGap'},
       '& li > :is(ul, ol)': {marginBlock: 'reader.partGap'},
+      '& li.task-list-item': {listStyleType: 'none'},
+      '& .task-list-label': {position: 'relative', cursor: 'default'},
+      '& .task-list-label > input': {srOnly: true},
+      // Prepared prose shares the checkbox tokens without adding a reader-side control module.
+      '& .task-list-box': {
+        position: 'absolute',
+        display: 'grid',
+        placeItems: 'center',
+        width: 'checkbox.box',
+        height: 'checkbox.box',
+        borderWidth: 'checkbox',
+        borderStyle: 'solid',
+        borderColor: 'toggle.edge',
+        borderRadius: 'checkbox',
+        forcedColorAdjust: 'none',
+        opacity: 'disabled',
+        _moreContrast: {borderColor: 'text'},
+        _highContrast: {borderColor: 'text.disabled'},
+        insetInlineStart: 'calc(-1 * ({sizes.checkbox.box} + {spacing.choice.gap}))',
+        insetBlockStart: 'calc(({sizes.lh100} - {sizes.checkbox.box}) / 2)',
+        pointerEvents: 'none'
+      },
+      '& .task-list-label[data-selected] > .task-list-box': {
+        backgroundColor: 'accent',
+        borderColor: 'accent',
+        _highContrast: {backgroundColor: 'text.disabled', borderColor: 'text.disabled'}
+      },
+      '& .task-list-mark': {visibility: 'hidden'},
+      '& .task-list-label[data-selected] .task-list-mark': {visibility: 'visible'},
       '& hr': {borderTopColor: 'border', borderTopWidth: 'control', borderTopStyle: 'solid'},
       '& a': {color: 'accent', textDecoration: 'underline', textUnderlineOffset: 'underlineOffset'},
       '& :is(.citation, .note-reference, ol.notes > li)': {scrollMarginTop: '{sizes.cellScrollClearance}'},
@@ -92,6 +121,11 @@ export default defineConfig({
       // An outside marker would be clipped by the formula's scroll box.
       '& li:has(.katex)': {listStylePosition: 'inside'},
       '& li:has(.katex) > p:first-child': {display: 'inline'},
+      // Keep the task box inside math's scroll clip without moving the text edge.
+      '& li.task-list-item:has(.katex)': {
+        marginInlineStart: 'calc(-1 * ({sizes.checkbox.box} + {spacing.choice.gap}))',
+        paddingInlineStart: 'calc({sizes.checkbox.box} + {spacing.choice.gap})'
+      },
       _highContrast: {'& .diagram': {borderWidth: 'control', borderStyle: 'solid', borderColor: 'text'}}
     }
   },

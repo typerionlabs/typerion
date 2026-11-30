@@ -153,6 +153,8 @@ export {SearchField} from '#/SearchField.tsx';
 export type {SearchFieldProps} from '#/SearchField.tsx';
 export {SectionNavigation} from '#/SectionNavigation.tsx';
 export type {NavigationSection} from '#/SectionNavigation.tsx';
+export {TabNavigation} from '#/TabNavigation.tsx';
+export type {NavigationLink} from '#/TabNavigation.tsx';
 export {SegmentedControl} from '#/SegmentedControl.tsx';
 export type {SegmentedControlProps, SegmentOption} from '#/SegmentedControl.tsx';
 export {IconSegmentedControl} from '#/IconSegmentedControl.tsx';
