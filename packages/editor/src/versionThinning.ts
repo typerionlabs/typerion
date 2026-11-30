@@ -27,9 +27,15 @@ const TIME_RANGES = [
  * Helpers.
  */
 
-/** Oldest first in and out. The latest captured own work stays within the same fixed cap. */
-export function thinNotebookVersions(versions: readonly NotebookVersion[]): readonly NotebookVersion[] {
-  if (versions.length <= MAX_NOTEBOOK_VERSIONS) {
+/** Oldest first in and out. The latest captured own work stays within the supplied cap. */
+export function thinNotebookVersions(
+  versions: readonly NotebookVersion[],
+  {limit = MAX_NOTEBOOK_VERSIONS}: {readonly limit?: number} = {}
+): readonly NotebookVersion[] {
+  if (!Number.isSafeInteger(limit) || limit < DENSE_VERSION_COUNT + 2) {
+    throw new RangeError('The notebook version limit must be a safe integer of at least 10.');
+  }
+  if (versions.length <= limit) {
     return versions;
   }
   const newest = versions.at(-1)!;
@@ -54,15 +60,18 @@ export function thinNotebookVersions(versions: readonly NotebookVersion[]): read
     representatives.filter(entry => entry.range === range).slice(0, OLDER_RANGE_RESERVE)
   );
   for (const {version} of reserved) {
-    kept.add(version);
-  }
-  for (const {version} of representatives) {
-    if (kept.size >= MAX_NOTEBOOK_VERSIONS) {
+    if (kept.size >= limit) {
       break;
     }
     kept.add(version);
   }
-  for (let index = denseStart - 1; kept.size < MAX_NOTEBOOK_VERSIONS && index > 0; index -= 1) {
+  for (const {version} of representatives) {
+    if (kept.size >= limit) {
+      break;
+    }
+    kept.add(version);
+  }
+  for (let index = denseStart - 1; kept.size < limit && index > 0; index -= 1) {
     kept.add(versions[index]);
   }
   return versions.filter(version => kept.has(version));

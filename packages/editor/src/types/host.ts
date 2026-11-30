@@ -160,6 +160,10 @@ export type NotebookVersions = {
   readonly revert: (id: string, versionId: string, over: string) => Promise<SaveAnswer>;
   /** One snapshot, without adopting journals. Omitted when the store cannot export history atomically. */
   readonly export?: (id: string) => Promise<NotebookVersionAnswer<NotebookHistoryBundle | undefined>>;
+  /** Deletes and seals history for the supplied ids without changing their drafts or journals. */
+  readonly clear?: (scope: string | readonly string[]) => Promise<NotebookVersionAnswer<void>>;
+  /** Revokes a mounted preview, including source already cached for this notebook. */
+  readonly subscribeUnavailable?: (id: string, listener: (message: string) => void) => () => void;
 };
 
 /**
