@@ -8,6 +8,8 @@ The sidebar corner menu opens Keyboard shortcuts beside Settings, not in each no
 The local app keeps its gear trigger. Hosts reuse `CornerMenuItems` inside their own corner menu.
 Its keyboard glyph and `?` hint identify the app-wide reference. Press `?` outside an input or editable
 region to open the same dialog. Escape closes it and restores focus to the corner trigger.
+An open menu keeps a hover-peeked sidebar visible behind its trigger. Choosing a dialog closes the
+peek without docking the sidebar or moving the notebook.
 
 `packages/editor/src/shortcuts.ts` supplies the descriptions used by app hotkeys, custom editor
 keymaps and the dialog. Standard Undo, Redo and Comment a line keys come from the installed

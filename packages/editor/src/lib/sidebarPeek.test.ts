@@ -56,6 +56,25 @@ test('Escape and page focus dismiss the peek without moving focus or opening a d
   expect(store.getState().chrome.isDrawerOpen).toBe(false);
 });
 
+test('an open sidebar menu keeps its peek anchored through focus and pointer exit', async () => {
+  const {store, trigger, panel, pageButton} = preparePeek();
+  const menuTrigger = document.createElement('button');
+  menuTrigger.setAttribute('aria-haspopup', 'true');
+  panel.append(menuTrigger);
+  dispatchPointer(trigger, 'pointerover');
+  menuTrigger.focus();
+  menuTrigger.click();
+  await Promise.resolve();
+  expect(store.getState().chrome.isSidebarPeeked).toBe(true);
+  menuTrigger.setAttribute('aria-expanded', 'true');
+  pageButton.focus();
+  dispatchPointer(panel, 'pointerout', pageButton);
+  document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
+  expect(store.getState().chrome.isSidebarPeeked).toBe(true);
+  menuTrigger.setAttribute('aria-expanded', 'false');
+  await vi.waitFor(() => expect(store.getState().chrome.isSidebarPeeked).toBe(false));
+});
+
 test('touch and a drawer-capable window never peek', () => {
   const {store, trigger} = preparePeek();
   trigger.dispatchEvent(new PointerEvent('pointerover', {bubbles: true, pointerType: 'touch'}));

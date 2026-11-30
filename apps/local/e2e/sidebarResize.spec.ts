@@ -143,6 +143,32 @@ test('drag, keyboard, snap and peek preserve the notebook and its resize work', 
   await trigger.click();
   await expect(handle).toHaveAttribute('aria-valuenow', '232');
   await checkFirstPaintWidths(page);
+  for (const width of [232, 420]) {
+    await handle.focus();
+    await page.keyboard.press(width === 232 ? 'Home' : 'End');
+    await page.locator('#notebooks-sidebar').getByRole('button', {name: 'Settings', exact: true}).click();
+    await expect(page.getByRole('menuitem', {name: 'Keyboard shortcuts', exact: true})).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', {name: 'Hide sidebar', exact: true}).click();
+    await page.mouse.move(900, 100);
+    await trigger.hover();
+    const sidebar = page.locator('#notebooks-sidebar');
+    await expect(sidebar).toHaveCSS('width', `${width}px`);
+    const before = await readNotebookBoxes(page);
+    await sidebar.locator('button[aria-label="Settings"]').click();
+    const shortcut = page.getByRole('menuitem', {name: 'Keyboard shortcuts', exact: true});
+    await expect(shortcut).toBeVisible();
+    await shortcut.hover();
+    await expect(page.locator('html')).toHaveAttribute('data-sidebar-peek', '');
+    expect(await readNotebookBoxes(page)).toEqual(before);
+    await shortcut.click();
+    await expect(page.getByRole('dialog', {name: 'Keyboard shortcuts', exact: true})).toBeVisible();
+    await expect(page.locator('html')).not.toHaveAttribute('data-sidebar-peek');
+    await page.keyboard.press('Escape');
+    await page.mouse.move(900, 100);
+    await trigger.click();
+    await expect(handle).toHaveAttribute('aria-valuenow', String(width));
+  }
 });
 
 /*

@@ -77,11 +77,16 @@ export function connectSidebarPeek(
   const pending: {timer?: ReturnType<typeof setTimeout>} = {};
   const tabStops = new Map<HTMLElement, string | undefined>();
   const boundary = {sidebar: store.getState().chrome.sidebar, shouldWaitForExit: false};
+  const checkHasOpenMenu = (): boolean =>
+    panel !== null && panel.querySelector('[aria-haspopup][aria-expanded="true"]') !== null;
   const clearClose = (): void => {
     clearTimeout(pending.timer);
     delete pending.timer;
   };
   const close = (): void => {
+    if (checkHasOpenMenu()) {
+      return;
+    }
     clearClose();
     store.dispatch(sidebarPeekClosed());
   };
@@ -114,10 +119,23 @@ export function connectSidebarPeek(
     }
   };
   const dismiss = (): void => {
+    if (checkHasOpenMenu()) {
+      return;
+    }
     if (store.getState().chrome.isSidebarPeeked) {
       boundary.shouldWaitForExit = true;
     }
     close();
+  };
+  const focus = (event: FocusEvent): void => {
+    if (
+      event.target instanceof Element &&
+      panel?.contains(event.target) &&
+      event.target.closest('[aria-haspopup]')
+    ) {
+      return;
+    }
+    dismiss();
   };
   const key = (event: KeyboardEvent): void => {
     if (event.key === 'Escape') {
@@ -138,7 +156,8 @@ export function connectSidebarPeek(
     if (
       event.target instanceof Element &&
       panel?.contains(event.target) &&
-      event.target.closest('a, button')
+      event.target.closest('a, button') &&
+      !event.target.closest('[aria-haspopup]')
     ) {
       queueMicrotask(close);
     }
@@ -177,14 +196,28 @@ export function connectSidebarPeek(
       render();
     }
   });
-  const observer = new MutationObserver(render);
+  const observer = new MutationObserver(records => {
+    render();
+    if (
+      records.some(record => record.type === 'attributes') &&
+      !checkHasOpenMenu() &&
+      !panel?.matches(':hover')
+    ) {
+      dismiss();
+    }
+  });
   if (panel !== null) {
-    observer.observe(panel, {childList: true, subtree: true});
+    observer.observe(panel, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['aria-expanded']
+    });
   }
   document.addEventListener('pointerover', over);
   document.addEventListener('pointerout', out);
   document.addEventListener('pointermove', move);
-  document.addEventListener('focusin', dismiss);
+  document.addEventListener('focusin', focus);
   document.addEventListener('keydown', key);
   document.addEventListener('mousedown', press, true);
   document.addEventListener('click', activate);
@@ -200,7 +233,7 @@ export function connectSidebarPeek(
     document.removeEventListener('pointerover', over);
     document.removeEventListener('pointerout', out);
     document.removeEventListener('pointermove', move);
-    document.removeEventListener('focusin', dismiss);
+    document.removeEventListener('focusin', focus);
     document.removeEventListener('keydown', key);
     document.removeEventListener('mousedown', press, true);
     document.removeEventListener('click', activate);
