@@ -33,6 +33,8 @@ const AUTHOR_MODULES: readonly RegExp[] = [
   /\/packages\/editor\/src\/EditorProvider\.tsx$/,
   /\/packages\/editor\/src\/NotebookView\.tsx$/,
   /\/packages\/editor\/src\/(?:CellEditor|firstCellExample)\.tsx?$/,
+  /\/packages\/editor\/src\/(?:HistoryPanel|historyDates)\.tsx?$/,
+  /\/packages\/ui\/src\/historyGlyph\.tsx$/,
   /\/packages\/editor\/src\/runCellIdentity\.ts$/,
   /\.stories\.tsx?$/,
   // Imports are captured while a reader is prepared, so their translation never ships to a reader.
@@ -96,8 +98,10 @@ test(
         moduleId =>
           RECORDER_MODULES.test(moduleId) ||
           SETTINGS_MODULES.test(moduleId) ||
-          /\/packages\/ui\/src\/(?:deferredGlyphs|socialGlyphs)\.tsx$/.test(moduleId) ||
-          moduleId.endsWith('/packages/editor/src/ColumnPanel.tsx') ||
+          /\/packages\/editor\/src\/(?:(?:SidebarInteractions|ColumnPanel)\.tsx|lib\/sidebar(?:Peek|Preference)\.ts)$/.test(
+            moduleId
+          ) ||
+          /\/packages\/ui\/src\/(?:ResizeHandle|deferredGlyphs|socialGlyphs)\.tsx$/.test(moduleId) ||
           moduleId.endsWith('/packages/ui/src/overlayFocus.ts') ||
           /\/@tanstack\/hotkeys\/dist\/(?:format|display-labels)\.js$/.test(moduleId) ||
           moduleId.endsWith('/packages/editor/src/runCellImports.ts') ||

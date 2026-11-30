@@ -17,9 +17,9 @@ const HIT_EDGE_INSET_PX = 1;
  * Tests.
  */
 
-test('touch chooses a tab and moves its underline without leaving hover behind', async () => {
+test('touch chooses a tab without leaving hover behind', async () => {
   const screen = await render(
-    <div style={{width: 320}}>
+    <div style={{width: 320, padding: TOUCH_TARGET_PX}}>
       <TabBar
         label="Editors"
         defaultValue="ts"
@@ -42,6 +42,8 @@ test('touch chooses a tab and moves its underline without leaving hover behind',
     await tapFinger(face);
     await expect.element(input).toBeChecked();
     expect(face.hasAttribute('data-hovered')).toBe(false);
+    expect(getComputedStyle(face).backgroundImage).toBe('none');
+    expect(getComputedStyle(face, '::before').content).toBe('none');
     await expect
       .poll(() => {
         const mark = indicator.getBoundingClientRect();
@@ -53,10 +55,10 @@ test('touch chooses a tab and moves its underline without leaving hover behind',
       await tapFinger(screen.getByRole('radio', {name: 'HTML'}).element().closest('label')!);
       const box = face.getBoundingClientRect();
       const point = {
-        x: box.left + box.width / 2 + reach.width / 2 - HIT_EDGE_INSET_PX,
+        x: box.right - reach.width + HIT_EDGE_INSET_PX,
         y: box.top + box.height / 2
       };
-      expect(point.x).toBeGreaterThan(box.right);
+      expect(point.x).toBeLessThan(box.left);
       await pressMouse(point);
       await releaseMouse(point);
       await expect.element(input).toBeChecked();

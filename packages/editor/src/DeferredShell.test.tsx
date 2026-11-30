@@ -99,7 +99,7 @@ test.each(['pointer', 'keyboard'] as const)(
 );
 
 test.each(['hover', 'focus', 'touch', 'idle'] as const)(
-  '%s prepares the hidden sidebar and its notebook list without opening it',
+  '%s prepares the sidebar without docking it or moving the reader',
   async intent => {
     const previous = {width: window.innerWidth, height: window.innerHeight};
     const choice = document.documentElement.dataset.sidebar;
@@ -146,6 +146,9 @@ test.each(['hover', 'focus', 'touch', 'idle'] as const)(
         <input aria-label="Reader note" />
       </DeferredShell>
     );
+    const note = screen.getByRole('textbox', {name: 'Reader note'});
+    await userEvent.hover(note);
+    const before = note.element().getBoundingClientRect().toJSON();
     const trigger = screen.getByRole('button', {name: 'Show sidebar', exact: true});
     if (intent === 'hover') {
       await userEvent.hover(trigger);
@@ -159,7 +162,15 @@ test.each(['hover', 'focus', 'touch', 'idle'] as const)(
     }
     await vi.waitFor(() => expect(list).toHaveBeenCalledOnce());
     const sidebar = screen.getByRole('navigation', {name: 'Your notebooks', includeHidden: true});
-    await expect.element(sidebar).not.toBeVisible();
+    expect(document.documentElement.dataset.sidebar).toBe('closed');
+    expect(note.element().getBoundingClientRect().toJSON()).toEqual(before);
+    if (intent === 'hover') {
+      await expect.element(sidebar).toBeVisible();
+      await expect.element(sidebar).toHaveAttribute('aria-hidden', 'true');
+      expect(document.documentElement.hasAttribute('data-sidebar-peek')).toBe(true);
+    } else {
+      await expect.element(sidebar).not.toBeVisible();
+    }
     if (intent === 'focus') {
       await userEvent.keyboard('{Enter}');
     } else {
@@ -169,7 +180,6 @@ test.each(['hover', 'focus', 'touch', 'idle'] as const)(
     await expect.element(sidebar.getByRole('status')).not.toBeInTheDocument();
     if (intent === 'focus') {
       await expect.element(sidebar.getByRole('button', {name: 'Hide sidebar', exact: true})).toHaveFocus();
-      const note = screen.getByRole('textbox', {name: 'Reader note'});
       note.element().focus();
       await userEvent.keyboard('{ControlOrMeta>}b{/ControlOrMeta}');
       await expect.element(sidebar).not.toBeVisible();

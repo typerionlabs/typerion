@@ -30,13 +30,14 @@ const installedDocuments = new WeakSet<Document>();
 export async function renderEarlyShell(
   options: {
     readonly viewport?: {readonly width: number; readonly height: number};
-    readonly storedChoice?: 'absent' | 'open' | 'closed';
+    readonly storedChoice?: string;
     readonly host?: EditorHost;
   } = {}
 ) {
   const previousViewport = {width: window.innerWidth, height: window.innerHeight};
   const previousChoice = localStorage.getItem(SIDEBAR_CHROME.storageKey);
   const previousMarkupChoice = document.documentElement.dataset.sidebar;
+  const previousWidth = document.documentElement.style.getPropertyValue('--sidebar-width');
   const host = options.host ?? createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
   const serverQuery = new QueryClient();
   const clientQuery = new QueryClient();
@@ -67,6 +68,7 @@ export async function renderEarlyShell(
     } else {
       document.documentElement.dataset.sidebar = previousMarkupChoice;
     }
+    document.documentElement.style.setProperty('--sidebar-width', previousWidth);
     await page.viewport(previousViewport.width, previousViewport.height);
   });
   const viewport = options.viewport ?? PHONE;

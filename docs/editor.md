@@ -132,6 +132,25 @@ Replaying the reader's root bootstrap during hydration preserves an app page's a
 Phones always start with their temporary drawer closed. Theme stays in the top bar, and page actions
 fold into More actions when the bar narrows.
 
+The docked column remembers a width from 232 to 420 px, starting at 288 px. Its head script restores
+that width before first paint. `typerion:sidebar` accepts the old `open` and `closed` values at the
+default width and extends them as `open:232` or `closed:420`. Resizing uses the design system's
+`ResizeHandle`: arrow keys move 16 px, and Home and End select the limits. A pointer drag holds at
+232 px, then collapses below one third of that width. Docking and collapsing are instantaneous,
+including when docking interrupts a peek's slide.
+
+The before-paint parser lives in `sidebarBootstrap.ts`, separate from the app-only persistence and
+resize helpers. Reader bundle guards keep those helpers, the handle and peek interactions deferred.
+The handle loads from `@typerionlabs/ui/resize-handle` when a hover-capable column is shown.
+Its code stays outside the local article's first-load preloads.
+
+On a hover-capable desktop, hovering Show sidebar peeks over the page at the remembered width.
+Leaving both the toggle and panel starts a 180 ms close delay. Returning cancels it. The peek fades
+for 140 ms and slides 4 px for 180 ms, with no motion under reduced motion. It is `aria-hidden`
+and removes its controls from tab order while keeping pointer actions available. Keyboard and
+screen-reader users dock the column with the toggle or Mod+B. Escape, page focus and navigation
+close a peek. Phones retain the existing sheet and never offer resizing or peeking.
+
 `SidebarToggle` is the page trigger. `SidebarColumnToggle` contains the column's native hide
 control and early phone-drawer close. `SidebarDrawerCloseButton` contains the enclosing sheet's
 close button. `SidebarContents` receives its control as content, not a placement selector.
@@ -400,3 +419,25 @@ Fresh runtimes restore the latest controls and table picks.
 
 A module graph that stops arriving for 30 seconds counts as a load failure. The watch ends when
 the cell body begins, so a cell's own `await` can wait longer without replacing the runtime.
+
+## History
+
+History stays in the authoring panel and previews source without opening another notebook or running
+its cells. The current draft has its own named row. Returning from a preview marks the last previewed
+snapshot with text and the shared selected tint. Retained snapshots are not assumed to be the current
+draft: saving captures the predecessor, while explicit captures need not change the draft.
+
+History rows use the sidebar's row typography, inset, radius and interaction tints. Their two-line
+timestamps keep a fixed 64 px height. Day headings capitalize only their first locale-aware grapheme,
+while relative dates inside row labels keep the formatter's casing. Source previews use `ReadCodeBlock`,
+with horizontal scrolling inside each block and truncated notebook titles and cell names.
+In forced colors, selected rows use the system selection fill and ink, with an inset ring in that ink.
+
+The panel shares Dependencies' opening focus, Escape, close control and focus return. Its list and
+preview share one scroller above a fixed footer. Busy actions use `PendingLabel` and string
+announcements, which survive the editor replacement during restore.
+
+The panel and its header action are named History. An empty list says “No versions yet”. A preview
+starts with “Earlier version” and offers “Back to history” and “Restore this version”. A restored
+snapshot says “Restored”. “Close history” leaves the panel. Internal store operations keep their
+`revert` identifiers.

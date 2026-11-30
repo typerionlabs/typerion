@@ -9,9 +9,12 @@
   },
   "exports": {
     ".": "./src/index.ts",
+    "./history-glyph": "./src/historyGlyph.tsx",
     "./keyboard-platform": "./src/keyboardPlatform.ts",
     "./palette": "./src/palette.ts",
     "./breakpoints": "./src/breakpoints.ts",
+    "./sidebar-sizing": "./src/sidebarSizing.ts",
+    "./resize-handle": "./src/ResizeHandle.tsx",
     "./markShapes": "./src/markShapes.ts",
     "./fileSize": "./src/fileSize.ts",
     "./testing/faces": "./src/productFaces.fixture.ts",

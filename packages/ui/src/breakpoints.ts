@@ -15,7 +15,7 @@ const SPLIT_PAGE_REM = 60;
 /** A side panel's width beside the page. */
 export const SIDE_PANEL_REM = 24;
 
-/** The notebooks sidebar's width beside the page. */
+/** A fixed sidebar allowance keeps panel breakpoints stable during resizing. */
 export const SIDEBAR_REM = 18.75;
 
 /** The narrowest column worth leaving visible beside a covering panel, about 40 characters. */

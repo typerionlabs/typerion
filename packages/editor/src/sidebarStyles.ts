@@ -31,6 +31,7 @@ const brandRow = css({
   borderBlockEndStyle: 'solid',
   borderBlockEndColor: 'transparent',
   gap: 'sidebar.gap',
+  ':root[data-sidebar-ready][data-sidebar="closed"] &': {sidebar: {display: 'none'}},
   '& button': {
     color: 'text.muted',
     _nativeHover: {color: 'text'},

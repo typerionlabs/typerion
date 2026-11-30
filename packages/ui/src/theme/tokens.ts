@@ -3,6 +3,7 @@ import {defineSemanticTokens, defineTokens} from '@pandacss/dev';
 import {NARROW, SIDE_PANEL_REM, SIDEBAR_REM} from '#/breakpoints.ts';
 import {MORE_CONTRAST, PALETTE} from '#/palette.ts';
 import type {ColorScheme, PaletteRole} from '#/palette.ts';
+import {SIDEBAR_DEFAULT_REM, SIDEBAR_MAX_REM, SIDEBAR_MIN_REM} from '#/sidebarSizing.ts';
 import {SLIDER_THUMB_REM} from '#/theme/controlVars.ts';
 import {FONT_STACKS} from '#/theme/fontFaces.ts';
 import {POPOVER_EDGE_PX} from '#/theme/popoverEdge.ts';
@@ -194,6 +195,9 @@ export const tokens = defineTokens({
     64: {value: '16rem'},
     75: {value: `${SIDEBAR_REM}rem`},
     96: {value: `${SIDE_PANEL_REM}rem`},
+    sidebarDefault: {value: `${SIDEBAR_DEFAULT_REM}rem`},
+    sidebarMin: {value: `${SIDEBAR_MIN_REM}rem`},
+    sidebarMax: {value: `${SIDEBAR_MAX_REM}rem`},
     128: {value: '32rem'},
     14: {value: '3.5rem'},
     160: {value: '40rem'},
@@ -308,6 +312,7 @@ export const tokens = defineTokens({
   durations: {
     0: {value: '0s'},
     120: {value: '120ms'},
+    140: {value: '140ms'},
     150: {value: '150ms'},
     180: {value: '180ms'},
     800: {value: '800ms'},
@@ -608,7 +613,9 @@ export const semanticTokens = defineSemanticTokens({
     // The widest a line of prose runs, in an article and in Preview.
     readableColumn: {value: '{sizes.176}'},
     splitColumn: {value: '{sizes.232}'},
-    sidebar: {value: '{sizes.75}'},
+    sidebar: {value: '{sizes.sidebarDefault}'},
+    'sidebar.min': {value: '{sizes.sidebarMin}'},
+    'sidebar.max': {value: '{sizes.sidebarMax}'},
     // How tall a log grows before it scrolls.
     log: {value: '{sizes.60}'},
     // A short badge, as wide as four characters.
@@ -669,6 +676,7 @@ export const semanticTokens = defineSemanticTokens({
       block: {DEFAULT: {value: '{spacing.1.6}'}, sm: {value: '{spacing.1.2}'}}
     },
     underlineOffset: {value: '{spacing.em15}'},
+    peekSlide: {value: '{spacing.1}'},
     // The room either side of a code gutter's line numbers.
     gutter: {start: {value: '{spacing.px5}'}, end: {value: '{spacing.px3}'}},
     tooltip: {
@@ -880,8 +888,10 @@ export const semanticTokens = defineSemanticTokens({
   // Motion jumps for a reader who asks for less. A delay isn't motion, and a pulse is what a spinner
   // becomes for that reader, so both stay.
   durations: {
+    immediate: {value: '{durations.0}'},
     quick: {value: computeMotion('{durations.120}')},
     short: {value: computeMotion('{durations.150}')},
+    peekFade: {value: computeMotion('{durations.140}')},
     slide: {value: computeMotion('{durations.180}')},
     spin: {value: '{durations.800}'},
     pulse: {value: '{durations.2000}'},
@@ -889,6 +899,8 @@ export const semanticTokens = defineSemanticTokens({
     appearDelay: {value: '{durations.150}'}
   },
   opacity: {
+    hidden: {value: '{opacity.0}'},
+    visible: {value: '{opacity.100}'},
     nativeInput: {value: '{opacity.0}'},
     // Faint enough that a control that can't act reads so on a touch screen, with no hover to judge by.
     // Forced colors say so with the system's color for it, so nothing fades it further.

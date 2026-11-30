@@ -23,6 +23,7 @@ import {pageBodyRecipe} from './src/recipes/pageBody.ts';
 import {popoverRecipe} from './src/recipes/popover.ts';
 import {radioGroupRecipe} from './src/recipes/radioGroup.ts';
 import {resetWordRecipe} from './src/recipes/resetWord.ts';
+import {resizeHandleRecipe} from './src/recipes/resizeHandle.ts';
 import {searchFieldRecipe} from './src/recipes/searchField.ts';
 import {sectionNavigationRecipe} from './src/recipes/sectionNavigation.ts';
 import {segmentedControlRecipe} from './src/recipes/segmentedControl.ts';
@@ -142,6 +143,7 @@ export default defineConfig({
       link: linkRecipe,
       pageBody: pageBodyRecipe,
       resetWord: resetWordRecipe,
+      resizeHandle: resizeHandleRecipe,
       skeleton: skeletonRecipe,
       themeToggle: themeToggleRecipe
     },

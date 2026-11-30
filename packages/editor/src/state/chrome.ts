@@ -1,5 +1,6 @@
 import {createSlice} from '@reduxjs/toolkit';
 import type {PayloadAction} from '@reduxjs/toolkit';
+import {SIDEBAR_WIDTH} from '@typerionlabs/ui/sidebar-sizing';
 
 /*
  * Constants.
@@ -8,6 +9,8 @@ import type {PayloadAction} from '@reduxjs/toolkit';
 const initialState: {
   sidebar: 'open' | 'closed';
   mode: 'column' | 'drawer';
+  sidebarWidth: number;
+  isSidebarPeeked: boolean;
   isDrawerOpen: boolean;
   hasDrawer: boolean;
   isSettingsOpen: boolean;
@@ -18,6 +21,8 @@ const initialState: {
 } = {
   sidebar: 'closed',
   mode: 'column',
+  sidebarWidth: SIDEBAR_WIDTH.default,
+  isSidebarPeeked: false,
   isDrawerOpen: false,
   hasDrawer: false,
   isSettingsOpen: false,
@@ -45,6 +50,16 @@ export const chromeSlice = createSlice({
     },
     sidebarToggled: state => {
       state.sidebar = state.sidebar === 'open' ? 'closed' : 'open';
+      state.isSidebarPeeked = false;
+    },
+    sidebarResized: (state, action: PayloadAction<number>) => {
+      state.sidebarWidth = action.payload;
+    },
+    sidebarPeekOpened: state => {
+      state.isSidebarPeeked = state.mode === 'column' && state.sidebar === 'closed';
+    },
+    sidebarPeekClosed: state => {
+      state.isSidebarPeeked = false;
     },
     drawerOpened: state => {
       state.hasDrawer = true;
@@ -80,6 +95,7 @@ export const chromeSlice = createSlice({
     },
     shellViewportChanged: (state, action: PayloadAction<'column' | 'drawer'>) => {
       state.mode = action.payload;
+      state.isSidebarPeeked = false;
       state.hasDrawer ||= state.mode === 'drawer';
       if (state.mode === 'column') {
         state.isDrawerOpen = false;
@@ -88,6 +104,7 @@ export const chromeSlice = createSlice({
   },
   selectors: {
     selectIsSidebarShown: state => state.mode === 'column' && state.sidebar === 'open',
+    selectSidebarWidth: state => state.sidebarWidth,
     selectIsDrawerOpen: state => state.isDrawerOpen,
     selectHasDrawer: state => state.hasDrawer,
     selectShellMode: state => state.mode,
@@ -102,6 +119,9 @@ export const chromeSlice = createSlice({
 export const {
   shellConnected,
   sidebarToggled,
+  sidebarResized,
+  sidebarPeekOpened,
+  sidebarPeekClosed,
   drawerOpened,
   drawerClosed,
   shellViewportChanged,
@@ -119,6 +139,7 @@ export const {
 
 export const {
   selectIsSidebarShown,
+  selectSidebarWidth,
   selectIsDrawerOpen,
   selectHasDrawer,
   selectShellMode,
