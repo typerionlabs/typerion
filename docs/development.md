@@ -14,6 +14,10 @@ Responsive end-to-end flows use the visible page controls: a phone reaches Edit 
 More actions as a menu item, while desktop uses the button. Keep reload-paint assertions active
 on both layouts.
 
+The narrowing spec measures docked columns, not retained peek panels. A closed sidebar keeps its
+dimensions in a hidden, fixed overlay so it can peek without moving notebook content. Count only
+visible, in-flow navigation as a column, including on a touch device resized to the widest viewport.
+
 Before measuring a restored notebook's reload paints, wait for both the saved draft and a completed
 initial type check. Saving alone does not settle the checker worker's imports. WebKit can report
 navigation-cancelled worker downloads as access-control errors. Keep the console guard strict.

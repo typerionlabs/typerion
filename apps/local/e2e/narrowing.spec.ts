@@ -1,6 +1,6 @@
 import type {Page} from '@playwright/test';
 
-import {openNotebookText, openSidebar} from './page.fixture.ts';
+import {openNotebookText} from './page.fixture.ts';
 import {expect, test} from './test.fixture.ts';
 
 /*
@@ -54,9 +54,8 @@ for (const sidebar of ['open', 'closed'] as const) {
     page.on('pageerror', error => errors.push(error.message));
     await page.setViewportSize({width: WIDEST, height: HEIGHT});
     await openNotebookText(page, 'narrowing.typerion.md', NOTEBOOK);
-    if (sidebar === 'open') {
-      await openSidebar(page);
-    } else {
+    await expect(page.getByRole('navigation', {name: 'Your notebooks', exact: true})).toBeVisible();
+    if (sidebar === 'closed') {
       await page.getByRole('button', {name: 'Hide sidebar', exact: true}).click();
     }
     await expect(page.locator('.cm-content[aria-label="Source of cell first"]')).toBeVisible();
@@ -116,10 +115,11 @@ async function readLayouts(page: Page): Promise<Layouts> {
             const sourceBox = source.getBoundingClientRect();
             const outputBox = output.getBoundingClientRect();
             const column = document.querySelector('nav[aria-label="Your notebooks"]');
+            // A fixed peek panel can keep its dimensions without occupying a sidebar column.
             const isColumn =
               column !== null &&
-              getComputedStyle(column).display !== 'none' &&
-              column.getBoundingClientRect().width > 0;
+              column.checkVisibility({visibilityProperty: true}) &&
+              getComputedStyle(column).position !== 'fixed';
             resolve({
               cells: outputBox.x >= sourceBox.right ? 'split' : 'stacked',
               sidebar: isColumn ? 'column' : 'hidden'
