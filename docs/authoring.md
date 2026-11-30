@@ -117,8 +117,9 @@ Prepared readers fill live values without importing Markdown, KaTeX or highlight
 The parser is `markdown-it`'s default preset with `html: false`, `linkify: true` and
 `typographer: true`, with no plugins. It supports headings 1–6, paragraphs, emphasis, strikethrough,
 inline and block code, links and reference links, autolinks, nested ordered and unordered lists,
-blockquotes, horizontal rules, tables, images, escapes, and hard and soft breaks. Task-list syntax
-remains ordinary list text, not interactive checkboxes. Notes, citations, formulas, live values and
+blockquotes, horizontal rules, tables, images, escapes, and hard and soft breaks. A small core rule
+renders task-list markers as disabled, labelled checkboxes. Their checked state comes only from the
+source. Nested and mixed lists keep plain items' markers. Notes, citations, formulas, live values and
 Mermaid and Graphviz diagrams are Typerion's own extensions. Cell links use ordinary Markdown links.
 
 Code examples in TypeScript, JavaScript, Python, R, SQL, Markdown, CSV, HTML and CSS use the reader's
@@ -126,6 +127,26 @@ existing Shiki highlighter during preparation. Unknown fence languages and inden
 Wide tables and code scroll inside their own box. Diagram images reserve their known SVG dimensions
 before decoding. Remote Markdown images have no authored dimensions, so their intrinsic size becomes
 known when the browser loads them.
+
+#### Deliberate differences from GitHub Markdown
+
+| Construct                                                 | Typerion behavior                                                                                                      | Reason                                                                                              |
+| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Raw HTML, including `<details>`, `<br>` and `<img width>` | Escaped text, not elements. Typography also applies to that text.                                                      | Authored HTML must not execute or change the surrounding page. Use Markdown images and hard breaks. |
+| Quotes, dashes, ellipses and `(c)`                        | Typographic punctuation, including curly quotes.                                                                       | The existing `typographer` option gives prose its reading typography. Code stays literal.           |
+| Bare URLs and email addresses                             | Linkified by `markdown-it`, not GitHub's exact extended-autolink grammar.                                              | The shared `linkify` policy applies consistently on every prose surface.                            |
+| Task lists                                                | Disabled native checkboxes, named by the item's inline text. No bullet on task items.                                  | A reader cannot change notebook source. Links in task text remain links.                            |
+| Unsafe URLs                                               | Active schemes and non-raster data images are rejected.                                                                | Prose links and images must not become an execution channel.                                        |
+| Footnotes                                                 | Notebook-wide numbering, with adjacent notes below their owning text. Values inside static definitions remain literal. | Notes share notebook order and stay readable without running a cell.                                |
+
+The fixed document is `packages/editor/src/textElements.fixture.ts`. Its renderer assertions live in
+`markdownConformance.test.ts`, with layout and accessibility checks in `TextProse.test.tsx`.
+`commonmark.test.ts` also runs all examples from the vendored
+[CommonMark 0.31.2 JSON](https://spec.commonmark.org/0.31.2/spec.json), with named allowlists for
+`html: false`, `typographer` and `linkify`. It compares DOM structure after removing presentation-only
+highlighting and code accessibility wrappers. The fixture is test-only and fetches nothing at runtime.
+CommonMark examples are copyright John MacFarlane, 2014–16, under
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The JSON has only been reformatted.
 
 Authored HTML is escaped, not allowed through a tag whitelist. Live values remain escaped text.
 Static and live URLs reject control characters and `javascript:`, `vbscript:`, `file:` and `data:`,

@@ -80,6 +80,46 @@ test('renders every Markdown element with one heading scale, visible list marker
   }
 });
 
+test('task checkboxes stay named, immutable and aligned with the first line in editing and prepared prose', async () => {
+  const previous = {width: innerWidth, height: innerHeight};
+  onTestFinished(() => page.viewport(previous.width, previous.height));
+  const source =
+    '- [ ] **Review** ${count} observations with a long explanation that wraps across several lines on a phone\n- [x] Read the [guide](https://example.test/task)\n  - [X] Nested task\n  - Plain child\n- Plain sibling\n\n- [ ] Loose task\n\n  Second paragraph.\n\n[x]: https://example.test/not-a-task-link';
+  const prepared = await renderTextTemplate(source);
+  for (const Prose of [TextProse, ArticleProse]) {
+    const screen = await render(
+      <Prose source={source} prepared={prepared} output={captureTextOutput(source, ['42'])} />
+    );
+    const unchecked = screen.getByRole('checkbox', {name: /^Review 42 observations/});
+    const checked = screen.getByRole('checkbox', {name: 'Read the guide'});
+    await expect.element(unchecked).not.toBeChecked();
+    await expect.element(checked).toBeChecked();
+    await expect.element(unchecked).toBeDisabled();
+    await expect.element(screen.getByRole('checkbox', {name: 'Nested task'})).toBeChecked();
+    const input = unchecked.element() as HTMLInputElement;
+    for (const width of [1024, 320]) {
+      await page.viewport(width, 900);
+      const label = input.closest('label')!;
+      const firstLine = label.getClientRects()[0]!;
+      const box = input.getBoundingClientRect();
+      expect(box.top).toBeGreaterThanOrEqual(firstLine.top - 4);
+      expect(box.bottom).toBeLessThanOrEqual(firstLine.bottom + 4);
+      expect(getComputedStyle(label.closest('li')!).listStyleType).toBe('none');
+      const plain = [...screen.container.querySelectorAll('li')].find(
+        item => item.textContent === 'Plain child'
+      )!;
+      expect(getComputedStyle(plain).listStyleType).toBe('circle');
+      expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
+    }
+    await userEvent.click(screen.getByText('Review', {exact: true}), {force: true});
+    await expect.element(unchecked).not.toBeChecked();
+    await userEvent.tab();
+    await expect.element(screen.getByRole('link', {name: 'guide'})).toHaveFocus();
+    expect((await axe.run(screen.container)).violations).toEqual([]);
+    await screen.unmount();
+  }
+});
+
 test('adjacent notes keep semantic reading order and focusable citations without return arrows or axe violations', async () => {
   const source = '## Results\n\n**Count:** ${count}. See [@paper] and note [^n].\n\n[^n]: A useful note.';
   const marks = {citations: new Map([['paper', 1]]), notes: new Map([['n', 1]])};

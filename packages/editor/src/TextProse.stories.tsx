@@ -93,5 +93,10 @@ export const EveryElement: Story = {
   args: {source: EVERY_ELEMENT, output: undefined, marks: ELEMENT_MARKS},
   play: async ({canvasElement}) => {
     await within(canvasElement).findByRole('heading', {name: 'Markdown elements'});
+    const canvas = within(canvasElement);
+    await expect(
+      await canvas.findByRole('checkbox', {name: 'Unchecked task with strong text'})
+    ).toBeDisabled();
+    await expect(await canvas.findByRole('checkbox', {name: 'Checked task with a guide link'})).toBeChecked();
   }
 };

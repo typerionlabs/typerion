@@ -87,6 +87,48 @@ export async function renderTextTemplate(
   lastFormulas: readonly (MathDrawing | null)[] = []
 ): Promise<PreparedTextTemplate> {
   const renderer = createTextMarkdown();
+  // Strip task markers before inline parsing so reference definitions cannot claim `[x]`.
+  renderer.core.ruler.before('inline', 'task_markers', state => {
+    for (let index = 2; index < state.tokens.length; index += 1) {
+      const token = state.tokens[index]!;
+      const item = state.tokens[index - 2]!;
+      if (
+        token.type !== 'inline' ||
+        state.tokens[index - 1]!.type !== 'paragraph_open' ||
+        item.type !== 'list_item_open' ||
+        !/^\[[ xX]\](?:[ \t\n]|$)/u.test(token.content)
+      ) {
+        continue;
+      }
+      item.attrSet('class', 'task-list-item');
+      item.attrSet('data-task-checked', String(token.content[1] !== ' '));
+      token.content = token.content.slice(3).replace(/^[ \t]/u, '');
+    }
+  });
+  renderer.core.ruler.after('inline', 'task_checkboxes', state => {
+    for (let index = 2; index < state.tokens.length; index += 1) {
+      const token = state.tokens[index]!;
+      const item = state.tokens[index - 2]!;
+      const checked = item.attrGet('data-task-checked');
+      if (token.type !== 'inline' || checked === null) {
+        continue;
+      }
+      const label = new state.Token('label_open', 'label', 1);
+      label.attrSet('class', 'task-list-label');
+      const checkbox = new state.Token('task_checkbox', 'input', 0);
+      checkbox.attrSet('type', 'checkbox');
+      checkbox.attrSet('disabled', '');
+      if (checked === 'true') {
+        checkbox.attrSet('checked', '');
+      }
+      token.children = [
+        label,
+        checkbox,
+        ...(token.children ?? []),
+        new state.Token('label_close', 'label', -1)
+      ];
+    }
+  });
   renderer.renderer.rules.table_open = (tokens, index, options, _env, self) => {
     tokens[index]!.attrSet('tabindex', '0');
     return self.renderToken(tokens, index, options);
