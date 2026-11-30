@@ -1,8 +1,19 @@
-import {useQuery} from '@tanstack/react-query';
+import {useQuery, useQueryClient} from '@tanstack/react-query';
 import {readNotebookFile} from '@typerionlabs/format';
 import type {Notebook} from '@typerionlabs/format';
-import {AlertNotice, announce, Button, PendingLabel, SidePanel, Tooltip} from '@typerionlabs/ui';
-import {createContext, useContext, useId, useLayoutEffect, useRef, useState} from 'react';
+import {
+  AlertNotice,
+  announce,
+  Button,
+  Icon,
+  PendingLabel,
+  resetGlyph,
+  SidePanel,
+  Tooltip
+} from '@typerionlabs/ui';
+import {backGlyph} from '@typerionlabs/ui/history-glyph';
+import {createContext, useContext, useEffectEvent, useId, useLayoutEffect, useRef, useState} from 'react';
+import type {ReactNode, RefObject} from 'react';
 
 import {useApp} from '#/AppProvider.tsx';
 import {createHistoryDates} from '#/historyDates.ts';
@@ -73,20 +84,25 @@ export function HistoryPanel({
   const history = useContext(HistoryContext);
   const [visit, setVisit] = useState(() => ({answer: history?.answer, now: Date.now()}));
   const [selected, setSelected] = useState<NotebookVersion>();
-  const [previewedId, setPreviewedId] = useState<string>();
   const [problem, setProblem] = useState<string>();
-  const [isReverting, setIsReverting] = useState(false);
+  const [restoreStatus, setRestoreStatus] = useState<'settled' | 'pending' | 'complete'>('settled');
+  const isReverting = restoreStatus !== 'settled';
   const rowsRef = useRef<HTMLDivElement>(null);
   const {previewRef, regionRef} = useHistoryPreviewFocus(selected);
   const dates = createHistoryDates(visit.now);
   const source = useQuery({
     queryKey: ['history-source', notebookId, selected?.id],
-    queryFn: () => readHistorySource(store, notebookId, selected?.id),
+    queryFn: ({signal}) => readHistorySource(store, notebookId, selected?.id, signal),
     enabled: isOpen && selected !== undefined,
     staleTime: Infinity,
     gcTime: 0,
     retry: false,
     refetchOnWindowFocus: false
+  });
+  useHistoryUnavailable(notebookId, store.versions, message => {
+    setSelected(undefined);
+    setProblem(undefined);
+    setVisit({answer: {kind: 'refused', message}, now: Date.now()});
   });
   const revert = async (): Promise<void> => {
     if (
@@ -99,7 +115,7 @@ export function HistoryPanel({
     ) {
       return;
     }
-    setIsReverting(true);
+    setRestoreStatus('pending');
     setProblem(undefined);
     announce('Restoring version.');
     try {
@@ -110,7 +126,8 @@ export function HistoryPanel({
           notebookId,
           versionId: selected.id,
           over: expected.version,
-          refresh: history.refresh
+          refresh: history.refresh,
+          onSaved: () => setRestoreStatus('complete')
         });
         setVisit({answer: reverted.history, now: Date.now()});
         return {version: reverted.version};
@@ -124,58 +141,124 @@ export function HistoryPanel({
     } catch (error) {
       setProblem(error instanceof Error ? error.message : String(error));
     } finally {
-      setIsReverting(false);
+      setRestoreStatus('settled');
     }
   };
-  return (
-    <SidePanel title="History" isOpen={isOpen} onClose={onClose}>
-      <div className={layout} data-history>
-        <div ref={regionRef} className={scrollRegion} data-history-region>
-          {selected === undefined ? (
-            <div ref={rowsRef}>
-              <HistoryRows
-                answer={visit.answer}
-                draft={{notebookId, store}}
-                dates={dates}
-                previewedId={previewedId}
-                onClose={onClose}
-                onSelect={version => {
-                  setSelected(version);
-                  setPreviewedId(version.id);
-                  setProblem(undefined);
-                }}
-              />
-            </div>
-          ) : (
-            <section ref={previewRef} tabIndex={-1} aria-label="Version preview" className={preview}>
-              <HistoryPreview
-                version={selected}
-                dates={dates}
-                notebook={source.data}
-                error={source.error ?? undefined}
-              />
-            </section>
-          )}
-          {problem !== undefined && <AlertNotice>{problem}</AlertNotice>}
-        </div>
-        <HistoryFooter
-          selected={selected}
-          isBusy={isReverting || source.isPending || api === undefined}
-          hasError={source.isError}
+  const back = (): void => {
+    returnHistoryFocus(rowsRef, selected?.id);
+    setSelected(undefined);
+    setProblem(undefined);
+  };
+  const view = selected === undefined ? 'list' : 'preview';
+  const content =
+    selected === undefined ? (
+      <div ref={rowsRef}>
+        <HistoryRows
+          answer={visit.answer}
+          draft={{notebookId, store}}
+          dates={dates}
           onClose={onClose}
-          onRevert={() => void revert()}
-          onBack={version => {
-            setSelected(undefined);
+          onSelect={version => {
+            setSelected(version);
             setProblem(undefined);
-            requestAnimationFrame(() =>
-              rowsRef.current
-                ?.querySelector<HTMLElement>(`[data-history-version="${CSS.escape(version.id)}"]`)
-                ?.focus()
-            );
           }}
         />
       </div>
-    </SidePanel>
+    ) : (
+      <section ref={previewRef} tabIndex={-1} aria-label="Version preview" className={preview}>
+        <HistoryPreview
+          version={selected}
+          dates={dates}
+          notebook={source.data}
+          error={source.error ?? undefined}
+        />
+      </section>
+    );
+  return (
+    <HistoryFrame isOpen={isOpen} view={view} onClose={onClose} onBack={back}>
+      <div className={layout} data-history>
+        <div ref={regionRef} className={scrollRegion} data-history-region>
+          {content}
+          {problem !== undefined && <AlertNotice>{problem}</AlertNotice>}
+        </div>
+        <HistoryFooter
+          view={view}
+          status={restoreStatus}
+          canRestore={!source.isPending && !source.isError && api !== undefined}
+          onRevert={() => void revert()}
+        />
+      </div>
+    </HistoryFrame>
+  );
+}
+
+function HistoryFrame({
+  isOpen,
+  view,
+  onClose,
+  onBack,
+  children
+}: {
+  readonly isOpen: boolean;
+  readonly view: 'list' | 'preview';
+  readonly onClose: () => void;
+  readonly onBack: () => void;
+  readonly children: ReactNode;
+}) {
+  return (
+    <div
+      className={mountSlot}
+      onKeyDownCapture={event => {
+        if (event.key === 'Escape' && view === 'preview') {
+          event.preventDefault();
+          event.stopPropagation();
+          onBack();
+        }
+      }}
+    >
+      <SidePanel
+        title="History"
+        isOpen={isOpen}
+        onClose={onClose}
+        heading={
+          view === 'list' ? undefined : (
+            <Button variant="quiet" className={backControl} aria-label="Back to history" onPress={onBack}>
+              <Icon glyph={backGlyph} /> History
+            </Button>
+          )
+        }
+      >
+        {children}
+      </SidePanel>
+    </div>
+  );
+}
+
+function HistoryFooter({
+  view,
+  status,
+  canRestore,
+  onRevert
+}: {
+  readonly view: 'list' | 'preview';
+  readonly status: 'settled' | 'pending' | 'complete';
+  readonly canRestore: boolean;
+  readonly onRevert: () => void;
+}) {
+  return (
+    <footer className={footer} data-history-footer aria-busy={view === 'preview' && status !== 'settled'}>
+      {view === 'preview' && (
+        <Button
+          aria-label="Restore this version"
+          isDisabled={!canRestore || status !== 'settled'}
+          onPress={onRevert}
+        >
+          <PendingLabel status={status} glyph={resetGlyph}>
+            Restore this version
+          </PendingLabel>
+        </Button>
+      )}
+    </footer>
   );
 }
 
@@ -183,14 +266,12 @@ function HistoryRows({
   answer,
   dates,
   draft,
-  previewedId,
   onClose,
   onSelect
 }: {
   readonly answer: HistoryAnswer | undefined;
   readonly dates: HistoryDates;
   readonly draft: DraftIdentity;
-  readonly previewedId: string | undefined;
   readonly onClose: () => void;
   readonly onSelect: (version: NotebookVersion) => void;
 }) {
@@ -202,9 +283,6 @@ function HistoryRows({
   if (answer.kind === 'refused') {
     return <AlertNotice>{answer.message}</AlertNotice>;
   }
-  if (answer.value.length === 0) {
-    return <p className={note}>No versions yet</p>;
-  }
   return (
     <div className={groups}>
       <Button
@@ -213,7 +291,6 @@ function HistoryRows({
         aria-current="true"
         aria-labelledby={`${descriptionId}-current-label`}
         aria-describedby={Marker === undefined ? undefined : `${descriptionId}-current`}
-        data-selected
         onPress={onClose}
       >
         <span className={rowTime} id={`${descriptionId}-current-label`}>
@@ -231,9 +308,6 @@ function HistoryRows({
           <ul className={list}>
             {group.versions.map(version => {
               const time = dates.row(version.capturedAt);
-              const state =
-                (version.reason === 'revert' ? ' · Restored' : '') +
-                (version.id === previewedId ? ' · Previewed' : '');
               return (
                 <li key={version.id}>
                   <Tooltip label={time.exact}>
@@ -241,7 +315,6 @@ function HistoryRows({
                       variant="quiet"
                       className={row}
                       data-history-version={version.id}
-                      aria-pressed={version.id === previewedId}
                       aria-labelledby={`${descriptionId}-${version.id}-prefix ${descriptionId}-${version.id}-age ${descriptionId}-${version.id}-detail`}
                       aria-describedby={`${descriptionId}-${version.id}-exact ${descriptionId}-${version.id}-detail`}
                       onPress={() => onSelect(version)}
@@ -253,7 +326,7 @@ function HistoryRows({
                         <span className={rowDetail} id={`${descriptionId}-${version.id}-detail`}>
                           <span className={detailText}>
                             {time.clock}
-                            {state}
+                            {version.reason === 'revert' ? ' · Restored' : ''}
                           </span>
                           {version.displayLabel !== undefined && (
                             <span className={detailText}>{version.displayLabel}</span>
@@ -342,41 +415,6 @@ function HistoryPreview({
   );
 }
 
-function HistoryFooter({
-  selected,
-  isBusy,
-  hasError,
-  onClose,
-  onBack,
-  onRevert
-}: {
-  readonly selected: NotebookVersion | undefined;
-  readonly isBusy: boolean;
-  readonly hasError: boolean;
-  readonly onClose: () => void;
-  readonly onBack: (version: NotebookVersion) => void;
-  readonly onRevert: () => void;
-}) {
-  return (
-    <footer className={footer} data-history-footer aria-busy={selected !== undefined && isBusy}>
-      {selected === undefined ? (
-        <Button variant="quiet" onPress={onClose}>
-          Close history
-        </Button>
-      ) : (
-        <>
-          <Button variant="quiet" onPress={() => onBack(selected)}>
-            Back to history
-          </Button>
-          <Button aria-label="Restore this version" isDisabled={isBusy || hasError} onPress={onRevert}>
-            <PendingLabel status={isBusy ? 'pending' : 'settled'}>Restore this version</PendingLabel>
-          </Button>
-        </>
-      )}
-    </footer>
-  );
-}
-
 /*
  * Styles.
  */
@@ -425,13 +463,7 @@ const row = css({
   fontWeight: 'inherit',
   lineHeight: 'body',
   _focusVisible: {outlineOffset: 'calc(-1 * {spacing.focusRing.offset})'},
-  _highContrast: {
-    '&:is([aria-pressed="true"], [data-selected])': {
-      backgroundColor: 'accent',
-      color: 'onAccent',
-      _focusVisible: {outlineColor: 'onAccent'}
-    }
-  },
+  _focus: {bgGradient: 'hoverTint'},
   overflow: 'hidden',
   '& > span': {width: 'fill'}
 });
@@ -480,13 +512,23 @@ const footer = css({
   gap: 'control.gap',
   height: 'touchTarget',
   flex: 'none',
+  boxSizing: 'content-box',
+  '&:not(:empty)': {
+    borderBlockStartWidth: 'control',
+    borderBlockStartStyle: 'solid',
+    borderBlockStartColor: 'border'
+  },
+  paddingBlockStart: 'sidePanel.gap',
   borderBlockStartWidth: 'control',
   borderBlockStartStyle: 'solid',
-  borderBlockStartColor: 'border',
-  paddingBlockStart: 'sidePanel.gap',
-  boxSizing: 'content-box',
-  '& > button': {minWidth: 'none', flexShrink: '1'},
+  borderBlockStartColor: 'transparent',
+  '& > button': {minWidth: 'none', flexShrink: '1', panelSheetDown: {width: 'fill'}},
   '& button > span': {minWidth: 'none', color: 'inherit'}
+});
+const backControl = css({
+  marginInlineStart: 'calc(-1 * {spacing.control.inline})',
+  fontSize: 'inherit',
+  fontWeight: 'inherit'
 });
 
 const preview = css({
@@ -543,20 +585,52 @@ function useHistoryPreviewFocus(selected: NotebookVersion | undefined) {
   return {previewRef, regionRef};
 }
 
+/** @sideEffect Drops retained source when its store revokes access, including reads still in flight. */
+function useHistoryUnavailable(
+  notebookId: string,
+  versions: NotebookVersions | undefined,
+  onUnavailable: (message: string) => void
+) {
+  const client = useQueryClient();
+  const hearUnavailable = useEffectEvent(onUnavailable);
+  useLayoutEffect(
+    () =>
+      versions?.subscribeUnavailable?.(notebookId, message => {
+        const queries = {queryKey: ['history-source', notebookId]};
+        void client.cancelQueries(queries);
+        client.removeQueries(queries);
+        hearUnavailable(message);
+      }),
+    [client, notebookId, versions]
+  );
+}
+
 /*
  * Helpers.
  */
+
+/** @sideEffect Returns focus after the preview's opening row mounts again. */
+function returnHistoryFocus(rows: RefObject<HTMLDivElement | null>, versionId: string | undefined): void {
+  if (versionId === undefined) {
+    return;
+  }
+  requestAnimationFrame(() =>
+    rows.current?.querySelector<HTMLElement>(`[data-history-version="${CSS.escape(versionId)}"]`)?.focus()
+  );
+}
 
 /** @sideEffect Reads retained source without opening or running its notebook. */
 async function readHistorySource(
   store: NotebookStore,
   notebookId: string,
-  versionId: string | undefined
+  versionId: string | undefined,
+  signal: AbortSignal
 ): Promise<Notebook> {
   if (versionId === undefined || store.versions === undefined) {
     throw new Error('Choose a version to preview.');
   }
   const answer = await store.versions.read(notebookId, versionId);
+  signal.throwIfAborted();
   if (answer.kind === 'refused') {
     throw new Error(answer.message);
   }
@@ -579,13 +653,15 @@ async function revertSavedVersion({
   notebookId,
   versionId,
   over,
-  refresh
+  refresh,
+  onSaved
 }: {
   readonly versions: NotebookVersions;
   readonly notebookId: string;
   readonly versionId: string;
   readonly over: string;
   readonly refresh: () => Promise<HistoryAnswer>;
+  readonly onSaved: () => void;
 }) {
   const answer = await versions.revert(notebookId, versionId, over);
   if (answer.kind !== 'saved') {
@@ -595,6 +671,7 @@ async function revertSavedVersion({
         : 'The notebook changed elsewhere. Close History and try again.'
     );
   }
+  onSaved();
   const history = await refresh().catch((error: unknown): HistoryAnswer => ({
     kind: 'refused',
     message: error instanceof Error ? error.message : String(error)

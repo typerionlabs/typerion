@@ -29,3 +29,25 @@ export const historyGlyph: Glyph = (
     />
   </>
 );
+
+/** Nucleo Sharp's `arrow-left`. */
+export const backGlyph: Glyph = (
+  <>
+    <path
+      d="M21 12L3 12L3.5 12"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeMiterlimit="10"
+      strokeLinecap="square"
+      fill="none"
+    />
+    <path
+      d="M10 19L3 12L10 5"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeMiterlimit="10"
+      strokeLinecap="square"
+      fill="none"
+    />
+  </>
+);

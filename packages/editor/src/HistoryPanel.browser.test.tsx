@@ -5,7 +5,7 @@ import axe from 'axe-core';
 import {StrictMode} from 'react';
 import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
-import {cdp, page, userEvent} from 'vitest/browser';
+import {page, userEvent} from 'vitest/browser';
 
 import {AppProvider} from '#/AppProvider.tsx';
 import {AppShell} from '#/AppShell.tsx';
@@ -13,6 +13,7 @@ import {createDeferred} from '#/async.fixture.ts';
 import {readVersionValue} from '#/browserStore.fixture.ts';
 import {DraftPage} from '#/DraftPage.tsx';
 import {createHistoryDraft} from '#/history.fixture.ts';
+import {createHistoryCapacityDraft, HISTORY_CAPACITY} from '#/historyCapacity.fixture.ts';
 import {HistoryContext, HistoryPanel} from '#/HistoryPanel.tsx';
 import {forgetFreshNotebook, markFreshNotebook} from '#/lib/freshNotebooks.ts';
 import type {NotebookVersion, NotebookVersionAnswer} from '#/types/host.ts';
@@ -56,7 +57,7 @@ test('preloads metadata with the notebook and omits History when the store has n
   const trigger = screen.getByRole('button', {name: 'History', exact: true});
   await expect.element(trigger, {timeout: WAIT_MS}).toBeEnabled();
   await trigger.click();
-  await expect.element(screen.getByText('No versions yet')).toBeVisible();
+  await expect.element(screen.getByRole('button', {name: 'Current draft'})).toBeVisible();
   await screen.unmount();
   const store = {...fixture.store, versions: undefined};
   const without = await render(
@@ -94,7 +95,7 @@ test('a freshly created notebook keeps its real editor while only History waits 
   pending.resolve({kind: 'ok', value: []});
   await expect.element(trigger).toBeEnabled();
   await trigger.click();
-  await expect.element(screen.getByText('No versions yet')).toBeVisible();
+  await expect.element(screen.getByRole('button', {name: 'Current draft'})).toBeVisible();
 });
 
 test('opening metadata fills History even while the separate list is still pending', async () => {
@@ -174,6 +175,11 @@ test.each([1700, 320, 232])('labels and markers keep identical row boxes at %i p
   const rows = screen.getByRole('button', {name: /^Version,/});
   const allRows = screen.getByRole('button', {name: /^(Version,|Current draft)/});
   await expect.element(rows.first()).toBeVisible();
+  await vi.waitFor(() =>
+    expect(
+      document.querySelector('[data-history]')!.closest('section')!.getBoundingClientRect().right
+    ).toBeLessThanOrEqual(window.innerWidth)
+  );
   const boxes = allRows.elements().map(element => {
     const {x, y, width, height} = element.getBoundingClientRect();
     return {x, y, width, height};
@@ -181,6 +187,11 @@ test.each([1700, 320, 232])('labels and markers keep identical row boxes at %i p
   await screen.rerender(tree('labelled'));
   await expect.element(rows.first()).toHaveAccessibleDescription(new RegExp(MARKER_LABEL));
   await expect.element(rows.first()).toHaveAccessibleDescription(new RegExp('<Agent>'));
+  await vi.waitFor(() =>
+    expect(
+      document.querySelector('[data-history]')!.closest('section')!.getBoundingClientRect().right
+    ).toBeLessThanOrEqual(window.innerWidth)
+  );
   expect(
     (await axe.run(document.body, {rules: {'label-content-name-mismatch': {enabled: true}}})).violations
   ).toEqual([]);
@@ -223,32 +234,14 @@ test('keyboard previews inert source, returns to the row, restores and recovers 
   expect((await fixture.store.readSaved(fixture.id))!.savedText).toBe(original);
   await screen.getByRole('button', {name: 'Back to history'}).click();
   await expect.element(rows.first()).toHaveFocus();
-  await expect.element(rows.first()).toHaveAttribute('aria-pressed', 'true');
-  await expect.element(rows.first()).toMatchTextContent(/Previewed/);
-  await cdp().send('Emulation.setEmulatedMedia', {
-    features: [{name: 'forced-colors', value: 'active'}]
-  });
-  const systemSelection = document.createElement('span');
-  systemSelection.style.backgroundColor = 'Highlight';
-  systemSelection.style.color = 'HighlightText';
-  systemSelection.style.forcedColorAdjust = 'none';
-  document.body.append(systemSelection);
-  try {
-    const selectedRow = rows.first().element();
-    await userEvent.keyboard('{Tab}');
-    selectedRow.focus();
-    const selectionStyle = getComputedStyle(systemSelection);
-    const rowStyle = getComputedStyle(selectedRow);
-    expect(rowStyle.backgroundColor).toBe(selectionStyle.backgroundColor);
-    expect(rowStyle.color).toBe(selectionStyle.color);
-    expect(rowStyle.outlineColor).toBe(selectionStyle.color);
-    for (const label of selectedRow.querySelectorAll('time > span')) {
-      expect(getComputedStyle(label).color).toBe(getComputedStyle(selectedRow).color);
-    }
-  } finally {
-    systemSelection.remove();
-    await cdp().send('Emulation.setEmulatedMedia', {features: []});
-  }
+  await expect.element(rows.first()).not.toHaveAttribute('aria-pressed');
+  await userEvent.keyboard('{Enter}');
+  await expect.element(preview).toBeVisible();
+  await userEvent.keyboard('{Escape}');
+  await expect.element(rows.first()).toHaveFocus();
+  await userEvent.keyboard('{Tab}');
+  expect(document.querySelector('[data-history-version][data-selected]')).toBeNull();
+  rows.first().element().focus();
   await userEvent.keyboard(' ');
   await expect.element(screen.getByRole('button', {name: 'Restore this version'})).toBeEnabled();
   await screen.getByRole('button', {name: 'Restore this version'}).click();
@@ -263,12 +256,12 @@ test('keyboard previews inert source, returns to the row, restores and recovers 
   await expect.element(preview.getByRole('heading', {name: 'Sampling, explained'})).toBeVisible();
   await screen.getByRole('button', {name: 'Restore this version'}).click();
   await vi.waitFor(async () => expect((await fixture.store.readSaved(fixture.id))!.savedText).toBe(original));
-  await expect.element(screen.getByRole('button', {name: 'Close history'})).toBeVisible();
+  await expect.element(screen.getByRole('button', {name: 'Current draft'})).toBeVisible();
   await userEvent.keyboard('{Escape}');
   await expect.element(trigger).toHaveFocus();
 });
 
-for (const count of [0, 3, 25]) {
+for (const count of [0, 3, HISTORY_CAPACITY]) {
   test(`${count} versions keep the region, rows and footer fixed through arrivals, loading, preview and restore`, async () => {
     const {screen, fixture} = await openHistory(count);
     expect(screen.getByRole('button', {name: /^Version,/}).elements()).toHaveLength(count);
@@ -279,7 +272,7 @@ for (const count of [0, 3, 25]) {
     });
     expect(readGeometry()).toEqual(geometry);
     if (count === 0) {
-      await expect.element(screen.getByText('No versions yet')).toBeVisible();
+      await expect.element(screen.getByRole('button', {name: 'Current draft'})).toBeVisible();
       return;
     }
     const pending = createDeferred<void>();
@@ -329,6 +322,46 @@ for (const count of [0, 3, 25]) {
     ).toBe(true);
   });
 }
+
+test.each(['cached', 'pending'] as const)(
+  'a history wipe revokes a %s preview and discards late source',
+  async phase => {
+    const {screen, fixture, client} = await openHistory(3);
+    const versions = fixture.store.versions!;
+    const row = screen.getByRole('button', {name: /^Version,/}).first();
+    const versionId = row.element().getAttribute('data-history-version')!;
+    const answer = await versions.read(fixture.id, versionId);
+    const late = createDeferred<NotebookVersionAnswer<string | undefined>>();
+    if (phase === 'pending') {
+      const read = vi.spyOn(versions, 'read').mockReturnValue(late.promise);
+      onTestFinished(() => read.mockRestore());
+    }
+    await row.click();
+    const preview = screen.getByRole('region', {name: 'Version preview'});
+    if (phase === 'cached') {
+      await expect.element(preview.getByRole('heading', {name: 'Sampling, step 3'})).toBeVisible();
+    } else {
+      await expect.element(preview).toBeVisible();
+    }
+    const geometry = readGeometry();
+    await versions.clear!(fixture.id);
+    await expect.element(screen.getByRole('alert')).toBeVisible();
+    await expect.element(preview).not.toBeInTheDocument();
+    await expect.element(screen.getByRole('button', {name: 'Restore this version'})).not.toBeInTheDocument();
+    late.resolve(answer);
+    const paint = createDeferred<void>();
+    requestAnimationFrame(() => paint.resolve());
+    await paint.promise;
+    await vi.waitFor(() => {
+      expect(
+        client
+          .getQueriesData({queryKey: ['history-source', fixture.id]})
+          .every(([, data]) => data === undefined)
+      ).toBe(true);
+    });
+    expect(readGeometry()).toEqual(geometry);
+  }
+);
 
 test('unavailable source and a refused restore keep the draft safe and the panel fixed', async () => {
   const {screen, fixture} = await openHistory(3);
@@ -423,7 +456,9 @@ function HistoryMarker({draft, versionId}: {draft: DraftIdentity; versionId: str
 
 async function openHistory(count: number) {
   await resizeViewport(1700);
-  const fixture = await createHistoryDraft(count);
+  const fixture = await (count === HISTORY_CAPACITY
+    ? createHistoryCapacityDraft()
+    : createHistoryDraft(count));
   onTestFinished(async () => {
     await fixture.store.remove(fixture.id);
   });
@@ -442,12 +477,14 @@ async function openHistory(count: number) {
   await expect.element(trigger, {timeout: WAIT_MS}).toBeEnabled();
   await trigger.click();
   await expect.element(page.getByRole('heading', {name: 'History', exact: true})).toHaveFocus();
-  return {screen, fixture};
+  return {screen, fixture, client};
 }
 
 function readGeometry() {
-  return ['[data-page-bar]', '[data-history-region]', '[data-history-footer]'].map(selector => {
-    const box = document.querySelector(selector)!.getBoundingClientRect();
-    return {x: box.x, y: box.y, width: box.width, height: box.height};
-  });
+  return ['[data-page-bar]', '[data-panel-header]', '[data-history-region]', '[data-history-footer]'].map(
+    selector => {
+      const box = document.querySelector(selector)!.getBoundingClientRect();
+      return {x: box.x, y: box.y, width: box.width, height: box.height};
+    }
+  );
 }

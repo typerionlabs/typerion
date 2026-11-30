@@ -32,7 +32,15 @@ export const spinnerRecipe = defineSlotRecipe({
       verticalAlign: 'top',
       alignItems: 'center',
       gap: 'spinner',
-      color: 'text.muted'
+      color: 'text.muted',
+      'button &': {
+        color: 'inherit',
+        '&:not([data-has-glyph])::after': {
+          content: '""',
+          width: '1em',
+          flexShrink: '0'
+        }
+      }
     },
     indicator: {
       display: 'flex',

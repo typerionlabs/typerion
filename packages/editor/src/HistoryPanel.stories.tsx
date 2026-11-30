@@ -10,6 +10,7 @@ import {AppShell} from '#/AppShell.tsx';
 import {DraftPage} from '#/DraftPage.tsx';
 import {createHistoryDraft} from '#/history.fixture.ts';
 import type {HistoryDraft} from '#/history.fixture.ts';
+import {createHistoryCapacityDraft, HISTORY_CAPACITY} from '#/historyCapacity.fixture.ts';
 import {HistoryPanel} from '#/HistoryPanel.tsx';
 import type {DraftIdentity} from '#/types/host.ts';
 
@@ -28,7 +29,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 export const Empty: Story = {args: {count: 0}, play: openHistory};
 export const Few: Story = {play: openHistory};
-export const Full: Story = {args: {count: 25}, play: openHistory};
+export const Full: Story = {args: {count: HISTORY_CAPACITY}, play: openHistory};
 export const ActorAndMarker: Story = {
   render: () => <HistoryStory count={3} decoration="labelled" />,
   play: async () => {
@@ -65,15 +66,13 @@ export const Previewing: Story = {
     await expect(await within(document.body).findByRole('heading', {name: 'Sampling, step 3'})).toBeVisible();
   }
 };
-export const Previewed: Story = {
-  play: async context => {
-    await Previewing.play!(context);
-    await userEvent.click(within(document.body).getByRole('button', {name: 'Back to history'}));
-    await expect(within(document.body).getByRole('button', {name: /Version,.*Previewed/})).toHaveAttribute(
-      'aria-pressed',
-      'true'
-    );
-  }
+export const Restoring: Story = {
+  render: () => <HistoryStory count={3} restore="pending" />,
+  play: restorePreview
+};
+export const RestoreComplete: Story = {
+  render: () => <HistoryStory count={3} restore="complete" />,
+  play: restorePreview
 };
 export const LoadingPreview: Story = {
   render: () => <HistoryStory count={3} source="pending" />,
@@ -81,7 +80,7 @@ export const LoadingPreview: Story = {
     await openPreview();
     const button = within(document.body).getByRole('button', {name: 'Restore this version'});
     await expect(button).toBeDisabled();
-    await expect(button.closest('footer')).toHaveAttribute('aria-busy', 'true');
+    await expect(button.closest('footer')).toHaveAttribute('aria-busy', 'false');
   }
 };
 export const UnavailablePreview: Story = {
@@ -124,22 +123,44 @@ function HistoryStory({
   count,
   capability = 'present',
   source = 'ready',
-  decoration = 'plain'
+  decoration = 'plain',
+  restore = 'ready'
 }: {
   count: number;
   capability?: 'present' | 'absent';
   source?: 'ready' | 'pending' | 'refused' | 'long';
   decoration?: 'plain' | 'labelled';
+  restore?: 'ready' | 'pending' | 'complete';
 }) {
   const [fixture, setFixture] = useState<HistoryDraft>();
   const [queryClient] = useState(() => new QueryClient());
   useEffect(() => {
     const owned = {isClosed: false, remove: undefined as (() => Promise<void>) | undefined};
-    void createHistoryDraft(count).then(next => {
+    const creating = count === HISTORY_CAPACITY ? createHistoryCapacityDraft() : createHistoryDraft(count);
+    void creating.then(next => {
       owned.remove = async () => {
         await next.store.remove(next.id);
       };
       const versions = next.store.versions!;
+      if (restore !== 'ready') {
+        const progress = {hasSaved: false};
+        const store: HistoryDraft['store'] = {
+          ...next.store,
+          versions: {
+            ...versions,
+            list: (...args) => (progress.hasSaved ? new Promise(() => {}) : versions.list(...args)),
+            revert: async (...args) => {
+              if (restore === 'pending') {
+                return new Promise(() => {});
+              }
+              const answer = await versions.revert(...args);
+              progress.hasSaved = answer.kind === 'saved';
+              return answer;
+            }
+          }
+        };
+        next = {...next, store, host: {...next.host, store}};
+      }
       if (decoration === 'labelled') {
         const store: HistoryDraft['store'] = {
           ...next.store,
@@ -208,7 +229,7 @@ function HistoryStory({
       void owned.remove?.();
       queryClient.clear();
     };
-  }, [count, capability, source, decoration, queryClient]);
+  }, [count, capability, source, decoration, restore, queryClient]);
   if (fixture === undefined) {
     return null;
   }
@@ -252,4 +273,12 @@ async function openHistory() {
 async function openPreview() {
   await openHistory();
   await userEvent.click(within(document.body).getAllByRole('button', {name: /^Version,/})[0]!);
+}
+
+async function restorePreview() {
+  await openPreview();
+  const button = within(document.body).getByRole('button', {name: 'Restore this version'});
+  await waitFor(() => expect(button).toBeEnabled());
+  await userEvent.click(button);
+  await expect(button.closest('footer')).toHaveAttribute('aria-busy', 'true');
 }

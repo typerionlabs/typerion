@@ -4,6 +4,7 @@ import {ProgressBar} from 'react-aria-components';
 
 import {checkGlyph, loaderGlyph} from '#/glyphs.tsx';
 import {Icon} from '#/Icon.tsx';
+import type {Glyph} from '#/Icon.tsx';
 import {spinner} from '#styled-system/recipes/index.js';
 
 /*
@@ -12,6 +13,8 @@ import {spinner} from '#styled-system/recipes/index.js';
 
 export type PendingLabelProps = {
   status: 'pending' | 'complete' | 'settled';
+  /** The action's natural icon, replaced in place by pending and complete indicators. */
+  glyph?: Glyph;
   children: ReactNode;
 };
 
@@ -61,14 +64,15 @@ export function NavigationProgress() {
   );
 }
 
-/** Keeps one decorative indicator slot through pending, successful and other settled statuses. */
-export function PendingLabel({status, children}: PendingLabelProps) {
+/** Keeps status indicators in place, balancing iconless labels inside buttons. */
+export function PendingLabel({status, glyph, children}: PendingLabelProps) {
   const classes = spinner();
   return (
-    <span className={classes.label}>
+    <span className={classes.label} data-has-glyph={glyph !== undefined || undefined}>
       <span className={classes.indicator} aria-hidden="true">
         {status === 'pending' && <Spinner />}
         {status === 'complete' && <Icon glyph={checkGlyph} size="text" />}
+        {status === 'settled' && glyph !== undefined && <Icon glyph={glyph} size="text" />}
       </span>
       {children}
     </span>

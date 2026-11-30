@@ -48,7 +48,7 @@ test('the 75-row phone sheet reaches the oldest source without moving its header
   const rows = dialog.getByRole('button', {name: /^Version,/});
   expect(rows.elements()).toHaveLength(HISTORY_CAPACITY);
   const fixed = [
-    dialog.getByRole('heading', {name: 'History', exact: true}).element(),
+    dialog.element().querySelector('[data-panel-header]')!,
     dialog.element().querySelector('[data-history-footer]')!
   ];
   const geometry = fixed.map(element => element.getBoundingClientRect().toJSON());

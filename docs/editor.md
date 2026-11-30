@@ -425,21 +425,23 @@ the cell body begins, so a cell's own `await` can wait longer without replacing 
 ## History
 
 History stays in the authoring panel and previews source without opening another notebook or running
-its cells. The current draft has its own named row. Returning from a preview marks the last previewed
-snapshot with text and the shared selected tint. Retained snapshots are not assumed to be the current
-draft: saving captures the predecessor, while explicit captures need not change the draft.
+its cells. Current draft is the first row, including when no older versions exist. Every row has the
+same 64 px height and only hover or focus adds a tint. Returning from a preview restores focus to its
+row without marking a last-previewed version. Restored versions keep their “Restored” marker.
 
-History rows use the sidebar's row typography, inset, radius and interaction tints. Their two-line
-timestamps keep a fixed 64 px height. Day headings capitalize only their first locale-aware grapheme,
-while relative dates inside row labels keep the formatter's casing. Source previews use `ReadCodeBlock`,
+Rows use the sidebar's typography, inset and radius. Day headings capitalize only their first
+locale-aware grapheme, while relative dates keep the formatter's casing. Row names include the
+version, age, time or state, actor and optional host marker. Source previews use `ReadCodeBlock`,
 with horizontal scrolling inside each block and truncated notebook titles and cell names.
-In forced colors, selected rows use the system selection fill and ink, with an inset ring in that ink.
 
-The panel shares Dependencies' opening focus, Escape, close control and focus return. Its list and
-preview share one scroller above a fixed footer. Busy actions use `PendingLabel` and string
-announcements, which survive the editor replacement during restore.
-
-The panel and its header action are named History. An empty list says “No versions yet”. A preview
-starts with “Earlier version” and offers “Back to history” and “Restore this version”. A restored
-snapshot says “Restored”. “Close history” leaves the panel. Internal store operations keep their
+The list and preview keep the same header, scroller and footer boxes. The list footer is empty and
+has no divider. In a preview, the header's back arrow and “History” button returns to the opening row,
+as does Escape. The top-right close control closes the panel. The preview footer contains only
+“Restore this version”. Its permanent restore glyph swaps with a spinner and then a check mark after
+the write commits, without shifting the words. The list returns when replacement finishes.
+Announcements survive the editor replacement during restore. Internal store operations keep their
 `revert` identifiers.
+
+Stores may revoke mounted History through `versions.subscribeUnavailable`. A revocation cancels
+pending source reads, removes cached source and replaces the rows or preview with the store's
+refusal. The panel keeps its frame and offers no restore.

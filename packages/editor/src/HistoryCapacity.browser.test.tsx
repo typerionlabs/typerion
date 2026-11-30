@@ -98,7 +98,7 @@ test.each(SIZES)(
 function readChrome(panel: Element) {
   return [
     document.querySelector('[data-page-bar]')!,
-    ...['h2', '[data-history-region]', '[data-history-footer]'].map(selector =>
+    ...['[data-panel-header]', '[data-history-region]', '[data-history-footer]'].map(selector =>
       panel.querySelector(selector)!
     )
   ].map(element => {
