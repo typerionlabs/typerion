@@ -366,7 +366,14 @@ function TextCellView(
           </ResultOutput>
         </div>
       ) : (
-        <div className={textBody}>
+        <div
+          className={textBody}
+          onClick={event => {
+            if (event.target === event.currentTarget) {
+              startEditing();
+            }
+          }}
+        >
           <OutputOverlay
             cellName={cellName}
             run={run}
