@@ -454,6 +454,8 @@ for (const keys of ['standard', 'vim'] as const) {
     await openNotebookText(page, 'empty-text.typerion.md', EMPTY_TEXT_NOTEBOOK);
     await expect(page.locator('#cell-empty .cm-content')).toBeVisible();
     await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
+    // Saved does not mean the checker worker's imports have finished.
+    await expect(page.getByText(/^No type errors · \d+ ms$/)).toBeVisible();
     const held = Promise.withResolvers<void>();
     await page.route(/\/cellEditorView(?:\.ts|-[^/]+\.js)(?:\?|$)/, async route => {
       await held.promise;

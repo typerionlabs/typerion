@@ -14,9 +14,9 @@ Responsive end-to-end flows use the visible page controls: a phone reaches Edit 
 More actions as a menu item, while desktop uses the button. Keep reload-paint assertions active
 on both layouts.
 
-Before measuring a restored notebook's reload paints, wait for the initial checker result as well as
-the saved draft. WebKit can log a navigation-cancelled checker download as an access-control error.
-Keep the console guard strict rather than filtering that error.
+Before measuring a restored notebook's reload paints, wait for both the saved draft and a completed
+initial type check. Saving alone does not settle the checker worker's imports. WebKit can report
+navigation-cancelled worker downloads as access-control errors. Keep the console guard strict.
 
 Checker recovery specs keep the worker unavailable until the recovery action. A freshly seeded
 notebook can start checking before React's development effect replay replaces its first worker.
