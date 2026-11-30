@@ -27,10 +27,10 @@ const SLIDE_MS = 150;
  */
 
 test('a tab shows its own panel alone, and the arrow keys move to the next', async () => {
-  const screen = await render(<TabBar label="Editors" tabs={EDITORS} defaultValue="typescript" />);
+  const screen = await render(<TabBar label="Editors" tabs={EDITORS} defaultValue="html" />);
 
-  await expect.element(screen.getByText('Script editor')).toBeVisible();
-  await expect.element(screen.getByText('Markup editor')).not.toBeVisible();
+  await expect.element(screen.getByText('Markup editor')).toBeVisible();
+  await expect.element(screen.getByText('Script editor')).not.toBeVisible();
 
   await userEvent.click(screen.getByText('CSS', {exact: true}));
   await expect.element(screen.getByText('Style editor')).toBeVisible();
@@ -77,23 +77,67 @@ test('a bar with more tabs than it can show says so', async () => {
   );
 });
 
-test('hover strengthens only the text, while keyboard focus has its own ring', async () => {
+test('hover stays separate from selection and keyboard focus without moving tabs', async () => {
   const screen = await render(<TabBar label="Editors" tabs={EDITORS} defaultValue="typescript" />);
   const bar = screen.getByRole('radiogroup').element();
   const chosen = bar.querySelector('label')!;
   const html = screen.getByText('HTML', {exact: true});
   const face = html.element().closest('label')!;
   const muted = getComputedStyle(face).color;
+  const before = face.getBoundingClientRect().toJSON();
   await userEvent.hover(html);
   expect(getComputedStyle(face).color).toBe(getComputedStyle(chosen).color);
   expect(getComputedStyle(face).color).not.toBe(muted);
+  expect(face.getBoundingClientRect().toJSON()).toEqual(before);
   expect(getComputedStyle(face).borderBottomColor).toBe('rgba(0, 0, 0, 0)');
   expect(getComputedStyle(face).cursor).toBe('default');
+  expect(getComputedStyle(face).backgroundImage).not.toBe('none');
+  await userEvent.click(html);
+  expect(getComputedStyle(face).backgroundImage).toBe('none');
+  expect(face.getBoundingClientRect().toJSON()).toEqual(before);
   await userEvent.click(screen.getByText('TypeScript', {exact: true}));
   await userEvent.keyboard('{ArrowRight}');
   await expect.element(screen.getByRole('radio', {name: 'HTML 2 problems'})).toHaveFocus();
   expect(getComputedStyle(face).outlineStyle).toBe('solid');
   expect(Number.parseFloat(getComputedStyle(face).outlineWidth)).toBeGreaterThan(0);
+});
+
+test('hover, selection and focus remain distinct in forced colors', async () => {
+  onTestFinished(() => emulateReaderMode('light'));
+  await emulateReaderMode('forced colors');
+  const screen = await render(<TabBar label="Editors" tabs={EDITORS} defaultValue="typescript" />);
+  const html = screen.getByText('HTML', {exact: true});
+  const face = html.element().closest('label')!;
+  await userEvent.hover(html);
+  expect(getComputedStyle(face).outlineStyle).toBe('dotted');
+  const indicator = screen.getByRole('radiogroup').element().querySelector('[data-tab-indicator]')!;
+  expect(getComputedStyle(indicator).borderBottomWidth).toBe('2px');
+  await userEvent.click(screen.getByText('TypeScript', {exact: true}));
+  await userEvent.keyboard('{ArrowRight}');
+  expect(getComputedStyle(face).outlineStyle).toBe('solid');
+  expect(getComputedStyle(face).outlineWidth).toBe('2px');
+  expect(getComputedStyle(face, '::before').content).toBe('none');
+});
+
+test('contiguous slots preserve the former label positions and bar box', async () => {
+  const screen = await render(<TabBar label="Editors" tabs={EDITORS} defaultValue="typescript" />);
+  await document.fonts.ready;
+  const bar = screen.getByRole('radiogroup').element() as HTMLElement;
+  const faces = [...bar.querySelectorAll('label')];
+  const labels = faces.map(face => face.querySelector('span[id]')!);
+  const before = labels.map(label => label.getBoundingClientRect().toJSON());
+  const box = bar.getBoundingClientRect().toJSON();
+  for (const [index, face] of faces.entries()) {
+    if (index > 0) {
+      expect(face.getBoundingClientRect().left).toBe(faces[index - 1]!.getBoundingClientRect().right);
+    }
+  }
+  bar.style.columnGap = 'var(--ty-spacing-tab-gap)';
+  for (const face of faces) {
+    face.style.paddingInline = 'var(--ty-spacing-tab-inline)';
+  }
+  expect(labels.map(label => label.getBoundingClientRect().toJSON())).toEqual(before);
+  expect(bar.getBoundingClientRect().toJSON()).toEqual(box);
 });
 
 test('the native animation clock slides once and ends under the selected tab in 150 ms', async () => {

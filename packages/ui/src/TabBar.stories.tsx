@@ -29,8 +29,6 @@ type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
 
-export const SelectedSecondTab: Story = {args: {defaultValue: 'html'}};
-
 /** A tab's count of problems beside its label. */
 export const Problems: Story = {
   args: {
