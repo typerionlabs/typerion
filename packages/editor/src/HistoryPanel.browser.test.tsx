@@ -1,6 +1,7 @@
 import '#/index.css';
 import {QueryClient} from '@tanstack/react-query';
 import {readNotebookFile, writeNotebookFile} from '@typerionlabs/format';
+import axe from 'axe-core';
 import {StrictMode} from 'react';
 import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
@@ -171,8 +172,9 @@ test.each([1700, 320, 232])('labels and markers keep identical row boxes at %i p
   );
   const screen = await render(tree('plain'));
   const rows = screen.getByRole('button', {name: /^Version,/});
+  const allRows = screen.getByRole('button', {name: /^(Version,|Current draft)/});
   await expect.element(rows.first()).toBeVisible();
-  const boxes = rows.elements().map(element => {
+  const boxes = allRows.elements().map(element => {
     const {x, y, width, height} = element.getBoundingClientRect();
     return {x, y, width, height};
   });
@@ -180,7 +182,11 @@ test.each([1700, 320, 232])('labels and markers keep identical row boxes at %i p
   await expect.element(rows.first()).toHaveAccessibleDescription(new RegExp(MARKER_LABEL));
   await expect.element(rows.first()).toHaveAccessibleDescription(new RegExp('<Agent>'));
   expect(
-    rows.elements().map(element => {
+    (await axe.run(document.body, {rules: {'label-content-name-mismatch': {enabled: true}}})).violations
+  ).toEqual([]);
+  await expect.element(rows.first()).toHaveAccessibleName(/^Version,.*<Agent>.*Published$/);
+  expect(
+    allRows.elements().map(element => {
       const {x, y, width, height} = element.getBoundingClientRect();
       return {x, y, width, height};
     })
@@ -194,7 +200,7 @@ test.each([1700, 320, 232])('labels and markers keep identical row boxes at %i p
   expect(clock.scrollWidth).toBe(clock.clientWidth);
   expect(document.documentElement.scrollWidth).toBe(window.innerWidth);
   await expect
-    .element(screen.getByRole('button', {name: 'Current draft', exact: true}))
+    .element(screen.getByRole('button', {name: `Current draft ${MARKER_LABEL}`, exact: true}))
     .toHaveAccessibleDescription(MARKER_LABEL);
 });
 

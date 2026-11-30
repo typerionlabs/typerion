@@ -127,11 +127,14 @@ cannot move a row under a pointer. Save notifications refresh the cached list fo
 Dates and exact-time tooltips use `Intl` in the browser's locale and time zone.
 The notebook-scoped panel stays mounted while a replacement prepares and opens its next editor.
 
-`NotebookVersion.displayLabel` is escaped text, truncated in the existing second line and included
-in the row's accessible description. Core assigns no actor categories or default credit.
+`NotebookVersion.displayLabel` is escaped text, truncated in the existing second line. Core assigns
+no actor categories or default credit.
 `DraftSlots.historyVersionMarker` receives `{draft: DraftIdentity, versionId: string | undefined}`.
 The undefined id means Current draft. Its component supplies inline text and its accessible
 description, or returns nothing. Core renders it in the same second line without changing row height.
+Row names compose the existing text in reading order, including the actor and marker when present.
+Retained names begin with “Version,” and Current draft includes its marker. Markers retain their
+own fuller descriptions.
 
 Selecting a version previews its source inside the panel without changing or running the live draft.
 Revert saves held edits first, then uses the store's atomic revert through guarded replacement.

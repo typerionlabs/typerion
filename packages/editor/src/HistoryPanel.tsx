@@ -211,12 +211,12 @@ function HistoryRows({
         variant="quiet"
         className={row}
         aria-current="true"
-        aria-label="Current draft"
+        aria-labelledby={`${descriptionId}-current-label`}
         aria-describedby={Marker === undefined ? undefined : `${descriptionId}-current`}
         data-selected
         onPress={onClose}
       >
-        <span className={rowTime}>
+        <span className={rowTime} id={`${descriptionId}-current-label`}>
           <span>Current draft</span>
           {Marker !== undefined && (
             <span className={`${note} ${detailText}`} id={`${descriptionId}-current`}>
@@ -242,12 +242,14 @@ function HistoryRows({
                       className={row}
                       data-history-version={version.id}
                       aria-pressed={version.id === previewedId}
-                      aria-label={`Version, ${time.age} ${time.clock}${state}`}
+                      aria-labelledby={`${descriptionId}-${version.id}-prefix ${descriptionId}-${version.id}-age ${descriptionId}-${version.id}-detail`}
                       aria-describedby={`${descriptionId}-${version.id}-exact ${descriptionId}-${version.id}-detail`}
                       onPress={() => onSelect(version)}
                     >
                       <time dateTime={time.datetime} className={rowTime}>
-                        <span className={age}>{time.age}</span>{' '}
+                        <span className={age} id={`${descriptionId}-${version.id}-age`}>
+                          {time.age}
+                        </span>{' '}
                         <span className={rowDetail} id={`${descriptionId}-${version.id}-detail`}>
                           <span className={detailText}>
                             {time.clock}
@@ -263,6 +265,9 @@ function HistoryRows({
                           )}
                         </span>
                       </time>
+                      <span hidden id={`${descriptionId}-${version.id}-prefix`}>
+                        Version,
+                      </span>
                       <span hidden id={`${descriptionId}-${version.id}-exact`}>
                         {time.exact}
                       </span>

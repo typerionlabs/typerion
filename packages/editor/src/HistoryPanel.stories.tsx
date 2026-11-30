@@ -1,6 +1,7 @@
 import type {Meta, StoryObj} from '@storybook/react-vite';
 import {QueryClient} from '@tanstack/react-query';
 import {readNotebookFile, writeNotebookFile} from '@typerionlabs/format';
+import axe from 'axe-core';
 import {useEffect, useState} from 'react';
 import {expect, userEvent, waitFor, within} from 'storybook/test';
 
@@ -10,6 +11,7 @@ import {DraftPage} from '#/DraftPage.tsx';
 import {createHistoryDraft} from '#/history.fixture.ts';
 import type {HistoryDraft} from '#/history.fixture.ts';
 import {HistoryPanel} from '#/HistoryPanel.tsx';
+import type {DraftIdentity} from '#/types/host.ts';
 
 /*
  * Constants.
@@ -27,6 +29,20 @@ type Story = StoryObj<typeof meta>;
 export const Empty: Story = {args: {count: 0}, play: openHistory};
 export const Few: Story = {play: openHistory};
 export const Full: Story = {args: {count: 25}, play: openHistory};
+export const ActorAndMarker: Story = {
+  render: () => <HistoryStory count={3} decoration="labelled" />,
+  play: async () => {
+    await openHistory();
+    await expect((await within(document.body).findAllByText('Agent'))[0]!).toBeVisible();
+    await expect(
+      within(document.body).getByRole('button', {name: /^Version,.*Agent Published/})
+    ).toBeVisible();
+    await expect(within(document.body).getByRole('button', {name: /^Current draft Published/})).toBeVisible();
+    await expect(
+      (await axe.run(document.body, {rules: {'label-content-name-mismatch': {enabled: true}}})).violations
+    ).toEqual([]);
+  }
+};
 export const Hovered: Story = {
   play: async () => {
     await openHistory();
@@ -107,11 +123,13 @@ export const WithoutVersions: Story = {
 function HistoryStory({
   count,
   capability = 'present',
-  source = 'ready'
+  source = 'ready',
+  decoration = 'plain'
 }: {
   count: number;
   capability?: 'present' | 'absent';
   source?: 'ready' | 'pending' | 'refused' | 'long';
+  decoration?: 'plain' | 'labelled';
 }) {
   const [fixture, setFixture] = useState<HistoryDraft>();
   const [queryClient] = useState(() => new QueryClient());
@@ -122,6 +140,25 @@ function HistoryStory({
         await next.store.remove(next.id);
       };
       const versions = next.store.versions!;
+      if (decoration === 'labelled') {
+        const store: HistoryDraft['store'] = {
+          ...next.store,
+          versions: {
+            ...versions,
+            list: async (...args) => {
+              const answer = await versions.list(...args);
+              return answer.kind === 'ok'
+                ? {kind: 'ok', value: answer.value.map(version => ({...version, displayLabel: 'Agent'}))}
+                : answer;
+            }
+          }
+        };
+        next = {
+          ...next,
+          store,
+          host: {...next.host, store, slots: {historyVersionMarker: StoryMarker}}
+        };
+      }
       if (source !== 'ready') {
         const store: HistoryDraft['store'] = {
           ...next.store,
@@ -171,7 +208,7 @@ function HistoryStory({
       void owned.remove?.();
       queryClient.clear();
     };
-  }, [count, capability, source, queryClient]);
+  }, [count, capability, source, decoration, queryClient]);
   if (fixture === undefined) {
     return null;
   }
@@ -182,6 +219,14 @@ function HistoryStory({
       </AppShell>
     </AppProvider>
   );
+}
+
+function StoryMarker({versionId}: {draft: DraftIdentity; versionId: string | undefined}) {
+  return versionId === undefined || versionId === '3' ? (
+    <span role="note" aria-label="Published. The version readers can open now.">
+      Published
+    </span>
+  ) : undefined;
 }
 
 /*
