@@ -45,6 +45,8 @@ type HistoryAnswer = NotebookVersionAnswer<readonly NotebookVersion[]>;
  * Constants.
  */
 
+const EMPTY_DRAFT_SLOTS: DraftSlots = {};
+
 export const HistoryContext = createContext<
   | {
       readonly answer: NotebookVersionAnswer<readonly NotebookVersion[]> | undefined;
@@ -286,105 +288,174 @@ function HistoryRows({
   readonly onClose: () => void;
   readonly onSelect: (version: NotebookVersion) => void;
 }) {
-  const slots = useApp().host.slots;
-  const Marker = slots?.historyVersionMarker;
-  const descriptionId = useId();
-  const rowsRef = useRef<HTMLDivElement>(null);
-  useHistoryActorFit(rowsRef, answer, Marker);
+  const slots = useApp().host.slots ?? EMPTY_DRAFT_SLOTS;
+  const Marker = slots.historyVersionMarker?.checkHasColumn(draft)
+    ? slots.historyVersionMarker.render
+    : undefined;
   if (answer === undefined) {
     return null;
   }
   if (answer.kind === 'refused') {
     return <AlertNotice>{answer.message}</AlertNotice>;
   }
-  const currentTooltip = slots?.historyVersionTooltip?.({draft, versionId: undefined, visit});
-  const currentRow = (
-    <Button
-      variant="quiet"
-      className={row}
-      aria-current="true"
-      aria-labelledby={`${descriptionId}-current-label`}
-      aria-describedby={Marker === undefined ? undefined : `${descriptionId}-current`}
-      onPress={onClose}
-    >
-      <span className={rowTime} id={`${descriptionId}-current-label`}>
-        <span>Current draft</span>
-        {Marker !== undefined && (
-          <span className={`${note} ${markerSlot}`} id={`${descriptionId}-current`} data-history-marker>
-            <Marker draft={draft} versionId={undefined} visit={visit} />
-          </span>
-        )}
-      </span>
-    </Button>
-  );
   return (
-    <div ref={rowsRef} className={groups}>
-      {currentTooltip === undefined ? currentRow : <Tooltip label={currentTooltip}>{currentRow}</Tooltip>}
+    <div className={groups}>
+      <HistoryCurrentRow draft={draft} visit={visit} slots={slots} Marker={Marker} onClose={onClose} />
       {dates.groups(answer.value).map((group, groupIndex) => (
         <section key={`${group.key}:${groupIndex}`} aria-label={group.label}>
           <h3 className={dayHeading}>{group.label}</h3>
           <ul className={list}>
-            {group.versions.map(version => {
-              const time = dates.row(version.capturedAt);
-              const extra = slots?.historyVersionTooltip?.({draft, versionId: version.id, visit});
-              return (
-                <li key={version.id}>
-                  <Tooltip label={formatHistoryHint(time.exact, extra, 'tooltip')}>
-                    <Button
-                      variant="quiet"
-                      className={row}
-                      data-history-version={version.id}
-                      aria-labelledby={`${descriptionId}-${version.id}-prefix ${descriptionId}-${version.id}-age ${descriptionId}-${version.id}-detail`}
-                      aria-describedby={
-                        extra === undefined
-                          ? `${descriptionId}-${version.id}-exact ${descriptionId}-${version.id}-detail`
-                          : `${descriptionId}-${version.id}-exact`
-                      }
-                      onPress={() => onSelect(version)}
-                    >
-                      <time dateTime={time.datetime} className={rowTime}>
-                        <span className={age} id={`${descriptionId}-${version.id}-age`}>
-                          {time.age}
-                        </span>{' '}
-                        <span
-                          className={rowDetail}
-                          id={`${descriptionId}-${version.id}-detail`}
-                          data-history-detail
-                        >
-                          <span className={detailText}>
-                            {time.clock}
-                            {version.reason === 'revert' ? ' · Restored' : ''}
-                          </span>
-                          {version.displayLabel !== undefined && (
-                            <span className={detailText} data-history-actor>
-                              {version.displayLabel}
-                            </span>
-                          )}
-                          {Marker !== undefined && (
-                            <span className={markerSlot} data-history-marker>
-                              <Marker draft={draft} versionId={version.id} visit={visit} />
-                            </span>
-                          )}
-                          {Marker !== undefined && version.displayLabel !== undefined && (
-                            <span className={omittedActorName}>{version.displayLabel}</span>
-                          )}
-                        </span>
-                      </time>
-                      <span hidden id={`${descriptionId}-${version.id}-prefix`}>
-                        Version,
-                      </span>
-                      <span hidden id={`${descriptionId}-${version.id}-exact`}>
-                        {formatHistoryHint(time.exact, extra, 'description')}
-                      </span>
-                    </Button>
-                  </Tooltip>
-                </li>
-              );
-            })}
+            {group.versions.map(version => (
+              <li key={version.id}>
+                <HistoryVersionRow
+                  version={version}
+                  dates={dates}
+                  draft={draft}
+                  visit={visit}
+                  slots={slots}
+                  Marker={Marker}
+                  onSelect={onSelect}
+                />
+              </li>
+            ))}
           </ul>
         </section>
       ))}
     </div>
+  );
+}
+
+function HistoryCurrentRow({
+  draft,
+  visit,
+  slots,
+  Marker,
+  onClose
+}: {
+  readonly draft: DraftIdentity;
+  readonly visit: number;
+  readonly slots: DraftSlots;
+  readonly Marker: NonNullable<DraftSlots['historyVersionMarker']>['render'] | undefined;
+  readonly onClose: () => void;
+}) {
+  const rowId = useId();
+  const Status = slots.historyVersionStatus;
+  const hint = slots.historyVersionTooltip?.({draft, versionId: undefined, visit});
+  const names = [`${rowId}-label`, `${rowId}-status`, Marker === undefined ? undefined : `${rowId}-marker`]
+    .filter(value => value !== undefined)
+    .join(' ');
+  const button = (
+    <Button
+      variant="quiet"
+      className={row}
+      aria-current="true"
+      aria-labelledby={names}
+      aria-describedby={hint === undefined ? undefined : `${rowId}-hint`}
+      onPress={onClose}
+    >
+      <span className={rowTime}>
+        <span className={rowHeading}>
+          <span id={`${rowId}-label`}>Current draft</span>
+          <span className={statusSlot} id={`${rowId}-status`} data-history-status>
+            {Status !== undefined && <Status draft={draft} versionId={undefined} visit={visit} />}
+          </span>
+        </span>
+        <span className={rowDetail} data-history-detail>
+          <span className={clock} aria-hidden="true" />
+          {Marker !== undefined && (
+            <span className={markerSlot} id={`${rowId}-marker`} data-history-marker>
+              <Marker draft={draft} versionId={undefined} visit={visit} />
+            </span>
+          )}
+        </span>
+      </span>
+      {hint !== undefined && (
+        <span hidden id={`${rowId}-hint`}>
+          {hint}
+        </span>
+      )}
+    </Button>
+  );
+  return hint === undefined ? button : <Tooltip label={hint}>{button}</Tooltip>;
+}
+
+function HistoryVersionRow({
+  version,
+  dates,
+  draft,
+  visit,
+  slots,
+  Marker,
+  onSelect
+}: {
+  readonly version: NotebookVersion;
+  readonly dates: HistoryDates;
+  readonly draft: DraftIdentity;
+  readonly visit: number;
+  readonly slots: DraftSlots;
+  readonly Marker: NonNullable<DraftSlots['historyVersionMarker']>['render'] | undefined;
+  readonly onSelect: (version: NotebookVersion) => void;
+}) {
+  const rowId = useId();
+  const time = dates.row(version.capturedAt);
+  const Status = slots.historyVersionStatus;
+  const extra = slots.historyVersionTooltip?.({draft, versionId: version.id, visit});
+  const names = [
+    `${rowId}-prefix`,
+    `${rowId}-age`,
+    `${rowId}-state`,
+    `${rowId}-clock`,
+    `${rowId}-actor`,
+    `${rowId}-status`,
+    Marker === undefined ? undefined : `${rowId}-marker`
+  ]
+    .filter(value => value !== undefined)
+    .join(' ');
+  return (
+    <Tooltip label={formatHistoryHint(time.exact, extra, 'tooltip')}>
+      <Button
+        variant="quiet"
+        className={row}
+        data-history-version={version.id}
+        aria-labelledby={names}
+        aria-describedby={`${rowId}-exact`}
+        onPress={() => onSelect(version)}
+      >
+        {/* Spaces preserve word boundaries for voice control without adding flex items. */}
+        <time dateTime={time.datetime} className={rowTime}>
+          <span className={rowHeading}>
+            <span className={age} id={`${rowId}-age`}>
+              {time.age}
+            </span>{' '}
+            <span className={statusSlot} id={`${rowId}-status`} data-history-status>
+              {Status !== undefined && <Status draft={draft} versionId={version.id} visit={visit} />}
+            </span>{' '}
+            <span className={restoredState} id={`${rowId}-state`}>
+              {version.reason === 'revert' ? '· Restored' : undefined}
+            </span>
+          </span>{' '}
+          <span className={rowDetail} data-history-detail>
+            <span className={clock} id={`${rowId}-clock`} data-history-clock>
+              {time.clock}
+            </span>{' '}
+            {Marker !== undefined && (
+              <span className={markerSlot} id={`${rowId}-marker`} data-history-marker>
+                <Marker draft={draft} versionId={version.id} visit={visit} />
+              </span>
+            )}{' '}
+            <span className={detailText} id={`${rowId}-actor`} data-history-actor>
+              {version.displayLabel}
+            </span>
+          </span>
+        </time>
+        <span hidden id={`${rowId}-prefix`}>
+          Version,
+        </span>
+        <span hidden id={`${rowId}-exact`}>
+          {formatHistoryHint(time.exact, extra, 'description')}
+        </span>
+      </Button>
+    </Tooltip>
   );
 }
 
@@ -512,26 +583,35 @@ const rowTime = css({
     _highContrast: {color: 'inherit'}
   }
 });
-const age = css({overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap'});
+const note = css({fontSize: 'note', color: 'text.muted', _highContrast: {color: 'inherit'}});
+const rowHeading = css({display: 'flex', alignItems: 'center', gap: 'control.gap', minWidth: 'none'});
+const age = css({minWidth: 'none', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap'});
 const rowDetail = css({
   display: 'flex',
-  alignItems: 'baseline',
+  alignItems: 'center',
   gap: 'control.gap',
   fontSize: 'note',
   color: 'text.muted',
-  _highContrast: {color: 'inherit'},
-  '& > :first-child': {flexShrink: '0'},
-  '&[data-history-actor-fit=omitted] > [data-history-actor]': {display: 'none'},
-  '&:has(> [data-history-marker]:not(:empty))': {
-    _after: {content: '""', position: 'absolute', width: 'historyActorFloor', visibility: 'hidden'},
-    '& > [data-history-actor]': {flex: '1', maxWidth: 'contentMax'},
-    '&[data-history-actor-fit=whole] > [data-history-actor]': {flex: 'none'}
-  }
+  minHeight: 'historyLine',
+  _highContrast: {color: 'inherit'}
 });
-// Keep the visible words contiguous for voice control before naming the omitted actor.
-const omittedActorName = css({
-  display: 'none',
-  '[data-history-actor-fit=omitted] > &': {display: 'block', srOnly: true}
+const clock = css({
+  flex: 'none',
+  width: 'historyClock',
+  textAlign: 'end',
+  fontVariantNumeric: 'tabular-nums'
+});
+const statusSlot = css({
+  display: 'inline-flex',
+  alignItems: 'center',
+  flex: 'none',
+  '&:empty': {display: 'none'}
+});
+const restoredState = css({
+  fontSize: 'note',
+  color: 'text.muted',
+  flex: 'none',
+  '&:empty': {display: 'none'}
 });
 const detailText = css({
   minWidth: 'none',
@@ -541,14 +621,14 @@ const detailText = css({
   '&:empty': {display: 'none'}
 });
 const markerSlot = css({
+  display: 'inline-flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  flex: 'none',
+  width: 'icon.xs',
   minWidth: 'icon.xs',
-  maxWidth: 'fill',
-  overflow: 'hidden',
-  textOverflow: 'ellipsis',
-  whiteSpace: 'nowrap',
-  '&:empty': {display: 'none'}
+  overflow: 'hidden'
 });
-const note = css({fontSize: 'note', color: 'text.muted', margin: 'none'});
 const dayHeading = css({
   fontSize: 'note',
   fontWeight: 'sectionHeading',
@@ -617,53 +697,6 @@ const title = css({
 /*
  * Hooks.
  */
-
-/** @sideEffect Observes metadata geometry and updates actor visibility. */
-function useHistoryActorFit(
-  rowsRef: RefObject<HTMLDivElement | null>,
-  answer: HistoryAnswer | undefined,
-  marker: DraftSlots['historyVersionMarker']
-) {
-  useLayoutEffect(() => {
-    const root = rowsRef.current;
-    if (root === null || marker === undefined) {
-      return;
-    }
-    const range = document.createRange();
-    const details = root.querySelectorAll<HTMLElement>('[data-history-detail]');
-    const refit = () => {
-      for (const detail of details) {
-        fitHistoryActor(detail, range);
-      }
-    };
-    const observer = new ResizeObserver(refit);
-    const contents = new MutationObserver(records => {
-      const changed = new Set<HTMLElement>();
-      for (const record of records) {
-        const element = record.target instanceof Element ? record.target : record.target.parentElement;
-        const detail = element?.closest<HTMLElement>('[data-history-detail]');
-        if (detail !== undefined && detail !== null) {
-          changed.add(detail);
-        }
-      }
-      for (const detail of changed) {
-        fitHistoryActor(detail, range);
-      }
-    });
-    refit();
-    observer.observe(root);
-    contents.observe(root, {childList: true, subtree: true, characterData: true});
-    document.fonts.addEventListener('loadingdone', refit);
-    return () => {
-      observer.disconnect();
-      contents.disconnect();
-      for (const detail of details) {
-        delete detail.dataset.historyActorFit;
-      }
-      document.fonts.removeEventListener('loadingdone', refit);
-    };
-  }, [answer, marker, rowsRef]);
-}
 
 /** @sideEffect Focuses the back control so layered source cannot cover its ring. */
 function useHistoryPreviewFocus(selected: NotebookVersion | undefined) {
@@ -782,35 +815,4 @@ function formatHistoryHint(
   }
   const separator = kind === 'tooltip' ? '\n' : '. ';
   return `${exact}${separator}${contribution}`;
-}
-
-/** @sideEffect Updates the actor's content-fit attributes without changing its row box. */
-function fitHistoryActor(detail: HTMLElement, range: Range): void {
-  const actor = detail.querySelector<HTMLElement>('[data-history-actor]');
-  const marker = detail.querySelector<HTMLElement>('[data-history-marker]');
-  if (actor === null || marker === null || !marker.hasChildNodes()) {
-    delete detail.dataset.historyActorFit;
-    return;
-  }
-  const measuredActor = getComputedStyle(actor).display === 'none' ? marker.nextElementSibling! : actor;
-  range.selectNodeContents(measuredActor);
-  const actorWidth = Math.max(measuredActor.scrollWidth, range.getBoundingClientRect().width);
-  range.selectNodeContents(marker);
-  const markerWidth = range.getBoundingClientRect().width;
-  const style = getComputedStyle(detail);
-  const room =
-    detail.getBoundingClientRect().width -
-    actor.previousElementSibling!.getBoundingClientRect().width -
-    2 * Number.parseFloat(style.columnGap);
-  const floor = Math.min(actorWidth, Number.parseFloat(getComputedStyle(detail, '::after').width));
-  const canFitWholeActor = actorWidth <= room - Number.parseFloat(getComputedStyle(marker).minWidth);
-  let fit = 'truncated';
-  if (canFitWholeActor) {
-    fit = 'whole';
-  } else if (room - markerWidth < floor) {
-    fit = 'omitted';
-  }
-  if (detail.dataset.historyActorFit !== fit) {
-    detail.dataset.historyActorFit = fit;
-  }
 }

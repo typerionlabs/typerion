@@ -137,6 +137,7 @@ export {IconButtonStandIn} from '#/IconButtonStandIn.tsx';
 export type {IconButtonStandInProps} from '#/IconButtonStandIn.tsx';
 export {NativeSelect} from '#/NativeSelect.tsx';
 export type {NativeSelectProps, SelectOption} from '#/NativeSelect.tsx';
+export {StatusDot} from '#/StatusDot.tsx';
 export {StatusNotice} from '#/StatusNotice.tsx';
 export type {StatusNoticeProps} from '#/StatusNotice.tsx';
 export {AlertNotice} from '#/AlertNotice.tsx';

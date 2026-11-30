@@ -44,18 +44,20 @@ prints the sequence and exact `--path` replay command. Keep the thin transport s
 
 ## History host slots
 
-`historyVersionMarker` receives `{draft, versionId, visit}`. An undefined `versionId` names Current draft.
-Render passive content, or nothing for an unmarked row. Keep the glyph non-shrinking inside the slot,
-and let its text truncate. The slot reserves at least `icon.xs`. Every metadata row uses `control.gap`.
-Complete short actors take priority over marker text. Longer actors use the room beside the marker,
-and drop out only below the measured `historyActorFloor` (4ch). Width, not the presence of a marker,
-decides visibility. The full omitted actor follows the visible marker in the accessible name for
-voice control. Unmarked rows and all 64 px row boxes stay unchanged.
+`historyVersionStatus` receives `{draft, versionId, visit}` and renders a passive first-line mark.
+An undefined `versionId` names Current draft. The host owns its meaning and accessible name.
+Use `StatusDot` from `ui` for the same status mark as the notebook sidebar.
+
+`historyVersionMarker` supplies `checkHasColumn(draft)` and `render`, which receives the same context.
+When the predicate is true, every row reserves an `icon.xs` column, even when `render` returns nothing.
+Otherwise no column is reserved. Metadata reads clock, marker, actor. The tabular clock has a fixed,
+right-aligned column. Actors truncate within the remaining room. Every gap is `control.gap`, and every
+row stays 64 px high. Visible words stay contiguous in the accessible name, followed by mark meanings.
 
 `historyVersionTooltip` receives the same context and returns cached plain text or `undefined`.
-Retained rows show it on a new line after their exact date. The accessible description separates
-the two phrases with a period. Current draft shows only the contribution. The existing row remains
-the only focus and touch target. Marker contents still own their accessible description.
+Retained rows show it after their exact date. Newlines separate contributions visually, and the
+accessible description separates the date from the contribution with a period. Current draft shows
+only the contribution. The row remains the only focus and touch target.
 
 `visit` stays stable through preview, Back and metadata refresh, and changes on the next opening.
 It is the mounted editor's counter, not a global identifier. Scope retained host snapshots to the draft

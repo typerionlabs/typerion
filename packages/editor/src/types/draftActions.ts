@@ -123,8 +123,13 @@ export type DraftSlots = {
   /** The page trigger toggles `draftPanel`, whose mounted component keeps its state. */
   readonly draftAction?: (api: DraftActionApi, togglePanel: () => void) => PageAction | undefined;
   readonly draftPanel?: ComponentType<DraftPanelProps>;
-  /** Passive inline content. Return nothing for an unmarked row. The component owns its description. */
-  readonly historyVersionMarker?: ComponentType<HistoryVersionSlotProps>;
+  /** Passive first-line status. Its accessible name follows the row's visible words. */
+  readonly historyVersionStatus?: ComponentType<HistoryVersionSlotProps>;
+  /** A registered column reserves one icon width on every row, even when `render` returns nothing. */
+  readonly historyVersionMarker?: {
+    readonly checkHasColumn: (draft: DraftIdentity) => boolean;
+    readonly render: ComponentType<HistoryVersionSlotProps>;
+  };
   /** Additional plain text for the row's tooltip. Return `undefined` when there is no contribution. */
   readonly historyVersionTooltip?: (props: HistoryVersionSlotProps) => string | undefined;
 };

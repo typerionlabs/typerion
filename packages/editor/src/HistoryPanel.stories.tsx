@@ -1,6 +1,7 @@
 import type {Meta, StoryObj} from '@storybook/react-vite';
 import {QueryClient} from '@tanstack/react-query';
 import {readNotebookFile, writeNotebookFile} from '@typerionlabs/format';
+import {StatusDot} from '@typerionlabs/ui';
 import axe from 'axe-core';
 import {useEffect, useState} from 'react';
 import {expect, userEvent, waitFor, within} from 'storybook/test';
@@ -178,7 +179,18 @@ function HistoryStory({
         next = {
           ...next,
           store,
-          host: {...next.host, store, slots: {historyVersionMarker: StoryMarker}}
+          host: {
+            ...next.host,
+            store,
+            slots: {
+              historyVersionStatus: StoryMarker,
+              historyVersionMarker: {
+                checkHasColumn: () => true,
+                render: ({versionId}) =>
+                  versionId === '3' ? <HistoryMarkerContents label="Retained copy" /> : undefined
+              }
+            }
+          }
         };
       }
       if (source !== 'ready') {
@@ -245,9 +257,7 @@ function HistoryStory({
 
 function StoryMarker({versionId}: HistoryVersionSlotProps) {
   return versionId === undefined || versionId === '3' ? (
-    <span role="note" aria-label="Published. The version readers can open now.">
-      <HistoryMarkerContents label="Published" />
-    </span>
+    <StatusDot tone="accent" label="Published. The version readers can open now." />
   ) : undefined;
 }
 

@@ -1,7 +1,7 @@
 import '#/index.css';
 import {QueryClient} from '@tanstack/react-query';
 import {readNotebookFile, writeNotebookFile} from '@typerionlabs/format';
-import {checkGlyph, Icon} from '@typerionlabs/ui';
+import {checkGlyph, Icon, StatusDot} from '@typerionlabs/ui';
 import axe from 'axe-core';
 import {StrictMode} from 'react';
 import {expect, onTestFinished, test, vi} from 'vitest';
@@ -152,7 +152,16 @@ test.each([1700, 390, 320, 232])('labels and markers keep identical row boxes at
     <AppProvider
       host={{
         ...fixture.host,
-        slots: decoration === 'labelled' ? {historyVersionMarker: HistoryMarker} : undefined
+        slots:
+          decoration === 'plain'
+            ? undefined
+            : {
+                historyVersionMarker: {
+                  checkHasColumn: () => true,
+                  render: decoration === 'labelled' ? HistoryMarker : () => undefined
+                },
+                historyVersionStatus: decoration === 'labelled' ? HistoryStatus : undefined
+              }
       }}
       queryClient={client}
     >
@@ -232,13 +241,10 @@ test.each([1700, 390, 320, 232])('labels and markers keep identical row boxes at
   const label = rows.first().element().querySelector('[data-history-actor]')!;
   expect(label.querySelector('agent')).toBeNull();
   expect(label.textContent).toBe(DISPLAY_LABEL);
-  if (width === 232) {
-    expect(getComputedStyle(label).display).toBe('none');
-  } else {
-    expect(label.scrollWidth).toBeGreaterThan(label.clientWidth);
-  }
+  expect(getComputedStyle(label).display).not.toBe('none');
+  expect(label.scrollWidth).toBeGreaterThan(label.clientWidth);
   expect(getComputedStyle(label).textOverflow).toBe('ellipsis');
-  const clock = label.previousElementSibling!;
+  const clock = label.parentElement!.querySelector('[data-history-clock]')!;
   expect(clock.scrollWidth).toBe(clock.clientWidth);
   expect(unmarkedGeometry()).toEqual(unmarkedBoxes);
   for (const element of rows.elements()) {
@@ -253,46 +259,42 @@ test.each([1700, 390, 320, 232])('labels and markers keep identical row boxes at
       ).toBeCloseTo(expectedGap, 3);
     }
   }
-  const slot = label.nextElementSibling!;
+  const slot = label.previousElementSibling!;
   const glyph = slot.querySelector('svg')!;
   const slotBox = slot.getBoundingClientRect();
   const glyphBox = glyph.getBoundingClientRect();
-  const textBox = glyph.nextElementSibling!.getBoundingClientRect();
   expect(glyphBox.width).toBe(12);
   expect(slotBox.width).toBeGreaterThanOrEqual(glyphBox.width);
   expect(glyphBox.right).toBeLessThanOrEqual(slotBox.right);
-  expect(textBox.left).toBeGreaterThanOrEqual(glyphBox.right);
-  expect(textBox.right).toBeLessThanOrEqual(slotBox.right);
   expect(document.documentElement.scrollWidth).toBe(window.innerWidth);
   await expect
-    .element(screen.getByRole('button', {name: `Current draft ${MARKER_LABEL}`, exact: true}))
-    .toHaveAccessibleDescription(MARKER_LABEL);
+    .element(screen.getByRole('button', {name: /^Current draft/}))
+    .toHaveAccessibleName(new RegExp(TOOLTIP_NOTE));
 });
 
-test('232 px rows keep complete short actors before marker text and omit only unreadable fragments', async () => {
+test('V2b aligns actors across clock widths in a reserved merged column', async () => {
   await resizeViewport(232);
   const fixture = await createHistoryDraft(3);
   const versions = (await readVersionValue(fixture.store.versions!.list(fixture.id))).map(version => ({
     ...version,
     displayLabel: version.id === MARKED_VERSION_ID ? DISPLAY_LABEL : 'You',
-    capturedAt: WIDEST_CLOCK_CAPTURED_AT
+    capturedAt: new Date(version.id === '2' ? '2026-11-30T05:02:00' : '2026-11-30T22:27:00').getTime()
   }));
   const client = new QueryClient();
   onTestFinished(async () => {
     client.clear();
     await fixture.store.remove(fixture.id);
   });
-  const screen = await render(
+  const tree = (kind: 'merged' | 'server') => (
     <AppProvider
       host={{
         ...fixture.host,
         slots: {
-          historyVersionMarker: ({versionId}) =>
-            versionId === '1' ? (
-              <Icon glyph={checkGlyph} size="xs" />
-            ) : (
-              <HistoryMarkerContents label={MARKER_LABEL} />
-            )
+          historyVersionMarker: {
+            checkHasColumn: () => kind === 'merged',
+            render: ({versionId}) => (versionId === '1' ? undefined : <Icon glyph={checkGlyph} size="xs" />)
+          },
+          historyVersionStatus: HistoryStatus
         }
       }}
       queryClient={client}
@@ -315,20 +317,22 @@ test('232 px rows keep complete short actors before marker text and omit only un
       </HistoryContext>
     </AppProvider>
   );
+  const screen = await render(tree('merged'));
   const rows = screen.getByRole('button', {name: /^Version,/});
   await expect.element(rows.first()).toBeVisible();
   for (const width of [232, 320, 232]) {
     await resizeViewport(width);
     await vi.waitFor(() => {
       const longActor = rows.first().element().querySelector('[data-history-actor]')!;
-      expect(getComputedStyle(longActor).display === 'none').toBe(width === 232);
+      expect(getComputedStyle(longActor).display).not.toBe('none');
       for (const row of rows.elements().slice(1)) {
         const actor = row.querySelector('[data-history-actor]')!;
         expect(getComputedStyle(actor).display).not.toBe('none');
         expect(actor.scrollWidth).toBe(actor.clientWidth);
         expect(actor.clientWidth).toBeGreaterThan(0);
-        expect(row.querySelector('svg')!.getBoundingClientRect().width).toBe(12);
+        expect(row.querySelector('[data-history-marker]')!.getBoundingClientRect().width).toBe(12);
         expect(row.getBoundingClientRect().height).toBe(64);
+        expect(actor.getBoundingClientRect().left).toBeCloseTo(longActor.getBoundingClientRect().left, 3);
       }
     });
   }
@@ -336,6 +340,14 @@ test('232 px rows keep complete short actors before marker text and omit only un
   expect(
     (await axe.run(document.body, {rules: {'label-content-name-mismatch': {enabled: true}}})).violations
   ).toEqual([]);
+  await screen.rerender(tree('server'));
+  expect(document.querySelectorAll('[data-history-marker]')).toHaveLength(0);
+  for (const row of rows.elements()) {
+    const actor = row.querySelector('[data-history-actor]')!;
+    const time = row.querySelector('[data-history-clock]')!;
+    const gap = Number.parseFloat(getComputedStyle(actor.parentElement!).columnGap);
+    expect(actor.getBoundingClientRect().left - time.getBoundingClientRect().right).toBeCloseTo(gap, 3);
+  }
 });
 
 test('row hints follow the same frozen visit through preview, back and reopening History', async () => {
@@ -351,15 +363,17 @@ test('row hints follow the same frozen visit through preview, back and reopening
     return next;
   };
   const {screen} = await openHistory(3, {
-    historyVersionMarker: ({versionId, visit}) =>
-      readSnapshot(visit).versionId === versionId ? <span>{MARKER_LABEL}</span> : undefined,
+    historyVersionStatus: ({versionId, visit}) =>
+      readSnapshot(visit).versionId === versionId ? (
+        <StatusDot tone="accent" label={MARKER_LABEL} />
+      ) : undefined,
     historyVersionTooltip: ({versionId, visit}) =>
       readSnapshot(visit).versionId === versionId ? TOOLTIP_NOTE : undefined
   });
   const rows = screen.getByRole('button', {name: /^Version,/});
   const current = screen.getByRole('button', {name: /^Current draft/});
   const first = rows.first();
-  await expect.element(first.getByText(MARKER_LABEL)).toBeVisible();
+  await expect.element(first).toHaveAccessibleName(new RegExp(MARKER_LABEL));
   await userEvent.hover(first);
   await expect.element(page.getByRole('tooltip', {includeHidden: true})).toMatchTextContent(TOOLTIP_NOTE);
   const exact = page.getByRole('tooltip', {includeHidden: true}).element().textContent!.split('\n')[0]!;
@@ -376,12 +390,12 @@ test('row hints follow the same frozen visit through preview, back and reopening
   marker.versionId = undefined;
   await back.click();
   await expect.element(first).toHaveFocus();
-  await expect.element(first.getByText(MARKER_LABEL)).toBeVisible();
-  await expect.element(current.getByText(MARKER_LABEL)).not.toBeInTheDocument();
+  await expect.element(first).toHaveAccessibleName(new RegExp(MARKER_LABEL));
+  await expect.element(current).not.toHaveAccessibleName(new RegExp(MARKER_LABEL));
   await screen.getByRole('button', {name: 'Close panel', exact: true}).click();
   await screen.getByRole('button', {name: 'History', exact: true}).click();
   await expect.element(current).toHaveAccessibleName(`Current draft ${MARKER_LABEL}`);
-  await expect.element(first.getByText(MARKER_LABEL)).not.toBeInTheDocument();
+  await expect.element(first).not.toHaveAccessibleName(new RegExp(MARKER_LABEL));
   await userEvent.hover(current);
   await expect.element(page.getByRole('tooltip', {includeHidden: true})).toHaveTextContent(TOOLTIP_NOTE);
 });
@@ -629,7 +643,13 @@ test('a 320 px sheet truncates long titles and cell names while source scrolls i
 function HistoryMarker({draft, versionId}: HistoryVersionSlotProps) {
   return draft.store.versions !== undefined &&
     (versionId === undefined || versionId === MARKED_VERSION_ID) ? (
-    <HistoryMarkerContents label={MARKER_LABEL} />
+    <HistoryMarkerContents label={TOOLTIP_NOTE} />
+  ) : undefined;
+}
+
+function HistoryStatus({versionId}: HistoryVersionSlotProps) {
+  return versionId === undefined || versionId === MARKED_VERSION_ID ? (
+    <StatusDot tone="accent" label={MARKER_LABEL} />
   ) : undefined;
 }
 

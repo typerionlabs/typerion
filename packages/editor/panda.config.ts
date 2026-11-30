@@ -168,6 +168,7 @@ export default defineConfig({
       // primitive.
       tokens: {
         sizes: {
+          historyClockMeasure: {value: 'calc(2 * {sizes.ch400})'},
           heroLineBox: {
             value: 'calc({sizes.lh100} + 2 * {spacing.hero.block} + 2 * {borderWidths.control})'
           }
@@ -296,8 +297,9 @@ export default defineConfig({
           heroLine: {value: '{sizes.heroLineBox}'},
           contentFit: {value: '{sizes.fitContent}'},
           contentMax: {value: '{sizes.maxContent}'},
-          // A truncated actor needs a readable initial beside its ellipsis.
-          historyActorFloor: {value: '{sizes.ch400}'},
+          // One- and two-digit hours share an edge before the optional marker and actor columns.
+          historyClock: {value: '{sizes.historyClockMeasure}'},
+          historyLine: {value: '{sizes.lh100}'},
           dataGrid: {
             compactRowHeader: {value: '{sizes.9}'},
             addColumn: {value: '{sizes.9}'},
