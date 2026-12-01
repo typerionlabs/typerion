@@ -37,6 +37,7 @@ import {statusDotRecipe} from './src/recipes/statusDot.ts';
 import {stepsRecipe} from './src/recipes/steps.ts';
 import {switchControlRecipe} from './src/recipes/switchControl.ts';
 import {tabBarRecipe} from './src/recipes/tabBar.ts';
+import {taggedWordmarkRecipe} from './src/recipes/taggedWordmark.ts';
 import {textFieldRecipe} from './src/recipes/textField.ts';
 import {themeToggleRecipe} from './src/recipes/themeToggle.ts';
 import {tooltipRecipe} from './src/recipes/tooltip.ts';
@@ -49,6 +50,7 @@ import {
   keyframes,
   NARROW_WITH_MOTION,
   semanticTokens,
+  themes,
   tokens
 } from './src/theme/tokens.ts';
 
@@ -107,6 +109,9 @@ export default defineConfig({
     }
   },
   globalFontface: FONT_FACES,
+  themes,
+  // A theme's CSS ships in the stylesheet, so a page that sets one paints in it from the first frame.
+  staticCss: {themes: Object.keys(themes)},
   globalCss: {
     html: {
       colorScheme: 'light dark',
@@ -177,6 +182,7 @@ export default defineConfig({
       steps: stepsRecipe,
       switchControl: switchControlRecipe,
       tabBar: tabBarRecipe,
+      taggedWordmark: taggedWordmarkRecipe,
       textField: textFieldRecipe,
       tooltip: tooltipRecipe,
       valueTree: valueTreeRecipe,

@@ -1,6 +1,6 @@
 import {describe, expect, test} from 'vitest';
 
-import {MORE_CONTRAST, PALETTE} from '#/palette.ts';
+import {MORE_CONTRAST, ORBIT_ACCENT, PALETTE} from '#/palette.ts';
 import type {ColorScheme, PaletteRole} from '#/palette.ts';
 import {FILLED_TINT_PERCENT, TINT_PERCENT} from '#/theme/tints.ts';
 
@@ -90,6 +90,26 @@ describe('text', () => {
 
       expect(findContrastFailures(colors, AAA_CONTRAST)).toEqual([]);
     });
+  }
+});
+
+describe('the orbit accent', () => {
+  for (const scheme of SCHEMES) {
+    for (const contrast of ['normal', 'more'] as const) {
+      const variant = contrast === 'more' ? (`${scheme}More` as const) : scheme;
+      const base = contrast === 'more' ? {...PALETTE[scheme], ...MORE_CONTRAST[scheme]} : PALETTE[scheme];
+      const colors = {...base, ...ORBIT_ACCENT[variant]};
+      const minimum = contrast === 'more' ? AAA_CONTRAST : AA_CONTRAST;
+      test(`reads on its backgrounds, and its text on it through every state, on ${scheme} with ${contrast} contrast`, () => {
+        expect(findContrastFailures(colors, minimum)).toEqual([]);
+        const text = hexToLinearRgb(colors.onAccent);
+        const steps = FILLED_TINT_PERCENT;
+        for (const percent of [steps.hover, steps.active, steps.activeHover, steps.pressed]) {
+          const face = hexToLinearRgb(mixColors(colors.accent, colors.text, percent));
+          expect(computeContrastRatio(face, text)).toBeGreaterThanOrEqual(minimum);
+        }
+      });
+    }
   }
 });
 

@@ -10,12 +10,12 @@ export default defineConfig({
   ...base,
   // Dev dependency warming requests source modules that the built app does not serve.
   globalSetup: undefined,
-  testMatch: [...BUILT_APP_SPECS, '**/servers.spec.ts', '**/layoutStability.spec.ts', '**/shortcuts.spec.ts'],
+  testMatch: [...BUILT_APP_SPECS, '**/servers.spec.ts', '**/layoutStability.spec.ts'],
   projects: [
     DESKTOP,
     {
       name: 'phone',
-      testMatch: '**/shortcuts.spec.ts',
+      testMatch: '**/dialogPreparation.spec.ts',
       use: {...DESKTOP.use, viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true}
     }
   ],

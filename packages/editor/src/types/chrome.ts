@@ -1,5 +1,5 @@
 import type {Glyph, IconButtonProps} from '@typerionlabs/ui';
-import type {ReactNode} from 'react';
+import type {ReactElement, ReactNode} from 'react';
 
 export type NotebookMode = 'edit' | 'read';
 
@@ -37,6 +37,8 @@ export type PageFrameProps = {
   readonly homeHref?: string;
   /** Persistent links beside the page controls, including on narrow screens. */
   readonly headerLinks?: ReactNode;
+  /** What the bar's home link holds in place of the wordmark, on a public page with its own lockup. */
+  readonly lockup?: ReactElement;
   /** Keeps the document title while omitting its visible copy in the bar. */
   readonly barTitle?: 'visible' | 'hidden';
   /** Replaces the plain bar title without changing the page heading. */

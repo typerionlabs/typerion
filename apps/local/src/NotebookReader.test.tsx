@@ -148,7 +148,7 @@ test(
 
     expect(html).toContain('Results before JavaScript');
     expect(html).toContain('Prepared on the server.');
-    expect(html).toContain('<h2>Findings</h2>');
+    expect(html).toContain('<h2 id="findings" data-heading="0" tabindex="-1">Findings</h2>');
     expect(html).toContain('<strong>measured result</strong>');
     expect(html).toContain('class="katex"');
     expect(html).toContain('aria-label="Source 1"');
@@ -156,6 +156,8 @@ test(
     expect(html).toContain('CC BY 4.0');
     expect(html).toContain('data-pending="true"');
     expect(html).not.toContain('Server evaluated a live expression.');
+    // React marks a boundary that suspended on the server, which only the client fills.
+    expect(html).not.toContain('<!--$!-->');
     expect(typeof window).toBe('undefined');
     expect(typeof document).toBe('undefined');
   },
