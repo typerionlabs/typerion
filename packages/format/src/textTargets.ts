@@ -1,4 +1,10 @@
 /*
+ * Constants.
+ */
+
+const CELL_ANCHOR_PREFIX = 'cell-';
+
+/*
  * Helpers.
  */
 
@@ -19,5 +25,10 @@ export function computeTextNoteReferenceId(
 }
 
 export function computeCellAnchor(cellName: string): string {
-  return `cell-${cellName}`;
+  return `${CELL_ANCHOR_PREFIX}${cellName}`;
+}
+
+export function readAnchorCellName(hash: string): string | undefined {
+  const anchor = hash.startsWith('#') ? hash.slice(1) : hash;
+  return anchor.startsWith(CELL_ANCHOR_PREFIX) ? anchor.slice(CELL_ANCHOR_PREFIX.length) : undefined;
 }

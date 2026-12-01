@@ -7,8 +7,6 @@ import {scrollToFragment} from '#/lib/fragmentNavigation.ts';
  * Constants.
  */
 
-const CELL_ANCHOR_PREFIX = 'cell-';
-
 export const CellPlaceContext = createContext<((cell: HTMLElement) => void) | undefined>(undefined);
 
 /*
@@ -36,13 +34,4 @@ export function useCellAnchor<Element extends HTMLElement>(cellName: string) {
     }
   }, [restorePlace]);
   return {id: computeCellAnchor(cellName), ref};
-}
-
-/*
- * Helpers.
- */
-
-export function readAnchorCellName(hash: string): string | undefined {
-  const anchor = hash.startsWith('#') ? hash.slice(1) : hash;
-  return anchor.startsWith(CELL_ANCHOR_PREFIX) ? anchor.slice(CELL_ANCHOR_PREFIX.length) : undefined;
 }
