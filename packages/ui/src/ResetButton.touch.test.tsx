@@ -20,9 +20,7 @@ const TOUCH_TARGET_PX = 44;
  */
 
 test("on a touch screen Reset keeps its small face and reaches a finger's size past it", async () => {
-  const screen = await render(
-    <ResetButton name="Speed" isAtDefault={false} className="" onReset={() => undefined} />
-  );
+  const screen = await render(<ResetButton name="Speed" isAtDefault={false} onReset={() => undefined} />);
   const reset = screen.getByRole('button', {name: 'Reset Speed'}).element();
 
   expect(reset.getBoundingClientRect().height).toBe(SMALL_FACE_PX);

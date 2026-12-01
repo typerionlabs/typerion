@@ -9,6 +9,9 @@ export const resizeHandleRecipe = defineRecipe({
     insetInlineEnd: 'calc(-1 * token(sizes.pointerTarget) / 2)',
     width: 'pointerTarget',
     zIndex: 'lifted',
+    // The half that overhangs its owner paints nothing. On the owner's layer it would widen that layer
+    // past the owner's opaque background, and Chromium then shows leftover pixels in the overhang.
+    willChange: 'transform',
     outline: 'none',
     touchAction: 'none',
     display: 'none',

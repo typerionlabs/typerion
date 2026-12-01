@@ -1,3 +1,4 @@
+import type {ProblemSeverity} from '@typerionlabs/compiler';
 import type {Cell, ReadPart, ViewShell} from '@typerionlabs/format';
 import type {NotebookText} from '@typerionlabs/format/notebook-text';
 import type {TextMarks} from '@typerionlabs/format/notebook-text';
@@ -64,6 +65,11 @@ export type ReaderProblem = {
   readonly message: string;
   /** TypeScript's own code, as `TS2322`, absent for the compiler's own problems. */
   readonly code?: string;
+  /**
+   * Present while the notebook can still change. A prepared reader stores none, since its preparation
+   * refuses any problem that stops a run.
+   */
+  readonly severity?: ProblemSeverity;
 };
 
 /** A citation in prose as a reader draws it: the source it names and where in that source. */

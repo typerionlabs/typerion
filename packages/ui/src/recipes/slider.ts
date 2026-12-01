@@ -1,5 +1,6 @@
 import {defineSlotRecipe} from '@pandacss/dev';
 
+import {CONTROL_STACK} from '#/recipes/controlHead.ts';
 import {SLIDER_VARS, VALUE_BOX_VARS} from '#/theme/controlVars.ts';
 
 /*
@@ -87,32 +88,16 @@ const RANGE_INPUT = {
  */
 
 /**
- * A slider's name and typed value share its first line, and its track and reset the line under it, so
- * every slider is as wide as the others whatever width its value takes. Vertical touch gestures scroll
+ * A slider's track fills the line under its label row, which holds its typed value and its reset, so
+ * the track is as long as the control is wide whatever width its value takes. Vertical touch gestures scroll
  * the page, while horizontal drags and taps set the value.
  */
 export const sliderRecipe = defineSlotRecipe({
   className: 'slider',
   jsx: ['Slider', 'RangeSlider'],
-  slots: ['root', 'label', 'value', 'pair', 'valueBox', 'line', 'input', 'track', 'thumb', 'reset'],
+  slots: ['root', 'value', 'pair', 'valueBox', 'line', 'input', 'track', 'thumb'],
   base: {
-    root: {
-      display: 'grid',
-      gridTemplateColumns: 'minmax(0, 1fr) auto',
-      alignItems: 'center',
-      columnGap: 'authorControl.gap',
-      rowGap: 'authorControl.name',
-      minWidth: '0',
-      // Room for a typed value's finger-sized target between its line and the reset below it.
-      _pointerCoarse: {rowGap: 'authorControl.coarseGap'}
-    },
-    label: {
-      ...CONTROL_TEXT,
-      color: 'text',
-      overflow: 'hidden',
-      textOverflow: 'ellipsis',
-      whiteSpace: 'nowrap'
-    },
+    root: CONTROL_STACK,
     value: {...CONTROL_TEXT, color: 'accent', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap'},
     pair: {
       ...CONTROL_TEXT,
@@ -121,7 +106,7 @@ export const sliderRecipe = defineSlotRecipe({
       gap: 'valueBox.pair',
       color: 'accent',
       whiteSpace: 'nowrap',
-      // The last value's extended target needs room before the line's edge.
+      // The last value's extended target needs room before the Reset beside it.
       _pointerCoarse: {paddingInlineEnd: 'valueBox.tapInline'}
     },
     // At rest it reads as a value, in the accent, with a dotted line under the characters shown to say
@@ -177,14 +162,8 @@ export const sliderRecipe = defineSlotRecipe({
         _highContrast: {color: 'text.disabled'}
       }
     },
-    line: {
-      gridColumn: '1 / -1',
-      display: 'flex',
-      alignItems: 'center',
-      gap: 'authorControl.gap',
-      // A swipe that starts off a thumb scrolls the page.
-      touchAction: 'pan-y'
-    },
+    // A swipe that starts off a thumb scrolls the page.
+    line: {display: 'flex', alignItems: 'center', touchAction: 'pan-y'},
     // A mark across the track where the author set the slider, centred where the thumb would rest.
     input: {
       ...RANGE_INPUT,
@@ -250,9 +229,7 @@ export const sliderRecipe = defineSlotRecipe({
       },
       '[data-dragging] > &:not(:disabled):focus': {[SLIDER_VARS.halo]: 'token(shadows.halo.pressed)'},
       _disabled: DISABLED_RANGE
-    },
-    // On a phone it ends its line, so the resets stand in one column.
-    reset: {narrowDown: {marginInlineStart: 'auto'}}
+    }
   }
 });
 

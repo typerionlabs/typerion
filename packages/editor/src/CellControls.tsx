@@ -15,6 +15,11 @@ import {
 import {
   ChoicePills,
   ColorPicker,
+  ControlHead,
+  ControlSelect,
+  ControlSwitch,
+  ControlTextAreaField,
+  ControlTextField,
   DatePicker,
   DateRangePicker,
   DateTimePicker,
@@ -23,16 +28,11 @@ import {
   MultiChoicePills,
   NativeButton,
   NativeIconButton,
-  NativeSelect,
-  NumberField,
   pauseGlyph,
   playGlyph,
   RangeSlider,
   restartGlyph,
-  Slider,
-  Switch,
-  TextAreaField,
-  TextField
+  Slider
 } from '@typerionlabs/ui';
 import type {Glyph, PillOption} from '@typerionlabs/ui';
 import {useEffect, useId, useRef, useState} from 'react';
@@ -41,8 +41,9 @@ import type {ComponentType} from 'react';
 import {CELL_CONTROLS} from '#/lib/controlAnchors.ts';
 import {describeChosenFilesRefusal} from '#/readerFileRefusal.ts';
 import {readReaderLocale} from '#/tableState.ts';
-import {css} from '#styled-system/css/index.js';
+import {css, cx} from '#styled-system/css/index.js';
 import {visuallyHidden} from '#styled-system/patterns/index.js';
+import {controlGrid, controlHead} from '#styled-system/recipes/index.js';
 
 /*
  * Types.
@@ -51,6 +52,9 @@ import {visuallyHidden} from '#styled-system/patterns/index.js';
 type Change = (value: ControlValue) => void;
 
 type KindOf<Kind extends ControlDescriptor['kind']> = Extract<ControlDescriptor, {kind: Kind}>;
+
+/** How many of the grid's columns a control takes: `row` is a line of its own. */
+type ControlSpan = 'one' | 'two' | 'three' | 'row';
 
 /** `name` is the control's own label, or one naming its cell when the author gave none. */
 type ControlViewProps<Descriptor extends ControlDescriptor> = {
@@ -106,6 +110,35 @@ const OPTION_GLYPHS: Readonly<Record<NonNullable<KindOf<'choice'>['options'][num
   restart: restartGlyph
 };
 
+/**
+ * A field takes one column. A track, a range of days, a day and time and a file's drop zone need the
+ * length of two, and a few lines of text more where the grid has room. A set of pills takes the columns
+ * its words need, and a chart's several picks are a set of controls of their own.
+ */
+const CONTROL_SPANS: Readonly<
+  Record<Exclude<ControlDescriptor['kind'], 'choice' | 'multiselect' | 'chartPick'>, ControlSpan>
+> = {
+  number: 'one',
+  text: 'one',
+  toggle: 'one',
+  button: 'one',
+  play: 'one',
+  slider: 'two',
+  range: 'two',
+  date: 'one',
+  dateRange: 'two',
+  datetime: 'two',
+  color: 'one',
+  file: 'two'
+};
+
+/**
+ * How many characters of pills' words fit one and two columns, with each pill's padding and the gap
+ * after it counted as `PILL_ROOM` characters more. Pills past two columns' worth take three.
+ */
+const PILL_ROOM = 4;
+const PILL_COLUMNS = {one: 26, two: 56} as const;
+
 const CONTROL_VIEWS: {
   readonly [Kind in ControlDescriptor['kind']]: ComponentType<ControlViewProps<KindOf<Kind>>>;
 } = {
@@ -130,7 +163,10 @@ const CONTROL_VIEWS: {
  * Components.
  */
 
-/** The controls a cell drew, each sending a reader's move back to the runtime through `onChange`. */
+/**
+ * The controls a cell drew, on the design system's control grid, each sending a reader's move back to
+ * the runtime through `onChange`.
+ */
 export function CellControls({
   cellName,
   controls,
@@ -149,12 +185,15 @@ export function CellControls({
     return undefined;
   }
   return (
-    <ul className={controlList} aria-label={`Controls of cell ${cellName}`} {...CELL_CONTROLS}>
-      {visible.map(control => (
-        <li key={control.id}>
-          <Control cellName={cellName} control={control} onChange={value => onChange(control.id, value)} />
-        </li>
-      ))}
+    <ul className={controlGrid().root} aria-label={`Controls of cell ${cellName}`} {...CELL_CONTROLS}>
+      {visible.map(control => {
+        const place = control.kind === 'button' ? namelessItem : undefined;
+        return (
+          <li key={control.id} className={cx(controlGrid({span: computeControlSpan(control)}).item, place)}>
+            <Control cellName={cellName} control={control} onChange={value => onChange(control.id, value)} />
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -219,7 +258,7 @@ function TextControl({control, name, onChange}: ControlViewProps<KindOf<'text'>>
       }}
     >
       {control.lines > 1 ? (
-        <TextAreaField
+        <ControlTextAreaField
           label={name}
           value={draft ?? control.value}
           rows={control.lines}
@@ -227,7 +266,7 @@ function TextControl({control, name, onChange}: ControlViewProps<KindOf<'text'>>
           onChange={write}
         />
       ) : (
-        <TextField label={name} value={draft ?? control.value} autoComplete="off" onChange={write} />
+        <ControlTextField label={name} value={draft ?? control.value} autoComplete="off" onChange={write} />
       )}
     </div>
   );
@@ -241,17 +280,13 @@ function TextControl({control, name, onChange}: ControlViewProps<KindOf<'text'>>
 function ChoiceControl({control, name, onChange}: ControlViewProps<KindOf<'choice'>>) {
   const options = readOptions(control.options);
   if (options.length > MAX_PILLS) {
-    return <NativeSelect label={name} value={control.value} options={options} onChange={onChange} />;
+    return <ControlSelect label={name} value={control.value} options={options} onChange={onChange} />;
   }
   return <ChoicePills label={name} options={options} value={control.value} onChange={onChange} />;
 }
 
 function ToggleControl({control, name, onChange}: ControlViewProps<KindOf<'toggle'>>) {
-  return (
-    <Switch isSelected={control.value} onChange={onChange}>
-      {name}
-    </Switch>
-  );
+  return <ControlSwitch label={name} isSelected={control.value} onChange={onChange} />;
 }
 
 /** It sends the next count rather than the press, so the runtime never counts a press twice. */
@@ -284,8 +319,10 @@ function MultiselectControl({control, name, onChange}: ControlViewProps<KindOf<'
 function PlayControl({control, name, onChange}: ControlViewProps<KindOf<'play'>>) {
   const verb = control.isPlaying ? 'Pause' : 'Play';
   return (
-    <div className={controlStack}>
-      {control.label !== undefined && <span className={controlLabel}>{control.label}</span>}
+    <div className={controlHead().stack}>
+      {control.label !== undefined && (
+        <ControlHead name={<span className={controlHead().name}>{control.label}</span>} />
+      )}
       <div className={transport} role="group" aria-label={name}>
         <NativeIconButton
           size="sm"
@@ -389,10 +426,14 @@ function FileControl({control, name, onChange}: ControlViewProps<KindOf<'file'>>
   const labelId = useId();
   const revision = useRef(control.revision);
   return (
-    <div className={controlStack}>
-      <span id={labelId} className={controlLabel}>
-        {name}
-      </span>
+    <div className={controlHead().stack}>
+      <ControlHead
+        name={
+          <span id={labelId} className={controlHead().name}>
+            {name}
+          </span>
+        }
+      />
       <FileField
         labelId={labelId}
         isDisabled={checkIsRecordedFile(control)}
@@ -419,15 +460,31 @@ function ChartPickControl({control, onChange}: ControlViewProps<KindOf<'chartPic
     });
     onChange({bindingId: control.bindingId, pick});
   };
-  return (
-    <div className={controlList}>
-      {control.axes.map((axis, index) => (
+  const twins = readPickTwins(control);
+  const [onlyTwin] = twins;
+  if (twins.length === 1 && onlyTwin !== undefined) {
+    return (
+      <>
         <ChartPickTwin
-          key={axis.channel}
-          axis={axis}
-          part={control.value[index] ?? {kind: 'all'}}
-          onPick={part => updatePick(index, part)}
+          axis={onlyTwin.axis}
+          part={control.value[onlyTwin.index] ?? {kind: 'all'}}
+          onPick={part => updatePick(onlyTwin.index, part)}
         />
+        <ChartPickAnnouncement control={control} />
+      </>
+    );
+  }
+  // A grid of its own across the row, whose columns are the outer grid's at the same width.
+  return (
+    <div className={controlGrid().root}>
+      {twins.map(({axis, index}) => (
+        <div key={axis.channel} className={controlGrid({span: computePickSpan(axis)}).item}>
+          <ChartPickTwin
+            axis={axis}
+            part={control.value[index] ?? {kind: 'all'}}
+            onPick={part => updatePick(index, part)}
+          />
+        </div>
       ))}
       <ChartPickAnnouncement control={control} />
     </div>
@@ -451,15 +508,11 @@ function NumberPickTwin({axis, part, onPick}: PickTwinProps<Extract<ChartPickAxi
   const span = axis.extent[1] - axis.extent[0];
   if (span === 0) {
     return (
-      <NumberField
+      <ExactNumberField
         label={axis.title}
         value={axis.extent[0]}
         isDisabled
-        onChange={value => {
-          if (value !== undefined) {
-            onPick({kind: 'range', range: [value, value]});
-          }
-        }}
+        onChange={value => onPick({kind: 'range', range: [value, value]})}
       />
     );
   }
@@ -557,8 +610,8 @@ function CategoryPickTwin({axis, part, onPick}: PickTwinProps<Extract<ChartPickA
 
 function LargeCategoryPickTwin({axis}: PickTwinProps<Extract<ChartPickAxis, {kind: 'category'}>>) {
   return (
-    <div className={controlStack}>
-      <span className={controlLabel}>{axis.title}</span>
+    <div className={controlHead().stack}>
+      <ControlHead name={<span className={controlHead().name}>{axis.title}</span>} />
       <p className={pickNotice} role="note">
         Too many categories to list. Pick them on the chart.
       </p>
@@ -623,7 +676,8 @@ function ChartPickAnnouncement({control}: {readonly control: KindOf<'chartPick'>
  * Styles.
  */
 
-const controlList = css({display: 'flex', flexDirection: 'column', gap: 'output.gap'});
+/** A button has no name above it, so it sits on the line of the fields beside it. */
+const namelessItem = css({alignSelf: 'end'});
 
 const transport = css({
   display: 'flex',
@@ -635,16 +689,73 @@ const transport = css({
   }
 });
 
-/** A clock's name above its transport, as every author control's name sits above it. */
-const controlStack = css({display: 'grid', justifyItems: 'start', rowGap: 'field.gap'});
-
-const controlLabel = css({fontFamily: 'code', fontSize: 'authorControl', color: 'text'});
-
 const pickNotice = css({fontSize: 'note', color: 'text.muted'});
 
 /*
  * Helpers.
  */
+
+/** A choice of a handful of options is a set of pills, and of more a menu that takes one column. */
+function computeControlSpan(control: ControlDescriptor): ControlSpan {
+  if (control.kind === 'choice' || control.kind === 'multiselect') {
+    return computeOptionsSpan(control);
+  }
+  if (control.kind === 'text' && control.lines > 1) {
+    return 'three';
+  }
+  if (control.kind === 'chartPick') {
+    // A chart's one pick takes its own control's span, and several picks a row of their own.
+    const [onlyTwin, ...others] = readPickTwins(control);
+    return onlyTwin !== undefined && others.length === 0 ? computePickSpan(onlyTwin.axis) : 'row';
+  }
+  return CONTROL_SPANS[control.kind];
+}
+
+/** A choice of more than a handful is a menu, which takes a column. Pills take what their words need. */
+function computeOptionsSpan(control: KindOf<'choice' | 'multiselect'>): ControlSpan {
+  if (control.kind === 'choice' && control.options.length > MAX_PILLS) {
+    return 'one';
+  }
+  return computePillsSpan(control.options.map(option => option.label));
+}
+
+/** The columns a set of pills with these words fills, so it never leaves columns empty beside it. */
+function computePillsSpan(labels: readonly string[]): ControlSpan {
+  const reach = labels.reduce((total, label) => total + label.length + PILL_ROOM, 0);
+  if (reach <= PILL_COLUMNS.one) {
+    return 'one';
+  }
+  return reach <= PILL_COLUMNS.two ? 'two' : 'three';
+}
+
+/** A pick's axes the controls show, with each one's place among the pick's parts. */
+function readPickTwins(
+  control: KindOf<'chartPick'>
+): readonly {axis: Exclude<ChartPickAxis, {kind: 'point' | 'points'}>; index: number}[] {
+  // A point is picked on the chart alone.
+  return control.axes.flatMap((axis, index) =>
+    axis.kind === 'point' || axis.kind === 'points' ? [] : [{axis, index}]
+  );
+}
+
+/** A pick's twin takes the span of the control it is: a range, a range of days, pills or a note. */
+function computePickSpan(axis: Exclude<ChartPickAxis, {kind: 'point' | 'points'}>): ControlSpan {
+  if (axis.kind === 'number') {
+    return axis.extent[1] === axis.extent[0] ? 'one' : 'two';
+  }
+  if (axis.kind === 'time') {
+    return 'two';
+  }
+  if (axis.categories.length > MAX_CATEGORY_PILLS) {
+    return 'one';
+  }
+  const numbers = axis.isOrdered ? readNumberCategories(axis.categories) : undefined;
+  if (numbers !== undefined && numbers.length > MOST_PICK_PILLS) {
+    return 'two';
+  }
+  // The category as written, so the server and every reader's locale give it one span.
+  return computePillsSpan(axis.categories.map(category => String(category)));
+}
 
 /** The options as the design system draws them, each icon an author names as its glyph. */
 function readOptions(options: KindOf<'choice'>['options']): readonly PillOption[] {

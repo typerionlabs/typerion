@@ -30,7 +30,7 @@ export const Default: Story = {};
 export const Open: Story = {play: openCalendar};
 export const Narrow: Story = {
   render: args => (
-    <div className={css({width: 'pickerField.dateTime'})}>
+    <div className={css({width: 'controlColumn'})}>
       <KeptRange {...args} />
     </div>
   )

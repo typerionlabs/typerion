@@ -1,7 +1,7 @@
 import type {CompileProblem} from '@typerionlabs/compiler';
 import {expect, test} from 'vitest';
 
-import {checkIsTypeCheckerCode, computeCellProblems} from '#/cellProblems.ts';
+import {checkIsTypeCheckerCode, checkProblemsStopRun, computeCellProblems} from '#/cellProblems.ts';
 
 /*
  * Tests.
@@ -68,4 +68,14 @@ test('a range past a source that shrank since its check is clamped to the source
   ];
 
   expect(computeCellProblems(problems, 'a', 'one\ntwo')).toMatchObject([{from: 7, to: 7, code: undefined}]);
+});
+
+test.each([
+  {severity: 'error', stopsRun: true},
+  {severity: 'warning', stopsRun: false},
+  {severity: 'info', stopsRun: false},
+  {severity: 'unused', stopsRun: false},
+  {severity: undefined, stopsRun: false}
+] as const)('a cell whose problem is $severity stops running: $stopsRun', ({severity, stopsRun}) => {
+  expect(checkProblemsStopRun([{severity: 'warning'}, {severity}])).toBe(stopsRun);
 });

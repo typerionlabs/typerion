@@ -88,11 +88,23 @@ const CALENDAR_PERCENT = {pressed: 25, between: 22} as const;
 const SPLIT_COLUMN = '58rem';
 
 /**
+ * One column of author controls: room for a written date and its calendar button, and four columns
+ * across a cell in the wide column. Controls stand `CONTROL_GAP_REM` apart both ways, the `4` spacing
+ * step that `spacing.controlGrid.gap` names.
+ */
+const CONTROL_COLUMN_REM = 12.5;
+const CONTROL_GAP_REM = 1;
+
+/**
  * Container widths, used as `@<name>/<size>`, such as `@article/split`. `split` is as wide as two
- * columns side by side need. Below `dateRangeStack` a date range stacks its two days.
+ * columns side by side need. Below `dateRangeStack` a date range stacks its two days. `controlsTwo` and
+ * `controlsFour` are where a control grid fits two and four columns, so a control spans no more
+ * columns than there are.
  */
 export const containers = {
   split: SPLIT_COLUMN,
+  controlsTwo: `${2 * CONTROL_COLUMN_REM + CONTROL_GAP_REM}rem`,
+  controlsFour: `${4 * CONTROL_COLUMN_REM + 3 * CONTROL_GAP_REM}rem`,
   dateRangeStack: '25rem',
   dateTimeWrap: '28rem',
   pageActions: NARROW,
@@ -100,7 +112,7 @@ export const containers = {
 } as const;
 
 /** Containers a layout names, so a query can ask about one past nearer containers. */
-export const containerNames = ['article', 'pageBar'];
+export const containerNames = ['article', 'pageBar', 'controlGrid'];
 
 /** A phone whose spinners animate, so a spinner can stand in for its label. */
 export const NARROW_WITH_MOTION = `@media (max-width: ${NARROW}) and (prefers-reduced-motion: no-preference)`;
@@ -177,16 +189,15 @@ export const tokens = defineTokens({
     4.5: {value: '1.125rem'},
     6: {value: '1.5rem'},
     16: {value: '4rem'},
-    38: {value: '9.5rem'},
     40: {value: '10rem'},
     48: {value: '12rem'},
+    50: {value: `${CONTROL_COLUMN_REM}rem`},
     5: {value: '1.25rem'},
     9: {value: '2.25rem'},
     11: {value: '2.75rem'},
     12: {value: '3rem'},
     44: {value: '11rem'},
     58: {value: '14.5rem'},
-    70: {value: '17.5rem'},
     88: {value: '22rem'},
     22: {value: '5.5rem'},
     28: {value: '7rem'},
@@ -614,6 +625,8 @@ export const semanticTokens = defineSemanticTokens({
     listingTitle: {value: '{sizes.11}'},
     // The widest a line of prose runs, in an article and in Preview.
     readableColumn: {value: '{sizes.176}'},
+    // The narrowest column an author control takes, which it fills.
+    controlColumn: {value: '{sizes.50}'},
     splitColumn: {value: '{sizes.232}'},
     sidebar: {value: '{sizes.sidebarDefault}'},
     'sidebar.min': {value: '{sizes.sidebarMin}'},
@@ -635,13 +648,6 @@ export const semanticTokens = defineSemanticTokens({
       thumb: {value: '{sizes.4.4}'},
       track: {value: '{sizes.px4}'},
       mark: {width: {value: '{sizes.px2}'}, height: {value: '{sizes.px12}'}}
-    },
-    // A picker's resting field and the picker that wakes in its place are one size, so nothing moves.
-    pickerField: {
-      color: {value: '{sizes.38}'},
-      date: {value: '{sizes.44}'},
-      dateRange: {value: '{sizes.70}'},
-      dateTime: {value: '{sizes.64}'}
     },
     // A calendar day: a comfortable target, shrinking on a narrow phone so seven fit the screen.
     calendarDay: {value: 'min({sizes.9}, calc((100vw - {sizes.12}) / 7 - {spacing.calendar.gap}))'},
@@ -797,6 +803,8 @@ export const semanticTokens = defineSemanticTokens({
     chip: {block: {value: '{spacing.0.5}'}, inline: {value: '{spacing.1.5}'}},
     card: {block: {value: '{spacing.3.6}'}, inline: {value: '{spacing.4}'}, gap: {value: '{spacing.1}'}},
     cardGrid: {gap: {value: '{spacing.3}'}},
+    // Between author controls, across and down, wider than between a control's name and its field.
+    controlGrid: {gap: {value: '{spacing.4}'}},
     notice: {gap: {value: '{spacing.3}'}, block: {value: '{spacing.3}'}, inline: {value: '{spacing.4}'}},
     // `room` is inside the zone's border, `phone` is between its button and its words on a touch screen.
     file: {

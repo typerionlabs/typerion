@@ -1,12 +1,13 @@
 import {useId} from 'react';
 import type {CSSProperties} from 'react';
 
+import {ControlHead} from '#/ControlHead.tsx';
 import {createLazyPart} from '#/lazyPart.ts';
 import {useLazyPicker} from '#/lazyPicker.ts';
 import {ResetButton} from '#/ResetButton.tsx';
 import {SWATCH_COLOR_VAR} from '#/theme/controlVars.ts';
 import type {ControlInteraction} from '#/types/controls.ts';
-import {colorPicker} from '#styled-system/recipes/index.js';
+import {colorPicker, controlHead} from '#styled-system/recipes/index.js';
 
 /*
  * Types.
@@ -36,9 +37,9 @@ const HEX_COLOR = /^#[\da-f]{6}$/i;
  */
 
 /**
- * A color under its name: a swatch that opens a picker of saturation, brightness and hue, the hex,
- * which takes a typed one, and a reset. The field shows the color from the server's markup on, and a
- * press on its swatch before the page's code loads opens the picker once it has.
+ * A color under its label row, which ends in a reset: a swatch that opens a picker of saturation,
+ * brightness and hue, and the hex, which takes a typed one. The field shows the color from the server's
+ * markup on, and a press on its swatch before the page's code loads opens the picker once it has.
  */
 export function ColorPicker({label, value, onChange, defaultValue, isDisabled = false}: ColorPickerProps) {
   const fieldId = useId();
@@ -76,35 +77,38 @@ export function ColorPicker({label, value, onChange, defaultValue, isDisabled = 
   );
   return (
     <div className={classes.root}>
-      <span className={classes.label} id={labelId}>
-        {label}
-      </span>
-      <div className={classes.line}>
-        <div ref={hostRef}>
-          {ColorPickerField === undefined ? (
-            resting
-          ) : (
-            <ColorPickerField
-              label={label}
-              labelId={labelId}
-              value={value}
-              availability={availability}
-              {...pickerStart}
-              onChange={onChange}
-            />
-          )}
-        </div>
-        <ResetButton
-          name={label}
-          isAtDefault={value.toLowerCase() === defaultValue.toLowerCase()}
-          isDisabled={isDisabled}
-          className={classes.reset}
-          onReset={() => {
-            if (!isDisabled) {
-              onChange?.(defaultValue);
-            }
-          }}
-        />
+      <ControlHead
+        name={
+          <span className={controlHead().name} id={labelId}>
+            {label}
+          </span>
+        }
+        end={
+          <ResetButton
+            name={label}
+            isAtDefault={value.toLowerCase() === defaultValue.toLowerCase()}
+            isDisabled={isDisabled}
+            onReset={() => {
+              if (!isDisabled) {
+                onChange?.(defaultValue);
+              }
+            }}
+          />
+        }
+      />
+      <div ref={hostRef}>
+        {ColorPickerField === undefined ? (
+          resting
+        ) : (
+          <ColorPickerField
+            label={label}
+            labelId={labelId}
+            value={value}
+            availability={availability}
+            {...pickerStart}
+            onChange={onChange}
+          />
+        )}
       </div>
     </div>
   );

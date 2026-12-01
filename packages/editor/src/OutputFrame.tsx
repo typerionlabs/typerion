@@ -90,11 +90,11 @@ export function OutputFrame({
  * Styles.
  */
 
+/** Its caller spaces what it holds, as a reader's card divides its sections and Edit's pane gaps them. */
 const result = css({
   position: 'relative',
   display: 'flex',
   flexDirection: 'column',
-  gap: 'output.gap',
   minWidth: 'none'
 });
 

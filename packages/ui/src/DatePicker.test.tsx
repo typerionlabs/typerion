@@ -38,7 +38,7 @@ const LIFT_OFF: DateTimePickerProps = {
   onChange: () => undefined
 };
 
-/** Wider than a range's field beside its reset, and narrower. */
+/** Wider than a range's two days need side by side, and narrower. */
 const WIDE_LINE_PX = 640;
 const NARROW_LINE_PX = 240;
 
@@ -155,7 +155,7 @@ test('Reset sends the day the author set', async () => {
   expect(onChange).toHaveBeenCalledWith('2026-10-26');
 });
 
-test('a range stacks its end under its start where its line is too narrow for it and its reset', async () => {
+test('a range stacks its end under its start where its line is too narrow for it', async () => {
   const screen = await render(
     <>
       <div style={{width: WIDE_LINE_PX}}>
@@ -361,7 +361,7 @@ test('every digit group of a date, a date and time and a range is a target of at
   expect(await findSmallTargets(screen.container)).toEqual([]);
 });
 
-test('phone date fields fill their available line before and after waking', async () => {
+test('phone date fields fill their line under a label row that holds Reset, before and after waking', async () => {
   const opening = {width: window.innerWidth, height: window.innerHeight};
   onTestFinished(() => page.viewport(opening.width, opening.height));
   await page.viewport(PHONE_LINE_PX, 844);
@@ -374,15 +374,14 @@ test('phone date fields fill their available line before and after waking', asyn
   );
   for (const label of [LAUNCH.label, LIFT_OFF.label, WEEK.label]) {
     const reset = screen.getByRole('button', {name: `Reset ${label}`}).element();
-    const line = reset.parentElement!;
-    const field = line.firstElementChild!;
-    const gap = Number.parseFloat(getComputedStyle(line).columnGap);
-    if (label === LIFT_OFF.label) {
-      expect(field.getBoundingClientRect().right).toBe(line.getBoundingClientRect().right);
-      expect(reset.getBoundingClientRect().top).toBeGreaterThanOrEqual(field.getBoundingClientRect().bottom);
-    } else {
-      expect(field.getBoundingClientRect().right).toBeCloseTo(reset.getBoundingClientRect().left - gap, 1);
-    }
+    // The box the field rests in, and the picker wakes in.
+    const field = screen.getByRole('group', {name: label, exact: true}).element().parentElement!;
+    // Reset ends its label row, the first row of the control.
+    const control = reset.closest('div')!.parentElement!.parentElement!;
+    expect(field.getBoundingClientRect().left).toBe(control.getBoundingClientRect().left);
+    expect(field.getBoundingClientRect().right).toBe(control.getBoundingClientRect().right);
+    expect(reset.getBoundingClientRect().bottom).toBeLessThanOrEqual(field.getBoundingClientRect().top);
+    expect(reset.getBoundingClientRect().right).toBe(control.getBoundingClientRect().right);
     const before = field.getBoundingClientRect().width;
     await userEvent.click(screen.getByRole('button', {name: `Calendar ${label}`}));
     await expect.element(screen.getByRole('dialog')).toBeVisible();

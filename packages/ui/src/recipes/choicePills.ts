@@ -1,5 +1,6 @@
 import {defineSlotRecipe} from '@pandacss/dev';
 
+import {CONTROL_HEAD} from '#/recipes/controlHead.ts';
 import {SWATCH_COLOR_VAR} from '#/theme/controlVars.ts';
 
 /*
@@ -27,13 +28,14 @@ export const choicePillsRecipe = defineSlotRecipe({
       // Faded as a whole, so it reads as unavailable on a touch screen too.
       _disabled: {opacity: 'disabled'}
     },
-    // A legend sits outside its fieldset's grid, so it carries the gap to the pills itself.
+    // An author control's label row. A legend sits outside its fieldset's grid, so it carries the gap
+    // to the pills itself.
     legend: {
-      fontFamily: 'code',
-      fontSize: 'authorControl',
-      color: 'text',
+      ...CONTROL_HEAD,
+      width: '100%',
       padding: '0',
-      marginBlockEnd: 'authorControl.name'
+      marginBlockEnd: 'authorControl.name',
+      _pointerCoarse: {marginBlockEnd: 'authorControl.coarseGap'}
     },
     pills: {
       display: 'flex',

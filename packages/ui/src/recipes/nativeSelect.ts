@@ -24,8 +24,9 @@ const MENU_TEXT = {
  */
 
 /**
- * The shown words are drawn by us because platforms place a select's own text where they like, some
- * under the chevron. Hidden sizers make the select as wide as its longest option.
+ * A menu as wide as its longest option, or filling its container. The shown words are drawn by us
+ * because platforms place a select's own text where they like, some under the chevron. Hidden sizers
+ * make the select as wide as its longest option.
  */
 export const nativeSelectRecipe = defineSlotRecipe({
   className: 'native-select',
@@ -120,5 +121,19 @@ export const nativeSelectRecipe = defineSlotRecipe({
       pointerEvents: 'none',
       _disabled: {_highContrast: {color: 'text.disabled'}}
     }
-  }
+  },
+  variants: {
+    // `fill` takes the width its container gives, as an author's control fills its column.
+    sizing: {
+      content: {},
+      fill: {
+        holder: {display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)'},
+        // As tall as a text field, so it shares its neighbours' edges.
+        select: {height: 'field'}
+      }
+    }
+  },
+  defaultVariants: {sizing: 'content'},
+  // Its components pick the width at run time, which static extraction can't see.
+  staticCss: ['*']
 });

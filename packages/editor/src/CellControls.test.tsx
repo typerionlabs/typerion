@@ -10,6 +10,7 @@ import type {Locator} from 'vitest/browser';
 import {AppProvider} from '#/AppProvider.tsx';
 import {AppShell} from '#/AppShell.tsx';
 import {CellControls} from '#/CellControls.tsx';
+import {NINE_CONTROLS, RESET_LABELS} from '#/controlSet.fixture.ts';
 import {DraftPage} from '#/DraftPage.tsx';
 import {createMemoryHost} from '#/host.fixture.ts';
 import {renderRunnablePage} from '#/runtimePage.fixture.tsx';
@@ -79,6 +80,48 @@ const DRAWN_CONTROLS: readonly ControlDescriptor[] = [
     value: '2026-01-10T10:00',
     defaultValue: '2026-01-10T10:00',
     timeZone: 'UTC'
+  }
+];
+
+/** A gauge's controls, the kinds the nine controls lack, each in the grid beside others. */
+const GAUGE_CONTROLS: readonly ControlDescriptor[] = [
+  {
+    kind: 'slider',
+    id: 20,
+    label: 'amount',
+    min: 0,
+    max: 100,
+    step: 0.01,
+    value: 40,
+    defaultValue: 40,
+    unit: '%',
+    scale: 'linear',
+    isReversed: false
+  },
+  {kind: 'toggle', id: 21, label: 'Fill the gauge', value: true},
+  {
+    kind: 'choice',
+    id: 22,
+    label: 'ink',
+    options: ['blue', 'orange', 'green', 'red', 'violet'].map(ink => ({
+      value: ink,
+      label: ink,
+      icon: undefined
+    })),
+    value: 'blue'
+  },
+  {kind: 'play', id: 23, label: 'clock', isPlaying: false},
+  {kind: 'button', id: 24, label: 'Random amount', value: 0},
+  {
+    kind: 'choice',
+    id: 25,
+    label: 'Today',
+    options: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map(day => ({
+      value: day,
+      label: day,
+      icon: undefined
+    })),
+    value: 'Wednesday'
   }
 ];
 
@@ -399,8 +442,8 @@ test('a constant chart axis shows its value without an invalid slider', async ()
   const screen = await render(
     <CellControls cellName="chart" controls={[control]} onChange={() => undefined} />
   );
-  await expect.element(screen.getByLabelText('Constant')).toBeDisabled();
-  await expect.element(screen.getByLabelText('Constant')).toHaveValue('5');
+  await expect.element(screen.getByRole('textbox', {name: 'Constant, typed'})).toBeDisabled();
+  await expect.element(screen.getByRole('textbox', {name: 'Constant, typed'})).toHaveValue('5');
 });
 
 test.each([200, 201])('bounds categorical twins at %i options', async count => {
@@ -425,6 +468,127 @@ test.each([200, 201])('bounds categorical twins at %i options', async count => {
   }
 });
 
+test.each([960, 640])(
+  'every control at %i px wide names itself above its field in one face, with Reset in its name row',
+  async width => {
+    const screen = await render(
+      <div style={{width}}>
+        <CellControls cellName="week" controls={NINE_CONTROLS} onChange={() => undefined} />
+      </div>
+    );
+    const items = await readControlItems(screen.getByRole('list', {name: 'Controls of cell week'}));
+    const faces = new Set<string>();
+    for (const {item, label} of items) {
+      const name = within(item, label);
+      faces.add(`${getComputedStyle(name).fontFamily} ${getComputedStyle(name).fontSize}`);
+      const nameBox = name.getBoundingClientRect();
+      // The name's row holds a typed value too, which is the row's, not the field's.
+      const head = name.parentElement!;
+      for (const field of item.querySelectorAll('input:not([type=hidden]), select, textarea, [role=group]')) {
+        if (!field.contains(name) && !head.contains(field) && field.getBoundingClientRect().height > 0) {
+          expect(field.getBoundingClientRect().top).toBeGreaterThanOrEqual(nameBox.bottom);
+        }
+      }
+      const reset = item.querySelector<HTMLElement>('[aria-label^="Reset "]');
+      expect(reset !== null).toBe(RESET_LABELS.includes(label));
+      if (reset !== null) {
+        const resetBox = reset.getBoundingClientRect();
+        expect(resetBox.top + resetBox.height / 2).toBeCloseTo(nameBox.top + nameBox.height / 2, 0);
+        expect(resetBox.right).toBeCloseTo(item.getBoundingClientRect().right, 0);
+      }
+    }
+    expect([...faces]).toHaveLength(1);
+  }
+);
+
+test.each([960, 640, 320])('no control at %i px wide reaches past the columns it spans', async width => {
+  const screen = await render(
+    <div style={{width}}>
+      <CellControls cellName="week" controls={NINE_CONTROLS} onChange={() => undefined} />
+    </div>
+  );
+  const list = screen.getByRole('list', {name: 'Controls of cell week'});
+  const items = await readControlItems(list);
+  const grid = list.element().getBoundingClientRect();
+  const columns = getComputedStyle(list.element()).gridTemplateColumns.split(' ');
+  const column = Number.parseFloat(columns[0]!);
+  for (const {item} of items) {
+    const box = item.getBoundingClientRect();
+    expect(box.right).toBeLessThanOrEqual(grid.right + 0.5);
+    for (const field of item.querySelectorAll<HTMLElement>('input, select, textarea, [role=group]')) {
+      if (checkIsHidden(field)) {
+        continue;
+      }
+      const fieldBox = field.getBoundingClientRect();
+      expect(fieldBox.left).toBeGreaterThanOrEqual(box.left - 0.5);
+      expect(fieldBox.right).toBeLessThanOrEqual(box.right + 0.5);
+    }
+  }
+  const one = items.find(({label}) => label === 'Daily goal')!.item.getBoundingClientRect();
+  expect(one.width).toBeCloseTo(column, 0);
+  if (columns.length === 1) {
+    for (const {item} of items) {
+      expect(item.getBoundingClientRect().left).toBe(grid.left);
+      expect(item.getBoundingClientRect().width).toBe(grid.width);
+    }
+    return;
+  }
+  // A field never fills a wide grid: a text field takes one column, and a few lines at most three.
+  const notes = items.find(({label}) => label === 'Notes')!.item.getBoundingClientRect();
+  expect(notes.width).toBeLessThanOrEqual(3 * column + 2 * readGap(list.element()) + 0.5);
+  expect(one.width).toBeLessThan(grid.width / 2);
+});
+
+test.each([960, 640])(
+  'control names in one grid row share a line at %i px, whatever their kind',
+  async width => {
+    const screen = await render(
+      <div style={{width}}>
+        <CellControls
+          cellName="gauge"
+          controls={[...GAUGE_CONTROLS, ...NINE_CONTROLS]}
+          onChange={() => undefined}
+        />
+      </div>
+    );
+    const list = screen.getByRole('list', {name: 'Controls of cell gauge'});
+    await expect.element(list.getByText('Bar color')).toBeVisible();
+    const rows = new Map<number, DOMRect[]>();
+    const controls = [...GAUGE_CONTROLS, ...NINE_CONTROLS];
+    for (const [index, item] of [...list.element().children].entries()) {
+      const control = controls[index]!;
+      // A button's words are its own, not a name above a field.
+      if (control.kind !== 'button') {
+        const name = within(item as HTMLElement, control.label!).getBoundingClientRect();
+        const top = Math.round(item.getBoundingClientRect().top);
+        rows.set(top, [...(rows.get(top) ?? []), name]);
+      }
+    }
+    expect([...rows.values()].some(names => names.length > 1)).toBe(true);
+    for (const names of rows.values()) {
+      for (const name of names) {
+        expect(name.top).toBe(names[0]!.top);
+        expect(name.bottom).toBe(names[0]!.bottom);
+      }
+    }
+  }
+);
+
+test("a set of pills takes the columns its words need, and a button sits on the fields' line", async () => {
+  const screen = await render(
+    <div style={{width: 960}}>
+      <CellControls cellName="gauge" controls={GAUGE_CONTROLS} onChange={() => undefined} />
+    </div>
+  );
+  const list = screen.getByRole('list', {name: 'Controls of cell gauge'});
+  await expect.element(list.getByText('clock')).toBeVisible();
+  const [, , ink, clock, button] = [...list.element().children].map(item => item.getBoundingClientRect());
+  expect(clock!.top).toBe(ink!.top);
+  expect(clock!.left - ink!.right).toBeCloseTo(readGap(list.element()), 0);
+  // A button has no name above it, so it ends on its neighbours' field line.
+  expect(button!.bottom).toBe(clock!.bottom);
+});
+
 /*
  * Helpers.
  */
@@ -432,4 +596,40 @@ test.each([200, 201])('bounds categorical twins at %i options', async count => {
 /** Waits until `locator`'s text matches `pattern`, as the runtime's answers arrive. */
 async function waitForText(locator: Locator, pattern: RegExp, timeout: number): Promise<void> {
   await vi.waitFor(() => expect(locator.element().textContent).toMatch(pattern), {timeout});
+}
+
+/** Each control's grid item and its author's label, once every control has drawn. */
+async function readControlItems(list: Locator): Promise<{item: HTMLElement; label: string}[]> {
+  await expect.element(list.getByText('Bar color')).toBeVisible();
+  return [...list.element().children].map((item, index) => ({
+    item: item as HTMLElement,
+    label: NINE_CONTROLS[index]!.label!
+  }));
+}
+
+/** The element showing `label` inside `item`, which is the control's name. */
+function within(item: HTMLElement, label: string): HTMLElement {
+  const name = [...item.querySelectorAll<HTMLElement>('label, span, legend')].find(
+    candidate => candidate.childElementCount === 0 && candidate.textContent === label
+  );
+  if (name === undefined) {
+    throw new Error(`The control "${label}" shows no name.`);
+  }
+  return name;
+}
+
+function readGap(list: Element): number {
+  return Number.parseFloat(getComputedStyle(list).columnGap);
+}
+
+/** A form's hidden input, which React Aria clips out of sight inside the control. */
+function checkIsHidden(element: Element | null): boolean {
+  if (element === null) {
+    return false;
+  }
+  const style = getComputedStyle(element);
+  if (style.clipPath !== 'none' || style.clip !== 'auto') {
+    return true;
+  }
+  return checkIsHidden(element.parentElement);
 }

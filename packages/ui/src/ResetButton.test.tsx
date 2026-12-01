@@ -35,11 +35,10 @@ function KeptReset() {
   const [value, setValue] = useState(CHANGED_VALUE);
   return (
     <>
-      <ResetButton name="Mass" isAtDefault={false} className="" isDisabled />
+      <ResetButton name="Mass" isAtDefault={false} isDisabled />
       <ResetButton
         name="Speed"
         isAtDefault={value === DEFAULT_VALUE}
-        className=""
         onReset={() => setValue(DEFAULT_VALUE)}
       />
       <output>{value}</output>

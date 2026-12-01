@@ -28,10 +28,10 @@ type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
 
-/** A narrow line keeps the date and time together, with its zone and reset below. */
+/** A narrow line keeps the date and time together, with its zone below. */
 export const Narrow: Story = {
   render: args => (
-    <div className={css({width: 'pickerField.dateTime'})}>
+    <div className={css({width: 'controlColumn'})}>
       <KeptDateTime {...args} />
     </div>
   )

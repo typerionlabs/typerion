@@ -364,19 +364,22 @@ for (const colorScheme of ['light', 'dark'] as const) {
   });
 }
 
-test('Preview lines up prose, controls and a small table without changing Edit geometry', async ({page}) => {
+test('Preview starts controls and a small table at the card padding without changing Edit geometry', async ({
+  page
+}) => {
   await openNotebookText(page, 'savings.typerion.md', READING_NOTEBOOK);
   const editedTable = page.getByRole('group', {name: 'Table of cell projection', exact: true});
   await expect(editedTable).toBeVisible();
   const editBox = await editedTable.boundingBox();
   await choosePreview(page);
   const prose = page.locator('#cell-intro [data-text-prose] p');
-  const controls = page.locator('#cell-contribution [data-cell-controls]').locator('..');
+  const controls = page.locator('#cell-contribution [data-cell-controls]');
   const table = editedTable.locator('table').locator('..');
   await expect(prose).toBeVisible();
-  const proseBox = (await prose.boundingBox())!;
-  expect((await controls.boundingBox())!.x).toBeCloseTo(proseBox.x, 0);
-  expect((await table.boundingBox())!.x).toBeCloseTo(proseBox.x, 0);
+  // Each cell is a card in the code column, with its sections' content at its padding.
+  const edge = (await controls.boundingBox())!.x;
+  expect((await table.boundingBox())!.x).toBeCloseTo(edge, 0);
+  expect(edge).toBeLessThan((await prose.boundingBox())!.x);
   await page.evaluate(startMeasurement, {
     selectors: ['#cell-intro', '#cell-contribution', '#cell-projection']
   });

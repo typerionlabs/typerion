@@ -9,6 +9,8 @@ import {checkboxRecipe} from './src/recipes/checkbox.ts';
 import {chipRecipe} from './src/recipes/chip.ts';
 import {choicePillsRecipe} from './src/recipes/choicePills.ts';
 import {colorPickerRecipe} from './src/recipes/colorPicker.ts';
+import {controlGridRecipe} from './src/recipes/controlGrid.ts';
+import {controlHeadRecipe} from './src/recipes/controlHead.ts';
 import {copyBlockRecipe} from './src/recipes/copyBlock.ts';
 import {datePickerRecipe} from './src/recipes/datePicker.ts';
 import {dialogRecipe} from './src/recipes/dialog.ts';
@@ -22,7 +24,6 @@ import {numberFieldRecipe} from './src/recipes/numberField.ts';
 import {pageBodyRecipe} from './src/recipes/pageBody.ts';
 import {popoverRecipe} from './src/recipes/popover.ts';
 import {radioGroupRecipe} from './src/recipes/radioGroup.ts';
-import {resetWordRecipe} from './src/recipes/resetWord.ts';
 import {resizeHandleRecipe} from './src/recipes/resizeHandle.ts';
 import {searchFieldRecipe} from './src/recipes/searchField.ts';
 import {sectionNavigationRecipe} from './src/recipes/sectionNavigation.ts';
@@ -143,7 +144,6 @@ export default defineConfig({
       icon: iconRecipe,
       link: linkRecipe,
       pageBody: pageBodyRecipe,
-      resetWord: resetWordRecipe,
       resizeHandle: resizeHandleRecipe,
       skeleton: skeletonRecipe,
       statusDot: statusDotRecipe,
@@ -155,6 +155,8 @@ export default defineConfig({
       checkbox: checkboxRecipe,
       choicePills: choicePillsRecipe,
       colorPicker: colorPickerRecipe,
+      controlGrid: controlGridRecipe,
+      controlHead: controlHeadRecipe,
       datePicker: datePickerRecipe,
       copyBlock: copyBlockRecipe,
       dialog: dialogRecipe,

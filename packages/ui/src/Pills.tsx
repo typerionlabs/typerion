@@ -4,7 +4,7 @@ import type {PillOption} from '#/ChoicePills.tsx';
 import {Icon} from '#/Icon.tsx';
 import {SWATCH_COLOR_VAR} from '#/theme/controlVars.ts';
 import type {ControlAvailability} from '#/types/controls.ts';
-import {choicePills} from '#styled-system/recipes/index.js';
+import {choicePills, controlHead} from '#styled-system/recipes/index.js';
 
 /*
  * Components.
@@ -36,7 +36,9 @@ export function Pills({
   const classes = choicePills();
   return (
     <fieldset className={classes.root} disabled={availability === 'disabled'}>
-      <legend className={classes.legend}>{label}</legend>
+      <legend className={classes.legend}>
+        <span className={controlHead().name}>{label}</span>
+      </legend>
       <div className={classes.pills}>
         {options.map((option, index) => (
           <label className={classes.pill} key={option.value}>

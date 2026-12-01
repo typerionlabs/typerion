@@ -33,11 +33,11 @@ Both captures and the draft update commit in one transaction. Callers save live 
 
 ## Storage and limits
 
-By default, keep at most 25: the newest eight, the oldest and the newest own-work version, if one exists.
-`thinNotebookVersions(versions, {limit})` accepts a store-supplied cap. Omission keeps the existing
-`MAX_NOTEBOOK_VERSIONS = 25` policy. The limit must be a safe integer of at least ten, enough for the
-dense tail and both pins. `createBrowserStore({versionLimit})` accepts the same limit and defaults to 25.
-No production caller opts into a larger browser cap yet.
+Keep at most a store's limit: the newest eight, the oldest and the newest own-work version, if one exists.
+`thinNotebookVersions(versions, {limit})` accepts a store-supplied cap. Omission keeps the
+`MAX_NOTEBOOK_VERSIONS = 25` policy, which a host's server history uses. The limit must be a safe integer
+of at least ten, enough for the dense tail and both pins. `createBrowserStore({versionLimit})` accepts the
+same limit and defaults to `BROWSER_NOTEBOOK_VERSIONS = 50`, so every browser-stored notebook keeps 50.
 The browser prepares its thinning policy before opening a history write transaction, not during ordinary reading.
 
 Choose the newest remaining representative per UTC hour in the last day, day in the last week, or
@@ -92,7 +92,7 @@ Browser quota, profile isolation, cleared site data and eviction still limit rec
 capture and thinning policies at their authoritative write, and wrappers forward the fourth `save`
 argument. These operations retain authored source, not execution memory or archived rendered results.
 
-`@typerionlabs/editor/versions` exports `thinNotebookVersions`, `MAX_NOTEBOOK_VERSIONS`,
+`@typerionlabs/editor/versions` exports `thinNotebookVersions`, `MAX_NOTEBOOK_VERSIONS`, `BROWSER_NOTEBOOK_VERSIONS`,
 `checkShouldCaptureVersion`, `checkHasCaptureIntervalPassed`, `AUTOMATIC_VERSION_INTERVAL_MS`,
 `checkIsSameVersionContent` and `computeNotebookHistoryDigest`, with the history types.
 This entry has no runtime React or browser imports, so a host can apply the same policy at a server write.
