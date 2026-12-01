@@ -618,7 +618,7 @@ function useEditorKeyBindings(): EditorKeyBindings {
           setVim({
             bindings: undefined,
             problem:
-              "Vim couldn't load its key bindings. Reload the page or choose Standard keys in Settings to continue."
+              "Vim couldn't load its key bindings. Reload the page, or turn off Vim key bindings in Settings."
           });
         }
       }

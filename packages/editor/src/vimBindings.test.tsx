@@ -142,7 +142,7 @@ test('a failed Vim load explains recovery and keeps commands out of source', asy
   await expect
     .element(screen.getByRole('alert'))
     .toHaveTextContent(
-      "Vim couldn't load its key bindings. Reload the page or choose Standard keys in Settings to continue."
+      "Vim couldn't load its key bindings. Reload the page, or turn off Vim key bindings in Settings."
     );
   const content = screen.getByRole('textbox', {name: 'Source of cell failed', exact: true});
   await expect.element(content).toHaveAttribute('contenteditable', 'false');

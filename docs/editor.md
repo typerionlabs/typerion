@@ -89,7 +89,7 @@ fragment targets. This reservation stays out of view cells, which own their outp
 
 Vim bindings load without a loading line or announcement. Editors expose `aria-busy` while waiting
 and reject typing until the requested bindings arrive, so normal-mode commands cannot become source.
-A failed load still shows an alert with reload and Standard keys recovery options.
+A failed load still shows an alert that suggests reloading the page or turning off Vim key bindings in Settings.
 
 Python syntax diagnostics on the line being typed wait for the existing 250 ms typing pause.
 Moving the caret to another line or leaving the editor reveals them immediately. Type errors and

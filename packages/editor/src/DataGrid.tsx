@@ -2325,7 +2325,7 @@ function useGridVimResource() {
       active.onFailure = undefined;
       active.onTurn = undefined;
       onProblem(
-        "Vim couldn't load its shared register. No waiting row commands were applied. Reload the page or choose Standard keys to continue."
+        "Vim couldn't load its shared register. No waiting row commands were applied. Reload the page, or turn off Vim key bindings in Settings."
       );
       discardVimRegisterTurns(active);
     };
@@ -2372,7 +2372,9 @@ function useGridVimResource() {
   ): 'queued' | 'unavailable' {
     const work = getWork(context);
     if (work.isFailed) {
-      onProblem("Vim's shared register is unavailable. Reload the page or choose Standard keys to continue.");
+      onProblem(
+        "Vim's shared register is unavailable. Reload the page, or turn off Vim key bindings in Settings."
+      );
       return 'unavailable';
     }
     onProblem(undefined);
