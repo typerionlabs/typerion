@@ -13,17 +13,14 @@ type SweepStrength = 'faint' | 'moderate' | 'present';
 /** How present the sweep is: `faint` is barely there, `moderate` quiet, and `present` a little more. */
 const SWEEP_STRENGTH: SweepStrength = 'moderate';
 
-/** Shows nothing until work outlasts the delay, so a quick update never flashes. */
-const APPEAR = 'ty-appear token(durations.0) linear token(durations.sweep.delay) forwards';
-
 /*
  * Recipes.
  */
 
 /**
  * A highlight that sweeps along a line while slow work runs, laid over a divider that is already there,
- * so it takes no room. It runs while `data-active` is set. Under reduced motion the line takes the
- * highlight's tint instead, and nothing moves.
+ * so it takes no room. It runs while `data-active` is set, which `SweepLine` sets only once work outlasts
+ * its delay. Under reduced motion the line takes the highlight's tint instead, and nothing moves.
  */
 export const sweepLineRecipe = defineRecipe({
   className: 'sweep-line',
@@ -44,10 +41,8 @@ export const sweepLineRecipe = defineRecipe({
       transform: 'translateX(-100%)'
     },
     '&[data-active]': {
-      animation: APPEAR,
-      _after: {
-        animation: 'ty-sweep token(durations.sweep.pass) ease-in-out token(durations.sweep.delay) infinite'
-      },
+      opacity: 'visible',
+      _after: {animation: 'ty-sweep token(durations.sweep) ease-in-out infinite'},
       _motionReduce: {
         backgroundColor: `sweep.${SWEEP_STRENGTH}`,
         _after: {animation: 'none'}

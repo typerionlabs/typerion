@@ -1,5 +1,6 @@
 import '#/index.css';
-import {expect, test} from 'vitest';
+import {SWEEP_DELAY_MS} from '@typerionlabs/ui';
+import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 
 import {idleRuntime} from '#/notebookArticle.fixture.tsx';
@@ -535,31 +536,40 @@ test('a running result shows no words, keeps what a screen reader hears, and swe
   );
   const output = screen.getByRole('region', {name: 'Output of cell plot'});
   await expect.element(output).toBeVisible();
-  const line = output.element().querySelector<HTMLElement>('[data-output-sweep]')!;
+  const line = output.element().querySelector<HTMLElement>('[data-sweep-line]')!;
   const box = output.element().getBoundingClientRect();
-  runtime.runs.update(run => ({...run, cells: new Map([['plot', {...finished, status: 'running'}]])}));
-  await expect
-    .element(output)
-    .toHaveAccessibleDescription('The previous output stays visible while this cell runs.');
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const setRun = async (run: CellRun): Promise<void> => {
+    runtime.runs.update(current => ({...current, cells: new Map([['plot', run]])}));
+    await waitForPaint();
+  };
+  // An update that ends before the delay shows nothing at all.
+  await setRun({...finished, status: 'running'});
+  await advanceAndPaint(SWEEP_DELAY_MS - 1);
+  expect(line.hasAttribute('data-active')).toBe(false);
+  await setRun({...finished, completedRevision: 2});
+  await advanceAndPaint(SWEEP_DELAY_MS);
+  expect(line.hasAttribute('data-active')).toBe(false);
+  expect(getComputedStyle(line).opacity).toBe('0');
+  // A slow one sweeps once it outlasts the delay, with no words and the same description as before.
+  await setRun({...finished, completedRevision: 2, status: 'running'});
+  expect(output.element()).toHaveAccessibleDescription(
+    'The previous output stays visible while this cell runs.'
+  );
   expect(output.element().textContent).not.toContain('Updating');
   expect(output.element().querySelector('[data-output-label]')).toBeNull();
-  expect(output.element().getBoundingClientRect()).toEqual(box);
-  // The sweep's own clock: nothing shows until the delay has passed, then it does.
-  const delay = readDelayMs('--ty-durations-sweep-delay');
-  const appear = line
-    .getAnimations()
-    .find(animation => (animation as CSSAnimation).animationName === 'ty-appear')!;
-  appear.pause();
-  appear.currentTime = delay - 1;
-  expect(getComputedStyle(line).opacity).toBe('0');
-  appear.currentTime = delay + 1;
+  await advanceAndPaint(SWEEP_DELAY_MS - 1);
+  expect(line.hasAttribute('data-active')).toBe(false);
+  await advanceAndPaint(1);
+  expect(line.hasAttribute('data-active')).toBe(true);
   expect(getComputedStyle(line).opacity).toBe('1');
-  appear.play();
-  // An update that ends before the delay leaves nothing to see.
-  runtime.runs.update(run => ({...run, cells: new Map([['plot', {...finished, completedRevision: 2}]])}));
-  await expect.poll(() => line.getAnimations({subtree: true}).length).toBe(0);
-  expect(getComputedStyle(line).opacity).toBe('0');
   expect(line.getBoundingClientRect().height).toBeLessThanOrEqual(2);
+  expect(output.element().getBoundingClientRect()).toEqual(box);
+  await setRun({...finished, completedRevision: 3});
+  expect(line.hasAttribute('data-active')).toBe(false);
 });
 
 /*
@@ -588,6 +598,18 @@ function readBorderedDescendants(section: HTMLElement): string[] {
     .map(element => element.className);
 }
 
+/** Lets React commit what the last change scheduled, and the page paint it. */
+async function waitForPaint(): Promise<void> {
+  await new Promise(resolve => requestAnimationFrame(resolve));
+  await new Promise(resolve => requestAnimationFrame(resolve));
+}
+
+/** @sideEffect Moves fake time on by `ms`, then waits for the page to paint. */
+async function advanceAndPaint(ms: number): Promise<void> {
+  await vi.advanceTimersByTimeAsync(ms);
+  await waitForPaint();
+}
+
 /** Where each element sits, to the pixel. */
 function readBoxes(elements: readonly Element[]): readonly string[] {
   return elements.map(element => {
@@ -608,17 +630,6 @@ function readCssPx(value: string): number {
   const width = probe.getBoundingClientRect().width;
   probe.remove();
   return width;
-}
-
-/** A duration token in milliseconds. */
-function readDelayMs(variable: string): number {
-  const text = getComputedStyle(document.documentElement).getPropertyValue(variable).trim();
-  const probe = document.createElement('div');
-  probe.style.transitionDuration = text;
-  document.body.append(probe);
-  const seconds = Number.parseFloat(getComputedStyle(probe).transitionDuration);
-  probe.remove();
-  return seconds * 1000;
 }
 
 function readSectionKind(section: HTMLElement): string {

@@ -1,5 +1,5 @@
 import type {CellLanguage} from '@typerionlabs/format';
-import {announce} from '@typerionlabs/ui';
+import {announce, SweepLine} from '@typerionlabs/ui';
 import {useEffect, useId, useRef} from 'react';
 import type {ReactNode} from 'react';
 
@@ -7,7 +7,6 @@ import {HELD_OUTPUT} from '#/lib/controlAnchors.ts';
 import type {CellRun, CellTurn} from '#/runStates.ts';
 import type {PreparedTemplate} from '#/types/reader.ts';
 import {css, cx} from '#styled-system/css/index.js';
-import {sweepLine} from '#styled-system/recipes/index.js';
 
 /*
  * Types.
@@ -95,19 +94,12 @@ export function OutputFrame({
   );
 }
 
-/** The line a slow run sweeps, on a reader's card, unseen until a run outlasts its delay. */
+/** The line a slow run sweeps, on a reader's card. */
 function OutputSweep({sweep}: {readonly sweep: 'none' | 'resting' | 'running'}) {
   if (sweep === 'none') {
     return undefined;
   }
-  return (
-    <span
-      className={cx(sweepLine(), sweepPlace)}
-      data-active={sweep === 'running' ? '' : undefined}
-      aria-hidden="true"
-      data-output-sweep
-    />
-  );
+  return <SweepLine isRunning={sweep === 'running'} className={sweepPlace} />;
 }
 
 /*

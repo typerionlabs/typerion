@@ -333,7 +333,6 @@ export const tokens = defineTokens({
     140: {value: '140ms'},
     150: {value: '150ms'},
     180: {value: '180ms'},
-    300: {value: '300ms'},
     800: {value: '800ms'},
     2000: {value: '2s'}
   },
@@ -901,9 +900,9 @@ export const semanticTokens = defineSemanticTokens({
     pulse: {value: '{durations.2000}'},
     // How long a spinner or a busy dim waits, so a quick wait shows nothing.
     appearDelay: {value: '{durations.150}'},
-    // How long a busy sweep waits, past an ordinary rerun as a slider moves, so a quick update shows
-    // nothing. A pass across its line, slow enough to stay quiet. Neither is motion, so both stay.
-    sweep: {delay: {value: '{durations.300}'}, pass: {value: '{durations.2000}'}}
+    // A busy sweep's pass across its line, slow enough to stay quiet. It isn't motion a reader asks to
+    // keep, so reduced motion swaps the sweep for a tint rather than shortening it.
+    sweep: {value: '{durations.2000}'}
   },
   opacity: {
     hidden: {value: '{opacity.0}'},
