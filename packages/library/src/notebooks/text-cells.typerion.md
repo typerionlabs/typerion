@@ -7,8 +7,9 @@ preview: "formulas"
 
 <!-- cell intro -->
 Write Markdown text cells with live values from earlier cells.
-These examples assume you know how to export a TypeScript value, as in [TypeScript imports](/examples/typescript-imports).
 Move **Radius** to change the circle's radius and area in the text and formula.
+The slider is an exported TypeScript value, as in [TypeScript imports](/examples/typescript-imports).
+Each example shows its Markdown source above the rendered text.
 
 ```ts {#circle read="code output"}
 import {slider} from 'typerion:input';
@@ -19,34 +20,24 @@ export const area = computed(() => Math.round(Math.PI * radius.get() ** 2 * 10) 
 ```
 
 <!-- cell markdown {read="code output"} -->
-## Read the result
+## Markdown
 
-### Markdown
-
-Each example shows its Markdown source above the rendered text.
 Use **bold**, *italic*, `code`, [links](https://commonmark.org) and lists:
 
-- One item
-- Another
+- A dash starts a list item.
+- Raw HTML shows as text, so format with Markdown instead.
 
 <!-- cell values {read="code output"} -->
-## Use it in another cell
+## Live values
 
-### Live values
-
-Write `${cell.<name>.<export>}` to show an export from an earlier cell.
+Write `${cell.<name>.<export>}` to show an export from a cell above this one.
 Convert only the cell name to camel case: `by-day` becomes `byDay`, while an export such as `day_count` stays unchanged.
 
 The `circle` cell exports `radius` and `area`.
 A circle of radius ${cell.circle.radius} cm has an area of ${cell.circle.area} cm².
 
-## Try a change
-
-Move **Radius** and compare the sentence above with the formula below.
-Both follow the same exported values.
-
 <!-- cell formulas {read="code output"} -->
-### Formulas
+## Formulas
 
 Put LaTeX between single dollar signs for an inline formula, such as $A = \pi r^2$.
 Use double dollar signs for a formula on its own line.
@@ -67,11 +58,6 @@ A footnote[^aside] is numbered and listed below the cell that defines it.
 Write `[^aside]:` followed by the note's text.
 
 [^aside]: A note keeps supporting detail out of the main sentence.
-
-## Limits
-
-A live value must refer to a cell above the text cell.
-Raw HTML appears as text rather than rendered elements.
 
 ```bibtex {.references}
 @misc{oeisPi,
