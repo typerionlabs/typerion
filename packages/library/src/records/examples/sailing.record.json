@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "notebookHash": "4e562ebb778dc568754066305187795273df1273ccb88ff74ce5602736f8df36",
-  "frameCssHash": "44df0da1753ef0bf888fcf64fb0f6e786a8937375d099f12abd98215385fc286",
+  "notebookHash": "86decde77e14cd3179e172014bc3106511e17db60c46236fb373e4a0891499cf",
+  "frameCssHash": "f1b218b3af1db688a287d4a6296870e465060b4c2202e08d3854f978d5572cd6",
   "cells": [
     [
       "vectors",
@@ -233,13 +233,43 @@
             "label": "push on the sail"
           }
         ],
-        "caption": "Use Heading off the wind to point the bow. Wind arrows and water dots show the flow past the boat. The orange arrow shows the sail’s push, mostly sideways at upwind headings.",
+        "caption": "Wind arrows and water dots show the flow past the boat.",
         "readout": "the wind's push on the sail points 73° off the bow",
         "sizing": {
           "view": [
             {
               "fromWidth": 200,
               "height": 167,
+              "slope": 0.8125
+            },
+            {
+              "fromWidth": 212,
+              "height": 176.75,
+              "slope": 4.0625
+            },
+            {
+              "fromWidth": 216,
+              "height": 193,
+              "slope": -2.4375
+            },
+            {
+              "fromWidth": 220,
+              "height": 183.25,
+              "slope": 0.8125
+            },
+            {
+              "fromWidth": 228,
+              "height": 189.75,
+              "slope": -5.6875
+            },
+            {
+              "fromWidth": 232,
+              "height": 167,
+              "slope": 7.3125
+            },
+            {
+              "fromWidth": 236,
+              "height": 196.25,
               "slope": 0.8125
             },
             {
@@ -307,7 +337,7 @@
             "label": "the water, as the hull meets it"
           }
         ],
-        "caption": "Across the boat, the sail and keel forces cancel. The green arrow shows the sail’s push along the boat. Hull drag, not drawn, balances it at a steady speed.",
+        "caption": "The red and purple arrows cancel. Hull drag, not drawn, balances the green one.",
         "readout": "push along the boat: 29% of the sail's push",
         "sizing": {
           "view": [
@@ -367,7 +397,7 @@
         "exports": [
           {
             "name": "keelSentence",
-            "preview": "\"At 45° off the wind the forward component drives the boat despite the larger sideways force. Its steady speed is where…"
+            "preview": "\"At 45° off the wind the sideways push is the larger, yet the smaller forward part still drives the boat.\""
           }
         ],
         "controls": []
@@ -379,7 +409,7 @@
         "logs": [],
         "omittedLogs": 0,
         "text": [
-          "At 45° off the wind the forward component drives the boat despite the larger sideways force. Its steady speed is where hull drag balances that forward component."
+          "At 45° off the wind the sideways push is the larger, yet the smaller forward part still drives the boat."
         ],
         "status": "finished",
         "exports": [],
@@ -391,7 +421,7 @@
       {
         "logs": [],
         "omittedLogs": 0,
-        "caption": "A zigzag route to the harbor at the selected Tack angle. The faint line shows the planned course, and the solid line shows the part sailed so far.",
+        "caption": "The faint line is the planned course. The solid line is the part sailed so far.",
         "readout": "0 s",
         "sizing": {
           "view": [
@@ -489,7 +519,7 @@
         "exports": [
           {
             "name": "courseSentence",
-            "preview": "\"At 50° the model puts the harbor 17 seconds away, sooner than at any other whole-degree angle.\""
+            "preview": "\"At 50° the boat makes the harbor in 17 seconds, sooner than at any other whole degree.\""
           }
         ],
         "controls": []
@@ -501,7 +531,7 @@
         "logs": [],
         "omittedLogs": 0,
         "text": [
-          "At 50° the model puts the harbor 17 seconds away, sooner than at any other whole-degree angle."
+          "At 50° the boat makes the harbor in 17 seconds, sooner than at any other whole degree."
         ],
         "status": "finished",
         "exports": [],
@@ -527,13 +557,43 @@
             "label": "push on the sail"
           }
         ],
-        "caption": "The autopilot alternates upwind legs and turns through the wind to reach the harbor. Drag on the water to steer, then choose Autopilot under Helm to return control.",
+        "caption": "Drag on the water to steer.",
         "readout": "beating upwind, gaining ground",
         "sizing": {
           "view": [
             {
               "fromWidth": 200,
               "height": 216.5,
+              "slope": 1.09375
+            },
+            {
+              "fromWidth": 212,
+              "height": 229.625,
+              "slope": 5.46875
+            },
+            {
+              "fromWidth": 216,
+              "height": 251.5,
+              "slope": -3.28125
+            },
+            {
+              "fromWidth": 220,
+              "height": 238.375,
+              "slope": 1.09375
+            },
+            {
+              "fromWidth": 228,
+              "height": 247.125,
+              "slope": -7.65625
+            },
+            {
+              "fromWidth": 232,
+              "height": 216.5,
+              "slope": 9.84375
+            },
+            {
+              "fromWidth": 236,
+              "height": 255.875,
               "slope": 1.09375
             },
             {
