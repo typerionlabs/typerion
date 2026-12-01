@@ -418,27 +418,11 @@ export const semanticTokens = defineSemanticTokens({
     // White on every scheme and in forced colors, since it rings a color the reader picks, not the page.
     colorThumb: {value: computeSchemeModes(() => '{colors.light.surface}', '{colors.light.surface}')},
     code: {bg: computeRole('codeBg'), text: computeRole('codeText')},
-    // The highlight that sweeps a divider while slow work runs, at each strength. Forced colors use the
-    // system's highlight.
+    // The highlight that sweeps a divider while slow work runs, at each strength.
     sweep: {
-      faint: {
-        value: computeSchemeModes(
-          ref => computeMix(ref('accent'), SWEEP_PERCENT.faint),
-          '{colors.system.highlight}'
-        )
-      },
-      moderate: {
-        value: computeSchemeModes(
-          ref => computeMix(ref('accent'), SWEEP_PERCENT.moderate),
-          '{colors.system.highlight}'
-        )
-      },
-      present: {
-        value: computeSchemeModes(
-          ref => computeMix(ref('accent'), SWEEP_PERCENT.present),
-          '{colors.system.highlight}'
-        )
-      }
+      faint: ACCENT_ROLES.sweepFaint,
+      moderate: ACCENT_ROLES.sweepModerate,
+      present: ACCENT_ROLES.sweepPresent
     },
     avatar: {guest: computeRole('codeBg')},
     success: computeRole('success'),
@@ -1018,6 +1002,10 @@ function computeAccentRoles(refs: RoleRefs) {
         refs
       )
     },
+    // Forced colors draw the sweep in the system's highlight.
+    sweepFaint: {value: computeSweepModes(SWEEP_PERCENT.faint, refs)},
+    sweepModerate: {value: computeSweepModes(SWEEP_PERCENT.moderate, refs)},
+    sweepPresent: {value: computeSweepModes(SWEEP_PERCENT.present, refs)},
     haloHover: {value: computeHaloModes(HALO_PERCENT.hover, refs)},
     haloPressed: {value: computeHaloModes(HALO_PERCENT.pressed, refs)},
     ringAccent: {value: computeSchemeModes(ref => `inset 0 0 0 2px ${ref('accent')}`, 'none', refs)}
@@ -1036,7 +1024,8 @@ function computeAccentTheme(roles: ReturnType<typeof computeAccentRoles>) {
         dropTint: roles.dropTint,
         selection: roles.selection,
         toggle: {track: {onHover: roles.toggleOnHover}},
-        calendar: {pressed: roles.calendarPressed, between: roles.calendarBetween}
+        calendar: {pressed: roles.calendarPressed, between: roles.calendarBetween},
+        sweep: {faint: roles.sweepFaint, moderate: roles.sweepModerate, present: roles.sweepPresent}
       },
       shadows: {
         halo: {hover: roles.haloHover, pressed: roles.haloPressed},
@@ -1044,6 +1033,10 @@ function computeAccentTheme(roles: ReturnType<typeof computeAccentRoles>) {
       }
     }
   };
+}
+
+function computeSweepModes(percent: number, refs: RoleRefs) {
+  return computeSchemeModes(ref => computeMix(ref('accent'), percent), '{colors.system.highlight}', refs);
 }
 
 function computeSchemeModes(
