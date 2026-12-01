@@ -80,7 +80,10 @@ export default defineConfig({
       '@typerionlabs/editor > @typerionlabs/compiler > @typerionlabs/python > @lezer/python',
       '@typerionlabs/editor > @typerionlabs/compiler > @typerionlabs/python > fflate',
       '@typerionlabs/editor > @typerionlabs/format > es-module-lexer/js',
-      '@typerionlabs/editor > @typerionlabs/format > katex'
+      '@typerionlabs/editor > @typerionlabs/format > katex',
+      // The reader island's test page paints its notebook in the browser, as a host's server would.
+      'react-dom/server',
+      'react-dom/static'
     ]
   },
   plugins: [

@@ -56,6 +56,9 @@ const SERVER_MODULES: readonly RegExp[] = [
 const RECORDER_MODULES = /\/packages\/runtime\/src\/recording(?:Capture|Codec)\.ts$/;
 /** Settings opens on intent, never as part of an article's first load. */
 const SETTINGS_MODULES = /\/packages\/(?:editor\/src\/SettingsDialog|ui\/src\/SectionNavigation)\.tsx$/;
+/** What a live reader needs, which an island's host leaves to the island's own chunk. */
+const ISLAND_READER_MODULES =
+  /\/packages\/(?:editor\/src\/(?:NotebookReader|NotebookArticle|ReadCell|CellControls)\.tsx|runtime\/src\/|ui\/src\/)/;
 const ARTICLE_ENTRY = fileURLToPath(new URL('../../../packages/editor/src/LibraryPage.tsx', import.meta.url));
 /** The library's own page, which a published notebook's reader never shows. */
 const LIBRARY_PAGE = /\/packages\/editor\/src\/LibraryPage\.tsx$/;
@@ -122,6 +125,21 @@ test(
       moduleId => SETTINGS_MODULES.test(moduleId) || SERVER_MODULES.some(pattern => pattern.test(moduleId))
     );
     expect(forbidden).toEqual([]);
+  },
+  BUILD_TIMEOUT_MS
+);
+
+test(
+  "a reader island's host loads none of the reader until the island starts",
+  async () => {
+    const entry = fileURLToPath(import.meta.resolve('@typerionlabs/editor/reader-island'));
+    const chunks = await buildReaderChunks(entry, 'standalone');
+    const firstLoad = readReaderModules(chunks, entry, 'firstLoad');
+    const deferred = readReaderModules(chunks, entry, 'deferred');
+    expect([...firstLoad].filter(moduleId => ISLAND_READER_MODULES.test(moduleId))).toEqual([]);
+    expect(
+      [...deferred].filter(moduleId => moduleId.endsWith('/packages/editor/src/NotebookReader.tsx'))
+    ).toHaveLength(1);
   },
   BUILD_TIMEOUT_MS
 );
