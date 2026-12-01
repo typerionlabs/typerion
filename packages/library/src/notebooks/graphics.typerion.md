@@ -7,7 +7,6 @@ preview: "three"
 
 <!-- cell intro -->
 Draw a ring that follows a shared value with Canvas 2D, SVG, PixiJS or three.js.
-These examples assume you know TypeScript, HTML and CSS, plus the drawing API you want to use.
 Move **Level** to change the filled percentage in all four rings.
 
 ## A shared signal
@@ -27,7 +26,6 @@ export const level = slider({label: 'Level', min: 0, max: 100, value: 64, step: 
 
 `canvas` calls your drawing function again when a signal read inside it changes.
 Typerion supplies the drawing dimensions and theme colors, clears the canvas and handles pixel density.
-The callback paints the faint track first, then the filled arc.
 
 The view shell is the HTML and CSS attached to a code cell.
 Open **HTML** to see its `<canvas data-view>` element, then **CSS** to see its sizing.
@@ -207,7 +205,6 @@ canvas {
 
 The same `level`, `size` and `theme` signals update a 3D scene with a camera and lights.
 An `effect` rebuilds the filled arc and renders the scene when any of those signals changes.
-Drag the ring to turn it, then scroll over it to zoom.
 `ArcballControls` renders the scene again when the camera moves.
 
 ```ts {#three read="code output"}
@@ -300,14 +297,14 @@ canvas:active {
 
 Choose **Edit a copy** to enter Edit mode.
 In the Canvas 2D cell, change `TRACK_ALPHA` from `0.15` to `0.3` and run that cell.
-Only the blue ring's faint track becomes darker.
+Only the blue ring's faint track turns more solid.
 Move **Level** again to check that all four drawings still follow it.
 
 ## Limits
 
 Canvas 2D and SVG need no imported drawing package.
 PixiJS and three.js use WebGL in these examples, so they need a browser with WebGL available.
-These examples handle canvas sizing and renderer cleanup explicitly rather than using the `canvas` helper.
+The PixiJS and three.js examples handle canvas sizing and renderer cleanup explicitly rather than using the `canvas` helper.
 
 ```toml {.lock}
 [npm]
