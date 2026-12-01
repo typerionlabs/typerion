@@ -301,6 +301,9 @@ controlled value, including a cleared field, and retires the captured value afte
 `NativeSelect` adopts an early choice, and native buttons adopt an early press once.
 Controls disabled at hydration discard captured input, so enabling them needs a fresh interaction.
 A native button also stops replay if adopting an earlier press disables it.
+The head script also records whether an adopted button press came from a pointer or an activation
+key. `EarlyButton` restores that mode through React Aria's `setInteractionModality` during replay,
+after document capture identifies the synthetic click. Unmarked assistive clicks retain virtual input.
 
 `ChoicePills` uses native radios and a string value for one pick. `MultiChoicePills` uses independent
 native checkboxes and a `readonly string[]` value, returning picks in option order. Both take `label`,

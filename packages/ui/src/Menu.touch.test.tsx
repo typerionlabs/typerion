@@ -1,9 +1,10 @@
 import '#/index.css';
 import {expect, test} from 'vitest';
 import {render} from 'vitest-browser-react';
-import {cdp} from 'vitest/browser';
+import {cdp, page} from 'vitest/browser';
 
 import {Button} from '#/Button.tsx';
+import {queryServerElement, renderOnServer} from '#/hydration.fixture.tsx';
 import {Menu, MenuItem, MenuTrigger} from '#/Menu.tsx';
 import {tapFinger} from '#/pointer.fixture.ts';
 
@@ -44,4 +45,21 @@ test('a first touch and an outside hold never give a menu item a keyboard ring',
   }
   await expect.element(screen.getByRole('menu')).not.toBeInTheDocument();
   expect(samples).toEqual({hasRing: false, hasAriaFocus: false});
+});
+
+test('an early touch keeps pointer modality when hydration replays the menu trigger', async () => {
+  const server = renderOnServer(
+    <MenuTrigger>
+      <Button>Notebook</Button>
+      <Menu>
+        <MenuItem>View published</MenuItem>
+      </Menu>
+    </MenuTrigger>
+  );
+  await tapFinger(queryServerElement<HTMLButtonElement>(server.container, 'button'));
+  await server.hydrate();
+  await expect.element(page.getByRole('menu')).toBeVisible();
+  const item = page.getByRole('menuitem', {name: 'View published'}).element();
+  expect(item.hasAttribute('data-focus-visible')).toBe(false);
+  expect(getComputedStyle(item).outlineStyle).toBe('none');
 });

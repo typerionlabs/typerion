@@ -9,10 +9,19 @@ import {useEffect, useEffectEvent} from 'react';
 import type {ControlAvailability} from '#/types/controls.ts';
 
 /*
+ * Types.
+ */
+
+export type EarlyPressModality = 'pointer' | 'keyboard';
+
+type EarlyPress = {pressedAt: string; modality: EarlyPressModality};
+
+/*
  * Constants.
  */
 
 const EARLY_INPUT_KEY = '__typerionEarlyInput';
+const EARLY_PRESS_MODALITY_KEY = '__typerionEarlyPressModalities';
 
 /** Where the page keeps what its code has taken over, on `window`, which the head script then leaves be. */
 const HYDRATED_KEY = '__typerionHydratedInputs';
@@ -24,7 +33,7 @@ export const EARLY_PRESS_ATTRIBUTE = 'data-early-press';
 export const EARLY_RANGE_TOUCH_ATTRIBUTE = 'data-early-range-touch';
 
 /** The script for the page's `<head>`. It's inline so it runs before the first control can take input. */
-export const EARLY_INPUT_SCRIPT = `(${installEarlyInputCapture.toString()})(${JSON.stringify(EARLY_INPUT_KEY)}, ${JSON.stringify(HYDRATED_KEY)}, ${JSON.stringify(EARLY_PRESS_ATTRIBUTE)}, ${JSON.stringify(EARLY_RANGE_TOUCH_ATTRIBUTE)});`;
+export const EARLY_INPUT_SCRIPT = `(${installEarlyInputCapture.toString()})(${JSON.stringify(EARLY_INPUT_KEY)}, ${JSON.stringify(HYDRATED_KEY)}, ${JSON.stringify(EARLY_PRESS_ATTRIBUTE)}, ${JSON.stringify(EARLY_RANGE_TOUCH_ATTRIBUTE)}, ${JSON.stringify(EARLY_PRESS_MODALITY_KEY)});`;
 
 /*
  * Hooks.
@@ -79,18 +88,34 @@ export function takeEarlyInput(key: string): string | undefined {
 }
 
 /**
+ * A replayed `.click()` otherwise looks like assistive input to React Aria.
+ * @sideEffect Consumes the original press's input mode.
+ */
+export function takeEarlyPressModality(key: string, pressedAt: string): EarlyPressModality | undefined {
+  const pageWindow = window as unknown as Record<string, Record<string, EarlyPress> | undefined>;
+  const presses = pageWindow[EARLY_PRESS_MODALITY_KEY];
+  const press = presses?.[key];
+  const modality = press?.pressedAt === pressedAt ? press.modality : undefined;
+  if (presses !== undefined) {
+    delete presses[key];
+  }
+  return modality;
+}
+
+/**
  * Listens to `input` and not `change`: a `change` that fires during hydration comes after React has reset
  * the control, and would record the rendered value over the reader's. A slider moved before its code
  * takes it drops its value text, which still names where it was, until the code writes the new one. A
  * button keeps its first press's time, so a press its code hears before adopting that one never hides it.
  * Self-contained, since the head script embeds its source.
- * @sideEffect Writes two records on `window` and registers document listeners.
+ * @sideEffect Writes input records on `window` and registers document listeners.
  */
 function installEarlyInputCapture(
   key: string,
   hydratedKey: string,
   pressAttribute: string,
-  rangeTouchAttribute: string
+  rangeTouchAttribute: string,
+  modalityKey: string
 ): void {
   // Hydration can execute the head script again. Keep the original record and listeners.
   if (Object.hasOwn(window, key)) {
@@ -98,13 +123,22 @@ function installEarlyInputCapture(
   }
   const recorded: Record<string, string> = {};
   const hydrated: Record<string, true> = {};
+  const presses: Record<string, EarlyPress> = {};
+  const keyboardPresses = new WeakSet<Element>();
   const heldTouches = new WeakMap<HTMLInputElement, Set<number>>();
   (window as unknown as Record<string, unknown>)[key] = recorded;
   (window as unknown as Record<string, unknown>)[hydratedKey] = hydrated;
+  (window as unknown as Record<string, unknown>)[modalityKey] = presses;
   const record = (recordKey: string, value: string): void => {
     if (recordKey !== '' && hydrated[recordKey] !== true) {
       recorded[recordKey] = value;
     }
+  };
+  const findButton = (target: EventTarget | null): HTMLButtonElement | undefined => {
+    if (!(target instanceof Element)) {
+      return undefined;
+    }
+    return target.closest<HTMLButtonElement>(`button[${pressAttribute}]`) ?? undefined;
   };
   const checkIsValueField = (
     target: EventTarget | null
@@ -168,17 +202,48 @@ function installEarlyInputCapture(
     true
   );
   document.addEventListener(
+    'keydown',
+    event => {
+      if (event.key !== 'Enter' && event.key !== ' ') {
+        return;
+      }
+      const button = findButton(event.target);
+      if (button !== undefined && !button.matches(':disabled')) {
+        keyboardPresses.add(button);
+      }
+    },
+    true
+  );
+  document.addEventListener(
+    'focusout',
+    event => {
+      if (event.target instanceof Element) {
+        keyboardPresses.delete(event.target);
+      }
+    },
+    true
+  );
+  document.addEventListener(
     'click',
     event => {
-      const button =
-        event.target instanceof Element ? event.target.closest(`button[${pressAttribute}]`) : null;
-      if (button !== null && !button.matches(':disabled')) {
-        if (hydrated[button.id] !== true && button instanceof HTMLButtonElement && button.type === 'submit') {
-          event.preventDefault();
-        }
-        if (recorded[button.id] === undefined) {
-          record(button.id, String(event.timeStamp));
-        }
+      const button = findButton(event.target);
+      if (button === undefined) {
+        return;
+      }
+      const hasKeyboardPress = keyboardPresses.delete(button);
+      if (button.matches(':disabled') || hydrated[button.id] === true) {
+        return;
+      }
+      if (button.type === 'submit') {
+        event.preventDefault();
+      }
+      if (recorded[button.id] !== undefined) {
+        return;
+      }
+      const pressedAt = String(event.timeStamp);
+      record(button.id, pressedAt);
+      if (event.detail > 0 || hasKeyboardPress) {
+        presses[button.id] = {pressedAt, modality: event.detail > 0 ? 'pointer' : 'keyboard'};
       }
     },
     true
