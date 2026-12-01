@@ -1,4 +1,4 @@
-import {Button} from '@typerionlabs/ui';
+import {Button, Icon, renameGlyph} from '@typerionlabs/ui';
 import {useState} from 'react';
 
 import {useApp} from '#/AppProvider.tsx';
@@ -25,6 +25,7 @@ export function EditCopyButton({text}: {readonly text: string}) {
   return (
     <>
       <Button variant="secondary" isPending={copy.isPending} onPress={() => void copy.editCopy()}>
+        <Icon glyph={renameGlyph} size="text" />
         Edit a copy
       </Button>
       <CopyProblem problem={copy.problem} />
