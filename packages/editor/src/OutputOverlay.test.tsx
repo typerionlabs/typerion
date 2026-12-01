@@ -1,6 +1,6 @@
 import '#/index.css';
 import type {PreparedTextTemplate} from '@typerionlabs/format/text-preparation';
-import {announce} from '@typerionlabs/ui';
+import {announce, SWEEP_DELAY_MS} from '@typerionlabs/ui';
 import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 
@@ -8,7 +8,7 @@ import {ArticleProse} from '#/ArticleProse.tsx';
 import {observeDeferredSpeech, recordLiveSpeech} from '#/liveSpeech.fixture.ts';
 import {OutputOverlay} from '#/OutputOverlay.tsx';
 import {readRecordedRun} from '#/recordedRun.ts';
-import {applyRuntimeMessage, NO_RUN} from '#/runStates.ts';
+import {applyRuntimeMessage, holdUnfinishedCells, NO_RUN} from '#/runStates.ts';
 import type {CellRun} from '#/runStates.ts';
 import {renderTextTemplate} from '#/textRendering.ts';
 
@@ -104,6 +104,82 @@ test('a published result is labeled through its first live replacement and a fai
   expect(screen.getByText('110').element().isConnected).toBe(true);
   await screen.rerender(draw(GOOD));
   expect(output.element()).not.toHaveAccessibleDescription();
+});
+
+test('a recorded input move sweeps through engine wait and queueing without words or a second delay', async () => {
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  announce('Ready.');
+  await observeDeferredSpeech();
+  const speech = recordLiveSpeech();
+  onTestFinished(speech.stop);
+  const recorded = RECORDED.cells.get('a')!;
+  const draw = (run: CellRun, turn: 'not queued' | 'queued' = 'not queued') => (
+    <OutputOverlay cellName="a" run={run} turn={turn}>
+      <p>110</p>
+    </OutputOverlay>
+  );
+  const screen = await render(draw(recorded));
+  const output = screen.getByRole('region', {name: 'Output of cell a'}).element();
+  const before = output.getBoundingClientRect().toJSON();
+  const moved = {...recorded, outdated: [{name: 'days', kind: 'changed' as const}]};
+  await screen.rerender(draw(moved));
+  await observeDeferredSpeech();
+  expect(output.querySelector('[data-output-label]')).toBeNull();
+  expect(output).toHaveAccessibleDescription('Input cell days changed since this output was made.');
+  expect(speech.read()).toEqual(['Cell a. Input cell days changed since this output was made.']);
+  const sweep = output.querySelector('[data-sweep-line]')!;
+  expect(sweep).not.toHaveAttribute('data-active');
+  await vi.advanceTimersByTimeAsync(SWEEP_DELAY_MS);
+  expect(sweep).toHaveAttribute('data-active');
+  await screen.rerender(draw(moved, 'queued'));
+  expect(sweep).toHaveAttribute('data-active');
+  expect(output).toHaveAccessibleDescription('The previous output stays visible while this cell runs.');
+  expect(output.querySelector('[data-output-label]')).toBeNull();
+  expect(output.getBoundingClientRect().toJSON()).toEqual(before);
+  await screen.rerender(draw({...moved, status: 'failed', error: 'Engine failed.'}));
+  expect(sweep).not.toHaveAttribute('data-active');
+  expect(output.querySelector('[data-output-label]')).not.toBeNull();
+  expect(output).toHaveAccessibleDescription('The last run failed. This is the previous output.');
+});
+
+test('a recorded result held after a frame loss keeps its words rather than promising an update', async () => {
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const held = holdUnfinishedCells(RECORDED, ['a'], 'frame-lost').cells.get('a')!;
+  const run = {...held, outdated: [{name: 'days', kind: 'changed' as const}]};
+  const screen = await render(
+    <OutputOverlay cellName="a" run={run}>
+      <p>110</p>
+    </OutputOverlay>
+  );
+  const output = screen.getByRole('region', {name: 'Output of cell a'}).element();
+  await vi.advanceTimersByTimeAsync(SWEEP_DELAY_MS);
+  expect(output.querySelector('[data-output-label]')).not.toBeNull();
+  expect(output.querySelector('[data-sweep-line]')).not.toHaveAttribute('data-active');
+  expect(output).toHaveAccessibleDescription('Input cell days changed since this output was made.');
+});
+
+test('an unreachable runtime does not promise a recorded replacement', async () => {
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const run = {...RECORDED.cells.get('a')!, outdated: [{name: 'days', kind: 'changed' as const}]};
+  const screen = await render(
+    <OutputOverlay cellName="a" run={run} runtimeLoad="unreachable">
+      <p>110</p>
+    </OutputOverlay>
+  );
+  const output = screen.getByRole('region', {name: 'Output of cell a'}).element();
+  await vi.advanceTimersByTimeAsync(SWEEP_DELAY_MS);
+  expect(output.querySelector('[data-output-label]')).not.toBeNull();
+  expect(output.querySelector('[data-sweep-line]')).not.toHaveAttribute('data-active');
+  expect(output).toHaveAccessibleDescription('Input cell days changed since this output was made.');
 });
 
 test('prose that no longer shows a retained value is current without another run', async () => {

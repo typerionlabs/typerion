@@ -427,7 +427,11 @@ function HistoryVersionRow({
               {Status !== undefined && <Status draft={draft} versionId={version.id} visit={visit} />}
             </span>{' '}
             <span className={restoredState} id={`${rowId}-state`}>
-              {version.reason === 'revert' ? '· Restored' : undefined}
+              {version.reason === 'revert' && (
+                <>
+                  <span>·</span> <span>Restored</span>
+                </>
+              )}
             </span>
           </span>{' '}
           <span className={rowDetail} data-history-detail>
@@ -617,6 +621,9 @@ const statusSlot = css({
   '&:empty': {display: 'none'}
 });
 const restoredState = css({
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: 'control.gap',
   fontSize: 'note',
   color: 'text.muted',
   flex: 'none',

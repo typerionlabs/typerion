@@ -30,6 +30,8 @@ Callers omitting both identities keep text-only equality.
 Revert checks the save token, captures the current stored source as `before-revert` when it differs
 from the latest entry, then captures the selected source as `revert` and installs it as the draft.
 Both captures and the draft update commit in one transaction. Callers save live edits before reverting.
+The History row's Restored marker identifies that new `revert` capture, not its source or the current
+draft. Several retained rows can therefore carry it.
 
 ## Storage and limits
 

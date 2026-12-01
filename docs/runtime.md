@@ -72,9 +72,11 @@ given that record as `record` shows it before its runtime exists, each frame's b
 height. `readFramePagesText()` from `@typerionlabs/runtime/pages` is the text a host hashes for
 `frameCssHash`.
 
-Recorded results stay unmarked until live results replace them. Result labels load at that handoff,
-without remounting output. Retained live output is marked from captured dependency names and prepared
-prose slots, without loading import or Markdown parsers. Current reader output adds no caption.
+Recorded results stay unmarked until their inputs change or live results replace them. A recorded
+result awaiting its engine or first reach uses the same delayed sweep as a queued or running result,
+without visible changed-input words. Its accessible changed-input description and announcement remain.
+Failure, stopped or held runs, missing files, removed inputs and unrun source changes keep their words.
+Current reader output adds no caption.
 
 A control change made while a record is showing stays visible and reaches the cell after its first
 live run. Chart picks follow the same handoff, using the live chart's binding and accepting only picks
@@ -85,9 +87,9 @@ on a 1200 by 630 card of the page's own surface color, as a PNG and a WebP in ba
 the page shows is the card: a text cell whole, a SQL cell's highlighted query, a data cell's table
 without its search and paging, any other cell its figure, or whole with none. Without one, or when the page doesn't show it, the card is
 the page's first figure, or its first code cell that printed or exported something, or its title and
-summary. Frame edges and rounded clipping are hidden only during capture, so the picture shows
-the content on the card's own surface. It draws on a canvas in the page's own browser, so it needs no
-image library.
+summary. Capture uses the chosen element's bounds, not a page offset. The app's sticky page bar,
+frame edges and rounded clipping are hidden only during capture, so the picture shows the complete
+content on the card's own surface. It draws on a canvas in the page's own browser, so it needs no image library.
 
 `bun run cards:write data-cells sql-cells` reshoots only the named notebooks from
 `TYPERION_CARDS_ORIGIN`, in light and dark, at 1200 and 640 pixels wide. The writer honors each

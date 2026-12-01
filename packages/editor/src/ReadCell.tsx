@@ -207,10 +207,8 @@ function ReadOutput({
   );
   const showsValues = view === undefined && figure === undefined && cellControls === undefined;
   const hasOutput = checkHasReadOutput(cell.language, run, view, figure, cellControls);
-  const inspection = useValueInspection(
-    runtime.onInspectValue,
-    useRunValue(runtime.runs, notebookRun => notebookRun.load)
-  );
+  const runtimeLoad = useRunValue(runtime.runs, notebookRun => notebookRun.load);
+  const inspection = useValueInspection(runtime.onInspectValue, runtimeLoad);
   return (
     <OutputOverlay
       cellName={cell.name}
@@ -218,6 +216,7 @@ function ReadOutput({
       language={cell.language}
       prepared={prepared}
       turn={turn}
+      runtimeLoad={runtimeLoad}
       reason={reason}
       hasOutput={hasOutput}
       className={layout.output}
