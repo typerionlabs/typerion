@@ -1,15 +1,17 @@
 import {defineConfig} from '@playwright/test';
 
+import type {ListingOptions} from './e2e/test.fixture.ts';
 import base, {BASE_URL, BUILT_APP_SPECS, DESKTOP, E2E_PORT} from './playwright.config.ts';
 
 /*
  * Config.
  */
 
-export default defineConfig({
+export default defineConfig<ListingOptions>({
   ...base,
   // Dev dependency warming requests source modules that the built app does not serve.
   globalSetup: undefined,
+  use: {...base.use, listingDelivery: 'held'},
   testMatch: [...BUILT_APP_SPECS, '**/servers.spec.ts', '**/layoutStability.spec.ts'],
   projects: [
     DESKTOP,

@@ -4,7 +4,18 @@ import {cacheTestAssets, reportTestAssets} from '@typerionlabs/config/testAssets
 
 export {expect} from '@playwright/test';
 
-export const test = base.extend(TEST_ASSET_FIXTURES).extend({
+/*
+ * Types.
+ */
+
+export type ListingOptions = {listingDelivery: 'natural' | 'held'};
+
+/*
+ * Config.
+ */
+
+export const test = base.extend(TEST_ASSET_FIXTURES).extend<ListingOptions>({
+  listingDelivery: ['natural', {option: true}],
   context: async ({context}, provide) => {
     await cacheTestAssets({context});
     await context.addInitScript(() => {

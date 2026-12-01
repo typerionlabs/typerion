@@ -1,3 +1,5 @@
+import {createServer} from 'node:http';
+
 import type {Locator, Page} from '@playwright/test';
 
 import {
@@ -231,22 +233,39 @@ test('a new notebook paints its real heading and empty cell without a skeleton',
   }
 });
 
-test('the notebook listing keeps its frame and card grid still from first paint', async ({page}) => {
+test('the notebook listing keeps its frame and card grid still from first paint', async ({
+  page,
+  baseURL,
+  listingDelivery
+}) => {
   await page.addInitScript(startMeasurement, {
     selectors: ['main h1', 'main .ty-card-grid', 'main .ty-card-grid > li:first-child']
   });
-  await gotoHydrated(page, '/');
-  await page.evaluate(() => document.fonts.ready);
-  await page
-    .locator('main .ty-card-grid > li')
-    .first()
-    .locator('img:visible')
-    .evaluateAll(images => Promise.all(images.map(image => (image as HTMLImageElement).decode())));
-  const heading = await page.locator('main h1').boundingBox();
-  const grid = await page.locator('main .ty-card-grid').first().boundingBox();
-  expect(heading!.x).toBe(grid!.x);
-  await settlePaint(page);
-  await expectStable(page);
+  const stream = listingDelivery === 'held' ? await holdListingStream(page, baseURL!) : undefined;
+  try {
+    if (stream === undefined) {
+      await gotoHydrated(page, '/');
+    } else {
+      await page.goto(stream.url, {waitUntil: 'commit'});
+      await page.locator('main .ty-card-grid > li:nth-child(4)').waitFor();
+      await settlePaint(page);
+      stream.release();
+      await waitForHydration(page);
+    }
+    await page.evaluate(() => document.fonts.ready);
+    await page
+      .locator('main .ty-card-grid > li')
+      .first()
+      .locator('img:visible')
+      .evaluateAll(images => Promise.all(images.map(image => (image as HTMLImageElement).decode())));
+    const heading = await page.locator('main h1').boundingBox();
+    const grid = await page.locator('main .ty-card-grid').first().boundingBox();
+    expect(heading!.x).toBe(grid!.x);
+    await settlePaint(page);
+    await expectStable(page);
+  } finally {
+    await stream?.close();
+  }
 });
 
 for (const choice of ['open', 'closed'] as const) {
@@ -872,11 +891,24 @@ test('rechecks keep the status still and Preview keeps its returning cells still
   );
   await settlePaint(page);
   await page.addInitScript(startMeasurement, {selectors: [status, '#cell-first', '#cell-after']});
-  await page.reload();
-  await waitForHydration(page);
-  await expect(page.getByText(/^No type errors · \d+ ms$/)).toBeVisible();
-  await settlePaint(page);
-  await expectStable(page);
+  const opening = Promise.withResolvers<void>();
+  await page.route(/\/(?:DraftPage|NotebookView)(?:\.tsx|-[\w-]+\.js)(?:\?|$)/, async route => {
+    await opening.promise;
+    await route.continue();
+  });
+  try {
+    await page.reload({waitUntil: 'commit'});
+    await expect(page.locator('[data-pending-cells]').getByText(/^No type errors · \d+ ms$/)).toBeVisible();
+    await settlePaint(page);
+    opening.resolve();
+    await waitForHydration(page);
+    // A saved paint keeps the check's words but intentionally has no live role or cell IDs.
+    await expect(page.locator(status).getByText(/^No type errors · \d+ ms$/)).toBeVisible();
+    await settlePaint(page);
+    await expectStable(page);
+  } finally {
+    opening.resolve();
+  }
 });
 
 /*
@@ -981,6 +1013,64 @@ async function captureNotebookPaint(page: Page, stage: string): Promise<void> {
   await page.evaluate(() =>
     document.dispatchEvent(new CustomEvent('typerion:choose-theme', {detail: 'light'}))
   );
+}
+
+/** @sideEffect Serves the real page with its HTML held between the fourth and fifth visible cards. */
+async function holdListingStream(page: Page, origin: string) {
+  const html = await (await fetch(origin)).text();
+  const gridStart = html.indexOf('<ul class="ty-card-grid"');
+  const gridEnd = html.indexOf('</ul>', gridStart);
+  const starts = [...html.slice(gridStart, gridEnd).matchAll(/<li\b/g)];
+  const fifth = starts[4]?.index;
+  if (gridStart < 0 || fifth === undefined) {
+    throw new Error('The listing needs at least five cards to split its HTML.');
+  }
+  const split = gridStart + fifth;
+  const htmlGate = Promise.withResolvers<void>();
+  const codeGate = Promise.withResolvers<void>();
+  await page.route('**/*', async route => {
+    if (route.request().resourceType() === 'script') {
+      await codeGate.promise;
+    }
+    await route.continue();
+  });
+  const server = createServer(async (request, response) => {
+    if (request.url === '/') {
+      response.writeHead(200, {'Content-Type': 'text/html; charset=utf-8'});
+      response.write(html.slice(0, split));
+      await htmlGate.promise;
+      response.end(html.slice(split));
+      return;
+    }
+    const upstream = await fetch(new URL(request.url!, origin));
+    const headers = Object.fromEntries(upstream.headers);
+    delete headers['content-encoding'];
+    delete headers['content-length'];
+    response.writeHead(upstream.status, headers);
+    response.end(Buffer.from(await upstream.arrayBuffer()));
+  });
+  const listening = Promise.withResolvers<void>();
+  server.listen(0, '127.0.0.1', listening.resolve);
+  await listening.promise;
+  const address = server.address();
+  if (address === null || typeof address === 'string') {
+    throw new Error('The listing stream has no TCP address.');
+  }
+  const release = () => {
+    htmlGate.resolve();
+    codeGate.resolve();
+  };
+  return {
+    url: `http://127.0.0.1:${address.port}/`,
+    release,
+    close: async () => {
+      release();
+      const closed = Promise.withResolvers<void>();
+      server.close(() => closed.resolve());
+      server.closeAllConnections();
+      await closed.promise;
+    }
+  };
 }
 
 /** @sideEffect Samples each painted anchor and observes shifts, including ones after a press. */

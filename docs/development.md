@@ -22,6 +22,12 @@ Before measuring a restored notebook's reload paints, wait for both the saved dr
 initial type check. Saving alone does not settle the checker worker's imports. WebKit can report
 navigation-cancelled worker downloads as access-control errors. Keep the console guard strict.
 
+Reload guards wait for the live check line, not matching words anywhere on the page. The inert saved
+paint retains the last check's text but strips live roles and IDs. Hold the draft chunk to exercise
+that interval, then keep sampling the real status and returning cells through the new check.
+The built profile also holds gallery HTML between card rows. The dev profile samples natural
+delivery, keeping Vite's hot-reload connection on its own origin.
+
 Checker recovery specs keep the worker unavailable until the recovery action. A freshly seeded
 notebook can start checking before React's development effect replay replaces its first worker.
 Aborting one request can hit that discarded worker instead of the checker whose status is shown.
