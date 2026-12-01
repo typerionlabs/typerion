@@ -67,6 +67,7 @@ function FrameLayout({
   children,
   homeHref,
   headerLinks,
+  lockup,
   pathname,
   shell
 }: PageFrameProps & {homeHref: string; pathname: string; shell: 'alone' | 'in-shell'}) {
@@ -83,6 +84,7 @@ function FrameLayout({
           status={status}
           shell={shell}
           homeHref={homeHref}
+          lockup={lockup}
         />
         <div className={barEnd({fold: 'none'})}>{headerLinks}</div>
         <BarControls actions={actions} modes={modes} primary={primary} fold={fold} />
@@ -136,8 +138,9 @@ function BarStart({
   titleMenu,
   status,
   shell,
-  homeHref
-}: Pick<PageFrameProps, 'title' | 'barTitle' | 'titleMenu' | 'status'> & {
+  homeHref,
+  lockup
+}: Pick<PageFrameProps, 'title' | 'barTitle' | 'titleMenu' | 'status' | 'lockup'> & {
   shell: 'in-shell' | 'alone';
   homeHref: string;
 }) {
@@ -145,7 +148,7 @@ function BarStart({
     return (
       <div className={barStart}>
         <BarName titleMenu={titleMenu} status={status} />
-        {titleMenu === undefined && <SidebarBrand home={homeHref} />}
+        {titleMenu === undefined && <SidebarBrand home={homeHref} lockup={lockup} />}
       </div>
     );
   }

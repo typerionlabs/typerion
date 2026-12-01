@@ -1,7 +1,7 @@
-import {defineSemanticTokens, defineTokens} from '@pandacss/dev';
+import {defineSemanticTokens, defineThemeContract, defineTokens} from '@pandacss/dev';
 
 import {NARROW, SIDE_PANEL_REM, SIDEBAR_REM} from '#/breakpoints.ts';
-import {MORE_CONTRAST, PALETTE} from '#/palette.ts';
+import {MORE_CONTRAST, ORBIT_ACCENT, PALETTE} from '#/palette.ts';
 import type {ColorScheme, PaletteRole} from '#/palette.ts';
 import {SIDEBAR_DEFAULT_REM, SIDEBAR_MAX_REM, SIDEBAR_MIN_REM} from '#/sidebarSizing.ts';
 import {SLIDER_THUMB_REM} from '#/theme/controlVars.ts';
@@ -24,6 +24,8 @@ type ModeValues = {
 };
 
 type RoleRef = (role: PaletteRole) => TokenRef;
+
+type RoleRefs = (mode: SchemeMode) => RoleRef;
 
 type Contrast = 'normal' | 'more';
 
@@ -355,6 +357,8 @@ export const keyframes = {
   'ty-breathe': {'50%': {opacity: '0.4'}}
 };
 
+const ACCENT_ROLES = computeAccentRoles(computeRoleRef);
+
 /** The roles components style by. Each color has a value in every mode. */
 export const semanticTokens = defineSemanticTokens({
   colors: {
@@ -369,28 +373,14 @@ export const semanticTokens = defineSemanticTokens({
       // for it does.
       disabled: {value: computeSchemeModes(ref => ref('textMuted'), '{colors.system.grayText}')}
     },
-    accent: computeRole('accent'),
-    onAccent: computeRole('onAccent'),
-    accentHover: {
-      value: computeSchemeModes(
-        ref => computeMix(ref('accent'), ACCENT_HOVER_PERCENT),
-        '{colors.system.canvas}'
-      )
-    },
-    focusRing: computeRole('accent'),
+    accent: ACCENT_ROLES.accent,
+    onAccent: ACCENT_ROLES.onAccent,
+    accentHover: ACCENT_ROLES.accentHover,
+    focusRing: ACCENT_ROLES.focusRing,
     // Behind a dialog. Forced colors keep its alpha, so it dims there too.
     scrim: {value: computeSchemeModes(() => '{colors.shade}', '{colors.shade}')},
-    // A file dragged over the field that takes it.
-    dropTint: {
-      value: computeSchemeModes(ref => computeMix(ref('accent'), DROP_TINT_PERCENT), '{colors.system.canvas}')
-    },
-    // Selected text. Forced colors give it the system's own selection color.
-    selection: {
-      value: computeSchemeModes(
-        ref => computeMix(ref('accent'), ACCENT_HOVER_PERCENT),
-        '{colors.system.highlight}'
-      )
-    },
+    dropTint: ACCENT_ROLES.dropTint,
+    selection: ACCENT_ROLES.selection,
     // The thumb is white in either scheme so it shows on both tracks. Forced colors use system colors.
     toggle: {
       track: {
@@ -406,12 +396,7 @@ export const semanticTokens = defineSemanticTokens({
             '{colors.system.canvas}'
           )
         },
-        onHover: {
-          value: computeSchemeModes(
-            ref => `color-mix(in srgb, ${ref('accent')}, ${ref('text')} ${TOGGLE_ON_HOVER_PERCENT}%)`,
-            '{colors.system.highlight}'
-          )
-        }
+        onHover: ACCENT_ROLES.toggleOnHover
       },
       edge: {
         value: computeSchemeModes(
@@ -421,20 +406,7 @@ export const semanticTokens = defineSemanticTokens({
       },
       thumb: {value: computeSchemeModes(() => '{colors.light.surface}', '{colors.system.canvasText}')}
     },
-    calendar: {
-      pressed: {
-        value: computeSchemeModes(
-          ref => computeMix(ref('accent'), CALENDAR_PERCENT.pressed),
-          '{colors.system.highlight}'
-        )
-      },
-      between: {
-        value: computeSchemeModes(
-          ref => computeMix(ref('accent'), CALENDAR_PERCENT.between),
-          '{colors.system.canvas}'
-        )
-      }
-    },
+    calendar: {pressed: ACCENT_ROLES.calendarPressed, between: ACCENT_ROLES.calendarBetween},
     // White on every scheme and in forced colors, since it rings a color the reader picks, not the page.
     colorThumb: {value: computeSchemeModes(() => '{colors.light.surface}', '{colors.light.surface}')},
     code: {bg: computeRole('codeBg'), text: computeRole('codeText')},
@@ -749,7 +721,11 @@ export const semanticTokens = defineSemanticTokens({
     authorControl: {
       name: {value: '{spacing.1}'},
       gap: {value: '{spacing.3}'},
-      coarseGap: {value: '{spacing.valueBox.tapBlock}'}
+      coarseGap: {value: '{spacing.valueBox.tapBlock}'},
+      // A Reset wrapped under typed values clears both their reach and its own finger's reach.
+      coarseReset: {
+        value: 'calc({spacing.valueBox.tapBlock} + ({sizes.touchTarget} - {sizes.control.sm}) / 2)'
+      }
     },
     // `caret` is room after a typed value's last digit, where WebKit otherwise draws its caret over it.
     // `tapBlock` and `tapInline` reach a finger's size past its digits.
@@ -875,13 +851,10 @@ export const semanticTokens = defineSemanticTokens({
     },
     colorThumb: {value: '{shadows.darkEdge}'},
     swatchRing: {value: computeSchemeModes(ref => `0 0 0 1px ${ref('page')}`, 'none')},
-    halo: {
-      hover: {value: computeHaloModes(HALO_PERCENT.hover)},
-      pressed: {value: computeHaloModes(HALO_PERCENT.pressed)}
-    },
+    halo: {hover: ACCENT_ROLES.haloHover, pressed: ACCENT_ROLES.haloPressed},
     ring: {
       border: {value: computeSchemeModes(ref => `inset 0 0 0 1px ${ref('border')}`, 'none')},
-      accent: {value: computeSchemeModes(ref => `inset 0 0 0 2px ${ref('accent')}`, 'none')}
+      accent: ACCENT_ROLES.ringAccent
     }
   },
   zIndex: {
@@ -923,6 +896,26 @@ export const semanticTokens = defineSemanticTokens({
   }
 });
 
+/**
+ * Whole alternative palettes, each set on a page by `data-panda-theme`. `orbit` gives the accent and every
+ * role drawn from it the brand's orbit orange, in every mode.
+ */
+export const themes = {
+  orbit: defineThemeContract(computeAccentTheme(ACCENT_ROLES))({
+    tokens: {
+      colors: {
+        orbit: {
+          light: computeRawColors(ORBIT_ACCENT.light),
+          dark: computeRawColors(ORBIT_ACCENT.dark),
+          lightMore: computeRawColors(ORBIT_ACCENT.lightMore),
+          darkMore: computeRawColors(ORBIT_ACCENT.darkMore)
+        }
+      }
+    },
+    ...computeAccentTheme(computeAccentRoles(computeOrbitRef))
+  })
+};
+
 /*
  * Helpers.
  */
@@ -931,12 +924,94 @@ function computeRawColors(colors: Readonly<Partial<Record<PaletteRole, string>>>
   return Object.fromEntries(Object.entries(colors).map(([role, value]) => [role, {value}]));
 }
 
-function computeRole(role: PaletteRole) {
-  return {value: computeSchemeModes(ref => ref(role), `{colors.system.${FORCED_COLORS[role]}}`)};
+function computeRole(role: PaletteRole, refs: RoleRefs = computeRoleRef) {
+  return {value: computeSchemeModes(ref => ref(role), `{colors.system.${FORCED_COLORS[role]}}`, refs)};
 }
 
-function computeSchemeModes(build: (ref: RoleRef, mode: SchemeMode) => string, forced: string) {
-  const buildMode = (mode: SchemeMode) => build(computeRoleRef(mode), mode);
+/** Every color and shadow drawn from the accent, read through `refs`. */
+function computeAccentRoles(refs: RoleRefs) {
+  return {
+    accent: computeRole('accent', refs),
+    onAccent: computeRole('onAccent', refs),
+    accentHover: {
+      value: computeSchemeModes(
+        ref => computeMix(ref('accent'), ACCENT_HOVER_PERCENT),
+        '{colors.system.canvas}',
+        refs
+      )
+    },
+    focusRing: computeRole('accent', refs),
+    // A file dragged over the field that takes it.
+    dropTint: {
+      value: computeSchemeModes(
+        ref => computeMix(ref('accent'), DROP_TINT_PERCENT),
+        '{colors.system.canvas}',
+        refs
+      )
+    },
+    // Selected text. Forced colors give it the system's own selection color.
+    selection: {
+      value: computeSchemeModes(
+        ref => computeMix(ref('accent'), ACCENT_HOVER_PERCENT),
+        '{colors.system.highlight}',
+        refs
+      )
+    },
+    toggleOnHover: {
+      value: computeSchemeModes(
+        ref => `color-mix(in srgb, ${ref('accent')}, ${ref('text')} ${TOGGLE_ON_HOVER_PERCENT}%)`,
+        '{colors.system.highlight}',
+        refs
+      )
+    },
+    calendarPressed: {
+      value: computeSchemeModes(
+        ref => computeMix(ref('accent'), CALENDAR_PERCENT.pressed),
+        '{colors.system.highlight}',
+        refs
+      )
+    },
+    calendarBetween: {
+      value: computeSchemeModes(
+        ref => computeMix(ref('accent'), CALENDAR_PERCENT.between),
+        '{colors.system.canvas}',
+        refs
+      )
+    },
+    haloHover: {value: computeHaloModes(HALO_PERCENT.hover, refs)},
+    haloPressed: {value: computeHaloModes(HALO_PERCENT.pressed, refs)},
+    ringAccent: {value: computeSchemeModes(ref => `inset 0 0 0 2px ${ref('accent')}`, 'none', refs)}
+  };
+}
+
+/** The accent's roles where `semanticTokens` places them, which is the shape a theme of its own sets. */
+function computeAccentTheme(roles: ReturnType<typeof computeAccentRoles>) {
+  return {
+    semanticTokens: {
+      colors: {
+        accent: roles.accent,
+        onAccent: roles.onAccent,
+        accentHover: roles.accentHover,
+        focusRing: roles.focusRing,
+        dropTint: roles.dropTint,
+        selection: roles.selection,
+        toggle: {track: {onHover: roles.toggleOnHover}},
+        calendar: {pressed: roles.calendarPressed, between: roles.calendarBetween}
+      },
+      shadows: {
+        halo: {hover: roles.haloHover, pressed: roles.haloPressed},
+        ring: {accent: roles.ringAccent}
+      }
+    }
+  };
+}
+
+function computeSchemeModes(
+  build: (ref: RoleRef, mode: SchemeMode) => string,
+  forced: string,
+  refs: RoleRefs = computeRoleRef
+) {
+  const buildMode = (mode: SchemeMode) => build(refs(mode), mode);
   return computeModes({
     light: buildMode({scheme: 'light', contrast: 'normal'}),
     dark: buildMode({scheme: 'dark', contrast: 'normal'}),
@@ -951,6 +1026,14 @@ function computeRoleRef({scheme, contrast}: SchemeMode): RoleRef {
     const hasMore = contrast === 'more' && MORE_CONTRAST[scheme][role] !== undefined;
     return hasMore ? `{colors.${scheme}More.${role}}` : `{colors.${scheme}.${role}}`;
   };
+}
+
+/** The orbit theme's own accent and the text on it, and the palette's every other role. */
+function computeOrbitRef(mode: SchemeMode): RoleRef {
+  const palette = computeRoleRef(mode);
+  const variant = mode.contrast === 'more' ? `${mode.scheme}More` : mode.scheme;
+  return role =>
+    role === 'accent' || role === 'onAccent' ? `{colors.orbit.${variant}.${role}}` : palette(role);
 }
 
 /**
@@ -971,10 +1054,11 @@ function computeTintModes(percent: number) {
   return computeSchemeModes(ref => computeTintLayer(ref('text'), percent), 'none');
 }
 
-function computeHaloModes(percent: number) {
+function computeHaloModes(percent: number, refs: RoleRefs) {
   return computeSchemeModes(
     ref => `0 0 0 6px color-mix(in srgb, ${ref('accent')} ${percent}%, transparent), {shadows.thumb}`,
-    'none'
+    'none',
+    refs
   );
 }
 

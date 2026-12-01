@@ -244,22 +244,7 @@
             {
               "fromWidth": 200,
               "height": 99.422,
-              "slope": 0.42856
-            },
-            {
-              "fromWidth": 532,
-              "height": 241.703,
-              "slope": 2.14453
-            },
-            {
-              "fromWidth": 536,
-              "height": 250.281,
-              "slope": -1.28516
-            },
-            {
-              "fromWidth": 540,
-              "height": 245.141,
-              "slope": 0.42859
+              "slope": 0.42858
             },
             {
               "fromWidth": 696,

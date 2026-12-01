@@ -342,10 +342,11 @@ async function measureFrame(element: Locator): Promise<FrameSizing | undefined> 
   try {
     samples.push(
       ...(await sweepWidths(async width => {
-        await element.evaluate((iframe, pixels) => {
+        const frameWidth = await element.evaluate((iframe, pixels) => {
           (iframe as HTMLIFrameElement).style.width = `${pixels}px`;
+          return iframe.clientWidth;
         }, width);
-        return readSettledHeight(frame);
+        return readSettledHeight(frame, frameWidth);
       }))
     );
   } finally {
@@ -376,30 +377,43 @@ async function refine(measure: (width: number) => Promise<number>, low: number, 
 }
 
 /**
- * A frame's content height once it has held still, unrounded, so the fit sees the line its layout
- * follows. The page rounds up as the frame's own report does.
+ * A frame's content height at `width` once it has held still, unrounded, so the fit sees the line its
+ * layout follows. The page rounds up as the frame's own report does. A frame in another process learns
+ * its new width a few frames after the page sets it, and until then lays out at the width before.
+ * @throws When the frame never takes `width`.
  */
-function readSettledHeight(frame: Frame): Promise<number> {
+function readSettledHeight(frame: Frame, width: number): Promise<number> {
   return frame.evaluate(
-    async ({stillFrames, longestMs, frameMs}) => {
+    async ({frameWidth, stillFrames, longestMs, frameMs}) => {
       const read = (): number => document.documentElement.getBoundingClientRect().height;
+      // A frame the browser has stopped drawing never gets its animation frame, so a timer ends each wait.
+      const waitFrame = () =>
+        new Promise(resolve => {
+          requestAnimationFrame(resolve);
+          setTimeout(resolve, frameMs);
+        });
+      const asked = performance.now();
+      while (window.innerWidth !== frameWidth) {
+        if (performance.now() - asked > longestMs) {
+          throw new Error(
+            `The frame stayed ${window.innerWidth} px wide after it was set to ${frameWidth} px.`
+          );
+        }
+        await waitFrame();
+      }
       const started = performance.now();
       // `let` for the height the frame last held, and how many frames it has held it.
       let last = read();
       let still = 0;
       while (still < stillFrames && performance.now() - started < longestMs) {
-        // A frame the browser has stopped drawing never gets its animation frame, so a timer ends the wait.
-        await new Promise(resolve => {
-          requestAnimationFrame(resolve);
-          setTimeout(resolve, frameMs);
-        });
+        await waitFrame();
         const height = read();
         still = height === last ? still + 1 : 0;
         last = height;
       }
       return last;
     },
-    {stillFrames: STILL_FRAMES, longestMs: SETTLE_LONGEST_MS, frameMs: FRAME_WAIT_MS}
+    {frameWidth: width, stillFrames: STILL_FRAMES, longestMs: SETTLE_LONGEST_MS, frameMs: FRAME_WAIT_MS}
   );
 }
 

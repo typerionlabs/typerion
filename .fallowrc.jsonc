@@ -25,6 +25,9 @@
     // The shared runtime files origin's page, which its build bundles apart from the sandbox pages.
     "packages/runtime/src/runtimeFilesPage/runtime-files.html",
     // The run's host page, which its build bundles for the browser.
-    "packages/run/src/host/host.ts"
+    "packages/run/src/host/host.ts",
+    // The reader island spec's pages, which load these by URL from the dev server.
+    "apps/local/e2e/readerIslandHost.fixture.tsx",
+    "apps/local/e2e/readerIslandPaint.fixture.tsx"
   ]
 }
