@@ -1,6 +1,6 @@
-import {useMediaQuery} from '@typerionlabs/ui';
+import {createLazyPart, useLazyPart, useMediaQuery} from '@typerionlabs/ui';
 import {SIDEBAR_WIDTH} from '@typerionlabs/ui/sidebar-sizing';
-import {lazy, Suspense, useEffect} from 'react';
+import {useEffect, useState} from 'react';
 
 import {connectSidebarPeek} from '#/lib/sidebarPeek.ts';
 import {clampSidebarWidth, computeShouldCollapseSidebar} from '#/lib/sidebarPreference.ts';
@@ -18,8 +18,12 @@ import {
  * Constants.
  */
 
-const ResizeHandle = lazy(() =>
-  import('@typerionlabs/ui/resize-handle').then(module => ({default: module.ResizeHandle}))
+/**
+ * A handle that fails to load, as on a page left open across a deploy, is left out until the sidebar next
+ * shows, rather than taking the page down with it.
+ */
+const RESIZE_HANDLE = createLazyPart(() =>
+  import('@typerionlabs/ui/resize-handle').then(module => module.ResizeHandle)
 );
 
 /*
@@ -39,32 +43,36 @@ export function SidebarInteractions({
   const width = useAppSelector(selectSidebarWidth);
   const isShown = useAppSelector(selectIsSidebarShown);
   const canHover = useMediaQuery('(hover: hover) and (pointer: fine)');
+  const isWanted = isShown && canHover;
+  const [hasFailed, setHasFailed] = useState(false);
+  if (hasFailed && !isWanted) {
+    setHasFailed(false);
+  }
+  const {loaded: ResizeHandle} = useLazyPart(RESIZE_HANDLE, isWanted && !hasFailed, () => setHasFailed(true));
   useEffect(() => {
     dispatch(sidebarPeekClosed());
   }, [currentId, dispatch]);
   useEffect(() => connectSidebarPeek(store, document, preparation), [store, preparation]);
-  if (!isShown || !canHover) {
+  if (ResizeHandle === undefined) {
     return undefined;
   }
   return (
-    <Suspense fallback={undefined}>
-      <ResizeHandle
-        label="Resize sidebar"
-        controls={SIDEBAR_CHROME.sidebarId}
-        value={width}
-        min={SIDEBAR_WIDTH.min}
-        max={SIDEBAR_WIDTH.max}
-        step={SIDEBAR_WIDTH.step}
-        onResize={(next, source) => {
-          dispatch(sidebarResized(clampSidebarWidth(next)));
-          if (source === 'pointer' && computeShouldCollapseSidebar(next)) {
-            dispatch(sidebarToggled());
-            document
-              .querySelector<HTMLElement>('[data-page-bar] [data-sidebar-toggle]')
-              ?.focus({preventScroll: true});
-          }
-        }}
-      />
-    </Suspense>
+    <ResizeHandle
+      label="Resize sidebar"
+      controls={SIDEBAR_CHROME.sidebarId}
+      value={width}
+      min={SIDEBAR_WIDTH.min}
+      max={SIDEBAR_WIDTH.max}
+      step={SIDEBAR_WIDTH.step}
+      onResize={(next, source) => {
+        dispatch(sidebarResized(clampSidebarWidth(next)));
+        if (source === 'pointer' && computeShouldCollapseSidebar(next)) {
+          dispatch(sidebarToggled());
+          document
+            .querySelector<HTMLElement>('[data-page-bar] [data-sidebar-toggle]')
+            ?.focus({preventScroll: true});
+        }
+      }}
+    />
   );
 }
