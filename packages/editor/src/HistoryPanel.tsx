@@ -96,6 +96,8 @@ export function HistoryPanel({
     queryKey: ['history-source', notebookId, selected?.id],
     queryFn: ({signal}) => readHistorySource(store, notebookId, selected?.id, signal),
     enabled: isOpen && selected !== undefined,
+    // A browser-kept version reads with no network, so the store, not the online flag, decides.
+    networkMode: 'always',
     staleTime: Infinity,
     gcTime: 0,
     retry: false,
