@@ -7,11 +7,10 @@ preview: "months"
 
 <!-- cell intro -->
 Import Python packages by name without an install command.
-These examples assume you know Python imports and how to read another cell's exports.
-Choose **Edit a copy** and run the `months` cell to chart the three largest monthly rainfall totals.
+Choose **Edit a copy** to change and run any cell below.
 
-The examples use a sample of Seattle weather for 2025 in the `days` data cell.
-Its `rain` column contains daily rainfall in millimeters. The figures describe this sample, not a typical year.
+The `days` data cell holds Seattle's weather for every day of 2025, from Open-Meteo's historical archive [@openMeteo].
+Its `rain` column contains daily rainfall in millimeters. The figures describe 2025, not a typical year.
 
 ```csv {#days key=day set=kind read=""}
 day,high,rain,kind
@@ -386,8 +385,6 @@ day,high,rain,kind
 ## Load a package
 
 `pandas` and Matplotlib come from Pyodide, the Python distribution that runs these cells in the browser.
-Importing them loads their browser builds.
-Python imports name modules, while PyPI lists packages by project name. Those names can differ.
 
 The `months` cell groups rainfall by month and draws the three largest totals with `chart(figure)`.
 It exports those totals as `wettest` for the YAML summary below.
@@ -416,11 +413,11 @@ __all__ = ['wettest']
 ```
 
 <!-- cell spell-intro -->
-## Use package results
+## A package from PyPI
 
 The `spell` cell finds the longest run of days with no rain. `humanize.naturaldelta` formats that duration
 as text, exported as `dry_spell`. Unlike `pandas`, `humanize` comes from PyPI as a pure-Python wheel,
-an installable package file. Importing it loads the package automatically.
+an installable package file.
 
 In Edit mode, change `row['rain'] == 0` to `row['rain'] < 1` to include days with less than 1 mm of rain.
 
@@ -440,16 +437,14 @@ __all__ = ['dry_spell']
 ```
 
 <!-- cell summary-intro -->
-## Package differences
-
-### Python module and project names
+## Module and project names
 
 PyYAML is one example of a project whose name differs from its module name:
 `import yaml` loads the module supplied by that project.
 Pyodide's package catalog maps `yaml` to PyYAML, so this import needs no extra setup.
 
 The `summary` cell combines `wettest` from `months` and `dry_spell` from `spell`.
-`yaml.safe_dump` formats them as YAML, and `print` writes the summary below the code.
+`yaml.safe_dump` formats them as YAML.
 
 ```python {#summary read="code output"}
 import yaml
@@ -479,6 +474,16 @@ The checker reads types from the wheel's Python sources.
 In Edit mode, open **Dependencies** to inspect the PyPI pins.
 If a PyPI project's name differs from its module name, use **Add** under **Python** to find and pin the project first.
 Typerion can then locate the module in that wheel.
+
+```bibtex {.references}
+@misc{openMeteo,
+  author = {{Open-Meteo}},
+  title = {Historical Weather API},
+  year = {2026},
+  url = {https://open-meteo.com/en/docs/historical-weather-api},
+  license = {CC BY 4.0}
+}
+```
 
 ```toml {.lock}
 [pypi]
