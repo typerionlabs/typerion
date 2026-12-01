@@ -20,8 +20,8 @@ type ControlLayout = {
   readonly boxes: readonly Box[];
   readonly overlaps: readonly {readonly first: Box; readonly second: Box}[];
   readonly reset: Box | undefined;
-  readonly isResetOnFieldLine: boolean;
-  readonly isResetAfterField: boolean;
+  readonly isResetOnNameRow: boolean;
+  readonly isResetAboveField: boolean;
   readonly listRight: number;
 };
 
@@ -92,7 +92,7 @@ export const mixed = choice({label: 'Mixed', options: ${JSON.stringify(LONG_OPTI
  */
 
 for (const width of WIDTHS) {
-  test(`at ${width}px, control parts stay apart and resets end their control's line`, async ({
+  test(`at ${width}px, control parts stay apart and resets end their control's name row`, async ({
     page
   }, testInfo) => {
     await openControls(page, width);
@@ -115,20 +115,14 @@ for (const width of WIDTHS) {
         );
       }
       if (layout.reset !== undefined) {
-        if (layout.name === 'When') {
-          expect(layout.reset.top).toBeGreaterThanOrEqual(
-            Math.max(...layout.boxes.filter(box => box.name === 'Calendar When').map(box => box.bottom))
-          );
-        } else {
-          expect(layout.isResetOnFieldLine, `${layout.name}: reset left its field's line`).toBe(true);
-          expect(layout.isResetAfterField, `${layout.name}: reset is not right of its field`).toBe(true);
-        }
+        expect(layout.isResetOnNameRow, `${layout.name}: reset left its name's row`).toBe(true);
+        expect(layout.isResetAboveField, `${layout.name}: reset is not above its field`).toBe(true);
       }
     }
     const resetRights = layouts.flatMap(layout =>
       layout.reset === undefined ? [] : [Math.round(layout.reset.right)]
     );
-    expect(new Set(resetRights).size, 'all resets end the same line').toBe(1);
+    expect(new Set(resetRights).size, 'all resets end at one right edge').toBe(1);
     if (width === NARROW_WIDTH) {
       await page.evaluate(() => window.scrollTo(0, 0));
       await page.screenshot({fullPage: true, path: testInfo.outputPath('controls-320.png')});
@@ -228,13 +222,13 @@ function readLayouts(
   {slack, minBox}: {slack: number; minBox: number}
 ): readonly ControlLayout[] {
   return [...list.children].map(row => {
-    const label = row.querySelector<HTMLElement>('label, legend, [class*="__label"]');
+    const label = row.querySelector<HTMLElement>('label, legend, [class*="__name"]');
     if (label === null) {
       throw new Error('A rendered control has no label.');
     }
     const parts = [
       ...row.querySelectorAll<HTMLElement>(
-        'label, legend, [class*="__label"], [role="group"], [role="spinbutton"], textarea, input, select, button'
+        'label, legend, [class*="__name"], [role="group"], [role="spinbutton"], textarea, input, select, button'
       )
     ]
       .map(element => {
@@ -282,25 +276,27 @@ function readLayouts(
         .map(second => ({first: first.box, second: second.box}))
     );
     const reset = parts.find(part => part.element.matches('button[aria-label^="Reset "]'));
-    const fieldLine =
-      reset === undefined
-        ? []
-        : parts.filter(
-            part =>
-              part.element !== reset.element &&
-              !part.element.contains(reset.element) &&
-              part.element.matches('input, textarea, select, [role="group"], [role="spinbutton"]') &&
-              part.box.top < reset.box.bottom &&
-              part.box.bottom > reset.box.top
-          );
+    // A typed value shares the name's row with the reset. Every other field sits below it. A form's
+    // hidden input sits out of sight, outside the row.
+    const rowBox = row.getBoundingClientRect();
+    const fields = parts.filter(
+      part =>
+        part.box.top >= rowBox.top - slack &&
+        part.element !== reset?.element &&
+        !part.element.contains(reset?.element ?? null) &&
+        !part.element.matches('[aria-label$=", typed"]') &&
+        part.element.matches('input, textarea, select, [role="group"], [role="spinbutton"]')
+    );
+    const nameBox = label.getBoundingClientRect();
     return {
       name: label.textContent!.trim(),
       boxes: parts.map(part => part.box),
       overlaps,
       reset: reset?.box,
-      isResetOnFieldLine: fieldLine.length > 0,
-      isResetAfterField:
-        reset !== undefined && fieldLine.every(part => part.box.right <= reset.box.left + slack),
+      isResetOnNameRow:
+        reset !== undefined && nameBox.top < reset.box.bottom && nameBox.bottom > reset.box.top,
+      isResetAboveField:
+        reset !== undefined && fields.every(part => part.box.top >= reset.box.bottom - slack),
       listRight: list.getBoundingClientRect().right
     };
   });
