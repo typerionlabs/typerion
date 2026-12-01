@@ -17,6 +17,7 @@ import {
   ColorPicker,
   ControlHead,
   ControlSelect,
+  ControlSwitch,
   ControlTextAreaField,
   ControlTextField,
   DatePicker,
@@ -31,8 +32,7 @@ import {
   playGlyph,
   RangeSlider,
   restartGlyph,
-  Slider,
-  Switch
+  Slider
 } from '@typerionlabs/ui';
 import type {Glyph, PillOption} from '@typerionlabs/ui';
 import {useEffect, useId, useRef, useState} from 'react';
@@ -112,14 +112,14 @@ const OPTION_GLYPHS: Readonly<Record<NonNullable<KindOf<'choice'>['options'][num
 
 /**
  * A field takes one column. A track, a range of days, a day and time and a file's drop zone need the
- * length of two, and a few lines of text or a set of pills more where the grid has room. A chart's
- * several picks are a set of controls of their own.
+ * length of two, and a few lines of text more where the grid has room. A set of pills takes the columns
+ * its words need, and a chart's several picks are a set of controls of their own.
  */
-const CONTROL_SPANS: Readonly<Record<ControlDescriptor['kind'], ControlSpan>> = {
+const CONTROL_SPANS: Readonly<
+  Record<Exclude<ControlDescriptor['kind'], 'choice' | 'multiselect' | 'chartPick'>, ControlSpan>
+> = {
   number: 'one',
   text: 'one',
-  choice: 'three',
-  multiselect: 'three',
   toggle: 'one',
   button: 'one',
   play: 'one',
@@ -129,9 +129,15 @@ const CONTROL_SPANS: Readonly<Record<ControlDescriptor['kind'], ControlSpan>> = 
   dateRange: 'two',
   datetime: 'two',
   color: 'one',
-  file: 'two',
-  chartPick: 'row'
+  file: 'two'
 };
+
+/**
+ * How many characters of pills' words fit one and two columns, with each pill's padding and the gap
+ * after it counted as `PILL_ROOM` characters more. Pills past two columns' worth take three.
+ */
+const PILL_ROOM = 4;
+const PILL_COLUMNS = {one: 26, two: 56} as const;
 
 const CONTROL_VIEWS: {
   readonly [Kind in ControlDescriptor['kind']]: ComponentType<ControlViewProps<KindOf<Kind>>>;
@@ -277,11 +283,7 @@ function ChoiceControl({control, name, onChange}: ControlViewProps<KindOf<'choic
 }
 
 function ToggleControl({control, name, onChange}: ControlViewProps<KindOf<'toggle'>>) {
-  return (
-    <Switch isSelected={control.value} onChange={onChange}>
-      {name}
-    </Switch>
-  );
+  return <ControlSwitch label={name} isSelected={control.value} onChange={onChange} />;
 }
 
 /** It sends the next count rather than the press, so the runtime never counts a press twice. */
@@ -689,8 +691,8 @@ const pickNotice = css({fontSize: 'note', color: 'text.muted'});
 
 /** A choice of a handful of options is a set of pills, and of more a menu that takes one column. */
 function computeControlSpan(control: ControlDescriptor): ControlSpan {
-  if (control.kind === 'choice' && control.options.length > MAX_PILLS) {
-    return 'one';
+  if (control.kind === 'choice' || control.kind === 'multiselect') {
+    return computeOptionsSpan(control);
   }
   if (control.kind === 'text' && control.lines > 1) {
     return 'three';
@@ -701,6 +703,23 @@ function computeControlSpan(control: ControlDescriptor): ControlSpan {
     return onlyTwin !== undefined && others.length === 0 ? computePickSpan(onlyTwin.axis) : 'row';
   }
   return CONTROL_SPANS[control.kind];
+}
+
+/** A choice of more than a handful is a menu, which takes a column. Pills take what their words need. */
+function computeOptionsSpan(control: KindOf<'choice' | 'multiselect'>): ControlSpan {
+  if (control.kind === 'choice' && control.options.length > MAX_PILLS) {
+    return 'one';
+  }
+  return computePillsSpan(control.options.map(option => option.label));
+}
+
+/** The columns a set of pills with these words fills, so it never leaves columns empty beside it. */
+function computePillsSpan(labels: readonly string[]): ControlSpan {
+  const reach = labels.reduce((total, label) => total + label.length + PILL_ROOM, 0);
+  if (reach <= PILL_COLUMNS.one) {
+    return 'one';
+  }
+  return reach <= PILL_COLUMNS.two ? 'two' : 'three';
 }
 
 /** A pick's axes the controls show, with each one's place among the pick's parts. */
@@ -725,7 +744,11 @@ function computePickSpan(axis: Exclude<ChartPickAxis, {kind: 'point' | 'points'}
     return 'one';
   }
   const numbers = axis.isOrdered ? readNumberCategories(axis.categories) : undefined;
-  return numbers !== undefined && numbers.length > MOST_PICK_PILLS ? 'two' : 'three';
+  if (numbers !== undefined && numbers.length > MOST_PICK_PILLS) {
+    return 'two';
+  }
+  // The category as written, so the server and every reader's locale give it one span.
+  return computePillsSpan(axis.categories.map(category => String(category)));
 }
 
 /** The options as the design system draws them, each icon an author names as its glyph. */

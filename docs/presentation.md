@@ -146,12 +146,13 @@ show source only, with no running outputs.
 
 Author controls stand on one grid of `controlColumn` (12.5 rem) columns, as many as fit, 16 px apart
 both ways. A field takes one column. A slider, range, date range, date and time or file takes two. A
-text box of several lines or a set of pills takes three where four columns fit and two where fewer
-do. No control spans more columns than fit, and one column stacks every control. A chart's single
-pick takes its own control's span, and several picks take a row, as a grid of their own. Each
-control has the same label row: its name in the code face, then its typed value and Reset at the
-row's end, with the field filling its columns below. A switch keeps its toggle at the end of that
-row. Edit keeps its pane layout but draws its controls on the same grid with the same label row.
+text box of several lines takes three where four columns fit and two where fewer do. A set of pills
+takes the one, two or three columns its words need. No control spans more columns than fit, and one
+column stacks every control. A chart's single pick takes its own control's span, and several picks
+take a row, as a grid of their own. Each control has the same label row: its name in the code face,
+then its typed value and Reset at the row's end, with the field filling its columns below. A switch
+keeps its toggle at the end of that row. Edit keeps its pane layout but draws its controls on the
+same grid with the same label row.
 
 Below the `narrow` breakpoint (30 rem), a table's Search and a data grid's Find fill their block's
 visible width, and numeric filters fill their column panel. Table data keeps its natural width

@@ -188,6 +188,7 @@ export type {TextFieldProps} from '#/TextField.tsx';
 export {TextAreaField} from '#/TextAreaField.tsx';
 export {ControlTextAreaField, ControlTextField} from '#/ControlTextField.tsx';
 export {ControlHead} from '#/ControlHead.tsx';
+export {ControlSwitch} from '#/ControlSwitch.tsx';
 export type {TextAreaFieldProps} from '#/TextAreaField.tsx';
 export {EmailField} from '#/EmailField.tsx';
 export type {EmailFieldProps} from '#/EmailField.tsx';

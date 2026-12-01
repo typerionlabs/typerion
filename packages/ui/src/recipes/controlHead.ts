@@ -1,5 +1,7 @@
 import {defineSlotRecipe} from '@pandacss/dev';
 
+import {TOUCH_REACH} from '#/theme/touchReach.ts';
+
 /*
  * Constants.
  */
@@ -47,7 +49,7 @@ export const CONTROL_HEAD = {
 export const controlHeadRecipe = defineSlotRecipe({
   className: 'control-head',
   jsx: ['ControlHead'],
-  slots: ['stack', 'root', 'name', 'end'],
+  slots: ['stack', 'root', 'name', 'end', 'toggle'],
   base: {
     stack: CONTROL_STACK,
     root: CONTROL_HEAD,
@@ -58,6 +60,15 @@ export const controlHeadRecipe = defineSlotRecipe({
       gap: 'authorControl.gap',
       flexShrink: '0',
       marginInlineStart: 'auto'
+    },
+    // A switch is a label row of its own, its toggle at the row's end, so its name shares a line with
+    // the names beside it. On a touch screen the whole row reaches a finger's size past its line.
+    toggle: {
+      ...CONTROL_HEAD,
+      position: 'relative',
+      justifyContent: 'space-between',
+      cursor: 'default',
+      _pointerCoarse: {'&::after': TOUCH_REACH}
     }
   }
 });

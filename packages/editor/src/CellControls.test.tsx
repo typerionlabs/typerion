@@ -83,6 +83,48 @@ const DRAWN_CONTROLS: readonly ControlDescriptor[] = [
   }
 ];
 
+/** A gauge's controls, the kinds the nine controls lack, each in the grid beside others. */
+const GAUGE_CONTROLS: readonly ControlDescriptor[] = [
+  {
+    kind: 'slider',
+    id: 20,
+    label: 'amount',
+    min: 0,
+    max: 100,
+    step: 0.01,
+    value: 40,
+    defaultValue: 40,
+    unit: '%',
+    scale: 'linear',
+    isReversed: false
+  },
+  {kind: 'toggle', id: 21, label: 'Fill the gauge', value: true},
+  {
+    kind: 'choice',
+    id: 22,
+    label: 'ink',
+    options: ['blue', 'orange', 'green', 'red', 'violet'].map(ink => ({
+      value: ink,
+      label: ink,
+      icon: undefined
+    })),
+    value: 'blue'
+  },
+  {kind: 'play', id: 23, label: 'clock', isPlaying: false},
+  {kind: 'button', id: 24, label: 'Random amount', value: 0},
+  {
+    kind: 'choice',
+    id: 25,
+    label: 'Today',
+    options: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map(day => ({
+      value: day,
+      label: day,
+      icon: undefined
+    })),
+    value: 'Wednesday'
+  }
+];
+
 /** The first check loads the checker, and the first run the sandbox, which outlasts the default. */
 const LOAD_TIMEOUT_MS = 30_000;
 
@@ -474,6 +516,9 @@ test.each([960, 640, 320])('no control at %i px wide reaches past the columns it
     const box = item.getBoundingClientRect();
     expect(box.right).toBeLessThanOrEqual(grid.right + 0.5);
     for (const field of item.querySelectorAll<HTMLElement>('input, select, textarea, [role=group]')) {
+      if (checkIsHidden(field)) {
+        continue;
+      }
       const fieldBox = field.getBoundingClientRect();
       expect(fieldBox.left).toBeGreaterThanOrEqual(box.left - 0.5);
       expect(fieldBox.right).toBeLessThanOrEqual(box.right + 0.5);
@@ -492,6 +537,54 @@ test.each([960, 640, 320])('no control at %i px wide reaches past the columns it
   const notes = items.find(({label}) => label === 'Notes')!.item.getBoundingClientRect();
   expect(notes.width).toBeLessThanOrEqual(3 * column + 2 * readGap(list.element()) + 0.5);
   expect(one.width).toBeLessThan(grid.width / 2);
+});
+
+test.each([960, 640])(
+  'control names in one grid row share a line at %i px, whatever their kind',
+  async width => {
+    const screen = await render(
+      <div style={{width}}>
+        <CellControls
+          cellName="gauge"
+          controls={[...GAUGE_CONTROLS, ...NINE_CONTROLS]}
+          onChange={() => undefined}
+        />
+      </div>
+    );
+    const list = screen.getByRole('list', {name: 'Controls of cell gauge'});
+    await expect.element(list.getByText('Bar color')).toBeVisible();
+    const rows = new Map<number, DOMRect[]>();
+    const controls = [...GAUGE_CONTROLS, ...NINE_CONTROLS];
+    for (const [index, item] of [...list.element().children].entries()) {
+      const control = controls[index]!;
+      // A button's words are its own, not a name above a field.
+      if (control.kind !== 'button') {
+        const name = within(item as HTMLElement, control.label!).getBoundingClientRect();
+        const top = Math.round(item.getBoundingClientRect().top);
+        rows.set(top, [...(rows.get(top) ?? []), name]);
+      }
+    }
+    expect([...rows.values()].some(names => names.length > 1)).toBe(true);
+    for (const names of rows.values()) {
+      for (const name of names) {
+        expect(name.top).toBe(names[0]!.top);
+        expect(name.bottom).toBe(names[0]!.bottom);
+      }
+    }
+  }
+);
+
+test('a set of pills takes the columns its words need, so the control after it meets it', async () => {
+  const screen = await render(
+    <div style={{width: 960}}>
+      <CellControls cellName="gauge" controls={GAUGE_CONTROLS} onChange={() => undefined} />
+    </div>
+  );
+  const list = screen.getByRole('list', {name: 'Controls of cell gauge'});
+  await expect.element(list.getByText('clock')).toBeVisible();
+  const [, , ink, clock] = [...list.element().children].map(item => item.getBoundingClientRect());
+  expect(clock!.top).toBe(ink!.top);
+  expect(clock!.left - ink!.right).toBeCloseTo(readGap(list.element()), 0);
 });
 
 /*
@@ -525,4 +618,16 @@ function within(item: HTMLElement, label: string): HTMLElement {
 
 function readGap(list: Element): number {
   return Number.parseFloat(getComputedStyle(list).columnGap);
+}
+
+/** A form's hidden input, which React Aria clips out of sight inside the control. */
+function checkIsHidden(element: Element | null): boolean {
+  if (element === null) {
+    return false;
+  }
+  const style = getComputedStyle(element);
+  if (style.clipPath !== 'none' || style.clip !== 'auto') {
+    return true;
+  }
+  return checkIsHidden(element.parentElement);
 }
