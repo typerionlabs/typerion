@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "notebookHash": "7d6176eaf99c3e542ded35129f53ce3ea86855d4d49621bb6e071511cc4d6e6a",
-  "frameCssHash": "44df0da1753ef0bf888fcf64fb0f6e786a8937375d099f12abd98215385fc286",
+  "notebookHash": "e243892c48925fd4d3809b00f30e34332bdb18fa19c514a60a16363976061a16",
+  "frameCssHash": "f1b218b3af1db688a287d4a6296870e465060b4c2202e08d3854f978d5572cd6",
   "cells": [
     [
       "sample",
@@ -778,7 +778,37 @@
             {
               "fromWidth": 200,
               "height": 283.016,
-              "slope": 1.47171
+              "slope": 1.47159
+            },
+            {
+              "fromWidth": 244,
+              "height": 347.766,
+              "slope": 7.35938
+            },
+            {
+              "fromWidth": 248,
+              "height": 377.203,
+              "slope": -4.41406
+            },
+            {
+              "fromWidth": 252,
+              "height": 359.547,
+              "slope": 1.47163
+            },
+            {
+              "fromWidth": 420,
+              "height": 606.781,
+              "slope": -10
+            },
+            {
+              "fromWidth": 424,
+              "height": 542.031,
+              "slope": 10
+            },
+            {
+              "fromWidth": 428,
+              "height": 618.563,
+              "slope": 1.47188
             },
             {
               "fromWidth": 448,

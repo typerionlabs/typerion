@@ -7,20 +7,16 @@ preview: "palette"
 
 <!-- cell intro -->
 Read a file you choose from your device with TypeScript, Python or R.
-These examples assume you know how to import another cell's exports and display a table or chart.
 Choose a CSV or TSV in a language example below to replace its sample table.
 
 Use **Choose a file** or drop a file on the control.
-The examples read it in your browser without uploading it, and reloading clears the choice.
-These are reader-selected files, not attached data files or files fetched from a URL.
+Reloading the page clears your choice.
 
 The table and photo examples show samples until you choose a file.
 The text example has no sample and waits for your choice.
 
 <!-- cell csv-intro -->
-## Read the result
-
-### A table
+## A table
 
 Each language has its own file control.
 Until you choose a CSV or TSV, it shows the sample of monthly rain in Bergen.
@@ -29,9 +25,6 @@ Each example displays a table, a bar chart and a SQL summary.
 The chart uses the first column for labels and the first numeric column for bar heights.
 It shows at most 60 rows.
 An empty table or a table without a numeric column produces a message instead of a chart.
-
-Try a file with columns `label,amount` and two rows, `First,3` and `Second,7`.
-Expect two bars and a summary of both columns.
 
 ```csv {#sample key=month read=""}
 month,rain_mm,rainy_days
@@ -50,7 +43,7 @@ Dec,265,21
 ```
 
 <!-- cell ts-intro -->
-#### TypeScript
+### TypeScript
 
 `file` returns a signal containing the browser's `File`.
 Check `isEmpty` to use the sample before a choice.
@@ -132,14 +125,12 @@ from (summarize select * from cell.ts_csv.rows)
 <!-- cell summary-reading -->
 DuckDB's `summarize` describes each column in the imported table.
 Here `distinct` is an approximate count of distinct values, and `blank` is the percentage of missing values.
-A `blank` value of `0` means no values are missing.
 
 
 <!-- cell py-intro -->
-#### Python
+### Python
 
 `ui.file` returns a path-like file that pandas can read directly, or `None` before a choice.
-The example uses the sample when no file is chosen.
 Pandas detects commas or tabs, and `convert_dtypes()` preserves integers in columns with missing values.
 
 ```py {#py-csv read="code output"}
@@ -189,10 +180,9 @@ from (summarize select * from cell.py_csv.frame)
 ```
 
 <!-- cell r-intro -->
-#### R
+### R
 
 `typerion::file` returns a path that `read.csv` can read, or `NULL` before a choice.
-The example uses the sample when no file is chosen.
 The file's `$name`, `$size` and `$type` describe it.
 The filename's `.tsv` extension selects tabs rather than commas.
 
@@ -235,16 +225,12 @@ from (summarize select * from cell.r_csv.frame)
 ```
 
 <!-- cell text-intro -->
-## Use it in another cell
-
-### Count words in a text file
+## Count words in a text file
 
 Choose a text file to count all its words.
 The table lists the ten most frequent words of at least four characters, ignoring case.
 The sentence below reads the exported `wordCount`.
-Try `Rain rain sunshine and clouds.` to get five words, with `rain` counted twice.
 
-This example has no sample.
 Calling `.get()` on an empty TypeScript file control waits for a file, so the word count waits too.
 
 ```ts {#words read="code output"}
@@ -277,9 +263,7 @@ table(
 Total words: ${cell.words.wordCount}.
 
 <!-- cell palette-intro -->
-## Try a change
-
-### Find a photo's colors
+## Find a photo's colors
 
 The Python example starts with a sample cat.
 Use **Choose a photo** to replace it with a JPEG, PNG or WebP photo.
@@ -288,11 +272,8 @@ On a phone, the file control may also offer a camera.
 Move **Colors** to change how many colors Pillow uses to redraw the image.
 The swatches list those colors, with the most common first.
 
-## Limits
-
 A photo with fewer colors than requested produces fewer swatches and a note.
 The example resizes large photos before finding their colors, so it describes the resized image.
-Your file choice lasts only until you reload the page.
 
 ```py {#palette read="code output"}
 import base64
