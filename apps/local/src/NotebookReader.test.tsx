@@ -2,9 +2,11 @@ import {buildNotebook} from '@typerionlabs/compiler';
 import {loadCompileTools} from '@typerionlabs/compiler/node';
 import {NotebookReader} from '@typerionlabs/editor/reader';
 import type {NotebookReaderSource} from '@typerionlabs/editor/reader';
+import {paintReaderIsland} from '@typerionlabs/editor/reader-island/paint';
 import {prepareNotebookReader} from '@typerionlabs/editor/reader/prepare';
 import {readReaderBuild, writeReaderBuild} from '@typerionlabs/editor/schemas';
 import {readNotebookFile} from '@typerionlabs/format';
+import type {RecordedViewSnapshot} from '@typerionlabs/runtime/recording';
 import {renderToString} from 'react-dom/server';
 import {expect, test} from 'vitest';
 
@@ -68,6 +70,64 @@ const RECORDS_TEXT = [
   '```',
   ''
 ].join('\n');
+
+/** A slider above prose that reads it, as a reader island on a host page might show. */
+const ISLAND_TEXT = [
+  '---',
+  'typerion: 1',
+  'title: Brew',
+  'summary: Coffee by the cup.',
+  '---',
+  '',
+  '<!-- cell intro -->',
+  '',
+  '## Brewing',
+  '',
+  '```ts {#controls}',
+  "import {slider} from 'typerion:input';",
+  "export const strength = slider({label: 'Strength', min: 0, max: 20, value: 10, step: 1});",
+  'export const level = strength.get();',
+  '```',
+  '',
+  '<!-- cell said -->',
+  '',
+  'Brew at ${cell.controls.level}.',
+  ''
+].join('\n');
+
+/** What a recorder kept of `ISLAND_TEXT`: its slider where the author set it, and the prose it fills. */
+const ISLAND_RECORD: RecordedViewSnapshot = {
+  version: 2,
+  notebookHash: '',
+  frameCssHash: '',
+  cells: new Map([
+    [
+      'controls',
+      {
+        status: 'finished',
+        logs: [],
+        omittedLogs: 0,
+        exports: [],
+        controls: [
+          {
+            kind: 'slider',
+            id: 0,
+            label: 'Strength',
+            min: 0,
+            max: 20,
+            step: 1,
+            value: 10,
+            defaultValue: 10,
+            scale: 'linear',
+            isReversed: false
+          }
+        ]
+      }
+    ],
+    ['said', {status: 'finished', logs: [], omittedLogs: 0, exports: [], controls: [], text: ['10']}]
+  ]),
+  omitted: []
+};
 
 /*
  * Tests.
@@ -177,6 +237,27 @@ test(
 
     expect(html).toMatch(/claim at[^<]*(<[^>]+>)*500/u);
     expect(typeof window).toBe('undefined');
+  },
+  PREPARE_TIMEOUT_MS
+);
+
+test(
+  "a reader island's server paint is its whole recorded notebook, its controls already native, with no window",
+  async () => {
+    const html = await paintReaderIsland('home', {
+      source: await readBuild(ISLAND_TEXT),
+      sandboxOrigin: 'https://reader.example.test',
+      record: ISLAND_RECORD
+    });
+
+    expect(typeof window).toBe('undefined');
+    expect(html).toMatch(/<h2[^>]*>Brewing<\/h2>/);
+    expect(html).toMatch(/<input[^>]* type="range"[^>]* value="10"/);
+    expect(html).toContain('>Strength</label>');
+    expect(html).toMatch(/Brew at <data[^>]*>10<\/data>\./);
+    const reactIds = [...html.matchAll(/ id="([^"]*R_[^"]*)"/g)].map(([, id]) => id);
+    expect(reactIds.length).toBeGreaterThan(0);
+    expect(reactIds.filter(id => !id?.includes('reader-island-home-'))).toEqual([]);
   },
   PREPARE_TIMEOUT_MS
 );

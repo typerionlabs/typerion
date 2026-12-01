@@ -45,6 +45,8 @@
       "default": "./styled-system/patterns/*.js"
     },
     "./reader": "./src/reader.ts",
+    "./reader-island": "./src/ReaderIsland.tsx",
+    "./reader-island/paint": "./src/readerIslandPaint.tsx",
     "./reader/prepare": "./src/readerPreparation.ts",
     "./recipes": {
       "types": "./styled-system/recipes/index.d.ts",

@@ -324,6 +324,18 @@ file text. It answers `read`, `newer` or `malformed`, never throws, and refuses 
 text or one whose parts don't belong to its notebook. Read it on the server: the page gets the reader
 already read, and never loads the notebook's parsers.
 
+To show a notebook inside another page without loading the reader with that page, use a reader
+island. On the server, `paintReaderIsland(id, reader)` from `@typerionlabs/editor/reader-island/paint`
+renders `NotebookReader` with `reader`, its props, through `prerender`, which waits for every lazy
+part. It returns the island's complete HTML, painted from the record. On the page, render
+`<ReaderIsland id={id} html={html} reader={reader} />` from `@typerionlabs/editor/reader-island` with
+the same `id` and props. The host's tree never renders inside it. The island loads its code and
+hydrates on its own React root once the page is idle after loading, or at once on a pointer, touch,
+focus or key inside it. Its `useId` values carry a prefix from `id`, so they match the server's. A
+control moved before then keeps its value through `EARLY_INPUT_SCRIPT`, which the page's head must
+hold. Each result that depends on the moved control says so until its cell runs again. The island
+keeps the `html` and props it mounted with. Give it a new `key` to show another notebook.
+
 Prepared prose and plain source render on the server. Syntax coloring loads near its code block,
 without CodeMirror. Output bodies start within 400 px of the notebook document's viewport, through
 the full held manifest. Visibility separately controls clock ticks.

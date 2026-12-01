@@ -1,6 +1,7 @@
 export {announce, COPY_CONFIRMATION_MS} from '#/feedback.ts';
 export {BrandMark} from '#/BrandMark.tsx';
 export type {BrandMarkProps} from '#/BrandMark.tsx';
+export {TaggedWordmark} from '#/TaggedWordmark.tsx';
 export {Wordmark} from '#/Wordmark.tsx';
 export type {WordmarkProps} from '#/Wordmark.tsx';
 export {Button} from '#/Button.tsx';
