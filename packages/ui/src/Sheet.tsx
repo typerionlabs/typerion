@@ -3,6 +3,7 @@ import type {ReactNode, RefObject} from 'react';
 import {Sheet as AriaSheet, SheetContent, SheetOverlay} from 'react-aria-components';
 
 import {focusOverlayControl, handleOverlayFocus} from '#/overlayFocus.ts';
+import {SheetEntryContext} from '#/sheetEntry.ts';
 import {sheet} from '#styled-system/recipes/index.js';
 
 /*
@@ -131,7 +132,9 @@ export function Sheet({
           aria-labelledby={label.headingId}
           render={props => <section {...props} onFocusCapture={handleOverlayFocus} />}
         >
-          {children}
+          <SheetEntryContext value={run => waitForEntry(overlayRef.current, run)}>
+            {children}
+          </SheetEntryContext>
           {onExited !== undefined && (
             <SheetExitObserver contentRef={contentRef} isOpenRef={isOpenRef} onExitedRef={onExitedRef} />
           )}
@@ -426,6 +429,30 @@ function watchEntered(
   };
   frame = requestAnimationFrame(watch);
   return () => cancelAnimationFrame(frame);
+}
+
+/**
+ * Runs `run` once React Aria has slid the sheet in `overlay` in, and so put the page behind out of reach.
+ * A sheet that closes first never runs it.
+ * @sideEffect Observes the overlay until then, or until the returned cancel.
+ */
+function waitForEntry(overlay: HTMLElement | null, run: () => void): () => void {
+  if (overlay === null || !checkIsEntering(overlay)) {
+    run();
+    return () => undefined;
+  }
+  const observer = new MutationObserver(() => {
+    if (!overlay.isConnected) {
+      observer.disconnect();
+      return;
+    }
+    if (!checkIsEntering(overlay)) {
+      observer.disconnect();
+      run();
+    }
+  });
+  observer.observe(overlay, {subtree: true, attributes: true, attributeFilter: ['data-entering']});
+  return () => observer.disconnect();
 }
 
 /** Whether React Aria is still sliding the sheet in `overlay` in, by its own mark. */
