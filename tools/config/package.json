@@ -8,6 +8,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./fallow.jsonc": "./fallow.jsonc",
+    "./pandaRuntime": "./src/pandaRuntime.ts",
     "./playwrightAssets": "./src/playwrightAssets.ts",
     "./tailnet": "./src/tailnet.ts",
     "./testAssetProxy": "./src/testAssetProxy.ts",

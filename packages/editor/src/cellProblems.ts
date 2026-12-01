@@ -83,6 +83,14 @@ export function checkIsTypeCheckerCode(code: string): boolean {
   return TYPE_CHECKER_CODES.some(pattern => pattern.test(code));
 }
 
+/**
+ * Whether `problems` keep their cell from running again, which only an error does. A warning never
+ * does, and neither does a problem without a severity, which only a prepared reader holds.
+ */
+export function checkProblemsStopRun(problems: readonly {readonly severity?: ProblemSeverity}[]): boolean {
+  return problems.some(problem => problem.severity === 'error');
+}
+
 /** The problems a list names. An unused import is faded in the code, which is all it needs. */
 export function listNamedProblems<T extends Pick<CellProblem, 'severity'>>(
   problems: readonly T[]

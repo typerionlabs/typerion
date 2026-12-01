@@ -1,8 +1,10 @@
 import {readFile} from 'node:fs/promises';
+import {fileURLToPath} from 'node:url';
 
 import {pandacss} from '@pandacss/vite';
 import babel from '@rolldown/plugin-babel';
 import {tanstackStart} from '@tanstack/react-start/plugin/vite';
+import {shareAppPandaRuntime} from '@typerionlabs/config/pandaRuntime';
 import {computeAllowedHosts, readTailnet} from '@typerionlabs/config/tailnet';
 import react, {reactCompilerPreset} from '@vitejs/plugin-react';
 import {defineConfig} from 'vite-plus';
@@ -22,6 +24,9 @@ import {localServers} from '#/server/localServers.ts';
 const DEV_PORT = 5380;
 
 const NOTICES_FILE_NAME = 'THIRD_PARTY_NOTICES.txt';
+
+/** This app's generated style runtime, which its design systems' code shares. */
+const STYLED_SYSTEM_DIR = fileURLToPath(new URL('./styled-system', import.meta.url));
 
 /** Set when the repo's dev script also serves this machine's tailnet name, on a proxy to the loopback. */
 const tailnet = readTailnet(process.env);
@@ -82,6 +87,7 @@ export default defineConfig({
     isolateDependencyCache(),
     localServers(tailnet),
     textRenderingNotices(),
+    shareAppPandaRuntime(STYLED_SYSTEM_DIR),
     pandacss(),
     tanstackStart(),
     // React's plugin comes after Start's.

@@ -1,5 +1,5 @@
 import '#/index.css';
-import {QueryClient} from '@tanstack/react-query';
+import {onlineManager, QueryClient} from '@tanstack/react-query';
 import {readNotebookFile, writeNotebookFile} from '@typerionlabs/format';
 import {checkGlyph, Icon, StatusDot} from '@typerionlabs/ui';
 import axe from 'axe-core';
@@ -134,6 +134,31 @@ test('opening metadata fills History even while the separate list is still pendi
   await expect.element(screen.getByRole('button', {name: /^Version,/}).first()).toBeVisible();
   expect(screen.getByRole('button', {name: /^Version,/}).elements()).toHaveLength(3);
   pending.resolve({kind: 'ok', value: versions});
+});
+
+test('a browser-kept version previews while the browser reports no network', async () => {
+  await resizeViewport(1700);
+  const fixture = await createHistoryDraft(3);
+  onTestFinished(async () => {
+    onlineManager.setOnline(true);
+    await fixture.store.remove(fixture.id);
+  });
+  const client = new QueryClient();
+  onTestFinished(() => client.clear());
+  const screen = await render(
+    <AppProvider host={fixture.host} queryClient={client}>
+      <DraftPage id={fixture.id} />
+    </AppProvider>
+  );
+  const trigger = screen.getByRole('button', {name: 'History', exact: true});
+  await expect.element(trigger, {timeout: WAIT_MS}).toBeEnabled();
+  await trigger.click();
+  onlineManager.setOnline(false);
+  await screen
+    .getByRole('button', {name: /^Version,/})
+    .first()
+    .click();
+  await expect.element(screen.getByRole('heading', {name: 'Sampling, step 3'})).toBeVisible();
 });
 
 test.each([1700, 390, 320, 232])('labels and markers keep identical row boxes at %i px', async width => {

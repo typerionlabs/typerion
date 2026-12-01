@@ -7,6 +7,7 @@ import type {ReactNode} from 'react';
 import {ArticleProse} from '#/ArticleProse.tsx';
 import {BlockerName} from '#/BlockerName.tsx';
 import {CellControls} from '#/CellControls.tsx';
+import {checkProblemsStopRun} from '#/cellProblems.ts';
 import {
   computeFigure,
   computeViewFrame,
@@ -108,7 +109,7 @@ export function ReadCell({
           marks={marks}
           run={run}
           turn={turn}
-          reason={problems.length > 0 ? 'Fix errors to run again' : undefined}
+          reason={checkProblemsStopRun(problems) ? 'Fix errors to run again' : undefined}
           runtime={runtime}
           renderView={renderView}
           canStop={canStop}
