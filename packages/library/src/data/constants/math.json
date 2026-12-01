@@ -7,14 +7,14 @@
       "value": 0.017453292519943295,
       "unit": "rad/deg",
       "source": "definition, π / 180",
-      "description": "The radians in one degree. Multiply an angle in degrees by it for the radians the Math functions take."
+      "description": "The radians in one degree. Multiply an angle in degrees by it for the radians that sin, cos and tan take."
     },
     {
       "name": "DEGREES_PER_RADIAN",
       "value": 57.29577951308232,
       "unit": "deg/rad",
       "source": "definition, 180 / π",
-      "description": "The degrees in one radian. Multiply an angle the Math functions return by it for degrees."
+      "description": "The degrees in one radian. Multiply an angle from acos or atan2 by it for degrees."
     },
     {
       "name": "GOLDEN_RATIO",
@@ -37,7 +37,7 @@
       "value": 0.5772156649015329,
       "unit": "1",
       "source": "OEIS A001620",
-      "description": "The Euler–Mascheroni constant: the limit of the harmonic series minus the natural logarithm.",
+      "description": "The Euler–Mascheroni constant, the limit of 1 + 1/2 + … + 1/n minus ln n as n grows.",
       "cites": "oeis"
     },
     {
