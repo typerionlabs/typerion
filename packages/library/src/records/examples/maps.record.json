@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "notebookHash": "7dd6d489fd32f39ef5af5679fbb41c412e0bd1e48e49207b1a3fba927228da3a",
-  "frameCssHash": "44df0da1753ef0bf888fcf64fb0f6e786a8937375d099f12abd98215385fc286",
+  "notebookHash": "73db13376d0c408b402a3557ce1364bdc053126006001358755cff899d248521",
+  "frameCssHash": "f1b218b3af1db688a287d4a6296870e465060b4c2202e08d3854f978d5572cd6",
   "cells": [
     [
       "countries",
@@ -109,8 +109,13 @@
           "display": [
             {
               "fromWidth": 200,
-              "height": 136.109,
-              "slope": 0.61437
+              "height": 108.016,
+              "slope": 7.64063
+            },
+            {
+              "fromWidth": 204,
+              "height": 138.578,
+              "slope": 0.61433
             },
             {
               "fromWidth": 516,
@@ -263,7 +268,37 @@
             {
               "fromWidth": 200,
               "height": 109.547,
-              "slope": 0.48611
+              "slope": 0.48633
+            },
+            {
+              "fromWidth": 216,
+              "height": 117.328,
+              "slope": -0.48633
+            },
+            {
+              "fromWidth": 232,
+              "height": 109.547,
+              "slope": 4.375
+            },
+            {
+              "fromWidth": 236,
+              "height": 127.047,
+              "slope": 0.48633
+            },
+            {
+              "fromWidth": 252,
+              "height": 134.828,
+              "slope": -0.97266
+            },
+            {
+              "fromWidth": 256,
+              "height": 130.938,
+              "slope": 1.94531
+            },
+            {
+              "fromWidth": 260,
+              "height": 138.719,
+              "slope": 0.4861
             },
             {
               "fromWidth": 696,

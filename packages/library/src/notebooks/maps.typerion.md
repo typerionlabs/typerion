@@ -17,12 +17,8 @@ Each passes a library's chart to `chart` and uses the same population rows and g
 
 The `countries` data cell holds names, continents and population estimates from Natural Earth
 [@naturalEarth]. Its rows match the countries and territories in the 1:110 million shapes used here.
-The `country` field names both countries and territories.
-Coverage follows the shape file, so places absent from that file are absent from these maps.
 
-These are stored estimates, not a live population feed.
-The table does not record their reference year, so do not treat them as current counts.
-Color represents total population, not population per unit of area.
+The table does not record the estimates' reference year, so do not treat them as current counts.
 
 ```csv {#countries key=country set=continent read=""}
 country,continent,population
@@ -215,7 +211,7 @@ When adapting these examples, match the names on both sides of the join.
 
 All three maps use an Equal Earth projection, which preserves relative areas.
 The logarithmic population scale makes equal color steps represent ratios, not equal numbers of people.
-Large land area does not imply large population.
+Color represents total population, not population per unit of area.
 Use **Show data** to inspect names and estimates. Vega-Lite and Altair also show them on hover.
 
 ## Combine map picks
