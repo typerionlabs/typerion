@@ -2,6 +2,17 @@
 // and re-exports that same announcer, so the page keeps one live region.
 import {announce as announceLive} from '@react-aria/live-announcer';
 
+/*
+ * Constants.
+ */
+
+/** Keeps copy confirmations visible for the same brief interval. */
+export const COPY_CONFIRMATION_MS = 2000;
+
+/*
+ * Helpers.
+ */
+
 /**
  * Speaks `message` to screen readers without showing it, once the reader pauses, through the one live
  * region React Aria's own components use. For something worth hearing that nothing on screen says.
