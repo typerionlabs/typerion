@@ -391,7 +391,7 @@ test.each([
   {screenName: 'wide', size: WIDE_SCREEN},
   {screenName: 'phone', size: PHONE_SCREEN}
 ] as const)(
-  'on a $screenName screen small outputs start at the prose edge and wide outputs grow symmetrically',
+  'on a $screenName screen controls and a small table start at the card padding and a wide table scrolls in its card',
   async ({size}) => {
     await page.viewport(size.width, size.height);
     const source = await prepare(COLUMN_NOTEBOOK);
@@ -400,28 +400,27 @@ test.each([
     const wide = screen.getByRole('group', {name: 'Table of cell wide', exact: true});
     await expect.element(small).toBeVisible();
     await expect.element(wide).toBeVisible();
-    const prose = screen.container.querySelector('[data-text-prose] p')!.getBoundingClientRect();
+    const smallCard = screen.getByRole('listitem', {name: 'Cell small', exact: true}).element();
+    // The card's padding, where every section's content starts.
+    const section = smallCard.querySelector('[data-card-section]')!;
+    const edge =
+      section.getBoundingClientRect().left + Number.parseFloat(getComputedStyle(section).paddingLeft);
     const smallEdge = small.element().querySelector('table')!.parentElement!.getBoundingClientRect();
-    const controls = screen
-      .getByRole('slider', {name: 'Amount'})
+    const controls = screen.getByText('Amount', {exact: true}).element().getBoundingClientRect();
+    const tableControls = screen.getByText('Table amount', {exact: true}).element().getBoundingClientRect();
+    expect(smallEdge.left).toBeCloseTo(edge, 0);
+    expect(controls.left).toBeCloseTo(edge, 0);
+    expect(tableControls.left).toBeCloseTo(edge, 0);
+    const wideCard = screen
+      .getByRole('listitem', {name: 'Cell wide', exact: true})
       .element()
-      .closest('[data-cell-controls]')!
-      .parentElement!.getBoundingClientRect();
-    const tableControls = screen
-      .getByRole('slider', {name: 'Table amount'})
-      .element()
-      .closest('[data-cell-controls]')!
-      .parentElement!.getBoundingClientRect();
-    expect(smallEdge.left).toBeCloseTo(prose.left, 0);
-    expect(controls.left).toBeCloseTo(prose.left, 0);
-    expect(tableControls.left).toBeCloseTo(prose.left, 0);
+      .getBoundingClientRect();
     const wideEdge = wide.element().getBoundingClientRect();
-    expect(wideEdge.left + wideEdge.width / 2).toBeCloseTo(prose.left + prose.width / 2, 0);
-    if (size === WIDE_SCREEN) {
-      expect(wideEdge.width).toBeGreaterThan(prose.width);
-    } else {
-      expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(size.width);
-    }
+    expect(wideEdge.left).toBeCloseTo(edge, 0);
+    expect(wideEdge.right).toBeLessThan(wideCard.right);
+    // A small table is as wide as its columns, and a wide one as the card lets it be.
+    expect(smallEdge.width).toBeLessThan(wideEdge.width);
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(size.width);
     const scroller = wide.element().querySelector('table')!.parentElement!;
     expect(scroller.scrollWidth).toBeGreaterThan(scroller.clientWidth);
   },
@@ -542,7 +541,7 @@ test(
 );
 
 test(
-  'a cell with controls and no table shows its controls in place of its exports, no wider than the prose',
+  'a cell with controls and no table shows its controls in place of its exports, as a section of its card',
   async () => {
     await page.viewport(WIDE_SCREEN.width, WIDE_SCREEN.height);
     const source = await prepare(
@@ -553,12 +552,11 @@ test(
     await expect.element(slider).toBeVisible();
 
     expect(screen.getByLabelText('Values of cell measure').query()).toBeNull();
-    const controls = screen.container
-      .querySelector('[data-cell="measure"] [data-width]')!
-      .getBoundingClientRect();
-    const prose = screen.container.querySelector('[data-text-prose]')!.getBoundingClientRect();
-    expect(controls.width).toBeLessThanOrEqual(readReadingMeasurePx());
-    expect(controls.left + controls.width / 2).toBeCloseTo(prose.left + prose.width / 2, 0);
+    const card = screen.container.querySelector('[data-cell="measure"]')!.getBoundingClientRect();
+    const controls = screen.getByLabelText('Controls of cell measure').element();
+    const section = controls.closest('[data-card-section]')!.getBoundingClientRect();
+    expect(section.width).toBeCloseTo(card.width - 2, 0);
+    expect(card.width).toBeLessThanOrEqual(readSizePx('split-column'));
   },
   TEST_TIMEOUT_MS
 );

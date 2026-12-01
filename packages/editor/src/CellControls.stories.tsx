@@ -4,6 +4,8 @@ import {useState} from 'react';
 import {userEvent, within} from 'storybook/test';
 
 import {CellControls} from '#/CellControls.tsx';
+import {NINE_CONTROLS} from '#/controlSet.fixture.ts';
+import {css} from '#styled-system/css/index.js';
 
 /*
  * Constants.
@@ -31,6 +33,20 @@ export const ClockFocused: Story = {
 export const ClockPlaying: Story = {
   name: 'Clock playing',
   args: {controls: [{kind: 'play', id: 1, label: 'Clock', isPlaying: true}]}
+};
+
+/** As many columns as fit the width, each control spanning as many as it needs. */
+export const NineControls: Story = {name: 'Nine controls', args: {cellName: 'week', controls: NINE_CONTROLS}};
+
+/** Where one column fits, every control stacks at the full width. */
+export const NineControlsStacked: Story = {
+  name: 'Nine controls stacked',
+  args: {cellName: 'week', controls: NINE_CONTROLS},
+  render: args => (
+    <div className={css({width: 'controlColumn'})}>
+      <ControlStory {...args} />
+    </div>
+  )
 };
 
 /*

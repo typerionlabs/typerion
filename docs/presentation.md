@@ -125,26 +125,30 @@ Cell deletion uses two presses in the same danger item, without resizing the men
 the pointer away, or focusing another item cancels confirmation. Undo remains local to source and
 data edits, not notebook structure.
 
-Preview and reader pages give code, views, outputs and controls separate rounded cards. Source tabs
-sit inside the code card. Shared read-mode layout uses `reader.partGap` (4 px) between cell parts
-and `page.top` (32 px) between cells. Nested control and frame spacing stays unchanged.
-Text cells remain prose. Reader headings use `reader.headingBefore` (24 px) and
-`reader.headingAfter` (8 px). The following prose block adds no top margin, so the heading owns
-that gap. Edit-mode prose keeps its existing margins. Authors group outputs within one cell and
-start sections with headings.
-Frame cards draw their edges inside the card without taking layout space, so the frame and its
-recorded sizer keep the same dimensions.
-Code, view, value and console cards share their outer edges. Checker problems wrap within that column,
-with their text inset to match the text inside the cards. Value and console cards do not change frame sizing.
-Input cards above generated figures share those edges when the article reaches the wide column
-(58 rem). Their controls keep their natural widths and left alignment. Narrower articles, standalone
-controls and table-only cells keep their existing inset. Custom-view controls stay below the picture.
-This rule applies to Preview, library articles and recorded or live published readers. Edit keeps its
-pane layout and inset controls. History previews show source only, with no running outputs.
+In Preview and reader pages a cell that isn't prose is one rounded card in the 58 rem code column.
+Its code, controls and result are sections of that card, in that order, divided by hairlines, with no
+box of their own. Checker problems, notices, errors, values, logs and Stop or Run again are sections
+too. Code text, control names and a result's content start at the card's padding (`output`). A frame
+runs edge to edge inside the card. A small table starts at the padding, grows to the card's width
+when it needs it and scrolls inside the card past that. A custom view keeps the cell's controls in its
+figure, under its picture. Source tabs sit inside the code section. Shared read-mode layout uses
+`page.top` (32 px) between cells. Text cells remain prose, with their controls in a card of their own.
+Reader headings use `reader.headingBefore` (24 px) and `reader.headingAfter` (8 px). The following prose
+block adds no top margin, so the heading owns that gap. Edit-mode prose keeps its existing margins.
+Authors group outputs within one cell and start sections with headings.
+Frame cards draw no edge, so the frame and its recorded sizer keep the same dimensions.
+This applies to Preview, library articles and recorded or live published readers. History previews
+show source only, with no running outputs.
+
+Author controls stand on one grid of `controlColumn` (12.5 rem) columns, as many as fit, 16 px apart
+both ways. A field takes one column, a slider, range, date range, date and time or file two, and a text box of several
+lines or a set of pills three, never more columns than fit. A chart's picks take a row, as a grid of
+their own. One column stacks every control. Each control has the same label row: its name in the code
+face, then its typed value and Reset at the row's end, with the field filling the columns below. Edit
+keeps its pane layout but draws its controls on the same grid with the same label row.
 
 Below the `narrow` breakpoint (30 rem), a table's Search and a data grid's Find fill their block's
-visible width. Date and color fields use the room up to Reset, and numeric filters fill their
-column panel. Wider screens keep the compact field sizes. Table data keeps its natural width
+visible width, and numeric filters fill their column panel. Table data keeps its natural width
 and scrolls inside its own box. Code backgrounds may bleed past the content column while their
 text stays aligned with prose.
 

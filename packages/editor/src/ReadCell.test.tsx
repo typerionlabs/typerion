@@ -84,7 +84,7 @@ test.each(OUTPUTS)(
     await expect.poll(() => output.getBoundingClientRect().height).toBeGreaterThan(0);
     expect(output.querySelector('[data-output-label]')).toBeNull();
     const code = screen.getByRole('listitem', {name: 'Cell plot'}).element().firstElementChild!;
-    expect(output.getBoundingClientRect().top).toBeGreaterThan(code.getBoundingClientRect().bottom);
+    expect(output.getBoundingClientRect().top).toBeGreaterThanOrEqual(code.getBoundingClientRect().bottom);
   }
 );
 
@@ -184,33 +184,36 @@ test.each([1600, 390])('every reader cell wraps problems inside its code column 
 });
 
 test.each([1280, 820, 390])(
-  'only wide figure input cards share the code and figure edges at %i px',
+  'at %i px every cell is one card, its code, controls and result sections sharing its edges',
   async width => {
     const runtime = idleRuntime();
-    const results = [
-      {name: 'figure', display: FIGURE},
-      {name: 'table', display: OUTPUTS[1]!.result.display},
-      {name: 'standalone', display: undefined}
-    ];
+    const shapes = [
+      {name: 'code', read: ['code'], result: {}},
+      {name: 'controls', read: ['code', 'output'], result: {controls: [CONTROL]}},
+      {name: 'figure', read: ['code', 'output'], result: {controls: [CONTROL], display: FIGURE}},
+      {
+        name: 'table',
+        read: ['code', 'output'],
+        result: {controls: [CONTROL], display: OUTPUTS[1]!.result.display}
+      },
+      {name: 'hidden', read: ['output'], result: {controls: [CONTROL], display: FIGURE}}
+    ] as const;
     runtime.runs.update(run => ({
       ...run,
       cells: new Map(
-        results.map(({name, display}) => [
+        shapes.map(({name, result}) => [
           name,
-          {...IDLE_RUN, status: 'finished', completedRevision: 1, controls: [CONTROL], display}
+          {...IDLE_RUN, status: 'finished', completedRevision: 1, ...result}
         ])
       )
     }));
     const screen = await render(
       <div style={{width, containerName: 'article', containerType: 'inline-size'}}>
         <ol>
-          {results.map(({name}) => (
+          {shapes.map(({name, read}) => (
             <ReadCell
               key={name}
-              entry={{
-                id: name,
-                cell: {name, language: 'ts', source: 'draw();', read: ['code', 'output']}
-              }}
+              entry={{id: name, cell: {name, language: 'ts', source: 'draw();', read: [...read]}}}
               prepared={undefined}
               marks={{citations: new Map(), notes: new Map()}}
               problems={[]}
@@ -220,22 +223,81 @@ test.each([1280, 820, 390])(
         </ol>
       </div>
     );
-    for (const {name} of results) {
+    await expect.element(screen.getByRole('table')).toBeVisible();
+    for (const {name} of shapes) {
       const cell = screen.getByRole('listitem', {name: `Cell ${name}`, exact: true}).element();
-      const code = cell.firstElementChild!.getBoundingClientRect();
-      const card = cell.querySelector('[data-cell-controls]')!.parentElement!.getBoundingClientRect();
-      if (name === 'figure' && width === 1280) {
-        const figure = cell.querySelector('figure')!.getBoundingClientRect();
-        expect(card.left).toBe(code.left);
-        expect(card.right).toBe(code.right);
-        expect(card.left).toBe(figure.left);
-        expect(card.right).toBe(figure.right);
-        expect(card.bottom).toBeLessThan(figure.top);
-      } else {
-        expect(card.left).toBeGreaterThan(code.left);
-        expect(card.right).toBeLessThan(code.right);
+      const card = cell.getBoundingClientRect();
+      const style = getComputedStyle(cell);
+      expect(Number.parseFloat(style.borderTopWidth)).toBeGreaterThan(0);
+      expect(Number.parseFloat(style.borderTopLeftRadius)).toBeGreaterThan(0);
+      expect(card.width).toBeLessThanOrEqual(Math.min(width, readSplitColumnPx()));
+      const sections = [...cell.querySelectorAll<HTMLElement>('[data-card-section]')];
+      const inner = card.left + Number.parseFloat(style.borderLeftWidth);
+      for (const [index, section] of sections.entries()) {
+        const box = section.getBoundingClientRect();
+        expect(box.left).toBe(inner);
+        expect(box.right).toBe(card.right - Number.parseFloat(style.borderRightWidth));
+        // Only a hairline between two sections, and no box of its own inside the card.
+        expect(readBorderedDescendants(section)).toEqual([]);
+        expect(Number.parseFloat(getComputedStyle(section).borderTopWidth) > 0).toBe(index > 0);
       }
+      const order = sections.map(section => readSectionKind(section));
+      const expected = {
+        code: ['code'],
+        controls: ['code', 'controls'],
+        figure: ['code', 'controls', 'result'],
+        table: ['code', 'controls', 'result'],
+        hidden: ['controls', 'result']
+      }[name];
+      expect(order).toEqual(expected);
     }
+  }
+);
+
+test.each([1280, 390])(
+  'code text, a control name and a table start at one left edge at %i px',
+  async width => {
+    const runtime = idleRuntime();
+    runtime.runs.update(run => ({
+      ...run,
+      cells: new Map([
+        [
+          'week',
+          {
+            ...IDLE_RUN,
+            status: 'finished',
+            completedRevision: 1,
+            controls: [CONTROL],
+            display: OUTPUTS[1]!.result.display
+          }
+        ]
+      ])
+    }));
+    const screen = await render(
+      <ol style={{width}}>
+        <ReadCell
+          entry={{
+            id: 'week',
+            cell: {name: 'week', language: 'sql', source: 'select 1', read: ['code', 'output']}
+          }}
+          prepared={undefined}
+          marks={{citations: new Map(), notes: new Map()}}
+          problems={[]}
+          runtime={runtime}
+        />
+      </ol>
+    );
+    const table = screen.getByRole('table');
+    await expect.element(table).toBeVisible();
+    const cell = screen.getByRole('listitem', {name: 'Cell week', exact: true}).element();
+    const code = cell.querySelector('pre')!;
+    const codeText =
+      code.getBoundingClientRect().left + Number.parseFloat(getComputedStyle(code).paddingLeft);
+    const name = screen.getByText('Chart title').element().getBoundingClientRect().left;
+    expect(name).toBeCloseTo(codeText, 0);
+    expect(
+      table.element().closest('[data-card-section]')!.firstElementChild!.getBoundingClientRect().left
+    ).toBeCloseTo(codeText, 0);
   }
 );
 
@@ -298,3 +360,41 @@ test.each([1280, 390])('reader value and console cards share the code edges at %
   expect(errorBox.left).toBe(code.left);
   expect(errorBox.right).toBe(code.right);
 });
+
+/*
+ * Helpers.
+ */
+
+/** The split column's width in pixels, as the design system sets it. */
+function readSplitColumnPx(): number {
+  const probe = document.createElement('div');
+  probe.style.width = 'var(--ty-sizes-split-column)';
+  document.body.append(probe);
+  const width = probe.getBoundingClientRect().width;
+  probe.remove();
+  return width;
+}
+
+/**
+ * The section's own wrappers, and its figure's or controls', that draw a box edge of their own, which a
+ * card's section never holds. A field's box is the control's, not a card.
+ */
+function readBorderedDescendants(section: HTMLElement): string[] {
+  const wrappers = 'figure, [data-output-card], [data-cell-controls], [data-cell-controls] > li';
+  return [section, ...section.querySelectorAll<HTMLElement>(wrappers)]
+    .filter(element => {
+      const style = getComputedStyle(element);
+      const hasEdge = ['Top', 'Right', 'Bottom', 'Left'].every(
+        side => Number.parseFloat(style.getPropertyValue(`border-${side.toLowerCase()}-width`)) > 0
+      );
+      return hasEdge || (style.outlineStyle !== 'none' && Number.parseFloat(style.outlineWidth) > 0);
+    })
+    .map(element => element.className);
+}
+
+function readSectionKind(section: HTMLElement): string {
+  if (section.querySelector('pre') !== null && section.closest('[aria-label^="Output of"]') === null) {
+    return 'code';
+  }
+  return section.querySelector('[data-cell-controls]') === null ? 'result' : 'controls';
+}
