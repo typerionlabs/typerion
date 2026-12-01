@@ -13,8 +13,7 @@ Click a bar in the first chart to pick a weather kind.
 The main examples use Vega-Lite in TypeScript, Altair in Python and ggplot2 in R.
 The bar charts also include Matplotlib, Plotly and lattice.
 Each passes a library's chart to `chart`, which adds pick controls and **Show data**.
-Picks here are independent. They do not filter the other charts.
-With no categories picked, a category pick includes every category.
+Picks here do not filter the other charts.
 
 ## Weather data
 
@@ -401,10 +400,9 @@ Then use separate panels to compare daily highs without overlapping the groups.
 <!-- cell bars -->
 ### Bars and legends
 
-A bar's height shows the number of days in a weather kind.
 Vega-Lite, Altair and ggplot2 count the rows within the chart.
 Matplotlib, Plotly and lattice receive counts calculated before drawing.
-Click a bar or use the checkboxes below its chart to pick a kind.
+Click a bar or use the buttons above its chart to pick a kind.
 Altair's `color` pick also supports clicking a legend entry.
 
 ```ts {#bars-vega read="code output"}
@@ -497,10 +495,8 @@ lattice_kinds <- typerion::chart(
 ### Small multiples
 
 Small multiples give each weather kind a panel, with shared date and temperature scales.
-This keeps the groups separate while preserving direct comparisons.
 The `facet` encoding or `facet_wrap` splits the rows into panels.
 Drag horizontally in a panel to pick a date range across that chart's panels.
-Reset the range to include the whole year.
 
 ```ts {#panels-vega read="code output"}
 import {chart} from 'typerion:view';
@@ -563,7 +559,7 @@ Sorting months by total precipitation makes the wettest and driest months easier
 Sum `rain` for each month, then order the bars from wettest to driest.
 Vega-Lite and Altair sort the month axis with `'-x'`.
 R uses `reorder(month, rain)`.
-Choose **Edit a copy** to open Edit mode, then reverse the sort to put the driest month first.
+Choose **Edit a copy** to open Edit mode, then change `'-x'` to `'x'`, or `rain` to `-rain` in R, to put the driest month first.
 Click a bar or drag vertically across several bars to pick months.
 
 ```ts {#ranked-vega read="code output"}
@@ -627,7 +623,7 @@ Use zero as a common reference to distinguish months above and below the annual 
 Each bar shows a month's mean daily high minus the annual mean daily high.
 Calculate the annual mean from all days, then subtract it from each monthly mean.
 This weights each day equally, rather than giving short and long months equal weight.
-Negative bars mark months below the annual mean. Click a bar to pick its month.
+Click a bar to pick its month.
 
 ```ts {#diverging-vega read="code output"}
 import {chart} from 'typerion:view';
