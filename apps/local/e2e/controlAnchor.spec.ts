@@ -141,7 +141,9 @@ test('a real view keeps its own height while its surrounding output holds and se
   const before = await readSettledBox(figure);
   const readGap = async () => (await readBox(frame)).height - (await readBox(drawing)).height;
   const beforeGap = await readGap();
-  const slider = figure.getByRole('slider', {name: 'Words', exact: true});
+  const slider = page
+    .getByRole('region', {name: 'Output of cell words'})
+    .getByRole('slider', {name: 'Words', exact: true});
   await expect(slider).toHaveValue(String(MAX_WORDS));
   await slider.focus();
   await page.keyboard.press('Home');
