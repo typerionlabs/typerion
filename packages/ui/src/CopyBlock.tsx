@@ -1,7 +1,7 @@
 import {useEffect, useState} from 'react';
 
-import {COPY_CONFIRMATION_MS} from '#/copyFeedback.ts';
 import {copyGlyph} from '#/deferredGlyphs.tsx';
+import {COPY_CONFIRMATION_MS} from '#/feedback.ts';
 import {checkGlyph} from '#/glyphs.tsx';
 import {IconButton} from '#/IconButton.tsx';
 import {Tooltip} from '#/Tooltip.tsx';

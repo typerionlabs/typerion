@@ -260,6 +260,8 @@ no animation. `COPY_CONFIRMATION_MS` keeps that interval consistent across copy 
 host's Share action. Clipboard feedback uses one initially empty polite live status, and repeated
 copies each announce once. Success is visually hidden and reserves no space, so copying moves no
 content. A refused copy shows a recovery message below the block. The text remains selectable.
+Feedback timing and announcements share `packages/ui/src/feedback.ts` so copy controls reuse the
+reader's existing feedback chunk.
 
 Public pages outside `AppProvider` pass `homeHref` to `PageFrame`. They share the app's page bar,
 heading layout and theme control without creating notebook storage or an account session. Their route
