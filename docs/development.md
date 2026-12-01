@@ -237,6 +237,11 @@ Tests that inspect resting feedback must move the pointer away first. Removing a
 does not move the browser's pointer, so its replacement can inherit hover. In forced colors,
 buttons draw a dotted hover contour and a solid keyboard-focus ring.
 
+Idle-preparation tests use non-interactive probes and explicitly release idle callbacks, held loads
+and fake timers. Intent tests move the pointer away before mounting a trigger, then hover it
+deliberately. An inherited hover is an intent call, not an idle-queue call. Unmount and settle
+outstanding load caps before restoring the scheduler, including after a failed assertion.
+
 E2e startup opens a disposable draft before timed cases, so cold dev-server compilation does not consume
 their assertion time. Each case still starts with its own browser storage.
 Page actions time out after 30 seconds, independently of longer language-startup test budgets.
