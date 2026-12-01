@@ -1137,12 +1137,12 @@
               "slope": 0
             },
             {
-              "fromWidth": 516,
+              "fromWidth": 520,
               "height": 302,
               "slope": -10
             },
             {
-              "fromWidth": 520,
+              "fromWidth": 524,
               "height": 244,
               "slope": 0
             },
@@ -1961,7 +1961,7 @@
                 "title": "High (°C)",
                 "extent": [
                   3.085,
-                  31.615
+                  31.615000000000002
                 ]
               }
             ],
@@ -2255,7 +2255,7 @@
                 "channel": "y",
                 "title": "High (°C)",
                 "extent": [
-                  -0.000001,
+                  0,
                   34.641015151377545
                 ]
               }
