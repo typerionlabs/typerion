@@ -38,6 +38,10 @@ Reduced motion removes the slide. A `LinkProvider` supplies client navigation an
 An `Icon` without `label` is decorative. With `label` it is a named image, not visible text.
 The `Labeled` story captions that accessible name outside the icon so the distinction can be seen.
 
+`ButtonLink` keeps the button look and native link cursor. For a visibly named outbound destination,
+add a trailing decorative `<Icon glyph={externalLinkGlyph} size="text" />`. This reuses `NewTabLink`'s
+glyph without changing how the link opens.
+
 Social-media marks live in `socialGlyphs.tsx`, apart from control glyphs. This keeps a deferred
 sharing menu's drawings out of pages that load a control glyph first.
 Menu, dialog and authoring glyphs live in `deferredGlyphs.tsx`. Their consumers import that

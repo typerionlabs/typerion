@@ -52,6 +52,7 @@ export {
   closeGlyph,
   downloadGlyph,
   editGlyph,
+  externalLinkGlyph,
   fileImageGlyph,
   fileOtherGlyph,
   fileTableGlyph,
