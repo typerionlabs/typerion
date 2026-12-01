@@ -86,6 +86,24 @@ test('a frame card keeps its content without the surrounding inset edge', async 
   expect(outline).toBe('solid');
 });
 
+test('a sticky app header cannot cover any part of an element-framed card', async () => {
+  const page = await openPage(
+    cellItem('orbit', frame('View of cell orbit', 'blue')) + '<div style="height:2000px"></div>'
+  );
+  await page.evaluate(paint => {
+    const header = document.createElement('header');
+    header.dataset.pageBar = 'true';
+    header.style.cssText = `position:fixed;inset:0 0 auto;height:300px;background:${paint};z-index:10`;
+    document.body.append(header);
+  }, toCss('green'));
+  const shown = await readShownPaints(page, {previewCell: 'orbit'});
+  expect(shown).toContain('blue');
+  expect(shown).not.toContain('green');
+  expect(await page.locator('[data-page-bar]').evaluate(el => getComputedStyle(el).visibility)).toBe(
+    'visible'
+  );
+});
+
 test('a preview text cell is shot whole, formula and words together', async () => {
   const page = await openPage(
     [
