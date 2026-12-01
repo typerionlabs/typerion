@@ -13,7 +13,7 @@ The donuts use Vega-Lite in TypeScript, Altair in Python and ggplot2 in R.
 Later examples use Observable Plot or Plotly for their specialized chart types.
 Each passes a library's chart to `chart`.
 Open **Show data** to inspect a chart's rows.
-Only the first donut feeds the SQL query. The other picks are independent.
+The other picks are independent.
 
 ## Weather data
 
@@ -547,7 +547,6 @@ typerion::chart(layout(plot_ly(
 A sunburst draws the same seasonal groups in rings, with seasons inside and weather kinds outside.
 Python keeps the treemap's `path` and values. R keeps its node IDs and parents.
 Click a season to zoom into its ring.
-As with the treemap, navigation does not create a pick that another cell can read.
 
 ```py {#sunburst-plotly read="code output"}
 import pandas as pd
@@ -584,7 +583,7 @@ typerion::chart(layout(plot_ly(
 A tree shows the year, seasons and weather kinds as connected nodes.
 Leaf labels include day counts, but node size does not encode those counts.
 This TypeScript example builds slash-separated paths for Observable Plot's `tree`.
-Click a node to toggle it in the `points` pick, which starts empty.
+Click a node to toggle it in the `points` pick.
 
 ```ts {#tree-plot read="code output"}
 import * as Plot from '@observablehq/plot';
@@ -623,8 +622,7 @@ R calculates each bar's start and end.
 
 Rising bars are orange, falling bars are blue, and January's starting bar is gray.
 Read the bar endpoints to compare monthly means.
-Click a bar or use the controls below it to pick a month.
-With no month picked, the category pick includes every month.
+Click a bar or use the month buttons above it to pick a month.
 
 ```ts {#waterfall-vega read="code output"}
 import {chart} from 'typerion:view';
@@ -707,7 +705,6 @@ ggplot_waterfall <- typerion::chart(
 
 A funnel shows nested subsets of days.
 A Sankey groups the same days two ways and connects seasons to weather kinds.
-Neither example represents days moving through a process.
 
 <!-- cell funnels -->
 ### Funnel
@@ -715,9 +712,8 @@ Neither example represents days moving through a process.
 A funnel counts a smaller subset at each step: all days, dry days, dry days above 15 °C,
 then clear days within that warm, dry subset.
 Here dry means `rain` is zero, and warm means the daily high exceeds 15 °C.
-In Edit mode, change `15` to `20` to compare the last two subsets.
-Click a step or use the checkboxes below the chart to pick steps.
-With no steps picked, the category pick includes every step.
+In Edit mode, change `15` to `20`, and the dry, warm step falls from 132 days to 100 while the clear step falls only from 22 to 18.
+Click a step or use the buttons above the chart to pick steps.
 
 ```ts {#funnel-vega read="code output"}
 import {chart} from 'typerion:view';
