@@ -3,6 +3,9 @@
 A text cell is Markdown: headings, emphasis, links, lists and code. It has no imports. Raw HTML shows as
 text.
 
+Write about what the reader sees on the page. The reader never sees the conversation that made the
+notebook, or a screenshot of it.
+
 Link to a heading with `[see results](#results)` for `## Results`, with repeats numbered `#results-1`, `#results-2` across all text cells.
 
 The command-line check warns about a fragment link with no heading or anchor in this notebook, so correct the link or add its target.

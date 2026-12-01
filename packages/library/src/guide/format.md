@@ -37,7 +37,8 @@ This topic is the short version. The full specification, with every rule and err
 `---`, a YAML mapping, `---`, opening the file.
 
 - `typerion: 1` is required: the format's version.
-- `title:` and `summary:` are text, in quotes.
+- `title:` and `summary:` are text, in quotes. The page shows both above the first cell, so a first heading
+  that repeats the title, or a first sentence that restates the summary, says it twice.
 - `preview:` names the cell whose figure previews the notebook, as the editor's Use as preview sets it.
   It must name a cell the notebook has.
 - Any other key is kept as written.
@@ -51,7 +52,9 @@ A fence of backticks whose first line is the cell's language and its attributes 
 - **`#name`:** the cell's name, unique in the notebook: a lowercase letter, then lowercase letters,
   digits and dashes. Other cells import it by this name.
 - **`read=`:** what read mode shows of the cell, from `code` and `output`, space-separated in quotes.
-  Without it, a reader sees the output only. `read=""` shows nothing.
+  Without it, a reader sees the output only. `read=""` shows nothing. A cell that only fetches or
+  prepares data shows its exports as a raw line of values, so give it `read=""` unless the reader
+  should see them.
 - Attributes are Pandoc's: `#id`, `.class`, `key=value` and `key="value with spaces"`. Unknown ones are
   kept, in order.
 
