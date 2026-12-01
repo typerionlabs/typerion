@@ -6,22 +6,15 @@ preview: "series-plotly"
 ---
 
 <!-- cell intro -->
-Use a chart pick to filter data in another cell. These examples assume you can import rows and draw a
-chart in TypeScript, Python or R. Drag across the first line chart to pick a date range.
+Use a chart pick to filter data in another cell. Drag across the first line chart to pick a date range.
 
 Each chart has its own pick. Cells that read that pick run again when it changes.
-The examples progress from ranges to categories, series and individual rows, then cover zoom and 3D views.
 
 ## Weather data
 
 The `days` data cell holds Seattle's weather for 2025, from Open-Meteo's historical archive
 [@openMeteo]. Each row has a date as `day`, a daily high in °C as `high`, precipitation in millimeters
 as `rain`, and a weather code grouped as `kind`: `clear`, `cloudy`, `wet` or `snow`.
-The charts label precipitation as rain.
-
-For help choosing a chart type, see [Comparing](/examples/comparing),
-[Over time and spread](/examples/over-time-and-spread), [Parts and flows](/examples/parts-and-flows)
-and [Maps](/examples/maps).
 
 ```csv {#days key=day set=kind read=""}
 day,high,rain,kind
@@ -395,7 +388,7 @@ day,high,rain,kind
 <!-- cell libraries -->
 ## Pick a date range
 
-These line charts show daily highs, with a separate date-range pick for each chart.
+These line charts show daily highs in six libraries, each with its own date-range pick.
 Drag horizontally across a chart or open its **Calendar** control to set the range.
 TypeScript uses `{pick: 'x'}`, Python uses `pick='x'`, and R uses `pick = "x"`.
 
@@ -795,7 +788,6 @@ chart(figure, alt="Seattle's rain against its high, each day of 2025, drawn with
 ## A custom 3D view
 
 A browser-compatible npm package can draw in a TypeScript view without using `chart`.
-Python scales the date, daily high and precipitation to coordinates from −1 to 1.
 The three.js view draws those points without axes or a pick.
 Move **Turn** to rotate the view.
 
@@ -945,7 +937,6 @@ chart(figure, alt="Seattle's 2025 in 3D, each day's high and rain along the year
 R's `ggplotly()` converts a ggplot into an interactive Plotly chart.
 Here `dynamicTicks = TRUE` keeps the horizontal axis in date units as you zoom.
 With `pick = "x"`, drag horizontally or use **Calendar** to pick a date range.
-This chart's pick is independent of the earlier examples.
 
 ```r {#ggplotly shares="" read="code output"}
 library(ggplot2)
@@ -960,6 +951,11 @@ plotly_days <- typerion::chart(
   alt = "Seattle's daily high through 2025, drawn with ggplot2 and ggplotly", pick = "x", label = "Days, ggplotly"
 )
 ```
+
+<!-- cell more-charts -->
+For help choosing a chart type, see [Comparing](/examples/comparing),
+[Over time and spread](/examples/over-time-and-spread), [Parts and flows](/examples/parts-and-flows)
+and [Maps](/examples/maps).
 
 ```bibtex {.references}
 @misc{openMeteo,
