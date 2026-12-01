@@ -7,16 +7,13 @@ preview: "react"
 
 <!-- cell intro -->
 Connect shared values to a view in React, the plain DOM, Vue, Solid or lit-html.
-These examples assume you know TypeScript, HTML and CSS, plus the framework you want to use.
 Move **Level**, then click **Count** in any view to update all five.
 
 ## Shared signals
 
 Every view imports the same `level` and `count` signals from this cell.
 `get()` reads a signal's current value, and `set()` changes it.
-The views read both values and write changes back to the shared signals.
 
-**Count** increases the shared count by one.
 **Halve** divides the shared level by two and rounds to a whole percentage.
 Either button updates every view, and **Halve** also moves the **Level** slider.
 
@@ -32,7 +29,6 @@ export const count = signal(0);
 ## React
 
 `useSignal` reads a signal inside a component and renders that component again when the value changes.
-Here it reads both `level` and `count`.
 The button handlers write back with `set()`.
 
 The view shell is the HTML and CSS attached to a code cell.
@@ -118,7 +114,6 @@ button {
 `view` is the view shell's element marked with `data-view`, here a `<div>`.
 An `effect` tracks the signals it reads and runs again when either value changes.
 It updates the bar, level number and count button without running the whole cell again.
-The click handlers write back to the shared signals with `set()`.
 
 ```ts {#dom read="code output"}
 import {effect} from 'typerion:signal';
@@ -202,8 +197,7 @@ button {
 <!-- cell vue-bridge -->
 ## Vue
 
-An `effect` copies both shared signals' values into Vue refs.
-The render function reads those refs through `.value`, and button handlers write back to the shared signals.
+An `effect` copies both shared signals' values into Vue refs, and button handlers write back to the shared signals with `set()`.
 The second `effect` returns a cleanup function that unmounts Vue when the cell runs again.
 
 ```ts {#vue read="code output"}
@@ -288,7 +282,6 @@ button {
 
 An `effect` copies both shared signals' values into local state made with Solid's `createSignal`.
 The `solid-js/html` template reads the `value` and `clicks` accessor functions to track their changes.
-Button handlers write back to the shared signals.
 The cleanup calls the disposer returned by `render` when the cell runs again.
 
 ```ts {#solid read="code output"}
@@ -373,7 +366,6 @@ button {
 
 Call `render` inside an `effect` to update the template when either shared signal changes.
 lit-html updates the changed parts of the DOM.
-Its `@click` bindings write back to the shared signals.
 
 ```ts {#lit read="code output"}
 import {html, render} from 'lit-html';
@@ -452,19 +444,14 @@ Import a browser-compatible npm package by name and mount it into `view`.
 Use an `effect` to pass shared signal values to its update API or local state.
 Keep signal reads inside that bridge so a value change updates the view without running the whole cell.
 Write changes back with `set()` in event handlers.
+If the framework needs an unmount or dispose call, return a cleanup function from an `effect` callback,
+as the Vue and Solid cells do.
 
 ## Try a change
 
 Choose **Edit a copy** to enter Edit mode.
 Run the Vue or Solid cell again, then click **Count** in its view.
 The view appears once, and its count stays in sync with the other views.
-
-## Limits
-
-Vue and Solid track their own local state, not Typerion signals.
-The `effect` in each example copies shared values into that state.
-If the framework needs an unmount or dispose call, return a cleanup function from the `effect` callback.
-Vue and Solid show this cleanup pattern.
 
 ```toml {.lock}
 [npm]
