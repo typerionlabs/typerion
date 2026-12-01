@@ -28,8 +28,8 @@ R and SQL.
 Control changes let a running cell finish, then rerun it with the latest inputs, skipping intermediate values.
 
 When a cell cannot run, its previous result stays visible, marked “Output · Previous result”. Its status
-says why. While it runs again, the label says “Output · Updating…”. If an input changes, the label names
-it, such as “Output · days changed”, or “Output · days and 2 more changed” for several inputs.
+says why. A reader page keeps the previous result while it updates, with a quiet sweep for a longer wait.
+In Edit, a changed input is named above the result, such as “Output · days changed”.
 
 A shared value belongs to the cell that made it. Importing cells cannot change its supported data.
 TypeScript freezes shared plain objects and arrays. This includes data-cell and SQL rows and the

@@ -235,6 +235,7 @@ test(
     await expect
       .element(output)
       .toHaveAccessibleDescription('Input cell measure changed since this output was made.');
+    expect(output.element().querySelector('[data-output-label]')).toBeNull();
     expect(readValue('later', 'doubled')).toBe('28');
     expect(later.getBoundingClientRect().top).toBeGreaterThan(window.innerHeight);
     expect(later.getBoundingClientRect().height).toBe(recordedHeight);

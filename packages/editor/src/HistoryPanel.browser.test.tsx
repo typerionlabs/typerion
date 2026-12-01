@@ -169,6 +169,7 @@ test.each([1700, 390, 320, 232])('labels and markers keep identical row boxes at
   });
   const versions = (await readVersionValue(fixture.store.versions!.list(fixture.id))).map(version => ({
     ...version,
+    reason: 'revert' as const,
     capturedAt: WIDEST_CLOCK_CAPTURED_AT
   }));
   const client = new QueryClient();
@@ -281,6 +282,16 @@ test.each([1700, 390, 320, 232])('labels and markers keep identical row boxes at
     for (let index = 1; index < parts.length; index++) {
       expect(
         parts[index]!.getBoundingClientRect().left - parts[index - 1]!.getBoundingClientRect().right
+      ).toBeCloseTo(expectedGap, 3);
+    }
+    const heading = element.querySelector('[data-history-status]')!.parentElement!;
+    const headingParts = [...heading.children]
+      .flatMap(part => (part.id.endsWith('-state') ? [...part.children] : [part]))
+      .filter(part => getComputedStyle(part).display !== 'none' && part.getBoundingClientRect().width > 0);
+    for (let index = 1; index < headingParts.length; index++) {
+      expect(
+        headingParts[index]!.getBoundingClientRect().left -
+          headingParts[index - 1]!.getBoundingClientRect().right
       ).toBeCloseTo(expectedGap, 3);
     }
   }
@@ -493,6 +504,7 @@ test('keyboard previews inert source, returns to the row, restores and recovers 
   await screen.getByRole('button', {name: 'Restore this version'}).click();
   await vi.waitFor(async () => expect((await fixture.store.readSaved(fixture.id))!.savedText).toBe(original));
   await expect.element(screen.getByRole('button', {name: 'Current draft'})).toBeVisible();
+  await expect.element(rows.first()).toHaveFocus();
   await userEvent.keyboard('{Escape}');
   await expect.element(trigger).toHaveFocus();
 });

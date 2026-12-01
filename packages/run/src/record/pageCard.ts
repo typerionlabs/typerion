@@ -77,6 +77,7 @@ const WHITE: Rgb = {red: 255, green: 255, blue: 255};
 
 /** Frame edges belong to the reader page, not the picture drawn on the card's own surface. */
 const CAPTURE_STYLE = `
+  [data-page-bar] { visibility: hidden !important; }
   [data-output-card] {
     outline: none !important;
     border-color: transparent !important;

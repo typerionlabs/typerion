@@ -1,4 +1,5 @@
 import type {CellLanguage} from '@typerionlabs/format';
+import type {RuntimeLoad} from '@typerionlabs/runtime';
 import {announce, SweepLine} from '@typerionlabs/ui';
 import {useEffect, useId, useRef} from 'react';
 import type {ReactNode} from 'react';
@@ -19,6 +20,7 @@ export type OutputProps = {
   readonly language?: CellLanguage | undefined;
   readonly prepared?: PreparedTemplate | undefined;
   readonly turn?: CellTurn;
+  readonly runtimeLoad?: RuntimeLoad;
   readonly className?: string;
   readonly children: ReactNode;
 };
@@ -27,8 +29,8 @@ type OutputLabel = {
   readonly flag: string;
   readonly description: string;
   readonly freshness?: string;
-  /** A run is making the output, which a reader's card shows by its sweep rather than in words. */
-  readonly isRunning?: boolean;
+  /** The result will update, including a recorded result awaiting its engine or first reach. */
+  readonly isPending?: boolean;
 };
 
 /*
@@ -47,6 +49,7 @@ export function OutputFrame({
   language,
   prepared,
   turn = 'not queued',
+  runtimeLoad,
   hasOutput = true,
   caption,
   captionClassName,
@@ -58,7 +61,9 @@ export function OutputFrame({
   readonly captionClassName?: string;
 }) {
   const descriptionId = useId();
-  const state = hasOutput ? describeResultOutput(run, reason, turn, language, prepared) : undefined;
+  const state = hasOutput
+    ? describeResultOutput(run, reason, turn, language, prepared, runtimeLoad)
+    : undefined;
   const description = state?.description;
   const content = hasOutput ? 'shown' : 'empty';
   const {flag, hasLabel, sweep} = computeOutputSigns(state, caption, language, content);
@@ -171,7 +176,7 @@ function computeOutputSigns(
     const hasLabel = content === 'shown' && (state !== undefined || language !== 'md');
     return {flag: state?.flag, hasLabel, sweep: 'none'};
   }
-  const flag = state?.isRunning === true ? undefined : state?.flag;
+  const flag = state?.isPending === true ? undefined : state?.flag;
   return {flag, hasLabel: flag !== undefined, sweep: readSweep(state, language, content)};
 }
 
@@ -184,7 +189,7 @@ function readSweep(
   if (language === 'md' || content === 'empty') {
     return 'none';
   }
-  return state?.isRunning === true ? 'running' : 'resting';
+  return state?.isPending === true ? 'running' : 'resting';
 }
 
 function describeResultOutput(
@@ -192,7 +197,8 @@ function describeResultOutput(
   reason: string | undefined,
   turn: CellTurn,
   language: CellLanguage | undefined,
-  prepared: PreparedTemplate | undefined
+  prepared: PreparedTemplate | undefined,
+  runtimeLoad: RuntimeLoad | undefined
 ): OutputLabel | undefined {
   if (!checkHasRetainedResult(run, language, prepared)) {
     return describeFirstOutput(run, turn, language);
@@ -201,14 +207,18 @@ function describeResultOutput(
     return {
       flag: 'Updating…',
       description: 'The previous output stays visible while this cell runs.',
-      isRunning: true
+      isPending: true
     };
   }
   const previous = describePreviousResult(run, reason);
   if (previous !== undefined) {
     return {flag: 'Previous result', description: `${previous} This is the previous output.`};
   }
-  return describeChangedInputs(run.outdated, reason);
+  const replacement =
+    run.hasRecordedResult && run.error === undefined && runtimeLoad !== 'unreachable'
+      ? 'automatic'
+      : 'manual';
+  return describeChangedInputs(run.outdated, reason, replacement);
 }
 
 function describeFirstOutput(
@@ -220,7 +230,7 @@ function describeFirstOutput(
     return undefined;
   }
   if (run.status === 'running' || turn !== 'not queued') {
-    return {flag: 'Not ready', description: 'This cell is running for the first time.', isRunning: true};
+    return {flag: 'Not ready', description: 'This cell is running for the first time.', isPending: true};
   }
   return run.status === 'idle'
     ? {flag: 'Not run', description: 'Run this cell to make its output.'}
@@ -229,7 +239,8 @@ function describeFirstOutput(
 
 function describeChangedInputs(
   inputs: CellRun['outdated'],
-  reason: string | undefined
+  reason: string | undefined,
+  replacement: 'automatic' | 'manual'
 ): OutputLabel | undefined {
   if (inputs === 'code' || reason === 'Code changed') {
     const description = 'This cell’s code changed since this output was made.';
@@ -248,7 +259,12 @@ function describeChangedInputs(
         : `Input cell ${input.name} changed since this output was made.`
     )
     .join(' ');
-  return {flag: `${first.name}${more} ${action}`, description, freshness: description};
+  return {
+    flag: `${first.name}${more} ${action}`,
+    description,
+    freshness: description,
+    isPending: replacement === 'automatic' && inputs.every(input => input.kind === 'changed')
+  };
 }
 
 /** Prose can render its current source without using any previous run values. */

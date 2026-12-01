@@ -26,7 +26,7 @@ const LAYOUT_SLACK_PX = 0.5;
  * Tests.
  */
 
-test('button-styled links retain link pointers without changing actions or unavailable links', async () => {
+test('button-styled links share the action cursor while retaining native link semantics', async () => {
   const screen = await render(
     <>
       <Button>Run</Button>
@@ -37,7 +37,9 @@ test('button-styled links retain link pointers without changing actions or unava
     </>
   );
 
-  expect(getComputedStyle(screen.getByRole('link', {name: 'Open app'}).element()).cursor).toBe('pointer');
+  expect(getComputedStyle(screen.getByRole('link', {name: 'Open app'}).element()).cursor).toBe(
+    getComputedStyle(screen.getByRole('button', {name: 'Run'}).element()).cursor
+  );
   expect(getComputedStyle(screen.getByRole('button', {name: 'Run'}).element()).cursor).toBe('default');
   expect(getComputedStyle(screen.getByRole('link', {name: 'Unavailable'}).element()).cursor).toBe('default');
 });
