@@ -41,7 +41,7 @@ import type {ComponentType} from 'react';
 import {CELL_CONTROLS} from '#/lib/controlAnchors.ts';
 import {describeChosenFilesRefusal} from '#/readerFileRefusal.ts';
 import {readReaderLocale} from '#/tableState.ts';
-import {css} from '#styled-system/css/index.js';
+import {css, cx} from '#styled-system/css/index.js';
 import {visuallyHidden} from '#styled-system/patterns/index.js';
 import {controlGrid, controlHead} from '#styled-system/recipes/index.js';
 
@@ -186,11 +186,14 @@ export function CellControls({
   }
   return (
     <ul className={controlGrid().root} aria-label={`Controls of cell ${cellName}`} {...CELL_CONTROLS}>
-      {visible.map(control => (
-        <li key={control.id} className={controlGrid({span: computeControlSpan(control)}).item}>
-          <Control cellName={cellName} control={control} onChange={value => onChange(control.id, value)} />
-        </li>
-      ))}
+      {visible.map(control => {
+        const place = control.kind === 'button' ? namelessItem : undefined;
+        return (
+          <li key={control.id} className={cx(controlGrid({span: computeControlSpan(control)}).item, place)}>
+            <Control cellName={cellName} control={control} onChange={value => onChange(control.id, value)} />
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -672,6 +675,9 @@ function ChartPickAnnouncement({control}: {readonly control: KindOf<'chartPick'>
 /*
  * Styles.
  */
+
+/** A button has no name above it, so it sits on the line of the fields beside it. */
+const namelessItem = css({alignSelf: 'end'});
 
 const transport = css({
   display: 'flex',

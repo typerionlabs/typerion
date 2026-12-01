@@ -574,7 +574,7 @@ test.each([960, 640])(
   }
 );
 
-test('a set of pills takes the columns its words need, so the control after it meets it', async () => {
+test("a set of pills takes the columns its words need, and a button sits on the fields' line", async () => {
   const screen = await render(
     <div style={{width: 960}}>
       <CellControls cellName="gauge" controls={GAUGE_CONTROLS} onChange={() => undefined} />
@@ -582,9 +582,11 @@ test('a set of pills takes the columns its words need, so the control after it m
   );
   const list = screen.getByRole('list', {name: 'Controls of cell gauge'});
   await expect.element(list.getByText('clock')).toBeVisible();
-  const [, , ink, clock] = [...list.element().children].map(item => item.getBoundingClientRect());
+  const [, , ink, clock, button] = [...list.element().children].map(item => item.getBoundingClientRect());
   expect(clock!.top).toBe(ink!.top);
   expect(clock!.left - ink!.right).toBeCloseTo(readGap(list.element()), 0);
+  // A button has no name above it, so it ends on its neighbours' field line.
+  expect(button!.bottom).toBe(clock!.bottom);
 });
 
 /*
