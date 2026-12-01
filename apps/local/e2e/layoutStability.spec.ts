@@ -1008,7 +1008,8 @@ async function captureNotebookPaint(page: Page, stage: string): Promise<void> {
       theme
     );
     await settlePaint(page);
-    await page.screenshot({path: test.info().outputPath(`${stage}-${theme}.png`)});
+    // Hiding carets writes inline styles to inputs that the pending shell may still be hydrating.
+    await page.screenshot({path: test.info().outputPath(`${stage}-${theme}.png`), caret: 'initial'});
   }
   await page.evaluate(() =>
     document.dispatchEvent(new CustomEvent('typerion:choose-theme', {detail: 'light'}))

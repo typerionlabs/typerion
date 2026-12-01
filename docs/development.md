@@ -25,8 +25,12 @@ navigation-cancelled worker downloads as access-control errors. Keep the console
 Reload guards wait for the live check line, not matching words anywhere on the page. The inert saved
 paint retains the last check's text but strips live roles and IDs. Hold the draft chunk to exercise
 that interval, then keep sampling the real status and returning cells through the new check.
+
 The built profile also holds gallery HTML between card rows. The dev profile samples natural
 delivery, keeping Vite's hot-reload connection on its own origin.
+
+Screenshots during hydration keep `caret: 'initial'`. Playwright's caret hiding writes inline styles
+to every input, which can create a hydration mismatch that the page itself never produced.
 
 Checker recovery specs keep the worker unavailable until the recovery action. A freshly seeded
 notebook can start checking before React's development effect replay replaces its first worker.
