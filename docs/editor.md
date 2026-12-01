@@ -2,6 +2,9 @@
 
 Contributor reference for the behavior of the current implementation. For notebook-writing instructions, start with the [author guide](../packages/library/src/guide/start.md).
 
+`NotebookReader` accepts `headingLevel` for a notebook embedded under a host's section heading.
+The default stays `h1`. Embedded titles use the smaller shared heading style, on the server and live.
+
 ## Keyboard shortcuts
 
 The sidebar corner menu opens Keyboard shortcuts beside Settings, not in each notebook's menu.

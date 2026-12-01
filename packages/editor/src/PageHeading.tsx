@@ -12,7 +12,8 @@ export function PageHeading({
   lede,
   lines = 'text',
   ledeWidth = 'reading',
-  layout = 'page'
+  layout = 'page',
+  level = 1
 }: {
   readonly title: string | ReactElement;
   readonly lede: string;
@@ -24,15 +25,18 @@ export function PageHeading({
   readonly ledeWidth?: 'reading' | 'full';
   /** Listings reserve the brand mark's height even when their heading has no mark. */
   readonly layout?: 'page' | 'listing';
+  /** An embedded notebook keeps its title below the host's section heading. */
+  readonly level?: 1 | 2 | 3 | 4 | 5 | 6;
 }) {
   const lineClass = lines === 'fields' ? pageHeading.line : undefined;
+  const Heading = `h${level}` as 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
   return (
     <header className={pageHeading.column}>
-      <h1 className={pageHeading.title} data-layout={layout}>
+      <Heading className={pageHeading.title} data-layout={layout} data-level={level}>
         <span className={lineClass}>
           {typeof title === 'string' && title.trim() === '' ? 'Untitled' : title}
         </span>
-      </h1>
+      </Heading>
       {(lede !== '' || lines === 'fields') && (
         <p className={pageHeading.lede} data-width={ledeWidth} data-lines={lines}>
           <span className={lineClass}>{lede}</span>
@@ -57,6 +61,7 @@ export const pageHeading = {
     // A long one-word title breaks rather than running under the edge of a narrow phone.
     overflowWrap: 'anywhere',
     narrowDown: {fontSize: 'title.narrow'},
+    '&[data-level]:not([data-level="1"])': {fontSize: 'lede'},
     '&[data-layout=listing]': {
       display: 'flex',
       alignItems: 'center',
