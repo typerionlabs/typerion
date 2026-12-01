@@ -7,7 +7,6 @@ preview: "planets"
 
 <!-- cell intro -->
 Create a typed table in a data cell and use its rows in TypeScript, Python, R or SQL.
-These examples assume you know how to import another cell's exports.
 Start with the planet table below, then read Saturn's row in TypeScript.
 
 ```csv {#planets key=name set=kind read=output}
@@ -23,9 +22,8 @@ Neptune,ice giant,16,true,1846-09-23
 ```
 
 <!-- cell reading -->
-## Read the result
+## Read it in TypeScript
 
-The table lists eight planets, with their kinds, moon counts, rings and discovery dates.
 Moon counts are as of June 2026 [@jupiterMoons; @saturnMoons; @uranusMoons; @neptuneMoons].
 A blank date means the planet was known since antiquity.
 
@@ -50,7 +48,6 @@ export const ringed = rows.filter(planet => planet.rings).map(planet => planet.n
 ### Pick table rows
 
 Use `table(rows, {select: 'many', key: 'name'})` to let a reader pick planets.
-The key keeps each pick on its planet when a value changes.
 Select Saturn's checkbox, then compare its bar with the others in the moon chart.
 
 ```ts {#picker read="code output"}
@@ -65,7 +62,6 @@ export const picked = table(rows, {select: 'many', key: 'name'});
 <!-- cell following -->
 ### Follow a table pick
 
-The chart reads `rows` from `planets` and `picked` from `picker`.
 Picked planets stay in full color while the others fade.
 With no planets picked, every bar stays in full color.
 
@@ -135,7 +131,6 @@ export const moonsOfKinds = rows.filter(({kind}) => pick.contains(kind)).reduce(
 
 Python reads `rows` as a list of dictionaries and `byName` as a dictionary of rows.
 A blank date is `None`.
-This example totals the gas giants' moons and reads Uranus's discovery year.
 
 ```python {#giants read="code output"}
 from cell.planets import byName, rows
@@ -153,8 +148,7 @@ __all__ = ['gas_giant_moons']
 <!-- cell r -->
 ### R
 
-R reads `rows` as a data frame, with `NA` for a blank date. This example counts the ringed planets
-and groups the moon counts by kind.
+R reads `rows` as a data frame, with `NA` for a blank date.
 
 ```r {#ringed shares="" read="code output"}
 planets <- cell.planets::rows
@@ -169,7 +163,6 @@ typerion::table(aggregate(moons ~ kind, data = planets, FUN = sum))
 ### SQL
 
 A SQL cell reads the table as `cell.planets`.
-This query counts planets, moons and ringed planets by kind.
 See [SQL cells](/examples/sql-cells) for joins and queries that follow controls.
 
 ```sql {#by-kind columns="kind:text planets:number moons:number ringed:number" read="code output"}
@@ -193,8 +186,7 @@ Its bar and the moon totals update without pressing **Run**.
 
 ## Limits
 
-The notebook format supports attached data files, but the local app does not store them yet.
-Keep a small table in a data cell.
+A data cell lives inside the notebook, so keep it small.
 For a larger table, read a public URL that permits cross-origin requests,
 or let the reader choose a file as in [Files](/examples/files).
 

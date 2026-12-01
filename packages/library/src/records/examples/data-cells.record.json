@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "notebookHash": "98dcefc8ef0639e7273be520040fbd4ce6a359f8704df768c4ad92607e7e2c23",
-  "frameCssHash": "44df0da1753ef0bf888fcf64fb0f6e786a8937375d099f12abd98215385fc286",
+  "notebookHash": "9be9cfd6387d78f9defb6f5fc19adb5d209c9184b1aab67880e0cf293f14e3a8",
+  "frameCssHash": "f1b218b3af1db688a287d4a6296870e465060b4c2202e08d3854f978d5572cd6",
   "cells": [
     [
       "planets",
@@ -265,22 +265,52 @@
               "slope": 0
             },
             {
-              "fromWidth": 208,
+              "fromWidth": 212,
               "height": 289,
               "slope": -3.25
             },
             {
-              "fromWidth": 212,
+              "fromWidth": 216,
               "height": 276,
               "slope": 0
             },
             {
-              "fromWidth": 516,
+              "fromWidth": 228,
+              "height": 276,
+              "slope": 3.25
+            },
+            {
+              "fromWidth": 232,
+              "height": 289,
+              "slope": -3.25
+            },
+            {
+              "fromWidth": 236,
+              "height": 276,
+              "slope": 0
+            },
+            {
+              "fromWidth": 520,
               "height": 276,
               "slope": -10
             },
             {
-              "fromWidth": 520,
+              "fromWidth": 524,
+              "height": 234,
+              "slope": 0
+            },
+            {
+              "fromWidth": 548,
+              "height": 234,
+              "slope": 10
+            },
+            {
+              "fromWidth": 552,
+              "height": 276,
+              "slope": -10
+            },
+            {
+              "fromWidth": 556,
               "height": 234,
               "slope": 0
             },
