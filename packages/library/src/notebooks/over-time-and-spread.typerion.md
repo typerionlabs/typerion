@@ -6,14 +6,13 @@ preview: "calendar-vega"
 ---
 
 <!-- cell intro -->
-Choose a chart to show change over time, a distribution or a relationship between measurements.
 These examples assume you can draw a chart and use a pick, as covered in [Charts](/examples/charts).
 Drag across the first line chart to pick a date range.
 
 The main examples use Vega-Lite in TypeScript, Altair in Python and ggplot2 in R.
 The contour and hexbin examples also use Observable Plot and Matplotlib.
 Each passes a library's chart to `chart`.
-Picks here are independent. They do not filter the other charts.
+Picks here do not filter the other charts.
 A range or category pick includes all values until you restrict it.
 A `points` pick starts with no rows.
 Open **Show data** to inspect a chart's rows and pick values.
@@ -23,7 +22,6 @@ Open **Show data** to inspect a chart's rows and pick values.
 The `days` data cell holds Seattle's weather for 2025, from Open-Meteo's historical archive
 [@openMeteo]. Each row has a date as `day`, a daily high in °C as `high`, precipitation in millimeters
 as `rain`, and a weather code grouped as `kind`: `clear`, `cloudy`, `wet` or `snow`.
-The charts label precipitation as rain.
 
 ```csv {#days key=day set=kind read=""}
 day,high,rain,kind
@@ -405,7 +403,7 @@ Use a line to follow daily highs, an area to show accumulated precipitation, or 
 A line joins daily highs in date order, making seasonal changes and short fluctuations visible.
 Map `day` to the horizontal axis and `high` to the vertical axis.
 Use `pick: 'x'` in TypeScript, `pick='x'` in Python or `pick = "x"` in R.
-Drag horizontally to pick a date range, or set dates with **Calendar** below the chart.
+Drag horizontally to pick a date range, or type dates into the fields above the chart.
 
 ```ts {#line-vega read="code output"}
 import {chart} from 'typerion:view';
@@ -459,7 +457,7 @@ ggplot_line <- typerion::chart(
 The area shows cumulative precipitation from the start of the year.
 Flat stretches mark days with no precipitation. Steeper stretches mark faster accumulation.
 Vega-Lite and Altair use a windowed sum of `rain`. R uses `cumsum`.
-Plot the total against `day`, then drag horizontally to pick a date range.
+Drag horizontally to pick a date range.
 
 ```ts {#rain-vega read="code output"}
 import {chart} from 'typerion:view';
@@ -691,7 +689,7 @@ A violin shows the estimated distribution of daily highs within each weather kin
 Wider parts mark temperature ranges with greater estimated density.
 Width does not compare the total number of days across kinds.
 Vega-Lite and Altair calculate density by `kind`. ggplot2 uses `geom_violin`.
-Use a legend entry or a checkbox below the chart to pick kinds with the `color` pick.
+Click a legend entry or a kind's button above the chart to pick kinds with the `color` pick.
 
 ```ts {#violins-vega read="code output"}
 import {chart} from 'typerion:view';
@@ -807,7 +805,6 @@ ggplot_density <- typerion::chart(
 
 Use a scatter plot to compare two measurements for each day.
 Contours and hexbins summarize where days cluster by time of year and temperature.
-These charts describe patterns. They do not calculate a correlation or establish a cause.
 
 <!-- cell scatters -->
 ### Scatter plot
@@ -870,7 +867,6 @@ Their bin boundaries and contour levels differ, so compare the overall pattern r
 
 The second Observable Plot chart estimates a smooth two-dimensional density directly from the days.
 Its color scale measures density, not days per grid cell.
-All four charts place day of year horizontally and daily high vertically.
 Drag a rectangle to pick ranges on both axes with the `xy` pick.
 
 ```ts {#contour-plot read="code output"}
@@ -974,7 +970,6 @@ Each hexagon groups nearby observations by day of year and daily high.
 Color shows the number of days in the hexagon.
 Observable Plot, Matplotlib and ggplot2 use different bin sizes here, so their boundaries do not match.
 In Edit mode, change `binWidth`, `gridsize` or `binwidth` to compare coarse and fine groupings.
-Drag a rectangle to pick ranges on both axes.
 
 ```ts {#hexbin-plot read="code output"}
 import * as Plot from '@observablehq/plot';
