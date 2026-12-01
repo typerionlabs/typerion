@@ -12,11 +12,11 @@ import type {LibraryNode, LibrarySection} from '#/types/nodes.ts';
 
 /** Every front-page section in its order, with its heading, before the ones without an entry are left out. */
 const SECTIONS: readonly {readonly section: LibrarySection; readonly heading: string}[] = [
+  {section: 'articles', heading: 'Articles'},
   {section: 'start', heading: 'Start here'},
   {section: 'cells', heading: 'Cells'},
   {section: 'packages', heading: 'Packages'},
   {section: 'chart-types', heading: 'Chart types'},
-  {section: 'articles', heading: 'Articles'},
   {section: 'web', heading: 'Web'},
   {section: 'libraries', heading: 'Libraries'}
 ];
@@ -212,6 +212,14 @@ const NOTEBOOKS: readonly (LibraryNode & {
     title: 'Live earthquakes',
     summary: 'Compare the magnitudes, times and locations of earthquakes reported by USGS over the past day.',
     load: () => import('#/notebooks/forecast.typerion.md?raw')
+  },
+  {
+    kind: 'notebook',
+    ...CATALOG_ADDRESSES.checkout,
+    section: 'articles',
+    title: 'How long will I wait at the checkout?',
+    summary: 'Drag the sliders, or change the code, and the answer follows.',
+    load: () => import('#/notebooks/checkout.typerion.md?raw')
   },
   {
     kind: 'notebook',
