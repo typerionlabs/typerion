@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "notebookHash": "cee77853f9b4d15df4b90f6292b5b8151802bd311c321f1920b16a0b9b07e6ba",
+  "notebookHash": "3a083dce2b89505c8ea9f41ebacc5a59138a731ff76b259ef68140c56f7de12b",
   "frameCssHash": "f1b218b3af1db688a287d4a6296870e465060b4c2202e08d3854f978d5572cd6",
   "cells": [
     [
@@ -16,6 +16,50 @@
           }
         ],
         "controls": []
+      }
+    ],
+    [
+      "sliders",
+      {
+        "logs": [],
+        "omittedLogs": 0,
+        "status": "finished",
+        "exports": [
+          {
+            "name": "arriving",
+            "preview": "signal 27"
+          },
+          {
+            "name": "cashiers",
+            "preview": "signal 1"
+          }
+        ],
+        "controls": [
+          {
+            "kind": "slider",
+            "id": 0,
+            "label": "Customers arriving per hour",
+            "min": 5,
+            "max": 60,
+            "step": 1,
+            "value": 27,
+            "defaultValue": 27,
+            "scale": "linear",
+            "isReversed": false
+          },
+          {
+            "kind": "slider",
+            "id": 1,
+            "label": "Cashiers working",
+            "min": 1,
+            "max": 4,
+            "step": 1,
+            "value": 1,
+            "defaultValue": 1,
+            "scale": "linear",
+            "isReversed": false
+          }
+        ]
       }
     ],
     [
@@ -44,16 +88,8 @@
             "preview": "\"9 people\""
           },
           {
-            "name": "arriving",
-            "preview": "signal 27"
-          },
-          {
             "name": "busierClause",
             "preview": "\"makes it 28 minutes\""
-          },
-          {
-            "name": "cashiers",
-            "preview": "signal 1"
           },
           {
             "name": "oneMoreClause",
@@ -76,32 +112,7 @@
             "preview": "\"one cashier\""
           }
         ],
-        "controls": [
-          {
-            "kind": "slider",
-            "id": 0,
-            "label": "Customers arriving per hour",
-            "min": 5,
-            "max": 60,
-            "step": 1,
-            "value": 27,
-            "defaultValue": 27,
-            "scale": "linear",
-            "isReversed": false
-          },
-          {
-            "kind": "slider",
-            "id": 1,
-            "label": "Cashiers working",
-            "min": 1,
-            "max": 4,
-            "step": 1,
-            "value": 1,
-            "defaultValue": 1,
-            "scale": "linear",
-            "isReversed": false
-          }
-        ],
+        "controls": [],
         "display": {
           "kind": "figure",
           "hash": "f39b1b9e88450de93b922b4a7e2a7043772734c8872930f11a2c0e76bca27aa5",
@@ -143,7 +154,7 @@
           },
           {
             "name": "python_ms",
-            "preview": "339.6999999999999"
+            "preview": "346.60000000000025"
           },
           {
             "name": "python_version",
@@ -323,7 +334,7 @@
             [
               "Python 3.14.2",
               "This browser tab",
-              "Played out 300,000 customers in 340 ms"
+              "Played out 300,000 customers in 347 ms"
             ],
             [
               "DuckDB v1.4.3",
@@ -332,7 +343,7 @@
             ]
           ],
           "rowCount": 3,
-          "whole": "64ce21053baa489526a6222644cd1aab9c557d0eadec4857306b52a2e6176dce"
+          "whole": "cd5a95cb0a6c9fdaf2b2d22b843929c6080f6dc317039e0eb2cfcf532a266669"
         }
       }
     ]

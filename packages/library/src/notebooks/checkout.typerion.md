@@ -5,20 +5,24 @@ summary: "Drag the sliders, or change the code, and the answer follows."
 ---
 
 ```ts {#register read="code"}
-// Minutes at the register for each customer.
+// Minutes at the register for
+// each customer.
 // Try 1.8, twelve seconds faster.
 export const MINUTES_PER_CUSTOMER = 2;
 ```
 
-```ts {#line read="output"}
+```ts {#sliders read="output"}
 import {slider} from 'typerion:input';
-import {chart} from 'typerion:view';
-import {MINUTES_PER_CUSTOMER} from 'cell:register';
 
-// Each slider is a number to the code below. Drag one and this cell runs again, and so does
-// every cell that reads it.
+// Each slider is a number to the code below. Drag one and every cell that reads it runs again.
 export const arriving = slider({label: 'Customers arriving per hour', min: 5, max: 60, value: 27, step: 1});
 export const cashiers = slider({label: 'Cashiers working', min: 1, max: 4, value: 1, step: 1});
+```
+
+```ts {#line read="output"}
+import {chart} from 'typerion:view';
+import {MINUTES_PER_CUSTOMER} from 'cell:register';
+import {arriving, cashiers} from 'cell:sliders';
 
 const started = performance.now();
 
@@ -88,7 +92,7 @@ chart({
 ```
 
 <!-- cell answer -->
-With ${cell.line.arriving} customers arriving an hour and ${cell.line.workingText} working,
+With ${cell.sliders.arriving} customers arriving an hour and ${cell.line.workingText} working,
 ${cell.line.waitClause}. One more customer an hour ${cell.line.busierClause}, and one more cashier
 ${cell.line.oneMoreClause}.
 
@@ -114,7 +118,8 @@ import sys
 import time
 
 # The sliders and the line of code above, as plain numbers. Python got them by importing a cell.
-from cell.line import arriving, cashiers, waitText
+from cell.line import waitText
+from cell.sliders import arriving, cashiers
 from cell.register import MINUTES_PER_CUSTOMER
 from typerion.view import table
 
