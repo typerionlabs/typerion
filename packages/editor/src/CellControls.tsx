@@ -113,7 +113,7 @@ const OPTION_GLYPHS: Readonly<Record<NonNullable<KindOf<'choice'>['options'][num
 /**
  * A field takes one column. A track, a range of days, a day and time and a file's drop zone need the
  * length of two, and a few lines of text or a set of pills more where the grid has room. A chart's
- * picks are a set of controls of their own.
+ * several picks are a set of controls of their own.
  */
 const CONTROL_SPANS: Readonly<Record<ControlDescriptor['kind'], ControlSpan>> = {
   number: 'one',
@@ -455,24 +455,32 @@ function ChartPickControl({control, onChange}: ControlViewProps<KindOf<'chartPic
     });
     onChange({bindingId: control.bindingId, pick});
   };
+  const twins = readPickTwins(control);
+  const [onlyTwin] = twins;
+  if (twins.length === 1 && onlyTwin !== undefined) {
+    return (
+      <>
+        <ChartPickTwin
+          axis={onlyTwin.axis}
+          part={control.value[onlyTwin.index] ?? {kind: 'all'}}
+          onPick={part => updatePick(onlyTwin.index, part)}
+        />
+        <ChartPickAnnouncement control={control} />
+      </>
+    );
+  }
   // A grid of its own across the row, whose columns are the outer grid's at the same width.
   return (
     <div className={controlGrid().root}>
-      {control.axes.map((axis, index) => {
-        // A point is picked on the chart alone.
-        if (axis.kind === 'point' || axis.kind === 'points') {
-          return undefined;
-        }
-        return (
-          <div key={axis.channel} className={controlGrid({span: computePickSpan(axis)}).item}>
-            <ChartPickTwin
-              axis={axis}
-              part={control.value[index] ?? {kind: 'all'}}
-              onPick={part => updatePick(index, part)}
-            />
-          </div>
-        );
-      })}
+      {twins.map(({axis, index}) => (
+        <div key={axis.channel} className={controlGrid({span: computePickSpan(axis)}).item}>
+          <ChartPickTwin
+            axis={axis}
+            part={control.value[index] ?? {kind: 'all'}}
+            onPick={part => updatePick(index, part)}
+          />
+        </div>
+      ))}
       <ChartPickAnnouncement control={control} />
     </div>
   );
@@ -687,7 +695,22 @@ function computeControlSpan(control: ControlDescriptor): ControlSpan {
   if (control.kind === 'text' && control.lines > 1) {
     return 'three';
   }
+  if (control.kind === 'chartPick') {
+    // A chart's one pick takes its own control's span, and several picks a row of their own.
+    const [onlyTwin, ...others] = readPickTwins(control);
+    return onlyTwin !== undefined && others.length === 0 ? computePickSpan(onlyTwin.axis) : 'row';
+  }
   return CONTROL_SPANS[control.kind];
+}
+
+/** A pick's axes the controls show, with each one's place among the pick's parts. */
+function readPickTwins(
+  control: KindOf<'chartPick'>
+): readonly {axis: Exclude<ChartPickAxis, {kind: 'point' | 'points'}>; index: number}[] {
+  // A point is picked on the chart alone.
+  return control.axes.flatMap((axis, index) =>
+    axis.kind === 'point' || axis.kind === 'points' ? [] : [{axis, index}]
+  );
 }
 
 /** A pick's twin takes the span of the control it is: a range, a range of days, pills or a note. */
