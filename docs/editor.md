@@ -320,19 +320,19 @@ columns update immediately, with batched redraws that leave the pending source c
 Cell headers keep their height and control positions while renaming or when the run status changes
 width. Names and status share a baseline, with badge capitals centered beside them.
 
-Run, Run all and the run shortcuts show Running immediately, including while checking the edited
+In Edit, Run, Run all and the run shortcuts show Running immediately, including while checking the edited
 code. Output keeps its label and adds “· Updating…” until its replacement arrives. Input-driven
 reruns use the same flag when execution starts. Output stays mounted, without an outline or
 dimming. After the existing 250 ms typing pause, the caption says “Code changed” or names the changed
 input, such as “days changed”. Several inputs use “days and 2 more changed”, counted once in notebook
 order, including changes through other inputs. A deleted input says “days removed”.
-A recorded page shows each cell's recorded result until the reader reaches the cell and its run
-replaces it. Once a reader moves a control or picks rows, every recorded result that depends on that
-cell, directly or through other cells, names it the same way, such as “coffee changed”, until its run
-starts. A cell whose inputs are back at their recorded values has no flag. The tracker loads with the
-reader's first move, so a page nobody touches loads none of it. Moving a control reaches its own
-cell, even one off the screen, such as a slider focused from the keyboard, so the control and its
-results agree.
+A recorded page keeps each recorded result until its replacement arrives. Moving a control or picking
+rows marks dependent results without visible words while their automatic replacement waits for the
+engine, the reader to reach the cell, or execution. Their existing changed-input descriptions remain
+accessible, and the delayed sweep covers that entire pending interval. Unreachable runtimes and held
+cells keep their explanation and retry action. Code changes and removed inputs keep their words.
+A cell whose inputs return to their recorded values has no flag. The tracker loads with the first
+move, so an untouched page loads none of it. Moving a control reaches its own cell, even offscreen.
 Failed, stopped, skipped and held replacements say “Previous result”. Their reason stays in the header
 and the output message. In Edit, a first run says “Not ready”, and an idle cell says “Not run”. Empty
 and failed first results keep plain “Output”, because the area below already explains them.
