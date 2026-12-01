@@ -73,10 +73,10 @@ table is still checked.
 One run finishes while at most one newer run waits. Another push replaces that waiting run,
 not the active run.
 
-Static checks and tests start together. Static checks cover
-format, lint, types, comment formatting, fallow and the Actions lockfile. The test matrix has six
-runtime shards, four editor shards, UI, Python, the remaining package suites, twelve local e2e shards
-across the configured desktop, phone and WebKit projects, and built first-load checks.
+Test jobs wait for static checks and dependency preparation. Static checks cover format, lint,
+types, comment formatting, fallow and the Actions lockfile. The test matrix has six runtime shards,
+four editor shards, UI, Python, the remaining package suites, twelve local e2e shards across the
+configured desktop, phone and WebKit projects, and built first-load checks.
 Functional suites exclude `@timing`, including the navigation indicator's delay and minimum lifetime.
 Run those measurements through `e2e:timing` on a steady machine.
 Shards continue independently after another shard fails. Each test command stops at 20 failures
@@ -116,10 +116,30 @@ Do not make this job a required pre-merge check: it runs only at a settle point.
 `gh run rerun --failed` is for a job whose runner or network failed, never for a failed test.
 
 Failure artifacts retain Playwright traces and HTML reports, plus Vitest browser failure screenshots,
-for three days. Linux jobs cache Bun packages,
-version-keyed Playwright browsers and `~/.cache/typerion-test-assets`. The preparation step fills
+for three days. Linux jobs cache Bun packages, version-keyed Playwright browsers,
+`~/.cache/typerion-test-assets` and browser system-package archives. The preparation step fills
 and verifies the asset cache, including IPython's pinned dependency closure. Shards use `fill`
 mode so new allowlisted requests can fill missing entries without weakening content-pin checks.
+
+Only preparation contacts apt mirrors, and only on a system-package cache miss. It runs Playwright's
+own dependency command in apt's download-only mode, with the same `--no-install-recommends` package
+set as an install. It installs neither system packages nor browsers. The cache key includes the
+Playwright version, runner OS and architecture, image OS and version, and a sorted installed-package
+fingerprint. Image identity changes invalidate the cache even when package versions stay the same.
+An image without missing packages still saves a manifest, so later jobs can distinguish an empty
+archive set from a missing cache.
+
+The [apt-get options](https://manpages.ubuntu.com/manpages/noble/en/man8/apt-get.8.html)
+make every index-refresh error fatal and keep preparation download-only.
+[Acquire options](https://manpages.ubuntu.com/manpages/noble/en/man5/apt.conf.5.html)
+retry each failed fetch three times and force IPv4 because the failed runner connections used IPv6.
+An unsuccessful refresh fails preparation before installation can use a stale index.
+Test jobs require an exact cache hit, verify every archive's checksum, copy the archives into apt's
+store and install the local files with `--no-download --no-install-recommends --no-remove`.
+Apt resolves dependencies among those files and installed packages. A missing dependency fails
+instead of reaching a mirror. Playwright's `install-deps --dry-run` then verifies the installed set.
+Browser binaries install separately, without `--with-deps`. No test job falls back to apt mirrors.
+
 Chromium uses a certificate-pinned local
 proxy to preserve browser caching. WebKit uses context routing: Linux WebKit does not honor
 `ignoreHTTPSErrors` for every cross-origin frame request through the proxy.

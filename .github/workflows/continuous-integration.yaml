@@ -56,6 +56,7 @@ jobs:
 
   suites:
     name: ${{ matrix.suite }} ${{ matrix.shard }}
+    needs: static
     runs-on: ubicloud-standard-2
     timeout-minutes: 35
     strategy:
@@ -109,6 +110,7 @@ jobs:
 
   e2e:
     name: E2e ${{ matrix.shard }}/12
+    needs: static
     runs-on: ubicloud-standard-2
     timeout-minutes: 35
     strategy:
@@ -141,6 +143,7 @@ jobs:
 
   built:
     name: Built first-load and reader checks
+    needs: static
     runs-on: ubicloud-standard-2
     timeout-minutes: 35
     steps:

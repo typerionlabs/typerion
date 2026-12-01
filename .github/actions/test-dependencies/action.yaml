@@ -25,7 +25,7 @@ runs:
     - if: inputs.warm == 'true'
       shell: bash
       run: bun run test-assets
-    - if: inputs.browsers == 'true'
+    - if: inputs.warm == 'true' || inputs.browsers == 'true'
       id: playwright
       shell: bash
       run: echo "version=$(bun -e 'console.log(require("./tools/config/package.json").devDependencies.playwright)')" >> "$GITHUB_OUTPUT"
@@ -34,7 +34,72 @@ runs:
       with:
         path: ~/.cache/ms-playwright
         key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}
+    # Image identity and the installed package set bound the archive cache to one dependency baseline.
+    - if: inputs.warm == 'true' || inputs.browsers == 'true'
+      id: system
+      shell: bash
+      run: |
+        : "${ImageOS:?Runner image OS is required}" "${ImageVersion:?Runner image version is required}"
+        packages=$(dpkg-query -W -f='${binary:Package}\t${Version}\t${db:Status-Status}\n' | LC_ALL=C sort | sha256sum | cut -d ' ' -f1)
+        echo "image=$ImageOS-$ImageVersion-$packages" >> "$GITHUB_OUTPUT"
+    - if: inputs.warm == 'true' || inputs.browsers == 'true'
+      id: system-cache
+      uses: actions/cache/restore@v6.1.0
+      with:
+        path: ~/.cache/playwright-system
+        key: playwright-system-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}-${{ steps.system.outputs.image }}
+        fail-on-cache-miss: ${{ inputs.warm != 'true' }}
+    # apt-get(8): download-only leaves the preparation job's packages unchanged.
+    # apt.conf(5): Acquire::Retries retries failed files, and Acquire::ForceIPv4 avoids the runner's
+    # failed IPv6 routes. Error-Mode is apt-get(8)'s --error-on=any, so stale indexes cannot hide errors.
+    - if: inputs.warm == 'true' && steps.system-cache.outputs.cache-hit != 'true'
+      name: Download browser system packages once
+      shell: bash
+      run: |
+        config=/etc/apt/apt.conf.d/99typerion-download
+        trap 'sudo rm -f "$config"' EXIT
+        printf '%s\n' \
+          'APT::Update::Error-Mode "any";' \
+          'Acquire::Retries "3";' \
+          'Acquire::ForceIPv4 "true";' \
+          'APT::Get::Download-Only "true";' \
+          'Binary::apt-get::APT::Keep-Downloaded-Packages "true";' | sudo tee "$config"
+        sudo apt-get clean
+        if ! bun x --no-install playwright install-deps chromium webkit; then
+          echo "::error::Browser system package preparation failed. A fresh package index and every required archive must be available before test jobs start."
+          exit 1
+        fi
+        mkdir -p ~/.cache/playwright-system
+        shopt -s nullglob
+        archives=(/var/cache/apt/archives/*.deb)
+        if ((${#archives[@]})); then
+          cp "${archives[@]}" ~/.cache/playwright-system/
+          (cd ~/.cache/playwright-system && sha256sum ./*.deb > SHA256SUMS)
+        else
+          touch ~/.cache/playwright-system/SHA256SUMS
+        fi
+        echo "Prepared ${#archives[@]} browser system package archives."
+      working-directory: apps/local
+    - if: inputs.warm == 'true' && steps.system-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6.1.0
+      with:
+        path: ~/.cache/playwright-system
+        key: ${{ steps.system-cache.outputs.cache-primary-key }}
     - if: inputs.browsers == 'true'
       shell: bash
-      run: bun x --no-install playwright install --with-deps chromium webkit
+      name: Install browser system packages offline
+      run: |
+        cache=~/.cache/playwright-system
+        test -f "$cache/SHA256SUMS" || { echo "::error::Browser system package manifest is missing."; exit 1; }
+        if [ -s "$cache/SHA256SUMS" ]; then
+          (cd "$cache" && sha256sum --check --strict SHA256SUMS) || { echo "::error::Browser system package cache is incomplete or corrupt."; exit 1; }
+          # apt-get(8)'s --no-download reads its archive store even when given local package paths.
+          sudo cp "$cache"/*.deb /var/cache/apt/archives/
+          sudo apt-get install -y --no-download --no-install-recommends --no-remove "$cache"/*.deb
+        fi
+        bun x --no-install playwright install-deps --dry-run chromium webkit
+      working-directory: apps/local
+    - if: inputs.browsers == 'true'
+      shell: bash
+      run: bun x --no-install playwright install chromium webkit
       working-directory: apps/local
