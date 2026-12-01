@@ -7,11 +7,10 @@ preview: "by-target"
 
 <!-- cell intro -->
 Query tables from other cells with DuckDB SQL.
-These examples assume you know `select`, `where` and `group by`.
 Read the first query's result to see how many listed missions visited each planet.
 
 The source table is a selection of robotic missions, not a complete mission history.
-Each query runs in the browser and exports its result as `rows`.
+Each query runs in the browser, not against a remote database, and exports its result as `rows`.
 
 ```csv {#missions key=mission set="target kind"}
 mission,target,kind,launched
@@ -34,7 +33,6 @@ Perseverance,Mars,rover,2020-07-30
 ## Query a data cell
 
 Read a data cell's table as `cell.<name>`, here `cell.missions`.
-The query counts the listed missions to each target and finds their earliest launch date.
 
 ```sql {#by-target columns="target:text missions:number first:date" read="code output"}
 select target, count(*) as missions, min(launched) as first
@@ -50,7 +48,7 @@ Mars has the most missions in this list, with four.
 Venus has the earliest launch, Mariner 2 in 1962.
 The TypeScript cell below reads those results from the query's `rows`.
 
-After a query runs, its column types are available to check cells that import the result.
+After a query runs, cells that import its result know each column's type.
 
 ```ts {#busiest read="code output"}
 import {rows} from 'cell:by-target';
@@ -61,13 +59,10 @@ export const earliest = rows.toSorted((a, b) => a.first.getTime() - b.first.getT
 ```
 
 <!-- cell chaining -->
-## Use it in another cell
-
-### Query a result
+## Query a result
 
 A SQL result is also a table for later SQL cells.
 Replace dashes in the cell name with underscores: `by-target` becomes `cell.by_target`.
-This query keeps targets with more than one listed mission.
 
 ```sql {#revisited columns="target:text missions:number" read="code output"}
 select target, missions
@@ -81,8 +76,6 @@ where missions > 1
 
 Read an exported array of objects as `cell.<name>.<export>`.
 Here `cell.planets.distances` holds the target planets' mean distances from the Sun in astronomical units (AU).
-The join matches missions to target distances and keeps five rows with the most distant targets.
-These are distances from the Sun, not distances traveled by the spacecraft.
 
 ```ts {#planets read="code output"}
 /** Each planet's mean distance from the Sun, in astronomical units. */
@@ -105,9 +98,7 @@ limit 5
 ```
 
 <!-- cell values -->
-## Try a change
-
-### Filter with controls
+## Filter with controls
 
 Read another cell's value as `$cell.<name>.<export>`.
 Set **Launched since** to 2010 to keep three listed missions.
@@ -148,7 +139,6 @@ Under **Planets**, select **Mars** to keep its four listed missions in `to-picke
 Select **Mars** again to clear the pick and include every target.
 
 After `in`, an axis pick supplies its selected categories, or all categories when nothing is picked.
-The cell name `per-planet` becomes `per_planet`, following the same dash-to-underscore rule as `by-target`.
 
 ```ts {#per-planet read="code output"}
 import {chart} from 'typerion:view';
@@ -179,17 +169,10 @@ order by launched
 ```
 
 <!-- cell python-reading -->
-## Limits
-
-The counts describe only the missions listed in `missions`.
-A query runs locally in DuckDB, not against a remote database.
-Use `cell.<name>` for a table and `$cell.<name>.<export>` for a value parameter.
-
-### Read rows in Python
+## Read rows in Python
 
 SQL results remain available to other languages.
 Python reads `rows` from `cell.by_target` as a list of dictionaries.
-This example totals the first query's counts: 13 missions to 6 planets.
 
 ```python {#in-python read="code output"}
 from cell.by_target import rows
