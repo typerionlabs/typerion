@@ -209,6 +209,50 @@ test(
   TEST_TIMEOUT_MS
 );
 
+test(
+  'a recorded result below the fold says its input changed while it waits to be reached',
+  async () => {
+    const source = await prepare(
+      [
+        withTotal(sliderCell(2, 7)),
+        '<!-- cell distance -->\n\n' + LONG_PROSE,
+        "```ts {#later}\nimport {total} from 'cell:measure';\nexport const doubled = total * 2;\n```",
+        '<!-- cell tail -->\n\n' + LONG_PROSE
+      ].join('\n\n')
+    );
+    const record = await recordReader(source);
+    const screen = await render(
+      <NotebookReader source={source} sandboxOrigin={SANDBOX_ORIGIN} record={record} />
+    );
+    const later = screen.getByRole('listitem', {name: 'Cell later', exact: true}).element();
+    const output = screen.getByRole('region', {name: 'Output of cell later', exact: true});
+    const recordedHeight = later.getBoundingClientRect().height;
+    await expectProse('Total 14.');
+    await expect.element(output).not.toHaveAttribute('aria-describedby');
+
+    await nudgeAmount(1);
+    await expectProse('Total 21.');
+    await expect
+      .element(output)
+      .toHaveAccessibleDescription('Input cell measure changed since this output was made.');
+    expect(readValue('later', 'doubled')).toBe('28');
+    expect(later.getBoundingClientRect().top).toBeGreaterThan(window.innerHeight);
+    expect(later.getBoundingClientRect().height).toBe(recordedHeight);
+
+    await userEvent.keyboard('{ArrowLeft}');
+    await expectProse('Total 14.');
+    await expect.element(output).not.toHaveAttribute('aria-describedby');
+
+    await nudgeAmount(2);
+    await expectProse('Total 28.');
+    later.scrollIntoView();
+    await waitForValue('later', 'doubled', '56');
+    await expect.element(output).not.toHaveAttribute('aria-describedby');
+    expect(later.getBoundingClientRect().height).toBe(recordedHeight);
+  },
+  TEST_TIMEOUT_MS
+);
+
 test.each(['python', 'r'] as const)(
   'a slow reader holds an imported %s notebook while independent controls run, then starts its caller',
   async language => {
@@ -1124,6 +1168,37 @@ function createStorage(behavior: 'keeping' | 'refusing' = 'keeping'): Storage {
     setItem: (key, value) => (behavior === 'refusing' ? refuse() : void items.set(key, value)),
     removeItem: key => void items.delete(key)
   };
+}
+
+/**
+ * The record a recorder makes of `source`, every cell run to its first result.
+ * @sideEffect Renders the page for a recorder, then unmounts it.
+ */
+async function recordReader(source: NotebookReaderSource): Promise<RecordedViewSnapshot> {
+  const identity = {
+    notebookHash: 'a'.repeat(64),
+    frameCssHash: 'b'.repeat(64),
+    ...computeRecordingCells(source)
+  };
+  const recorder: PageRecorder = {};
+  Object.assign(window, {[PAGE_RECORDER]: recorder});
+  try {
+    const recording = await render(
+      <NotebookReader source={source} sandboxOrigin={SANDBOX_ORIGIN} recordingIdentity={identity} />
+    );
+    await expect.poll(() => recorder.ran !== undefined, {timeout: LOAD_TIMEOUT_MS}).toBe(true);
+    await recorder.ran;
+    const finished = await recorder.finish?.([]);
+    if (finished === undefined) {
+      throw new Error('The reader gave its recorder nothing to finish.');
+    }
+    await recording.unmount();
+    const assets = new Map(finished.assets);
+    const {snapshot} = await readRecordedView(finished.manifest, identity, async hash => assets.get(hash));
+    return snapshot;
+  } finally {
+    Reflect.deleteProperty(window, PAGE_RECORDER);
+  }
 }
 
 function recordOf(...cells: readonly (readonly [string, RecordedCellSnapshot])[]): RecordedViewSnapshot {
