@@ -31,10 +31,11 @@ export const controlGridRecipe = defineSlotRecipe({
     span: {
       one: {},
       two: {item: {'@controlGrid/controlsTwo': {gridColumn: 'span 2'}}},
+      // Two of three columns, so the control after a one-column field meets it on its line.
       three: {
         item: {
           '@controlGrid/controlsTwo': {gridColumn: 'span 2'},
-          '@controlGrid/controlsThree': {gridColumn: 'span 3'}
+          '@controlGrid/controlsFour': {gridColumn: 'span 3'}
         }
       },
       row: {item: {gridColumn: '1 / -1'}}

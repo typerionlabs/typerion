@@ -112,8 +112,8 @@ const OPTION_GLYPHS: Readonly<Record<NonNullable<KindOf<'choice'>['options'][num
 
 /**
  * A field takes one column. A track, a range of days, a day and time and a file's drop zone need the
- * length of two, and a few lines of text or a set of pills three. A chart's picks are a set of controls
- * of their own.
+ * length of two, and a few lines of text or a set of pills more where the grid has room. A chart's
+ * picks are a set of controls of their own.
  */
 const CONTROL_SPANS: Readonly<Record<ControlDescriptor['kind'], ControlSpan>> = {
   number: 'one',

@@ -98,13 +98,13 @@ const CONTROL_GAP_REM = 1;
 /**
  * Container widths, used as `@<name>/<size>`, such as `@article/split`. `split` is as wide as two
  * columns side by side need. Below `dateRangeStack` a date range stacks its two days. `controlsTwo` and
- * `controlsThree` are where a control grid fits two and three columns, so a control spans no more
+ * `controlsFour` are where a control grid fits two and four columns, so a control spans no more
  * columns than there are.
  */
 export const containers = {
   split: SPLIT_COLUMN,
   controlsTwo: `${2 * CONTROL_COLUMN_REM + CONTROL_GAP_REM}rem`,
-  controlsThree: `${3 * CONTROL_COLUMN_REM + 2 * CONTROL_GAP_REM}rem`,
+  controlsFour: `${4 * CONTROL_COLUMN_REM + 3 * CONTROL_GAP_REM}rem`,
   dateRangeStack: '25rem',
   dateTimeWrap: '28rem',
   pageActions: NARROW,
