@@ -179,6 +179,7 @@ export default defineConfig({
         files: [
           'packages/runtime/globalSetup.ts',
           'packages/editor/src/runtimePage.fixture.tsx',
+          'packages/ui/src/theme/fontFaces.test.ts',
           'tools/config/src/testAssetSetup.ts'
         ],
         rules: {'typescript/consistent-type-definitions': 'off'}

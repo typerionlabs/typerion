@@ -2,6 +2,7 @@ import '#/index.css';
 import {QueryClient} from '@tanstack/react-query';
 import {readNotebookFile} from '@typerionlabs/format';
 import {LinkProvider} from '@typerionlabs/ui';
+import {moveMouse} from '@typerionlabs/ui/testing/pointer';
 import {act, useState} from 'react';
 import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
@@ -24,6 +25,12 @@ import type {EditorHost} from '#/types/host.ts';
 const DESKTOP = {width: 1280, height: 900};
 const PHONE = {width: 390, height: 844};
 const IMPORTED_ID = 'imported';
+
+/**
+ * A desktop point clear of the page bar's sidebar toggle. An earlier test's click leaves the mouse on
+ * that toggle, and a toggle drawn under a resting mouse peeks the closed sidebar, as hovering it does.
+ */
+const AWAY_FROM_TOGGLE = {x: DESKTOP.width / 2, y: DESKTOP.height - 1};
 
 /*
  * Tests.
@@ -146,6 +153,7 @@ test.each([DESKTOP, PHONE])(
 
 test('a first-visit sidebar stays closed until its button or lasting shortcut toggles the stored column', async () => {
   await prepareShell(DESKTOP, 'closed');
+  await moveMouse(AWAY_FROM_TOGGLE);
   const screen = await render(<ShellPage currentId={undefined} />);
   const sidebar = screen.getByRole('navigation', {name: 'Your notebooks', includeHidden: true});
   await expect.element(sidebar).not.toBeVisible();

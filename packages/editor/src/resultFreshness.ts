@@ -49,6 +49,20 @@ export function prepareResultInputs(cells: readonly RunCell[], sources: readonly
   };
 }
 
+/** Whether two changed-input lists name the same cells, in the same order, the same way. */
+export function checkAreSameChanges(left: CellRun['outdated'], right: CellRun['outdated']): boolean {
+  if (left === right) {
+    return true;
+  }
+  if (left === undefined || right === undefined || left === 'code' || right === 'code') {
+    return false;
+  }
+  return (
+    left.length === right.length &&
+    left.every((input, index) => input.name === right[index]!.name && input.kind === right[index]!.kind)
+  );
+}
+
 function describeChangedResult(
   name: string,
   inputs: ResultInputs | undefined,
@@ -74,19 +88,6 @@ function describeChangedResult(
     .filter(input => visited.has(input) && inputs.sources.get(input) !== sources.get(input))
     .map(input => ({name: input, kind: sources.has(input) ? ('changed' as const) : ('removed' as const)}));
   return changed.length === 0 ? undefined : changed;
-}
-
-function checkAreSameChanges(left: CellRun['outdated'], right: CellRun['outdated']): boolean {
-  if (left === right) {
-    return true;
-  }
-  if (left === undefined || right === undefined || left === 'code' || right === 'code') {
-    return false;
-  }
-  return (
-    left.length === right.length &&
-    left.every((input, index) => input.name === right[index]!.name && input.kind === right[index]!.kind)
-  );
 }
 
 function readResultSources(cells: readonly Cell[]): ReadonlyMap<string, string> {
