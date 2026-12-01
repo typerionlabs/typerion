@@ -2,6 +2,7 @@ import {buildNotebook} from '@typerionlabs/compiler';
 import {loadCompileTools} from '@typerionlabs/compiler/node';
 import {NotebookReader} from '@typerionlabs/editor/reader';
 import type {NotebookReaderSource} from '@typerionlabs/editor/reader';
+import {ReaderIsland} from '@typerionlabs/editor/reader-island';
 import {paintReaderIsland} from '@typerionlabs/editor/reader-island/paint';
 import {prepareNotebookReader} from '@typerionlabs/editor/reader/prepare';
 import {readReaderBuild, writeReaderBuild} from '@typerionlabs/editor/schemas';
@@ -258,6 +259,25 @@ test(
     const reactIds = [...html.matchAll(/ id="([^"]*R_[^"]*)"/g)].map(([, id]) => id);
     expect(reactIds.length).toBeGreaterThan(0);
     expect(reactIds.filter(id => !id?.includes('reader-island-home-'))).toEqual([]);
+  },
+  PREPARE_TIMEOUT_MS
+);
+
+test(
+  "a reader island's server render needs its paint, and carries it once",
+  async () => {
+    const reader = {
+      source: await readBuild(ISLAND_TEXT),
+      sandboxOrigin: 'https://reader.example.test',
+      record: ISLAND_RECORD
+    };
+    const html = await paintReaderIsland('home', reader);
+
+    expect(() => renderToString(<ReaderIsland id="home" reader={reader} />)).toThrow(
+      'Reader island "home" has no server paint to adopt here.'
+    );
+    const page = renderToString(<ReaderIsland id="home" html={html} reader={reader} />);
+    expect(page.split('aria-label="Cell controls"')).toHaveLength(2);
   },
   PREPARE_TIMEOUT_MS
 );

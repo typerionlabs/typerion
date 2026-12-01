@@ -253,6 +253,31 @@ test(
   TEST_TIMEOUT_MS
 );
 
+test(
+  'a control moved in a cell the reader has not reached runs that cell, and what reads it says it changed',
+  async () => {
+    const source = await prepare(
+      ['<!-- cell distance -->\n\n' + LONG_PROSE, withTotal(sliderCell(2, 7))].join('\n\n')
+    );
+    const record = await recordReader(source);
+    await render(<NotebookReader source={source} sandboxOrigin={SANDBOX_ORIGIN} record={record} />);
+    const amount = page.getByRole('slider', {name: 'Amount'}).element() as HTMLInputElement;
+    await expectProse('Total 14.');
+    expect(amount.getBoundingClientRect().top).toBeGreaterThan(window.innerHeight + NEAR_SCREEN_GAP_PX);
+
+    const started = waitForStart('measure');
+    amount.focus({preventScroll: true});
+    await userEvent.keyboard('{ArrowRight}');
+
+    await started;
+    await expect
+      .element(page.getByRole('region', {name: 'Output of cell said', exact: true}))
+      .toHaveAccessibleDescription('Input cell measure changed since this output was made.');
+    expect(amount.getBoundingClientRect().top).toBeGreaterThan(window.innerHeight + NEAR_SCREEN_GAP_PX);
+  },
+  TEST_TIMEOUT_MS
+);
+
 test.each(['python', 'r'] as const)(
   'a slow reader holds an imported %s notebook while independent controls run, then starts its caller',
   async language => {

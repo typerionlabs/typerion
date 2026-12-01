@@ -19,8 +19,8 @@ import type {ReadRecordedTable} from '#/recordedTables.ts';
 import {computeRecordingCells} from '#/recordingCells.ts';
 import type {RunSpeech} from '#/runAnnouncer.ts';
 import type {RunAdmission} from '#/runPlan.ts';
-import {holdForErrors} from '#/runStates.ts';
-import type {RunSources} from '#/runStates.ts';
+import {holdForErrors, listUnsentMoveCells} from '#/runStates.ts';
+import type {NotebookRun, RunSources} from '#/runStates.ts';
 import type {
   ArticleProblems,
   ArticleProse,
@@ -280,6 +280,7 @@ function ReaderSession({
     runs.update(current => holdForErrors(current, plan.waitingOnByCell));
     const names = new Set(plan.executed);
     admitted.current = {runtime, names};
+    reachMovedCells(admitted.current, runs.read());
     setAdmittedRun({frameKey, runId: nextRunId});
   };
   const startReader = useEffectEvent(() => void runProgram('near'));
@@ -298,6 +299,8 @@ function ReaderSession({
     onControlChange: (cellName, controlId, value) => {
       onControlChange(cellName, controlId, value);
       noteMove();
+      // A reader who moved a control has reached its cell, wherever the cell sits on the page.
+      reachAdmittedCell(admitted.current, runtimeRef.current, cellName);
     },
     onQueryTable: queryRecordedTable,
     onRedrawChart: redrawChart,
@@ -457,6 +460,13 @@ function useRecordedFigures({
     readRecordedFigure === undefined ? undefined : createRecordedFigureLoader(readRecordedFigure)
   );
   return {recordedRun, loadRecordedFigure};
+}
+
+/** @sideEffect Starts each cell whose control a reader moved before a runtime could take the move. */
+function reachMovedCells(admission: ReaderAdmission, run: NotebookRun): void {
+  for (const cellName of listUnsentMoveCells(run)) {
+    reachAdmittedCell(admission, admission.runtime, cellName);
+  }
 }
 
 /** @sideEffect Starts a reached cell only in the session that admitted it. */

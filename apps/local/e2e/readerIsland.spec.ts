@@ -29,6 +29,8 @@ type HeldCode = {readonly requested: Promise<void>; readonly release: () => Prom
 
 const PAINT_PATH = '/__reader-island/paint';
 const PAGE_PATH = '/__reader-island/page';
+/** Where the host page fetches the island's markup on a client-side navigation. */
+const ISLAND_HTML_PATH = '/__reader-island/html';
 /** Where the test serves the record's files, by hash, as a host serves a published page's. */
 const RECORD_FILES_PATH = '/__reader-island/files/';
 /** The app's sandboxes take the port after its own, under any `*.localhost` name. */
@@ -44,6 +46,9 @@ const READER_MODULES =
 
 /** Pyodide's own files, which a page loads only to run a Python cell. */
 const PYTHON_ENGINE = /pyodide/i;
+
+/** What the dev server's client logs when its live-reload socket can't connect. */
+const DEV_SERVER_NOISE = /\[vite\]|WebSocket|Vite server/;
 
 /** A shift any larger is a move a person would see. */
 const MAX_LAYOUT_SHIFT = 0.01;
@@ -112,6 +117,17 @@ import {summary} from 'cell:controls';
 export const shouted = summary.toUpperCase();
 \`\`\`
 
+\`\`\`ts {#dose read="output"}
+import {slider} from 'typerion:input';
+
+export const dose = slider({label: 'Dose', min: 0, max: 40, value: 27, step: 1});
+export const doseLevel = dose.get();
+\`\`\`
+
+<!-- cell dosed -->
+
+Dose now \${cell.dose.doseLevel}.
+
 <!-- cell more -->
 
 ${LONG_PROSE}
@@ -135,6 +151,9 @@ const RECORDED_SUMMARY = 'Brew: milo: 3 cups at 10, Medium Kenya, hot.';
 
 let islandDocument = '';
 
+/** The island's markup alone, which a client-side navigation fetches. */
+let islandHtml = '';
+
 /** The record's files by hash, which the test serves as a host serves a published page's. */
 let recordFiles: ReadonlyMap<string, string> = new Map();
 
@@ -142,6 +161,7 @@ test.beforeAll(async ({browser}) => {
   test.setTimeout(LANGUAGE_LOAD_MS + RECORD_TIMEOUT_MS);
   const painted = await paintIslandPage(browser);
   islandDocument = painted.document;
+  islandHtml = painted.html;
   recordFiles = painted.files;
 });
 
@@ -195,17 +215,18 @@ test('a slider dragged before the island is live, and still held as it goes live
   const code = await openHeldIsland(page);
   const strength = page.getByRole('slider', {name: 'Strength', exact: true});
   const box = await readBox(strength);
-  await page.mouse.move(box.x + box.width * 0.5, box.y + box.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(box.x + box.width * 0.75, box.y + box.height / 2, {steps: 4});
+  const pointer = await holdPointer(page);
+  const y = box.y + box.height / 2;
+  await pointer.down(box.x + box.width * 0.5, y);
+  await pointer.move(box.x + box.width * 0.75, y);
   const early = await strength.inputValue();
   expect(early).not.toBe('10');
   await watchValues(page, [strength]);
 
   await goLive(page, code);
   await expect(strength).toHaveValue(early);
-  await page.mouse.move(box.x + box.width * 0.9, box.y + box.height / 2, {steps: 4});
-  await page.mouse.up();
+  await pointer.move(box.x + box.width * 0.9, y);
+  await pointer.up();
   const final = await strength.inputValue();
 
   expect(Number(final)).toBeGreaterThan(Number(early));
@@ -219,7 +240,7 @@ test('a number typed before the island is live is the number it runs with, and k
 }) => {
   const code = await openHeldIsland(page);
   const cups = page.getByRole('textbox', {name: 'Cups, typed', exact: true});
-  await cups.click();
+  await press(cups);
   await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.type('7');
   await watchValues(page, [cups]);
@@ -237,7 +258,7 @@ test('a number typed before the island is live is the number it runs with, and k
 test('text typed before the island is live is the text it runs with, and keeps its focus', async ({page}) => {
   const code = await openHeldIsland(page);
   const name = page.getByRole('textbox', {name: 'Name', exact: true});
-  await name.click();
+  await press(name);
   await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.type('ada');
   await watchValues(page, [name]);
@@ -254,7 +275,7 @@ test('text typed before the island is live is the text it runs with, and keeps i
 test('a switch flipped before the island is live shows it at once and runs with it', async ({page}) => {
   const code = await openHeldIsland(page);
   const iced = page.getByRole('switch', {name: 'Iced', exact: true});
-  await page.getByText('Iced', {exact: true}).click();
+  await pressLabel(page, 'Iced');
   await expect(iced).toBeChecked();
   await watchValues(page, [iced]);
 
@@ -283,7 +304,7 @@ test('a menu choice made before the island is live is the choice it runs with', 
 test('a pill picked before the island is live is the pick it runs with', async ({page}) => {
   const code = await openHeldIsland(page);
   const dark = page.getByRole('radio', {name: 'Dark', exact: true});
-  await page.getByRole('radio', {name: 'Dark', exact: true}).click();
+  await pressLabel(page, 'Dark');
   await expect(dark).toBeChecked();
   await watchValues(page, [dark]);
 
@@ -301,8 +322,8 @@ test('several controls changed before the island is live each keep their change,
   await strength.focus();
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowRight');
-  await page.getByRole('radio', {name: 'Light', exact: true}).click();
-  await page.getByText('Iced', {exact: true}).click();
+  await pressLabel(page, 'Light');
+  await pressLabel(page, 'Iced');
   await page.getByRole('combobox', {name: 'Origin', exact: true}).selectOption('Yemen');
 
   await goLive(page, code);
@@ -316,10 +337,10 @@ test('a control changed and changed back before the island is live leaves every 
   page
 }) => {
   const code = await openHeldIsland(page);
-  await page.getByText('Iced', {exact: true}).click();
-  await page.getByText('Iced', {exact: true}).click();
-  await page.getByRole('radio', {name: 'Dark', exact: true}).click();
-  await page.getByRole('radio', {name: 'Medium', exact: true}).click();
+  await pressLabel(page, 'Iced');
+  await pressLabel(page, 'Iced');
+  await pressLabel(page, 'Dark');
+  await pressLabel(page, 'Medium');
 
   await goLive(page, code);
   await waitForRuntimeIdle(page);
@@ -360,7 +381,7 @@ test('a keyboard reader tabs into the island before it is live and moves a slide
 test('with reduced motion, nothing in the island animates as a flip made early goes live', async ({page}) => {
   await page.emulateMedia({reducedMotion: 'reduce'});
   const code = await openHeldIsland(page);
-  await page.getByText('Iced', {exact: true}).click();
+  await pressLabel(page, 'Iced');
   await page.evaluate(() => {
     const running: string[] = [];
     (window as IslandWindow).islandValues = running;
@@ -379,13 +400,73 @@ test('with reduced motion, nothing in the island animates as a flip made early g
   expect(await page.evaluate(() => (window as IslandWindow).islandValues)).toEqual([]);
 });
 
+test("the host's document carries the island's markup once, and the island adopts it", async ({page}) => {
+  const errors = watchConsoleErrors(page);
+  expect(islandDocument.split('aria-label="Cell controls"')).toHaveLength(2);
+  // A boundary left pending, behind a script that swaps it in, would make the client draw it again.
+  expect(islandHtml).not.toMatch(/<script|<!--\$[!?]-->/);
+  const code = await holdIslandCode(page);
+  const sandbox = await holdSandbox(page);
+  await openIsland(page);
+  await noteIslandNodes(page, 'painted');
+  await code.requested;
+  await code.release();
+  await waitForLiveIsland(page);
+
+  await expectSameNodes(page, 'painted');
+  await sandbox.release();
+  expect(errors).toEqual([]);
+});
+
+test('a client-side navigation away from the island and Back shows it live again', async ({page}) => {
+  const errors = watchConsoleErrors(page);
+  await openIsland(page);
+  await waitForLiveIsland(page);
+  await page.getByRole('link', {name: 'Other page', exact: true}).click();
+  await expect(page.getByText('A page with no notebook.', {exact: true})).toBeVisible();
+  await expect(page.locator('[data-reader-island]')).toHaveCount(0);
+
+  await page.goBack();
+  await expect(page.getByRole('heading', {name: 'Brewing', exact: true})).toBeVisible();
+  await waitForLiveIsland(page);
+  const strength = page.getByRole('slider', {name: 'Strength', exact: true});
+  await strength.focus();
+  await page.keyboard.press('ArrowRight');
+
+  await expectSummary(page, 'milo: 3 cups at 11, Medium Kenya, hot');
+  expect(errors).toEqual([]);
+});
+
+test('a slider moved before the island is live, in a cell the reader has not reached, runs its cell', async ({
+  page
+}) => {
+  const code = await openHeldIsland(page);
+  await moveDoseUnseen(page);
+
+  await goLive(page, code);
+
+  await expectDoseRan(page);
+});
+
+test('a slider moved once the island is live, in a cell the reader has not reached, runs its cell', async ({
+  page
+}) => {
+  const code = await openHeldIsland(page);
+  await goLive(page, code);
+  await waitForRuntimeIdle(page);
+
+  await moveDoseUnseen(page);
+
+  await expectDoseRan(page);
+});
+
 test('a Python cell the reader has not reached keeps its recorded result, flagged, and loads no Python', async ({
   page
 }) => {
   const requests = watchRequests(page);
   const code = await openHeldIsland(page);
   const cups = page.getByRole('textbox', {name: 'Cups, typed', exact: true});
-  await cups.click();
+  await press(cups);
   await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.type('7');
   await page.keyboard.press('Tab');
@@ -409,9 +490,11 @@ test('a Python cell the reader has not reached keeps its recorded result, flagge
  * a host's server would.
  * @sideEffect Opens and closes a browser context.
  */
-async function paintIslandPage(
-  browser: Browser
-): Promise<{readonly document: string; readonly files: ReadonlyMap<string, string>}> {
+async function paintIslandPage(browser: Browser): Promise<{
+  readonly document: string;
+  readonly html: string;
+  readonly files: ReadonlyMap<string, string>;
+}> {
   const context = await browser.newContext({baseURL: BASE_URL});
   try {
     await cacheTestAssets({context});
@@ -435,8 +518,6 @@ async function paintIslandPage(
       })
     );
     const page = await context.newPage();
-    page.on('console', message => console.log('PAINT', message.type(), message.text()));
-    page.on('pageerror', error => console.log('PAINT ERROR', error.message));
     await page.goto(PAINT_PATH);
     await page.waitForFunction(() => 'islandPaint' in window);
     await page.evaluate(
@@ -445,11 +526,11 @@ async function paintIslandPage(
     );
     const recorded = await recordPage(page, {runTimeoutMs: LANGUAGE_LOAD_MS});
     expect(recorded.stuck).toEqual([]);
-    const document = await page.evaluate(
+    const painted = await page.evaluate(
       ([record, filesPath]) => (window as unknown as PaintWindow).islandPaint.paint(record, filesPath),
       [recorded, RECORD_FILES_PATH] as const
     );
-    return {document, files: new Map(recorded.assets)};
+    return {...painted, files: new Map(recorded.assets)};
   } finally {
     await context.close();
   }
@@ -458,7 +539,10 @@ async function paintIslandPage(
 type PaintWindow = Window & {
   islandPaint: {
     record: (text: string, origin: string) => Promise<void>;
-    paint: (recorded: Awaited<ReturnType<typeof recordPage>>, filesPath: string) => Promise<string>;
+    paint: (
+      recorded: Awaited<ReturnType<typeof recordPage>>,
+      filesPath: string
+    ) => Promise<{readonly document: string; readonly html: string}>;
   };
 };
 
@@ -478,6 +562,9 @@ async function openIsland(page: Page): Promise<void> {
     route.fulfill({contentType: 'text/html', body: islandDocument})
   );
   await page.route(`**${RECORD_FILES_PATH}*`, route => serveRecordFile(route));
+  await page.route(`**${ISLAND_HTML_PATH}`, route =>
+    route.fulfill({contentType: 'text/html', body: islandHtml})
+  );
   await page.goto(`${BASE_URL}${PAGE_PATH}`);
 }
 
@@ -752,4 +839,123 @@ async function expectStableIslandLoad(page: Page): Promise<void> {
   await expectNoShift(page);
   await expect(page.getByRole('slider', {name: 'Strength', exact: true})).toHaveValue('10');
   await expect(page.getByRole('switch', {name: 'Iced', exact: true})).not.toBeChecked();
+}
+
+/**
+ * Focuses the slider far below the fold without scrolling to it, as a keyboard or assistive reader can,
+ * and moves it one step.
+ * @sideEffect Moves the slider.
+ */
+async function moveDoseUnseen(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    window.addEventListener('message', event => {
+      const heard = (event.data as {event?: {type?: string; name?: string}} | undefined)?.event;
+      if (heard?.type === 'cell-started' && heard.name === 'dose') {
+        document.documentElement.dataset.doseStarted = '';
+      }
+    });
+  });
+  const dose = page.getByRole('slider', {name: 'Dose', exact: true});
+  await dose.evaluate(input => (input as HTMLInputElement).focus({preventScroll: true}));
+  await page.keyboard.press('ArrowRight');
+  await expect(dose).toHaveValue('28');
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+}
+
+/**
+ * The moved slider's own cell ran with it, with no scroll. The prose below that reads it, not yet
+ * reached, keeps its recorded sentence and says its input changed.
+ */
+async function expectDoseRan(page: Page): Promise<void> {
+  await expect(page.locator('html')).toHaveAttribute('data-dose-started');
+  await expect(page.getByRole('slider', {name: 'Dose', exact: true})).toHaveValue('28');
+  await expect(
+    page.getByRole('region', {name: 'Output of cell dosed', exact: true})
+  ).toHaveAccessibleDescription('Input cell dose changed since this output was made.');
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+}
+
+/**
+ * Every console error and warning the page logs, such as a hydration mismatch, and every page error.
+ * The dev server's live reload can't reach a page the test serves itself, which isn't the island's.
+ */
+function watchConsoleErrors(page: Page): string[] {
+  const errors: string[] = [];
+  page.on('console', message => {
+    if (
+      (message.type() === 'error' || message.type() === 'warning') &&
+      !DEV_SERVER_NOISE.test(message.text())
+    ) {
+      errors.push(message.text());
+    }
+  });
+  page.on('pageerror', error => errors.push(error.message));
+  return errors;
+}
+
+/** How many moves a drag takes between its ends, enough for a browser to follow it. */
+const DRAG_STEPS = 4;
+
+/**
+ * The project's own pointer, held down across steps: a finger on a touch screen, through the DevTools
+ * protocol's touch events, and a mouse elsewhere.
+ */
+async function holdPointer(page: Page): Promise<{
+  readonly down: (x: number, y: number) => Promise<void>;
+  readonly move: (x: number, y: number) => Promise<void>;
+  readonly up: () => Promise<void>;
+}> {
+  if (test.info().project.use.hasTouch !== true) {
+    return {
+      down: async (x, y) => {
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+      },
+      move: (x, y) => page.mouse.move(x, y, {steps: DRAG_STEPS}),
+      up: () => page.mouse.up()
+    };
+  }
+  const session = await page.context().newCDPSession(page);
+  const at = {x: 0, y: 0};
+  const touch = async (
+    type: 'touchStart' | 'touchMove' | 'touchEnd',
+    x: number,
+    y: number
+  ): Promise<void> => {
+    await session.send('Input.dispatchTouchEvent', {type, touchPoints: type === 'touchEnd' ? [] : [{x, y}]});
+    at.x = x;
+    at.y = y;
+  };
+  return {
+    down: (x, y) => touch('touchStart', x, y),
+    move: async (x, y) => {
+      const from = {...at};
+      for (let step = 1; step <= DRAG_STEPS; step++) {
+        await touch(
+          'touchMove',
+          from.x + ((x - from.x) * step) / DRAG_STEPS,
+          from.y + ((y - from.y) * step) / DRAG_STEPS
+        );
+      }
+    },
+    up: () => touch('touchEnd', at.x, at.y)
+  };
+}
+
+/**
+ * Presses a control as the project's pointer does: a tap on a touch screen, where a label's reach past
+ * its face takes the finger, and a click elsewhere.
+ * @sideEffect Presses `target`.
+ */
+async function press(target: Locator): Promise<void> {
+  if (test.info().project.use.hasTouch === true) {
+    await target.tap();
+    return;
+  }
+  await target.click();
+}
+
+/** @sideEffect Presses the label that names `name`, which a switch or a pill is, as a person does. */
+async function pressLabel(page: Page, name: string): Promise<void> {
+  await press(page.locator('[data-reader-island] label').filter({hasText: new RegExp(`^${name}$`)}));
 }

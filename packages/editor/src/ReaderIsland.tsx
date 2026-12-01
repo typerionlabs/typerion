@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useRef, useState, useSyncExternalStore} from 'react';
 import type {ComponentProps} from 'react';
 import type {Root} from 'react-dom/client';
 
@@ -41,12 +41,16 @@ const ISLAND_ID_PREFIX = 'reader-island-';
  */
 
 /**
- * A notebook a host page shows in read mode, painted from `html` and live once the page is idle after
- * its first paint or a person reaches for it. Its own React root takes over the painted markup, so the
- * host's renders never touch it. A control moved before then keeps its value, through the page's
- * `EARLY_INPUT_SCRIPT`. The island keeps the `html` and `reader` it mounted with: give it a new `key`
- * to show another notebook. `id` names the island on its page, and `html` is what `paintReaderIsland`
- * painted for that `id` and `reader`.
+ * A notebook a host page shows in read mode, painted from its server's markup and live once the page is
+ * idle after its first paint or a person reaches for it. Its own React root takes over the painted
+ * markup, so the host's renders never touch it. A control moved before then keeps its value, through the
+ * page's `EARLY_INPUT_SCRIPT`. The island keeps the markup and `reader` it mounted with: give it a new
+ * `key` to show another notebook. `id` names the island on its page.
+ *
+ * `html` is what `paintReaderIsland` painted for that `id` and `reader`. The server's render needs it.
+ * A page hydrating that render leaves it out, and the island adopts the markup already in place, so the
+ * page carries it once. A render with no server paint beneath it, such as after a client-side
+ * navigation, needs it again, and throws without it.
  */
 export function ReaderIsland({
   id,
@@ -54,10 +58,11 @@ export function ReaderIsland({
   reader
 }: {
   readonly id: string;
-  readonly html: string;
+  readonly html?: string;
   readonly reader: ReaderIslandReader;
 }) {
-  const [mounted] = useState(() => ({id, html, reader}));
+  const isPainted = useSyncExternalStore(subscribeToNothing, readIsPaintedOnClient, readIsPaintedOnServer);
+  const [mounted] = useState(() => ({id, html: html ?? readPaintedMarkup(id, isPainted), reader}));
   const containerRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const container = containerRef.current;
@@ -88,6 +93,39 @@ const island = css({display: 'contents'});
 /*
  * Helpers.
  */
+
+/**
+ * The markup the server painted for the island `id`, which a hydrating page adopts in place of `html`.
+ * @throws When no server painted it, or its page holds no single island of that `id`.
+ */
+function readPaintedMarkup(id: string, isPainted: boolean): string {
+  const islands =
+    isPainted && typeof document !== 'undefined'
+      ? document.querySelectorAll(`[data-reader-island="${CSS.escape(id)}"]`)
+      : [];
+  const [painted, ...others] = islands;
+  if (painted === undefined || others.length > 0) {
+    throw new Error(
+      `Reader island "${id}" has no server paint to adopt here. Pass the \`html\` paintReaderIsland painted for it.`
+    );
+  }
+  return painted.innerHTML;
+}
+
+/** Whether the island is painted never changes, so there is nothing to subscribe to. */
+function subscribeToNothing(): () => void {
+  return () => undefined;
+}
+
+/** A client render, outside hydration, has no server markup beneath it. */
+function readIsPaintedOnClient(): boolean {
+  return false;
+}
+
+/** The server's render and the client's hydration of it share this answer. */
+function readIsPaintedOnServer(): boolean {
+  return true;
+}
 
 /** The prefix of every id inside the island `id` names, the same on the server and the client. */
 export function computeIslandIdPrefix(id: string): string {

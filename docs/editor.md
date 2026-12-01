@@ -330,7 +330,9 @@ A recorded page shows each cell's recorded result until the reader reaches the c
 replaces it. Once a reader moves a control or picks rows, every recorded result that depends on that
 cell, directly or through other cells, names it the same way, such as “coffee changed”, until its run
 starts. A cell whose inputs are back at their recorded values has no flag. The tracker loads with the
-reader's first move, so a page nobody touches loads none of it.
+reader's first move, so a page nobody touches loads none of it. Moving a control reaches its own
+cell, even one off the screen, such as a slider focused from the keyboard, so the control and its
+results agree.
 Failed, stopped, skipped and held replacements say “Previous result”. Their reason stays in the header
 and the output message. In Edit, a first run says “Not ready”, and an idle cell says “Not run”. Empty
 and failed first results keep plain “Output”, because the area below already explains them.

@@ -460,6 +460,11 @@ export function askToStop(run: NotebookRun, cellName: string): NotebookRun {
   return updateCell(run, cellName, cell => (cell.status === 'running' ? {...cell, stop: 'asked'} : cell));
 }
 
+/** The cells whose controls a reader moved while no ready runtime could take the move. */
+export function listUnsentMoveCells(run: NotebookRun): ReadonlySet<string> {
+  return new Set([...run.unsent].map(readKeyCell));
+}
+
 /** `run` with the cell's move on `controlId` kept for the next runtime that can take it. */
 export function holdUnsentMove(run: NotebookRun, cellName: string, controlId: number): NotebookRun {
   return {...run, unsent: new Set(run.unsent).add(controlKey(cellName, controlId))};

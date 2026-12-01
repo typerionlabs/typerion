@@ -29,6 +29,7 @@ const BUILD_BY_ADDRESS: ReadonlyMap<string, () => Promise<{readonly default: str
       [CATALOG_ADDRESSES.comparing, () => import('#/builds/comparing.build.json?raw')],
       [CATALOG_ADDRESSES.partsAndFlows, () => import('#/builds/parts-and-flows.build.json?raw')],
       [CATALOG_ADDRESSES.maps, () => import('#/builds/maps.build.json?raw')],
+      [CATALOG_ADDRESSES.checkout, () => import('#/builds/checkout.build.json?raw')],
       [CATALOG_ADDRESSES.stars, () => import('#/builds/stars.build.json?raw')],
       [CATALOG_ADDRESSES.orbits, () => import('#/builds/orbits.build.json?raw')],
       [CATALOG_ADDRESSES.sailing, () => import('#/builds/sailing.build.json?raw')],

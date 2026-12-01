@@ -16,6 +16,7 @@ export const CATALOG_ADDRESSES = Object.freeze({
   comparing: Object.freeze({workspace: 'examples', name: 'comparing'}),
   partsAndFlows: Object.freeze({workspace: 'examples', name: 'parts-and-flows'}),
   maps: Object.freeze({workspace: 'examples', name: 'maps'}),
+  checkout: Object.freeze({workspace: 'examples', name: 'checkout'}),
   stars: Object.freeze({workspace: 'examples', name: 'stars'}),
   orbits: Object.freeze({workspace: 'examples', name: 'orbits'}),
   sailing: Object.freeze({workspace: 'examples', name: 'sailing'}),

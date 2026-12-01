@@ -38,15 +38,22 @@ const STARS_CELLS = [
 describe('library notebooks', () => {
   it('lists what it holds in front-page order, and only the sections that hold something', () => {
     expect(LIBRARY_SECTIONS).toEqual([
+      {section: 'articles', heading: 'Articles'},
       {section: 'start', heading: 'Start here'},
       {section: 'cells', heading: 'Cells'},
       {section: 'packages', heading: 'Packages'},
       {section: 'chart-types', heading: 'Chart types'},
-      {section: 'articles', heading: 'Articles'},
       {section: 'web', heading: 'Web'},
       {section: 'libraries', heading: 'Libraries'}
     ]);
     expect(LIBRARY_NODES.map(node => `${node.section} ${node.kind} ${node.workspace}/${node.name}`)).toEqual([
+      'articles notebook examples/stars',
+      'articles notebook examples/orbits',
+      'articles notebook examples/sailing',
+      'articles notebook examples/phyllotaxis',
+      'articles notebook examples/exoplanets',
+      'articles notebook examples/forecast',
+      'articles notebook examples/checkout',
       'start notebook examples/typescript-imports',
       'start notebook examples/python-imports',
       'start notebook examples/r-imports',
@@ -63,12 +70,6 @@ describe('library notebooks', () => {
       'chart-types notebook examples/comparing',
       'chart-types notebook examples/parts-and-flows',
       'chart-types notebook examples/maps',
-      'articles notebook examples/stars',
-      'articles notebook examples/orbits',
-      'articles notebook examples/sailing',
-      'articles notebook examples/phyllotaxis',
-      'articles notebook examples/exoplanets',
-      'articles notebook examples/forecast',
       'web notebook examples/frameworks',
       'web notebook examples/graphics',
       'libraries constants constants/math',

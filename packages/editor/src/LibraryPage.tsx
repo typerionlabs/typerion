@@ -1,11 +1,10 @@
 import type {SourceRecord} from '@typerionlabs/format/references';
 import type {RecordedViewSnapshot} from '@typerionlabs/runtime/recording';
 import {AlertNotice, downloadGlyph, renameGlyph} from '@typerionlabs/ui';
-import {useState} from 'react';
 
-import {useApp} from '#/AppProvider.tsx';
 import {ConstantsArticle} from '#/ConstantsArticle.tsx';
 import type {ConstantEntry} from '#/ConstantsArticle.tsx';
+import {CopyProblem, useNotebookCopy} from '#/EditCopyButton.tsx';
 import {downloadNotebookText} from '#/lib/notebookDownload.ts';
 import {NotebookReader} from '#/NotebookReader.tsx';
 import {PageFrame} from '#/PageFrame.tsx';
@@ -13,9 +12,8 @@ import {PageHeading} from '#/PageHeading.tsx';
 import type {ReadRecordedFigure} from '#/recordedFigures.ts';
 import type {ReadRecordedTable} from '#/recordedTables.ts';
 import type {ReaderBuildReading, ReaderBuildRecord} from '#/schemas/readerBuild.ts';
-import type {EditorHost, LibraryCopyTarget} from '#/types/host.ts';
+import type {LibraryCopyTarget} from '#/types/host.ts';
 import type {LinkedDefinition} from '#/types/reader.ts';
-import {css} from '#styled-system/css/index.js';
 
 /*
  * Types.
@@ -116,32 +114,15 @@ function NotebookPage({
   readonly recordedFigureImageURL: ((hash: string) => string | undefined) | undefined;
   readonly linkedDefinition: LinkedDefinition | undefined;
 }) {
-  const {host} = useApp();
-  const [copying, setCopying] = useState<{isPending: boolean; problem?: string}>({isPending: false});
+  const copying = useNotebookCopy(article.text, captureCopyTarget);
   // The article's file as published, which a reader can keep or open elsewhere without a copy.
   const download = (): void => {
     try {
       downloadNotebookText(article.text, article.title);
     } catch (error) {
-      setCopying({
-        isPending: false,
-        problem: `Couldn’t download this notebook. ${error instanceof Error ? error.message : String(error)}`
-      });
-    }
-  };
-  const editCopy = async (): Promise<void> => {
-    setCopying({isPending: true});
-    try {
-      const target = captureCopyTarget === undefined ? captureHostCopyTarget(host) : captureCopyTarget();
-      // Reading the notebook file loads its YAML and TOML parsers, which only a copy needs.
-      const {computeNotebookCopy} = await import('#/notebookCopy.ts');
-      const {id} = await target.store.create(computeNotebookCopy(article.text));
-      target.navigateToCopy(id);
-    } catch (error) {
-      setCopying({
-        isPending: false,
-        problem: `This browser couldn’t keep a copy. ${error instanceof Error ? error.message : String(error)}`
-      });
+      copying.setProblem(
+        `Couldn’t download this notebook. ${error instanceof Error ? error.message : String(error)}`
+      );
     }
   };
   const actions = [
@@ -150,17 +131,13 @@ function NotebookPage({
       label: 'Edit a copy',
       glyph: renameGlyph,
       isPending: copying.isPending,
-      onAction: () => void editCopy()
+      onAction: () => void copying.editCopy()
     },
     {id: 'download', label: 'Download', glyph: downloadGlyph, onAction: download}
   ];
   return (
     <PageFrame title={article.title} actions={actions}>
-      {copying.problem !== undefined && (
-        <p className={problem} role="alert">
-          {copying.problem}
-        </p>
-      )}
+      <CopyProblem problem={copying.problem} />
       <ArticleReading
         reading={article.reading}
         sandboxOrigin={sandboxOrigin}
@@ -216,12 +193,6 @@ export function ArticleReading({
 }
 
 /*
- * Styles.
- */
-
-const problem = css({fontSize: 'note', color: 'danger'});
-
-/*
  * Helpers.
  */
 
@@ -231,9 +202,4 @@ function readRecord(record: ReaderBuildRecord | undefined): RecordedViewSnapshot
     return undefined;
   }
   return {...record, cells: new Map(record.cells)};
-}
-
-/** Pins the store and routing functions before asynchronous copy preparation. */
-function captureHostCopyTarget({store, navigate, paths: {edit}}: EditorHost): LibraryCopyTarget {
-  return {store, navigateToCopy: id => navigate(edit(id))};
 }

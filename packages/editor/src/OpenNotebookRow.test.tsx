@@ -147,6 +147,29 @@ test('a dropped file that isn’t a notebook says why under the row, and opens n
   expect(await host.store.list()).toEqual(before);
 });
 
+test("a host's action sits between New notebook and Open…, and the drop hint under all three", async () => {
+  const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const screen = await render(
+    <AppProvider host={host} queryClient={new QueryClient()}>
+      <OpenNotebookRow host={host} action={<a href="/agents">Agent</a>} />
+    </AppProvider>
+  );
+  const previous = {width: window.innerWidth, height: window.innerHeight};
+  onTestFinished(() => page.viewport(previous.width, previous.height));
+  await page.viewport(WIDE_WIDTH, PAGE_HEIGHT);
+  const newNotebook = screen.getByRole('button', {name: 'New notebook', exact: true}).element();
+  const action = screen.getByRole('link', {name: 'Agent', exact: true}).element();
+  const open = screen.getByRole('button', {name: 'Open…', exact: true}).element();
+
+  expect(newNotebook.compareDocumentPosition(action) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(action.compareDocumentPosition(open) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  if (!window.matchMedia(DROP_POINTER).matches) {
+    return;
+  }
+  const hint = screen.getByText('or drop a .typerion.md file anywhere on this page.').element();
+  expect(hint.getBoundingClientRect().top).toBeGreaterThanOrEqual(open.getBoundingClientRect().bottom);
+});
+
 test('the drop hint shows only where a pointer can drag files', async () => {
   const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
   const screen = await render(
