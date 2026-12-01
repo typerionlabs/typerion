@@ -81,6 +81,8 @@ describe('agent fragment warnings', () => {
     {fragment: 'result.s', target: '## Results', hint: ' (try "#results")'},
     {fragment: 'results-1', target: '## Results', hint: ' (try "#results")'},
     {fragment: 'results', target: '## Results-1', hint: ' (try "#results-1")'},
+    {fragment: 'results1', target: '## Results-1', hint: ' (try "#results-1")'},
+    {fragment: 'results-1-1', target: '## Results-1', hint: ' (try "#results-1")'},
     {fragment: 'Results', target: '## Results\n\n## Results', hint: ''}
   ])('suggests only one close match for $fragment in $target', async ({fragment, target, hint}) => {
     const checked = await check(`[Link](#${fragment})`, target);
