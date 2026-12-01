@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "notebookHash": "16ab7d598f4e08f78c81f4ac7eb169dcdf248ba816ba09a00c0f548778a90364",
+  "notebookHash": "902ff7c795b29235933549ee2281f5c91ea24d8a804c6c83ae899e4825d11299",
   "frameCssHash": "f1b218b3af1db688a287d4a6296870e465060b4c2202e08d3854f978d5572cd6",
   "cells": [
     [
@@ -1118,8 +1118,13 @@
           "display": [
             {
               "fromWidth": 200,
-              "height": 144.75,
-              "slope": 0.66347
+              "height": 107.359,
+              "slope": 10
+            },
+            {
+              "fromWidth": 204,
+              "height": 147.406,
+              "slope": 0.66346
             },
             {
               "fromWidth": 436,
@@ -1132,12 +1137,12 @@
               "slope": 0
             },
             {
-              "fromWidth": 516,
+              "fromWidth": 520,
               "height": 302,
               "slope": -10
             },
             {
-              "fromWidth": 520,
+              "fromWidth": 524,
               "height": 244,
               "slope": 0
             },
@@ -2170,8 +2175,8 @@
                 "channel": "x",
                 "title": "Day of the year",
                 "extent": [
-                  0.999999636,
-                  365.000000364
+                  1,
+                  365
                 ]
               },
               {
@@ -2241,8 +2246,8 @@
                 "channel": "x",
                 "title": "Day of the year",
                 "extent": [
-                  -0.000001,
-                  369.999999
+                  0,
+                  370
                 ]
               },
               {
@@ -2250,7 +2255,7 @@
                 "channel": "y",
                 "title": "High (°C)",
                 "extent": [
-                  -0.000001,
+                  0,
                   34.641015151377545
                 ]
               }

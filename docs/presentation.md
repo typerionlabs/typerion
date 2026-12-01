@@ -130,12 +130,14 @@ the pointer away, or focusing another item cancels confirmation. Undo remains lo
 data edits, not notebook structure.
 
 In Preview and reader pages a cell that isn't prose is one rounded card in the 58 rem code column.
-Its code, controls and result are sections of that card, in that order, divided by hairlines, with no
-box of their own. Checker problems, notices, errors, values, logs and Stop or Run again are sections
+Its code, result and controls are sections of that card, in that order, divided by hairlines, with no
+box of their own. Every kind of result, a chart, table, image, text or custom view, comes first and its
+controls follow in a section of their own, so a reader sees what a control changes before reaching
+for it. There is no setting for the order: an author who wants an input first puts it in a cell above. Checker problems, notices, errors, values, logs and Stop or Run again are sections
 too. Code text, control names and a result's content start at the card's padding (`output`). A frame
 runs edge to edge inside the card. A small table starts at the padding, grows to the card's width
-when it needs it and scrolls inside the card past that. A custom view keeps the cell's controls in its
-figure, under its picture. Source tabs sit inside the code section. Shared read-mode layout uses
+when it needs it and scrolls inside the card past that. A custom view's legend, readout and caption
+stay in its figure, under its picture, and its controls follow the figure as every result's do. Source tabs sit inside the code section. Shared read-mode layout uses
 `page.top` (32 px) between cells. Text cells remain prose, with their controls in a card of their own.
 Reader headings use `reader.headingBefore` (24 px) and `reader.headingAfter` (8 px). The following prose
 block adds no top margin, so the heading owns that gap. Edit-mode prose keeps its existing margins.
@@ -150,9 +152,11 @@ text box of several lines takes three where four columns fit and two where fewer
 takes the one, two or three columns its words need. No control spans more columns than fit, and one
 column stacks every control. A chart's single pick takes its own control's span, and several picks
 take a row, as a grid of their own. Each control has the same label row: its name in the code face,
-then its typed value and Reset at the row's end, with the field filling its columns below. A switch
+then its typed value and Reset at the row's end, with the field filling its columns below. A name is
+never cut short: when the value and Reset leave it too little room they drop under it, and a name
+longer than its row wraps. A switch
 keeps its toggle at the end of that row. Edit keeps its pane layout but draws its controls on the
-same grid with the same label row.
+same grid with the same label row, and the same order: its result, then its controls.
 
 Below the `narrow` breakpoint (30 rem), a table's Search and a data grid's Find fill their block's
 visible width, and numeric filters fill their column panel. Table data keeps its natural width

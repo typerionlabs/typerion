@@ -1419,7 +1419,7 @@ function NotebookCell({
       onStop={runtimeActions.onStop}
       onControlChange={runtimeActions.onControlChange}
       onInspectValue={runtimeActions.onInspectValue}
-      renderView={computeViewFrame(row.cell, run, sandboxOrigin, runtimeKey, 'run-hint')}
+      view={computeViewFrame(row.cell, run, sandboxOrigin, runtimeKey, 'run-hint')}
       figure={computeFigure(row.cell, run, sandboxOrigin, figure, runtimeActions)}
       packageCost={readShownPackageCost(mode, row.cell.source, run.packageCost)}
     />

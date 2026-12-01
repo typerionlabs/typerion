@@ -184,7 +184,7 @@ ${html}
 );
 
 test(
-  'a view cell draws in its own frame, as tall as what it shows, with its legend, readout, controls and caption in its figure',
+  'a view cell draws in its own frame, as tall as what it shows, with its legend, readout and caption in its figure and its controls after it',
   async () => {
     const screen = await renderRunnablePage(NOTEBOOK);
     await expect
@@ -204,12 +204,9 @@ test(
     const captionText = screen.getByText('The brightest star in the night sky').element();
     expect(captionText.tagName).toBe('FIGCAPTION');
     const controls = screen.getByRole('list', {name: 'Controls of cell sketch'}).element();
-    // A figure's controls sit inside it, under its readout and above its caption.
-    expect(controls.closest('figure')).toBe(captionText.closest('figure'));
-    expect(
-      readoutText.element().compareDocumentPosition(controls) & Node.DOCUMENT_POSITION_FOLLOWING
-    ).not.toBe(0);
-    expect(controls.compareDocumentPosition(captionText) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+    // The picture and its words come first, and the controls under them, outside the figure.
+    expect(controls.closest('figure')).toBeNull();
+    expect(captionText.compareDocumentPosition(controls) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
     const frame = screen.getByTitle('View of cell sketch');
     await vi.waitFor(() => expect(frame.element().getBoundingClientRect().height).toBeGreaterThan(100));
   },
@@ -224,7 +221,7 @@ test(
     const controls = screen.getByRole('list', {name: 'Controls of cell sketch'});
     await expect.element(controls, {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
     const source = screen.container.querySelector('[data-cell-editor]')!;
-    const figure = controls.element().closest('figure')!;
+    const figure = controls.element().closest('section')!;
     for (const {width, layout} of CONTROL_WIDTHS) {
       await page.viewport(width, 900);
       await expect
@@ -416,7 +413,6 @@ test.each(['loading', 'run-hint'] as const)(
           cellName="sketch"
           sandboxOrigin={window.location.origin}
           pageText={{legend: [], readout: undefined, caption: undefined}}
-          controls={undefined}
           completedRevision={0}
           placeholder={placeholder}
         />
@@ -446,7 +442,6 @@ test('legend inks follow live contrast changes and return to the default palette
         cellName="sketch"
         sandboxOrigin={window.location.origin}
         pageText={{legend: [{ink: 'blue', label: 'water'}], readout: undefined, caption: undefined}}
-        controls={undefined}
         completedRevision={0}
         placeholder="run-hint"
       />

@@ -109,8 +109,8 @@ export function CellView(props: {
   readonly edits: 'edited' | 'unedited';
   /** What the notebook shares, given only to the cell whose exports they are. */
   readonly notebookExports: NotebookExports | undefined;
-  /** A view cell's frame, which draws where its output shows, with its controls in its figure. */
-  readonly renderView: ((controls: ReactNode) => ReactNode) | undefined;
+  /** A view cell's frame, which draws where its output shows, above its controls. */
+  readonly view: ReactNode;
   /** The frame the cell's figure draws in, which its exports' list doesn't repeat as text. */
   readonly figure: ReactNode | undefined;
   /** What the cell's first run downloaded for its packages, shown to its author only. */
@@ -143,7 +143,7 @@ export function CellView(props: {
     fileWait,
     edits,
     notebookExports,
-    renderView,
+    view,
     figure,
     packageCost,
     onRevealProblem,
@@ -198,7 +198,7 @@ export function CellView(props: {
             turn={props.turn}
             runBlock={runBlock}
             fileWait={fileWait}
-            renderView={renderView}
+            view={view}
             figure={figure}
             packageCost={packageCost}
             onControlChange={onControlChange}
@@ -221,7 +221,7 @@ function CellOutputArea({
   turn,
   runBlock,
   fileWait,
-  renderView,
+  view,
   figure,
   packageCost,
   onControlChange,
@@ -233,7 +233,7 @@ function CellOutputArea({
   readonly run: CellRun;
   readonly runBlock: string | undefined;
   readonly fileWait: string | undefined;
-  readonly renderView: ((controls: ReactNode) => ReactNode) | undefined;
+  readonly view: ReactNode;
   readonly figure: ReactNode | undefined;
   readonly packageCost: PackageCost | undefined;
   readonly onControlChange: (controlId: number, value: ControlValue) => void;
@@ -252,16 +252,16 @@ function CellOutputArea({
         </p>
       )}
       <OutputBoundary cellName={cellName} drawnFrom={[run.controls, run.display, run.error]}>
-        {renderView === undefined && controls}
-        {renderView?.(controls)}
+        {view}
         <CellOutput
           cellName={cellName}
           run={run}
           fileWait={fileWait}
           figure={figure}
           inspection={inspection}
-          emptyOutput={renderView === undefined ? 'shown' : 'hidden'}
+          emptyOutput={view === undefined ? 'shown' : 'hidden'}
         />
+        {controls}
       </OutputBoundary>
       {/* Last, so the output an author already sees never moves when the note arrives after a rerun. */}
       <PackageCostNote cost={packageCost} />
@@ -429,7 +429,7 @@ function renderTextProse(
 }
 
 function renderTextRunOutput(
-  {cell: {name: cellName}, run, runBlock, fileWait, renderView, figure}: CellViewProps,
+  {cell: {name: cellName}, run, runBlock, fileWait, view, figure}: CellViewProps,
   controls: ReactNode
 ) {
   const error = readOutputError(run);
@@ -441,9 +441,9 @@ function renderTextRunOutput(
         </p>
       )}
       <OutputBoundary cellName={cellName} drawnFrom={[run.controls, run.display, run.error]}>
-        {renderView === undefined && controls}
-        {renderView?.(controls)}
+        {view}
         {figure}
+        {controls}
         {fileWait !== undefined && <p className={outputNotice}>{fileWait}</p>}
         {run.status === 'skipped' && run.waitingForFile === undefined && (
           <p className={outputNotice}>

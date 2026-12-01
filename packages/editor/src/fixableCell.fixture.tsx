@@ -92,7 +92,7 @@ export function FixableCell({
           run={run}
           runBlock={undefined}
           edits="unedited"
-          renderView={undefined}
+          view={undefined}
           figure={undefined}
           links={{...IDLE_LINKS, onApplyFix}}
           authoring={IDLE_AUTHORING}

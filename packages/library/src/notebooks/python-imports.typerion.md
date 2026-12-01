@@ -10,7 +10,7 @@ Every cell here but one is Python, running in your browser. Choose **Edit a copy
 
 ## Controls and values
 
-Move **amount** under the code below and the gauge redraws. Turn off **Fill the gauge** to dim it,
+Move **amount** under the gauge below and it redraws. Turn off **Fill the gauge** to dim it,
 or choose another **ink**.
 
 In Python a control is its current value: `amount` is a number, and moving the slider runs the

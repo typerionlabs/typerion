@@ -178,6 +178,7 @@ export {
   Spinner
 } from '#/Spinner.tsx';
 export type {PendingLabelProps} from '#/Spinner.tsx';
+export {SWEEP_DELAY_MS, SweepLine} from '#/SweepLine.tsx';
 export {Steps} from '#/Steps.tsx';
 export type {Step} from '#/Steps.tsx';
 export {Switch} from '#/Switch.tsx';

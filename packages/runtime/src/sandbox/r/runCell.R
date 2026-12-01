@@ -1124,6 +1124,18 @@
     map
   }
 
+  # A library pads a drawn grid by a hair past its data, as ggplot2's hexagons start 1e-6 below a
+  # round bound. An end within a millionth of the axis from a round number is that number.
+  native_clean_extent <- function(extent) {
+    span <- diff(extent)
+    if (!is.finite(span) || span <= 0) {
+      return(extent)
+    }
+    snapped <- round(extent, 3 - floor(log10(span)))
+    # Adding zero turns a snapped -0 into 0, which reads as zero.
+    ifelse(abs(extent - snapped) <= span * 1e-6, snapped + 0, extent)
+  }
+
   native_pick_axis <- function(axis, channel, values) {
     if (!is.null(axis$categories)) {
       return(list(channel = channel, kind = "category", title = axis$title,
@@ -1134,9 +1146,10 @@
     values <- values[is.finite(values)]
     extent <- sort((if (length(values)) range(values) else domain) * axis$unit)
     if (axis$unit == 1) {
+      extent <- native_clean_extent(extent)
       result <- list(channel = channel, kind = "number", title = axis$title, extent = unname(as.list(extent)))
       if (!is.null(axis$bins)) {
-        result$extent <- unname(as.list(range(axis$bins)))
+        result$extent <- unname(as.list(native_clean_extent(range(axis$bins))))
         result$bins <- list(edges = unname(as.list(axis$bins)), closed = axis$closed)
       }
       return(result)
