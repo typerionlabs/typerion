@@ -94,7 +94,8 @@ export function NotebookReader({
   readRecordedFigure,
   recordedFigureImageURL,
   runtimeFilesOrigin,
-  linkedDefinition
+  linkedDefinition,
+  headingLevel
 }: {
   readonly source: NotebookReaderSource;
   readonly sandboxOrigin: string;
@@ -126,6 +127,8 @@ export function NotebookReader({
   readonly runtimeFilesOrigin?: string;
   /** A definition the page's address names, which the article shows once. */
   readonly linkedDefinition?: LinkedDefinition;
+  /** The notebook title's level when embedded under a host page's heading. */
+  readonly headingLevel?: 1 | 2 | 3 | 4 | 5 | 6;
 }) {
   const [session, setSession] = useState(() => ({source, sandboxOrigin, separation, revision: 0}));
   if (
@@ -148,6 +151,7 @@ export function NotebookReader({
       source={source}
       sandboxOrigin={sandboxOrigin}
       linkedDefinition={linkedDefinition}
+      headingLevel={headingLevel}
       separation={separation}
       record={record}
       recordingIdentity={recordingIdentity}
@@ -163,6 +167,7 @@ function ReaderSession({
   source,
   sandboxOrigin,
   linkedDefinition,
+  headingLevel,
   separation,
   record,
   recordingIdentity,
@@ -174,6 +179,7 @@ function ReaderSession({
   readonly source: NotebookReaderSource;
   readonly sandboxOrigin: string;
   readonly linkedDefinition: LinkedDefinition | undefined;
+  readonly headingLevel: 1 | 2 | 3 | 4 | 5 | 6 | undefined;
   readonly separation: SandboxSeparation;
   readonly record: RecordedViewSnapshot | undefined;
   readonly recordingIdentity: RecordedViewIdentity | undefined;
@@ -235,7 +241,7 @@ function ReaderSession({
     if (runtime === undefined) {
       throw new Error('The notebook runtime is unavailable.');
     }
-    // A recording is of every cell, so a recorded page runs them all without waiting to be reached.
+    // A recording runs every cell rather than waiting for cells to be reached.
     const identity =
       recordingIdentity === undefined ? undefined : {...recordingIdentity, ...computeRecordingCells(source)};
     const recording = await openReaderRecording(identity);
@@ -283,10 +289,7 @@ function ReaderSession({
     reachMovedCells(admitted.current, runs.read());
     setAdmittedRun({frameKey, runId: nextRunId});
   };
-  const startReader = useEffectEvent(() => void runProgram('near'));
-  useEffect(() => {
-    startReader();
-  }, [frameKey]);
+  useStartReader(frameKey, runProgram);
 
   const runtime: ReaderRuntime = {
     runs,
@@ -321,7 +324,13 @@ function ReaderSession({
   return (
     <div className={readerColumn}>
       <div className={pageBody({region: 'heading'})}>
-        <PageHeading title={source.page.title} lede={source.page.summary} lines="fields" ledeWidth="full" />
+        <PageHeading
+          title={source.page.title}
+          lede={source.page.summary}
+          lines="fields"
+          ledeWidth="full"
+          level={headingLevel}
+        />
       </div>
       <NotebookArticle
         cells={cells}
@@ -373,6 +382,38 @@ const readerColumn = css({
   flexDirection: 'column',
   gap: 'notebook'
 });
+
+/*
+ * Hooks.
+ */
+
+/** @sideEffect Starts admission once for each replacement runtime frame. */
+function useStartReader(frameKey: number, run: (asked: 'near' | 'all') => Promise<void>) {
+  const start = useEffectEvent(() => void run('near'));
+  useEffect(() => {
+    start();
+  }, [frameKey]);
+}
+
+/** @sideEffect Captures one immutable record and its figure reader for the session. */
+function useRecordedFigures({
+  record,
+  sources,
+  readRecordedFigure,
+  recordedFigureImageURL
+}: {
+  record: RecordedViewSnapshot | undefined;
+  sources: Parameters<typeof readRecordedRun>[1];
+  readRecordedFigure: ReadRecordedFigure | undefined;
+  recordedFigureImageURL: ((hash: string) => string | undefined) | undefined;
+}) {
+  const figureFiles = readRecordedFigure === undefined ? 'unreadable' : 'readable';
+  const [recordedRun] = useState(() => readRecordedRun(record, sources, figureFiles, recordedFigureImageURL));
+  const [loadRecordedFigure] = useState(() =>
+    readRecordedFigure === undefined ? undefined : createRecordedFigureLoader(readRecordedFigure)
+  );
+  return {recordedRun, loadRecordedFigure};
+}
 
 /*
  * Helpers.
@@ -440,26 +481,6 @@ function readSessionStorage(): Storage | undefined {
   } catch {
     return undefined;
   }
-}
-
-/** @sideEffect Captures one immutable record and its figure reader for the session. */
-function useRecordedFigures({
-  record,
-  sources,
-  readRecordedFigure,
-  recordedFigureImageURL
-}: {
-  record: RecordedViewSnapshot | undefined;
-  sources: Parameters<typeof readRecordedRun>[1];
-  readRecordedFigure: ReadRecordedFigure | undefined;
-  recordedFigureImageURL: ((hash: string) => string | undefined) | undefined;
-}) {
-  const figureFiles = readRecordedFigure === undefined ? 'unreadable' : 'readable';
-  const [recordedRun] = useState(() => readRecordedRun(record, sources, figureFiles, recordedFigureImageURL));
-  const [loadRecordedFigure] = useState(() =>
-    readRecordedFigure === undefined ? undefined : createRecordedFigureLoader(readRecordedFigure)
-  );
-  return {recordedRun, loadRecordedFigure};
 }
 
 /** @sideEffect Starts each cell whose control a reader moved before a runtime could take the move. */
