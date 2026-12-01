@@ -15,6 +15,7 @@ import {
   holdUnsentMove,
   IDLE_RUN,
   listMovesToSend,
+  listUnsentMoveCells,
   NO_RUN,
   pickTableMatch,
   pickTableRows,
@@ -1027,6 +1028,13 @@ describe('a move on a recorded control before its live run', () => {
     expect(listMovesToSend(moved, failed, failure)).toEqual([]);
     expect(listMovesToSend(failed, finished, finish)).toEqual([{cellName: 'a', controlId: 0, value: 3}]);
     expect(listMovesToSend(finished, again, finish)).toEqual([]);
+  });
+
+  test('a move no runtime could take names its cell, which a reader has reached by moving it', () => {
+    const moved = holdUnsentMove(sendControlValue(recordCell([SLIDER]), 'a', 0, 3), 'a', 0);
+
+    expect([...listUnsentMoveCells(moved)]).toEqual(['a']);
+    expect([...listUnsentMoveCells(recordCell([SLIDER]))]).toEqual([]);
   });
 
   test('a skip, as when a cell above fails, takes the controls away, and the move with them', () => {
