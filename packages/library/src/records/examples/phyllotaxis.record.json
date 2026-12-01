@@ -192,22 +192,7 @@
             {
               "fromWidth": 208,
               "height": 157.328,
-              "slope": 0.33359
-            },
-            {
-              "fromWidth": 228,
-              "height": 164,
-              "slope": 2.16406
-            },
-            {
-              "fromWidth": 232,
-              "height": 172.656,
-              "slope": -1.5
-            },
-            {
-              "fromWidth": 236,
-              "height": 166.656,
-              "slope": 0.33359
+              "slope": 0.33333
             },
             {
               "fromWidth": 256,
@@ -217,17 +202,7 @@
             {
               "fromWidth": 260,
               "height": 156.656,
-              "slope": 0.33343
-            },
-            {
-              "fromWidth": 372,
-              "height": 194,
-              "slope": -2.83594
-            },
-            {
-              "fromWidth": 376,
-              "height": 182.656,
-              "slope": 3.5
+              "slope": 0.33333
             },
             {
               "fromWidth": 380,

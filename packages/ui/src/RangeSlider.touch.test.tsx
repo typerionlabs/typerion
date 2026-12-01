@@ -5,7 +5,7 @@ import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {cdp} from 'vitest/browser';
 
-import {computePointAlong, swipeFinger, tapFinger} from '#/pointer.fixture.ts';
+import {computePointAlong, readTouchReach, swipeFinger, tapFinger} from '#/pointer.fixture.ts';
 import {RangeSlider} from '#/RangeSlider.tsx';
 import type {RangeSliderProps} from '#/RangeSlider.tsx';
 
@@ -21,6 +21,16 @@ const YEARS = {
   max: 10,
   step: 1,
   defaultValue: [2, 6]
+} satisfies RangeSliderProps;
+
+/** A chart pick's range over an axis whose bounds print long. */
+const DAYS = {
+  label: 'Day of the year',
+  value: [-0.000001, 370],
+  onChange: () => undefined,
+  min: -0.000001,
+  max: 370,
+  defaultValue: [-0.000001, 370]
 } satisfies RangeSliderProps;
 
 /** The actual control line inside a 320px Preview, after its page gutters. */
@@ -45,6 +55,29 @@ test("the pair's typed touch targets stay apart and inside their line", async ()
   expect(low.left).toBeGreaterThanOrEqual(line.left);
   expect(low.right).toBeLessThanOrEqual(high.left);
   expect(high.right).toBeLessThanOrEqual(line.right);
+});
+
+test('a pair and Reset too wide for their line wrap inside it, their touch reaches apart', async () => {
+  const screen = await render(
+    <section aria-label="Range line" style={{width: CONTROL_LINE_PX}}>
+      <RangeSlider {...DAYS} />
+    </section>
+  );
+  await document.fonts.ready;
+  const region = screen.getByRole('region', {name: 'Range line'}).element();
+  const line = region.getBoundingClientRect();
+  const name = screen.getByText('Day of the year', {exact: true}).element().getBoundingClientRect();
+  const high = screen.getByRole('textbox', {name: 'Day of the year, high, typed'}).element();
+  const reset = screen.getByRole('button', {name: 'Reset Day of the year'}).element();
+  const highBox = high.getBoundingClientRect();
+  const resetBox = reset.getBoundingClientRect();
+  const resetReach = (readTouchReach(reset).height - resetBox.height) / 2;
+
+  expect(region.scrollWidth).toBe(CONTROL_LINE_PX);
+  expect(name.right - name.left).toBeGreaterThan(0);
+  expect(highBox.right).toBeLessThanOrEqual(line.right);
+  expect(resetBox.right).toBeLessThanOrEqual(line.right);
+  expect(resetBox.top - resetReach).toBeGreaterThanOrEqual(highBox.bottom);
 });
 
 test.each([0.2, 0.45, 0.6])(

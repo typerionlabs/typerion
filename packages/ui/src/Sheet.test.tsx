@@ -9,6 +9,7 @@ import {cdp, page, userEvent} from 'vitest/browser';
 import {Button} from '#/Button.tsx';
 import {closeGlyph} from '#/glyphs.tsx';
 import {IconButton} from '#/IconButton.tsx';
+import {Menu, MenuItem, MenuTrigger} from '#/Menu.tsx';
 import {pressMouse, releaseMouse} from '#/pointer.fixture.ts';
 import {checkIsFlush, checkIsHalfIn, pushOffScreen} from '#/sheet.fixture.ts';
 import {Sheet} from '#/Sheet.tsx';
@@ -340,6 +341,33 @@ test("React Aria asks to close a sheet that slid off, then says so, before the t
   await vi.waitFor(() => expect(heard).toEqual(['close', 'event', 'microtask']));
 });
 
+test('a menu opened while its sheet still slides in stays in reach once the sheet has arrived', async () => {
+  const releaseSlideEnd = holdSlideEnd();
+  const onAction = vi.fn();
+  const screen = await render(
+    <Sheet side="start" isOpen onOpenChange={() => undefined} label={{text: 'Your notebooks'}}>
+      <MenuTrigger>
+        <Button>Settings</Button>
+        <Menu aria-label="Settings" onAction={onAction}>
+          <MenuItem id="appearance">Appearance</MenuItem>
+        </Menu>
+      </MenuTrigger>
+    </Sheet>
+  );
+  await vi.waitFor(() => expect(document.querySelector('[data-entering]')).not.toBeNull());
+  screen.getByRole('button', {name: 'Settings'}).element().focus();
+  await userEvent.keyboard('{Enter}');
+
+  releaseSlideEnd();
+
+  const item = screen.getByRole('menuitem', {name: 'Appearance'});
+  await expect.element(item).toHaveFocus();
+  expect(item.element().closest('[inert]')).toBeNull();
+  await userEvent.keyboard('{Enter}');
+  await vi.waitFor(() => expect(onAction).toHaveBeenCalledOnce());
+  expect(onAction.mock.lastCall?.[0]).toBe('appearance');
+});
+
 /*
  * Helpers.
  */
@@ -378,4 +406,27 @@ function DrawerDemo({
 function ResponsiveDrawerDemo({onExited}: {onExited: () => void}) {
   const isSheet = useIsSidePanelSheet();
   return isSheet ? <DrawerDemo onEntered={undefined} onExited={onExited} /> : <p>Panel beside the page</p>;
+}
+
+/**
+ * Holds back the end of every sheet's slide until the returned release, as a busy machine does.
+ * @sideEffect Listens on the window until the test finishes.
+ */
+function holdSlideEnd(): () => void {
+  const held = new Set<EventTarget>();
+  const state = {isHolding: true};
+  const onScrollEnd = (event: Event): void => {
+    if (state.isHolding && event.target instanceof Element && event.target.matches('[data-sheet-scroll]')) {
+      event.stopImmediatePropagation();
+      held.add(event.target);
+    }
+  };
+  window.addEventListener('scrollend', onScrollEnd, {capture: true});
+  onTestFinished(() => window.removeEventListener('scrollend', onScrollEnd, {capture: true}));
+  return () => {
+    state.isHolding = false;
+    for (const track of held) {
+      track.dispatchEvent(new Event('scrollend'));
+    }
+  };
 }

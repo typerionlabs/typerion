@@ -1,10 +1,11 @@
 import type {TextMarks} from '@typerionlabs/format/notebook-text';
 import type {MathDrawing, PreparedTextTemplate} from '@typerionlabs/format/text-preparation';
 import {readMediaQuery, useShownTheme} from '@typerionlabs/ui';
-import {lazy, Suspense, useEffect, useId, useRef, useState} from 'react';
+import {useEffect, useId, useRef, useState} from 'react';
 
 import {drawDiagram} from '#/diagramRendering.ts';
 import {createDiagramScheduler} from '#/diagramScheduler.ts';
+import {MathStyles} from '#/MathStyles.tsx';
 import {followTextAnchor, restoreHeadingFragment} from '#/textAnchors.ts';
 import {fillTextTemplate, listTemplateDiagrams} from '#/textTemplate.ts';
 import type {ShownDiagram, ShownTemplate, TextRunOutput, TextTemplateParts} from '#/textTemplate.ts';
@@ -37,9 +38,6 @@ const INLINE_TEXT_BLOCKS = 'p, li, dt, dd, figcaption, h1, h2, h3, h4, h5, h6, t
 const OTHER_INTERACTIVE =
   'button, input, select, textarea, summary, [contenteditable], [role="button"], [role="link"]';
 const EMPTY_TOUCH_SELECTION = {anchorNode: null, anchorOffset: 0, focusNode: null, focusOffset: 0} as const;
-
-// Prepared math needs its stylesheet, but never the Markdown or KaTeX JavaScript engines.
-const MathStyles = lazy(() => import('#/MathStyles.tsx').then(module => ({default: module.MathStyles})));
 
 /*
  * Components.
@@ -88,11 +86,7 @@ export function ProseSurface({
   // This HTML comes only from our html:false Markdown renderer, fixed wrappers and sanitized SVG images.
   return (
     <>
-      {hasMath && (
-        <Suspense>
-          <MathStyles />
-        </Suspense>
-      )}
+      {hasMath && <MathStyles />}
       <div
         ref={root}
         data-text-prose=""

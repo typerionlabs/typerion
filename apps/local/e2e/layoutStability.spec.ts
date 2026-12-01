@@ -365,7 +365,8 @@ for (const colorScheme of ['light', 'dark'] as const) {
 }
 
 test('Preview starts controls and a small table at the card padding without changing Edit geometry', async ({
-  page
+  page,
+  isMobile
 }) => {
   await openNotebookText(page, 'savings.typerion.md', READING_NOTEBOOK);
   const editedTable = page.getByRole('group', {name: 'Table of cell projection', exact: true});
@@ -379,7 +380,12 @@ test('Preview starts controls and a small table at the card padding without chan
   // Each cell is a card in the code column, with its sections' content at its padding.
   const edge = (await controls.boundingBox())!.x;
   expect((await table.boundingBox())!.x).toBeCloseTo(edge, 0);
-  expect(edge).toBeLessThan((await prose.boundingBox())!.x);
+  // A wide card starts left of the prose column. A phone's card shares the prose's edge.
+  if (isMobile) {
+    expect(edge).toBeCloseTo((await prose.boundingBox())!.x, 0);
+  } else {
+    expect(edge).toBeLessThan((await prose.boundingBox())!.x);
+  }
   await page.evaluate(startMeasurement, {
     selectors: ['#cell-intro', '#cell-contribution', '#cell-projection']
   });
