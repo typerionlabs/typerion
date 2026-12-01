@@ -72,14 +72,14 @@ test("an inline script reads the shown theme: the pinned one, or else the system
     script.remove();
     return script.dataset.shown;
   };
-  const root = document.documentElement.classList;
 
   expect(readShown()).toBe('light');
   await emulateReaderMode('dark');
   expect(readShown()).toBe('dark');
-  root.add('light');
+  // Pinned through the head script, which redraws the class whenever the system's theme changes.
+  restoreThemeChoice('light');
   expect(readShown()).toBe('light');
-  root.replace('light', 'dark');
+  restoreThemeChoice('dark');
   await emulateReaderMode('light');
   expect(readShown()).toBe('dark');
 });
