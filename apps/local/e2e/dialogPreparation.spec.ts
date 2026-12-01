@@ -8,7 +8,7 @@ import {expect, test} from './test.fixture.ts';
  */
 
 for (const title of ['Settings', 'Keyboard shortcuts']) {
-  test(`a first ${title} press survives an idle code fetch and paints within its next frame`, async ({
+  test(`a first ${title} press survives an idle code fetch and paints as soon as its code is there`, async ({
     page
   }) => {
     const chunk = title === 'Settings' ? 'SettingsDialog' : 'ShortcutsDialog';
@@ -22,27 +22,30 @@ for (const title of ['Settings', 'Keyboard shortcuts']) {
       await release.promise;
       await route.fulfill({
         response,
-        body: `${await response.text()}\n;globalThis.__dialogCodeAvailable = true;`
+        body: `${await response.text()}\n;globalThis.hearDialogCode();`
       });
     });
+    // The browser runs an idle callback only once nothing else is queued, so a dialog drawn as soon as
+    // its code is there is in place by then, however slow the machine. Frames keep coming meanwhile,
+    // since a throttled browser can hold idle callbacks on a page that draws nothing.
     await page.addInitScript(dialogTitle => {
-      const state = {missedFrames: 0, hasPainted: false};
-      Object.assign(window, {dialogFirstOpen: state});
-      const tick = (): void => {
-        const hasCode = Reflect.get(window, '__dialogCodeAvailable') === true;
-        const dialog = [...document.querySelectorAll('[role="dialog"]')].find(
-          element => element.querySelector('h2')?.textContent === dialogTitle
-        );
-        if (hasCode && dialog !== undefined) {
-          state.hasPainted = true;
-          return;
+      const state: {isShownBeforeIdle?: boolean} = {};
+      const keepDrawing = (): void => {
+        if (state.isShownBeforeIdle === undefined) {
+          requestAnimationFrame(keepDrawing);
         }
-        if (hasCode) {
-          state.missedFrames += 1;
-        }
-        requestAnimationFrame(tick);
       };
-      requestAnimationFrame(tick);
+      Object.assign(window, {
+        dialogFirstOpen: state,
+        hearDialogCode: () => {
+          requestAnimationFrame(keepDrawing);
+          requestIdleCallback(() => {
+            state.isShownBeforeIdle = [...document.querySelectorAll('[role="dialog"]')].some(
+              element => element.querySelector('h2')?.textContent === dialogTitle
+            );
+          });
+        }
+      });
     }, title);
     await gotoHydrated(page, '/');
     await started.promise;
@@ -52,8 +55,8 @@ for (const title of ['Settings', 'Keyboard shortcuts']) {
       await trigger.click();
       await expect(trigger).toHaveAttribute('aria-expanded', 'true');
       await page.getByRole('menuitem', {name: title, exact: true}).click();
-      // A menu item asks for its dialog two frames later, once the menu has handed focus back. The
-      // frames counted below are only those spent waiting on the code.
+      // A menu item asks for its dialog two frames later, once the menu has handed focus back, so the
+      // dialog waits only on its code from here.
       await waitTwoFrames(page);
     } else {
       await page.keyboard.press('?');
@@ -63,11 +66,9 @@ for (const title of ['Settings', 'Keyboard shortcuts']) {
     const dialog = page.getByRole('dialog', {name: title, exact: true});
     await expect(dialog).toBeVisible();
     await expect
-      .poll(() => page.evaluate(() => Reflect.get(window, 'dialogFirstOpen').hasPainted))
-      .toBe(true);
-    expect(
-      await page.evaluate(() => Reflect.get(window, 'dialogFirstOpen').missedFrames)
-    ).toBeLessThanOrEqual(1);
+      .poll(() => page.evaluate(() => Reflect.get(window, 'dialogFirstOpen').isShownBeforeIdle))
+      .not.toBeUndefined();
+    expect(await page.evaluate(() => Reflect.get(window, 'dialogFirstOpen').isShownBeforeIdle)).toBe(true);
     expect(requests.count).toBe(1);
     if (title === 'Settings') {
       await expect(dialog.getByRole('radiogroup', {name: 'Appearance', exact: true})).toBeVisible();
