@@ -50,7 +50,7 @@ export const WithValueAndReset: Story = {
   }
 };
 
-/** A name longer than its column ends in an ellipsis before the Reset, which keeps its place. */
+/** A name too long to share its row keeps every word, and its Reset drops under it to the row's end. */
 export const LongName: Story = {
   name: 'Long name',
   args: {

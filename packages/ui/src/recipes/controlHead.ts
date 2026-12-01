@@ -18,15 +18,16 @@ export const CONTROL_STACK = {
   _pointerCoarse: {rowGap: 'authorControl.coarseGap'}
 } as const;
 
-/** An author control's name, in the code face, as the cell that declared it writes it. */
-export const CONTROL_NAME = {
+/**
+ * An author control's name, in the code face, as the cell that declared it writes it. It is read whole:
+ * a name longer than its row wraps rather than being cut short.
+ */
+const CONTROL_NAME = {
   minWidth: '0',
-  overflow: 'hidden',
   fontFamily: 'code',
   fontSize: 'authorControl',
   color: 'text',
-  textOverflow: 'ellipsis',
-  whiteSpace: 'nowrap'
+  overflowWrap: 'anywhere'
 } as const;
 
 /**
@@ -55,8 +56,8 @@ export const controlHeadRecipe = defineSlotRecipe({
     // An end too wide for its column, such as a range of long numbers beside its Reset, takes a line
     // of its own below the name, and wraps its Reset under its values, rather than widen the page.
     root: {...CONTROL_HEAD, flexWrap: 'wrap', _pointerCoarse: {rowGap: 'authorControl.coarseGap'}},
-    // No width of its own, so the end wraps only when it can't fit beside the name at any width.
-    name: {...CONTROL_NAME, flex: '1 1 0'},
+    // As wide as its words, so a value and Reset that leave it too little room drop under it instead.
+    name: {...CONTROL_NAME, flex: '1 1 auto'},
     end: {
       display: 'flex',
       flexWrap: 'wrap',
