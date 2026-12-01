@@ -36,7 +36,15 @@ export async function checkFragmentLinks(notebook: Notebook): Promise<readonly P
       return [];
     }
     const normalized = normalizeCloseFragment(fragment);
-    const matches = [...targets.ids].filter(id => normalizeCloseFragment(id) === normalized);
+    const withoutSuffix = normalizeCloseFragment(stripRepeatSuffix(fragment));
+    const matches = [...targets.ids].filter(id => {
+      const target = normalizeCloseFragment(id);
+      return (
+        target === normalized ||
+        target === withoutSuffix ||
+        normalizeCloseFragment(stripRepeatSuffix(id)) === normalized
+      );
+    });
     const hint = matches.length === 1 ? ` (try "#${matches[0]}")` : '';
     return [
       {
@@ -70,8 +78,9 @@ function readLocalFragment(destination: string): string | undefined {
 }
 
 function normalizeCloseFragment(fragment: string): string {
-  return fragment
-    .toLowerCase()
-    .replace(/-\d+$/u, '')
-    .replace(/[^\p{L}\p{M}\p{N}]/gu, '');
+  return fragment.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, '');
+}
+
+function stripRepeatSuffix(fragment: string): string {
+  return fragment.replace(/-\d+$/u, '');
 }
