@@ -56,6 +56,13 @@ keeps the menu open while toggled. Both contain the shared section/header face a
 state, not a selection mode or dismissal policy. A consumer may still dismiss its own menu when
 applying a change, as the data grid does after changing column settings.
 
+Menu items draw their keyboard ring from React Aria's `data-focus-visible`, not native
+`:focus-visible`. An outside pointer press can blur the menu to the inert page before release closes
+it. Focus containment brings focus back through the menu to its first item. Chromium can mark that
+programmatic focus keyboard-visible even though React Aria recorded the pointer correctly.
+Keep containment and keyboard focus restoration intact. Native controls and named dialog containers
+retain the shared native-focus fallback.
+
 `DataTable` loads `ColumnPanel` only when a reader opens a column's options. The table stays mounted
 while that code loads. The panel still takes initial field focus and returns it on close.
 
