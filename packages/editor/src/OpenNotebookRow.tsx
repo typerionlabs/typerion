@@ -49,15 +49,19 @@ const NOTEBOOK_FILE_TYPES = ['.typerion.md', '.ipynb', '.py'];
 /** Offers notebook creation, file selection and page-wide notebook drops. */
 export function OpenNotebookRow({
   host,
-  problemId
+  problemId,
+  action
 }: {
   host: EditorHost;
   /** The ID of a shared failure or refusal description. */
   problemId?: string;
+  /** Another way to start a notebook, which the host offers between New notebook and Open…. */
+  action?: ReactNode;
 }) {
   const state = useNotebookImport(host, problemId);
   return (
     <NotebookDropRow
+      action={action}
       choose={state.choose}
       isLeaving={state.isLeaving}
       isRefused={state.refusal !== undefined}
@@ -98,12 +102,14 @@ export function OpenNotebookButton({
 }
 
 function NotebookDropRow({
+  action,
   choose,
   isLeaving,
   isRefused,
   problemId,
   children
 }: {
+  action: ReactNode;
   choose: (files: readonly File[]) => void;
   isLeaving: boolean;
   isRefused: boolean;
@@ -114,6 +120,7 @@ function NotebookDropRow({
   return (
     <div className={openRow} aria-busy={isLeaving}>
       <NewNotebookButton creationProblemId={problemId} />
+      {action}
       <FileButton
         label="Open…"
         accept={NOTEBOOK_FILE_TYPES}
@@ -165,7 +172,7 @@ function NotebookImportFeedback({
 
 const openButton = css({width: 'fill', justifyContent: 'flex-start'});
 
-/** New notebook and Open…, side by side with the hint after them, and on a phone stacked full width. */
+/** New notebook and Open…, side by side with the hint under them, and on a phone stacked full width. */
 const openRow = css({
   display: 'flex',
   flexWrap: 'wrap',
@@ -184,7 +191,8 @@ const openHint = css({
   display: 'none',
   fontSize: 'note',
   color: 'text.muted',
-  _dropTarget: {display: 'inline'}
+  flexBasis: 'fill',
+  _dropTarget: {display: 'block'}
 });
 
 /** What opening says, under the row, on a line of its own. */

@@ -6,6 +6,7 @@ export {ConstantsArticle} from '#/ConstantsArticle.tsx';
 export type {ConstantEntry} from '#/ConstantsArticle.tsx';
 export {createBrowserStore} from '#/createBrowserStore.ts';
 export {DraftPending} from '#/DraftPending.tsx';
+export {EditCopyButton} from '#/EditCopyButton.tsx';
 export {readFreshNotebookOpening} from '#/lib/freshNotebooks.ts';
 export {downloadNotebookText} from '#/lib/notebookDownload.ts';
 export {LibraryIndex} from '#/LibraryIndex.tsx';
