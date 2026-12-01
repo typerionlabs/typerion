@@ -113,6 +113,8 @@ export const containers = {
   dateRangeStack: '25rem',
   dateTimeWrap: '28rem',
   pageActions: NARROW,
+  /** Two `card.min` widths and `cardGrid.gap`, where the grid gains its second column. */
+  cardPair: '44.75rem',
   pageActionsWide: '34.5rem'
 } as const;
 

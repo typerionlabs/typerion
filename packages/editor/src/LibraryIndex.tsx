@@ -1,4 +1,4 @@
-import {Card, CardGrid, SHOWN_THEME_EXPRESSION} from '@typerionlabs/ui';
+import {ReservedCardGrid, SHOWN_THEME_EXPRESSION} from '@typerionlabs/ui';
 import {useId} from 'react';
 import type {ComponentType} from 'react';
 
@@ -76,17 +76,14 @@ function IndexSectionView({section}: {readonly section: IndexSection}) {
       <h2 id={headingId} className={heading}>
         {section.heading}
       </h2>
-      <CardGrid>
-        {section.cards.map(card => (
-          <Card
-            key={card.href}
-            href={card.href}
-            title={card.title}
-            description={card.summary}
-            preview={card.preview === undefined ? undefined : <CardPreview preview={card.preview} />}
-          />
-        ))}
-      </CardGrid>
+      <ReservedCardGrid
+        cards={section.cards.map(card => ({
+          href: card.href,
+          title: card.title,
+          description: card.summary,
+          preview: card.preview === undefined ? undefined : <CardPreview preview={card.preview} />
+        }))}
+      />
     </section>
   );
 }

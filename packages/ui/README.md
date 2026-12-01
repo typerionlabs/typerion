@@ -2,6 +2,14 @@
 
 Component contracts for workspace consumers. Run `bun run storybook` from the repository root to try the components. See [presentation](../../docs/presentation.md) for app composition and [editor hosts](../../docs/extending.md) for extension points.
 
+## Streamed card galleries
+
+`ReservedCardGrid` takes the complete `cards` list. It sends inert sizing frames before the visible
+`CardGrid`, using `Card`'s text and preview rules and shared subgrid tracks. Later HTML, images and
+hydration cannot add rows or stretch an earlier card when its taller neighbour arrives.
+The sizing frames contain no links, images or live regions. `cardPair` matches two `card.min` widths
+and `cardGrid.gap`. Keep that threshold aligned when changing those tokens.
+
 ## Storybook examples
 
 Give each interaction or lifecycle state its own story. Keep look and size comparisons together,

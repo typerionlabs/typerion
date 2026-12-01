@@ -12,6 +12,7 @@ export {Card} from '#/Card.tsx';
 export type {CardProps} from '#/Card.tsx';
 export {CardGrid} from '#/CardGrid.tsx';
 export type {CardGridProps} from '#/CardGrid.tsx';
+export {ReservedCardGrid} from '#/ReservedCardGrid.tsx';
 export {Checkbox} from '#/Checkbox.tsx';
 export type {CheckboxProps} from '#/Checkbox.tsx';
 export {Chip} from '#/Chip.tsx';

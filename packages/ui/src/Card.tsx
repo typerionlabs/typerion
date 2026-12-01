@@ -32,12 +32,7 @@ export function Card({href, title, description, preview}: CardProps) {
   const hasDescription = description !== undefined && description !== '';
   const styles = card();
   return (
-    <li
-      className={styles.root}
-      data-has-preview={preview === undefined ? undefined : ''}
-      data-title={title}
-      data-description={hasDescription ? description : undefined}
-    >
+    <CardFrame title={title} description={description} hasPreview={preview !== undefined}>
       {preview !== undefined && <span className={styles.preview}>{preview}</span>}
       <span className={styles.text}>
         <AriaLink
@@ -53,6 +48,25 @@ export function Card({href, title, description, preview}: CardProps) {
           </span>
         )}
       </span>
+    </CardFrame>
+  );
+}
+
+/** Reserves the same text and preview geometry before a card's children arrive. */
+export function CardFrame({
+  title,
+  description,
+  hasPreview,
+  children
+}: Pick<CardProps, 'title' | 'description'> & {hasPreview: boolean; children?: ReactNode}) {
+  return (
+    <li
+      className={card().root}
+      data-has-preview={hasPreview ? '' : undefined}
+      data-title={title}
+      data-description={description !== undefined && description !== '' ? description : undefined}
+    >
+      {children}
     </li>
   );
 }
