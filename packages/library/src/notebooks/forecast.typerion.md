@@ -5,18 +5,12 @@ summary: "Compare the magnitudes, times and locations of earthquakes reported by
 ---
 
 <!-- cell intro -->
-Earthquakes reported over the past day vary in magnitude, depth and location. The
-[US Geological Survey (USGS)](https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php)
-feed brings these events together. Use the table to inspect individual reports and the chart to
-compare magnitudes over time.
+The [US Geological Survey (USGS)](https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php)
+keeps a public-domain feed of all earthquakes reported in the past day and updates it every minute.
+Anyone can read it without an API key.
 
-USGS updates this public-domain feed every minute. The TypeScript code fetches it without an API
-key, then uses valibot to check that the expected fields are present and have the expected types.
-It passes the same rows to the table and chart.
-
-The notebook fetches the feed once per run rather than polling for updates. Check the generation
-time below before treating the display as current. Magnitudes and locations are preliminary:
-USGS may revise them as more data arrives.
+This page fetches the feed once, when it runs, and does not refresh after that. Magnitudes and
+locations are preliminary, and USGS may revise them as more data arrives.
 
 ```ts {#config read="code output"}
 export const FEED_URL = 'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson';
@@ -49,7 +43,7 @@ const FeedSchema = v.object({
 
 export type EarthquakeFeed = v.InferOutput<typeof FeedSchema>;
 
-/** @sideEffect Fetches the USGS earthquake feed and checks the fields the notebook reads. */
+/** Fetches the USGS earthquake feed and checks the fields this page reads. */
 export async function fetchEarthquakes(): Promise<EarthquakeFeed> {
   const response = await axios
     .get<unknown>(FEED_URL, {timeout: REQUEST_TIMEOUT_MS})
@@ -63,7 +57,7 @@ export async function fetchEarthquakes(): Promise<EarthquakeFeed> {
   return result.output;
 }
 
-/** Says why the request failed in a reader's terms: the feed answered with an error, or never answered. */
+/** Tells the reader whether USGS answered with an error or never answered, and what to try. */
 function describeFailure(error: unknown): string {
   if (axios.isAxiosError(error) && error.response !== undefined) {
     return `The USGS earthquake feed answered with an error (${error.response.status}). Run this cell again in a minute.`;
@@ -99,7 +93,7 @@ export const earthquakes = feed.features.map(({id, properties, geometry}) => ({
 
 The feed generated at ${cell.fetchEarthquakes.generated.toISOString()} contains ${cell.series.earthquakes.length} events.
 In the table below, blank magnitudes and places mean USGS supplied no value. A blank magnitude
-is not a zero. Read the event details in the table, then compare magnitudes over time in the chart.
+is not a zero.
 
 ```ts {#earthquake-table read="code output"}
 import {table} from 'typerion:view';
@@ -136,8 +130,6 @@ chart({
 Data: [US Geological Survey, Earthquake Hazards Program](https://earthquake.usgs.gov/),
 [all earthquakes in the past day](https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson).
 USGS-authored data is [in the public domain](https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits).
-The notebook converts event times from milliseconds to UTC timestamps and extracts the fields
-shown in the table. Each point in the chart represents an event with a reported magnitude.
 Events without a magnitude remain in the table but are omitted from the chart.
 
 ```toml {.lock}
