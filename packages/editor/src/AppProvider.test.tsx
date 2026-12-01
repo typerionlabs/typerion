@@ -140,6 +140,31 @@ test('post-paint idle prepares complete Settings without opening it', async () =
   expect(loadSettings).toHaveBeenCalledOnce();
 });
 
+test('failed idle preparation leaves the page usable', async () => {
+  const ready = createDeferred<[]>();
+  const loadSettings = vi.fn(() => ready.promise);
+  const queryClient = new QueryClient();
+  onTestFinished(() => queryClient.clear());
+  const host = {
+    ...createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'}),
+    slots: {loadSettings}
+  };
+  const screen = await render(
+    <AppProvider host={host} queryClient={queryClient}>
+      <AppShell currentId={undefined}>
+        <PageFrame title="Notebooks">
+          <NavigationTarget />
+        </PageFrame>
+      </AppShell>
+    </AppProvider>
+  );
+  await expect.poll(() => loadSettings.mock.calls.length).toBe(1);
+  ready.reject(new Error('Settings code is unavailable.'));
+  await expect.poll(() => queryClient.isFetching({queryKey: ['settings-sections']})).toBe(0);
+  await screen.getByRole('button', {name: 'Use page', exact: true}).click();
+  await expect.element(screen.getByText('The page is usable.', {exact: true})).toBeVisible();
+});
+
 test('Settings above the phone drawer returns focus without stranding the drawer', async () => {
   await page.viewport(PHONE.width, PHONE.height);
   onTestFinished(() => page.viewport(DESKTOP.width, DESKTOP.height));

@@ -67,6 +67,7 @@ use `useIntentPreparation` from `ui` for the same scheduling on their own contro
 paint frames. The corner trigger also prepares them on pointer entry, pointer down and focus, and
 the shortcut key starts preparation immediately. An in-flight import keeps the requested open state,
 without a Suspense fallback delay. The menu's focus handoff remains separate from code loading.
+Preparation failures surface only on an explicit open, so optional code never interrupts the page.
 `AppShell.sidebarMount` never schedules this dialog preparation for a published reader's sidebar.
 
 `EditorHost.slots.loadSettings` loads the complete section code, not its request-backed values.

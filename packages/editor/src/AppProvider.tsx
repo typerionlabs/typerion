@@ -227,7 +227,12 @@ function useSettingsOpenChange() {
 }
 
 /** @sideEffect Loads a host's complete section code independently of its request-backed values. */
-function useSettingsSections({sections, loadSections, shouldPrepare}: SettingsPreparation) {
+function useSettingsSections({
+  sections,
+  loadSections,
+  shouldPrepare,
+  isOpen
+}: SettingsPreparation & {readonly isOpen: boolean}) {
   const preparationId = useId();
   const prepared = useQuery({
     queryKey: ['settings-sections', preparationId],
@@ -237,7 +242,7 @@ function useSettingsSections({sections, loadSections, shouldPrepare}: SettingsPr
     gcTime: 0,
     retry: false
   });
-  if (prepared.isError) {
+  if (prepared.isError && isOpen) {
     throw prepared.error;
   }
   return loadSections === undefined ? sections : prepared.data;
@@ -272,7 +277,7 @@ function ShortcutsLayer({shouldPrepare}: {readonly shouldPrepare: boolean}) {
     staleTime: Number.POSITIVE_INFINITY,
     retry: false
   });
-  if (code.isError) {
+  if (code.isError && isOpen) {
     throw code.error;
   }
   const ShortcutsDialog = code.data?.ShortcutsDialog;
@@ -293,7 +298,12 @@ function SettingsLayer({sections, loadSections, shouldPrepare}: SettingsPreparat
   const hasOpened = useAppSelector(selectHasOpenedSettings);
   const selected = useAppSelector(selectSettingsSection);
   const dispatch = useAppDispatch();
-  const prepared = useSettingsSections({sections, loadSections, shouldPrepare: shouldPrepare || hasOpened});
+  const prepared = useSettingsSections({
+    sections,
+    loadSections,
+    shouldPrepare: shouldPrepare || hasOpened,
+    isOpen
+  });
   const code = useQuery({
     queryKey: ['settings-dialog-code'],
     queryFn: () => import('#/SettingsDialog.tsx'),
@@ -301,7 +311,7 @@ function SettingsLayer({sections, loadSections, shouldPrepare}: SettingsPreparat
     staleTime: Number.POSITIVE_INFINITY,
     retry: false
   });
-  if (code.isError) {
+  if (code.isError && isOpen) {
     throw code.error;
   }
   const SettingsDialog = code.data?.SettingsDialog;
