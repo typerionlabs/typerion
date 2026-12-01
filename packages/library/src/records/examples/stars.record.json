@@ -425,21 +425,6 @@
               "slope": 0.5625
             },
             {
-              "fromWidth": 244,
-              "height": 147.75,
-              "slope": 2.8125
-            },
-            {
-              "fromWidth": 248,
-              "height": 159,
-              "slope": -1.6875
-            },
-            {
-              "fromWidth": 252,
-              "height": 152.25,
-              "slope": 0.5625
-            },
-            {
               "fromWidth": 1000,
               "height": 573,
               "slope": 0

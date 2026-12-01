@@ -778,37 +778,7 @@
             {
               "fromWidth": 200,
               "height": 283.016,
-              "slope": 1.47159
-            },
-            {
-              "fromWidth": 244,
-              "height": 347.766,
-              "slope": 7.35938
-            },
-            {
-              "fromWidth": 248,
-              "height": 377.203,
-              "slope": -4.41406
-            },
-            {
-              "fromWidth": 252,
-              "height": 359.547,
-              "slope": 1.47163
-            },
-            {
-              "fromWidth": 420,
-              "height": 606.781,
-              "slope": -10
-            },
-            {
-              "fromWidth": 424,
-              "height": 542.031,
-              "slope": 10
-            },
-            {
-              "fromWidth": 428,
-              "height": 618.563,
-              "slope": 1.47188
+              "slope": 1.47171
             },
             {
               "fromWidth": 448,
