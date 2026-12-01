@@ -104,7 +104,7 @@ function OutputState({
             fileWait={run.waitingForFile === undefined ? undefined : FILE_WAIT_WORDS.bare}
             edits={run.outdated === 'code' ? 'edited' : 'unedited'}
             notebookExports={undefined}
-            renderView={undefined}
+            view={undefined}
             figure={undefined}
             authoring={IDLE_AUTHORING}
             onStop={() => undefined}

@@ -338,6 +338,13 @@ In Preview and published pages, a cell with no output has no label, flag or desc
 height. This includes never-run cells, first runs with nothing to show yet, and completed empty results.
 Fresh reader results keep the accessible name “Output of cell …” without a visible caption or reserved
 space. This applies to values, tables, charts and controls, including code shown above the output.
+A reader's card shows a run without words. Once a run outlasts `SWEEP_DELAY_MS` (300 ms), past a
+slider's ordinary rerun, a thin accent highlight sweeps the line above the output (`sweepLine`), taking
+no room. Under reduced motion that line takes the accent's tint instead. The output's accessible
+description still says the previous output stays while the cell runs, and the page announcer's run
+progress is unchanged. A state that needs words, such as “days changed”, “Code changed”, “Previous
+result” or “Not run”, sits on that same line at the card's content edge, its background parting the
+line, so it moves nothing and never covers code.
 Editor headings and reader captions that explain a retained result keep their visible labels.
 The word “Output” never shrinks or moves. Only the flag truncates, with the full reason in the output’s
 accessible description. Fresh text has no label. A stale text caption sits inside the existing top

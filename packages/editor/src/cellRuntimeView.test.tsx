@@ -83,7 +83,7 @@ test('a lost view stops claiming to load while its body is held idle', async () 
       `http://views.localhost:${SANDBOX_PORT}`,
       0,
       'loading'
-    )?.(undefined);
+    );
   const screen = await render(draw({...IDLE_RUN, status: 'running'}));
   await expect.element(screen.getByText('Loading the view…')).toBeVisible();
   await screen.rerender(draw({...IDLE_RUN, error: 'The frame stopped answering.'}));

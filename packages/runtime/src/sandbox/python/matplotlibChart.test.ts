@@ -935,6 +935,11 @@ chart(figure)`
         }
       ]);
       const figure = readSvgFigure(runtime, 'hexagons');
+      // Matplotlib pads its hexagon grid by a billionth, which a pick's range never shows.
+      expect(figure.pick?.axes).toMatchObject([
+        {kind: 'number', extent: [1, 3]},
+        {kind: 'number', extent: [2, 4]}
+      ]);
       expect(readMarks(figure).map(mark => mark.lines)).toEqual([
         ['Day: 1', 'High: 2', 'Days: 2'],
         ['Day: 3', 'High: 4', 'Days: 3']

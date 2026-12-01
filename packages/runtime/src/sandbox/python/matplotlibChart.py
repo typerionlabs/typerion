@@ -980,7 +980,20 @@ def _matplotlib_axis_extent(axis, channel, limits, origin):
         last = value if last is None else max(last, value)
         if origin is not None and round((value - origin) * _DAY_MS) % _DAY_MS != 0:
             is_days = False
-    return (limits[0], limits[1], is_days) if first is None else (first, last, is_days)
+    if first is None:
+        return limits[0], limits[1], is_days
+    if origin is not None:
+        return first, last, is_days
+    return _clean_edge(first, last - first), _clean_edge(last, last - first), is_days
+
+
+def _clean_edge(value, span):
+    """An end within a millionth of its axis from a round number, as `hexbin` pads its grid, is that number."""
+    if not math.isfinite(span) or span <= 0:
+        return value
+    snapped = round(value, 3 - math.floor(math.log10(span)))
+    # Adding zero turns a snapped -0.0 into 0.0, which reads as zero.
+    return snapped + 0.0 if abs(value - snapped) <= span * 1e-6 else value
 
 
 def _matplotlib_plotted_values(axis, channel):

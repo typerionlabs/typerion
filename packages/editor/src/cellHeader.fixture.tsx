@@ -66,7 +66,7 @@ export async function renderPhoneHeader(
             turn={turn}
             runBlock={undefined}
             edits="unedited"
-            renderView={undefined}
+            view={undefined}
             figure={undefined}
             authoring={IDLE_AUTHORING}
             onStop={() => undefined}

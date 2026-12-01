@@ -352,7 +352,7 @@ function CellState({run, edits}: {run: CellRun; edits: 'edited' | 'unedited'}) {
             runBlock={undefined}
             edits={edits}
             notebookExports={undefined}
-            renderView={undefined}
+            view={undefined}
             figure={undefined}
             authoring={IDLE_AUTHORING}
             onStop={() => undefined}

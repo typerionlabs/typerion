@@ -424,7 +424,7 @@ function HintCell({
       runBlock={undefined}
       edits="unedited"
       notebookExports={undefined}
-      renderView={undefined}
+      view={undefined}
       figure={undefined}
       authoring={IDLE_AUTHORING}
       onStop={IDLE_LINKS.onRun}

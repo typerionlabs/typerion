@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "notebookHash": "ea5a364088daf11470902d1e1cb1907a184b8246dac515447fb91a20e6d6af3a",
+  "notebookHash": "d60eff6bb7e75ccdc31167c5168b0b7820423097816f31eba84bd349e192f6b5",
   "frameCssHash": "f1b218b3af1db688a287d4a6296870e465060b4c2202e08d3854f978d5572cd6",
   "cells": [
     [
@@ -185,6 +185,11 @@
           "display": [
             {
               "fromWidth": 200,
+              "height": 234,
+              "slope": 10
+            },
+            {
+              "fromWidth": 204,
               "height": 292,
               "slope": 0
             },
@@ -394,6 +399,11 @@
           "display": [
             {
               "fromWidth": 200,
+              "height": 304,
+              "slope": 4.25
+            },
+            {
+              "fromWidth": 204,
               "height": 321,
               "slope": 0
             },

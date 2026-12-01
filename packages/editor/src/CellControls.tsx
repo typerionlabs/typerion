@@ -682,10 +682,10 @@ const namelessItem = css({alignSelf: 'end'});
 const transport = css({
   display: 'flex',
   gap: 'control.gap',
-  // Keep the small buttons' extended touch targets clear of neighbouring controls.
+  // Keeps the small buttons' extended touch targets clear of each other. The grid's gap keeps them
+  // clear of the controls above and below, so the buttons sit under their name as fields do.
   _pointerCoarse: {
-    gap: 'calc(token(spacing.control.gap) + token(sizes.touchTarget) - token(sizes.control.sm))',
-    paddingBlock: 'calc(token(sizes.touchTarget) - token(sizes.control.sm))'
+    gap: 'calc(token(spacing.control.gap) + token(sizes.touchTarget) - token(sizes.control.sm))'
   }
 });
 

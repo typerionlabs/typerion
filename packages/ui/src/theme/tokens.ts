@@ -87,6 +87,9 @@ const SWATCH_EDGE_PERCENT = 25;
 /** How far the accent fills a calendar day while pressed, and the days between a range's two ends. */
 const CALENDAR_PERCENT = {pressed: 25, between: 22} as const;
 
+/** How much of the accent each strength of the busy sweep shows, from barely there to a little present. */
+const SWEEP_PERCENT = {faint: 50, moderate: 100, present: 100} as const;
+
 const SPLIT_COLUMN = '58rem';
 
 /**
@@ -224,6 +227,7 @@ export const tokens = defineTokens({
     232: {value: SPLIT_COLUMN},
     // WCAG 2.5.8's minimum target, in CSS pixels whatever the text size.
     pointer: {value: '24px'},
+    px1: {value: '1px'},
     px2: {value: '2px'},
     px4: {value: '4px'},
     px12: {value: '12px'},
@@ -232,6 +236,7 @@ export const tokens = defineTokens({
     // The PoC's measure for a page's lede, about twelve words a line.
     ch720: {value: '72ch'},
     dvh100: {value: '100dvh'},
+    pct40: {value: '40%'},
     pct100: {value: '100%'},
     pctLessPx: {value: 'calc(100% - 1px)'},
     pctMorePx: {value: 'calc(100% + 1px)'},
@@ -354,7 +359,9 @@ export const keyframes = {
   'ty-spin': {to: {transform: 'rotate(360deg)'}},
   'ty-appear': {to: {opacity: '1'}},
   'ty-disappear': {to: {opacity: '0', color: 'transparent'}},
-  'ty-breathe': {'50%': {opacity: '0.4'}}
+  'ty-breathe': {'50%': {opacity: '0.4'}},
+  // Across its line and out the far end, from just before the near one. Its width is a share of the line.
+  'ty-sweep': {from: {transform: 'translateX(-100%)'}, to: {transform: 'translateX(250%)'}}
 };
 
 const ACCENT_ROLES = computeAccentRoles(computeRoleRef);
@@ -410,6 +417,12 @@ export const semanticTokens = defineSemanticTokens({
     // White on every scheme and in forced colors, since it rings a color the reader picks, not the page.
     colorThumb: {value: computeSchemeModes(() => '{colors.light.surface}', '{colors.light.surface}')},
     code: {bg: computeRole('codeBg'), text: computeRole('codeText')},
+    // The highlight that sweeps a divider while slow work runs, at each strength.
+    sweep: {
+      faint: ACCENT_ROLES.sweepFaint,
+      moderate: ACCENT_ROLES.sweepModerate,
+      present: ACCENT_ROLES.sweepPresent
+    },
     avatar: {guest: computeRole('codeBg')},
     success: computeRole('success'),
     warning: computeRole('warning'),
@@ -529,6 +542,13 @@ export const semanticTokens = defineSemanticTokens({
   },
   sizes: {
     fill: {value: '{sizes.pct100}'},
+    // A busy sweep's line at each strength, and the share of the line its highlight covers.
+    sweep: {
+      faint: {value: '{sizes.px1}'},
+      moderate: {value: '{sizes.px1}'},
+      present: {value: '{sizes.px2}'},
+      segment: {value: '{sizes.pct40}'}
+    },
     pageBar: {value: '{sizes.12}'},
     pageBarClearance: {
       value: {
@@ -879,7 +899,10 @@ export const semanticTokens = defineSemanticTokens({
     spin: {value: '{durations.800}'},
     pulse: {value: '{durations.2000}'},
     // How long a spinner or a busy dim waits, so a quick wait shows nothing.
-    appearDelay: {value: '{durations.150}'}
+    appearDelay: {value: '{durations.150}'},
+    // A busy sweep's pass across its line, slow enough to stay quiet. It isn't motion a reader asks to
+    // keep, so reduced motion swaps the sweep for a tint rather than shortening it.
+    sweep: {value: '{durations.2000}'}
   },
   opacity: {
     hidden: {value: '{opacity.0}'},
@@ -978,6 +1001,10 @@ function computeAccentRoles(refs: RoleRefs) {
         refs
       )
     },
+    // Forced colors draw the sweep in the system's highlight.
+    sweepFaint: {value: computeSweepModes(SWEEP_PERCENT.faint, refs)},
+    sweepModerate: {value: computeSweepModes(SWEEP_PERCENT.moderate, refs)},
+    sweepPresent: {value: computeSweepModes(SWEEP_PERCENT.present, refs)},
     haloHover: {value: computeHaloModes(HALO_PERCENT.hover, refs)},
     haloPressed: {value: computeHaloModes(HALO_PERCENT.pressed, refs)},
     ringAccent: {value: computeSchemeModes(ref => `inset 0 0 0 2px ${ref('accent')}`, 'none', refs)}
@@ -996,7 +1023,8 @@ function computeAccentTheme(roles: ReturnType<typeof computeAccentRoles>) {
         dropTint: roles.dropTint,
         selection: roles.selection,
         toggle: {track: {onHover: roles.toggleOnHover}},
-        calendar: {pressed: roles.calendarPressed, between: roles.calendarBetween}
+        calendar: {pressed: roles.calendarPressed, between: roles.calendarBetween},
+        sweep: {faint: roles.sweepFaint, moderate: roles.sweepModerate, present: roles.sweepPresent}
       },
       shadows: {
         halo: {hover: roles.haloHover, pressed: roles.haloPressed},
@@ -1004,6 +1032,10 @@ function computeAccentTheme(roles: ReturnType<typeof computeAccentRoles>) {
       }
     }
   };
+}
+
+function computeSweepModes(percent: number, refs: RoleRefs) {
+  return computeSchemeModes(ref => computeMix(ref('accent'), percent), '{colors.system.highlight}', refs);
 }
 
 function computeSchemeModes(

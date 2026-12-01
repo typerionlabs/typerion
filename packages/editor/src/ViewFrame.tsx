@@ -8,7 +8,7 @@ import {
 import {INK_COLORS, MORE_CONTRAST_INK_COLORS} from '@typerionlabs/runtime/theme';
 import {PendingLabel, useMediaQuery} from '@typerionlabs/ui';
 import {useEffect, useEffectEvent, useRef, useState} from 'react';
-import type {ComponentProps, CSSProperties, ReactNode} from 'react';
+import type {ComponentProps, CSSProperties} from 'react';
 
 import {computeRunHint} from '#/EditorKeyboardHint.tsx';
 import {readFrameTheme} from '#/lib/colorScheme.ts';
@@ -66,7 +66,6 @@ export function ViewFrame({
   cellName,
   sandboxOrigin,
   pageText,
-  controls,
   completedRevision,
   placeholder,
   sizing
@@ -79,8 +78,6 @@ export function ViewFrame({
    * nothing when a notice beside it already says why it won't draw.
    */
   placeholder: 'run-hint' | 'loading' | 'none';
-  /** The cell's controls, under its readout and above its caption, as a figure's controls sit. */
-  controls: ReactNode;
   completedRevision: number;
   /** The frame's recorded height against its width, which its box holds until the frame reports. */
   sizing?: FrameSizing | undefined;
@@ -143,7 +140,6 @@ export function ViewFrame({
         <ViewLegend cellName={cellName} entries={legend} />
       </div>
       {readout !== undefined && <ViewReadout cellName={cellName} text={readout} />}
-      {controls}
       {/* Held from the start, so a late caption never moves the page. */}
       <figcaption className={captionText}>{caption}</figcaption>
     </figure>
