@@ -12,7 +12,7 @@ import {focusByKeyboard} from '#/storybook.fixture.tsx';
 const meta = {
   title: 'UI/ResetButton',
   component: ResetButton,
-  args: {name: 'Mass', isAtDefault: false, className: '', onReset: () => undefined},
+  args: {name: 'Mass', isAtDefault: false, onReset: () => undefined},
   argTypes: {isDisabled: {control: 'boolean'}},
   parameters: {controls: {include: ['name', 'isDisabled']}},
   render: args => <KeptReset {...args} />

@@ -1,5 +1,6 @@
 import {defineSlotRecipe} from '@pandacss/dev';
 
+import {CONTROL_STACK} from '#/recipes/controlHead.ts';
 import {ACTIVE_FEEDBACK, ACTIVE_HOVER_FEEDBACK, HOVER_FEEDBACK, PRESSED_FEEDBACK} from '#/theme/tints.ts';
 import {TOUCH_REACH} from '#/theme/touchReach.ts';
 
@@ -47,9 +48,9 @@ const RANGE_STACKED = '@/dateRangeStackDown';
  */
 
 /**
- * A date's field under its name: its digits and its calendar button in one box drawn as a text box is,
- * then the calendar it opens. The field fills a narrow line, keeping the resting field and the picker
- * that wakes in its place the same size. Its own container stacks the digits where the line is too
+ * A date's field under its label row: its digits and its calendar button in one box drawn as a text
+ * box is, then the calendar it opens. The field fills its line, so the resting field and the picker that
+ * wakes in its place are the same size. Its own container stacks the digits where the line is too
  * narrow, whatever the page around it.
  */
 export const datePickerRecipe = defineSlotRecipe({
@@ -57,7 +58,6 @@ export const datePickerRecipe = defineSlotRecipe({
   jsx: ['DatePicker', 'DateRangePicker'],
   slots: [
     'root',
-    'label',
     'line',
     'field',
     'group',
@@ -67,7 +67,6 @@ export const datePickerRecipe = defineSlotRecipe({
     'calendarButton',
     'zone',
     'navButton',
-    'reset',
     'header',
     'heading',
     'grid',
@@ -75,34 +74,25 @@ export const datePickerRecipe = defineSlotRecipe({
     'cell'
   ],
   base: {
-    root: {display: 'grid', rowGap: 'authorControl.name', minWidth: '0'},
-    label: {
-      overflow: 'hidden',
-      fontFamily: 'code',
-      fontSize: 'authorControl',
-      color: 'text',
-      whiteSpace: 'nowrap',
-      textOverflow: 'ellipsis'
-    },
+    root: CONTROL_STACK,
     line: {
       display: 'flex',
       alignItems: 'center',
-      gap: 'authorControl.gap',
+      gap: 'pickerField.gap',
       minWidth: '0',
-      containerType: 'inline-size',
-      narrowDown: {gap: 'pickerField.gap'}
+      containerType: 'inline-size'
     },
-    field: {minWidth: '0', narrowDown: {flex: '1'}},
+    field: {flex: '1', minWidth: '0'},
     group: {
       boxSizing: 'border-box',
       display: 'inline-flex',
       alignItems: 'center',
       justifyContent: 'space-between',
       gap: 'pickerField.gap',
-      width: 'pickerField.date',
-      maxWidth: '100%',
-      narrowDown: {width: '100%'},
-      paddingBlock: 'pickerField.block',
+      width: '100%',
+      // As tall as a text field, so fields side by side share their edges.
+      minHeight: 'field',
+      paddingBlock: '0',
       paddingInlineStart: 'pickerField.inline',
       paddingInlineEnd: 'pickerField.block',
       fontFamily: 'body',
@@ -142,8 +132,6 @@ export const datePickerRecipe = defineSlotRecipe({
     calendarButton: {...CALENDAR_BUTTON, marginInlineStart: 'auto'},
     navButton: CALENDAR_BUTTON,
     zone: {fontFamily: 'code', fontSize: 'authorControl', color: 'text.muted', whiteSpace: 'nowrap'},
-    // On a phone it ends its line, so the resets stand in one column.
-    reset: {narrowDown: {marginInlineStart: 'auto'}},
     header: {
       display: 'flex',
       alignItems: 'center',
@@ -219,13 +207,11 @@ export const datePickerRecipe = defineSlotRecipe({
       date: {},
       dateRange: {
         group: {
-          width: 'pickerField.dateRange',
           justifyContent: 'flex-start',
-          narrowDown: {width: '100%'},
           [RANGE_STACKED]: {
             display: 'grid',
             gridTemplateColumns: '1fr auto',
-            narrow: {width: 'pickerField.date'}
+            paddingBlock: 'pickerField.block'
           }
         },
         // Stacking says what the dash would.
@@ -241,19 +227,9 @@ export const datePickerRecipe = defineSlotRecipe({
       },
       datetime: {
         line: {flexWrap: 'wrap'},
-        field: {
-          flex: '0 0 auto',
-          width: 'pickerField.dateTime',
-          maxWidth: '100%',
-          narrowDown: {flex: '0 0 auto'},
-          '@/dateTimeWrapDown': {width: '100%'}
-        },
-        group: {
-          width: '100%',
-          '@/dateTimeWrapDown': {paddingInlineStart: 'pickerField.compact'}
-        },
-        input: {flexShrink: '0'},
-        reset: {marginInlineStart: 'auto'}
+        field: {'@/dateTimeWrapDown': {flexBasis: '100%'}},
+        group: {'@/dateTimeWrapDown': {paddingInlineStart: 'pickerField.compact'}},
+        input: {flexShrink: '0'}
       }
     }
   },

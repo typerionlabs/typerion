@@ -40,5 +40,5 @@ test('on a touch screen every datetime digit group is at least 24 px or clear of
   expect(new Set(segments.map(segment => segment.top)).size).toBe(1);
   expect(segments.at(-1)!.right).toBeLessThanOrEqual(calendar.left);
   expect(calendar.right).toBeLessThanOrEqual(field.right);
-  expect(reset.top).toBeGreaterThanOrEqual(field.bottom);
+  expect(reset.bottom).toBeLessThanOrEqual(field.top);
 });

@@ -1,6 +1,7 @@
 import {useId} from 'react';
 import {useLocale} from 'react-aria-components';
 
+import {ControlHead} from '#/ControlHead.tsx';
 import {computeDateParts, computeDateTimeParts} from '#/dateParts.ts';
 import type {DatePart} from '#/dateParts.ts';
 import type {DateField} from '#/DatePickerField.tsx';
@@ -10,7 +11,7 @@ import {createLazyPart} from '#/lazyPart.ts';
 import {useLazyPicker} from '#/lazyPicker.ts';
 import {ResetButton} from '#/ResetButton.tsx';
 import type {ControlAvailability} from '#/types/controls.ts';
-import {datePicker} from '#styled-system/recipes/index.js';
+import {controlHead, datePicker} from '#styled-system/recipes/index.js';
 
 /*
  * Constants.
@@ -25,7 +26,9 @@ const DATE_PICKER_FIELD = createLazyPart(() =>
  * Components.
  */
 
-/** The name, the field resting until its picker wakes in the same box, the zone and the reset. */
+/**
+ * The label row with its reset, then the field resting until its picker wakes in the same box, and the zone.
+ */
 export function PickerField({
   label,
   field,
@@ -85,9 +88,14 @@ export function PickerField({
   );
   return (
     <div className={classes.root}>
-      <span className={classes.label} id={labelId}>
-        {label}
-      </span>
+      <ControlHead
+        name={
+          <span className={controlHead().name} id={labelId}>
+            {label}
+          </span>
+        }
+        end={<ResetButton name={label} isAtDefault={isAtDefault} isDisabled={isDisabled} onReset={onReset} />}
+      />
       <div className={classes.line}>
         <div ref={hostRef} className={classes.field}>
           {DatePickerField === undefined ? (
@@ -103,13 +111,6 @@ export function PickerField({
           )}
         </div>
         {zone !== undefined && <span className={classes.zone}>{zone}</span>}
-        <ResetButton
-          name={label}
-          isAtDefault={isAtDefault}
-          isDisabled={isDisabled}
-          className={classes.reset}
-          onReset={onReset}
-        />
       </div>
     </div>
   );

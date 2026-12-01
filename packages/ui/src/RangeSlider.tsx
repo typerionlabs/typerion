@@ -3,6 +3,7 @@ import {useEffect, useId, useLayoutEffect, useRef, useState} from 'react';
 import type {CSSProperties, PointerEvent, RefObject} from 'react';
 import {useLocale} from 'react-aria-components';
 
+import {ControlHead} from '#/ControlHead.tsx';
 import {useEarlyInput} from '#/earlyInput.ts';
 import {joinUnit} from '#/numberText.ts';
 import {watchPressLoss} from '#/pressLoss.ts';
@@ -23,7 +24,7 @@ import {SLIDER_VARS} from '#/theme/controlVars.ts';
 import type {ControlInteraction} from '#/types/controls.ts';
 import {useIsHydrated} from '#/useIsHydrated.ts';
 import {ValueBox} from '#/ValueBox.tsx';
-import {slider} from '#styled-system/recipes/index.js';
+import {controlHead, slider} from '#styled-system/recipes/index.js';
 
 /*
  * Types.
@@ -97,6 +98,7 @@ export function RangeSlider({
   const [low, high] = value;
 
   const classes = slider();
+  const head = controlHead();
   const thumbShared = {
     track,
     label,
@@ -108,31 +110,43 @@ export function RangeSlider({
   };
   return (
     <div className={classes.root} data-disabled={isDisabled ? '' : undefined}>
-      <span className={classes.label}>{label}</span>
-      <span className={classes.pair}>
-        <ValueBox
-          id={`${inputId}-low-value`}
-          value={low}
-          name={`${label}, low`}
-          min={min}
-          max={max}
-          isDisabled={isDisabled}
-          className={classes.valueBox}
-          onCommit={typed => moveEnd('low', typed)}
-        />
-        <span aria-hidden="true">–</span>
-        <ValueBox
-          id={`${inputId}-high-value`}
-          value={high}
-          name={`${label}, high`}
-          min={min}
-          max={max}
-          isDisabled={isDisabled}
-          className={classes.valueBox}
-          onCommit={typed => moveEnd('high', typed)}
-        />
-        {unit}
-      </span>
+      <ControlHead
+        name={<span className={head.name}>{label}</span>}
+        end={
+          <>
+            <span className={classes.pair}>
+              <ValueBox
+                id={`${inputId}-low-value`}
+                value={low}
+                name={`${label}, low`}
+                min={min}
+                max={max}
+                isDisabled={isDisabled}
+                className={classes.valueBox}
+                onCommit={typed => moveEnd('low', typed)}
+              />
+              <span aria-hidden="true">–</span>
+              <ValueBox
+                id={`${inputId}-high-value`}
+                value={high}
+                name={`${label}, high`}
+                min={min}
+                max={max}
+                isDisabled={isDisabled}
+                className={classes.valueBox}
+                onCommit={typed => moveEnd('high', typed)}
+              />
+              {unit}
+            </span>
+            <ResetButton
+              name={label}
+              isDisabled={isDisabled}
+              isAtDefault={checkIsSamePair(value, defaultValue)}
+              onReset={reset}
+            />
+          </>
+        }
+      />
       <div className={classes.line}>
         <div
           className={classes.track}
@@ -148,13 +162,6 @@ export function RangeSlider({
           <RangeThumb {...thumbShared} rangeEnd="low" id={`${inputId}-low`} inputRef={lowRef} own={low} />
           <RangeThumb {...thumbShared} rangeEnd="high" id={`${inputId}-high`} inputRef={highRef} own={high} />
         </div>
-        <ResetButton
-          name={label}
-          isDisabled={isDisabled}
-          isAtDefault={checkIsSamePair(value, defaultValue)}
-          className={classes.reset}
-          onReset={reset}
-        />
       </div>
     </div>
   );

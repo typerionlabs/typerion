@@ -3,6 +3,7 @@ import {useEffect, useId, useRef, useState} from 'react';
 import type {ChangeEvent, CSSProperties, KeyboardEvent, PointerEvent} from 'react';
 import {useLocale} from 'react-aria-components';
 
+import {ControlHead} from '#/ControlHead.tsx';
 import {useEarlyInput} from '#/earlyInput.ts';
 import {joinUnit} from '#/numberText.ts';
 import {watchPressLoss} from '#/pressLoss.ts';
@@ -22,7 +23,7 @@ import type {SliderScale, SliderTrack} from '#/sliderScale.ts';
 import {SLIDER_VARS} from '#/theme/controlVars.ts';
 import type {ControlInteraction} from '#/types/controls.ts';
 import {ValueBox} from '#/ValueBox.tsx';
-import {slider} from '#styled-system/recipes/index.js';
+import {controlHead, slider} from '#styled-system/recipes/index.js';
 
 /*
  * Types.
@@ -50,9 +51,9 @@ export type SliderProps = {
  */
 
 /**
- * A native range input under its name, with the value beside the name as a box that takes a typed
- * number, and a reset. It moves from the server's markup, before the page's code loads, and a move made
- * then is adopted on hydration, given `EARLY_INPUT_SCRIPT`.
+ * A native range input under its name, with the value and a reset at the end of the name's row, the
+ * value a box that takes a typed number. It moves from the server's markup, before the page's code
+ * loads, and a move made then is adopted on hydration, given `EARLY_INPUT_SCRIPT`.
  */
 export function Slider({
   label,
@@ -85,24 +86,39 @@ export function Slider({
   const native = computeNativeRange(track);
   const placeVars = {[SLIDER_VARS.defaultAt]: String(computeTrackPlace(track, defaultValue))};
   const classes = slider();
+  const head = controlHead();
   return (
     <div className={classes.root} data-disabled={isDisabled ? '' : undefined}>
-      <label className={classes.label} htmlFor={inputId}>
-        {label}
-      </label>
-      <span className={classes.value}>
-        <ValueBox
-          id={`${inputId}-value`}
-          value={value}
-          name={label}
-          min={min}
-          max={max}
-          className={classes.valueBox}
-          isDisabled={isDisabled}
-          onCommit={send}
-        />
-        {joinUnit('', unit)}
-      </span>
+      <ControlHead
+        name={
+          <label className={head.name} htmlFor={inputId}>
+            {label}
+          </label>
+        }
+        end={
+          <>
+            <span className={classes.value}>
+              <ValueBox
+                id={`${inputId}-value`}
+                value={value}
+                name={label}
+                min={min}
+                max={max}
+                className={classes.valueBox}
+                isDisabled={isDisabled}
+                onCommit={send}
+              />
+              {joinUnit('', unit)}
+            </span>
+            <ResetButton
+              name={label}
+              isAtDefault={value === defaultValue}
+              isDisabled={isDisabled}
+              onReset={reset}
+            />
+          </>
+        }
+      />
       <div className={classes.line}>
         <input
           className={classes.input}
@@ -127,13 +143,6 @@ export function Slider({
           onPointerMove={onPointerMove}
           onKeyDown={onKeyDown}
           onChange={onNativeChange}
-        />
-        <ResetButton
-          name={label}
-          isAtDefault={value === defaultValue}
-          isDisabled={isDisabled}
-          className={classes.reset}
-          onReset={reset}
         />
       </div>
     </div>

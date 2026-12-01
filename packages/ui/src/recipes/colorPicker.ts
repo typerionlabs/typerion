@@ -1,5 +1,6 @@
 import {defineSlotRecipe} from '@pandacss/dev';
 
+import {CONTROL_STACK} from '#/recipes/controlHead.ts';
 import {SWATCH_COLOR_VAR} from '#/theme/controlVars.ts';
 import {ACTIVE_FEEDBACK, ACTIVE_HOVER_FEEDBACK, HOVER_FEEDBACK, PRESSED_FEEDBACK} from '#/theme/tints.ts';
 
@@ -39,38 +40,18 @@ const COLOR_THUMB = {
 export const colorPickerRecipe = defineSlotRecipe({
   className: 'color-picker',
   jsx: ['ColorPicker'],
-  slots: [
-    'root',
-    'label',
-    'line',
-    'field',
-    'swatchButton',
-    'swatch',
-    'hex',
-    'area',
-    'thumb',
-    'hueTrack',
-    'reset'
-  ],
+  slots: ['root', 'field', 'swatchButton', 'swatch', 'hex', 'area', 'thumb', 'hueTrack'],
   base: {
-    root: {display: 'grid', rowGap: 'authorControl.name', minWidth: '0'},
-    label: {fontFamily: 'code', fontSize: 'authorControl', color: 'text'},
-    line: {
-      display: 'flex',
-      alignItems: 'center',
-      gap: 'authorControl.gap',
-      minWidth: '0',
-      narrowDown: {'& > div:first-child': {flex: '1', minWidth: '0'}}
-    },
+    root: CONTROL_STACK,
     field: {
       boxSizing: 'border-box',
-      display: 'inline-flex',
+      display: 'flex',
       alignItems: 'center',
       gap: 'pickerField.gap',
-      width: 'pickerField.color',
-      maxWidth: '100%',
-      narrowDown: {width: '100%'},
-      paddingBlock: 'pickerField.block',
+      width: '100%',
+      // As tall as a text field, so fields side by side share their edges.
+      minHeight: 'field',
+      paddingBlock: '0',
       paddingInlineStart: 'pickerField.block',
       paddingInlineEnd: 'pickerField.inline',
       fontFamily: 'code',
@@ -151,8 +132,6 @@ export const colorPickerRecipe = defineSlotRecipe({
       height: 'hueTrack',
       borderRadius: 'pickerField',
       forcedColorAdjust: 'none'
-    },
-    // On a phone it ends its line, so the resets stand in one column.
-    reset: {narrowDown: {marginInlineStart: 'auto'}}
+    }
   }
 });

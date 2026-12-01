@@ -18,7 +18,7 @@ const LIFT_OFF: DateTimePickerProps = {
   onChange: () => undefined
 };
 
-/** Wider than a range's or a date and time's field beside its reset, and narrower. */
+/** Wider than a date and time needs beside its zone, and narrower. */
 const WIDE_LINE_PX = 640;
 const NARROW_LINE_PX = 240;
 /** The control line inside a 320px Preview, after page gutters and the output card's insets. */
@@ -46,11 +46,11 @@ test('the woken datetime writes the server value in the same box', async () => {
   expect(woken.getBoundingClientRect().width).toBe(restingWidth);
 });
 
-test('a date and time stays on one line while its zone and reset wrap clear of the field', async () => {
+test('a date and time stays on one line under its Reset, while its zone wraps clear of the field', async () => {
   const lines = [
-    {name: 'Wide', width: WIDE_LINE_PX, timeZone: undefined, isWrapped: false},
-    {name: 'Narrow', width: NARROW_LINE_PX, timeZone: undefined, isWrapped: true},
-    {name: 'Zoned', width: CELL_LINE_PX, timeZone: 'America/Los_Angeles', isWrapped: true}
+    {name: 'Wide', width: WIDE_LINE_PX, timeZone: undefined},
+    {name: 'Narrow', width: NARROW_LINE_PX, timeZone: undefined},
+    {name: 'Zoned', width: CELL_LINE_PX, timeZone: 'America/Los_Angeles'}
   ] as const;
   await document.fonts.ready;
   const server = renderOnServer(
@@ -67,7 +67,7 @@ test('a date and time stays on one line while its zone and reset wrap clear of t
   );
   await server.hydrate();
 
-  for (const [index, {name, isWrapped}] of lines.entries()) {
+  for (const [index, {name}] of lines.entries()) {
     const field = page.getByRole('group', {name});
     await expect.element(field.getByRole('spinbutton').first()).toBeInTheDocument();
     const group = field.element();
@@ -93,7 +93,7 @@ test('a date and time stays on one line while its zone and reset wrap clear of t
     expect(box.left).toBeGreaterThanOrEqual(line.left);
     expect(box.right).toBeLessThanOrEqual(line.right);
     expect(reset.right).toBeLessThanOrEqual(line.right);
-    expect(reset.top >= box.bottom).toBe(isWrapped);
+    expect(reset.bottom).toBeLessThanOrEqual(box.top);
     await userEvent.click(field.getByRole('spinbutton', {name: /hour/}));
     await userEvent.keyboard('{ArrowUp}');
     expect(
@@ -106,9 +106,7 @@ test('a date and time stays on one line while its zone and reset wrap clear of t
   }
   const zone = page.getByText('Los Angeles').element().getBoundingClientRect();
   const zonedField = page.getByRole('group', {name: 'Zoned'}).element().getBoundingClientRect();
-  const zonedReset = page.getByRole('button', {name: 'Reset Zoned'}).element().getBoundingClientRect();
   expect(zone.top).toBeGreaterThanOrEqual(zonedField.bottom);
-  expect(zone.right).toBeLessThanOrEqual(zonedReset.left);
 });
 
 test('a time in a fixed zone marks today as that zone has it', async () => {
