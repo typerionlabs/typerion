@@ -49,10 +49,12 @@ An undefined `versionId` names Current draft. The host owns its meaning and acce
 Use `StatusDot` from `ui` for the same status mark as the notebook sidebar.
 
 `historyVersionMarker` supplies `checkHasColumn(draft)` and `render`, which receives the same context.
-When the predicate is true, every row reserves an `icon.xs` column, even when `render` returns nothing.
-Otherwise no column is reserved. Metadata reads clock, marker, actor. The tabular clock has a fixed,
-right-aligned column. Actors truncate within the remaining room. Every gap is `control.gap`, and every
-row stays 64 px high. Visible words stay contiguous in the accessible name, followed by mark meanings.
+When the predicate is true, every retained version row reserves an `icon.xs` column, even when `render`
+returns nothing. Otherwise no column is reserved. Metadata reads clock, marker, actor. The tabular
+clock is left-aligned in a shared column sized to the widest clock in the locale's format. Actors
+truncate within the remaining room. Every gap is `control.gap`, and every row stays 64 px high.
+Current draft has only its vertically centered label and first-line status, never a second-line mark.
+Visible words stay contiguous in the accessible name, followed by mark meanings.
 
 `historyVersionTooltip` receives the same context and returns cached plain text or `undefined`.
 Retained rows show it after their exact date. Newlines separate contributions visually, and the

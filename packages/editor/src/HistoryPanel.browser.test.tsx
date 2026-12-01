@@ -6,7 +6,7 @@ import axe from 'axe-core';
 import {StrictMode} from 'react';
 import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
-import {page, userEvent} from 'vitest/browser';
+import {cdp, page, userEvent} from 'vitest/browser';
 
 import {AppProvider} from '#/AppProvider.tsx';
 import {AppShell} from '#/AppShell.tsx';
@@ -267,12 +267,23 @@ test.each([1700, 390, 320, 232])('labels and markers keep identical row boxes at
   expect(slotBox.width).toBeGreaterThanOrEqual(glyphBox.width);
   expect(glyphBox.right).toBeLessThanOrEqual(slotBox.right);
   expect(document.documentElement.scrollWidth).toBe(window.innerWidth);
-  await expect
-    .element(screen.getByRole('button', {name: /^Current draft/}))
-    .toHaveAccessibleName(new RegExp(TOOLTIP_NOTE));
+  const current = screen.getByRole('button', {name: /^Current draft/});
+  await expect.element(current).toHaveAccessibleName(new RegExp(MARKER_LABEL));
+  await expect.element(current).not.toHaveAccessibleName(new RegExp(TOOLTIP_NOTE));
+  expect(current.element().querySelector('[data-history-marker], [data-history-detail]')).toBeNull();
+  const currentBox = current.element().getBoundingClientRect();
+  const headingBox = current
+    .element()
+    .querySelector('[data-history-status]')!
+    .parentElement!.getBoundingClientRect();
+  expect(headingBox.y + headingBox.height / 2).toBeCloseTo(currentBox.y + currentBox.height / 2, 1);
 });
 
-test('V2b aligns actors across clock widths in a reserved merged column', async () => {
+test.each(['en-US', 'de-DE'])('V2b keeps clocks flush and actors aligned in %s', async locale => {
+  await cdp().send('Emulation.setLocaleOverride', {locale});
+  onTestFinished(async () => {
+    await cdp().send('Emulation.setLocaleOverride', {locale: ''});
+  });
   await resizeViewport(232);
   const fixture = await createHistoryDraft(3);
   const versions = (await readVersionValue(fixture.store.versions!.list(fixture.id))).map(version => ({
@@ -325,6 +336,14 @@ test('V2b aligns actors across clock widths in a reserved merged column', async 
     await vi.waitFor(() => {
       const longActor = rows.first().element().querySelector('[data-history-actor]')!;
       expect(getComputedStyle(longActor).display).not.toBe('none');
+      for (const versionRow of rows.elements()) {
+        const firstLine = versionRow.querySelector('[id$="-age"]')!;
+        const time = versionRow.querySelector('[data-history-clock]')!;
+        const range = document.createRange();
+        range.selectNodeContents(time);
+        expect(range.getBoundingClientRect().left).toBeCloseTo(firstLine.getBoundingClientRect().left, 3);
+        expect(time.scrollWidth).toBe(time.clientWidth);
+      }
       for (const row of rows.elements().slice(1)) {
         const actor = row.querySelector('[data-history-actor]')!;
         expect(getComputedStyle(actor).display).not.toBe('none');
