@@ -20,6 +20,10 @@ test("a library article's text is in the page the server sends, before any code 
   const html = await response.text();
   expect(html).toContain(`<title>${STARS_TITLE} · Typerion</title>`);
   expect(html).toContain(STARS_SECTION);
+  // Its prose arrives prepared: headings with their anchors, typeset math and linked citations.
+  expect(html).toContain('<h2 id="the-glow-and-the-color" data-heading=');
+  expect(html).toContain('class="katex"');
+  expect(html).toContain('class="citation"');
   expect(html.match(/<meta name="description"/g)).toHaveLength(1);
   // A link to it previews with its light card, at an absolute address on the app's own origin.
   const origin = new URL(response.url()).origin;
