@@ -1,5 +1,7 @@
 import '#/index.css';
 import {writeNotebookFile, type CellLanguage} from '@typerionlabs/format';
+import type {TextMarks} from '@typerionlabs/format/notebook-text';
+import {computeTextMarkId, computeTextNoteReferenceId} from '@typerionlabs/format/text-targets';
 import type {ControlValue, RuntimeMessage} from '@typerionlabs/runtime';
 import {useState} from 'react';
 import type {ReactNode} from 'react';
@@ -29,9 +31,7 @@ import {ReadyRuntime} from '#/runtimeLoad.fixture.tsx';
 import {RuntimeLoadProvider} from '#/runtimeLoadContext.tsx';
 import {renderRunnablePage} from '#/runtimePage.fixture.tsx';
 import {createEditorStore} from '#/state/store.ts';
-import {computeTextMarkId, computeTextNoteReferenceId} from '#/textAnchors.ts';
 import {captureTextOutput} from '#/textOutput.fixture.ts';
-import type {TextMarks} from '#/textTemplate.ts';
 import type {ArticleCell, ReaderRuntime} from '#/types/reader.ts';
 import type {CellEditorLinks, CellSourceView} from '#/types/source.ts';
 

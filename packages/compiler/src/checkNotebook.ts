@@ -10,6 +10,7 @@ import type {CellLanguage, Notebook, Problem as FileProblem} from '@typerionlabs
 
 import {buildNotebook} from '#/buildNotebook.ts';
 import type {CompileTools} from '#/compileTools.ts';
+import {checkFragmentLinks} from '#/fragmentLinks.ts';
 import type {BuildResult, CompileProblem, DependencyResolution, ProblemSeverity} from '#/types/compile.ts';
 
 /*
@@ -124,7 +125,11 @@ export async function checkNotebook(
     ...r.notices
   ];
   return {
-    problems: orderByCell(read.notebook, [...problems, ...r.problems]),
+    problems: orderByCell(read.notebook, [
+      ...problems,
+      ...r.problems,
+      ...(await checkFragmentLinks(read.notebook))
+    ]),
     notices,
     built: {notebook: read.notebook, build: result}
   };

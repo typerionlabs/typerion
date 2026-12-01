@@ -1,3 +1,4 @@
+import type {TextMarks} from '@typerionlabs/format/notebook-text';
 import type {RuntimeHost, SandboxSeparation} from '@typerionlabs/runtime';
 import type {RecordedViewIdentity, RecordedViewSnapshot} from '@typerionlabs/runtime/recording';
 import {AlertNotice, useIsHydrated} from '@typerionlabs/ui';
@@ -20,7 +21,6 @@ import type {RunSpeech} from '#/runAnnouncer.ts';
 import type {RunAdmission} from '#/runPlan.ts';
 import {holdForErrors} from '#/runStates.ts';
 import type {RunSources} from '#/runStates.ts';
-import type {TextMarks} from '#/textTemplate.ts';
 import type {
   ArticleProblems,
   ArticleProse,

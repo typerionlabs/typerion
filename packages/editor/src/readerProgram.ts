@@ -1,11 +1,11 @@
 import type {Cell} from '@typerionlabs/format';
 import type {listTextPlaceholders} from '@typerionlabs/format/cells';
+import type {PreparedTextTemplate} from '@typerionlabs/format/text-preparation';
 import type {RunCell, RunDependencies, RuntimeHost} from '@typerionlabs/runtime';
 
 import {computeImportSpellings} from '#/importSpellings.ts';
 import type {ResultInputs} from '#/resultFreshness.ts';
 import type {NotebookRun, RunSources} from '#/runStates.ts';
-import type {PreparedTextTemplate} from '#/textTemplate.ts';
 import type {useNotebookRuntime} from '#/useNotebookRuntime.ts';
 
 /*

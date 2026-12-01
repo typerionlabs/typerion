@@ -3,7 +3,7 @@ import {QueryClient} from '@tanstack/react-query';
 import {readTouchReach, tapFinger} from '@typerionlabs/ui/testing/pointer';
 import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
-import {page} from 'vitest/browser';
+import {page, userEvent} from 'vitest/browser';
 
 import {AppProvider} from '#/AppProvider.tsx';
 import {AppShell} from '#/AppShell.tsx';
@@ -72,6 +72,10 @@ test('the phone sheet previews by touch without stuck hover and returns safely t
     .toBeVisible();
   await expect.element(dialog.getByRole('button', {name: 'Restore this version'})).toBeEnabled();
   await expect.element(dialog.getByText('Earlier notes.')).toBeVisible();
+  const back = dialog.getByRole('button', {name: 'Back to history'});
+  await expect.element(back).toHaveFocus();
+  expect(back.element().matches(':focus-visible')).toBe(false);
+  expect(getComputedStyle(back.element()).outlineStyle).toBe('none');
   expect(readPhoneGeometry()).toEqual(geometry);
   expect((await fixture.store.readSaved(fixture.id))!.savedText).toBe(draft);
   for (const button of dialog.getByRole('button').elements()) {
@@ -84,11 +88,31 @@ test('the phone sheet previews by touch without stuck hover and returns safely t
   }
   await tapFinger(dialog.getByRole('button', {name: 'Back to history'}).element());
   expect(readPhoneGeometry()).toEqual(geometry);
+  await expect.element(row).toHaveFocus();
+  await userEvent.keyboard('{Enter}');
+  await expect.element(dialog.getByRole('region', {name: 'Version preview'})).toBeVisible();
+  await expect.element(back).toHaveFocus();
+  expect(back.element().matches(':focus-visible')).toBe(true);
+  expect(getComputedStyle(back.element()).outlineStyle).toBe('solid');
+  const backFace = back.element().getBoundingClientRect();
+  const backStyle = getComputedStyle(back.element());
+  const ringOutset = Math.max(
+    0,
+    Number.parseFloat(backStyle.outlineWidth) + Number.parseFloat(backStyle.outlineOffset)
+  );
+  const sheetFace = sheet.getBoundingClientRect();
+  expect(backFace.left - ringOutset).toBeGreaterThanOrEqual(sheetFace.left);
+  expect(backFace.top - ringOutset).toBeGreaterThanOrEqual(sheetFace.top);
+  expect(backFace.right + ringOutset).toBeLessThanOrEqual(sheetFace.right);
+  expect(backFace.bottom + ringOutset).toBeLessThanOrEqual(sheetFace.bottom);
+  await userEvent.keyboard('{Escape}');
+  await expect.element(row).toHaveFocus();
+  await expect.element(dialog).toBeVisible();
   for (const versionIndex of [NEWEST_VERSION_INDEX, REPLACED_VERSION_INDEX]) {
     await tapFinger(dialog.getByRole('button', {name: /^Version,/}).elements()[versionIndex]!);
     await expect.element(dialog.getByRole('button', {name: 'Restore this version'})).toBeEnabled();
     await tapFinger(dialog.getByRole('button', {name: 'Restore this version'}).element());
-    await expect.element(dialog.getByRole('button', {name: 'Close history'})).toBeVisible();
+    await expect.element(dialog.getByRole('button', {name: 'Current draft'})).toBeVisible();
     expect(readPhoneGeometry()).toEqual(geometry);
     expect(
       dialog
@@ -114,7 +138,7 @@ function readPhoneGeometry() {
     return {x, y, width, height};
   };
   return {
-    heading: readBox('[role="dialog"] h2'),
+    heading: readBox('[data-panel-header]'),
     region: readBox('[data-history-region]'),
     footer: readBox('[data-history] footer')
   };

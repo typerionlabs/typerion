@@ -5,10 +5,10 @@
 
 import {splitTextCell} from '@typerionlabs/format/cells';
 import type {TextPlaceholder, TextSegment} from '@typerionlabs/format/cells';
+import {findDiagramValueProblem, unescapeDiagramText} from '@typerionlabs/format/text-preparation';
 
 import type {CellProblem} from '#/cellProblems.ts';
 import {checkDiagram} from '#/diagramRendering.ts';
-import {findDiagramValueProblem, unescapeDiagramText} from '#/textRendering.ts';
 import type {DiagramProblem} from '#/textTemplate.ts';
 
 /*

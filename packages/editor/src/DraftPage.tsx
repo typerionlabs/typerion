@@ -1,6 +1,7 @@
 import {useQuery} from '@tanstack/react-query';
 import {readNotebookFile, writeNotebookFile} from '@typerionlabs/format';
 import type {Notebook} from '@typerionlabs/format';
+import {computeNotebookText} from '@typerionlabs/format/notebook-text';
 import {parseBibtex} from '@typerionlabs/format/references';
 import {
   AlertNotice,
@@ -51,7 +52,6 @@ import {waitForInstallOutcome} from '#/lib/installOutcome.ts';
 import {downloadNotebookText} from '#/lib/notebookDownload.ts';
 import {reloadPage} from '#/lib/pageReload.ts';
 import {holdTyping} from '#/lib/typingRegion.ts';
-import {computeNotebookText} from '#/notebookText.ts';
 import {NotebookView} from '#/NotebookView.tsx';
 import type {NotebookEditKind} from '#/NotebookView.tsx';
 import {PageFrame} from '#/PageFrame.tsx';

@@ -1,7 +1,6 @@
-import {createTextMarkdown} from '@typerionlabs/format/cells';
-
+import {createTextMarkdown} from '#/cells/textMarkdown.ts';
 import {allocateHeadingIds, computeHeadingSlug} from '#/headingIds.ts';
-import type {ReaderTemplate} from '#/types/reader.ts';
+import type {HeadingSlot, HeadingTemplate} from '#/types/text.ts';
 
 /*
  * Constants.
@@ -18,7 +17,7 @@ const HEADING = /<h([1-6])(?:\s[^>]*)?>([\s\S]*?)<\/h\1>/gu;
  * Adds anchors to trusted prepared HTML, including stored prose made before headings had ids.
  * @sideEffect Reserves ids in `used`.
  */
-export function prepareTextHeadings<T extends Pick<ReaderTemplate, 'html' | 'notes' | 'slots'>>(
+export function prepareTextHeadings<T extends HeadingTemplate>(
   template: T,
   used = new Set<string>()
 ): T & {readonly headings: readonly string[]} {
@@ -42,7 +41,7 @@ export function prepareTextHeadings<T extends Pick<ReaderTemplate, 'html' | 'not
   return {...template, html, notes, headings: [...headings.values()]};
 }
 
-function readHeadingSlot(slot: ReaderTemplate['slots'][number] | undefined): string {
+function readHeadingSlot(slot: HeadingSlot | undefined): string {
   if (slot === undefined) {
     return '';
   }
@@ -71,9 +70,7 @@ function readHeadingSlot(slot: ReaderTemplate['slots'][number] | undefined): str
 }
 
 /** Uses authored TeX, not duplicated visual and MathML text or changing live values. */
-function readHeadingFormula(
-  formula: Extract<ReaderTemplate['slots'][number], {readonly formula: unknown}>['formula']
-): string {
+function readHeadingFormula(formula: Extract<HeadingSlot, {readonly formula: unknown}>['formula']): string {
   const tex =
     formula.html.match(/<annotation encoding="application\/x-tex">([\s\S]*?)<\/annotation>/u)?.[1] ?? '';
   return tex.replace(/\\htmlClass\{live-value\}\{\\text\{([^{}]*)\}\}/gu, (whole, marker: string) => {

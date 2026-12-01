@@ -52,6 +52,30 @@ describe('typerion-check', () => {
     });
   });
 
+  it.each([
+    {name: 'Node', executable: process.execPath},
+    {name: 'Bun', executable: 'bun'}
+  ])('reports a dead fragment without failing under $name', async ({executable}) => {
+    const checked = await runFile(
+      executable,
+      [CLI, 'fragment-links.typerion.md', '--json'],
+      fileURLToPath(FIXTURES)
+    );
+    expect(checked.code).toBe(0);
+    expect(checked.stderr).toBe('');
+    expect(JSON.parse(checked.stdout)).toEqual([
+      {
+        cell: 'links',
+        line: null,
+        column: null,
+        severity: 'warning',
+        language: 'md',
+        message:
+          'Cell "links" links to "#missing", but no heading or anchor with that name exists in this notebook.'
+      }
+    ]);
+  });
+
   it('rejects a table cell’s readout without its own view shell', async () => {
     const directory = mkdtempSync(join(tmpdir(), 'typerion-view-check-'));
     const file = join(directory, 'mortgage.typerion.md');

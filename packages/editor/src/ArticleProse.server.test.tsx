@@ -1,8 +1,8 @@
+import type {PreparedTextTemplate} from '@typerionlabs/format/text-preparation';
 import {renderToString} from 'react-dom/server';
 import {expect, test, vi} from 'vitest';
 
 import {ArticleProse} from '#/ArticleProse.tsx';
-import type {PreparedTextTemplate} from '#/textTemplate.ts';
 
 /*
  * Setup.

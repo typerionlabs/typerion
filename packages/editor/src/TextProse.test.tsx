@@ -1,16 +1,16 @@
 import '#/index.css';
+import type {PreparedTextTemplate} from '@typerionlabs/format/text-preparation';
+import {computeTextMarkId, computeTextNoteReferenceId} from '@typerionlabs/format/text-targets';
 import axe from 'axe-core';
 import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {page, userEvent} from 'vitest/browser';
 
 import {ArticleProse} from '#/ArticleProse.tsx';
-import {computeTextMarkId, computeTextNoteReferenceId} from '#/textAnchors.ts';
 import {ELEMENT_MARKS, EVERY_ELEMENT} from '#/textElements.fixture.ts';
 import {captureTextOutput} from '#/textOutput.fixture.ts';
 import {TextProse} from '#/TextProse.tsx';
 import {renderTextTemplate} from '#/textRendering.ts';
-import type {PreparedTextTemplate} from '#/textTemplate.ts';
 
 /*
  * Tests.

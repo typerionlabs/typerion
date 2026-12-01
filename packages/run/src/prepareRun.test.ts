@@ -71,6 +71,18 @@ describe('prepareRun', () => {
     ]);
   });
 
+  it('keeps every runnable cell when a fragment link only warns', async () => {
+    const source = `${await readFixture('clean')}\n<!-- cell links -->\n\n[Link](#absent)\n`;
+    const prepared = await prepareRun(await loadCompileTools(), source, resolveNothing);
+    expect(prepared).toMatchObject({
+      kind: 'run',
+      problems: [{cell: 'links', severity: 'warning', language: 'md'}]
+    });
+    if (prepared.kind === 'run') {
+      expect(prepared.cells.map(cell => cell.name)).toEqual(['orbit', 'label']);
+    }
+  });
+
   it("carries the lock's data table as the run's files, and none when the lock has none", async () => {
     const tools = await loadCompileTools();
     const withFiles = await prepareRun(tools, await readFixture('stars'), resolveNothing);

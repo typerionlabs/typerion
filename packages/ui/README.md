@@ -79,14 +79,16 @@ change their markup, geometry or accessible name.
 and announces its named progress. After 150 ms, a centered spinner replaces the visible label or icon
 without changing the button's size. Fast actions keep their label and never flash a spinner.
 Use `pendingLabel` when the words change, such as `Signing in…`. Both labels size the button from the
-start. `PendingLabel` is for a text status outside a button.
+start.
 Ordinary labels keep their text and icons in the button's own flex row, including while pending, so
 truncation, wrapping and caller-owned alignment keep the same layout.
 
-`PendingLabel` takes `status="pending"`, `"complete"` or `"settled"`: a leading spinner, a decorative
-check mark or no indicator, all in the same fixed slot. Both indicators use the label's muted text
-color and swap instantly. Unchanged text and neighboring controls stay still. It has no placement variant.
-The caller owns the status text, its containing layout and its announcement.
+`PendingLabel` takes `status="pending"`, `"complete"` or `"settled"`: a spinner, a decorative check mark
+or its idle `glyph`, all in the same fixed slot. Buttons keep the indicator before the words. Pass a
+natural action glyph where one exists. Without one, equal room on both sides centers the words. Text
+statuses outside buttons put the slot after the words, keeping their leading edge flush with nearby
+content. Indicators swap without moving the label or neighboring controls.
+The caller owns the words and announcement. Use `Button`'s `isPending` for ordinary action progress.
 
 ## Copy blocks
 

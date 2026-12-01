@@ -1,9 +1,9 @@
+import type {PreparedTextTemplate} from '@typerionlabs/format/text-preparation';
 import {describe, expect, it} from 'vitest';
 
 import {captureTextOutput} from '#/textOutput.fixture.ts';
 import {renderTextTemplate} from '#/textRendering.ts';
 import {fillTextTemplate, listTemplateDiagrams} from '#/textTemplate.ts';
-import type {PreparedTextTemplate} from '#/textTemplate.ts';
 
 /*
  * Tests.

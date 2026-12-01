@@ -184,13 +184,6 @@ const statusDot = cva({
     display: 'grid',
     placeItems: 'center',
     pointerEvents: 'none',
-    _before: {
-      content: '""',
-      width: 'radio.dot',
-      height: 'radio.dot',
-      borderRadius: 'circle',
-      backgroundColor: 'currentColor'
-    },
     _pointerCoarse: {visibility: 'hidden'}
   },
   variants: {

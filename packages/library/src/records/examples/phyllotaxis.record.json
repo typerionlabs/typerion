@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "notebookHash": "98910f66d666cba33ed88073f2fa1c82d7b74ca9556d914e72a24cdea711bf6d",
-  "frameCssHash": "44df0da1753ef0bf888fcf64fb0f6e786a8937375d099f12abd98215385fc286",
+  "notebookHash": "b3fde5916ac715ab9353cdeeab6d457f3fb2d6b893dbc68d28eea2f9de5f39ee",
+  "frameCssHash": "f1b218b3af1db688a287d4a6296870e465060b4c2202e08d3854f978d5572cd6",
   "cells": [
     [
       "seeds",
@@ -114,7 +114,7 @@
           },
           {
             "name": "offsetText",
-            "preview": "\"exactly there\""
+            "preview": "\"right on it\""
           },
           {
             "name": "phi",
@@ -136,8 +136,7 @@
         "text": [
           "137.508",
           "0.3820",
-          "138",
-          "exactly there"
+          "right on it"
         ],
         "status": "finished",
         "exports": [],
@@ -153,7 +152,7 @@
         "exports": [
           {
             "name": "COMPARISON_ANGLES",
-            "preview": "[{degrees: 120, caption: \"120°, a third of a turn\"}, {degrees: 135, caption: \"135°, three eighths\"}, {degrees: 137.508,…",
+            "preview": "[{degrees: 120, caption: \"120°, a third of a turn\"}, {degrees: 135, caption: \"135°, three eighths of a turn\"}, {degrees…",
             "isExpandable": true
           }
         ],
@@ -182,38 +181,73 @@
           "view": [
             {
               "fromWidth": 200,
-              "height": 154.656,
-              "slope": 0.33353
+              "height": 172.656,
+              "slope": 0.33594
             },
             {
-              "fromWidth": 252,
-              "height": 172,
+              "fromWidth": 204,
+              "height": 174,
               "slope": -4.16797
+            },
+            {
+              "fromWidth": 208,
+              "height": 157.328,
+              "slope": 0.33359
+            },
+            {
+              "fromWidth": 228,
+              "height": 164,
+              "slope": 2.16406
+            },
+            {
+              "fromWidth": 232,
+              "height": 172.656,
+              "slope": -1.5
+            },
+            {
+              "fromWidth": 236,
+              "height": 166.656,
+              "slope": 0.33359
             },
             {
               "fromWidth": 256,
-              "height": 155.328,
-              "slope": 0.33333
-            },
-            {
-              "fromWidth": 304,
-              "height": 171.328,
+              "height": 173.328,
               "slope": -4.16797
             },
             {
-              "fromWidth": 308,
-              "height": 154.656,
-              "slope": 0.33333
+              "fromWidth": 260,
+              "height": 156.656,
+              "slope": 0.33343
             },
             {
-              "fromWidth": 596,
-              "height": 250.656,
+              "fromWidth": 372,
+              "height": 194,
+              "slope": -2.83594
+            },
+            {
+              "fromWidth": 376,
+              "height": 182.656,
+              "slope": 3.5
+            },
+            {
+              "fromWidth": 380,
+              "height": 196.656,
               "slope": -4.16406
             },
             {
-              "fromWidth": 600,
-              "height": 234,
-              "slope": 0.33332
+              "fromWidth": 384,
+              "height": 180,
+              "slope": 0.33333
+            },
+            {
+              "fromWidth": 624,
+              "height": 260,
+              "slope": -4.16797
+            },
+            {
+              "fromWidth": 628,
+              "height": 243.328,
+              "slope": 0.33333
             },
             {
               "fromWidth": 1000,

@@ -3,6 +3,7 @@ import {expect, test} from 'vitest';
 import {render} from 'vitest-browser-react';
 
 import {Button} from '#/Button.tsx';
+import {ButtonLink} from '#/ButtonLink.tsx';
 import {checkGlyph} from '#/glyphs.tsx';
 import {Icon} from '#/Icon.tsx';
 
@@ -24,6 +25,22 @@ const LAYOUT_SLACK_PX = 0.5;
 /*
  * Tests.
  */
+
+test('button-styled links retain link pointers without changing actions or unavailable links', async () => {
+  const screen = await render(
+    <>
+      <Button>Run</Button>
+      <ButtonLink href="#app">Open app</ButtonLink>
+      <ButtonLink href="#app" isDisabled>
+        Unavailable
+      </ButtonLink>
+    </>
+  );
+
+  expect(getComputedStyle(screen.getByRole('link', {name: 'Open app'}).element()).cursor).toBe('pointer');
+  expect(getComputedStyle(screen.getByRole('button', {name: 'Run'}).element()).cursor).toBe('default');
+  expect(getComputedStyle(screen.getByRole('link', {name: 'Unavailable'}).element()).cursor).toBe('default');
+});
 
 test('a truncating button wider than its label and icon keeps the two centered together', async () => {
   const screen = await render(

@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "notebookHash": "81d87c653c65ca482c7b544424fe763dd3597e07b141005b289941ee99ecea3d",
+  "notebookHash": "b07d2275a69572308296276791039bcb6e4339d318c6fe64ff96cd9bde9e755a",
   "frameCssHash": "f1b218b3af1db688a287d4a6296870e465060b4c2202e08d3854f978d5572cd6",
   "cells": [
     [
@@ -57,7 +57,7 @@
             "label": "where it is brightest"
           }
         ],
-        "caption": "A black body's spectrum, scaled to its peak. The colored strip marks visible wavelengths. The circle shows their combined color.",
+        "caption": "The colored strip marks the wavelengths an eye can see. The circle is the color they add up to.",
         "readout": "brightest at 502 nm, in the green",
         "sizing": {
           "view": [
@@ -336,11 +336,11 @@
               "align": "start"
             },
             {
-              "name": "by color",
+              "name": "from color",
               "align": "end"
             },
             {
-              "name": "measured",
+              "name": "from spectrum",
               "align": "end"
             }
           ],
@@ -357,7 +357,7 @@
             ]
           ],
           "rowCount": 2,
-          "whole": "f47eafc7a9a2e03e32295443ee2b365b2ca877bceaeafbddc21efd4d5abb5ff5"
+          "whole": "b8ce3a472100c3e9d43c10e73a49e62929ba428f16ac18d96219dfc0e8ccc269"
         }
       }
     ],
@@ -366,8 +366,8 @@
       {
         "logs": [],
         "omittedLogs": 0,
-        "caption": "Stars of apparent magnitude 5 or brighter, with temperatures estimated from catalog colors. Brightness is compared at 10 parsecs. The slider highlights a temperature band. Data: the HYG database, CC BY-SA 4.0.",
-        "readout": "33 stars from 5,570 to 6,030 K\nthe brightest, Wezen, outshines the dimmest 48,000 times over",
+        "caption": "The 1,601 stars of magnitude 5 or brighter with a known distance, each as bright as it would look from 10 parsecs. Data: the HYG database, CC BY-SA 4.0.",
+        "readout": "33 stars from 5,570 to 6,030 K\nthe brightest, Wezen, is 48,000 times brighter than the dimmest",
         "sizing": {
           "view": [
             {
@@ -416,12 +416,27 @@
       {
         "logs": [],
         "omittedLogs": 0,
-        "caption": "Catalog stars at their positions in the sky, with colors modeled from color-based temperature estimates. Orion is outlined. Drag to look around.",
+        "caption": "The same stars where they sit in the sky, colored by the temperatures their colors suggest. Orion is outlined.",
         "sizing": {
           "view": [
             {
               "fromWidth": 200,
               "height": 123,
+              "slope": 0.5625
+            },
+            {
+              "fromWidth": 244,
+              "height": 147.75,
+              "slope": 2.8125
+            },
+            {
+              "fromWidth": 248,
+              "height": 159,
+              "slope": -1.6875
+            },
+            {
+              "fromWidth": 252,
+              "height": 152.25,
               "slope": 0.5625
             },
             {

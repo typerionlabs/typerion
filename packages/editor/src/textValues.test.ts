@@ -1,7 +1,8 @@
+import type {PreparedTextTemplate} from '@typerionlabs/format/text-preparation';
 import {expect, it, vi} from 'vitest';
 
 import {fillTextTemplate} from '#/textTemplate.ts';
-import type {PreparedTextTemplate, TextRunOutput} from '#/textTemplate.ts';
+import type {TextRunOutput} from '#/textTemplate.ts';
 import {projectTextValues} from '#/textValues.ts';
 
 /*

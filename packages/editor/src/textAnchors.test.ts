@@ -1,6 +1,5 @@
+import {computeTextMarkId, computeTextNoteReferenceId} from '@typerionlabs/format/text-targets';
 import {expect, it} from 'vitest';
-
-import {computeTextMarkId, computeTextNoteReferenceId} from '#/textAnchors.ts';
 
 /*
  * Tests.

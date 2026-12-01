@@ -77,6 +77,26 @@ test('a name too long for a phone wraps inside its window, even with no break of
   expect(box.right).toBeLessThanOrEqual(PHONE_WIDTH_PX);
 });
 
+test('authored line breaks keep tooltip phrases on separate lines', async () => {
+  const label = 'Capture time\nRetention state';
+  const screen = await render(
+    <Tooltip label={label}>
+      <Button>Version</Button>
+    </Tooltip>
+  );
+  await userEvent.keyboard('{Tab}');
+  const tooltip = screen.getByRole('tooltip', {includeHidden: true});
+  await expect.element(tooltip).toBeInTheDocument();
+  const text = tooltip.element().firstChild!;
+  const first = document.createRange();
+  first.setStart(text, 0);
+  first.setEnd(text, label.indexOf('\n'));
+  const second = document.createRange();
+  second.setStart(text, label.indexOf('\n') + 1);
+  second.setEnd(text, label.length);
+  expect(second.getBoundingClientRect().top).toBeGreaterThan(first.getBoundingClientRect().top);
+});
+
 test('a visible name tooltip keeps the named control and the whole page accessible', async () => {
   const screen = await render(
     <main>

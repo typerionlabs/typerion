@@ -1,5 +1,8 @@
 import type {Cell, ReadPart, ViewShell} from '@typerionlabs/format';
+import type {NotebookText} from '@typerionlabs/format/notebook-text';
+import type {TextMarks} from '@typerionlabs/format/notebook-text';
 import type {SourceRecord} from '@typerionlabs/format/references';
+import type {PreparedTextTemplate, TextSlot} from '@typerionlabs/format/text-preparation';
 import type {
   ControlValue,
   RunCell,
@@ -11,10 +14,8 @@ import type {
 } from '@typerionlabs/runtime';
 
 import type {PickOutcome} from '#/DataTable.tsx';
-import type {NotebookText} from '#/notebookText.ts';
 import type {LoadRecordedFigure} from '#/recordedFigures.ts';
 import type {RunStore} from '#/runStore.ts';
-import type {PreparedTextTemplate, TextMarks, TextSlot} from '#/textTemplate.ts';
 
 /** A cell keeps its citation namespace through an author rename. A standalone reader uses its name. */
 export type ArticleCell = {

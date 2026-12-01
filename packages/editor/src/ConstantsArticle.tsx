@@ -1,8 +1,8 @@
 import type {SourceRecord} from '@typerionlabs/format/references';
+import {computeTextMarkId} from '@typerionlabs/format/text-targets';
 
 import {ReadCodeBlock} from '#/ReadCodeBlock.tsx';
 import {SourceList} from '#/SourceList.tsx';
-import {computeTextMarkId} from '#/textAnchors.ts';
 import {css} from '#styled-system/css/index.js';
 
 /*

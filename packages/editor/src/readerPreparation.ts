@@ -1,7 +1,11 @@
 import {checkStopsRun} from '@typerionlabs/compiler';
 import type {BuildResult} from '@typerionlabs/compiler';
 import type {Notebook} from '@typerionlabs/format';
+import {computeNotebookText} from '@typerionlabs/format/notebook-text';
+import type {NotebookTextCell} from '@typerionlabs/format/notebook-text';
+import type {TextMarks} from '@typerionlabs/format/notebook-text';
 import {parseBibtex} from '@typerionlabs/format/references';
+import type {PreparedTextMark, PreparedTextTemplate, TextSlot} from '@typerionlabs/format/text-preparation';
 import type {ReaderImports, RunDependencies} from '@typerionlabs/runtime';
 import {readerImportsSchema} from '@typerionlabs/runtime/schemas';
 import {formatFileSize, roundFileSize} from '@typerionlabs/ui/fileSize';
@@ -10,20 +14,12 @@ import * as v from 'valibot';
 import {computeCellProblems, listNamedProblems, mergeCellProblems} from '#/cellProblems.ts';
 import type {CellProblem} from '#/cellProblems.ts';
 import {computeDiagramProblems} from '#/diagramDiagnostics.ts';
-import {computeNotebookText} from '#/notebookText.ts';
-import type {NotebookTextCell} from '#/notebookText.ts';
 import {readReaderPage} from '#/readerPage.ts';
 import {readRunSources} from '#/readerProgram.ts';
 import {describeRunStop, planRun} from '#/runPlan.ts';
 import type {RunSources} from '#/runStates.ts';
 import {resolveHeadingIds} from '#/textTemplate.ts';
-import type {
-  DiagramProblem,
-  PreparedTextMark,
-  PreparedTextTemplate,
-  TextMarks,
-  TextSlot
-} from '#/textTemplate.ts';
+import type {DiagramProblem} from '#/textTemplate.ts';
 import type {
   ArticleCell,
   ArticleText,

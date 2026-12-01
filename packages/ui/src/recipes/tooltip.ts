@@ -23,6 +23,7 @@ export const tooltipRecipe = defineSlotRecipe({
       // it, even where it has no break of its own.
       maxWidth: 'tip',
       overflowWrap: 'anywhere',
+      whiteSpace: 'pre-line',
       _highContrast: {borderWidth: 'control', borderStyle: 'solid', borderColor: 'border'}
     },
     shortcut: {

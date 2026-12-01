@@ -1,5 +1,6 @@
 import {combineSlices, configureStore} from '@reduxjs/toolkit';
 import type {Cell, Notebook} from '@typerionlabs/format';
+import {computeTextNoteReferenceId} from '@typerionlabs/format/text-targets';
 import {expect, test} from 'vitest';
 
 import {cellEdited, cellsSlice, notebookClosed} from '#/state/cells.ts';
@@ -15,7 +16,6 @@ import {
 } from '#/state/notebook.ts';
 import {createSelectNotebookText, selectPreparedTextCell, textPrepared, textSlice} from '#/state/text.ts';
 import type {TextPrepared, TextState} from '#/state/text.ts';
-import {computeTextNoteReferenceId} from '#/textAnchors.ts';
 import {renderTextTemplate} from '#/textRendering.ts';
 
 /*

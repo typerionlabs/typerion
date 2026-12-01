@@ -1,4 +1,5 @@
 import '#/index.css';
+import {computeTextMarkId, computeTextNoteReferenceId} from '@typerionlabs/format/text-targets';
 import {createRef} from 'react';
 import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
@@ -9,7 +10,6 @@ import {entry, expectCitationReturn, idleRuntime, prepare, REFERENCE} from '#/no
 import {NotebookArticle} from '#/NotebookArticle.tsx';
 import {IDLE_RUN} from '#/runStates.ts';
 import type {CellRun} from '#/runStates.ts';
-import {computeTextMarkId, computeTextNoteReferenceId} from '#/textAnchors.ts';
 
 test('a heading link reaches a repeated heading in another cell without stealing note or cell targets', async () => {
   const original = location.href;

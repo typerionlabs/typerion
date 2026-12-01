@@ -6,10 +6,9 @@ preview: "diagram"
 ---
 
 <!-- cell intro -->
-In Orion, orange Betelgeuse and blue-white Rigel have different surface temperatures. Their colors
-reflect the same physics that makes a stove ring glow red and then orange as it heats.
-Compare a hot body's spectrum with its combined color below, then see why color alone cannot tell
-you how bright a star is.
+On a winter evening, two of Orion's stars stand out by color: orange Betelgeuse at one shoulder and
+blue-white Rigel at the opposite foot. Their colors come from the same physics that turns a stove
+ring red, then orange, as it heats. How bright they are is a different story.
 
 ```ts {#light read=""}
 import {SECOND_RADIATION_CONSTANT, WIEN_WAVELENGTH_CONSTANT} from 'typerion:constants/physics';
@@ -125,24 +124,23 @@ const BANDS = [
 <!-- cell why-white -->
 ## The glow and the color
 
-Hot objects emit thermal radiation. For an ideal **black body**, the spectrum depends only on
-temperature. Max Planck described this curve in 1900: how brightly a black body shines at each
-wavelength $\lambda$, at a temperature $T$.
+Anything hot glows. For an ideal glowing object, which physicists call a **black body**, the
+spectrum of that glow depends on temperature alone. Max Planck found its shape in 1900: how brightly
+a black body shines at each wavelength $\lambda$ when its temperature is $T$.
 
 $$B_\lambda(T) = \frac{2hc^2}{\lambda^5} \, \frac{1}{e^{hc / \lambda k T} - 1}$$
 
-The spectrum's **Temperature** slider starts at the Sun's effective surface temperature, 5,772 K.
-Move it to compare cooler and hotter bodies. As temperature rises, the peak shifts toward shorter
-wavelengths. The circle shows the combined visible light, changing from orange through near-white
-to pale blue. Each curve is scaled to its own peak, so the chart compares spectral shapes, not total brightness.
+The **Temperature** slider under the spectrum starts at the Sun's surface temperature, 5,772 K.
+Slide it up and the peak moves to shorter wavelengths while the circle runs from orange through
+near-white to pale blue. Each curve is scaled to its own peak, so you are comparing shapes, not
+brightness.
 
-At the Sun's temperature, the curve peaks in the green, but the circle is not green. It combines
-light across the visible spectrum, weighted by the eye's response. The broad mix looks near-white,
-not like the peak's color. The same model produces neither green nor violet stars. Past about
-7,600 K the peak moves beyond the visible band into the ultraviolet. The visible light then comes
-from the curve's longer-wavelength side, whose relative shape changes less as temperature rises.
-Compare 15,000 K with 30,000 K: the peak moves, but the circle changes little. Even in the limit of
-an infinitely hot black body, the color would be only a little bluer.
+Plotted by wavelength, the Sun's curve peaks in the green, but the circle is not green. Your eye
+adds up light from the whole visible band, and a mix that broad looks near-white. No black body
+looks green, or violet. Above about 7,600 K the peak slips past violet into the ultraviolet, and
+what we see comes from the curve's long tail, whose shape hardly changes as it heats further.
+Compare 15,000 K with 30,000 K: the peak moves, but the circle changes little. Even an infinitely
+hot black body would look only a little bluer.
 
 ```ts {#glow}
 import {NOMINAL_SOLAR_EFFECTIVE_TEMPERATURE} from 'typerion:constants/astronomy';
@@ -241,7 +239,7 @@ legend([
   {ink: 'orange', label: 'the glow at each wavelength'},
   {ink: 'grey', label: 'where it is brightest'}
 ]);
-caption('A black body\'s spectrum, scaled to its peak. The colored strip marks visible wavelengths. The circle shows their combined color.');
+caption('The colored strip marks the wavelengths an eye can see. The circle is the color they add up to.');
 ```
 
 ```html {for=glow}
@@ -255,8 +253,7 @@ canvas {
 ```
 
 <!-- cell peak -->
-Wien's law relates the peak wavelength to temperature: the wavelength is inversely proportional
-to the temperature.
+Wien's law gives the peak directly. Double the temperature and the peak wavelength halves.
 
 $$\begin{aligned}
 \lambda_\text{peak} &= \frac{2.898 \times 10^6 \ \text{nm K}}{${cell.glow.temperature} \ \text{K}} \\
@@ -1905,30 +1902,30 @@ export const stars: readonly Star[] = rows.map(({rightAscensionHours, declinatio
 <!-- cell same-color -->
 ## Similar colors, different brightnesses
 
-The **Hertzsprung–Russell diagram** below the comparison table places stars from the HYG catalog
-[@hygDatabase] by temperature across the page and brightness up the side. Hotter stars sit on the
-left. The vertical axis compares how bright stars would look from the same distance, rather than
-from Earth.
+The **Hertzsprung–Russell diagram** below plots the bright stars of the HYG catalog [@hygDatabase]
+by temperature across and brightness up. By tradition the hottest stars sit on the left. Brightness
+here is how bright each star would look if all of them were the same distance away, not how bright
+it looks from Earth.
 
-A band runs from hot, bright stars at the top left toward the Sun near the bottom. These stars
-fuse hydrogen in their cores. A separate group at the right is cool but bright. The band continues
-below the Sun toward cooler, fainter stars, mostly absent from this bright-star sample.
+Most stars fall on a band from hot and bright at the top left down past the Sun. This is the *main
+sequence*, stars in the long middle of their lives, fusing hydrogen in their cores. It goes on below
+the Sun to cooler, fainter stars, though few of those are bright enough to make this sample. Off to
+the right sits a separate group that is cool but bright: the *giants*.
 
-Use the star diagram's **Temperature** slider to highlight a narrow band and compare its stars' brightnesses.
-Similar colors need not mean similar brightnesses. In the black-body model, the total radiation
-emitted per square meter grows as the fourth power of temperature, $\sigma T^4$. Multiplying by
-surface area gives a star's total luminosity, $L = 4\pi R^2 \sigma T^4$. At the same temperature, a
-larger star therefore emits more light. The diagram uses visible brightness rather than total
-luminosity, but the size contrast explains its cool, bright giants. Aldebaran is 45 times the Sun's
-width, and Betelgeuse more than 600 times.
+Pick out a narrow band of color with the diagram's **Temperature** slider, and the readout tells you
+how far apart its brightest and dimmest stars are. Size makes the difference. Each square meter of a
+hot surface radiates $\sigma T^4$, so a star's total output is $L = 4\pi R^2 \sigma T^4$, and two
+stars at one temperature differ by the ratio of their surface areas. Aldebaran is 45 times the Sun's
+width, and Betelgeuse more than 600 times. The diagram plots visible light rather than total output,
+but that is why the giants sit so high.
 
-The temperature estimates have two limits. First, they treat each star's color as that of a black
-body [@ballesteros2012], although real stellar spectra differ. The comparison table shows color-based
-temperatures, in kelvin, beside spectroscopic estimates for Betelgeuse [@levesque2020] and Rigel
-[@przybilla2006]. Betelgeuse's estimates are closer together. Rigel's color-based estimate is lower.
+The temperatures here come from each star's color, read as if the star were a black body
+[@ballesteros2012]. Real stars are not quite black bodies. Against temperatures worked out from
+their spectra, Betelgeuse's color is within about 200 K [@levesque2020], but Rigel's reads about
+1,500 K too cool [@przybilla2006].
 
-Second, color changes slowly beyond about 15,000 K, as the spectrum showed. That makes hot stars
-harder to distinguish by color alone. Keep these limits in mind when reading the star diagram.
+And past about 15,000 K, as the spectrum showed, color barely changes, so the hottest stars are hard
+to tell apart by color alone.
 
 ```csv {#measured key=name read=""}
 name,kelvin
@@ -1947,7 +1944,7 @@ table(
     if (star === undefined) {
       throw new Error(`The catalog has no star named ${name}.`);
     }
-    return {star: name, 'by color': Math.round(star.kelvin), measured: kelvin};
+    return {star: name, 'from color': Math.round(star.kelvin), 'from spectrum': kelvin};
   })
 );
 ```
@@ -2090,7 +2087,7 @@ function describe(inBand: readonly Star[], from: number, to: number): string {
   const brightest = sorted[0]!;
   const dimmest = sorted.at(-1)!;
   const times = 10 ** ((dimmest.absoluteMagnitude - brightest.absoluteMagnitude) / 2.5);
-  return `${inBand.length} stars from ${range}\nthe brightest, ${nameOf(brightest)}, outshines the dimmest ${formatTimes(times)}`;
+  return `${inBand.length} stars from ${range}\nthe brightest, ${nameOf(brightest)}, is ${formatTimes(times)} brighter than the dimmest`;
 }
 
 function round(kelvin: number): string {
@@ -2103,12 +2100,12 @@ function nameOf(star: Star): string {
 
 function formatTimes(times: number): string {
   if (times < 10) {
-    return `${times.toFixed(1)} times over`;
+    return `${times.toFixed(1)} times`;
   }
-  return `${Math.round(Number(times.toPrecision(2))).toLocaleString('en-US')} times over`;
+  return `${Math.round(Number(times.toPrecision(2))).toLocaleString('en-US')} times`;
 }
 
-caption('Stars of apparent magnitude 5 or brighter, with temperatures estimated from catalog colors. Brightness is compared at 10 parsecs. The slider highlights a temperature band. Data: the HYG database, CC BY-SA 4.0.');
+caption('The 1,601 stars of magnitude 5 or brighter with a known distance, each as bright as it would look from 10 parsecs. Data: the HYG database, CC BY-SA 4.0.');
 ```
 
 ```html {for=diagram}
@@ -2124,14 +2121,12 @@ canvas {
 <!-- cell outro -->
 ## Looking up
 
-The star diagram separates color from brightness. The sky view below returns the same stars to
-their constellations. Orion starts in the center, outlined in faint lines. It is a familiar evening
-sight in the northern winter. Betelgeuse, at about 3,600 K, is cooler than the Sun and hundreds of
-times wider. Rigel, at about 12,000 K, is hotter and 109 times wider [@przybilla2006]. Their light
-reaches us from hundreds of light-years away.
+The sky view below puts the same stars back in their constellations, starting on Orion, a familiar
+sight on northern winter evenings. Betelgeuse, at about 3,600 K, is cooler than the Sun and hundreds
+of times wider. Rigel, at about 12,000 K, is hotter and roughly a hundred times wider
+[@przybilla2006]. The light from both left them hundreds of years ago.
 
-The view uses the catalog's color-based temperatures, not the spectroscopic estimates above.
-Drag to explore, then choose **Back to Orion** to return.
+Drag to look around, and choose **Back to Orion** to return.
 
 ```ts {#sky}
 import * as THREE from 'three';
@@ -2338,7 +2333,7 @@ function toDirection(hours: number, degrees: number): [number, number, number] {
   return [Math.cos(declination) * Math.cos(ascension), Math.sin(declination), -Math.cos(declination) * Math.sin(ascension)];
 }
 
-caption('Catalog stars at their positions in the sky, with colors modeled from color-based temperature estimates. Orion is outlined. Drag to look around.');
+caption('The same stars where they sit in the sky, colored by the temperatures their colors suggest. Orion is outlined.');
 ```
 
 ```html {for=sky}

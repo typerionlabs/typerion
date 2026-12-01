@@ -5,6 +5,8 @@ text.
 
 Link to a heading with `[see results](#results)` for `## Results`, with repeats numbered `#results-1`, `#results-2` across all text cells.
 
+The command-line check warns about a fragment link with no heading or anchor in this notebook, so correct the link or add its target.
+
 - **Values:** `${cell.<name>.<export>}` shows a cell's export and follows it, with the cell's name in
   camel case, as `${cell.byDay.total}` for cell `by-day`. See `cells-and-values`. It shows text, a
   number, a boolean or a date, and nothing for `null` or `undefined`. A number shows in the reader's

@@ -1,4 +1,5 @@
 import '#/index.css';
+import type {PreparedTextTemplate} from '@typerionlabs/format/text-preparation';
 import {announce} from '@typerionlabs/ui';
 import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
@@ -10,7 +11,6 @@ import {readRecordedRun} from '#/recordedRun.ts';
 import {applyRuntimeMessage, NO_RUN} from '#/runStates.ts';
 import type {CellRun} from '#/runStates.ts';
 import {renderTextTemplate} from '#/textRendering.ts';
-import type {PreparedTextTemplate} from '#/textTemplate.ts';
 
 /*
  * Constants.

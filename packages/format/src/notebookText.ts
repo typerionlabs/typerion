@@ -1,13 +1,26 @@
-import type {ParsedBibtex, SourceRecord} from '@typerionlabs/format/references';
-
-import type {CellProblem} from '#/cellProblems.ts';
 import {allocateHeadingIds} from '#/headingIds.ts';
-import {computeTextNoteReferenceId} from '#/textAnchors.ts';
-import type {PreparedTextTemplate, TextMarks} from '#/textTemplate.ts';
+import type {ParsedBibtex, SourceRecord} from '#/references/index.ts';
+import {computeTextNoteReferenceId} from '#/textTargets.ts';
+import type {PreparedTextTemplate, TextProblem} from '#/types/text.ts';
 
 /*
  * Types.
  */
+
+export type TextMarks = {
+  readonly citations: ReadonlyMap<string, number>;
+  readonly notes: ReadonlyMap<string, number>;
+  readonly idPrefix?: string;
+  readonly headingIds?: ReadonlyMap<string, readonly string[]>;
+  readonly noteOwners?: ReadonlyMap<
+    string,
+    {readonly anchorPrefix: string; readonly definitionIndex: number}
+  >;
+  readonly noteBacklinks?: ReadonlyMap<
+    string,
+    readonly {readonly targetId: string; readonly label: string}[]
+  >;
+};
 
 /** Trusted renderer metadata. HTML and runtime values never enter notebook state. */
 export type PreparedTextMetadata = Pick<PreparedTextTemplate, 'source' | 'marks'> & {
@@ -25,23 +38,17 @@ export type NotebookText = {
   readonly citations: readonly {readonly number: number; readonly source: SourceRecord}[];
   /** Canonical entries retain their spans in the unchanged authored bibliography. */
   readonly sources: ReadonlyMap<string, ParsedBibtex['entries'][number]>;
-  readonly cells: ReadonlyMap<string, {readonly source: string; readonly problems: readonly CellProblem[]}>;
-  readonly referenceProblems: readonly CellProblem[];
-};
-
-export type NotebookTextInput = {
-  readonly cells: readonly NotebookTextCell[];
-  readonly references: {readonly source: string; readonly parsed: ParsedBibtex};
-  readonly idPrefix?: string;
+  readonly cells: ReadonlyMap<string, {readonly source: string; readonly problems: readonly TextProblem[]}>;
+  readonly referenceProblems: readonly TextProblem[];
 };
 
 type ProblemWriter = (
   from: number,
   to: number,
-  severity: CellProblem['severity'],
+  severity: TextProblem['severity'],
   code: string,
   message: string
-) => CellProblem;
+) => TextProblem;
 
 type ResolvedTextMarks = Omit<TextMarks, 'citations' | 'notes' | 'noteOwners' | 'noteBacklinks'> & {
   readonly citations: Map<string, number>;
@@ -55,8 +62,16 @@ type ResolvedTextMarks = Omit<TextMarks, 'citations' | 'notes' | 'noteOwners' | 
  */
 
 /** Resolve notebook-wide owners before numbering the actual prose markers in row/source order. */
-export function computeNotebookText({cells, references, idPrefix}: NotebookTextInput): NotebookText {
-  const cellProblems = new Map<string, CellProblem[]>();
+export function computeNotebookText({
+  cells,
+  references,
+  idPrefix
+}: {
+  readonly cells: readonly NotebookTextCell[];
+  readonly references: {readonly source: string; readonly parsed: ParsedBibtex};
+  readonly idPrefix?: string;
+}): NotebookText {
+  const cellProblems = new Map<string, TextProblem[]>();
   const writers = new Map<string, ProblemWriter>();
   const noteOwners = collectNoteOwners(cells, cellProblems, writers);
   const sources = new Map(references.parsed.entries.map(entry => [entry.record.key, entry]));
@@ -95,12 +110,12 @@ export function computeNotebookText({cells, references, idPrefix}: NotebookTextI
 /** @sideEffect Resolves ownership before numbering can inspect definition bodies. */
 function collectNoteOwners(
   cells: readonly NotebookTextCell[],
-  cellProblems: Map<string, CellProblem[]>,
+  cellProblems: Map<string, TextProblem[]>,
   writers: Map<string, ProblemWriter>
 ): ResolvedTextMarks['noteOwners'] {
   const noteOwners = new Map<string, {readonly anchorPrefix: string; readonly definitionIndex: number}>();
   for (const cell of cells) {
-    const problems: CellProblem[] = [];
+    const problems: TextProblem[] = [];
     cellProblems.set(cell.id, problems);
     const problem = createProblemWriter(cell.source);
     writers.set(cell.id, problem);
@@ -127,9 +142,9 @@ function collectNoteOwners(
 /** @sideEffect Visits each cell with its source-bound diagnostics in notebook order. */
 function visitNotebookCells(
   cells: readonly NotebookTextCell[],
-  cellProblems: ReadonlyMap<string, CellProblem[]>,
+  cellProblems: ReadonlyMap<string, TextProblem[]>,
   writers: ReadonlyMap<string, ProblemWriter>,
-  visit: (cell: NotebookTextCell, problems: CellProblem[], problem: ProblemWriter) => void
+  visit: (cell: NotebookTextCell, problems: TextProblem[], problem: ProblemWriter) => void
 ): void {
   for (const cell of cells) {
     const problems = cellProblems.get(cell.id);
@@ -147,7 +162,7 @@ function numberCellMarks(
   marks: ResolvedTextMarks,
   sources: NotebookText['sources'],
   orderedCitations: NotebookText['citations'][number][],
-  problems: CellProblem[],
+  problems: TextProblem[],
   problem: ProblemWriter
 ): void {
   for (const mark of cell.marks) {
@@ -168,7 +183,7 @@ function numberCitation(
   marks: ResolvedTextMarks,
   sources: NotebookText['sources'],
   orderedCitations: NotebookText['citations'][number][],
-  problems: CellProblem[],
+  problems: TextProblem[],
   problem: ProblemWriter
 ): void {
   const {citation} = mark;
@@ -196,7 +211,7 @@ function numberCitation(
 function numberNoteReference(
   mark: Extract<PreparedTextTemplate['marks'][number], {kind: 'note-reference'}>,
   marks: ResolvedTextMarks,
-  problems: CellProblem[],
+  problems: TextProblem[],
   problem: ProblemWriter
 ): void {
   if (!marks.noteOwners.has(mark.id)) {
@@ -211,7 +226,7 @@ function numberNoteReference(
 function finishCellNotes(
   cell: NotebookTextCell,
   marks: ResolvedTextMarks,
-  problems: CellProblem[],
+  problems: TextProblem[],
   problem: ProblemWriter
 ): void {
   for (const mark of cell.marks) {
@@ -236,9 +251,9 @@ function finishCellNotes(
 }
 
 function computeReferenceProblems(
-  references: NotebookTextInput['references'],
+  references: {readonly source: string; readonly parsed: ParsedBibtex},
   citations: TextMarks['citations']
-): readonly CellProblem[] {
+): readonly TextProblem[] {
   const referenceProblem = createProblemWriter(references.source);
   return [
     ...references.parsed.problems.map(problem =>

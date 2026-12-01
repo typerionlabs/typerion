@@ -33,6 +33,7 @@ import {sidePanelRecipe} from './src/recipes/sidePanel.ts';
 import {skeletonRecipe} from './src/recipes/skeleton.ts';
 import {sliderRecipe} from './src/recipes/slider.ts';
 import {spinnerRecipe} from './src/recipes/spinner.ts';
+import {statusDotRecipe} from './src/recipes/statusDot.ts';
 import {stepsRecipe} from './src/recipes/steps.ts';
 import {switchControlRecipe} from './src/recipes/switchControl.ts';
 import {tabBarRecipe} from './src/recipes/tabBar.ts';
@@ -145,6 +146,7 @@ export default defineConfig({
       pageBody: pageBodyRecipe,
       resizeHandle: resizeHandleRecipe,
       skeleton: skeletonRecipe,
+      statusDot: statusDotRecipe,
       themeToggle: themeToggleRecipe
     },
     slotRecipes: {

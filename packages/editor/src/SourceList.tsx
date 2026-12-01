@@ -1,10 +1,10 @@
 import {computeReferenceLink, formatReferenceParts} from '@typerionlabs/format/references';
 import type {SourceRecord} from '@typerionlabs/format/references';
+import {computeTextMarkId} from '@typerionlabs/format/text-targets';
 import {Link, NativeButton} from '@typerionlabs/ui';
 import {useId} from 'react';
 
 import {sectionHeading} from '#/lib/sectionHeading.ts';
-import {computeTextMarkId} from '#/textAnchors.ts';
 import {parseIsSafeTextUrl} from '#/textUrls.ts';
 import {css, cx} from '#styled-system/css/index.js';
 
