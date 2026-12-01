@@ -24,8 +24,15 @@ const CHROMIUM = {...devices['Desktop Chrome'], channel: 'chromium'};
 /** Desktop Chromium, which every config runs its own specs on. */
 export const DESKTOP = {name: 'desktop', use: CHROMIUM};
 
-/** Latency and first-load budgets use the built app, never the dev server's dependency warming. */
-export const BUILT_APP_SPECS = ['**/largeNotebook.spec.ts', '**/firstLoad.spec.ts'];
+/**
+ * Latency, first-load budgets and code chunk timing use the built app, never the dev server's dependency
+ * warming or its unbundled source modules.
+ */
+export const BUILT_APP_SPECS = [
+  '**/largeNotebook.spec.ts',
+  '**/firstLoad.spec.ts',
+  '**/dialogPreparation.spec.ts'
+];
 
 /** Runs only with the shared runtime files origin set, on a config of its own. */
 export const RUNTIME_FILES_SPEC = '**/runtimeFiles.spec.ts';
