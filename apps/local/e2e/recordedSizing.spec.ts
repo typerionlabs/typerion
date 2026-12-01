@@ -31,6 +31,10 @@ type Shift = {readonly value: number; readonly at: number; readonly sources: rea
 
 type ShiftWindow = Window & {layoutShifts?: Shift[]};
 
+type FormulaFace = {readonly family: string; readonly style: string; readonly weight: string};
+
+type FormulaFrameWindow = Window & {formulaFrames?: string[]};
+
 /*
  * Constants.
  */
@@ -74,6 +78,24 @@ const FONT_SWAP_SHIFT = 0.005;
 
 /** How far a reader scrolls at once, in a fraction of the screen. */
 const SCROLL_STEP = 0.8;
+
+/** An article whose prose wraps around inline formulas. */
+const MATH_ARTICLE = 'examples/orbits';
+
+/** The faces almost every formula draws with, whose late swap rewraps the prose around it. */
+const FORMULA_FACES: readonly FormulaFace[] = [
+  {family: 'KaTeX_Main', style: 'normal', weight: '400'},
+  {family: 'KaTeX_Math', style: 'italic', weight: '400'}
+];
+
+const FORMULA_FONT_FILES = /\/KaTeX_(?:Main-Regular|Math-Italic)\.woff2$/;
+
+/**
+ * A formula font that arrives this much after the page's own files, within the moment Chromium holds a
+ * first paint for a preloaded font. The page must paint with it in place rather than lay its prose out
+ * in a system serif first, whose widths differ by platform, and rewrap it when the font arrives.
+ */
+const LATE_FORMULA_FONT_MS = 50;
 
 /*
  * Tests.
@@ -177,6 +199,24 @@ for (const article of STEADY_ARTICLES) {
   });
 }
 
+test(`${MATH_ARTICLE} paints its formulas in their own fonts when they arrive a moment late`, async ({
+  page
+}) => {
+  await page.route(FORMULA_FONT_FILES, async route => {
+    const arrival = Promise.withResolvers<void>();
+    setTimeout(arrival.resolve, LATE_FORMULA_FONT_MS);
+    await arrival.promise;
+    await route.fallback();
+  });
+  await page.addInitScript(recordFormulaFrames, FORMULA_FACES);
+  await page.goto(`/${MATH_ARTICLE}`);
+  await page.waitForFunction(() => (window as FormulaFrameWindow).formulaFrames?.at(-1) === 'done');
+  const frames = (await page.evaluate(() => (window as FormulaFrameWindow).formulaFrames ?? [])).slice(0, -1);
+  expect(frames.length).toBeGreaterThan(0);
+  // Every frame that drew a formula drew it at the size its own fonts give it.
+  expect(new Set(frames)).toEqual(new Set([frames.at(-1)]));
+});
+
 /*
  * Helpers.
  */
@@ -259,6 +299,45 @@ function observeShifts(): void {
       });
     }
   }).observe({type: 'layout-shift', buffered: true});
+}
+
+/**
+ * Keeps the size of every formula at each frame that draws one, up to the first frame after its faces
+ * have loaded, then `done`.
+ * @sideEffect Writes the window's `formulaFrames` at each frame.
+ */
+function recordFormulaFrames(faces: readonly FormulaFace[]): void {
+  if (window.top !== window) {
+    return;
+  }
+  const browser = window as FormulaFrameWindow;
+  browser.formulaFrames = [];
+  const checkHasLoaded = (): boolean =>
+    faces.every(({family, style, weight}) =>
+      [...document.fonts].some(
+        face =>
+          face.family === family && face.style === style && face.weight === weight && face.status === 'loaded'
+      )
+    );
+  const record = (hasLoaded: boolean): void => {
+    const formulas = [...document.querySelectorAll('.katex')];
+    if (formulas.length > 0) {
+      browser.formulaFrames?.push(
+        formulas
+          .map(
+            formula => `${formula.getBoundingClientRect().width}x${formula.getBoundingClientRect().height}`
+          )
+          .join(' ')
+      );
+    }
+    if (hasLoaded && formulas.length > 0) {
+      browser.formulaFrames?.push('done');
+      return;
+    }
+    const isLoaded = checkHasLoaded();
+    requestAnimationFrame(() => record(isLoaded));
+  };
+  requestAnimationFrame(() => record(false));
 }
 
 function computeShiftScore(shifts: readonly Shift[]): number {
