@@ -47,7 +47,8 @@ export const menuRecipe = defineSlotRecipe({
       '--menu-trailing-ink': 'token(colors.text.muted)',
       _hover: {bgGradient: 'hoverTint', '--menu-trailing-ink': 'currentColor'},
       _focus: {'--menu-trailing-ink': 'currentColor'},
-      _focusVisible: {
+      // Containment can make native `:focus-visible` true during a pointer dismissal.
+      '&[data-focus-visible]': {
         outlineWidth: 'focusRing',
         outlineStyle: 'solid',
         outlineColor: 'focusRing',
