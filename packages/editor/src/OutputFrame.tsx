@@ -7,6 +7,7 @@ import {HELD_OUTPUT} from '#/lib/controlAnchors.ts';
 import type {CellRun, CellTurn} from '#/runStates.ts';
 import type {PreparedTemplate} from '#/types/reader.ts';
 import {css, cx} from '#styled-system/css/index.js';
+import {sweepLine} from '#styled-system/recipes/index.js';
 
 /*
  * Types.
@@ -27,13 +28,19 @@ type OutputLabel = {
   readonly flag: string;
   readonly description: string;
   readonly freshness?: string;
+  /** A run is making the output, which a reader's card shows by its sweep rather than in words. */
+  readonly isRunning?: boolean;
 };
 
 /*
  * Components.
  */
 
-/** Shares output identity, retained-result descriptions and announcements across both label forms. */
+/**
+ * Shares output identity, retained-result descriptions and announcements across both label forms. An
+ * editor's `result` caption says a run in words. A reader's `state` caption leaves a run to a sweep
+ * along the card's line above the output, and keeps words for a state that needs them.
+ */
 export function OutputFrame({
   cellName,
   run,
@@ -54,7 +61,8 @@ export function OutputFrame({
   const descriptionId = useId();
   const state = hasOutput ? describeResultOutput(run, reason, turn, language, prepared) : undefined;
   const description = state?.description;
-  const hasLabel = state !== undefined || (hasOutput && caption === 'result' && language !== 'md');
+  const content = hasOutput ? 'shown' : 'empty';
+  const {flag, hasLabel, sweep} = computeOutputSigns(state, caption, language, content);
   useSpokenFreshness(cellName, state?.freshness);
   return (
     <section
@@ -73,9 +81,10 @@ export function OutputFrame({
           <span className={outputWord} data-output-word>
             Output
           </span>
-          {state !== undefined && <span className={outputFlag}> · {state.flag}</span>}
+          {flag !== undefined && <span className={outputFlag}> · {flag}</span>}
         </span>
       )}
+      <OutputSweep sweep={sweep} />
       {description !== undefined && (
         <span id={descriptionId} className={heardOnly}>
           {description}
@@ -83,6 +92,21 @@ export function OutputFrame({
       )}
       {children}
     </section>
+  );
+}
+
+/** The line a slow run sweeps, on a reader's card, unseen until a run outlasts its delay. */
+function OutputSweep({sweep}: {readonly sweep: 'none' | 'resting' | 'running'}) {
+  if (sweep === 'none') {
+    return undefined;
+  }
+  return (
+    <span
+      className={cx(sweepLine(), sweepPlace)}
+      data-active={sweep === 'running' ? '' : undefined}
+      aria-hidden="true"
+      data-output-sweep
+    />
   );
 }
 
@@ -116,6 +140,9 @@ const outputFlag = css({
 
 const heardOnly = css({srOnly: true});
 
+/** Over the line at the output's top edge, across the card's content. */
+const sweepPlace = css({insetBlockStart: 'none', insetInline: 'output', zIndex: 'lifted'});
+
 /*
  * Hooks.
  */
@@ -138,6 +165,36 @@ function useSpokenFreshness(cellName: string, freshness: string | undefined): vo
  * Helpers.
  */
 
+/**
+ * What the output shows of its state: a flag in words, and on a reader's card, a sweep that runs while
+ * the cell does.
+ */
+function computeOutputSigns(
+  state: OutputLabel | undefined,
+  caption: 'result' | 'state',
+  language: CellLanguage | undefined,
+  content: 'shown' | 'empty'
+): {flag: string | undefined; hasLabel: boolean; sweep: 'none' | 'resting' | 'running'} {
+  if (caption === 'result') {
+    const hasLabel = content === 'shown' && (state !== undefined || language !== 'md');
+    return {flag: state?.flag, hasLabel, sweep: 'none'};
+  }
+  const flag = state?.isRunning === true ? undefined : state?.flag;
+  return {flag, hasLabel: flag !== undefined, sweep: readSweep(state, language, content)};
+}
+
+/** Prose has no line to sweep, so a reader's prose shows a run by nothing at all. */
+function readSweep(
+  state: OutputLabel | undefined,
+  language: CellLanguage | undefined,
+  content: 'shown' | 'empty'
+): 'none' | 'resting' | 'running' {
+  if (language === 'md' || content === 'empty') {
+    return 'none';
+  }
+  return state?.isRunning === true ? 'running' : 'resting';
+}
+
 function describeResultOutput(
   run: CellRun,
   reason: string | undefined,
@@ -149,7 +206,11 @@ function describeResultOutput(
     return describeFirstOutput(run, turn, language);
   }
   if (run.status === 'running' || turn !== 'not queued') {
-    return {flag: 'Updating…', description: 'The previous output stays visible while this cell runs.'};
+    return {
+      flag: 'Updating…',
+      description: 'The previous output stays visible while this cell runs.',
+      isRunning: true
+    };
   }
   const previous = describePreviousResult(run, reason);
   if (previous !== undefined) {
@@ -167,7 +228,7 @@ function describeFirstOutput(
     return undefined;
   }
   if (run.status === 'running' || turn !== 'not queued') {
-    return {flag: 'Not ready', description: 'This cell is running for the first time.'};
+    return {flag: 'Not ready', description: 'This cell is running for the first time.', isRunning: true};
   }
   return run.status === 'idle'
     ? {flag: 'Not run', description: 'Run this cell to make its output.'}

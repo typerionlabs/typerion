@@ -109,9 +109,9 @@ export const CodeAndControls: Story = {
   )
 };
 
-/** Code, controls and the result they drive are three sections, in that order. */
-export const CodeControlsAndResult: Story = {
-  name: 'Code, controls and result',
+/** Code, the result and the controls that drive it are three sections, in that order. */
+export const CodeResultAndControls: Story = {
+  name: 'Code, result and controls',
   render: () => (
     <CellStory
       shape={{
@@ -127,9 +127,9 @@ export const CodeControlsAndResult: Story = {
   )
 };
 
-/** With its code hidden, a cell is its controls and its chart. */
-export const HiddenCodeControlAndChart: Story = {
-  name: 'Hidden code, a control and a chart',
+/** With its code hidden, a cell is its chart and its control. */
+export const HiddenCodeChartAndControl: Story = {
+  name: 'Hidden code, a chart and its control',
   render: () => (
     <CellStory
       shape={{
@@ -148,6 +148,37 @@ export const NineControls: Story = {
       shape={{
         cell: {name: 'week', language: 'ts', source: 'chart(week)', read: ['code', 'output']},
         run: {controls: NINE_CONTROLS}
+      }}
+    />
+  )
+};
+
+/** A result whose input changed says so on the line above it, at the content's edge. */
+export const InputChanged: Story = {
+  name: 'Input changed',
+  render: () => (
+    <CellStory
+      shape={{
+        cell: {
+          name: 'readings',
+          language: 'sql',
+          source: 'select day, amount from readings',
+          read: ['code', 'output']
+        },
+        run: {controls: [SMOOTHING], display: TABLE, outdated: [{name: 'days', kind: 'changed'}]}
+      }}
+    />
+  )
+};
+
+/** A run that outlasts a moment sweeps the line above the result, and says nothing in words. */
+export const SlowUpdate: Story = {
+  name: 'Slow update',
+  render: () => (
+    <CellStory
+      shape={{
+        cell: {name: 'level', language: 'py', source: 'chart(level)', read: ['code', 'output']},
+        run: {controls: [SMOOTHING], display: FIGURE, status: 'running'}
       }}
     />
   )

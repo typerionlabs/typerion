@@ -220,7 +220,7 @@ test.each([1600, 390])('every reader cell wraps problems inside its code column 
 });
 
 test.each([1280, 820, 390])(
-  'at %i px every cell is one card, its code, controls and result sections sharing its edges',
+  'at %i px every cell is one card, its code, result and controls sections sharing its edges',
   async width => {
     const runtime = idleRuntime();
     const shapes = [
@@ -281,9 +281,9 @@ test.each([1280, 820, 390])(
       const expected = {
         code: ['code'],
         controls: ['code', 'controls'],
-        figure: ['code', 'controls', 'result'],
-        table: ['code', 'controls', 'result'],
-        hidden: ['controls', 'result']
+        figure: ['code', 'result', 'controls'],
+        table: ['code', 'result', 'controls'],
+        hidden: ['result', 'controls']
       }[name];
       expect(order).toEqual(expected);
     }
@@ -397,18 +397,178 @@ test.each([1280, 390])('reader value and console cards share the code edges at %
   expect(errorBox.right).toBe(code.right);
 });
 
+test.each([
+  {kind: 'chart', language: 'ts', shell: undefined, result: {display: FIGURE}},
+  {
+    kind: 'framed chart',
+    language: 'py',
+    shell: undefined,
+    result: {display: {kind: 'vega-lite', specJson: '{}'}}
+  },
+  {kind: 'table', language: 'sql', shell: undefined, result: {display: OUTPUTS[1]!.result.display}},
+  {kind: 'view', language: 'ts', shell: {html: '<canvas></canvas>', css: ''}, result: {}},
+  {kind: 'prose', language: 'md', shell: undefined, result: {}}
+] as const)(
+  'a $kind result comes before its controls, on the page, to a keyboard and to a screen reader',
+  async ({language, shell, result}) => {
+    const runtime = idleRuntime();
+    runtime.runs.update(run => ({
+      ...run,
+      cells: new Map([
+        ['week', {...IDLE_RUN, status: 'finished', completedRevision: 1, controls: [CONTROL], ...result}]
+      ])
+    }));
+    const screen = await render(
+      <ol style={{width: 1280}}>
+        <ReadCell
+          entry={{
+            id: 'week',
+            cell: {name: 'week', language, source: 'The week.', shell, read: ['code', 'output']}
+          }}
+          prepared={undefined}
+          marks={{citations: new Map(), notes: new Map()}}
+          problems={[]}
+          runtime={runtime}
+        />
+      </ol>
+    );
+    const controls = screen.getByRole('list', {name: 'Controls of cell week'});
+    await expect.element(controls).toBeVisible();
+    const output = screen.getByRole('region', {name: 'Output of cell week'}).element();
+    const resultPart = [...output.querySelectorAll('figure, iframe, table, [data-text-prose], p')].find(
+      element => !controls.element().contains(element)
+    )!;
+    expect(
+      resultPart.compareDocumentPosition(controls.element()) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).not.toBe(0);
+    expect(controls.element().getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      resultPart.getBoundingClientRect().bottom
+    );
+    expect(controls.element().closest('figure')).toBeNull();
+  }
+);
+
+test.each([
+  {state: 'code changed', run: {outdated: 'code'}, flag: 'Output · Code changed'},
+  {state: 'input changed', run: {outdated: [{name: 'days', kind: 'changed'}]}, flag: 'Output · days changed'},
+  {state: 'failed', run: {status: 'failed', error: 'Failed.'}, flag: 'Output · Previous result'}
+] as const)(
+  'a $state status sits on the output line at the code edge, clear of the code, and moves nothing',
+  async ({run, flag}) => {
+    for (const width of [1280, 390]) {
+      for (const read of [['code', 'output'], ['output']] as const) {
+        const runtime = idleRuntime();
+        const finished: CellRun = {
+          ...IDLE_RUN,
+          status: 'finished',
+          completedRevision: 1,
+          controls: [CONTROL],
+          display: OUTPUTS[1]!.result.display
+        };
+        runtime.runs.update(current => ({...current, cells: new Map([['week', finished]])}));
+        const screen = await render(
+          <ol style={{width}}>
+            <ReadCell
+              entry={{
+                id: 'week',
+                cell: {name: 'week', language: 'sql', source: 'select day\nfrom days', read: [...read]}
+              }}
+              prepared={undefined}
+              marks={{citations: new Map(), notes: new Map()}}
+              problems={[]}
+              runtime={runtime}
+            />
+            <li>After</li>
+          </ol>
+        );
+        await expect.element(screen.getByRole('table')).toBeVisible();
+        const cell = screen.getByRole('listitem', {name: 'Cell week', exact: true}).element();
+        const table = screen.getByRole('table').element();
+        const before = readBoxes([cell, table, screen.getByText('After').element()]);
+        runtime.runs.update(current => ({...current, cells: new Map([['week', {...finished, ...run}]])}));
+        await expect.poll(() => cell.querySelector('[data-output-label]')?.textContent).toBe(flag);
+        const shown = cell.querySelector<HTMLElement>('[data-output-label]')!;
+        // A failure adds its error above the output, which is the failure's own news, so only a
+        // status that leaves the run's result alone is held to moving nothing.
+        if (run.status !== 'failed') {
+          expect(readBoxes([cell, table, screen.getByText('After').element()])).toEqual(before);
+        }
+        const words = shown.getBoundingClientRect();
+        const cardStyle = getComputedStyle(cell);
+        const card = cell.getBoundingClientRect();
+        const contentLeft = card.left + Number.parseFloat(cardStyle.borderLeftWidth) + readOutputPadding();
+        const text = document.createRange();
+        text.selectNodeContents(shown);
+        expect(text.getBoundingClientRect().left).toBeCloseTo(contentLeft, 0);
+        expect(words.right).toBeLessThanOrEqual(card.right - readOutputPadding() + 1);
+        const output = screen.getByRole('region', {name: 'Output of cell week'}).element();
+        // Centred on the line above the output, its own background parting the line around its words.
+        expect(words.top + words.height / 2).toBeCloseTo(output.getBoundingClientRect().top, 0);
+        expect(getComputedStyle(shown).backgroundColor).toBe(cardStyle.backgroundColor);
+        const code = cell.querySelector('pre');
+        if (code !== null) {
+          const lines = document.createRange();
+          lines.selectNodeContents(code);
+          expect(words.top).toBeGreaterThanOrEqual(lines.getBoundingClientRect().bottom);
+        }
+        expect(words.bottom).toBeLessThanOrEqual(table.getBoundingClientRect().top);
+        await screen.unmount();
+      }
+    }
+  }
+);
+
+test('a running result shows no words, keeps what a screen reader hears, and sweeps only once slow', async () => {
+  const runtime = idleRuntime();
+  const finished: CellRun = {...IDLE_RUN, status: 'finished', completedRevision: 1, display: FIGURE};
+  runtime.runs.update(run => ({...run, cells: new Map([['plot', finished]])}));
+  const screen = await render(
+    <ol style={{width: 1280}}>
+      <ReadCell
+        entry={{id: 'plot', cell: {name: 'plot', language: 'py', source: 'plot()', read: ['code', 'output']}}}
+        prepared={undefined}
+        marks={{citations: new Map(), notes: new Map()}}
+        problems={[]}
+        runtime={runtime}
+      />
+    </ol>
+  );
+  const output = screen.getByRole('region', {name: 'Output of cell plot'});
+  await expect.element(output).toBeVisible();
+  const line = output.element().querySelector<HTMLElement>('[data-output-sweep]')!;
+  const box = output.element().getBoundingClientRect();
+  runtime.runs.update(run => ({...run, cells: new Map([['plot', {...finished, status: 'running'}]])}));
+  await expect
+    .element(output)
+    .toHaveAccessibleDescription('The previous output stays visible while this cell runs.');
+  expect(output.element().textContent).not.toContain('Updating');
+  expect(output.element().querySelector('[data-output-label]')).toBeNull();
+  expect(output.element().getBoundingClientRect()).toEqual(box);
+  // The sweep's own clock: nothing shows until the delay has passed, then it does.
+  const delay = readDelayMs('--ty-durations-sweep-delay');
+  const appear = line
+    .getAnimations()
+    .find(animation => (animation as CSSAnimation).animationName === 'ty-appear')!;
+  appear.pause();
+  appear.currentTime = delay - 1;
+  expect(getComputedStyle(line).opacity).toBe('0');
+  appear.currentTime = delay + 1;
+  expect(getComputedStyle(line).opacity).toBe('1');
+  appear.play();
+  // An update that ends before the delay leaves nothing to see.
+  runtime.runs.update(run => ({...run, cells: new Map([['plot', {...finished, completedRevision: 2}]])}));
+  await expect.poll(() => line.getAnimations({subtree: true}).length).toBe(0);
+  expect(getComputedStyle(line).opacity).toBe('0');
+  expect(line.getBoundingClientRect().height).toBeLessThanOrEqual(2);
+});
+
 /*
  * Helpers.
  */
 
 /** The split column's width in pixels, as the design system sets it. */
 function readSplitColumnPx(): number {
-  const probe = document.createElement('div');
-  probe.style.width = 'var(--ty-sizes-split-column)';
-  document.body.append(probe);
-  const width = probe.getBoundingClientRect().width;
-  probe.remove();
-  return width;
+  return readCssPx('var(--ty-sizes-split-column)');
 }
 
 /**
@@ -426,6 +586,39 @@ function readBorderedDescendants(section: HTMLElement): string[] {
       return hasEdge || (style.outlineStyle !== 'none' && Number.parseFloat(style.outlineWidth) > 0);
     })
     .map(element => element.className);
+}
+
+/** Where each element sits, to the pixel. */
+function readBoxes(elements: readonly Element[]): readonly string[] {
+  return elements.map(element => {
+    const box = element.getBoundingClientRect();
+    return `${box.left},${box.top},${box.width},${box.height}`;
+  });
+}
+
+/** The card's padding, which code, controls and a status's words start from. */
+function readOutputPadding(): number {
+  return readCssPx('var(--ty-spacing-output)');
+}
+
+function readCssPx(value: string): number {
+  const probe = document.createElement('div');
+  probe.style.width = value;
+  document.body.append(probe);
+  const width = probe.getBoundingClientRect().width;
+  probe.remove();
+  return width;
+}
+
+/** A duration token in milliseconds. */
+function readDelayMs(variable: string): number {
+  const text = getComputedStyle(document.documentElement).getPropertyValue(variable).trim();
+  const probe = document.createElement('div');
+  probe.style.transitionDuration = text;
+  document.body.append(probe);
+  const seconds = Number.parseFloat(getComputedStyle(probe).transitionDuration);
+  probe.remove();
+  return seconds * 1000;
 }
 
 function readSectionKind(section: HTMLElement): string {

@@ -480,7 +480,7 @@ test('a cell read mode leaves out says so in its header, and the mark stands sti
           run={run}
           runBlock={undefined}
           edits="unedited"
-          renderView={undefined}
+          view={undefined}
           figure={undefined}
           authoring={authoring}
           onStop={() => undefined}
@@ -520,7 +520,7 @@ test.each([DESKTOP_PX, PHONE_PX])(
           run={{...IDLE_RUN, status, exports}}
           runBlock={undefined}
           edits="unedited"
-          renderView={undefined}
+          view={undefined}
           figure={undefined}
           authoring={IDLE_AUTHORING}
           onStop={() => undefined}
@@ -576,7 +576,7 @@ test('a code cell held by an empty file input shows the wait in place of its err
         runBlock={undefined}
         fileWait={fileWait}
         edits="unedited"
-        renderView={undefined}
+        view={undefined}
         figure={undefined}
         authoring={IDLE_AUTHORING}
         onStop={() => undefined}
@@ -729,7 +729,7 @@ test('at desktop width Run shows its word, and no tooltip repeats it', async () 
         run={IDLE_RUN}
         runBlock={undefined}
         edits="unedited"
-        renderView={undefined}
+        view={undefined}
         figure={undefined}
         authoring={IDLE_AUTHORING}
         onStop={() => undefined}
@@ -771,7 +771,7 @@ test('prose creates its pluggable source surface only while editing', async () =
         run={IDLE_RUN}
         runBlock={undefined}
         edits="unedited"
-        renderView={undefined}
+        view={undefined}
         figure={undefined}
         authoring={IDLE_AUTHORING}
         onStop={() => undefined}
@@ -1087,7 +1087,7 @@ test('a retained view keeps the output height through idle, running and finished
   }
 });
 
-test('a cell with controls and no view draws them where it always has, in its output before its result', async () => {
+test('a cell with controls and no view draws them in its output after its result, as a reader sees them', async () => {
   const runs = createRunStore();
   runs.update(run =>
     applyRuntimeMessage(run, {channel: 'typerion-runtime', type: 'cell-started', runId: 1, name: 'running'})
@@ -1112,8 +1112,8 @@ test('a cell with controls and no view draws them where it always has, in its ou
   const output = screen.getByRole('region', {name: 'Output of cell running'}).element();
   expect(controls.element().closest('figure')).toBeNull();
   expect(output.contains(controls.element())).toBe(true);
-  expect(controls.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(
-    result.getBoundingClientRect().top
+  expect(controls.element().getBoundingClientRect().top).toBeGreaterThanOrEqual(
+    result.getBoundingClientRect().bottom
   );
 });
 
@@ -1175,18 +1175,17 @@ test.each([320, 390])(
     const before = prose.element().getBoundingClientRect().toJSON();
     const article = screen.getByRole('article', {name: 'Cell text'}).element();
     expect(article.querySelector('[data-output-label]')).toBeNull();
-    for (const run of [
-      {...fresh, outdated: [{name: LONG_CELL_NAME, kind: 'changed' as const}]},
-      {...fresh, status: 'running' as const}
-    ]) {
-      await screen.rerender(draw(run));
-      const caption = article.querySelector<HTMLElement>('[data-output-label]')!;
-      const header = article.querySelector('header')!.getBoundingClientRect();
-      expect(caption.getBoundingClientRect().top).toBeGreaterThanOrEqual(header.bottom);
-      expect(caption.getBoundingClientRect().bottom).toBeLessThanOrEqual(before.top);
-      expect(prose.element().getBoundingClientRect().toJSON()).toEqual(before);
-      expect(article.scrollWidth).toBeLessThanOrEqual(article.clientWidth);
-    }
+    // A run says nothing in words over prose, and moves nothing.
+    await screen.rerender(draw({...fresh, status: 'running'}));
+    expect(article.querySelector('[data-output-label]')).toBeNull();
+    expect(prose.element().getBoundingClientRect().toJSON()).toEqual(before);
+    await screen.rerender(draw({...fresh, outdated: [{name: LONG_CELL_NAME, kind: 'changed'}]}));
+    const caption = article.querySelector<HTMLElement>('[data-output-label]')!;
+    const header = article.querySelector('header')!.getBoundingClientRect();
+    expect(caption.getBoundingClientRect().top).toBeGreaterThanOrEqual(header.bottom);
+    expect(caption.getBoundingClientRect().bottom).toBeLessThanOrEqual(before.top);
+    expect(prose.element().getBoundingClientRect().toJSON()).toEqual(before);
+    expect(article.scrollWidth).toBeLessThanOrEqual(article.clientWidth);
     await screen.rerender(draw(fresh));
     expect(article.querySelector('[data-output-label]')).toBeNull();
   }
@@ -1235,7 +1234,7 @@ function RunningCell({language, runs, view}: {language: CellLanguage; runs?: Run
         run={run}
         runBlock={undefined}
         edits="unedited"
-        renderView={view === undefined ? undefined : () => view}
+        view={view}
         figure={undefined}
         links={IDLE_LINKS}
         authoring={IDLE_AUTHORING}
@@ -1270,7 +1269,7 @@ function CostCell({runs}: {runs: RunStore}) {
         run={run}
         runBlock={undefined}
         edits="unedited"
-        renderView={undefined}
+        view={undefined}
         figure={run.display === undefined ? undefined : <div data-testid="figure" style={{height: 120}} />}
         packageCost={run.packageCost}
         links={IDLE_LINKS}
@@ -1357,7 +1356,7 @@ function TextCell({
         run={run}
         runBlock={runBlock}
         edits="unedited"
-        renderView={undefined}
+        view={undefined}
         figure={undefined}
         links={links}
         authoring={IDLE_AUTHORING}

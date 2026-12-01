@@ -54,8 +54,8 @@ const ValueInspector = lazy(() =>
  * One live cell, without an editing surface or author controls, as an article and Preview show it. A
  * view or a figure shows itself and none of the cell's exports, and a cell with controls shows them in
  * place of its exports, as the editor's Edit mode doesn't: an author there still sees every export.
- * A cell that isn't prose is one card: its code, its controls and its result are sections of it, in
- * that order.
+ * A cell that isn't prose is one card: its code, its result and its controls are sections of it, in
+ * that order, so a reader sees what a control changes before reaching for it.
  */
 export function ReadCell({
   entry,
@@ -80,7 +80,7 @@ export function ReadCell({
   const showsCode = parts.includes('code') || markedLine !== undefined;
   const showsOutput = checkCanShowOutput(cell, run, parts);
   const isShown = showsCode || showsOutput;
-  const renderView = computeViewFrame(cell, run, runtime.sandboxOrigin, runtime.runtimeKey, 'loading');
+  const view = computeViewFrame(cell, run, runtime.sandboxOrigin, runtime.runtimeKey, 'loading');
   const canStop = useIsLongRunning(run) && cell.language === 'py';
 
   return (
@@ -95,10 +95,10 @@ export function ReadCell({
     >
       {showsCode && <ReadSource cell={cell} markedLine={markedLine} />}
       <ReadProblems cellName={cell.name} problems={problems} run={run} fileWait={fileWait} />
-      {renderView !== undefined && !showsOutput && (
+      {view !== undefined && !showsOutput && (
         <OutputBoundary cellName={cell.name} drawnFrom={[runtime.runtimeKey, cell.name]}>
           <div className={hiddenFrame} data-reader-hidden="true" aria-hidden="true" inert>
-            {renderView(undefined)}
+            {view}
           </div>
         </OutputBoundary>
       )}
@@ -111,7 +111,7 @@ export function ReadCell({
           turn={turn}
           reason={checkProblemsStopRun(problems) ? 'Fix errors to run again' : undefined}
           runtime={runtime}
-          renderView={renderView}
+          view={view}
           canStop={canStop}
         />
       )}
@@ -167,7 +167,7 @@ function ReadOutput({
   turn,
   reason,
   runtime,
-  renderView,
+  view,
   canStop
 }: {
   readonly entry: ArticleCell;
@@ -177,7 +177,7 @@ function ReadOutput({
   readonly turn: CellTurn;
   readonly reason: string | undefined;
   readonly runtime: ReaderRuntime;
-  readonly renderView: ((controls: ReactNode) => ReactNode) | undefined;
+  readonly view: ReactNode;
   readonly canStop: boolean;
 }) {
   const {cell} = entry;
@@ -199,13 +199,13 @@ function ReadOutput({
         onChange={(controlId, value) => runtime.onControlChange(cell.name, controlId, value)}
       />
     );
-  const controls = cellControls !== undefined && renderView === undefined && (
+  const controls = cellControls !== undefined && (
     <div className={layout.aside} {...CARD_SECTION}>
       {cellControls}
     </div>
   );
-  const showsValues = renderView === undefined && figure === undefined && cellControls === undefined;
-  const hasOutput = checkHasReadOutput(cell.language, run, renderView, figure, cellControls);
+  const showsValues = view === undefined && figure === undefined && cellControls === undefined;
+  const hasOutput = checkHasReadOutput(cell.language, run, view, figure, cellControls);
   const inspection = useValueInspection(
     runtime.onInspectValue,
     useRunValue(runtime.runs, notebookRun => notebookRun.load)
@@ -234,8 +234,11 @@ function ReadOutput({
         ]}
       >
         <ReadProse entry={entry} prepared={prepared} output={run.text} marks={marks} />
-        {controls}
-        {renderView !== undefined && <ReadView renderView={renderView} controls={cellControls} />}
+        {view !== undefined && (
+          <div className={figureSection} {...CARD_SECTION}>
+            {view}
+          </div>
+        )}
         <ReadRunResult
           cell={cell}
           run={run}
@@ -243,24 +246,10 @@ function ReadOutput({
           showsValues={showsValues}
           inspection={inspection}
         />
+        {controls}
       </OutputBoundary>
       <ReadRunActions cellName={cell.name} run={run} canStop={canStop} runtime={runtime} />
     </OutputOverlay>
-  );
-}
-
-/** A view is the cell's result, holding the cell's controls in its figure, under its picture. */
-function ReadView({
-  renderView,
-  controls
-}: {
-  readonly renderView: (controls: ReactNode) => ReactNode;
-  readonly controls: ReactNode;
-}) {
-  return (
-    <div className={figureSection} {...CARD_SECTION}>
-      {renderView(controls === undefined ? undefined : <div className={viewControls}>{controls}</div>)}
-    </div>
   );
 }
 
@@ -535,9 +524,6 @@ const tableSection = css({
   '& > *': {width: 'contentFit', maxWidth: 'fill'}
 });
 
-/** A view's controls sit in its figure, under its readout, at the card's padding. */
-const viewControls = css({paddingInline: 'output'});
-
 const outputArea = css({
   ...heldOutputStyles,
   display: 'flex',
@@ -619,11 +605,11 @@ function readLayout(language: ArticleCell['cell']['language']): {
 function checkHasReadOutput(
   language: ArticleCell['cell']['language'],
   run: CellRun,
-  renderView: ((controls: ReactNode) => ReactNode) | undefined,
+  view: ReactNode,
   figure: ReactNode,
   controls: ReactNode
 ): boolean {
-  if (language === 'md' || renderView !== undefined || controls !== undefined) {
+  if (language === 'md' || view !== undefined || controls !== undefined) {
     return true;
   }
   if (run.status === 'idle' && run.completedRevision === 0) {

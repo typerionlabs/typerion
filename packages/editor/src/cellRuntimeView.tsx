@@ -24,14 +24,14 @@ const STILL_RUNNING_MS = 10_000;
 /** The copy's own locale, so a count reads the same on the server and in every reader's browser. */
 const COUNT_LOCALE = 'en-US';
 
-/** A view cell's frame, drawn with the controls it's given in its figure, or none for any other cell. */
+/** A view cell's frame, or none for any other cell. */
 export function computeViewFrame(
   cell: ReaderCell,
   run: CellRun,
   sandboxOrigin: string,
   runtimeKey: number,
   placeholder: 'run-hint' | 'loading'
-): ((controls: ReactNode) => ReactNode) | undefined {
+): ReactNode {
   if (cell.shell === undefined) {
     return undefined;
   }
@@ -39,13 +39,12 @@ export function computeViewFrame(
   const isNotComing =
     run.status === 'skipped' || run.status === 'failed' || (run.status === 'idle' && run.error !== undefined);
   const shown = placeholder === 'loading' && isNotComing ? 'none' : placeholder;
-  return controls => (
+  return (
     <ViewFrame
       key={runtimeKey}
       cellName={cell.name}
       sandboxOrigin={sandboxOrigin}
       pageText={{legend: run.legend, readout: run.readout, caption: run.caption}}
-      controls={controls}
       completedRevision={run.completedRevision}
       placeholder={shown}
       sizing={run.sizing?.view}

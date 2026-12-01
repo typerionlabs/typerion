@@ -85,6 +85,9 @@ const SWATCH_EDGE_PERCENT = 25;
 /** How far the accent fills a calendar day while pressed, and the days between a range's two ends. */
 const CALENDAR_PERCENT = {pressed: 25, between: 22} as const;
 
+/** How much of the accent each strength of the busy sweep shows, from barely there to a little present. */
+const SWEEP_PERCENT = {faint: 50, moderate: 100, present: 100} as const;
+
 const SPLIT_COLUMN = '58rem';
 
 /**
@@ -222,6 +225,7 @@ export const tokens = defineTokens({
     232: {value: SPLIT_COLUMN},
     // WCAG 2.5.8's minimum target, in CSS pixels whatever the text size.
     pointer: {value: '24px'},
+    px1: {value: '1px'},
     px2: {value: '2px'},
     px4: {value: '4px'},
     px12: {value: '12px'},
@@ -230,6 +234,7 @@ export const tokens = defineTokens({
     // The PoC's measure for a page's lede, about twelve words a line.
     ch720: {value: '72ch'},
     dvh100: {value: '100dvh'},
+    pct40: {value: '40%'},
     pct100: {value: '100%'},
     pctLessPx: {value: 'calc(100% - 1px)'},
     pctMorePx: {value: 'calc(100% + 1px)'},
@@ -326,6 +331,7 @@ export const tokens = defineTokens({
     140: {value: '140ms'},
     150: {value: '150ms'},
     180: {value: '180ms'},
+    300: {value: '300ms'},
     800: {value: '800ms'},
     2000: {value: '2s'}
   },
@@ -352,7 +358,9 @@ export const keyframes = {
   'ty-spin': {to: {transform: 'rotate(360deg)'}},
   'ty-appear': {to: {opacity: '1'}},
   'ty-disappear': {to: {opacity: '0', color: 'transparent'}},
-  'ty-breathe': {'50%': {opacity: '0.4'}}
+  'ty-breathe': {'50%': {opacity: '0.4'}},
+  // Across its line and out the far end, from just before the near one. Its width is a share of the line.
+  'ty-sweep': {from: {transform: 'translateX(-100%)'}, to: {transform: 'translateX(250%)'}}
 };
 
 /** The roles components style by. Each color has a value in every mode. */
@@ -438,6 +446,28 @@ export const semanticTokens = defineSemanticTokens({
     // White on every scheme and in forced colors, since it rings a color the reader picks, not the page.
     colorThumb: {value: computeSchemeModes(() => '{colors.light.surface}', '{colors.light.surface}')},
     code: {bg: computeRole('codeBg'), text: computeRole('codeText')},
+    // The highlight that sweeps a divider while slow work runs, at each strength. Forced colors use the
+    // system's highlight.
+    sweep: {
+      faint: {
+        value: computeSchemeModes(
+          ref => computeMix(ref('accent'), SWEEP_PERCENT.faint),
+          '{colors.system.highlight}'
+        )
+      },
+      moderate: {
+        value: computeSchemeModes(
+          ref => computeMix(ref('accent'), SWEEP_PERCENT.moderate),
+          '{colors.system.highlight}'
+        )
+      },
+      present: {
+        value: computeSchemeModes(
+          ref => computeMix(ref('accent'), SWEEP_PERCENT.present),
+          '{colors.system.highlight}'
+        )
+      }
+    },
     avatar: {guest: computeRole('codeBg')},
     success: computeRole('success'),
     warning: computeRole('warning'),
@@ -557,6 +587,13 @@ export const semanticTokens = defineSemanticTokens({
   },
   sizes: {
     fill: {value: '{sizes.pct100}'},
+    // A busy sweep's line at each strength, and the share of the line its highlight covers.
+    sweep: {
+      faint: {value: '{sizes.px1}'},
+      moderate: {value: '{sizes.px1}'},
+      present: {value: '{sizes.px2}'},
+      segment: {value: '{sizes.pct40}'}
+    },
     pageBar: {value: '{sizes.12}'},
     pageBarClearance: {
       value: {
@@ -910,7 +947,10 @@ export const semanticTokens = defineSemanticTokens({
     spin: {value: '{durations.800}'},
     pulse: {value: '{durations.2000}'},
     // How long a spinner or a busy dim waits, so a quick wait shows nothing.
-    appearDelay: {value: '{durations.150}'}
+    appearDelay: {value: '{durations.150}'},
+    // How long a busy sweep waits, past an ordinary rerun as a slider moves, so a quick update shows
+    // nothing. A pass across its line, slow enough to stay quiet. Neither is motion, so both stay.
+    sweep: {delay: {value: '{durations.300}'}, pass: {value: '{durations.2000}'}}
   },
   opacity: {
     hidden: {value: '{opacity.0}'},

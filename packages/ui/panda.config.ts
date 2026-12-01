@@ -35,6 +35,7 @@ import {sliderRecipe} from './src/recipes/slider.ts';
 import {spinnerRecipe} from './src/recipes/spinner.ts';
 import {statusDotRecipe} from './src/recipes/statusDot.ts';
 import {stepsRecipe} from './src/recipes/steps.ts';
+import {sweepLineRecipe} from './src/recipes/sweepLine.ts';
 import {switchControlRecipe} from './src/recipes/switchControl.ts';
 import {tabBarRecipe} from './src/recipes/tabBar.ts';
 import {textFieldRecipe} from './src/recipes/textField.ts';
@@ -147,6 +148,7 @@ export default defineConfig({
       resizeHandle: resizeHandleRecipe,
       skeleton: skeletonRecipe,
       statusDot: statusDotRecipe,
+      sweepLine: sweepLineRecipe,
       themeToggle: themeToggleRecipe
     },
     slotRecipes: {
