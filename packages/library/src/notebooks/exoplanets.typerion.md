@@ -6,13 +6,9 @@ preview: "sizes"
 ---
 
 <!-- cell intro -->
-Planets beyond the Solar System differ in size, orbit and the stars they circle. A saved snapshot of
-the NASA Exoplanet Archive [@nasaExoplanetArchive] connects those properties with how each planet was
-found. Compare the discoveries and sizes below, then explore orbital temperatures in a model that
-leaves out atmospheres.
-
-The archive's composite table combines published measurements and calculated values. Polars reads
-the saved data, DuckDB groups it with SQL, and Altair plots the results.
+A saved snapshot of the NASA Exoplanet Archive [@nasaExoplanetArchive] lists each confirmed planet
+beyond the Solar System with its size, orbit and star, and how it was found. Polars reads the saved
+data, DuckDB groups it with SQL, and Altair plots the results.
 
 ```python {#catalog read="code output"}
 import polars as pl
@@ -24,7 +20,7 @@ planet_count: int = planets.height
 first_year: int = planets.select(pl.col('disc_year').min()).item()
 
 __all__ = ['planets', 'planet_count', 'first_year']
-# Every planet, which a reader can search, sort and page. Polars does it over the whole catalog.
+# Every planet, so a reader's search, sort and paging reach the whole catalog.
 table(planets.select(
     planet='pl_name',
     star='hostname',
@@ -38,12 +34,10 @@ table(planets.select(
 
 <!-- cell count -->
 This snapshot contains ${cell.catalog.planet_count} planets, with discovery years starting in
-${cell.catalog.first_year}. The bars below group discoveries by year and method. Most are recent,
-and most were found by transits. Drag across the bars or adjust **Years** to filter the mass-radius
-plot that follows. Before you pick a range, it includes all years.
+${cell.catalog.first_year}. Most are recent, and most were found by transits. Drag across the bars
+or adjust **Years** to filter the mass-radius plot that follows.
 
 ```sql {#by-year columns="year:number method:text found:number" read=code}
--- Group discoveries by year and method.
 select disc_year as year, discoverymethod as method, count(*) as found
 from cell.catalog.planets
 group by all
@@ -72,8 +66,8 @@ __all__ = ['years']
 A transit dims a star as a planet crosses in front of it, repeating each orbit. Its depth gives the
 planet's radius relative to the star. Radial velocity measures the star's wobble and constrains the
 planet's mass, often only its minimum mass. Mass and radius help distinguish compact rock-and-iron
-planets from larger, gas-rich ones. The composite table also includes calculated values, so this plot
-is not independent evidence of composition.
+planets from larger, gas-rich ones. The archive's composite table combines published measurements and
+calculated values, so this plot is not independent evidence of composition.
 
 Compare **Transit** and **Radial Velocity** under **Found by**. Use **Stars up to** to set the maximum
 stellar temperature in kelvin. Planets without both a mass and a radius are omitted. If no points
@@ -116,14 +110,13 @@ chart(alt.Chart(drawn, title=f'{shown.height} planets, mass against radius').mar
 <!-- cell water -->
 ## A temperature band without atmospheres
 
-The mass-radius plot compares sizes, not temperatures. To estimate temperature, balance absorbed
-starlight against heat radiated over the whole planet. The Stefan-Boltzmann law gives the distance
+To estimate temperature, balance absorbed starlight against heat radiated over the whole planet. The Stefan-Boltzmann law gives the distance
 at which a planet has equilibrium temperature $T$, for stellar luminosity $L$ and reflected fraction $A$:
 
 $$d = \sqrt{\frac{(1 - A)\,L}{16 \pi \sigma T^4}}$$
 
 With $A = 0.3$, water's boiling and freezing points at Earth's sea-level pressure define the band's
-inner and outer edges. This model leaves out atmospheres and does not establish whether water is present.
+inner and outer edges. This model does not establish whether water is present.
 
 ```python {#zone read="code output"}
 import math
@@ -280,7 +273,7 @@ legend([
   {ink: 'blue', label: 'planets, sized by radius'},
   {ink: 'grey', label: 'Earth’s distance from the Sun'}
 ]);
-caption('Orbital distances on a log scale, with the temperature band from the simplified model. Dot sizes reflect planet radii.');
+caption('Orbital distances on a log scale.');
 ```
 
 ```html {for=explorer}
@@ -303,9 +296,8 @@ __all__ = ['warm_distance_au', 'systems']
 
 <!-- cell outro -->
 In the default view, TRAPPIST-1's planets orbit closer to their star than Mercury does to the Sun,
-yet some fall within the model's band. Its low luminosity brings the band closer in. That is a
-temperature comparison, not evidence of liquid water. Christiansen and others [@christiansen2025]
-describe the archive and its links to the published research behind these planets.
+yet some fall within the model's band. Its low luminosity brings the band closer in. Christiansen and
+others [@christiansen2025] describe the archive and its links to the published research behind these planets.
 
 ```bibtex {.references}
 @misc{nasaExoplanetArchive,

@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "notebookHash": "6d610425e26853ff321e9fc614074cbf04fc54b4e54a6251da43cc061020d8f8",
-  "frameCssHash": "44df0da1753ef0bf888fcf64fb0f6e786a8937375d099f12abd98215385fc286",
+  "notebookHash": "3291c17b57367033af6c8160697ae7b82c5dd32e3a489ea2f4c69e4dd4f1f267",
+  "frameCssHash": "f1b218b3af1db688a287d4a6296870e465060b4c2202e08d3854f978d5572cd6",
   "cells": [
     [
       "catalog",
@@ -279,26 +279,61 @@
           "display": [
             {
               "fromWidth": 200,
-              "height": 566,
-              "slope": 0
+              "height": 391,
+              "slope": 10
             },
             {
-              "fromWidth": 388,
+              "fromWidth": 204,
               "height": 566,
-              "slope": -10
+              "slope": 0
             },
             {
               "fromWidth": 392,
+              "height": 566,
+              "slope": -10
+            },
+            {
+              "fromWidth": 396,
               "height": 501,
               "slope": 0
             },
             {
-              "fromWidth": 516,
+              "fromWidth": 420,
+              "height": 501,
+              "slope": 10
+            },
+            {
+              "fromWidth": 424,
+              "height": 566,
+              "slope": -10
+            },
+            {
+              "fromWidth": 428,
+              "height": 501,
+              "slope": 0
+            },
+            {
+              "fromWidth": 520,
               "height": 501,
               "slope": -10
             },
             {
-              "fromWidth": 520,
+              "fromWidth": 524,
+              "height": 391,
+              "slope": 0
+            },
+            {
+              "fromWidth": 548,
+              "height": 391,
+              "slope": 10
+            },
+            {
+              "fromWidth": 552,
+              "height": 501,
+              "slope": -10
+            },
+            {
+              "fromWidth": 556,
               "height": 391,
               "slope": 0
             },
@@ -506,17 +541,52 @@
             "label": "Earth’s distance from the Sun"
           }
         ],
-        "caption": "Orbital distances on a log scale, with the temperature band from the simplified model. Dot sizes reflect planet radii.",
+        "caption": "Orbital distances on a log scale.",
         "readout": "7 planets around a 2566 K star, 2 in the model's band",
         "sizing": {
           "view": [
             {
               "fromWidth": 200,
-              "height": 106.5,
+              "height": 324,
+              "slope": -10
+            },
+            {
+              "fromWidth": 204,
+              "height": 108.375,
+              "slope": 0.46875
+            },
+            {
+              "fromWidth": 212,
+              "height": 112.125,
+              "slope": 2.34375
+            },
+            {
+              "fromWidth": 216,
+              "height": 121.5,
+              "slope": -1.40625
+            },
+            {
+              "fromWidth": 220,
+              "height": 115.875,
               "slope": 0.46875
             },
             {
               "fromWidth": 664,
+              "height": 324,
+              "slope": 0
+            },
+            {
+              "fromWidth": 668,
+              "height": 324,
+              "slope": -0.9375
+            },
+            {
+              "fromWidth": 672,
+              "height": 320.25,
+              "slope": 0.9375
+            },
+            {
+              "fromWidth": 676,
               "height": 324,
               "slope": 0
             },
