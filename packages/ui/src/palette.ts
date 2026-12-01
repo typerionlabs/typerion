@@ -125,3 +125,16 @@ export const MORE_CONTRAST: Readonly<Record<ColorScheme, Readonly<Partial<Record
     syntaxPunctuation: '#97a1b3'
   }
 };
+
+/**
+ * The orbit theme's accent: the brand's orbit orange, for a site that sets itself apart within the same
+ * product. Each value keeps the contrast the default accent keeps in its mode.
+ */
+export const ORBIT_ACCENT: Readonly<
+  Record<'light' | 'dark' | 'lightMore' | 'darkMore', Readonly<Record<'accent' | 'onAccent', string>>>
+> = {
+  light: {accent: '#a3541c', onAccent: '#f3f5f9'},
+  dark: {accent: '#f0ab75', onAccent: '#0b0e14'},
+  lightMore: {accent: '#7f3f14', onAccent: '#f3f5f9'},
+  darkMore: {accent: '#f0ab75', onAccent: '#0b0e14'}
+};
