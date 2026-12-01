@@ -1,6 +1,8 @@
 import type {Meta, StoryObj} from '@storybook/react-vite';
 
 import {ButtonLink} from '#/ButtonLink.tsx';
+import {externalLinkGlyph} from '#/glyphs.tsx';
+import {Icon} from '#/Icon.tsx';
 import {Example, focusByKeyboard, hoverFirst, pressFirst, Row} from '#/storybook.fixture.tsx';
 
 /*
@@ -24,6 +26,17 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
+
+export const Outbound: Story = {
+  args: {href: 'https://app.example.test'},
+  parameters: {controls: {include: ['variant', 'size']}},
+  render: args => (
+    <ButtonLink {...args}>
+      Open app
+      <Icon glyph={externalLinkGlyph} size="text" />
+    </ButtonLink>
+  )
+};
 
 /** Every look at both sizes. */
 export const Looks: Story = {

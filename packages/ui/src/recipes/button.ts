@@ -107,6 +107,8 @@ export const buttonRecipe = defineRecipe({
     flexShrink: '0',
     // A button shows it acts by its look, not by a pointer.
     cursor: 'default',
+    // A button-styled anchor still signals that it follows an address.
+    '&:where(a[href]:not([data-disabled]))': {cursor: 'pointer'},
     paddingInline: 'control.inline',
     fontFamily: 'body',
     fontSize: 'control',

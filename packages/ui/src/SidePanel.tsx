@@ -15,6 +15,8 @@ import {sidePanel} from '#styled-system/recipes/index.js';
 export type SidePanelProps = {
   /** The panel's heading, which also names it. */
   title: string;
+  /** Custom heading content, such as a back control. `title` still names the panel. */
+  heading?: ReactNode;
   isOpen: boolean;
   onClose: () => void;
   /** Buttons that act on the whole panel, beside its heading. */
@@ -40,7 +42,7 @@ const SHEET_QUERY = `(width < ${breakpoints.panelSheet})`;
  * while the content loads. Escape closes it, Tab carries on into the page, and focus returns to its
  * opener unless the reader moved on. Below the sheet breakpoint it uses the sheet's modal focus.
  */
-export function SidePanel({title, isOpen, onClose, actions, children}: SidePanelProps) {
+export function SidePanel({title, heading, isOpen, onClose, actions, children}: SidePanelProps) {
   const isSheet = useIsSidePanelSheet();
   const headingId = useId();
   const contentRef = useRef<HTMLDivElement>(null);
@@ -53,6 +55,7 @@ export function SidePanel({title, isOpen, onClose, actions, children}: SidePanel
   const content = (
     <PanelContent
       title={title}
+      heading={heading}
       headingId={headingId}
       contentRef={contentRef}
       actions={actions}
@@ -117,12 +120,14 @@ function BesidePanel({
 function PanelContent({
   title,
   headingId,
+  heading,
   contentRef,
   actions,
   onClose,
   children
 }: {
   title: string;
+  heading: ReactNode;
   headingId: string;
   contentRef: Ref<HTMLDivElement>;
   actions: ReactNode;
@@ -132,9 +137,9 @@ function PanelContent({
   const classes = sidePanel();
   return (
     <div ref={contentRef} className={classes.content}>
-      <div className={classes.header}>
-        <h2 id={headingId} className={classes.heading} tabIndex={-1}>
-          {title}
+      <div className={classes.header} data-panel-header>
+        <h2 id={headingId} aria-label={title} className={classes.heading} tabIndex={-1}>
+          {heading ?? title}
         </h2>
         {actions !== undefined && <div className={classes.actions}>{actions}</div>}
         <IconButton glyph={closeGlyph} label={CLOSE_LABEL} onPress={onClose} />

@@ -1,5 +1,13 @@
 import type {UseQueryResult} from '@tanstack/react-query';
-import {Icon, IconButtonStandIn, InfoTip, Link, moreHorizontalGlyph, useIsHydrated} from '@typerionlabs/ui';
+import {
+  Icon,
+  IconButtonStandIn,
+  InfoTip,
+  Link,
+  moreHorizontalGlyph,
+  StatusDot,
+  useIsHydrated
+} from '@typerionlabs/ui';
 import {lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState} from 'react';
 import type {KeyboardEvent, ReactNode, RefObject} from 'react';
 
@@ -387,7 +395,9 @@ function GroupedNotebookList({
             <template id={templateId}>
               <li className={`${row} ${groupRow}`}>
                 <Link href={editPath}>Notebook</Link>
-                <span className={statusDot()} aria-hidden="true" />
+                <span className={statusDot()} aria-hidden="true">
+                  <StatusDot />
+                </span>
                 <span className={screenReaderOnly} />
                 <NotebookRowMenuStandIn
                   triggerId={computeRowMenuId(listId, PATH_ID_MARKER)}
@@ -466,7 +476,9 @@ function GroupedNotebookRow({
           className={statusDot({tone: summary.status.tone})}
           data-tone={summary.status.tone}
           aria-hidden="true"
-        />
+        >
+          <StatusDot />
+        </span>
       )}
       {description !== '' && (
         <span className={screenReaderOnly} id={descriptionId}>

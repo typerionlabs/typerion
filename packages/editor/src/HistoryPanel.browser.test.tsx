@@ -1,6 +1,7 @@
 import '#/index.css';
 import {QueryClient} from '@tanstack/react-query';
 import {readNotebookFile, writeNotebookFile} from '@typerionlabs/format';
+import {checkGlyph, Icon, StatusDot} from '@typerionlabs/ui';
 import axe from 'axe-core';
 import {StrictMode} from 'react';
 import {expect, onTestFinished, test, vi} from 'vitest';
@@ -13,10 +14,12 @@ import {createDeferred} from '#/async.fixture.ts';
 import {readVersionValue} from '#/browserStore.fixture.ts';
 import {DraftPage} from '#/DraftPage.tsx';
 import {createHistoryDraft} from '#/history.fixture.ts';
+import {createHistoryCapacityDraft, HISTORY_CAPACITY} from '#/historyCapacity.fixture.ts';
+import {HistoryMarkerContents} from '#/HistoryMarkerContents.fixture.tsx';
 import {HistoryContext, HistoryPanel} from '#/HistoryPanel.tsx';
 import {forgetFreshNotebook, markFreshNotebook} from '#/lib/freshNotebooks.ts';
+import type {DraftSlots, HistoryVersionSlotProps} from '#/types/draftActions.ts';
 import type {NotebookVersion, NotebookVersionAnswer} from '#/types/host.ts';
-import type {DraftIdentity} from '#/types/host.ts';
 import {resizeViewport} from '#/viewport.fixture.ts';
 
 /*
@@ -26,6 +29,10 @@ import {resizeViewport} from '#/viewport.fixture.ts';
 const WAIT_MS = 30_000;
 const DISPLAY_LABEL = '<Agent> with a very long registered name '.repeat(8);
 const MARKER_LABEL = 'Published';
+const MARKED_VERSION_ID = '3';
+const TOOLTIP_NOTE = 'Retained copy';
+// The widest twelve-hour clock leaves the actor the least room beside a marker.
+const WIDEST_CLOCK_CAPTURED_AT = new Date('2026-11-30T00:28:00').getTime();
 
 /*
  * Tests.
@@ -56,7 +63,7 @@ test('preloads metadata with the notebook and omits History when the store has n
   const trigger = screen.getByRole('button', {name: 'History', exact: true});
   await expect.element(trigger, {timeout: WAIT_MS}).toBeEnabled();
   await trigger.click();
-  await expect.element(screen.getByText('No versions yet')).toBeVisible();
+  await expect.element(screen.getByRole('button', {name: 'Current draft'})).toBeVisible();
   await screen.unmount();
   const store = {...fixture.store, versions: undefined};
   const without = await render(
@@ -94,7 +101,7 @@ test('a freshly created notebook keeps its real editor while only History waits 
   pending.resolve({kind: 'ok', value: []});
   await expect.element(trigger).toBeEnabled();
   await trigger.click();
-  await expect.element(screen.getByText('No versions yet')).toBeVisible();
+  await expect.element(screen.getByRole('button', {name: 'Current draft'})).toBeVisible();
 });
 
 test('opening metadata fills History even while the separate list is still pending', async () => {
@@ -129,20 +136,32 @@ test('opening metadata fills History even while the separate list is still pendi
   pending.resolve({kind: 'ok', value: versions});
 });
 
-test.each([1700, 320, 232])('labels and markers keep identical row boxes at %i px', async width => {
+test.each([1700, 390, 320, 232])('labels and markers keep identical row boxes at %i px', async width => {
   await resizeViewport(width);
   const fixture = await createHistoryDraft(3);
   onTestFinished(async () => {
     await fixture.store.remove(fixture.id);
   });
-  const versions = await readVersionValue(fixture.store.versions!.list(fixture.id));
+  const versions = (await readVersionValue(fixture.store.versions!.list(fixture.id))).map(version => ({
+    ...version,
+    capturedAt: WIDEST_CLOCK_CAPTURED_AT
+  }));
   const client = new QueryClient();
   onTestFinished(() => client.clear());
-  const tree = (decoration: 'plain' | 'labelled') => (
+  const tree = (decoration: 'plain' | 'actors' | 'labelled') => (
     <AppProvider
       host={{
         ...fixture.host,
-        slots: decoration === 'plain' ? undefined : {historyVersionMarker: HistoryMarker}
+        slots:
+          decoration === 'plain'
+            ? undefined
+            : {
+                historyVersionMarker: {
+                  checkHasColumn: () => true,
+                  render: decoration === 'labelled' ? HistoryMarker : () => undefined
+                },
+                historyVersionStatus: decoration === 'labelled' ? HistoryStatus : undefined
+              }
       }}
       queryClient={client}
     >
@@ -174,34 +193,230 @@ test.each([1700, 320, 232])('labels and markers keep identical row boxes at %i p
   const rows = screen.getByRole('button', {name: /^Version,/});
   const allRows = screen.getByRole('button', {name: /^(Version,|Current draft)/});
   await expect.element(rows.first()).toBeVisible();
+  await vi.waitFor(() =>
+    expect(
+      document.querySelector('[data-history]')!.closest('section')!.getBoundingClientRect().right
+    ).toBeLessThanOrEqual(window.innerWidth)
+  );
   const boxes = allRows.elements().map(element => {
     const {x, y, width, height} = element.getBoundingClientRect();
     return {x, y, width, height};
   });
+  await screen.rerender(tree('actors'));
+  await expect.element(rows.first()).toHaveAccessibleName(new RegExp('<Agent>'));
+  await vi.waitFor(() =>
+    expect(
+      document.querySelector('[data-history]')!.closest('section')!.getBoundingClientRect().right
+    ).toBeLessThanOrEqual(window.innerWidth)
+  );
+  const unmarkedGeometry = () =>
+    rows
+      .elements()
+      .slice(1)
+      .map(element => {
+        const actor = element.querySelector('[data-history-actor]')!;
+        return [actor.previousElementSibling!, actor].map(part => part.getBoundingClientRect().toJSON());
+      });
+  const unmarkedBoxes = unmarkedGeometry();
+  const expectedGap = Number.parseFloat(
+    getComputedStyle(rows.first().element().querySelector('[data-history-actor]')!.parentElement!).columnGap
+  );
   await screen.rerender(tree('labelled'));
-  await expect.element(rows.first()).toHaveAccessibleDescription(new RegExp(MARKER_LABEL));
-  await expect.element(rows.first()).toHaveAccessibleDescription(new RegExp('<Agent>'));
+  await expect.element(rows.first()).toHaveAccessibleName(new RegExp('<Agent>'));
+  await vi.waitFor(() =>
+    expect(
+      document.querySelector('[data-history]')!.closest('section')!.getBoundingClientRect().right
+    ).toBeLessThanOrEqual(window.innerWidth)
+  );
   expect(
     (await axe.run(document.body, {rules: {'label-content-name-mismatch': {enabled: true}}})).violations
   ).toEqual([]);
-  await expect.element(rows.first()).toHaveAccessibleName(/^Version,.*<Agent>.*Published$/);
+  await expect.element(rows.first()).toHaveAccessibleName(new RegExp(MARKER_LABEL));
   expect(
     allRows.elements().map(element => {
       const {x, y, width, height} = element.getBoundingClientRect();
       return {x, y, width, height};
     })
   ).toEqual(boxes);
-  const label = screen.getByText(DISPLAY_LABEL, {exact: true}).first().element();
+  const label = rows.first().element().querySelector('[data-history-actor]')!;
   expect(label.querySelector('agent')).toBeNull();
   expect(label.textContent).toBe(DISPLAY_LABEL);
+  expect(getComputedStyle(label).display).not.toBe('none');
   expect(label.scrollWidth).toBeGreaterThan(label.clientWidth);
   expect(getComputedStyle(label).textOverflow).toBe('ellipsis');
-  const clock = label.previousElementSibling!;
+  const clock = label.parentElement!.querySelector('[data-history-clock]')!;
   expect(clock.scrollWidth).toBe(clock.clientWidth);
+  expect(unmarkedGeometry()).toEqual(unmarkedBoxes);
+  for (const element of rows.elements()) {
+    const detail = element.querySelector('[data-history-actor]')!.parentElement!;
+    expect(Number.parseFloat(getComputedStyle(detail).columnGap)).toBe(expectedGap);
+    const parts = Array.from(detail.children).filter(
+      part => getComputedStyle(part).display !== 'none' && getComputedStyle(part).position !== 'absolute'
+    );
+    for (let index = 1; index < parts.length; index++) {
+      expect(
+        parts[index]!.getBoundingClientRect().left - parts[index - 1]!.getBoundingClientRect().right
+      ).toBeCloseTo(expectedGap, 3);
+    }
+  }
+  const slot = label.previousElementSibling!;
+  const glyph = slot.querySelector('svg')!;
+  const slotBox = slot.getBoundingClientRect();
+  const glyphBox = glyph.getBoundingClientRect();
+  expect(glyphBox.width).toBe(12);
+  expect(slotBox.width).toBeGreaterThanOrEqual(glyphBox.width);
+  expect(glyphBox.right).toBeLessThanOrEqual(slotBox.right);
   expect(document.documentElement.scrollWidth).toBe(window.innerWidth);
-  await expect
-    .element(screen.getByRole('button', {name: `Current draft ${MARKER_LABEL}`, exact: true}))
-    .toHaveAccessibleDescription(MARKER_LABEL);
+  const current = screen.getByRole('button', {name: /^Current draft/});
+  await expect.element(current).toHaveAccessibleName(new RegExp(MARKER_LABEL));
+  await expect.element(current).not.toHaveAccessibleName(new RegExp(TOOLTIP_NOTE));
+  expect(current.element().querySelector('[data-history-marker], [data-history-detail]')).toBeNull();
+  const currentBox = current.element().getBoundingClientRect();
+  const headingBox = current
+    .element()
+    .querySelector('[data-history-status]')!
+    .parentElement!.getBoundingClientRect();
+  expect(headingBox.y + headingBox.height / 2).toBeCloseTo(currentBox.y + currentBox.height / 2, 1);
+});
+
+test.each(['en-US', 'de-DE'])('V2b keeps clocks flush and actors aligned in %s', async locale => {
+  await cdp().send('Emulation.setLocaleOverride', {locale});
+  onTestFinished(async () => {
+    await cdp().send('Emulation.setLocaleOverride', {locale: ''});
+  });
+  await resizeViewport(232);
+  const fixture = await createHistoryDraft(3);
+  const versions = (await readVersionValue(fixture.store.versions!.list(fixture.id))).map(version => ({
+    ...version,
+    displayLabel: version.id === MARKED_VERSION_ID ? DISPLAY_LABEL : 'You',
+    capturedAt: new Date(version.id === '2' ? '2026-11-30T05:02:00' : '2026-11-30T22:27:00').getTime()
+  }));
+  const client = new QueryClient();
+  onTestFinished(async () => {
+    client.clear();
+    await fixture.store.remove(fixture.id);
+  });
+  const tree = (kind: 'merged' | 'server') => (
+    <AppProvider
+      host={{
+        ...fixture.host,
+        slots: {
+          historyVersionMarker: {
+            checkHasColumn: () => kind === 'merged',
+            render: ({versionId}) => (versionId === '1' ? undefined : <Icon glyph={checkGlyph} size="xs" />)
+          },
+          historyVersionStatus: HistoryStatus
+        }
+      }}
+      queryClient={client}
+    >
+      <HistoryContext
+        value={{
+          answer: {kind: 'ok', value: versions},
+          surface: undefined,
+          visit: 0,
+          startVisit: () => undefined,
+          refresh: async () => ({kind: 'ok', value: versions})
+        }}
+      >
+        <HistoryPanel
+          draft={{notebookId: fixture.id, api: undefined}}
+          store={fixture.store}
+          isOpen
+          onClose={() => undefined}
+        />
+      </HistoryContext>
+    </AppProvider>
+  );
+  const screen = await render(tree('merged'));
+  const rows = screen.getByRole('button', {name: /^Version,/});
+  await expect.element(rows.first()).toBeVisible();
+  for (const width of [232, 320, 232]) {
+    await resizeViewport(width);
+    await vi.waitFor(() => {
+      const longActor = rows.first().element().querySelector('[data-history-actor]')!;
+      expect(getComputedStyle(longActor).display).not.toBe('none');
+      for (const versionRow of rows.elements()) {
+        const firstLine = versionRow.querySelector('[id$="-age"]')!;
+        const time = versionRow.querySelector('[data-history-clock]')!;
+        const range = document.createRange();
+        range.selectNodeContents(time);
+        expect(range.getBoundingClientRect().left).toBeCloseTo(firstLine.getBoundingClientRect().left, 3);
+        expect(time.scrollWidth).toBe(time.clientWidth);
+      }
+      for (const row of rows.elements().slice(1)) {
+        const actor = row.querySelector('[data-history-actor]')!;
+        expect(getComputedStyle(actor).display).not.toBe('none');
+        expect(actor.scrollWidth).toBe(actor.clientWidth);
+        expect(actor.clientWidth).toBeGreaterThan(0);
+        expect(row.querySelector('[data-history-marker]')!.getBoundingClientRect().width).toBe(12);
+        expect(row.getBoundingClientRect().height).toBe(64);
+        expect(actor.getBoundingClientRect().left).toBeCloseTo(longActor.getBoundingClientRect().left, 3);
+      }
+    });
+  }
+  await expect.element(rows.first()).toHaveAccessibleName(new RegExp('<Agent>'));
+  expect(
+    (await axe.run(document.body, {rules: {'label-content-name-mismatch': {enabled: true}}})).violations
+  ).toEqual([]);
+  await screen.rerender(tree('server'));
+  expect(document.querySelectorAll('[data-history-marker]')).toHaveLength(0);
+  for (const row of rows.elements()) {
+    const actor = row.querySelector('[data-history-actor]')!;
+    const time = row.querySelector('[data-history-clock]')!;
+    const gap = Number.parseFloat(getComputedStyle(actor.parentElement!).columnGap);
+    expect(actor.getBoundingClientRect().left - time.getBoundingClientRect().right).toBeCloseTo(gap, 3);
+  }
+});
+
+test('row hints follow the same frozen visit through preview, back and reopening History', async () => {
+  const marker = {versionId: MARKED_VERSION_ID as string | undefined};
+  const snapshots = new Map<number, {readonly versionId: string | undefined}>();
+  const readSnapshot = (visit: number) => {
+    const previous = snapshots.get(visit);
+    if (previous !== undefined) {
+      return previous;
+    }
+    const next = {versionId: marker.versionId};
+    snapshots.set(visit, next);
+    return next;
+  };
+  const {screen} = await openHistory(3, {
+    historyVersionStatus: ({versionId, visit}) =>
+      readSnapshot(visit).versionId === versionId ? (
+        <StatusDot tone="accent" label={MARKER_LABEL} />
+      ) : undefined,
+    historyVersionTooltip: ({versionId, visit}) =>
+      readSnapshot(visit).versionId === versionId ? TOOLTIP_NOTE : undefined
+  });
+  const rows = screen.getByRole('button', {name: /^Version,/});
+  const current = screen.getByRole('button', {name: /^Current draft/});
+  const first = rows.first();
+  await expect.element(first).toHaveAccessibleName(new RegExp(MARKER_LABEL));
+  await userEvent.hover(first);
+  await expect.element(page.getByRole('tooltip', {includeHidden: true})).toMatchTextContent(TOOLTIP_NOTE);
+  const exact = page.getByRole('tooltip', {includeHidden: true}).element().textContent!.split('\n')[0]!;
+  await expect.element(first).toHaveAccessibleDescription(`${exact}. ${TOOLTIP_NOTE}`);
+  await userEvent.unhover(first);
+  await expect.element(page.getByRole('tooltip', {includeHidden: true})).not.toBeInTheDocument();
+  current.element().focus();
+  await userEvent.keyboard('{Tab}');
+  await expect.element(first).toHaveFocus();
+  await expect.element(page.getByRole('tooltip', {includeHidden: true})).toMatchTextContent(TOOLTIP_NOTE);
+  await userEvent.keyboard('{Enter}');
+  const back = screen.getByRole('button', {name: 'Back to history'});
+  await expect.element(back).toBeVisible();
+  marker.versionId = undefined;
+  await back.click();
+  await expect.element(first).toHaveFocus();
+  await expect.element(first).toHaveAccessibleName(new RegExp(MARKER_LABEL));
+  await expect.element(current).not.toHaveAccessibleName(new RegExp(MARKER_LABEL));
+  await screen.getByRole('button', {name: 'Close panel', exact: true}).click();
+  await screen.getByRole('button', {name: 'History', exact: true}).click();
+  await expect.element(current).toHaveAccessibleName(`Current draft ${MARKER_LABEL}`);
+  await expect.element(first).not.toHaveAccessibleName(new RegExp(MARKER_LABEL));
+  await userEvent.hover(current);
+  await expect.element(page.getByRole('tooltip', {includeHidden: true})).toHaveTextContent(TOOLTIP_NOTE);
 });
 
 test('keyboard previews inert source, returns to the row, restores and recovers the previous draft', async () => {
@@ -219,36 +434,22 @@ test('keyboard previews inert source, returns to the row, restores and recovers 
   await expect
     .element(preview.getByRole('heading', {name: 'Sampling, step 3'}), {timeout: WAIT_MS})
     .toBeVisible();
+  const back = screen.getByRole('button', {name: 'Back to history'});
+  await expect.element(back).toHaveFocus();
+  expect(back.element().matches(':focus-visible')).toBe(true);
+  expect(getComputedStyle(back.element()).outlineStyle).toBe('solid');
   expect(preview.element().querySelector('iframe, textarea, [contenteditable="true"]')).toBeNull();
   expect((await fixture.store.readSaved(fixture.id))!.savedText).toBe(original);
   await screen.getByRole('button', {name: 'Back to history'}).click();
   await expect.element(rows.first()).toHaveFocus();
-  await expect.element(rows.first()).toHaveAttribute('aria-pressed', 'true');
-  await expect.element(rows.first()).toMatchTextContent(/Previewed/);
-  await cdp().send('Emulation.setEmulatedMedia', {
-    features: [{name: 'forced-colors', value: 'active'}]
-  });
-  const systemSelection = document.createElement('span');
-  systemSelection.style.backgroundColor = 'Highlight';
-  systemSelection.style.color = 'HighlightText';
-  systemSelection.style.forcedColorAdjust = 'none';
-  document.body.append(systemSelection);
-  try {
-    const selectedRow = rows.first().element();
-    await userEvent.keyboard('{Tab}');
-    selectedRow.focus();
-    const selectionStyle = getComputedStyle(systemSelection);
-    const rowStyle = getComputedStyle(selectedRow);
-    expect(rowStyle.backgroundColor).toBe(selectionStyle.backgroundColor);
-    expect(rowStyle.color).toBe(selectionStyle.color);
-    expect(rowStyle.outlineColor).toBe(selectionStyle.color);
-    for (const label of selectedRow.querySelectorAll('time > span')) {
-      expect(getComputedStyle(label).color).toBe(getComputedStyle(selectedRow).color);
-    }
-  } finally {
-    systemSelection.remove();
-    await cdp().send('Emulation.setEmulatedMedia', {features: []});
-  }
+  await expect.element(rows.first()).not.toHaveAttribute('aria-pressed');
+  await userEvent.keyboard('{Enter}');
+  await expect.element(preview).toBeVisible();
+  await userEvent.keyboard('{Escape}');
+  await expect.element(rows.first()).toHaveFocus();
+  await userEvent.keyboard('{Tab}');
+  expect(document.querySelector('[data-history-version][data-selected]')).toBeNull();
+  rows.first().element().focus();
   await userEvent.keyboard(' ');
   await expect.element(screen.getByRole('button', {name: 'Restore this version'})).toBeEnabled();
   await screen.getByRole('button', {name: 'Restore this version'}).click();
@@ -261,14 +462,17 @@ test('keyboard previews inert source, returns to the row, restores and recovers 
   expect(await readVersionValue(fixture.store.versions!.read(fixture.id, history.at(-2)!.id))).toBe(original);
   await rows.nth(1).click();
   await expect.element(preview.getByRole('heading', {name: 'Sampling, explained'})).toBeVisible();
+  await expect.element(back).toHaveFocus();
+  expect(back.element().matches(':focus-visible')).toBe(false);
+  expect(getComputedStyle(back.element()).outlineStyle).toBe('none');
   await screen.getByRole('button', {name: 'Restore this version'}).click();
   await vi.waitFor(async () => expect((await fixture.store.readSaved(fixture.id))!.savedText).toBe(original));
-  await expect.element(screen.getByRole('button', {name: 'Close history'})).toBeVisible();
+  await expect.element(screen.getByRole('button', {name: 'Current draft'})).toBeVisible();
   await userEvent.keyboard('{Escape}');
   await expect.element(trigger).toHaveFocus();
 });
 
-for (const count of [0, 3, 25]) {
+for (const count of [0, 3, HISTORY_CAPACITY]) {
   test(`${count} versions keep the region, rows and footer fixed through arrivals, loading, preview and restore`, async () => {
     const {screen, fixture} = await openHistory(count);
     expect(screen.getByRole('button', {name: /^Version,/}).elements()).toHaveLength(count);
@@ -279,7 +483,7 @@ for (const count of [0, 3, 25]) {
     });
     expect(readGeometry()).toEqual(geometry);
     if (count === 0) {
-      await expect.element(screen.getByText('No versions yet')).toBeVisible();
+      await expect.element(screen.getByRole('button', {name: 'Current draft'})).toBeVisible();
       return;
     }
     const pending = createDeferred<void>();
@@ -329,6 +533,46 @@ for (const count of [0, 3, 25]) {
     ).toBe(true);
   });
 }
+
+test.each(['cached', 'pending'] as const)(
+  'a history wipe revokes a %s preview and discards late source',
+  async phase => {
+    const {screen, fixture, client} = await openHistory(3);
+    const versions = fixture.store.versions!;
+    const row = screen.getByRole('button', {name: /^Version,/}).first();
+    const versionId = row.element().getAttribute('data-history-version')!;
+    const answer = await versions.read(fixture.id, versionId);
+    const late = createDeferred<NotebookVersionAnswer<string | undefined>>();
+    if (phase === 'pending') {
+      const read = vi.spyOn(versions, 'read').mockReturnValue(late.promise);
+      onTestFinished(() => read.mockRestore());
+    }
+    await row.click();
+    const preview = screen.getByRole('region', {name: 'Version preview'});
+    if (phase === 'cached') {
+      await expect.element(preview.getByRole('heading', {name: 'Sampling, step 3'})).toBeVisible();
+    } else {
+      await expect.element(preview).toBeVisible();
+    }
+    const geometry = readGeometry();
+    await versions.clear!(fixture.id);
+    await expect.element(screen.getByRole('alert')).toBeVisible();
+    await expect.element(preview).not.toBeInTheDocument();
+    await expect.element(screen.getByRole('button', {name: 'Restore this version'})).not.toBeInTheDocument();
+    late.resolve(answer);
+    const paint = createDeferred<void>();
+    requestAnimationFrame(() => paint.resolve());
+    await paint.promise;
+    await vi.waitFor(() => {
+      expect(
+        client
+          .getQueriesData({queryKey: ['history-source', fixture.id]})
+          .every(([, data]) => data === undefined)
+      ).toBe(true);
+    });
+    expect(readGeometry()).toEqual(geometry);
+  }
+);
 
 test('unavailable source and a refused restore keep the draft safe and the panel fixed', async () => {
   const {screen, fixture} = await openHistory(3);
@@ -415,15 +659,24 @@ test('a 320 px sheet truncates long titles and cell names while source scrolls i
  * Helpers.
  */
 
-function HistoryMarker({draft, versionId}: {draft: DraftIdentity; versionId: string | undefined}) {
-  return draft.store.versions !== undefined && (versionId === undefined || versionId === '3') ? (
-    <span aria-label={MARKER_LABEL}>{MARKER_LABEL}</span>
+function HistoryMarker({draft, versionId}: HistoryVersionSlotProps) {
+  return draft.store.versions !== undefined &&
+    (versionId === undefined || versionId === MARKED_VERSION_ID) ? (
+    <HistoryMarkerContents label={TOOLTIP_NOTE} />
   ) : undefined;
 }
 
-async function openHistory(count: number) {
+function HistoryStatus({versionId}: HistoryVersionSlotProps) {
+  return versionId === undefined || versionId === MARKED_VERSION_ID ? (
+    <StatusDot tone="accent" label={MARKER_LABEL} />
+  ) : undefined;
+}
+
+async function openHistory(count: number, slots?: DraftSlots) {
   await resizeViewport(1700);
-  const fixture = await createHistoryDraft(count);
+  const fixture = await (count === HISTORY_CAPACITY
+    ? createHistoryCapacityDraft()
+    : createHistoryDraft(count));
   onTestFinished(async () => {
     await fixture.store.remove(fixture.id);
   });
@@ -431,7 +684,7 @@ async function openHistory(count: number) {
   onTestFinished(() => client.clear());
   const screen = await render(
     <StrictMode>
-      <AppProvider host={fixture.host} queryClient={client}>
+      <AppProvider host={slots === undefined ? fixture.host : {...fixture.host, slots}} queryClient={client}>
         <AppShell currentId={fixture.id}>
           <DraftPage id={fixture.id} />
         </AppShell>
@@ -442,12 +695,14 @@ async function openHistory(count: number) {
   await expect.element(trigger, {timeout: WAIT_MS}).toBeEnabled();
   await trigger.click();
   await expect.element(page.getByRole('heading', {name: 'History', exact: true})).toHaveFocus();
-  return {screen, fixture};
+  return {screen, fixture, client};
 }
 
 function readGeometry() {
-  return ['[data-page-bar]', '[data-history-region]', '[data-history-footer]'].map(selector => {
-    const box = document.querySelector(selector)!.getBoundingClientRect();
-    return {x: box.x, y: box.y, width: box.width, height: box.height};
-  });
+  return ['[data-page-bar]', '[data-panel-header]', '[data-history-region]', '[data-history-footer]'].map(
+    selector => {
+      const box = document.querySelector(selector)!.getBoundingClientRect();
+      return {x: box.x, y: box.y, width: box.width, height: box.height};
+    }
+  );
 }

@@ -5,6 +5,7 @@ import type {NotebookVersion} from '#/types/host.ts';
  */
 
 export type HistoryDates = {
+  readonly clockSamples: readonly string[];
   readonly row: (instant: number) => {
     readonly age: string;
     readonly clock: string;
@@ -24,7 +25,8 @@ export type HistoryDates = {
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
-const DAY_MS = 24 * HOUR_MS;
+const HOURS_PER_DAY = 24;
+const DAY_MS = HOURS_PER_DAY * HOUR_MS;
 const RECENT_DAYS = 7;
 
 /*
@@ -66,6 +68,7 @@ export function createHistoryDates(now: number, locale?: string, timeZone?: stri
     return day.format(instant);
   };
   return {
+    clockSamples: Array.from({length: HOURS_PER_DAY}, (_, hour) => clock.format(now + hour * HOUR_MS)),
     row: (instant: number) => ({
       age: readAge(instant),
       clock: clock.format(instant),
