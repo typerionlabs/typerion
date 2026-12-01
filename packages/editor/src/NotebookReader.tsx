@@ -29,6 +29,7 @@ import type {
   ReaderMarks,
   ReaderRuntime
 } from '#/types/reader.ts';
+import {useChangedInputs} from '#/useChangedInputs.ts';
 import {useNotebookRuntime} from '#/useNotebookRuntime.ts';
 import {css} from '#styled-system/css/index.js';
 import {pageBody} from '#styled-system/recipes/index.js';
@@ -222,6 +223,7 @@ function ReaderSession({
       queryRuntime: queryTable
     })
   );
+  const noteMove = useChangedInputs(runs, source.program.cells, recordedRun);
   const admitted = useRef<ReaderAdmission | undefined>(undefined);
   const [admittedRun, setAdmittedRun] = useState<ReaderRun | undefined>(undefined);
   const runId = readAdmittedRun(admittedRun, frameKey);
@@ -293,12 +295,23 @@ function ReaderSession({
     onReachCell: cellName => reachAdmittedCell(admitted.current, runtimeRef.current, cellName),
     onRunCell: () => void runProgram('all'),
     onStopCell,
-    onControlChange,
+    onControlChange: (cellName, controlId, value) => {
+      onControlChange(cellName, controlId, value);
+      noteMove();
+    },
     onQueryTable: queryRecordedTable,
     onRedrawChart: redrawChart,
     onInspectValue: inspectValue,
-    onPickRows,
-    onMatchRows,
+    onPickRows: (cellName, rowIds) => {
+      const outcome = onPickRows(cellName, rowIds);
+      noteMove();
+      return outcome;
+    },
+    onMatchRows: (cellName, match) => {
+      const outcome = onMatchRows(cellName, match);
+      noteMove();
+      return outcome;
+    },
     onRetry: () => void restartRuntime(),
     onLoadFigure: loadRecordedFigure
   };
