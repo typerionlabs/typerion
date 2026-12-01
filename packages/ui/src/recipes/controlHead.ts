@@ -52,14 +52,20 @@ export const controlHeadRecipe = defineSlotRecipe({
   slots: ['stack', 'root', 'name', 'end', 'toggle'],
   base: {
     stack: CONTROL_STACK,
-    root: CONTROL_HEAD,
-    name: CONTROL_NAME,
+    // An end too wide for its column, such as a range of long numbers beside its Reset, takes a line
+    // of its own below the name, and wraps its Reset under its values, rather than widen the page.
+    root: {...CONTROL_HEAD, flexWrap: 'wrap', _pointerCoarse: {rowGap: 'authorControl.coarseGap'}},
+    // No width of its own, so the end wraps only when it can't fit beside the name at any width.
+    name: {...CONTROL_NAME, flex: '1 1 0'},
     end: {
       display: 'flex',
+      flexWrap: 'wrap',
       alignItems: 'center',
+      justifyContent: 'flex-end',
       gap: 'authorControl.gap',
-      flexShrink: '0',
-      marginInlineStart: 'auto'
+      minWidth: '0',
+      marginInlineStart: 'auto',
+      _pointerCoarse: {rowGap: 'authorControl.coarseReset'}
     },
     // A switch is a label row of its own, its toggle at the row's end, so its name shares a line with
     // the names beside it. On a touch screen the whole row reaches a finger's size past its line.

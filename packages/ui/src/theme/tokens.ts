@@ -749,7 +749,11 @@ export const semanticTokens = defineSemanticTokens({
     authorControl: {
       name: {value: '{spacing.1}'},
       gap: {value: '{spacing.3}'},
-      coarseGap: {value: '{spacing.valueBox.tapBlock}'}
+      coarseGap: {value: '{spacing.valueBox.tapBlock}'},
+      // A Reset wrapped under typed values clears both their reach and its own finger's reach.
+      coarseReset: {
+        value: 'calc({spacing.valueBox.tapBlock} + ({sizes.touchTarget} - {sizes.control.sm}) / 2)'
+      }
     },
     // `caret` is room after a typed value's last digit, where WebKit otherwise draws its caret over it.
     // `tapBlock` and `tapInline` reach a finger's size past its digits.
