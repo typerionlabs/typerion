@@ -28,14 +28,15 @@ export const switchControlRecipe = defineSlotRecipe({
       borderRadius: 'pill',
       backgroundColor: 'toggle.track',
       forcedColorAdjust: 'none',
-      '[data-selected] > &': {backgroundColor: 'accent'},
+      // The native box's own state, so a switch flipped before hydration shows it before its code loads.
+      ':has(input:checked) > &': {backgroundColor: 'accent'},
       '@media (hover: hover)': {
         '[data-hovered] > &': {backgroundColor: 'toggle.track.hover'},
-        '[data-selected][data-hovered] > &': {backgroundColor: 'toggle.track.onHover'}
+        '[data-hovered]:has(input:checked) > &': {backgroundColor: 'toggle.track.onHover'}
       },
       // Forced colors drop the fade, so the system's color for what can't act says so instead.
       '[data-disabled] > &': {opacity: 'disabled', _highContrast: {borderColor: 'text.disabled'}},
-      '[data-disabled][data-selected] > &': {_highContrast: {backgroundColor: 'text.disabled'}},
+      '[data-disabled]:has(input:checked) > &': {_highContrast: {backgroundColor: 'text.disabled'}},
       '[data-focus-visible] > &': {
         outlineWidth: 'focusRing',
         outlineStyle: 'solid',
@@ -57,12 +58,12 @@ export const switchControlRecipe = defineSlotRecipe({
       transitionProperty: 'transform',
       transitionDuration: 'short',
       transitionTimingFunction: 'out',
-      '[data-selected] > * > &': {
+      ':has(input:checked) > * > &': {
         transform: 'translateX(calc({sizes.switch.track.width} - {sizes.switch.track.height}))',
         _highContrast: {backgroundColor: 'onAccent'}
       },
       '[data-disabled] > * > &': {_highContrast: {backgroundColor: 'text.disabled'}},
-      '[data-disabled][data-selected] > * > &': {_highContrast: {backgroundColor: 'surface'}}
+      '[data-disabled]:has(input:checked) > * > &': {_highContrast: {backgroundColor: 'surface'}}
     }
   }
 });
