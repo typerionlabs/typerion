@@ -403,7 +403,7 @@ Use a line to follow daily highs, an area to show accumulated precipitation, or 
 A line joins daily highs in date order, making seasonal changes and short fluctuations visible.
 Map `day` to the horizontal axis and `high` to the vertical axis.
 Use `pick: 'x'` in TypeScript, `pick='x'` in Python or `pick = "x"` in R.
-Drag horizontally to pick a date range, or type dates into the fields above the chart.
+Drag horizontally to pick a date range, or type dates into the fields below the chart.
 
 ```ts {#line-vega read="code output"}
 import {chart} from 'typerion:view';
@@ -689,7 +689,7 @@ A violin shows the estimated distribution of daily highs within each weather kin
 Wider parts mark temperature ranges with greater estimated density.
 Width does not compare the total number of days across kinds.
 Vega-Lite and Altair calculate density by `kind`. ggplot2 uses `geom_violin`.
-Click a legend entry or a kind's button above the chart to pick kinds with the `color` pick.
+Click a legend entry or a kind's button below the chart to pick kinds with the `color` pick.
 
 ```ts {#violins-vega read="code output"}
 import {chart} from 'typerion:view';

@@ -622,7 +622,7 @@ R calculates each bar's start and end.
 
 Rising bars are orange, falling bars are blue, and January's starting bar is gray.
 Read the bar endpoints to compare monthly means.
-Click a bar or use the month buttons above it to pick a month.
+Click a bar or use the month buttons below it to pick a month.
 
 ```ts {#waterfall-vega read="code output"}
 import {chart} from 'typerion:view';
@@ -713,7 +713,7 @@ A funnel counts a smaller subset at each step: all days, dry days, dry days abov
 then clear days within that warm, dry subset.
 Here dry means `rain` is zero, and warm means the daily high exceeds 15 °C.
 In Edit mode, change `15` to `20`, and the dry, warm step falls from 132 days to 100 while the clear step falls only from 22 to 18.
-Click a step or use the buttons above the chart to pick steps.
+Click a step or use the buttons below the chart to pick steps.
 
 ```ts {#funnel-vega read="code output"}
 import {chart} from 'typerion:view';

@@ -402,7 +402,7 @@ Then use separate panels to compare daily highs without overlapping the groups.
 
 Vega-Lite, Altair and ggplot2 count the rows within the chart.
 Matplotlib, Plotly and lattice receive counts calculated before drawing.
-Click a bar or use the buttons above its chart to pick a kind.
+Click a bar or use the buttons below its chart to pick a kind.
 Altair's `color` pick also supports clicking a legend entry.
 
 ```ts {#bars-vega read="code output"}
