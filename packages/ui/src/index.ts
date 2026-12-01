@@ -1,4 +1,4 @@
-export {announce} from '#/announce.ts';
+export {announce, COPY_CONFIRMATION_MS} from '#/feedback.ts';
 export {BrandMark} from '#/BrandMark.tsx';
 export type {BrandMarkProps} from '#/BrandMark.tsx';
 export {Wordmark} from '#/Wordmark.tsx';
@@ -23,7 +23,6 @@ export {ColorPicker} from '#/ColorPicker.tsx';
 export type {ColorPickerProps} from '#/ColorPicker.tsx';
 export {CopyBlock} from '#/CopyBlock.tsx';
 export type {CopyBlockProps} from '#/CopyBlock.tsx';
-export {COPY_CONFIRMATION_MS} from '#/copyFeedback.ts';
 export {DatePicker, DateRangePicker} from '#/DatePicker.tsx';
 export type {DatePickerProps, DateRangePickerProps} from '#/DatePicker.tsx';
 export {DateTimePicker} from '#/DateTimePicker.tsx';
