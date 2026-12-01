@@ -25,7 +25,7 @@ export function EditCopyButton({text}: {readonly text: string}) {
   return (
     <>
       <Button variant="secondary" isPending={copy.isPending} onPress={() => void copy.editCopy()}>
-        <Icon glyph={renameGlyph} size="text" />
+        <Icon glyph={renameGlyph} size="label" />
         Edit a copy
       </Button>
       <CopyProblem problem={copy.problem} />
