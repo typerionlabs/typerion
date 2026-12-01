@@ -1,5 +1,5 @@
 import type {HotkeyChord} from '@tanstack/react-hotkeys';
-import {createElement} from 'react';
+import {createElement, useEffect, useRef, useState} from 'react';
 import {
   Menu as AriaMenu,
   MenuItem as AriaMenuItem,
@@ -19,6 +19,7 @@ import {Icon} from '#/Icon.tsx';
 import type {Glyph} from '#/Icon.tsx';
 import {MenuSectionFace} from '#/MenuSectionFace.tsx';
 import type {MenuSectionFaceProps} from '#/MenuSectionFace.tsx';
+import {useWhenSheetEntered} from '#/sheetEntry.ts';
 import {ShortcutHint} from '#/ShortcutHint.tsx';
 import {computeAriaShortcuts} from '#/shortcuts.ts';
 import {menu} from '#styled-system/recipes/index.js';
@@ -139,6 +140,29 @@ export function MenuSeparator() {
   return <Separator className={menu().separator} />;
 }
 
-export function MenuTrigger(props: MenuTriggerProps) {
-  return <AriaMenuTrigger {...props} />;
+/** Inside a sheet still sliding in, a press opens the menu once the sheet has arrived. */
+export function MenuTrigger({isOpen, defaultOpen = false, onOpenChange, ...props}: MenuTriggerProps) {
+  const whenSheetEntered = useWhenSheetEntered();
+  const [isOwnOpen, setIsOwnOpen] = useState(defaultOpen);
+  const pendingOpen = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => () => pendingOpen.current?.(), []);
+  return (
+    <AriaMenuTrigger
+      {...props}
+      isOpen={isOpen ?? isOwnOpen}
+      onOpenChange={isNextOpen => {
+        pendingOpen.current?.();
+        pendingOpen.current = undefined;
+        if (!isNextOpen) {
+          setIsOwnOpen(false);
+          onOpenChange?.(false);
+          return;
+        }
+        pendingOpen.current = whenSheetEntered(() => {
+          setIsOwnOpen(true);
+          onOpenChange?.(true);
+        });
+      }}
+    />
+  );
 }
