@@ -15,7 +15,7 @@ import {PAGE_RECORDER} from '@typerionlabs/runtime/page-recorder';
 import type {RecordedPage} from '@typerionlabs/runtime/page-recorder';
 import {readRecordedView} from '@typerionlabs/runtime/recording';
 import type {RecordedViewIdentity} from '@typerionlabs/runtime/recording';
-import {EARLY_INPUT_SCRIPT, LOCALE_PENDING_SCRIPT, THEME_SCRIPT} from '@typerionlabs/ui';
+import {EARLY_INPUT_SCRIPT, FONT_PRELOADS, LOCALE_PENDING_SCRIPT, THEME_SCRIPT} from '@typerionlabs/ui';
 import {createRoot} from 'react-dom/client';
 import {renderToString} from 'react-dom/server';
 
@@ -139,6 +139,11 @@ function writeDocument(host: string, data: IslandData): string {
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     '<title>Reader island</title>',
     '<link rel="stylesheet" href="/src/index.css">',
+    // As every app's root does. Without it the faces swap in once loaded, over fallbacks whose widths
+    // differ where Arial isn't installed, and move the text after a live value.
+    ...FONT_PRELOADS.map(
+      href => `<link rel="preload" as="font" type="font/woff2" crossorigin="anonymous" href="${href}">`
+    ),
     `<script>${THEME_SCRIPT}</script>`,
     `<script>${EARLY_INPUT_SCRIPT}</script>`,
     `<script>${LOCALE_PENDING_SCRIPT}</script>`,

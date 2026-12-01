@@ -351,6 +351,20 @@ test('a control changed and changed back before the island is live leaves every 
   await expect(laterOutput(page)).not.toHaveAttribute('aria-describedby');
 });
 
+test('an arrow pressed on a slider as the notebook starts is kept, once', async ({page}) => {
+  await openIsland(page);
+  await expect.poll(() => readHostRenders(page)).toBeGreaterThan(0);
+  const strength = page.getByRole('slider', {name: 'Strength', exact: true});
+
+  await strength.focus();
+  await page.keyboard.press('ArrowRight');
+
+  await waitForLiveIsland(page);
+  await expect(strength).toBeFocused();
+  await expect(strength).toHaveValue('11');
+  await expectSummary(page, 'milo: 3 cups at 11, Medium Kenya, hot');
+});
+
 test('a keyboard reader tabs into the island before it is live and moves a slider that works once live', async ({
   page
 }) => {
