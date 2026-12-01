@@ -21,7 +21,7 @@ import type {
   SaveAnswer
 } from '#/types/host.ts';
 import {checkHasCaptureIntervalPassed, checkShouldCaptureVersion} from '#/versionCapture.ts';
-import {assertNotebookVersionLimit, MAX_NOTEBOOK_VERSIONS} from '#/versionLimit.ts';
+import {assertNotebookVersionLimit, BROWSER_NOTEBOOK_VERSIONS} from '#/versionLimit.ts';
 // Readers validate options without loading the write-only thinning policy.
 import type {thinNotebookVersions} from '#/versionThinning.ts';
 import {computeNotebookHistoryDigest} from '#/versionTransfer.ts';
@@ -154,7 +154,7 @@ type Marker = 'none' | 'pending' | 'retired' | 'unreadable';
  * @sideEffect Holds this page's recovery lock.
  */
 export function createBrowserStore({
-  versionLimit = MAX_NOTEBOOK_VERSIONS
+  versionLimit = BROWSER_NOTEBOOK_VERSIONS
 }: {readonly versionLimit?: number} = {}): NotebookStore {
   assertNotebookVersionLimit(versionLimit);
   // Every tab hears a change on the channel, this one included, so it's the only notice.
