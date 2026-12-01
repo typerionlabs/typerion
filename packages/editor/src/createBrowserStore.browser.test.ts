@@ -9,7 +9,7 @@ import {createDraftSaver} from '#/draftSaver.ts';
 import type {SaveState} from '#/draftSaver.ts';
 import {StoreRefusal} from '#/storeRefusal.ts';
 import {AUTOMATIC_VERSION_INTERVAL_MS} from '#/versionCapture.ts';
-import {MAX_NOTEBOOK_VERSIONS} from '#/versionLimit.ts';
+import {BROWSER_NOTEBOOK_VERSIONS, MAX_NOTEBOOK_VERSIONS} from '#/versionLimit.ts';
 import {computeNotebookHistoryDigest} from '#/versionTransfer.ts';
 
 /*
@@ -332,7 +332,7 @@ test('listing reads only metadata records and loads source only on demand', asyn
   expect(counts).toEqual({metadataReads: 1, metadata: MAX_NOTEBOOK_VERSIONS, source: 1});
 });
 
-test.each([undefined, 50])(
+test.each([undefined, MAX_NOTEBOOK_VERSIONS])(
   'the %s cap suppresses identical consecutive source and preserves the saved token',
   async versionLimit => {
     const store = createBrowserStore({versionLimit});
@@ -347,7 +347,7 @@ test.each([undefined, 50])(
   }
 );
 
-test.each([undefined, 50])(
+test.each([undefined, MAX_NOTEBOOK_VERSIONS])(
   'the %s cap thins metadata and source together, retaining the newest eight',
   async versionLimit => {
     const store = createBrowserStore({versionLimit});
@@ -359,7 +359,7 @@ test.each([undefined, 50])(
       });
     }
     const versions = await readVersionValue(store.versions!.list(id));
-    expect(versions).toHaveLength(versionLimit ?? MAX_NOTEBOOK_VERSIONS);
+    expect(versions).toHaveLength(versionLimit ?? BROWSER_NOTEBOOK_VERSIONS);
     expect(versions[0].id).toBe('1');
     expect(versions.slice(-8).map(row => row.id)).toEqual(['53', '54', '55', '56', '57', '58', '59', '60']);
     expect(await readVersionValue(store.versions!.read(id, '2'))).toBeUndefined();
@@ -836,7 +836,7 @@ test('revert lineage may name a source removed by the same operations thinning',
   const store = createBrowserStore();
   const {id, version} = await store.create(readNotebookFile(ORIGINAL).notebook!);
   vi.spyOn(Date, 'now').mockReturnValue(1_000);
-  for (const index of Array.from({length: MAX_NOTEBOOK_VERSIONS}, (_, index) => index)) {
+  for (const index of Array.from({length: BROWSER_NOTEBOOK_VERSIONS}, (_, index) => index)) {
     await store.versions!.capture(id, notebookText(String(index)), version, {reason: 'other-writer'});
   }
   const selected = await readVersionValue(store.versions!.read(id, '2'));

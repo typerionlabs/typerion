@@ -14,7 +14,7 @@ export {
   checkIsSameVersionContent,
   checkShouldCaptureVersion
 } from '#/versionCapture.ts';
-export {MAX_NOTEBOOK_VERSIONS} from '#/versionLimit.ts';
+export {BROWSER_NOTEBOOK_VERSIONS, MAX_NOTEBOOK_VERSIONS} from '#/versionLimit.ts';
 export {thinNotebookVersions} from '#/versionThinning.ts';
 export type {NotebookVersionContent} from '#/versionCapture.ts';
 export {computeNotebookHistoryDigest} from '#/versionTransfer.ts';
