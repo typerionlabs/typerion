@@ -1,7 +1,18 @@
 import '#/index.css';
 import {expect, test} from 'vitest';
+import {commands} from 'vitest/browser';
 
-import {FONT_FACES} from '#/theme/fontFaces.ts';
+import {FONT_FACES, FONT_STACKS, listWebFaces, parseRanges} from '#/theme/fontFaces.ts';
+
+/*
+ * Types.
+ */
+
+declare module 'vitest/browser' {
+  interface BrowserCommands {
+    readFontCharacters: (file: string) => Promise<string>;
+  }
+}
 
 /*
  * Constants.
@@ -25,6 +36,22 @@ const FALLBACK_FAMILY = /^(.+) Fallback (.+)$/;
 
 /** Linux's usual Arial, with Arial's letter widths, so a face sized from Arial fits it too. */
 const LINUX_ARIAL = /local\('Liberation Sans( Bold)?'\)/;
+
+/** Basic Latin's and Latin-1's printable characters, less the invisible soft hyphen. */
+const LATIN_CHARACTERS = [...range(0x21, 0x7e), ...range(0xa1, 0xff)]
+  .filter(codePoint => codePoint !== 0xad)
+  .map(codePoint => String.fromCodePoint(codePoint));
+
+/**
+ * Punctuation, currency, arrows, maths, scripts, fractions and Greek an author may put in a heading.
+ * Each is one UTF-16 unit, so splitting keeps every character whole.
+ */
+const SYMBOL_CHARACTERS = '‘’‚“”„–—…•†‡′″‹›⁄‰€™←↑→↓↔−±×÷≤≥≠≈√∞∑∂∫∆⁰⁴⁵⁶⁷⁸⁹₀₁₂₃⅛αβγδπσΔΩ'.split('');
+
+/** Michroma glyphs that read as other text, such as `%` as "o/o". */
+const MISREAD_CHARACTERS = ['%', '°', '¢', '€', '¼', '½', '¾'];
+
+const DISPLAY_FILE = 'michroma-latin-400.woff2';
 
 /*
  * Tests.
@@ -70,6 +97,45 @@ test('every fallback sized from Arial also names Linux’s Arial, so a Linux pag
   }
 });
 
+test('each font file draws exactly the characters its family declares', async () => {
+  for (const {file, characters} of listWebFaces()) {
+    expect(await commands.readFontCharacters(file), file).toBe(characters);
+  }
+});
+
+test('a heading draws each character in Michroma, or as body text where Michroma lacks it or misdraws it', async () => {
+  const michromaCharacters = parseRanges(await commands.readFontCharacters(DISPLAY_FILE));
+  const michroma = new FontFace(
+    'Michroma own file',
+    `url(${new URL(`../../fonts/${DISPLAY_FILE}`, import.meta.url).href})`
+  );
+  document.fonts.add(await michroma.load());
+  const characters = [...LATIN_CHARACTERS, ...SYMBOL_CHARACTERS];
+  // A system face the device lacks fails its load, and the rest still load.
+  await Promise.allSettled(
+    [FONT_STACKS.display, FONT_STACKS.body].map(stack =>
+      document.fonts.load(`${SAMPLE_SIZE_PX}px ${stack}`, characters.join(''))
+    )
+  );
+  await document.fonts.ready;
+
+  const misdrawn = characters.filter(character => {
+    const codePoint = character.codePointAt(0) ?? 0;
+    const isMichromaGlyph =
+      !MISREAD_CHARACTERS.includes(character) &&
+      michromaCharacters.some(([first, last]) => codePoint >= first && codePoint <= last);
+    const expected = isMichromaGlyph ? "'Michroma own file'" : FONT_STACKS.body;
+    const font = `400 ${SAMPLE_SIZE_PX}px`;
+    return (
+      measureText(character, `${font} ${FONT_STACKS.display}`).width !==
+      measureText(character, `${font} ${expected}`).width
+    );
+  });
+  document.fonts.delete(michroma);
+
+  expect(misdrawn).toEqual([]);
+});
+
 /*
  * Helpers.
  */
@@ -79,11 +145,23 @@ test('every fallback sized from Arial also names Linux’s Arial, so a Linux pag
  * @sideEffect Adds a line to the page and removes it.
  */
 function measureSample(family: string, font: string): DOMRect {
+  return measureText(SAMPLE, `${font} '${family}'`);
+}
+
+/**
+ * The box `text` takes on one line in the CSS `font` shorthand, at the line height the fonts ask for.
+ * @sideEffect Adds a line to the page and removes it.
+ */
+function measureText(text: string, font: string): DOMRect {
   const line = document.createElement('span');
-  line.textContent = SAMPLE;
-  Object.assign(line.style, {display: 'inline-block', whiteSpace: 'nowrap', font: `${font} '${family}'`});
+  line.textContent = text;
+  Object.assign(line.style, {display: 'inline-block', whiteSpace: 'nowrap', font});
   document.body.append(line);
   const box = line.getBoundingClientRect();
   line.remove();
   return box;
+}
+
+function range(first: number, last: number): number[] {
+  return Array.from({length: last - first + 1}, (_, step) => first + step);
 }

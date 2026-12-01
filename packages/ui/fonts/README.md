@@ -10,6 +10,13 @@ pyftsubset <original>.woff2 --unicodes="$U" --layout-features+=tnum --flavor=wof
 The range covers Latin-1, Greek, punctuation, super- and subscripts, arrows, maths operators and the
 few symbols the site uses. A character outside it falls back to the system font on its own.
 
+Each family's subset draws fewer characters than that range, and `FILE_CHARACTERS` in
+`src/theme/fontFaces.ts` lists what each file really draws. `fontFaces.test.ts` reads every file's
+`cmap` against it, so update both together after a new subset. Michroma lacks many symbols, Greek
+among them, and draws `%`, `°`, `¢`, `€`, `¼`, `½` and `¾` as other text, such as `%` as "o/o". Its face's
+`unicode-range` leaves those out, and the display stack's `Michroma Supplement` family draws them
+from Typerion Sans files the page already loads, or from Typerion Sans's own system fallbacks.
+
 Typerion Sans is Nebula Sans with its family names renamed in the `name` table, since the SIL Open
 Font License forbids a modified version from using its Reserved Font Names, Nebula and Source. Its
 copyright notice is kept, and `LICENSE-NebulaSans.txt` and `OFL-Michroma.txt` apply.
