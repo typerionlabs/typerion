@@ -121,9 +121,9 @@ for three days. Linux jobs cache Bun packages, version-keyed Playwright browsers
 and verifies the asset cache, including IPython's pinned dependency closure. Shards use `fill`
 mode so new allowlisted requests can fill missing entries without weakening content-pin checks.
 
-Only preparation contacts apt mirrors, and only on a system-package cache miss. It runs Playwright's
-own dependency command in apt's download-only mode, with the same `--no-install-recommends` package
-set as an install. It installs neither system packages nor browsers. The cache key includes the
+Preparation contacts apt mirrors only on a system-package cache miss. It runs Playwright's own
+dependency command in apt's download-only mode, with the same `--no-install-recommends` package set
+as an install. It installs neither system packages nor browsers. The cache key includes the
 Playwright version, runner OS and architecture, image OS and version, and a sorted installed-package
 fingerprint. Image identity changes invalidate the cache even when package versions stay the same.
 An image without missing packages still saves a manifest, so later jobs can distinguish an empty
@@ -134,11 +134,14 @@ make every index-refresh error fatal and keep preparation download-only.
 [Acquire options](https://manpages.ubuntu.com/manpages/noble/en/man5/apt.conf.5.html)
 retry each failed fetch three times and force IPv4 because the failed runner connections used IPv6.
 An unsuccessful refresh fails preparation before installation can use a stale index.
-Test jobs require an exact cache hit, verify every archive's checksum, copy the archives into apt's
-store and install the local files with `--no-download --no-install-recommends --no-remove`.
-Apt resolves dependencies among those files and installed packages. A missing dependency fails
-instead of reaching a mirror. Playwright's `install-deps --dry-run` then verifies the installed set.
-Browser binaries install separately, without `--with-deps`. No test job falls back to apt mirrors.
+On an exact cache hit, test jobs verify every archive's checksum, copy the archives into apt's store
+and install the local files with `--no-download --no-install-recommends --no-remove`.
+Apt resolves dependencies among those files and installed packages. A missing dependency or corrupt
+archive fails instead of reaching a mirror. On a cache miss, a test job emits a warning naming the
+missing key, then installs from the mirrors with preparation's fatal index refresh, three fetch
+retries and IPv4 policy. This fallback keeps a cache-visibility failure from blocking every shard.
+Playwright's `install-deps --dry-run` verifies the installed set on either path.
+Browser binaries install separately, without `--with-deps`.
 
 Chromium uses a certificate-pinned local
 proxy to preserve browser caching. WebKit uses context routing: Linux WebKit does not honor

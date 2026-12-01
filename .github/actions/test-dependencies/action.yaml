@@ -48,7 +48,6 @@ runs:
       with:
         path: ~/.cache/playwright-system
         key: playwright-system-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}-${{ steps.system.outputs.image }}
-        fail-on-cache-miss: ${{ inputs.warm != 'true' }}
     # apt-get(8): download-only leaves the preparation job's packages unchanged.
     # apt.conf(5): Acquire::Retries retries failed files, and Acquire::ForceIPv4 avoids the runner's
     # failed IPv6 routes. Error-Mode is apt-get(8)'s --error-on=any, so stale indexes cannot hide errors.
@@ -85,7 +84,7 @@ runs:
       with:
         path: ~/.cache/playwright-system
         key: ${{ steps.system-cache.outputs.cache-primary-key }}
-    - if: inputs.browsers == 'true'
+    - if: inputs.browsers == 'true' && steps.system-cache.outputs.cache-hit == 'true'
       shell: bash
       name: Install browser system packages offline
       run: |
@@ -96,6 +95,25 @@ runs:
           # apt-get(8)'s --no-download reads its archive store even when given local package paths.
           sudo cp "$cache"/*.deb /var/cache/apt/archives/
           sudo apt-get install -y --no-download --no-install-recommends --no-remove "$cache"/*.deb
+        fi
+        bun x --no-install playwright install-deps --dry-run chromium webkit
+      working-directory: apps/local
+    - if: inputs.browsers == 'true' && steps.system-cache.outputs.cache-hit != 'true'
+      name: Install browser system packages after a cache miss
+      shell: bash
+      env:
+        SYSTEM_CACHE_KEY: ${{ steps.system-cache.outputs.cache-primary-key }}
+      run: |
+        echo "::warning::Browser system package cache miss for key '$SYSTEM_CACHE_KEY'. Falling back to apt mirrors."
+        config=/etc/apt/apt.conf.d/99typerion-install
+        trap 'sudo rm -f "$config"' EXIT
+        printf '%s\n' \
+          'APT::Update::Error-Mode "any";' \
+          'Acquire::Retries "3";' \
+          'Acquire::ForceIPv4 "true";' | sudo tee "$config"
+        if ! bun x --no-install playwright install-deps chromium webkit; then
+          echo "::error::Browser system package fallback failed. A fresh package index and every required package must be available."
+          exit 1
         fi
         bun x --no-install playwright install-deps --dry-run chromium webkit
       working-directory: apps/local
