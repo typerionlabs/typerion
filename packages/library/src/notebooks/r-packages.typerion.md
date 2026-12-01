@@ -6,12 +6,12 @@ preview: "kinds"
 ---
 
 <!-- cell intro -->
-Load browser-built R packages with `library()` without an install command.
-These examples assume you know R and how to read another cell's exports with `cell.name::export`.
-Choose **Edit a copy** and run the `weekdays` cell to see mean rainfall for each weekday.
+Load browser-built R packages with `library()` or a call such as `lubridate::wday`, without an install command.
+Typerion manages installation and the lock, so it refuses `install.packages` and `webr::install`.
+Choose **Edit a copy** to change and run any cell below.
 
-The examples use a sample of Seattle weather for 2025 in the `days` data cell.
-Its `rain` column contains daily rainfall in millimeters. The figures describe this sample, not a typical year.
+The `days` data cell holds Seattle's weather for every day of 2025, from Open-Meteo's historical archive [@openMeteo].
+Its `rain` column contains daily rainfall in millimeters. The figures describe 2025, not a typical year.
 
 ```csv {#days key=day set=kind read=""}
 day,high,rain,kind
@@ -399,7 +399,7 @@ round(tapply(days$rain, weekday, mean), 1)
 ```
 
 <!-- cell kinds-intro -->
-## Use package results
+## Group rows with dplyr
 
 `dplyr` groups the same weather rows by `kind`: wet, cloudy, clear or snow.
 The `kinds` cell prints each category's day count and average daily high temperature.
@@ -421,21 +421,17 @@ barplot(counts$days, names.arg = counts$kind, xlab = "Kind", ylab = "Days",
 ```
 
 <!-- cell columns-intro -->
-## Package differences
-
-### R dependencies and browser builds
+## Dependencies and browser builds
 
 Loading `dplyr` also loads the packages it depends on. Those dependencies need browser builds too.
-Base R functions, including `barplot`, need no package installation.
 
 ## Limits
 
-The two examples above load successfully. The `columns` cell below intentionally shows what happens
+The `columns` cell below shows what happens
 when a browser build is missing: webR's package repository does not provide `arrow`.
 The error names `arrow`, and `arrow_table` never runs.
 
 A package that wraps compiled code needs a browser build before an R cell can use it.
-Choose a package or version with an available browser build to continue.
 
 ```r {#columns read="code output"}
 library(arrow)
@@ -450,5 +446,12 @@ After packages load in Edit mode, the notebook's lock records their version pins
 Later runs use those pins and check downloaded packages against the hashes.
 If a pinned build is unavailable, the cell stops with a package error.
 
-Use `library(lubridate)` or `lubridate::wday` to load a package.
-Typerion manages installation and the lock, so it refuses `install.packages` and `webr::install`.
+```bibtex {.references}
+@misc{openMeteo,
+  author = {{Open-Meteo}},
+  title = {Historical Weather API},
+  year = {2026},
+  url = {https://open-meteo.com/en/docs/historical-weather-api},
+  license = {CC BY 4.0}
+}
+```

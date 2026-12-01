@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "notebookHash": "b0e9d74ea28c2b3c0d67ade5998baf7360cdb9e6deb56ecc8840d36a7f930f07",
-  "frameCssHash": "44df0da1753ef0bf888fcf64fb0f6e786a8937375d099f12abd98215385fc286",
+  "notebookHash": "34117d49fddb07291f3a9d0add312c349ae105ca520d149e3e689802b3edb2a8",
+  "frameCssHash": "f1b218b3af1db688a287d4a6296870e465060b4c2202e08d3854f978d5572cd6",
   "cells": [
     [
       "days",
@@ -244,7 +244,22 @@
             {
               "fromWidth": 200,
               "height": 99.422,
-              "slope": 0.42858
+              "slope": 0.42856
+            },
+            {
+              "fromWidth": 532,
+              "height": 241.703,
+              "slope": 2.14453
+            },
+            {
+              "fromWidth": 536,
+              "height": 250.281,
+              "slope": -1.28516
+            },
+            {
+              "fromWidth": 540,
+              "height": 245.141,
+              "slope": 0.42859
             },
             {
               "fromWidth": 696,
