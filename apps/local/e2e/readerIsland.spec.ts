@@ -215,17 +215,18 @@ test('a slider dragged before the island is live, and still held as it goes live
   const code = await openHeldIsland(page);
   const strength = page.getByRole('slider', {name: 'Strength', exact: true});
   const box = await readBox(strength);
-  await page.mouse.move(box.x + box.width * 0.5, box.y + box.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(box.x + box.width * 0.75, box.y + box.height / 2, {steps: 4});
+  const pointer = await holdPointer(page);
+  const y = box.y + box.height / 2;
+  await pointer.down(box.x + box.width * 0.5, y);
+  await pointer.move(box.x + box.width * 0.75, y);
   const early = await strength.inputValue();
   expect(early).not.toBe('10');
   await watchValues(page, [strength]);
 
   await goLive(page, code);
   await expect(strength).toHaveValue(early);
-  await page.mouse.move(box.x + box.width * 0.9, box.y + box.height / 2, {steps: 4});
-  await page.mouse.up();
+  await pointer.move(box.x + box.width * 0.9, y);
+  await pointer.up();
   const final = await strength.inputValue();
 
   expect(Number(final)).toBeGreaterThan(Number(early));
@@ -239,7 +240,7 @@ test('a number typed before the island is live is the number it runs with, and k
 }) => {
   const code = await openHeldIsland(page);
   const cups = page.getByRole('textbox', {name: 'Cups, typed', exact: true});
-  await cups.click();
+  await press(cups);
   await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.type('7');
   await watchValues(page, [cups]);
@@ -257,7 +258,7 @@ test('a number typed before the island is live is the number it runs with, and k
 test('text typed before the island is live is the text it runs with, and keeps its focus', async ({page}) => {
   const code = await openHeldIsland(page);
   const name = page.getByRole('textbox', {name: 'Name', exact: true});
-  await name.click();
+  await press(name);
   await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.type('ada');
   await watchValues(page, [name]);
@@ -274,7 +275,7 @@ test('text typed before the island is live is the text it runs with, and keeps i
 test('a switch flipped before the island is live shows it at once and runs with it', async ({page}) => {
   const code = await openHeldIsland(page);
   const iced = page.getByRole('switch', {name: 'Iced', exact: true});
-  await page.getByText('Iced', {exact: true}).click();
+  await pressLabel(page, 'Iced');
   await expect(iced).toBeChecked();
   await watchValues(page, [iced]);
 
@@ -303,7 +304,7 @@ test('a menu choice made before the island is live is the choice it runs with', 
 test('a pill picked before the island is live is the pick it runs with', async ({page}) => {
   const code = await openHeldIsland(page);
   const dark = page.getByRole('radio', {name: 'Dark', exact: true});
-  await page.getByRole('radio', {name: 'Dark', exact: true}).click();
+  await pressLabel(page, 'Dark');
   await expect(dark).toBeChecked();
   await watchValues(page, [dark]);
 
@@ -321,8 +322,8 @@ test('several controls changed before the island is live each keep their change,
   await strength.focus();
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowRight');
-  await page.getByRole('radio', {name: 'Light', exact: true}).click();
-  await page.getByText('Iced', {exact: true}).click();
+  await pressLabel(page, 'Light');
+  await pressLabel(page, 'Iced');
   await page.getByRole('combobox', {name: 'Origin', exact: true}).selectOption('Yemen');
 
   await goLive(page, code);
@@ -336,10 +337,10 @@ test('a control changed and changed back before the island is live leaves every 
   page
 }) => {
   const code = await openHeldIsland(page);
-  await page.getByText('Iced', {exact: true}).click();
-  await page.getByText('Iced', {exact: true}).click();
-  await page.getByRole('radio', {name: 'Dark', exact: true}).click();
-  await page.getByRole('radio', {name: 'Medium', exact: true}).click();
+  await pressLabel(page, 'Iced');
+  await pressLabel(page, 'Iced');
+  await pressLabel(page, 'Dark');
+  await pressLabel(page, 'Medium');
 
   await goLive(page, code);
   await waitForRuntimeIdle(page);
@@ -380,7 +381,7 @@ test('a keyboard reader tabs into the island before it is live and moves a slide
 test('with reduced motion, nothing in the island animates as a flip made early goes live', async ({page}) => {
   await page.emulateMedia({reducedMotion: 'reduce'});
   const code = await openHeldIsland(page);
-  await page.getByText('Iced', {exact: true}).click();
+  await pressLabel(page, 'Iced');
   await page.evaluate(() => {
     const running: string[] = [];
     (window as IslandWindow).islandValues = running;
@@ -465,7 +466,7 @@ test('a Python cell the reader has not reached keeps its recorded result, flagge
   const requests = watchRequests(page);
   const code = await openHeldIsland(page);
   const cups = page.getByRole('textbox', {name: 'Cups, typed', exact: true});
-  await cups.click();
+  await press(cups);
   await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.type('7');
   await page.keyboard.press('Tab');
@@ -890,4 +891,71 @@ function watchConsoleErrors(page: Page): string[] {
   });
   page.on('pageerror', error => errors.push(error.message));
   return errors;
+}
+
+/** How many moves a drag takes between its ends, enough for a browser to follow it. */
+const DRAG_STEPS = 4;
+
+/**
+ * The project's own pointer, held down across steps: a finger on a touch screen, through the DevTools
+ * protocol's touch events, and a mouse elsewhere.
+ */
+async function holdPointer(page: Page): Promise<{
+  readonly down: (x: number, y: number) => Promise<void>;
+  readonly move: (x: number, y: number) => Promise<void>;
+  readonly up: () => Promise<void>;
+}> {
+  if (test.info().project.use.hasTouch !== true) {
+    return {
+      down: async (x, y) => {
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+      },
+      move: (x, y) => page.mouse.move(x, y, {steps: DRAG_STEPS}),
+      up: () => page.mouse.up()
+    };
+  }
+  const session = await page.context().newCDPSession(page);
+  const at = {x: 0, y: 0};
+  const touch = async (
+    type: 'touchStart' | 'touchMove' | 'touchEnd',
+    x: number,
+    y: number
+  ): Promise<void> => {
+    await session.send('Input.dispatchTouchEvent', {type, touchPoints: type === 'touchEnd' ? [] : [{x, y}]});
+    at.x = x;
+    at.y = y;
+  };
+  return {
+    down: (x, y) => touch('touchStart', x, y),
+    move: async (x, y) => {
+      const from = {...at};
+      for (let step = 1; step <= DRAG_STEPS; step++) {
+        await touch(
+          'touchMove',
+          from.x + ((x - from.x) * step) / DRAG_STEPS,
+          from.y + ((y - from.y) * step) / DRAG_STEPS
+        );
+      }
+    },
+    up: () => touch('touchEnd', at.x, at.y)
+  };
+}
+
+/**
+ * Presses a control as the project's pointer does: a tap on a touch screen, where a label's reach past
+ * its face takes the finger, and a click elsewhere.
+ * @sideEffect Presses `target`.
+ */
+async function press(target: Locator): Promise<void> {
+  if (test.info().project.use.hasTouch === true) {
+    await target.tap();
+    return;
+  }
+  await target.click();
+}
+
+/** @sideEffect Presses the label that names `name`, which a switch or a pill is, as a person does. */
+async function pressLabel(page: Page, name: string): Promise<void> {
+  await press(page.locator('[data-reader-island] label').filter({hasText: new RegExp(`^${name}$`)}));
 }
