@@ -31,7 +31,8 @@ export const DESKTOP = {name: 'desktop', use: CHROMIUM};
 export const BUILT_APP_SPECS = [
   '**/largeNotebook.spec.ts',
   '**/firstLoad.spec.ts',
-  '**/dialogPreparation.spec.ts'
+  '**/dialogPreparation.spec.ts',
+  '**/partLoading.spec.ts'
 ];
 
 /** Runs only with the shared runtime files origin set, on a config of its own. */

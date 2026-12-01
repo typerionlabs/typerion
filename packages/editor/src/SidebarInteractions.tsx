@@ -1,6 +1,6 @@
-import {createLazyPart, useLazyPart, useMediaQuery} from '@typerionlabs/ui';
+import {createLazyPart, useMediaQuery, useNeededPart} from '@typerionlabs/ui';
 import {SIDEBAR_WIDTH} from '@typerionlabs/ui/sidebar-sizing';
-import {useEffect, useState} from 'react';
+import {useEffect} from 'react';
 
 import {connectSidebarPeek} from '#/lib/sidebarPeek.ts';
 import {clampSidebarWidth, computeShouldCollapseSidebar} from '#/lib/sidebarPreference.ts';
@@ -18,10 +18,7 @@ import {
  * Constants.
  */
 
-/**
- * A handle that fails to load, as on a page left open across a deploy, is left out until the sidebar next
- * shows, rather than taking the page down with it.
- */
+/** A handle that fails to load is left out until the sidebar next shows. */
 const RESIZE_HANDLE = createLazyPart(() =>
   import('@typerionlabs/ui/resize-handle').then(module => module.ResizeHandle)
 );
@@ -43,12 +40,7 @@ export function SidebarInteractions({
   const width = useAppSelector(selectSidebarWidth);
   const isShown = useAppSelector(selectIsSidebarShown);
   const canHover = useMediaQuery('(hover: hover) and (pointer: fine)');
-  const isWanted = isShown && canHover;
-  const [hasFailed, setHasFailed] = useState(false);
-  if (hasFailed && !isWanted) {
-    setHasFailed(false);
-  }
-  const {loaded: ResizeHandle} = useLazyPart(RESIZE_HANDLE, isWanted && !hasFailed, () => setHasFailed(true));
+  const {loaded: ResizeHandle} = useNeededPart(RESIZE_HANDLE, isShown && canHover);
   useEffect(() => {
     dispatch(sidebarPeekClosed());
   }, [currentId, dispatch]);

@@ -1,6 +1,7 @@
 import {useHotkey} from '@tanstack/react-hotkeys';
 import {QueryClientProvider, useQuery} from '@tanstack/react-query';
 import type {QueryClient} from '@tanstack/react-query';
+import {createLazyPart, useNeededPart} from '@typerionlabs/ui';
 import {readKeyboardPlatform} from '@typerionlabs/ui/keyboard-platform';
 import {
   createContext,
@@ -69,6 +70,14 @@ type SettingsPreparation = {
  */
 
 export const AppContext = createContext<AppContextValue | undefined>(undefined);
+
+/** The app's dialogs, out of the first load. One whose code fails closes, and opening it asks again. */
+const SHORTCUTS_DIALOG = createLazyPart(() =>
+  import('#/ShortcutsDialog.tsx').then(module => module.ShortcutsDialog)
+);
+const SETTINGS_DIALOG = createLazyPart(() =>
+  import('#/SettingsDialog.tsx').then(module => module.SettingsDialog)
+);
 
 /*
  * Components.
@@ -139,6 +148,19 @@ export function AppProvider({
 /*
  * Hooks.
  */
+
+/**
+ * Loads `part` once `shouldPrepare`, ahead of a press. A failure here says nothing: the press that wants
+ * the part tries again and says so.
+ * @sideEffect Loads the part.
+ */
+function usePreparedPart(part: {readonly load: () => Promise<unknown>}, shouldPrepare: boolean): void {
+  useEffect(() => {
+    if (shouldPrepare) {
+      part.load().catch(() => undefined);
+    }
+  }, [part, shouldPrepare]);
+}
 
 /** @throws Outside the page's `AppProvider`. */
 export function useApp(): AppContextValue {
@@ -270,17 +292,11 @@ function ShortcutsLayer({shouldPrepare}: {readonly shouldPrepare: boolean}) {
   const isOpen = useAppSelector(selectIsShortcutsOpen);
   const hasOpened = useAppSelector(selectHasOpenedShortcuts);
   const dispatch = useAppDispatch();
-  const code = useQuery({
-    queryKey: ['shortcuts-dialog-code'],
-    queryFn: () => import('#/ShortcutsDialog.tsx'),
-    enabled: shouldPrepare || hasOpened,
-    staleTime: Number.POSITIVE_INFINITY,
-    retry: false
+  usePreparedPart(SHORTCUTS_DIALOG, shouldPrepare);
+  const {loaded: ShortcutsDialog} = useNeededPart(SHORTCUTS_DIALOG, hasOpened, {
+    attempt: isOpen,
+    onFailed: () => dispatch(shortcutsClosed())
   });
-  if (code.isError && isOpen) {
-    throw code.error;
-  }
-  const ShortcutsDialog = code.data?.ShortcutsDialog;
   if (ShortcutsDialog === undefined) {
     return undefined;
   }
@@ -304,17 +320,11 @@ function SettingsLayer({sections, loadSections, shouldPrepare}: SettingsPreparat
     shouldPrepare: shouldPrepare || hasOpened,
     isOpen
   });
-  const code = useQuery({
-    queryKey: ['settings-dialog-code'],
-    queryFn: () => import('#/SettingsDialog.tsx'),
-    enabled: shouldPrepare || hasOpened,
-    staleTime: Number.POSITIVE_INFINITY,
-    retry: false
+  usePreparedPart(SETTINGS_DIALOG, shouldPrepare);
+  const {loaded: SettingsDialog} = useNeededPart(SETTINGS_DIALOG, hasOpened, {
+    attempt: isOpen,
+    onFailed: () => dispatch(settingsClosed())
   });
-  if (code.isError && isOpen) {
-    throw code.error;
-  }
-  const SettingsDialog = code.data?.SettingsDialog;
   if (SettingsDialog === undefined || (loadSections !== undefined && prepared === undefined)) {
     return undefined;
   }

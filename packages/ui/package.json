@@ -11,6 +11,7 @@
     ".": "./src/index.ts",
     "./history-glyph": "./src/historyGlyph.tsx",
     "./keyboard-platform": "./src/keyboardPlatform.ts",
+    "./late-code": "./src/lateCode.ts",
     "./palette": "./src/palette.ts",
     "./breakpoints": "./src/breakpoints.ts",
     "./sidebar-sizing": "./src/sidebarSizing.ts",
@@ -18,6 +19,7 @@
     "./markShapes": "./src/markShapes.ts",
     "./fileSize": "./src/fileSize.ts",
     "./testing/faces": "./src/productFaces.fixture.ts",
+    "./testing/missing-chunk": "./src/missingChunk.fixture.ts",
     "./testing/pointer": "./src/pointer.fixture.ts",
     "./panda/*": "./dist/panda/*",
     "./css": {

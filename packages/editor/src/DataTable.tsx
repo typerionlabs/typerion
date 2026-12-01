@@ -4,6 +4,7 @@ import type {DisplayValue, TableMatch, TablePage, TableQuery} from '@typerionlab
 import {
   Button,
   closeGlyph,
+  createLazyPart,
   DisclosureButton,
   Icon,
   IconButton,
@@ -14,9 +15,10 @@ import {
   previousGlyph,
   SearchField,
   sortAscendingGlyph,
-  sortDescendingGlyph
+  sortDescendingGlyph,
+  useNeededPart
 } from '@typerionlabs/ui';
-import {lazy, Suspense, useEffect, useEffectEvent, useId, useRef, useState} from 'react';
+import {useEffect, useEffectEvent, useId, useRef, useState} from 'react';
 import type {ComponentProps, CSSProperties, ReactNode} from 'react';
 
 import {MultipleRowSelection, readIsRowPicked, SingleRowSelection, usePressReach} from '#/RowSelection.tsx';
@@ -104,7 +106,11 @@ type FrozenCell = {readonly 'data-frozen'?: 'inner' | 'edge'; readonly style?: C
  * Constants.
  */
 
-const ColumnPanel = lazy(() => import('#/ColumnPanel.tsx').then(module => ({default: module.ColumnPanel})));
+/**
+ * A column's options, which load as a pointer or focus reaches a column's button. A panel whose code
+ * fails stays closed, and the next press asks again.
+ */
+const COLUMN_PANEL = createLazyPart(() => import('#/ColumnPanel.tsx').then(module => module.ColumnPanel));
 
 /** How long typing rests before a search or a filter is asked for, so each key doesn't send a query. */
 const TYPING_REST_MS = 200;
@@ -287,25 +293,24 @@ function OpenColumnPanel({
   onFilter: (column: string, filter: TableFilter | undefined) => void;
 }) {
   const column = options.open;
-  if (column === undefined) {
+  const {loaded: ColumnPanel} = useNeededPart(COLUMN_PANEL, column !== undefined, {onFailed: options.close});
+  if (column === undefined || ColumnPanel === undefined) {
     return undefined;
   }
   return (
-    <Suspense fallback={undefined}>
-      <ColumnPanel
-        key={column.name}
-        id={options.panelId}
-        column={column}
-        label={readColumnLabel(columnLabels, column.name)}
-        filter={filters.find(filter => filter.column === column.name)}
-        canHide={options.shown.length > 1}
-        isFrozen={freeze.frozen.includes(column.name)}
-        onFreeze={placement => freeze.setPlacement(column.name, placement)}
-        onFilter={onFilter}
-        onHide={() => options.hide(column.name)}
-        onClose={options.close}
-      />
-    </Suspense>
+    <ColumnPanel
+      key={column.name}
+      id={options.panelId}
+      column={column}
+      label={readColumnLabel(columnLabels, column.name)}
+      filter={filters.find(filter => filter.column === column.name)}
+      canHide={options.shown.length > 1}
+      isFrozen={freeze.frozen.includes(column.name)}
+      onFreeze={placement => freeze.setPlacement(column.name, placement)}
+      onFilter={onFilter}
+      onHide={() => options.hide(column.name)}
+      onClose={options.close}
+    />
   );
 }
 
@@ -349,6 +354,9 @@ function TableHead({
                 isExpanded={options.open?.name === column.name}
                 controls={options.panelId}
                 isSet={options.filters.some(filter => filter.column === column.name)}
+                onHoverStart={prepareColumnPanel}
+                onFocus={prepareColumnPanel}
+                onPressStart={prepareColumnPanel}
                 onPress={() => options.toggle(column.name)}
               />
             )}
@@ -879,6 +887,11 @@ function useColumnOptions(table: TableDisplay, label: string): ColumnOptions {
 /*
  * Helpers.
  */
+
+/** @sideEffect Loads a column's options. A failure waits for the press, which tries again and says so. */
+function prepareColumnPanel(): void {
+  COLUMN_PANEL.load().catch(() => undefined);
+}
 
 function renderTableSelection({
   table,

@@ -15,7 +15,7 @@ export default defineConfig({
     DESKTOP,
     {
       name: 'phone',
-      testMatch: '**/dialogPreparation.spec.ts',
+      testMatch: ['**/dialogPreparation.spec.ts', '**/partLoading.spec.ts'],
       use: {...DESKTOP.use, viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true}
     }
   ],

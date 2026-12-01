@@ -5,6 +5,8 @@ import type {NativeIconButtonProps} from '#/NativeButton.tsx';
 export type IconButtonStandInProps = Omit<NativeIconButtonProps, 'id' | 'onPress'> & {
   id: string;
   earlyAction: string;
+  /** Heard after hydration, beside the press its replacement adopts. */
+  onPress?: () => void;
 };
 
 /** Its replacement owns adoption of the queued press, including presses made after this face hydrates. */

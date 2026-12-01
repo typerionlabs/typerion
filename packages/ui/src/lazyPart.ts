@@ -5,7 +5,10 @@
  * never reaches an error boundary and never sticks until a reload.
  */
 
-import {startTransition, useEffect, useEffectEvent, useState} from 'react';
+import {createElement, lazy, startTransition, useEffect, useEffectEvent, useState} from 'react';
+import type {ComponentType, LazyExoticComponent} from 'react';
+
+import {reportLateCodeFailure} from '#/lateCode.ts';
 
 /*
  * Types.
@@ -23,6 +26,43 @@ export type LazyPart<Part> = {
 /*
  * Hooks.
  */
+
+/**
+ * A part the page needs while `isWanted`, such as a menu, a panel or a drawer. A failed load leaves it
+ * out and the rest of the page as it is, tells the app with `reportLateCodeFailure`, and calls
+ * `onFailed`, which closes whatever asked for it. It loads again once `attempt` changes, as a new press
+ * changes it, or once it is wanted again after a time unwanted.
+ * @sideEffect Loads the part, and reports a failure with `reportLateCodeFailure`.
+ */
+export function useNeededPart<Part>(
+  part: LazyPart<Part>,
+  isWanted: boolean,
+  options: {readonly attempt?: unknown; readonly onFailed?: () => void} = {}
+): {readonly loaded: Part | undefined} {
+  const {attempt, onFailed} = options;
+  // Each try is counted, so a failure and the ask that follows it, batched into one render, still load.
+  const [tries, setTries] = useState<{
+    readonly count: number;
+    readonly failedAt?: {readonly attempt: unknown};
+  }>({
+    count: 0
+  });
+  const {failedAt} = tries;
+  if (failedAt !== undefined && (!isWanted || failedAt.attempt !== attempt)) {
+    setTries({count: tries.count + 1});
+  }
+  const {loaded} = useLazyPart(
+    part,
+    isWanted && failedAt === undefined,
+    () => {
+      reportLateCodeFailure();
+      setTries(current => ({count: current.count, failedAt: {attempt}}));
+      onFailed?.();
+    },
+    tries.count
+  );
+  return {loaded};
+}
 
 /**
  * `loaded`: the part once it is wanted and has loaded, or `undefined` while its stand-in shows. It loads
@@ -105,6 +145,61 @@ export function createLazyPart<Part>(load: () => Promise<Part>): LazyPart<Part> 
       return state.loading;
     }
   };
+}
+
+/**
+ * A part the server draws with the page, such as a cell's values, loaded apart on the client. It
+ * suspends until its code is there, so hydration keeps the server's markup, and draws at once once
+ * loaded. A failed load draws nothing in its place, tells the app with `reportLateCodeFailure`, and is
+ * tried again by the next one to mount.
+ */
+export function createDrawnPart<Props extends object>(
+  load: () => Promise<ComponentType<Props>>
+): ComponentType<Props> {
+  const part = createLazyPart(load);
+  // `missing` once an attempt's failure is on screen, which the next mount takes as its cue to load again.
+  // Any sooner, a mount that suspends and retries would start a new load each time.
+  const holder: {Lazy: LazyExoticComponent<ComponentType<Props>>; state: 'loading' | 'missing'} = {
+    Lazy: createAttempt(),
+    state: 'loading'
+  };
+  function createAttempt(): LazyExoticComponent<ComponentType<Props>> {
+    const attempt = lazy(() =>
+      part.load().then(
+        component => ({default: component}),
+        () => {
+          reportLateCodeFailure();
+          return {default: Missing};
+        }
+      )
+    );
+    function Missing() {
+      useEffect(() => {
+        if (holder.Lazy === attempt) {
+          holder.state = 'missing';
+        }
+      }, []);
+      return undefined;
+    }
+    return attempt;
+  }
+  function chooseDrawn(): ComponentType<Props> {
+    const loaded = part.read();
+    if (loaded !== undefined) {
+      return loaded;
+    }
+    if (holder.state === 'missing') {
+      holder.Lazy = createAttempt();
+      holder.state = 'loading';
+    }
+    return holder.Lazy;
+  }
+  // Chosen once per mount, so a load finishing later never swaps the component and remounts what's drawn.
+  function DrawnPart(props: Props) {
+    const [Drawn] = useState(chooseDrawn);
+    return createElement(Drawn, props);
+  }
+  return DrawnPart;
 }
 
 function wrapPart<Part>(part: Part | undefined): {readonly part: Part} | undefined {

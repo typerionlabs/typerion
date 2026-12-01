@@ -11,6 +11,7 @@ import {
 } from '@typerionlabs/ui';
 import {preload} from 'react-dom';
 
+import {LateCodeNotice} from '#/LateCodeNotice.tsx';
 import {SITE_DESCRIPTION} from '#/lib/siteDescription.ts';
 import {PageError} from '#/PageError.tsx';
 import {PageNotFound} from '#/PageNotFound.tsx';
@@ -70,6 +71,7 @@ function RootDocument() {
             <Outlet />
           </AppProvider>
         </LinkProvider>
+        <LateCodeNotice />
         <Scripts />
       </body>
     </html>

@@ -1,7 +1,7 @@
 import type {ReadPart} from '@typerionlabs/format';
 import type {TextMarks} from '@typerionlabs/format/notebook-text';
-import {Button, TabBar} from '@typerionlabs/ui';
-import {lazy, Suspense} from 'react';
+import {Button, createDrawnPart, TabBar} from '@typerionlabs/ui';
+import {Suspense} from 'react';
 import type {ReactNode} from 'react';
 
 import {ArticleProse} from '#/ArticleProse.tsx';
@@ -42,8 +42,9 @@ const CARD_SECTION = {[SECTION_ATTRIBUTE]: ''} as const;
 
 const SECTION = `[${SECTION_ATTRIBUTE}]`;
 
-const ValueInspector = lazy(() =>
-  import('#/ValueInspector.tsx').then(module => ({default: module.ValueInspector}))
+/** A cell's values, out of the first load. One whose code fails leaves them out and says so. */
+const ValueInspector = createDrawnPart(() =>
+  import('#/ValueInspector.tsx').then(module => module.ValueInspector)
 );
 
 /*
@@ -510,7 +511,9 @@ const figureSection = css({
   gap: 'output.gap',
   paddingInline: 'output',
   minWidth: 'none',
-  '&:has(> :not(figure, style), > figure > figcaption)': {paddingBlockEnd: 'output'}
+  '&:has(> :not(figure, style), > figure > figcaption)': {
+    paddingBlockEnd: 'output'
+  }
 });
 
 /**
@@ -542,7 +545,9 @@ const proseOutput = css({
   gap: 'reader.partGap',
   // Where prose and a card share the column, prose starts where the card's content does, past its border.
   paddingInline: 'calc({spacing.output} + {borderWidths.control})',
-  _moreContrast: {paddingInline: 'calc({spacing.output} + {borderWidths.control.more})'}
+  _moreContrast: {
+    paddingInline: 'calc({spacing.output} + {borderWidths.control.more})'
+  }
 });
 
 const proseArea = css({
@@ -599,7 +604,11 @@ function readLayout(language: ArticleCell['cell']['language']): {
   if (language === 'md') {
     return {cell: cellSection, output: proseOutput, aside: proseControls};
   }
-  return {cell: cx(cellSection, cellCard), output: outputArea, aside: paddedSection};
+  return {
+    cell: cx(cellSection, cellCard),
+    output: outputArea,
+    aside: paddedSection
+  };
 }
 
 function checkHasReadOutput(

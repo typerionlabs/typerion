@@ -6,13 +6,16 @@ import {
   Link,
   moreHorizontalGlyph,
   StatusDot,
-  useIsHydrated
+  createLazyPart,
+  useIsHydrated,
+  useNeededPart
 } from '@typerionlabs/ui';
-import {lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState} from 'react';
+import {useEffect, useId, useLayoutEffect, useRef, useState} from 'react';
 import type {KeyboardEvent, ReactNode, RefObject} from 'react';
 
 import {useApp} from '#/AppProvider.tsx';
 import {isOwnedNotebookListCache} from '#/lib/notebookList.ts';
+import type {NotebookMenuProps} from '#/NotebookMenu.tsx';
 import {OpenNotebookButton} from '#/OpenNotebookRow.tsx';
 import {SettingsCorner} from '#/SettingsCorner.tsx';
 import {SidebarBrand} from '#/SidebarBrand.tsx';
@@ -80,9 +83,8 @@ type RemovedNotebookFocus = {
 /** Up and Down move from row to row, without wrapping at either end. */
 const ROW_STEPS: Readonly<Record<string, 1 | -1>> = {ArrowDown: 1, ArrowUp: -1};
 const PATH_ID_MARKER = 'typerionidmarker';
-const NotebookMenu = lazy(() =>
-  import('#/NotebookMenu.tsx').then(module => ({default: module.NotebookMenu}))
-);
+/** Every row's menu, whose stand-in holds its place, and a press on it, until the code arrives. */
+const NOTEBOOK_MENU = createLazyPart(() => import('#/NotebookMenu.tsx').then(module => module.NotebookMenu));
 
 /*
  * Components.
@@ -255,24 +257,14 @@ function NotebookRows({
               >
                 {describeNotebookTitle(summary.title)}
               </Link>
-              <Suspense
-                fallback={
-                  <NotebookRowMenuStandIn
-                    triggerId={computeRowMenuId(listId, summary.id)}
-                    earlyAction={host.paths.edit(summary.id)}
-                    title={describeNotebookTitle(summary.title)}
-                  />
-                }
-              >
-                <NotebookMenu
-                  notebook={summary}
-                  store={host.store}
-                  ownerKey={undefined}
-                  onRemove={remove}
-                  triggerId={computeRowMenuId(listId, summary.id)}
-                  earlyAction={host.paths.edit(summary.id)}
-                />
-              </Suspense>
+              <NotebookRowMenu
+                notebook={summary}
+                store={host.store}
+                ownerKey={undefined}
+                onRemove={remove}
+                triggerId={computeRowMenuId(listId, summary.id)}
+                earlyAction={host.paths.edit(summary.id)}
+              />
             </li>
           ))}
         </ul>
@@ -485,25 +477,37 @@ function GroupedNotebookRow({
           {description}
         </span>
       )}
-      <Suspense
-        fallback={
-          <NotebookRowMenuStandIn
-            triggerId={triggerId}
-            earlyAction={entry.group.edit(summary.id)}
-            title={describeNotebookTitle(summary.title)}
-          />
-        }
-      >
-        <NotebookMenu
-          notebook={summary}
-          store={entry.group.store}
-          ownerKey={entry.group.ownerKey}
-          onRemove={onRemove}
-          triggerId={triggerId}
-          earlyAction={entry.group.edit(summary.id)}
-        />
-      </Suspense>
+      <NotebookRowMenu
+        notebook={summary}
+        store={entry.group.store}
+        ownerKey={entry.group.ownerKey}
+        onRemove={onRemove}
+        triggerId={triggerId}
+        earlyAction={entry.group.edit(summary.id)}
+      />
     </li>
+  );
+}
+
+/**
+ * A row's menu, or its stand-in until the menu's code arrives. A press on the stand-in once that code has
+ * failed to load asks for it again, and the menu that arrives opens for that press.
+ */
+function NotebookRowMenu(
+  props: NotebookMenuProps & {readonly triggerId: string; readonly earlyAction: string}
+) {
+  const [presses, setPresses] = useState(0);
+  const {loaded: NotebookMenu} = useNeededPart(NOTEBOOK_MENU, true, {attempt: presses});
+  if (NotebookMenu !== undefined) {
+    return <NotebookMenu {...props} />;
+  }
+  return (
+    <NotebookRowMenuStandIn
+      triggerId={props.triggerId}
+      earlyAction={props.earlyAction}
+      title={describeNotebookTitle(props.notebook.title)}
+      onPress={() => setPresses(count => count + 1)}
+    />
   );
 }
 
@@ -511,16 +515,19 @@ function GroupedNotebookRow({
 function NotebookRowMenuStandIn({
   triggerId,
   earlyAction,
-  title = 'Notebook'
+  title = 'Notebook',
+  onPress
 }: {
   triggerId: string;
   earlyAction: string;
   title?: string;
+  onPress?: () => void;
 }) {
   return (
     <IconButtonStandIn
       id={triggerId}
       earlyAction={earlyAction}
+      onPress={onPress}
       glyph={moreHorizontalGlyph}
       label={`More for ${title}`}
       variant="quiet"

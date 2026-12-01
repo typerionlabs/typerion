@@ -1,9 +1,9 @@
 import type {Store} from '@reduxjs/toolkit';
 import {useHotkey} from '@tanstack/react-hotkeys';
 import {replaceEqualDeep, useQueries, useQueryClient} from '@tanstack/react-query';
-import {useIntentPreparation, useIsHydrated} from '@typerionlabs/ui';
+import {createLazyPart, useIntentPreparation, useIsHydrated, useNeededPart} from '@typerionlabs/ui';
 import {readKeyboardPlatform} from '@typerionlabs/ui/keyboard-platform';
-import {lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState} from 'react';
+import {useEffect, useId, useLayoutEffect, useRef, useState} from 'react';
 import type {ReactNode} from 'react';
 import {createPortal} from 'react-dom';
 
@@ -68,8 +68,9 @@ type RemovedNotebookRows = {
  * Constants.
  */
 
-const SidebarDrawer = lazy(() =>
-  import('#/SidebarDrawer.tsx').then(module => ({default: module.SidebarDrawer}))
+/** The phone's drawer. One that fails to load closes, and loads again on the next opening. */
+const SIDEBAR_DRAWER = createLazyPart(() =>
+  import('#/SidebarDrawer.tsx').then(module => module.SidebarDrawer)
 );
 
 /*
@@ -177,20 +178,22 @@ function ShellDrawer({
   const hasDrawer = useAppSelector(selectHasDrawer);
   const isDrawerOpen = useAppSelector(selectIsDrawerOpen);
   const dispatch = useAppDispatch();
-  if (!hasDrawer) {
+  const {loaded: SidebarDrawer} = useNeededPart(SIDEBAR_DRAWER, hasDrawer, {
+    attempt: isDrawerOpen,
+    onFailed: () => dispatch(drawerClosed())
+  });
+  if (SidebarDrawer === undefined) {
     return undefined;
   }
   return (
-    <Suspense>
-      <SidebarDrawer
-        key={currentId}
-        isOpen={isDrawerOpen}
-        onOpenChange={isOpen => dispatch(isOpen ? drawerOpened() : drawerClosed())}
-        onTakeOver={() => retireEarlyDrawer(document)}
-        currentId={currentId}
-        groups={groups}
-      />
-    </Suspense>
+    <SidebarDrawer
+      key={currentId}
+      isOpen={isDrawerOpen}
+      onOpenChange={isOpen => dispatch(isOpen ? drawerOpened() : drawerClosed())}
+      onTakeOver={() => retireEarlyDrawer(document)}
+      currentId={currentId}
+      groups={groups}
+    />
   );
 }
 
