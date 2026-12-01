@@ -70,8 +70,9 @@ export function useLazyPart<Part>(
     };
   }, [part, isWanted, loaded, attempt]);
   // Only once wanted, even when an earlier caller loaded it, so the first render, and hydration, always
-  // draws the stand-in the server sent.
-  return {loaded: isWanted ? loaded?.part : undefined};
+  // draws the stand-in the server sent. A part prepared since this mounted draws on the press's own
+  // render, rather than a render later.
+  return {loaded: isWanted ? (loaded?.part ?? part.read()) : undefined};
 }
 
 /*

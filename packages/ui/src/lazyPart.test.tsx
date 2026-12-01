@@ -35,6 +35,18 @@ test('a failed load keeps the stand-in, out of any error boundary, and the next 
   expect(loads.count).toBe(2);
 });
 
+test('a part loaded since mount draws on the render that wants it, with no render of its stand-in', async () => {
+  const part = createLazyPart(async () => Arrived);
+  const renders: string[] = [];
+  const screen = await render(<WantedLater part={part} renders={renders} />);
+  await part.load();
+
+  await userEvent.click(screen.getByRole('button', {name: 'Want'}));
+
+  await expect.element(screen.getByText('Arrived')).toBeVisible();
+  expect(renders).not.toContain('wanted, at rest');
+});
+
 /*
  * Helpers.
  */
@@ -42,6 +54,21 @@ test('a failed load keeps the stand-in, out of any error boundary, and the next 
 function Wanting({part}: {part: LazyPart<typeof Arrived>}) {
   const [isWanted, setIsWanted] = useState(true);
   const {loaded: Part} = useLazyPart(part, isWanted, () => setIsWanted(false));
+  return (
+    <>
+      <button type="button" onClick={() => setIsWanted(true)}>
+        Want
+      </button>
+      {Part === undefined ? <span>At rest</span> : <Part />}
+    </>
+  );
+}
+
+/** Records each render's state, so a render that drew the stand-in while wanted shows. */
+function WantedLater({part, renders}: {part: LazyPart<typeof Arrived>; renders: string[]}) {
+  const [isWanted, setIsWanted] = useState(false);
+  const {loaded: Part} = useLazyPart(part, isWanted, () => setIsWanted(false));
+  renders.push(`${isWanted ? 'wanted' : 'unwanted'}, ${Part === undefined ? 'at rest' : 'arrived'}`);
   return (
     <>
       <button type="button" onClick={() => setIsWanted(true)}>

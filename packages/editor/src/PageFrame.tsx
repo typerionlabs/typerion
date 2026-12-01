@@ -191,7 +191,7 @@ function BesidePage({beside, children}: {beside: ReactNode; children: ReactNode}
 }
 
 function ActionButton({action, emphasis}: {action: PageAction; emphasis: 'primary' | 'secondary'}) {
-  const intent = useIntentPreparation(action.isDisabled === true ? undefined : action.onPrepare);
+  const intent = useIntentPreparation(action.isDisabled === true ? undefined : action.onPrepare, 'first');
   const props = {
     ...intent,
     isDisabled: action.isDisabled,

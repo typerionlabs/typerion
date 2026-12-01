@@ -61,6 +61,15 @@ the sidebar corner and front-page content through the existing slots.
 An action's optional `onPrepare` loads its surface without opening it. `PageFrame` calls it on pointer
 enter, focus, touch start and post-paint idle, and folded menu items prepare on intent too. Hosts can
 use `useIntentPreparation` from `ui` for the same scheduling on their own controls.
+
+Every idle preparation on a page shares one queue. It starts after the page's `load` event and two
+paint frames, then runs one preparation per idle callback (a 1 s timer where the browser has no
+`requestIdleCallback`). A preparation that returns its load holds the queue until that load settles,
+or for 5 s at most. A page bar's actions pass `first` and run ahead of app-wide preparations. A surface
+whose code is too large to fetch on speculation passes `intent` and prepares only on intent. A visitor
+whose browser reports Save-Data gets no idle preparation, and intent still prepares. Pair a prepared
+surface with `createLazyPart` and `useLazyPart`, not `lazy` and `Suspense`: React reveals suspended
+content at most once every 300 ms, which delays even a cached chunk.
 `createLazyPart` and `useLazyPart` from `ui` share prepared code without a new Suspense delay on opening.
 
 `AppShell` prepares Settings and Keyboard shortcuts through native dynamic imports on idle after two
