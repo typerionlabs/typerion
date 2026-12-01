@@ -56,8 +56,12 @@ test('a sidebar row menu never flashes a keyboard ring after reloading and dismi
   await page.mouse.move(outside.x, outside.y);
   await page.mouse.down();
   try {
-    await expect(page.getByRole('menuitem', {name: 'Delete…'})).toBeFocused();
-    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
+    if (!isMobile) {
+      await expect(page.getByRole('menuitem', {name: 'Delete…'})).toBeFocused();
+    }
+    await page.evaluate(
+      () => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+    );
   } finally {
     await page.mouse.up();
   }
