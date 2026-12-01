@@ -554,7 +554,9 @@ const proseOutput = css({
   display: 'flex',
   flexDirection: 'column',
   gap: 'reader.partGap',
-  paddingInline: 'output'
+  // Where prose and a card share the column, prose starts where the card's content does, past its border.
+  paddingInline: 'calc({spacing.output} + {borderWidths.control})',
+  _moreContrast: {paddingInline: 'calc({spacing.output} + {borderWidths.control.more})'}
 });
 
 const proseArea = css({
