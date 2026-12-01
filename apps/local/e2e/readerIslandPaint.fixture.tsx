@@ -30,7 +30,10 @@ import type {IslandData} from './readerIslandHost.fixture.tsx';
 type PaintWindow = Window & {
   islandPaint?: {
     readonly record: (notebookText: string, sandboxOrigin: string) => Promise<void>;
-    readonly paint: (recorded: RecordedPage, filesPath: string) => Promise<string>;
+    readonly paint: (
+      recorded: RecordedPage,
+      filesPath: string
+    ) => Promise<{readonly document: string; readonly html: string}>;
   };
 };
 
@@ -89,18 +92,16 @@ const recording: {
       async hash => assets.get(hash),
       'by-hash'
     );
-    const unpainted = {
-      html: '',
+    const data: IslandData = {
       source,
       sandboxOrigin,
       filesPath,
       record: {...snapshot, cells: [...snapshot.cells]}
     };
-    const reader = createIslandReader(unpainted);
+    const reader = createIslandReader(data);
     const html = await paintReaderIsland(ISLAND_ID, reader);
-    const data: IslandData = {...unpainted, html};
     const host = renderToString(<HostPage island={{html, reader}} />);
-    return writeDocument(host, data);
+    return {document: writeDocument(host, data), html};
   }
 };
 

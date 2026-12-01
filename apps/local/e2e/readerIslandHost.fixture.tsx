@@ -15,9 +15,11 @@ import {hydrateRoot} from 'react-dom/client';
  * Types.
  */
 
-/** What the host's server hands its page beside the markup, as plain JSON. */
+/**
+ * What the host's server hands its page beside the markup, as plain JSON. The island's markup isn't in
+ * it, since the island adopts what the server painted.
+ */
 export type IslandData = {
-  readonly html: string;
   readonly source: NotebookReaderSource;
   readonly sandboxOrigin: string;
   /** Where the record's files are served, by hash, as a host serves a published page's. */
@@ -37,6 +39,12 @@ export const ISLAND_ID = 'notebook';
 
 export const ISLAND_DATA_ID = 'island-data';
 
+/** Where a client-side navigation fetches the island's markup, as a host's loader would. */
+const ISLAND_HTML_PATH = '/__reader-island/html';
+
+/** The address of the host's other page, which has no island. */
+const OTHER_PAGE_SEARCH = '?other';
+
 /** Often enough that a host render lands beside every step of the island's start. */
 const RENDER_INTERVAL_MS = 50;
 
@@ -46,15 +54,21 @@ const RENDER_INTERVAL_MS = 50;
 
 /**
  * A page that renders again and again around its island. Neither its count nor its press changes any
- * box, so a shift on the page can only be the island's.
+ * box, so a shift on the page can only be the island's. It also links to a page of its own with no
+ * island, as a host's router would, and back. Coming back is a client render, which fetches the
+ * island's markup first.
  */
 export function HostPage({
   island
 }: {
-  readonly island: {readonly html: string; readonly reader: ReaderIslandReader};
+  readonly island: {readonly html: string | undefined; readonly reader: ReaderIslandReader};
 }) {
   const [renders, setRenders] = useState(0);
   const [isPressed, setIsPressed] = useState(false);
+  const [shown, setShown] = useState<{readonly page: 'island' | 'other'; readonly html: string | undefined}>({
+    page: 'island',
+    html: island.html
+  });
   useEffect(() => {
     const timer = window.setInterval(() => setRenders(count => count + 1), RENDER_INTERVAL_MS);
     return () => window.clearInterval(timer);
@@ -62,12 +76,37 @@ export function HostPage({
   useEffect(() => {
     (window as HostWindow).hostPage = {renders, isPressed};
   }, [renders, isPressed]);
+  useEffect(() => {
+    const onPopState = (): void => {
+      if (window.location.search === OTHER_PAGE_SEARCH) {
+        setShown({page: 'other', html: undefined});
+        return;
+      }
+      void readIslandHtml().then(html => setShown({page: 'island', html}));
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
   return (
     <main data-host-renders={renders}>
       <button type="button" aria-pressed={isPressed} onClick={() => setIsPressed(current => !current)}>
         Unrelated
       </button>
-      <ReaderIsland id={ISLAND_ID} html={island.html} reader={island.reader} />
+      <a
+        href={OTHER_PAGE_SEARCH}
+        onClick={event => {
+          event.preventDefault();
+          window.history.pushState(null, '', OTHER_PAGE_SEARCH);
+          setShown({page: 'other', html: undefined});
+        }}
+      >
+        Other page
+      </a>
+      {shown.page === 'island' ? (
+        <ReaderIsland id={ISLAND_ID} html={shown.html} reader={island.reader} />
+      ) : (
+        <p>A page with no notebook.</p>
+      )}
     </main>
   );
 }
@@ -84,7 +123,17 @@ export function hydrateHostPage(): void {
     throw new Error('The host page has no markup or data to hydrate.');
   }
   const island = JSON.parse(data) as IslandData;
-  hydrateRoot(host, <HostPage island={{html: island.html, reader: createIslandReader(island)}} />);
+  // The server painted the island, so the page leaves its markup where it is.
+  hydrateRoot(host, <HostPage island={{html: undefined, reader: createIslandReader(island)}} />);
+}
+
+/** @sideEffect Fetches the island's markup, as a host's loader does on a client-side navigation. */
+async function readIslandHtml(): Promise<string> {
+  const answer = await fetch(ISLAND_HTML_PATH);
+  if (!answer.ok) {
+    throw new Error("The island's markup didn't load.");
+  }
+  return answer.text();
 }
 
 /** The island's reader props from the host's data, as both its server and its page build them. */

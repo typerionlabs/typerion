@@ -325,11 +325,14 @@ island. On the server, `paintReaderIsland(id, reader)` from `@typerionlabs/edito
 renders `NotebookReader` with `reader`, its props, through `prerender`, which waits for every lazy
 part. It returns the island's complete HTML, painted from the record. On the page, render
 `<ReaderIsland id={id} html={html} reader={reader} />` from `@typerionlabs/editor/reader-island` with
-the same `id` and props. The host's tree never renders inside it. The island loads its code and
+the same `id` and props. The server's render needs `html`. A page hydrating it leaves `html` out of its
+loader data and its props, so the document carries the markup once, and the island adopts the markup in
+place. A render with no server paint beneath it, such as after a client-side navigation, needs `html`
+again, fetched from the server, and throws without it. The host's tree never renders inside it. The island loads its code and
 hydrates on its own React root once the page is idle after loading, or at once on a pointer, touch,
 focus or key inside it. Its `useId` values carry a prefix from `id`, so they match the server's. A
 control moved before then keeps its value through `EARLY_INPUT_SCRIPT`, which the page's head must
-hold. Each result that depends on the moved control says so until its cell runs again. The island
+hold. Moving a control reaches its cell, so the cell runs wherever it sits on the page. The island
 keeps the `html` and props it mounted with. Give it a new `key` to show another notebook.
 
 Prepared prose and plain source render on the server. Syntax coloring loads near its code block,
