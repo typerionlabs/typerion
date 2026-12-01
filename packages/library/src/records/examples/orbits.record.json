@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "notebookHash": "4a6a2e081b143a888bcf2f3c8b325f91c911882161d4c2d36f24206a736e834d",
+  "notebookHash": "402dea5c4482e5654383cc80671537174ac407f1fae5eafe7d63290670e3f606",
   "frameCssHash": "f1b218b3af1db688a287d4a6296870e465060b4c2202e08d3854f978d5572cd6",
   "cells": [
     [
@@ -144,7 +144,7 @@
         "legend": [
           {
             "ink": "blue",
-            "label": "the planets, from JPL’s fitted rates"
+            "label": "the planets’ measured years"
           },
           {
             "ink": "grey",
@@ -162,6 +162,46 @@
             {
               "fromWidth": 200,
               "height": 156,
+              "slope": 0.75
+            },
+            {
+              "fromWidth": 256,
+              "height": 198,
+              "slope": -0.75
+            },
+            {
+              "fromWidth": 260,
+              "height": 195,
+              "slope": -6.75
+            },
+            {
+              "fromWidth": 264,
+              "height": 168,
+              "slope": 10
+            },
+            {
+              "fromWidth": 268,
+              "height": 210,
+              "slope": 0
+            },
+            {
+              "fromWidth": 272,
+              "height": 210,
+              "slope": 0.75
+            },
+            {
+              "fromWidth": 324,
+              "height": 249,
+              "slope": -6.75
+            },
+            {
+              "fromWidth": 328,
+              "height": 222,
+              "slope": 8.25
+            },
+            {
+              "fromWidth": 332,
+              "height": 255,
               "slope": 0.75
             },
             {
@@ -226,7 +266,17 @@
             {
               "fromWidth": 200,
               "height": 123,
-              "slope": 0.5625
+              "slope": 0.54665
+            },
+            {
+              "fromWidth": 768,
+              "height": 433.5,
+              "slope": 0.66176
+            },
+            {
+              "fromWidth": 836,
+              "height": 478.5,
+              "slope": 0.57622
             },
             {
               "fromWidth": 1000,
