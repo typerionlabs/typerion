@@ -123,12 +123,12 @@ export function computePointerValue(
 }
 
 /**
- * The value an arrow key moves `value` to when the slider moves itself, or `undefined` for a key the
- * native slider moves right, or no arrow at all. Left and right follow the track as drawn, so on a
- * reversed slider the right arrow lowers the value, as its thumb moves right: WebKit moves a
- * right-to-left slider against its thumb, so a reversed slider moves itself in every browser. Every
- * arrow on a log slider moves itself, since one log position can round back to the same value and leave
- * the key dead. At the end of its track, a key holds the value.
+ * The value an arrow key moves `value` to, or `undefined` for a key that isn't an arrow. The slider
+ * moves itself on every arrow and stops the native move: a render that lands between a native move and
+ * its change event resets the input, and the press is lost. Left and right follow the track as drawn,
+ * so on a reversed slider the right arrow lowers the value, as its thumb moves right. On a log slider an
+ * arrow moves to the next value that differs, since one log position can round back to the same value
+ * and leave the key dead. At the end of its track, a key holds the value.
  */
 export function computeKeyValue(track: SliderTrack, value: number, key: string): number | undefined {
   const direction = computeArrowDirection(track, key);
@@ -137,9 +137,6 @@ export function computeKeyValue(track: SliderTrack, value: number, key: string):
   }
   if (track.scale === 'log') {
     return computeNextLogValue(track, value, direction) ?? value;
-  }
-  if (!track.isReversed || !ALONG_TRACK_KEYS.has(key)) {
-    return undefined;
   }
   const step = track.step ?? (track.max - track.min) * STEPLESS_SHARE;
   return clampToTrack(track, dropFloatError(snapToStep(track, value + direction * step)));

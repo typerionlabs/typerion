@@ -1,5 +1,6 @@
 import '#/index.css';
-import {useState} from 'react';
+import {useEffect, useState} from 'react';
+import {flushSync} from 'react-dom';
 import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {page, userEvent} from 'vitest/browser';
@@ -26,6 +27,18 @@ const SPEED: SliderProps = {
 /*
  * Tests.
  */
+
+test('an arrow moves the slider once even when the page renders between the native move and its change', async () => {
+  const onChange = vi.fn();
+  const screen = await render(<RenderingOnInput onChange={onChange} />);
+  const input = screen.getByRole('slider', {name: 'Speed'});
+
+  (input.element() as HTMLInputElement).focus();
+  await userEvent.keyboard('{ArrowRight}');
+
+  expect(onChange.mock.calls).toEqual([[5]]);
+  await expect.element(input).toHaveValue('5');
+});
 
 test('a disabled slider needs no callback and its controls are unavailable', async () => {
   const {onChange: _onChange, ...props} = SPEED;
@@ -201,4 +214,28 @@ function pretendLanguage(language: string): () => void {
   return () => {
     Reflect.deleteProperty(navigator, 'language');
   };
+}
+
+/**
+ * A slider whose page renders as soon as any input event starts, before the slider hears it, as a page
+ * does when another listener's work flushes a pending render first.
+ */
+function RenderingOnInput({onChange}: {readonly onChange: (value: number) => void}) {
+  const [value, setValue] = useState(SPEED.value);
+  const [, setRenders] = useState(0);
+  useEffect(() => {
+    const render = (): void => flushSync(() => setRenders(count => count + 1));
+    document.addEventListener('input', render, true);
+    return () => document.removeEventListener('input', render, true);
+  }, []);
+  return (
+    <Slider
+      {...SPEED}
+      value={value}
+      onChange={next => {
+        onChange(next);
+        setValue(next);
+      }}
+    />
+  );
 }

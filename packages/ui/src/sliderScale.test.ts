@@ -51,9 +51,10 @@ describe('computeKeyValue', () => {
     expect(computeKeyValue({...REVERSED, step: undefined, max: 200}, 50, 'ArrowLeft')).toBe(52);
   });
 
-  test('leaves up and down, and every arrow on a track that runs low to high, to the native slider', () => {
-    expect(computeKeyValue(REVERSED, 0.3, 'ArrowUp')).toBeUndefined();
-    expect(computeKeyValue(EVEN, 0.3, 'ArrowRight')).toBeUndefined();
+  test('moves every arrow itself, up and down by value, and leaves other keys to the native slider', () => {
+    expect(computeKeyValue(EVEN, 0.3, 'ArrowRight')).toBe(0.4);
+    expect(computeKeyValue(EVEN, 0.3, 'ArrowDown')).toBe(0.2);
+    expect(computeKeyValue(REVERSED, 0.3, 'ArrowUp')).toBe(0.4);
     expect(computeKeyValue(REVERSED, 0.3, 'Home')).toBeUndefined();
   });
 
