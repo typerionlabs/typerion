@@ -5,12 +5,11 @@ summary: "Connect controls to displays and reuse TypeScript values across cells 
 ---
 
 <!-- cell intro -->
-Use TypeScript imports to connect controls to displays and reuse values from other cells or notebooks.
-You need basic TypeScript. Change the page theme to see the color swatches below update.
-Choose **Edit a copy** to change the code.
+Every cell on this page runs in your browser. Switch between light and dark with the moon button at
+the top right, and the swatches below follow. Choose **Edit a copy** to change any of the code.
 
-The first cell imports `INKS`, the theme's color names, and `view`, the element marked `data-view`
-in its HTML. The same names work in SVG, canvas drawings and legends.
+The swatches use the theme's color names from `INKS`. Draw with those names in SVG, a canvas or a
+legend, and the figure follows the theme.
 
 ```ts {#inks read="code output"}
 import {caption, INKS, view} from 'typerion:view';
@@ -57,15 +56,13 @@ li::before {
 <!-- cell controls -->
 ## Controls and values
 
-Each control from `typerion:input` returns a signal, whose value can change. Read its current
-value with `.get()`. Use `export` to share the signal with later cells.
+Move **amount** to fill the gauge, turn off **Fill the gauge** to dim it, or choose another **ink**.
+Start **clock** to sweep the gray hand. **Random amount** moves the slider from code, and moving
+**amount** stops the clock and sends the hand back to the top.
 
-Move **amount** to change the gauge, turn off **Fill the gauge** to dim it, or choose another
-**ink**. Start **clock** to turn the hand. **Random amount** sets the slider from code.
-Changing **amount** also stops the clock and returns the hand to its starting position.
-
-The HTML block gives `canvas` its `<canvas data-view>` element. Reading signals inside the drawing
-callback lets the gauge redraw without running the whole cell.
+Each control is a signal: a value that can change. Read it with `.get()`, and `export` it so later
+cells can use it. The drawing callback reads the signals itself, so the gauge redraws without
+running the rest of the cell.
 
 ```ts {#gauge read="code output"}
 import {button, choice, play, slider, toggle} from 'typerion:input';
@@ -83,7 +80,6 @@ export const isFilled = toggle({value: true, label: 'Fill the gauge'});
 // Reserve gray for the clock hand.
 export const ink = choice({options: INKS.filter(name => name !== 'grey'), value: 'blue'});
 
-// Loop after ten seconds.
 export const clock = play({label: 'clock', duration: CLOCK_SECONDS, loop: true});
 
 // A button starts at zero presses. Wait for a press before changing the slider.
@@ -100,7 +96,7 @@ readout(words);
 
 effect(() => legend([{ink: ink.get(), label: 'the gauge'}, {ink: 'grey', label: 'the hand'}]));
 
-// Hold the hand still while the reader adjusts the amount.
+// Reset the hand whenever the reader moves the amount.
 effect(() => {
   amount.get();
   clock.stop();
@@ -145,21 +141,17 @@ canvas {
 <!-- cell rules -->
 ## Import earlier cells
 
-Import an earlier cell's exports with `cell:<name>`. This example imports `amount` and `isFilled`
-from `cell:gauge`, then uses `computed` to derive a summary and a week of amounts.
-`GOLDEN_RATIO` comes from the constants set `typerion:constants/math`.
+Pick **Today** and **Rest days** to reshape the week the charts below use. Today gets the
+slider's amount, each day further away gets it divided by one more power of the golden ratio,
+and rest days get zero.
 
-Shared plain objects and arrays are frozen. Make a copy before changing them.
-Signals remain live through methods such as `.get()` and `.set()`. Other stateful objects are not frozen.
+This cell imports the gauge's controls with `cell:gauge` and the golden ratio from
+`typerion:constants/math`. Imported objects and arrays are frozen, so copy one before you change it.
 
-Choose **Today** and **Rest days** to change the week used by the charts below.
-Today gets the slider's amount. Each day farther from today divides that amount by another power
-of `GOLDEN_RATIO`, then rounds it. Rest days get zero.
-
-Reading a signal at the top level makes the whole cell run again when it changes.
-Reading it inside an `effect` or drawing callback updates only that part.
-Here, `effect` counts summary changes in `changes`. The count uses `untrack` so updating it does not
-trigger the same effect again.
+Where a cell reads a signal decides what runs again. Read it at the top level and the whole cell
+reruns. Read it inside an `effect` or a drawing callback and only that part does. The `effect` here
+counts how often `summary` changes, and reads its own count through `untrack` so that updating it
+doesn't set it off again.
 
 ```ts {#signals read="code output"}
 import {choice, multiselect} from 'typerion:input';
@@ -197,19 +189,15 @@ effect(() => {
 <!-- cell chart-controls -->
 ## Controls that change a chart
 
-The bar chart reads `week` and draws each day's amount with `chart` from `typerion:view`.
-The dashed line marks the daily goal. Bars outside **Amount band** are dimmed, and days in
-**Away** appear as outlines.
+Each bar is one day of `week`, so it follows the gauge. The controls below the chart change it:
 
-Try the controls in groups:
+- **Amount band** dims the bars outside a range. **Daily goal** moves the dashed line.
+- **Title** and **Notes** label the chart, and **Bar color** recolors it.
+- **Week of** dates the bars from that week's Monday. **Away** outlines the days in its range.
+- **Reminder** adds a date and time under the title, in your time zone.
 
-- Change **Amount band** or **Daily goal** to compare the amounts with a range or target.
-- Change **Title** or add **Notes** below the day labels. **Bar color** changes the bars' color.
-- Set **Week of** to date the bars from that week's Monday. **Away** outlines days in its chosen range.
-- Set **Reminder** to show a date and time below the title, using your local time.
-
-With `{pick: 'x'}`, `chart` also returns a signal of the chosen categories.
-Click a bar, drag across several, or use the **Days** checkboxes. The `picks` cell below reads the result.
+With `{pick: 'x'}`, the chart is a control too. Click a bar, drag across several, or tick the
+**Days** checkboxes, and the picks cell further down shows the days you chose.
 
 ```ts {#entry read="code output"}
 import {color, date, datetime, number, slider, text} from 'typerion:input';
@@ -291,10 +279,9 @@ export const dayPick = chart(
 <!-- cell date-picks -->
 ## Pick a date range
 
-The running-total chart adds each day's amount to the days before it. Its time axis returns a
-date range rather than category labels. Drag across the chart or set the dates in the control below it.
-Compare `spanDays` in the `picks` cell with `chartDays`, the bar chart's category labels.
-With no range picked, the result spans the whole week.
+This chart keeps a running total through the week. Drag across it, or set the dates below it, to
+pick a span. Its axis holds dates, so the pick is a range of dates, where the bar chart's was a
+list of day labels. Until you pick, the range covers the whole week.
 
 ```ts {#running read="code output"}
 import {chart} from 'typerion:view';
@@ -329,9 +316,8 @@ export const span = chart(
 <!-- cell reader-file -->
 ## Read a file
 
-Choose a small text file with **upload** and check its line count below.
-`file` returns a signal containing a browser `File`. `isEmpty` lets this example show zero before you choose one.
-An empty file also has zero lines. The chosen file stays in your browser.
+Choose a text file with **upload** to count its lines. The file stays in your browser.
+`file` returns a signal of the browser's `File`.
 
 ```ts {#upload read="code output"}
 import {file} from 'typerion:input';
@@ -351,13 +337,12 @@ Lines in the file: ${cell.upload.lines}.
 <!-- cell table-picks -->
 ## Pick table rows
 
-`table` shows the week's rows and returns a signal of selected rows when `select` is set.
-Select **Wednesday**, then move **amount**. The `day` key keeps the selection on Wednesday as
-its amount changes.
+Select **Wednesday**, then move **amount**. The row stays selected as its numbers change, because
+`key: 'day'` ties the selection to the day. With `select` set, `table` returns the selected rows.
 
-The next cell reads both the table and chart picks. Look at `pickedDays` and `pickedAmount` for
-the selected table rows, `chartDays` for the bar chart, and `spanDays` for the date range.
-An empty table pick means no rows. An unselected chart axis means its whole extent.
+The next cell gathers every pick on the page: `pickedDays` and `pickedAmount` from this table,
+`chartDays` from the bar chart and `spanDays` from the running total. An empty table pick is no
+rows. An empty chart pick is the whole axis.
 
 ```ts {#table read="code output"}
 import {table} from 'typerion:view';
@@ -384,11 +369,11 @@ export const spanDays = (span.get().range ?? []).map(day => day.toISOString().sl
 <!-- cell packages -->
 ## Import a package
 
-`d3-format` is an npm package, fetched from esm.sh and pinned in the notebook's lock. Its `format`
-function formats the percentages beside these SVG bars.
+Import an npm package by name. `d3-format` loads from esm.sh at the version the notebook's lock
+pins, and writes the percentages beside these bars.
 
-This cell reads `week` at the top level, so moving **amount** runs the cell again and replaces its
-figure. Compare that with the gauge's drawing callback, which redraws in place.
+This cell reads `week` at the top level, so moving **amount** reruns it and replaces the whole
+figure. The gauge, which draws from a callback, redraws in place.
 
 ```ts {#bars read="code output"}
 import {format} from 'd3-format';
@@ -419,11 +404,10 @@ ${rows.join('\n')}
 ```
 
 <!-- cell view-environment -->
-### Read the view's environment
+## Read the page around a cell
 
-Scroll this display into view, then change the page theme. Its `effect` reads the environment
-signals from `typerion:view`: the theme, reduced-motion preference, visibility and view size.
-It updates the `data-view` element when those signals change.
+A cell can also follow the page theme, your reduced-motion setting, whether its display is on
+screen, and the display's size. Switch the theme, and the list below changes.
 
 ```ts {#environment read="code output"}
 import {effect} from 'typerion:signal';
@@ -471,39 +455,33 @@ dd {
 ```
 
 <!-- cell text -->
-## Share data across languages
-
-TypeScript reads Python and R exports as plain data, not signals that need `.get()`.
-Functions and models stay in their own language. The final table imports Python data from
-[Exoplanets](/examples/exoplanets) and displays five planetary systems.
-
 ## Live values in text
 
-A text cell needs no imports. The expression `${cell.<name>.<export>}` reads an earlier export.
-Write the cell name in camel case and leave the export's name unchanged.
-For example, `star-colors` becomes `starColors`.
+Text can show any earlier export with `${cell.<name>.<export>}`. Write the cell's name in camel
+case, so `star-colors` becomes `starColors`, and the export's name as it is.
 
-A live value that reads a signal follows its changes. Move **amount** or change **Today**:
-the slider is at ${cell.gauge.amount}% and today is ${cell.signals.weekday}.
-The summary is "${cell.signals.summary}". The effect's run count is ${cell.signals.changes}.
+Move **amount** or change **Today**: the slider is at ${cell.gauge.amount}% and today is
+${cell.signals.weekday}, so the gauge reads "${cell.signals.summary}". Runs of the counting
+effect so far: ${cell.signals.changes}.
 
-Calling `.get()` inside an expression makes the whole text cell run again when that signal changes.
-Twice the amount is ${cell.gauge.amount.get() * 2}.
+Call `.get()` inside an expression to calculate with a value. The whole text cell then reruns when
+it changes: twice the amount is ${cell.gauge.amount.get() * 2}.
 
-Write a citation as `[@oeis]` to cite the notebook's own source list [@oeis]. Importing `GOLDEN_RATIO`
-does not add that source to this notebook's list.
+Importing a constant doesn't cite it for you, so this page cites the golden ratio's source by hand
+with `[@oeis]` [@oeis].
 
 <!-- cell notebooks -->
 ## Import another notebook
 
-Import another notebook's exports cell, its last code cell, with `typerion:<workspace>/<notebook>`.
-Only the cells needed by those exports run with the import.
+`typerion:<workspace>/<notebook>` imports what another notebook's last code cell exports. Only the
+cells those exports need run here.
 
-[The colors of stars](/examples/stars) exports `computeGlowColor`, a TypeScript function that
-computes a glow color for a temperature. Change a value in `KELVINS` to try it here.
+[The colors of stars](/examples/stars) exports `computeGlowColor`, which turns a star's temperature
+into the color it glows. Change a value in `KELVINS` to try your own.
 
-The final table reads `systems` from [Exoplanets](/examples/exoplanets).
-The notebook import syntax is the same for that Python data.
+The table after it imports `systems` from [Exoplanets](/examples/exoplanets), which is written in
+Python. TypeScript receives Python and R exports as plain data, with no `.get()`. Their functions
+stay in their own language.
 
 ```ts {#star-colors read="code output"}
 import {computeGlowColor} from 'typerion:examples/stars';
