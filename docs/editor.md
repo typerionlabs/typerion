@@ -453,10 +453,12 @@ its cells. Current draft is the first row, including when no older versions exis
 same 64 px height and only hover or focus adds a tint. Returning from a preview restores focus to its
 row without marking a last-previewed version. Restored versions keep their “Restored” marker.
 
-Rows use the sidebar's typography, inset and radius. Day headings capitalize only their first
-locale-aware grapheme, while relative dates keep the formatter's casing. Row names include the
-version, age, time or state, actor and optional host marker. Source previews use `ReadCodeBlock`,
-with horizontal scrolling inside each block and truncated notebook titles and cell names.
+Rows use the sidebar's typography, inset and radius. Day headings and relative row dates capitalize
+their first locale-aware grapheme through `capitalizeHistoryLabel`. Exact-time tooltips and `<time>`
+instants keep the formatter's output. Line one orders age, optional status dot, separator and Restored,
+with `control.gap` between each visible part. Line two keeps the shared clock, marker and actor columns.
+Row names include the version, age, time or state, actor and optional host marker. Source previews use
+`ReadCodeBlock`, with horizontal scrolling inside each block and truncated notebook titles and cell names.
 
 The list and preview keep the same header, scroller and footer boxes. The list footer is empty and
 has no divider. In a preview, the header's back arrow and “History” button returns to the opening row,

@@ -1,6 +1,6 @@
 import {expect, test} from 'vitest';
 
-import {capitalizeHistoryHeading, createHistoryDates} from '#/historyDates.ts';
+import {capitalizeHistoryLabel, createHistoryDates} from '#/historyDates.ts';
 import type {NotebookVersion} from '#/types/host.ts';
 
 /*
@@ -17,11 +17,8 @@ const LOCALES = ['en-US', 'de-DE', 'en-GB', 'ja-JP'];
  */
 
 for (const locale of LOCALES) {
-  test(`${locale} formats recent, yesterday and old versions through Intl`, () => {
+  test(`${locale} preserves exact dates and machine-readable instants`, () => {
     const dates = createHistoryDates(NOW, locale, 'UTC');
-    const relative = new Intl.RelativeTimeFormat(locale, {numeric: 'auto'});
-    expect(dates.row(NOW - 5 * MINUTE_MS).age).toBe(relative.format(-5, 'minute'));
-    expect(dates.row(NOW - DAY_MS).age).toBe(relative.format(-1, 'day'));
     expect(dates.row(NOW - 7 * DAY_MS).age).toBe(
       new Intl.DateTimeFormat(locale, {dateStyle: 'medium', timeZone: 'UTC'}).format(NOW - 7 * DAY_MS)
     );
@@ -35,10 +32,15 @@ for (const locale of LOCALES) {
 test('calendar days cross a 23-hour day and follow the reader time zone', () => {
   const now = Date.parse('2026-03-09T04:30:00Z');
   const previous = Date.parse('2026-03-08T05:30:00Z');
-  expect(createHistoryDates(now, 'en-US', 'America/New_York').row(previous).age).toBe('yesterday');
+  const groups = createHistoryDates(now, 'en-US', 'America/New_York').groups([
+    {id: '1', capturedAt: previous, reason: 'automatic'}
+  ]);
+  expect(groups[0]!.label).toBe('Yesterday');
   expect(
-    createHistoryDates(NOW, 'en-US', 'Pacific/Honolulu').row(Date.parse('2026-11-29T09:00:00Z')).age
-  ).toBe('yesterday');
+    createHistoryDates(NOW, 'en-US', 'Pacific/Honolulu').groups([
+      {id: '1', capturedAt: Date.parse('2026-11-29T09:00:00Z'), reason: 'automatic'}
+    ])[0]!.label
+  ).toBe('Yesterday');
 });
 
 test('grouping preserves admission order even when clocks go backwards', () => {
@@ -64,20 +66,22 @@ test('same-day rows group newest first and future clocks use an absolute date', 
   expect(dates.row(NOW + DAY_MS).age).toBe('Nov 30, 2026');
 });
 
-test('day headings are sentence case while relative row text keeps its formatter casing', () => {
-  const dates = createHistoryDates(NOW, 'en-US', 'UTC');
-  expect(
-    dates
-      .groups([
-        {id: '1', capturedAt: NOW - DAY_MS, reason: 'automatic'},
-        {id: '2', capturedAt: NOW, reason: 'automatic'}
-      ])
-      .map(group => group.label)
-  ).toEqual(['Today', 'Yesterday']);
-  expect(dates.row(NOW - DAY_MS).age).toBe('yesterday');
+test('heading capitalization respects Turkish and leaves a nonletter first grapheme intact', () => {
+  expect(capitalizeHistoryLabel('istanbul', 'tr')).toBe('İstanbul');
+  expect(capitalizeHistoryLabel('3 gün önce', 'tr')).toBe('3 gün önce');
 });
 
-test('heading capitalization respects Turkish and leaves a nonletter first grapheme intact', () => {
-  expect(capitalizeHistoryHeading('istanbul', 'tr')).toBe('İstanbul');
-  expect(capitalizeHistoryHeading('3 gün önce', 'tr')).toBe('3 gün önce');
+test.each([
+  ['en-US', 'This minute', 'Yesterday'],
+  ['de-DE', 'In dieser Minute', 'Gestern'],
+  ['fr-FR', 'Cette minute-ci', 'Hier'],
+  ['tr-TR', 'Bu dakika', 'Dün'],
+  ['ja-JP', '1 分以内', '昨日']
+])('%s rows begin in sentence case without changing the clock or exact date', (locale, minute, yesterday) => {
+  const dates = createHistoryDates(NOW, locale, 'UTC');
+  expect(dates.row(NOW).age).toBe(minute);
+  expect(dates.row(NOW - DAY_MS).age).toBe(yesterday);
+  expect(dates.row(NOW).clock).toBe(
+    new Intl.DateTimeFormat(locale, {hour: 'numeric', minute: '2-digit', timeZone: 'UTC'}).format(NOW)
+  );
 });

@@ -70,7 +70,7 @@ export function createHistoryDates(now: number, locale?: string, timeZone?: stri
   return {
     clockSamples: Array.from({length: HOURS_PER_DAY}, (_, hour) => clock.format(now + hour * HOUR_MS)),
     row: (instant: number) => ({
-      age: readAge(instant),
+      age: capitalizeHistoryLabel(readAge(instant), locale),
       clock: clock.format(instant),
       exact: exact.format(instant),
       datetime: new Date(instant).toISOString()
@@ -91,13 +91,13 @@ export function createHistoryDates(now: number, locale?: string, timeZone?: stri
         const days = readDay(now) - key;
         const label =
           days === 0 || days === 1 ? relative.format(-days, 'day') : day.format(version.capturedAt);
-        return [...groups, {key, label: capitalizeHistoryHeading(label, locale), versions: [version]}];
+        return [...groups, {key, label: capitalizeHistoryLabel(label, locale), versions: [version]}];
       }, [])
   };
 }
 
-/** Sentence-cases a heading's first grapheme without changing formatter text used in a sentence. */
-export function capitalizeHistoryHeading(text: string, locale?: string): string {
+/** Sentence-cases a History label's first grapheme using its formatter's locale. */
+export function capitalizeHistoryLabel(text: string, locale?: string): string {
   const first = new Intl.Segmenter(locale, {granularity: 'grapheme'}).segment(text)[Symbol.iterator]().next()
     .value?.segment;
   return first === undefined ? text : first.toLocaleUpperCase(locale) + text.slice(first.length);
