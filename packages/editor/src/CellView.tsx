@@ -22,7 +22,7 @@ import {CellControls} from '#/CellControls.tsx';
 import {CellHeading} from '#/CellHeading.tsx';
 import type {CellAuthoring} from '#/CellHeading.tsx';
 import {CellMenu} from '#/CellMenu.tsx';
-import {listNamedProblems} from '#/cellProblems.ts';
+import {checkProblemsStopRun, listNamedProblems} from '#/cellProblems.ts';
 import type {CellProblem} from '#/cellProblems.ts';
 import {ConsoleLogList, useIsLongRunning} from '#/cellRuntimeView.tsx';
 import {computeCellStatus} from '#/cellStatus.ts';
@@ -1185,7 +1185,7 @@ function computeTextCellStatus({cell, problems, run, edits, turn, prepared}: Cel
 }
 
 function readCellResultReason(props: CellViewProps): string | undefined {
-  if (props.problems.some(problem => problem.severity === 'error')) {
+  if (checkProblemsStopRun(props.problems)) {
     return 'Fix errors to run again';
   }
   if (props.run.resultInputs !== undefined) {

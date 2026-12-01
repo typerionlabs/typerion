@@ -156,6 +156,42 @@ test('a blank query keeps an earlier result until its empty source has run, then
   expect(screen.container.querySelector('ol')!.getBoundingClientRect().height).toBe(0);
 });
 
+test.each([
+  {problem: 'stored', severity: undefined, description: undefined},
+  {problem: 'warning', severity: 'warning', description: undefined},
+  {problem: 'error', severity: 'error', description: 'Fix this cell’s errors to run again.'}
+] as const)(
+  'a $problem problem marks a finished run as earlier only when it stops runs',
+  async ({severity, description}) => {
+    const runtime = idleRuntime();
+    const finished = {...IDLE_RUN, status: 'finished' as const, completedRevision: 1};
+    const result = {...finished, exports: [{name: 'coin', preview: '{}'}]};
+    runtime.runs.update(run => ({...run, cells: new Map([['sound', result]])}));
+    const problem: ReaderProblem = {from: 0, line: 1, column: 1, message: 'Missing types.', severity};
+    const screen = await render(
+      <ol>
+        <ReadCell
+          entry={{
+            id: 'sound',
+            cell: {name: 'sound', language: 'ts', source: 'export const coin = {};', read: ['code', 'output']}
+          }}
+          prepared={undefined}
+          marks={{citations: new Map(), notes: new Map()}}
+          problems={[problem]}
+          runtime={runtime}
+        />
+      </ol>
+    );
+    const output = screen.getByRole('region', {name: 'Output of cell sound'});
+    await expect.element(screen.getByRole('treegrid', {name: 'Values of cell sound'})).toBeVisible();
+    if (description === undefined) {
+      await expect.element(output).not.toHaveAccessibleDescription();
+    } else {
+      await expect.element(output).toHaveAccessibleDescription(`${description} This is the previous output.`);
+    }
+  }
+);
+
 test.each([1600, 390])('every reader cell wraps problems inside its code column at %i px', async width => {
   const runtime = idleRuntime();
   const screen = await render(
