@@ -1,7 +1,6 @@
 import {computeCellAnchor} from '@typerionlabs/format/text-targets';
+import {readAnchorCellName} from '@typerionlabs/format/text-targets';
 import {describe, expect, test} from 'vitest';
-
-import {readAnchorCellName} from '#/lib/cellAnchor.ts';
 
 /*
  * Tests.

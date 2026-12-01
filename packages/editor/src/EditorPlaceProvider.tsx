@@ -1,9 +1,10 @@
 import {computeCellAnchor} from '@typerionlabs/format/text-targets';
+import {readAnchorCellName} from '@typerionlabs/format/text-targets';
 import {useEffect, useRef, useState} from 'react';
 import type {ReactNode, RefObject} from 'react';
 import * as v from 'valibot';
 
-import {CellPlaceContext, readAnchorCellName} from '#/lib/cellAnchor.ts';
+import {CellPlaceContext} from '#/lib/cellAnchor.ts';
 import {checkIsLeaving} from '#/lib/leavingPage.ts';
 import type {NotebookStore} from '#/types/host.ts';
 
