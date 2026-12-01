@@ -7,6 +7,7 @@ import type {ReactNode} from 'react';
 import {ArticleProse} from '#/ArticleProse.tsx';
 import {BlockerName} from '#/BlockerName.tsx';
 import {CellControls} from '#/CellControls.tsx';
+import {CellLanguageLabel} from '#/CellLanguageLabel.tsx';
 import {checkProblemsStopRun} from '#/cellProblems.ts';
 import {
   computeFigure,
@@ -129,6 +130,9 @@ function ReadSource({
 }) {
   return (
     <div className={codeSection} {...CARD_SECTION}>
+      <span className={readLanguage} data-read-language="">
+        <CellLanguageLabel language={cell.language} />
+      </span>
       <OutputBoundary cellName={cell.name} drawnFrom={[cell.source, cell.shell]}>
         {cell.shell === undefined ? (
           <ReadCodeBlock source={cell.source} language={cell.language} markedLine={markedLine} />
@@ -487,6 +491,12 @@ const cellCard = css({
     marginInline: 'auto'
   },
   [`& :is(${SECTION} ~ ${SECTION}, ${SECTION} ~ * ${SECTION})`]: HAIRLINE
+});
+
+const readLanguage = css({
+  display: 'flex',
+  paddingInline: 'output',
+  paddingBlockStart: 'output'
 });
 
 /** The code's own background, inside the card's top corners, and its bottom ones when it ends the card. */

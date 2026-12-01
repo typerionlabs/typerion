@@ -5,6 +5,11 @@ Contributor reference for the behavior of the current implementation. For notebo
 `NotebookReader` accepts `headingLevel` for a notebook embedded under a host's section heading.
 The default stays `h1`. Embedded titles use the smaller shared heading style, on the server and live.
 
+Visible read-view source uses `CellLanguageLabel`, shared with Edit, for its abbreviation, tooltip and
+accessible language name. The current reader renders the label in its server HTML, including when
+results come from an older record. Hidden source has no label. Following a definition shows both its
+source and its label.
+
 ## Keyboard shortcuts
 
 The sidebar corner menu opens Keyboard shortcuts beside Settings, not in each notebook's menu.
