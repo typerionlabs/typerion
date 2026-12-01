@@ -6,8 +6,7 @@ summary: "Load npm packages in TypeScript cells, use their results, and distingu
 
 <!-- cell intro -->
 Import browser-compatible npm packages into TypeScript cells without an install command.
-These examples assume you know TypeScript's `import` and `export` syntax.
-Choose **Edit a copy** and run the `digest` cell to compute a SHA-256 digest.
+Choose **Edit a copy** to change and run any cell below.
 
 ## Load a package
 
@@ -21,13 +20,12 @@ export const digest = await sha256('typerion');
 ```
 
 <!-- cell cube-intro -->
-## Use package results
+## Draw with a package
 
-Packages can draw a display as well as return a value. Here, `three` draws a 3D cube.
+Here, `three` draws a 3D cube.
 Drag the cube to turn it with `ArcballControls`, imported from the package's `addons` subpath.
 
-The **HTML** and **CSS** tabs define the view shell. The code imports its `<div data-view>` as `view`
-from `typerion:view`, then places the package's canvas inside it.
+`view` is the `<div data-view>` in the cell's **HTML** tab. The code puts the renderer's canvas inside it.
 
 ```ts {#cube read="code output"}
 import * as THREE from 'three';
@@ -90,9 +88,7 @@ canvas:active {
 ```
 
 <!-- cell axis-intro -->
-## Package differences
-
-### JavaScript packages and controls
+## Packages and controls
 
 `d3` draws an SVG axis inside `view`. Move **Decades** to change its upper limit.
 At 3, the axis runs from 1 to 1,000. The `effect` reads the slider's signal with `decades.get()`
@@ -130,10 +126,9 @@ svg {
 ```
 
 <!-- cell badge-intro -->
-### JavaScript packages and styles
+## Packages and styles
 
-`goober` returns a class name for the rules passed to `css`. Applying that class to a span gives the
-badge its rounded border. The **HTML** tab supplies its containing paragraph, and the **CSS** tab centers it.
+`goober` returns a class name for the rules passed to `css`.
 
 ```ts {#badge read="code output"}
 import {css} from 'goober';
@@ -171,9 +166,8 @@ p {
 
 `jsfxr` generates sound parameters in `coin`. This cell does not play audio.
 Its import has a warning because the checker cannot find type declarations.
-Without them, the package's values have type `any`, so the checker cannot catch mistakes in their use.
 
-Missing types are different from browser incompatibility. A package can run without types.
+A package can run without types.
 A package that requires Node.js APIs cannot run in a browser cell, even if its types are available.
 
 ```ts {#sound read="code output"}
@@ -189,8 +183,7 @@ Typerion fetches npm packages from esm.sh and records their exact versions in th
 In Edit mode, open **Dependencies** to inspect the version pins for these examples.
 
 Type declarations come from the package or its types package. They also cover subpaths such as
-`three/addons/controls/ArcballControls.js`. If neither source supplies declarations, the import has
-the missing-types warning shown for `jsfxr`.
+`three/addons/controls/ArcballControls.js`.
 
 ```toml {.lock}
 [npm]
