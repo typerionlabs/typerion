@@ -1,7 +1,7 @@
 import '#/index.css';
+import {computeTextMarkId, computeTextNoteReferenceId} from '@typerionlabs/format/text-targets';
 import {expect, it} from 'vitest';
 
-import {computeTextMarkId, computeTextNoteReferenceId} from '#/textAnchors.ts';
 import {renderTextTemplate} from '#/textRendering.ts';
 import {fillTextTemplate} from '#/textTemplate.ts';
 

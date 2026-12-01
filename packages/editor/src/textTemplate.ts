@@ -1,6 +1,8 @@
-import type {TextCitation} from '@typerionlabs/format/cells';
+import type {TextMarks} from '@typerionlabs/format/notebook-text';
+import {escapeHtml} from '@typerionlabs/format/text-html';
+import type {MathDrawing, TextValueKey} from '@typerionlabs/format/text-preparation';
+import {computeTextMarkId, computeTextNoteReferenceId} from '@typerionlabs/format/text-targets';
 
-import {computeTextMarkId, computeTextNoteReferenceId} from '#/textAnchors.ts';
 import {parseIsSafeTextUrl, normalizeTextUrl} from '#/textUrls.ts';
 import {projectTextValues} from '#/textValues.ts';
 import type {ReaderCitation, ReaderNoteMark, ReaderSlot, ReaderTemplate} from '#/types/reader.ts';
@@ -14,7 +16,6 @@ export type TextRunOutput = {
   readonly expressions: readonly string[];
   readonly values: readonly string[];
 };
-export type TextValueKey = {readonly expression: string; readonly occurrence: number};
 export type FilledDiagram = {
   readonly language: 'mermaid' | 'dot';
   readonly source: string;
@@ -28,87 +29,12 @@ export type ShownDiagram = {
   readonly isStale: boolean;
   readonly problem?: string;
 };
-export type MathDrawing = {
-  readonly html: string;
-  readonly expressions: readonly TextValueKey[];
-  readonly valuePrefix: string;
-};
-export type TextSlot =
-  | {readonly value: TextValueKey}
-  | {readonly citations: readonly TextCitation[]}
-  | {readonly noteReference: string; readonly occurrence: number}
-  | {
-      readonly attribute: {
-        readonly name: 'href' | 'src' | 'alt' | 'title';
-        readonly parts: readonly (string | TextValueKey)[];
-      };
-    }
-  | {
-      readonly diagram: {
-        readonly language: 'mermaid' | 'dot';
-        readonly parts: readonly (string | TextValueKey)[];
-        readonly problem?: string;
-      };
-    }
-  | {
-      readonly formula: MathDrawing;
-      readonly textParts: readonly (string | TextValueKey)[];
-      readonly isStale: boolean;
-      readonly problem?: string;
-    }
-  | {readonly formulaError: string};
-
-export type PreparedTextMark = (
-  | {readonly kind: 'citation'; readonly citation: TextCitation}
-  | {
-      readonly kind: 'note-reference';
-      readonly id: string;
-      readonly occurrence: number;
-      readonly from: number;
-      readonly to: number;
-    }
-  | {
-      readonly kind: 'note-definition';
-      readonly definitionIndex: number;
-      readonly from: number;
-      readonly to: number;
-      readonly idFrom: number;
-      readonly idTo: number;
-    }
-) & {readonly withinNote?: number};
-
-/** Serializable trusted renderer output, never notebook-provided HTML or unchecked notebook metadata. */
-export type PreparedTextTemplate = {
-  readonly source: string;
-  readonly expressions: readonly string[];
-  readonly html: string;
-  readonly slots: readonly TextSlot[];
-  readonly marks: readonly PreparedTextMark[];
-  readonly notes: readonly {readonly id: string; readonly html: string}[];
-  /** JSON keeps failed positions as `null`, preserving formula ordinals across transport. */
-  readonly formulas: readonly (MathDrawing | null)[];
-  readonly headings?: readonly string[];
-};
 /**
  * A prepared template as the shared renderers read it: an author's whole one or a reader's. They read
  * only its note references, so any other mark is only its kind.
  */
 export type ShownTemplate = Omit<ReaderTemplate, 'marks'> & {
   readonly marks: readonly (ReaderNoteMark | {readonly kind: 'citation' | 'note-definition'})[];
-};
-export type TextMarks = {
-  readonly citations: ReadonlyMap<string, number>;
-  readonly notes: ReadonlyMap<string, number>;
-  readonly idPrefix?: string;
-  readonly headingIds?: ReadonlyMap<string, readonly string[]>;
-  readonly noteOwners?: ReadonlyMap<
-    string,
-    {readonly anchorPrefix: string; readonly definitionIndex: number}
-  >;
-  readonly noteBacklinks?: ReadonlyMap<
-    string,
-    readonly {readonly targetId: string; readonly label: string}[]
-  >;
 };
 
 export type TextTemplateParts = 'all' | 'notes';
@@ -438,15 +364,6 @@ function fillDiagramPart(
 
 export function computeDiagramKey(diagram: FilledDiagram): string {
   return `${diagram.language}\n${diagram.source}\n${diagram.problem ?? ''}`;
-}
-
-export function escapeHtml(text: string): string {
-  return text
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;');
 }
 
 function formatCitation(citation: ReaderCitation, marks: TextMarks): string {

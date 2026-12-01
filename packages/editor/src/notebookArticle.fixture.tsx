@@ -1,5 +1,8 @@
 import type {Cell} from '@typerionlabs/format';
+import {computeNotebookText} from '@typerionlabs/format/notebook-text';
 import {parseBibtex} from '@typerionlabs/format/references';
+import type {PreparedTextTemplate} from '@typerionlabs/format/text-preparation';
+import {computeTextMarkId} from '@typerionlabs/format/text-targets';
 import {createRef} from 'react';
 import {expect, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
@@ -7,12 +10,9 @@ import {userEvent} from 'vitest/browser';
 import type {Locator} from 'vitest/browser';
 
 import {NotebookArticle} from '#/NotebookArticle.tsx';
-import {computeNotebookText} from '#/notebookText.ts';
 import {createRunStore} from '#/runStore.ts';
 import {SANDBOX_PORT} from '#/sandbox.fixture.ts';
-import {computeTextMarkId} from '#/textAnchors.ts';
 import {renderTextTemplate} from '#/textRendering.ts';
-import type {PreparedTextTemplate} from '#/textTemplate.ts';
 import type {ArticleCell, ArticleProblems, ArticleText, ReaderRuntime} from '#/types/reader.ts';
 
 /*

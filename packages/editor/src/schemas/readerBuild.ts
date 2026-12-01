@@ -5,6 +5,7 @@
 
 import {readNotebookFile} from '@typerionlabs/format';
 import type {Notebook} from '@typerionlabs/format';
+import {prepareTextHeadings} from '@typerionlabs/format/heading-preparation';
 import {computeRecordedFrameCssHash, computeRecordedSourceHash} from '@typerionlabs/format/recording';
 import {sourceRecordSchema} from '@typerionlabs/format/schemas';
 import type {RunCell} from '@typerionlabs/runtime';
@@ -16,7 +17,6 @@ import type {
 import {readerImportsSchema, runCellsSchema} from '@typerionlabs/runtime/schemas';
 import * as v from 'valibot';
 
-import {prepareTextHeadings} from '#/headingPreparation.ts';
 import {NEWER_PAGE, readReaderPage, UNREADABLE_PAGE} from '#/readerPage.ts';
 import type {NotebookReaderSource, ReaderTemplate} from '#/types/reader.ts';
 

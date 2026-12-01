@@ -1,3 +1,5 @@
+import type {TextMarks} from '@typerionlabs/format/notebook-text';
+import type {MathDrawing, PreparedTextTemplate} from '@typerionlabs/format/text-preparation';
 import {readMediaQuery, useShownTheme} from '@typerionlabs/ui';
 import {lazy, Suspense, useEffect, useId, useRef, useState} from 'react';
 
@@ -5,15 +7,7 @@ import {drawDiagram} from '#/diagramRendering.ts';
 import {createDiagramScheduler} from '#/diagramScheduler.ts';
 import {followTextAnchor, restoreHeadingFragment} from '#/textAnchors.ts';
 import {fillTextTemplate, listTemplateDiagrams} from '#/textTemplate.ts';
-import type {
-  MathDrawing,
-  PreparedTextTemplate,
-  ShownDiagram,
-  ShownTemplate,
-  TextMarks,
-  TextRunOutput,
-  TextTemplateParts
-} from '#/textTemplate.ts';
+import type {ShownDiagram, ShownTemplate, TextRunOutput, TextTemplateParts} from '#/textTemplate.ts';
 import type {PreparedTemplate} from '#/types/reader.ts';
 
 type TouchAnchorGesture = {

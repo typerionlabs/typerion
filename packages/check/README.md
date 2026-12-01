@@ -98,6 +98,13 @@ For R cells, the checker downloads webR's Node build from jsDelivr once, about 2
 code `2` and names the cache folder to delete before trying again. webR is downloaded separately,
 not bundled in this package.
 
+## Unreleased
+
+Fragment-only links in text cells now warn when no heading or anchor matches in the notebook, with a
+suggestion when exactly one target differs by case, punctuation or a repeat suffix. These warnings
+use the existing problem records and leave exit codes and the editor unchanged. Heading ids use
+authored expressions and TeX, not changing live values, and live link destinations stay unchecked.
+
 ## Report a problem
 
 [Open an issue](https://github.com/typerionlabs/typerion/issues) with the command, package version,

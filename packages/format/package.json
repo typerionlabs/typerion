@@ -16,7 +16,11 @@
     "./data": "./src/data.ts",
     "./formulas": "./src/formulas.ts",
     "./hash": "./src/hash.ts",
+    "./heading-ids": "./src/headingIds.ts",
+    "./heading-preparation": "./src/headingPreparation.ts",
     "./node-specifier": "./src/cells/nodeSpecifier.ts",
+    "./notebook-targets": "./src/notebookTargets.ts",
+    "./notebook-text": "./src/notebookText.ts",
     "./numbers": "./src/numberText.ts",
     "./package-failure": "./src/packageFailure.ts",
     "./recording": "./src/recordingHash.ts",
@@ -24,7 +28,10 @@
     "./reg-exp": "./src/regExp.ts",
     "./schemas": "./src/schemas/notebook.ts",
     "./spec": "./src/spec.ts",
-    "./testing/sql": "./src/cells/forgedSql.fixture.ts"
+    "./testing/sql": "./src/cells/forgedSql.fixture.ts",
+    "./text-html": "./src/textHtml.ts",
+    "./text-preparation": "./src/textPreparation.ts",
+    "./text-targets": "./src/textTargets.ts"
   },
   "scripts": {
     "test": "vp test",

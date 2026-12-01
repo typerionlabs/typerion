@@ -1,9 +1,9 @@
+import {computeNotebookText} from '@typerionlabs/format/notebook-text';
+import type {NotebookTextCell} from '@typerionlabs/format/notebook-text';
 import {parseBibtex} from '@typerionlabs/format/references';
+import {computeTextMarkId, computeTextNoteReferenceId} from '@typerionlabs/format/text-targets';
 import {expect, test} from 'vitest';
 
-import {computeNotebookText} from '#/notebookText.ts';
-import type {NotebookTextCell} from '#/notebookText.ts';
-import {computeTextMarkId, computeTextNoteReferenceId} from '#/textAnchors.ts';
 import {renderTextTemplate} from '#/textRendering.ts';
 import {fillTextTemplate} from '#/textTemplate.ts';
 

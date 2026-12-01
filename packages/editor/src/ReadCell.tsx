@@ -1,4 +1,5 @@
 import type {ReadPart} from '@typerionlabs/format';
+import type {TextMarks} from '@typerionlabs/format/notebook-text';
 import {Button, TabBar} from '@typerionlabs/ui';
 import {lazy, Suspense} from 'react';
 import type {ReactNode} from 'react';
@@ -22,7 +23,6 @@ import {ReadCodeBlock} from '#/ReadCodeBlock.tsx';
 import {DEFAULT_READ_PARTS} from '#/readPresentation.ts';
 import type {CellRun, CellTurn} from '#/runStates.ts';
 import {useRunValue} from '#/runStore.ts';
-import type {TextMarks} from '#/textTemplate.ts';
 import type {ArticleCell, PreparedTemplate, ReaderProblem, ReaderRuntime} from '#/types/reader.ts';
 import {useValueInspection} from '#/valueInspection.ts';
 import type {ValueInspection} from '#/valueInspection.ts';

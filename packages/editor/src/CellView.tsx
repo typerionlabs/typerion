@@ -1,5 +1,7 @@
 import type {Cell, CellLanguage} from '@typerionlabs/format';
 import {listTextPlaceholders} from '@typerionlabs/format/cells';
+import type {TextMarks} from '@typerionlabs/format/notebook-text';
+import type {PreparedTextTemplate} from '@typerionlabs/format/text-preparation';
 import type {ControlValue, RuntimeHost} from '@typerionlabs/runtime';
 import {
   announce,
@@ -43,7 +45,6 @@ import type {ChangeMark} from '#/state/cells.ts';
 import {BUSY_DELAY_MS, createStatusSettler} from '#/statusSettler.ts';
 import type {StatusPhase} from '#/statusSettler.ts';
 import {TextProse} from '#/TextProse.tsx';
-import type {PreparedTextTemplate, TextMarks} from '#/textTemplate.ts';
 import type {DataGridActions} from '#/types/dataGrid.ts';
 import type {CellEditorLinks, CellSourceView} from '#/types/source.ts';
 import {useValueInspection} from '#/valueInspection.ts';

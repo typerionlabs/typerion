@@ -1,10 +1,12 @@
+import type {TextMarks} from '@typerionlabs/format/notebook-text';
+import {computeCellAnchor} from '@typerionlabs/format/text-targets';
+import {computeTextMarkId, computeTextNoteReferenceId} from '@typerionlabs/format/text-targets';
 import type {ReaderImports} from '@typerionlabs/runtime';
 import {Button, StatusNotice} from '@typerionlabs/ui';
 import {useEffect, useEffectEvent, useRef, useState} from 'react';
 import type {MouseEvent, Ref} from 'react';
 
 import type {CellProblem} from '#/cellProblems.ts';
-import {computeCellAnchor} from '#/lib/cellAnchor.ts';
 import {holdInPlace, scrollToFragment} from '#/lib/fragmentNavigation.ts';
 import {createNearScreenObserver} from '#/lib/nearScreen.ts';
 import {RUNTIME_UNREACHABLE_TEXT} from '#/lib/runtimeLoad.ts';
@@ -12,9 +14,9 @@ import {ReadCell} from '#/ReadCell.tsx';
 import {DEFAULT_READ_PARTS} from '#/readPresentation.ts';
 import {useCellRun, useRunValue} from '#/runStore.ts';
 import {SourceList} from '#/SourceList.tsx';
-import {checkCanFollowTextAnchor, computeTextMarkId, computeTextNoteReferenceId} from '#/textAnchors.ts';
+import {checkCanFollowTextAnchor} from '#/textAnchors.ts';
 import {TextNotes} from '#/TextNotes.tsx';
-import type {ShownTemplate, TextMarks} from '#/textTemplate.ts';
+import type {ShownTemplate} from '#/textTemplate.ts';
 import type {
   ArticleCell,
   ArticleProblems,

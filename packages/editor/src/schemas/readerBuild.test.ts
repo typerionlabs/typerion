@@ -70,7 +70,7 @@ const ALLOWED_PACKAGES =
 
 /** The server reader also prepares heading anchors from stored prose, without DOM or rendering code. */
 const ALLOWED_SOURCES =
-  /\/packages\/(?:format\/src|runtime\/src\/(?:schemas|lib|frameShortcuts\.ts|theme\.ts)|python\/src|editor\/src\/(?:schemas|readerPage\.ts|headingIds\.ts|headingPreparation\.ts))\b/;
+  /\/packages\/(?:format\/src|runtime\/src\/(?:schemas|lib|frameShortcuts\.ts|theme\.ts)|python\/src|editor\/src\/(?:schemas|readerPage\.ts))\b/;
 
 /*
  * Tests.

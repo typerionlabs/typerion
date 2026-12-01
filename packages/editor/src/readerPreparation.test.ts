@@ -1,6 +1,7 @@
 import type {BuildResult, BuiltNotebook} from '@typerionlabs/compiler';
 import {readNotebookFile} from '@typerionlabs/format';
 import type {Notebook, TextCell} from '@typerionlabs/format';
+import {computeTextNoteReferenceId} from '@typerionlabs/format/text-targets';
 import {checkRunBindings} from '@typerionlabs/runtime/schemas';
 import {formatFileSize} from '@typerionlabs/ui/fileSize';
 import {expect, test} from 'vitest';
@@ -12,7 +13,6 @@ import {
   prepareArticleText,
   prepareNotebookReader
 } from '#/readerPreparation.ts';
-import {computeTextNoteReferenceId} from '#/textAnchors.ts';
 import {fillTextTemplate} from '#/textTemplate.ts';
 import type {ArticleCell} from '#/types/reader.ts';
 

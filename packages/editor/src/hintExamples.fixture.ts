@@ -94,7 +94,7 @@ export const CAPTURED_HINTS: readonly {
     source: '```dot\ndigraph { ${cell.name} -> b }\n```',
     severity: 'error',
     message: 'Live DOT values work only inside quoted text labels: label, xlabel, headlabel or taillabel.',
-    origin: 'packages/editor/src/textRendering.ts'
+    origin: 'packages/format/src/textPreparation.ts'
   },
   {
     name: 'mermaid-live-value',
@@ -102,7 +102,7 @@ export const CAPTURED_HINTS: readonly {
     source: '```mermaid\nflowchart TD\n${cell.name} --> b\n```',
     severity: 'error',
     message: 'Live Mermaid values work in plain quoted flowchart node labels, as in name["${…}"].',
-    origin: 'packages/editor/src/textRendering.ts'
+    origin: 'packages/format/src/textPreparation.ts'
   },
   {
     name: 'mermaid-label',

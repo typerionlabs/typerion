@@ -1,3 +1,4 @@
+import {computeCellAnchor} from '@typerionlabs/format/text-targets';
 import {createContext, useContext, useEffect, useRef} from 'react';
 
 import {scrollToFragment} from '#/lib/fragmentNavigation.ts';
@@ -40,10 +41,6 @@ export function useCellAnchor<Element extends HTMLElement>(cellName: string) {
 /*
  * Helpers.
  */
-
-export function computeCellAnchor(cellName: string): string {
-  return `${CELL_ANCHOR_PREFIX}${cellName}`;
-}
 
 export function readAnchorCellName(hash: string): string | undefined {
   const anchor = hash.startsWith('#') ? hash.slice(1) : hash;

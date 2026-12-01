@@ -4,22 +4,6 @@ import {holdInPlace, scrollToFragment} from '#/lib/fragmentNavigation.ts';
  * Helpers.
  */
 
-/** Stable notebook-scoped targets shared by prose and the notebook's source/note registry. */
-export function computeTextMarkId(kind: 'source' | 'note', number: number, idPrefix?: string): string {
-  const id = `${kind}-${number}`;
-  return idPrefix === undefined ? id : `${idPrefix}-${id}`;
-}
-
-export function computeTextNoteReferenceId(
-  anchorPrefix: string,
-  noteNumber: number,
-  occurrence: number,
-  idPrefix?: string
-): string {
-  const id = `${anchorPrefix}-note-ref-${noteNumber}-${occurrence}`;
-  return idPrefix === undefined ? id : `${idPrefix}-${id}`;
-}
-
 /** @sideEffect Focuses and scrolls managed note links without changing browser history. */
 export function followTextAnchor(event: MouseEvent, root: HTMLElement): void {
   if (!checkCanFollowTextAnchor(event) || !(event.target instanceof Element)) {

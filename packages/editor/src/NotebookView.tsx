@@ -3,7 +3,10 @@ import type {CellEdit, CellSpan} from '@typerionlabs/compiler';
 import type {CheckOutcome} from '@typerionlabs/compiler/browser';
 import type {Cell, Notebook, ViewShell} from '@typerionlabs/format';
 import type {DataSettings} from '@typerionlabs/format/data';
+import type {NotebookText} from '@typerionlabs/format/notebook-text';
+import type {TextMarks} from '@typerionlabs/format/notebook-text';
 import {parseBibtex} from '@typerionlabs/format/references';
+import type {PreparedTextTemplate} from '@typerionlabs/format/text-preparation';
 import type {
   ControlValue,
   FileAnswer,
@@ -58,7 +61,6 @@ import {listSharedNames, listValueExports, useNotebookExports} from '#/notebookE
 import {NotebookHero} from '#/NotebookHero.tsx';
 import {createNotebookLanguage} from '#/notebookLanguage.ts';
 import type {LanguagePage} from '#/notebookLanguage.ts';
-import type {NotebookText} from '#/notebookText.ts';
 import {scrollClearOfOverlays} from '#/overlayClearance.ts';
 import {readShownPackageCost} from '#/PackageCostNote.tsx';
 import {PageHeading} from '#/PageHeading.tsx';
@@ -128,7 +130,6 @@ import {
   textUnprepared
 } from '#/state/text.ts';
 import {checkCanFollowTextAnchor} from '#/textAnchors.ts';
-import type {PreparedTextTemplate, TextMarks} from '#/textTemplate.ts';
 import type {NotebookMode, PageAction, PageFrameProps} from '#/types/chrome.ts';
 import type {DataGridActions} from '#/types/dataGrid.ts';
 import type {DraftCheckReadiness, DraftNotebookAccess, NotebookRestore} from '#/types/draftActions.ts';

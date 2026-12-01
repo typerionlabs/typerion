@@ -1,9 +1,9 @@
 import {createEntityAdapter, createSelector, createSlice} from '@reduxjs/toolkit';
 import type {EntityState, PayloadAction} from '@reduxjs/toolkit';
+import {computeNotebookText} from '@typerionlabs/format/notebook-text';
+import type {NotebookText, NotebookTextCell, PreparedTextMetadata} from '@typerionlabs/format/notebook-text';
 import {parseBibtex} from '@typerionlabs/format/references';
 
-import {computeNotebookText} from '#/notebookText.ts';
-import type {NotebookText, NotebookTextCell, PreparedTextMetadata} from '#/notebookText.ts';
 import {notebookClosed} from '#/state/cells.ts';
 import {createEntityState} from '#/state/entityState.ts';
 import {cellRemoved, notebookLaidOut} from '#/state/notebook.ts';

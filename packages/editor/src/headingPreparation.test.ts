@@ -1,6 +1,6 @@
+import {prepareTextHeadings} from '@typerionlabs/format/heading-preparation';
 import {expect, test} from 'vitest';
 
-import {prepareTextHeadings} from '#/headingPreparation.ts';
 import {renderTextTemplate} from '#/textRendering.ts';
 
 /*

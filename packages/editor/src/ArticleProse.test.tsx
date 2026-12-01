@@ -1,10 +1,10 @@
 import '#/index.css';
+import type {PreparedTextTemplate} from '@typerionlabs/format/text-preparation';
 import {expect, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 
 import {ArticleProse} from '#/ArticleProse.tsx';
 import {renderTextTemplate} from '#/textRendering.ts';
-import type {PreparedTextTemplate} from '#/textTemplate.ts';
 
 /*
  * Tests.
