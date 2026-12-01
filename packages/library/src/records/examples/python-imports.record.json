@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "notebookHash": "92fd7a7f7f7db961f800f7b38239db772d79797fc98e77a5f42bb444344d28bb",
+  "notebookHash": "0e9fd2aa28d984585588eeef6dea9ab65815297e0713dace4ccc980105472434",
   "frameCssHash": "f1b218b3af1db688a287d4a6296870e465060b4c2202e08d3854f978d5572cd6",
   "cells": [
     [
@@ -13,6 +13,21 @@
             {
               "fromWidth": 200,
               "height": 200,
+              "slope": 1
+            },
+            {
+              "fromWidth": 228,
+              "height": 228,
+              "slope": -7
+            },
+            {
+              "fromWidth": 232,
+              "height": 200,
+              "slope": 9
+            },
+            {
+              "fromWidth": 236,
+              "height": 236,
               "slope": 1
             },
             {
@@ -703,7 +718,7 @@
         "exports": [
           {
             "name": "volume",
-            "preview": "\"3.4 cup\""
+            "preview": "\"3.4 cups\""
           }
         ],
         "controls": []
@@ -735,7 +750,7 @@
           "Wednesday",
           "40% filled",
           "Wednesday",
-          "3.4 cup"
+          "3.4 cups"
         ],
         "status": "finished",
         "exports": [],
