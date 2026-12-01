@@ -23,15 +23,15 @@ sequenceDiagram
   participant Page
   participant Sandbox
   Reader->>Page: Opens a notebook
-  Page-->>Reader: Text, recorded output and controls
-  Reader->>Page: Searches a recorded table
-  Page->>Page: Fetches the whole-table file on first query
+  Page-->>Reader: Text, saved results and controls
+  Reader->>Page: Searches a saved table
+  Page->>Page: Loads the full table on the first search
   Page-->>Reader: Matching rows
   Reader->>Page: Changes a control before its cell runs
   Page->>Page: Keeps the change
-  Page->>Sandbox: Runs cells needed for reading
+  Page->>Sandbox: Runs the cells the page needs
   Note over Sandbox: Starts Python if a cell needs it
-  Sandbox-->>Page: Live output with the kept change
+  Sandbox-->>Page: Fresh results with the change kept
 ```
 
 <!-- cell opening-notes -->
@@ -42,9 +42,6 @@ Messages run from top to bottom, with `->>` drawing a solid arrow and `-->>` dra
 The text after `:` labels the message.
 An arrow back to the same participant, such as `Page->>Page`, shows a step it handles itself.
 `Note over Sandbox` adds a note to that participant's column.
-
-The sequence's last message returns live output with the reader's earlier control change.
-Its messages are authored text, not a trace of this notebook running.
 
 ## Use data in labels
 
@@ -84,14 +81,12 @@ export const moons = Object.fromEntries(
 
 The flowchart reads the `counts` cell's exports with expressions such as `${cell.counts.withRings}`.
 `flowchart LR` arranges the nodes from left to right, and `-->` connects them.
-The ringed planets split into gas giants and ice giants.
 
 Live values work only in plain quoted flowchart node labels, such as `ringed["${cell.counts.withRings} with rings"]`.
-Keep node names, arrows and diagram structure in the authored text.
+Node names, arrows and the diagram's structure stay as you write them.
 
 Choose **Edit a copy** to enter Edit mode, then uncheck Saturn's `rings` in the planet table.
 The count with rings falls from four to three, and the gas giant count falls from two to one.
-The total of eight planets and the ice giant count stay unchanged.
 
 <!-- cell pipeline {read="code output"} -->
 ```mermaid
@@ -143,14 +138,13 @@ digraph {
 
 The planet graph groups planets by kind, with their known moons as of June 2026 [@jupiterMoons; @saturnMoons; @uranusMoons; @neptuneMoons].
 Each `label` reads the table through `cell.counts.moons`, and `\n` puts the moon count on a second line.
-The nodes and groups stay as written.
 
 Live values work only inside quoted text labels: `label`, `xlabel`, `headlabel` or `taillabel`.
 They cannot add nodes, edges or HTML labels.
 The `style=invis` edges in this example keep the planets in order without drawing connections.
 
 In Edit mode, change Saturn's moon count in the planet table.
-Its label updates, while the other planets keep their labels.
+Its label updates.
 
 <!-- cell moons {read="code output"} -->
 ```dot
