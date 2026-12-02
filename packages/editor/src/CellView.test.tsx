@@ -14,6 +14,7 @@ import type {Locator} from 'vitest/browser';
 
 import {CellEditor} from '#/CellEditor.tsx';
 import type * as EditorModule from '#/cellEditorView.ts';
+import {renderTallCell} from '#/cellFill.fixture.tsx';
 import {holdViewport, LONG_CELL_NAME, PHONE_PX, RAN_RUN, renderPhoneHeader} from '#/cellHeader.fixture.tsx';
 import type {CellAuthoring} from '#/CellHeading.tsx';
 import type {CellProblem} from '#/cellProblems.ts';
@@ -156,6 +157,35 @@ const TIMING_STEP_PX = 4;
 /*
  * Tests.
  */
+
+test.each(['ts', 'md', 'view'] as const)(
+  '%s source fills taller output without growing the cell, and blank space clicks place the cursor at the end',
+  async language => {
+    editorLoading.resolve();
+    await holdViewport(DESKTOP_PX);
+    const {article, body, height, source, view} = await renderTallCell(language);
+    const bottom = body.getBoundingClientRect().bottom;
+    expect(view.dom.getBoundingClientRect().bottom).toBe(bottom);
+    expect(view.contentDOM.getBoundingClientRect().bottom).toBe(bottom);
+    if (language !== 'md') {
+      expect(view.dom.querySelector('.cm-gutters')!.getBoundingClientRect().bottom).toBe(bottom);
+    }
+    expect(article.getBoundingClientRect().height).toBe(height);
+    const line = view.contentDOM.querySelector('.cm-line:last-child')!.getBoundingClientRect();
+    const box = view.contentDOM.getBoundingClientRect();
+    expect(box.bottom - line.bottom).toBeGreaterThan(100);
+    const targets = [view.contentDOM, ...view.dom.querySelectorAll<HTMLElement>('.cm-gutters')];
+    for (const target of targets) {
+      view.dispatch({selection: {anchor: 0}});
+      view.contentDOM.blur();
+      await userEvent.click(target, {position: {x: 2, y: target.getBoundingClientRect().height - 12}});
+      await expect.element(view.contentDOM).toHaveFocus();
+      expect(view.state.selection.main.head).toBe(source.length);
+      expect(view.state.selection.main.empty).toBe(true);
+      expect(article.getBoundingClientRect().height).toBe(height);
+    }
+  }
+);
 
 test("the problem list offers every fix the underline's tooltip does, by its whole title", async () => {
   editorLoading.resolve();

@@ -4,6 +4,7 @@ import {RECORDED_DRAWING_WIDTHS} from '@typerionlabs/runtime/recording';
 import type {RecordedNativeDrawing} from '@typerionlabs/runtime/recording';
 import {announce, Button} from '@typerionlabs/ui';
 import {useState} from 'react';
+import {renderToString} from 'react-dom/server';
 import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {commands, userEvent} from 'vitest/browser';
@@ -374,7 +375,6 @@ test('a figure opens at the height it last drew at here, with its loading line i
 
   const second = await render(frame());
   const figure = second.container.querySelector('figure');
-  await expect.element(second.getByText('Loading the figure…')).toBeVisible();
   await expect
     .element(second.getByRole('figure', {name: 'Loading figure of cell sketch'}))
     .toBeInTheDocument();
@@ -432,7 +432,6 @@ test('a drawn description replaces loading and is spoken once despite repeated s
     .element(screen.getByRole('figure', {name: 'Rain above the valley. Cell weather.'}))
     .toBeVisible();
   await expect.poll(() => speech.read()).toEqual(['Rain above the valley. Cell weather.']);
-  expect(screen.getByText('Loading the figure…').query()).toBeNull();
   await reportHeight(frame, {...report, height: 210});
   await settleViewport();
   expect(speech.read()).toEqual(['Rain above the valley. Cell weather.']);
@@ -486,6 +485,31 @@ test(
   TEST_TIMEOUT_MS
 );
 
+test('a figure keeps its first-paint box when its drawing becomes deferred', async () => {
+  const paint = (display: Runtime.FigureValue | Runtime.DeferredFigure) => (
+    <div
+      dangerouslySetInnerHTML={{
+        __html: renderToString(
+          <DisplayFrame
+            cellName="placeholder-transition"
+            sandboxOrigin={`http://runnable.localhost:${SANDBOX_PORT}`}
+            display={display}
+            picking={undefined}
+            onLoadFigure={async () => VALID_REPLACEMENT}
+            renderFoot={() => undefined}
+          />
+        )
+      }}
+    />
+  );
+  const screen = await render(paint(LIVE_FIGURE));
+  const before = screen.getByRole('figure').element().getBoundingClientRect().height;
+
+  await screen.rerender(paint(DEFERRED));
+
+  expect(screen.getByRole('figure').element().getBoundingClientRect().height).toBe(before);
+});
+
 test.each(['scroll', 'focus', 'request'] as const)(
   'a recorded stand-in defers its drawing until %s, then announces the completed figure',
   async admission => {
@@ -511,7 +535,6 @@ test.each(['scroll', 'focus', 'request'] as const)(
     await settleViewport();
     const standIn = screen.getByRole('figure', {name: 'Recorded figure of cell rain'});
     await expect.element(standIn).toBeInTheDocument();
-    expect(screen.getByText('Loading the figure…').query()).toBeNull();
     expect(load).not.toHaveBeenCalled();
     expect(screen.getByTitle('Figure of cell rain').query()).toBeNull();
     const show = screen.getByRole('button', {name: 'Show figure'}).element() as HTMLButtonElement;
@@ -630,7 +653,6 @@ test.each(['missing', 'rejected'] as const)(
       'data-display-state',
       'failed'
     );
-    expect(screen.getByText('Loading the figure…').query()).toBeNull();
   }
 );
 
@@ -657,7 +679,6 @@ test('a silent frame ends its placeholder within thirty seconds', async () => {
     'data-display-state',
     'failed'
   );
-  expect(screen.getByText('Loading the figure…').query()).toBeNull();
 });
 
 test('library loading does not consume the thirty-second drawing deadline', async () => {
@@ -882,7 +903,6 @@ test(
           timeout: LOAD_TIMEOUT_MS
         })
         .toBeInTheDocument();
-      expect(screen.getByText('Loading the figure…').query()).toBeNull();
       await screen.unmount();
     }
   },

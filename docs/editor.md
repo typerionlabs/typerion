@@ -9,7 +9,9 @@ Visible read-view source uses `CellLanguageLabel`, shared with Edit, for its abb
 The reader's badge is decorative because the code group's accessible name already gives its language.
 The current reader renders the label in its server HTML, including when results come from an older
 record. Hidden source has no label. Following a definition shows both its source and its label.
-The label hangs above the card, outside the code's clip. It adds no height to a recorded cell.
+The label hangs above the card, outside the code's clip. Its top and side borders use the card's
+frame tokens and meet its top edge with square joins. Cells with visible source reserve extra space
+above the card in CSS, shared by server paint, reader islands and live pages, including older records.
 Fragment scrolling leaves room for the badge below the page bar.
 
 ## Keyboard shortcuts
@@ -67,6 +69,11 @@ drop into the content padding a frame later.
 
 Empty source stand-ins keep the live editor's first line box. Text previews keep one prose line,
 with paragraph spacing only between blocks, so focusing or typing the first line adds no blank strip.
+
+When output is taller, the source surface, CodeMirror content and gutter stretch to the cell's bottom.
+View cells' TypeScript, HTML and CSS tabs share this layout. The taller side still sets the cell height.
+This uses CSS, not per-cell layout observers.
+Clicks and taps below the last line place the cursor at the document's end, including in the gutter.
 
 New text and data notebooks prepare their first content before navigation. Grid naming comes from
 `format/data`, and draft fields share a checker-free holds context. Warming that content never loads
@@ -245,6 +252,8 @@ width. Live figures without a saved picture draw even below the viewport. Eligib
 paint their drawing immediately in its intrinsic envelope. Ineligible native charts and waiting views
 share a centered, muted “Loading the view…” state and spinner, delayed by `durations.appearDelay`.
 Their reservation remains in place when the result arrives.
+Reduced motion shows the pending label without appearance or spinner animation.
+An unknown figure keeps the same action row as it moves between live and deferred state.
 Legacy recorded figures still show a saved picture and its description, or a named stand-in with
 **Show figure** when no picture is available. Their drawing bytes and frames wait until the box nears
 the viewport, its cell has focus, or the reader chooses **Show figure**, then stay mounted when scrolled

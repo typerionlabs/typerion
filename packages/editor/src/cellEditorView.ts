@@ -354,6 +354,25 @@ export function createCellEditorView(options: {
     });
   };
   view.contentDOM.addEventListener(VIM_ENTER_EVENT, enter);
+  // CodeMirror handles its content, but the empty gutter belongs to the same editing surface.
+  const focusBelowSource = (event: MouseEvent) => {
+    if (
+      event.button !== 0 ||
+      !view.state.facet(EditorView.editable) ||
+      (event.target instanceof Node && view.contentDOM.contains(event.target))
+    ) {
+      return;
+    }
+    const end = view.state.doc.length;
+    const lastLine = view.coordsAtPos(end);
+    if (lastLine === null || event.clientY <= lastLine.bottom) {
+      return;
+    }
+    event.preventDefault();
+    view.dispatch({selection: EditorSelection.cursor(end), userEvent: 'select.pointer'});
+    view.focus();
+  };
+  view.scrollDOM.addEventListener('click', focusBelowSource);
   const runAndAdvance =
     options.onRunAndAdvance === undefined || !RUN_AND_ADVANCE_LANGUAGES[language]
       ? undefined
@@ -459,6 +478,7 @@ export function createCellEditorView(options: {
       clearTimeout(typing.timer);
       languageService?.cancel();
       view.contentDOM.removeEventListener(VIM_ENTER_EVENT, enter);
+      view.scrollDOM.removeEventListener('click', focusBelowSource);
       if (cursorScroll.frame !== undefined) {
         cancelAnimationFrame(cursorScroll.frame);
       }

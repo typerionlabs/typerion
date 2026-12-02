@@ -840,10 +840,21 @@ async function expectStableIslandLoad(page: Page): Promise<void> {
   await sandbox.release();
   await waitForRuntimeIdle(page);
   await expect(page.getByText(RECORDED_SUMMARY, {exact: true})).toBeVisible();
-  // The chart's live frame takes the recorded image's place once it draws.
+  // The chart can start beyond lazy admission on a phone. Reach it without changing its recorded box.
+  const chart = page.getByRole('listitem', {name: 'Cell strengths', exact: true});
+  const recordedBox = await chart.boundingBox();
+  await chart.scrollIntoViewIfNeeded();
   await expect(page.locator('[data-reader-island] img[data-recorded-figure]')).toHaveCount(0, {
     timeout: test.info().timeout
   });
+  await expect(chart.locator('[data-display-cell="strengths"]')).toHaveAttribute(
+    'data-display-state',
+    'ready',
+    {timeout: test.info().timeout}
+  );
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+  expect(await chart.boundingBox()).toEqual(recordedBox);
   await noteIslandNodes(page, 'live');
   const renders = await readHostRenders(page);
   await page.getByRole('button', {name: 'Unrelated', exact: true}).click();

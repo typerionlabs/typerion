@@ -1027,7 +1027,12 @@ const cellBody = css({
   }
 });
 
-const cellSource = css({display: 'flex', flexDirection: 'column', minWidth: 'none'});
+const cellSource = css({
+  display: 'flex',
+  flexDirection: 'column',
+  minWidth: 'none',
+  '& > :first-child': {flex: '1'}
+});
 
 const textBody = css({
   display: 'flex',

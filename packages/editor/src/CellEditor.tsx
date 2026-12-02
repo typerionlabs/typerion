@@ -126,7 +126,7 @@ export function CellEditor({
       onKeyDownCapture={handleKeyDown}
     >
       <ExampleEditor source={suggestion} hintId={exampleHintId} onAccept={acceptExample}>
-        <div ref={hostRef}>
+        <div ref={hostRef} className={editorMount}>
           {view === undefined && (
             <EditorStandIn
               source={cell.source}
@@ -245,6 +245,8 @@ function EditorStandIn({
  * could be that anchor, and its removal would move the page by the editor's height, so none may be.
  */
 const editorHost = css({
+  display: 'flex',
+  flexDirection: 'column',
   minWidth: 'none',
   backgroundColor: 'code.bg',
   overflowAnchor: 'none',
@@ -295,10 +297,17 @@ const standInCode = css({
 const emptyPrompt = css({color: 'text.muted'});
 
 const editorSurface = css({
+  flex: '1',
   display: 'grid',
   minWidth: 'none',
-  '& > *': {gridArea: '1 / 1', minWidth: 'none'}
+  '& > *, & > * > .cm-editor, & > * > [data-editor-stand-in]': {
+    gridArea: '1 / 1',
+    minWidth: 'none'
+  }
 });
+
+/** Reuse the surface's grid instead of sizing a second grid for every editor. */
+const editorMount = css({display: 'contents'});
 
 const exampleGhost = css({
   position: 'relative',
@@ -431,7 +440,10 @@ function checkIsSourceTarget(event: ReactKeyboardEvent): boolean {
   );
 }
 
-/** Owns one editor mount, including focus and Vim arrivals while its module is still loading. */
+/**
+ * Owns one editor mount, including focus and Vim arrivals while its module is still loading.
+ * @sideEffect Mounts and destroys the editor.
+ */
 function useMountedCellEditor(
   cell: Parameters<typeof CellEditor>[0]['cell'],
   readSource: () => string,
@@ -503,7 +515,7 @@ function useMountedCellEditor(
     };
     const observer = isLongNotebook ? createNearScreenObserver(host.ownerDocument, want) : undefined;
     // Observe the row because WebKit can skip layout of an off-screen row's descendants.
-    observer?.observe(host.closest('[data-cell]') ?? host);
+    observer?.observe(host.closest('[data-cell]') ?? host.closest('[data-cell-editor]')!);
     if (!isLongNotebook) {
       // The notebook lays out Redux in its parent effect, after the cells' first effects.
       queueMicrotask(() => {
