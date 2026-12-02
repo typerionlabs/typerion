@@ -31,8 +31,9 @@ const DISPLAY_LABEL = '<Agent> with a very long registered name '.repeat(8);
 const MARKER_LABEL = 'Published';
 const MARKED_VERSION_ID = '3';
 const TOOLTIP_NOTE = 'Retained copy';
-// The widest twelve-hour clock leaves the actor the least room beside a marker.
-const WIDEST_CLOCK_CAPTURED_AT = new Date('2026-11-30T00:28:00').getTime();
+const HISTORY_CAPTURED_AT = new Date('2026-11-30T00:28:00').getTime();
+const HISTORY_GAP_PX = 6;
+const MINUTE_MS = 60_000;
 
 /*
  * Tests.
@@ -170,11 +171,8 @@ test.each([1700, 390, 320, 232])('labels and markers keep identical row boxes at
   const versions = (await readVersionValue(fixture.store.versions!.list(fixture.id))).map(version => ({
     ...version,
     reason: 'revert' as const,
-    capturedAt: WIDEST_CLOCK_CAPTURED_AT
+    capturedAt: HISTORY_CAPTURED_AT
   }));
-  // Each decoration remounts the panel, so keep its clock samples in the same minute.
-  const readNow = vi.spyOn(Date, 'now').mockReturnValue(Date.now());
-  onTestFinished(() => readNow.mockRestore());
   const client = new QueryClient();
   onTestFinished(() => client.clear());
   const tree = (decoration: 'plain' | 'actors' | 'labelled') => (
@@ -273,12 +271,11 @@ test.each([1700, 390, 320, 232])('labels and markers keep identical row boxes at
   expect(getComputedStyle(label).display).not.toBe('none');
   expect(label.scrollWidth).toBeGreaterThan(label.clientWidth);
   expect(getComputedStyle(label).textOverflow).toBe('ellipsis');
-  const clock = label.parentElement!.querySelector('[data-history-clock]')!;
-  expect(clock.scrollWidth).toBe(clock.clientWidth);
   expect(unmarkedGeometry()).toEqual(unmarkedBoxes);
   for (const element of rows.elements()) {
     const detail = element.querySelector('[data-history-actor]')!.parentElement!;
     expect(Number.parseFloat(getComputedStyle(detail).columnGap)).toBe(expectedGap);
+    expect(Number.parseFloat(getComputedStyle(detail).columnGap)).toBe(HISTORY_GAP_PX);
     const parts = Array.from(detail.children).filter(
       part => getComputedStyle(part).display !== 'none' && getComputedStyle(part).position !== 'absolute'
     );
@@ -318,95 +315,119 @@ test.each([1700, 390, 320, 232])('labels and markers keep identical row boxes at
   expect(headingBox.y + headingBox.height / 2).toBeCloseTo(currentBox.y + currentBox.height / 2, 1);
 });
 
-test.each(['en-US', 'de-DE'])('V2b keeps clocks flush and actors aligned in %s', async locale => {
-  await cdp().send('Emulation.setLocaleOverride', {locale});
-  onTestFinished(async () => {
-    await cdp().send('Emulation.setLocaleOverride', {locale: ''});
-  });
-  await resizeViewport(232);
-  const fixture = await createHistoryDraft(3);
-  const versions = (await readVersionValue(fixture.store.versions!.list(fixture.id))).map(version => ({
-    ...version,
-    displayLabel: version.id === MARKED_VERSION_ID ? DISPLAY_LABEL : 'You',
-    capturedAt: new Date(version.id === '2' ? '2026-11-30T05:02:00' : '2026-11-30T22:27:00').getTime()
-  }));
-  const client = new QueryClient();
-  onTestFinished(async () => {
-    client.clear();
-    await fixture.store.remove(fixture.id);
-  });
-  const tree = (kind: 'merged' | 'server') => (
-    <AppProvider
-      host={{
-        ...fixture.host,
-        slots: {
-          historyVersionMarker: {
-            checkHasColumn: () => kind === 'merged',
-            render: ({versionId}) => (versionId === '1' ? undefined : <Icon glyph={checkGlyph} size="xs" />)
-          },
-          historyVersionStatus: HistoryStatus
-        }
-      }}
-      queryClient={client}
-    >
-      <HistoryContext
-        value={{
-          answer: {kind: 'ok', value: versions},
-          surface: undefined,
-          visit: 0,
-          startVisit: () => undefined,
-          refresh: async () => ({kind: 'ok', value: versions})
-        }}
-      >
-        <HistoryPanel
-          draft={{notebookId: fixture.id, api: undefined}}
-          store={fixture.store}
-          isOpen
-          onClose={() => undefined}
-        />
-      </HistoryContext>
-    </AppProvider>
-  );
-  const screen = await render(tree('merged'));
-  const rows = screen.getByRole('button', {name: /^Version,/});
-  await expect.element(rows.first()).toBeVisible();
-  for (const width of [232, 320, 232]) {
-    await resizeViewport(width);
-    await vi.waitFor(() => {
-      const longActor = rows.first().element().querySelector('[data-history-actor]')!;
-      expect(getComputedStyle(longActor).display).not.toBe('none');
-      for (const versionRow of rows.elements()) {
-        const firstLine = versionRow.querySelector('[id$="-age"]')!;
-        const time = versionRow.querySelector('[data-history-clock]')!;
-        const range = document.createRange();
-        range.selectNodeContents(time);
-        expect(range.getBoundingClientRect().left).toBeCloseTo(firstLine.getBoundingClientRect().left, 3);
-        expect(time.scrollWidth).toBe(time.clientWidth);
-      }
-      for (const row of rows.elements().slice(1)) {
-        const actor = row.querySelector('[data-history-actor]')!;
-        expect(getComputedStyle(actor).display).not.toBe('none');
-        expect(actor.scrollWidth).toBe(actor.clientWidth);
-        expect(actor.clientWidth).toBeGreaterThan(0);
-        expect(row.querySelector('[data-history-marker]')!.getBoundingClientRect().width).toBe(12);
-        expect(row.getBoundingClientRect().height).toBe(64);
-        expect(actor.getBoundingClientRect().left).toBeCloseTo(longActor.getBoundingClientRect().left, 3);
-      }
+test.each(['en-US', 'de-DE'])(
+  'day groups keep one time label and aligned actor columns in %s',
+  async locale => {
+    await cdp().send('Emulation.setLocaleOverride', {locale});
+    onTestFinished(async () => {
+      await cdp().send('Emulation.setLocaleOverride', {locale: ''});
     });
+    await resizeViewport(232);
+    const fixture = await createHistoryDraft(3);
+    const now = new Date('2026-12-01T22:37:00').getTime();
+    const readNow = vi.spyOn(Date, 'now').mockReturnValue(now);
+    onTestFinished(() => readNow.mockRestore());
+    const versions = (await readVersionValue(fixture.store.versions!.list(fixture.id))).map(version => ({
+      ...version,
+      displayLabel: version.id === MARKED_VERSION_ID ? DISPLAY_LABEL : 'You',
+      capturedAt:
+        version.id === MARKED_VERSION_ID
+          ? now - 16 * MINUTE_MS
+          : new Date(version.id === '2' ? '2026-11-30T05:02:00' : '2026-11-30T22:27:00').getTime()
+    }));
+    const client = new QueryClient();
+    onTestFinished(async () => {
+      client.clear();
+      await fixture.store.remove(fixture.id);
+    });
+    const tree = (kind: 'merged' | 'server') => (
+      <AppProvider
+        host={{
+          ...fixture.host,
+          slots: {
+            historyVersionMarker: {
+              checkHasColumn: () => kind === 'merged',
+              render: ({versionId}) => (versionId === '1' ? undefined : <Icon glyph={checkGlyph} size="xs" />)
+            },
+            historyVersionStatus: HistoryStatus
+          }
+        }}
+        queryClient={client}
+      >
+        <HistoryContext
+          value={{
+            answer: {kind: 'ok', value: versions},
+            surface: undefined,
+            visit: 0,
+            startVisit: () => undefined,
+            refresh: async () => ({kind: 'ok', value: versions})
+          }}
+        >
+          <HistoryPanel
+            draft={{notebookId: fixture.id, api: undefined}}
+            store={fixture.store}
+            isOpen
+            onClose={() => undefined}
+          />
+        </HistoryContext>
+      </AppProvider>
+    );
+    const screen = await render(tree('merged'));
+    const rows = screen.getByRole('button', {name: /^Version,/});
+    await expect.element(rows.first()).toBeVisible();
+    for (const width of [232, 320, 232]) {
+      await resizeViewport(width);
+      await vi.waitFor(() => {
+        const longActor = rows.first().element().querySelector('[data-history-actor]')!;
+        expect(getComputedStyle(longActor).display).not.toBe('none');
+        for (const versionRow of rows.elements()) {
+          const firstLine = versionRow.querySelector('[data-history-time]')!;
+          const marker = versionRow.querySelector('[data-history-marker]')!;
+          expect(marker.getBoundingClientRect().left).toBeCloseTo(firstLine.getBoundingClientRect().left, 3);
+          expect(firstLine.scrollWidth).toBe(firstLine.clientWidth);
+          expect(versionRow.querySelector('[data-history-detail] [data-history-time]')).toBeNull();
+        }
+        for (const row of rows.elements().slice(1)) {
+          const actor = row.querySelector('[data-history-actor]')!;
+          expect(getComputedStyle(actor).display).not.toBe('none');
+          expect(actor.scrollWidth).toBe(actor.clientWidth);
+          expect(actor.clientWidth).toBeGreaterThan(0);
+          expect(row.querySelector('[data-history-marker]')!.getBoundingClientRect().width).toBe(12);
+          expect(row.getBoundingClientRect().height).toBe(64);
+          expect(actor.getBoundingClientRect().left).toBeCloseTo(longActor.getBoundingClientRect().left, 3);
+        }
+      });
+    }
+    for (const versionRow of rows.elements()) {
+      const version = versions.find(item => item.id === versionRow.getAttribute('data-history-version'))!;
+      const label =
+        version.id === MARKED_VERSION_ID
+          ? new Intl.RelativeTimeFormat(locale, {numeric: 'auto'}).format(-16, 'minute')
+          : new Intl.DateTimeFormat(locale, {hour: 'numeric', minute: '2-digit'}).format(version.capturedAt);
+      expect(versionRow.querySelector('[data-history-time]')!.textContent).toBe(
+        label[0]!.toLocaleUpperCase(locale) + label.slice(1)
+      );
+      const exact = new Intl.DateTimeFormat(locale, {dateStyle: 'full', timeStyle: 'long'}).format(
+        version.capturedAt
+      );
+      const time = versionRow.querySelector('time')!;
+      await expect.element(time).toHaveAccessibleName(exact);
+      expect(time.title).toBe(exact);
+      expect(time.dateTime).toBe(new Date(version.capturedAt).toISOString());
+    }
+    await expect.element(rows.first()).toHaveAccessibleName(new RegExp('<Agent>'));
+    expect(
+      (await axe.run(document.body, {rules: {'label-content-name-mismatch': {enabled: true}}})).violations
+    ).toEqual([]);
+    await screen.rerender(tree('server'));
+    expect(document.querySelectorAll('[data-history-marker]')).toHaveLength(0);
+    for (const row of rows.elements()) {
+      const actor = row.querySelector('[data-history-actor]')!;
+      const firstLine = row.querySelector('[data-history-time]')!;
+      expect(actor.getBoundingClientRect().left).toBeCloseTo(firstLine.getBoundingClientRect().left, 3);
+    }
   }
-  await expect.element(rows.first()).toHaveAccessibleName(new RegExp('<Agent>'));
-  expect(
-    (await axe.run(document.body, {rules: {'label-content-name-mismatch': {enabled: true}}})).violations
-  ).toEqual([]);
-  await screen.rerender(tree('server'));
-  expect(document.querySelectorAll('[data-history-marker]')).toHaveLength(0);
-  for (const row of rows.elements()) {
-    const actor = row.querySelector('[data-history-actor]')!;
-    const time = row.querySelector('[data-history-clock]')!;
-    const gap = Number.parseFloat(getComputedStyle(actor.parentElement!).columnGap);
-    expect(actor.getBoundingClientRect().left - time.getBoundingClientRect().right).toBeCloseTo(gap, 3);
-  }
-});
+);
 
 test('row hints follow the same frozen visit through preview, back and reopening History', async () => {
   const marker = {versionId: MARKED_VERSION_ID as string | undefined};

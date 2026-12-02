@@ -28,9 +28,10 @@ editor keymap against the descriptions in both directions. Contextual dismissal 
 documentation and parameter gestures stay out of the list. Find and Select next match are not
 installed editor commands, so the list does not advertise them.
 
-Icon controls serialize parsed bindings directly for `aria-keyshortcuts`. Display formatting and its
-platform labels load with `KeyboardShortcut`, behind tooltip, menu and dialog boundaries, not with a
-published reader's first view.
+Icon controls serialize only the request platform's accepted binding for `aria-keyshortcuts`, keeping
+that platform through hydration. Shortcut display formatting stays behind tooltip, menu and dialog
+boundaries. Static prose and run hints reserve one modifier box for both ⌘ and Ctrl, selected before
+paint without changing their markup or width.
 
 Dialogs and sheets use React Aria's initial container focus unless a child explicitly requests
 autofocus. Confirmations keep initial focus on their safe cancel action. Keyboard focus rings remain
@@ -89,7 +90,7 @@ only their visual boxes. Drafts with data cells prepare the grid module before r
 so reloads never swap it for CSV.
 
 Live and cached check-status rows reserve a small action's height, including its touch target on coarse
-pointers. Their text shares the title and cell column's left edge. Check again and Retry runtime can
+pointers. Their text shares the title and cell column's left edge. **Check again** and **Try again** can
 appear without moving the notebook below it, in Edit or Preview. A restored data-grid layout is watched
 through runtime idle, not just checker completion.
 
@@ -459,7 +460,7 @@ Presentation-only changes keep existing output. Changes only to saved package an
 recheck without running cells. A requested package-dependent run uses the updated pins.
 
 A module or pinned chart-script load failure gets one automatic attempt in a fresh runtime.
-A second failure keeps the error and offers Retry runtime. A manual retry starts a new pair of attempts.
+A second failure keeps the error and offers **Try again**. A manual retry starts a new pair of attempts.
 Fresh runtimes restore the latest controls and table picks.
 
 A module graph that stops arriving for 30 seconds counts as a load failure. The watch ends when
@@ -472,11 +473,14 @@ its cells. Current draft is the first row, including when no older versions exis
 same 64 px height and only hover or focus adds a tint. Returning from a preview restores focus to its
 row without marking a last-previewed version. A restore creates an ordinary saved-version row.
 
-Rows use the sidebar's typography, inset and radius. Day headings and relative row dates capitalize
-their first locale-aware grapheme through `capitalizeHistoryLabel`. Exact-time tooltips and `<time>`
-instants keep the formatter's output. Line one orders age and the optional status dot, with
-`control.gap` between them. Line two keeps the shared clock, marker and actor columns.
-Row names include the version, age, time, actor and optional host marker. Source previews use
+Rows use the sidebar's typography, inset and radius. Today shows a relative time. Other day groups
+show the time of day because their heading already gives the date. `createHistoryDates` uses the
+reader's locale and calendar day, including across midnight and daylight-saving changes.
+`capitalizeHistoryLabel` keeps headings and row labels in sentence case.
+The first line holds that one time label and the optional status dot, with tabular numerals.
+The second holds the optional account cloud and actor columns. Both lines keep `control.gap` (6 px).
+The `<time>` retains its machine-readable instant, exact-date tooltip and accessible name.
+Row descriptions retain the exact timestamp and any host hint. Source previews use
 `ReadCodeBlock`, with horizontal scrolling inside each block and truncated notebook titles and cell names.
 
 The list and preview keep the same header, scroller and footer boxes. The list footer is empty and

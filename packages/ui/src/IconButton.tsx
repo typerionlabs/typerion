@@ -5,6 +5,7 @@ import type {ButtonLook} from '#/Button.tsx';
 import {Icon} from '#/Icon.tsx';
 import type {Glyph} from '#/Icon.tsx';
 import {IconButtonFace} from '#/IconButtonFace.tsx';
+import {useKeyboardPlatform} from '#/KeyboardPlatformProvider.tsx';
 import {computeAriaShortcuts} from '#/shortcuts.ts';
 import {ButtonProgress} from '#/Spinner.tsx';
 import {Tooltip} from '#/Tooltip.tsx';
@@ -38,13 +39,14 @@ export function IconButton({
   size = 'md',
   ...props
 }: IconButtonProps) {
+  const platform = useKeyboardPlatform();
   const control = (
     <IconButtonFace
       {...props}
       aria-label={label}
       variant={variant}
       size={size}
-      ariaKeyshortcuts={computeAriaShortcuts(shortcut)}
+      ariaKeyshortcuts={computeAriaShortcuts(shortcut, platform)}
     >
       {({isPending}) => (
         <>

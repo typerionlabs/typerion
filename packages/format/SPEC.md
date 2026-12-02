@@ -431,6 +431,8 @@ Hello.
 
 This cell's source is `"\nHello."`.
 
+Write `<kbd>Mod</kbd>+<kbd>Enter</kbd>` for ⌘/Ctrl+Enter, or `<kbd>Enter</kbd>` for a plain key. Only literal key text without attributes or nested markup is supported.
+
 ### Prose without a marker
 
 Prose with no marker before it becomes a text cell of its own, so hand-written Markdown reads too.

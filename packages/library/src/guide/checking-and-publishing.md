@@ -36,3 +36,5 @@ Without a shell, ask the author to open the notebook in the editor. See `connect
 ## Publishing
 
 A host provides account saving and publishing. Follow its instructions.
+
+Check with the author before publishing a notebook.

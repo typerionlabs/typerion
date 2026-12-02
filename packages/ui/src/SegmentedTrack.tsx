@@ -5,6 +5,7 @@ import {ToggleButton, ToggleButtonGroup} from 'react-aria-components';
 import {EarlyButton} from '#/EarlyButton.tsx';
 import {Icon} from '#/Icon.tsx';
 import type {IconSegmentedControlProps} from '#/IconSegmentedControl.tsx';
+import {useKeyboardPlatform} from '#/KeyboardPlatformProvider.tsx';
 import type {SegmentedControlProps} from '#/SegmentedControl.tsx';
 import {computeAriaShortcuts} from '#/shortcuts.ts';
 import {PILL_PLACE_VARS} from '#/theme/segmentPill.ts';
@@ -20,6 +21,7 @@ export function SegmentedTrack<Id extends string>(
   props: (SegmentedControlProps<Id> & {face: 'labels'}) | (IconSegmentedControlProps<Id> & {face: 'icons'})
 ) {
   const {label, selected, onChange} = props;
+  const platform = useKeyboardPlatform();
   const groupRef = useRef<HTMLDivElement>(null);
   usePillPlace(groupRef, selected);
   if (!props.options.some(option => option.id === selected)) {
@@ -27,7 +29,7 @@ export function SegmentedTrack<Id extends string>(
   }
   const classes = segmentedControl({show: props.face === 'icons' ? 'icon' : 'iconAndLabel'});
   const shortcut = props.face === 'icons' ? props.shortcut : undefined;
-  const ariaShortcuts = computeAriaShortcuts(shortcut);
+  const ariaShortcuts = computeAriaShortcuts(shortcut, platform);
   return (
     <ToggleButtonGroup
       ref={groupRef}

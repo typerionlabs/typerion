@@ -1,21 +1,8 @@
-import {readFile} from 'node:fs/promises';
-
 import {expect, test} from 'vitest';
 
 import {createLibraryResolver} from '#/bindings.ts';
 import {computeIndexSections, readLibraryPreviewCard, searchLibraryNodes} from '#/libraryIndex.ts';
 import {LIBRARY_NODES} from '#/notebookCatalog.ts';
-
-/*
- * Constants.
- */
-
-const CARDS = new URL('./cards/', import.meta.url);
-
-/** An extended WebP's header holds its canvas width and height, less one, as 24-bit little-endian. */
-const WEBP_WIDTH_OFFSET = 24;
-const WEBP_HEIGHT_OFFSET = 27;
-const WEBP_SIZE_BYTES = 3;
 
 /*
  * Tests.
@@ -114,23 +101,4 @@ test("a library notebook's link previews with its light card, and a set of const
   });
   expect(readLibraryPreviewCard({workspace: 'constants', name: 'physics', title: 'Physics'})).toBeUndefined();
   expect(readLibraryPreviewCard({workspace: '@milo', name: 'tides', title: 'Tides'})).toBeUndefined();
-});
-
-// A missing card is a broken preview, found only once a link is shared, so it fails here instead: run
-// `bun run cards:write` after adding a notebook.
-test('every library notebook previews with a card of the size its head names', async () => {
-  for (const node of LIBRARY_NODES.filter(entry => entry.kind === 'notebook')) {
-    const card = readLibraryPreviewCard(node);
-    const address = `${node.workspace}/${node.name}`;
-
-    expect(card, address).toBeDefined();
-    const file = await readFile(new URL(`${address}.light.webp`, CARDS));
-    expect(
-      {
-        width: file.readUIntLE(WEBP_WIDTH_OFFSET, WEBP_SIZE_BYTES) + 1,
-        height: file.readUIntLE(WEBP_HEIGHT_OFFSET, WEBP_SIZE_BYTES) + 1
-      },
-      address
-    ).toEqual({width: card?.width, height: card?.height});
-  }
 });

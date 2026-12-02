@@ -12,7 +12,8 @@ const SAMPLE = '0'.repeat(1000);
 /** Each family's stack, as the design system's tokens set it on text. */
 const STACKS: Readonly<Record<string, string>> = {
   'Typerion Sans': FONT_STACKS.body,
-  Michroma: FONT_STACKS.display
+  Michroma: FONT_STACKS.display,
+  'Ioskeley Mono NL': FONT_STACKS.mono
 };
 
 /*

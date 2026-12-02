@@ -17,6 +17,12 @@ import {expect, test as base} from './test.fixture.ts';
  */
 
 type Box = {x: number; y: number; width: number; height: number};
+type CodeGeometry = readonly {
+  readonly top: number;
+  readonly height: number;
+  readonly width: number;
+  readonly lineTops: readonly number[];
+}[];
 type Shift = {
   value: number;
   recentInput: boolean;
@@ -59,6 +65,7 @@ const KEPT_DRAFTS_KEY = 'typerion:drafts';
 const MAX_PENDING_SWAP_DRIFT_PX = 1;
 const MAX_HEADER_CENTER_DRIFT_PX = 0.75;
 const MAX_WORDMARK_WIDTH_DRIFT_PX = 0.1;
+const MAX_CODE_LINE_WIDTH_DRIFT_PX = 0.5;
 const NOTEBOOK = `---
 typerion: 1
 title: "${TITLE}"
@@ -75,6 +82,10 @@ void answer;
 
 This paragraph anchors the notebook below its first editor.
 `;
+const FONT_NOTEBOOK = NOTEBOOK.replace(
+  'const answer = 42;',
+  'const answer = {customer_id: 123, total: 42, currency: "USD", description: "A long checkout line with 0O and 1lI"};'
+);
 const FRAME_NOTEBOOK = `---
 typerion: 1
 title: A remembered view
@@ -172,6 +183,53 @@ const test = base.extend<{pageConsole: void}>({
     {auto: true}
   ]
 });
+
+for (const mode of ['edit', 'read'] as const) {
+  for (const width of [1440, 390, 320]) {
+    for (const scale of ['100%', '200%']) {
+      test(`code font keeps ${mode} line boxes at ${width}px and ${scale} text`, async ({page}) => {
+        await page.setViewportSize({width, height: 1000});
+        await page.addInitScript(scale => {
+          if (window.top === window) {
+            document.addEventListener(
+              'DOMContentLoaded',
+              () => {
+                document.documentElement.style.fontSize = scale;
+              },
+              {once: true}
+            );
+          }
+        }, scale);
+        await openNotebookText(page, 'code-font.typerion.md', FONT_NOTEBOOK);
+        await expect(page.locator('#cell-first .cm-content')).toBeVisible();
+        await expect(page.getByText(/^No type errors · \d+ ms$/)).toBeVisible();
+        await waitForRuntimeIdle(page);
+        const {web, fallback} = await prepareCodeFonts(page);
+        if (mode === 'read') {
+          await choosePreview(page);
+          await expect(page.getByRole('button', {name: 'Run cell first', exact: true})).toHaveCount(0);
+          await expect(page.locator('#cell-first .cm-content')).toHaveCount(0);
+          await expect(page.locator('#cell-first pre')).toBeVisible();
+        }
+        await page.locator('html').evaluate((root, family) => {
+          root.style.setProperty('--ty-fonts-mono', family);
+        }, fallback);
+        await settlePaint(page);
+        const before = await readCodeGeometry(page);
+        await page.locator('html').evaluate((root, family) => {
+          root.style.setProperty('--ty-fonts-mono', family);
+        }, web);
+        await settlePaint(page);
+        const after = await readCodeGeometry(page);
+        await test.info().attach('code-font-geometry', {
+          body: JSON.stringify({before, after}),
+          contentType: 'application/json'
+        });
+        expectCodeGeometry(before, after);
+      });
+    }
+  }
+}
 
 test('a new notebook paints its real heading and empty cell without a skeleton', async ({page}) => {
   await gotoHydrated(page, '/');
@@ -1072,6 +1130,90 @@ async function holdListingStream(page: Page, origin: string) {
       await closed.promise;
     }
   };
+}
+
+/** @sideEffect Loads the real faces under a fresh family to force reselection after optional loading. */
+async function prepareCodeFonts(page: Page) {
+  return page.evaluate(async () => {
+    const rules = [...document.styleSheets].flatMap(sheet =>
+      [...sheet.cssRules].flatMap(rule =>
+        'cssRules' in rule ? [...(rule as CSSGroupingRule).cssRules] : [rule]
+      )
+    );
+    const faces = rules.filter(
+      (rule): rule is CSSFontFaceRule =>
+        rule instanceof CSSFontFaceRule &&
+        rule.style.fontFamily.replaceAll(/['"]/g, '') === 'Ioskeley Mono NL'
+    );
+    if (faces.length !== 2) {
+      throw new Error('Code font layout proof needs both declared weights.');
+    }
+    for (const face of faces) {
+      const reselected = new FontFace('Code font reselected', face.style.getPropertyValue('src'), {
+        weight: face.style.fontWeight,
+        ascentOverride: face.style.getPropertyValue('ascent-override'),
+        descentOverride: face.style.getPropertyValue('descent-override'),
+        lineGapOverride: face.style.getPropertyValue('line-gap-override')
+      });
+      document.fonts.add(await reselected.load());
+    }
+    await document.fonts.ready;
+    const stack = getComputedStyle(document.documentElement).getPropertyValue('--ty-fonts-mono');
+    const fallback = stack.slice(stack.indexOf(',') + 1);
+    await Promise.allSettled([400, 600].map(weight => document.fonts.load(`${weight} 16px ${fallback}`)));
+    await document.fonts.ready;
+    return {web: `'Code font reselected', ${fallback}`, fallback};
+  });
+}
+
+/** @sideEffect Reads code line fragments and the following cell's layout anchor. */
+async function readCodeGeometry(page: Page): Promise<CodeGeometry> {
+  const code = await page.locator('#cell-first .cm-line, #cell-first pre').evaluateAll(elements =>
+    elements.map(element => {
+      const box = element.getBoundingClientRect();
+      const range = document.createRange();
+      // Character ranges survive the highlighter splitting text into spans after the first paint.
+      return {
+        top: box.top + window.scrollY,
+        height: box.height,
+        width: box.width,
+        lineTops: readTextLineTops(element)
+      };
+
+      function readTextLineTops(node: Node): number[] {
+        if (node.nodeType !== Node.TEXT_NODE) {
+          return [...node.childNodes].flatMap(child => readTextLineTops(child));
+        }
+        return Array.from({length: node.textContent?.length ?? 0}, (_, index) => {
+          range.setStart(node, index);
+          range.setEnd(node, index + 1);
+          const character = range.getBoundingClientRect();
+          return character.top - box.top;
+        });
+      }
+    })
+  );
+  const anchor = await page.locator('#cell-after').evaluate(element => {
+    const box = element.getBoundingClientRect();
+    return {
+      top: box.top + window.scrollY,
+      height: box.height,
+      width: box.width,
+      lineTops: []
+    };
+  });
+  return [...code, anchor];
+}
+
+function expectCodeGeometry(before: CodeGeometry, after: CodeGeometry): void {
+  expect(after).toHaveLength(before.length);
+  for (const [index, box] of after.entries()) {
+    const previous = before[index]!;
+    expect(box.height).toBe(previous.height);
+    expect(box.top).toBe(previous.top);
+    expect(Math.abs(box.width - previous.width)).toBeLessThanOrEqual(MAX_CODE_LINE_WIDTH_DRIFT_PX);
+    expect(box.lineTops).toEqual(previous.lineTops);
+  }
 }
 
 /** @sideEffect Samples each painted anchor and observes shifts, including ones after a press. */

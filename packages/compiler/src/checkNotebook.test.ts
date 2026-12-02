@@ -84,6 +84,23 @@ const fetchNotFound: typeof fetch = () => Promise.resolve(new Response(undefined
  */
 
 describe('checkNotebook', () => {
+  it('checks key notation alongside live values without interpreting keys as code or HTML', async () => {
+    const source = [
+      '---',
+      'typerion: 1',
+      '---',
+      '',
+      '```ts {#answer}',
+      'export const value = 42;',
+      '```',
+      '',
+      '<!-- cell keys -->',
+      'Press <kbd>Mod</kbd>+<kbd>Enter</kbd> for ${cell.answer.value}.'
+    ].join('\n');
+    const result = await checkNotebook(await loadCompileTools(), source, resolveImports, loadNoRParser);
+    expect(result.problems).toEqual([]);
+    expect(result.built?.notebook.cells.map(cell => cell.name)).toEqual(['answer', 'keys']);
+  });
   it('guides an Observable notebook to package-name imports', async () => {
     const source = `---
 typerion: 1

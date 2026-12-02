@@ -5,10 +5,8 @@ import type {NotebookVersion} from '#/types/host.ts';
  */
 
 export type HistoryDates = {
-  readonly clockSamples: readonly string[];
   readonly row: (instant: number) => {
-    readonly age: string;
-    readonly clock: string;
+    readonly label: string;
     readonly exact: string;
     readonly datetime: string;
   };
@@ -27,7 +25,6 @@ const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 const HOURS_PER_DAY = 24;
 const DAY_MS = HOURS_PER_DAY * HOUR_MS;
-const RECENT_DAYS = 7;
 
 /*
  * Helpers.
@@ -53,25 +50,20 @@ export function createHistoryDates(now: number, locale?: string, timeZone?: stri
       Number(parts.find(part => part.type === type)!.value);
     return Date.UTC(read('year'), read('month') - 1, read('day')) / DAY_MS;
   };
-  const readAge = (instant: number): string => {
-    const days = readDay(now) - readDay(instant);
+  const currentDay = readDay(now);
+  const readLabel = (instant: number): string => {
+    if (currentDay !== readDay(instant)) {
+      return clock.format(instant);
+    }
     const age = Math.max(0, now - instant);
-    if (days === 0 && age < HOUR_MS) {
+    if (age < HOUR_MS) {
       return relative.format(-Math.floor(age / MINUTE_MS), 'minute');
     }
-    if (days === 0) {
-      return relative.format(-Math.floor(age / HOUR_MS), 'hour');
-    }
-    if (days > 0 && days < RECENT_DAYS) {
-      return relative.format(-days, 'day');
-    }
-    return day.format(instant);
+    return relative.format(-Math.floor(age / HOUR_MS), 'hour');
   };
   return {
-    clockSamples: Array.from({length: HOURS_PER_DAY}, (_, hour) => clock.format(now + hour * HOUR_MS)),
     row: (instant: number) => ({
-      age: capitalizeHistoryLabel(readAge(instant), locale),
-      clock: clock.format(instant),
+      label: capitalizeHistoryLabel(readLabel(instant), locale),
       exact: exact.format(instant),
       datetime: new Date(instant).toISOString()
     }),
@@ -88,7 +80,7 @@ export function createHistoryDates(now: number, locale?: string, timeZone?: stri
         if (previous?.key === key) {
           return [...groups.slice(0, -1), {...previous, versions: [...previous.versions, version]}];
         }
-        const days = readDay(now) - key;
+        const days = currentDay - key;
         const label =
           days === 0 || days === 1 ? relative.format(-days, 'day') : day.format(version.capturedAt);
         return [...groups, {key, label: capitalizeHistoryLabel(label, locale), versions: [version]}];

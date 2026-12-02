@@ -1,6 +1,7 @@
 import '#/index.css';
 import type {PreparedTextTemplate} from '@typerionlabs/format/text-preparation';
-import {expect, test, vi} from 'vitest';
+import {KEYBOARD_PLATFORM_SCRIPT} from '@typerionlabs/ui/keyboard-platform';
+import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 
 import {ArticleProse} from '#/ArticleProse.tsx';
@@ -32,4 +33,42 @@ test('rejects supplied metadata from another source and publishes the actual dis
   expect(current?.marks).toMatchObject([{kind: 'citation', citation: {key: 'paper'}}]);
   expect(screen.container.textContent).not.toContain('Wrong notebook');
   expect(screen.container.querySelector('[data-stale="true"]')).toBeNull();
+});
+
+test.each([
+  {platform: 'MacIntel', expected: '⌘'},
+  {platform: 'Win32', expected: 'Ctrl'},
+  {platform: 'Linux x86_64', expected: 'Ctrl'},
+  {platform: '', expected: 'Ctrl'}
+])('key notation renders safely and holds its box on $platform', async ({platform, expected}) => {
+  const root = document.documentElement;
+  const previous = root.getAttribute('data-keyboard-platform');
+  vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform);
+  vi.spyOn(navigator, 'vendor', 'get').mockReturnValue('');
+  vi.spyOn(navigator, 'maxTouchPoints', 'get').mockReturnValue(0);
+  onTestFinished(() => {
+    vi.restoreAllMocks();
+    if (previous === null) {
+      root.removeAttribute('data-keyboard-platform');
+    } else {
+      root.setAttribute('data-keyboard-platform', previous);
+    }
+  });
+  root.removeAttribute('data-keyboard-platform');
+  const source = 'Press <kbd>Mod</kbd>+<kbd>Enter</kbd>.';
+  const prepared = await renderTextTemplate(source);
+  const screen = await render(<ArticleProse source={source} prepared={prepared} />);
+  await document.fonts.ready;
+  const key = screen.container.querySelector<HTMLElement>('kbd')!;
+  const before = key.getBoundingClientRect().toJSON();
+  const script = document.createElement('script');
+  script.textContent = KEYBOARD_PLATFORM_SCRIPT;
+  document.head.append(script);
+  script.remove();
+  const label = [...key.querySelectorAll('span[data-keyboard]')].find(
+    node => getComputedStyle(node).visibility === 'visible'
+  );
+  expect(label?.textContent).toBe(expected);
+  expect(key.getBoundingClientRect().toJSON()).toEqual(before);
+  await expect.element(screen.getByText('Enter', {exact: true})).toBeVisible();
 });

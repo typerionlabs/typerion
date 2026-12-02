@@ -103,7 +103,7 @@ ${cell.register.answer.waitClause}. One more customer an hour ${cell.register.an
 ${cell.register.answer.oneMoreClause}.
 
 Choose **Edit a copy**, change `MINUTES_PER_CUSTOMER` to `1.8`, twelve seconds faster
-at the register, and press ⌘ Enter (Ctrl Enter on Windows and Linux). The wait drops from 18 minutes to
+at the register, and press <kbd>Mod</kbd>+<kbd>Enter</kbd>. The wait drops from 18 minutes to
 8.
 
 <!-- cell further -->
@@ -183,11 +183,6 @@ order by min(ahead)
 ## Make your own
 
 This page is one Markdown file. **Edit a copy** opens it in the editor, or start from nothing with
-**New notebook**. To have an AI agent write one, paste this line into it, then ask your
-question:
-
-```text
-Read https://typerion.ai/llms.txt so you can write Typerion notebooks.
-```
+**New notebook**.
 
 More on that at [typerion.ai](https://typerion.ai).

@@ -13,6 +13,22 @@ const LINKS = [
   {href: '/files', label: 'Write a file'},
   {href: '/account', label: 'Connect your account'}
 ];
+const properties = [
+  'color',
+  'backgroundImage',
+  'borderBottomColor',
+  'borderBottomWidth',
+  'borderRadius',
+  'fontFamily',
+  'fontSize',
+  'lineHeight',
+  'padding',
+  'outlineColor',
+  'outlineStyle',
+  'outlineWidth',
+  'outlineOffset',
+  'minHeight'
+] as const;
 
 test('page destinations and the current page are available before hydration', async () => {
   const server = renderOnServer(
@@ -28,6 +44,39 @@ test('page destinations and the current page are available before hydration', as
   expect(navigation.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
 });
 
+test.each(['light', 'dark'] as const)(
+  'the selected underline is flat before and after hydration in %s',
+  async mode => {
+    await emulateReaderMode(mode);
+    onTestFinished(() => emulateReaderMode('light'));
+    const server = renderOnServer(
+      <>
+        <TabNavigation label="Pages" links={LINKS} currentHref="/files" />
+        <TabBar
+          label="Panels"
+          tabs={LINKS.map(link => ({value: link.href, label: link.label, panel: <p>{link.href}</p>}))}
+          defaultValue="/files"
+        />
+      </>
+    );
+    const faces = server.container.querySelectorAll('a[aria-current], label:has(input:checked)');
+    for (const face of faces) {
+      const style = getComputedStyle(face);
+      expect(style.borderBottomLeftRadius).toBe('0px');
+      expect(style.borderBottomRightRadius).toBe('0px');
+      expect(style.borderBottomStyle).toBe('solid');
+      expect(style.borderBottomColor).not.toBe('rgba(0, 0, 0, 0)');
+    }
+    await server.hydrate();
+    for (const indicator of server.container.querySelectorAll('[data-tab-indicator]')) {
+      const style = getComputedStyle(indicator);
+      expect(style.borderRadius).toBe('0px');
+      expect(style.visibility).toBe('visible');
+      expect(style.borderBottomStyle).toBe('solid');
+    }
+  }
+);
+
 test.each(READER_MODES)('page and panel tabs share their visual states in %s', async mode => {
   await emulateReaderMode(mode);
   onTestFinished(() => emulateReaderMode('light'));
@@ -41,28 +90,13 @@ test.each(READER_MODES)('page and panel tabs share their visual states in %s', a
       />
     </>
   );
+  await userEvent.unhover(screen.container);
   const navigation = screen.getByRole('navigation', {name: 'Pages'}).element();
   const panels = screen.getByRole('radiogroup', {name: 'Panels'}).element();
   const links = [...navigation.querySelectorAll('a')];
   const faces = [...panels.querySelectorAll('label')];
   const pageIndicator = navigation.querySelector<HTMLElement>('[data-tab-indicator]')!;
   const panelIndicator = panels.querySelector<HTMLElement>('[data-tab-indicator]')!;
-  const properties = [
-    'color',
-    'backgroundImage',
-    'borderBottomColor',
-    'borderBottomWidth',
-    'borderRadius',
-    'fontFamily',
-    'fontSize',
-    'lineHeight',
-    'padding',
-    'outlineColor',
-    'outlineStyle',
-    'outlineWidth',
-    'outlineOffset',
-    'minHeight'
-  ] as const;
   const readFace = (element: Element) => {
     const style = getComputedStyle(element);
     const {width, height} = element.getBoundingClientRect();

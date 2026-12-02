@@ -11,7 +11,7 @@ import {useEffect, useEffectEvent, useRef, useState} from 'react';
 import type {ComponentProps, CSSProperties} from 'react';
 
 import {DrawingPending} from '#/DrawingPending.tsx';
-import {computeRunHint} from '#/EditorKeyboardHint.tsx';
+import {RunHint} from '#/EditorKeyboardHint.tsx';
 import {readFrameTheme} from '#/lib/colorScheme.ts';
 import {HELD_OUTPUT, heldOutputStyles} from '#/lib/controlAnchors.ts';
 import {RecordedHeight} from '#/RecordedHeight.tsx';
@@ -230,7 +230,11 @@ function NotDrawn({placeholder}: {placeholder: ViewPlaceholder}) {
     return undefined;
   }
   if (placeholder === 'run-hint') {
-    return <p className={notDrawn}>{computeRunHint()}</p>;
+    return (
+      <p className={notDrawn}>
+        <RunHint />
+      </p>
+    );
   }
   return <DrawingPending />;
 }

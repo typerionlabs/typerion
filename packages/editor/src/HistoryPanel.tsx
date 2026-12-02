@@ -294,7 +294,6 @@ function HistoryRows({
   const Marker = slots.historyVersionMarker?.checkHasColumn(draft)
     ? slots.historyVersionMarker.render
     : undefined;
-  const {listRef, clockSizerRef} = useHistoryClockColumn(answer);
   if (answer === undefined) {
     return null;
   }
@@ -302,12 +301,7 @@ function HistoryRows({
     return <AlertNotice>{answer.message}</AlertNotice>;
   }
   return (
-    <div className={groups} ref={listRef}>
-      <span className={clockSizer} ref={clockSizerRef} aria-hidden="true" data-history-clock-sizer>
-        {dates.clockSamples.map((sample, hour) => (
-          <span key={hour}>{sample}</span>
-        ))}
-      </span>
+    <div className={groups}>
       <HistoryCurrentRow draft={draft} visit={visit} slots={slots} onClose={onClose} />
       {dates.groups(answer.value).map((group, groupIndex) => (
         <section key={`${group.key}:${groupIndex}`} aria-label={group.label}>
@@ -398,8 +392,7 @@ function HistoryVersionRow({
   const extra = slots.historyVersionTooltip?.({draft, versionId: version.id, visit});
   const names = [
     `${rowId}-prefix`,
-    `${rowId}-age`,
-    `${rowId}-clock`,
+    `${rowId}-time`,
     `${rowId}-actor`,
     `${rowId}-status`,
     Marker === undefined ? undefined : `${rowId}-marker`
@@ -417,19 +410,22 @@ function HistoryVersionRow({
         onPress={() => onSelect(version)}
       >
         {/* Spaces preserve word boundaries for voice control without adding flex items. */}
-        <time dateTime={time.datetime} className={rowTime}>
+        <time
+          role="group"
+          dateTime={time.datetime}
+          title={time.exact}
+          aria-label={time.exact}
+          className={rowTime}
+        >
           <span className={rowHeading}>
-            <span className={age} id={`${rowId}-age`}>
-              {time.age}
+            <span className={timeLabel} id={`${rowId}-time`} data-history-time>
+              {time.label}
             </span>{' '}
             <span className={statusSlot} id={`${rowId}-status`} data-history-status>
               {Status !== undefined && <Status draft={draft} versionId={version.id} visit={visit} />}
             </span>
           </span>{' '}
           <span className={rowDetail} data-history-detail>
-            <span className={clock} id={`${rowId}-clock`} data-history-clock>
-              {time.clock}
-            </span>{' '}
             {Marker !== undefined && (
               <span className={markerSlot} id={`${rowId}-marker`} data-history-marker>
                 <Marker draft={draft} versionId={version.id} visit={visit} />
@@ -577,7 +573,13 @@ const rowTime = css({
 });
 const note = css({fontSize: 'note', color: 'text.muted', _highContrast: {color: 'inherit'}});
 const rowHeading = css({display: 'flex', alignItems: 'center', gap: 'control.gap', minWidth: 'none'});
-const age = css({minWidth: 'none', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap'});
+const timeLabel = css({
+  minWidth: 'none',
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+  fontVariantNumeric: 'tabular-nums'
+});
 const rowDetail = css({
   display: 'flex',
   alignItems: 'center',
@@ -586,25 +588,6 @@ const rowDetail = css({
   color: 'text.muted',
   minHeight: 'historyLine',
   _highContrast: {color: 'inherit'}
-});
-const clock = css({
-  flex: 'none',
-  width: 'var(--history-clock-width, {sizes.historyClock})',
-  textAlign: 'start',
-  fontVariantNumeric: 'tabular-nums'
-});
-const clockSizer = css({
-  position: 'absolute',
-  insetBlockStart: 'none',
-  insetInlineStart: 'none',
-  visibility: 'hidden',
-  pointerEvents: 'none',
-  display: 'grid',
-  width: 'contentMax',
-  fontSize: 'note',
-  fontVariantNumeric: 'tabular-nums',
-  whiteSpace: 'nowrap',
-  '& > span': {gridArea: '1 / 1'}
 });
 const statusSlot = css({
   display: 'inline-flex',
@@ -696,29 +679,6 @@ const title = css({
 /*
  * Hooks.
  */
-
-/** @sideEffect Sizes one shared clock column from the locale's hours and the actual font. */
-function useHistoryClockColumn(answer: HistoryAnswer | undefined) {
-  const listRef = useRef<HTMLDivElement>(null);
-  const clockSizerRef = useRef<HTMLSpanElement>(null);
-  useLayoutEffect(() => {
-    const listElement = listRef.current;
-    const sizingElement = clockSizerRef.current;
-    if (listElement === null || sizingElement === null) {
-      return;
-    }
-    const sizeColumn = () =>
-      listElement.style.setProperty(
-        '--history-clock-width',
-        `${sizingElement.getBoundingClientRect().width}px`
-      );
-    sizeColumn();
-    const observer = new ResizeObserver(sizeColumn);
-    observer.observe(sizingElement);
-    return () => observer.disconnect();
-  }, [answer]);
-  return {listRef, clockSizerRef};
-}
 
 /** @sideEffect Focuses the back control so layered source cannot cover its ring. */
 function useHistoryPreviewFocus(selected: NotebookVersion | undefined) {

@@ -82,6 +82,7 @@ export {
   arrowDownGlyph,
   arrowUpGlyph,
   cloudGlyph,
+  cloudOffGlyph,
   codeGlyph,
   copyGlyph,
   deleteGlyph,
@@ -112,6 +113,8 @@ export {Icon} from '#/Icon.tsx';
 export type {Glyph, IconProps} from '#/Icon.tsx';
 export {IconButton} from '#/IconButton.tsx';
 export {KeyboardShortcut} from '#/KeyboardShortcut.tsx';
+export {KeyboardPlatformProvider, useKeyboardPlatform} from '#/KeyboardPlatformProvider.tsx';
+export {ModifierKey} from '#/ModifierKey.tsx';
 export {ShortcutHint} from '#/ShortcutHint.tsx';
 export type {IconButtonProps} from '#/IconButton.tsx';
 export {InfoTip} from '#/InfoTip.tsx';

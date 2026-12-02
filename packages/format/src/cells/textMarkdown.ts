@@ -1,7 +1,8 @@
 import MarkdownIt from 'markdown-it';
-import type {MarkdownIt as MarkdownParser, StateBlock, Token} from 'markdown-it';
+import type {MarkdownIt as MarkdownParser, StateBlock, StateInline, Token} from 'markdown-it';
 
 import {findNoteDefinitionEnd, matchNoteDefinition} from '#/cells/textNotes.ts';
+import {escapeHtml} from '#/textHtml.ts';
 
 /*
  * Types.
@@ -63,7 +64,14 @@ markdown.block.ruler.after('lheading', 'typerion_lazy_note_boundary', readLazyNo
 
 /** Shares Markdown options between canonical block context and rich rendering. */
 export function createTextMarkdown(): MarkdownParser {
-  return new MarkdownIt({html: false, linkify: true, typographer: true});
+  const parser = new MarkdownIt({html: false, linkify: true, typographer: true});
+  parser.inline.ruler.before('html_inline', 'keyboard_key', readKeyboardKey);
+  parser.renderer.rules.keyboard_key = (tokens, index) => {
+    const key = tokens[index]!.content;
+    const modifier = key === 'Mod' ? ' data-key="Mod"' : '';
+    return `<kbd${modifier}>${escapeHtml(key)}</kbd>`;
+  };
+  return parser;
 }
 
 export function readTextCodeBlocks(source: string, readInlineEnd: ReadInlineEnd): readonly TextCodeBlock[] {
@@ -74,6 +82,26 @@ export function readTextCodeBlocks(source: string, readInlineEnd: ReadInlineEnd)
   markdown.block.parse(normalized, markdown, context, tokens);
   context.collectCodeBlocks();
   return context.codeBlocks;
+}
+
+/**
+ * A literal key is the only HTML-shaped prose notation. Attributes and nested markup remain text.
+ * @sideEffect Advances Markdown's inline parser and emits its key token.
+ */
+function readKeyboardKey(state: StateInline, isSilent: boolean): boolean {
+  if (!state.src.startsWith('<kbd>', state.pos)) {
+    return false;
+  }
+  const match = /^<kbd>([^<>\r\n]+)<\/kbd>/u.exec(state.src.slice(state.pos));
+  if (match === null) {
+    return false;
+  }
+  if (!isSilent) {
+    const token = state.push('keyboard_key', 'kbd', 0);
+    token.content = match[1]!;
+  }
+  state.pos += match[0].length;
+  return true;
 }
 
 /** @sideEffect Installs guards so multiline JavaScript owns its Markdown-looking lines. */
