@@ -8,7 +8,7 @@ import {expect, test} from './test.fixture.ts';
  */
 
 type KeyPaint = {readonly text: string; readonly width: number; readonly height: number};
-type KeyPaints = Partial<Record<'hint' | 'shortcut', KeyPaint>>;
+type KeyPaints = Partial<Record<'hint' | 'shortcut' | 'menu', KeyPaint>>;
 type PaintWindow = Window & {readonly modifierKeyPaints: KeyPaints};
 
 /*
@@ -64,11 +64,22 @@ for (const platform of PLATFORMS) {
               node => node.querySelector('h2')?.textContent === 'Keyboard shortcuts'
             );
             const shortcut = [...(dialog?.querySelectorAll<HTMLElement>('span') ?? [])].find(
-              node => /^(?:⌘↵|Ctrl\+Enter)$/.test(node.textContent ?? '') && node.getClientRects().length > 0
+              node =>
+                node.childElementCount === 0 &&
+                /^(?:⌘↵|Ctrl\+Enter)$/.test(node.textContent ?? '') &&
+                node.getClientRects().length > 0
+            );
+            const menuItem = [...document.querySelectorAll('[role="menuitem"]')].find(node =>
+              node.textContent?.startsWith('Keyboard shortcuts')
+            );
+            const menuKey = [...(menuItem?.querySelectorAll<HTMLElement>('span') ?? [])].find(
+              node =>
+                node.childElementCount === 0 && node.textContent === '?' && node.getClientRects().length > 0
             );
             for (const [name, node] of [
               ['hint', hint],
-              ['shortcut', shortcut]
+              ['shortcut', shortcut],
+              ['menu', menuKey]
             ] as const) {
               if (node === undefined || paints[name] !== undefined) {
                 continue;
@@ -157,9 +168,18 @@ for (const platform of PLATFORMS) {
         await settings.click();
         const item = page.getByRole('menuitem', {name: 'Keyboard shortcuts', exact: true});
         await expect(item).toBeVisible();
-        const menuFirst = await readSize(item);
+        const menuKey = item.getByText('?', {exact: true});
         await settlePaint(page);
-        expect(await readSize(item)).toEqual(menuFirst);
+        const menuFirst = await readFirstPaint(page, 'menu');
+        expect(menuFirst.text).toBe('?');
+        expect(await readSize(menuKey)).toEqual({width: menuFirst.width, height: menuFirst.height});
+        console.info('modifier first paint', {
+          platform: platform.name,
+          width,
+          surface: 'menu key',
+          first: menuFirst,
+          settled: await readSize(menuKey)
+        });
         await expect(item).toHaveAttribute('aria-keyshortcuts', '?');
         await item.click();
         const shortcuts = page.getByRole('dialog', {name: 'Keyboard shortcuts', exact: true});
