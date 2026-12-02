@@ -160,7 +160,7 @@ const groupHeading = css({
   ...headingLayout,
   gap: 'row.gap',
   paddingInline: 'row.inline',
-  '& > svg': {width: 'icon', height: 'icon'}
+  _pointerCoarse: {minHeight: 'touchTarget'}
 });
 const groupGlyph = css({
   position: 'relative',
