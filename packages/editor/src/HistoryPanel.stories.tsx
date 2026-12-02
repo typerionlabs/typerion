@@ -15,6 +15,7 @@ import {createHistoryCapacityDraft, HISTORY_CAPACITY} from '#/historyCapacity.fi
 import {HistoryMarkerContents} from '#/HistoryMarkerContents.fixture.tsx';
 import {HistoryPanel} from '#/HistoryPanel.tsx';
 import type {HistoryVersionSlotProps} from '#/types/draftActions.ts';
+import type {NotebookVersion} from '#/types/host.ts';
 
 /*
  * Constants.
@@ -32,6 +33,10 @@ type Story = StoryObj<typeof meta>;
 export const Empty: Story = {args: {count: 0}, play: openHistory};
 export const Few: Story = {play: openHistory};
 export const Full: Story = {args: {count: HISTORY_CAPACITY}, play: openHistory};
+export const DayGroups: Story = {
+  render: () => <HistoryStory count={4} decoration="day-groups" />,
+  play: openHistory
+};
 export const ActorAndMarker: Story = {
   render: () => <HistoryStory count={3} decoration="labelled" />,
   play: async () => {
@@ -131,7 +136,7 @@ function HistoryStory({
   count: number;
   capability?: 'present' | 'absent';
   source?: 'ready' | 'pending' | 'refused' | 'long';
-  decoration?: 'plain' | 'labelled';
+  decoration?: 'plain' | 'labelled' | 'day-groups';
   restore?: 'ready' | 'pending' | 'complete';
 }) {
   const [fixture, setFixture] = useState<HistoryDraft>();
@@ -163,16 +168,21 @@ function HistoryStory({
         };
         next = {...next, store, host: {...next.host, store}};
       }
-      if (decoration === 'labelled') {
+      if (decoration !== 'plain') {
         const store: HistoryDraft['store'] = {
           ...next.store,
           versions: {
             ...versions,
             list: async (...args) => {
               const answer = await versions.list(...args);
-              return answer.kind === 'ok'
-                ? {kind: 'ok', value: answer.value.map(version => ({...version, displayLabel: 'Agent'}))}
-                : answer;
+              if (answer.kind !== 'ok') {
+                return answer;
+              }
+              const value =
+                decoration === 'day-groups'
+                  ? prepareDayGroupVersions(answer.value)
+                  : answer.value.map(version => ({...version, displayLabel: 'Agent'}));
+              return {kind: 'ok', value};
             }
           }
         };
@@ -183,11 +193,19 @@ function HistoryStory({
             ...next.host,
             store,
             slots: {
-              historyVersionStatus: StoryMarker,
+              historyVersionStatus: decoration === 'day-groups' ? DayGroupStatus : StoryMarker,
               historyVersionMarker: {
                 checkHasColumn: () => true,
-                render: ({versionId}) =>
-                  versionId === '3' ? <HistoryMarkerContents label="Retained copy" /> : undefined
+                render: ({versionId}) => {
+                  if (decoration === 'day-groups' || versionId === '3') {
+                    return (
+                      <HistoryMarkerContents
+                        label={decoration === 'day-groups' ? 'Kept in your account' : 'Retained copy'}
+                      />
+                    );
+                  }
+                  return undefined;
+                }
               }
             }
           }
@@ -261,9 +279,34 @@ function StoryMarker({versionId}: HistoryVersionSlotProps) {
   ) : undefined;
 }
 
+function DayGroupStatus({versionId}: HistoryVersionSlotProps) {
+  return versionId === '1' || versionId === '3' ? (
+    <StatusDot tone="accent" label="Published. The version readers can open now." />
+  ) : undefined;
+}
+
 /*
  * Helpers.
  */
+
+/** @sideEffect Reads the clock for same-day and earlier-day History examples. */
+function prepareDayGroupVersions(versions: readonly NotebookVersion[]): readonly NotebookVersion[] {
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const minuteMs = 60_000;
+  const earlierDay = now.getDate() - 2;
+  const capturedAt = [
+    new Date(now.getFullYear(), now.getMonth(), earlierDay, 10, 21).getTime(),
+    new Date(now.getFullYear(), now.getMonth(), earlierDay, 22, 21).getTime(),
+    Math.max(today, now.getTime() - 16 * minuteMs),
+    now.getTime()
+  ];
+  return versions.map((version, index) => ({
+    ...version,
+    capturedAt: capturedAt[index]!,
+    displayLabel: index % 2 === 0 ? 'Notebook helper' : 'You'
+  }));
+}
 
 async function openHistory() {
   const body = within(document.body);
