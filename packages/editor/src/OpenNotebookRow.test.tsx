@@ -147,7 +147,7 @@ test('a dropped file that isn’t a notebook says why under the row, and opens n
   expect(await host.store.list()).toEqual(before);
 });
 
-test("a host's action sits between New notebook and Open…, and the drop hint under all three", async () => {
+test('the file actions share a row, with the host action below the drop hint', async () => {
   const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
   const screen = await render(
     <AppProvider host={host} queryClient={new QueryClient()}>
@@ -160,14 +160,15 @@ test("a host's action sits between New notebook and Open…, and the drop hint u
   const newNotebook = screen.getByRole('button', {name: 'New notebook', exact: true}).element();
   const action = screen.getByRole('link', {name: 'Agent', exact: true}).element();
   const open = screen.getByRole('button', {name: 'Open…', exact: true}).element();
-
-  expect(newNotebook.compareDocumentPosition(action) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(action.compareDocumentPosition(open) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  if (!window.matchMedia(DROP_POINTER).matches) {
-    return;
+  const newBox = newNotebook.getBoundingClientRect();
+  const openBox = open.getBoundingClientRect();
+  expect(newBox.top + newBox.height / 2).toBe(openBox.top + openBox.height / 2);
+  expect(action.getBoundingClientRect().top).toBeGreaterThan(open.getBoundingClientRect().bottom);
+  if (window.matchMedia(DROP_POINTER).matches) {
+    const hint = screen.getByText('or drop a .typerion.md file anywhere on this page.').element();
+    expect(hint.getBoundingClientRect().top).toBeGreaterThanOrEqual(open.getBoundingClientRect().bottom);
+    expect(action.getBoundingClientRect().top).toBeGreaterThanOrEqual(hint.getBoundingClientRect().bottom);
   }
-  const hint = screen.getByText('or drop a .typerion.md file anywhere on this page.').element();
-  expect(hint.getBoundingClientRect().top).toBeGreaterThanOrEqual(open.getBoundingClientRect().bottom);
 });
 
 test('the drop hint shows only where a pointer can drag files', async () => {

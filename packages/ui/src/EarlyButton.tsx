@@ -1,8 +1,16 @@
 import {useEffect, useId, useRef, useState} from 'react';
 import type {ComponentProps} from 'react';
+import {setInteractionModality} from 'react-aria-components';
 
-import {EARLY_PRESS_ATTRIBUTE, takeEarlyInput, useEarlyInput} from '#/earlyInput.ts';
+import {EARLY_PRESS_ATTRIBUTE, takeEarlyInput, takeEarlyPressModality, useEarlyInput} from '#/earlyInput.ts';
+import type {EarlyPressModality} from '#/earlyInput.ts';
 import {useIsHydrated} from '#/useIsHydrated.ts';
+
+/*
+ * Types.
+ */
+
+type QueuedPress = {pressedAt: string; modality: EarlyPressModality | undefined};
 
 /*
  * Constants.
@@ -27,11 +35,15 @@ export function EarlyButton({
   const buttonId = id ?? ownId;
   const button = useRef<HTMLButtonElement | null>(null);
   const adopted = useRef<string | undefined>(undefined);
-  const [queued, setQueued] = useState<string | undefined>(undefined);
+  const [queued, setQueued] = useState<QueuedPress | undefined>(undefined);
   const isHydrated = useIsHydrated();
-  useEarlyInput(buttonId, setQueued, props.disabled === true ? 'disabled' : 'enabled');
+  useEarlyInput(
+    buttonId,
+    pressedAt => setQueued(takeQueuedPress(buttonId, pressedAt, undefined)),
+    props.disabled === true ? 'disabled' : 'enabled'
+  );
   useEffect(() => {
-    if (queued === undefined || adopted.current === queued) {
+    if (queued === undefined || adopted.current === queued.pressedAt) {
       return;
     }
     const replay = (): boolean => {
@@ -39,7 +51,12 @@ export function EarlyButton({
       if (target === undefined) {
         return false;
       }
-      adopted.current = queued;
+      adopted.current = queued.pressedAt;
+      const {modality} = queued;
+      if (modality !== undefined) {
+        // Document capture classifies `.click()` as virtual before this target's capture phase.
+        target.addEventListener('click', () => setInteractionModality(modality), {capture: true, once: true});
+      }
       target.click();
       return true;
     };
@@ -80,7 +97,8 @@ export function EarlyButton({
         if (action !== undefined && findPressTarget(button.current, action) !== button.current) {
           event.preventDefault();
           event.stopPropagation();
-          setQueued(takeEarlyInput(buttonId) ?? pressedAt);
+          const early = takeEarlyInput(buttonId) ?? pressedAt;
+          setQueued(takeQueuedPress(buttonId, early, event.detail));
           return;
         }
         if (adopted.current === pressedAt) {
@@ -92,8 +110,9 @@ export function EarlyButton({
         if (early !== undefined) {
           if (early === pressedAt) {
             adopted.current = early;
+            takeEarlyPressModality(buttonId, early);
           } else {
-            setQueued(early);
+            setQueued(takeQueuedPress(buttonId, early, undefined));
           }
         }
         onClickCapture?.(event);
@@ -105,6 +124,13 @@ export function EarlyButton({
 /*
  * Helpers.
  */
+
+/** @sideEffect Consumes the original press's recorded input mode. */
+function takeQueuedPress(buttonId: string, pressedAt: string, clickDetail: number | undefined): QueuedPress {
+  const captured = takeEarlyPressModality(buttonId, pressedAt);
+  const pointer = clickDetail !== undefined && clickDetail > 0 ? 'pointer' : undefined;
+  return {pressedAt, modality: captured ?? pointer};
+}
 
 /**
  * Finds the live owner rather than opening a menu against a retired native anchor.

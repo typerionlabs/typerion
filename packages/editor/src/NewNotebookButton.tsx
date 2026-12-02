@@ -1,4 +1,4 @@
-import {NativeButton} from '@typerionlabs/ui';
+import {addGlyph, NativeButton} from '@typerionlabs/ui';
 import {useId} from 'react';
 
 import {useApp} from '#/AppProvider.tsx';
@@ -23,6 +23,7 @@ export function NewNotebookButton({creationProblemId}: {creationProblemId: strin
       <NativeButton
         data-early-action="new-notebook-pageRow"
         variant="primary"
+        glyph={addGlyph}
         aria-disabled={refusal !== undefined || undefined}
         aria-describedby={descriptionId}
         onPress={() => void start()}

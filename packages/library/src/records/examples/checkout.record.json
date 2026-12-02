@@ -1,30 +1,53 @@
 {
   "version": 2,
-  "notebookHash": "3a083dce2b89505c8ea9f41ebacc5a59138a731ff76b259ef68140c56f7de12b",
+  "notebookHash": "8d7654e7e1191854da4ccf70750b9c99ee14d98f3cd3c19226599cc6401cd5c8",
   "frameCssHash": "f1b218b3af1db688a287d4a6296870e465060b4c2202e08d3854f978d5572cd6",
   "cells": [
     [
-      "register",
+      "line",
       {
         "logs": [],
         "omittedLogs": 0,
         "status": "finished",
         "exports": [
           {
-            "name": "MINUTES_PER_CUSTOMER",
-            "preview": "2"
+            "name": "checkout",
+            "preview": "[Function checkout]"
           }
         ],
         "controls": []
       }
     ],
     [
-      "sliders",
+      "register",
       {
         "logs": [],
         "omittedLogs": 0,
+        "sizing": {
+          "display": [
+            {
+              "fromWidth": 200,
+              "height": 205,
+              "slope": 0
+            },
+            {
+              "fromWidth": 1000,
+              "height": 205,
+              "slope": 0
+            }
+          ]
+        },
         "status": "finished",
         "exports": [
+          {
+            "name": "MINUTES_PER_CUSTOMER",
+            "preview": "2"
+          },
+          {
+            "name": "answer",
+            "preview": "{waitText: \"18 minutes\", workingText: \"one cashier\", waitClause: \"you wait 18 minutes in line\", busierClause: \"makes it…",
+            "isExpandable": true
+          },
           {
             "name": "arriving",
             "preview": "signal 27"
@@ -32,6 +55,10 @@
           {
             "name": "cashiers",
             "preview": "signal 1"
+          },
+          {
+            "name": "waitText",
+            "preview": "\"18 minutes\""
           }
         ],
         "controls": [
@@ -59,65 +86,12 @@
             "scale": "linear",
             "isReversed": false
           }
-        ]
-      }
-    ],
-    [
-      "line",
-      {
-        "logs": [],
-        "omittedLogs": 0,
-        "sizing": {
-          "display": [
-            {
-              "fromWidth": 200,
-              "height": 245,
-              "slope": 0
-            },
-            {
-              "fromWidth": 1000,
-              "height": 245,
-              "slope": 0
-            }
-          ]
-        },
-        "status": "finished",
-        "exports": [
-          {
-            "name": "aheadText",
-            "preview": "\"9 people\""
-          },
-          {
-            "name": "busierClause",
-            "preview": "\"makes it 28 minutes\""
-          },
-          {
-            "name": "oneMoreClause",
-            "preview": "\"makes it under a minute\""
-          },
-          {
-            "name": "waitClause",
-            "preview": "\"you wait 18 minutes in line\""
-          },
-          {
-            "name": "waitText",
-            "preview": "\"18 minutes\""
-          },
-          {
-            "name": "workMs",
-            "preview": "0.10000000149011612"
-          },
-          {
-            "name": "workingText",
-            "preview": "\"one cashier\""
-          }
         ],
-        "controls": [],
         "display": {
           "kind": "figure",
-          "hash": "f39b1b9e88450de93b922b4a7e2a7043772734c8872930f11a2c0e76bca27aa5",
+          "hash": "141652dcd97af79249ae41bc47ce5e4882763f93047609d21a062efb90d457a7",
           "image": {
-            "hash": "fead7a736824d1586f4f0fc93d6f55b32cc9b6e74a32bcf251b2600f74e649ee",
+            "hash": "b4722fd6d97cf38a268234668817580de13b3aa6bc2518718899bfd883ba1ccf",
             "description": "Average minutes in line against customers arriving per hour, for the cashiers working, with a dashed line at the chosen number of customers"
           }
         }
@@ -151,22 +125,6 @@
             "name": "customers",
             "preview": "[{ahead: 0, wait: 0}, {ahead: 0, wait: 0}, {ahead: 2, wait: 2.6464840739806093}, {ahead: 2, wait: 1.4497956388159245}, …",
             "isExpandable": true
-          },
-          {
-            "name": "python_ms",
-            "preview": "346.60000000000025"
-          },
-          {
-            "name": "python_version",
-            "preview": "\"3.14.2\""
-          },
-          {
-            "name": "python_platform",
-            "preview": "\"emscripten, wasm32\""
-          },
-          {
-            "name": "CUSTOMERS",
-            "preview": "300000"
           }
         ],
         "controls": [],
@@ -256,94 +214,6 @@
           ],
           "rowCount": 5,
           "whole": "2cd0699d77e28d6bc41c732e21d05bfe29bea7a490f1e9c47a4b569372ffc734"
-        }
-      }
-    ],
-    [
-      "till",
-      {
-        "logs": [],
-        "omittedLogs": 0,
-        "status": "finished",
-        "exports": [
-          {
-            "name": "rows",
-            "preview": "[{version: \"v1.4.3\", platform: \"wasm_eh\", rows_read: 60000}]",
-            "isExpandable": true
-          }
-        ],
-        "controls": [],
-        "display": {
-          "kind": "table",
-          "columns": [
-            {
-              "name": "version",
-              "align": "start"
-            },
-            {
-              "name": "platform",
-              "align": "start"
-            },
-            {
-              "name": "rows_read",
-              "align": "end"
-            }
-          ],
-          "rows": [
-            [
-              "v1.4.3",
-              "wasm_eh",
-              "60000"
-            ]
-          ],
-          "rowCount": 1,
-          "whole": "9414d04c097620db458947a2d124aaa52f1b2a27cb51dbfd5c7abca7e778ef1c"
-        }
-      }
-    ],
-    [
-      "receipt",
-      {
-        "logs": [],
-        "omittedLogs": 0,
-        "status": "finished",
-        "exports": [],
-        "controls": [],
-        "display": {
-          "kind": "table",
-          "columns": [
-            {
-              "name": "language",
-              "align": "start"
-            },
-            {
-              "name": "ran in",
-              "align": "start"
-            },
-            {
-              "name": "did",
-              "align": "start"
-            }
-          ],
-          "rows": [
-            [
-              "TypeScript",
-              "This browser tab",
-              "Worked out the wait and drew the chart in under 1 ms"
-            ],
-            [
-              "Python 3.14.2",
-              "This browser tab",
-              "Played out 300,000 customers in 347 ms"
-            ],
-            [
-              "DuckDB v1.4.3",
-              "This browser tab",
-              "Grouped every fifth customer, 60,000 in all, by how many were ahead"
-            ]
-          ],
-          "rowCount": 3,
-          "whole": "cd5a95cb0a6c9fdaf2b2d22b843929c6080f6dc317039e0eb2cfcf532a266669"
         }
       }
     ]

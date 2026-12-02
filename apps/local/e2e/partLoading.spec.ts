@@ -6,7 +6,7 @@
 
 import type {Page} from '@playwright/test';
 
-import {gotoHydrated} from './page.fixture.ts';
+import {gotoHydrated, openNotebookText, openSidebar, waitForHydration} from './page.fixture.ts';
 import {expect, test} from './test.fixture.ts';
 
 /*
@@ -20,6 +20,63 @@ const NARROW = {width: 390, height: 844};
 /*
  * Tests.
  */
+
+test('a sidebar row menu never flashes a keyboard ring after reloading and dismissing by mouse', async ({
+  page,
+  isMobile
+}) => {
+  await openNotebookText(
+    page,
+    'cold-menu.typerion.md',
+    '---\ntyperion: 1\ntitle: Cold menu\nsummary: ""\n---\n\n<!-- cell note -->\nA menu target.\n'
+  );
+  const outside = await page.evaluate(() => ({x: innerWidth - 10, y: innerHeight - 10}));
+  await page.mouse.move(outside.x, outside.y);
+  await page.reload();
+  await waitForHydration(page);
+  const sidebar = await openSidebar(page);
+  if (!isMobile) {
+    await sidebar.getByRole('link', {name: 'Cold menu', exact: true}).hover();
+  }
+  await page.evaluate(() => {
+    const state = {hasRing: false, hasAriaFocus: false, isRunning: true};
+    Object.assign(window, {menuFocus: state});
+    const sample = (): void => {
+      const items = [...document.querySelectorAll('[role="menuitem"]')];
+      state.hasRing ||= items.some(item => getComputedStyle(item).outlineStyle !== 'none');
+      state.hasAriaFocus ||= items.some(item => item.hasAttribute('data-focus-visible'));
+      if (state.isRunning) {
+        requestAnimationFrame(sample);
+      }
+    };
+    requestAnimationFrame(sample);
+  });
+  await sidebar.getByRole('button', {name: 'More for Cold menu'}).click();
+  await expect(page.getByRole('menu')).toBeVisible();
+  await page.mouse.move(outside.x, outside.y);
+  await page.mouse.down();
+  try {
+    if (!isMobile) {
+      await expect(page.getByRole('menuitem', {name: 'Delete…'})).toBeFocused();
+    }
+    await page.evaluate(
+      () => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+    );
+  } finally {
+    await page.mouse.up();
+  }
+  await expect(page.getByRole('menu')).toBeHidden();
+  const focus = await page.evaluate(() => {
+    // This page created the recorder before its first menu press.
+    const recordedWindow = window as unknown as {
+      menuFocus: {hasRing: boolean; hasAriaFocus: boolean; isRunning: boolean};
+    };
+    const state = recordedWindow.menuFocus;
+    state.isRunning = false;
+    return {hasRing: state.hasRing, hasAriaFocus: state.hasAriaFocus};
+  });
+  expect(focus).toEqual({hasRing: false, hasAriaFocus: false});
+});
 
 test('a dialog whose code is gone says so, leaves the page working, and opens once its code is back', async ({
   page

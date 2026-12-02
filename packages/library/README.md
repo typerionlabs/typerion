@@ -45,6 +45,10 @@ across TypeScript, Python and R.
 donut picks read by SQL.
 `examples/maps` draws country populations in Vega-Lite, Altair and ggplot2. Its SQL query combines
 selections from all three maps.
+`examples/checkout` opens with one visible cell: the service-time constant, slider definitions and
+chart call, then the chart and both controls. A hidden helper holds Erlang's formula. Python imports
+the first cell's numbers and checks the formula with 300,000 customers. SQL groups that same sample
+by the line each customer found. The closing section explains how to make a notebook.
 
 `@typerionlabs/library/addresses` exports `LIBRARY_ADDRESSES`, immutable `{workspace, name}` pairs
 for every library notebook and constants set. This entry loads only address data, without constants

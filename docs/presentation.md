@@ -33,6 +33,11 @@ After hydration both components use the same square-ended indicator and placemen
 navigation mounted across route changes so the underline slides, including on Back and Forward.
 Reduced motion removes the slide. A `LinkProvider` supplies client navigation and intent preloading.
 
+`OpenNotebookRow` keeps New notebook and Open… together with the sidebar's leading glyphs.
+Its drop hint follows those actions, hidden on touch, and an optional host action has its own line
+below the hint. On narrow screens the actions stack at full width. `EditCopyButton` uses the same
+leading pencil as the article header.
+
 ## Icon names
 
 An `Icon` without `label` is decorative. With `label` it is a named image, not visible text.
@@ -55,6 +60,16 @@ and closes on selection. `CheckboxMenuSection` holds independent `menuitemcheckb
 keeps the menu open while toggled. Both contain the shared section/header face and accept selection
 state, not a selection mode or dismissal policy. A consumer may still dismiss its own menu when
 applying a change, as the data grid does after changing column settings.
+
+Menu items draw their keyboard ring from React Aria's `data-focus-visible`, not native
+`:focus-visible`. An outside pointer press can blur the menu to the inert page before release closes
+it. Focus containment brings focus back through the menu to its first item. Chromium can mark that
+programmatic focus keyboard-visible even though React Aria recorded the pointer correctly.
+Keep containment and keyboard focus restoration intact. Native controls and named dialog containers
+retain the shared native-focus fallback.
+
+Sidebar overflow controls use opacity while idle so they remain available to focus restoration.
+Escape can then return focus to the control, which reveals it through the row's `:focus-within`.
 
 `DataTable` loads `ColumnPanel` only when a reader opens a column's options. The table stays mounted
 while that code loads. The panel still takes initial field focus and returns it on close.
@@ -294,6 +309,9 @@ controlled value, including a cleared field, and retires the captured value afte
 `NativeSelect` adopts an early choice, and native buttons adopt an early press once.
 Controls disabled at hydration discard captured input, so enabling them needs a fresh interaction.
 A native button also stops replay if adopting an earlier press disables it.
+The head script also records whether an adopted button press came from a pointer or an activation
+key. `EarlyButton` restores that mode through React Aria's `setInteractionModality` during replay,
+after document capture identifies the synthetic click. Unmarked assistive clicks retain virtual input.
 
 `ChoicePills` uses native radios and a string value for one pick. `MultiChoicePills` uses independent
 native checkboxes and a `readonly string[]` value, returning picks in option order. Both take `label`,
