@@ -1,8 +1,21 @@
-import type {TailnetChoice} from '#/tailnet/tailnetArgs.ts';
+import {computeServerEnv} from '#/tailnet/tailnetServing.ts';
+import type {ServedTailnet} from '#/tailnet/tailnetServing.ts';
+import type {TailnetServer} from '#/tailnet/tailnetSummary.ts';
 
 /*
  * Constants.
  */
+
+/** The local app's dev port, as its `vite.config.ts` sets it. */
+const APP_PORT = 5380;
+
+const SANDBOX_PORT = APP_PORT + 1;
+
+/** The local app and its sandbox share the tailnet's certificate on separate origins. */
+export const DEV_SERVERS: readonly TailnetServer[] = [
+  {port: APP_PORT, shown: {label: 'App', path: '/'}},
+  {port: SANDBOX_PORT}
+];
 
 /**
  * What `bun run dev` builds before its servers start, each a cached task: the styles, and the runtime's
@@ -19,11 +32,13 @@ export const DEV_PREPARATION: readonly (readonly string[])[] = [
  * Helpers.
  */
 
-/** @throws When the requested tailnet mode cannot isolate notebook code from the app's cookies. */
-export function checkDevServing(choice: TailnetChoice): void {
-  if (choice === 'tailnet') {
-    throw new Error(
-      'dev:tailscale needs a separate HTTPS hostname for the sandbox. Another port on the app’s host still shares cookies. This command cannot provision that hostname. Use `bun run dev` locally. Tailnet serving requires a separately provisioned sandbox host, such as a Tailscale Service (Tailscale 1.86+, a tagged host, and admin approval).'
-    );
-  }
+/** Only the cookie-free local app may share its tailnet host with notebook sandboxes. */
+export function computeLocalServerEnv(
+  env: Readonly<Record<string, string | undefined>>,
+  served: ServedTailnet | undefined
+): Record<string, string | undefined> {
+  return {
+    ...computeServerEnv(env, served),
+    VITE_SANDBOX_SEPARATION: served === undefined ? 'host' : 'cookie-free-port'
+  };
 }
