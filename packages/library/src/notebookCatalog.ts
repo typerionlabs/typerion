@@ -89,7 +89,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
     kind: 'notebook',
     ...CATALOG_ADDRESSES.files,
     section: 'cells',
-    title: 'Reader-selected files',
+    title: 'Your own files',
     summary: 'Read your own table, text or photo in the browser without uploading it.',
     load: () => import('#/notebooks/files.typerion.md?raw')
   },
