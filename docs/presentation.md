@@ -6,8 +6,10 @@ Contributor reference for the behavior of the current implementation. For notebo
 
 The local home route owns its `LibraryIndex`, so article pages do not load the card grid.
 The article loader resolves only its record's saved-image URLs and includes them in its page data.
-Saved figures still paint before hydration. The library-wide URL index loads only while preparing
-a route, not while hydrating the article. Client navigation uses the router's existing intent preload.
+Saved images paint before hydration. A custom view keeps its image until its live output commits and
+reports its height. The library recorder captures views with reduced motion.
+The library-wide URL index loads only while preparing a route, not while hydrating the article.
+Client navigation uses the router's existing intent preload.
 
 ## Shared disclosure and information controls
 
@@ -144,6 +146,9 @@ its editor and reveals it with the nearest scroll, leaving an already visible ce
 Cell deletion uses two presses in the same danger item, without resizing the menu. Escape, moving
 the pointer away, or focusing another item cancels confirmation. Undo remains local to source and
 data edits, not notebook structure.
+
+`RuntimeFrame` keeps a nonempty, transparent viewport so Chromium delivers live media-query changes.
+It stays outside layout, pointer input, the tab order and the accessibility tree.
 
 In Preview and reader pages a cell that isn't prose is one rounded card in the 58 rem code column.
 Its code, result and controls are sections of that card, in that order, divided by hairlines, with no

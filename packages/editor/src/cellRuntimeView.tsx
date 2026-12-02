@@ -48,6 +48,7 @@ export function computeViewFrame(
       completedRevision={run.completedRevision}
       placeholder={shown}
       sizing={run.sizing?.view}
+      image={run.viewImage}
     />
   );
 }

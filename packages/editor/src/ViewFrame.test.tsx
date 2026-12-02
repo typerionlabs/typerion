@@ -403,6 +403,31 @@ test(
   TEST_TIMEOUT_MS
 );
 
+test('a saved drawing covers the frame until both its live output and size arrive', async () => {
+  const props = {
+    cellName: 'sketch',
+    sandboxOrigin: window.location.origin,
+    pageText: {legend: [], readout: undefined, caption: undefined},
+    completedRevision: 0,
+    placeholder: 'loading' as const,
+    sizing: [{fromWidth: 0, height: 120, slope: 0}],
+    image: {
+      url: 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="240" height="120"%3E%3Crect width="240" height="120" fill="red"/%3E%3C/svg%3E',
+      description: 'Two light sources'
+    }
+  };
+  const screen = await render(<ViewFrame {...props} />);
+  const image = screen.getByRole('img', {name: 'Two light sources'});
+  await expect.element(image).toBeVisible();
+  expect(screen.getByRole('status').query()).toBeNull();
+  const height = image.element().getBoundingClientRect().height;
+  expect(height).toBe(120);
+
+  await screen.rerender(<ViewFrame {...props} completedRevision={1} />);
+  await expect.element(image).toBeVisible();
+  expect(image.element().getBoundingClientRect().height).toBe(height);
+});
+
 test.each(['loading', 'run-hint'] as const)(
   'only a reader hears a live loading status for the %s placeholder',
   async placeholder => {

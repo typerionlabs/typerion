@@ -21,6 +21,7 @@ import type {RunSpeech} from '#/runAnnouncer.ts';
 import type {RunAdmission} from '#/runPlan.ts';
 import {holdForErrors, listUnsentMoveCells} from '#/runStates.ts';
 import type {NotebookRun, RunSources} from '#/runStates.ts';
+import {RuntimeFrame} from '#/RuntimeFrame.tsx';
 import type {
   ArticleProblems,
   ArticleProse,
@@ -344,7 +345,7 @@ function ReaderSession({
         }}
         linkedDefinition={linkedDefinition}
       />
-      <iframe key={frameKey} ref={frameRef} title="Notebook runtime" hidden />
+      <RuntimeFrame key={frameKey} ref={frameRef} />
     </div>
   );
 }

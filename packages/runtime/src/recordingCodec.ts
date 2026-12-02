@@ -131,6 +131,14 @@ export async function readRecordedView(
   const assets = new Map<string, Promise<RecordedFigureValue>>();
   const cells = await Promise.all(
     parsed.output.cells.map(async ([name, cell]): Promise<readonly [string, RecordedCellSnapshot]> => {
+      if (cell.viewImage !== undefined) {
+        const pending = assets.get(cell.viewImage.hash) ?? readFigureAsset(cell.viewImage.hash, readAsset);
+        assets.set(cell.viewImage.hash, pending);
+        const image = await pending;
+        if (image.kind !== 'svg') {
+          throw new Error('A saved view image must be an SVG.');
+        }
+      }
       if (cell.status !== 'finished') {
         return [name, cell];
       }
