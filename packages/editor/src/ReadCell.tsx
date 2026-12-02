@@ -281,14 +281,7 @@ function ReadRunResult({
       <ReadFigure run={run}>{figure}</ReadFigure>
       {cell.language !== 'md' && showsValues && run.exports.length > 0 && (
         <div className={paddedSection} {...CARD_SECTION}>
-          <Suspense>
-            <ValueInspector
-              cellName={cell.name}
-              run={run}
-              label={`Values of cell ${cell.name}`}
-              inspection={inspection}
-            />
-          </Suspense>
+          <ReadValues cellName={cell.name} run={run} inspection={inspection} />
         </div>
       )}
       {run.logs.length > 0 && (
@@ -298,6 +291,27 @@ function ReadRunResult({
       )}
     </>
   );
+}
+
+/** Recorded output waits for its inspector before hydration commits the reader. */
+function ReadValues({
+  cellName,
+  run,
+  inspection
+}: {
+  readonly cellName: string;
+  readonly run: CellRun;
+  readonly inspection: ValueInspection;
+}) {
+  const values = (
+    <ValueInspector
+      cellName={cellName}
+      run={run}
+      label={`Values of cell ${cellName}`}
+      inspection={inspection}
+    />
+  );
+  return run.hasRecordedResult ? values : <Suspense>{values}</Suspense>;
 }
 
 function ReadFigure({run, children}: {readonly run: CellRun; readonly children: ReactNode}) {
