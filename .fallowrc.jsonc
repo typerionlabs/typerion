@@ -4,6 +4,8 @@
   // Third-party code kept exactly as its upstream ships it. Trimming its unused exports would turn every
   // update from a plain copy into a hand merge.
   "ignorePatterns": ["packages/*/src/vendor/**"],
+  // Offline cover generation uses the system's libwebp encoder, documented in docs/runtime.md.
+  "ignoreBinaries": ["cwebp"],
   "overrides": [
     {
       // Override arrays replace the parent, so retain its generated-route policy.

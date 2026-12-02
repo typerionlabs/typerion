@@ -104,6 +104,27 @@ test('a sticky app header cannot cover any part of an element-framed card', asyn
   );
 });
 
+test('paired captures keep the drawing fixed when the other theme reveals edge ink', async () => {
+  const page = await openPage(
+    cellItem(
+      'orbit',
+      `<iframe title="View of cell orbit" style="border:0;width:800px;height:400px;display:block"
+        srcdoc="<body style='margin:0'><div style='margin:80px auto;width:400px;height:240px;background:${toCss('blue')}'></div></body>"></iframe>`
+    )
+  );
+  const light = (await shootPageCard(page))!;
+  const frame = await page
+    .locator('iframe')
+    .elementHandle()
+    .then(element => element!.contentFrame());
+  await frame!.evaluate(paint => {
+    const edge = document.createElement('div');
+    edge.style.cssText = `position:fixed;inset:0 0 auto;height:1px;background:${paint}`;
+    document.body.append(edge);
+  }, toCss('green'));
+  const dark = (await shootPageCard(page, {framing: light.framing}))!;
+  expect(dark.png).toBe(light.png);
+});
 test('a preview text cell is shot whole, formula and words together', async () => {
   const page = await openPage(
     [
@@ -260,7 +281,7 @@ test('with no figure and no code that printed, the card is the title and summary
 async function openPage(cells: string): Promise<Page> {
   const browser = await chromium.launch({headless: true});
   onTestFinished(() => browser.close());
-  const page = await (await browser.newContext()).newPage();
+  const page = await (await browser.newContext({deviceScaleFactor: 2})).newPage();
   await page.setContent(
     `<body style="margin:0;background:white">
       <header style="${block('pink', 120)}"><h1>Planets</h1><p>A summary.</p></header>

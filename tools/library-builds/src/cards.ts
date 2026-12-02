@@ -6,14 +6,17 @@
  * shoot only those notebooks. The library keeps the cards it writes.
  */
 
+import {execFileSync} from 'node:child_process';
 import {mkdirSync, writeFileSync} from 'node:fs';
 
 import {readNotebookFile} from '@typerionlabs/format';
 import {readLibraryNotebook} from '@typerionlabs/library';
 import {replayLibraryFeeds} from '@typerionlabs/library/replays';
 import {shootPageCard} from '@typerionlabs/run/card';
+import type {PageCard} from '@typerionlabs/run/card';
+import {RUNTIME_CHANNEL} from '@typerionlabs/runtime/schemas';
 import {chromium} from 'playwright-core';
-import type {Page} from 'playwright-core';
+import type {Locator, Page} from 'playwright-core';
 
 import {listNamedNotebooks} from '#/namedNotebooks.ts';
 
@@ -31,17 +34,29 @@ const VIEWPORT = {width: 1200, height: 900};
 /** Twice the CSS pixels, so a card's figure stays crisp. */
 const CAPTURE_SCALE = 2;
 
+const CARD_SIZES = [
+  {suffix: '', width: 1200, height: 630},
+  {suffix: '.narrow', width: 640, height: 336}
+] as const;
+
+/** Offline assets can spend more time compressing without changing their pixels. */
+const LOSSLESS_WEBP_METHOD = '6';
+const MAX_CARD_BYTES = 1200 * 630 * 4;
+
 /** A first figure may wait on Python or R, which load from the network. */
 const FIGURE_MS = 180_000;
 
-/** After a frame reports its height, its drawing may still settle for a moment. */
-const SETTLE_MS = 2000;
+/** A notebook with no opening figure falls back to its heading after this bound. */
+const OPENING_WAIT_MS = 10_000;
 
 /** The notebooks named on the command line, or none for every notebook. */
 const ONLY_NAMES: readonly string[] = process.argv.slice(2);
 
 const FIGURE_FRAMES = 'iframe[title^="View of cell "], iframe[title^="Figure of cell "]';
-const OPENING_FIGURES = 'li[data-reader-section] :is(figure[data-output-card], .diagram, .katex-display)';
+const OPENING_FIGURES = 'li[data-reader-section] :is([data-output-card], .diagram, .katex-display)';
+
+const VIEW_TITLE_PREFIX = 'View of cell ';
+const FINISHED_CELLS = '__typerionCoverFinishedCells';
 
 /*
  * Script.
@@ -63,29 +78,67 @@ try {
     if (notebook === undefined) {
       throw new Error(`${node.workspace}/${node.name} isn't a readable notebook.`);
     }
+    const framing: {value?: PageCard['framing']} = {};
     for (const theme of THEMES) {
       const context = await browser.newContext({
         viewport: VIEWPORT,
         deviceScaleFactor: CAPTURE_SCALE,
-        colorScheme: theme
+        colorScheme: theme,
+        reducedMotion: 'reduce'
       });
       const page = await context.newPage();
+      await page.addInitScript(
+        ({channel, key}) => {
+          if (window.top !== window) {
+            return;
+          }
+          const finished = new Set<string>();
+          Object.assign(window, {[key]: finished});
+          const rememberFinished = (message: {channel: string; event?: {type: string; name: string}}) => {
+            if (message.channel === channel && message.event?.type === 'cell-finished') {
+              finished.add(message.event.name);
+            }
+          };
+          window.addEventListener('message', event => {
+            const runtime = document.querySelector<HTMLIFrameElement>('iframe[title="Notebook runtime"]');
+            if (!event.isTrusted || event.source !== runtime?.contentWindow) {
+              return;
+            }
+            rememberFinished(event.data);
+          });
+        },
+        {channel: RUNTIME_CHANNEL, key: FINISHED_CELLS}
+      );
       await replayLibraryFeeds(page);
       await page.goto(new URL(`/${node.workspace}/${node.name}`, origin).href);
       await waitForOpening(page, notebook.preview);
-      const card = await shootPageCard(page, {previewCell: notebook.preview});
+      const card = await shootPageCard(page, {previewCell: notebook.preview, framing: framing.value});
       if (card === undefined) {
         throw new Error(`${node.workspace}/${node.name} shows nothing a card could open with.`);
       }
+      framing.value ??= card.framing;
       mkdirSync(new URL(`${node.workspace}/`, CARDS), {recursive: true});
-      writeFileSync(
-        new URL(`${node.workspace}/${node.name}.${theme}.webp`, CARDS),
-        Buffer.from(card.webp, 'base64')
-      );
-      writeFileSync(
-        new URL(`${node.workspace}/${node.name}.${theme}.narrow.webp`, CARDS),
-        Buffer.from(card.narrowWebp, 'base64')
-      );
+      const png = Buffer.from(card.png, 'base64');
+      for (const {suffix, width, height} of CARD_SIZES) {
+        const webp = execFileSync(
+          'cwebp',
+          [
+            '-quiet',
+            '-lossless',
+            '-m',
+            LOSSLESS_WEBP_METHOD,
+            '-resize',
+            String(width),
+            String(height),
+            '-o',
+            '-',
+            '--',
+            '-'
+          ],
+          {input: png, maxBuffer: MAX_CARD_BYTES}
+        );
+        writeFileSync(new URL(`${node.workspace}/${node.name}.${theme}${suffix}.webp`, CARDS), webp);
+      }
       console.log(`Wrote ${node.workspace}/${node.name}'s ${theme} card.`);
       await context.close();
     }
@@ -110,12 +163,12 @@ async function waitForOpening(page: Page, previewCell: string | undefined): Prom
       : `li[data-reader-section][data-cell=${JSON.stringify(previewCell)}]`;
   const opening = page.locator(selector).first();
   const hasOpening = await opening
-    .waitFor({state: 'attached', timeout: SETTLE_MS * 5})
+    .waitFor({state: 'attached', timeout: OPENING_WAIT_MS})
     .then(() => true)
     .catch(() => false);
   if (hasOpening) {
     await opening.evaluate(element => {
-      const output = element.querySelector('figure[data-output-card], .diagram, .katex-display') ?? element;
+      const output = element.querySelector('[data-output-card], .diagram, .katex-display') ?? element;
       output.scrollIntoView({block: 'center'});
     });
     await page.waitForFunction(
@@ -132,17 +185,47 @@ async function waitForOpening(page: Page, previewCell: string | undefined): Prom
     );
     const frame = opening.locator(FIGURE_FRAMES).first();
     if ((await frame.count()) > 0) {
-      await frame.waitFor({state: 'visible', timeout: FIGURE_MS});
-      await page.waitForFunction(
-        element => /--(?:view|frame)-height:\s*\d/.test(element?.getAttribute('style') ?? ''),
-        await frame.elementHandle(),
-        {timeout: FIGURE_MS}
-      );
+      await waitForFrame(page, frame);
     }
     await opening.evaluate(async element => {
       await Promise.all([...element.querySelectorAll('img')].map(image => image.decode()));
     });
   }
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
-  await page.waitForTimeout(SETTLE_MS);
+  await page.waitForFunction(
+    ({selector, previous}) => {
+      const opening = document.querySelector(selector);
+      if (opening === null) {
+        return true;
+      }
+      const {width, height} = opening.getBoundingClientRect();
+      const isStill = previous.width === width && previous.height === height;
+      previous.width = width;
+      previous.height = height;
+      return isStill;
+    },
+    {selector, previous: {width: -1, height: -1}}
+  );
+}
+
+/** Waits for a frame's content, not just the height of its initial placeholder. */
+async function waitForFrame(page: Page, frame: Locator): Promise<void> {
+  await frame.waitFor({state: 'visible', timeout: FIGURE_MS});
+  await page.waitForFunction(
+    element => /--(?:view|frame)-height:\s*\d/.test(element?.getAttribute('style') ?? ''),
+    await frame.elementHandle(),
+    {timeout: FIGURE_MS}
+  );
+  const title = await frame.getAttribute('title');
+  if (title?.startsWith(VIEW_TITLE_PREFIX)) {
+    await page.waitForFunction(
+      ({key, cellName}) => (Reflect.get(window, key) as Set<string>).has(cellName),
+      {key: FINISHED_CELLS, cellName: title.slice(VIEW_TITLE_PREFIX.length)},
+      {timeout: FIGURE_MS}
+    );
+  }
+  await frame
+    .contentFrame()
+    .locator('body')
+    .evaluate(() => document.fonts.ready.then(() => undefined));
 }
