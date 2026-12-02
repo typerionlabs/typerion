@@ -228,13 +228,11 @@ export async function recordPage(
     },
     [PAGE_RECORDER, [...sizingByCell]] as const
   );
-  return {
-    ...(await addRecordedImages(page, {
-      ...record,
-      manifest: {...record.manifest, unfinishedOutputs, images}
-    })),
-    unsized
-  };
+  const recorded = await addRecordedImages(page, {
+    ...record,
+    manifest: {...record.manifest, unfinishedOutputs, images}
+  });
+  return {...(await addRecordedViewImages(page, recorded)), unsized};
 }
 
 /**
@@ -582,12 +580,10 @@ async function addRecordedImages(page: Page, record: RecordedPage): Promise<Reco
           });
           return updated;
         }
-        const image = await paintRecordedImage(painter, frameUrl, drawing);
-        const imageJson = JSON.stringify({kind: 'svg', markup: image.markup});
-        // The same figure-file reader checks the image's canonical JSON and its size before storage.
-        const hash = createHash('sha256').update(imageJson).digest('hex');
-        await readRecordedFigure(hash, imageJson);
-        assets.set(hash, imageJson);
+        const image = await paintRecordedImage((width, mode) =>
+          paintFigureFrame(painter, frameUrl, drawing, width, mode, 'replace')
+        );
+        const hash = await keepImageAsset(image.markup, assets);
         updated.set(name, {
           ...cell,
           display: {...cell.display, image: {hash, description: image.description}}
@@ -607,6 +603,75 @@ async function addRecordedImages(page: Page, record: RecordedPage): Promise<Reco
   } finally {
     await painter.close();
   }
+}
+
+/** @sideEffect Captures motionless view frames and adds their images to the record. */
+async function addRecordedViewImages(page: Page, record: RecordedPage): Promise<RecordedPage> {
+  if (
+    !record.manifest.cells.some(([, cell]) => cell.status === 'finished' && cell.sizing?.view !== undefined)
+  ) {
+    return record;
+  }
+  const assets = new Map(record.assets);
+  const cells = new Map(record.manifest.cells);
+  const appearance = await page.evaluate(() => ({
+    colorScheme: matchMedia('(prefers-color-scheme: dark)').matches ? ('dark' as const) : ('light' as const),
+    reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches
+      ? ('reduce' as const)
+      : ('no-preference' as const),
+    contrast: matchMedia('(prefers-contrast: more)').matches ? ('more' as const) : ('no-preference' as const),
+    forcedColors: matchMedia('(forced-colors: active)').matches ? ('active' as const) : ('none' as const)
+  }));
+  try {
+    for (const [name, cell] of record.manifest.cells) {
+      if (cell.status !== 'finished' || cell.sizing?.view === undefined) {
+        continue;
+      }
+      const element = page.locator(`iframe[title=${JSON.stringify(`View of cell ${name}`)}]`);
+      await element.scrollIntoViewIfNeeded();
+      const frame = await (await element.elementHandle())?.contentFrame();
+      if (frame === undefined || frame === null) {
+        throw new Error(`The recorded view of cell ${name} has no frame.`);
+      }
+      try {
+        const image = await paintRecordedImage(async (width, mode) => {
+          await page.emulateMedia({...mode, reducedMotion: 'reduce'});
+          const frameWidth = await element.evaluate((iframe, pixels) => {
+            iframe.style.width = `${pixels}px`;
+            return iframe.clientWidth;
+          }, width);
+          const height = await readSettledHeight(frame, frameWidth);
+          const description = await frame.evaluate(() => {
+            const view = document.querySelector('[data-view]') ?? document.body;
+            return view.getAttribute('aria-label') ?? document.title;
+          });
+          return {frame, height, description};
+        });
+        const hash = await keepImageAsset(image.markup, assets);
+        cells.set(name, {...cell, viewImage: {hash, description: image.description}});
+      } finally {
+        await element.evaluate(iframe => {
+          iframe.style.removeProperty('width');
+        });
+      }
+    }
+  } finally {
+    await page.emulateMedia(appearance);
+  }
+  return {
+    ...record,
+    manifest: {...record.manifest, cells: [...cells]},
+    assets: [...assets]
+  };
+}
+
+/** @sideEffect Validates and stores the image in `assets`, returning its content hash. */
+async function keepImageAsset(markup: string, assets: Map<string, string>): Promise<string> {
+  const json = JSON.stringify({kind: 'svg', markup});
+  const hash = createHash('sha256').update(json).digest('hex');
+  await readRecordedFigure(hash, json);
+  assets.set(hash, json);
+  return hash;
 }
 
 function isNativeFigure(
@@ -656,9 +721,10 @@ function admitPicture(
 
 /** @sideEffect Captures both widths and every appearance without rerunning the notebook. */
 async function paintRecordedImage(
-  page: Page,
-  frameAddress: string,
-  drawing: Awaited<ReturnType<typeof readRecordedFigure>>
+  paint: (
+    width: number,
+    mode: (typeof IMAGE_MODES)[number]
+  ) => Promise<{readonly frame: Frame; readonly height: number; readonly description: string}>
 ): Promise<{readonly markup: string; readonly description: string}> {
   const captures = await IMAGE_WIDTHS.flatMap(width => IMAGE_MODES.map(mode => ({width, mode}))).reduce<
     Promise<
@@ -672,14 +738,7 @@ async function paintRecordedImage(
     >
   >(async (previous, {width, mode}) => {
     const completed = await previous;
-    const {frame, height, description} = await paintFigureFrame(
-      page,
-      frameAddress,
-      drawing,
-      width,
-      mode,
-      'replace'
-    );
+    const {frame, height, description} = await paint(width, mode);
     const png = await frame
       .locator('body')
       .screenshot({type: 'png', animations: 'disabled', omitBackground: true, timeout: FRAME_LOAD_MS});
@@ -708,7 +767,7 @@ async function paintFigureFrame(
 ): Promise<{readonly frame: Frame; readonly height: number; readonly description: string}> {
   await page.setViewportSize({width: Math.ceil(width), height: MAX_WIDTH});
   if (frameMode === 'replace') {
-    await page.emulateMedia(mode);
+    await page.emulateMedia({...mode, reducedMotion: 'reduce'});
   }
   const url = new URL(frameAddress);
   url.searchParams.set('parent', new URL(page.url()).origin);

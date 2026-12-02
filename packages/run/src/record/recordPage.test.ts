@@ -2,6 +2,7 @@ import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 
 import {PAGE_RECORDER} from '@typerionlabs/runtime/page-recorder';
+import {readRecordedFigure} from '@typerionlabs/runtime/recorded-figures';
 import {chromium} from 'playwright-core';
 import {expect, onTestFinished, test, vi} from 'vite-plus/test';
 
@@ -197,6 +198,72 @@ test('an attached figure that never reports a drawing is not mistaken for a read
   expect(record.manifest).toMatchObject({unfinishedOutputs: ['chart'], sizing: []});
   expect(record.unsized).toEqual(['chart']);
 }, 40_000);
+
+test(
+  'a canvas view records an actual drawing rather than an empty reserved box',
+  async () => {
+    const browser = await chromium.launch({headless: true});
+    onTestFinished(() => browser.close());
+    const page = await browser.newPage();
+    await page.setContent('<iframe title="View of cell sketch" style="width:640px;border:0"></iframe>');
+    const frame = page.frames()[1]!;
+    await frame.setContent(
+      '<body style="margin:0"><canvas data-view aria-label="Red light" width="640" height="400" style="width:100%;height:auto"></canvas></body>'
+    );
+    await frame.evaluate(() => {
+      const canvas = document.querySelector('canvas')!;
+      const context = canvas.getContext('2d')!;
+      context.fillStyle = 'red';
+      context.fillRect(0, 0, 640, 400);
+    });
+    await page.evaluate(name => {
+      Object.assign(window, {
+        [name]: {
+          ran: Promise.resolve(),
+          finish: async (sizing: [string, unknown][]) => ({
+            manifest: {
+              cells: [
+                [
+                  'sketch',
+                  {
+                    status: 'finished',
+                    exports: [],
+                    controls: [],
+                    logs: [],
+                    omittedLogs: 0,
+                    sizing: new Map(sizing).get('sketch')
+                  }
+                ]
+              ]
+            },
+            assets: [],
+            stuck: []
+          })
+        }
+      });
+    }, PAGE_RECORDER);
+
+    const record = await recordPage(page, {runTimeoutMs: RUN_TIMEOUT_MS});
+    const image = record.manifest.cells[0]![1].viewImage!;
+    const asset = new Map(record.assets).get(image.hash)!;
+    const drawing = await readRecordedFigure(image.hash, asset);
+    if (drawing.kind !== 'svg') {
+      throw new Error('The saved canvas must be an image.');
+    }
+    const pixel = await page.evaluate(async svg => {
+      const image = new Image();
+      image.src = `data:image/svg+xml;base64,${btoa(svg)}`;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      const context = canvas.getContext('2d')!;
+      context.drawImage(image, 0, 0);
+      return [...context.getImageData(10, 10, 1, 1).data];
+    }, drawing.markup);
+    expect(image.description).toBe('Red light');
+    expect(pixel).toEqual([255, 0, 0, 255]);
+  },
+  EXIT_TIMEOUT_MS
+);
 
 test('a canvas that scales until its cap fits as two pieces and a hold, exact at every width', () => {
   // 12 px of padding each side, a 640 by 520 drawing, and a 480 px cap on the canvas.
