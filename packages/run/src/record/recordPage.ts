@@ -628,7 +628,7 @@ function admitPicture(
 ): RecordedPicture {
   const {image, native} = picture;
   if (image === undefined || budget.hashes.has(image.hash)) {
-    return picture;
+    return {native, image};
   }
   const json = assets.get(image.hash);
   if (json === undefined) {
@@ -650,7 +650,7 @@ function admitPicture(
   }
   budget.bytes += bytes;
   budget.hashes.add(image.hash);
-  return picture;
+  return {native, image};
 }
 
 /** @sideEffect Captures both widths and every appearance without rerunning the notebook. */
