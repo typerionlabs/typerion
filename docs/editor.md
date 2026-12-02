@@ -9,6 +9,8 @@ Visible read-view source uses `CellLanguageLabel`, shared with Edit, for its abb
 accessible language name. The current reader renders the label in its server HTML, including when
 results come from an older record. Hidden source has no label. Following a definition shows both its
 source and its label.
+The preferred placement hangs above the card, outside the code's clip. It adds no height to a recorded
+cell. Fragment scrolling leaves room for the badge below the page bar.
 
 ## Keyboard shortcuts
 
