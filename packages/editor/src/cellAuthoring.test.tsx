@@ -227,6 +227,58 @@ test(
   TEST_TIMEOUT_MS
 );
 
+test.each(['heading', 'reader'] as const)(
+  'cell rename and all reader imports share one undo and redo from the %s',
+  async origin => {
+    const {host, screen} = await openPage();
+    const reader = await vi.waitFor(() => findEditor('use'));
+    await userEvent.click(screen.getByRole('button', {name: 'config', exact: true}));
+    await userEvent.fill(screen.getByRole('textbox', {name: 'Cell name'}), 'settings');
+    await userEvent.keyboard('{Enter}');
+    await expect.poll(() => readSource('use')).toContain("from 'cell:settings'");
+    const modifier = /Mac/.test(navigator.platform) ? 'Meta' : 'Control';
+    if (origin === 'heading') {
+      screen.getByRole('button', {name: 'settings', exact: true}).element().focus();
+    } else {
+      reader.focus();
+    }
+    await userEvent.keyboard(`{${modifier}>}z{/${modifier}}`);
+    await expect.element(screen.getByRole('article', {name: 'Cell config', exact: true})).toBeVisible();
+    expect(readSource('use')).toContain("from 'cell:config'");
+    await userEvent.keyboard(`{${modifier}>}{Shift>}z{/Shift}{/${modifier}}`);
+    await expect.element(screen.getByRole('article', {name: 'Cell settings', exact: true})).toBeVisible();
+    expect(readSource('use')).toContain("from 'cell:settings'");
+    const saved = await waitForSave(host, notebook => notebook.cells[0]?.name === 'settings');
+    expect(saved.cells[1]?.source).toContain("from 'cell:settings'");
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'a deferred text reader joins a cell rename on its undone branch',
+  async () => {
+    const {host, screen} = await openPage(`${TEXT}\n<!-- cell prose -->\nSpeed: \${cell.config.speed}.\n`);
+    expect(document.querySelector('.cm-content[aria-label="Source of cell prose"]')).toBeNull();
+    await userEvent.click(screen.getByRole('button', {name: 'config', exact: true}));
+    await userEvent.fill(screen.getByRole('textbox', {name: 'Cell name'}), 'settings');
+    await userEvent.keyboard('{Enter}');
+    const modifier = /Mac/.test(navigator.platform) ? 'Meta' : 'Control';
+    screen.getByRole('button', {name: 'settings', exact: true}).element().focus();
+    await userEvent.keyboard(`{${modifier}>}z{/${modifier}}`);
+    await expect.element(screen.getByRole('article', {name: 'Cell config', exact: true})).toBeVisible();
+    await userEvent.click(screen.getByRole('button', {name: 'Edit text of cell prose', exact: true}));
+    const prose = await vi.waitFor(() => findEditor('prose'));
+    expect(readSource('prose')).toBe('Speed: ${cell.config.speed}.');
+    prose.focus();
+    await userEvent.keyboard(`{${modifier}>}{Shift>}z{/Shift}{/${modifier}}`);
+    await expect.element(screen.getByRole('article', {name: 'Cell settings', exact: true})).toBeVisible();
+    expect(readSource('prose')).toBe('Speed: ${cell.settings.speed}.');
+    const saved = await waitForSave(host, notebook => notebook.cells[0]?.name === 'settings');
+    expect(saved.cells.at(-1)?.source).toBe('Speed: ${cell.settings.speed}.');
+  },
+  TEST_TIMEOUT_MS
+);
+
 test(
   'moves keep the menu button focused, and a confirmed delete focuses the remaining cell',
   async () => {

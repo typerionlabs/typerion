@@ -142,7 +142,7 @@ export function renamePythonSymbol(
     shared === undefined || ownerSource === undefined
       ? undefined
       : findPythonExportName(ownerSource, shared.name);
-  if (shared !== undefined && entry === undefined) {
+  if (shared !== undefined && ownerSource !== undefined && entry === undefined) {
     return {
       kind: 'refused',
       reason: `The Python cell \`${shared.cell}\` lists this name in a way a rename can't follow. Change the name in its \`__all__\` and here by hand.`
@@ -261,13 +261,15 @@ function readReferences(
       if (path === REVEAL_PATH) {
         continue;
       }
-      const stubCell = readStubCell(project, path);
+      const stubCell = readStubCell(project, path) ?? readOtherLanguageStubCell(path);
       if (stubCell !== undefined) {
-        state.shared = {cell: stubCell, name};
+        if (readStubName(project, path, location) === name) {
+          state.shared = {cell: stubCell, name};
+        }
         continue;
       }
       const place = readPlaceInCell(project, location);
-      if (place === undefined || place.source.slice(place.span.from, place.span.to) !== name) {
+      if (!isNamedPlace(place, name)) {
         state.isOutside = true;
         continue;
       }
@@ -278,13 +280,7 @@ function readReferences(
       location.free();
     }
   }
-  if (state.isOutside) {
-    return {kind: 'refused', reason: `Python can’t rename \`${name}\`.`};
-  }
-  if (places.length === 0) {
-    return {kind: 'refused', reason: NO_SYMBOL_REASON};
-  }
-  return {kind: 'found', name, places, shared: state.shared};
+  return computePythonSymbol(name, places, state);
 }
 
 /** @sideEffect Frees `location`. */
@@ -397,7 +393,7 @@ function readStubModule(path: string): string | undefined {
 
 /** The cell whose own source `path` is, or whose stub it is. */
 function readCellOf(project: PythonProject, path: string): string | undefined {
-  const stubCell = readStubCell(project, path);
+  const stubCell = readStubCell(project, path) ?? readOtherLanguageStubCell(path);
   if (stubCell !== undefined) {
     return stubCell;
   }
@@ -421,4 +417,25 @@ function checkIsCellName(project: PythonProject, source: string, offset: number)
 function readCellSource(project: PythonProject, cell: string): string | undefined {
   const path = project.sourcePathByCell.get(cell);
   return path === undefined ? undefined : project.files.get(path);
+}
+
+function isNamedPlace(
+  place: ReturnType<typeof readPlaceInCell>,
+  name: string
+): place is NonNullable<ReturnType<typeof readPlaceInCell>> {
+  return place !== undefined && place.source.slice(place.span.from, place.span.to) === name;
+}
+
+function computePythonSymbol(
+  name: string,
+  places: Extract<PythonSymbol, {kind: 'found'}>['places'],
+  state: {readonly shared: SharedSymbol | undefined; readonly isOutside: boolean}
+): PythonSymbol {
+  if (state.isOutside) {
+    return {kind: 'refused', reason: `Python can’t rename \`${name}\`.`};
+  }
+  if (places.length === 0) {
+    return {kind: 'refused', reason: NO_SYMBOL_REASON};
+  }
+  return {kind: 'found', name, places, shared: state.shared};
 }

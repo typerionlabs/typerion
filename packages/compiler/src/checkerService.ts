@@ -1,3 +1,4 @@
+import {parser as typeScriptParser} from '@lezer/javascript';
 import {findShareDefinition} from '@typerionlabs/format/cells';
 
 import {buildNotebook} from '#/buildNotebook.ts';
@@ -9,6 +10,7 @@ import {computeNotebookExportCatalog} from '#/notebookExportCatalog.ts';
 import {computeNotebookProgram} from '#/notebookProgram.ts';
 import {answerRDefinition} from '#/rDefinition.ts';
 import {describeOutsideRefusal} from '#/rename.ts';
+import {describeRenameCollision} from '#/renameCollisions.ts';
 import {compileSqlCell, findSqlImportOffset} from '#/sqlCells.ts';
 import {readSqlCompletionCatalog} from '#/sqlCompletionCatalog.ts';
 import {
@@ -104,7 +106,18 @@ export function serveNotebookChecker(
         candidate => candidate.name === request.question.cell
       );
       const answer = await askCell(current, request.question, cell?.language);
-      port.postMessage({kind: 'answered', id: request.id, answer});
+      const refusal =
+        request.question.feature === 'rename' &&
+        answer.feature === 'rename' &&
+        answer.value.kind === 'renamed'
+          ? describeRenameCollision(request.question.notebook, answer.value.changes, request.question.newName)
+          : undefined;
+      port.postMessage({
+        kind: 'answered',
+        id: request.id,
+        answer:
+          refusal === undefined ? answer : {feature: 'rename', value: {kind: 'refused', reason: refusal}}
+      });
     } catch (error) {
       port.postMessage({kind: 'crashed', id: request.id, message: describeError(error)});
     }
@@ -376,6 +389,39 @@ async function askPythonCell(tools: CompileTools, question: LanguageQuestion): P
   return mergeAnswers(question, answer, withReaders(question, other, readers));
 }
 
+/** Public value names, kept distinct from the locals an export aliases. */
+function listTypeScriptExports(source: string): readonly {name: string; from: number; to: number}[] {
+  const root = typeScriptParser.configure({dialect: 'ts'}).parse(source).topNode;
+  const exports: {name: string; from: number; to: number}[] = [];
+  for (let statement = root.firstChild; statement !== null; statement = statement.nextSibling) {
+    if (statement.name !== 'ExportDeclaration') {
+      continue;
+    }
+    const group = statement.getChild('ExportGroup');
+    if (group !== null) {
+      for (let entry = group.firstChild; entry !== null; entry = entry.nextSibling) {
+        if (entry.name === 'VariableName' && entry.nextSibling?.name !== 'as') {
+          exports.push({name: source.slice(entry.from, entry.to), from: entry.from, to: entry.to});
+        }
+      }
+      continue;
+    }
+    statement.toTree().iterate({
+      enter(node) {
+        if (node.name === 'Block' || node.name === 'ParamList' || node.name.endsWith('Expression')) {
+          return false;
+        }
+        if (node.name === 'VariableDefinition') {
+          const from = statement.from + node.from;
+          const to = statement.from + node.to;
+          exports.push({name: source.slice(from, to), from, to});
+        }
+      }
+    });
+  }
+  return exports;
+}
+
 /**
  * A TypeScript or text cell's question. A rename or a search for a TypeScript cell's export follows
  * it into the Python cells that read it, and a rename refuses where an R cell reads it, since no
@@ -394,7 +440,11 @@ async function askCodeCell(tools: CompileTools, question: LanguageQuestion): Pro
     return askPythonCell(tools, {...question, ...shared});
   }
   const answer = answerLanguageQuestion(tools, question, pythonTypes);
-  const exported = readExportAt(tools, question, pythonTypes);
+  const places =
+    answer.feature === 'rename' && answer.value.kind === 'refused' && answer.value.unfollowed !== undefined
+      ? answerLanguageQuestion(tools, {...question, feature: 'references'}, pythonTypes)
+      : answer;
+  const exported = readExportAt(question, places);
   if (exported === undefined) {
     return answer;
   }
@@ -449,16 +499,36 @@ function withReaders(
 
 /** The TypeScript cell and the name it defines at the question's place, when it defines one there. */
 function readExportAt(
-  tools: CompileTools,
   question: Extract<LanguageQuestion, {feature: 'rename' | 'references'}>,
-  pythonTypes: PythonSharedTypes | undefined
+  answer: LanguageAnswer
 ): {readonly cell: string; readonly name: string} | undefined {
-  const target = readFirstDefinition(tools, question, pythonTypes);
-  const owner = question.notebook.cells.find(cell => target?.kind === 'cell' && cell.name === target.cell);
-  if (target?.kind !== 'cell' || owner?.language !== 'ts') {
-    return undefined;
+  const places = readAnswerPlaces(answer);
+  for (const place of places) {
+    const owner = question.notebook.cells.find(cell => cell.name === place.cell && cell.language === 'ts');
+    if (owner === undefined) {
+      continue;
+    }
+    const exported = listTypeScriptExports(owner.source).find(name =>
+      place.spans.some(span => span.from <= name.from && span.to >= name.to)
+    );
+    if (exported !== undefined) {
+      return {cell: owner.name, name: exported.name};
+    }
   }
-  return {cell: owner.name, name: owner.source.slice(target.from, target.to)};
+  return undefined;
+}
+
+function readAnswerPlaces(answer: LanguageAnswer): readonly {
+  readonly cell: string;
+  readonly spans: readonly {readonly from: number; readonly to: number}[];
+}[] {
+  if (answer.feature === 'references') {
+    return answer.value.places;
+  }
+  if (answer.feature === 'rename' && answer.value.kind === 'renamed') {
+    return answer.value.changes.map(change => ({cell: change.cell, spans: change.edits}));
+  }
+  return [];
 }
 
 /** The Python cell and the place it writes the name TypeScript reads at the question's place, if any. */

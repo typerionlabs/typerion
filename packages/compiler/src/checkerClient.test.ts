@@ -135,6 +135,9 @@ select au from cell.planets.distances
 \`\`\`
 `);
 
+const SIGNAL_SOURCE =
+  "import {slider} from 'typerion:input';\nexport const pick = slider({label: 'Pick', min: 0, max: 10, value: 2, step: 1});";
+
 const HOVERED = {from: 0, to: 0, markdown: 'const doubled: number'};
 
 const resolveConstants: DependencyResolver = () =>
@@ -667,6 +670,226 @@ select * from cell.frames.moons where 1 < $cell.constants.speedOfLight
       'use'
     ]);
   });
+
+  it.each(['rows', 'len(rows)'])('follows a Python reader of a TypeScript export at %s', async word => {
+    checker = createCheckerClient(() => startChannelWorker(() => Promise.resolve(tools)), resolveConstants);
+    await checker.check(TS_SHARED);
+    const reader = TS_SHARED.cells[1]!;
+    const offset = reader.source.indexOf(word) + (word.startsWith('len') ? 5 : 1);
+    const at = {notebook: TS_SHARED, cell: reader.name, offset};
+    const found = await checker.references(at);
+    expect(
+      found.kind === 'answered' ? found.value.places.map(place => [place.cell, place.spans.length]) : found
+    ).toEqual([
+      ['source', 1],
+      ['reader', 2]
+    ]);
+    const renamed = await checker.rename(at, 'records');
+    expect(
+      renamed.kind === 'answered' && renamed.value.kind === 'renamed'
+        ? renamed.value.changes.map(change => [change.cell, applyEdits(change.source, change.edits)])
+        : renamed
+    ).toEqual([
+      ['source', 'export const records = [1, 2];'],
+      ['reader', 'from cell.source import records\ntotal = len(records)']
+    ]);
+  });
+
+  it('starts a Python reader rename at the public TypeScript export, not a nested namesake', async () => {
+    checker = createCheckerClient(() => startChannelWorker(() => Promise.resolve(tools)), resolveConstants);
+    const notebook = readNotebook(`---\ntyperion: 1\n---\n
+\`\`\`ts {#owner}
+function other() { const rows = 0; return rows; }
+const value = [1, 2];
+export {value as rows};
+\`\`\`
+\`\`\`py {#reader}
+from cell.owner import rows
+print(rows)
+\`\`\`
+`);
+    await checker.check(notebook);
+    const outcome = await checker.rename(
+      {notebook, cell: 'reader', offset: notebook.cells[1]!.source.lastIndexOf('rows') + 1},
+      'records'
+    );
+    expect(readRenamedSources(outcome)).toEqual([
+      [
+        'owner',
+        'function other() { const rows = 0; return rows; }\nconst value = [1, 2];\nexport {value as records};'
+      ],
+      ['reader', 'from cell.owner import records\nprint(records)']
+    ]);
+  });
+
+  it.each(['ts', 'py'] as const)('keeps a Python import alias local for a %s owner', async language => {
+    checker = createCheckerClient(() => startChannelWorker(() => Promise.resolve(tools)), resolveConstants);
+    const notebook = readNotebook(`---\ntyperion: 1\n---\n
+\`\`\`${language} {#owner}
+${language === 'ts' ? 'export const rows = [1, 2];' : "rows = [1, 2]\n__all__ = ['rows']"}
+\`\`\`
+\`\`\`py {#reader}
+from cell.owner import rows as local
+print(local)
+\`\`\`
+`);
+    await checker.check(notebook);
+    const reader = notebook.cells[1]!;
+    const outcome = await checker.rename(
+      {notebook, cell: 'reader', offset: reader.source.lastIndexOf('local') + 1},
+      'items'
+    );
+    expect(readRenamedSources(outcome)).toEqual([
+      ['reader', 'from cell.owner import rows as items\nprint(items)']
+    ]);
+  });
+
+  it.each([
+    ...(['ts', 'py'] as const).flatMap(owner =>
+      (['ts', 'py', 'sql', 'md'] as const).map(reader => ({
+        owner,
+        reader,
+        kind: 'number',
+        name: 'rate',
+        newName: 'speed',
+        ownerSource: owner === 'ts' ? 'export const rate = 3;' : "rate = 3\n__all__ = ['rate']",
+        readerSource: {
+          ts: "import {rate} from 'cell:owner';\nconsole.log(rate);",
+          py: 'from cell.owner import rate\nprint(rate)',
+          sql: 'select $cell.owner.rate as value',
+          md: 'Rate ${cell.owner.rate}.'
+        }[reader]
+      }))
+    ),
+    {
+      owner: 'ts',
+      reader: 'py',
+      kind: 'signal',
+      name: 'pick',
+      newName: 'level',
+      ownerSource: SIGNAL_SOURCE,
+      readerSource: 'from cell.owner import pick\nprint(pick)'
+    },
+    {
+      owner: 'ts',
+      reader: 'sql',
+      kind: 'signal',
+      name: 'pick',
+      newName: 'level',
+      ownerSource: SIGNAL_SOURCE,
+      readerSource: 'select $cell.owner.pick as value'
+    },
+    {
+      owner: 'ts',
+      reader: 'sql',
+      kind: 'table',
+      name: 'rows',
+      newName: 'records',
+      ownerSource: 'export const rows = [{value: 3}];',
+      readerSource: 'select value from cell.owner.rows'
+    },
+    {
+      owner: 'py',
+      reader: 'sql',
+      kind: 'table',
+      name: 'frame',
+      newName: 'records',
+      ownerSource: "import pandas as pd\nframe = pd.DataFrame({'value': [3]})\n__all__ = ['frame']",
+      readerSource: 'select value from cell.owner.frame'
+    }
+  ])(
+    '$kind $owner → $reader follows definitions, references and renames from both sides',
+    async ({owner, reader, ownerSource, readerSource, name, newName}) => {
+      checker = createCheckerClient(() => startChannelWorker(() => Promise.resolve(tools)), resolveConstants);
+      const readerCell =
+        reader === 'md'
+          ? `<!-- cell reader -->\n${readerSource}`
+          : `\`\`\`${reader} {#reader}\n${readerSource}\n\`\`\``;
+      const notebook = readNotebook(
+        `---\ntyperion: 1\n---\n\n\`\`\`${owner} {#owner}\n${ownerSource}\n\`\`\`\n\n${readerCell}\n`
+      );
+      await checker.check(notebook);
+      for (const cell of notebook.cells) {
+        const at = {notebook, cell: cell.name, offset: cell.source.indexOf(name) + 1};
+        const definition = await checker.definition(at);
+        expect(definition.kind === 'answered' ? definition.value : definition).toEqual(
+          expect.arrayContaining([expect.objectContaining({cell: 'owner'})])
+        );
+        const references = await checker.references(at);
+        expect(
+          references.kind === 'answered'
+            ? references.value.places.map(place => [place.cell, place.spans.length])
+            : references
+        ).toEqual([
+          ['owner', 1],
+          ['reader', reader === 'ts' || reader === 'py' ? 2 : 1]
+        ]);
+        const renamed = await checker.rename(at, newName);
+        expect(readRenamedSources(renamed)).toEqual([
+          ['owner', ownerSource.replaceAll(name, newName)],
+          ['reader', readerSource.replaceAll(name, newName)]
+        ]);
+      }
+    }
+  );
+
+  it('keeps a bare Markdown expression outside the cross-cell import namespace', async () => {
+    checker = createCheckerClient(() => startChannelWorker(() => Promise.resolve(tools)), resolveConstants);
+    const notebook = readNotebook(
+      '---\ntyperion: 1\n---\n\n```ts {#owner}\nexport const rate = 3;\n```\n\n<!-- cell text -->\nRate ${rate}.\n'
+    );
+    const checked = await checker.check(notebook);
+    expect(checked.kind === 'checked' ? checked.result.problems : checked).toEqual([
+      expect.objectContaining({kind: 'cell', cell: 'text', code: 'ts2304'})
+    ]);
+  });
+
+  it.each(['ts', 'py'] as const)(
+    'refuses a reader binding collision from a %s owner in either language',
+    async language => {
+      checker = createCheckerClient(() => startChannelWorker(() => Promise.resolve(tools)), resolveConstants);
+      const notebook = readNotebook(`---\ntyperion: 1\n---\n
+\`\`\`${language} {#owner}
+${language === 'ts' ? 'export const rows = [{value: 1}];' : "rows = [{'value': 1}]\n__all__ = ['rows']"}
+\`\`\`
+\`\`\`ts {#typescript}
+import {rows} from 'cell:owner';
+const records = 3;
+console.log(rows, records);
+\`\`\`
+\`\`\`py {#python}
+from cell.owner import rows
+records = 3
+print(rows, records)
+\`\`\`
+\`\`\`sql {#query}
+select value from cell.owner.rows
+\`\`\`
+<!-- cell prose -->
+Rows: \${cell.owner.rows.length}.
+`);
+      await checker.check(notebook);
+      for (const cell of notebook.cells) {
+        const outcome = await checker.rename(
+          {notebook, cell: cell.name, offset: cell.source.indexOf('rows') + 1},
+          'records'
+        );
+        expect(outcome).toMatchObject({
+          kind: 'answered',
+          value: {kind: 'refused', reason: expect.stringMatching(/typescript.*records|records.*typescript/)}
+        });
+      }
+      const pythonOnly = {...notebook, cells: notebook.cells.filter(cell => cell.name !== 'typescript')};
+      const outcome = await checker.rename(
+        {notebook: pythonOnly, cell: 'owner', offset: pythonOnly.cells[0]!.source.indexOf('rows') + 1},
+        'records'
+      );
+      expect(outcome).toMatchObject({
+        kind: 'answered',
+        value: {kind: 'refused', reason: expect.stringMatching(/python.*records|records.*python/)}
+      });
+    }
+  );
 
   it('renames a TypeScript export in the Python cells that import it too', async () => {
     checker = createCheckerClient(() => startChannelWorker(() => Promise.resolve(tools)), resolveConstants);
@@ -1468,4 +1691,11 @@ function createSilentWorker(): SilentWorker {
     },
     readIsTerminated: () => isTerminated
   };
+}
+
+function readRenamedSources(outcome: Awaited<ReturnType<NotebookChecker['rename']>>) {
+  if (outcome.kind !== 'answered' || outcome.value.kind !== 'renamed') {
+    return outcome;
+  }
+  return outcome.value.changes.map(change => [change.cell, applyEdits(change.source, change.edits)]);
 }
