@@ -1,6 +1,7 @@
 import type {SourceRecord} from '@typerionlabs/format/references';
 import type {RecordedViewSnapshot} from '@typerionlabs/runtime/recording';
 import {AlertNotice, downloadGlyph, renameGlyph} from '@typerionlabs/ui';
+import type {ReactNode} from 'react';
 
 import {ConstantsArticle} from '#/ConstantsArticle.tsx';
 import type {ConstantEntry} from '#/ConstantsArticle.tsx';
@@ -50,6 +51,7 @@ export type LibraryPageArticle =
  */
 export function LibraryPage({
   article,
+  path,
   sandboxOrigin,
   captureCopyTarget,
   readRecordedTable,
@@ -58,6 +60,8 @@ export function LibraryPage({
   linkedDefinition
 }: {
   readonly article: LibraryPageArticle;
+  /** The host's link back to the section that lists this built-in page. */
+  readonly path?: ReactNode;
   /** The sandbox the article's cells run in. */
   readonly sandboxOrigin: string;
   /** Captures the copy's store and destination synchronously when the reader chooses Edit a copy. */
@@ -80,6 +84,7 @@ export function LibraryPage({
     return (
       <NotebookPage
         article={article}
+        path={path}
         sandboxOrigin={sandboxOrigin}
         captureCopyTarget={captureCopyTarget}
         readRecordedTable={readRecordedTable}
@@ -90,7 +95,11 @@ export function LibraryPage({
     );
   }
   return (
-    <PageFrame title={article.title} heading={<PageHeading title={article.title} lede={article.summary} />}>
+    <PageFrame
+      title={article.title}
+      titleMenu={path}
+      heading={<PageHeading title={article.title} lede={article.summary} />}
+    >
       <ConstantsArticle specifier={article.specifier} constants={article.entries} sources={article.sources} />
     </PageFrame>
   );
@@ -99,6 +108,7 @@ export function LibraryPage({
 /** A notebook as an article, which draws its own title and summary, as every reader does. */
 function NotebookPage({
   article,
+  path,
   sandboxOrigin,
   captureCopyTarget,
   readRecordedTable,
@@ -107,6 +117,7 @@ function NotebookPage({
   linkedDefinition
 }: {
   readonly article: Extract<LibraryPageArticle, {kind: 'notebook'}>;
+  readonly path: ReactNode;
   readonly sandboxOrigin: string;
   readonly captureCopyTarget: (() => LibraryCopyTarget) | undefined;
   readonly readRecordedTable: ReadRecordedTable | undefined;
@@ -136,7 +147,7 @@ function NotebookPage({
     {id: 'download', label: 'Download', glyph: downloadGlyph, onAction: download}
   ];
   return (
-    <PageFrame title={article.title} actions={actions}>
+    <PageFrame title={article.title} titleMenu={path} actions={actions}>
       <CopyProblem problem={copying.problem} />
       <ArticleReading
         reading={article.reading}

@@ -9,6 +9,7 @@ import {css} from '#styled-system/css/index.js';
  */
 
 export type IndexSection = {
+  readonly id?: string;
   readonly heading: string;
   readonly cards: readonly {
     readonly href: string;
@@ -72,7 +73,7 @@ export function LibraryIndex({
 function IndexSectionView({section}: {readonly section: IndexSection}) {
   const headingId = useId();
   return (
-    <section className={sectionStyle} aria-labelledby={headingId}>
+    <section id={section.id} className={sectionStyle} aria-labelledby={headingId}>
       <h2 id={headingId} className={heading}>
         {section.heading}
       </h2>
@@ -136,7 +137,12 @@ const darkPreview = css({
   _osDark: {':root:not(.light) &': {display: 'block'}}
 });
 
-const sectionStyle = css({display: 'flex', flexDirection: 'column', gap: 'libraryIndex.gap'});
+const sectionStyle = css({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 'libraryIndex.gap',
+  scrollMarginBlockStart: '{sizes.cellScrollClearance}'
+});
 
 const heading = css({
   margin: 'none',

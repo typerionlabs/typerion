@@ -1,3 +1,4 @@
+import {gotoHydrated} from './page.fixture.ts';
 import {expect, test} from './test.fixture.ts';
 
 /*
@@ -12,6 +13,34 @@ const PREPARE_MS = 60_000;
 /*
  * Tests.
  */
+
+test('built-in headers return to the local home section at desktop and phone widths', async ({page}) => {
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({width, height: 900});
+    for (const {path, label, href} of [
+      {path: '/examples/typescript-imports', label: 'Examples', href: '/#articles'},
+      {path: STARS_PATH, label: 'Examples', href: '/#articles'},
+      {path: '/constants/math', label: 'Constants', href: '/#constants'}
+    ]) {
+      await gotoHydrated(page, path);
+      const parent = page.locator('[data-page-bar]').getByRole('link', {name: label, exact: true});
+      await expect(parent).toBeVisible();
+      await expect(parent).toHaveAttribute('href', href);
+      await parent.click();
+      await expect(page).toHaveURL(href);
+      await expect(page.locator(href.slice(1))).toBeInViewport();
+      const bar = await page.locator('[data-page-bar]').boundingBox();
+      await expect
+        .poll(() =>
+          page
+            .locator(href.slice(1))
+            .getByRole('heading', {level: 2})
+            .evaluate(element => element.getBoundingClientRect().top)
+        )
+        .toBeGreaterThanOrEqual(bar!.y + bar!.height);
+    }
+  }
+});
 
 test("a library article's text is in the page the server sends, before any code runs", async ({request}) => {
   const response = await request.get(STARS_PATH, {timeout: PREPARE_MS});

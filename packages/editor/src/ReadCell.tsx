@@ -7,6 +7,7 @@ import type {ReactNode} from 'react';
 import {ArticleProse} from '#/ArticleProse.tsx';
 import {BlockerName} from '#/BlockerName.tsx';
 import {CellControls} from '#/CellControls.tsx';
+import {CellLanguageLabel} from '#/CellLanguageLabel.tsx';
 import {checkProblemsStopRun} from '#/cellProblems.ts';
 import {
   computeFigure,
@@ -128,35 +129,40 @@ function ReadSource({
   readonly markedLine: number | undefined;
 }) {
   return (
-    <div className={codeSection} {...CARD_SECTION}>
-      <OutputBoundary cellName={cell.name} drawnFrom={[cell.source, cell.shell]}>
-        {cell.shell === undefined ? (
-          <ReadCodeBlock source={cell.source} language={cell.language} markedLine={markedLine} />
-        ) : (
-          <TabBar
-            label={`Source of cell ${cell.name}`}
-            defaultValue="ts"
-            tabs={[
-              {
-                value: 'ts',
-                label: 'TS',
-                panel: <ReadCodeBlock source={cell.source} language="ts" markedLine={markedLine} />
-              },
-              {
-                value: 'html',
-                label: 'HTML',
-                panel: <ReadCodeBlock source={cell.shell.html} language="html" />
-              },
-              {
-                value: 'css',
-                label: 'CSS',
-                panel: <ReadCodeBlock source={cell.shell.css} language="css" />
-              }
-            ]}
-          />
-        )}
-      </OutputBoundary>
-    </div>
+    <>
+      <span className={readLanguage} data-read-language="" aria-hidden="true">
+        <CellLanguageLabel language={cell.language} />
+      </span>
+      <div className={codeSection} {...CARD_SECTION}>
+        <OutputBoundary cellName={cell.name} drawnFrom={[cell.source, cell.shell]}>
+          {cell.shell === undefined ? (
+            <ReadCodeBlock source={cell.source} language={cell.language} markedLine={markedLine} />
+          ) : (
+            <TabBar
+              label={`Source of cell ${cell.name}`}
+              defaultValue="ts"
+              tabs={[
+                {
+                  value: 'ts',
+                  label: 'TS',
+                  panel: <ReadCodeBlock source={cell.source} language="ts" markedLine={markedLine} />
+                },
+                {
+                  value: 'html',
+                  label: 'HTML',
+                  panel: <ReadCodeBlock source={cell.shell.html} language="html" />
+                },
+                {
+                  value: 'css',
+                  label: 'CSS',
+                  panel: <ReadCodeBlock source={cell.shell.css} language="css" />
+                }
+              ]}
+            />
+          )}
+        </OutputBoundary>
+      </div>
+    </>
   );
 }
 
@@ -470,6 +476,9 @@ const cellSection = css({
   gap: 'reader.partGap',
   minWidth: 'none',
   scrollMarginTop: '{sizes.cellScrollClearance}',
+  '&:has(> [data-read-language])': {
+    scrollMarginTop: 'calc({sizes.cellScrollClearance} + {spacing.notebook.cells})'
+  },
   '&:not([data-reader-section])': {display: 'contents'}
 });
 
@@ -487,6 +496,16 @@ const cellCard = css({
     marginInline: 'auto'
   },
   [`& :is(${SECTION} ~ ${SECTION}, ${SECTION} ~ * ${SECTION})`]: HAIRLINE
+});
+
+/** Outside the source's clip, without changing the recorded card's height. */
+const readLanguage = css({
+  position: 'absolute',
+  top: 'none',
+  left: 'output',
+  display: 'flex',
+  zIndex: 'lifted',
+  transform: 'translateY(-100%)'
 });
 
 /** The code's own background, inside the card's top corners, and its bottom ones when it ends the card. */

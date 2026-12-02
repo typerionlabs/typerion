@@ -11,6 +11,7 @@ import {page, userEvent} from 'vitest/browser';
 import {createDeferred} from '#/async.fixture.ts';
 import {createCellEditorView} from '#/cellEditorView.ts';
 import type {CellEditorLanguage, CellEditorView} from '#/cellEditorView.ts';
+import {createEditHistoryGroup} from '#/editHistory.ts';
 import {EDITOR_KEYBOARD_HINT_ID} from '#/EditorKeyboardHint.tsx';
 import {openRenameAt} from '#/symbolRename.ts';
 import type {CellLanguageService} from '#/types/language.ts';
@@ -304,6 +305,49 @@ test('a text cell loads no diagram grammar until a fence names one, then colors 
     getComputedStyle(kind() ?? parent).color
   );
   expect(listLoadedGrammars()).toEqual(['mermaidLanguage']);
+});
+
+test.each(['owner', 'reader'] as const)('a rename undoes and redoes every cell from its %s', async origin => {
+  const owner = mount('export const rate = 3;');
+  const reader = mount('from cell.owner import rate\nprint(rate)', undefined, 'py');
+  const group = createEditHistoryGroup();
+  owner.editor.applyEdits([{from: 13, to: 17, insert: 'speed'}], group);
+  reader.editor.applyEdits(
+    [
+      {from: 23, to: 27, insert: 'speed'},
+      {from: 34, to: 38, insert: 'speed'}
+    ],
+    group
+  );
+  const view = origin === 'owner' ? owner.view : reader.view;
+  expect(undo(view)).toBe(true);
+  await expect
+    .poll(() => [owner.view.state.doc.toString(), reader.view.state.doc.toString()])
+    .toEqual(['export const rate = 3;', 'from cell.owner import rate\nprint(rate)']);
+  expect(redo(view)).toBe(true);
+  await expect
+    .poll(() => [owner.view.state.doc.toString(), reader.view.state.doc.toString()])
+    .toEqual(['export const speed = 3;', 'from cell.owner import speed\nprint(speed)']);
+});
+
+test('a linked rename leaves later typing alone and refuses a partial undo until it is undone', async () => {
+  const owner = mount('rate');
+  const reader = mount('rate');
+  const group = createEditHistoryGroup();
+  for (const current of [owner, reader]) {
+    current.editor.applyEdits([{from: 0, to: 4, insert: 'speed'}], group);
+  }
+  reader.view.dispatch({changes: {from: 5, insert: ' + 1'}, userEvent: 'input.type'});
+  undo(owner.view);
+  await Promise.resolve();
+  expect(owner.view.state.doc.toString()).toBe('speed');
+  expect(reader.view.state.doc.toString()).toBe('speed + 1');
+  undo(reader.view);
+  expect(reader.view.state.doc.toString()).toBe('speed');
+  undo(owner.view);
+  await expect
+    .poll(() => [owner.view.state.doc.toString(), reader.view.state.doc.toString()])
+    .toEqual(['rate', 'rate']);
 });
 
 /*

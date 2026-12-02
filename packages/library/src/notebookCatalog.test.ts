@@ -36,9 +36,17 @@ const STARS_CELLS = [
  */
 
 describe('library notebooks', () => {
-  it('keeps every populated section discoverable in front-page order', () => {
-    const sectionsWithNodes = [...new Set(LIBRARY_NODES.map(node => node.section))];
-    expect(LIBRARY_SECTIONS.map(({section}) => section)).toEqual(sectionsWithNodes);
+  it('groups constants separately from examples and keeps every node in a listed section', () => {
+    const sections = new Set(LIBRARY_SECTIONS.map(({section}) => section));
+    for (const node of LIBRARY_NODES) {
+      expect(sections.has(node.section)).toBe(true);
+      expect(node.section === 'constants').toBe(node.kind === 'constants');
+    }
+    expect(LIBRARY_NODES.filter(node => node.section === 'constants').map(node => node.name)).toEqual([
+      'math',
+      'physics',
+      'astronomy'
+    ]);
   });
 
   it('titles each notebook as its own file does, and each constants set from the set itself', async () => {

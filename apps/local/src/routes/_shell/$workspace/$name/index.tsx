@@ -1,5 +1,5 @@
 import {createFileRoute, notFound, redirect} from '@tanstack/react-router';
-import {LibraryPage} from '@typerionlabs/editor/app';
+import {LibraryPage, PagePath} from '@typerionlabs/editor/app';
 import type {LibraryPageArticle} from '@typerionlabs/editor/app';
 import {NODE_NOT_FOUND_TITLE} from '@typerionlabs/editor/node-not-found';
 import {computePageTitle} from '@typerionlabs/editor/page-title';
@@ -92,6 +92,13 @@ function LibraryRoute() {
   return (
     <LibraryPage
       article={article}
+      path={
+        <PagePath
+          href={article.kind === 'constants' ? '/#constants' : '/#articles'}
+          label={article.kind === 'constants' ? 'Constants' : 'Examples'}
+          title={article.title}
+        />
+      }
       sandboxOrigin={sandboxOrigin}
       readRecordedTable={hash => readRecordedTable(workspace, name, hash)}
       readRecordedFigure={hash => readRecordedFigure(workspace, name, hash)}

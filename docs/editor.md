@@ -5,6 +5,13 @@ Contributor reference for the behavior of the current implementation. For notebo
 `NotebookReader` accepts `headingLevel` for a notebook embedded under a host's section heading.
 The default stays `h1`. Embedded titles use the smaller shared heading style, on the server and live.
 
+Visible read-view source uses `CellLanguageLabel`, shared with Edit, for its abbreviation and tooltip.
+The reader's badge is decorative because the code group's accessible name already gives its language.
+The current reader renders the label in its server HTML, including when results come from an older
+record. Hidden source has no label. Following a definition shows both its source and its label.
+The label hangs above the card, outside the code's clip. It adds no height to a recorded cell.
+Fragment scrolling leaves room for the badge below the page bar.
+
 ## Keyboard shortcuts
 
 The sidebar corner menu opens Keyboard shortcuts beside Settings, not in each notebook's menu.
@@ -251,13 +258,18 @@ and digits 2–7. Existing or retired identities, including a deletion awaiting 
 ## Editing and runs
 
 Add, rename, reorder and delete cells from their controls. Renaming a cell rewrites its readers'
-imports. TypeScript source and Markdown's live `${…}` expressions have hover, completion, signature
-help, definition and reference navigation, and symbol rename. Plain prose and literal code stay outside
-the language service.
+imports. Cell-name changes and cross-cell symbol renames each form one undo and redo step, including
+reader source whose editor has not opened. Undo newer edits in another participating cell first.
+
+TypeScript and Python source have hover, completion, signature help, definition and reference
+navigation, and symbol rename. Shared names support definition, references and rename from either side
+of TypeScript/Python imports, SQL table or parameter references, and Markdown's qualified live
+`${cell.owner.value}` expressions. A rename refuses a clashing binding before changing any source,
+naming the cell and the new name. Plain prose and literal code stay outside the language service.
 
 Pointer hovers and the cursor hover (`⌘/Ctrl+K`, then `⌘/Ctrl+I`, or a touch word selection)
 share their symbol actions below the documentation: Go to definition (`F12`), Find references
-(`Shift+F12`) and Rename… (`F2`). R offers definition only. Documentation with no source definition
+(`Shift+F12`) and Rename… (`F2`). R offers definition only, even before it has run. Documentation with no source definition
 has no symbol actions. Shortcut hints use the same platform-aware display as UI tooltips.
 Pointer documentation runs only on devices that can hover. A touch device's compatibility mouse events
 cannot replace or cancel the hover opened by selecting a word.
@@ -454,13 +466,13 @@ the cell body begins, so a cell's own `await` can wait longer without replacing 
 History stays in the authoring panel and previews source without opening another notebook or running
 its cells. Current draft is the first row, including when no older versions exist. Every row has the
 same 64 px height and only hover or focus adds a tint. Returning from a preview restores focus to its
-row without marking a last-previewed version. Restored versions keep their “Restored” marker.
+row without marking a last-previewed version. A restore creates an ordinary saved-version row.
 
 Rows use the sidebar's typography, inset and radius. Day headings and relative row dates capitalize
 their first locale-aware grapheme through `capitalizeHistoryLabel`. Exact-time tooltips and `<time>`
-instants keep the formatter's output. Line one orders age, optional status dot, separator and Restored,
-with `control.gap` between each visible part. Line two keeps the shared clock, marker and actor columns.
-Row names include the version, age, time or state, actor and optional host marker. Source previews use
+instants keep the formatter's output. Line one orders age and the optional status dot, with
+`control.gap` between them. Line two keeps the shared clock, marker and actor columns.
+Row names include the version, age, time, actor and optional host marker. Source previews use
 `ReadCodeBlock`, with horizontal scrolling inside each block and truncated notebook titles and cell names.
 
 The list and preview keep the same header, scroller and footer boxes. The list footer is empty and

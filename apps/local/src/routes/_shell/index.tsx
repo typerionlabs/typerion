@@ -31,7 +31,13 @@ function Home() {
         </>
       }
     >
-      <LibraryIndex sections={computeIndexSections(LIBRARY_SECTIONS, LIBRARY_NODES)} Script={ScriptOnce} />
+      <LibraryIndex
+        sections={computeIndexSections(LIBRARY_SECTIONS, LIBRARY_NODES).map(section => ({
+          ...section,
+          id: section.heading.toLowerCase().replaceAll(' ', '-')
+        }))}
+        Script={ScriptOnce}
+      />
     </PageFrame>
   );
 }

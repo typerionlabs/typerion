@@ -100,13 +100,13 @@ export const LongPreview: Story = {
   }
 };
 export const JustReverted: Story = {
-  name: 'Restored',
+  name: 'Saved after restore',
   play: async context => {
     await Previewing.play!(context);
     await userEvent.click(within(document.body).getByRole('button', {name: 'Restore this version'}));
-    await expect(
-      await within(document.body).findByRole('button', {name: /Version,.*restored/i})
-    ).toBeVisible();
+    await expect(await within(document.body).findByRole('button', {name: 'Current draft'})).toBeVisible();
+    const row = within(document.body).getAllByRole('button', {name: /^Version,/})[0]!;
+    await expect(row).not.toHaveTextContent(/Restored|·/);
   }
 };
 export const WithoutVersions: Story = {

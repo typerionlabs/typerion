@@ -172,6 +172,9 @@ test.each([1700, 390, 320, 232])('labels and markers keep identical row boxes at
     reason: 'revert' as const,
     capturedAt: WIDEST_CLOCK_CAPTURED_AT
   }));
+  // Each decoration remounts the panel, so keep its clock samples in the same minute.
+  const readNow = vi.spyOn(Date, 'now').mockReturnValue(Date.now());
+  onTestFinished(() => readNow.mockRestore());
   const client = new QueryClient();
   onTestFinished(() => client.clear());
   const tree = (decoration: 'plain' | 'actors' | 'labelled') => (
@@ -285,9 +288,9 @@ test.each([1700, 390, 320, 232])('labels and markers keep identical row boxes at
       ).toBeCloseTo(expectedGap, 3);
     }
     const heading = element.querySelector('[data-history-status]')!.parentElement!;
-    const headingParts = [...heading.children]
-      .flatMap(part => (part.id.endsWith('-state') ? [...part.children] : [part]))
-      .filter(part => getComputedStyle(part).display !== 'none' && part.getBoundingClientRect().width > 0);
+    const headingParts = [...heading.children].filter(
+      part => getComputedStyle(part).display !== 'none' && part.getBoundingClientRect().width > 0
+    );
     for (let index = 1; index < headingParts.length; index++) {
       expect(
         headingParts[index]!.getBoundingClientRect().left -
@@ -489,10 +492,9 @@ test('keyboard previews inert source, returns to the row, restores and recovers 
   await userEvent.keyboard(' ');
   await expect.element(screen.getByRole('button', {name: 'Restore this version'})).toBeEnabled();
   await screen.getByRole('button', {name: 'Restore this version'}).click();
-  await expect
-    .element(screen.getByRole('button', {name: /Version,.*restored/i}), {timeout: WAIT_MS})
-    .toBeVisible();
   await expect.element(rows.first()).toHaveFocus();
+  await expect.element(rows.first()).not.toMatchTextContent(/Restored|·/);
+  await expect.element(rows.first()).not.toHaveAccessibleName(/Restored/i);
   expect((await fixture.store.readSaved(fixture.id))!.savedText).toContain('Sampling, step 3');
   const history = await readVersionValue(fixture.store.versions!.list(fixture.id));
   expect(await readVersionValue(fixture.store.versions!.read(fixture.id, history.at(-2)!.id))).toBe(original);
@@ -558,9 +560,7 @@ for (const count of [0, 3, HISTORY_CAPACITY]) {
       .click();
     await expect.element(screen.getByRole('button', {name: 'Restore this version'})).toBeEnabled();
     await screen.getByRole('button', {name: 'Restore this version'}).click();
-    await expect
-      .element(screen.getByRole('button', {name: /Version,.*restored/i}), {timeout: WAIT_MS})
-      .toBeVisible();
+    await expect.element(screen.getByRole('button', {name: /^Version,/}).first()).toBeVisible();
     expect(readGeometry()).toEqual(geometry);
     expect(
       Array.from(

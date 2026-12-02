@@ -25,14 +25,14 @@ test("each library node is a card at its own address, under its section's headin
   const sections = computeIndexSections(
     [
       {section: 'articles', heading: 'Articles'},
-      {section: 'libraries', heading: 'Libraries'}
+      {section: 'constants', heading: 'Constants'}
     ],
     [
       {
         kind: 'constants',
         workspace: 'constants',
         name: 'math',
-        section: 'libraries',
+        section: 'constants',
         title: 'Math',
         summary: 'Pi.'
       },
@@ -48,7 +48,7 @@ test("each library node is a card at its own address, under its section's headin
         kind: 'constants',
         workspace: 'constants',
         name: 'physics',
-        section: 'libraries',
+        section: 'constants',
         title: 'Physics',
         summary: 'c.'
       }
@@ -68,7 +68,7 @@ test("each library node is a card at its own address, under its section's headin
       ]
     },
     {
-      heading: 'Libraries',
+      heading: 'Constants',
       cards: [
         {href: '/constants/math', title: 'Math', summary: 'Pi.', preview: undefined},
         {href: '/constants/physics', title: 'Physics', summary: 'c.', preview: undefined}
