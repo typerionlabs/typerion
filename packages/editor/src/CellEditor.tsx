@@ -1,5 +1,5 @@
 import type {Extension} from '@codemirror/state';
-import {Button, announce} from '@typerionlabs/ui';
+import {Button, KeyboardHint, announce} from '@typerionlabs/ui';
 import {useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState} from 'react';
 import type {KeyboardEvent as ReactKeyboardEvent, ReactNode} from 'react';
 import {flushSync} from 'react-dom';
@@ -7,7 +7,7 @@ import {flushSync} from 'react-dom';
 import {EDITOR_PROMPTS} from '#/cellEditorPrompt.ts';
 import type {CellEditorLanguage, CellEditorView} from '#/cellEditorView.ts';
 import type {CellProblem} from '#/cellProblems.ts';
-import {EDITOR_KEYBOARD_HINT_ID} from '#/EditorKeyboardHint.tsx';
+import {EDITOR_EXIT_HINT, EDITOR_KEYBOARD_HINT_ID} from '#/EditorKeyboardHint.tsx';
 import {computeExampleSelection, readFirstCellExample} from '#/firstCellExample.ts';
 import {useKeyBindings} from '#/keyBindings.ts';
 import {trackCodeFocus} from '#/lib/codeFocus.ts';
@@ -125,17 +125,19 @@ export function CellEditor({
       onPasteCapture={dismissExample}
       onKeyDownCapture={handleKeyDown}
     >
-      <ExampleEditor source={suggestion} hintId={exampleHintId} onAccept={acceptExample}>
-        <div ref={hostRef} className={editorMount}>
-          {view === undefined && (
-            <EditorStandIn
-              source={cell.source}
-              label={computeEditorLabel(cell.name, cell.language)}
-              language={cell.language}
-            />
-          )}
-        </div>
-      </ExampleEditor>
+      <KeyboardHint hint={EDITOR_EXIT_HINT}>
+        <ExampleEditor source={suggestion} hintId={exampleHintId} onAccept={acceptExample}>
+          <div ref={hostRef} className={editorMount}>
+            {view === undefined && (
+              <EditorStandIn
+                source={cell.source}
+                label={computeEditorLabel(cell.name, cell.language)}
+                language={cell.language}
+              />
+            )}
+          </div>
+        </ExampleEditor>
+      </KeyboardHint>
       {keyBindings.problem !== undefined && (
         <p className={standIn} role="alert">
           {keyBindings.problem}

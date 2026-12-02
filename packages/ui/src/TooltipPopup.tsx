@@ -1,4 +1,5 @@
 import type {HotkeyChord} from '@tanstack/react-hotkeys';
+import type {ComponentProps} from 'react';
 import {Tooltip as AriaTooltip} from 'react-aria-components';
 
 import {ShortcutHint} from '#/ShortcutHint.tsx';
@@ -19,13 +20,19 @@ const TOOLTIP_OFFSET_PX = 6;
 export function TooltipPopup({
   label,
   shortcut,
-  kind
-}: Required<TooltipVariant> & {label: string; shortcut?: HotkeyChord}) {
+  kind,
+  triggerRef,
+  placement = 'bottom'
+}: Required<TooltipVariant> & {label: string; shortcut?: HotkeyChord} & Pick<
+    ComponentProps<typeof AriaTooltip>,
+    'triggerRef' | 'placement'
+  >) {
   const classes = tooltip({kind});
   return (
     <AriaTooltip
       className={classes.tooltip}
-      placement="bottom"
+      placement={placement}
+      triggerRef={triggerRef}
       offset={TOOLTIP_OFFSET_PX}
       render={props => <div {...props} aria-hidden="true" />}
     >

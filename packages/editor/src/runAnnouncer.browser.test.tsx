@@ -1,10 +1,16 @@
+import {composeStories} from '@storybook/react-vite';
 import axe from 'axe-core';
 import {afterEach, beforeEach, expect, test, vi} from 'vitest';
+import {render} from 'vitest-browser-react';
 import {commands, page, userEvent} from 'vitest/browser';
 
+import * as editorStories from '#/CellEditor.stories.tsx';
+import * as cellStories from '#/CellView.stories.tsx';
 import {observeDeferredSpeech, recordLiveSpeech} from '#/liveSpeech.fixture.ts';
 import type {LiveSpeech} from '#/liveSpeech.fixture.ts';
+import * as readerStories from '#/ReadCell.stories.tsx';
 import {pressRunAll, renderRunnablePage} from '#/runtimePage.fixture.tsx';
+import {readInspectedValue} from '#/valueInspector.fixture.ts';
 
 /*
  * Constants.
@@ -14,6 +20,10 @@ import {pressRunAll, renderRunnablePage} from '#/runtimePage.fixture.tsx';
 const LOAD_TIMEOUT_MS = 60_000;
 
 const TEST_TIMEOUT_MS = 120_000;
+
+const {Current, Failed, RunRequested} = composeStories(cellStories);
+const {Default: EditorDefault} = composeStories(editorStories);
+const {Failed: ReaderFailed} = composeStories(readerStories);
 
 /** `chart` fails, `after` reads it and is skipped, and `first` and `apart` run. */
 const ONE_FAILURE = notebookOf([
@@ -71,16 +81,20 @@ afterEach(() => {
 });
 
 test(
-  'opening a notebook speaks its check and the cells that failed, and a pressed cell that fails is named once',
+  'opening failures stay quiet, and a pressed cell announces one polite outcome',
   async () => {
     const opening = recordLiveSpeech();
     await openSettled(ONE_FAILURE, 4);
-    expect(await settleSpeech(opening)).toEqual(['No type errors', '1 cell failed: chart.']);
+    expect(await settleSpeech(opening)).toEqual(['No type errors']);
 
-    expect(
-      await speakDuring(() => userEvent.click(page.getByRole('button', {name: 'Run cell chart'})))
-    ).toEqual(['Running cell chart.', 'Cell chart failed: Error: No chart today. 1 skipped.']);
-    expect(readPoliteEntries()).toContain('Cell chart failed: Error: No chart today. 1 skipped.');
+    const run = page.getByRole('button', {name: 'Run cell chart'});
+    for (const attempt of [1, 2]) {
+      expect(await speakDuring(() => userEvent.click(run)), `run ${attempt}`).toEqual([
+        'Cell chart failed: Error: No chart today.'
+      ]);
+      await expect.element(run).toHaveFocus();
+    }
+    expect(readPoliteEntries()).toContain('Cell chart failed: Error: No chart today.');
     await expect
       .element(
         page.getByRole('article', {name: 'Cell chart'}).getByRole('group', {name: 'Error of cell chart'})
@@ -88,7 +102,7 @@ test(
       .toMatchTextContent(/No chart today\./);
     expect(
       await speakDuring(() => userEvent.click(page.getByRole('button', {name: 'Run cell apart'})))
-    ).toEqual(['Running cell apart.', 'Cell apart finished: four = 4']);
+    ).toEqual(['Cell apart finished: four = 4']);
     // `axe` schedules its audit with the platform's timers.
     vi.useRealTimers();
     expect((await axe.run(document.body)).violations).toEqual([]);
@@ -108,17 +122,11 @@ test(
     const text = page.getByRole('article', {name: 'Cell text'});
     const error = text.getByRole('group', {name: 'Error of cell text'});
     await expect.element(error).toMatchTextContent(/The live expression failed\./);
-    expect(await speakDuring(pressRunAll)).toEqual([
-      'Running all cells.',
-      '2 cells ran, 1 failed. First failure: text.'
-    ]);
+    expect(await speakDuring(pressRunAll)).toEqual(['2 cells ran, 1 failed. First failure: text.']);
     await userEvent.click(text.getByRole('button', {name: 'Edit text of cell text'}));
     await expect.element(text.getByRole('textbox', {name: 'Source of cell text'})).toBeVisible();
     await expect.element(error).toMatchTextContent(/The live expression failed\./);
-    expect(await speakDuring(pressRunAll)).toEqual([
-      'Running all cells.',
-      '2 cells ran, 1 failed. First failure: text.'
-    ]);
+    expect(await speakDuring(pressRunAll)).toEqual(['2 cells ran, 1 failed. First failure: text.']);
     await expect.element(error).toMatchTextContent(/The live expression failed\./);
   },
   TEST_TIMEOUT_MS
@@ -130,64 +138,58 @@ test(
     await openSettled(ONE_FAILURE, 4);
 
     const speech = await speakDuring(pressRunAll);
-    expect(speech).toEqual(['Running all cells.', '3 cells ran, 1 failed. First failure: chart. 1 skipped.']);
+    expect(speech).toEqual(['3 cells ran, 1 failed. First failure: chart. 1 skipped.']);
     expect(readPoliteEntries()).toContain(speech[0]);
   },
   TEST_TIMEOUT_MS
 );
 
 test(
-  'a clean open says only its check, and Run all with no failures counts the cells, and with three names each',
+  'automatic opens stay quiet, and Run all summarizes clean and failing batches',
   async () => {
     const opening = recordLiveSpeech();
     const clean = await openSettled(NO_FAILURE, 3);
     expect(await settleSpeech(opening)).toEqual(['No type errors']);
     const speech = await speakDuring(pressRunAll);
-    expect(speech).toEqual(['Running all cells.', '3 cells ran, none failed.']);
+    expect(speech).toEqual(['3 cells ran, none failed.']);
     expect(readPoliteEntries()).toContain(speech[0]);
     await clean.unmount();
 
     const failing = recordLiveSpeech();
     await openSettled(THREE_FAILURES, 4);
-    expect(await settleSpeech(failing)).toEqual(['No type errors', '3 cells failed: chart, map and table.']);
-    expect(await speakDuring(pressRunAll)).toEqual([
-      'Running all cells.',
-      '4 cells ran, 3 failed. First failure: chart.'
-    ]);
+    expect(await settleSpeech(failing)).toEqual(['No type errors']);
+    expect(await speakDuring(pressRunAll)).toEqual(['4 cells ran, 3 failed. First failure: chart.']);
   },
   TEST_TIMEOUT_MS
 );
 
 test(
-  "a control's move speaks its settled result and names a reader that fails",
+  'input-driven reruns stay quiet even when they fail',
   async () => {
     await openSettled(CONTROLLED, 2);
     const slider = page.getByRole('slider', {name: 'Amount'});
-
     expect(
       await speakAfter(() => moveSlider(slider.element(), '{ArrowLeft}'), 'limit', /kept\s*=?\s*4$/)
-    ).toEqual(['Updating results.', 'Cell limit finished: kept = 4']);
-    expect(await speakDuring(() => moveSlider(slider.element(), '{ArrowRight}{ArrowRight}'))).toEqual([
-      'Updating results.',
-      'Cell limit failed.'
-    ]);
+    ).toEqual([]);
+    expect(
+      await speakAfter(() => moveSlider(slider.element(), '{ArrowRight}{ArrowRight}'), 'limit', /Too much\./)
+    ).toEqual([]);
   },
   TEST_TIMEOUT_MS
 );
 
 test(
-  "in Preview a control's move that makes a reader fail is spoken once, by name, never as its raw error",
+  'Preview also keeps input-driven reruns quiet without moving focus',
   async () => {
     await openSettled(CONTROLLED, 2);
     await openPreview();
     const slider = page.getByRole('slider', {name: 'Amount'});
-    await expect.element(slider).toBeVisible();
-
-    expect(await speakDuring(() => moveSlider(slider.element(), '{ArrowRight}'))).toEqual([
-      'Updating results.',
-      'Cell limit failed.'
-    ]);
+    const speech = recordLiveSpeech();
+    await moveSlider(slider.element(), '{ArrowRight}');
     await expect.element(page.getByText(/Too much\./)).toBeVisible();
+    await commands.waitForRuntimeIdle();
+    expect(await settleSpeech(speech)).toEqual([]);
+    await expect.element(slider).toHaveFocus();
   },
   TEST_TIMEOUT_MS
 );
@@ -222,13 +224,13 @@ test(
     const run = page.getByRole('button', {name: 'Run cell answer'});
     for (const attempt of [1, 2]) {
       const speech = await speakDuring(() => userEvent.click(run));
-      expect(speech, `run ${attempt}`).toEqual(['Running cell answer.', 'Cell answer finished: 56']);
+      expect(speech, `run ${attempt}`).toEqual(['Cell answer finished: 56']);
       expect(readPoliteEntries()).toContain('Cell answer finished: 56');
       await expect.element(run).toHaveFocus();
     }
     expect(
       await speakDuring(() => userEvent.click(page.getByRole('button', {name: 'Run cell total'})))
-    ).toEqual(['Running cell total.', 'Cell total finished: total = 56']);
+    ).toEqual(['Cell total finished: total = 56']);
   },
   TEST_TIMEOUT_MS
 );
@@ -243,7 +245,7 @@ test(
       expect(
         await speakDuring(() => userEvent.click(page.getByRole('button', {name: 'Run cell bad'}))),
         `run ${attempt}`
-      ).toEqual(['Running cell bad.', 'Run stopped. 1 type error.']);
+      ).toEqual(['Run stopped. 1 type error.']);
     }
   },
   TEST_TIMEOUT_MS
@@ -253,10 +255,7 @@ test(
   'Run all on one cell reports its count and answer, with the named output after its source',
   async () => {
     await openSettled(notebookOf([['answer', 'console.log(7 * 8);']]), 1);
-    expect(await speakDuring(pressRunAll)).toEqual([
-      'Running all cells.',
-      '1 cell ran, none failed. Cell answer finished: 56'
-    ]);
+    expect(await speakDuring(pressRunAll)).toEqual(['1 cell ran, none failed. Cell answer finished: 56']);
     expect(readPoliteEntries()).toContain('1 cell ran, none failed. Cell answer finished: 56');
     const cell = page.getByRole('article', {name: 'Cell answer'});
     const source = cell.getByRole('textbox', {name: 'Source of cell answer'}).element();
@@ -265,6 +264,100 @@ test(
     await expect.element(cell.getByRole('list', {name: 'Console output'})).toHaveTextContent('56');
   },
   TEST_TIMEOUT_MS
+);
+
+test(
+  'a focused input burst speaks its final readout once through the shared polite announcer',
+  async () => {
+    await openSettled(
+      notebookOf([
+        [
+          'gauge',
+          "import {slider} from 'typerion:input';\nimport {computed} from 'typerion:signal';\nimport {readout} from 'typerion:view';\nexport const amount = slider({label: 'amount', min: 0, max: 100, value: 40});\nreadout(computed(() => `${amount.get()}% in blue`));"
+        ]
+      ]) + '\n```html {for=gauge}\n<div>A gauge</div>\n```\n',
+      1
+    );
+    const speech = recordLiveSpeech();
+    const amount = page.getByRole('textbox', {name: 'amount, typed', exact: true});
+    for (const value of ['50', '60']) {
+      await userEvent.fill(amount, value);
+      await userEvent.keyboard('{Enter}');
+      await expect
+        .element(page.getByLabelText('Readout of cell gauge'))
+        .toHaveTextContent(`${value}% in blue`);
+    }
+    expect(await settleSpeech(speech)).toEqual(['Cell gauge updated: 60% in blue']);
+    expect(readPoliteEntries()).toContain('Cell gauge updated: 60% in blue');
+    await expect.element(amount).toHaveFocus();
+    vi.useRealTimers();
+    expect((await axe.run(document.body)).violations).toEqual([]);
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'slow reactive runs drop queued explicit speech and leave no superseded result in the live region',
+  async () => {
+    await openSettled(
+      notebookOf([
+        [
+          'a',
+          "import {slider} from 'typerion:input';\nexport const amount = slider({label: 'amount', min: 1, max: 5, value: 1});"
+        ],
+        [
+          'b',
+          "import {amount} from 'cell:a';\nexport const b = amount.get();\nconst RUN_DELAY_MS = 800;\nawait new Promise<void>(resolve => setTimeout(resolve, RUN_DELAY_MS));"
+        ],
+        ['x', "import {b} from 'cell:b';\nexport const x = b * 2;"]
+      ]),
+      3
+    );
+    const speech = recordLiveSpeech();
+    await userEvent.click(page.getByRole('button', {name: 'Run cell b'}));
+    await commands.waitForRuntimeIdle();
+    const amount = page.getByRole('textbox', {name: 'amount, typed', exact: true});
+    await userEvent.fill(amount, '2');
+    await userEvent.keyboard('{Enter}');
+    await expect.poll(readSettledCount).toBeLessThan(3);
+    for (const value of ['3', '4']) {
+      await userEvent.fill(amount, value);
+      await userEvent.keyboard('{Enter}');
+    }
+    await commands.waitForRuntimeIdle();
+    const output = (name: string) => page.getByRole('region', {name: `Output of cell ${name}`}).element();
+    await expect.poll(() => readInspectedValue(output('b'), 'b'), {timeout: LOAD_TIMEOUT_MS}).toBe('4');
+    await expect.poll(() => readInspectedValue(output('x'), 'x'), {timeout: LOAD_TIMEOUT_MS}).toBe('8');
+    expect(await settleSpeech(speech)).toEqual([]);
+    expect(readPoliteEntries().filter(message => /^Cell (b|x) /.test(message))).toEqual([]);
+    await expect.element(amount).toHaveFocus();
+    expect(await speakDuring(() => userEvent.click(page.getByRole('button', {name: 'Run cell b'})))).toEqual([
+      'Cell b finished: b = 4'
+    ]);
+    await userEvent.fill(amount, '3');
+    await userEvent.keyboard('{Enter}');
+    expect(readPoliteEntries()).not.toContain('Cell b finished: b = 4');
+    await commands.waitForRuntimeIdle();
+  },
+  TEST_TIMEOUT_MS
+);
+
+test('the focused code editor story keeps its exit hint and passes axe', async () => {
+  vi.useRealTimers();
+  const screen = await render(<EditorDefault />);
+  await expect.element(screen.getByRole('textbox')).toBeVisible();
+  await userEvent.keyboard('{Tab}');
+  await expect.element(screen.getByText('Escape, then Tab leaves the editor.', {exact: true})).toBeVisible();
+  expect((await axe.run(screen.container)).violations).toEqual([]);
+});
+
+test.each([Current, Failed, RunRequested, ReaderFailed])(
+  'the $storyName cell story passes axe',
+  async Story => {
+    vi.useRealTimers();
+    const screen = await render(<Story />);
+    expect((await axe.run(screen.container)).violations).toEqual([]);
+  }
 );
 
 /*

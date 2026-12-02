@@ -747,7 +747,7 @@ test(
 );
 
 test(
-  'a reader announces opening failures once, then each outcome of a control change once',
+  'a reader keeps automatic outcomes silent and names a requested retry without moving focus',
   async () => {
     vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
     onTestFinished(() => {
@@ -766,25 +766,59 @@ test(
     await expect
       .element(screen.getByText(/Broken from the start\./), {timeout: LOAD_TIMEOUT_MS})
       .toBeVisible();
-    await expect.poll(() => opening.read(), {timeout: LOAD_TIMEOUT_MS}).toEqual(['1 cell failed: broken.']);
     await observeDeferredSpeech();
-    expect(opening.read()).toEqual(['1 cell failed: broken.']);
+    expect(opening.read()).toEqual([]);
     opening.stop();
 
     const moving = recordLiveSpeech();
     await nudgeAmount(1);
     await expect.element(screen.getByText(/Out of range\./), {timeout: LOAD_TIMEOUT_MS}).toBeVisible();
-    await expect
-      .poll(() => moving.read(), {timeout: LOAD_TIMEOUT_MS})
-      .toEqual(['Updating results.', 'Cell limit failed.']);
+    await commands.waitForRuntimeIdle();
     await observeDeferredSpeech();
     moving.stop();
-    expect(moving.read()).toEqual([
-      'Updating results.',
-      'Cell limit failed.',
-      'Cell measure finished. 2 exports.'
-    ]);
+    expect(moving.read()).toEqual([]);
     await expect.element(page.getByRole('slider', {name: 'Amount'})).toHaveFocus();
+    const retry = screen.getByRole('button', {name: 'Run again cell broken', exact: true});
+    const requested = recordLiveSpeech();
+    onTestFinished(requested.stop);
+    await userEvent.click(retry);
+    await commands.waitForRuntimeIdle();
+    await observeDeferredSpeech();
+    expect(requested.read()).toEqual(['Cell broken failed: Error: Broken from the start.']);
+    await expect.element(retry).toHaveFocus();
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'a reader speaks one settled readout through the shared announcer and leaves its input focused',
+  async () => {
+    vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const source = await prepare(
+      "```ts {#gauge}\nimport {slider} from 'typerion:input';\nimport {computed} from 'typerion:signal';\nimport {readout} from 'typerion:view';\nexport const amount = slider({label: 'amount', min: 0, max: 100, value: 40});\nreadout(computed(() => `${amount.get()}% in blue`));\n```\n\n```html {for=gauge}\n<div>A gauge</div>\n```"
+    );
+    const screen = await render(<NotebookReader source={source} sandboxOrigin={SANDBOX_ORIGIN} />);
+    const readout = screen.getByLabelText('Readout of cell gauge');
+    await expect.element(readout, {timeout: LOAD_TIMEOUT_MS}).toHaveTextContent('40% in blue');
+    await commands.waitForRuntimeIdle();
+    await observeDeferredSpeech();
+    const speech = recordLiveSpeech();
+    onTestFinished(speech.stop);
+    const amount = screen.getByRole('textbox', {name: 'amount, typed', exact: true});
+    for (const value of ['50', '60']) {
+      await userEvent.fill(amount, value);
+      await userEvent.keyboard('{Enter}');
+      await expect.element(readout).toHaveTextContent(`${value}% in blue`);
+    }
+    await observeDeferredSpeech();
+    expect(speech.read()).toEqual(['Cell gauge updated: 60% in blue']);
+    expect(document.querySelector('[role="log"][aria-live="polite"]')?.textContent).toContain(
+      'Cell gauge updated: 60% in blue'
+    );
+    await expect.element(amount).toHaveFocus();
   },
   TEST_TIMEOUT_MS
 );
@@ -838,7 +872,7 @@ test(
     await expect.element(silent.getByText('The sky holds 41 stars.')).toBeVisible();
     await expect.element(silent.getByRole('cell', {name: 'Vega', exact: true})).toBeVisible();
     // The figure's box holds its recorded height for its own width before any frame reports one.
-    const figure = silent.getByText('Loading the figure…').element().closest('figure');
+    const figure = silent.getByRole('region', {name: 'Output of cell chart'}).getByRole('figure').element();
     const box = figure?.getBoundingClientRect();
     expect(box?.width).toBeGreaterThan(200);
     expect(box?.height).toBe(Math.ceil(100 + 0.5 * ((box?.width ?? 0) - 200)));

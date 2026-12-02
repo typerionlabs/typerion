@@ -3,7 +3,7 @@ import {expect, test} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {userEvent} from 'vitest/browser';
 
-import {announce} from '#/feedback.ts';
+import {announce, clearAnnouncements} from '#/feedback.ts';
 
 /*
  * Constants.
@@ -13,6 +13,7 @@ import {announce} from '#/feedback.ts';
 const POLITE_REGION = '[role="log"][aria-live="polite"]';
 const ASSERTIVE_REGION = '[role="log"][aria-live="assertive"]';
 const MESSAGE = 'Milo’s agent changed cell chart.';
+const CANCELLED_MESSAGE = 'The earlier result is ready.';
 /** React Aria waits a moment before writing its region, so a screen reader notices the change. */
 const SPOKEN_WITHIN_MS = 3000;
 
@@ -34,8 +35,11 @@ test('an announcement speaks politely through the same announcer React Aria’s 
   await expect
     .poll(() => readRegion(ASSERTIVE_REGION), {timeout: SPOKEN_WITHIN_MS})
     .toContain('Orbits selected.');
+  announce(CANCELLED_MESSAGE);
+  clearAnnouncements();
   announce(MESSAGE);
   await expect.poll(() => readRegion(POLITE_REGION), {timeout: SPOKEN_WITHIN_MS}).toContain(MESSAGE);
+  expect(readRegion(POLITE_REGION)).not.toContain(CANCELLED_MESSAGE);
   expect(readRegion(ASSERTIVE_REGION)).not.toContain(MESSAGE);
   expect(document.querySelectorAll(POLITE_REGION)).toHaveLength(1);
   expect(document.querySelectorAll(ASSERTIVE_REGION)).toHaveLength(1);
@@ -45,6 +49,9 @@ test('an announcement speaks politely through the same announcer React Aria’s 
   }
   expect(polite.parentElement).toBe(document.querySelector(ASSERTIVE_REGION)?.parentElement);
   expect(polite.getBoundingClientRect().width).toBeLessThanOrEqual(1);
+  clearAnnouncements();
+  expect(readRegion(POLITE_REGION)).toBe('');
+  expect(readRegion(ASSERTIVE_REGION)).toContain('Orbits selected.');
 });
 
 /*

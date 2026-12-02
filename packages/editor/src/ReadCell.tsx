@@ -1,7 +1,7 @@
 import type {ReadPart} from '@typerionlabs/format';
 import type {TextMarks} from '@typerionlabs/format/notebook-text';
 import {Button, createDrawnPart, TabBar} from '@typerionlabs/ui';
-import {Suspense} from 'react';
+import {Suspense, useState} from 'react';
 import type {ReactNode} from 'react';
 
 import {ArticleProse} from '#/ArticleProse.tsx';
@@ -350,9 +350,11 @@ function ReadRunActions({
   readonly canStop: boolean;
   readonly runtime: ReaderRuntime;
 }) {
-  const canRunAgain =
-    run.stop === 'stopped' || run.status === 'failed' || (run.status === 'idle' && run.error !== undefined);
-  if (!canStop && !canRunAgain) {
+  const [hasRunFocus, setRunFocus] = useState(false);
+  // The previous error retains its pending retry, and focus retains a recovered one.
+  const shouldShowRunAgain =
+    hasRunFocus || run.error !== undefined || run.stop === 'stopped' || run.status === 'failed';
+  if (!canStop && !shouldShowRunAgain) {
     return undefined;
   }
   return (
@@ -367,10 +369,12 @@ function ReadRunActions({
           {run.stop === 'asked' ? 'Stopping…' : 'Stop'}
         </Button>
       )}
-      {canRunAgain && (
+      {shouldShowRunAgain && (
         // Named for its words first, as Stop is, so a reader who says what they see finds it.
         <Button
           size="sm"
+          isPending={run.status === 'running'}
+          onFocusChange={setRunFocus}
           onPress={() => runtime.onRunCell(cellName)}
           aria-label={`Run again cell ${cellName}`}
         >
