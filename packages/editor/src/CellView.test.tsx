@@ -158,6 +158,45 @@ const TIMING_STEP_PX = 4;
  * Tests.
  */
 
+test('a recovered output never keeps the wait from its previous run', async () => {
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const runs = createRunStore();
+  runs.update(run => ({
+    ...run,
+    cells: new Map([['running', {...RAN_RUN, completedRevision: 1, durationMs: 5, waitingOn: 'source'}]])
+  }));
+  const screen = await render(<RunningCell language="ts" runs={runs} />);
+  await settleRender();
+  runs.update(run =>
+    applyRuntimeMessage(run, {
+      channel: 'typerion-runtime',
+      type: 'cell-started',
+      runId: 2,
+      name: 'running'
+    })
+  );
+  await settleRender();
+  runs.update(run =>
+    applyRuntimeMessage(run, {
+      channel: 'typerion-runtime',
+      type: 'cell-finished',
+      runId: 2,
+      name: 'running',
+      durationMs: 7,
+      exports: [{name: 'answer', preview: '3'}],
+      controls: []
+    })
+  );
+  await settleRender();
+  expect(screen.container.querySelector('header [role="status"][title]')?.getAttribute('title')).toBe(
+    'Ran in 7 ms'
+  );
+  expect(screen.getByRole('group', {name: 'Exports'}).element().textContent).toContain('3');
+});
+
 test.each(['ts', 'md', 'view'] as const)(
   '%s source fills taller output without growing the cell, and blank space clicks place the cursor at the end',
   async language => {

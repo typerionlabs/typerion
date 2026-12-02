@@ -3,6 +3,17 @@ import type {PayloadAction} from '@reduxjs/toolkit';
 import {SIDEBAR_WIDTH} from '@typerionlabs/ui/sidebar-sizing';
 
 /*
+ * Types.
+ */
+
+type NotebookCreation = {
+  readonly requestId: string;
+  readonly sourcePath: string;
+  readonly targetPath: string | undefined;
+  readonly targetId: string | undefined;
+};
+
+/*
  * Constants.
  */
 
@@ -18,6 +29,7 @@ const initialState: {
   isShortcutsOpen: boolean;
   hasOpenedShortcuts: boolean;
   settingsSection: string | undefined;
+  notebookCreation: NotebookCreation | undefined;
 } = {
   sidebar: 'closed',
   mode: 'column',
@@ -29,7 +41,8 @@ const initialState: {
   hasOpenedSettings: false,
   isShortcutsOpen: false,
   hasOpenedShortcuts: false,
-  settingsSection: undefined
+  settingsSection: undefined,
+  notebookCreation: undefined
 };
 
 /*
@@ -40,6 +53,25 @@ export const chromeSlice = createSlice({
   name: 'chrome',
   initialState,
   reducers: {
+    notebookCreationStarted: (
+      state,
+      action: PayloadAction<Pick<NotebookCreation, 'requestId' | 'sourcePath'>>
+    ) => {
+      state.notebookCreation = {...action.payload, targetPath: undefined, targetId: undefined};
+    },
+    notebookCreationTargeted: (
+      state,
+      action: PayloadAction<Pick<NotebookCreation, 'requestId' | 'targetPath' | 'targetId'>>
+    ) => {
+      if (state.notebookCreation?.requestId === action.payload.requestId) {
+        Object.assign(state.notebookCreation, action.payload);
+      }
+    },
+    notebookCreationEnded: (state, action: PayloadAction<string>) => {
+      if (state.notebookCreation?.requestId === action.payload) {
+        state.notebookCreation = undefined;
+      }
+    },
     shellConnected: (
       state,
       action: PayloadAction<{sidebar: 'open' | 'closed'; mode: 'column' | 'drawer'}>
@@ -103,6 +135,9 @@ export const chromeSlice = createSlice({
     }
   },
   selectors: {
+    selectNotebookCreation: state => state.notebookCreation,
+    selectIsLeavingNotebook: (state, notebookId: string) =>
+      state.notebookCreation !== undefined && state.notebookCreation.targetId !== notebookId,
     selectIsSidebarShown: state => state.mode === 'column' && state.sidebar === 'open',
     selectSidebarWidth: state => state.sidebarWidth,
     selectIsDrawerOpen: state => state.isDrawerOpen,
@@ -117,6 +152,9 @@ export const chromeSlice = createSlice({
 });
 
 export const {
+  notebookCreationStarted,
+  notebookCreationTargeted,
+  notebookCreationEnded,
   shellConnected,
   sidebarToggled,
   sidebarResized,
@@ -138,6 +176,8 @@ export const {
  */
 
 export const {
+  selectNotebookCreation,
+  selectIsLeavingNotebook,
   selectIsSidebarShown,
   selectSidebarWidth,
   selectIsDrawerOpen,

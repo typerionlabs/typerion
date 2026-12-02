@@ -63,15 +63,23 @@ export function deriveDraftReadiness(
   readonly run: DraftRunReadiness;
 } {
   const settled = readSettledCheck(observation);
-  const currentAdmission = readCurrentAdmission(observation, frameKey);
+  const hasProgramChanges =
+    observation.admission !== undefined &&
+    observation.admission.revision !== observation.revision &&
+    settled?.signatureByCell !== undefined &&
+    !checkIsSameProgram(observation.admission, settled.signatureByCell);
+  const currentAdmission = readCurrentAdmission(observation, frameKey, settled, hasProgramChanges);
   const names = currentAdmission?.signatureByCell.keys() ?? settled?.names ?? NO_CELL_NAMES;
   const result = readRunResult(currentAdmission, run);
   const running: string[] = [];
   const failed: string[] = [];
   const skipped: string[] = [];
   const unrun: string[] = [];
+  // Fold retained output freshness into the same scan, so each cell is read once per runtime report.
+  let hasSourceChanges = hasProgramChanges;
   for (const name of names) {
-    switch (readStatus(name, run, currentAdmission, result)) {
+    const cell = run.cells.get(name);
+    switch (readStatus(name, cell, run, currentAdmission, result)) {
       case 'running':
         running.push(name);
         break;
@@ -83,6 +91,7 @@ export function deriveDraftReadiness(
         break;
       case 'idle':
         unrun.push(name);
+        hasSourceChanges ||= cell?.status === 'finished' && cell.outdated !== undefined;
         break;
       case 'finished':
         break;
@@ -92,6 +101,7 @@ export function deriveDraftReadiness(
     check: combineChecks(settled?.check, diagrams),
     run: {
       freshness: computeFreshness(observation.admission, currentAdmission),
+      hasSourceChanges,
       isPreparing: observation.preparing || result === 'pending',
       running,
       failed,
@@ -145,7 +155,12 @@ function readSettledCheck(observation: DraftObservation): DraftObservation['sett
   return settled?.revision === observation.revision ? settled : undefined;
 }
 
-function readCurrentAdmission(observation: DraftObservation, frameKey: number): Admission | undefined {
+function readCurrentAdmission(
+  observation: DraftObservation,
+  frameKey: number,
+  settled: DraftObservation['settled'],
+  hasSourceChanges: boolean
+): Admission | undefined {
   const admission = observation.admission;
   if (admission === undefined) {
     return undefined;
@@ -155,7 +170,7 @@ function readCurrentAdmission(observation: DraftObservation, frameKey: number): 
   }
   if (
     admission.revision !== observation.revision &&
-    !checkIsSameProgram(admission, readSettledCheck(observation))
+    (settled?.signatureByCell === undefined || settled.blockedReason !== undefined || hasSourceChanges)
   ) {
     return undefined;
   }
@@ -163,13 +178,8 @@ function readCurrentAdmission(observation: DraftObservation, frameKey: number): 
 }
 
 /** Text-only edits keep a run only after the checker confirms the same complete program. */
-function checkIsSameProgram(admission: Admission, settled: DraftObservation['settled']): boolean {
-  const signatures = settled?.signatureByCell;
-  if (
-    settled?.blockedReason !== undefined ||
-    signatures === undefined ||
-    signatures.size !== admission.signatureByCell.size
-  ) {
+function checkIsSameProgram(admission: Admission, signatures: ReadonlyMap<string, string>): boolean {
+  if (signatures.size !== admission.signatureByCell.size) {
     return false;
   }
   const admitted = admission.signatureByCell.keys();
@@ -194,11 +204,11 @@ function readRunResult(admission: Admission | undefined, run: NotebookRun): RunR
 
 function readStatus(
   name: string,
+  cell: CellRun | undefined,
   run: NotebookRun,
   admission: Admission | undefined,
   result: RunResult
 ): CellRun['status'] {
-  const cell = run.cells.get(name);
   if (admission === undefined || cell === undefined) {
     return 'idle';
   }

@@ -28,7 +28,7 @@ export type NativeButtonProps = ButtonLook &
     | 'ref'
     | 'suppressHydrationWarning'
   > & {
-    onPress: () => void;
+    onPress: NonNullable<ComponentProps<'button'>['onClick']>;
     isDisabled?: boolean;
     children: ReactNode;
     /** An icon before the words, as decoration: the words name the action. */
@@ -121,7 +121,7 @@ export function NativeIconButtonFace({
   ...attributes
 }: Omit<NativeIconButtonProps, 'onPress'> & {
   as: typeof EarlyButton | 'button';
-  onPress?: () => void;
+  onPress?: NativeButtonProps['onPress'];
 }) {
   const platform = useKeyboardPlatform();
   return (

@@ -61,6 +61,9 @@ for Run before executing it. SQL, text and data cells offer no example.
 Other empty code cells keep the quiet typing prompt. Both prompts are editor chrome, never
 saved notebook content.
 
+New notebook accepts one creation at a time. A double-click counts once, even if navigation finishes
+between its clicks. The outgoing editor stays inert until the new draft mounts. A refusal restores it.
+
 Creation hands its admitted text and version directly to the first editor, keyed by the store's
 saved reader so creation-only wrappers keep that handoff. It never reopens the known notebook
 behind a skeleton. Existing notebooks still use their cached heading and cells,
@@ -353,6 +356,9 @@ columns update immediately, with batched redraws that leave the pending source c
 
 Cell headers keep their height and control positions while renaming or when the run status changes
 width. Names and status share a baseline, with badge capitals centered beside them.
+
+Only successful timings use the header's quiet period. A wait or failure clears with the replacement
+result, while fast successful reruns still settle their timing after a control burst.
 
 In Edit, Run, Run all and the run shortcuts show Running immediately, including while checking the edited
 code. Output keeps its label and adds “· Updating…” until its replacement arrives. Input-driven

@@ -1158,12 +1158,12 @@ function useSettledStatus(status: CellStatus, run: CellRun, turn: CellTurn | und
   const [shown, setShown] = useState(status);
   const [settler] = useState(() => createStatusSettler<CellStatus>(setShown));
   const {text, shortText, shortKind, tone, isSilent} = status;
-  const phase = computeStatusPhase(tone, run, turn);
+  const phase = computeStatusPhase(status, run, turn);
   useEffect(() => {
     settler.update({text, shortText, shortKind, tone, isSilent}, phase);
   }, [settler, text, shortText, shortKind, tone, isSilent, phase]);
   useEffect(() => settler.dispose, [settler]);
-  if (phase === 'busy' || phase === 'other' || (phase === 'finished' && shown.tone === 'busy')) {
+  if (phase === 'busy' || phase === 'other' || (phase === 'finished' && shown.shortKind !== 'timing')) {
     return status;
   }
   return shown;
@@ -1225,8 +1225,8 @@ function readOutputError(run: CellRun): string | undefined {
   return run.error;
 }
 
-function computeStatusPhase(tone: CellStatus['tone'], run: CellRun, turn: CellTurn | undefined): StatusPhase {
-  if (tone === 'busy') {
+function computeStatusPhase(status: CellStatus, run: CellRun, turn: CellTurn | undefined): StatusPhase {
+  if (status.tone === 'busy') {
     if (run.completedRevision === 0 && turn !== 'requested') {
       return 'opening';
     }
@@ -1235,7 +1235,7 @@ function computeStatusPhase(tone: CellStatus['tone'], run: CellRun, turn: CellTu
     }
     return 'busy';
   }
-  return run.status === 'finished' && tone !== 'error' ? 'finished' : 'other';
+  return run.status === 'finished' && status.shortKind === 'timing' ? 'finished' : 'other';
 }
 
 /** The status's press: to the cell's own first error, or to the first error of the cell it waits on. */

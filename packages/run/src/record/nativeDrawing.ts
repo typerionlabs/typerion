@@ -67,11 +67,15 @@ export async function recordNativeDrawing(
             if (face === undefined) {
               throw new Error('The native drawing requested an unshipped font weight.');
             }
-            const response = await page.request.get(new URL(face.path, frame.url()).href);
-            if (!response.ok()) {
-              throw new Error('The native drawing could not read its shipped font.');
-            }
-            const bytes = await response.body();
+            // Browser requests retain the recorder's routed egress, including service-bound fonts.
+            const data = await frame.evaluate(async path => {
+              const response = await fetch(path);
+              if (!response.ok) {
+                throw new Error('The native drawing could not read its shipped font.');
+              }
+              return Array.from(new Uint8Array(await response.arrayBuffer()));
+            }, face.path);
+            const bytes = Buffer.from(data);
             return {
               family: CHART_FONT_FAMILY as typeof CHART_FONT_FAMILY,
               weight,

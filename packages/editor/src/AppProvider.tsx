@@ -28,6 +28,7 @@ import {createAppStore, useAppDispatch, useAppSelector} from '#/state/app.ts';
 import type {AppStore} from '#/state/app.ts';
 import {
   drawerClosed,
+  notebookCreationEnded,
   settingsClosed,
   settingsOpened,
   settingsNavigated,
@@ -109,6 +110,10 @@ export function AppProvider({
   const pathname = host.usePathname();
   const previousPathname = useRef(pathname);
   useLayoutEffect(() => {
+    const creation = store.getState().chrome.notebookCreation;
+    if (creation !== undefined && pathname !== creation.sourcePath && pathname !== creation.targetPath) {
+      store.dispatch(notebookCreationEnded(creation.requestId));
+    }
     if (previousPathname.current !== pathname) {
       previousPathname.current = pathname;
       store.dispatch(drawerClosed());

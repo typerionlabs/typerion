@@ -30,6 +30,8 @@ export type DraftCheckReadiness =
 
 export type DraftRunReadiness = {
   readonly freshness: 'unrun' | 'stale' | 'current';
+  /** Changed execution inputs, independently of whether the runtime was replaced. */
+  readonly hasSourceChanges: boolean;
   /** Includes checking, admission and the admitted program's outstanding work. */
   readonly isPreparing: boolean;
   readonly running: readonly string[];

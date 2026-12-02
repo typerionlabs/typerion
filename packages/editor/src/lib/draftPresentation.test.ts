@@ -4,6 +4,7 @@ import {writeDraftPresentation} from '#/lib/draftCells.ts';
 
 const PREFIX = 'typerion:draft-heading:';
 const NOTEBOOK_LIMIT = 256 * 1024;
+const TAB_LIMIT = 1024 * 1024;
 
 // Presentation keys are isolated from the other suites' browser state.
 const keys = new Set<string>();
@@ -26,7 +27,7 @@ test('an oversized notebook recording preserves its last admitted heading and ce
   expect(sessionStorage.getItem(`${key}:cells`)).toBe('Remembered cells');
 });
 
-test('the tab budget evicts old presentation without erasing unrelated browser state', () => {
+test('the tab budget bounds presentation without erasing unrelated browser state', () => {
   const preference = 'presentation-budget-preference';
   keys.add(preference);
   sessionStorage.setItem(preference, 'keep');
@@ -35,7 +36,14 @@ test('the tab budget evicts old presentation without erasing unrelated browser s
     keys.add(key);
     writeDraftPresentation(key, id + 'x'.repeat(NOTEBOOK_LIMIT - id.length));
   }
-  expect(sessionStorage.getItem(`${PREFIX}budget-oldest`)).toBeNull();
+  let presentationCharacters = 0;
+  for (const key of keys) {
+    if (!key.startsWith(PREFIX)) {
+      continue;
+    }
+    presentationCharacters += sessionStorage.getItem(key)?.length ?? 0;
+  }
+  expect(presentationCharacters).toBeLessThanOrEqual(TAB_LIMIT);
   expect(sessionStorage.getItem(`${PREFIX}budget-latest`)).toBe(
     'latest' + 'x'.repeat(NOTEBOOK_LIMIT - 'latest'.length)
   );

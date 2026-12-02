@@ -29,6 +29,7 @@ const PHONE = {width: 390, height: 844};
 const FIRST_EDITOR = '.cm-content[aria-label="Source of cell cell-1"]';
 const TITLE_FIELD = 'textarea[aria-label="Title"]';
 const EDITOR_READY_MS = 10_000;
+const DOUBLE_CLICK_GAP_MS = 150;
 
 /*
  * Tests.
@@ -447,6 +448,61 @@ test('Up and Down move between the rows, and stop at either end', async () => {
   await expect.element(first!).toHaveFocus();
   await userEvent.keyboard('{ArrowUp}');
   await expect.element(first!).toHaveFocus();
+});
+
+test('New notebook stops typing into the notebook being left while creation waits', async () => {
+  await prepareSidebar();
+  const {store, heldStore, created, releases} = heldBrowserCreates();
+  const opened = await store.create();
+  const host: EditorHost = {
+    ...createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'}),
+    store: heldStore
+  };
+  host.navigate(host.paths.edit(opened.id));
+  const screen = await render(<DraftRoute host={host} />);
+  await expect.element(screen.getByRole('textbox', {name: 'Title'})).toBeVisible();
+  const title = screen.getByRole('textbox', {name: 'Title'}).element() as HTMLTextAreaElement;
+  title.focus();
+  const original = title.value;
+  await screen.getByRole('button', {name: 'New notebook'}).first().click();
+  await created[0].promise;
+  title.focus();
+  await userEvent.keyboard('Language');
+  expect(title.value).toBe(original);
+  releases[0].resolve();
+  await expect.poll(() => screen.getByRole('textbox', {name: 'Title'}).element()).not.toBe(title);
+  expect((await store.open(opened.id))?.text).not.toContain('Language');
+});
+
+test('a refused New notebook restores editing in the notebook that stayed open', async () => {
+  await prepareSidebar();
+  const store = createBrowserStore();
+  const opened = await store.create();
+  vi.spyOn(store, 'create').mockRejectedValueOnce(new Error('Creation refused.'));
+  const host: EditorHost = {...createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'}), store};
+  host.navigate(host.paths.edit(opened.id));
+  const screen = await render(<DraftRoute host={host} />);
+  const title = screen.getByRole('textbox', {name: 'Title'});
+  await expect.element(title).toBeVisible();
+  await screen.getByRole('button', {name: 'New notebook'}).first().click();
+  await expect.element(screen.getByRole('alert').filter({hasText: 'Creation refused.'})).toBeVisible();
+  await userEvent.fill(title, 'Still here');
+  await expect.poll(async () => (await store.readSaved(opened.id))?.savedText).toContain('Still here');
+});
+
+test('a double click on New notebook creates only one notebook across navigation', async () => {
+  await prepareSidebar();
+  const store = createBrowserStore();
+  const create = vi.spyOn(store, 'create');
+  const host: EditorHost = {...createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'}), store};
+  host.navigate(host.paths.home);
+  const screen = await render(<DraftRoute host={host} />);
+  await userEvent.dblClick(screen.getByRole('button', {name: 'New notebook'}).first(), {
+    delay: DOUBLE_CLICK_GAP_MS
+  });
+  await waitForFirstEditor();
+  expect(create).toHaveBeenCalledTimes(1);
+  expect(await store.list()).toHaveLength(1);
 });
 
 test('a new notebook opens its admitted text without waiting for a second store read', async () => {

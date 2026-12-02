@@ -59,6 +59,7 @@ import {PageHeading} from '#/PageHeading.tsx';
 import {prepareArticleText} from '#/readerPreparation.ts';
 import {SaveStatus, useSaveAnnouncement} from '#/SaveStatus.tsx';
 import {ShellContext} from '#/shellContext.ts';
+import {notebookCreationEnded, selectIsLeavingNotebook, selectNotebookCreation} from '#/state/chrome.ts';
 import {draftPanelChanged, selectDraftPanel} from '#/state/dependencies.ts';
 import {saveStateChanged, selectSaveState, sessionClosed} from '#/state/draft.ts';
 import {useEditorDispatch, useEditorSelector} from '#/state/store.ts';
@@ -197,6 +198,13 @@ function DraftPageContent({
   ownerRevision: number;
 }) {
   const {host, holds} = useEditor();
+  const dispatch = useEditorDispatch();
+  const creation = useEditorSelector(selectNotebookCreation);
+  useLayoutEffect(() => {
+    if (creation?.targetId === id) {
+      dispatch(notebookCreationEnded(creation.requestId));
+    }
+  }, [creation, id, dispatch]);
   const opening = useQuery({
     queryKey: computeOpeningKey(id, pageId, ownerRevision),
     ...computeFreshOpeningOptions(readFreshNotebookOpening(store, id)),
@@ -448,6 +456,7 @@ function DraftNotebook({
 }) {
   const {drafts} = useApp();
   const dispatch = useEditorDispatch();
+  const isLeavingNotebook = useEditorSelector(state => selectIsLeavingNotebook(state, opening.id));
   // This editor's own name for its saves, since the same notebook can open afresh in one store.
   const session = useId();
   const saveState =
@@ -574,7 +583,7 @@ function DraftNotebook({
     takeSavedElsewhere({saveState, replaceSaved, store, saver, setProblem: setReplacementProblem});
   return (
     <EditorPlaceProvider storageKey={editorPlaceKey} store={store} notebookId={opening.id} root={notebookRef}>
-      <div ref={notebookRef} className={contents}>
+      <div ref={notebookRef} className={contents} inert={isLeavingNotebook}>
         <NotebookView
           notebookId={opening.id}
           notebookStore={store}
