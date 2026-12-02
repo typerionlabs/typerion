@@ -4,7 +4,7 @@ import {page, userEvent} from 'vitest/browser';
 
 import {Button} from '#/Button.tsx';
 import {moreHorizontalGlyph} from '#/deferredGlyphs.tsx';
-import {EARLY_PRESS_OWNER_ATTRIBUTE} from '#/EarlyButton.tsx';
+import {EARLY_PRESS_OWNER_ATTRIBUTE, forwardEarlyPress} from '#/EarlyButton.tsx';
 import {renderOnServer} from '#/hydration.fixture.tsx';
 import {IconButtonStandIn} from '#/IconButtonStandIn.tsx';
 import {Menu, MenuItem, MenuTrigger} from '#/Menu.tsx';
@@ -70,3 +70,43 @@ test.each(['before hydration', 'after hydration'] as const)(
     await expect.element(page.getByRole('menu')).toBeVisible();
   }
 );
+
+test('a separately painted control transfers its press once to a differently identified live menu', async () => {
+  function SeparatePaint() {
+    const [isReady, setIsReady] = useState(false);
+    return (
+      <>
+        {!isReady && (
+          <IconButtonStandIn
+            id="server-account"
+            earlyAction="account"
+            glyph={moreHorizontalGlyph}
+            label="Painted account"
+          />
+        )}
+        {isReady && (
+          <MenuTrigger>
+            <Button id="live-account" data-early-action="account">
+              Current account
+            </Button>
+            <Menu aria-label="Account">
+              <MenuItem id="settings">Settings</MenuItem>
+            </Menu>
+          </MenuTrigger>
+        )}
+        <Button onPress={() => setIsReady(true)}>Load live menu</Button>
+      </>
+    );
+  }
+  const server = renderOnServer(<SeparatePaint />);
+  const source = page.getByRole('button', {name: 'Painted account'}).element() as HTMLButtonElement;
+  await userEvent.click(page.getByRole('button', {name: 'Painted account'}));
+  await server.hydrate();
+  await userEvent.click(page.getByRole('button', {name: 'Load live menu'}));
+  const target = page.getByRole('button', {name: 'Current account'}).element() as HTMLButtonElement;
+  await expect.element(page.getByRole('menu')).not.toBeInTheDocument();
+  forwardEarlyPress(source, target);
+  await expect.element(page.getByRole('menu')).toBeVisible();
+  forwardEarlyPress(source, target);
+  await expect.element(page.getByRole('menu')).toBeVisible();
+});

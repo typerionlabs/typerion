@@ -85,6 +85,11 @@ itself, and requires the replacement's stable `id` and `earlyAction` key.
 All three icon controls contain the same native face and tooltip, so changing ownership does not
 change their markup, geometry or accessible name.
 
+Hosts replacing an independently painted fragment use `forwardEarlyPress(source, replacement)` after
+owner admission and DOM handoff. It consumes the original press once and keeps its input modality.
+Give each painted fragment a unique ID prefix, so a later fragment cannot reuse a retired control's
+capture key.
+
 ## Pending buttons
 
 `Button` and `IconButton` use React Aria's `isPending`: the control stays focusable, ignores presses,
