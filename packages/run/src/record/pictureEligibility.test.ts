@@ -17,7 +17,11 @@ for (const [language, source] of [
     'py',
     'import pandas as pd\nfrom io import StringIO\nsales = pd.read_csv(StringIO("x,y\\n1,2"))\ndef render():\n    return sales\nrender()'
   ],
-  ['ts', 'import {slider} from "typerion:input"; export const value = slider({min:1,max:5,value:2});']
+  ['ts', 'import {slider} from "typerion:input"; export const value = slider({min:1,max:5,value:2});'],
+  [
+    'ts',
+    'import {svg} from "typerion:view"; const id = "daily"; svg(`<svg id="${id}" width="10" height="10"/>`);'
+  ]
 ]) {
   test(`recorded literal inputs admit ${language} figures`, () => {
     expect(
