@@ -122,8 +122,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.rPackages,
     section: 'packages',
     title: 'R packages',
-    summary:
-      "Load R packages from webR's browser builds, use their results, and recognize when a required build is unavailable.",
+    summary: 'Group Seattle’s 2025 weather by weekday and kind.',
     load: () => import('#/notebooks/r-packages.typerion.md?raw')
   },
   {
