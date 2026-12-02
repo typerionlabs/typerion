@@ -70,7 +70,8 @@ Empty source stand-ins keep the live editor's first line box. Text previews keep
 with paragraph spacing only between blocks, so focusing or typing the first line adds no blank strip.
 
 When output is taller, the source surface, CodeMirror content and gutter stretch to the cell's bottom.
-The taller side still sets the cell height. This uses CSS, not per-cell layout observers.
+View cells' TypeScript, HTML and CSS tabs share this layout. The taller side still sets the cell height.
+This uses CSS, not per-cell layout observers.
 Clicks and taps below the last line place the cursor at the document's end, including in the gutter.
 
 New text and data notebooks prepare their first content before navigation. Grid naming comes from

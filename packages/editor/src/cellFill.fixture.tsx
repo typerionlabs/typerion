@@ -1,4 +1,5 @@
 import {EditorView} from '@codemirror/view';
+import type {Cell} from '@typerionlabs/format';
 import {Provider} from 'react-redux';
 import {expect} from 'vitest';
 import {render} from 'vitest-browser-react';
@@ -10,6 +11,7 @@ import {IDLE_AUTHORING, IDLE_LINKS} from '#/fixableCell.fixture.tsx';
 import {IDLE_RUN} from '#/runStates.ts';
 import {ReadyRuntime} from '#/runtimeLoad.fixture.tsx';
 import {createEditorStore} from '#/state/store.ts';
+import {ViewCellEditors} from '#/ViewCellEditors.tsx';
 
 /*
  * Constants.
@@ -17,16 +19,26 @@ import {createEditorStore} from '#/state/store.ts';
 
 const OUTPUT_HEIGHT_PX = 280;
 const CELL_WIDTH_PX = 1100;
+const VIEW_SHELL = {html: '<div data-view></div>', css: 'div {}'};
 
 /*
  * Helpers.
  */
 
 /** @sideEffect Renders an editor beside taller output, measuring the cell before mounting its source. */
-export async function renderTallCell(language: 'ts' | 'md') {
+export async function renderTallCell(mode: 'ts' | 'md' | 'view') {
+  const language = mode === 'md' ? 'md' : 'ts';
   const source =
     language === 'ts' ? 'const first = 1;\nexport const last = 2;' : '## Results\n\nThe last line.';
-  const cell = {name: 'tall', language, source};
+  const cell: Cell = {
+    name: 'tall',
+    language,
+    source,
+    read: undefined,
+    classes: [],
+    attributes: [],
+    shell: mode === 'view' ? VIEW_SHELL : undefined
+  };
   const store = createEditorStore();
   const draw = (surface: 'empty' | 'editor') => (
     <Provider store={store}>
@@ -46,8 +58,24 @@ export async function renderTallCell(language: 'ts' | 'md') {
             onStop={() => undefined}
             onControlChange={() => undefined}
             onInspectValue={async () => undefined}
-            renderSource={links =>
-              surface === 'empty' ? undefined : (
+            renderSource={links => {
+              if (surface === 'empty') {
+                return undefined;
+              }
+              if (mode === 'view') {
+                return (
+                  <ViewCellEditors
+                    cell={{...cell, shell: VIEW_SHELL}}
+                    shell={VIEW_SHELL}
+                    readSource={() => source}
+                    problems={[]}
+                    checkedSource={undefined}
+                    links={links}
+                    onShellChange={() => undefined}
+                  />
+                );
+              }
+              return (
                 <CellEditor
                   cell={cell}
                   readSource={() => source}
@@ -55,8 +83,8 @@ export async function renderTallCell(language: 'ts' | 'md') {
                   checkedSource={undefined}
                   links={links}
                 />
-              )
-            }
+              );
+            }}
           />
         </div>
       </ReadyRuntime>
@@ -78,6 +106,6 @@ export async function renderTallCell(language: 'ts' | 'md') {
   await expect.element(content).toBeVisible();
   const view = EditorView.findFromDOM(content.element() as HTMLElement)!;
   article.scrollIntoView({block: 'center'});
-  const body = view.dom.closest('[data-cell-editor]')!.parentElement!;
+  const body = article.querySelector(':scope > div')!.firstElementChild!;
   return {article, body, height, source, view};
 }

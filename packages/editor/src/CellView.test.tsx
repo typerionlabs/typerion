@@ -158,7 +158,7 @@ const TIMING_STEP_PX = 4;
  * Tests.
  */
 
-test.each(['ts', 'md'] as const)(
+test.each(['ts', 'md', 'view'] as const)(
   '%s source fills taller output without growing the cell, and blank space clicks place the cursor at the end',
   async language => {
     editorLoading.resolve();
@@ -167,7 +167,7 @@ test.each(['ts', 'md'] as const)(
     const bottom = body.getBoundingClientRect().bottom;
     expect(view.dom.getBoundingClientRect().bottom).toBe(bottom);
     expect(view.contentDOM.getBoundingClientRect().bottom).toBe(bottom);
-    if (language === 'ts') {
+    if (language !== 'md') {
       expect(view.dom.querySelector('.cm-gutters')!.getBoundingClientRect().bottom).toBe(bottom);
     }
     expect(article.getBoundingClientRect().height).toBe(height);

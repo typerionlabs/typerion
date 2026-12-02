@@ -6,6 +6,7 @@ import {CellEditor} from '#/CellEditor.tsx';
 import type {CellEditorView} from '#/cellEditorView.ts';
 import type {CellProblem} from '#/cellProblems.ts';
 import type {CellEditorLinks} from '#/types/source.ts';
+import {css} from '#styled-system/css/index.js';
 
 /*
  * Constants.
@@ -38,7 +39,7 @@ export function ViewCellEditors({
   readonly links: CellEditorLinks;
   readonly onShellChange: (part: keyof ViewShell, text: string) => void;
 }) {
-  return (
+  const tabs = (
     <TabBar
       label={`Editors for cell ${cell.name}`}
       defaultValue="ts"
@@ -85,6 +86,7 @@ export function ViewCellEditors({
       ]}
     />
   );
+  return <div className={viewEditors}>{tabs}</div>;
 }
 
 /**
@@ -134,3 +136,14 @@ function ShellEditor({
     />
   );
 }
+
+/*
+ * Styles.
+ */
+
+const viewEditors = css({
+  display: 'flex',
+  flexDirection: 'column',
+  minWidth: 'none',
+  '& > *, & > * > [role=group], & [data-cell-editor]': {flex: '1'}
+});

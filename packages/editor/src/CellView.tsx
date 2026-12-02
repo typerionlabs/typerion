@@ -1031,7 +1031,7 @@ const cellSource = css({
   display: 'flex',
   flexDirection: 'column',
   minWidth: 'none',
-  '& > [data-cell-editor]': {flex: '1'}
+  '& > :first-child': {flex: '1'}
 });
 
 const textBody = css({

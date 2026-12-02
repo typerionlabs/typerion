@@ -40,7 +40,7 @@ const HIT_INSET_PX = 1;
  * Tests.
  */
 
-test.each(['ts', 'md'] as const)(
+test.each(['ts', 'md', 'view'] as const)(
   'a tap below %s source focuses the end without growing the cell',
   async language => {
     await holdViewport({width: 1280, height: 900});
