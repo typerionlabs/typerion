@@ -4,7 +4,7 @@ import {ButtonContext, TooltipTrigger} from 'react-aria-components';
 
 import {Button} from '#/Button.tsx';
 import {watchPressLoss} from '#/pressLoss.ts';
-import {TOOLTIP_DELAY_MS, useTooltipPopup} from '#/tooltipLoad.ts';
+import {TOOLTIP_CLOSE_DELAY_MS, TOOLTIP_DELAY_MS, useTooltipPopup} from '#/tooltipLoad.ts';
 import {tooltip} from '#styled-system/recipes/index.js';
 
 /*
@@ -73,6 +73,7 @@ export function TipAnchor({tip, tipId, children}: {tip: string; tipId: string; c
     >
       <TooltipTrigger
         delay={TOOLTIP_DELAY_MS}
+        closeDelay={TOOLTIP_CLOSE_DELAY_MS}
         shouldCloseOnPress={false}
         isOpen={isOpen}
         // A press opened it, so a hover or focus arriving after keeps it open as the press left it.

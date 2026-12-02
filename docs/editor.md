@@ -18,6 +18,10 @@ frame tokens and meet its top edge with square joins. Cells with visible source 
 above the card in CSS, shared by server paint, reader islands and live pages, including older records.
 Fragment scrolling leaves room for the badge below the page bar.
 
+Hosts may supply `EditorHost.paths.resolveHome` to choose the sidebar logo's destination at ordinary
+activation, including Enter. Its rendered `href` stays `paths.home`, as do native new-tab visits.
+Direct home navigation and other home links never call the resolver.
+
 ## Keyboard shortcuts
 
 The sidebar corner menu opens Keyboard shortcuts beside Settings, not in each notebook's menu.
@@ -127,6 +131,11 @@ the persistent problem list and underline tooltips. Quick fixes keep their full 
 After a source edit, quick fixes disappear from both surfaces until a fresh check provides current edits.
 Source-location buttons include their visible line and column in their accessible name.
 Missing HTML views use the same remedy during checking and running.
+
+`checkStopsRun` in the compiler owns the execution decision. Placed cell diagnostics retain it as
+`isRunStopping` before dropping compiler-only display codes. Only run-stopping findings use error
+status styling or mark an output as needing errors fixed. Advisory findings remain visible to
+authors with a muted notice count. A failed execution still takes precedence over advice.
 
 Observable-style two-argument calls to the built-in `slider` remain type errors. The diagnostic shows
 `slider({min: 0, max: 100, value: 50})`. Its quick fix converts a two-item range and an options object

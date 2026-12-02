@@ -5,6 +5,7 @@ import {
   IconButtonStandIn,
   InfoTip,
   Link,
+  LinkProvider,
   moreHorizontalGlyph,
   StatusDot,
   Toggletip,
@@ -120,7 +121,9 @@ export function SidebarContents({
     <>
       <div className={brandRow}>
         {control}
-        <SidebarBrand home={host.paths.home} />
+        <LinkProvider navigate={href => host.navigate(host.paths.resolveHome?.() ?? href)}>
+          <SidebarBrand home={host.paths.home} />
+        </LinkProvider>
       </div>
       <div className={actions}>
         <SidebarNewNotebookButton

@@ -1,7 +1,10 @@
+import {useContext} from 'react';
 import type {ReactElement} from 'react';
 
+import {ButtonPendingContext} from '#/buttonPending.ts';
+import {loaderGlyph} from '#/glyphs.tsx';
 import {cx} from '#styled-system/css/index.js';
-import {icon} from '#styled-system/recipes/index.js';
+import {icon, spinner} from '#styled-system/recipes/index.js';
 import type {IconVariant} from '#styled-system/recipes/index.js';
 
 /*
@@ -23,6 +26,8 @@ export type IconProps = Pick<IconVariant, 'size'> & {glyph: Glyph; label?: strin
 const EMPTY_LABEL =
   "Icon's `label` is empty. Omit `label` for a decorative icon, or give it the words that name it.";
 
+const PENDING_STYLES = spinner();
+
 /*
  * Components.
  */
@@ -33,6 +38,7 @@ const EMPTY_LABEL =
  * @throws When `label` is empty or only spaces, which would leave an image with no name.
  */
 export function Icon({glyph, size, label, className}: IconProps) {
+  const isPending = useContext(ButtonPendingContext);
   // An empty name makes an image a screen reader can't name, which is worse than none.
   if (label !== undefined && label.trim() === '') {
     throw new Error(EMPTY_LABEL);
@@ -47,7 +53,20 @@ export function Icon({glyph, size, label, className}: IconProps) {
       aria-hidden={label === undefined ? true : undefined}
       focusable="false"
     >
-      {glyph}
+      {isPending ? (
+        <>
+          <g className={PENDING_STYLES.buttonGlyph}>{glyph}</g>
+          <g
+            className={cx(PENDING_STYLES.spinner, PENDING_STYLES.button)}
+            data-button-progress
+            aria-hidden="true"
+          >
+            {loaderGlyph}
+          </g>
+        </>
+      ) : (
+        glyph
+      )}
     </svg>
   );
 }

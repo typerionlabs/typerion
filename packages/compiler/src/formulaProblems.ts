@@ -7,6 +7,7 @@ import type {Cell} from '@typerionlabs/format';
 import {listTextFormulas, NOTE_VALUE_PROBLEM} from '@typerionlabs/format/cells';
 import type {PlacedFormula, TextPlaceholder} from '@typerionlabs/format/cells';
 
+import {BROKEN_FORMULA_CODE} from '#/runProblems.ts';
 import type {SourceProblem} from '#/types/compile.ts';
 
 /*
@@ -24,9 +25,6 @@ type PartSpan = {
 /*
  * Constants.
  */
-
-/** A formula that won't draw, which a reader sees as its TeX. It shows, and its cell still runs. */
-export const BROKEN_FORMULA_CODE = 'formula-unreadable';
 
 /** What a live value is checked as: text in its slot, as the page draws it. */
 const VALUE_STAND_IN = String.raw`\htmlClass{live-value}{\text{0}}`;

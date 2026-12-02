@@ -8,7 +8,7 @@ import {ArticleProse} from '#/ArticleProse.tsx';
 import {BlockerName} from '#/BlockerName.tsx';
 import {CellControls} from '#/CellControls.tsx';
 import {CellLanguageLabel} from '#/CellLanguageLabel.tsx';
-import {checkProblemsStopRun} from '#/cellProblems.ts';
+import {checkProblemsStopRun, listReaderProblems} from '#/cellProblems.ts';
 import {
   computeFigure,
   computeViewFrame,
@@ -84,6 +84,7 @@ export function ReadCell({
   const isShown = showsCode || showsOutput;
   const view = computeViewFrame(cell, run, runtime.sandboxOrigin, runtime.runtimeKey, 'loading');
   const canStop = useIsLongRunning(run) && cell.language === 'py';
+  const shownProblems = listReaderProblems(problems);
 
   return (
     <li
@@ -96,7 +97,7 @@ export function ReadCell({
       data-reader-id={id}
     >
       {showsCode && <ReadSource cell={cell} markedLine={markedLine} />}
-      <ReadProblems cellName={cell.name} problems={problems} run={run} fileWait={fileWait} />
+      <ReadProblems cellName={cell.name} problems={shownProblems} run={run} fileWait={fileWait} />
       {view !== undefined && !showsOutput && (
         <OutputBoundary cellName={cell.name} drawnFrom={[runtime.runtimeKey, cell.name]}>
           <div className={hiddenFrame} data-reader-hidden="true" aria-hidden="true" inert>

@@ -1,6 +1,5 @@
 import {useEffect, useState} from 'react';
 import type {ReactNode} from 'react';
-import {ProgressBar} from 'react-aria-components';
 
 import {checkGlyph, loaderGlyph} from '#/glyphs.tsx';
 import {Icon} from '#/Icon.tsx';
@@ -32,15 +31,6 @@ export const NAVIGATION_PENDING_MINIMUM_MS = 400;
 /** Decorative: the words beside it, or its control's name, say what is pending. */
 export function Spinner() {
   return <Icon glyph={loaderGlyph} size="text" className={spinner().spinner} />;
-}
-
-/** A button's named progress stays centered without adding room beside its label. */
-export function ButtonProgress() {
-  return (
-    <ProgressBar aria-label="Pending" isIndeterminate className={spinner().button} data-button-progress>
-      <Spinner />
-    </ProgressBar>
-  );
 }
 
 /** A fixed, polite route fallback whose delay and minimum display time belong to the router. */

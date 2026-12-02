@@ -7,7 +7,6 @@ import type {Glyph} from '#/Icon.tsx';
 import {IconButtonFace} from '#/IconButtonFace.tsx';
 import {useKeyboardPlatform} from '#/KeyboardPlatformProvider.tsx';
 import {computeAriaShortcuts} from '#/shortcuts.ts';
-import {ButtonProgress} from '#/Spinner.tsx';
 import {Tooltip} from '#/Tooltip.tsx';
 
 /*
@@ -48,12 +47,7 @@ export function IconButton({
       size={size}
       ariaKeyshortcuts={computeAriaShortcuts(shortcut, platform)}
     >
-      {({isPending}) => (
-        <>
-          <Icon glyph={glyph} />
-          {isPending && <ButtonProgress />}
-        </>
-      )}
+      <Icon glyph={glyph} />
     </IconButtonFace>
   );
   if (tooltip === 'none') {
