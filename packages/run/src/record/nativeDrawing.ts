@@ -29,6 +29,7 @@ type NativeCapture = {
   readonly weights: readonly ('400' | '600')[];
   readonly hasUnsupportedFont: boolean;
   readonly hasFixedViewport: boolean;
+  readonly hasExternalResources: boolean;
 };
 
 type CapturedAppearance = {
@@ -224,6 +225,9 @@ function computeNativeLayout(
   if (!admission.isEligible) {
     return admission.reason === 'drawing-mismatch' ? 'unsupported-drawing' : admission.reason;
   }
+  if (captures.some(({capture}) => capture.hasExternalResources)) {
+    return 'live-data';
+  }
   if (specJson === undefined && captures.some(({capture}) => !capture.hasFixedViewport)) {
     return 'unsupported-drawing';
   }
@@ -387,6 +391,19 @@ function readNativeSvg(fontFamily: string): NativeCapture {
   const box = svg.getBoundingClientRect();
   const width = svg.width.baseVal.value;
   const height = svg.height.baseVal.value;
+  const localReference = /^(?:#|data:)/i;
+  const hasExternalResources =
+    Array.from(svg.querySelectorAll('*')).some(element => {
+      const href = element.getAttribute('href') ?? element.getAttribute('xlink:href');
+      return href !== null && !localReference.test(href.trim());
+    }) ||
+    Array.from(svg.outerHTML.matchAll(/url\(([^)]*)\)|@import\b/gi)).some(match => {
+      if (match[1] === undefined) {
+        return true;
+      }
+      const reference = match[1].trim().replace(/^['"]|['"]$/g, '');
+      return !localReference.test(reference);
+    });
   const hasFixedViewport =
     width > 0 &&
     height > 0 &&
@@ -399,7 +416,8 @@ function readNativeSvg(fontFamily: string): NativeCapture {
     height: height > 0 ? height : box.height,
     weights,
     hasUnsupportedFont,
-    hasFixedViewport
+    hasFixedViewport,
+    hasExternalResources
   };
 }
 

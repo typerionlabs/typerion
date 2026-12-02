@@ -224,3 +224,27 @@ test.each(['vector', 'raster'] as const)(
   },
   NATIVE_CAPTURE_TIMEOUT_MS * 3
 );
+
+test.each(['image', 'paint-server'])('an external SVG %s remains pending', async resource => {
+  const browser = await chromium.launch({headless: true});
+  try {
+    const page = await browser.newPage();
+    const assets = new Map<string, string>();
+    const content =
+      resource === 'image'
+        ? '<image href="/original.png" width="200" height="100"/>'
+        : '<rect width="200" height="100" fill="url(/original.svg#paint)"/>';
+    const recorded = await recordNativeDrawing(page, undefined, assets, async width => {
+      await page.setViewportSize({width: Math.ceil(width), height: 300});
+      await page.setContent(
+        `<!doctype html><style>body{box-sizing:border-box;margin:0;padding:12px;width:${width}px}svg{display:block;max-width:100%;height:auto;margin-inline:auto}</style><div data-display><svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100">${content}</svg></div>`
+      );
+      return {frame: page.mainFrame(), description: 'Remote original'};
+    });
+    expect(recorded.native.eligibility).toEqual({isEligible: false, reason: 'live-data'});
+    expect(recorded.image).toBeUndefined();
+    expect(assets.size).toBe(0);
+  } finally {
+    await browser.close();
+  }
+});
