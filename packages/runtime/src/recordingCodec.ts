@@ -127,6 +127,7 @@ export async function readRecordedView(
       throw new Error('Unknown unfinished output cell name.');
     }
   }
+  const frames = parsed.output.frameCssHash === identity.frameCssHash ? 'current' : 'other';
   const assets = new Map<string, Promise<RecordedFigureValue>>();
   const cells = await Promise.all(
     parsed.output.cells.map(async ([name, cell]): Promise<readonly [string, RecordedCellSnapshot]> => {
@@ -145,7 +146,16 @@ export async function readRecordedView(
       }
       return [
         name,
-        {...cell, display: computeShownFigure(display.hash, drawing, figures, display.image, display.native)}
+        {
+          ...cell,
+          display: computeShownFigure(
+            display.hash,
+            drawing,
+            figures,
+            display.image,
+            computeNativeAdmission(display.native, frames)
+          )
+        }
       ];
     })
   );
@@ -159,7 +169,7 @@ export async function readRecordedView(
       omitted: omitted.filter(name => identity.expectedCellNames?.has(name) ?? true),
       unfinishedOutputs
     },
-    frames: frameCssHash === identity.frameCssHash ? 'current' : 'other'
+    frames
   };
 }
 
@@ -273,4 +283,14 @@ function computeShownFigure(
     return {kind: 'figure', hash, image, data: figure.data, dataError: figure.dataError};
   }
   return {kind: 'figure', hash, data: figure.data, dataError: figure.dataError};
+}
+
+function computeNativeAdmission(
+  native: DeferredRecordedFigure['native'],
+  frames: RecordedViewReading['frames']
+): DeferredRecordedFigure['native'] {
+  if (frames === 'current' || native?.eligibility.isEligible !== true) {
+    return native;
+  }
+  return {...native, eligibility: {isEligible: false, reason: 'drawing-mismatch'}};
 }

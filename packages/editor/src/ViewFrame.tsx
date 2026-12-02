@@ -6,14 +6,14 @@ import {
   listenForFrameShortcuts
 } from '@typerionlabs/runtime';
 import {INK_COLORS, MORE_CONTRAST_INK_COLORS} from '@typerionlabs/runtime/theme';
-import {PendingLabel, useMediaQuery} from '@typerionlabs/ui';
+import {useMediaQuery} from '@typerionlabs/ui';
 import {useEffect, useEffectEvent, useRef, useState} from 'react';
 import type {ComponentProps, CSSProperties} from 'react';
 
 import {RunHint} from '#/EditorKeyboardHint.tsx';
 import {readFrameTheme} from '#/lib/colorScheme.ts';
 import {HELD_OUTPUT, heldOutputStyles} from '#/lib/controlAnchors.ts';
-import {RecordedHeight} from '#/RecordedHeight.tsx';
+import {DrawingPending, RecordedHeight} from '#/RecordedHeight.tsx';
 import type {FrameSizing} from '#/RecordedHeight.tsx';
 import type {PageText} from '#/runStates.ts';
 import {useReservedHeight} from '#/useReservedHeight.ts';
@@ -43,9 +43,6 @@ type Surfaces = {
 /*
  * Constants.
  */
-
-/** A reader can't run a cell, so their view only says it is on its way. */
-const LOADING = 'Loading the view…';
 
 const MORE_CONTRAST = '(prefers-contrast: more)';
 
@@ -238,12 +235,7 @@ function NotDrawn({placeholder}: {placeholder: ViewPlaceholder}) {
       </p>
     );
   }
-  // A status, so a screen reader that reaches the box hears what is coming rather than nothing.
-  return (
-    <p className={notDrawn} role="status">
-      <PendingLabel status="pending">{LOADING}</PendingLabel>
-    </p>
-  );
+  return <DrawingPending />;
 }
 
 /*

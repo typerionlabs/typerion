@@ -69,6 +69,8 @@ ${CHART_FONT_FACE_CSS}
 body { font-family: ${CHART_FONT_STACK}; }
 :where(svg) { display: block; max-width: 100%; height: auto; margin-inline: auto; }
 :where([data-display]) { width: 100%; }
+/* An inline embed adds a font-dependent baseline gap outside the SVG envelope. */
+[data-display].vega-embed { display: block; }
 [data-marks-error], [data-redraw-error] { margin: 0.5rem 0 0; font-size: 12px; color: light-dark(${PALETTE.light.textMuted}, ${PALETTE.dark.textMuted}); }`;
 
 /*

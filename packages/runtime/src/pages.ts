@@ -7,6 +7,8 @@ import {readFileSync, realpathSync} from 'node:fs';
 import {extname, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
+import {CHART_FONT_FACES} from '#/theme.ts';
+
 export {CONFIGURED_PAGE_PATHS, computeSandboxPolicy, fillSandboxConfig} from '#/sandboxConfig.ts';
 export type {SandboxConfig} from '#/sandboxConfig.ts';
 
@@ -61,18 +63,21 @@ export function readSandboxFile(
 }
 
 /**
- * The text a record's frame hash is taken from: the view and figure pages as built. They name each
- * script and stylesheet by its content, so the text changes whenever what a frame draws with does.
+ * The frame identity's text: the view and figure pages, their content-named scripts and styles, and the
+ * shipped chart font bytes. A font replacement at the same URL must also invalidate a first drawing.
  * @throws When the pages aren't built.
  */
 export function readFramePagesText(root: string = SANDBOX_DIR): string {
-  return FRAME_PAGE_PATHS.map(pathname => {
-    const page = readSandboxFile(pathname, root);
-    if (page === undefined) {
-      throw new Error(`The sandbox build has no ${pathname}. Build the runtime's pages first.`);
-    }
-    return page.content.toString('utf8');
-  }).join('\n');
+  const paths = [...FRAME_PAGE_PATHS, ...CHART_FONT_FACES.map(face => face.path)];
+  return paths
+    .map(pathname => {
+      const page = readSandboxFile(pathname, root);
+      if (page === undefined) {
+        throw new Error(`The sandbox build has no ${pathname}. Build the runtime's pages first.`);
+      }
+      return page.content.toString(pathname.endsWith('.html') ? 'utf8' : 'base64');
+    })
+    .join('\n');
 }
 
 /**

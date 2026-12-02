@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "notebookHash": "84e3832e7d9bffca19d23a621708578126460205640ca3ec7cf6d9fe403fc6e9",
-  "frameCssHash": "2db5b318ceb6612f5f551b88bb554c08948701f58c945d2a0e87d44cdda20d31",
+  "notebookHash": "1f0eb178474a1be9422a878e9c43def53801538913c5168178441dddf5ec0d4c",
+  "frameCssHash": "1cfb96e2174b4c242ee77af147917a542f815774ce0e76b490732e33537e64de",
   "cells": [
     [
       "line",
@@ -89,9 +89,63 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "141652dcd97af79249ae41bc47ce5e4882763f93047609d21a062efb90d457a7",
+          "hash": "353de52c10c9af3951acf7e82d2b48ebef2960b3bf9b07a44cb00d61daf4530a",
+          "native": {
+            "version": 1,
+            "envelope": {
+              "padding": 12,
+              "align": "center",
+              "width": "intrinsic-cap",
+              "height": "aspect-ceil",
+              "intrinsicWidth": 693,
+              "intrinsicHeight": 181
+            },
+            "fonts": [
+              {
+                "family": "Typerion Sans",
+                "weight": "400",
+                "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
+              },
+              {
+                "family": "Typerion Sans",
+                "weight": "600",
+                "hash": "42829c3c82ff1da66e71d1418f49e727be847aba0e74e9852b4f053724298f69"
+              }
+            ],
+            "appearances": {
+              "light": "87b30eaeb51f3e59d4ed99043550fd0ceced99f87a7e96e7cec71c4e9a9e47bc",
+              "dark": "4dd75953d26416a0444fed09401dcac4612fad341a49da523fd4cd622a644623",
+              "more-light": "87b30eaeb51f3e59d4ed99043550fd0ceced99f87a7e96e7cec71c4e9a9e47bc",
+              "more-dark": "4dd75953d26416a0444fed09401dcac4612fad341a49da523fd4cd622a644623",
+              "forced-light": "87b30eaeb51f3e59d4ed99043550fd0ceced99f87a7e96e7cec71c4e9a9e47bc",
+              "forced-dark": "4dd75953d26416a0444fed09401dcac4612fad341a49da523fd4cd622a644623"
+            },
+            "eligibility": {
+              "isEligible": true,
+              "verifier": "drawn-content-v1",
+              "widths": [
+                200,
+                320,
+                330,
+                390,
+                479,
+                480,
+                519,
+                519.5,
+                520,
+                600,
+                640,
+                700,
+                768,
+                927,
+                927.5,
+                928,
+                1000
+              ]
+            }
+          },
           "image": {
-            "hash": "b4722fd6d97cf38a268234668817580de13b3aa6bc2518718899bfd883ba1ccf",
+            "hash": "34f7341e349dd9113d8765c2109fd22decbd7f55423bceda0541d5e902bf2343",
             "description": "Average minutes in line against customers arriving per hour, for the cashiers working, with a dashed line at the chosen number of customers"
           }
         }

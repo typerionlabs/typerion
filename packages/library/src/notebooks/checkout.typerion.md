@@ -61,6 +61,7 @@ export function checkout(perHour: number, open: number, minutesPerCustomer: numb
       $schema: 'https://vega.github.io/schema/vega-lite/v6.json',
       description: 'Average minutes in line against customers arriving per hour, for the cashiers working, with a dashed line at the chosen number of customers',
       title: {text: describeHeading(), subtitle: `With ${workingText} working`},
+      width: 640,
       height: 100,
       data: {values: curve.filter(point => point.minutes <= 60)},
       layer: [

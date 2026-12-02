@@ -1,5 +1,7 @@
 import '#/index.css';
 import type * as Runtime from '@typerionlabs/runtime';
+import {RECORDED_DRAWING_WIDTHS} from '@typerionlabs/runtime/recording';
+import type {RecordedNativeDrawing} from '@typerionlabs/runtime/recording';
 import {announce, Button} from '@typerionlabs/ui';
 import {useState} from 'react';
 import {expect, onTestFinished, test, vi} from 'vitest';
@@ -89,6 +91,53 @@ const RECORDED_HEIGHT = 150;
 
 const RECORDED_SIZING = [{fromWidth: 0, height: RECORDED_HEIGHT, slope: 0}] as const;
 
+const NATIVE: RecordedNativeDrawing = {
+  version: 1,
+  envelope: {
+    padding: 12,
+    align: 'center',
+    width: 'intrinsic-cap',
+    height: 'aspect-ceil',
+    intrinsicWidth: 640,
+    intrinsicHeight: 200
+  },
+  fonts: [],
+  appearances: {
+    light: 'd'.repeat(64),
+    dark: 'd'.repeat(64),
+    'more-light': 'd'.repeat(64),
+    'more-dark': 'd'.repeat(64),
+    'forced-light': 'd'.repeat(64),
+    'forced-dark': 'd'.repeat(64)
+  },
+  eligibility: {isEligible: true, verifier: 'drawn-content-v1', widths: [...RECORDED_DRAWING_WIDTHS]}
+};
+
+const NATIVE_MARKUP =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="200" viewBox="0 0 640 200"><path d="M12,180L600,20" stroke="blue"/></svg>';
+
+const NATIVE_VEGA: Runtime.FigureValue = {
+  kind: 'vega-lite',
+  specJson: JSON.stringify({
+    $schema: 'https://vega.github.io/schema/vega-lite/v6.json',
+    width: 640,
+    height: 200,
+    padding: 0,
+    autosize: 'none',
+    data: {
+      values: [
+        {x: 0, y: 0},
+        {x: 1, y: 1}
+      ]
+    },
+    mark: 'line',
+    encoding: {
+      x: {field: 'x', type: 'quantitative', axis: null},
+      y: {field: 'y', type: 'quantitative', axis: null}
+    }
+  })
+};
+
 /** Taller than the recorded height, as a figure drawn before its notebook was republished shorter. */
 const OLDER_REMEMBERED_HEIGHT = 476;
 
@@ -122,6 +171,80 @@ const ZOOM_REDRAW: Runtime.ChartRedraw = {
 /*
  * Tests.
  */
+
+for (const width of [390, 768, 928]) {
+  test(`a native first drawing keeps its exact envelope through live admission at ${width}px`, async () => {
+    const drawing = createDeferred<Runtime.FigureValue | undefined>();
+    const saved: Runtime.DeferredFigure = {
+      ...DEFERRED,
+      native: NATIVE,
+      image: {hash: 'd'.repeat(64), description: 'Native curve'},
+      imageURL: `data:image/svg+xml,${encodeURIComponent(NATIVE_MARKUP)}`
+    };
+    const screen = await render(
+      <div style={{width}}>
+        <DisplayFrame
+          cellName={`native-${width}`}
+          sandboxOrigin={`http://native.localhost:${SANDBOX_PORT}`}
+          display={saved}
+          sizing={RECORDED_SIZING}
+          picking={undefined}
+          onLoadFigure={() => drawing.promise}
+          renderFoot={() => undefined}
+        />
+      </div>
+    );
+    const figure = screen.container.querySelector('figure')!;
+    const image = screen.container.querySelector('img')!;
+    await vi.waitFor(() => expect(image.naturalWidth).toBe(640));
+    const before = figure.getBoundingClientRect();
+    expect(before.height).toBe(Math.ceil(24 + (Math.min(before.width - 24, 640) * 200) / 640));
+    expect(getComputedStyle(image).objectFit).toBe('scale-down');
+    drawing.resolve(NATIVE_VEGA);
+    await waitForHeight(screen.getByTitle(`Figure of cell native-${width}`));
+    await vi.waitFor(() => expect(screen.container.querySelector('img')).toBeNull());
+    expect(figure.getBoundingClientRect().height).toBe(before.height);
+  });
+}
+
+test('an ineligible native record centers pending, never shows its legacy image, and keeps its box', async () => {
+  const drawing = createDeferred<Runtime.FigureValue | undefined>();
+  const screen = await render(
+    <DisplayFrame
+      cellName="pending-native"
+      sandboxOrigin={`http://pending.localhost:${SANDBOX_PORT}`}
+      display={{
+        ...DEFERRED,
+        native: {...NATIVE, eligibility: {isEligible: false, reason: 'responsive-layout'}},
+        image: {hash: 'd'.repeat(64), description: 'Wrong saved curve'},
+        imageURL: `data:image/svg+xml,${encodeURIComponent(NATIVE_MARKUP)}`
+      }}
+      sizing={[{fromWidth: 0, height: 300, slope: 0}]}
+      picking={undefined}
+      onLoadFigure={() => drawing.promise}
+      renderFoot={() => undefined}
+    />
+  );
+  expect(screen.container.querySelector('img')).toBeNull();
+  const status = screen.getByRole('status');
+  await expect.element(status).toHaveTextContent('Loading the view…');
+  await expect.element(status).toBeVisible();
+  const pending = status.element();
+  const figure = screen.container.querySelector('figure')!;
+  const reservation = figure.getBoundingClientRect();
+  const label = pending.firstElementChild!.getBoundingClientRect();
+  expect(label.x + label.width / 2).toBeCloseTo(reservation.x + reservation.width / 2, 0);
+  expect(label.y + label.height / 2).toBeCloseTo(reservation.y + reservation.height / 2, 0);
+  const before = reservation.height;
+  drawing.resolve({
+    kind: 'svg',
+    markup:
+      '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><circle cx="50" cy="50" r="30"/></svg>'
+  });
+  await waitForHeight(screen.getByTitle('Figure of cell pending-native'));
+  await expect.element(status).not.toBeInTheDocument();
+  expect(figure.getBoundingClientRect().height).toBe(before);
+});
 
 test('a saved image remains painted until the first live drawing is ready', async () => {
   const drawing = createDeferred<Runtime.FigureValue | undefined>();
