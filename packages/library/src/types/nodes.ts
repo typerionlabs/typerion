@@ -10,7 +10,7 @@ export type LibrarySection =
   | 'chart-types'
   | 'articles'
   | 'web'
-  | 'libraries';
+  | 'constants';
 
 /** Something in the library another notebook imports by `<workspace>/<name>`. */
 export type LibraryNode = {
