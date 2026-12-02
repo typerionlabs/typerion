@@ -13,12 +13,7 @@ export {
 } from '#/cells/nativeNotebookImports.ts';
 export type {NativeImportedName, NativeNotebookImport} from '#/cells/nativeNotebookImports.ts';
 export {checkIsNodeSpecifier} from '#/cells/nodeSpecifier.ts';
-export {
-  checkHasPythonSets,
-  findPythonExportName,
-  listPythonExports,
-  readPythonExports
-} from '#/cells/pythonCells.ts';
+export {findPythonExportName, listPythonExports, readPythonExports} from '#/cells/pythonCells.ts';
 export {findShareDefinition} from '#/cells/shareDefinitions.ts';
 export {listRExportPositions, listRExports, R_ONLY, readRNameAt, SHARE_HINTS} from '#/cells/rCells.ts';
 export {checkIsRProvidedPackage, listRPackages, listRPackageUses} from '#/cells/rPackages.ts';

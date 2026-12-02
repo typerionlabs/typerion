@@ -1,4 +1,4 @@
-import {checkHasPythonSets} from '@typerionlabs/format/cells';
+import {checkHasPythonSets} from '@typerionlabs/format/python-cells';
 import type {PageRecorder} from '@typerionlabs/runtime/page-recorder';
 
 /*
