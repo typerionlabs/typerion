@@ -209,45 +209,52 @@ for (const width of [390, 768, 928]) {
   });
 }
 
-test('an ineligible native record centers pending, never shows its legacy image, and keeps its box', async () => {
-  const drawing = createDeferred<Runtime.FigureValue | undefined>();
-  const screen = await render(
-    <DisplayFrame
-      cellName="pending-native"
-      sandboxOrigin={`http://pending.localhost:${SANDBOX_PORT}`}
-      display={{
-        ...DEFERRED,
-        native: {...NATIVE, eligibility: {isEligible: false, reason: 'responsive-layout'}},
-        image: {hash: 'd'.repeat(64), description: 'Wrong saved curve'},
-        imageURL: `data:image/svg+xml,${encodeURIComponent(NATIVE_MARKUP)}`
-      }}
-      sizing={[{fromWidth: 0, height: 300, slope: 0}]}
-      picking={undefined}
-      onLoadFigure={() => drawing.promise}
-      renderFoot={() => undefined}
-    />
-  );
-  expect(screen.container.querySelector('img')).toBeNull();
-  const status = screen.getByRole('status');
-  await expect.element(status).toHaveAccessibleName('Loading the view…');
-  expect(status.element().textContent).toBe('');
-  await expect.element(status).toBeVisible();
-  const pending = status.element();
-  const figure = screen.container.querySelector('figure')!;
-  const reservation = figure.getBoundingClientRect();
-  const label = pending.firstElementChild!.getBoundingClientRect();
-  expect(label.x + label.width / 2).toBeCloseTo(reservation.x + reservation.width / 2, 0);
-  expect(label.y + label.height / 2).toBeCloseTo(reservation.y + reservation.height / 2, 0);
-  const before = reservation.height;
-  drawing.resolve({
-    kind: 'svg',
-    markup:
-      '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><circle cx="50" cy="50" r="30"/></svg>'
-  });
-  await waitForHeight(screen.getByTitle('Figure of cell pending-native'));
-  await expect.element(status).not.toBeInTheDocument();
-  expect(figure.getBoundingClientRect().height).toBe(before);
-});
+test.each(['responsive-layout', 'byte-budget'] as const)(
+  'a %s native record centers pending, never shows its legacy image, and keeps its box',
+  async reason => {
+    const drawing = createDeferred<Runtime.FigureValue | undefined>();
+    const screen = await render(
+      <DisplayFrame
+        cellName="pending-native"
+        sandboxOrigin={`http://pending.localhost:${SANDBOX_PORT}`}
+        display={{
+          ...DEFERRED,
+          native: {
+            ...NATIVE,
+            layout: reason === 'byte-budget' ? 'fixed' : undefined,
+            eligibility: {isEligible: false, reason}
+          },
+          image: {hash: 'd'.repeat(64), description: 'Wrong saved curve'},
+          imageURL: `data:image/svg+xml,${encodeURIComponent(NATIVE_MARKUP)}`
+        }}
+        sizing={[{fromWidth: 0, height: 300, slope: 0}]}
+        picking={undefined}
+        onLoadFigure={() => drawing.promise}
+        renderFoot={() => undefined}
+      />
+    );
+    expect(screen.container.querySelector('img')).toBeNull();
+    const status = screen.getByRole('status');
+    await expect.element(status).toHaveAccessibleName('Loading the view…');
+    expect(status.element().textContent).toBe('');
+    await expect.element(status).toBeVisible();
+    const pending = status.element();
+    const figure = screen.container.querySelector('figure')!;
+    const reservation = figure.getBoundingClientRect();
+    const label = pending.firstElementChild!.getBoundingClientRect();
+    expect(label.x + label.width / 2).toBeCloseTo(reservation.x + reservation.width / 2, 0);
+    expect(label.y + label.height / 2).toBeCloseTo(reservation.y + reservation.height / 2, 0);
+    const before = reservation.height;
+    drawing.resolve({
+      kind: 'svg',
+      markup:
+        '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><circle cx="50" cy="50" r="30"/></svg>'
+    });
+    await waitForHeight(screen.getByTitle('Figure of cell pending-native'));
+    await expect.element(status).not.toBeInTheDocument();
+    expect(figure.getBoundingClientRect().height).toBe(before);
+  }
+);
 
 test('changed recorded inputs hide the picture and cannot reveal a late recorded drawing', async () => {
   const drawing = createDeferred<Runtime.FigureValue | undefined>();
@@ -289,31 +296,34 @@ test('changed recorded inputs hide the picture and cannot reveal a late recorded
   expect(figure.getBoundingClientRect().y).toBe(before.y);
 });
 
-test('a live-data fixed figure never loads its recorded drawing or its saved picture', async () => {
-  const load = vi.fn(async () => ({kind: 'svg' as const, markup: NATIVE_MARKUP}));
-  const screen = await render(
-    <DisplayFrame
-      cellName="live-data"
-      sandboxOrigin={`http://data.localhost:${SANDBOX_PORT}`}
-      display={{
-        ...DEFERRED,
-        native: {
-          ...NATIVE,
-          layout: 'fixed',
-          appearances: undefined,
-          eligibility: {isEligible: false, reason: 'live-data'}
-        }
-      }}
-      sizing={RECORDED_SIZING}
-      picking={undefined}
-      onLoadFigure={load}
-      renderFoot={() => undefined}
-    />
-  );
-  await expect.element(screen.getByRole('status', {name: 'Loading the view…'})).toBeVisible();
-  expect(screen.container.querySelector('img')).toBeNull();
-  expect(load).not.toHaveBeenCalled();
-});
+test.each(['live-data', 'unverified-execution'] as const)(
+  'a %s fixed figure never loads its recorded drawing or its saved picture',
+  async reason => {
+    const load = vi.fn(async () => ({kind: 'svg' as const, markup: NATIVE_MARKUP}));
+    const screen = await render(
+      <DisplayFrame
+        cellName="live-data"
+        sandboxOrigin={`http://data.localhost:${SANDBOX_PORT}`}
+        display={{
+          ...DEFERRED,
+          native: {
+            ...NATIVE,
+            layout: 'fixed',
+            appearances: undefined,
+            eligibility: {isEligible: false, reason}
+          }
+        }}
+        sizing={RECORDED_SIZING}
+        picking={undefined}
+        onLoadFigure={load}
+        renderFoot={() => undefined}
+      />
+    );
+    await expect.element(screen.getByRole('status', {name: 'Loading the view…'})).toBeVisible();
+    expect(screen.container.querySelector('img')).toBeNull();
+    expect(load).not.toHaveBeenCalled();
+  }
+);
 
 test('a saved image remains painted until the first live drawing is ready', async () => {
   const drawing = createDeferred<Runtime.FigureValue | undefined>();

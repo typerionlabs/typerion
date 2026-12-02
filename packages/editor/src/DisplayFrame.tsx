@@ -1260,11 +1260,7 @@ function checkShouldAwaitLive(
   if (native === undefined || native.eligibility.isEligible) {
     return false;
   }
-  return (
-    native.layout === 'fixed' ||
-    native.eligibility.reason === 'live-data' ||
-    native.eligibility.reason === 'unverified-execution'
-  );
+  return native.eligibility.reason === 'live-data' || native.eligibility.reason === 'unverified-execution';
 }
 
 function selectSavedImage(

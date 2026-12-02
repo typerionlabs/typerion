@@ -264,6 +264,18 @@ paint their drawing immediately in its intrinsic envelope. Ineligible native cha
 share a centered, muted spinner, delayed by `durations.appearDelay`. The existing status is named
 “Loading the view…” for assistive technology, with no visible text or additional live region.
 Their reservation remains in place when the result arrives.
+
+Matplotlib, base R and ggplot figures, and self-contained image outputs reserve their fixed device
+dimensions before hydration. The recorder chooses the smaller verified SVG or sharp 2× PNG, packaged
+for every appearance. Image markup is capped at 256 KiB per figure, with 2 MiB per page for unique
+optional image assets. A figure above either cap reserves the same envelope while its live renderer
+loads. The cap bounds the optional picture, not the original figure data needed by that renderer.
+Saved pictures require recorded inputs and known deterministic code throughout the notebook.
+Network data, clock or random reads, unknown effects and external notebook imports keep the pending
+state until a fresh run draws. Moving a control hides affected saved pictures immediately.
+Markdown images retain their original source with decoded width, height and a fixed aspect ratio, so
+loading the image cannot change its reserved box.
+
 Reduced motion keeps the same pending delay and a still spinner.
 An unknown figure keeps the same action row as it moves between live and deferred state.
 Legacy recorded figures still show a saved picture and its description, or a named stand-in with
@@ -380,8 +392,8 @@ reruns use the same flag when execution starts. Output stays mounted, without an
 dimming. After the existing 250 ms typing pause, the caption says “Code changed” or names the changed
 input, such as “days changed”. Several inputs use “days and 2 more changed”, counted once in notebook
 order, including changes through other inputs. A deleted input says “days removed”.
-A recorded page keeps each recorded result until its replacement arrives. Moving a control or picking
-rows marks dependent results without visible words while their automatic replacement waits for the
+A recorded page keeps each recorded result until its replacement arrives, except a saved figure whose
+inputs changed. Moving a control or picking rows marks dependent results without visible words while their automatic replacement waits for the
 engine, the reader to reach the cell, or execution. Their existing changed-input descriptions remain
 accessible, and the delayed sweep covers that entire pending interval. Unreachable runtimes and held
 cells keep their explanation and retry action. Code changes and removed inputs keep their words.
