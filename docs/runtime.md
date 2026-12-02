@@ -211,6 +211,11 @@ first drawing. Fixed authored widths can qualify. Container sizing, responsive l
 remote drawing data, local-time axes, expressions, image marks, custom fonts and unverified glyphs
 remain pending. The current portable-font admission is deliberately limited to basic Latin text.
 
+Fixed SVG pictures from Matplotlib, R and image outputs also require conservatively recognized
+deterministic notebook code. That source classifier does not gate declarative Vega-Lite and Altair
+figures, whose captured specs and rendered geometry have their own admission checks. An unrelated
+simulation or SQL cell must not reject a fixed declarative chart such as checkout's opening figure.
+
 `@typerionlabs/run/native-drawing` exposes the same capture and its first/live/settled proofs for
 record-asset regeneration. Use the workspace source loader or the existing bundled record writer when
 calling recorder modules outside their test runner.

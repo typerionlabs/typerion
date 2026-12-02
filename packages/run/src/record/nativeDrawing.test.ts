@@ -75,7 +75,8 @@ test(
             `<!doctype html><body style="box-sizing:border-box;margin:0;padding:12px;width:${width}px"><style>svg{display:block;max-width:100%;height:auto;margin-inline:auto}</style><div data-display><svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100" style="forced-color-adjust:none"><defs><linearGradient id="paint"><stop stop-color="${color}"/><stop offset="1" stop-color="${color}"/></linearGradient></defs><rect width="100" height="100" fill="url(#paint)"/></svg></div></body>`
           );
           return {frame: page.mainFrame(), description: 'Gradient'};
-        }
+        },
+        {isEligible: false, reason: 'unverified-execution'}
       );
       expect(recorded.native.eligibility.isEligible).toBe(true);
       expect(new Set(Object.values(recorded.native.appearances ?? {})).size).toBe(2);

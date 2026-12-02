@@ -233,7 +233,7 @@ function computeNativeLayout(
   specJson: string | undefined,
   admission: {readonly isEligible: true} | Extract<RecordedNativeDrawing['eligibility'], {isEligible: false}>
 ): DrawingLayout {
-  if (!admission.isEligible) {
+  if (specJson === undefined && !admission.isEligible) {
     return admission.reason === 'drawing-mismatch' ? 'unsupported-drawing' : admission.reason;
   }
   if (captures.some(({capture}) => capture.hasExternalResources)) {
