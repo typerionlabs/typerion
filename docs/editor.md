@@ -252,7 +252,7 @@ width. Live figures without a saved picture draw even below the viewport. Eligib
 paint their drawing immediately in its intrinsic envelope. Ineligible native charts and waiting views
 share a centered, muted “Loading the view…” state and spinner, delayed by `durations.appearDelay`.
 Their reservation remains in place when the result arrives.
-Reduced motion shows the pending label without appearance or spinner animation.
+Reduced motion keeps the same pending delay and a still spinner.
 An unknown figure keeps the same action row as it moves between live and deferred state.
 Legacy recorded figures still show a saved picture and its description, or a named stand-in with
 **Show figure** when no picture is available. Their drawing bytes and frames wait until the box nears

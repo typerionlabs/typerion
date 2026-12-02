@@ -27,6 +27,16 @@
           "display": [
             {
               "fromWidth": 200,
+              "height": 69.953,
+              "slope": 0.2612
+            },
+            {
+              "fromWidth": 716,
+              "height": 204.734,
+              "slope": 0.00443
+            },
+            {
+              "fromWidth": 776,
               "height": 205,
               "slope": 0
             },
@@ -89,7 +99,7 @@
         ],
         "display": {
           "kind": "figure",
-          "hash": "353de52c10c9af3951acf7e82d2b48ebef2960b3bf9b07a44cb00d61daf4530a",
+          "hash": "059aa40dd626647cdea0d4c90825b24f89662069283a49f414fe7c2a73752390",
           "native": {
             "version": 1,
             "envelope": {

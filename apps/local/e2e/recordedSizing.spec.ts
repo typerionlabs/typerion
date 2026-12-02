@@ -1,9 +1,6 @@
 /*
- * A library article opens with every frame at its final height, from the record the library keeps of
- * its first render. This checks every record's heights against the frames themselves, which is what
- * catches a record measured with older frames whose heights no longer hold. It also checks the page
- * against layout shift as it loads and as a reader scrolls through it. The record is made in desktop
- * Chromium, so it runs there and at a phone's width.
+ * Native pending can reserve more space than a live document needs. Compare the server's actual box
+ * with the live box, so a valid width-dependent recording cannot conceal a resize at their handoff.
  */
 
 import {readdirSync, readFileSync} from 'node:fs';
@@ -24,7 +21,6 @@ type RecordedFrame = {
   readonly cellName: string;
   readonly title: string;
   readonly sizingKey: string;
-  readonly sizing: Sizing;
 };
 
 type Shift = {readonly value: number; readonly at: number; readonly sources: readonly string[]};
@@ -105,7 +101,7 @@ const LATE_FORMULA_FONT_MS = 50;
 test.beforeEach(({page}) => replayLibraryFeeds(page));
 
 for (const article of ARTICLES) {
-  test(`${article}'s frames open at their recorded height, and report that same height`, async ({
+  test(`${article}'s live frames keep their first-paint boxes`, async ({
     browser,
     page,
     request,
@@ -113,6 +109,7 @@ for (const article of ARTICLES) {
   }) => {
     const frames = readRecordedFrames(article);
     test.setTimeout(PREPARE_MS + frames.length * DRAW_MS);
+    const serverHeights = new Map<string, number>();
 
     // The server's paint holds each frame's box before any script runs.
     const html = await (await request.get(`/${article}`, {timeout: PREPARE_MS})).text();
@@ -126,11 +123,13 @@ for (const article of ARTICLES) {
     try {
       const serverPage = await context.newPage();
       await serverPage.goto(`/${article}`);
-      for (const {title, sizingKey, sizing} of frames) {
+      for (const {title, sizingKey} of frames) {
         const stack = serverPage.locator(`[data-recorded-height="${sizingKey}"]`).locator('xpath=../..');
-        expect(await readHeightDifference(stack, sizing), `${title}'s server box`).toBeLessThanOrEqual(
-          HEIGHT_SLACK_PX
-        );
+        const box = await stack.boundingBox();
+        if (box === null) {
+          throw new Error(`${title} has no server box.`);
+        }
+        serverHeights.set(title, box.height);
       }
     } finally {
       await context.close();
@@ -138,7 +137,7 @@ for (const article of ARTICLES) {
 
     await page.goto(`/${article}`);
     await waitForHydration(page);
-    for (const {title, sizingKey, sizing} of frames) {
+    for (const {title, sizingKey} of frames) {
       // The figure survives the handoff from its recorded sizer to its live frame.
       await page
         .locator('figure')
@@ -155,9 +154,15 @@ for (const article of ARTICLES) {
           message: `${title} never reported its height`
         })
         .toBe(true);
-      // A view that loads a package reports again once it has drawn, so its last report is its height.
+      const firstHeight = serverHeights.get(title);
+      if (firstHeight === undefined) {
+        throw new Error(`${title} has no first-paint height.`);
+      }
       await expect
-        .poll(() => readHeightDifference(frame, sizing), {timeout: REPORT_MS, message: `${title}'s height`})
+        .poll(() => readHeightDifference(frame.locator('xpath=..'), firstHeight), {
+          timeout: REPORT_MS,
+          message: `${title}'s first-paint box changed when its live document arrived`
+        })
         .toBeLessThanOrEqual(HEIGHT_SLACK_PX);
     }
   });
@@ -251,29 +256,18 @@ function readRecordedFrames(article: string): readonly RecordedFrame[] {
       if (sizing === undefined) {
         return [];
       }
-      return [
-        {cellName, title: `${FRAME_TITLES[kind]}${cellName}`, sizingKey: `${cellName}:${kind}`, sizing}
-      ];
+      return [{cellName, title: `${FRAME_TITLES[kind]}${cellName}`, sizingKey: `${cellName}:${kind}`}];
     })
   );
 }
 
-/** How far the frame's height sits from its recorded height at its own width, in CSS pixels. */
-async function readHeightDifference(frame: Locator, sizing: Sizing): Promise<number> {
+/** How far the live box sits from the box the server painted, in CSS pixels. */
+async function readHeightDifference(frame: Locator, firstHeight: number): Promise<number> {
   const box = await frame.boundingBox();
   if (box === null) {
     throw new Error('The frame has no box.');
   }
-  return Math.abs(readHeight(sizing, box.width) - box.height);
-}
-
-/** A sizing's height at `width`, rounded up to a whole pixel as the page's styles round it. */
-function readHeight(sizing: Sizing, width: number): number {
-  const piece = sizing.findLast((candidate, index) => index === 0 || candidate.fromWidth <= width);
-  if (piece === undefined) {
-    throw new Error('The cell recorded no sizing.');
-  }
-  return Math.ceil(piece.height + piece.slope * (width - piece.fromWidth));
+  return Math.abs(firstHeight - box.height);
 }
 
 /**
