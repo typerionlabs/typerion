@@ -1,6 +1,11 @@
 import {describe, expect, it} from 'vite-plus/test';
 
-import {findPythonExportName, listPythonExports, readPythonExports} from '#/cells/pythonCells.ts';
+import {
+  checkHasPythonSets,
+  findPythonExportName,
+  listPythonExports,
+  readPythonExports
+} from '#/cells/pythonCells.ts';
 
 /*
  * Constants.
@@ -74,6 +79,23 @@ describe('findPythonExportName', () => {
     expect(findPythonExportName("__all__ = ['rows', 'rows']", 'rows')).toBeUndefined();
     expect(findPythonExportName("__all__ = ['cutoff']", 'rows')).toBeUndefined();
     expect(findPythonExportName('rows = []', 'rows')).toBeUndefined();
+  });
+});
+
+describe('checkHasPythonSets', () => {
+  it.each([
+    'values = set(["east", "west"])',
+    'values = {"east", "west"}',
+    'values = {value for value in ["east", "west"]}',
+    'values = ｓｅｔ(["east", "west"])'
+  ])('finds hash-ordered values in %s', source => {
+    expect(checkHasPythonSets(source)).toBe(true);
+  });
+
+  it('keeps dictionaries, member calls and quoted set syntax deterministic', () => {
+    expect(checkHasPythonSets('values = {"east": 1}\naxes.set(title="set({east})")\n# set(["east"])')).toBe(
+      false
+    );
   });
 });
 

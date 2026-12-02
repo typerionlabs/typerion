@@ -9,7 +9,7 @@ import {computePictureEligibility} from '#/record/pictureEligibility.ts';
 for (const [language, source] of [
   [
     'py',
-    'import matplotlib.pyplot as plt\nfigure, axes = plt.subplots(figsize=(5, 3))\naxes.plot([1, 2], [3, 4])\nplt.show()'
+    'import matplotlib.pyplot as plt\nfigure, axes = plt.subplots(figsize=(5, 3))\naxes.set(title="Sales")\naxes.plot([1, 2], [3, 4])\nplt.show()'
   ],
   ['r', 'plot(c(1, 2), c(3, 4), main="A figure")'],
   ['r', 'library(ggplot2)\nd = data.frame(x=c(1,2), y=c(3,4))\nggplot(d, aes(x,y)) + geom_point()'],
@@ -32,6 +32,12 @@ for (const [language, source, reason] of [
   ['ts', 'const values = await fetch("https://example.test/data").then(r => r.json())', 'live-data'],
   ['r', 'values = read.csv(url("https://example.test/data"))', 'live-data'],
   ['py', 'import numpy as np\nvalues = np.random.normal(size=10)', 'unverified-execution'],
+  ['py', 'values = list(set(["east", "west"]))', 'unverified-execution'],
+  ['py', 'values = list({"east", "west"})', 'unverified-execution'],
+  ['py', 'values = {value for value in ["east", "west"]}', 'unverified-execution'],
+  ['py', 'import numpy as np\nvalues = np.ｒａｎｄｏｍ.ｒａｎｄ(3)', 'unverified-execution'],
+  ['py', 'values = sorted(["east", "west"], key=hash)', 'unverified-execution'],
+  ['py', 'values = list(map(id, ["east", "west"]))', 'unverified-execution'],
   ['py', 'from datetime import date as today\nvalues = today.today()', 'unverified-execution'],
   ['r', 'values = rchisq(10, 3)', 'unverified-execution'],
   ['r', 'values = Sys.time()', 'unverified-execution'],

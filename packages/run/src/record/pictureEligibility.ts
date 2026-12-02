@@ -1,3 +1,4 @@
+import {checkHasPythonSets} from '@typerionlabs/format/cells';
 import type {PageRecorder} from '@typerionlabs/runtime/page-recorder';
 
 /*
@@ -9,7 +10,7 @@ const LIVE_DATA =
 const DYNAMIC_CODE =
   /\b(?:eval|exec|compile|globals|locals|getattr|setattr|__import__|import_module|Function|globalThis|window|document|navigator|location|screen|localStorage|sessionStorage|Intl|process|require|source|system|Sys|do\.call|get|assign|class|yield)\b|\]\s*\(/;
 const NONDETERMINISTIC =
-  /\b(?:random|rand|randn|randint|default_rng|empty|sample|rnorm|runif|rbinom|rexp|rgamma|rpois|Sys\.time|Sys\.Date|proc\.time|performance|Date|datetime|time|today|now|uuid|secrets|crypto|play|file)\b/;
+  /\b(?:random|rand|randn|randint|default_rng|empty|sample|hash|id|rnorm|runif|rbinom|rexp|rgamma|rpois|Sys\.time|Sys\.Date|proc\.time|performance|Date|datetime|time|today|now|uuid|secrets|crypto|play|file)\b/;
 const PYTHON_MODULES =
   /^(?:matplotlib(?:\.pyplot|\.figure)?|numpy|pandas|math|statistics|io|IPython\.display|typerion\.(?:view|input)|cell\.[\w]+)$/;
 const R_PACKAGES = /^(?:ggplot2|typerion)$/;
@@ -34,7 +35,8 @@ export function computePictureEligibility(
     if (cell.language === 'md' || cell.language === 'data') {
       continue;
     }
-    const code = cell.source.replace(/\bread_csv\s*\(\s*StringIO\s*\(/g, 'read_saved_csv(StringIO(');
+    const normalized = cell.language === 'py' ? cell.source.normalize('NFKC') : cell.source;
+    const code = normalized.replace(/\bread_csv\s*\(\s*StringIO\s*\(/g, 'read_saved_csv(StringIO(');
     const functions = Array.from(code.matchAll(/\bdef\s+([A-Za-z_]\w*)\s*\(/g), match => match[1]);
     if (LIVE_DATA.test(code)) {
       return {isEligible: false, reason: 'live-data'};
@@ -42,6 +44,7 @@ export function computePictureEligibility(
     if (
       DYNAMIC_CODE.test(code) ||
       NONDETERMINISTIC.test(code) ||
+      (cell.language === 'py' && checkHasPythonSets(code)) ||
       !checkHasKnownImports(cell) ||
       !Array.from(code.matchAll(/([A-Za-z_][\w.]*)\s*\(/g)).every(
         match =>
