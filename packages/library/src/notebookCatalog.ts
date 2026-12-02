@@ -234,7 +234,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.graphics,
     section: 'web',
     title: 'Web graphics',
-    summary: 'Compare how four drawing APIs update a ring from one shared value.',
+    summary: 'One slider drives rings drawn with Canvas 2D, SVG, PixiJS and three.js.',
     load: () => import('#/notebooks/graphics.typerion.md?raw')
   }
 ];
