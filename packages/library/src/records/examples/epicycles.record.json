@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "notebookHash": "b38e9a83a3c83e43b6459854ed210c2e2b07eed2de66b478690aa504fd5a4951",
+  "notebookHash": "4d91b34b3eff7b0b81ea4a94c19defae9372c9679ec7a9ec13017c730961cb2e",
   "frameCssHash": "461f0025bd4f0c2c5c9dfc0747fe91e18afb9e5176eb3d7c58d89bf746a48eb7",
   "cells": [
     [
@@ -277,7 +277,7 @@
         "controls": [],
         "display": {
           "kind": "figure",
-          "hash": "7db47d790b30739bf26c1dc78d0482e99f566aad2a60ea1255e5ab4ab6759c62",
+          "hash": "2540a3b8c64b12f50b7088fc091b372af9ba4cb3e0ee9f33812b942c4cb6f1fe",
           "native": {
             "version": 1,
             "envelope": {
@@ -301,12 +301,12 @@
               }
             ],
             "appearances": {
-              "light": "e5aec30267220666adf58801e6eb89f68576df33193e2102d4386e693eb817bf",
-              "dark": "a00735e1873e33782f5e9d14de6af5e797a64f9890e77eacfb75103f824e8207",
-              "more-light": "e5aec30267220666adf58801e6eb89f68576df33193e2102d4386e693eb817bf",
-              "more-dark": "a00735e1873e33782f5e9d14de6af5e797a64f9890e77eacfb75103f824e8207",
-              "forced-light": "e5aec30267220666adf58801e6eb89f68576df33193e2102d4386e693eb817bf",
-              "forced-dark": "a00735e1873e33782f5e9d14de6af5e797a64f9890e77eacfb75103f824e8207"
+              "light": "c43404d1ecb72b31aae9c4d18bfbd2b1b3b2f198100dbd70111803de5ebc5faa",
+              "dark": "941ac7d8699e8f53e4b18c8851ac71e7ee8d9e271dd6486a9665d638ff01e4c0",
+              "more-light": "c43404d1ecb72b31aae9c4d18bfbd2b1b3b2f198100dbd70111803de5ebc5faa",
+              "more-dark": "941ac7d8699e8f53e4b18c8851ac71e7ee8d9e271dd6486a9665d638ff01e4c0",
+              "forced-light": "c43404d1ecb72b31aae9c4d18bfbd2b1b3b2f198100dbd70111803de5ebc5faa",
+              "forced-dark": "941ac7d8699e8f53e4b18c8851ac71e7ee8d9e271dd6486a9665d638ff01e4c0"
             },
             "eligibility": {
               "isEligible": true,
@@ -333,7 +333,7 @@
             }
           },
           "image": {
-            "hash": "25ea96a4f258ad836a2c2c0abcf4dc18120dfa7d2382a4872be25a325b34ce8c",
+            "hash": "79b1fe74035db92611e84b17b3633ffc810a65eda38a19d76cc6c3941da49b57",
             "description": "Largest circles. circle chart of Circle radius by Frequency"
           }
         }

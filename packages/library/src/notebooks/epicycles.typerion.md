@@ -58,15 +58,13 @@ order by amplitude desc, stroke, frequency
 
 ```python {#sizes read="output"}
 import altair as alt
-from itertools import groupby
 from typerion.view import chart
 from cell.fourier import coefficients
 from cell.largest import rows
 
-PLOTTED_CIRCLES = 64
+PLOTTED_CIRCLES = 128
 kept = {(r['stroke'], r['frequency']) for r in rows}
-plotted = [c for _, group in groupby(coefficients, lambda c: c['stroke'])
-    for c in sorted(group, key=lambda c: c['amplitude'], reverse=True)[:PLOTTED_CIRCLES]]
+plotted = sorted(coefficients, key=lambda c: c['amplitude'], reverse=True)[:PLOTTED_CIRCLES]
 data = [dict(frequency=abs(c['frequency']), amplitude=c['amplitude'],
     circles='Kept' if (c['stroke'], c['frequency']) in kept else 'Others') for c in plotted]
 chart(alt.Chart(alt.Data(values=data)).mark_circle(size=24).encode(
