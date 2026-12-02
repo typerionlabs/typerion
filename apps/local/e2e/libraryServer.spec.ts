@@ -70,8 +70,8 @@ test('a saved chart paints before page scripts or a runtime can run', async ({br
   const context = await browser.newContext({javaScriptEnabled: false, viewport});
   try {
     const page = await context.newPage();
-    await page.goto('/examples/charts');
-    const image = page.locator('img[data-recorded-figure="vega"]');
+    await page.goto('/examples/checkout');
+    const image = page.locator('img[data-recorded-figure="register"][data-native]');
     await expect(image).toBeVisible();
     await expect
       .poll(() => image.evaluate(element => (element as HTMLImageElement).naturalWidth))
