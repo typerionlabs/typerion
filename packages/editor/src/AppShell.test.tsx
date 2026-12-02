@@ -47,7 +47,7 @@ test.for(['core', 'extended'] as const)(
       notebookGroups: [
         {
           key: 'account',
-          label: 'Your notebooks',
+          label: 'Cloud',
           ownerKey: undefined,
           edit: base.paths.edit,
           store: base.store,
