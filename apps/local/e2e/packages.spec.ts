@@ -55,7 +55,7 @@ test('npm library kinds retain their drawing, CSS, WebAssembly and types', async
 test('the article runs a package without types and never calls its output an earlier one', async ({page}) => {
   await gotoHydrated(page, '/examples/packages');
   const sound = page.getByRole('listitem', {name: 'Cell sound', exact: true});
-  await expect(sound.getByRole('list', {name: 'Cell problems'})).toContainText('has no type declarations');
+  await expect(sound.getByRole('list', {name: 'Cell problems'})).toHaveCount(0);
   const output = sound.getByRole('region', {name: 'Output of cell sound'});
   await expect(output).toContainText('coin', {timeout: RUN_MS});
   await expect(output).not.toHaveAccessibleDescription(/previous output/);

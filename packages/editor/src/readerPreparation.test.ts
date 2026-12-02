@@ -61,11 +61,8 @@ test("keeps out of a build what a reader never reads, so its text weighs less th
   const referenceProblems = source.text.notebook.referenceProblems;
   const templates = Object.values(source.text.templates);
 
-  expect(problems.length).toBeGreaterThan(0);
-  expect(referenceProblems.length).toBeGreaterThan(0);
-  for (const problem of [...problems, ...referenceProblems]) {
-    expect(Object.keys(problem).toSorted()).toEqual(['code', 'column', 'from', 'line', 'message']);
-  }
+  expect(problems).toEqual([]);
+  expect(referenceProblems).toEqual([]);
   expect(Object.keys(source.text.notebook).toSorted()).toEqual(['citations', 'marks', 'referenceProblems']);
   const marks = templates.flatMap(template => template.marks);
   const slots = templates.flatMap(template => template.slots);
@@ -223,6 +220,21 @@ test('a reader is shown no problem for an import nothing reads, which only the e
   const source = await prepareNotebookReader({notebook, build});
 
   expect(source.problems).toEqual({});
+});
+
+test.each([
+  {code: 'package-untyped', severity: 'warning'},
+  {code: 'ty-invalid-assignment', severity: 'error'}
+] as const)('a prepared build omits advisory $code problems before first paint', async problem => {
+  const notebook = readNotebook('```ts {#value}\nexport const answer = 42;\n```\n');
+  const build = {
+    ...buildWith(owners(0, '', 'base'), new Map([['value', 'export const answer = 42;']])),
+    problems: [
+      {kind: 'cell' as const, cell: 'value', range: undefined, message: 'Author advice.', ...problem}
+    ]
+  };
+  const source = await prepareNotebookReader({notebook, build});
+  expect(Object.values(source.problems).flat()).toEqual([]);
 });
 
 test('real prose determines cross-cell note and citation order, including after reuse and reorder', async () => {

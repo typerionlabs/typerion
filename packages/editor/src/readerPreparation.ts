@@ -1,5 +1,5 @@
-import {checkStopsRun} from '@typerionlabs/compiler';
 import type {BuildResult} from '@typerionlabs/compiler';
+import {checkStopsRun} from '@typerionlabs/compiler/run-problems';
 import type {Notebook} from '@typerionlabs/format';
 import {computeNotebookText} from '@typerionlabs/format/notebook-text';
 import type {NotebookTextCell} from '@typerionlabs/format/notebook-text';
@@ -11,7 +11,12 @@ import {readerImportsSchema} from '@typerionlabs/runtime/schemas';
 import {formatFileSize, roundFileSize} from '@typerionlabs/ui/fileSize';
 import * as v from 'valibot';
 
-import {computeCellProblems, listNamedProblems, mergeCellProblems} from '#/cellProblems.ts';
+import {
+  listReaderProblems,
+  computeCellProblems,
+  listNamedProblems,
+  mergeCellProblems
+} from '#/cellProblems.ts';
 import type {CellProblem} from '#/cellProblems.ts';
 import {computeDiagramProblems} from '#/diagramDiagnostics.ts';
 import {readReaderPage} from '#/readerPage.ts';
@@ -181,11 +186,11 @@ export function readReaderParts({
       notebook: {
         marks: readReaderMarks(marks),
         citations: citations.map(({number, source}) => ({number, source: omitAbsentKeys(source)})),
-        referenceProblems: referenceProblems.map(readReaderProblem)
+        referenceProblems: listReaderProblems(referenceProblems).map(readReaderProblem)
       }
     },
     sources: readRecord(sources, ({expressions}) => ({expressions})),
-    problems: readRecord(problems, cellProblems => cellProblems.map(readReaderProblem))
+    problems: readRecord(problems, cellProblems => listReaderProblems(cellProblems).map(readReaderProblem))
   };
 }
 

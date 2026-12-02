@@ -12,7 +12,8 @@
     "./check": "./src/checkNotebook.ts",
     "./native-files": "./src/nativeFiles.ts",
     "./node": "./src/node.ts",
-    "./python-license": "./src/vendor/ty/LICENSE"
+    "./python-license": "./src/vendor/ty/LICENSE",
+    "./run-problems": "./src/runProblems.ts"
   },
   "scripts": {
     "test": "vp test",

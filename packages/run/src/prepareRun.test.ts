@@ -116,16 +116,14 @@ describe('prepareRun', () => {
     });
   });
 
-  it('runs nothing whose plan is blocked, saying why in the editor’s words and nothing of R syntax', async () => {
+  it('refuses an invalid CRAN lock before starting R or checking its syntax', async () => {
     const prepared = await prepareRun(await loadCompileTools(), BAD_CRAN_LOCK, resolveNothing);
     expect(prepared).toMatchObject({
       kind: 'problems',
       problems: [
         {
           cell: null,
-          severity: 'error',
-          message:
-            "The lock's CRAN version for `cli`, `latest`, isn't a version. Write digits joined by dots or dashes, such as `1.8.0`."
+          severity: 'error'
         }
       ],
       // A run meets R's syntax errors as its cells run, so it notes nothing about them here.

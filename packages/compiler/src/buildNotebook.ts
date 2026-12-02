@@ -26,9 +26,8 @@ import {readDefinitionPositions} from '#/definitionPositions.ts';
 import {computeDependencyUsage, computeUnimportedPins} from '#/dependencyUsage.ts';
 import {readEmittedModule} from '#/emittedJavaScript.ts';
 import type {EmittedModule} from '#/emittedJavaScript.ts';
-import {BROKEN_FORMULA_CODE, computeFormulaProblems} from '#/formulaProblems.ts';
+import {computeFormulaProblems} from '#/formulaProblems.ts';
 import {
-  CELL_CODE_IMPORT_CODE,
   checkIsTypeScriptModule,
   computeCodeExportProbes,
   computeCodeImportProbes,
@@ -72,8 +71,9 @@ import {
 } from '#/npmPackages.ts';
 import {describeObservableSlider} from '#/observableSlider.ts';
 import {computeTypeScriptFixes} from '#/problemFixes.ts';
-import {computeCellModule, PYTHON_TYPE_CODE_PREFIX} from '#/pythonChecker/pythonProject.ts';
+import {computeCellModule} from '#/pythonChecker/pythonProject.ts';
 import {computeTypeScriptStub} from '#/pythonChecker/typeScriptStubs.ts';
+import {checkStopsRun} from '#/runProblems.ts';
 import {computeRUnsharedProblems, listRUnsharedTypeScriptOwners} from '#/rUnshared.ts';
 import {describeComputedPythonShares, describeUnsharedValue} from '#/shareHints.ts';
 import {
@@ -349,21 +349,6 @@ export async function buildNotebook(
 /*
  * Helpers.
  */
-
-/**
- * Whether `problem` keeps a run from starting what it's about: its cell, or the whole notebook for a
- * notebook's own problem. ty's own Python diagnostics and a cell's import of code from a TypeScript
- * cell only show, since the run fails that cell alone. So does a formula that won't draw, which reads as
- * its TeX.
- */
-export function checkStopsRun(problem: CompileProblem): boolean {
-  return (
-    problem.severity === 'error' &&
-    !problem.code.startsWith(PYTHON_TYPE_CODE_PREFIX) &&
-    problem.code !== CELL_CODE_IMPORT_CODE &&
-    problem.code !== BROKEN_FORMULA_CODE
-  );
-}
 
 /** The cells whose own problems stop them running, which a run leaves out with the cells that read them. */
 export function listStoppedCells(problems: readonly CompileProblem[]): ReadonlySet<string> {
