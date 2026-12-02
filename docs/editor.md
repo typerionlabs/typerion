@@ -140,6 +140,10 @@ Drafts live in IndexedDB. A full or refusing browser reports failed opens and sa
 the saved copy. Failed saves leave edits on the page. Recovery journals remain until those edits save.
 Refused `localStorage` access does not fail an IndexedDB save.
 
+The local sidebar names its populated notebook section Browser, with Nucleo core's `window` outline
+glyph. Empty storage shows no section heading. Cached browser rows and their heading paint together
+before hydration through the existing notebook-group snapshot.
+
 Storage failures replace Saved in the page bar and point to Download for a separate copy, without
 adding a notice above the notebook. Working storage shows no warning. Private windows cannot read
 another profile's drafts and lose their own drafts when the window closes. Download keeps a copy

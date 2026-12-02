@@ -4,6 +4,7 @@ import type {EditorHost} from '@typerionlabs/editor/app';
 import {computePageTitle} from '@typerionlabs/editor/page-title';
 import {createLibraryResolver, LIBRARY_NODES, searchLibraryNodes} from '@typerionlabs/library';
 import {parsePackageStores} from '@typerionlabs/runtime/package-stores';
+import {windowGlyph} from '@typerionlabs/ui';
 import * as v from 'valibot';
 
 import {computeSandboxOrigin} from '#/lib/origins.ts';
@@ -42,9 +43,22 @@ function useHash(): string {
  * server-renders.
  */
 export function createLocalHost(navigate: EditorHost['navigate']): EditorHost {
+  const store = createBrowserStore();
+  const edit = (id: string) => `/drafts/${id}/edit`;
   return {
-    store: createBrowserStore(),
-    paths: {home: '/', edit: id => `/drafts/${id}/edit`, node: readLibraryPath},
+    store,
+    notebookGroups: [
+      {
+        key: 'browser',
+        label: 'Browser',
+        glyph: windowGlyph,
+        store,
+        edit,
+        ownerKey: undefined,
+        hideWhenEmpty: true
+      }
+    ],
+    paths: {home: '/', edit, node: readLibraryPath},
     navigate,
     usePathname,
     useHash,
