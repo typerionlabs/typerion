@@ -115,12 +115,20 @@ export async function readDrawnContent(page: Page | Frame): Promise<DrawnContent
     await document.fonts.ready;
     await Promise.all(Array.from(document.images, image => image.decode()));
   });
-  const body = page.locator('body');
-  const png = await body.screenshot({
+  // First-paint evidence must not wait for layout to become stable.
+  const owner = 'parentFrame' in page ? page.page() : page;
+  const box = await page.locator('body').boundingBox();
+  if (box === null) {
+    throw new Error('The drawn-content guard could not measure its surface.');
+  }
+  const scroll = await owner.evaluate(() => ({x: window.scrollX, y: window.scrollY}));
+  const png = await owner.screenshot({
     type: 'png',
     animations: 'disabled',
     omitBackground: true,
-    scale: 'css'
+    scale: 'css',
+    fullPage: true,
+    clip: {...box, x: box.x + scroll.x, y: box.y + scroll.y}
   });
   const scene = await page.evaluate(readDrawingScene);
   const text = await page.evaluate(readHtmlTextAnchors);
