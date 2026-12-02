@@ -1,14 +1,14 @@
 /*
  * `bun run dev` builds styles and runtime sandbox pages, then runs workspace dev tasks on loopback.
- * Tailnet mode fails before preparation because the device's single hostname cannot isolate cookies.
+ * Tailnet mode also serves the cookie-free local app and its sandbox through HTTPS proxies.
  */
 
 import {$} from 'bun';
 
-import {checkDevServing, DEV_PREPARATION} from '#/devServers.ts';
+import {computeLocalServerEnv, DEV_PREPARATION, DEV_SERVERS} from '#/devServers.ts';
 import {REPO_ROOT, superviseDevTasks} from '#/devTasks.ts';
+import {announceWhenAnswering, startTailnet} from '#/tailnet/startTailnet.ts';
 import {parseTailnetArgs} from '#/tailnet/tailnetArgs.ts';
-import {computeServerEnv} from '#/tailnet/tailnetServing.ts';
 
 /*
  * Constants.
@@ -24,17 +24,24 @@ const ROOT_PACKAGE = 'typerion';
  * Script.
  */
 
-checkDevServing(parseTailnetArgs(process.argv.slice(2)));
+const tailnetChoice = parseTailnetArgs(process.argv.slice(2));
 
 for (const command of DEV_PREPARATION) {
   await $`${command}`.cwd(REPO_ROOT);
 }
 
+const tailnet = await startTailnet(DEV_SERVERS, tailnetChoice);
+
 const supervisor = superviseDevTasks();
-supervisor.start(
+const devTasks = supervisor.start(
   ['vp', 'run', '--no-cache', '--filter', `!${ROOT_PACKAGE}`, '--parallel', 'dev'],
-  computeServerEnv(process.env, undefined)
+  computeLocalServerEnv(process.env, tailnet)
 );
 
+if (tailnet !== undefined) {
+  void announceWhenAnswering(tailnet, devTasks.exited);
+}
+
 const exitCode = await supervisor.waitForFirstExit();
+await tailnet?.stop();
 process.exit(exitCode);

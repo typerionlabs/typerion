@@ -269,6 +269,9 @@ paint their drawing immediately in its intrinsic envelope. Ineligible native cha
 share a centered, muted spinner, delayed by `durations.appearDelay`. The existing status is named
 “Loading the view…” for assistive technology, with no visible text or additional live region.
 Their reservation remains in place when the result arrives.
+A fixed-width recording keeps its certified intrinsic aspect ratio below its natural width, including
+when changed sandbox code prevents the saved picture from painting. Picture admission does not replace
+that proportional reservation with the full-width height. The live chart uses the same scaled box.
 Reduced motion keeps the same pending delay and a still spinner.
 An unknown figure keeps the same action row as it moves between live and deferred state.
 Legacy recorded figures still show a saved picture and its description, or a named stand-in with
