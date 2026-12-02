@@ -258,13 +258,18 @@ and digits 2–7. Existing or retired identities, including a deletion awaiting 
 ## Editing and runs
 
 Add, rename, reorder and delete cells from their controls. Renaming a cell rewrites its readers'
-imports. TypeScript source and Markdown's live `${…}` expressions have hover, completion, signature
-help, definition and reference navigation, and symbol rename. Plain prose and literal code stay outside
-the language service.
+imports. Cell-name changes and cross-cell symbol renames each form one undo and redo step, including
+reader source whose editor has not opened. Undo newer edits in another participating cell first.
+
+TypeScript and Python source have hover, completion, signature help, definition and reference
+navigation, and symbol rename. Shared names support definition, references and rename from either side
+of TypeScript/Python imports, SQL table or parameter references, and Markdown's qualified live
+`${cell.owner.value}` expressions. A rename refuses a clashing binding before changing any source,
+naming the cell and the new name. Plain prose and literal code stay outside the language service.
 
 Pointer hovers and the cursor hover (`⌘/Ctrl+K`, then `⌘/Ctrl+I`, or a touch word selection)
 share their symbol actions below the documentation: Go to definition (`F12`), Find references
-(`Shift+F12`) and Rename… (`F2`). R offers definition only. Documentation with no source definition
+(`Shift+F12`) and Rename… (`F2`). R offers definition only, even before it has run. Documentation with no source definition
 has no symbol actions. Shortcut hints use the same platform-aware display as UI tooltips.
 Pointer documentation runs only on devices that can hover. A touch device's compatibility mouse events
 cannot replace or cancel the hover opened by selecting a word.
@@ -463,11 +468,14 @@ its cells. Current draft is the first row, including when no older versions exis
 same 64 px height and only hover or focus adds a tint. Returning from a preview restores focus to its
 row without marking a last-previewed version. A restore creates an ordinary saved-version row.
 
-Rows use the sidebar's typography, inset and radius. Day headings and relative row dates capitalize
-their first locale-aware grapheme through `capitalizeHistoryLabel`. Exact-time tooltips and `<time>`
-instants keep the formatter's output. Line one orders age and the optional status dot, with
-`control.gap` between them. Line two keeps the shared clock, marker and actor columns.
-Row names include the version, age, time, actor and optional host marker. Source previews use
+Rows use the sidebar's typography, inset and radius. Today shows a relative time. Other day groups
+show the time of day because their heading already gives the date. `createHistoryDates` uses the
+reader's locale and calendar day, including across midnight and daylight-saving changes.
+`capitalizeHistoryLabel` keeps headings and row labels in sentence case.
+The first line holds that one time label and the optional status dot, with tabular numerals.
+The second holds the optional account cloud and actor columns. Both lines keep `control.gap` (6 px).
+The `<time>` retains its machine-readable instant, exact-date tooltip and accessible name.
+Row descriptions retain the exact timestamp and any host hint. Source previews use
 `ReadCodeBlock`, with horizontal scrolling inside each block and truncated notebook titles and cell names.
 
 The list and preview keep the same header, scroller and footer boxes. The list footer is empty and

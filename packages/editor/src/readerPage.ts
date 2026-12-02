@@ -19,7 +19,7 @@ export const NEWER_PAGE =
 
 /** What a reader reads when a page's saved copy, or the form it arrived in, can't be read. */
 export const UNREADABLE_PAGE =
-  "This page's saved copy can't be read, so it can't be shown. It's a fault in Typerion.";
+  'This page’s saved copy can’t be read, so it can’t be shown. That’s a bug in Typerion.';
 
 /*
  * Helpers.

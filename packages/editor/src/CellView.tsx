@@ -636,8 +636,8 @@ function useSpokenStatus(status: CellStatus): void {
 function LeakedGlobalsNotice({names}: {names: readonly string[]}) {
   return (
     <p className={outputNotice}>
-      Leaked {names.length === 1 ? 'a global' : 'globals'}: <code>{names.join(', ')}</code>. Share values with{' '}
-      <code>export</code> instead, so other cells can import them and rerun when they change.
+      This cell sets {names.length === 1 ? 'a global' : 'globals'}: <code>{names.join(', ')}</code>. Share
+      values with <code>export</code> instead, so other cells can import them and rerun when they change.
     </p>
   );
 }

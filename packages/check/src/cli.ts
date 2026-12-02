@@ -66,7 +66,7 @@ const source = await readFile(file, 'utf8').catch((error: unknown) => {
   process.exit(EXIT_UNCHECKED);
 });
 
-const checked = await loadCompileTools()
+const checked = await loadCompileTools({pythonPackageTypes: 'scientific'})
   .then(tools => checkNotebook(tools, source, resolveImports, loadCachedRParser))
   .catch((error: unknown) => {
     console.error(`Couldn't check ${file}: ${describeError(error)}`);

@@ -2,7 +2,7 @@
 
 A notebook is one UTF-8 file named `<name>.typerion.md`, with LF line endings and a final newline: front
 matter, then its cells in order, then its closing blocks, each block apart from the next by one blank
-line. A whole small one:
+line. A complete example:
 
 ````markdown
 ---
@@ -94,10 +94,9 @@ After the last cell, in this order, each optional:
   a cell imports, at its version, and `[resolved.<ecosystem>]` pins what those depend on. Keep it as
   it is when you edit a notebook.
 
-## Not yet
+## Data files
 
-The format has a `[data]` table in the lock that pins files beside the notebook, but nothing reads
-those files yet, so a notebook can't carry data files of its own. Put a small table in a data cell,
+The format has a `[data]` table in the lock that pins files beside the notebook. Put a small table in a data cell,
 and read a larger one from a public URL.
 
 ## Errors

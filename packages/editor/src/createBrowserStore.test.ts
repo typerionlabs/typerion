@@ -369,7 +369,7 @@ test('quota filling during deletion cannot let another page keep the deleted sou
 });
 
 test.each([
-  ['full', "This browser couldn't delete the notebook, so it's still here. This browser's storage is full."],
+  ['full', "This browser couldn't delete the notebook, so it's still here. This browser’s storage is full."],
   ['refused', "This browser couldn't delete the notebook, so it's still here."]
 ] as const)(
   'storage %s for the marker refuses deletion and leaves the notebook as it was',
@@ -1078,7 +1078,7 @@ test("a save into full storage says the browser's storage is full, never the bro
   });
   try {
     await expect(store.save(id, `${opened!.text}\n`, opened!.version)).rejects.toThrow(
-      "This browser's storage is full."
+      'This browser’s storage is full.'
     );
   } finally {
     put.mockRestore();

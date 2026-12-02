@@ -1082,7 +1082,7 @@ test('Retry replaces both the failed host and its iframe and forwards package UR
     durationMs: 1,
     error: 'The package could not load.'
   });
-  await userEvent.click(screen.getByRole('button', {name: 'Retry runtime'}));
+  await userEvent.click(screen.getByRole('button', {name: 'Try again'}));
   await vi.waitFor(() => expect(state.runtimes).toHaveLength(2));
   const second = state.runtimes[1]!;
   expect(first.host.dispose).toHaveBeenCalledTimes(1);
@@ -1170,7 +1170,7 @@ test('a new cell does not import values from a cell whose last run failed', asyn
     durationMs: 1,
     error: 'This cell threw before producing its exports.'
   });
-  await expect.element(screen.getByRole('button', {name: 'Retry runtime'})).toBeVisible();
+  await expect.element(screen.getByRole('button', {name: 'Try again'})).toBeVisible();
   await userEvent.click(screen.getByRole('button', {name: 'Add a TypeScript cell'}));
   await vi.waitFor(() => expect(state.checks).toHaveLength(2));
   expect(state.checks[1]!.notebook.cells.at(-1)?.source).toBe('');
@@ -1394,7 +1394,7 @@ test.each(['rows', 'match'] as const)(
       durationMs: 1,
       error: 'A package in the other cell failed to load.'
     });
-    await userEvent.click(screen.getByRole('button', {name: 'Retry runtime'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Try again'}));
     await vi.waitFor(() => expect(state.runtimes).toHaveLength(2));
     const second = state.runtimes[1]!;
     await vi.waitFor(() => expect(second.host.run).toHaveBeenCalledTimes(1));

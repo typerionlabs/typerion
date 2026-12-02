@@ -50,7 +50,7 @@ export function computeCellStatus(
   if (run.waitingOn !== undefined) {
     return {
       text: `Waiting on ${run.waitingOn}`,
-      shortText: 'Held',
+      shortText: 'Waiting',
       shortKind: 'word',
       tone: 'muted',
       goesTo: 'waited-on cell',

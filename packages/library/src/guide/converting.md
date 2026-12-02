@@ -63,15 +63,11 @@ such as `jq -r '.cells[] | .cell_type, (.source | join(""))' notebook.ipynb`.
 
 ## Data
 
-A notebook carries no files of its own yet, so a path on the author's machine can't come along.
-
 - A table that fits becomes a data cell: CSV in the file, typed by its columns. Keep the notebook
   small, since the whole file is the notebook.
 - A file at a public URL, such as a raw GitHub file or a gist, is read as each language reads any
   URL: `pandas.read_csv(url)` in Python, `read.csv(url)` in R and `fetch(url)` in TypeScript. Its
   server must let other sites read it. See `files-and-data`.
-- Anything bigger can't move yet. Say so to the author, and keep the cell's code, reading a data cell
-  of a few sample rows in its place.
 
 ## What can't move
 

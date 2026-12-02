@@ -671,9 +671,7 @@ async function prepareSourceStatements(
     );
     size.value += sql.length;
     if (hasPickPredicates && size.value > MAX_PICK_SCRIPT_SIZE) {
-      throw new Error(
-        'SQL pick predicate rewriting exceeds the 16 MiB parser budget. Reduce the query size.'
-      );
+      throw new Error('This query is too large to filter with chart picks. Shorten it.');
     }
     prepared.push(index === 0 ? `create or replace temp view __typerion_result as ${sql}` : sql);
   }

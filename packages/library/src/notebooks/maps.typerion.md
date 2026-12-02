@@ -1,16 +1,14 @@
 ---
 typerion: 1
 title: "Maps"
-summary: "Compare mapped population estimates and combine picks from three maps in one SQL table."
+summary: "Pick places on three maps to compare their population estimates in a table."
 ---
 
 <!-- cell intro -->
-Draw population maps in TypeScript, Python and R, then combine their picks in SQL.
-These examples assume you can draw a chart and use a pick, as covered in [Charts](/examples/charts).
+Start with [Charts](/examples/charts) if picks are new to you.
 Click a country or territory on the first map to add its population estimate to the table below the maps.
 
-The examples use Vega-Lite in TypeScript, Altair in Python and ggplot2 in R.
-Each passes a library's chart to `chart` and uses the same population rows and geographic shapes.
+The examples use the same population rows and geographic shapes.
 
 <!-- cell spatial -->
 ## Geographic data
@@ -218,7 +216,6 @@ Use **Show data** to inspect names and estimates. Vega-Lite and Altair also show
 
 With a `points` pick, click or tap countries and territories to add them, then click them again to remove them.
 The SQL query below the maps combines all three picks with `union` and sorts the rows by population.
-With nothing picked on any map, the query returns no rows.
 Pick the same place on two maps to see it listed only once.
 
 ```ts {#world-vega read="code output"}

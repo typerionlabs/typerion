@@ -145,13 +145,19 @@ const EMPTY_PYTHON_PROBLEMS: readonly SourceProblem[] = [];
  * One TypeScript session serves every build, while import discovery lazily keeps a separate session so
  * it never replaces the program language requests read. Crashes end only their own session. Acquired
  * packages outlive builds, and every acquisition shares one cache of declaration files.
+ * A package type provider adds declarations after package validation, without changing runtime wheels
+ * or the notebook's lock.
  */
 export function createCompileTools(
   checker: TypeScriptChecker,
   fetchFile: typeof fetch,
   loadPython: () => Promise<PythonChecker> = () => loadBrowserPythonChecker(fetchFile),
   loadPackageResolver?: () => Promise<PythonPackageResolver>,
-  findPythonProject?: PythonProjectFinder
+  findPythonProject?: PythonProjectFinder,
+  readPythonPackageTypes?: (
+    notebook: Notebook,
+    packages: PythonPackageCheck
+  ) => Promise<ReadonlyMap<string, string>>
 ): CompileTools {
   let session:
     | {readonly key: string; readonly session: TypeScriptSession; readonly base: BaseFiles}
@@ -195,7 +201,14 @@ export function createCompileTools(
       }
       throw error;
     });
-    return packages.prepare(notebook, policy);
+    const prepared = await packages.prepare(notebook, policy);
+    if (readPythonPackageTypes === undefined) {
+      return prepared;
+    }
+    const packageTypes = await readPythonPackageTypes(notebook, prepared);
+    return packageTypes.size === 0
+      ? prepared
+      : {...prepared, sources: new Map([...prepared.sources, ...packageTypes])};
   };
   /** The last check, while its lock is the notebook's. */
   const readLatestSnapshot = (notebook: Notebook): PythonSnapshot | undefined => {

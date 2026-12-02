@@ -1,12 +1,12 @@
 ---
 typerion: 1
 title: "Python imports"
-summary: "Connect controls to displays and reuse Python values across cells and notebooks."
+summary: "Roll a die, plot a week and share Python values with TypeScript."
 preview: "dice"
 ---
 
 <!-- cell intro -->
-Every cell here but one is Python, running in your browser. Choose **Edit a copy** to change any of it.
+Choose **Edit a copy** to change any of it.
 
 ## Controls and values
 
@@ -167,7 +167,6 @@ week: list[Day] = [
 ]
 summary: str = f'{amount}% filled' if is_filled else 'an empty gauge'
 
-# print writes to the cell's log.
 print(f'φ is {GOLDEN_RATIO:.6f}')
 
 __all__ = ['today', 'week', 'summary']
@@ -176,8 +175,7 @@ __all__ = ['today', 'week', 'summary']
 <!-- cell chart-controls -->
 ## Controls that change a chart
 
-Altair draws one bar for each day of `week`, and `chart` puts it on the page. The controls below
-the chart change it:
+The controls below the chart change it:
 
 - **Amount band** dims the bars outside a range. **Daily goal** moves the dashed line.
 - **Title** and **Notes** label the chart, and **Bar color** recolors it.
@@ -344,8 +342,7 @@ __all__ = ['picked_days', 'picked_amount', 'chart_days', 'span_days']
 A package loads the first time a cell imports it. Polars and Altair come from Pyodide's browser
 builds, and Pint installs from PyPI as a pure-Python wheel, at the version this notebook's lock pins.
 
-Here Pint turns the gauge's share of a two-liter bottle into cups. Move **amount** and `volume`
-changes, here and in the text further down.
+Here Pint turns the gauge’s share of a two-liter bottle into cups.
 
 ```python {#units read="code output"}
 import pint

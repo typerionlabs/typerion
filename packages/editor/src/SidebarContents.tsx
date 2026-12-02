@@ -35,7 +35,6 @@ import {
   groupRow,
   statusDot,
   screenReaderOnly,
-  emptyLine,
   problem
 } from '#/sidebarStyles.ts';
 import type {EditorHost, NotebookGroup, NotebookStore, NotebookSummary} from '#/types/host.ts';
@@ -212,7 +211,6 @@ function NotebookRows({
         Notebooks
       </h2>
       {computeNotebookListProblem(notebooks, problemId)}
-      {computeNotebookListEmpty(notebooks)}
       {notebooks.isPending ? (
         <>
           <ul
@@ -321,7 +319,6 @@ function GroupedNotebookRows({
     >
       <NotebookGroupHeading group={group} headingId={headingId} />
       {computeNotebookListProblem(notebooks, problemId)}
-      {computeNotebookListEmpty(notebooks)}
       <GroupedNotebookList
         entry={entry}
         selectedId={selectedId}
@@ -631,13 +628,6 @@ function computeNotebookListProblem(
       {notebooks.error.message}
     </p>
   );
-}
-
-function computeNotebookListEmpty(notebooks: UseQueryResult<readonly NotebookSummary[], Error>) {
-  if (!notebooks.isSuccess || notebooks.data.length !== 0) {
-    return undefined;
-  }
-  return <p className={emptyLine}>Your notebooks show up here.</p>;
 }
 
 function computeNextNotebookId(rows: readonly NotebookSummary[] | undefined, id: string): string | undefined {

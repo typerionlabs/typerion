@@ -49,7 +49,7 @@ const REFUSALS_BY_CODE: Readonly<Record<ErrorCode, Refusal>> = {
  * do nothing about.
  */
 const UNVERIFIED_SENTENCE =
-  "isn't the copy that was published, so it wasn't used. That's a fault where it's published, not in your notebook. Try again later.";
+  'isn’t the copy that was published, so Typerion didn’t use it. The site serving it is at fault, not your notebook. Try again later.';
 
 /*
  * Helpers.

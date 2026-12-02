@@ -1,12 +1,12 @@
 ---
 typerion: 1
 title: "Charts"
-summary: "Use chart picks to filter data across TypeScript, Python, R and SQL."
+summary: "Drag across a chart in one language to filter data in another."
 preview: "series-plotly"
 ---
 
 <!-- cell intro -->
-Use a chart pick to filter data in another cell. Drag across the first line chart to pick a date range.
+Drag across the first line chart to pick a date range.
 
 Each chart has its own pick. Cells that read that pick run again when it changes.
 
@@ -388,7 +388,6 @@ day,high,rain,kind
 <!-- cell libraries -->
 ## Pick a date range
 
-These line charts show daily highs in six libraries, each with its own date-range pick.
 Drag horizontally across a chart or open its **Calendar** control to set the range.
 TypeScript uses `{pick: 'x'}`, Python uses `pick='x'`, and R uses `pick = "x"`.
 
@@ -883,7 +882,6 @@ canvas {
 
 Plotly supports multiple row picks with `pick='points'`.
 Choose the lasso tool and draw around points, or select rows under **Show data**.
-The table below lists the picked days. It is empty until you pick.
 
 The `hover_data=['day']` option includes the date in each picked row.
 Python uses that date to find the complete weather row.

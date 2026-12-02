@@ -33,7 +33,7 @@ const SOURCE_LABELS = {
   npm: 'npm',
   pypi: 'PyPI',
   cran: 'CRAN, built for webR',
-  python: "Comes with Typerion's Python"
+  python: 'Comes with Typerion’s Python'
 };
 /** What stands where a package's version would, for a node the library holds. */
 const NODE_ORIGIN_LABELS = {notebook: 'From the library', constants: 'Comes with Typerion'} as const;
@@ -149,7 +149,7 @@ export function DependenciesPanel({
       <div ref={contentRef} className={panelContent}>
         <p className={meta}>
           {isEmpty
-            ? 'Nothing imported yet. A cell that imports a package adds it here, pinned to its newest version, and one that imports a notebook adds that.'
+            ? 'Import a package or notebook from a cell to add it here.'
             : 'Each package is pinned to the version every reader of this notebook runs.'}
         </p>
         {problem !== undefined && (
@@ -441,7 +441,7 @@ function readNodeOrigin(row: NodeRow, name: string): string | undefined {
  */
 function readNodeFailure(row: NodeRow, name: string): string | undefined {
   if (row.kind === undefined && row.failure === undefined && !checkIsNodeUnimported(row)) {
-    return `Nothing lives at ${name}, so there is nothing to import.`;
+    return `There’s nothing to import at ${name}.`;
   }
   return row.failure;
 }

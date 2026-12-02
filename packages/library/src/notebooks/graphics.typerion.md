@@ -1,7 +1,7 @@
 ---
 typerion: 1
 title: "Web graphics"
-summary: "Compare how four drawing APIs update a ring from one shared value."
+summary: "One slider drives rings drawn with Canvas 2D, SVG, PixiJS and three.js."
 preview: "three"
 ---
 
@@ -11,9 +11,8 @@ Move **Level** to change the filled percentage in all four rings.
 
 ## A shared signal
 
-Each drawing imports the `level` signal from this cell and reads its current percentage with `level.get()`.
 Start with Canvas 2D for a drawing callback, or SVG to update shapes in the document.
-The PixiJS and three.js examples show how to connect a package's renderer to the same signal.
+The PixiJS and three.js examples show how to connect a package’s renderer to the same signal.
 
 ```ts {#level read="code output"}
 import {slider} from 'typerion:input';
@@ -32,7 +31,7 @@ Open **HTML** to see its `<canvas data-view>` element, then **CSS** to see its s
 Copy the HTML and CSS with the TypeScript when you reuse the example.
 
 ```ts {#canvas read="code output"}
-import {canvas, caption} from 'typerion:view';
+import {canvas} from 'typerion:view';
 import {level} from 'cell:level';
 
 const TRACK_WIDTH = 32;
@@ -54,7 +53,6 @@ canvas(({context, width, height, color}) => {
   context.stroke();
 });
 
-caption('Canvas 2D redraws the track and filled arc when Level changes.');
 ```
 
 ```html {for=canvas}
@@ -83,7 +81,7 @@ The view shell's CSS sets the stroke color and width.
 
 ```ts {#svg read="code output"}
 import {effect} from 'typerion:signal';
-import {caption, view} from 'typerion:view';
+import {view} from 'typerion:view';
 import {level} from 'cell:level';
 
 view.innerHTML = `<svg viewBox="0 0 320 320" data-ink="orange" role="img" aria-label="A ring filled to the level">
@@ -96,7 +94,6 @@ effect(() => {
   fill?.setAttribute('stroke-dasharray', `${level.get()} 100`);
 });
 
-caption('SVG keeps both circles and changes the filled circle\'s dash length when Level changes.');
 ```
 
 ```html {for=svg}
@@ -135,7 +132,7 @@ The first `effect` returns a cleanup function that destroys the application when
 ```ts {#pixi read="code output"}
 import {Application, Graphics} from 'pixi.js';
 import {effect} from 'typerion:signal';
-import {caption, size, theme, view} from 'typerion:view';
+import {size, theme, view} from 'typerion:view';
 import {level} from 'cell:level';
 
 const TRACK_FRACTION = 0.1;
@@ -178,7 +175,6 @@ effect(() => {
   app.render();
 });
 
-caption('PixiJS redraws the ring and renders its canvas when Level, size or theme changes.');
 ```
 
 ```html {for=pixi}
@@ -269,7 +265,7 @@ effect(() => {
   renderer.render(scene, camera);
 });
 
-caption('three.js rebuilds the filled arc when Level changes. Drag to rotate the ring or scroll to zoom.');
+caption('Drag to rotate the ring or scroll to zoom.');
 ```
 
 ```html {for=three}

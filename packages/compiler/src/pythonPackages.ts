@@ -123,7 +123,7 @@ export function createPythonPackageTools(
         name,
         new PythonPackageError(
           'unlocked',
-          `Python package ${name} needs a complete lock. Re-resolve and save the Python package lock before publishing.`
+          `Python package ${name} needs a complete lock. Open the notebook in the browser to resolve its Python packages again, then save it before publishing.`
         )
       );
     }
@@ -516,7 +516,7 @@ function rejectSdkWheel(name: string, catalog: PythonDistribution): void {
       name,
       new PythonPackageError(
         'integrity',
-        `Python package ${name} is provided by the pinned SDK and cannot be replaced by a PyPI wheel.`
+        `Python package ${name} comes with Typerion’s Python and can’t be replaced by a PyPI wheel.`
       )
     );
   }
@@ -534,7 +534,7 @@ function readSdkPackages(
         pin.name,
         new PythonPackageError(
           'integrity',
-          `Python package ${pin.name}@${pin.version} does not match the pinned SDK catalog.`
+          `Python package ${pin.name}@${pin.version} doesn’t match the version bundled with Typerion’s Python.`
         )
       );
     }

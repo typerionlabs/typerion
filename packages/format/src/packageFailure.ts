@@ -1,6 +1,6 @@
 const REMEDIES = {
   'run-cell': 'Check the connection, then run the cell again.',
-  'retry-runtime': 'Check the connection, then choose Retry runtime.',
+  'retry-runtime': 'Check the connection, then choose Try again.',
   'change-pin':
     'Ask the author to pin an available, browser-compatible package or version in the notebook’s lock.'
 };

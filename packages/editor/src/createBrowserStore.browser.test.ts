@@ -643,7 +643,7 @@ test('quota refusal during revert leaves both the current draft and retained ver
   });
   expect(await store.versions!.revert(id, '1', '3')).toEqual({
     kind: 'refused',
-    message: "This browser's storage is full."
+    message: 'This browser’s storage is full.'
   });
   expect((await store.readSaved(id))?.text).toBe(EDITED);
   expect(await readVersionValue(store.versions!.list(id))).toEqual(before);

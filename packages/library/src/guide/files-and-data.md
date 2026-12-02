@@ -46,13 +46,12 @@ underscores, an exported array of objects as `cell.<name>.<export>`, and a value
 
 ## A reader's file
 
-`file()` asks the reader for a file, which never leaves their browser. Each language reads it with its
+`file()` asks the reader for a file. Each language reads it with its
 own tools: a `File` in TypeScript, a path-like `File` in Python, and a path in R. See `inputs`.
 
 ## Bigger data
 
-A notebook carries no data files of its own yet, so a table goes in a data cell, and the whole file is
-the notebook. A larger table can be read from a public URL whose server lets other sites read it, as a
+A larger table can be read from a public URL whose server lets other sites read it, as a
 raw GitHub file or a gist's does, the way each language reads any URL:
 
 - **TypeScript:** `fetch(url)`.

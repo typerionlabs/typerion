@@ -15,7 +15,7 @@ export async function computePythonClosureDigest(
     if (pin.sha256 === undefined) {
       throw new PythonPackageError(
         'unlocked',
-        `The saved Python closure has no SHA-256 for ${name}. Re-resolve packages in the browser and save the notebook.`
+        `The saved Python packages have no SHA-256 for ${name}. Open the notebook in the browser to resolve its Python packages again, then save it.`
       );
     }
     entries.push([
@@ -41,7 +41,7 @@ export async function checkPythonClosureDigest(pins: ReadonlyMap<string, LockEnt
     if (pin.isRoot === true && pin.closureSha256?.toLowerCase() !== digest) {
       throw new PythonPackageError(
         'unlocked',
-        'The saved Python closure has a missing or mismatched digest. Re-resolve packages in the browser and save the notebook.'
+        'The saved Python packages have a missing or mismatched SHA-256. Open the notebook in the browser to resolve its Python packages again, then save it.'
       );
     }
   }

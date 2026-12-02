@@ -34,7 +34,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.typescriptImports,
     section: 'start',
     title: 'TypeScript imports',
-    summary: 'Connect controls to displays and reuse TypeScript values across cells and notebooks.',
+    summary: 'A gauge, a clock and charts that share TypeScript values across cells and notebooks.',
     load: () => import('#/notebooks/typescript-imports.typerion.md?raw')
   },
   {
@@ -42,7 +42,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.pythonImports,
     section: 'start',
     title: 'Python imports',
-    summary: 'Connect controls to displays and reuse Python values across cells and notebooks.',
+    summary: 'Roll a die, plot a week and share Python values with TypeScript.',
     load: () => import('#/notebooks/python-imports.typerion.md?raw')
   },
   {
@@ -50,7 +50,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.rImports,
     section: 'start',
     title: 'R imports',
-    summary: 'Connect controls to displays and reuse R values across cells and notebooks.',
+    summary: 'Fit a model in R and use it in another cell, with controls and charts.',
     load: () => import('#/notebooks/r-imports.typerion.md?raw')
   },
   {
@@ -58,7 +58,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.textCells,
     section: 'cells',
     title: 'Text cells',
-    summary: 'Combine Markdown, formulas and sources with values that follow your controls.',
+    summary: 'Show a slider’s values in Markdown text and formulas, with sources and notes.',
     load: () => import('#/notebooks/text-cells.typerion.md?raw')
   },
   {
@@ -66,7 +66,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.dataCells,
     section: 'cells',
     title: 'Data cells',
-    summary: 'Create a typed table and use its rows across languages.',
+    summary: 'A planet table shared by TypeScript, Python, R and SQL.',
     load: () => import('#/notebooks/data-cells.typerion.md?raw')
   },
   {
@@ -74,7 +74,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.sqlCells,
     section: 'cells',
     title: 'SQL cells',
-    summary: 'Query cell tables and filter the results with controls and chart picks.',
+    summary: 'Query mission tables and filter them with controls or a chart.',
     load: () => import('#/notebooks/sql-cells.typerion.md?raw')
   },
   {
@@ -82,14 +82,14 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.diagrams,
     section: 'cells',
     title: 'Diagrams',
-    summary: 'Write sequences and graphs as text, with labels that follow your data.',
+    summary: 'Mermaid and Graphviz diagrams with labels from a planet table.',
     load: () => import('#/notebooks/diagrams.typerion.md?raw')
   },
   {
     kind: 'notebook',
     ...CATALOG_ADDRESSES.files,
     section: 'cells',
-    title: 'Reader-selected files',
+    title: 'Your own files',
     summary: 'Read your own table, text or photo in the browser without uploading it.',
     load: () => import('#/notebooks/files.typerion.md?raw')
   },
@@ -98,7 +98,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.charts,
     section: 'cells',
     title: 'Charts',
-    summary: 'Use chart picks to filter data across TypeScript, Python, R and SQL.',
+    summary: 'Drag across a chart in one language to filter data in another.',
     load: () => import('#/notebooks/charts.typerion.md?raw')
   },
   {
@@ -106,8 +106,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.packages,
     section: 'packages',
     title: 'JavaScript packages',
-    summary:
-      'Load npm packages in TypeScript cells, use their results, and distinguish missing types from browser incompatibility.',
+    summary: 'Hash text, turn a 3D cube and draw a live axis with npm packages.',
     load: () => import('#/notebooks/packages.typerion.md?raw')
   },
   {
@@ -115,8 +114,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.pythonPackages,
     section: 'packages',
     title: 'Python packages',
-    summary:
-      'Load Python packages from Pyodide or PyPI, use their results, and check which packages can run in the browser.',
+    summary: 'Find Seattle’s wettest months and longest dry spell in 2025.',
     load: () => import('#/notebooks/python-packages.typerion.md?raw')
   },
   {
@@ -124,8 +122,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.rPackages,
     section: 'packages',
     title: 'R packages',
-    summary:
-      "Load R packages from webR's browser builds, use their results, and recognize when a required build is unavailable.",
+    summary: 'Group Seattle’s 2025 weather by weekday and kind.',
     load: () => import('#/notebooks/r-packages.typerion.md?raw')
   },
   {
@@ -159,7 +156,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.maps,
     section: 'chart-types',
     title: 'Maps',
-    summary: 'Compare mapped population estimates and combine picks from three maps in one SQL table.',
+    summary: 'Pick places on three maps to compare their population estimates in a table.',
     load: () => import('#/notebooks/maps.typerion.md?raw')
   },
   {
@@ -226,7 +223,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.frameworks,
     section: 'web',
     title: 'Web UI frameworks',
-    summary: 'Keep five views in sync as each reads and changes the same two values.',
+    summary: 'One slider and counter shared by React, the DOM, Vue, Solid and lit-html.',
     load: () => import('#/notebooks/frameworks.typerion.md?raw')
   },
   {
@@ -234,7 +231,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.graphics,
     section: 'web',
     title: 'Web graphics',
-    summary: 'Compare how four drawing APIs update a ring from one shared value.',
+    summary: 'One slider drives rings drawn with Canvas 2D, SVG, PixiJS and three.js.',
     load: () => import('#/notebooks/graphics.typerion.md?raw')
   }
 ];

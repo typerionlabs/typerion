@@ -4,7 +4,6 @@ import {recordedControlDescriptorsSchema} from '#/schemas/controls.ts';
 import {
   deferredRecordedFigureSchema,
   recordedDisplayValueSchema,
-  recordedHashSchema,
   recordedTableDisplaySchema
 } from '#/schemas/displays.ts';
 import {MAX_FRAME_HEIGHT} from '#/schemas/limits.ts';
@@ -16,6 +15,7 @@ import {
   MAX_LOG_ENTRIES,
   textSchema
 } from '#/schemas/outputValues.ts';
+import {recordedHashSchema} from '#/schemas/recordedAssets.ts';
 
 /*
  * Types.
@@ -129,7 +129,7 @@ export const recordedCellSnapshotSchema = createCellSchema(
 );
 
 const serializedDisplaySchema = v.variant('kind', [
-  v.pick(deferredRecordedFigureSchema, ['kind', 'hash', 'image']),
+  v.pick(deferredRecordedFigureSchema, ['kind', 'hash', 'image', 'native']),
   recordedTableDisplaySchema
 ]);
 
