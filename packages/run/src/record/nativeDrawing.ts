@@ -54,7 +54,7 @@ export async function recordNativeDrawing(
   readonly image: {readonly hash: string; readonly description: string} | undefined;
   readonly proofs: readonly DrawingProof[];
 }> {
-  const preview = await page.context().newPage();
+  const preview = await (page.context().browser() ?? page.context()).newPage();
   try {
     const captures = await RECORDED_DRAWING_APPEARANCES.reduce(
       async (previous, appearance) => {

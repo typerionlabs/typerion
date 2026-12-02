@@ -28,12 +28,11 @@ import {announce, Button, useIsHydrated} from '@typerionlabs/ui';
 import {useEffect, useEffectEvent, useRef, useState} from 'react';
 import type {CSSProperties, ReactEventHandler, ReactNode, RefObject} from 'react';
 
-import {DrawingPending} from '#/DrawingPending.tsx';
 import {readFrameTheme, subscribeToFrameTheme} from '#/lib/colorScheme.ts';
 import {HELD_OUTPUT, heldOutputStyles} from '#/lib/controlAnchors.ts';
 import {createNearScreenObserver} from '#/lib/nearScreen.ts';
 import type {LoadRecordedFigure} from '#/recordedFigures.ts';
-import {RecordedHeight} from '#/RecordedHeight.tsx';
+import {DrawingPending, RecordedHeight} from '#/RecordedHeight.tsx';
 import type {FrameSizing} from '#/RecordedHeight.tsx';
 import {useReservedHeight} from '#/useReservedHeight.ts';
 import {css} from '#styled-system/css/index.js';

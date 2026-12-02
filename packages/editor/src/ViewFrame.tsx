@@ -10,11 +10,10 @@ import {useMediaQuery} from '@typerionlabs/ui';
 import {useEffect, useEffectEvent, useRef, useState} from 'react';
 import type {ComponentProps, CSSProperties} from 'react';
 
-import {DrawingPending} from '#/DrawingPending.tsx';
 import {RunHint} from '#/EditorKeyboardHint.tsx';
 import {readFrameTheme} from '#/lib/colorScheme.ts';
 import {HELD_OUTPUT, heldOutputStyles} from '#/lib/controlAnchors.ts';
-import {RecordedHeight} from '#/RecordedHeight.tsx';
+import {DrawingPending, RecordedHeight} from '#/RecordedHeight.tsx';
 import type {FrameSizing} from '#/RecordedHeight.tsx';
 import type {PageText} from '#/runStates.ts';
 import {useReservedHeight} from '#/useReservedHeight.ts';
