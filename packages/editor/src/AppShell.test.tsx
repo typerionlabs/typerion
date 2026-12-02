@@ -203,7 +203,7 @@ test.each([{width: 1440, height: 960}, PHONE])(
   }
 );
 
-test('a first-visit sidebar stays closed until its button or lasting shortcut toggles the stored column', async () => {
+test('button and shortcut sidebar choices survive a fresh shell', async () => {
   await prepareShell(DESKTOP, 'closed');
   await moveMouse(AWAY_FROM_TOGGLE);
   const screen = await render(<ShellPage currentId={undefined} />);
@@ -211,10 +211,14 @@ test('a first-visit sidebar stays closed until its button or lasting shortcut to
   await expect.element(sidebar).not.toBeVisible();
   await screen.getByRole('button', {name: 'Show sidebar'}).click();
   await expect.element(sidebar).toBeVisible();
-  expect(localStorage.getItem(SIDEBAR_CHROME.storageKey)).toBe('open');
+  delete document.documentElement.dataset.sidebar;
+  await screen.rerender(<ShellPage key="reopened" currentId={undefined} />);
+  await expect.element(sidebar).toBeVisible();
   await userEvent.keyboard('{ControlOrMeta>}b{/ControlOrMeta}');
   await expect.element(sidebar).not.toBeVisible();
-  expect(localStorage.getItem(SIDEBAR_CHROME.storageKey)).toBe('closed');
+  delete document.documentElement.dataset.sidebar;
+  await screen.rerender(<ShellPage key="reclosed" currentId={undefined} />);
+  await expect.element(sidebar).not.toBeVisible();
 });
 
 test('opening a saved notebook retires the phone drawer across distinct route shells', async () => {
