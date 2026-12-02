@@ -212,6 +212,35 @@ describe('draft readiness', () => {
     });
   });
 
+  it('allows a completed failure after a source edit to keep its previous output', () => {
+    const cells = new Map(
+      settled.names.map(name => [name, {...IDLE_RUN, status: 'finished' as const, completedRevision: 1}])
+    );
+    const previous = {
+      ...observation,
+      admission: {...observation.admission!, scope: 'all' as const, previous: cells}
+    };
+    const edited = {
+      ...NO_RUN,
+      cells: new Map(cells).set('a', {...cells.get('a')!, outdated: 'code' as const}),
+      lastRunSignatureByCell: signatureByCell
+    };
+    const failed = applyRuntimeMessage(edited, {
+      channel: 'typerion-runtime',
+      type: 'cell-failed',
+      runId: 1,
+      name: 'a',
+      durationMs: 1,
+      error: 'Intentional failure'
+    });
+    expect(deriveDraftReadiness(previous, failed, 0, NO_DIAGRAMS).run).toMatchObject({
+      unrun: [],
+      failed: ['a'],
+      hasSourceChanges: false
+    });
+    expect(deriveDraftReadiness(previous, failed, 1, NO_DIAGRAMS).run.hasSourceChanges).toBe(false);
+  });
+
   it('does not treat output retained across runtime replacement as a new execution', () => {
     const old = {...IDLE_RUN, status: 'finished' as const, completedRevision: 1};
     const run = {...NO_RUN, cells: new Map([['a', old]]), lastRunSignatureByCell: signatureByCell};

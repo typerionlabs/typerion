@@ -29,6 +29,7 @@ const PHONE = {width: 390, height: 844};
 const FIRST_EDITOR = '.cm-content[aria-label="Source of cell cell-1"]';
 const TITLE_FIELD = 'textarea[aria-label="Title"]';
 const EDITOR_READY_MS = 10_000;
+const DOUBLE_CLICK_GAP_MS = 150;
 
 /*
  * Tests.
@@ -496,7 +497,9 @@ test('a double click on New notebook creates only one notebook across navigation
   const host: EditorHost = {...createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'}), store};
   host.navigate(host.paths.home);
   const screen = await render(<DraftRoute host={host} />);
-  await userEvent.dblClick(screen.getByRole('button', {name: 'New notebook'}).first(), {delay: 150});
+  await userEvent.dblClick(screen.getByRole('button', {name: 'New notebook'}).first(), {
+    delay: DOUBLE_CLICK_GAP_MS
+  });
   await waitForFirstEditor();
   expect(create).toHaveBeenCalledTimes(1);
   expect(await store.list()).toHaveLength(1);

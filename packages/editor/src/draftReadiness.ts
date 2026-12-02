@@ -79,7 +79,6 @@ export function deriveDraftReadiness(
   let hasSourceChanges = hasProgramChanges;
   for (const name of names) {
     const cell = run.cells.get(name);
-    hasSourceChanges ||= cell?.outdated !== undefined;
     switch (readStatus(name, cell, run, currentAdmission, result)) {
       case 'running':
         running.push(name);
@@ -92,6 +91,7 @@ export function deriveDraftReadiness(
         break;
       case 'idle':
         unrun.push(name);
+        hasSourceChanges ||= cell?.status === 'finished' && cell.outdated !== undefined;
         break;
       case 'finished':
         break;
