@@ -2,6 +2,7 @@ import {readFile} from 'node:fs/promises';
 
 import {createCompileTools} from '#/compileTools.ts';
 import type {CompileTools} from '#/compileTools.ts';
+import {createScientificPythonTypes} from '#/scientificPythonTypes.ts';
 import {loadTsrsChecker} from '#/tsrsChecker.ts';
 
 /*
@@ -11,6 +12,8 @@ import {loadTsrsChecker} from '#/tsrsChecker.ts';
 export type LoadOptions = {
   /** How npm packages' declarations are fetched from esm.sh. Node's own `fetch` by default. */
   readonly fetch?: typeof fetch;
+  /** Adds pinned pandas and NumPy declarations without changing browser defaults. */
+  readonly pythonPackageTypes?: 'scientific';
 };
 
 /*
@@ -26,8 +29,18 @@ const TSRS_WASM_URL = new URL('./vendor/tsrs/tsrs.wasm', import.meta.url);
  */
 export async function loadCompileTools(options: LoadOptions = {}): Promise<CompileTools> {
   const checker = await loadTsrsChecker(await readFile(TSRS_WASM_URL));
-  return createCompileTools(checker, options.fetch ?? fetch, async () => {
-    const {loadPythonChecker} = await import('#/pythonChecker/pythonChecker.ts');
-    return loadPythonChecker(await readFile(new URL('./vendor/ty/ty.wasm', import.meta.url)));
-  });
+  return createCompileTools(
+    checker,
+    options.fetch ?? fetch,
+    async () => {
+      // A static import would also load Python's analyzer chunk for notebooks in other languages.
+      const {loadPythonChecker} = await import('#/pythonChecker/pythonChecker.ts');
+      return loadPythonChecker(await readFile(new URL('./vendor/ty/ty.wasm', import.meta.url)));
+    },
+    undefined,
+    undefined,
+    options.pythonPackageTypes === 'scientific'
+      ? createScientificPythonTypes(options.fetch ?? fetch)
+      : undefined
+  );
 }

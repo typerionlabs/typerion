@@ -1,0 +1,33 @@
+pandas and NumPy checker types
+
+The CLI and hosted agent compiler opt into this pack. Browser compilers do not load it.
+The files are type-checker inputs only. They are never imported into a Python runtime.
+
+NumPy 2.4.6, BSD-3-Clause with the accompanying permissive component notices:
+https://cdn.jsdelivr.net/pyodide/v314.0.7/full/numpy-2.4.6-cp314-cp314-pyemscripten_2026_0_wasm32.whl
+SHA-256: a292c1f5d7d8a2208cd5e94fc467604c131cabcd2fc14fed6eefde121e7fabdf
+This exactly matches the NumPy wheel in the pinned Pyodide 314.0.7 catalog.
+
+pandas-stubs 3.0.5.260914, BSD-3-Clause:
+https://files.pythonhosted.org/packages/9a/cb/5ad79e02a556cc23fed5816de0109fa8af660c66cfa5f4af74c3e8d4cd26/pandas_stubs-3.0.5.260914-py3-none-any.whl
+SHA-256: 39a1300c5c5c55fdf609e3476805decce5d5015539a4dcb683449f8feaeee2fb
+This maintained release targets pandas 3.0, matching the pinned runtime's 3.0.2 line.
+It was tested upstream against 3.0.5, not 3.0.2. Its public API types are deliberately
+narrower than some runtime behavior and do not track DataFrame column names or array shapes.
+https://pypi.org/project/pandas-stubs/3.0.5.260914/
+
+Extraction: verify each wheel's SHA-256, then retain every .py, .pyi and /py.typed
+entry outside .dist-info. Preserve archive entry paths and UTF-8 text without edits.
+NumPy contributes 329 files and 4,773,498 UTF-8 bytes. pandas-stubs contributes
+185 files and 813,177 UTF-8 bytes. Stub-only paths retain the pandas-stubs prefix
+for PEP 561 resolution. No compiled extension, runtime wheel, or executable ships here.
+
+Serialization: a JSON object mapping archive paths to text, NumPy entries first,
+then pandas-stubs, in archive order. Encode UTF-8 with non-ASCII characters intact,
+no indentation, and separators ',' and ':'. Gzip at level 9 with mtime 0.
+pandas-numpy.json.gz: 1,151,536 bytes
+SHA-256: 05b6057c931921baedd37e9d0cc2c61b5badc2c7bdcd13a29b9a69860663518f
+Expanded JSON: 5,845,415 bytes. The separate LICENSES file retains all wheel notices.
+
+Refresh this pack with the Pyodide pin. Compare diagnostics on every Python library
+notebook and on invalid pandas and NumPy calls under both Node and Bun before updating.

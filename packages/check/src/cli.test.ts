@@ -76,6 +76,24 @@ describe('typerion-check', () => {
     ]);
   });
 
+  it.each([
+    {name: 'Node', executable: process.execPath},
+    {name: 'Bun', executable: 'bun'}
+  ])('reports pandas and NumPy API errors without executing cells under $name', async ({executable}) => {
+    const checked = await runFile(
+      executable,
+      [CLI, 'scientific-errors.typerion.md', '--json'],
+      fileURLToPath(FIXTURES)
+    );
+    expect(checked.code).toBe(1);
+    expect(checked.stderr).toBe('');
+    expect(JSON.parse(checked.stdout)).toMatchObject([
+      {cell: 'frame', line: 3, language: 'py', severity: 'error'},
+      {cell: 'array', line: 2, language: 'py', severity: 'error'},
+      {cell: 'function', line: 2, language: 'py', severity: 'error'}
+    ]);
+  });
+
   it('rejects a table cell’s readout without its own view shell', async () => {
     const directory = mkdtempSync(join(tmpdir(), 'typerion-view-check-'));
     const file = join(directory, 'mortgage.typerion.md');

@@ -33,19 +33,27 @@ const NATIVE_FILES = [
   'vendor/ty/SOURCE'
 ] as const;
 
+const SCIENTIFIC_TYPE_FILES = [
+  'vendor/python-types/pandas-numpy.json.gz',
+  'vendor/python-types/LICENSES',
+  'vendor/python-types/SOURCE'
+] as const;
+
 /*
  * Helpers.
  */
 
-/** A build plugin that writes every native file beside the bundle, at the path it has here. */
-export function copyNativeCompilers(): {
+/** A build plugin that ships each selected checker's files, licenses and source pins beside its bundle. */
+export function copyNativeCompilers(options: {readonly pythonPackageTypes?: 'scientific'} = {}): {
   readonly name: string;
   readonly generateBundle: (this: AssetEmitter) => void;
 } {
+  const files =
+    options.pythonPackageTypes === 'scientific' ? [...NATIVE_FILES, ...SCIENTIFIC_TYPE_FILES] : NATIVE_FILES;
   return {
     name: 'copy-native-compilers',
     generateBundle() {
-      for (const fileName of NATIVE_FILES) {
+      for (const fileName of files) {
         this.emitFile({type: 'asset', fileName, source: readFileSync(new URL(fileName, import.meta.url))});
       }
     }
