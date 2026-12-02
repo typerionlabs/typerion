@@ -128,6 +128,11 @@ After a source edit, quick fixes disappear from both surfaces until a fresh chec
 Source-location buttons include their visible line and column in their accessible name.
 Missing HTML views use the same remedy during checking and running.
 
+`checkStopsRun` in the compiler owns the execution decision. Placed cell diagnostics retain it as
+`isRunStopping` before dropping compiler-only display codes. Only run-stopping findings use error
+status styling or mark an output as needing errors fixed. Advisory findings remain visible to
+authors with a muted notice count. A failed execution still takes precedence over advice.
+
 Observable-style two-argument calls to the built-in `slider` remain type errors. The diagnostic shows
 `slider({min: 0, max: 100, value: 50})`. Its quick fix converts a two-item range and an options object
 only when the starting `value` is explicit and the rewrite preserves the authored options. It does not

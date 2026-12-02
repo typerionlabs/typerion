@@ -71,3 +71,15 @@ test('only a checker that answered with an error crashed, and one that never ans
     'The checker stopped unexpectedly.'
   );
 });
+
+test('author advice is quiet and only run-stopping problems enter the error count', () => {
+  const advice = {...TYPE_ERROR, isRunStopping: false};
+  expect(computeCheckLine(CHECKED, undefined, [advice], 'ready')).toMatchObject({
+    heard: '1 notice',
+    tone: 'muted'
+  });
+  expect(computeCheckLine(CHECKED, undefined, [advice, TYPE_ERROR], 'ready')).toMatchObject({
+    heard: '1 type error',
+    tone: 'error'
+  });
+});
