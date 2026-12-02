@@ -94,3 +94,49 @@ test.each(['cached', 'missing'] as const)(
     }
   }
 );
+
+test.each(['denied', 'revoked'] as const)(
+  'a %s snapshot cannot expose private notebook content',
+  admission => {
+    const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+    const store = {
+      ...base.store,
+      draftSnapshotKey: 'private-pending-paint',
+      snapshotAdmissionScript: '(() => localStorage.getItem("pending-admission") === "allowed")'
+    };
+    const key = computeDraftHeadingKey(store, SAMPLE_ID)!;
+    const query = new QueryClient();
+    const container = document.createElement('div');
+    onTestFinished(() => {
+      container.remove();
+      query.clear();
+      sessionStorage.removeItem(key);
+      sessionStorage.removeItem(`${key}:cells`);
+      localStorage.removeItem('pending-admission');
+    });
+    sessionStorage.setItem(key, JSON.stringify({title: TITLE, summary: 'Private summary'}));
+    sessionStorage.setItem(`${key}:cells`, `<article>${SOURCE}</article>`);
+    localStorage.setItem('pending-admission', admission === 'denied' ? 'denied' : 'allowed');
+    container.innerHTML = renderToString(
+      <AppProvider host={{...base, store}} queryClient={query}>
+        <DraftPending notebookId={SAMPLE_ID} store={store} />
+      </AppProvider>
+    );
+    expect(container.textContent?.replace(container.querySelector('script')!.textContent, '')).not.toContain(
+      TITLE
+    );
+    const script = document.createElement('script');
+    script.textContent = container.querySelector('script')!.textContent;
+    container.querySelector('script')!.remove();
+    document.body.append(container);
+    container.append(script);
+    if (admission === 'revoked') {
+      expect(container.querySelector('h1')!.textContent).toBe(TITLE);
+      expect(container.querySelector('[data-pending-cells]')!.textContent).toContain(SOURCE);
+      localStorage.setItem('pending-admission', 'denied');
+      window.dispatchEvent(new StorageEvent('storage', {key: 'pending-admission'}));
+    }
+    expect(container.querySelector('h1')!.textContent).not.toContain(TITLE);
+    expect(container.querySelector('[data-pending-cells]')!.textContent).not.toContain(SOURCE);
+  }
+);

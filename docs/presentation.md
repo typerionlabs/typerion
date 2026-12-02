@@ -9,6 +9,17 @@ The article loader resolves only its record's saved-image URLs and includes them
 Saved figures still paint before hydration. The library-wide URL index loads only while preparing
 a route, not while hydrating the article. Client navigation uses the router's existing intent preload.
 
+## Private browser presentation
+
+Hosts with private browser data supply `NotebookStore.snapshotAdmissionScript`, a self-contained
+expression returning `(notebookId?: string) => boolean`, and the equivalent `readCanPaintSnapshot`
+callback. The inline sidebar and pending-draft painters check admission before reading storage.
+Storage and page-restoration events revoke an already-painted snapshot when admission closes.
+The host owns identity, item ownership and session proof. Core has no account policy.
+
+The server and first hydrated render use request data only. Browser heading and cell snapshots
+paint in the inline presentation island, then hydrated pending views may read admitted snapshots.
+
 ## Shared disclosure and information controls
 
 `DisclosureRow` contains a `Button`, an optional leading glyph, a filling label and a state chevron.

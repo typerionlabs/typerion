@@ -177,6 +177,9 @@ export type NotebookStore = {
   readonly keptListStorageKey?: string;
   /** Stable, owner-scoped namespace for this tab's heading and cell snapshots. */
   readonly draftSnapshotKey?: string;
+  /** A self-contained expression yielding the synchronous admission check for presentation reads. */
+  readonly snapshotAdmissionScript?: string;
+  readonly readCanPaintSnapshot?: (id?: string) => boolean;
   /**
    * Calls `onChange` when notebooks or creation availability change in this tab or another, with the
    * change when the store knows which notebook changed and to what. Returns how to stop.

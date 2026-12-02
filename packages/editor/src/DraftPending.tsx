@@ -22,6 +22,7 @@ import {
 } from '#/lib/draftHeading.ts';
 import type {DraftHeading} from '#/lib/draftHeading.ts';
 import {isOwnedNotebookListCache} from '#/lib/notebookList.ts';
+import {watchSnapshotAccess} from '#/lib/snapshotAccess.ts';
 import {PageFrame} from '#/PageFrame.tsx';
 import {pageHeading} from '#/PageHeading.tsx';
 import {computeSaveTimePainterScript, SaveStatus} from '#/SaveStatus.tsx';
@@ -91,16 +92,15 @@ export function DraftPending({
     entry => entry.store === store && entry.edit(notebookId) === pathname
   );
   const snapshotKey = computeDraftHeadingKey(store, notebookId);
-  const snapshot = readDraftHeading(snapshotKey);
+  const presentation = readPendingPresentation(store, notebookId, snapshotKey, {isHydrated});
   const summary =
     group?.initialNotebooks?.find(entry => entry.id === notebookId) ??
     (isHydrated ? store.readKeptList().find(entry => entry.id === notebookId) : undefined);
-  const title = notebook?.title ?? snapshot?.title ?? summary?.title;
-  const description = notebook?.summary ?? snapshot?.summary;
+  const {title, description} = computePendingHeading(notebook, presentation.heading, summary);
   const pendingLabel = title === undefined ? 'Opening notebook' : undefined;
   const markup = {__html: computeTitleMarkup(title)};
   const summaryMarkup = {__html: escapePendingMarkup(description ?? '')};
-  const cellsMarkup = {__html: readDraftCells(snapshotKey)};
+  const cellsMarkup = {__html: presentation.cells};
   // A streamed heading can paint before the trailing script restores its cells.
   const hasPendingSnapshot =
     !isHydrated &&
@@ -192,7 +192,7 @@ export function DraftPending({
         </div>
       </PageFrame>
       {hasPendingSnapshot && (
-        <Script>{`(${paintKeptTitle.toString()})(${config}, ${isOwnedNotebookListCache.toString()}, ${findKeptSummary.toString()}, ${HEADING_READER}, ${SAVE_TIME_PAINTER}, ${CELLS_READER});`}</Script>
+        <Script>{`(${paintKeptTitle.toString()})(${config}, ${isOwnedNotebookListCache.toString()}, ${findKeptSummary.toString()}, ${HEADING_READER}, ${SAVE_TIME_PAINTER}, ${CELLS_READER}, ${watchSnapshotAccess.toString()}, ${computePendingHeading.toString()}, ${store.snapshotAdmissionScript ?? 'undefined'});`}</Script>
       )}
     </div>
   );
@@ -278,24 +278,43 @@ function paintKeptTitle(
   findSummary: typeof findKeptSummary,
   readHeading: (key: string | undefined) => DraftHeading | undefined,
   paintTime: (root: HTMLElement | null, editedAt: number | undefined) => void,
-  readCells: typeof readDraftCells
+  readCells: typeof readDraftCells,
+  watchAccess: typeof watchSnapshotAccess,
+  computeHeading: typeof computePendingHeading,
+  admit: (id?: string) => boolean = () => true
 ): void {
-  const snapshot = readHeading(snapshotKey);
-  const summary = readListedSummary();
-  const title = snapshot?.title ?? summary?.title;
   const root = document.getElementById(pendingId);
   if (root === null) {
     return;
   }
+  if (!admit(notebookId)) {
+    root.removeAttribute('data-snapshot-pending');
+    return;
+  }
+  const snapshot = readHeading(snapshotKey);
+  const summary = readListedSummary();
+  const {title, description} = computeHeading(undefined, snapshot, summary);
   const cells = root.querySelector('[data-pending-cells]');
   if (cells !== null) {
     cells.innerHTML = readCells(snapshotKey);
   }
   if (title !== undefined) {
-    paintHeading(root, title, snapshot?.summary);
+    paintHeading(root, title, description);
     paintTime(root, summary?.editedAt);
   }
   root.removeAttribute('data-snapshot-pending');
+  watchAccess(
+    root,
+    () => admit(notebookId),
+    () => {
+      root.style.visibility = 'hidden';
+      for (const element of root.querySelectorAll(
+        '[data-pending-cells], [data-pending-title], [data-pending-summary]'
+      )) {
+        element.replaceChildren();
+      }
+    }
+  );
 
   /** @sideEffect Paints the known text without interpreting notebook metadata as HTML. */
   function paintHeading(element: HTMLElement, heading: string, description: string | undefined): void {
@@ -349,4 +368,27 @@ function findKeptSummary(entries: unknown, notebookId: string): KeptSummary | un
     }
     return undefined;
   }
+}
+
+function readPendingPresentation(
+  store: NotebookStore,
+  notebookId: string,
+  key: string | undefined,
+  {isHydrated}: {readonly isHydrated: boolean}
+): {heading: DraftHeading | undefined; cells: string} {
+  if (!isHydrated || store.readCanPaintSnapshot?.(notebookId) === false) {
+    return {heading: undefined, cells: ''};
+  }
+  return {heading: readDraftHeading(key), cells: readDraftCells(key)};
+}
+
+function computePendingHeading(
+  notebook: {readonly title: string; readonly summary: string} | undefined,
+  snapshot: DraftHeading | undefined,
+  summary: KeptSummary | undefined
+) {
+  return {
+    title: notebook?.title ?? snapshot?.title ?? summary?.title,
+    description: notebook?.summary ?? snapshot?.summary
+  };
 }

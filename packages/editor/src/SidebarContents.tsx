@@ -17,6 +17,7 @@ import type {KeyboardEvent, ReactNode, RefObject} from 'react';
 
 import {useApp} from '#/AppProvider.tsx';
 import {computeNotebookListFailure, isOwnedNotebookListCache} from '#/lib/notebookList.ts';
+import {watchSnapshotAccess} from '#/lib/snapshotAccess.ts';
 import type {NotebookMenuProps} from '#/NotebookMenu.tsx';
 import {OpenNotebookButton} from '#/OpenNotebookRow.tsx';
 import {SettingsCorner} from '#/SettingsCorner.tsx';
@@ -432,22 +433,25 @@ function GroupedNotebookList({
               </li>
             </template>
             <Script>
-              {computeGroupSnapshotScript({
-                storageKey,
-                listId,
-                templateId,
-                sectionId,
-                currentId: selectedId,
-                editPath,
-                marker: PATH_ID_MARKER,
-                ownerKey: group.ownerKey,
-                hideWhenEmpty: group.hideWhenEmpty === true,
-                statusClasses: {
-                  accent: statusDot({tone: 'accent'}),
-                  warning: statusDot({tone: 'warning'}),
-                  muted: statusDot({tone: 'muted'})
-                }
-              })}
+              {computeGroupSnapshotScript(
+                {
+                  storageKey,
+                  listId,
+                  templateId,
+                  sectionId,
+                  currentId: selectedId,
+                  editPath,
+                  marker: PATH_ID_MARKER,
+                  ownerKey: group.ownerKey,
+                  hideWhenEmpty: group.hideWhenEmpty === true,
+                  statusClasses: {
+                    accent: statusDot({tone: 'accent'}),
+                    warning: statusDot({tone: 'warning'}),
+                    muted: statusDot({tone: 'muted'})
+                  }
+                },
+                group.store.snapshotAdmissionScript
+              )}
             </Script>
           </>
         )}
@@ -790,12 +794,12 @@ function drawSnapshotRows(
   }
 }
 
-function computeGroupSnapshotScript(config: GroupSnapshotConfig): string {
+function computeGroupSnapshotScript(config: GroupSnapshotConfig, admissionScript?: string): string {
   const serialized = JSON.stringify(config)
     .replaceAll('<', '\\u003c')
     .replaceAll('\u2028', '\\u2028')
     .replaceAll('\u2029', '\\u2029');
-  return `(${drawGroupSnapshotRows.toString()})(${serialized}, ${drawSnapshotRows.toString()}, ${describeNotebookTitle.toString()}, ${checkIsSnapshotSummary.toString()}, ${readGroupSnapshotRows.toString()}, ${isOwnedNotebookListCache.toString()}, ${decorateGroupSnapshotRow.toString()}, ${checkIsSnapshotStatus.toString()});`;
+  return `(${drawGroupSnapshotRows.toString()})(${serialized}, ${drawSnapshotRows.toString()}, ${describeNotebookTitle.toString()}, ${checkIsSnapshotSummary.toString()}, ${readGroupSnapshotRows.toString()}, ${isOwnedNotebookListCache.toString()}, ${decorateGroupSnapshotRow.toString()}, ${checkIsSnapshotStatus.toString()}, ${watchSnapshotAccess.toString()}, ${admissionScript ?? 'undefined'});`;
 }
 
 /** @sideEffect Paints only the cache belonging to this group. */
@@ -807,9 +811,16 @@ function drawGroupSnapshotRows(
   readRows: typeof readGroupSnapshotRows,
   checkCache: typeof isOwnedNotebookListCache,
   decorateRow: typeof decorateGroupSnapshotRow,
-  checkStatus: typeof checkIsSnapshotStatus
+  checkStatus: typeof checkIsSnapshotStatus,
+  watchAccess: typeof watchSnapshotAccess,
+  admit: (id?: string) => boolean = () => true
 ): void {
-  const summaries = readRows(config, checkCache)?.filter(checkSummary);
+  if (!admit()) {
+    return;
+  }
+  const summaries = readRows(config, checkCache)?.filter(
+    (value): value is NotebookSummary => checkSummary(value) && admit(value.id)
+  );
   if (summaries === undefined) {
     return;
   }
@@ -825,6 +836,11 @@ function drawGroupSnapshotRows(
   if (config.hideWhenEmpty && summaries.length > 0) {
     section.hidden = false;
   }
+  watchAccess(
+    list,
+    () => admit() && summaries.every(summary => admit(summary.id)),
+    () => list.replaceChildren()
+  );
 }
 
 /** @sideEffect Reads only the cache belonging to the group's current owner. */
