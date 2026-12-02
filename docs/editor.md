@@ -18,6 +18,10 @@ frame tokens and meet its top edge with square joins. Cells with visible source 
 above the card in CSS, shared by server paint, reader islands and live pages, including older records.
 Fragment scrolling leaves room for the badge below the page bar.
 
+Hosts may supply `EditorHost.paths.resolveHome` to choose the sidebar logo's destination at ordinary
+activation, including Enter. Its rendered `href` stays `paths.home`, as do native new-tab visits.
+Direct home navigation and other home links never call the resolver.
+
 ## Keyboard shortcuts
 
 The sidebar corner menu opens Keyboard shortcuts beside Settings, not in each notebook's menu.
