@@ -102,6 +102,14 @@ statuses outside buttons put the slot after the words, keeping their leading edg
 content. Indicators swap without moving the label or neighboring controls.
 The caller owns the words and announcement. Use `Button`'s `isPending` for ordinary action progress.
 
+## Floating notices
+
+`spacing.floating.mainCenter` centers viewport-level notices on the main area. The shell sets
+`--main-area-start` on the document only while a sidebar is docked, using its current `--sidebar-width`.
+Closed, peeked and phone sidebars leave it unset. Pages without a shell center on the window.
+Navigation progress, code-load recovery and Vim status panels share this position without reserving
+page space.
+
 ## Copy blocks
 
 `CopyBlock` shows selectable text with a quiet copy button. Every block uses the same button treatment.
