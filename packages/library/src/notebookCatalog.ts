@@ -159,7 +159,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.maps,
     section: 'chart-types',
     title: 'Maps',
-    summary: 'Compare mapped population estimates and combine picks from three maps in one SQL table.',
+    summary: 'Pick places on three maps to compare their population estimates in a table.',
     load: () => import('#/notebooks/maps.typerion.md?raw')
   },
   {
