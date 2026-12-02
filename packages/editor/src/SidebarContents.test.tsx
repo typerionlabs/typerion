@@ -37,6 +37,23 @@ const DOUBLE_CLICK_GAP_MS = 150;
 
 beforeEach(resetBrowserStore);
 
+test('the sidebar logo resolves home at activation while keeping its native address', async () => {
+  await prepareSidebar();
+  const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const destination = {href: '/examples'};
+  const host = {...base, paths: {...base.paths, resolveHome: () => destination.href}};
+  const screen = await render(<Route host={host} />);
+  const logo = screen.getByRole('link', {name: 'Typerion', exact: true});
+  await expect.element(logo).toHaveAttribute('href', '/');
+  await logo.click();
+  await expect.element(screen.getByRole('heading', {name: '/examples', exact: true})).toBeVisible();
+  destination.href = '/constants';
+  logo.element().focus();
+  await userEvent.keyboard('{Enter}');
+  await expect.element(screen.getByRole('heading', {name: '/constants', exact: true})).toBeVisible();
+  await expect.element(logo).toHaveAttribute('href', '/');
+});
+
 test('Escape returns keyboard focus to a grouped row menu whose idle control is hidden', async () => {
   await prepareSidebar();
   const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
