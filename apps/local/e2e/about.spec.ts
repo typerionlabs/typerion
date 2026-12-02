@@ -19,6 +19,9 @@ test('About opens from the shared settings menu and shows a read-only notebook',
   await expect(page.getByRole('button', {name: /^(Edit a copy|Download|Publish|History|Run)$/})).toHaveCount(
     0
   );
+  const title = await page.locator('h1').boundingBox();
+  const prose = await page.locator('[data-reader-section] p').first().boundingBox();
+  expect(Math.abs(title!.x - prose!.x)).toBeLessThanOrEqual(1);
   await page.goto('/about#privacy');
   await expect(page.locator('#privacy')).toBeInViewport();
   await page.goto('/about#terms');
