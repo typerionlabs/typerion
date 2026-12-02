@@ -150,6 +150,59 @@ test.each([DESKTOP, PHONE])(
   }
 );
 
+test.each([{width: 1440, height: 960}, PHONE])(
+  'floating navigation centers on the main area through sidebar changes at $width px',
+  async viewport => {
+    await prepareShell(viewport, 'closed');
+    await moveMouse(AWAY_FROM_TOGGLE);
+    const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+    const screen = await render(
+      <AppProvider host={host} queryClient={new QueryClient()}>
+        <AppShell currentId={undefined}>
+          <NavigationPending />
+        </AppShell>
+      </AppProvider>
+    );
+    const progress = screen.getByRole('status', {name: 'Loading…', exact: true});
+    await expect.element(progress).toHaveTextContent('Loading…');
+    const readDrift = (): number => {
+      const notice = progress.element().getBoundingClientRect();
+      const main = screen.getByRole('main').element().getBoundingClientRect();
+      return Math.abs(notice.x + notice.width / 2 - (main.x + main.width / 2));
+    };
+    await expect.poll(readDrift).toBeLessThanOrEqual(1);
+    const show = screen.getByRole('button', {name: 'Show sidebar', exact: true});
+    if (viewport !== PHONE) {
+      await userEvent.hover(show);
+      await expect.element(document.documentElement).toHaveAttribute('data-sidebar-peek', '');
+      await expect.poll(readDrift).toBeLessThanOrEqual(1);
+    }
+    await show.click();
+    await expect.poll(readDrift).toBeLessThanOrEqual(1);
+    if (viewport === PHONE) {
+      await expect.element(screen.getByRole('dialog', {name: 'Your notebooks'})).toBeVisible();
+      const notice = progress.element().getBoundingClientRect();
+      expect(Math.abs(notice.x + notice.width / 2 - innerWidth / 2)).toBeLessThanOrEqual(1);
+      await userEvent.keyboard('{Escape}');
+      await expect.element(screen.getByRole('dialog', {name: 'Your notebooks'})).not.toBeInTheDocument();
+    } else {
+      const resize = screen.getByRole('separator', {name: 'Resize sidebar'});
+      resize.element().focus();
+      for (const [key, width] of [
+        ['{End}', '420'],
+        ['{Home}', '232']
+      ] as const) {
+        await userEvent.keyboard(key);
+        await expect.element(resize).toHaveAttribute('aria-valuenow', width);
+        await expect.poll(readDrift).toBeLessThanOrEqual(1);
+      }
+      await userEvent.keyboard('{ControlOrMeta>}b{/ControlOrMeta}');
+    }
+    await expect.element(show).toBeVisible();
+    await expect.poll(readDrift).toBeLessThanOrEqual(1);
+  }
+);
+
 test('a first-visit sidebar stays closed until its button or lasting shortcut toggles the stored column', async () => {
   await prepareShell(DESKTOP, 'closed');
   await moveMouse(AWAY_FROM_TOGGLE);
@@ -670,6 +723,7 @@ async function prepareShell(
 ): Promise<void> {
   const previous = localStorage.getItem(SIDEBAR_CHROME.storageKey);
   const previousChoice = document.documentElement.dataset.sidebar;
+  const previousWidth = document.documentElement.style.getPropertyValue('--sidebar-width');
   const previousViewport = {width: window.innerWidth, height: window.innerHeight};
   onTestFinished(async () => {
     if (previous === null) {
@@ -682,6 +736,7 @@ async function prepareShell(
     } else {
       document.documentElement.dataset.sidebar = previousChoice;
     }
+    document.documentElement.style.setProperty('--sidebar-width', previousWidth);
     await page.viewport(previousViewport.width, previousViewport.height);
   });
   localStorage.setItem(SIDEBAR_CHROME.storageKey, choice);

@@ -33,7 +33,7 @@ test.each(['cached', 'missing'] as const)(
       notebookGroups: [
         {
           key: 'local',
-          label: 'Notebooks',
+          label: 'Browser',
           store,
           edit: base.paths.edit,
           ownerKey: undefined,

@@ -670,7 +670,11 @@ export const semanticTokens = defineSemanticTokens({
       gap: {value: '{spacing.2}'},
       titleGap: {value: '{spacing.1}'}
     },
-    floating: {gap: {value: '{spacing.2}'}},
+    floating: {
+      gap: {value: '{spacing.2}'},
+      // The shell supplies only a docked sidebar's width. Drawers and peeks leave the window's center.
+      mainCenter: {value: 'calc({spacing.pct50} + var(--main-area-start, 0px) / 2)'}
+    },
     control: {
       gap: {value: '{spacing.1.5}'},
       inline: {DEFAULT: {value: '{spacing.3}'}, sm: {value: '{spacing.2.4}'}},
