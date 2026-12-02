@@ -1,7 +1,7 @@
 ---
 typerion: 1
 title: "Python packages"
-summary: "Load Python packages from Pyodide or PyPI, use their results, and check which packages can run in the browser."
+summary: "Find Seattle’s wettest months and longest dry spell in 2025."
 preview: "months"
 ---
 
@@ -386,8 +386,7 @@ day,high,rain,kind
 
 `pandas` and Matplotlib come from Pyodide, the Python distribution that runs these cells in the browser.
 
-The `months` cell groups rainfall by month and draws the three largest totals with `chart(figure)`.
-It exports those totals as `wettest` for the YAML summary below.
+The `months` cell groups rainfall by month and draws the three largest totals.
 
 ```python {#months read="code output"}
 import pandas as pd
@@ -443,8 +442,7 @@ PyYAML is one example of a project whose name differs from its module name:
 `import yaml` loads the module supplied by that project.
 Pyodide's package catalog maps `yaml` to PyYAML, so this import needs no extra setup.
 
-The `summary` cell combines `wettest` from `months` and `dry_spell` from `spell`.
-`yaml.safe_dump` formats them as YAML.
+
 
 ```python {#summary read="code output"}
 import yaml
@@ -462,7 +460,6 @@ For other packages, the PyPI release needs a pure-Python wheel.
 PyTorch has neither a Pyodide build nor a pure-Python wheel, so it cannot load here.
 
 To inspect the error, type `import torch` in a Python code cell in your copy.
-The editor marks the import before you run it and explains why the package cannot run in the browser.
 
 <!-- cell rules -->
 ## Version pins

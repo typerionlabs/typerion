@@ -114,8 +114,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.pythonPackages,
     section: 'packages',
     title: 'Python packages',
-    summary:
-      'Load Python packages from Pyodide or PyPI, use their results, and check which packages can run in the browser.',
+    summary: 'Find Seattle’s wettest months and longest dry spell in 2025.',
     load: () => import('#/notebooks/python-packages.typerion.md?raw')
   },
   {
