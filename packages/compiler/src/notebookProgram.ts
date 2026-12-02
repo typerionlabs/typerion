@@ -1,5 +1,5 @@
 import type {Cell, RCell} from '@typerionlabs/format';
-import {readPythonExports, listRExports, R_ONLY} from '@typerionlabs/format/cells';
+import {LANGUAGE_SYNTAX, R_ONLY} from '@typerionlabs/format/cells';
 
 import {BUILT_IN_MODULE_TYPES} from '#/builtInModules.ts';
 import {compileDataCell} from '#/dataCells.ts';
@@ -449,10 +449,7 @@ function computeSharedModule(
     cell.language === 'r'
       ? readRTypes(cell)
       : narrowPythonChoiceTypes(cell.source, pythonTypes?.get(cell.name) ?? EMPTY_SHARED_TYPES);
-  const exports =
-    cell.language === 'r'
-      ? {names: listRExports(cell.source), isDynamic: false}
-      : readPythonExports(cell.source);
+  const exports = LANGUAGE_SYNTAX[cell.language].readSharedExports(cell.source);
   const exported = exports.names;
   const readIsCode = (name: string): boolean =>
     typeByName.get(name) === R_ONLY || definitions?.get(name)?.isCode === true;

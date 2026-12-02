@@ -7,11 +7,8 @@ import {
   findMissingNameImport,
   readMissingName,
   listPythonCellImports,
-  listPythonExports,
-  listRExports,
   listPythonNotebookImports,
-  listRCellImports,
-  listRNotebookImports,
+  LANGUAGE_SYNTAX,
   listTypeScriptImports
 } from '@typerionlabs/format/cells';
 import {escapeRegExp} from '@typerionlabs/format/reg-exp';
@@ -631,19 +628,7 @@ async function listSourceImports(
   const native: NotebookSourceImport[] = [];
   const namesAbove: string[] = [];
   for (const cell of notebook.cells) {
-    let names: readonly string[] = [];
-    if (cell.language === 'py') {
-      names = listPythonCellImports(cell.source);
-    } else if (cell.language === 'r') {
-      names = listRCellImports(cell.source);
-    } else if (cell.language === 'sql') {
-      names = [
-        ...new Set([
-          ...listSqlTableReferences(cell.source, namesAbove).map(reference => reference.cellName),
-          ...listSqlParameterReferences(cell.source, namesAbove).map(reference => reference.cellName)
-        ])
-      ];
-    }
+    const names = computeNativeCellImports(cell, namesAbove);
     for (const name of names) {
       native.push({cell: cell.name, source: cell.source, specifier: `cell:${name}`, span: undefined});
     }
@@ -654,13 +639,21 @@ async function listSourceImports(
   return [...typescript, ...notebooks, ...native];
 }
 
+function computeNativeCellImports(cell: Cell, namesAbove: readonly string[]): readonly string[] {
+  if (cell.language === 'sql') {
+    return [
+      ...new Set([
+        ...listSqlTableReferences(cell.source, namesAbove).map(reference => reference.cellName),
+        ...listSqlParameterReferences(cell.source, namesAbove).map(reference => reference.cellName)
+      ])
+    ];
+  }
+  return LANGUAGE_SYNTAX[cell.language].listCellImports?.(cell.source) ?? [];
+}
+
 /** A Python or R cell's notebook imports, each with its address and as the cell spelled it. */
 function listNativeNotebookImports(cell: Cell): readonly NotebookSourceImport[] {
-  if (cell.language !== 'py' && cell.language !== 'r') {
-    return [];
-  }
-  const found =
-    cell.language === 'py' ? listPythonNotebookImports(cell.source) : listRNotebookImports(cell.source);
+  const found = LANGUAGE_SYNTAX[cell.language].listNotebookImports?.(cell.source) ?? [];
   return found.map(({specifier, path, from, to}) => ({
     cell: cell.name,
     source: cell.source,
@@ -892,13 +885,11 @@ function computeSqlProblems(
 
 /** What a cell shares by name, as its own language says: from its source for Python and R. */
 function listShared(cell: Cell, modules: ReadonlyMap<string, EmittedModule | undefined>): readonly string[] {
-  if (cell.language === 'py') {
-    return listPythonExports(cell.source);
-  }
-  if (cell.language === 'r') {
-    return listRExports(cell.source);
-  }
-  return modules.get(cell.name)?.exportNames ?? [];
+  return (
+    LANGUAGE_SYNTAX[cell.language].readSharedExports?.(cell.source).names ??
+    modules.get(cell.name)?.exportNames ??
+    []
+  );
 }
 
 function checkRepeatsFailure(

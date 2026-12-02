@@ -5,13 +5,9 @@
 
 import type {CellEdit} from '@typerionlabs/compiler';
 import type {Cell, CellLanguage, ReadPart} from '@typerionlabs/format';
+import {computeCellRenameEdits} from '@typerionlabs/format/cells';
 
-import {
-  computeCellRenameEdits,
-  computeNextCellName,
-  normalizeCellNameInput,
-  validateCellName
-} from '#/cellNames.ts';
+import {computeNextCellName, normalizeCellNameInput, validateCellName} from '#/cellNames.ts';
 import {computeCellStarter} from '#/cellStarters.ts';
 import {createEditHistoryGroup} from '#/editHistory.ts';
 import type {EditHistoryGroup} from '#/editHistory.ts';

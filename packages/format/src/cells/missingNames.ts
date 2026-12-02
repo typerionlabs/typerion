@@ -3,11 +3,9 @@ import {parser as javascriptParser} from '@lezer/javascript';
 import {parser as pythonParser} from '@lezer/python';
 
 import {blankRStringsAndComments} from '#/cells/cellImports.ts';
-import {listPythonExports} from '#/cells/pythonCells.ts';
-import {listRExports} from '#/cells/rCells.ts';
-import {listTypeScriptExportPositions} from '#/cells/typeScriptCells.ts';
+import {LANGUAGE_SYNTAX} from '#/cells/importLine.ts';
 import {escapeRegExp} from '#/regExp.ts';
-import type {Cell, CellLanguage} from '#/types/notebook.ts';
+import type {Cell} from '#/types/notebook.ts';
 
 /*
  * Helpers.
@@ -45,7 +43,7 @@ export function findMissingNameImport(
   if (owner === undefined) {
     return undefined;
   }
-  const line = writeCellImport(cell.language, owner.name, name);
+  const line = LANGUAGE_SYNTAX[cell.language].writeCellImport?.(owner.name, name);
   if (line === undefined) {
     return undefined;
   }
@@ -53,7 +51,15 @@ export function findMissingNameImport(
   if (listExports(owner).includes(name)) {
     return {line, ...move};
   }
-  return {line, ...move, share: {cell: owner.name, name, instruction: describeShare(owner, name)}};
+  return {
+    line,
+    ...move,
+    share: {
+      cell: owner.name,
+      name,
+      instruction: LANGUAGE_SYNTAX[owner.language].describeShare(owner.name, name)
+    }
+  };
 }
 
 /** The same explanation accompanies a check and an uncaught missing-name error. */
@@ -79,16 +85,7 @@ export function readMissingName(message: string): string | undefined {
 }
 
 function listExports(cell: Pick<Cell, 'language' | 'source'>): readonly string[] {
-  if (cell.language === 'py') {
-    return listPythonExports(cell.source);
-  }
-  if (cell.language === 'r') {
-    return listRExports(cell.source);
-  }
-  if (cell.language === 'ts') {
-    return [...(listTypeScriptExportPositions(cell.source)?.keys() ?? [])];
-  }
-  return [];
+  return LANGUAGE_SYNTAX[cell.language].listValueExports?.(cell.source) ?? [];
 }
 
 function readPackageImport(cell: Pick<Cell, 'language' | 'source'>, name: string): string | undefined {
@@ -156,17 +153,6 @@ function readPythonImport(statement: string, name: string): string | undefined {
   return undefined;
 }
 
-function writeCellImport(language: CellLanguage, owner: string, name: string): string | undefined {
-  const path = `cell.${owner.replaceAll('-', '_')}`;
-  if (language === 'py') {
-    return `from ${path} import ${name}`;
-  }
-  if (language === 'r') {
-    return `${name} <- ${path}::${name}`;
-  }
-  return language === 'ts' ? `import {${name}} from 'cell:${owner}'` : undefined;
-}
-
 function checkDefinesName(cell: Pick<Cell, 'language' | 'source'>, name: string): boolean {
   if (cell.language === 'py') {
     return listStatements(pythonParser.parse(cell.source).topNode).some(node => {
@@ -191,16 +177,6 @@ function checkDefinesName(cell: Pick<Cell, 'language' | 'source'>, name: string)
     cell.language === 'r' &&
     new RegExp(`^${escapeRegExp(name)}\\s*(?:<-|=(?!=))`, 'm').test(blankRStringsAndComments(cell.source))
   );
-}
-
-function describeShare(cell: Pick<Cell, 'name' | 'language'>, name: string): string {
-  if (cell.language === 'py') {
-    return `add \`${name}\` to \`__all__\` in cell \`${cell.name}\``;
-  }
-  if (cell.language === 'r') {
-    return `mark \`${name}\` with \`#' @export\` in cell \`${cell.name}\``;
-  }
-  return `export \`${name}\` from cell \`${cell.name}\``;
 }
 
 function listStatements(root: SyntaxNode): readonly SyntaxNode[] {

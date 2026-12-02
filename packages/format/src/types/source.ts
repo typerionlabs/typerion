@@ -9,3 +9,6 @@ export type SourceRange = SourcePoint & {
   readonly endLine: number;
   readonly endColumn: number;
 };
+
+/** A replacement at UTF-16 offsets, with an exclusive end. */
+export type SourceEdit = {readonly from: number; readonly to: number; readonly insert: string};

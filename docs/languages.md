@@ -9,6 +9,11 @@ and lock ecosystems. `CellLanguage` comes from this table. The file reader, writ
 language badges derive their lists from it. Runtime message names remain separate from file identities:
 Python is `py` in the notebook model and `python` in runtime messages and recordings.
 
+`LANGUAGE_SYNTAX` in `format/cells` is a complete capability table for import lines, shared names,
+starter imports and cell-reference edits. An unsupported capability is explicitly `undefined`.
+Fence attributes remain in the complete `READ_ATTRIBUTES_BY_LANGUAGE` table. Editors and compilers
+use these contracts rather than spelling each language's import and export rules again.
+
 ## SQL references
 
 The compiler treats `$$...$$` and `$tag$...$tag$` as literals, not cell references.

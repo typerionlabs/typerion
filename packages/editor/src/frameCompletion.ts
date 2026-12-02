@@ -1,5 +1,5 @@
 import type {CellCompletions} from '@typerionlabs/compiler';
-import {listNativeImportedNames} from '@typerionlabs/format/cells';
+import {LANGUAGE_SYNTAX, listNativeImportedNames} from '@typerionlabs/format/cells';
 
 /*
  * Types.
@@ -79,12 +79,6 @@ const PYTHON_METHODS = new Set([
   'value_counts'
 ]);
 const PYTHON_COLUMN_CALLS = new Set(['col', 'column']);
-const PYTHON_ATTRIBUTE = /^[_\p{ID_Start}][_\p{ID_Continue}]*$/u;
-const PYTHON_KEYWORDS = new Set(
-  'False None True and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield'.split(
-    ' '
-  )
-);
 const R_BARE_NAME = /^(?:[A-Za-z]|\.(?!\d))[\w.]*$/;
 const R_RESERVED = new Set([
   'if',
@@ -152,7 +146,7 @@ export function computeFrameCompletions(
   columns: FrameColumns
 ): CellCompletions | undefined {
   const names = [...new Set(columns.names)].filter(
-    name => context.access !== 'attribute' || (PYTHON_ATTRIBUTE.test(name) && !PYTHON_KEYWORDS.has(name))
+    name => context.access !== 'attribute' || LANGUAGE_SYNTAX.py.checkIsAttributeName(name)
   );
   if (names.length === 0) {
     return undefined;
