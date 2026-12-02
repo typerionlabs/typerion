@@ -33,6 +33,8 @@ export type RecordOptions = {
    * waiting on it, is left out of the record, and the page's record names it as stuck.
    */
   readonly runTimeoutMs: number;
+  /** Stops optional figure pictures without discarding the completed run or its measured heights. */
+  readonly pictureSignal?: AbortSignal;
 };
 
 type FrameKind = keyof RecordedCellSizing;
@@ -228,10 +230,11 @@ export async function recordPage(
     },
     [PAGE_RECORDER, [...sizingByCell]] as const
   );
-  const recorded = await addRecordedImages(page, {
-    ...record,
-    manifest: {...record.manifest, unfinishedOutputs, images}
-  });
+  const recorded = await addRecordedImages(
+    page,
+    {...record, manifest: {...record.manifest, unfinishedOutputs, images}},
+    options.pictureSignal
+  );
   return {...(await addRecordedViewImages(page, recorded)), unsized};
 }
 
@@ -508,16 +511,28 @@ function roundTo(value: number, digits: number): number {
 }
 
 /** @sideEffect Paints each captured figure in an isolated page, without starting another notebook runtime. */
-async function addRecordedImages(page: Page, record: RecordedPage): Promise<RecordedPage> {
+async function addRecordedImages(
+  page: Page,
+  record: RecordedPage,
+  signal: AbortSignal | undefined
+): Promise<RecordedPage> {
+  const checkIsStopped = (): boolean => signal?.aborted === true;
   const unfinishedCellNames = new Set(record.manifest.unfinishedOutputs);
   const figures = record.manifest.cells.filter(
     ([name, cell]) =>
       !unfinishedCellNames.has(name) && cell.status === 'finished' && cell.display?.kind === 'figure'
   );
-  if (figures.length === 0) {
+  if (figures.length === 0 || checkIsStopped()) {
     return record;
   }
   const painter = await page.context().newPage();
+  const stopPictures = (): void => {
+    void painter.close().catch(() => undefined);
+  };
+  signal?.addEventListener('abort', stopPictures, {once: true});
+  if (checkIsStopped()) {
+    stopPictures();
+  }
   try {
     const address = await page.locator('link[rel="stylesheet"][href]').evaluateAll((links, origin) => {
       const sheet = links.find(
@@ -600,7 +615,13 @@ async function addRecordedImages(page: Page, record: RecordedPage): Promise<Reco
       },
       assets: [...assets]
     };
+  } catch (error) {
+    if (checkIsStopped()) {
+      return record;
+    }
+    throw error;
   } finally {
+    signal?.removeEventListener('abort', stopPictures);
     await painter.close();
   }
 }

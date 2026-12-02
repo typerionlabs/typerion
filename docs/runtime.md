@@ -72,6 +72,10 @@ given that record as `record` shows it before its runtime exists, each frame's b
 height. `readFramePagesText()` from `@typerionlabs/runtime/pages` is the text a host hashes for
 `frameCssHash`.
 
+A host may pass `pictureSignal` to stop optional figure pictures before its recording deadline. A stop
+closes the isolated capture pages and keeps the completed run, original figure assets and measured
+heights without the optional pictures. It does not relax drawing admission or byte limits.
+
 Recorded results stay unmarked until their inputs change or live results replace them. A recorded
 result awaiting its engine or first reach uses the same delayed sweep as a queued or running result,
 without visible changed-input words. Its accessible changed-input description and announcement remain.

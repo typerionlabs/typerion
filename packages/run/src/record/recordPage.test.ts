@@ -1,4 +1,5 @@
 import {execFile} from 'node:child_process';
+import {createHash} from 'node:crypto';
 import {promisify} from 'node:util';
 
 import {PAGE_RECORDER} from '@typerionlabs/runtime/page-recorder';
@@ -106,6 +107,75 @@ test('records decoded prose image dimensions without replacing the original asse
   const record = await recordPage(page, {runTimeoutMs: RUN_TIMEOUT_MS});
   expect(record.manifest.images).toEqual([{src, width: 320, height: 180}]);
   expect(await page.locator('img').getAttribute('src')).toBe(src);
+});
+
+test('stopping optional pictures preserves completed results and closes only the capture pages', async () => {
+  const browser = await chromium.launch({headless: true});
+  onTestFinished(() => browser.close());
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  const pictures = new AbortController();
+  const markup =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100"/></svg>';
+  const json = JSON.stringify({kind: 'svg', markup});
+  const hash = createHash('sha256').update(json).digest('hex');
+  await page.context().route('http://record.example/**', async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/style.css') {
+      if (route.request().isNavigationRequest()) {
+        pictures.abort();
+        return;
+      }
+      await route.fulfill({contentType: 'text/css', body: 'body{margin:0}'});
+      return;
+    }
+    const body =
+      path === '/display.html'
+        ? `<body style="margin:0"><style>svg{display:block}</style>${markup}</body>`
+        : '<link rel="stylesheet" href="/style.css"><section data-cell="chart"><figure data-pending="false"><iframe title="Figure of cell chart" src="/display.html" style="height:100px;border:0"></iframe></figure></section>';
+    await route.fulfill({contentType: 'text/html', body});
+  });
+  await page.goto('http://record.example/');
+  await page.evaluate(
+    ({name, hash, json}) => {
+      Object.assign(window, {
+        [name]: {
+          ran: Promise.resolve(),
+          finish: async (sizing: unknown) => ({
+            manifest: {
+              cells: [['chart', {status: 'finished', display: {kind: 'figure', hash}}]],
+              sizing
+            },
+            assets: [[hash, json]],
+            stuck: []
+          })
+        }
+      });
+    },
+    {name: PAGE_RECORDER, hash, json}
+  );
+  const record = await recordPage(page, {runTimeoutMs: RUN_TIMEOUT_MS, pictureSignal: pictures.signal});
+  expect(record).toMatchObject({
+    manifest: {
+      cells: [['chart', {status: 'finished', display: {kind: 'figure', hash}}]],
+      unfinishedOutputs: [],
+      sizing: [
+        [
+          'chart',
+          {
+            display: [
+              {fromWidth: 200, height: 100, slope: 0},
+              {fromWidth: 1000, height: 100, slope: 0}
+            ]
+          }
+        ]
+      ]
+    },
+    assets: [[hash, json]],
+    stuck: [],
+    unsized: []
+  });
+  expect(page.context().pages()).toEqual([page]);
 });
 
 test('a figure under tall code loads its frame and is sized, though its cell already shows its top', async () => {

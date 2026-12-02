@@ -81,6 +81,10 @@ export async function recordNativeDrawing(
     | Extract<RecordedNativeDrawing['eligibility'], {isEligible: false}> = {isEligible: true}
 ): Promise<RecordedPicture & {readonly proofs: readonly DrawingProof[]}> {
   const preview = await (page.context().browser() ?? page.context()).newPage();
+  const closePreview = (): void => {
+    void preview.close().catch(() => undefined);
+  };
+  page.once('close', closePreview);
   const captureAssets = specJson === undefined ? new Map<string, string>() : assets;
   try {
     const captures = await RECORDED_DRAWING_APPEARANCES.reduce(
@@ -224,6 +228,7 @@ export async function recordNativeDrawing(
       proofs
     };
   } finally {
+    page.off('close', closePreview);
     await preview.close();
   }
 }
