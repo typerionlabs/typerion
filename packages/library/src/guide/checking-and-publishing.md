@@ -35,5 +35,4 @@ Without a shell, ask the author to open the notebook in the editor. See `connect
 
 ## Publishing
 
-Saving a notebook to an account and publishing it as a page are a host's. Its own instructions say
-how.
+A host provides account saving and publishing. Follow its instructions.

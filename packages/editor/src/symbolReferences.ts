@@ -50,7 +50,7 @@ const UNLISTED_CLASS = 'cm-typerion-references-unlisted';
 
 /** Under a list with an R cell in it, which shows only where the cell first reads the name. */
 const FIRST_READ_NOTE =
-  "An R cell is listed once, where it first reads the name. Uses inside it aren't followed.";
+  'An R cell is listed once, where it first reads the name. Uses inside it aren’t followed.';
 
 /** The list's rows, apart from the cells its closing line names. */
 const ROW_BUTTONS = 'ul button';

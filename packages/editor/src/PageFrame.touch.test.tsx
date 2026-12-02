@@ -84,7 +84,7 @@ function PhoneFrame() {
           }
           status={
             <SaveStatus
-              saveState={{kind: 'failed', message: "This browser's storage is full.", retry: 'later'}}
+              saveState={{kind: 'failed', message: 'This browser’s storage is full.', retry: 'later'}}
               notebookId={SAMPLE_ID}
               store={host.store}
               confirmedAt={undefined}

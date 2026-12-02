@@ -130,14 +130,14 @@ export function computeFileKind(file: ChosenFile): FileKind {
 /** Why a dropped file was turned away: `That isn’t a CSV or TSV file`, or `That isn’t an image`. */
 function describeRefusal(accept: readonly string[]): string {
   if (accept.length === 0) {
-    return 'That isn’t a file this takes';
+    return 'This file type isn’t supported.';
   }
   if (accept.every(type => type.startsWith('.'))) {
     return `That isn’t a ${describeAccept(accept)} file`;
   }
   const family = accept[0]?.split('/')[0] ?? '';
   const isOneFamily = accept.every(type => type.startsWith(`${family}/`));
-  return (isOneFamily ? MIME_FAMILY_REFUSALS[family] : undefined) ?? 'That isn’t a file this takes';
+  return (isOneFamily ? MIME_FAMILY_REFUSALS[family] : undefined) ?? 'This file type isn’t supported.';
 }
 
 function describeType(type: string): string {

@@ -6,13 +6,10 @@ preview: "legend-altair"
 ---
 
 <!-- cell intro -->
-Choose a chart to compare counts, rank values or show differences from an average.
-These examples assume you can draw a chart and use a pick, as covered in [Charts](/examples/charts).
+Start with [Charts](/examples/charts) if picks are new to you.
 Click a bar in the first chart to pick a weather kind.
 
-The main examples use Vega-Lite in TypeScript, Altair in Python and ggplot2 in R.
-The bar charts also include Matplotlib, Plotly and lattice.
-Each passes a library's chart to `chart`, which adds pick controls and **Show data**.
+Vega-Lite, Altair and ggplot2 count rows within the chart. Matplotlib, Plotly and lattice use counts calculated first.
 Picks here do not filter the other charts.
 
 ## Weather data
@@ -400,8 +397,6 @@ Then use separate panels to compare daily highs without overlapping the groups.
 <!-- cell bars -->
 ### Bars and legends
 
-Vega-Lite, Altair and ggplot2 count the rows within the chart.
-Matplotlib, Plotly and lattice receive counts calculated before drawing.
 Click a bar or use the buttons below its chart to pick a kind.
 Altair's `color` pick also supports clicking a legend entry.
 

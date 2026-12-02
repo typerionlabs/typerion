@@ -68,13 +68,18 @@ test('Escape returns keyboard focus to a grouped row menu whose idle control is 
   expect(getComputedStyle(trigger.element()).outlineStyle).toBe('solid');
 });
 
-test('a known empty local list shows its empty state while storage is still being read', async () => {
+test('a known empty local list stays empty while storage is still being read', async () => {
   await prepareSidebar();
   const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
   const pending = createDeferred<readonly []>();
   const host = {...base, store: {...base.store, list: () => pending.promise}};
   const screen = await render(<Route host={host} />);
-  await expect.element(screen.getByText('Your notebooks show up here.')).toBeVisible();
+  await expect
+    .element(screen.getByRole('region', {name: 'Notebooks', exact: true}))
+    .toHaveAttribute('aria-busy', 'false');
+  expect(screen.getByRole('region', {name: 'Notebooks', exact: true}).getByRole('link').elements()).toEqual(
+    []
+  );
   expect(screen.container.querySelector('[data-sidebar-pending]')).toBeNull();
   pending.resolve([]);
 });
@@ -115,7 +120,8 @@ test('an unknown account list reserves rows until its answer arrives', async () 
   await expect.element(region).toHaveAttribute('aria-busy', 'true');
   expect(region.element().querySelector('[data-sidebar-pending]')).not.toBeNull();
   answer.resolve([]);
-  await expect.element(region.getByText('Your notebooks show up here.')).toBeVisible();
+  await expect.element(region).toHaveAttribute('aria-busy', 'false');
+  expect(region.getByRole('link').elements()).toEqual([]);
   expect(region.element().querySelector('[data-sidebar-pending]')).toBeNull();
 });
 

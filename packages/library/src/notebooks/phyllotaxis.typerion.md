@@ -92,7 +92,6 @@ effect(() => {
   sweep.stop();
 });
 
-// The drawing runs again in place as the sliders move, without re-running the cell.
 canvas(({context, width, height, ink}) => {
   const phase = (sweep.get() / SWEEP_SECONDS) * Math.PI * 2;
   const degrees = angle.get() + Math.sin(phase) * SWEEP_DEGREES;

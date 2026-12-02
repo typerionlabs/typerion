@@ -1,8 +1,8 @@
 # TypeScript
 
-A TypeScript cell is an ES module. It imports Typerion's modules, other cells as `cell:<name>`, and any
-npm package by name, from esm.sh, pinned in the lock: write `'d3@7'` to choose a version. The editor
-and the check have every module's types. A cell may `await` at its top level, and may use JSX.
+A TypeScript cell is an ES module. It imports Typerion's modules, other cells as `cell:<name>`, and a
+browser-compatible npm package by name, from esm.sh, pinned in the lock: write `'d3@7'` to choose a version.
+A cell may `await` at its top level, and may use JSX.
 
 ## The modules
 

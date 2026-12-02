@@ -8,8 +8,7 @@ preview: "keel"
 <!-- cell intro -->
 The wind blows from the north, and the harbor lies to the north too. A sailboat cannot point
 straight at it, yet it gets there without an engine, sailing at an angle to the wind, turning, and
-zigzagging upwind. The trick is a sail and a keel working together, and by the end you can take the
-helm yourself.
+zigzagging upwind.
 
 ```ts {#vectors read=""}
 import {DEGREES_PER_RADIAN, RADIANS_PER_DEGREE} from 'typerion:constants/math';
@@ -121,7 +120,7 @@ export function computeHullDrag(speed: number): number {
 /**
  * The forces at one heading and one speed. Lift is the flat-plate kind: nothing head to wind, most
  * with the felt wind on the beam, nothing again dead downwind. Drag grows as the sail turns into a
- * parachute. Both scale with the square of the felt wind, like every force in moving air.
+ * parachute. Both scale with the square of the felt wind.
  */
 export function computeAt(headingDegrees: number, speed: number): Omit<Sailing, 'madeGood'> {
   const heading = fromHeading(headingDegrees);
@@ -180,7 +179,7 @@ export function computeSailing(headingDegrees: number): Sailing {
   return {...state, madeGood: dot(state.velocity, {x: 0, y: 1})};
 }
 
-/** Speed made good at every whole-degree heading from head to wind round to dead downwind. */
+/** Velocity made good at every whole-degree heading from head to wind round to dead downwind. */
 export const CURVE: readonly Sailing[] = Array.from({length: 181}, (_, degrees) => computeSailing(degrees));
 
 /** The heading that gains ground upwind fastest, and how fast. */
@@ -458,7 +457,6 @@ export function drawWake(scene: Scene, camera: Camera, trail: Trail, stern: Vect
   context.restore();
 }
 
-/** Where the hull points: the heading the boat moves along, turned to windward by its leeway. */
 /** Where the hull points: to windward of the way it moves by its leeway. */
 function computeHullDegrees(sailing: Boat): number {
   return sailing.headingDegrees - Math.sign(sailing.headingDegrees) * sailing.leewayDegrees;
@@ -1323,7 +1321,7 @@ const MAX_LEGS = 60;
  * from the line to the harbor, which the picture puts down its middle. Each piece knows how long the
  * boat takes over it. A turn is drawn as an arc, which cuts the corner, but a boat loses way through
  * a tack, so the arc takes the time the corner would have. The voyage then takes what the curve says
- * it should: the distance upwind over the speed made good, however many turns the lane forces.
+ * it should: the distance upwind over the velocity made good, however many turns the lane forces.
  */
 type Straight = {
   readonly kind: 'straight';
@@ -1734,8 +1732,8 @@ away. Racing crews zigzag downwind for the same reason.
 <!-- cell take-the-helm -->
 ## Take the helm
 
-Now the boat is yours. It starts on autopilot, tacking up toward the harbor. Watch the orange arrow
-through each turn. On every leg it points mostly sideways, and still the wake works its way north.
+It starts on autopilot, tacking up toward the harbor. Watch the orange arrow
+through each turn.
 
 Drag on the water or move **Heading** to steer. Head too close to the wind and the sail luffs, the
 boat slows, and if you linger it ends up in irons, drifting back. To tack, build speed on one side
@@ -1799,7 +1797,7 @@ type Voyage = {
 
 /** Where the bow points, from straight into the wind: left of it below zero, right of it above. */
 export const heading = slider({label: 'Heading', min: -180, max: 180, value: TACK_DEGREES, step: 1, unit: 'deg'});
-/** Who steers. Dragging on the water, or moving the slider, takes the helm. This hands it back. */
+/** Who steers. Dragging on the water, or moving the slider, takes the helm. Choose Autopilot to hand control back. */
 export const helm = choice({label: 'Helm', options: [{value: 'autopilot', label: 'Autopilot'}, {value: 'you', label: 'You'}], value: 'autopilot'});
 const clock = play({label: 'voyage', duration: VOYAGE_SECONDS, loop: true, autoplay: true});
 

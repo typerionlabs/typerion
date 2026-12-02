@@ -1,7 +1,7 @@
 ---
 typerion: 1
 title: "SQL cells"
-summary: "Query cell tables and filter the results with controls and chart picks."
+summary: "Query mission tables and filter them with controls or a chart."
 preview: "by-target"
 ---
 
@@ -46,7 +46,6 @@ order by missions desc, target
 
 Mars has the most missions in this list, with four.
 Venus has the earliest launch, Mariner 2 in 1962.
-The TypeScript cell below reads those results from the query's `rows`.
 
 After a query runs, cells that import its result know each column's type.
 
@@ -171,7 +170,6 @@ order by launched
 <!-- cell python-reading -->
 ## Read rows in Python
 
-SQL results remain available to other languages.
 Python reads `rows` from `cell.by_target` as a list of dictionaries.
 
 ```python {#in-python read="code output"}

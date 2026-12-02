@@ -43,17 +43,17 @@ const TYPERION_FUNCTION_PATTERN = /^typerion:::?(\w+)$/;
  */
 const TYPERION_TITLES: Readonly<Record<string, string>> = {
   table:
-    'Shows a data frame as a table a reader can search, sort and page. With select = "many" or "one", the reader picks rows too, and it returns a data frame of the picked rows, or NULL for "one" before a pick. key names the column that tells rows apart.',
+    'Shows a data frame as a table you can search, sort and page. With select = "many" or "one", returns the picked rows as a data frame. Before a pick, "many" returns no rows and "one" returns NULL. key names the column that tells rows apart.',
   chart:
-    'Shows the plot drawn inside it, base graphics, a ggplot or a Plotly widget from plot_ly or ggplotly, as a figure in the page’s theme, named for a screen reader by alt or its title.',
+    'Shows a base graphics plot, ggplot or Plotly widget from plot_ly or ggplotly as a figure in the page’s theme. alt or the plot’s title names it for a screen reader.',
   svg: 'Shows the markup of an SVG document, starting with <svg>, as a figure.',
   slider:
     'A number the reader sets with a slider, or types. A pair for value draws two thumbs and returns a pair.',
   number: 'A number the reader types, for a value with no sensible range.',
-  text: 'Text the reader types, on one line, or on as many as lines asks for.',
+  text: 'Text the reader types. lines sets how many lines the field shows.',
   date: 'A day the reader types or picks from a calendar, at midnight UTC, as a data cell’s dates are. A pair for value picks a range and returns a pair, start then end.',
   datetime:
-    'A date and time the reader types or picks, to the minute, as a POSIXct in its zone: tz, or the reader’s own without one, so 9:00 is nine in the morning wherever they are.',
+    'A date and time, to the minute, returned as a POSIXct. Uses tz when supplied, otherwise the reader’s time zone.',
   color: 'A color the reader picks, as lowercase hex, "#4682b4", which a chart or a style takes as it is.',
   choice: 'One of a few named options, picked from chips or a menu.',
   multiselect: 'Any number of a few named options, each turned on or off by itself.',

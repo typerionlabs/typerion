@@ -8,6 +8,7 @@ import {PALETTE} from '@typerionlabs/ui/palette';
 import {computeViewFrameName} from '#/frames.ts';
 import {RUNTIME_CHANNEL} from '#/schemas/messages.ts';
 import type {FrameTheme, ViewShell} from '#/schemas/messages.ts';
+import {FIGURE_PADDING} from '#/schemas/recordedAssets.ts';
 import {CATEGORY_COLORS, INK_COLORS, INK_NAMES, MORE_CONTRAST_INK_COLORS} from '#/theme.ts';
 import type {InkName} from '#/theme.ts';
 
@@ -76,7 +77,7 @@ const SVG_INK_CSS = `:where(svg[data-ink]:not([fill]), svg [data-ink]:not([fill]
 export const VIEW_CSS = `:root { color-scheme: light dark; ${computePaperDeclaration()} ${computeInkDeclarations(INK_COLORS)} ${computeChartColorDeclarations()} }
 ${MORE_CONTRAST_CSS}
 ${FORCED_COLORS_CSS}
-body { margin: 0; padding: 12px; font-family: system-ui, sans-serif; color: CanvasText; }
+body { margin: 0; padding: ${FIGURE_PADDING}px; font-family: system-ui, sans-serif; color: CanvasText; }
 ${INK_NAMES.map(name => `:where([data-ink='${name}']) { color: var(${computeInkProperty(name)}); }`).join('\n')}
 ${SVG_INK_CSS}
 :where(canvas[data-view]) { display: block; width: 100%; height: auto; margin-inline: auto; }

@@ -87,7 +87,7 @@ function describeCranPinIssue(issue: v.BaseIssue<unknown>): string {
   }
   const name = String(entry.key);
   if (field?.key === 'version') {
-    return `The lock's CRAN version for ${quoteAuthorText(name)}, ${quoteAuthorText(String(field.value))}, ${issue.message}`;
+    return `The lock’s CRAN version for ${quoteAuthorText(name)}, ${quoteAuthorText(String(field.value))}, ${issue.message}`;
   }
-  return `The lock's CRAN package ${quoteAuthorText(name)} ${issue.message}`;
+  return `The lock’s CRAN package ${quoteAuthorText(name)} ${issue.message}`;
 }

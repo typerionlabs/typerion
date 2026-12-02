@@ -150,7 +150,7 @@ async function readSqlScalar(
 
 function checkSize(size: number): void {
   if (size > MAX_REWRITE_SIZE) {
-    throw new Error('SQL pick predicate rewriting exceeds the 16 MiB parser budget. Reduce the query size.');
+    throw new Error('This query is too large to filter with chart picks. Shorten it.');
   }
 }
 

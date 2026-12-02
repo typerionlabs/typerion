@@ -1274,7 +1274,7 @@ throw new Error('Offer Retry for this notebook.');
     await renameCell('renamed', 'again');
     const beforeRetry = page.getByTitle('Previous view of cell again').element();
     await replaceSource('again', replacementSource.replace('committed = 2', 'committed = 3'));
-    await userEvent.click(page.getByRole('button', {name: 'Retry runtime'}));
+    await userEvent.click(page.getByRole('button', {name: 'Try again'}));
     await expectViewFrameText(page.getByTitle('View of cell again', {exact: true}), 'Replacement output');
     await waitForExport('again', 'committed', '3');
     expect(beforeRetry.isConnected).toBe(false);
@@ -1619,7 +1619,7 @@ test(
 );
 
 test(
-  'a runtime that never loads says so after 15 s with Retry runtime, and a retry waits afresh',
+  'a runtime that never loads says so after 15 s with Try again, and a retry waits afresh',
   async () => {
     const host = createMemoryHost({
       sandboxOrigin: SILENT_SANDBOX_ORIGIN,
@@ -1632,16 +1632,16 @@ test(
     );
 
     await expect
-      .element(screen.getByRole('status').filter({hasText: "The runtime couldn't load."}), {
+      .element(screen.getByRole('status').filter({hasText: 'The notebook couldn’t start.'}), {
         timeout: RUNTIME_LOAD_MS + LOAD_MARGIN_MS
       })
       .toBeVisible();
-    await userEvent.click(screen.getByRole('button', {name: 'Retry runtime'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Try again'}));
 
     await expect
-      .element(screen.getByRole('status').filter({hasText: "The runtime couldn't load."}))
+      .element(screen.getByRole('status').filter({hasText: 'The notebook couldn’t start.'}))
       .not.toBeInTheDocument();
-    await expect.element(screen.getByRole('button', {name: 'Retry runtime'})).not.toBeInTheDocument();
+    await expect.element(screen.getByRole('button', {name: 'Try again'})).not.toBeInTheDocument();
   },
   RUNTIME_LOAD_MS * 2
 );

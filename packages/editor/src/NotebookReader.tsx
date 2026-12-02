@@ -239,7 +239,7 @@ function ReaderSession({
   const runProgram = async (asked: 'near' | 'all'): Promise<void> => {
     const runtime = runtimeRef.current;
     if (runtime === undefined) {
-      throw new Error('The notebook runtime is unavailable.');
+      throw new Error('This notebook can’t run right now.');
     }
     // A recording runs every cell rather than waiting for cells to be reached.
     const identity =

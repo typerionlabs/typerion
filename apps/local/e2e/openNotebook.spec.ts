@@ -394,7 +394,7 @@ for (const failure of [
   {
     kind: 'storage',
     message: 'There is no room left in this browser’s storage.',
-    shown: "This browser's storage is full."
+    shown: 'This browser’s storage is full.'
   }
 ] as const) {
   test(`a ${failure.kind} failure names the file, preserves existing drafts, and permits retry`, async ({

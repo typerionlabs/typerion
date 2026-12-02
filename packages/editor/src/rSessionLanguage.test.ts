@@ -83,7 +83,9 @@ describe('computeRHover', () => {
       computeRHover({name, from: 0, to: name.length}, {kind: 'hover', parameters})?.markdown.split('\n# ')[1];
 
     expect(titleOf('typerion::date')).toContain('picks from a calendar');
-    expect(titleOf('typerion::datetime')).toContain('POSIXct in its zone');
+    expect(titleOf('typerion::datetime')).toContain(
+      'returned as a POSIXct. Uses tz when supplied, otherwise the reader’s time zone.'
+    );
     expect(titleOf('date')).toBeUndefined();
     expect(titleOf('glue::glue')).toBeUndefined();
   });

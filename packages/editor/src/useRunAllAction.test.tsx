@@ -243,7 +243,7 @@ throw new Error('Retry this run.');
       ].join('\n')
     );
 
-    await userEvent.click(screen.getByRole('button', {name: 'Retry runtime'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Try again'}));
 
     await expect
       .poll(() => readExports(reader.element()), {timeout: FIRST_RUN_TIMEOUT_MS})

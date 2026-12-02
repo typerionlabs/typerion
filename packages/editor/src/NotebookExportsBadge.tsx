@@ -59,11 +59,7 @@ export function ExportsCard({names, importText}: {names: readonly string[]; impo
   const isAddressed = importText !== undefined;
   if (names.length === 0) {
     return (
-      <p className={cardText}>
-        {isAddressed
-          ? 'A notebook shares what the code cell it ends with exports. This one exports nothing, so a notebook that imports it gets nothing.'
-          : 'A notebook exports what the code cell it ends with exports. This one exports nothing.'}
-      </p>
+      <p className={cardText}>A notebook shares what its last code cell exports. This one exports nothing.</p>
     );
   }
   return (

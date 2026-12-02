@@ -3,6 +3,7 @@ import * as v from 'valibot';
 
 import {MAX_FIGURE_ASSET_LENGTH, readRecordedFigure} from '#/lib/recordedFigure.ts';
 import type {DeferredRecordedFigure, RecordedFigureValue} from '#/schemas/displays.ts';
+import type {RecordedNativeDrawing} from '#/schemas/recordedAssets.ts';
 import {
   RECORDED_VIEW_VERSION,
   recordedCellSnapshotSchema,
@@ -138,9 +139,13 @@ export async function readRecordedView(
       }
       const figure = assets.get(display.hash) ?? readFigureAsset(display.hash, readAsset);
       assets.set(display.hash, figure);
+      const drawing = await figure;
+      if (display.native !== undefined) {
+        await readNativeDrawingAssets(display.native, assets, readAsset);
+      }
       return [
         name,
-        {...cell, display: computeShownFigure(display.hash, await figure, figures, display.image)}
+        {...cell, display: computeShownFigure(display.hash, drawing, figures, display.image, display.native)}
       ];
     })
   );
@@ -236,14 +241,33 @@ async function readFigureAsset(hash: string, readAsset: ReadAsset): Promise<Reco
   return readRecordedFigure(hash, json);
 }
 
+/** @sideEffect Reads and verifies each deduplicated appearance before accepting its record. */
+async function readNativeDrawingAssets(
+  native: RecordedNativeDrawing,
+  assets: Map<string, Promise<RecordedFigureValue>>,
+  readAsset: ReadAsset
+): Promise<void> {
+  for (const hash of new Set(Object.values(native.appearances))) {
+    const drawing = assets.get(hash) ?? readFigureAsset(hash, readAsset);
+    assets.set(hash, drawing);
+    if ((await drawing).kind !== 'svg') {
+      throw new Error('A recorded native drawing appearance must be an SVG figure asset.');
+    }
+  }
+}
+
 function computeShownFigure(
   hash: string,
   figure: RecordedFigureValue,
   figures: 'inline' | 'by-hash',
-  image: DeferredRecordedFigure['image']
+  image: DeferredRecordedFigure['image'],
+  native: DeferredRecordedFigure['native']
 ): RecordedFigureValue | DeferredRecordedFigure {
   if (figures === 'inline') {
     return figure;
+  }
+  if (native !== undefined) {
+    return {kind: 'figure', hash, image, native, data: figure.data, dataError: figure.dataError};
   }
   if (image !== undefined) {
     return {kind: 'figure', hash, image, data: figure.data, dataError: figure.dataError};

@@ -7,7 +7,7 @@
  * `head` ships on every first load and may import this module, so it imports nothing
  * past React's JSX runtime.
  */
-export const NODE_NOT_FOUND_TITLE = 'No such node';
+export const NODE_NOT_FOUND_TITLE = 'This page doesn’t exist';
 
 /*
  * Components.
@@ -17,7 +17,7 @@ export const NODE_NOT_FOUND_TITLE = 'No such node';
 export function NodeNotFoundNote({address}: {address: string}) {
   return (
     <>
-      Nothing lives at <code>{address}</code>. The home page lists every node.
+      There’s no page at <code>{address}</code>.
     </>
   );
 }

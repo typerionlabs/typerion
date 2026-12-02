@@ -207,7 +207,7 @@ test('an R cell is listed once, at its first read, with the note that says so, a
   const row = parent.querySelectorAll('ul button')[2];
   expect(row?.getAttribute('aria-label')).toBe('reader, R cell, line 1: n <- cell.config::speed');
   expect(row?.querySelector('.cm-typerion-references-line')?.textContent).toBe('R cell, line 1');
-  const note = "An R cell is listed once, where it first reads the name. Uses inside it aren't followed.";
+  const note = 'An R cell is listed once, where it first reads the name. Uses inside it aren’t followed.';
   expect(parent.querySelector('ul + p')?.textContent).toBe(note);
   expect(announce.mock.calls).toEqual([[`3 references to speed. ${note}`]]);
 });
