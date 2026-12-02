@@ -162,6 +162,25 @@ const groupHeading = css({
   paddingInline: 'row.inline',
   '& > svg': {width: 'icon', height: 'icon'}
 });
+const groupGlyph = css({
+  position: 'relative',
+  display: 'inline-flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  flexShrink: '0',
+  width: 'icon',
+  height: 'icon',
+  '& svg': {width: 'icon', height: 'icon'},
+  '& > span': {position: 'absolute'}
+});
+const groupFailureTrigger = css({
+  padding: 'none',
+  minWidth: 'icon',
+  width: 'icon',
+  height: 'icon',
+  color: 'text.muted',
+  _pointerCoarse: {minWidth: 'touchTarget', width: 'touchTarget', height: 'touchTarget'}
+});
 const groupRow = css({
   position: 'relative',
   '& > a': {gridArea: '1 / 1'},
@@ -196,7 +215,6 @@ const statusDot = cva({
   }
 });
 const screenReaderOnly = css({srOnly: true});
-const emptyLine = css({fontSize: 'row', color: 'text.muted'});
 const problem = css({fontSize: 'hint', color: 'danger'});
 
 export {
@@ -212,9 +230,10 @@ export {
   rows,
   row,
   groupHeading,
+  groupGlyph,
+  groupFailureTrigger,
   groupRow,
   statusDot,
   screenReaderOnly,
-  emptyLine,
   problem
 };

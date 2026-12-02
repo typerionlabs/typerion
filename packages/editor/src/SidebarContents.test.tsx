@@ -1,6 +1,6 @@
 import '#/index.css';
 import {QueryClient} from '@tanstack/react-query';
-import {LinkProvider} from '@typerionlabs/ui';
+import {cloudGlyph, cloudOffGlyph, LinkProvider} from '@typerionlabs/ui';
 import {useState} from 'react';
 import {beforeEach, expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
@@ -97,6 +97,71 @@ test('cached rows survive a failed refresh instead of becoming a skeleton or emp
   await expect.element(region.getByRole('alert')).toHaveTextContent('The list could not refresh.');
   await expect.element(region.getByRole('link', {name: 'Cached observations'})).toBeVisible();
   expect(region.element().querySelector('[data-sidebar-pending]')).toBeNull();
+});
+
+test('a group marks failed reads in its heading without moving or losing cached rows, then recovers', async () => {
+  await prepareSidebar();
+  const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const kept = [{id: 'kept', title: 'Cached observations', editedAt: 1}];
+  const state = {isFailing: false};
+  const listeners = new Set<() => void>();
+  const store = {
+    ...base.store,
+    list: async () => {
+      if (state.isFailing) {
+        throw new StoreRefusal('The list could not refresh.');
+      }
+      return kept;
+    },
+    readKeptList: () => kept,
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    }
+  };
+  const host: EditorHost = {
+    ...base,
+    notebookGroups: [
+      {
+        key: 'remote',
+        label: 'Remote notebooks',
+        glyph: cloudGlyph,
+        ownerKey: 'owner',
+        store,
+        edit: base.paths.edit,
+        listFailure: error => ({glyph: cloudOffGlyph, message: error.message})
+      }
+    ]
+  };
+  const screen = await render(<Route host={host} />);
+  const region = screen.getByRole('region', {name: 'Remote notebooks'});
+  const link = region.getByRole('link', {name: 'Cached observations'});
+  await expect.element(link).toBeVisible();
+  const before = link.element().getBoundingClientRect().toJSON();
+  state.isFailing = true;
+  for (const listener of listeners) {
+    listener();
+  }
+  const status = region.getByRole('button', {name: 'The list could not refresh.'});
+  await expect.element(status).toBeVisible();
+  expect(region.getByRole('alert').elements()).toEqual([]);
+  expect(link.element().getBoundingClientRect().toJSON()).toEqual(before);
+  screen.getByRole('button', {name: 'Open notebook'}).element().focus();
+  await userEvent.keyboard('{Tab}');
+  await expect.element(status).toHaveFocus();
+  await expect
+    .element(screen.getByRole('tooltip', {includeHidden: true}))
+    .toHaveTextContent('The list could not refresh.');
+  await userEvent.keyboard('{Escape}');
+  await status.click();
+  await expect.element(screen.getByRole('tooltip', {includeHidden: true})).toBeVisible();
+  state.isFailing = false;
+  for (const listener of listeners) {
+    listener();
+  }
+  await expect.element(status).not.toBeInTheDocument();
+  await expect.element(screen.getByRole('tooltip', {includeHidden: true})).not.toBeInTheDocument();
+  expect(link.element().getBoundingClientRect().toJSON()).toEqual(before);
 });
 
 test('an unknown account list reserves rows until its answer arrives', async () => {
