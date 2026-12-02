@@ -130,7 +130,7 @@ export function createReaderFileStager(fs: ReaderFileSystem) {
     const owner = owners.get(modulePath);
     const staged = owner?.generation === generation ? owner.files.get(referenceKey) : undefined;
     if (staged === undefined || fileByPath.get(staged.path) !== staged.file) {
-      throw new Error('This file has no live native staging owner. Run its importing cell again.');
+      throw new Error('This file is no longer loaded. Run the cell that imports it again.');
     }
     return staged;
   };
@@ -413,7 +413,7 @@ export function prepareReaderFileInputs(
 export function readReaderFileKey(file: File): string {
   const key: unknown = Object.getOwnPropertyDescriptor(file, nativeFileKey)?.value;
   if (typeof key !== 'string') {
-    throw new Error('This file has no native reference key. Run its importing cell again.');
+    throw new Error('This file is no longer loaded. Run the cell that imports it again.');
   }
   return key;
 }
