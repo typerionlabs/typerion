@@ -19,6 +19,7 @@ export type {OtherNotebook} from '#/otherNotebook.ts';
 export {PageFrame} from '#/PageFrame.tsx';
 export type {PageAction} from '#/types/chrome.ts';
 export {PageHeading} from '#/PageHeading.tsx';
+export {PagePath} from '#/PagePath.tsx';
 export {SHELL_HEAD_SCRIPT} from '#/shellScript.ts';
 export {StorageBusy, StoreRefusal} from '#/storeRefusal.ts';
 export {useOpenDraftAccess} from '#/useOpenDraftAccess.ts';
