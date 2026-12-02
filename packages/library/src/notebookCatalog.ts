@@ -42,7 +42,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.pythonImports,
     section: 'start',
     title: 'Python imports',
-    summary: 'Connect controls to displays and reuse Python values across cells and notebooks.',
+    summary: 'Roll a die, plot a week and share Python values with TypeScript.',
     load: () => import('#/notebooks/python-imports.typerion.md?raw')
   },
   {
