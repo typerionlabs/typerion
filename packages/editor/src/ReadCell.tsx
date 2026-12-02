@@ -130,7 +130,7 @@ function ReadSource({
 }) {
   return (
     <>
-      <span className={readLanguage} data-read-language="">
+      <span className={readLanguage} data-read-language="" aria-hidden="true">
         <CellLanguageLabel language={cell.language} />
       </span>
       <div className={codeSection} {...CARD_SECTION}>

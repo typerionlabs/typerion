@@ -89,11 +89,13 @@ test.each([
       />
     </ol>
   );
-  const language = screen.getByLabelText('TypeScript', {exact: true});
+  const language = screen.container.querySelector<HTMLElement>('[data-read-language]');
   if (label === 'shown') {
     await expect.element(language).toBeVisible();
+    expect(language).toHaveAttribute('aria-hidden', 'true');
+    await expect.element(screen.getByRole('group', {name: /^TypeScript source/})).toBeVisible();
   } else {
-    await expect.element(language).not.toBeInTheDocument();
+    expect(language).toBeNull();
   }
 });
 
