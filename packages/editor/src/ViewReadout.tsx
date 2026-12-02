@@ -9,13 +9,6 @@ import {css} from '#styled-system/css/index.js';
  */
 
 /**
- * How long the words must hold still before a screen reader hears them. Longer than a second, so a
- * clock that ticks once a second never settles and is never spoken, while a slider's resting value and
- * a state the picture arrives at are spoken once each.
- */
-const ANNOUNCE_SETTLE_MS = 1500;
-
-/**
  * How long the words must hold still before the readout lets go of the tallest height they reached, so
  * a value dragged through a longer line never moves the page under it while it's moving.
  */
@@ -25,30 +18,20 @@ const HEIGHT_SETTLE_MS = 1000;
  * Components.
  */
 
-/**
- * What a view says right now, as text under it. The eye gets every change as it happens. A screen
- * reader gets only the words they settle on, because a live region fed many times a second speaks
- * fragments, and one fed once a second drowns out the rest of the page.
- */
+/** A view's current text. Run announcements own its speech, including settled input changes. */
 export function ViewReadout({cellName, text}: {cellName: string; text: string}) {
-  const announced = useSettledValue(text, ANNOUNCE_SETTLE_MS);
   const {ref, style} = useHeldHeight(text);
   return (
-    <>
-      <output
-        ref={ref}
-        className={readout}
-        style={style}
-        aria-live="off"
-        aria-label={`Readout of cell ${cellName}`}
-        {...HELD_OUTPUT}
-      >
-        {text}
-      </output>
-      <span className={srOnly} role="status">
-        {announced}
-      </span>
-    </>
+    <output
+      ref={ref}
+      className={readout}
+      style={style}
+      aria-live="off"
+      aria-label={`Readout of cell ${cellName}`}
+      {...HELD_OUTPUT}
+    >
+      {text}
+    </output>
   );
 }
 
@@ -74,21 +57,9 @@ const readout = css({
   fontVariantNumeric: 'tabular-nums'
 });
 
-const srOnly = css({srOnly: true});
-
 /*
  * Hooks.
  */
-
-/** The latest value that has gone unchanged for `delayMs`. Empty until the first value settles. */
-function useSettledValue(value: string, delayMs: number): string {
-  const [settled, setSettled] = useState('');
-  useEffect(() => {
-    const timer = window.setTimeout(() => setSettled(value), delayMs);
-    return () => window.clearTimeout(timer);
-  }, [value, delayMs]);
-  return settled;
-}
 
 /**
  * The tallest height the words have reached while they keep changing, held as a minimum and let go once

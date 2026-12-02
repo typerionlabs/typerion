@@ -71,7 +71,7 @@ export function Tooltip({label, shortcut, isDisabled, children}: TooltipProps) {
  * React Aria consumes Escape at document capture. Close the tooltip before that listener so the same
  * key can still dismiss the enclosing panel or dialog.
  */
-function TooltipEscape() {
+export function TooltipEscape() {
   const state = useContext(TooltipTriggerStateContext);
   useEffect(() => {
     if (state === null || !state.isOpen) {

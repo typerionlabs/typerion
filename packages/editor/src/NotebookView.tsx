@@ -344,14 +344,10 @@ type PresentationPage = {
 /** A paste or quick edits share one data run after their last change. */
 const DATA_EDIT_RUN_DEBOUNCE_MS = 300;
 
-/**
- * What a screen reader hears of a run by what set it off: a summary of one the author pressed for,
- * only the failures of one an edit set off, and of the run that opens the notebook, which cells failed.
- */
 const SPEECH_BY_TRIGGER: Readonly<Record<RunTrigger, RunSpeech>> = {
   press: 'summary',
-  edit: 'failures',
-  load: 'opening'
+  edit: 'silent',
+  load: 'silent'
 };
 
 const NO_AUTOMATIC_TARGETS: readonly string[] = [];
@@ -846,11 +842,11 @@ export function NotebookView({
     if (runId === undefined) {
       return;
     }
-    // Coalesced edits keep their failure-only voice when the pressed cell is refused.
     const speech = readRunSpeech(active, pressedReason);
     readRunAnnouncer(runs).expect({
       runId,
       speech,
+      cellName: active.pressedIn,
       cellNames: new Set(checked.notebook.cells.map(cell => cell.name))
     });
     dispatch(
@@ -880,7 +876,7 @@ export function NotebookView({
 
   function readRunSpeech(active: RunRequest, pressedReason: string | undefined): RunSpeech {
     if (pressedReason !== undefined) {
-      return 'failures';
+      return 'silent';
     }
     if (active.trigger === 'press' && active.pressedIn === undefined) {
       return 'batch';
@@ -2876,7 +2872,7 @@ function scheduleDataRun(
   }, DATA_EDIT_RUN_DEBOUNCE_MS);
 }
 
-/** @sideEffect Shows and announces intent before the asynchronous check, until admission or refusal. */
+/** @sideEffect Shows intent before the asynchronous check, until admission or refusal. */
 function beginPressedRun(runs: RunStore, cells: readonly Cell[], pressedIn: string | undefined): () => void {
   const requestId = Symbol();
   const preparing = new Set(
@@ -2884,7 +2880,6 @@ function beginPressedRun(runs: RunStore, cells: readonly Cell[], pressedIn: stri
   );
   runs.update(current => ({...current, preparing: new Map(current.preparing).set(requestId, preparing)}));
   readRunAnnouncer(runs).silence();
-  announce(pressedIn === undefined ? 'Running all cells.' : `Running cell ${pressedIn}.`);
   return () => {
     runs.update(current => {
       const pending = new Map(current.preparing);

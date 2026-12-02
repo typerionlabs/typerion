@@ -66,11 +66,7 @@ export type ReaderBrowser = {
 
 const NO_RESTORED_CELLS: ReadonlySet<string> = new Set();
 
-/**
- * What a reader hears of a run: of the one the page starts as it opens, only which cells failed, and a
- * summary of one they asked for.
- */
-const SPEECH_BY_ADMISSION: Readonly<Record<'near' | 'all', RunSpeech>> = {near: 'opening', all: 'summary'};
+const SPEECH_BY_ADMISSION: Readonly<Record<'near' | 'all', RunSpeech>> = {near: 'silent', all: 'summary'};
 
 const WINDOW_BROWSER: ReaderBrowser = {
   reload: () => window.location.reload(),
@@ -236,7 +232,7 @@ function ReaderSession({
   const cells = source.page.cells.map(cell => ({id: cell.name, cell}));
 
   /** @sideEffect Admits the complete build and associates its exact prose expressions with the run. */
-  const runProgram = async (asked: 'near' | 'all'): Promise<void> => {
+  const runProgram = async (asked: 'near' | 'all', cellName?: string): Promise<void> => {
     const runtime = runtimeRef.current;
     if (runtime === undefined) {
       throw new Error('This notebook can’t run right now.');
@@ -280,7 +276,7 @@ function ReaderSession({
     }
     const cellNames = new Set(source.page.cells.map(cell => cell.name));
     withRunAnnouncer(runs, announcer =>
-      announcer.expect({runId: nextRunId, speech: SPEECH_BY_ADMISSION[asked], cellNames})
+      announcer.expect({runId: nextRunId, speech: SPEECH_BY_ADMISSION[asked], cellNames, cellName})
     );
     recording?.begin(runs, nextRunId, cellName => runtime.exportTable(cellName));
     runs.update(current => holdForErrors(current, plan.waitingOnByCell));
@@ -297,7 +293,7 @@ function ReaderSession({
     runtimeKey: frameKey,
     runId,
     onReachCell: cellName => reachAdmittedCell(admitted.current, runtimeRef.current, cellName),
-    onRunCell: () => void runProgram('all'),
+    onRunCell: cellName => void runProgram('all', cellName),
     onStopCell,
     onControlChange: (cellName, controlId, value) => {
       onControlChange(cellName, controlId, value);

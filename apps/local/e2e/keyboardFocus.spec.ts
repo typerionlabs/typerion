@@ -160,6 +160,7 @@ test('keyboard-only visitors can find and leave panels, modes, dialogs and cell 
   const code = page.getByRole('textbox', {name: 'Source of cell answer', exact: true});
   await tabTo(page, code);
   await expect(code).toHaveAccessibleDescription(/Escape, then Tab/);
+  await expect(page.getByText('Escape, then Tab leaves the editor.', {exact: true})).toBeVisible();
   await page.keyboard.press('Tab');
   await expect(code).toBeFocused();
   await page.keyboard.press('Escape');

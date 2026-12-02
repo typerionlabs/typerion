@@ -1,11 +1,8 @@
 import {cloudOffGlyph} from '@typerionlabs/ui';
 import {expect, test} from 'vitest';
 
-import {
-  computeNotebookList,
-  computeNotebookListFailure,
-  isOwnedNotebookListCache
-} from '#/lib/notebookList.ts';
+import {computeNotebookList, computeNotebookListFailure} from '#/lib/notebookList.ts';
+import {isOwnedNotebookListCache} from '#/SidebarContents.tsx';
 
 /*
  * Tests.

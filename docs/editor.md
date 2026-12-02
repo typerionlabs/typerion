@@ -42,8 +42,10 @@ visible, and icon buttons show their names on deliberate keyboard focus or hover
 Cell editors describe Tab indentation and Escape, then Tab through a shared, visually hidden
 `aria-describedby` instruction. It is stable while typing, not a live announcement. The Keyboard
 shortcuts dialog lists Leave a cell editor from `EDITOR_SEQUENCES` in the same shared descriptions
-module. No editor footer or reserved space accompanies that instruction. The separate run hint
-in empty outputs and the optional first-cell example action keep their own surfaces.
+module. Keyboard focus also shows the short exit instruction near the code, using `ui`'s `KeyboardHint`
+and shared tooltip positioning. It adds no footer, reserved space, extra tab stop or layout shift.
+Mouse focus leaves it hidden. The separate run hint in empty outputs and the optional first-cell example
+action keep their own surfaces.
 
 ## Opening and diagnostics
 
@@ -378,15 +380,14 @@ space. This applies to values, tables, charts and controls, including code shown
 A reader's card shows a run without words. Once a run outlasts `SWEEP_DELAY_MS` (300 ms), past a
 slider's ordinary rerun, a thin accent highlight sweeps the line above the output (`sweepLine`), taking
 no room. Under reduced motion that line takes the accent's tint instead. The output's accessible
-description still says the previous output stays while the cell runs, and the page announcer's run
-progress is unchanged. A state that needs words, such as “days changed”, “Code changed”, “Previous
-result” or “Not run”, sits on that same line at the card's content edge, its background parting the
-line, so it moves nothing and never covers code.
+description still says the previous output stays while the cell runs. A state that needs words,
+such as “days changed”, “Code changed”, “Previous result” or “Not run”, sits on that same line at the
+card's content edge, its background parting the line, so it moves nothing and never covers code.
 Editor headings and reader captions that explain a retained result keep their visible labels.
 The word “Output” never shrinks or moves. Only the flag truncates, with the full reason in the output’s
 accessible description. Fresh text has no label. A stale text caption sits inside the existing top
 padding, without adding a row or moving prose. Source changes use the existing page announcer once per
-changed reason. Run progress and outcomes keep their existing announcements.
+changed reason.
 
 `ResultOutput` owns the editor heading. `OutputOverlay` owns the reader and text-preview overlay,
 including `hasOutput` to keep empty reader results unlabeled. Both contain the shared output frame,
@@ -401,6 +402,23 @@ In Edit, empty results reserve the run hint's wrapped height, so hydration and a
 move the following cell.
 Published results stay labeled after a failed first live replacement, until a successful run replaces them.
 `Editor/CellView` in Storybook shows each output state with the real cell component.
+
+Run results use `ui`'s shared polite announcer without moving focus or adding visible text.
+An explicit cell run names its result or error once, even when dependencies and readers also run.
+It reads a readout, the first console line or an exported value, shortened to 120 characters.
+Run all summarizes the batch. Completion speech waits for a 600 ms quiet period so rapid presses
+do not queue stale results. It rechecks the displayed result before speaking. A newer input or run
+drops pending speech and clears the superseded result from the shared polite region, including its
+first deferred message. Urgent React Aria announcements stay intact.
+The visible Running state still appears immediately.
+A focused Run again button stays mounted while pending and through recovery, so its completion
+does not send focus back to the page.
+Opening and automatic reruns stay silent, including failures: an input change must not narrate
+every affected cell. A changed input instead gets its readout after the words hold still for 1500 ms.
+All readouts from that change share one short message. Later background updates stay quiet.
+The input remains eligible while focused, or for five seconds after the change. Each change speaks once,
+and clocks ticking once a second never settle.
+`ViewReadout` remains navigable with `aria-live="off"` and owns no separate live region.
 
 Editor stories use `Editor/<ComponentName>` entries and production component metadata. Live
 diagnostics, saved failures and output hints stay under `CellView`, with one named story per case.

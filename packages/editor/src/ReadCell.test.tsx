@@ -1,8 +1,8 @@
 import '#/index.css';
-import {SWEEP_DELAY_MS} from '@typerionlabs/ui';
+import {Button, SWEEP_DELAY_MS} from '@typerionlabs/ui';
 import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
-import {cdp} from 'vitest/browser';
+import {cdp, userEvent} from 'vitest/browser';
 
 import {idleRuntime} from '#/notebookArticle.fixture.tsx';
 import {ReadCell} from '#/ReadCell.tsx';
@@ -668,6 +668,46 @@ test('a running result shows no words, keeps what a screen reader hears, and swe
   expect(output.element().getBoundingClientRect()).toEqual(box);
   await setRun({...finished, completedRevision: 3});
   expect(line.hasAttribute('data-active')).toBe(false);
+});
+
+test('a reader retry retains focus while pending and after recovery, then leaves normally', async () => {
+  const runtime = idleRuntime();
+  const failed: CellRun = {...IDLE_RUN, status: 'failed', error: 'Try a different value.'};
+  runtime.runs.update(run => ({...run, cells: new Map([['answer', failed]])}));
+  const screen = await render(
+    <>
+      <ol>
+        <ReadCell
+          entry={{id: 'answer', cell: {name: 'answer', language: 'ts', source: '42', read: ['output']}}}
+          prepared={undefined}
+          marks={{citations: new Map(), notes: new Map()}}
+          problems={[]}
+          runtime={runtime}
+        />
+      </ol>
+      <Button>Next control</Button>
+    </>
+  );
+  const retry = screen.getByRole('button', {name: 'Run again cell answer'});
+  await userEvent.click(retry);
+  const button = retry.element();
+  runtime.runs.update(run => ({...run, cells: new Map([['answer', {...failed, status: 'running'}]])}));
+  await expect.element(retry).toHaveAttribute('aria-disabled', 'true');
+  await expect.element(retry).toHaveFocus();
+  runtime.runs.update(run => ({
+    ...run,
+    cells: new Map([
+      [
+        'answer',
+        {...IDLE_RUN, status: 'finished', completedRevision: 1, exports: [{name: 'answer', preview: '42'}]}
+      ]
+    ])
+  }));
+  await expect.element(retry).toHaveFocus();
+  expect(retry.element()).toBe(button);
+  await userEvent.keyboard('{Tab}');
+  await expect.element(screen.getByRole('button', {name: 'Next control'})).toHaveFocus();
+  await expect.element(retry).not.toBeInTheDocument();
 });
 
 /*
