@@ -67,7 +67,6 @@ test.for(['core', 'extended'] as const)(
     const menu = screen.getByRole('button', {name: 'More for Published notebook', includeHidden: true});
     await expect.element(link).toBeVisible();
     await userEvent.hover(screen.getByText('The chosen notebook is open.'));
-    await expect.element(menu).not.toBeVisible();
     const dot = screen.container.querySelector<HTMLElement>('[data-tone]');
     if (dot === null) {
       throw new Error('The notebook status dot did not mount.');

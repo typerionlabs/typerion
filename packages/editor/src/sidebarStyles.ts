@@ -167,9 +167,10 @@ const groupRow = css({
   '& > a': {gridArea: '1 / 1'},
   '& > span:last-child, & > span:last-child button, & > button:last-child': {gridArea: '1 / 2'},
   '@media (hover: hover) and (pointer: fine)': {
-    '& > span:last-child:not([data-has-result])': {visibility: 'hidden'},
+    // Escape can focus an idle control before `:focus-within` reveals its row.
+    '& > span:last-child:not([data-has-result])': {opacity: 'hidden'},
     '&:hover > span:last-child, &:focus-within > span:last-child, &:has([aria-expanded="true"]) > span:last-child':
-      {visibility: 'visible'},
+      {opacity: 'visible'},
     '&:hover [data-tone], &:focus-within [data-tone], &:has([aria-expanded="true"]) [data-tone], &:has([data-has-result]) [data-tone]':
       {
         visibility: 'hidden'

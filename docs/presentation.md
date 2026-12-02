@@ -63,6 +63,9 @@ programmatic focus keyboard-visible even though React Aria recorded the pointer 
 Keep containment and keyboard focus restoration intact. Native controls and named dialog containers
 retain the shared native-focus fallback.
 
+Sidebar overflow controls use opacity while idle so they remain available to focus restoration.
+Escape can then return focus to the control, which reveals it through the row's `:focus-within`.
+
 `DataTable` loads `ColumnPanel` only when a reader opens a column's options. The table stays mounted
 while that code loads. The panel still takes initial field focus and returns it on close.
 
