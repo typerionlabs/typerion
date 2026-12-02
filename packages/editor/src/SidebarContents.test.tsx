@@ -36,6 +36,38 @@ const EDITOR_READY_MS = 10_000;
 
 beforeEach(resetBrowserStore);
 
+test('Escape returns keyboard focus to a grouped row menu whose idle control is hidden', async () => {
+  await prepareSidebar();
+  const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const host = {
+    ...base,
+    notebookGroups: [
+      {
+        key: 'account',
+        label: 'Your account notebooks',
+        ownerKey: 'owner-a',
+        edit: base.paths.edit,
+        store: base.store
+      }
+    ]
+  };
+  const screen = await render(<Route host={host} />);
+  const region = screen.getByRole('region', {name: 'Your account notebooks'});
+  const link = region.getByRole('link', {name: SAMPLE_ID, exact: true});
+  await expect.element(link).toBeVisible();
+  await expect.poll(() => region.element().querySelector('button[data-rac]') !== null).toBe(true);
+  link.element().focus();
+  await userEvent.keyboard('{Tab}');
+  const trigger = region.getByRole('button', {name: `More for ${SAMPLE_ID}`});
+  await expect.element(trigger).toHaveFocus();
+  await userEvent.keyboard('{Enter}');
+  await expect.poll(() => screen.getByRole('menu').element().contains(document.activeElement)).toBe(true);
+  await userEvent.keyboard('{Escape}');
+  await expect.element(screen.getByRole('menu')).not.toBeInTheDocument();
+  await expect.element(trigger).toHaveFocus();
+  expect(getComputedStyle(trigger.element()).outlineStyle).toBe('solid');
+});
+
 test('a known empty local list shows its empty state while storage is still being read', async () => {
   await prepareSidebar();
   const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
