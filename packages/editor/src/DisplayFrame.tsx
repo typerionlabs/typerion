@@ -486,12 +486,14 @@ const problem = css({
 /** @sideEffect Retains the first drawing's envelope while the notebook's live run starts. */
 function useNativeReservation(display: FigureValue | DeferredFigure, sizing: FrameSizing | undefined) {
   const offeredNative = display.kind === 'figure' ? display.native : undefined;
-  const [heldNative, setHeldNative] = useState(offeredNative);
-  const native = display.kind === 'figure' ? offeredNative : heldNative;
-  if (display.kind === 'figure' && offeredNative !== heldNative) {
-    setHeldNative(offeredNative);
+  const offeredImage = display.kind === 'figure' ? display.image : undefined;
+  const [held, setHeld] = useState({native: offeredNative, image: offeredImage});
+  const native = display.kind === 'figure' ? offeredNative : held.native;
+  const image = display.kind === 'figure' ? offeredImage : held.image;
+  if (display.kind === 'figure' && (offeredNative !== held.native || offeredImage !== held.image)) {
+    setHeld({native: offeredNative, image: offeredImage});
   }
-  return {native, frameSizing: computeFigureSizing(native, sizing)};
+  return {native, frameSizing: computeFigureSizing(native, sizing, image)};
 }
 
 /** @sideEffect Owns a figure's frame and reserved space. */
@@ -1224,12 +1226,17 @@ function readSavedImage(display: FigureValue | DeferredFigure): DeferredFigure |
 
 function computeFigureSizing(
   native: RecordedNativeDrawing | undefined,
-  sizing: FrameSizing | undefined
+  sizing: FrameSizing | undefined,
+  image: DeferredFigure['image']
 ): FrameSizing | undefined {
   if (native === undefined) {
     return sizing;
   }
-  if (!native.eligibility.isEligible) {
+  // A sandbox change revokes the picture, not the intrinsic layout its image already certified.
+  const hasCertifiedEnvelope =
+    native.eligibility.isEligible ||
+    (native.eligibility.reason === 'drawing-mismatch' && image !== undefined);
+  if (!hasCertifiedEnvelope) {
     if (sizing === undefined) {
       throw new Error('A pending recorded figure needs a reserved height.');
     }
