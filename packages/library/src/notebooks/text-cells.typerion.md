@@ -1,15 +1,14 @@
 ---
 typerion: 1
 title: "Text cells"
-summary: "Combine Markdown, formulas and sources with values that follow your controls."
+summary: "Show a slider’s values in Markdown text and formulas, with sources and notes."
 preview: "formulas"
 ---
 
 <!-- cell intro -->
 Write Markdown text cells with live values from earlier cells.
-Move **Radius** to change the circle's radius and area in the text and formula.
+Move **Radius** to change the circle’s radius and area in the text and formula.
 The slider is an exported TypeScript value, as in [TypeScript imports](/examples/typescript-imports).
-Each example shows its Markdown source above the rendered text.
 
 ```ts {#circle read="code output"}
 import {slider} from 'typerion:input';
@@ -33,7 +32,6 @@ Use **bold**, *italic*, `code`, [links](https://commonmark.org) and lists:
 Write `${cell.<name>.<export>}` to show an export from a cell above this one.
 Convert only the cell name to camel case: `by-day` becomes `byDay`, while an export such as `day_count` stays unchanged.
 
-The `circle` cell exports `radius` and `area`.
 A circle of radius ${cell.circle.radius} cm has an area of ${cell.circle.area} cm².
 
 <!-- cell formulas {read="code output"} -->

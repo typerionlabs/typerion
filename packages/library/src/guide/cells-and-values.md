@@ -168,7 +168,7 @@ scaled <- cell.by_day::scale_up(cell.by_day::days$count)
 
 A text cell reads the exports of any cell above it as `${cell.<name>.<export>}`. Only the cell's name
 turns to camel case, so a Python cell `by-day`'s `day_count` reads as `${cell.byDay.day_count}`.
-A hole given a signal follows it.
+A live-value expression given a signal follows it.
 
 ````markdown
 ---
@@ -232,7 +232,7 @@ export const targets = rows.length;
 
 ## Other notebooks
 
-A notebook imports another's exports cell, the code cell it ends with, by its path:
+Import another notebook’s last code cell by its path:
 `typerion:<workspace>/<notebook>` in TypeScript, `typerion.<workspace>.<notebook>` in Python, and
 `typerion.<workspace>.<notebook>::` in R, whatever language that cell is in. Python and R write a path's
 dashes as underscores, and a person's notebook `typerion:@milo/my-data` as

@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "notebookHash": "c3b1a2c3f5086fe2515c14eebc804744859103b39d57786450469eb8f0e53732",
+  "notebookHash": "dd0126277ef93006ce8eb0c2456851ddc7774f7df063950be83da7d5369f4163",
   "frameCssHash": "f1b218b3af1db688a287d4a6296870e465060b4c2202e08d3854f978d5572cd6",
   "cells": [
     [
@@ -41,7 +41,6 @@
       {
         "logs": [],
         "omittedLogs": 0,
-        "caption": "React reads both shared signals with useSignal. The buttons write changes back with set().",
         "sizing": {
           "view": [
             {
@@ -66,7 +65,6 @@
       {
         "logs": [],
         "omittedLogs": 0,
-        "caption": "The plain DOM uses an effect to update both values. Click handlers write to the shared signals.",
         "sizing": {
           "view": [
             {
@@ -91,7 +89,6 @@
       {
         "logs": [],
         "omittedLogs": 0,
-        "caption": "Vue reads refs kept in sync by an effect. The buttons write to the shared signals.",
         "sizing": {
           "view": [
             {
@@ -116,7 +113,6 @@
       {
         "logs": [],
         "omittedLogs": 0,
-        "caption": "Solid reads local signals kept in sync by an effect. The buttons write to the shared signals.",
         "sizing": {
           "view": [
             {
@@ -141,7 +137,7 @@
       {
         "logs": [],
         "omittedLogs": 0,
-        "caption": "lit-html renders both values from an effect. Click bindings write to the shared signals.",
+        "caption": "Click bindings write to the shared signals.",
         "sizing": {
           "view": [
             {

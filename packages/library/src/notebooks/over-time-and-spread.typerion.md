@@ -9,13 +9,10 @@ preview: "calendar-vega"
 These examples assume you can draw a chart and use a pick, as covered in [Charts](/examples/charts).
 Drag across the first line chart to pick a date range.
 
-The main examples use Vega-Lite in TypeScript, Altair in Python and ggplot2 in R.
-The contour and hexbin examples also use Observable Plot and Matplotlib.
-Each passes a library's chart to `chart`.
 Picks here do not filter the other charts.
 A range or category pick includes all values until you restrict it.
 A `points` pick starts with no rows.
-Open **Show data** to inspect a chart's rows and pick values.
+Open **Show data** to inspect a chart’s rows and pick values.
 
 ## Weather data
 
@@ -401,7 +398,6 @@ Use a line to follow daily highs, an area to show accumulated precipitation, or 
 ### Line
 
 A line joins daily highs in date order, making seasonal changes and short fluctuations visible.
-Map `day` to the horizontal axis and `high` to the vertical axis.
 Use `pick: 'x'` in TypeScript, `pick='x'` in Python or `pick = "x"` in R.
 Drag horizontally to pick a date range, or type dates into the fields below the chart.
 
@@ -578,8 +574,8 @@ These charts summarize how often daily highs fall within a temperature range, wi
 ### Histogram
 
 A histogram counts days in 2 °C bins.
-Vega-Lite and Altair set the bin's `step`. ggplot2 sets `binwidth`.
-Choose **Edit a copy** to open Edit mode, then change the bin width to `4` to compare a coarser grouping.
+Vega-Lite and Altair set the bin’s `step`. ggplot2 sets `binwidth`.
+Choose **Edit a copy**, then change the bin width to `4` to compare a coarser grouping.
 Click a bar to pick its temperature bin, or drag horizontally to pick a wider range.
 
 ```ts {#highs-vega read="code output"}

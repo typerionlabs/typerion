@@ -51,11 +51,11 @@ export function createDraftReplacement({
       const reopened = await store.readSaved(opening.id);
       checkUnchanged();
       if (reopened === undefined || reopened.id !== opening.id || reopened.version !== receipt.version) {
-        throw new Error('The replaced notebook could not be reopened at the committed version.');
+        throw new Error('The notebook saved elsewhere couldn’t be reopened.');
       }
       const read = readNotebookFile(reopened.savedText);
       if (read.notebook === undefined) {
-        throw new Error(`The replaced notebook cannot be opened: ${read.problems[0].message}`);
+        throw new Error(`The notebook saved elsewhere can’t be opened: ${read.problems[0].message}`);
       }
       const savedOpening: NotebookOpening = {
         id: reopened.id,
@@ -115,7 +115,7 @@ async function preserveReplacementSource(
   }
   const text = saver.readText();
   if (text === undefined) {
-    throw new Error('The notebook could not be serialized.');
+    throw new Error('This notebook couldn’t be saved as a file.');
   }
   const current = await store.readSaved(id);
   checkUnchanged();

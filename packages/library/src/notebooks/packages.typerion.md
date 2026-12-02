@@ -1,7 +1,7 @@
 ---
 typerion: 1
 title: "JavaScript packages"
-summary: "Load npm packages in TypeScript cells, use their results, and distinguish missing types from browser incompatibility."
+summary: "Hash text, turn a 3D cube and draw a live axis with npm packages."
 ---
 
 <!-- cell intro -->
@@ -10,8 +10,7 @@ Choose **Edit a copy** to change and run any cell below.
 
 ## Load a package
 
-`hash-wasm` computes the digest using WebAssembly. The `digest` cell waits for the result with `await`
-and exports it as a string. Change `'typerion'` to `'hello'` and run the cell again to see a different digest.
+Change `'typerion'` to `'hello'` and run the cell again to see a different digest.
 
 ```ts {#digest read="code output"}
 import {sha256} from 'hash-wasm';
@@ -25,7 +24,7 @@ export const digest = await sha256('typerion');
 Here, `three` draws a 3D cube.
 Drag the cube to turn it with `ArcballControls`, imported from the package's `addons` subpath.
 
-`view` is the `<div data-view>` in the cell's **HTML** tab. The code puts the renderer's canvas inside it.
+`view` is the `<div data-view>` in the cell’s **HTML** tab.
 
 ```ts {#cube read="code output"}
 import * as THREE from 'three';
@@ -128,7 +127,6 @@ svg {
 <!-- cell badge-intro -->
 ## Packages and styles
 
-`goober` returns a class name for the rules passed to `css`.
 
 ```ts {#badge read="code output"}
 import {css} from 'goober';

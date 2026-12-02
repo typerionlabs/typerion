@@ -1,10 +1,11 @@
 import * as v from 'valibot';
 
 import {computeRecordedControls} from '#/schemas/controls.ts';
-import {computeRecordedDisplay, recordedHashSchema} from '#/schemas/displays.ts';
+import {computeRecordedDisplay} from '#/schemas/displays.ts';
 import type {DisplayValue} from '#/schemas/displays.ts';
 import type {LegendEntry, RuntimeMessage} from '#/schemas/messages.ts';
 import {MAX_LOG_ENTRIES, textSchema} from '#/schemas/outputValues.ts';
+import {recordedHashSchema} from '#/schemas/recordedAssets.ts';
 import {
   recordedCellSizingSchema,
   recordedCellSnapshotSchema,

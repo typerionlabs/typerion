@@ -1,7 +1,7 @@
 ---
 typerion: 1
 title: "R packages"
-summary: "Load R packages from webR's browser builds, use their results, and recognize when a required build is unavailable."
+summary: "Group Seattle’s 2025 weather by weekday and kind."
 preview: "kinds"
 ---
 
@@ -385,8 +385,8 @@ day,high,rain,kind
 <!-- cell weekdays-intro -->
 ## Load a package
 
-`lubridate` turns dates into weekday labels. `library(lubridate)` loads it automatically from webR's
-browser builds of CRAN packages. The `weekdays` cell prints mean daily rainfall for each weekday, in millimeters.
+`lubridate` turns dates into weekday labels. `library(lubridate)` loads it automatically from webR’s
+browser builds of CRAN packages.
 
 In Edit mode, replace `mean` with `sum` to see total rainfall for each weekday instead.
 
@@ -402,8 +402,7 @@ round(tapply(days$rain, weekday, mean), 1)
 ## Group rows with dplyr
 
 `dplyr` groups the same weather rows by `kind`: wet, cloudy, clear or snow.
-The `kinds` cell prints each category's day count and average daily high temperature.
-Base R's `barplot` draws the day counts from that result, so the chart needs no additional package.
+Base R’s `barplot` draws the day counts from that result, so the chart needs no additional package.
 
 ```r {#kinds read="code output"}
 library(dplyr)
@@ -428,8 +427,7 @@ Loading `dplyr` also loads the packages it depends on. Those dependencies need b
 ## Limits
 
 The `columns` cell below shows what happens
-when a browser build is missing: webR's package repository does not provide `arrow`.
-The error names `arrow`, and `arrow_table` never runs.
+when a browser build is missing: webR’s package repository does not provide `arrow`.
 
 A package that wraps compiled code needs a browser build before an R cell can use it.
 

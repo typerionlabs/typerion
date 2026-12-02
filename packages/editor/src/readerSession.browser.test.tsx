@@ -17,7 +17,7 @@ import type {NotebookReaderSource} from '#/types/reader.ts';
  */
 
 const REFUSED =
-  'This notebook couldn’t start running. It’s a fault in Typerion. Reload the page and run it again.';
+  'This notebook couldn’t start running. That’s a bug in Typerion. Reload the page and run it again.';
 
 /** What the runtime throws here, which only the console may show. */
 const THROWN = 'The runtime refused this run for the test.';

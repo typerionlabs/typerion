@@ -52,7 +52,7 @@ test('a drop of nothing it takes says what the field wanted', () => {
   });
   expect(computeChoice([NOTES], ['image/png', 'application/pdf'], 'one', undefined)).toEqual({
     kind: 'refused',
-    reason: 'That isn’t a file this takes'
+    reason: 'This file type isn’t supported.'
   });
 });
 

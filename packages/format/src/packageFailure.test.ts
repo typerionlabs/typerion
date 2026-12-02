@@ -26,7 +26,7 @@ test.each([
       recovery: 'retry-runtime'
     },
     expected:
-      'Package `numpy@2.2.5` couldn’t load from PyPI. The connection closed. Check the connection, then choose Retry runtime.'
+      'Package `numpy@2.2.5` couldn’t load from PyPI. The connection closed. Check the connection, then choose Try again.'
   },
   {
     failure: {name: 'ggplot2', version: '3.5.2', source: 'CRAN', reason: undefined, recovery: 'change-pin'},

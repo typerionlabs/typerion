@@ -624,7 +624,6 @@ function writeTrail(trail: LineGeometry, points: readonly THREE.Vector3[]): void
 function placeLabels(): void {
   const {width, height} = size.get();
   const sun = toScreen(new THREE.Vector3(0, 0, 0), width, height);
-  // Local to this pass, and only ever read by it.
   const placed: {left: number; top: number; right: number; bottom: number}[] = [];
   for (const {marker, label} of bodies.toReversed()) {
     if (!marker.visible) {
@@ -682,7 +681,7 @@ function placeInSpace(planet: Planet, eccentricAnomaly: number): THREE.Vector3 {
   );
 }
 
-/** An ink, resolved for the page's theme, from an element that wears it. */
+/** Reads the element’s theme color. */
 function readInk(ink: InkName): THREE.Color {
   const probe = document.createElement('span');
   probe.dataset.ink = ink;

@@ -1,6 +1,6 @@
 ---
 typerion: 1
-title: "Reader-selected files"
+title: "Your own files"
 summary: "Read your own table, text or photo in the browser without uploading it."
 preview: "palette"
 ---
@@ -12,8 +12,7 @@ Choose a CSV or TSV in a language example below to replace its sample table.
 Use **Choose a file** or drop a file on the control.
 Reloading the page clears your choice.
 
-The table and photo examples show samples until you choose a file.
-The text example has no sample and waits for your choice.
+
 
 <!-- cell csv-intro -->
 ## A table
@@ -229,7 +228,6 @@ from (summarize select * from cell.r_csv.frame)
 
 Choose a text file to count all its words.
 The table lists the ten most frequent words of at least four characters, ignoring case.
-The sentence below reads the exported `wordCount`.
 
 Calling `.get()` on an empty TypeScript file control waits for a file, so the word count waits too.
 
@@ -272,7 +270,6 @@ On a phone, the file control may also offer a camera.
 Move **Colors** to change how many colors Pillow uses to redraw the image.
 The swatches list those colors, with the most common first.
 
-A photo with fewer colors than requested produces fewer swatches and a note.
 The example resizes large photos before finding their colors, so it describes the resized image.
 
 ```py {#palette read="code output"}

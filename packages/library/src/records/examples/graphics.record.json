@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "notebookHash": "c11a9b31956eb62e94f05356b00f0147a23c3d58ebe5ea065b4217683dc7520d",
+  "notebookHash": "5dcd062182c02771f747b5cf269a6f9f581efefb6072e03eac10ffd05facaa3a",
   "frameCssHash": "f1b218b3af1db688a287d4a6296870e465060b4c2202e08d3854f978d5572cd6",
   "cells": [
     [
@@ -37,7 +37,6 @@
       {
         "logs": [],
         "omittedLogs": 0,
-        "caption": "Canvas 2D redraws the track and filled arc when Level changes.",
         "sizing": {
           "view": [
             {
@@ -67,7 +66,6 @@
       {
         "logs": [],
         "omittedLogs": 0,
-        "caption": "SVG keeps both circles and changes the filled circle's dash length when Level changes.",
         "sizing": {
           "view": [
             {
@@ -97,7 +95,6 @@
       {
         "logs": [],
         "omittedLogs": 0,
-        "caption": "PixiJS redraws the ring and renders its canvas when Level, size or theme changes.",
         "sizing": {
           "view": [
             {
@@ -177,7 +174,7 @@
       {
         "logs": [],
         "omittedLogs": 0,
-        "caption": "three.js rebuilds the filled arc when Level changes. Drag to rotate the ring or scroll to zoom.",
+        "caption": "Drag to rotate the ring or scroll to zoom.",
         "sizing": {
           "view": [
             {

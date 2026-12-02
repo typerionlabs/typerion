@@ -3,6 +3,8 @@ import {describe, expect, test, vi} from 'vite-plus/test';
 import {MAX_FIGURE_ASSET_LENGTH} from '#/lib/recordedFigure.ts';
 import {readRecordedView, serializeRecordedView} from '#/recordingCodec.ts';
 import {FIGURE_CAPS} from '#/schemas/limits.ts';
+import {RECORDED_DRAWING_WIDTHS} from '#/schemas/recordedAssets.ts';
+import type {RecordedNativeDrawing} from '#/schemas/recordedAssets.ts';
 import type {RecordedCellSnapshot, RecordedViewIdentity, RecordedViewSnapshot} from '#/schemas/recording.ts';
 import {MAX_CELL_TEXT_LENGTH, MAX_RECORDED_TABLE_LENGTH, MAX_TABLE_COLUMNS} from '#/schemas/tables.ts';
 
@@ -180,6 +182,85 @@ describe('recorded view JSON transport', () => {
     await expect(
       readRecordedView(manifest, IDENTITY, async () => '{"kind":"svg","markup":""}', 'by-hash')
     ).rejects.toThrow(/SHA-256 mismatch/);
+  });
+
+  test('checks and deduplicates native SVG appearances while preserving the versioned envelope', async () => {
+    const {manifest, assets} = await serializeRecordedView(SNAPSHOT);
+    const light = JSON.stringify({kind: 'svg', markup: SVG});
+    const dark = JSON.stringify({kind: 'svg', markup: SVG.replace('图', 'Dark 图')});
+    const lightHash = await hashText(light);
+    const darkHash = await hashText(dark);
+    const native: RecordedNativeDrawing = {
+      version: 1,
+      envelope: {
+        padding: 12,
+        align: 'center',
+        width: 'intrinsic-cap',
+        height: 'aspect-ceil',
+        intrinsicWidth: 640,
+        intrinsicHeight: 220
+      },
+      fonts: [],
+      appearances: {
+        light: lightHash,
+        dark: darkHash,
+        'more-light': lightHash,
+        'more-dark': darkHash,
+        'forced-light': lightHash,
+        'forced-dark': darkHash
+      },
+      eligibility: {isEligible: true, verifier: 'drawn-content-v1', widths: RECORDED_DRAWING_WIDTHS}
+    };
+    const recorded = {
+      ...manifest,
+      cells: manifest.cells.map(([name, cell]) => [
+        name,
+        name === '__proto__' && cell.status === 'finished'
+          ? {...cell, display: {...cell.display, native}}
+          : cell
+      ])
+    };
+    const files = new Map([...assets, [lightHash, light], [darkHash, dark]]);
+    const loader = vi.fn(async (hash: string) => files.get(hash));
+    const {snapshot} = await readRecordedView(recorded, IDENTITY, loader, 'by-hash');
+    expect(snapshot.cells.get('__proto__')).toMatchObject({display: {native}});
+    expect(loader.mock.calls.filter(([hash]) => hash === lightHash)).toHaveLength(1);
+    expect(loader.mock.calls.filter(([hash]) => hash === darkHash)).toHaveLength(1);
+    await expect(
+      readRecordedView(
+        recorded,
+        IDENTITY,
+        async hash => (hash === darkHash ? undefined : files.get(hash)),
+        'by-hash'
+      )
+    ).rejects.toThrow(/Missing recorded figure asset/);
+    await expect(
+      readRecordedView(
+        recorded,
+        IDENTITY,
+        async hash => (hash === darkHash ? light : files.get(hash)),
+        'by-hash'
+      )
+    ).rejects.toThrow(/SHA-256 mismatch/);
+    const specHash = await hashText(JSON.stringify({kind: 'vega-lite', specJson: VEGA_SPEC}));
+    const nonSvg = {
+      ...recorded,
+      cells: manifest.cells.map(([name, cell]) => [
+        name,
+        name === '__proto__' && cell.status === 'finished'
+          ? {
+              ...cell,
+              display: {
+                ...cell.display,
+                native: {...native, appearances: {...native.appearances, dark: specHash}}
+              }
+            }
+          : cell
+      ])
+    };
+    await expect(
+      readRecordedView(nonSvg, IDENTITY, async hash => files.get(hash), 'by-hash')
+    ).rejects.toThrow(/must be an SVG/);
   });
 
   test('refuses to record a figure left by hash, which has no drawing to keep', async () => {

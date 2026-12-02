@@ -1,0 +1,1919 @@
+{
+  "source": "Native-envelope browser measurements, 2026-12-01. A is the legacy checkout poster. G2 is the intrinsic SVG envelope. Dimensions are CSS pixels.",
+  "cases": [
+    {
+      "option": "A",
+      "sample": "checkout",
+      "width": 330,
+      "first": {
+        "frame": {
+          "width": 330,
+          "height": 245
+        },
+        "ink": {
+          "x": 18,
+          "y": 67,
+          "width": 296,
+          "height": 111
+        },
+        "tickCount": 11,
+        "fontSize": 5.15625
+      },
+      "live": {
+        "frame": {
+          "width": 330,
+          "height": 245
+        },
+        "ink": {
+          "x": 18,
+          "y": 16,
+          "width": 291,
+          "height": 214
+        },
+        "tickCount": 11,
+        "fontSize": 10
+      }
+    },
+    {
+      "option": "A",
+      "sample": "checkout",
+      "width": 390,
+      "first": {
+        "frame": {
+          "width": 390,
+          "height": 245
+        },
+        "ink": {
+          "x": 22,
+          "y": 58,
+          "width": 349,
+          "height": 130
+        },
+        "tickCount": 11,
+        "fontSize": 6.09375
+      },
+      "live": {
+        "frame": {
+          "width": 390,
+          "height": 245
+        },
+        "ink": {
+          "x": 18,
+          "y": 16,
+          "width": 348,
+          "height": 214
+        },
+        "tickCount": 11,
+        "fontSize": 10
+      }
+    },
+    {
+      "option": "A",
+      "sample": "checkout",
+      "width": 600,
+      "first": {
+        "frame": {
+          "width": 600,
+          "height": 245
+        },
+        "ink": {
+          "x": 17,
+          "y": 23,
+          "width": 561,
+          "height": 200
+        },
+        "tickCount": 17,
+        "fontSize": 9.375
+      },
+      "live": {
+        "frame": {
+          "width": 600,
+          "height": 245
+        },
+        "ink": {
+          "x": 18,
+          "y": 16,
+          "width": 558,
+          "height": 214
+        },
+        "tickCount": 17,
+        "fontSize": 10
+      }
+    },
+    {
+      "option": "A",
+      "sample": "checkout",
+      "width": 768,
+      "first": {
+        "frame": {
+          "width": 768,
+          "height": 245
+        },
+        "ink": {
+          "x": 82,
+          "y": 16,
+          "width": 598,
+          "height": 214
+        },
+        "tickCount": 17,
+        "fontSize": 10
+      },
+      "live": {
+        "frame": {
+          "width": 768,
+          "height": 245
+        },
+        "ink": {
+          "x": 18,
+          "y": 16,
+          "width": 726,
+          "height": 214
+        },
+        "tickCount": 17,
+        "fontSize": 10
+      }
+    },
+    {
+      "option": "A",
+      "sample": "checkout",
+      "width": 928,
+      "first": {
+        "frame": {
+          "width": 928,
+          "height": 245
+        },
+        "ink": {
+          "x": 162,
+          "y": 16,
+          "width": 598,
+          "height": 214
+        },
+        "tickCount": 17,
+        "fontSize": 10
+      },
+      "live": {
+        "frame": {
+          "width": 928,
+          "height": 245
+        },
+        "ink": {
+          "x": 18,
+          "y": 16,
+          "width": 886,
+          "height": 214
+        },
+        "tickCount": 35,
+        "fontSize": 10
+      }
+    },
+    {
+      "option": "G2",
+      "sample": "plot",
+      "width": 330,
+      "first": {
+        "frame": {
+          "width": 330,
+          "height": 130
+        },
+        "ink": {
+          "x": 14,
+          "y": 13,
+          "width": 267,
+          "height": 103
+        },
+        "tickCount": 8,
+        "fontSize": 4.78125
+      },
+      "live": {
+        "frame": {
+          "width": 330,
+          "height": 130
+        },
+        "ink": {
+          "x": 14,
+          "y": 13,
+          "width": 267,
+          "height": 103
+        },
+        "tickCount": 8,
+        "fontSize": 4.78125
+      }
+    },
+    {
+      "option": "G2",
+      "sample": "plot",
+      "width": 390,
+      "first": {
+        "frame": {
+          "width": 390,
+          "height": 150
+        },
+        "ink": {
+          "x": 14,
+          "y": 13,
+          "width": 320,
+          "height": 124
+        },
+        "tickCount": 8,
+        "fontSize": 5.71875
+      },
+      "live": {
+        "frame": {
+          "width": 390,
+          "height": 150
+        },
+        "ink": {
+          "x": 14,
+          "y": 13,
+          "width": 320,
+          "height": 123
+        },
+        "tickCount": 8,
+        "fontSize": 5.71875
+      }
+    },
+    {
+      "option": "G2",
+      "sample": "plot",
+      "width": 479,
+      "first": {
+        "frame": {
+          "width": 479,
+          "height": 181
+        },
+        "ink": {
+          "x": 15,
+          "y": 14,
+          "width": 397,
+          "height": 152
+        },
+        "tickCount": 8,
+        "fontSize": 7.109375
+      },
+      "live": {
+        "frame": {
+          "width": 479,
+          "height": 181
+        },
+        "ink": {
+          "x": 15,
+          "y": 14,
+          "width": 397,
+          "height": 153
+        },
+        "tickCount": 8,
+        "fontSize": 7.109375
+      }
+    },
+    {
+      "option": "G2",
+      "sample": "plot",
+      "width": 480,
+      "first": {
+        "frame": {
+          "width": 480,
+          "height": 181
+        },
+        "ink": {
+          "x": 15,
+          "y": 14,
+          "width": 398,
+          "height": 153
+        },
+        "tickCount": 8,
+        "fontSize": 7.125
+      },
+      "live": {
+        "frame": {
+          "width": 480,
+          "height": 181
+        },
+        "ink": {
+          "x": 15,
+          "y": 14,
+          "width": 398,
+          "height": 153
+        },
+        "tickCount": 8,
+        "fontSize": 7.125
+      }
+    },
+    {
+      "option": "G2",
+      "sample": "plot",
+      "width": 519,
+      "first": {
+        "frame": {
+          "width": 519,
+          "height": 195
+        },
+        "ink": {
+          "x": 15,
+          "y": 14,
+          "width": 432,
+          "height": 166
+        },
+        "tickCount": 8,
+        "fontSize": 7.734375
+      },
+      "live": {
+        "frame": {
+          "width": 519,
+          "height": 195
+        },
+        "ink": {
+          "x": 15,
+          "y": 14,
+          "width": 432,
+          "height": 166
+        },
+        "tickCount": 8,
+        "fontSize": 7.734375
+      }
+    },
+    {
+      "option": "G2",
+      "sample": "plot",
+      "width": 520,
+      "first": {
+        "frame": {
+          "width": 520,
+          "height": 195
+        },
+        "ink": {
+          "x": 15,
+          "y": 14,
+          "width": 433,
+          "height": 167
+        },
+        "tickCount": 8,
+        "fontSize": 7.75
+      },
+      "live": {
+        "frame": {
+          "width": 520,
+          "height": 195
+        },
+        "ink": {
+          "x": 15,
+          "y": 14,
+          "width": 433,
+          "height": 167
+        },
+        "tickCount": 8,
+        "fontSize": 7.75
+      }
+    },
+    {
+      "option": "G2",
+      "sample": "plot",
+      "width": 600,
+      "first": {
+        "frame": {
+          "width": 600,
+          "height": 222
+        },
+        "ink": {
+          "x": 15,
+          "y": 15,
+          "width": 503,
+          "height": 193
+        },
+        "tickCount": 8,
+        "fontSize": 9
+      },
+      "live": {
+        "frame": {
+          "width": 600,
+          "height": 222
+        },
+        "ink": {
+          "x": 15,
+          "y": 15,
+          "width": 503,
+          "height": 193
+        },
+        "tickCount": 8,
+        "fontSize": 9
+      }
+    },
+    {
+      "option": "G2",
+      "sample": "plot",
+      "width": 640,
+      "first": {
+        "frame": {
+          "width": 640,
+          "height": 236
+        },
+        "ink": {
+          "x": 16,
+          "y": 15,
+          "width": 537,
+          "height": 207
+        },
+        "tickCount": 8,
+        "fontSize": 9.625
+      },
+      "live": {
+        "frame": {
+          "width": 640,
+          "height": 236
+        },
+        "ink": {
+          "x": 16,
+          "y": 15,
+          "width": 537,
+          "height": 206
+        },
+        "tickCount": 8,
+        "fontSize": 9.625
+      }
+    },
+    {
+      "option": "G2",
+      "sample": "plot",
+      "width": 700,
+      "first": {
+        "frame": {
+          "width": 700,
+          "height": 244
+        },
+        "ink": {
+          "x": 34,
+          "y": 15,
+          "width": 558,
+          "height": 215
+        },
+        "tickCount": 8,
+        "fontSize": 10
+      },
+      "live": {
+        "frame": {
+          "width": 700,
+          "height": 244
+        },
+        "ink": {
+          "x": 34,
+          "y": 15,
+          "width": 558,
+          "height": 215
+        },
+        "tickCount": 8,
+        "fontSize": 10
+      }
+    },
+    {
+      "option": "G2",
+      "sample": "plot",
+      "width": 768,
+      "first": {
+        "frame": {
+          "width": 768,
+          "height": 244
+        },
+        "ink": {
+          "x": 68,
+          "y": 15,
+          "width": 558,
+          "height": 215
+        },
+        "tickCount": 8,
+        "fontSize": 10
+      },
+      "live": {
+        "frame": {
+          "width": 768,
+          "height": 244
+        },
+        "ink": {
+          "x": 68,
+          "y": 15,
+          "width": 558,
+          "height": 215
+        },
+        "tickCount": 8,
+        "fontSize": 10
+      }
+    },
+    {
+      "option": "G2",
+      "sample": "plot",
+      "width": 927,
+      "first": {
+        "frame": {
+          "width": 927,
+          "height": 244
+        },
+        "ink": {
+          "x": 148,
+          "y": 15,
+          "width": 558,
+          "height": 215
+        },
+        "tickCount": 8,
+        "fontSize": 10
+      },
+      "live": {
+        "frame": {
+          "width": 927,
+          "height": 244
+        },
+        "ink": {
+          "x": 148,
+          "y": 15,
+          "width": 558,
+          "height": 215
+        },
+        "tickCount": 8,
+        "fontSize": 10
+      }
+    },
+    {
+      "option": "G2",
+      "sample": "plot",
+      "width": 928,
+      "first": {
+        "frame": {
+          "width": 928,
+          "height": 244
+        },
+        "ink": {
+          "x": 148,
+          "y": 15,
+          "width": 558,
+          "height": 215
+        },
+        "tickCount": 8,
+        "fontSize": 10
+      },
+      "live": {
+        "frame": {
+          "width": 928,
+          "height": 244
+        },
+        "ink": {
+          "x": 148,
+          "y": 15,
+          "width": 558,
+          "height": 215
+        },
+        "tickCount": 8,
+        "fontSize": 10
+      }
+    },
+    {
+      "option": "G2",
+      "sample": "matplotlib",
+      "width": 330,
+      "first": {
+        "frame": {
+          "width": 330,
+          "height": 121
+        },
+        "ink": {
+          "x": 19,
+          "y": 18,
+          "width": 292,
+          "height": 84
+        },
+        "tickCount": 11,
+        "fontSize": 6.071069464181162
+      },
+      "live": {
+        "frame": {
+          "width": 330,
+          "height": 121
+        },
+        "ink": {
+          "x": 19,
+          "y": 18,
+          "width": 292,
+          "height": 84
+        },
+        "tickCount": 11,
+        "fontSize": 6.0704705621919945
+      }
+    },
+    {
+      "option": "G2",
+      "sample": "matplotlib",
+      "width": 390,
+      "first": {
+        "frame": {
+          "width": 390,
+          "height": 140
+        },
+        "ink": {
+          "x": 20,
+          "y": 19,
+          "width": 349,
+          "height": 101
+        },
+        "tickCount": 11,
+        "fontSize": 7.261475241471586
+      },
+      "live": {
+        "frame": {
+          "width": 390,
+          "height": 140
+        },
+        "ink": {
+          "x": 20,
+          "y": 19,
+          "width": 349,
+          "height": 101
+        },
+        "tickCount": 11,
+        "fontSize": 7.261087716655065
+      }
+    },
+    {
+      "option": "G2",
+      "sample": "matplotlib",
+      "width": 479,
+      "first": {
+        "frame": {
+          "width": 479,
+          "height": 167
+        },
+        "ink": {
+          "x": 21,
+          "y": 21,
+          "width": 435,
+          "height": 124
+        },
+        "tickCount": 11,
+        "fontSize": 9.027243811119048
+      },
+      "live": {
+        "frame": {
+          "width": 479,
+          "height": 167
+        },
+        "ink": {
+          "x": 21,
+          "y": 21,
+          "width": 435,
+          "height": 124
+        },
+        "tickCount": 11,
+        "fontSize": 9.027777777777779
+      }
+    },
+    {
+      "option": "G2",
+      "sample": "matplotlib",
+      "width": 480,
+      "first": {
+        "frame": {
+          "width": 480,
+          "height": 168
+        },
+        "ink": {
+          "x": 21,
+          "y": 21,
+          "width": 436,
+          "height": 124
+        },
+        "tickCount": 11,
+        "fontSize": 9.047083907407222
+      },
+      "live": {
+        "frame": {
+          "width": 480,
+          "height": 168
+        },
+        "ink": {
+          "x": 21,
+          "y": 21,
+          "width": 436,
+          "height": 125
+        },
+        "tickCount": 11,
+        "fontSize": 9.047506661752514
+      }
+    },
+    {
+      "option": "G2",
+      "sample": "matplotlib",
+      "width": 519,
+      "first": {
+        "frame": {
+          "width": 519,
+          "height": 180
+        },
+        "ink": {
+          "x": 23,
+          "y": 22,
+          "width": 472,
+          "height": 136
+        },
+        "tickCount": 11,
+        "fontSize": 9.820847662645997
+      },
+      "live": {
+        "frame": {
+          "width": 519,
+          "height": 180
+        },
+        "ink": {
+          "x": 23,
+          "y": 22,
+          "width": 472,
+          "height": 136
+        },
+        "tickCount": 11,
+        "fontSize": 9.820865277410384
+      }
+    },
+    {
+      "option": "G2",
+      "sample": "matplotlib",
+      "width": 520,
+      "first": {
+        "frame": {
+          "width": 520,
+          "height": 180
+        },
+        "ink": {
+          "x": 23,
+          "y": 22,
+          "width": 473,
+          "height": 136
+        },
+        "tickCount": 11,
+        "fontSize": 9.84068775893417
+      },
+      "live": {
+        "frame": {
+          "width": 520,
+          "height": 180
+        },
+        "ink": {
+          "x": 23,
+          "y": 22,
+          "width": 473,
+          "height": 136
+        },
+        "tickCount": 11,
+        "fontSize": 9.840593813524105
+      }
+    },
+    {
+      "option": "G2",
+      "sample": "matplotlib",
+      "width": 600,
+      "first": {
+        "frame": {
+          "width": 600,
+          "height": 206
+        },
+        "ink": {
+          "x": 25,
+          "y": 23,
+          "width": 549,
+          "height": 158
+        },
+        "tickCount": 11,
+        "fontSize": 11.427895461988069
+      },
+      "live": {
+        "frame": {
+          "width": 600,
+          "height": 206
+        },
+        "ink": {
+          "x": 25,
+          "y": 23,
+          "width": 549,
+          "height": 158
+        },
+        "tickCount": 11,
+        "fontSize": 11.42775454387297
+      }
+    },
+    {
+      "option": "G2",
+      "sample": "matplotlib",
+      "width": 640,
+      "first": {
+        "frame": {
+          "width": 640,
+          "height": 218
+        },
+        "ink": {
+          "x": 25,
+          "y": 24,
+          "width": 588,
+          "height": 169
+        },
+        "tickCount": 11,
+        "fontSize": 12.221499313515018
+      },
+      "live": {
+        "frame": {
+          "width": 640,
+          "height": 218
+        },
+        "ink": {
+          "x": 25,
+          "y": 24,
+          "width": 588,
+          "height": 169
+        },
+        "tickCount": 11,
+        "fontSize": 12.221828122450248
+      }
+    },
+    {
+      "option": "G2",
+      "sample": "matplotlib",
+      "width": 700,
+      "first": {
+        "frame": {
+          "width": 700,
+          "height": 236
+        },
+        "ink": {
+          "x": 28,
+          "y": 25,
+          "width": 641,
+          "height": 184
+        },
+        "tickCount": 11,
+        "fontSize": 13.332544705652746
+      },
+      "live": {
+        "frame": {
+          "width": 700,
+          "height": 236
+        },
+        "ink": {
+          "x": 28,
+          "y": 25,
+          "width": 641,
+          "height": 184
+        },
+        "tickCount": 11,
+        "fontSize": 13.332544705652747
+      }
+    },
+    {
+      "option": "G2",
+      "sample": "matplotlib",
+      "width": 768,
+      "first": {
+        "frame": {
+          "width": 768,
+          "height": 236
+        },
+        "ink": {
+          "x": 62,
+          "y": 25,
+          "width": 641,
+          "height": 184
+        },
+        "tickCount": 11,
+        "fontSize": 13.332544705652746
+      },
+      "live": {
+        "frame": {
+          "width": 768,
+          "height": 236
+        },
+        "ink": {
+          "x": 62,
+          "y": 25,
+          "width": 641,
+          "height": 184
+        },
+        "tickCount": 11,
+        "fontSize": 13.332544705652747
+      }
+    },
+    {
+      "option": "G2",
+      "sample": "matplotlib",
+      "width": 927,
+      "first": {
+        "frame": {
+          "width": 927,
+          "height": 236
+        },
+        "ink": {
+          "x": 142,
+          "y": 25,
+          "width": 641,
+          "height": 184
+        },
+        "tickCount": 11,
+        "fontSize": 13.332544705652746
+      },
+      "live": {
+        "frame": {
+          "width": 927,
+          "height": 236
+        },
+        "ink": {
+          "x": 142,
+          "y": 25,
+          "width": 641,
+          "height": 184
+        },
+        "tickCount": 11,
+        "fontSize": 13.332544705652747
+      }
+    },
+    {
+      "option": "G2",
+      "sample": "matplotlib",
+      "width": 928,
+      "first": {
+        "frame": {
+          "width": 928,
+          "height": 236
+        },
+        "ink": {
+          "x": 142,
+          "y": 25,
+          "width": 641,
+          "height": 184
+        },
+        "tickCount": 11,
+        "fontSize": 13.332544705652746
+      },
+      "live": {
+        "frame": {
+          "width": 928,
+          "height": 236
+        },
+        "ink": {
+          "x": 142,
+          "y": 25,
+          "width": 641,
+          "height": 184
+        },
+        "tickCount": 11,
+        "fontSize": 13.332544705652747
+      }
+    },
+    {
+      "option": "G2",
+      "sample": "ggplot",
+      "width": 330,
+      "first": {
+        "frame": {
+          "width": 330,
+          "height": 120
+        },
+        "ink": {
+          "x": 14,
+          "y": 18,
+          "width": 300,
+          "height": 87
+        },
+        "tickCount": 9,
+        "fontSize": 5.3425929588607595
+      },
+      "live": {
+        "frame": {
+          "width": 330,
+          "height": 120
+        },
+        "ink": {
+          "x": 14,
+          "y": 18,
+          "width": 300,
+          "height": 87
+        },
+        "tickCount": 9,
+        "fontSize": 5.342484177215191
+      }
+    },
+    {
+      "option": "G2",
+      "sample": "ggplot",
+      "width": 390,
+      "first": {
+        "frame": {
+          "width": 390,
+          "height": 139
+        },
+        "ink": {
+          "x": 15,
+          "y": 20,
+          "width": 359,
+          "height": 103
+        },
+        "tickCount": 9,
+        "fontSize": 6.390160205696203
+      },
+      "live": {
+        "frame": {
+          "width": 390,
+          "height": 139
+        },
+        "ink": {
+          "x": 15,
+          "y": 20,
+          "width": 359,
+          "height": 103
+        },
+        "tickCount": 9,
+        "fontSize": 6.3902689873417735
+      }
+    },
+    {
+      "option": "G2",
+      "sample": "ggplot",
+      "width": 479,
+      "first": {
+        "frame": {
+          "width": 479,
+          "height": 167
+        },
+        "ink": {
+          "x": 16,
+          "y": 17,
+          "width": 445,
+          "height": 134
+        },
+        "tickCount": 9,
+        "fontSize": 7.9440516218354436
+      },
+      "live": {
+        "frame": {
+          "width": 479,
+          "height": 167
+        },
+        "ink": {
+          "x": 16,
+          "y": 17,
+          "width": 445,
+          "height": 133
+        },
+        "tickCount": 9,
+        "fontSize": 7.94367088607595
+      }
+    },
+    {
+      "option": "G2",
+      "sample": "ggplot",
+      "width": 480,
+      "first": {
+        "frame": {
+          "width": 480,
+          "height": 167
+        },
+        "ink": {
+          "x": 16,
+          "y": 17,
+          "width": 446,
+          "height": 134
+        },
+        "tickCount": 9,
+        "fontSize": 7.9615110759493675
+      },
+      "live": {
+        "frame": {
+          "width": 480,
+          "height": 167
+        },
+        "ink": {
+          "x": 16,
+          "y": 17,
+          "width": 446,
+          "height": 133
+        },
+        "tickCount": 9,
+        "fontSize": 7.961075949367089
+      }
+    },
+    {
+      "option": "G2",
+      "sample": "ggplot",
+      "width": 519,
+      "first": {
+        "frame": {
+          "width": 519,
+          "height": 180
+        },
+        "ink": {
+          "x": 16,
+          "y": 18,
+          "width": 485,
+          "height": 144
+        },
+        "tickCount": 9,
+        "fontSize": 8.642429786392405
+      },
+      "live": {
+        "frame": {
+          "width": 519,
+          "height": 180
+        },
+        "ink": {
+          "x": 16,
+          "y": 18,
+          "width": 485,
+          "height": 144
+        },
+        "tickCount": 9,
+        "fontSize": 8.642484177215191
+      }
+    },
+    {
+      "option": "G2",
+      "sample": "ggplot",
+      "width": 520,
+      "first": {
+        "frame": {
+          "width": 520,
+          "height": 180
+        },
+        "ink": {
+          "x": 16,
+          "y": 18,
+          "width": 486,
+          "height": 144
+        },
+        "tickCount": 9,
+        "fontSize": 8.65988924050633
+      },
+      "live": {
+        "frame": {
+          "width": 520,
+          "height": 180
+        },
+        "ink": {
+          "x": 16,
+          "y": 18,
+          "width": 486,
+          "height": 144
+        },
+        "tickCount": 9,
+        "fontSize": 8.65988924050633
+      }
+    },
+    {
+      "option": "G2",
+      "sample": "ggplot",
+      "width": 600,
+      "first": {
+        "frame": {
+          "width": 600,
+          "height": 205
+        },
+        "ink": {
+          "x": 17,
+          "y": 19,
+          "width": 564,
+          "height": 168
+        },
+        "tickCount": 9,
+        "fontSize": 10.056645569620255
+      },
+      "live": {
+        "frame": {
+          "width": 600,
+          "height": 205
+        },
+        "ink": {
+          "x": 17,
+          "y": 19,
+          "width": 564,
+          "height": 167
+        },
+        "tickCount": 9,
+        "fontSize": 10.056645569620255
+      }
+    },
+    {
+      "option": "G2",
+      "sample": "ggplot",
+      "width": 640,
+      "first": {
+        "frame": {
+          "width": 640,
+          "height": 218
+        },
+        "ink": {
+          "x": 17,
+          "y": 19,
+          "width": 603,
+          "height": 179
+        },
+        "tickCount": 9,
+        "fontSize": 10.755023734177215
+      },
+      "live": {
+        "frame": {
+          "width": 640,
+          "height": 218
+        },
+        "ink": {
+          "x": 17,
+          "y": 19,
+          "width": 603,
+          "height": 179
+        },
+        "tickCount": 9,
+        "fontSize": 10.755458860759493
+      }
+    },
+    {
+      "option": "G2",
+      "sample": "ggplot",
+      "width": 700,
+      "first": {
+        "frame": {
+          "width": 700,
+          "height": 235
+        },
+        "ink": {
+          "x": 20,
+          "y": 20,
+          "width": 658,
+          "height": 196
+        },
+        "tickCount": 9,
+        "fontSize": 11.732753164556962
+      },
+      "live": {
+        "frame": {
+          "width": 700,
+          "height": 235
+        },
+        "ink": {
+          "x": 20,
+          "y": 20,
+          "width": 658,
+          "height": 196
+        },
+        "tickCount": 9,
+        "fontSize": 11.732753164556962
+      }
+    },
+    {
+      "option": "G2",
+      "sample": "ggplot",
+      "width": 768,
+      "first": {
+        "frame": {
+          "width": 768,
+          "height": 235
+        },
+        "ink": {
+          "x": 54,
+          "y": 20,
+          "width": 658,
+          "height": 196
+        },
+        "tickCount": 9,
+        "fontSize": 11.732753164556962
+      },
+      "live": {
+        "frame": {
+          "width": 768,
+          "height": 235
+        },
+        "ink": {
+          "x": 54,
+          "y": 20,
+          "width": 658,
+          "height": 196
+        },
+        "tickCount": 9,
+        "fontSize": 11.732753164556962
+      }
+    },
+    {
+      "option": "G2",
+      "sample": "ggplot",
+      "width": 927,
+      "first": {
+        "frame": {
+          "width": 927,
+          "height": 235
+        },
+        "ink": {
+          "x": 134,
+          "y": 20,
+          "width": 658,
+          "height": 196
+        },
+        "tickCount": 9,
+        "fontSize": 11.732753164556962
+      },
+      "live": {
+        "frame": {
+          "width": 927,
+          "height": 235
+        },
+        "ink": {
+          "x": 134,
+          "y": 20,
+          "width": 658,
+          "height": 196
+        },
+        "tickCount": 9,
+        "fontSize": 11.732753164556962
+      }
+    },
+    {
+      "option": "G2",
+      "sample": "ggplot",
+      "width": 928,
+      "first": {
+        "frame": {
+          "width": 928,
+          "height": 235
+        },
+        "ink": {
+          "x": 134,
+          "y": 20,
+          "width": 658,
+          "height": 196
+        },
+        "tickCount": 9,
+        "fontSize": 11.732753164556962
+      },
+      "live": {
+        "frame": {
+          "width": 928,
+          "height": 235
+        },
+        "ink": {
+          "x": 134,
+          "y": 20,
+          "width": 658,
+          "height": 196
+        },
+        "tickCount": 9,
+        "fontSize": 11.732753164556962
+      }
+    },
+    {
+      "option": "G2",
+      "sample": "controls",
+      "width": 330,
+      "first": {
+        "frame": {
+          "width": 330,
+          "height": 475
+        },
+        "ink": {
+          "x": 12,
+          "y": 12,
+          "width": 306,
+          "height": 366
+        },
+        "tickCount": 0,
+        "fontSize": 8.660377358490566
+      },
+      "live": {
+        "frame": {
+          "width": 330,
+          "height": 475
+        },
+        "ink": {
+          "x": 12,
+          "y": 12,
+          "width": 306,
+          "height": 366
+        },
+        "tickCount": 0,
+        "fontSize": 8.66015625
+      }
+    },
+    {
+      "option": "G2",
+      "sample": "controls",
+      "width": 390,
+      "first": {
+        "frame": {
+          "width": 390,
+          "height": 563
+        },
+        "ink": {
+          "x": 12,
+          "y": 12,
+          "width": 366,
+          "height": 438
+        },
+        "tickCount": 0,
+        "fontSize": 10.358490566037736
+      },
+      "live": {
+        "frame": {
+          "width": 390,
+          "height": 563
+        },
+        "ink": {
+          "x": 12,
+          "y": 12,
+          "width": 366,
+          "height": 438
+        },
+        "tickCount": 0,
+        "fontSize": 10.358473557692307
+      }
+    },
+    {
+      "option": "G2",
+      "sample": "controls",
+      "width": 479,
+      "first": {
+        "frame": {
+          "width": 479,
+          "height": 648
+        },
+        "ink": {
+          "x": 28,
+          "y": 12,
+          "width": 424,
+          "height": 508
+        },
+        "tickCount": 0,
+        "fontSize": 12
+      },
+      "live": {
+        "frame": {
+          "width": 479,
+          "height": 648
+        },
+        "ink": {
+          "x": 28,
+          "y": 12,
+          "width": 424,
+          "height": 508
+        },
+        "tickCount": 0,
+        "fontSize": 12
+      }
+    },
+    {
+      "option": "G2",
+      "sample": "controls",
+      "width": 480,
+      "first": {
+        "frame": {
+          "width": 480,
+          "height": 648
+        },
+        "ink": {
+          "x": 28,
+          "y": 12,
+          "width": 424,
+          "height": 508
+        },
+        "tickCount": 0,
+        "fontSize": 12
+      },
+      "live": {
+        "frame": {
+          "width": 480,
+          "height": 648
+        },
+        "ink": {
+          "x": 28,
+          "y": 12,
+          "width": 424,
+          "height": 508
+        },
+        "tickCount": 0,
+        "fontSize": 12
+      }
+    },
+    {
+      "option": "G2",
+      "sample": "controls",
+      "width": 519,
+      "first": {
+        "frame": {
+          "width": 519,
+          "height": 648
+        },
+        "ink": {
+          "x": 48,
+          "y": 12,
+          "width": 424,
+          "height": 508
+        },
+        "tickCount": 0,
+        "fontSize": 12
+      },
+      "live": {
+        "frame": {
+          "width": 519,
+          "height": 648
+        },
+        "ink": {
+          "x": 48,
+          "y": 12,
+          "width": 424,
+          "height": 508
+        },
+        "tickCount": 0,
+        "fontSize": 12
+      }
+    },
+    {
+      "option": "G2",
+      "sample": "controls",
+      "width": 520,
+      "first": {
+        "frame": {
+          "width": 520,
+          "height": 648
+        },
+        "ink": {
+          "x": 48,
+          "y": 12,
+          "width": 424,
+          "height": 508
+        },
+        "tickCount": 0,
+        "fontSize": 12
+      },
+      "live": {
+        "frame": {
+          "width": 520,
+          "height": 648
+        },
+        "ink": {
+          "x": 48,
+          "y": 12,
+          "width": 424,
+          "height": 508
+        },
+        "tickCount": 0,
+        "fontSize": 12
+      }
+    },
+    {
+      "option": "G2",
+      "sample": "controls",
+      "width": 600,
+      "first": {
+        "frame": {
+          "width": 600,
+          "height": 648
+        },
+        "ink": {
+          "x": 88,
+          "y": 12,
+          "width": 424,
+          "height": 508
+        },
+        "tickCount": 0,
+        "fontSize": 12
+      },
+      "live": {
+        "frame": {
+          "width": 600,
+          "height": 648
+        },
+        "ink": {
+          "x": 88,
+          "y": 12,
+          "width": 424,
+          "height": 508
+        },
+        "tickCount": 0,
+        "fontSize": 12
+      }
+    },
+    {
+      "option": "G2",
+      "sample": "controls",
+      "width": 640,
+      "first": {
+        "frame": {
+          "width": 640,
+          "height": 648
+        },
+        "ink": {
+          "x": 108,
+          "y": 12,
+          "width": 424,
+          "height": 508
+        },
+        "tickCount": 0,
+        "fontSize": 12
+      },
+      "live": {
+        "frame": {
+          "width": 640,
+          "height": 648
+        },
+        "ink": {
+          "x": 108,
+          "y": 12,
+          "width": 424,
+          "height": 508
+        },
+        "tickCount": 0,
+        "fontSize": 12
+      }
+    },
+    {
+      "option": "G2",
+      "sample": "controls",
+      "width": 700,
+      "first": {
+        "frame": {
+          "width": 700,
+          "height": 648
+        },
+        "ink": {
+          "x": 138,
+          "y": 12,
+          "width": 424,
+          "height": 508
+        },
+        "tickCount": 0,
+        "fontSize": 12
+      },
+      "live": {
+        "frame": {
+          "width": 700,
+          "height": 648
+        },
+        "ink": {
+          "x": 138,
+          "y": 12,
+          "width": 424,
+          "height": 508
+        },
+        "tickCount": 0,
+        "fontSize": 12
+      }
+    },
+    {
+      "option": "G2",
+      "sample": "controls",
+      "width": 768,
+      "first": {
+        "frame": {
+          "width": 768,
+          "height": 648
+        },
+        "ink": {
+          "x": 172,
+          "y": 12,
+          "width": 424,
+          "height": 508
+        },
+        "tickCount": 0,
+        "fontSize": 12
+      },
+      "live": {
+        "frame": {
+          "width": 768,
+          "height": 648
+        },
+        "ink": {
+          "x": 172,
+          "y": 12,
+          "width": 424,
+          "height": 508
+        },
+        "tickCount": 0,
+        "fontSize": 12
+      }
+    },
+    {
+      "option": "G2",
+      "sample": "controls",
+      "width": 927,
+      "first": {
+        "frame": {
+          "width": 927,
+          "height": 648
+        },
+        "ink": {
+          "x": 252,
+          "y": 12,
+          "width": 424,
+          "height": 508
+        },
+        "tickCount": 0,
+        "fontSize": 12
+      },
+      "live": {
+        "frame": {
+          "width": 927,
+          "height": 648
+        },
+        "ink": {
+          "x": 252,
+          "y": 12,
+          "width": 424,
+          "height": 508
+        },
+        "tickCount": 0,
+        "fontSize": 12
+      }
+    },
+    {
+      "option": "G2",
+      "sample": "controls",
+      "width": 928,
+      "first": {
+        "frame": {
+          "width": 928,
+          "height": 648
+        },
+        "ink": {
+          "x": 252,
+          "y": 12,
+          "width": 424,
+          "height": 508
+        },
+        "tickCount": 0,
+        "fontSize": 12
+      },
+      "live": {
+        "frame": {
+          "width": 928,
+          "height": 648
+        },
+        "ink": {
+          "x": 252,
+          "y": 12,
+          "width": 424,
+          "height": 508
+        },
+        "tickCount": 0,
+        "fontSize": 12
+      }
+    },
+    {
+      "option": "G2",
+      "sample": "custom-svg",
+      "width": 330,
+      "first": {
+        "frame": {
+          "width": 330,
+          "height": 264
+        },
+        "ink": {
+          "x": 81,
+          "y": 24,
+          "width": 192,
+          "height": 216
+        },
+        "tickCount": 0,
+        "fontSize": 0
+      },
+      "live": {
+        "frame": {
+          "width": 330,
+          "height": 264
+        },
+        "ink": {
+          "x": 81,
+          "y": 24,
+          "width": 192,
+          "height": 216
+        },
+        "tickCount": 0,
+        "fontSize": 0
+      }
+    },
+    {
+      "option": "G2",
+      "sample": "custom-svg",
+      "width": 390,
+      "first": {
+        "frame": {
+          "width": 390,
+          "height": 264
+        },
+        "ink": {
+          "x": 111,
+          "y": 24,
+          "width": 192,
+          "height": 216
+        },
+        "tickCount": 0,
+        "fontSize": 0
+      },
+      "live": {
+        "frame": {
+          "width": 390,
+          "height": 264
+        },
+        "ink": {
+          "x": 111,
+          "y": 24,
+          "width": 192,
+          "height": 216
+        },
+        "tickCount": 0,
+        "fontSize": 0
+      }
+    },
+    {
+      "option": "G2",
+      "sample": "custom-svg",
+      "width": 600,
+      "first": {
+        "frame": {
+          "width": 600,
+          "height": 264
+        },
+        "ink": {
+          "x": 216,
+          "y": 24,
+          "width": 192,
+          "height": 216
+        },
+        "tickCount": 0,
+        "fontSize": 0
+      },
+      "live": {
+        "frame": {
+          "width": 600,
+          "height": 264
+        },
+        "ink": {
+          "x": 216,
+          "y": 23,
+          "width": 192,
+          "height": 216
+        },
+        "tickCount": 0,
+        "fontSize": 0
+      }
+    },
+    {
+      "option": "G2",
+      "sample": "custom-svg",
+      "width": 768,
+      "first": {
+        "frame": {
+          "width": 768,
+          "height": 264
+        },
+        "ink": {
+          "x": 300,
+          "y": 24,
+          "width": 192,
+          "height": 216
+        },
+        "tickCount": 0,
+        "fontSize": 0
+      },
+      "live": {
+        "frame": {
+          "width": 768,
+          "height": 264
+        },
+        "ink": {
+          "x": 300,
+          "y": 23,
+          "width": 192,
+          "height": 216
+        },
+        "tickCount": 0,
+        "fontSize": 0
+      }
+    },
+    {
+      "option": "G2",
+      "sample": "custom-svg",
+      "width": 928,
+      "first": {
+        "frame": {
+          "width": 928,
+          "height": 264
+        },
+        "ink": {
+          "x": 380,
+          "y": 24,
+          "width": 192,
+          "height": 216
+        },
+        "tickCount": 0,
+        "fontSize": 0
+      },
+      "live": {
+        "frame": {
+          "width": 928,
+          "height": 264
+        },
+        "ink": {
+          "x": 380,
+          "y": 23,
+          "width": 192,
+          "height": 216
+        },
+        "tickCount": 0,
+        "fontSize": 0
+      }
+    }
+  ]
+}

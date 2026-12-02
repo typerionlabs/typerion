@@ -43,9 +43,7 @@ test('a notebook that exports nothing still opens its card, which says so', asyn
 
   await expect
     .element(screen.getByRole('dialog', {name: 'Notebook exports'}))
-    .toHaveTextContent(
-      'A notebook exports what the code cell it ends with exports. This one exports nothing.'
-    );
+    .toHaveTextContent('A notebook shares what its last code cell exports. This one exports nothing.');
 });
 
 test('hovering the badge styles it as pressable and shows no tooltip', async () => {
@@ -81,9 +79,7 @@ test('an addressed notebook that exports nothing says an importer gets nothing',
 
   await expect
     .element(screen.getByRole('dialog'))
-    .toHaveTextContent(
-      'A notebook shares what the code cell it ends with exports. This one exports nothing, so a notebook that imports it gets nothing.'
-    );
+    .toHaveTextContent('A notebook shares what its last code cell exports. This one exports nothing.');
 });
 
 test('a badge squeezed narrower than its name stays one line and ends in an ellipsis', async () => {
