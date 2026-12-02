@@ -29,6 +29,15 @@ test('built-in headers return to the local home section at desktop and phone wid
       await parent.click();
       await expect(page).toHaveURL(href);
       await expect(page.locator(href.slice(1))).toBeInViewport();
+      const bar = await page.locator('[data-page-bar]').boundingBox();
+      await expect
+        .poll(() =>
+          page
+            .locator(href.slice(1))
+            .getByRole('heading', {level: 2})
+            .evaluate(element => element.getBoundingClientRect().top)
+        )
+        .toBeGreaterThanOrEqual(bar!.y + bar!.height);
     }
   }
 });
