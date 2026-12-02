@@ -138,14 +138,15 @@ test.each(['hover', 'focus', 'touch', 'idle', 'pending-dialog'] as const)(
         </AppProvider>
       )
     }));
-    const screen = await render(
-      <DeferredShell Sidebar={SidebarContents} Script={Script} prepareOnMount={intent === 'pending-dialog'}>
+    const drawShell = (preparation: 'deferred' | 'requested') => (
+      <DeferredShell Sidebar={SidebarContents} Script={Script} prepareHost={preparation === 'requested'}>
         <header data-page-bar>
           <SidebarToggle />
         </header>
         <input aria-label="Reader note" />
       </DeferredShell>
     );
+    const screen = await render(drawShell('deferred'));
     const note = screen.getByRole('textbox', {name: 'Reader note'});
     await userEvent.hover(note);
     const before = note.element().getBoundingClientRect().toJSON();
@@ -159,6 +160,8 @@ test.each(['hover', 'focus', 'touch', 'idle', 'pending-dialog'] as const)(
     } else if (intent === 'idle') {
       await vi.waitFor(() => expect(idle.run).toBeDefined());
       idle.run!({didTimeout: false, timeRemaining: () => 50});
+    } else if (intent === 'pending-dialog') {
+      await screen.rerender(drawShell('requested'));
     }
     await vi.waitFor(() => expect(list).toHaveBeenCalledOnce());
     const sidebar = screen.getByRole('navigation', {name: 'Your notebooks', includeHidden: true});

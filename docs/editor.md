@@ -157,8 +157,8 @@ Replaying the reader's root bootstrap during hydration preserves an app page's a
 Phones always start with their temporary drawer closed. Theme stays in the top bar, and page actions
 fold into More actions when the bar narrows.
 
-`DeferredShell` accepts `prepareOnMount` for pending host-owned dialogs. It mounts the deferred host
-without opening the sidebar, changing the reader's geometry or waiting for an idle callback.
+`DeferredShell` accepts `prepareHost` for pending host-owned dialogs, including requests after mounting.
+It mounts the deferred host without opening the sidebar, changing geometry or waiting for idle time.
 
 The docked column remembers a width from 232 to 420 px, starting at 288 px. Its head script restores
 that width before first paint. `typerion:sidebar` accepts the old `open` and `closed` values at the
