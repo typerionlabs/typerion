@@ -10,7 +10,7 @@ export function NewNotebookButton({creationProblemId}: {creationProblemId: strin
   const {host} = useApp();
   const refusal = useCreationRefusal(host.store);
   const problemId = useId();
-  const {error, start} = useNotebookCreation(host);
+  const {error, start, isStarting} = useNotebookCreation(host);
   const descriptionId = computeCreationDescriptionId({
     refusal,
     error,
@@ -24,9 +24,10 @@ export function NewNotebookButton({creationProblemId}: {creationProblemId: strin
         data-early-action="new-notebook-pageRow"
         variant="primary"
         glyph={addGlyph}
+        isDisabled={isStarting}
         aria-disabled={refusal !== undefined || undefined}
         aria-describedby={descriptionId}
-        onPress={() => void start()}
+        onPress={event => void start(event)}
       >
         New notebook
       </NativeButton>

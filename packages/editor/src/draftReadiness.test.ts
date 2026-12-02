@@ -85,6 +85,23 @@ describe('draft readiness', () => {
     ).toEqual(green);
   });
 
+  it('distinguishes changed execution inputs from a replaced runtime', () => {
+    const replaced = deriveDraftReadiness(observation, NO_RUN, 1, NO_DIAGRAMS).run;
+    expect(replaced).toMatchObject({freshness: 'stale', hasSourceChanges: false});
+    const signatures = new Map(signatureByCell).set('a', 'changed source');
+    const edited = {
+      ...observation,
+      revision: 2,
+      settled: {...settled, revision: 2, signatureByCell: signatures}
+    };
+    expect(deriveDraftReadiness(edited, NO_RUN, 0, NO_DIAGRAMS).run).toMatchObject({
+      freshness: 'stale',
+      hasSourceChanges: true
+    });
+    const refused = {...observation, settled: {...settled, blockedReason: 'Runtime unavailable'}};
+    expect(deriveDraftReadiness(refused, NO_RUN, 0, NO_DIAGRAMS).run.hasSourceChanges).toBe(false);
+  });
+
   it('distinguishes held, running, failed and skipped cells and keeps uncaught errors independent', () => {
     const run = {
       ...NO_RUN,
@@ -184,9 +201,15 @@ describe('draft readiness', () => {
       cells: new Map(cells).set('b', {...cells.get('b')!, outdated: [{name: 'a', kind: 'changed' as const}]}),
       lastRunSignatureByCell: new Map(signatureByCell).set('a', 'previous source')
     };
-    expect(deriveDraftReadiness(previous, changed, 0, NO_DIAGRAMS).run.unrun).toEqual(['a', 'b']);
+    expect(deriveDraftReadiness(previous, changed, 0, NO_DIAGRAMS).run).toMatchObject({
+      unrun: ['a', 'b'],
+      hasSourceChanges: true
+    });
     const current = {...changed, cells, lastRunSignatureByCell: signatureByCell};
-    expect(deriveDraftReadiness(previous, current, 0, NO_DIAGRAMS).run.unrun).toEqual([]);
+    expect(deriveDraftReadiness(previous, current, 0, NO_DIAGRAMS).run).toMatchObject({
+      unrun: [],
+      hasSourceChanges: false
+    });
   });
 
   it('does not treat output retained across runtime replacement as a new execution', () => {

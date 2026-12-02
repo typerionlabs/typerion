@@ -1,6 +1,7 @@
 import {NativeButton, addGlyph, announce} from '@typerionlabs/ui';
 import {useId} from 'react';
 import type {RefObject} from 'react';
+import type {MouseEvent} from 'react';
 
 import {useApp} from '#/AppProvider.tsx';
 import {useCreationRefusal} from '#/lib/creationRefusal.ts';
@@ -21,7 +22,7 @@ export function SidebarNewNotebookButton({
   const {host} = useApp();
   const refusal = useCreationRefusal(host.store);
   const problemId = useId();
-  const {error, start} = useNotebookCreation(host);
+  const {error, start, isStarting} = useNotebookCreation(host);
   const shownBelow = listProblems.find(listProblem => listProblem.message === error);
   const descriptionId = computeCreationDescriptionId({
     refusal,
@@ -31,8 +32,8 @@ export function SidebarNewNotebookButton({
     creationProblemId
   });
   // A failure the list already shows draws nothing new, so the press is answered aloud instead.
-  const startAndSpeak = async (): Promise<void> => {
-    const failure = await start();
+  const startAndSpeak = async (event: MouseEvent<HTMLButtonElement>): Promise<void> => {
+    const failure = await start(event);
     if (failure !== undefined && listProblems.some(listProblem => listProblem.message === failure)) {
       announce(failure);
     }
@@ -43,10 +44,11 @@ export function SidebarNewNotebookButton({
         ref={buttonRef}
         data-early-action="new-notebook-sidebar"
         variant="quiet"
+        isDisabled={isStarting}
         aria-disabled={refusal !== undefined || undefined}
         aria-describedby={descriptionId}
         glyph={addGlyph}
-        onPress={() => void startAndSpeak()}
+        onPress={event => void startAndSpeak(event)}
       >
         New notebook
       </NativeButton>

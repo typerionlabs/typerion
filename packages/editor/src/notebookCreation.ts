@@ -1,8 +1,15 @@
 import type {Notebook} from '@typerionlabs/format';
-import {useLayoutEffect, useRef, useState} from 'react';
+import {useId, useLayoutEffect, useRef, useState} from 'react';
 
 import {markFreshNotebook} from '#/lib/freshNotebooks.ts';
 import {computeNewNotebook, readLastCellLanguage} from '#/newNotebook.ts';
+import {useAppSelector, useAppStore} from '#/state/app.ts';
+import {
+  notebookCreationEnded,
+  notebookCreationStarted,
+  notebookCreationTargeted,
+  selectNotebookCreation
+} from '#/state/chrome.ts';
 import type {EditorHost} from '#/types/host.ts';
 import type {ArticleText} from '#/types/reader.ts';
 import type {ListProblem} from '#/types/sidebar.ts';
@@ -25,35 +32,49 @@ export const creationProblem = css({
 /** @sideEffect Creates in the owning store and navigates only while its route stays current. */
 export function useNotebookCreation(host: EditorHost) {
   const pathname = host.usePathname();
+  const appStore = useAppStore();
+  const creation = useAppSelector(selectNotebookCreation);
+  const creationId = useId();
+  const sequence = useRef(0);
+  const request = useRef<{readonly id: string; targetPath: string | undefined} | undefined>(undefined);
   const [error, setError] = useState<string | undefined>(undefined);
   const [, setAdmissionCheck] = useState(0);
   const [owner, setOwner] = useState(() => ({host, store: host.store, pathname}));
   const currentOwner = useRef<typeof owner | undefined>(undefined);
-  const starting = useRef(false);
   if (owner.host !== host || owner.store !== host.store || owner.pathname !== pathname) {
     setOwner({host, store: host.store, pathname});
     setError(undefined);
   }
   useLayoutEffect(() => {
     currentOwner.current = owner;
-    starting.current = false;
+    const pending = request.current;
+    if (pending !== undefined && pending.targetPath !== owner.pathname) {
+      appStore.dispatch(notebookCreationEnded(pending.id));
+      request.current = undefined;
+    }
     return () => {
       currentOwner.current = undefined;
+      const active = request.current;
+      if (active !== undefined && active.targetPath === undefined) {
+        appStore.dispatch(notebookCreationEnded(active.id));
+      }
     };
-  }, [owner]);
+  }, [owner, appStore]);
   /** Resolves to the failure it showed, if any. */
-  const start = async (): Promise<string | undefined> => {
-    if (starting.current) {
+  const start = async (event: {readonly detail: number}): Promise<string | undefined> => {
+    if (event.detail > 1 || appStore.getState().chrome.notebookCreation !== undefined) {
       return undefined;
     }
     setError(undefined);
+    const requestId = `${creationId}:${++sequence.current}`;
     try {
       const currentRefusal = owner.store.readCreationRefusal?.();
       if (currentRefusal !== undefined) {
         setAdmissionCheck(value => value + 1);
         return undefined;
       }
-      starting.current = true;
+      request.current = {id: requestId, targetPath: undefined};
+      appStore.dispatch(notebookCreationStarted({requestId, sourcePath: owner.pathname}));
       const notebook = computeNewNotebook(readLastCellLanguage());
       // Keep editor-only parsers and renderers out of the reader's first-load bundle.
       const [{id, version}, {writeNotebookFile}, preparedText] = await Promise.all([
@@ -68,20 +89,24 @@ export function useNotebookCreation(host: EditorHost) {
           {id, version, text, savedText: text, conflict: undefined, journals: []},
           preparedText
         );
-        owner.host.navigate(owner.host.paths.edit(id));
+        const targetPath = owner.host.paths.edit(id);
+        request.current = {id: requestId, targetPath};
+        appStore.dispatch(notebookCreationTargeted({requestId, targetPath, targetId: id}));
+        owner.host.navigate(targetPath);
       }
       return undefined;
     } catch (caught) {
       if (currentOwner.current !== owner) {
         return undefined;
       }
-      starting.current = false;
+      appStore.dispatch(notebookCreationEnded(requestId));
+      request.current = undefined;
       const failure = caught instanceof Error ? caught.message : String(caught);
       setError(failure);
       return failure;
     }
   };
-  return {error, start};
+  return {error, start, isStarting: creation !== undefined};
 }
 
 /*
