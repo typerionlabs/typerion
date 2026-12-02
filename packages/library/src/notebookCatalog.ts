@@ -74,7 +74,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.sqlCells,
     section: 'cells',
     title: 'SQL cells',
-    summary: 'Query cell tables and filter the results with controls and chart picks.',
+    summary: 'Query mission tables and filter them with controls or a chart.',
     load: () => import('#/notebooks/sql-cells.typerion.md?raw')
   },
   {
