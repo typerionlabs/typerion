@@ -182,11 +182,6 @@ order by min(ahead)
 ## Make your own
 
 This page is one Markdown file. **Edit a copy** opens it in the editor, or start from nothing with
-**New notebook**. To have an AI agent write one, paste this line into it, then ask your
-question:
-
-```text
-Read https://typerion.ai/llms.txt so you can write Typerion notebooks.
-```
+**New notebook**.
 
 More on that at [typerion.ai](https://typerion.ai).
