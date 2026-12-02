@@ -2,8 +2,8 @@ import {Children} from 'react';
 import type {ComponentProps, ReactNode} from 'react';
 import {Button as AriaButton, composeRenderProps} from 'react-aria-components';
 
+import {ButtonPendingContext} from '#/buttonPending.ts';
 import {EarlyButton} from '#/EarlyButton.tsx';
-import {ButtonProgress} from '#/Spinner.tsx';
 import {cx} from '#styled-system/css/index.js';
 import {button} from '#styled-system/recipes/index.js';
 import type {ButtonVariant} from '#styled-system/recipes/index.js';
@@ -22,8 +22,6 @@ export type ButtonProps = ButtonLook &
   Pick<ButtonVariant, 'tone'> &
   Omit<ComponentProps<typeof AriaButton>, 'className'> & {
     className?: string;
-    /** Both labels contribute to the button's size before either state starts. */
-    pendingLabel?: ReactNode;
   };
 
 /*
@@ -31,43 +29,20 @@ export type ButtonProps = ButtonLook &
  */
 
 /** React Aria's button, so it works in any of its slots, such as a `TooltipTrigger`. */
-export function Button({
-  variant,
-  size,
-  tone,
-  labelOverflow,
-  className,
-  children,
-  pendingLabel,
-  ...props
-}: ButtonProps) {
+export function Button({variant, size, tone, labelOverflow, className, children, ...props}: ButtonProps) {
   return (
     <AriaButton
       {...props}
       className={cx(button({variant, size, tone, labelOverflow}), className)}
-      render={props.render ?? (buttonProps => <EarlyButton {...buttonProps} />)}
+      render={(buttonProps, state) => {
+        // React Aria filters `aria-busy`, so the native render owns it.
+        const busyProps = {...buttonProps, 'aria-busy': state.isPending || undefined};
+        return props.render === undefined ? <EarlyButton {...busyProps} /> : props.render(busyProps, state);
+      }}
     >
-      {composeRenderProps(children, (content, {isPending}) => {
-        const contentLabel = placeLabel(content, labelOverflow);
-        const label = isPending ? <span data-button-content>{contentLabel}</span> : contentLabel;
-        return (
-          <>
-            {pendingLabel === undefined ? (
-              label
-            ) : (
-              <span data-button-labels>
-                <span data-button-label aria-hidden={isPending}>
-                  {contentLabel}
-                </span>
-                <span data-button-label aria-hidden={!isPending}>
-                  {pendingLabel}
-                </span>
-              </span>
-            )}
-            {isPending && <ButtonProgress />}
-          </>
-        );
-      })}
+      {composeRenderProps(children, (content, {isPending}) => (
+        <ButtonPendingContext value={isPending}>{placeLabel(content, labelOverflow)}</ButtonPendingContext>
+      ))}
     </AriaButton>
   );
 }

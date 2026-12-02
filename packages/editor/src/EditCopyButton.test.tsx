@@ -5,6 +5,7 @@ import {render} from 'vitest-browser-react';
 import {userEvent} from 'vitest/browser';
 
 import {AppProvider} from '#/AppProvider.tsx';
+import {createDeferred} from '#/async.fixture.ts';
 import {EditCopyButton} from '#/EditCopyButton.tsx';
 import {createMemoryHost} from '#/host.fixture.ts';
 import {COPY_TEXT, SANDBOX_ORIGIN} from '#/libraryCopy.fixture.tsx';
@@ -23,11 +24,13 @@ test("Edit a copy keeps the notebook's text in the host's store and opens it in 
   const memory = createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN});
   const visited: string[] = [];
   const created: string[] = [];
+  const saving = createDeferred<{id: string; version: string}>();
+  onTestFinished(() => saving.resolve({id: COPY_ID, version: '1'}));
   const store = {
     ...memory.store,
     create: (notebook: Parameters<typeof memory.store.create>[0]) => {
       created.push(notebook?.title ?? '');
-      return Promise.resolve({id: COPY_ID, version: '1'});
+      return saving.promise;
     }
   };
   const host = {...memory, store, navigate: (href: string) => void visited.push(href)};
@@ -40,6 +43,12 @@ test("Edit a copy keeps the notebook's text in the host's store and opens it in 
   );
 
   await userEvent.click(screen.getByRole('button', {name: 'Edit a copy', exact: true}));
+  const button = screen.getByRole('button', {name: 'Edit a copy', exact: true});
+  await expect.element(button).toHaveAttribute('aria-busy', 'true');
+  await expect.element(button.getByText('Edit a copy', {exact: true})).toBeVisible();
+  (button.element() as HTMLButtonElement).click();
+  await expect.poll(() => created).toEqual(['Copy of Capture boundary article']);
+  saving.resolve({id: COPY_ID, version: '1'});
 
   await expect.poll(() => visited).toEqual([host.paths.edit(COPY_ID)]);
   expect(created).toEqual(['Copy of Capture boundary article']);
