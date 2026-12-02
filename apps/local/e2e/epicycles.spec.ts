@@ -38,13 +38,11 @@ test('reduced motion keeps the complete mark, while the slider and keyboard redr
   const slider = page.getByRole('slider', {name: 'Circles', exact: true});
   await slider.focus();
   await page.keyboard.press('Home');
-  await expect(page.getByText(/3 circles capture/)).toBeVisible({timeout: READY_MS});
   await page.locator(CANVAS).scrollIntoViewIfNeeded();
   await expect(canvas).toHaveAttribute('aria-valuetext', '100% drawn with 3 circles', {timeout: READY_MS});
   const rough = await canvas.evaluate(element => (element as HTMLCanvasElement).toDataURL());
   await slider.focus();
   await page.keyboard.press('End');
-  await expect(page.getByText(/50 circles capture/)).toBeVisible({timeout: READY_MS});
   await page.locator(CANVAS).scrollIntoViewIfNeeded();
   await expect(canvas).toHaveAttribute('aria-valuetext', '100% drawn with 50 circles', {timeout: READY_MS});
   expect(await canvas.evaluate(element => (element as HTMLCanvasElement).toDataURL())).not.toBe(rough);
@@ -63,7 +61,7 @@ test('click and Space pause the drawing, and leaving the screen suspends it', as
   await expect(canvas).toHaveAttribute('aria-valuenow', paused!);
   await page.keyboard.press('Space');
   await expect(canvas).not.toHaveAttribute('aria-valuenow', paused!);
-  await page.getByRole('heading', {name: 'Split the logo into circles with Python'}).scrollIntoViewIfNeeded();
+  await page.evaluate(() => window.scrollTo(0, 0));
   await settle();
   const hidden = await canvas.getAttribute('aria-valuenow');
   await settle();

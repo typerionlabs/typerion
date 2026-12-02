@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "notebookHash": "4d91b34b3eff7b0b81ea4a94c19defae9372c9679ec7a9ec13017c730961cb2e",
+  "notebookHash": "94103058776ab0537278a4a93c4cd32505954a434e0c374f92d19bd0c5755e83",
   "frameCssHash": "461f0025bd4f0c2c5c9dfc0747fe91e18afb9e5176eb3d7c58d89bf746a48eb7",
   "cells": [
     [
@@ -239,107 +239,6 @@
       }
     ],
     [
-      "sizes",
-      {
-        "logs": [],
-        "omittedLogs": 0,
-        "sizing": {
-          "display": [
-            {
-              "fromWidth": 200,
-              "height": 71.734,
-              "slope": 0.27129
-            },
-            {
-              "fromWidth": 716,
-              "height": 211.719,
-              "slope": 0.01004
-            },
-            {
-              "fromWidth": 744,
-              "height": 212,
-              "slope": 0
-            },
-            {
-              "fromWidth": 1000,
-              "height": 212,
-              "slope": 0
-            }
-          ]
-        },
-        "status": "finished",
-        "exports": [
-          {
-            "name": "share",
-            "preview": "99.85"
-          }
-        ],
-        "controls": [],
-        "display": {
-          "kind": "figure",
-          "hash": "2540a3b8c64b12f50b7088fc091b372af9ba4cb3e0ee9f33812b942c4cb6f1fe",
-          "native": {
-            "version": 1,
-            "envelope": {
-              "padding": 12,
-              "align": "center",
-              "width": "intrinsic-cap",
-              "height": "aspect-ceil",
-              "intrinsicWidth": 693,
-              "intrinsicHeight": 188
-            },
-            "fonts": [
-              {
-                "family": "Typerion Sans",
-                "weight": "400",
-                "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
-              },
-              {
-                "family": "Typerion Sans",
-                "weight": "600",
-                "hash": "42829c3c82ff1da66e71d1418f49e727be847aba0e74e9852b4f053724298f69"
-              }
-            ],
-            "appearances": {
-              "light": "c43404d1ecb72b31aae9c4d18bfbd2b1b3b2f198100dbd70111803de5ebc5faa",
-              "dark": "941ac7d8699e8f53e4b18c8851ac71e7ee8d9e271dd6486a9665d638ff01e4c0",
-              "more-light": "c43404d1ecb72b31aae9c4d18bfbd2b1b3b2f198100dbd70111803de5ebc5faa",
-              "more-dark": "941ac7d8699e8f53e4b18c8851ac71e7ee8d9e271dd6486a9665d638ff01e4c0",
-              "forced-light": "c43404d1ecb72b31aae9c4d18bfbd2b1b3b2f198100dbd70111803de5ebc5faa",
-              "forced-dark": "941ac7d8699e8f53e4b18c8851ac71e7ee8d9e271dd6486a9665d638ff01e4c0"
-            },
-            "eligibility": {
-              "isEligible": true,
-              "verifier": "drawn-content-v1",
-              "widths": [
-                200,
-                320,
-                330,
-                390,
-                479,
-                480,
-                519,
-                519.5,
-                520,
-                600,
-                640,
-                700,
-                768,
-                927,
-                927.5,
-                928,
-                1000
-              ]
-            }
-          },
-          "image": {
-            "hash": "79b1fe74035db92611e84b17b3633ffc810a65eda38a19d76cc6c3941da49b57",
-            "description": "Largest circles. circle chart of Circle radius by Frequency"
-          }
-        }
-      }
-    ],
-    [
       "formula",
       {
         "logs": [],
@@ -382,7 +281,7 @@
         "exports": [],
         "controls": [],
         "viewImage": {
-          "hash": "383c520ca1be917efa7511092c53d53cfad0aa5a7ff4b547b911de5a4e204c8a",
+          "hash": "743b65818e827c891713031b64c7c7b05daa37d47cf0d81f8e341e4da0b52b1d",
           "description": "Drawing progress"
         }
       }

@@ -1,9 +1,13 @@
 ---
 typerion: 1
 title: "Draw a logo with spinning circles"
-summary: "Drag the slider. Every language below updates."
+summary: "How a Fourier sum turns a logo's outline into a chain of spinning circles."
 preview: "drawing"
 ---
+
+<!-- cell intro -->
+A point on a spinning circle traces a loop. Put another circle on that point, and the two motions
+add. A chain of them can follow a logo's outline.
 
 ```csv {#mark read=""}
 path
@@ -20,7 +24,11 @@ M17.883 19.000L17.883 24.999L22.872 24.002L22.883 18.012L17.883 19.000Z
 ```
 
 <!-- cell python-heading -->
-## Split the logo into circles with Python
+## The outline as circles
+
+The logo has ten separate outlines, sampled from its SVG paths at 256 points each. A Fourier
+transform splits each outline into circles with different radii, starting angles and speeds.
+**Circles** sets how many to keep in each chain. Move it from 3 toward 50 to sharpen the drawing below.
 
 ```python {#fourier read="code output"}
 import numpy as np
@@ -32,17 +40,23 @@ circles = ui.slider(label='Circles', min=3, max=50, value=12, step=1)
 coefficients = []
 for stroke, row in enumerate(rows):
     outline = parse_path(row['path'])
-    points = np.array([outline.point(t) - (44 + 44j) for t in np.arange(256) / 256])
+    points = np.array([outline.point(t) - (44 + 44j)
+        for t in np.arange(256) / 256])
     spectrum = np.fft.fft(points) / len(points)
     for frequency, z in zip(np.fft.fftfreq(256, 1 / 256), spectrum):
         if frequency != 0:
-            coefficients.append(dict(stroke=stroke, frequency=int(frequency), amplitude=float(abs(z)),
-                phase=float(np.angle(z)), cx=float(spectrum[0].real), cy=float(spectrum[0].imag)))
+            coefficients.append(dict(stroke=stroke, frequency=int(frequency),
+                amplitude=float(abs(z)), phase=float(np.angle(z)),
+                cx=float(spectrum[0].real), cy=float(spectrum[0].imag)))
 __all__ = ['circles', 'coefficients']
 ```
 
 <!-- cell sql-heading -->
-## Keep the biggest with SQL
+## The biggest circles first
+
+Large circles carry the broad shape. Small ones add corners and fine detail. The query keeps the
+largest circles in each outline and adds their squared radii to measure how much of the outline's
+variation they retain, leaving out its center.
 
 ```sql {#largest columns="stroke:number frequency:number amplitude:number phase:number cx:number cy:number share:number" read="code"}
 with ranked as (
@@ -56,31 +70,14 @@ from ranked where size_rank <= $cell.fourier.circles
 order by amplitude desc, stroke, frequency
 ```
 
-```python {#sizes read="output"}
-import altair as alt
-from typerion.view import chart
-from cell.fourier import coefficients
-from cell.largest import rows
-
-PLOTTED_CIRCLES = 128
-kept = {(r['stroke'], r['frequency']) for r in rows}
-plotted = sorted(coefficients, key=lambda c: c['amplitude'], reverse=True)[:PLOTTED_CIRCLES]
-data = [dict(frequency=abs(c['frequency']), amplitude=c['amplitude'],
-    circles='Kept' if (c['stroke'], c['frequency']) in kept else 'Others') for c in plotted]
-chart(alt.Chart(alt.Data(values=data)).mark_circle(size=24).encode(
-    x=alt.X('frequency:Q', title='Frequency', scale=alt.Scale(type='log')),
-    y=alt.Y('amplitude:Q', title='Circle radius'),
-    color=alt.Color('circles:N', title=None, legend=alt.Legend(orient='top', columns=2))
-).properties(title='Largest circles', width=640, height=100))
-share = round(100 * rows[-1]['share'], 2)
-__all__ = ['share']
-```
-
 <!-- cell formula -->
-$z(t)=c_0+\sum_{k=1}^{${cell.fourier.circles}} a_k e^{i(2\pi f_k t+\phi_k)}$ · ${cell.fourier.circles} circles capture ${cell.sizes.share}% of the shape’s energy.
+$z(t)=c_0+\sum_{k=1}^{${cell.fourier.circles}} a_k e^{i(2\pi f_k t+\phi_k)}$ · ${cell.fourier.circles} circles per outline retain ${Math.round(10000 * cell.largest.rows.at(-1)!.share) / 100}% of the variation.
 
 <!-- cell typescript-heading -->
-## Draw them with TypeScript
+## The tip draws the line
+
+The end of each circle carries the next, and the last tip draws the line. The pen lifts between
+outlines. Click the drawing to pause, or drag across it to scrub.
 
 ```ts {#drawing read="code output"}
 import {rows} from 'cell:largest';
@@ -91,58 +88,106 @@ import {effect, signal} from 'typerion:signal';
 
 const SAMPLES = 256, LAP_MS = 12000, SCALE = 3, TAU = 2 * Math.PI, DRAG_PX = 3;
 const progress = signal(1), isPaused = signal(false);
-const strokes = Array.from({length: Math.max(...rows.map(r => r.stroke)) + 1}, (_, n) => rows.filter(r => r.stroke === n));
+const strokes = Array.from(
+  {length: Math.max(...rows.map(r => r.stroke)) + 1},
+  (_, n) => rows.filter(r => r.stroke === n)
+);
 function chain(parts: typeof rows, t: number) {
   let x = 320 + SCALE * parts[0]!.cx, y = 180 + SCALE * parts[0]!.cy;
   return [{x, y, radius: 0}, ...parts.map(({frequency, amplitude, phase}) => {
     const angle = TAU * frequency * t + phase;
-    x += SCALE * amplitude * Math.cos(angle); y += SCALE * amplitude * Math.sin(angle);
+    x += SCALE * amplitude * Math.cos(angle);
+    y += SCALE * amplitude * Math.sin(angle);
     return {x, y, radius: SCALE * amplitude};
   })];
 }
-const traces = strokes.map(parts => Array.from({length: SAMPLES + 1}, (_, n) => chain(parts, n / SAMPLES).at(-1)!));
+const traces = strokes.map(parts => Array.from(
+  {length: SAMPLES + 1}, (_, n) => chain(parts, n / SAMPLES).at(-1)!
+));
 canvas(({context: c, color}) => {
-  const t = progress.get() * strokes.length, active = Math.min(strokes.length - 1, Math.floor(t));
-  c.strokeStyle = color('blue'); c.lineWidth = 2;
+  const t = progress.get() * strokes.length;
+  const active = Math.min(strokes.length - 1, Math.floor(t));
+  c.strokeStyle = color('blue');
+  c.lineWidth = 2;
   for (let stroke = 0; stroke <= active; stroke++) {
     const end = stroke < active ? SAMPLES : Math.floor((t - active) * SAMPLES);
     c.beginPath();
-    for (let n = 0; n <= end; n++) { const p = traces[stroke]![n]!; c.lineTo(p.x, p.y); }
+    for (let n = 0; n <= end; n++) {
+      const p = traces[stroke]![n]!;
+      c.lineTo(p.x, p.y);
+    }
     c.stroke();
   }
   const tips = chain(strokes[active]!, t - active);
-  c.strokeStyle = color('grey'); c.lineWidth = 1;
+  c.strokeStyle = color('grey');
+  c.lineWidth = 1;
   for (let n = 1; n < tips.length; n++) {
     const from = tips[n - 1]!, to = tips[n]!;
-    c.beginPath(); c.arc(from.x, from.y, to.radius, 0, TAU); c.moveTo(from.x, from.y); c.lineTo(to.x, to.y); c.stroke();
+    c.beginPath();
+    c.arc(from.x, from.y, to.radius, 0, TAU);
+    c.moveTo(from.x, from.y);
+    c.lineTo(to.x, to.y);
+    c.stroke();
   }
   const tip = tips.at(-1)!;
-  c.fillStyle = color('orange'); c.beginPath(); c.arc(tip.x, tip.y, 4, 0, TAU); c.fill();
-  view.setAttribute('aria-valuenow', String(Math.round(progress.get() * 100)));
-  view.setAttribute('aria-valuetext', `${Math.round(progress.get() * 100)}% drawn with ${circles} circles`);
+  c.fillStyle = color('orange');
+  c.beginPath();
+  c.arc(tip.x, tip.y, 4, 0, TAU);
+  c.fill();
+  const percent = Math.round(progress.get() * 100);
+  view.setAttribute('aria-valuenow', String(percent));
+  view.setAttribute('aria-valuetext', `${percent}% drawn with ${circles} circles`);
 });
 effect(() => {
-  if (reducedMotion.get()) { progress.set(1); return; }
-  if (!visible.get() || isPaused.get()) { return; }
+  if (reducedMotion.get()) {
+    progress.set(1);
+    return;
+  }
+  if (!visible.get() || isPaused.get()) {
+    return;
+  }
   let last = performance.now(), frame = 0;
   const tick = (now: number) => {
     progress.set((progress.get() + (now - last) / LAP_MS) % 1);
-    last = now; frame = requestAnimationFrame(tick);
+    last = now;
+    frame = requestAnimationFrame(tick);
   };
   frame = requestAnimationFrame(tick);
   return () => cancelAnimationFrame(frame);
 });
 let startX = 0, startTime = 1;
-view.onpointerdown = event => { startX = event.clientX; startTime = progress.get(); view.setPointerCapture(event.pointerId); };
-view.onpointermove = event => {
-  if (!view.hasPointerCapture(event.pointerId) || Math.abs(event.clientX - startX) < DRAG_PX) { return; }
-  isPaused.set(true); progress.set(Math.max(0, Math.min(1, startTime + (event.clientX - startX) / view.clientWidth)));
+view.onpointerdown = event => {
+  startX = event.clientX;
+  startTime = progress.get();
+  view.setPointerCapture(event.pointerId);
 };
-view.onpointerup = event => { if (Math.abs(event.clientX - startX) < DRAG_PX) { isPaused.set(!isPaused.get()); } };
+view.onpointermove = event => {
+  const distance = event.clientX - startX;
+  if (!view.hasPointerCapture(event.pointerId) || Math.abs(distance) < DRAG_PX) {
+    return;
+  }
+  isPaused.set(true);
+  progress.set(Math.max(0, Math.min(1, startTime + distance / view.clientWidth)));
+};
+view.onpointerup = event => {
+  if (Math.abs(event.clientX - startX) < DRAG_PX) {
+    isPaused.set(!isPaused.get());
+  }
+};
 view.onkeydown = event => {
-  if (event.key === ' ') { event.preventDefault(); isPaused.set(!isPaused.get()); }
-  const next: Record<string, number> = {Home: 0, End: 1, ArrowLeft: progress.get() - 0.02, ArrowRight: progress.get() + 0.02};
-  if (event.key in next) { event.preventDefault(); isPaused.set(true); progress.set(Math.max(0, Math.min(1, next[event.key]!))); }
+  if (event.key === ' ') {
+    event.preventDefault();
+    isPaused.set(!isPaused.get());
+  }
+  const next: Record<string, number> = {
+    Home: 0, End: 1,
+    ArrowLeft: progress.get() - 0.02, ArrowRight: progress.get() + 0.02
+  };
+  if (event.key in next) {
+    event.preventDefault();
+    isPaused.set(true);
+    progress.set(Math.max(0, Math.min(1, next[event.key]!)));
+  }
 };
 ```
 
