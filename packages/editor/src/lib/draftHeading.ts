@@ -1,6 +1,7 @@
 import {useLayoutEffect} from 'react';
 
 import {useDraftCellsSnapshot} from '#/lib/draftCells.ts';
+import {writeDraftPresentation} from '#/lib/draftPresentation.ts';
 import type {NotebookStore} from '#/types/host.ts';
 
 /*
@@ -26,11 +27,7 @@ export function useDraftHeadingSnapshot(
       return;
     }
     const value = JSON.stringify({title, summary});
-    try {
-      sessionStorage.setItem(key, value);
-    } catch {
-      return;
-    }
+    writeDraftPresentation(key, value);
   }, [key, title, summary]);
 }
 

@@ -20,6 +20,11 @@ The host owns identity, item ownership and session proof. Core has no account po
 The server and first hydrated render use request data only. Browser heading and cell snapshots
 paint in the inline presentation island, then hydrated pending views may read admitted snapshots.
 
+Heading and cell presentation stays in `sessionStorage`, separate from durable draft journals.
+The combined notebook budget is 256 Ki UTF-16 characters; the tab's presentation budget is 1 Mi
+characters. A write evicts older presentation when the tab budget fills, but never unrelated browser
+state. An oversized notebook keeps its previous admitted snapshot.
+
 ## Shared disclosure and information controls
 
 `DisclosureRow` contains a `Button`, an optional leading glyph, a filling label and a state chevron.

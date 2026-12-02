@@ -1,5 +1,7 @@
 import {useLayoutEffect} from 'react';
 
+import {writeDraftPresentation} from '#/lib/draftPresentation.ts';
+
 /*
  * Hooks.
  */
@@ -57,7 +59,7 @@ export function useDraftCellsSnapshot(key: string | undefined): void {
             }
           }
         }
-        sessionStorage.setItem(`${key}:cells`, recording.outerHTML);
+        writeDraftPresentation(`${key}:cells`, recording.outerHTML);
       } catch {
         // The saved notebook remains authoritative when optional storage is full.
       }
