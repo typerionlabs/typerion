@@ -58,7 +58,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.textCells,
     section: 'cells',
     title: 'Text cells',
-    summary: 'Combine Markdown, formulas and sources with values that follow your controls.',
+    summary: 'Show a slider’s values in Markdown text and formulas, with sources and notes.',
     load: () => import('#/notebooks/text-cells.typerion.md?raw')
   },
   {
