@@ -1341,7 +1341,7 @@ function CheckLine({
       )}
       {(hasFailed || load === 'unreachable') && (
         <Button size="sm" onPress={onRetry}>
-          Retry runtime
+          Try again
         </Button>
       )}
     </>
@@ -2302,7 +2302,7 @@ function computeBlockedReason(
     return form === 'count' ? (plan.countReason ?? plan.reason) : plan.reason;
   }
   return runtime === undefined
-    ? 'The notebook’s runtime has stopped. Reload the page to start it.'
+    ? 'This notebook stopped running. Reload the page to start it again.'
     : undefined;
 }
 

@@ -171,7 +171,7 @@ describe('acquireNotebookImports', () => {
       );
 
       const fault =
-        "isn't the copy that was published, so it wasn't used. That's a fault where it's published, not in your notebook. Try again later.";
+        'isn’t the copy that was published, so Typerion didn’t use it. The site serving it is at fault, not your notebook. Try again later.';
       expect(result.failures.get(LEFT)?.unread).toEqual({kind: 'unverified', notebook: LEFT, why});
       expect(result.failures.get(LEFT)?.message).toBe(`What arrived for \`${LEFT}\` ${fault}`);
       expect(result.failures.get(RIGHT)?.unread).toEqual({kind: 'unverified', notebook: SHARED, why});
