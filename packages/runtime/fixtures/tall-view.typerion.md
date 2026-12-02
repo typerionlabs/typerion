@@ -5,7 +5,11 @@ summary: 'A view millions of pixels tall, and a height forged from the runtime f
 ---
 
 ```ts {#tall}
-window.parent.postMessage({channel: 'typerion-runtime', type: 'view-size', height: 1}, '*');
+const DEFAULT_FRAME_WIDTH = 300;
+window.parent.postMessage(
+  {channel: 'typerion-runtime', type: 'view-size', width: DEFAULT_FRAME_WIDTH, height: 1},
+  '*'
+);
 
 export const isTall = true;
 ```

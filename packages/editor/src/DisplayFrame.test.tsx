@@ -12,6 +12,7 @@ import type {Locator} from 'vitest/browser';
 
 import {createDeferred} from '#/async.fixture.ts';
 import {DisplayFrame} from '#/DisplayFrame.tsx';
+import {DrawingDestinationProvider} from '#/drawingDestination.tsx';
 import {readFrameHeight, rememberFrameHeight} from '#/lib/frameHeights.ts';
 import {recordLiveSpeech} from '#/liveSpeech.fixture.ts';
 import {renderRunnablePage} from '#/runtimePage.fixture.tsx';
@@ -789,6 +790,66 @@ test.each(['before', 'after'] as const)(
   }
 );
 
+test('a figure keeps its final pending size through reports from an obsolete viewport', async () => {
+  const widths = {current: 356, obsolete: 300};
+  const heights = {current: 238, obsolete: 202};
+  const display: Runtime.FigureValue = {
+    kind: 'svg',
+    markup: '<svg width="504pt" height="324pt" viewBox="0 0 504 324"><rect width="504" height="324"/></svg>'
+  };
+  const screen = await render(
+    <div style={{width: widths.current}}>
+      <DisplayFrame
+        cellName="width-report"
+        sandboxOrigin={window.location.origin}
+        display={display}
+        sizing={[{fromWidth: 0, height: heights.current, slope: 0}]}
+        picking={undefined}
+        renderFoot={() => undefined}
+      />
+    </div>
+  );
+  const frame = screen.getByTitle('Figure of cell width-report').element() as HTMLIFrameElement;
+  const figure = frame.closest('figure')!;
+  await expect.poll(() => figure.getBoundingClientRect().height).toBe(heights.current);
+  await reportHeight(frame, {width: widths.obsolete, height: heights.obsolete, isPending: false});
+  await settleViewport();
+  expect(figure.getBoundingClientRect().height).toBe(heights.current);
+  await expect.element(figure).toHaveAttribute('data-pending', 'true');
+
+  await reportHeight(frame, {height: heights.current, isPending: false});
+  await expect.element(figure).toHaveAttribute('data-pending', 'false');
+  expect(figure.getBoundingClientRect().height).toBe(heights.current);
+});
+
+test('a previous presentation keeps its final height when its retired frame reports late', async () => {
+  const heights = {finished: 296, late: 202, next: 320};
+  const surface = (phase: 'current' | 'previous') => (
+    <DrawingDestinationProvider isActive={phase === 'current'}>
+      <DisplayFrame
+        cellName="handoff"
+        sandboxOrigin={window.location.origin}
+        display={VALID_REPLACEMENT}
+        picking={undefined}
+        renderFoot={() => undefined}
+      />
+    </DrawingDestinationProvider>
+  );
+  const screen = await render(surface('current'));
+  const frame = screen.getByTitle('Figure of cell handoff').element() as HTMLIFrameElement;
+  await reportHeight(frame, {height: heights.finished, isPending: false});
+  await expect.poll(() => frame.getBoundingClientRect().height).toBe(heights.finished);
+
+  await screen.rerender(surface('previous'));
+  await reportHeight(frame, {height: heights.late, isPending: false});
+  await settleViewport();
+  expect(frame.getBoundingClientRect().height).toBe(heights.finished);
+
+  await screen.rerender(surface('current'));
+  await reportHeight(frame, {height: heights.next, isPending: false});
+  await expect.poll(() => frame.getBoundingClientRect().height).toBe(heights.next);
+});
+
 test('a first-visit figure grows without moving the content above it', async () => {
   localStorage.clear();
   const screen = await render(
@@ -1030,7 +1091,7 @@ async function settleViewport(): Promise<void> {
 /** @sideEffect Sends a native height message from the same-origin report frame. */
 async function reportHeight(
   frame: HTMLIFrameElement,
-  report: {height: number; isPending: boolean; accessibleName?: string}
+  report: {height: number; width?: number; isPending: boolean; accessibleName?: string}
 ): Promise<void> {
   await reportFrameMessage(frame, {type: 'view-size', ...report});
 }
@@ -1039,7 +1100,7 @@ async function reportHeight(
 async function reportFrameMessage(
   frame: HTMLIFrameElement,
   report:
-    | {type: 'view-size'; height: number; isPending: boolean; accessibleName?: string}
+    | {type: 'view-size'; height: number; width?: number; isPending: boolean; accessibleName?: string}
     | {type: 'display-progress'; phase: 'loading' | 'drawing'}
 ): Promise<void> {
   await vi.waitFor(() => {
@@ -1050,6 +1111,7 @@ async function reportFrameMessage(
   const script = document.createElement('script');
   script.textContent = `parent.postMessage(${JSON.stringify({
     channel: 'typerion-runtime',
+    ...(report.type === 'view-size' ? {width: frame.clientWidth} : {}),
     ...report
   })}, ${JSON.stringify(window.location.origin)})`;
   document.body.append(script);

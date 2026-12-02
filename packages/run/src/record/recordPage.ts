@@ -687,10 +687,10 @@ function drawPictureFrame({src, display, theme, timeout, channel, width}: Painte
     }
     if (
       message.type === 'view-size' &&
-      'height' in message &&
+      message.width === frame.clientWidth &&
       typeof message.height === 'number' &&
       message.height > 0 &&
-      (!('isPending' in message) || message.isPending !== true)
+      message.isPending !== true
     ) {
       stop();
       resolve(message);

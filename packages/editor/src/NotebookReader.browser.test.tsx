@@ -871,11 +871,13 @@ test(
     );
     await expect.element(silent.getByText('The sky holds 41 stars.')).toBeVisible();
     await expect.element(silent.getByRole('cell', {name: 'Vega', exact: true})).toBeVisible();
-    // The figure's box holds its recorded height for its own width before any frame reports one.
-    const figure = silent.getByRole('region', {name: 'Output of cell chart'}).getByRole('figure').element();
-    const box = figure?.getBoundingClientRect();
-    expect(box?.width).toBeGreaterThan(200);
-    expect(box?.height).toBe(Math.ceil(100 + 0.5 * ((box?.width ?? 0) - 200)));
+    const figure = silent.getByRole('region', {name: 'Output of cell chart'}).getByRole('figure');
+    await expect.element(figure).toHaveAttribute('data-pending', 'true');
+    await expect.element(figure.getByRole('button')).toBeDisabled();
+    // The figure holds its width-specific recorded height before its sandbox can report one.
+    const box = figure.element().getBoundingClientRect();
+    expect(box.width).toBeGreaterThan(200);
+    expect(box.height).toBe(Math.ceil(100 + 0.5 * (box.width - 200)));
     await silent.unmount();
 
     const live = await render(

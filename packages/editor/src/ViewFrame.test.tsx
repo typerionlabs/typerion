@@ -269,6 +269,50 @@ test.each([
   TEST_TIMEOUT_MS
 );
 
+test.each([1440, 390])(
+  'a retained view redraws through repeated mode switches after another cell runs at %i px',
+  async width => {
+    await resizeViewport(width);
+    localStorage.clear();
+    const screen = await renderRunnablePage(
+      `${NOTEBOOK}\n\`\`\`ts {#other}\nconst runs = globalThis as typeof globalThis & {otherRuns?: number};\nexport const value = runs.otherRuns = (runs.otherRuns ?? 0) + 1;\n\`\`\`\n
+\`\`\`ts {#hidden read="code"}\nexport const ready = true;\n\`\`\`\n
+\`\`\`html {for=hidden}\n<p>Hidden drawing</p>\n\`\`\`\n`
+    );
+    const frame = screen.getByTitle('View of cell sketch', {exact: true});
+    await expectViewFrameText(frame, 'A drawing');
+    const drawnHeight = frame.element().parentElement!.getBoundingClientRect().height;
+    const other = screen.getByRole('article', {name: 'Cell other'});
+    await expect.poll(() => readInspectedValue(other.element(), 'value')).toBe('1');
+    await userEvent.click(screen.getByRole('button', {name: 'Run cell other', exact: true}));
+    await expect.poll(() => readInspectedValue(other.element(), 'value')).toBe('2');
+    for (const mode of ['Preview', 'Edit', 'Preview', 'Edit']) {
+      const radio = screen.getByRole('radio', {name: mode, exact: true});
+      if (radio.query() === null) {
+        await userEvent.click(screen.getByRole('button', {name: 'More actions', exact: true}));
+        await userEvent.click(screen.getByRole('menuitemradio', {name: mode, exact: true}));
+      } else {
+        await userEvent.click(radio);
+        await expect.element(radio).toBeChecked();
+      }
+      const source = screen.getByRole('textbox', {name: 'Source of cell sketch', exact: true});
+      if (mode === 'Preview') {
+        await expect.element(source).not.toBeInTheDocument();
+      } else {
+        await expect.element(source).toBeInTheDocument();
+      }
+      const reservedHeight = frame.element().parentElement!.getBoundingClientRect().height;
+      await expectViewFrameText(frame, 'A drawing');
+      await expect
+        .element(screen.getByRole('list', {name: 'Legend of cell sketch'}))
+        .toHaveTextContent('the water');
+      expect(reservedHeight).toBe(drawnHeight);
+      expect(frame.element().parentElement!.getBoundingClientRect().height).toBe(reservedHeight);
+    }
+  },
+  TEST_TIMEOUT_MS
+);
+
 test(
   'on a second visit at the same width, a view opens at the height it drew at, so its draw moves nothing',
   async () => {

@@ -328,6 +328,14 @@ Arrow keys move focus. Space or Enter selects the focused mode. Icon-only choice
 and shortcut on hover and keyboard focus, never touch. A focused choice keeps focus while it is
 temporarily unavailable, but cannot change the selection.
 
+Mode switches remount views from the complete runtime manifest, including views retained while
+another cell runs. Execution admission still uses only the cells selected by that run.
+The previous presentation stays visible at its settled dimensions while the destination draws at its
+own width. Only the destination owns live frame addresses and accepts size reports. The handoff waits
+for drawings that can move the viewport. Distant and reader-hidden outputs keep their lazy admission.
+Size reports name the viewport width they measured. A frame ignores a report from an obsolete width,
+so even its first accepted measurement fits the destination's reserved box.
+
 `DataTable` adapts runtime selection descriptors once. Its private `SingleRowSelection` contains the
 current-page radio group. `MultipleRowSelection` contains checkbox rows, range picks and filter-wide
 selection. Both supply header, row and footer pieces to the same table frame, preserving its layout.

@@ -82,7 +82,7 @@ export function listenForFrameHeight(
       return;
     }
     const parsed = v.safeParse(viewSizeMessageSchema, event.data);
-    if (!parsed.success) {
+    if (!parsed.success || parsed.output.width !== frame.clientWidth) {
       return;
     }
     state.guard = computeGrowthGuard(

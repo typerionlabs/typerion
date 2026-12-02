@@ -49,6 +49,7 @@ import {useDiagramProblems} from '#/diagramChecks.ts';
 import type {DiagramGate} from '#/diagramChecks.ts';
 import {deriveDraftReadiness, INITIAL_DRAFT_OBSERVATION} from '#/draftReadiness.ts';
 import type {DraftObservation} from '#/draftReadiness.ts';
+import {DrawingDestinationProvider} from '#/drawingDestination.tsx';
 import {attachEditHistories, joinDeferredHistory, rememberEditHistory} from '#/editHistory.ts';
 import type {EditHistoryGroup} from '#/editHistory.ts';
 import {EditorKeyboardHint} from '#/EditorKeyboardHint.tsx';
@@ -861,8 +862,7 @@ export function NotebookView({
     );
     consumeDataTargets(checking, executed, readCurrentRows(), checked.editCount);
     runs.update(current => holdForErrors(current, plan.waitingOnByCell));
-    const admitted = plan.cells.filter(cell => executed.has(cell.name));
-    recordRunAdmission(checking, runtime, admitted, checked.editCount);
+    recordRunAdmission(checking, runtime, plan, checked.editCount);
     draft?.admit({
       revision: checked.editCount,
       runId,
@@ -1260,15 +1260,80 @@ function NotebookContent({
   readonly editor: ComponentProps<typeof CellList>;
   readonly reader: Omit<ComponentProps<typeof NotebookArticle>, 'cells' | 'text' | 'problems'>;
 }) {
-  if (article === undefined) {
-    return (
-      <RuntimeLoadProvider runs={runs}>
-        <CellList {...editor} />
-      </RuntimeLoadProvider>
-    );
+  const [shown, setShown] = useState(article);
+  const destination = useRef<HTMLDivElement>(null);
+  const isChanging = (shown === undefined) !== (article === undefined);
+  if (!isChanging && shown !== article) {
+    setShown(article);
   }
+  useLayoutEffect(() => {
+    if (!isChanging) {
+      return undefined;
+    }
+    const root = destination.current;
+    if (root === null) {
+      throw new Error('The next notebook presentation is not mounted.');
+    }
+    return watchDrawingDestination(root, runs, () => setShown(article));
+  }, [article, shown, isChanging, runs]);
+  const versions = isChanging ? [shown, article] : [article];
   return (
-    <NotebookArticle cells={article.cells} text={article.text} problems={article.problems} {...reader} />
+    <div className={contentStage} aria-busy={isChanging || undefined}>
+      {versions.map((snapshot, index) => {
+        const isDestination = !isChanging || index === versions.length - 1;
+        const isPreparing = isChanging && isDestination;
+        return (
+          <NotebookPresentation
+            key={snapshot === undefined ? 'edit' : 'read'}
+            article={snapshot}
+            runs={runs}
+            editor={editor}
+            reader={reader}
+            isDestination={isDestination}
+            isPreparing={isPreparing}
+            destination={isDestination ? destination : undefined}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
+function NotebookPresentation({
+  article,
+  runs,
+  editor,
+  reader,
+  isDestination,
+  isPreparing,
+  destination
+}: ComponentProps<typeof NotebookContent> & {
+  readonly isDestination: boolean;
+  readonly isPreparing: boolean;
+  readonly destination: RefObject<HTMLDivElement | null> | undefined;
+}) {
+  return (
+    <div
+      ref={destination}
+      className={contentSurface({phase: isPreparing ? 'preparing' : 'shown'})}
+      aria-hidden={isPreparing || undefined}
+    >
+      <DrawingDestinationProvider isActive={isDestination}>
+        {article === undefined ? (
+          <RuntimeLoadProvider runs={runs}>
+            <CellList {...editor} listRef={isDestination ? editor.listRef : null} />
+          </RuntimeLoadProvider>
+        ) : (
+          <NotebookArticle
+            cells={article.cells}
+            text={article.text}
+            problems={article.problems}
+            {...reader}
+            listRef={isDestination ? reader.listRef : null}
+          />
+        )}
+      </DrawingDestinationProvider>
+    </div>
   );
 }
 
@@ -1525,6 +1590,19 @@ const notebookColumn = css({
   display: 'flex',
   flexDirection: 'column',
   gap: 'notebook'
+});
+
+/** The previous presentation stays real while the next one's frames find their final dimensions. */
+const contentStage = css({position: 'relative', minWidth: 'none'});
+
+const contentSurface = cva({
+  base: {display: 'flex', flexDirection: 'column', gap: 'notebook', minWidth: 'none'},
+  variants: {
+    phase: {
+      shown: {},
+      preparing: {position: 'absolute', insetInline: 'none', insetBlockStart: 'none', visibility: 'hidden'}
+    }
+  }
 });
 
 const statusRow = css({
@@ -2038,6 +2116,88 @@ function useNotebookOpening(
 /*
  * Helpers.
  */
+
+/**
+ * Reveals the destination after its drawings and their layout agree across consecutive paints.
+ * @sideEffect Observes the destination and schedules animation frames until it is ready.
+ */
+function watchDrawingDestination(root: HTMLElement, runs: RunStore, reveal: () => void): () => void {
+  const frames = new Set<number>();
+  const schedule = (previousHeight: number | undefined): void => {
+    for (const frame of frames) {
+      cancelAnimationFrame(frame);
+    }
+    frames.clear();
+    const frame = requestAnimationFrame(() => {
+      frames.delete(frame);
+      if (checkHasPendingView(root, runs) || checkHasPendingFigure(root)) {
+        return;
+      }
+      const height = root.getBoundingClientRect().height;
+      if (height === previousHeight) {
+        reveal();
+        return;
+      }
+      schedule(height);
+    });
+    frames.add(frame);
+  };
+  const changes = new MutationObserver(() => {
+    if (frames.size === 0) {
+      schedule(undefined);
+    }
+  });
+  changes.observe(root, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    attributeFilter: ['data-pending', 'data-view-ready']
+  });
+  const sizes = new ResizeObserver(() => schedule(undefined));
+  sizes.observe(root);
+  schedule(undefined);
+  return () => {
+    changes.disconnect();
+    sizes.disconnect();
+    for (const frame of frames) {
+      cancelAnimationFrame(frame);
+    }
+  };
+}
+
+function checkHasPendingView(root: HTMLElement, runs: RunStore): boolean {
+  for (const figure of root.querySelectorAll('[data-view-ready="false"]')) {
+    if (!checkCanAffectViewport(figure)) {
+      continue;
+    }
+    const name = figure.getAttribute('data-view-cell');
+    const run = name === null ? undefined : runs.read().cells.get(name);
+    if (run?.status === 'running' || run?.status === 'finished') {
+      return true;
+    }
+  }
+  return false;
+}
+
+function checkHasPendingFigure(root: HTMLElement): boolean {
+  for (const figure of root.querySelectorAll('figure[data-pending="true"]')) {
+    if (!checkCanAffectViewport(figure)) {
+      continue;
+    }
+    if (figure.querySelector('[data-recorded-height], img[data-recorded-figure]') === null) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Earlier drawings can move visible content, while later cells keep their demand-driven admission. */
+function checkCanAffectViewport(figure: Element): boolean {
+  return (
+    figure.closest('[data-reader-hidden="true"]') === null &&
+    figure.getBoundingClientRect().top < window.innerHeight
+  );
+}
 
 function describeBlockedRun(plan: RunPlan, reason: string, problems: readonly CellProblem[]): string {
   const errors = problems.filter(problem => problem.isTypeError).length;
@@ -2586,18 +2746,18 @@ function readPreparedArticle(snapshot: ArticleSnapshot | undefined): ArticleSnap
 function recordRunAdmission(
   checking: NotebookChecking,
   runtime: RuntimeHost,
-  cells: readonly RunCell[],
+  admission: RunAdmission,
   editCount: number
 ): void {
-  const names = new Set<string>();
-  for (const cell of cells) {
-    checking.restoringCells.delete(cell.name);
-    names.add(cell.name);
+  const names = new Set(admission.executed);
+  for (const name of names) {
+    checking.restoringCells.delete(name);
   }
   checking.restoreRuntime = undefined;
   checking.admittedRuntime = runtime;
   checking.admittedNames = names;
-  checking.admittedCells = cells;
+  // Views that sit out a selective run still need their replacement frame drawn after a mode switch.
+  checking.admittedCells = admission.cells;
   checking.lastRunEditCount = editCount;
 }
 

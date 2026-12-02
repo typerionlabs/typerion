@@ -14,6 +14,7 @@ import {
   frameShortcutMessageSchema,
   PARENT_ORIGIN_PARAM,
   RUNTIME_FILES_PARAM,
+  RUNTIME_CHANNEL,
   THEME_PARAM
 } from '#/schemas/messages.ts';
 import type {FrameTheme, RunCell} from '#/schemas/messages.ts';
@@ -53,7 +54,7 @@ export const RUNTIME_PAGE_PATH = PAGE_PATH_BY_KIND.runtime;
  */
 export const RUNTIME_FILES_PAGE_PATH = '/runtime-files.html';
 
-/** The pages that take messages from the app, and so check whom they take them from. */
+/** The runtime and display pages take server-provided configuration for their app messages. */
 export const MESSAGED_PAGE_PATHS: readonly string[] = [RUNTIME_PAGE_PATH, DISPLAY_PAGE_PATH];
 
 const VIEW_FRAME_NAME_PREFIX = 'typerion-view-';
@@ -87,6 +88,25 @@ export function computeFrameUrl(
 
 export function computeViewFrameName(cellName: string): string {
   return `${VIEW_FRAME_NAME_PREFIX}${cellName}`;
+}
+
+/**
+ * A browsing context retains its name after its iframe's attribute changes.
+ * @sideEffect Asks the view's own realm to update its runtime address.
+ */
+export function addressViewFrame(
+  frame: HTMLIFrameElement,
+  sandboxOrigin: string,
+  cellName: string | undefined
+): void {
+  frame.contentWindow?.postMessage(
+    {
+      channel: RUNTIME_CHANNEL,
+      type: 'set-view-address',
+      name: cellName === undefined ? '' : computeViewFrameName(cellName)
+    },
+    sandboxOrigin
+  );
 }
 
 export function readRuntimeFileSource(pageUrl: string): RuntimeFileSource {

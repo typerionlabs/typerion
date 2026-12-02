@@ -1,4 +1,5 @@
 import {
+  addressViewFrame,
   computeFrameUrl,
   computeViewFrameName,
   FRAME_SANDBOX,
@@ -10,6 +11,7 @@ import {useMediaQuery} from '@typerionlabs/ui';
 import {useEffect, useEffectEvent, useRef, useState} from 'react';
 import type {ComponentProps, CSSProperties} from 'react';
 
+import {useIsDrawingDestination} from '#/drawingDestination.tsx';
 import {RunHint} from '#/EditorKeyboardHint.tsx';
 import {readFrameTheme} from '#/lib/colorScheme.ts';
 import {HELD_OUTPUT, heldOutputStyles} from '#/lib/controlAnchors.ts';
@@ -105,7 +107,13 @@ export function ViewFrame({
   } as CSSProperties;
   const figureName = `${surfaces.live.accessibleName ?? 'View'}. Cell ${cellName}.`;
   return (
-    <figure ref={figureRef} className={figure} aria-label={figureName}>
+    <figure
+      ref={figureRef}
+      className={figure}
+      aria-label={figureName}
+      data-view-cell={cellName}
+      data-view-ready={surfaces.live.height !== undefined}
+    >
       <div className={picture} data-output-card="" {...HELD_OUTPUT}>
         <div className={surfaceStack} style={stackStyle}>
           {surfaces.previous !== undefined && (
@@ -179,29 +187,7 @@ function ViewSurface({
   placeholder: ViewPlaceholder;
   onHeight: (key: number, height: number, accessibleName: string | undefined) => void;
 }) {
-  const frameRef = useRef<HTMLIFrameElement>(null);
-  const reportHeight = useEffectEvent(onHeight);
-  useEffect(() => {
-    const frame = frameRef.current;
-    if (frame === null) {
-      throw new Error('A view rendered without its frame.');
-    }
-    const theme = readFrameTheme();
-    frame.src = computeFrameUrl('view', sandboxOrigin, {appOrigin: window.location.origin, theme});
-    return listenForFrameHeight(frame, sandboxOrigin, (reported, {accessibleName}) =>
-      reportHeight(surface.key, reported, accessibleName)
-    );
-  }, [sandboxOrigin, surface.key]);
-  useEffect(() => {
-    if (phase !== 'live') {
-      return undefined;
-    }
-    const frame = frameRef.current;
-    if (frame === null) {
-      throw new Error('A view rendered without its frame.');
-    }
-    return listenForFrameShortcuts(frame, sandboxOrigin);
-  }, [phase, sandboxOrigin]);
+  const {frameRef, isRetired} = useViewSurfaceFrame(surface, phase, sandboxOrigin, onHeight);
   const {height} = surface;
   const frameStyle = {'--view-height': height === undefined ? undefined : `${height}px`} as CSSProperties;
   const isPrevious = phase === 'previous';
@@ -212,9 +198,9 @@ function ViewSurface({
         className={viewFrame}
         data-phase={phase}
         style={frameStyle}
-        name={isPrevious ? '' : computeViewFrameName(surface.cellName)}
+        name={isRetired ? '' : computeViewFrameName(surface.cellName)}
         sandbox={FRAME_SANDBOX}
-        title={isPrevious ? `Previous view of cell ${cellName}` : `View of cell ${cellName}`}
+        title={isRetired ? `Previous view of cell ${cellName}` : `View of cell ${cellName}`}
         aria-disabled={isPrevious || undefined}
         aria-hidden={phase === 'waiting' || undefined}
         tabIndex={phase === 'live' ? undefined : -1}
@@ -312,6 +298,59 @@ const legendEntry = css({
     borderRadius: 'badge'
   }
 });
+
+/*
+ * Hooks.
+ */
+
+/** @sideEffect Boots the view frame and binds its address, height and app shortcuts. */
+function useViewSurfaceFrame(
+  surface: Surface,
+  phase: SurfacePhase,
+  sandboxOrigin: string,
+  onHeight: (key: number, height: number, accessibleName: string | undefined) => void
+) {
+  const frameRef = useRef<HTMLIFrameElement>(null);
+  const isDestination = useIsDrawingDestination();
+  const reportHeight = useEffectEvent((key: number, height: number, name: string | undefined) => {
+    if (isDestination) {
+      onHeight(key, height, name);
+    }
+  });
+  useEffect(() => {
+    const frame = frameRef.current;
+    if (frame === null) {
+      throw new Error('A view rendered without its frame.');
+    }
+    const theme = readFrameTheme();
+    frame.src = computeFrameUrl('view', sandboxOrigin, {appOrigin: window.location.origin, theme});
+    return listenForFrameHeight(frame, sandboxOrigin, (reported, {accessibleName}) =>
+      reportHeight(surface.key, reported, accessibleName)
+    );
+  }, [sandboxOrigin, surface.key]);
+  useEffect(() => {
+    if (phase !== 'live') {
+      return undefined;
+    }
+    const frame = frameRef.current;
+    if (frame === null) {
+      throw new Error('A view rendered without its frame.');
+    }
+    return listenForFrameShortcuts(frame, sandboxOrigin);
+  }, [phase, sandboxOrigin]);
+  useEffect(() => {
+    const frame = frameRef.current;
+    if (frame === null) {
+      throw new Error('A view rendered without its frame.');
+    }
+    addressViewFrame(
+      frame,
+      sandboxOrigin,
+      isDestination && phase !== 'previous' ? surface.cellName : undefined
+    );
+  }, [isDestination, phase, sandboxOrigin, surface.cellName]);
+  return {frameRef, isRetired: phase === 'previous' || !isDestination};
+}
 
 /*
  * Helpers.

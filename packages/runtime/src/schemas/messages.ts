@@ -974,6 +974,8 @@ export const runtimeEnvelopeSchema = v.pipe(
 export const viewSizeMessageSchema = v.strictObject({
   channel: channelSchema,
   type: v.literal('view-size'),
+  /** The viewport that produced the height, so a later layout cannot accept its stale measurement. */
+  width: v.pipe(v.number(), v.finite(), v.minValue(0)),
   height: v.pipe(v.number(), v.finite()),
   /**
    * True while a display frame is still drawing, such as while its chart library loads, so its height

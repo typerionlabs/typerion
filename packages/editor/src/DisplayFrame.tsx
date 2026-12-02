@@ -28,6 +28,7 @@ import {announce, Button, useIsHydrated} from '@typerionlabs/ui';
 import {useEffect, useEffectEvent, useRef, useState} from 'react';
 import type {CSSProperties, ReactEventHandler, ReactNode, RefObject} from 'react';
 
+import {useIsDrawingDestination} from '#/drawingDestination.tsx';
 import {readFrameTheme, subscribeToFrameTheme} from '#/lib/colorScheme.ts';
 import {HELD_OUTPUT, heldOutputStyles} from '#/lib/controlAnchors.ts';
 import {createNearScreenObserver} from '#/lib/nearScreen.ts';
@@ -355,6 +356,7 @@ function FrameContent({
   onShow: (() => void) | undefined;
 }) {
   const {frameUrl, mountFrame, acknowledgeLoad} = frameDocument;
+  const isDestination = useIsDrawingDestination();
   const frameStyle = {'--frame-height': height === undefined ? undefined : `${height}px`} as CSSProperties;
   return (
     <>
@@ -369,7 +371,7 @@ function FrameContent({
           data-covered={isCovered ? '' : undefined}
           aria-hidden={isCovered}
           inert={isCovered}
-          title={`Figure of cell ${cellName}`}
+          title={isDestination ? `Figure of cell ${cellName}` : `Previous figure of cell ${cellName}`}
           onLoad={acknowledgeLoad}
         />
       )}
@@ -831,13 +833,15 @@ function useDisplayHeight({
   const [height, setHeight] = useState<number | undefined>(undefined);
   const [accessibleName, setAccessibleName] = useState<string | undefined>();
   const hasSpoken = useRef(false);
+  const isDestination = useIsDrawingDestination();
+  const checkIsDestination = useEffectEvent(() => isDestination);
   useEffect(() => {
     if (frame === null) {
       return undefined;
     }
     const stopHeight = listenForFrameHeight(frame, sandboxOrigin, (reported, {isPending, accessibleName}) => {
       // Only a drawn figure replaces the remembered box and becomes the next visit's height.
-      if (!isPending) {
+      if (checkIsDestination() && !isPending) {
         setHeight(reported);
         setAccessibleName(accessibleName);
         if (accessibleName !== undefined) {

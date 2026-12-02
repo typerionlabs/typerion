@@ -1,4 +1,5 @@
 import {matchesKeyboardEvent} from '@tanstack/hotkeys';
+import * as v from 'valibot';
 
 import {FRAME_CHORDS} from '#/frameBindings.ts';
 import type {FrameShortcut} from '#/frameShortcuts.ts';
@@ -10,6 +11,16 @@ import {MAX_TEXT_LENGTH} from '#/schemas/limits.ts';
  */
 
 const VIEW_NAMES: Readonly<Record<string, string>> = {canvas: 'Canvas', img: 'Image', svg: 'SVG view'};
+
+/*
+ * Schemas.
+ */
+
+const viewAddressMessageSchema = v.strictObject({
+  channel: v.string(),
+  type: v.literal('set-view-address'),
+  name: v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH))
+});
 
 /*
  * Script.
@@ -54,12 +65,28 @@ export function forwardFrameShortcuts(appOrigin: string, channel: string): void 
  * @sideEffect Observes the current document's content height.
  */
 function observeSize(appOrigin: string, channel: string): void {
-  new ResizeObserver(() => {
+  const addressSchema = v.strictObject({...viewAddressMessageSchema.entries, channel: v.literal(channel)});
+  const reportSize = (): void => {
     const height = readSettledHeight(document);
     if (height !== undefined) {
-      parent.postMessage({channel, type: 'view-size', height, accessibleName: readViewName()}, appOrigin);
+      const width = document.documentElement.clientWidth;
+      parent.postMessage(
+        {channel, type: 'view-size', width, height, accessibleName: readViewName()},
+        appOrigin
+      );
     }
-  }).observe(document.documentElement);
+  };
+  window.addEventListener('message', event => {
+    if (event.source !== parent || event.origin !== appOrigin) {
+      return;
+    }
+    const parsed = v.safeParse(addressSchema, event.data);
+    if (parsed.success) {
+      window.name = parsed.output.name;
+      reportSize();
+    }
+  });
+  new ResizeObserver(reportSize).observe(document.documentElement);
 }
 
 function readViewName(): string {

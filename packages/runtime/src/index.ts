@@ -15,7 +15,13 @@ export {BROWSER_HOLDS_NO_FILES, describeLargeFile} from '#/dataFileSentences.ts'
 export {MAX_DATA_FILE_BYTES} from '#/schemas/limits.ts';
 export {listenForFrameHeight} from '#/frameHeight.ts';
 export {createRuntimeFilesPortOpener} from '#/runtimeFilesFrame.ts';
-export {computeFrameUrl, computeViewFrameName, FRAME_SANDBOX, listenForFrameShortcuts} from '#/frames.ts';
+export {
+  addressViewFrame,
+  computeFrameUrl,
+  computeViewFrameName,
+  FRAME_SANDBOX,
+  listenForFrameShortcuts
+} from '#/frames.ts';
 export type {ControlDescriptor, ControlSnapshot, ControlValue} from '#/schemas/controls.ts';
 export {
   checkIsControlValue,
