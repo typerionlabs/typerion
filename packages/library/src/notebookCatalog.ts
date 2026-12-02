@@ -50,7 +50,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.rImports,
     section: 'start',
     title: 'R imports',
-    summary: 'Connect controls to displays and reuse R values across cells and notebooks.',
+    summary: 'Fit a model in R and use it in another cell, with controls and charts.',
     load: () => import('#/notebooks/r-imports.typerion.md?raw')
   },
   {

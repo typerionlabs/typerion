@@ -1,12 +1,12 @@
 ---
 typerion: 1
 title: "R imports"
-summary: "Connect controls to displays and reuse R values across cells and notebooks."
+summary: "Fit a model in R and use it in another cell, with controls and charts."
 preview: "entry"
 ---
 
 <!-- cell intro -->
-Every cell here but two is R, running in your browser. Choose **Edit a copy** to change any of it.
+Choose **Edit a copy** to change any of it.
 
 ## Controls and values
 
@@ -143,14 +143,12 @@ week <- data.frame(day = WEEKDAYS, amount = ifelse(WEEKDAYS %in% rest_days, 0, r
 #' @export
 headline <- if (cell.gauge::is_filled) paste0(amount, "% filled") else "an empty gauge"
 
-# What a cell prints goes to its log.
 cat(sprintf("φ is %.6f\n", phi))
 ```
 
 <!-- cell chart-controls -->
 ## Controls that change a chart
 
-Plain `barplot` draws one bar for each day of `week`, and `typerion::chart` puts it on the page.
 The controls below the chart change it:
 
 - **Amount band** dims the bars outside a range. **Daily goal** moves the dashed line.
@@ -302,8 +300,7 @@ span_days <- as.list(format(cell.running::span$range))
 `library(glue)` loads glue from webR's browser builds of CRAN packages. This notebook pins no R
 package versions.
 
-Here glue writes the gauge's share of a two-liter bottle in cups. Move **amount** and `volume`
-changes, here and in the text further down.
+Here glue writes the gauge’s share of a two-liter bottle in cups.
 
 ```r {#bottle shares=volume:string read="code output"}
 library(glue)
