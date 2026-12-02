@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "c1d8463374c4330e2054880f294bc61be14bc2415e7acdc13e943067e74eae08",
-  "frameCssHash": "7cf184b97b410e52fde2204bf58c93f905c4b0a1ecaedb444c5bd5ae82399808",
+  "frameCssHash": "1cfb96e2174b4c242ee77af147917a542f815774ce0e76b490732e33537e64de",
   "cells": [
     [
       "planets",
@@ -331,9 +331,40 @@
         "display": {
           "kind": "figure",
           "hash": "85e588a482a9a88234a21e2cb4fbd753377def6a5dd5e7e1f21aef00b1f3dfe0",
-          "image": {
-            "hash": "2e60e77d20ede5eaa3c16078c89194fa8b0fb05c197f4dc3066c58fd1e72c4ab",
-            "description": "Known moons of each planet, colored by kind, with the picked planets in full color"
+          "native": {
+            "version": 1,
+            "envelope": {
+              "padding": 12,
+              "align": "center",
+              "width": "intrinsic-cap",
+              "height": "aspect-ceil",
+              "intrinsicWidth": 976,
+              "intrinsicHeight": 210
+            },
+            "fonts": [
+              {
+                "family": "Typerion Sans",
+                "weight": "400",
+                "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
+              },
+              {
+                "family": "Typerion Sans",
+                "weight": "600",
+                "hash": "42829c3c82ff1da66e71d1418f49e727be847aba0e74e9852b4f053724298f69"
+              }
+            ],
+            "appearances": {
+              "light": "ee973f3d0e1a3dff331f74047210f60456e38e5aadccc2204b570539ab023d9a",
+              "dark": "9115f2e53afa4c27291197d902e7df370bc9863475e6e1305d2bd78aa02d62a6",
+              "more-light": "ee973f3d0e1a3dff331f74047210f60456e38e5aadccc2204b570539ab023d9a",
+              "more-dark": "9115f2e53afa4c27291197d902e7df370bc9863475e6e1305d2bd78aa02d62a6",
+              "forced-light": "ee973f3d0e1a3dff331f74047210f60456e38e5aadccc2204b570539ab023d9a",
+              "forced-dark": "9115f2e53afa4c27291197d902e7df370bc9863475e6e1305d2bd78aa02d62a6"
+            },
+            "eligibility": {
+              "isEligible": false,
+              "reason": "responsive-layout"
+            }
           }
         }
       }

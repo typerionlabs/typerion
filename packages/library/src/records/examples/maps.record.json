@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "eafc8314db6577ef48c6970f4130cd124e269af7b06a26ccef16a1deeac371f3",
-  "frameCssHash": "7cf184b97b410e52fde2204bf58c93f905c4b0a1ecaedb444c5bd5ae82399808",
+  "frameCssHash": "1cfb96e2174b4c242ee77af147917a542f815774ce0e76b490732e33537e64de",
   "cells": [
     [
       "countries",
@@ -109,37 +109,37 @@
           "display": [
             {
               "fromWidth": 200,
-              "height": 108.016,
+              "height": 104.016,
               "slope": 7.64063
             },
             {
               "fromWidth": 204,
-              "height": 138.578,
+              "height": 134.578,
               "slope": 0.61433
             },
             {
               "fromWidth": 516,
-              "height": 330.25,
+              "height": 326.25,
               "slope": -10
             },
             {
               "fromWidth": 520,
-              "height": 253.516,
+              "height": 249.516,
               "slope": 0.45463
             },
             {
               "fromWidth": 696,
-              "height": 333.531,
+              "height": 329.531,
               "slope": 0.0293
             },
             {
               "fromWidth": 712,
-              "height": 334,
+              "height": 330,
               "slope": 0
             },
             {
               "fromWidth": 1000,
-              "height": 334,
+              "height": 330,
               "slope": 0
             }
           ]
@@ -174,9 +174,40 @@
         "display": {
           "kind": "figure",
           "hash": "bf932c8b86a03b247332ece2ce223bcae57a54baf148252d8018fd1390cb5c83",
-          "image": {
-            "hash": "6adfa1a536161a57a26ce11a19a2cf753a1e40f0fae9059c3dfaab251b5c53bf",
-            "description": "Population estimates for mapped countries and territories, from Natural Earth, drawn with Vega-Lite"
+          "native": {
+            "version": 1,
+            "envelope": {
+              "padding": 12,
+              "align": "center",
+              "width": "intrinsic-cap",
+              "height": "aspect-ceil",
+              "intrinsicWidth": 673,
+              "intrinsicHeight": 306
+            },
+            "fonts": [
+              {
+                "family": "Typerion Sans",
+                "weight": "400",
+                "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
+              },
+              {
+                "family": "Typerion Sans",
+                "weight": "600",
+                "hash": "42829c3c82ff1da66e71d1418f49e727be847aba0e74e9852b4f053724298f69"
+              }
+            ],
+            "appearances": {
+              "light": "530ed96a1342cf4ba10525db560ac157087a21ec442c90644e10f0b618a51756",
+              "dark": "3b2ab42897cd66de44fb9d1134e1e60193be912200ac4db0b146f7c8820f0aed",
+              "more-light": "530ed96a1342cf4ba10525db560ac157087a21ec442c90644e10f0b618a51756",
+              "more-dark": "3b2ab42897cd66de44fb9d1134e1e60193be912200ac4db0b146f7c8820f0aed",
+              "forced-light": "530ed96a1342cf4ba10525db560ac157087a21ec442c90644e10f0b618a51756",
+              "forced-dark": "3b2ab42897cd66de44fb9d1134e1e60193be912200ac4db0b146f7c8820f0aed"
+            },
+            "eligibility": {
+              "isEligible": false,
+              "reason": "responsive-layout"
+            }
           }
         }
       }
@@ -190,37 +221,37 @@
           "display": [
             {
               "fromWidth": 200,
-              "height": 108.016,
+              "height": 104.016,
               "slope": 7.64063
             },
             {
               "fromWidth": 204,
-              "height": 138.578,
+              "height": 134.578,
               "slope": 0.61433
             },
             {
               "fromWidth": 516,
-              "height": 330.25,
+              "height": 326.25,
               "slope": -10
             },
             {
               "fromWidth": 520,
-              "height": 253.516,
+              "height": 249.516,
               "slope": 0.45463
             },
             {
               "fromWidth": 696,
-              "height": 333.531,
+              "height": 329.531,
               "slope": 0.0293
             },
             {
               "fromWidth": 712,
-              "height": 334,
+              "height": 330,
               "slope": 0
             },
             {
               "fromWidth": 1000,
-              "height": 334,
+              "height": 330,
               "slope": 0
             }
           ]
@@ -256,9 +287,40 @@
         "display": {
           "kind": "figure",
           "hash": "2a04d076482201f3a4470c4a88679afa2d53f8b6bf54b0efb937533bf5bb9987",
-          "image": {
-            "hash": "6adfa1a536161a57a26ce11a19a2cf753a1e40f0fae9059c3dfaab251b5c53bf",
-            "description": "Population estimates for mapped countries and territories, from Natural Earth, drawn with Altair"
+          "native": {
+            "version": 1,
+            "envelope": {
+              "padding": 12,
+              "align": "center",
+              "width": "intrinsic-cap",
+              "height": "aspect-ceil",
+              "intrinsicWidth": 673,
+              "intrinsicHeight": 306
+            },
+            "fonts": [
+              {
+                "family": "Typerion Sans",
+                "weight": "400",
+                "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
+              },
+              {
+                "family": "Typerion Sans",
+                "weight": "600",
+                "hash": "42829c3c82ff1da66e71d1418f49e727be847aba0e74e9852b4f053724298f69"
+              }
+            ],
+            "appearances": {
+              "light": "530ed96a1342cf4ba10525db560ac157087a21ec442c90644e10f0b618a51756",
+              "dark": "3b2ab42897cd66de44fb9d1134e1e60193be912200ac4db0b146f7c8820f0aed",
+              "more-light": "530ed96a1342cf4ba10525db560ac157087a21ec442c90644e10f0b618a51756",
+              "more-dark": "3b2ab42897cd66de44fb9d1134e1e60193be912200ac4db0b146f7c8820f0aed",
+              "forced-light": "530ed96a1342cf4ba10525db560ac157087a21ec442c90644e10f0b618a51756",
+              "forced-dark": "3b2ab42897cd66de44fb9d1134e1e60193be912200ac4db0b146f7c8820f0aed"
+            },
+            "eligibility": {
+              "isEligible": false,
+              "reason": "responsive-layout"
+            }
           }
         }
       }

@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "560e22eaffedcd6de77930388a4c0ac7dc9ef64a3b1b3ddb729ae95a2a7d815d",
-  "frameCssHash": "2db5b318ceb6612f5f551b88bb554c08948701f58c945d2a0e87d44cdda20d31",
+  "frameCssHash": "1cfb96e2174b4c242ee77af147917a542f815774ce0e76b490732e33537e64de",
   "cells": [
     [
       "days",
@@ -167,9 +167,40 @@
         "display": {
           "kind": "figure",
           "hash": "07d07ccc5e92aa94be6f4f6fab8dd62c42c0bbded9e130557c763ce73570d1dc",
-          "image": {
-            "hash": "ada252e9e2ee9827e33c63568b1f979dd33c2c59096009dd42b38415f5d07330",
-            "description": "Seattle's daily high through 2025, drawn with Vega-Lite"
+          "native": {
+            "version": 1,
+            "envelope": {
+              "padding": 12,
+              "align": "center",
+              "width": "intrinsic-cap",
+              "height": "aspect-ceil",
+              "intrinsicWidth": 976,
+              "intrinsicHeight": 210
+            },
+            "fonts": [
+              {
+                "family": "Typerion Sans",
+                "weight": "400",
+                "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
+              },
+              {
+                "family": "Typerion Sans",
+                "weight": "600",
+                "hash": "42829c3c82ff1da66e71d1418f49e727be847aba0e74e9852b4f053724298f69"
+              }
+            ],
+            "appearances": {
+              "light": "2c751668d5e662a7746c66dd24158e889381fd4b8313863a5517198b0cd63c12",
+              "dark": "e8e1e63e71a352ec02b3ff6523ea7b0a8675b2fc44c1ea92938693a2cec1d1ed",
+              "more-light": "2c751668d5e662a7746c66dd24158e889381fd4b8313863a5517198b0cd63c12",
+              "more-dark": "e8e1e63e71a352ec02b3ff6523ea7b0a8675b2fc44c1ea92938693a2cec1d1ed",
+              "forced-light": "2c751668d5e662a7746c66dd24158e889381fd4b8313863a5517198b0cd63c12",
+              "forced-dark": "e8e1e63e71a352ec02b3ff6523ea7b0a8675b2fc44c1ea92938693a2cec1d1ed"
+            },
+            "eligibility": {
+              "isEligible": false,
+              "reason": "unsupported-font"
+            }
           }
         }
       }
@@ -228,9 +259,40 @@
         "display": {
           "kind": "figure",
           "hash": "4b751158f54728569bcdf9c29d6f94594d787fec45de4df59a7f9e9d646ceb82",
-          "image": {
-            "hash": "ada252e9e2ee9827e33c63568b1f979dd33c2c59096009dd42b38415f5d07330",
-            "description": "Seattle's daily high through 2025, drawn with Altair"
+          "native": {
+            "version": 1,
+            "envelope": {
+              "padding": 12,
+              "align": "center",
+              "width": "intrinsic-cap",
+              "height": "aspect-ceil",
+              "intrinsicWidth": 976,
+              "intrinsicHeight": 210
+            },
+            "fonts": [
+              {
+                "family": "Typerion Sans",
+                "weight": "400",
+                "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
+              },
+              {
+                "family": "Typerion Sans",
+                "weight": "600",
+                "hash": "42829c3c82ff1da66e71d1418f49e727be847aba0e74e9852b4f053724298f69"
+              }
+            ],
+            "appearances": {
+              "light": "2c751668d5e662a7746c66dd24158e889381fd4b8313863a5517198b0cd63c12",
+              "dark": "e8e1e63e71a352ec02b3ff6523ea7b0a8675b2fc44c1ea92938693a2cec1d1ed",
+              "more-light": "2c751668d5e662a7746c66dd24158e889381fd4b8313863a5517198b0cd63c12",
+              "more-dark": "e8e1e63e71a352ec02b3ff6523ea7b0a8675b2fc44c1ea92938693a2cec1d1ed",
+              "forced-light": "2c751668d5e662a7746c66dd24158e889381fd4b8313863a5517198b0cd63c12",
+              "forced-dark": "e8e1e63e71a352ec02b3ff6523ea7b0a8675b2fc44c1ea92938693a2cec1d1ed"
+            },
+            "eligibility": {
+              "isEligible": false,
+              "reason": "unsupported-font"
+            }
           }
         }
       }
@@ -619,9 +681,40 @@
         "display": {
           "kind": "figure",
           "hash": "52c293e236a68bb55155f9b3e4682f01ed00c06743b4232c6500c9feac62a1cf",
-          "image": {
-            "hash": "3ef12f177a00672be704b0c6b7a496f715aefdfaa3077420cdca27ca5a6fc55e",
-            "description": "Seattle's days of 2025 by kind"
+          "native": {
+            "version": 1,
+            "envelope": {
+              "padding": 12,
+              "align": "center",
+              "width": "intrinsic-cap",
+              "height": "aspect-ceil",
+              "intrinsicWidth": 976,
+              "intrinsicHeight": 190
+            },
+            "fonts": [
+              {
+                "family": "Typerion Sans",
+                "weight": "400",
+                "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
+              },
+              {
+                "family": "Typerion Sans",
+                "weight": "600",
+                "hash": "42829c3c82ff1da66e71d1418f49e727be847aba0e74e9852b4f053724298f69"
+              }
+            ],
+            "appearances": {
+              "light": "f68b58601bd3982fbe03f60965839d636dde7cf5faf053edb9b236eb9e9e323a",
+              "dark": "7ba46464fa4a58066266d8cebd68d4430f0c44e8024cf324c022089fdc77382d",
+              "more-light": "f68b58601bd3982fbe03f60965839d636dde7cf5faf053edb9b236eb9e9e323a",
+              "more-dark": "7ba46464fa4a58066266d8cebd68d4430f0c44e8024cf324c022089fdc77382d",
+              "forced-light": "f68b58601bd3982fbe03f60965839d636dde7cf5faf053edb9b236eb9e9e323a",
+              "forced-dark": "7ba46464fa4a58066266d8cebd68d4430f0c44e8024cf324c022089fdc77382d"
+            },
+            "eligibility": {
+              "isEligible": false,
+              "reason": "responsive-layout"
+            }
           }
         }
       }
@@ -792,9 +885,40 @@
         "display": {
           "kind": "figure",
           "hash": "f7e1932700ebdae78331b93c1be1f98cd20579feda09e93eff03ab32130550fa",
-          "image": {
-            "hash": "ed77d1b6d597272fc22e8ad3fe5829f983cb28153ac271fa19685365f47f5625",
-            "description": "Seattle's rain against its high, each day of 2025 by kind, drawn with Vega-Lite"
+          "native": {
+            "version": 1,
+            "envelope": {
+              "padding": 12,
+              "align": "center",
+              "width": "intrinsic-cap",
+              "height": "aspect-ceil",
+              "intrinsicWidth": 976,
+              "intrinsicHeight": 230
+            },
+            "fonts": [
+              {
+                "family": "Typerion Sans",
+                "weight": "400",
+                "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
+              },
+              {
+                "family": "Typerion Sans",
+                "weight": "600",
+                "hash": "42829c3c82ff1da66e71d1418f49e727be847aba0e74e9852b4f053724298f69"
+              }
+            ],
+            "appearances": {
+              "light": "abe05a486abb7c637b237475ee053c11fddb14fe151a535786c539c1b60efc9a",
+              "dark": "1f038ec34d4a6363e5fcb59346c7f834ce207ba881be7453c4a8d3d997800615",
+              "more-light": "abe05a486abb7c637b237475ee053c11fddb14fe151a535786c539c1b60efc9a",
+              "more-dark": "1f038ec34d4a6363e5fcb59346c7f834ce207ba881be7453c4a8d3d997800615",
+              "forced-light": "abe05a486abb7c637b237475ee053c11fddb14fe151a535786c539c1b60efc9a",
+              "forced-dark": "1f038ec34d4a6363e5fcb59346c7f834ce207ba881be7453c4a8d3d997800615"
+            },
+            "eligibility": {
+              "isEligible": false,
+              "reason": "unsupported-font"
+            }
           }
         }
       }
@@ -908,12 +1032,12 @@
             {
               "fromWidth": 228,
               "height": 344,
-              "slope": 9.5
+              "slope": 0
             },
             {
               "fromWidth": 232,
-              "height": 382,
-              "slope": -10
+              "height": 344,
+              "slope": -4.25
             },
             {
               "fromWidth": 236,
@@ -1186,9 +1310,40 @@
         "display": {
           "kind": "figure",
           "hash": "f7c370eba9e3ecdcbcc57e595695301ed6aa3740a60f70dd9c0e02d2e0adee40",
-          "image": {
-            "hash": "4bd6e1d51e010e55569f53cdbf347a2eda1164320887c90411e024bda72d5661",
-            "description": "Seattle's rain each day of 2025, drawn with Vega-Lite"
+          "native": {
+            "version": 1,
+            "envelope": {
+              "padding": 12,
+              "align": "center",
+              "width": "intrinsic-cap",
+              "height": "aspect-ceil",
+              "intrinsicWidth": 976,
+              "intrinsicHeight": 190
+            },
+            "fonts": [
+              {
+                "family": "Typerion Sans",
+                "weight": "400",
+                "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
+              },
+              {
+                "family": "Typerion Sans",
+                "weight": "600",
+                "hash": "42829c3c82ff1da66e71d1418f49e727be847aba0e74e9852b4f053724298f69"
+              }
+            ],
+            "appearances": {
+              "light": "2f9e0162a61ad842b518fc9875ac50a05ed710ec6596af530151ed3b2969a7e0",
+              "dark": "ba1a865bd9f23f6efc01d6654f46aa54a8bffe2d4c03c48f80d50f3689147600",
+              "more-light": "2f9e0162a61ad842b518fc9875ac50a05ed710ec6596af530151ed3b2969a7e0",
+              "more-dark": "ba1a865bd9f23f6efc01d6654f46aa54a8bffe2d4c03c48f80d50f3689147600",
+              "forced-light": "2f9e0162a61ad842b518fc9875ac50a05ed710ec6596af530151ed3b2969a7e0",
+              "forced-dark": "ba1a865bd9f23f6efc01d6654f46aa54a8bffe2d4c03c48f80d50f3689147600"
+            },
+            "eligibility": {
+              "isEligible": false,
+              "reason": "responsive-layout"
+            }
           }
         }
       }
@@ -1392,9 +1547,40 @@
         "display": {
           "kind": "figure",
           "hash": "8efbb309c9c900db8b045dcedfc9b2feefe8cc52f12bca379dc4579748e86168",
-          "image": {
-            "hash": "1307b84946c8049998f6f1ee329d36678fb5a51b835966e34a99484e4764be0a",
-            "description": "Seattle's rain against its high, each day of 2025, drawn with Vega-Lite"
+          "native": {
+            "version": 1,
+            "envelope": {
+              "padding": 12,
+              "align": "center",
+              "width": "intrinsic-cap",
+              "height": "aspect-ceil",
+              "intrinsicWidth": 976,
+              "intrinsicHeight": 250
+            },
+            "fonts": [
+              {
+                "family": "Typerion Sans",
+                "weight": "400",
+                "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
+              },
+              {
+                "family": "Typerion Sans",
+                "weight": "600",
+                "hash": "42829c3c82ff1da66e71d1418f49e727be847aba0e74e9852b4f053724298f69"
+              }
+            ],
+            "appearances": {
+              "light": "f5d2af8ba93768faa7f9d9324a66ae79f72bbe9ded7c812c9bfe283ac5b74241",
+              "dark": "859895102caca298c4a05b9795386235f887374d31dcf5f15e44ba362da91003",
+              "more-light": "f5d2af8ba93768faa7f9d9324a66ae79f72bbe9ded7c812c9bfe283ac5b74241",
+              "more-dark": "859895102caca298c4a05b9795386235f887374d31dcf5f15e44ba362da91003",
+              "forced-light": "f5d2af8ba93768faa7f9d9324a66ae79f72bbe9ded7c812c9bfe283ac5b74241",
+              "forced-dark": "859895102caca298c4a05b9795386235f887374d31dcf5f15e44ba362da91003"
+            },
+            "eligibility": {
+              "isEligible": false,
+              "reason": "unsupported-font"
+            }
           }
         }
       }
@@ -1424,9 +1610,40 @@
         "display": {
           "kind": "figure",
           "hash": "0fe14e7af0a5865c3ea9f89ef832f3f13813dd5e882e1ce89f41e6fc782a9193",
-          "image": {
-            "hash": "1307b84946c8049998f6f1ee329d36678fb5a51b835966e34a99484e4764be0a",
-            "description": "Seattle's rain against its high, each day of 2025, drawn with Altair"
+          "native": {
+            "version": 1,
+            "envelope": {
+              "padding": 12,
+              "align": "center",
+              "width": "intrinsic-cap",
+              "height": "aspect-ceil",
+              "intrinsicWidth": 976,
+              "intrinsicHeight": 250
+            },
+            "fonts": [
+              {
+                "family": "Typerion Sans",
+                "weight": "400",
+                "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
+              },
+              {
+                "family": "Typerion Sans",
+                "weight": "600",
+                "hash": "42829c3c82ff1da66e71d1418f49e727be847aba0e74e9852b4f053724298f69"
+              }
+            ],
+            "appearances": {
+              "light": "f5d2af8ba93768faa7f9d9324a66ae79f72bbe9ded7c812c9bfe283ac5b74241",
+              "dark": "859895102caca298c4a05b9795386235f887374d31dcf5f15e44ba362da91003",
+              "more-light": "f5d2af8ba93768faa7f9d9324a66ae79f72bbe9ded7c812c9bfe283ac5b74241",
+              "more-dark": "859895102caca298c4a05b9795386235f887374d31dcf5f15e44ba362da91003",
+              "forced-light": "f5d2af8ba93768faa7f9d9324a66ae79f72bbe9ded7c812c9bfe283ac5b74241",
+              "forced-dark": "859895102caca298c4a05b9795386235f887374d31dcf5f15e44ba362da91003"
+            },
+            "eligibility": {
+              "isEligible": false,
+              "reason": "unsupported-font"
+            }
           }
         }
       }

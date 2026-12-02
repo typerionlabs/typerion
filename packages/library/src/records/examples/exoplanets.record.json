@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "2fc1b35a64e38163328f2168611de568e2ade029b812927b49b8681b76291c52",
-  "frameCssHash": "7cf184b97b410e52fde2204bf58c93f905c4b0a1ecaedb444c5bd5ae82399808",
+  "frameCssHash": "1cfb96e2174b4c242ee77af147917a542f815774ce0e76b490732e33537e64de",
   "cells": [
     [
       "catalog",
@@ -279,6 +279,11 @@
           "display": [
             {
               "fromWidth": 200,
+              "height": 391,
+              "slope": 10
+            },
+            {
+              "fromWidth": 204,
               "height": 566,
               "slope": 0
             },
@@ -376,9 +381,40 @@
         "display": {
           "kind": "figure",
           "hash": "45e808ac7ef31f8c0a268c0b2e369571bed56b2cbcf57e49133a5c324a0155ac",
-          "image": {
-            "hash": "525a96cf5852addb8365db5e908a66d827cc6a66f225642080c0c4de1eb1569d",
-            "description": "Planets found each year, by method. bar chart of Planets by Year"
+          "native": {
+            "version": 1,
+            "envelope": {
+              "padding": 12,
+              "align": "center",
+              "width": "intrinsic-cap",
+              "height": "aspect-ceil",
+              "intrinsicWidth": 976,
+              "intrinsicHeight": 367
+            },
+            "fonts": [
+              {
+                "family": "Typerion Sans",
+                "weight": "400",
+                "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
+              },
+              {
+                "family": "Typerion Sans",
+                "weight": "600",
+                "hash": "42829c3c82ff1da66e71d1418f49e727be847aba0e74e9852b4f053724298f69"
+              }
+            ],
+            "appearances": {
+              "light": "4e2d510f1766edf10e222aec525a63be3cac56112ced8a61d7c661462db38483",
+              "dark": "3c30a8c2c8cbd29d9fbef952ded7fbd1ca6260a3f1bdd8d7797d5f895777f6a1",
+              "more-light": "4e2d510f1766edf10e222aec525a63be3cac56112ced8a61d7c661462db38483",
+              "more-dark": "3c30a8c2c8cbd29d9fbef952ded7fbd1ca6260a3f1bdd8d7797d5f895777f6a1",
+              "forced-light": "4e2d510f1766edf10e222aec525a63be3cac56112ced8a61d7c661462db38483",
+              "forced-dark": "3c30a8c2c8cbd29d9fbef952ded7fbd1ca6260a3f1bdd8d7797d5f895777f6a1"
+            },
+            "eligibility": {
+              "isEligible": false,
+              "reason": "responsive-layout"
+            }
           }
         }
       }
@@ -438,9 +474,40 @@
         "display": {
           "kind": "figure",
           "hash": "36acaff170f7b09f9721b55b5c7d493e858022f310ea0c6a3eea381a983448bf",
-          "image": {
-            "hash": "f58dd287ab570944cafeffe0b4bb7294213a5065fa696080a4f60c36a42e64c2",
-            "description": "450 planets, mass against radius. circle chart of Radius (Earths) by Mass (Earths)"
+          "native": {
+            "version": 1,
+            "envelope": {
+              "padding": 12,
+              "align": "center",
+              "width": "intrinsic-cap",
+              "height": "aspect-ceil",
+              "intrinsicWidth": 976,
+              "intrinsicHeight": 367
+            },
+            "fonts": [
+              {
+                "family": "Typerion Sans",
+                "weight": "400",
+                "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
+              },
+              {
+                "family": "Typerion Sans",
+                "weight": "600",
+                "hash": "42829c3c82ff1da66e71d1418f49e727be847aba0e74e9852b4f053724298f69"
+              }
+            ],
+            "appearances": {
+              "light": "15064be117b2f75d3f3389f205066ba1a2962144ce0bceee8b353b2c365fce14",
+              "dark": "f81dd5ac7805cb1e1b3cb01e344c5bd9643a71e1a116b8de087489d095b011df",
+              "more-light": "15064be117b2f75d3f3389f205066ba1a2962144ce0bceee8b353b2c365fce14",
+              "more-dark": "f81dd5ac7805cb1e1b3cb01e344c5bd9643a71e1a116b8de087489d095b011df",
+              "forced-light": "15064be117b2f75d3f3389f205066ba1a2962144ce0bceee8b353b2c365fce14",
+              "forced-dark": "f81dd5ac7805cb1e1b3cb01e344c5bd9643a71e1a116b8de087489d095b011df"
+            },
+            "eligibility": {
+              "isEligible": false,
+              "reason": "responsive-layout"
+            }
           }
         }
       }

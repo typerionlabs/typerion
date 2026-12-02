@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "87f0dcbac1898adc1dc59ac1e2b7efd963c7dd5377a3ae116d281575f63f0a6d",
-  "frameCssHash": "7cf184b97b410e52fde2204bf58c93f905c4b0a1ecaedb444c5bd5ae82399808",
+  "frameCssHash": "1cfb96e2174b4c242ee77af147917a542f815774ce0e76b490732e33537e64de",
   "cells": [
     [
       "config",
@@ -263,9 +263,40 @@
         "display": {
           "kind": "figure",
           "hash": "4beb13d74019cfa354536efe804e7983acecdd3d551b90c7f8f6bfd0e927283e",
-          "image": {
-            "hash": "58841912342f44a8bb025c8afe11209185d0ca42ab6a160b3e78b773cf191d0f",
-            "description": "Earthquake magnitudes over the past day, from the US Geological Survey"
+          "native": {
+            "version": 1,
+            "envelope": {
+              "padding": 12,
+              "align": "center",
+              "width": "intrinsic-cap",
+              "height": "aspect-ceil",
+              "intrinsicWidth": 976,
+              "intrinsicHeight": 350
+            },
+            "fonts": [
+              {
+                "family": "Typerion Sans",
+                "weight": "400",
+                "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
+              },
+              {
+                "family": "Typerion Sans",
+                "weight": "600",
+                "hash": "42829c3c82ff1da66e71d1418f49e727be847aba0e74e9852b4f053724298f69"
+              }
+            ],
+            "appearances": {
+              "light": "b959ff210669ce57305dd3589c1ef18e19b5898e88dee8c7b9dbe54fa5bfbb10",
+              "dark": "df5d67e7fbf1522d2e77759222e45828b184a983de75c3229b4294d52bf19611",
+              "more-light": "b959ff210669ce57305dd3589c1ef18e19b5898e88dee8c7b9dbe54fa5bfbb10",
+              "more-dark": "df5d67e7fbf1522d2e77759222e45828b184a983de75c3229b4294d52bf19611",
+              "forced-light": "b959ff210669ce57305dd3589c1ef18e19b5898e88dee8c7b9dbe54fa5bfbb10",
+              "forced-dark": "df5d67e7fbf1522d2e77759222e45828b184a983de75c3229b4294d52bf19611"
+            },
+            "eligibility": {
+              "isEligible": false,
+              "reason": "unsupported-font"
+            }
           }
         }
       }

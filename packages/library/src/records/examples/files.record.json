@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "6ac8eef58e2a54fa0b5252766af1de1f0a22e4b7beb5588ad314428eee860ff0",
-  "frameCssHash": "7cf184b97b410e52fde2204bf58c93f905c4b0a1ecaedb444c5bd5ae82399808",
+  "frameCssHash": "1cfb96e2174b4c242ee77af147917a542f815774ce0e76b490732e33537e64de",
   "cells": [
     [
       "sample",
@@ -228,9 +228,40 @@
         "display": {
           "kind": "figure",
           "hash": "fc6bcffafaa2acf495026e773bfe7464a3a9c87a061afc5fa6a646170a081925",
-          "image": {
-            "hash": "94ca74565986cfada211d5eff3e7f26d18ab350f4d8ccb75331f8ac4e816ba2d",
-            "description": "bar chart of Rain mm by Month"
+          "native": {
+            "version": 1,
+            "envelope": {
+              "padding": 12,
+              "align": "center",
+              "width": "intrinsic-cap",
+              "height": "aspect-ceil",
+              "intrinsicWidth": 976,
+              "intrinsicHeight": 270
+            },
+            "fonts": [
+              {
+                "family": "Typerion Sans",
+                "weight": "400",
+                "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
+              },
+              {
+                "family": "Typerion Sans",
+                "weight": "600",
+                "hash": "42829c3c82ff1da66e71d1418f49e727be847aba0e74e9852b4f053724298f69"
+              }
+            ],
+            "appearances": {
+              "light": "a37d3ca48338f69c3b6e8f4497dd9411e47846437beecc5793ea672824713c72",
+              "dark": "2a94ad6c5e185d7c1ec98fcdfc1d1452acfc66fdef2e2d0fe0a098ee76713034",
+              "more-light": "a37d3ca48338f69c3b6e8f4497dd9411e47846437beecc5793ea672824713c72",
+              "more-dark": "2a94ad6c5e185d7c1ec98fcdfc1d1452acfc66fdef2e2d0fe0a098ee76713034",
+              "forced-light": "a37d3ca48338f69c3b6e8f4497dd9411e47846437beecc5793ea672824713c72",
+              "forced-dark": "2a94ad6c5e185d7c1ec98fcdfc1d1452acfc66fdef2e2d0fe0a098ee76713034"
+            },
+            "eligibility": {
+              "isEligible": false,
+              "reason": "responsive-layout"
+            }
           }
         }
       }
