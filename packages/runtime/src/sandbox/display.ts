@@ -277,6 +277,7 @@ function showFigure(message: Extract<DisplayFrameMessage, {readonly type: 'show-
     state.pick = [];
     state.revision = 0;
   } else if (checkIsSameDrawing(latest, message)) {
+    reportSize();
     return;
   }
   state.latest = {display: message.display, theme: message.theme};
