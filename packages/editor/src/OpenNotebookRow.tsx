@@ -55,7 +55,7 @@ export function OpenNotebookRow({
   host: EditorHost;
   /** The ID of a shared failure or refusal description. */
   problemId?: string;
-  /** Another way to start a notebook, which the host offers between New notebook and Open…. */
+  /** Another way to start a notebook, below the file actions and drop hint. */
   action?: ReactNode;
 }) {
   const state = useNotebookImport(host, problemId);
@@ -120,15 +120,16 @@ function NotebookDropRow({
   return (
     <div className={openRow} aria-busy={isLeaving}>
       <NewNotebookButton creationProblemId={problemId} />
-      {action}
       <FileButton
         label="Open…"
+        glyph={downloadGlyph}
         accept={NOTEBOOK_FILE_TYPES}
         count="one"
         onChange={choose}
         isDisabled={isLeaving || isRefused}
       />
       <span className={openHint}>or drop a .typerion.md file anywhere on this page.</span>
+      {action !== undefined && <div className={hostAction}>{action}</div>}
       {children}
     </div>
   );
@@ -181,6 +182,15 @@ const openRow = css({
   columnGap: 'openRow.column',
   marginBlockStart: 'openRow.top',
   narrowDown: {flexDirection: 'column', alignItems: 'stretch'}
+});
+
+const hostAction = css({
+  display: 'flex',
+  flexBasis: 'fill',
+  flexDirection: 'column',
+  alignItems: 'flex-start',
+  marginBlockStart: 'openRow.row',
+  narrowDown: {alignItems: 'stretch'}
 });
 
 /**

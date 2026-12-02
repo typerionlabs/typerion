@@ -33,6 +33,11 @@ After hydration both components use the same square-ended indicator and placemen
 navigation mounted across route changes so the underline slides, including on Back and Forward.
 Reduced motion removes the slide. A `LinkProvider` supplies client navigation and intent preloading.
 
+`OpenNotebookRow` keeps New notebook and Open… together with the sidebar's leading glyphs.
+Its drop hint follows those actions, hidden on touch, and an optional host action has its own line
+below the hint. On narrow screens the actions stack at full width. `EditCopyButton` uses the same
+leading pencil as the article header.
+
 ## Icon names
 
 An `Icon` without `label` is decorative. With `label` it is a named image, not visible text.
