@@ -121,7 +121,8 @@ function textRenderingNotices(): Plugin {
     new URL(import.meta.resolve('@typerionlabs/editor/text-notice')),
     new URL(import.meta.resolve('@typerionlabs/compiler/python-license')),
     new URL(import.meta.resolve('@typerionlabs/ui/fonts/LICENSE-NebulaSans.txt')),
-    new URL(import.meta.resolve('@typerionlabs/ui/fonts/OFL-Michroma.txt'))
+    new URL(import.meta.resolve('@typerionlabs/ui/fonts/OFL-Michroma.txt')),
+    new URL(import.meta.resolve('@typerionlabs/ui/fonts/OFL-IoskeleyMono.txt'))
   ];
   return {
     name: 'text-rendering-notices',
