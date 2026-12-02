@@ -47,13 +47,14 @@ outer edges, preserving label positions and the bar's box. The underline measure
 
 Closing a `Sheet` lets the page receive its next swipe while the exit slide finishes. Its retained
 content is inert during exit, so late autofocus cannot take focus from someone typing on the page.
+The existing edge slide is preserved, including its reduced-motion path.
 
 ## Side panels
 
 `SidePanel` docks below the app's `pageBar` and reaches the viewport's bottom. Its fullscreen story
 includes that header so the panel's offset is occupied, as it is in the app. On phones it uses `Sheet`.
 
-## Dialog focus
+## Dialog motion and focus
 
 `Dialog` and `Sheet` focus the first enabled, visible control when they open. Explicit autofocus
 (such as an `AlertDialog`'s safe Cancel action) takes precedence. With no available control, the
@@ -62,6 +63,26 @@ Pointer and touch openings do not draw a keyboard focus ring.
 
 Initial focus does not open a control's tooltip. Hover or leaving and returning with Tab shows it
 normally. Escape closes the overlay and returns focus to its opener.
+
+Centered `Dialog` and `AlertDialog` surfaces fade and scale from 0.98 over `durations.dialog`
+(200 ms), with no translation. Backdrops fade for the same duration. Closing uses the same duration,
+and React Aria retains the nodes until exit completes. Closing surfaces are inert and ignore presses,
+so a click during the fade reaches the page. Reduced motion removes transitions and keeps scale at 1.
+
+Keep a controlled dialog mounted and change `isOpen` through `onOpenChange`. For a dialog mounted
+only while needed, pass `onClose` instead: it opens on mount, starts closing immediately on Escape
+or a close control, and calls `onClose` after exit so its owner can unmount it.
+
+## Tooltip timing
+
+`Tooltip` waits 300 ms on a cold hover and opens immediately on keyboard focus. React Aria owns
+the global hover sequence: neighbors open without a delay or animation, leaving waits 200 ms
+before exit, and its fixed 500 ms cooldown restores the full hover delay. A press closes immediately.
+
+Cold entry and normal exit use `durations.tooltip` (120 ms), fading and scaling between 0.98
+and 1 around the trigger-facing anchor. Opacity uses `easings.reveal`, scale uses
+`easings.tooltipScale`, and dialogs use `easings.dialog` for scale, backdrop and exit.
+Reduced motion removes transitions. None of these transitions changes layout.
 
 ## Keyboard shortcuts
 
