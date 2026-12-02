@@ -390,6 +390,7 @@ function FrameContent({
   );
 }
 
+/** The same action row keeps live and deferred placeholders at their first-paint height. */
 function FigurePlaceholder({
   cellName,
   height,
@@ -408,17 +409,10 @@ function FigurePlaceholder({
   if (height !== undefined || isCovered || hasNative) {
     return undefined;
   }
-  if (onShow === undefined) {
-    return (
-      <div className={placeholder}>
-        <p>Loading the figure…</p>
-      </div>
-    );
-  }
   return (
     <div className={placeholder}>
-      <p>Recorded figure of cell {cellName}.</p>
-      <Button variant="quiet" size="sm" onPress={onShow} isDisabled={isNear}>
+      <p>Figure of cell {cellName}.</p>
+      <Button variant="quiet" size="sm" onPress={onShow} isDisabled={isNear || onShow === undefined}>
         {isNear ? 'Drawing figure…' : 'Show figure'}
       </Button>
     </div>
