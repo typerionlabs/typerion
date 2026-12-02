@@ -215,6 +215,12 @@ Core also checks before opening the sidebar picker, reading a chosen file and cr
 to their owning store when a host changes, as do open editors and their saves. On home, a known
 refusal disables the file field and shows its reason.
 
+`NotebookGroup.listFailure(error)` can replace an inline list error with a heading glyph and one
+tooltip sentence. The tip opens on hover, keyboard focus or a tap without moving the heading or rows.
+Touch headings reserve the 44px trigger height from first paint, so its hit area cannot reach a row.
+Failed attempts remain marked during retries and return to the normal glyph after a successful read.
+The query keeps its last rows and retries through TanStack Query, including on reconnect and tab return.
+
 A store may supply `readIsCreationPending(id)` while a new notebook awaits confirmation. Notify
 `subscribe` when it changes. Omitting this callback means no creation is pending.
 

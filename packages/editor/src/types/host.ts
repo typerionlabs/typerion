@@ -254,12 +254,17 @@ export type DraftIdentity = {
   readonly store: NotebookStore;
 };
 
+/** A failed notebook list's heading glyph and the sentence its tip explains. */
+export type NotebookListFailure = {readonly glyph: Glyph; readonly message: string};
+
 /** A labelled notebook list with its own storage, addresses and kept-row ownership. */
 export type NotebookGroup = {
   readonly key: string;
   readonly label: string;
   readonly glyph?: Glyph;
   readonly info?: string;
+  /** Replaces an inline list error with a quiet heading glyph and its hover, focus and press tip. */
+  readonly listFailure?: (error: Error) => NotebookListFailure;
   readonly store: NotebookStore;
   readonly edit: (id: string) => string;
   readonly hideWhenEmpty?: boolean;

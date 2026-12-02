@@ -1,11 +1,13 @@
 import type {UseQueryResult} from '@tanstack/react-query';
 import {
+  Button,
   Icon,
   IconButtonStandIn,
   InfoTip,
   Link,
   moreHorizontalGlyph,
   StatusDot,
+  Toggletip,
   createLazyPart,
   useIsHydrated,
   useNeededPart
@@ -14,7 +16,7 @@ import {useEffect, useId, useLayoutEffect, useRef, useState} from 'react';
 import type {KeyboardEvent, ReactNode, RefObject} from 'react';
 
 import {useApp} from '#/AppProvider.tsx';
-import {isOwnedNotebookListCache} from '#/lib/notebookList.ts';
+import {computeNotebookListFailure, isOwnedNotebookListCache} from '#/lib/notebookList.ts';
 import type {NotebookMenuProps} from '#/NotebookMenu.tsx';
 import {OpenNotebookButton} from '#/OpenNotebookRow.tsx';
 import {SettingsCorner} from '#/SettingsCorner.tsx';
@@ -32,12 +34,20 @@ import {
   rows,
   row,
   groupHeading,
+  groupGlyph,
+  groupFailureTrigger,
   groupRow,
   statusDot,
   screenReaderOnly,
   problem
 } from '#/sidebarStyles.ts';
-import type {EditorHost, NotebookGroup, NotebookStore, NotebookSummary} from '#/types/host.ts';
+import type {
+  EditorHost,
+  NotebookGroup,
+  NotebookListFailure,
+  NotebookStore,
+  NotebookSummary
+} from '#/types/host.ts';
 import type {SidebarNotebookGroup} from '#/types/sidebar.ts';
 
 /*
@@ -308,6 +318,7 @@ function GroupedNotebookRows({
       section.current.hidden = isHidden;
     }
   }, [isHidden, notebooks.isPending]);
+  const failure = computeNotebookListFailure(group, notebooks);
   return (
     <section
       ref={section}
@@ -317,8 +328,14 @@ function GroupedNotebookRows({
       hidden={isHidden}
       suppressHydrationWarning
     >
-      <NotebookGroupHeading group={group} headingId={headingId} />
-      {computeNotebookListProblem(notebooks, problemId)}
+      <NotebookGroupHeading group={group} headingId={headingId} failure={failure} />
+      {failure === undefined ? (
+        computeNotebookListProblem(notebooks, problemId)
+      ) : (
+        <span id={problemId} hidden>
+          {notebooks.error?.message}
+        </span>
+      )}
       <GroupedNotebookList
         entry={entry}
         selectedId={selectedId}
@@ -332,10 +349,30 @@ function GroupedNotebookRows({
   );
 }
 
-function NotebookGroupHeading({group, headingId}: {group: NotebookGroup; headingId: string}) {
+function NotebookGroupHeading({
+  group,
+  headingId,
+  failure
+}: {
+  group: NotebookGroup;
+  headingId: string;
+  failure: NotebookListFailure | undefined;
+}) {
   return (
     <div className={groupHeading}>
-      {group.glyph !== undefined && <Icon glyph={group.glyph} size="label" />}
+      {(failure !== undefined || group.glyph !== undefined) && (
+        <span className={groupGlyph}>
+          {failure === undefined ? (
+            <Icon glyph={group.glyph!} size="label" />
+          ) : (
+            <Toggletip tip={failure.message}>
+              <Button variant="quiet" size="sm" aria-label={failure.message} className={groupFailureTrigger}>
+                <Icon glyph={failure.glyph} size="label" />
+              </Button>
+            </Toggletip>
+          )}
+        </span>
+      )}
       <h2 id={headingId}>{group.label}</h2>
       {group.info !== undefined && <InfoTip label={`About ${group.label}`} tip={group.info} size="sm" />}
     </div>

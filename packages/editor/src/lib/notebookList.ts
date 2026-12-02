@@ -1,4 +1,4 @@
-import type {NotebookSummary} from '#/types/host.ts';
+import type {NotebookGroup, NotebookListFailure, NotebookSummary} from '#/types/host.ts';
 
 /*
  * Constants.
@@ -10,6 +10,15 @@ export const NOTEBOOKS_QUERY_KEY = ['notebooks'] as const;
 /*
  * Helpers.
  */
+
+/** A failed attempt stays marked while it retries, and clears only after a successful read. */
+export function computeNotebookListFailure(
+  group: Pick<NotebookGroup, 'listFailure'>,
+  query: {readonly error: Error | null; readonly failureReason: Error | null}
+): NotebookListFailure | undefined {
+  const error = query.error ?? query.failureReason;
+  return error === null ? undefined : group.listFailure?.(error);
+}
 
 /** Keeps other rows still while new notebooks and an edited open notebook move to the top. */
 export function computeNotebookList(

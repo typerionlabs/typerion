@@ -1,10 +1,25 @@
+import {cloudOffGlyph} from '@typerionlabs/ui';
 import {expect, test} from 'vitest';
 
-import {computeNotebookList, isOwnedNotebookListCache} from '#/lib/notebookList.ts';
+import {
+  computeNotebookList,
+  computeNotebookListFailure,
+  isOwnedNotebookListCache
+} from '#/lib/notebookList.ts';
 
 /*
  * Tests.
  */
+
+test('a failed list picks its heading glyph through retries and clears it only on success', () => {
+  const failure = {glyph: cloudOffGlyph, message: 'The list will retry.'};
+  const group = {listFailure: () => failure};
+  const error = new Error('Read failed');
+  expect(computeNotebookListFailure(group, {error: null, failureReason: error})).toBe(failure);
+  expect(computeNotebookListFailure(group, {error, failureReason: null})).toBe(failure);
+  expect(computeNotebookListFailure(group, {error: null, failureReason: null})).toBeUndefined();
+  expect(computeNotebookListFailure({}, {error, failureReason: error})).toBeUndefined();
+});
 
 test('loads newest first, then promotes only new notebooks and the edited open notebook', () => {
   const oldest = {id: 'oldest', title: 'Oldest', editedAt: 1};
