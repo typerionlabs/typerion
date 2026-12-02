@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "notebookHash": "33f0ceebb118d37a1438ca9c51377dcd96cce97fe2a2b2401830c40a207170e4",
+  "notebookHash": "b38e9a83a3c83e43b6459854ed210c2e2b07eed2de66b478690aa504fd5a4951",
   "frameCssHash": "461f0025bd4f0c2c5c9dfc0747fe91e18afb9e5176eb3d7c58d89bf746a48eb7",
   "cells": [
     [
@@ -247,32 +247,22 @@
           "display": [
             {
               "fromWidth": 200,
-              "height": 59.047,
-              "slope": 2.85938
+              "height": 71.734,
+              "slope": 0.27129
             },
             {
-              "fromWidth": 204,
-              "height": 70.484,
-              "slope": 0.25831
+              "fromWidth": 716,
+              "height": 211.719,
+              "slope": 0.01004
             },
             {
-              "fromWidth": 516,
-              "height": 151.078,
-              "slope": -7.07031
-            },
-            {
-              "fromWidth": 520,
-              "height": 122.797,
-              "slope": 0.19922
-            },
-            {
-              "fromWidth": 776,
-              "height": 173.797,
-              "slope": 0.00091
+              "fromWidth": 744,
+              "height": 212,
+              "slope": 0
             },
             {
               "fromWidth": 1000,
-              "height": 174,
+              "height": 212,
               "slope": 0
             }
           ]
@@ -287,7 +277,7 @@
         "controls": [],
         "display": {
           "kind": "figure",
-          "hash": "ddfaedf12392dee31c08659bc1712abb991cdcd9497a488354a9144f579dee36",
+          "hash": "7db47d790b30739bf26c1dc78d0482e99f566aad2a60ea1255e5ab4ab6759c62",
           "native": {
             "version": 1,
             "envelope": {
@@ -295,8 +285,8 @@
               "align": "center",
               "width": "intrinsic-cap",
               "height": "aspect-ceil",
-              "intrinsicWidth": 753,
-              "intrinsicHeight": 150
+              "intrinsicWidth": 693,
+              "intrinsicHeight": 188
             },
             "fonts": [
               {
@@ -311,17 +301,40 @@
               }
             ],
             "appearances": {
-              "light": "6adb1cb62f7062f1547d5bfd11614dceef07646d5fdd95444f148652d742cb6f",
-              "dark": "20fc870fbb5121ea03a9b5594dddbb9f6c746db10ae91e63cef0e86d456db585",
-              "more-light": "6adb1cb62f7062f1547d5bfd11614dceef07646d5fdd95444f148652d742cb6f",
-              "more-dark": "20fc870fbb5121ea03a9b5594dddbb9f6c746db10ae91e63cef0e86d456db585",
-              "forced-light": "6adb1cb62f7062f1547d5bfd11614dceef07646d5fdd95444f148652d742cb6f",
-              "forced-dark": "20fc870fbb5121ea03a9b5594dddbb9f6c746db10ae91e63cef0e86d456db585"
+              "light": "e5aec30267220666adf58801e6eb89f68576df33193e2102d4386e693eb817bf",
+              "dark": "a00735e1873e33782f5e9d14de6af5e797a64f9890e77eacfb75103f824e8207",
+              "more-light": "e5aec30267220666adf58801e6eb89f68576df33193e2102d4386e693eb817bf",
+              "more-dark": "a00735e1873e33782f5e9d14de6af5e797a64f9890e77eacfb75103f824e8207",
+              "forced-light": "e5aec30267220666adf58801e6eb89f68576df33193e2102d4386e693eb817bf",
+              "forced-dark": "a00735e1873e33782f5e9d14de6af5e797a64f9890e77eacfb75103f824e8207"
             },
             "eligibility": {
-              "isEligible": false,
-              "reason": "unsupported-font"
+              "isEligible": true,
+              "verifier": "drawn-content-v1",
+              "widths": [
+                200,
+                320,
+                330,
+                390,
+                479,
+                480,
+                519,
+                519.5,
+                520,
+                600,
+                640,
+                700,
+                768,
+                927,
+                927.5,
+                928,
+                1000
+              ]
             }
+          },
+          "image": {
+            "hash": "25ea96a4f258ad836a2c2c0abcf4dc18120dfa7d2382a4872be25a325b34ce8c",
+            "description": "Largest circles. circle chart of Circle radius by Frequency"
           }
         }
       }

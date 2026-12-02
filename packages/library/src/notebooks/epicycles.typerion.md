@@ -58,23 +58,28 @@ order by amplitude desc, stroke, frequency
 
 ```python {#sizes read="output"}
 import altair as alt
+from itertools import groupby
 from typerion.view import chart
 from cell.fourier import coefficients
 from cell.largest import rows
 
+PLOTTED_CIRCLES = 64
 kept = {(r['stroke'], r['frequency']) for r in rows}
-data = [dict(frequency=c['frequency'], amplitude=c['amplitude'],
-    circles='Kept' if (c['stroke'], c['frequency']) in kept else 'Others') for c in coefficients]
+plotted = [c for _, group in groupby(coefficients, lambda c: c['stroke'])
+    for c in sorted(group, key=lambda c: c['amplitude'], reverse=True)[:PLOTTED_CIRCLES]]
+data = [dict(frequency=abs(c['frequency']), amplitude=c['amplitude'],
+    circles='Kept' if (c['stroke'], c['frequency']) in kept else 'Others') for c in plotted]
 chart(alt.Chart(alt.Data(values=data)).mark_circle(size=24).encode(
-    x=alt.X('frequency:Q', title='Frequency', scale=alt.Scale(type='symlog')),
-    y=alt.Y('amplitude:Q', title='Circle radius'), color=alt.Color('circles:N', title=None)
-).properties(width=640, height=100))
+    x=alt.X('frequency:Q', title='Frequency', scale=alt.Scale(type='log')),
+    y=alt.Y('amplitude:Q', title='Circle radius'),
+    color=alt.Color('circles:N', title=None, legend=alt.Legend(orient='top', columns=2))
+).properties(title='Largest circles', width=640, height=100))
 share = round(100 * rows[-1]['share'], 2)
 __all__ = ['share']
 ```
 
 <!-- cell formula -->
-$z(t)=\sum_{k=1}^{${cell.fourier.circles}} a_k e^{i(2\pi f_k t+\phi_k)}$ · ${cell.fourier.circles} circles capture ${cell.sizes.share}% of the shape’s energy.
+$z(t)=c_0+\sum_{k=1}^{${cell.fourier.circles}} a_k e^{i(2\pi f_k t+\phi_k)}$ · ${cell.fourier.circles} circles capture ${cell.sizes.share}% of the shape’s energy.
 
 <!-- cell typescript-heading -->
 ## Draw them with TypeScript
