@@ -227,9 +227,13 @@ An ineligible native record shows the shared centered “Loading the view…” 
 live admission. View frames use the same pending component. The shared spinner keeps its reduced-motion
 behavior. Fast results replace the blank reservation before any loading words paint.
 
-Records without `native` retain their existing raster-in-SVG picture and fitted height until
-re-recorded. Other result libraries still use that legacy path. Native drawing payloads and their
-embedded fonts travel as recording assets, not first-load JavaScript or a new page-wide font request.
+Every shipped Vega-Lite and Altair record has native admission metadata. The checkout example admits
+its intrinsic drawing. Responsive or unverified examples use the reserved pending state instead of
+showing an approximation that the live chart would replace at another size.
+
+Other result libraries still use their existing raster-in-SVG pictures and fitted heights. Native
+drawing payloads and their embedded fonts travel as recording assets, not first-load JavaScript or a
+new page-wide font request.
 
 ## Lazy cell execution
 

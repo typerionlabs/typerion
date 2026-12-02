@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "bff41b683b798bca60a0c00a24d6ad5e0927686db06bfa350b0e93567b7d6e13",
-  "frameCssHash": "7cf184b97b410e52fde2204bf58c93f905c4b0a1ecaedb444c5bd5ae82399808",
+  "frameCssHash": "1cfb96e2174b4c242ee77af147917a542f815774ce0e76b490732e33537e64de",
   "cells": [
     [
       "missions",
@@ -515,9 +515,40 @@
         "display": {
           "kind": "figure",
           "hash": "266e52a606b45d1b6cd0641b6cccf7b73c10b8069b28ab4b80ea1b84c962e6d9",
-          "image": {
-            "hash": "fb280e512d2c4b4fde572b0349a871b905ed8dbae8b6f9fffceb49e0f635450d",
-            "description": "Missions to each planet"
+          "native": {
+            "version": 1,
+            "envelope": {
+              "padding": 12,
+              "align": "center",
+              "width": "intrinsic-cap",
+              "height": "aspect-ceil",
+              "intrinsicWidth": 976,
+              "intrinsicHeight": 170
+            },
+            "fonts": [
+              {
+                "family": "Typerion Sans",
+                "weight": "400",
+                "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
+              },
+              {
+                "family": "Typerion Sans",
+                "weight": "600",
+                "hash": "42829c3c82ff1da66e71d1418f49e727be847aba0e74e9852b4f053724298f69"
+              }
+            ],
+            "appearances": {
+              "light": "61e66c70be82ea471319560e81fa199a576116ca6745fe7142cccf1a13256a2b",
+              "dark": "489e1815d630c6f9b18a236f6785f8e37c3ca58124419fc9ce5218efda108cb0",
+              "more-light": "61e66c70be82ea471319560e81fa199a576116ca6745fe7142cccf1a13256a2b",
+              "more-dark": "489e1815d630c6f9b18a236f6785f8e37c3ca58124419fc9ce5218efda108cb0",
+              "forced-light": "61e66c70be82ea471319560e81fa199a576116ca6745fe7142cccf1a13256a2b",
+              "forced-dark": "489e1815d630c6f9b18a236f6785f8e37c3ca58124419fc9ce5218efda108cb0"
+            },
+            "eligibility": {
+              "isEligible": false,
+              "reason": "responsive-layout"
+            }
           }
         }
       }

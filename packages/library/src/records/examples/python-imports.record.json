@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "3c5742511e335388b8421a769a108c7b59dfbd342c0006e4cf640aee64f05a51",
-  "frameCssHash": "7cf184b97b410e52fde2204bf58c93f905c4b0a1ecaedb444c5bd5ae82399808",
+  "frameCssHash": "1cfb96e2174b4c242ee77af147917a542f815774ce0e76b490732e33537e64de",
   "cells": [
     [
       "gauge",
@@ -457,9 +457,40 @@
         "display": {
           "kind": "figure",
           "hash": "3091301f10f7d8d9b2b780cc4e1589f3f26249cfe93546c1a7f03d0c1317a875",
-          "image": {
-            "hash": "68f973fc28c582833d72799ffce7181eeec7447212dac758badf251353240c6b",
-            "description": "Daily amounts, with bars outside the chosen range dimmed and a dashed goal line"
+          "native": {
+            "version": 1,
+            "envelope": {
+              "padding": 12,
+              "align": "center",
+              "width": "intrinsic-cap",
+              "height": "aspect-ceil",
+              "intrinsicWidth": 976,
+              "intrinsicHeight": 380
+            },
+            "fonts": [
+              {
+                "family": "Typerion Sans",
+                "weight": "400",
+                "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
+              },
+              {
+                "family": "Typerion Sans",
+                "weight": "600",
+                "hash": "42829c3c82ff1da66e71d1418f49e727be847aba0e74e9852b4f053724298f69"
+              }
+            ],
+            "appearances": {
+              "light": "30852992f5f082a40bb1f27dfb5a851b081d30c6568bd8fdd5a5357fb6ffd7ae",
+              "dark": "cd371266ba496b4240a896b258a780910d5328183e86d5af16ccbeffc2d4b319",
+              "more-light": "30852992f5f082a40bb1f27dfb5a851b081d30c6568bd8fdd5a5357fb6ffd7ae",
+              "more-dark": "cd371266ba496b4240a896b258a780910d5328183e86d5af16ccbeffc2d4b319",
+              "forced-light": "30852992f5f082a40bb1f27dfb5a851b081d30c6568bd8fdd5a5357fb6ffd7ae",
+              "forced-dark": "cd371266ba496b4240a896b258a780910d5328183e86d5af16ccbeffc2d4b319"
+            },
+            "eligibility": {
+              "isEligible": false,
+              "reason": "responsive-layout"
+            }
           }
         }
       }
@@ -518,9 +549,40 @@
         "display": {
           "kind": "figure",
           "hash": "5e16893dc843fbb3d258d077c571da45e2ee320bff2f1aed882451f41a6d8475",
-          "image": {
-            "hash": "0855265d5e9e585b199c11541ab6945d2bb7f51eb43d97f4387a0ab3c81868b0",
-            "description": "The running total through the week"
+          "native": {
+            "version": 1,
+            "envelope": {
+              "padding": 12,
+              "align": "center",
+              "width": "intrinsic-cap",
+              "height": "aspect-ceil",
+              "intrinsicWidth": 976,
+              "intrinsicHeight": 170
+            },
+            "fonts": [
+              {
+                "family": "Typerion Sans",
+                "weight": "400",
+                "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
+              },
+              {
+                "family": "Typerion Sans",
+                "weight": "600",
+                "hash": "42829c3c82ff1da66e71d1418f49e727be847aba0e74e9852b4f053724298f69"
+              }
+            ],
+            "appearances": {
+              "light": "0670a12c7c6ee56072ca471ef82c0c409169518237b6b763234ceec4b5264cc5",
+              "dark": "7051049350e29285755c60535c87a5462adc83181dba64b4f049d749cedf15c5",
+              "more-light": "0670a12c7c6ee56072ca471ef82c0c409169518237b6b763234ceec4b5264cc5",
+              "more-dark": "7051049350e29285755c60535c87a5462adc83181dba64b4f049d749cedf15c5",
+              "forced-light": "0670a12c7c6ee56072ca471ef82c0c409169518237b6b763234ceec4b5264cc5",
+              "forced-dark": "7051049350e29285755c60535c87a5462adc83181dba64b4f049d749cedf15c5"
+            },
+            "eligibility": {
+              "isEligible": false,
+              "reason": "responsive-layout"
+            }
           }
         }
       }

@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "3b5acadc7623aa07005bf0e97dc0610ad35be58bb79283c61c7f0dea81f775d9",
-  "frameCssHash": "7cf184b97b410e52fde2204bf58c93f905c4b0a1ecaedb444c5bd5ae82399808",
+  "frameCssHash": "1cfb96e2174b4c242ee77af147917a542f815774ce0e76b490732e33537e64de",
   "cells": [
     [
       "gauge",
@@ -849,9 +849,40 @@
         "display": {
           "kind": "figure",
           "hash": "669f124892286b666057c41721d3068ea9352ffc661c6a37f271c86db09ce193",
-          "image": {
-            "hash": "21da7a7e50896bc61b7d5bac5477eb57952324657d1f7711a237596f03f3fa2e",
-            "description": "Daily amounts from the R data frame"
+          "native": {
+            "version": 1,
+            "envelope": {
+              "padding": 12,
+              "align": "center",
+              "width": "intrinsic-cap",
+              "height": "aspect-ceil",
+              "intrinsicWidth": 976,
+              "intrinsicHeight": 335
+            },
+            "fonts": [
+              {
+                "family": "Typerion Sans",
+                "weight": "400",
+                "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
+              },
+              {
+                "family": "Typerion Sans",
+                "weight": "600",
+                "hash": "42829c3c82ff1da66e71d1418f49e727be847aba0e74e9852b4f053724298f69"
+              }
+            ],
+            "appearances": {
+              "light": "1d3a7113c5cdccd4818996b3ab7f38e1db7cc74daa21d1960c307e87ef668f60",
+              "dark": "78474edb94bbf5794fbee00ccdfd62b964e2b57c16f26250e8f093255fa4bf72",
+              "more-light": "1d3a7113c5cdccd4818996b3ab7f38e1db7cc74daa21d1960c307e87ef668f60",
+              "more-dark": "78474edb94bbf5794fbee00ccdfd62b964e2b57c16f26250e8f093255fa4bf72",
+              "forced-light": "1d3a7113c5cdccd4818996b3ab7f38e1db7cc74daa21d1960c307e87ef668f60",
+              "forced-dark": "78474edb94bbf5794fbee00ccdfd62b964e2b57c16f26250e8f093255fa4bf72"
+            },
+            "eligibility": {
+              "isEligible": false,
+              "reason": "responsive-layout"
+            }
           }
         }
       }
