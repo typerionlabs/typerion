@@ -90,6 +90,9 @@ export function computeDrawingEligibility(
   );
   const hasAgreement = proofs.every(
     proof =>
+      proof.first.frame.width === proof.width &&
+      proof.live.frame.width === proof.width &&
+      proof.settled.frame.width === proof.width &&
       proof.first.ink !== undefined &&
       proof.live.ink !== undefined &&
       proof.settled.ink !== undefined &&
