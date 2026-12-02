@@ -68,7 +68,14 @@ function computeRecordedCell(
     legend: snapshot.legend ?? IDLE_RUN.legend,
     caption: snapshot.caption,
     readout: snapshot.readout,
-    sizing: snapshot.sizing
+    sizing: snapshot.sizing,
+    viewImage:
+      snapshot.viewImage === undefined
+        ? undefined
+        : {
+            url: requireImageURL(snapshot.viewImage.hash, imageURL),
+            description: snapshot.viewImage.description
+          }
   };
   if (snapshot.status === 'finished') {
     return {
@@ -98,11 +105,16 @@ function computeRecordedCellDisplay(
     return undefined;
   }
   const image = display.kind === 'figure' ? display.image : undefined;
-  const url = image === undefined ? undefined : imageURL?.(image.hash);
-  if (image !== undefined && url === undefined) {
+  const url = image === undefined ? undefined : requireImageURL(image.hash, imageURL);
+  return reviveRecordedDisplay(display, url);
+}
+
+function requireImageURL(hash: string, imageURL: ((hash: string) => string | undefined) | undefined): string {
+  const url = imageURL?.(hash);
+  if (url === undefined) {
     throw new Error('A saved figure needs a readable image URL.');
   }
-  return reviveRecordedDisplay(display, url);
+  return url;
 }
 
 /** A text cell's recorded values beside the expressions they answer, or none when either is missing. */

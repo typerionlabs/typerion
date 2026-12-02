@@ -120,6 +120,7 @@ const commonCellEntries = {
   legend: v.optional(v.pipe(legendEntriesSchema, v.readonly())),
   caption: v.optional(pageTextSchema),
   readout: v.optional(pageTextSchema),
+  viewImage: deferredRecordedFigureSchema.entries.image,
   sizing: v.optional(recordedCellSizingSchema)
 } as const;
 

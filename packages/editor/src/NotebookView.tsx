@@ -88,6 +88,7 @@ import {askToStop, holdForErrors, readPlannedSignatures} from '#/runStates.ts';
 import type {RunSources} from '#/runStates.ts';
 import {useRunValue} from '#/runStore.ts';
 import type {RunStore} from '#/runStore.ts';
+import {RuntimeFrame} from '#/RuntimeFrame.tsx';
 import {RuntimeLoadProvider} from '#/runtimeLoadContext.tsx';
 import {useSavedInstall} from '#/savedInstall.ts';
 import {SourcesEditor} from '#/SourcesEditor.tsx';
@@ -1224,7 +1225,7 @@ export function NotebookView({
         {cellContent}
         {sourcesEditor}
         <EditorKeyboardHint />
-        <iframe key={frameKey} ref={frameRef} title="Notebook runtime" hidden />
+        <RuntimeFrame key={frameKey} ref={frameRef} />
         {pageActions.dialog}
       </div>
     )

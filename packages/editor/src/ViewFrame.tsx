@@ -17,7 +17,7 @@ import {readFrameTheme} from '#/lib/colorScheme.ts';
 import {HELD_OUTPUT, heldOutputStyles} from '#/lib/controlAnchors.ts';
 import {DrawingPending, RecordedHeight} from '#/RecordedHeight.tsx';
 import type {FrameSizing} from '#/RecordedHeight.tsx';
-import type {PageText} from '#/runStates.ts';
+import type {CellRun, PageText} from '#/runStates.ts';
 import {useReservedHeight} from '#/useReservedHeight.ts';
 import {ViewReadout} from '#/ViewReadout.tsx';
 import {css} from '#styled-system/css/index.js';
@@ -67,7 +67,8 @@ export function ViewFrame({
   pageText,
   completedRevision,
   placeholder,
-  sizing
+  sizing,
+  image
 }: {
   cellName: string;
   sandboxOrigin: string;
@@ -80,6 +81,7 @@ export function ViewFrame({
   completedRevision: number;
   /** The frame's recorded height against its width, which its box holds until the frame reports. */
   sizing?: FrameSizing | undefined;
+  image?: CellRun['viewImage'];
 }) {
   const [surfaces, setSurfaces] = useState<Surfaces>(() => ({
     live: {key: 0, cellName, height: undefined, pageText},
@@ -106,6 +108,7 @@ export function ViewFrame({
     '--previous-view-height': previousHeight === undefined ? undefined : `${previousHeight}px`
   } as CSSProperties;
   const figureName = `${surfaces.live.accessibleName ?? 'View'}. Cell ${cellName}.`;
+  const savedImage = selectSavedViewImage(surfaces, completedRevision, image);
   return (
     <figure
       ref={figureRef}
@@ -116,6 +119,9 @@ export function ViewFrame({
     >
       <div className={picture} data-output-card="" {...HELD_OUTPUT}>
         <div className={surfaceStack} style={stackStyle}>
+          {savedImage !== undefined && (
+            <img className={savedView} src={savedImage.url} alt={savedImage.description} />
+          )}
           {surfaces.previous !== undefined && (
             <ViewSurface
               key={surfaces.previous.key}
@@ -133,7 +139,7 @@ export function ViewFrame({
             phase={surfaces.previous === undefined ? 'live' : 'waiting'}
             cellName={cellName}
             sandboxOrigin={sandboxOrigin}
-            placeholder={placeholder}
+            placeholder={savedImage === undefined ? placeholder : 'none'}
             onHeight={reportHeight}
           />
           <RecordedHeight
@@ -236,7 +242,20 @@ const figure = css({display: 'flex', flexDirection: 'column', gap: 'output.gap',
 
 const picture = css({...heldOutputStyles, display: 'flex', flexDirection: 'column', gap: 'output.gap'});
 
-const surfaceStack = css({display: 'grid', height: 'var(--previous-view-height, auto)'});
+const surfaceStack = css({
+  position: 'relative',
+  display: 'grid',
+  height: 'var(--previous-view-height, auto)'
+});
+
+const savedView = css({
+  position: 'absolute',
+  inset: 'none',
+  width: 'fill',
+  height: 'fill',
+  objectFit: 'contain',
+  zIndex: 'lifted'
+});
 
 const viewFrame = css({
   display: 'block',
@@ -355,6 +374,21 @@ function useViewSurfaceFrame(
 /*
  * Helpers.
  */
+
+/** A live document replaces its saved image only after it commits and reports its height. */
+function selectSavedViewImage(
+  surfaces: Surfaces,
+  completedRevision: number,
+  image: CellRun['viewImage']
+): CellRun['viewImage'] {
+  if (surfaces.previous !== undefined) {
+    return undefined;
+  }
+  if (completedRevision > 0 && surfaces.live.height !== undefined) {
+    return undefined;
+  }
+  return image;
+}
 
 function retainViewReport(
   surfaces: Surfaces,

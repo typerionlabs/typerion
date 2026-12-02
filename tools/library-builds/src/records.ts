@@ -79,7 +79,7 @@ if (failures.length > 0) {
  */
 async function recordNotebook(browser: Browser, workspace: string, name: string): Promise<undefined> {
   const label = `${workspace}/${name}`;
-  const context = await browser.newContext({viewport: VIEWPORT});
+  const context = await browser.newContext({viewport: VIEWPORT, reducedMotion: 'reduce'});
   try {
     const page = await context.newPage();
     await preparePageRecording(page);
@@ -122,9 +122,10 @@ async function writeRecord(address: string, {manifest, assets}: RecordedPage): P
   rmSync(files, {recursive: true, force: true});
   const tables = listWholeTables(manifest);
   const images = new Set(
-    manifest.cells.map(([, cell]) =>
+    manifest.cells.flatMap(([, cell]) => [
+      cell.viewImage?.hash,
       cell.status === 'finished' ? readFigureImageHash(cell.display) : undefined
-    )
+    ])
   );
   for (const [hash, json] of assets) {
     const kind = tables.has(hash) ? 'tables' : 'figures';

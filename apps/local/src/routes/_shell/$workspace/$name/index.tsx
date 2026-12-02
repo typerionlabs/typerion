@@ -150,6 +150,9 @@ async function readArticleImages(
 function listRecordedImageHashes(record: ReaderBuildRecord | undefined): ReadonlySet<string> {
   const hashes = new Set<string>();
   for (const [, cell] of record?.cells ?? []) {
+    if (cell.viewImage !== undefined) {
+      hashes.add(cell.viewImage.hash);
+    }
     if (cell.status === 'finished' && cell.display?.kind === 'figure' && cell.display.image !== undefined) {
       hashes.add(cell.display.image.hash);
     }

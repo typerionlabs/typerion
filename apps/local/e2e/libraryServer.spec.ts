@@ -94,3 +94,30 @@ test("an article's old editor address moves to it for good, and an address the l
   expect(missingHtml).toContain('This page doesn’t exist');
   expect(missingHtml).toContain('There’s no page at <code>examples/not-in-the-library</code>.');
 });
+
+test('a reader runtime receives live motion preferences without intercepting the page', async ({page}) => {
+  await page.emulateMedia({reducedMotion: 'no-preference'});
+  await gotoHydrated(page, '/examples/typescript-imports');
+  const runtime = page.getByTitle('Notebook runtime', {exact: true});
+  await expect(runtime).toHaveAttribute('src', /\/runtime\.html/u);
+  const frame = await (await runtime.elementHandle())?.contentFrame();
+  if (frame === undefined || frame === null) {
+    throw new Error('The reader has no runtime frame.');
+  }
+  await frame.waitForLoadState('domcontentloaded');
+  await frame.evaluate(() => {
+    const preference = matchMedia('(prefers-reduced-motion: reduce)');
+    preference.addEventListener('change', () => {
+      document.documentElement.dataset.motion = preference.matches ? 'reduced' : 'full';
+    });
+  });
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  await expect.poll(() => frame.evaluate(() => document.documentElement.dataset.motion)).toBe('reduced');
+
+  expect(
+    await runtime.evaluate(element => {
+      const box = element.getBoundingClientRect();
+      return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) === element;
+    })
+  ).toBe(false);
+});
