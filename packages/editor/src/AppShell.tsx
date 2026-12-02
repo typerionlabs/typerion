@@ -163,7 +163,7 @@ function ShellBody({
     />
   );
   if (sidebarMount !== undefined) {
-    return createPortal(sidebar, sidebarMount.target);
+    return sidebarMount.target === undefined ? sidebar : createPortal(sidebar, sidebarMount.target);
   }
   return <ShellLayout sidebar={sidebar}>{children}</ShellLayout>;
 }

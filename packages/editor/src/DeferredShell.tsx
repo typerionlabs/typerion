@@ -18,7 +18,8 @@ import {css} from '#styled-system/css/index.js';
 
 /** A lazy app host mounts only the sidebar, leaving the reader and its runtime in place. */
 export type DeferredSidebarProps = {
-  readonly target: HTMLElement;
+  /** An absent target renders inline so a server can paint the same sidebar without a portal. */
+  readonly target: HTMLElement | undefined;
   readonly onChromeChange: (chrome: ShellChrome) => void;
 };
 
@@ -30,11 +31,14 @@ export type DeferredSidebarProps = {
 export function DeferredShell({
   Sidebar,
   Script,
+  sidebar,
   prepareHost = false,
   children
 }: {
   Sidebar: ComponentType<DeferredSidebarProps>;
   Script: ComponentType<{children: string}>;
+  /** Request-rendered contents retained until the live sidebar takes over. */
+  sidebar?: ReactNode;
   /** An app-owned dialog still needs its host when the reader's sidebar stays closed. */
   prepareHost?: boolean;
   children: ReactNode;
@@ -83,7 +87,7 @@ export function DeferredShell({
       <ShellLayout
         sidebarDefault="closed"
         sidebarRef={element => setTarget(element ?? undefined)}
-        sidebar={chrome === undefined ? <SidebarSkeleton /> : undefined}
+        sidebar={chrome === undefined ? (sidebar ?? <SidebarSkeleton />) : undefined}
       >
         {children}
       </ShellLayout>
