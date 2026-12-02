@@ -220,6 +220,14 @@ const NOTEBOOKS: readonly (LibraryNode & {
   },
   {
     kind: 'notebook',
+    ...CATALOG_ADDRESSES.epicycles,
+    section: 'articles',
+    title: 'Draw a logo with spinning circles',
+    summary: 'Drag the slider. Every language below updates.',
+    load: () => import('#/notebooks/epicycles.typerion.md?raw')
+  },
+  {
+    kind: 'notebook',
     ...CATALOG_ADDRESSES.frameworks,
     section: 'web',
     title: 'Web UI frameworks',

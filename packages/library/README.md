@@ -49,6 +49,14 @@ selections from all three maps.
 chart call, then the chart and both controls. A hidden helper holds Erlang's formula. Python imports
 the first cell's numbers and checks the formula with 300,000 customers. SQL groups that same sample
 by the line each customer found. The closing section explains how to make a notebook.
+`examples/epicycles` samples the mark's visible outlines with NumPy, keeps the largest Fourier
+components per outline with SQL, and draws them in sequence on a TypeScript canvas. The hidden data
+cell holds polygonal outlines derived from `ui/src/markShapes.ts`, including holes and satellites.
+The slider sets the number of circles in each active chain. The live percentage is the retained
+Fourier energy across all outlines, excluding their centers. Altair shows the kept and omitted
+components at a fixed width. The canvas starts complete, animates only on screen, and remains still
+with reduced motion. Click or Space pauses and resumes. Drag or arrow keys scrubs. Home and End
+select the beginning and the finished drawing.
 
 `@typerionlabs/library/addresses` exports `LIBRARY_ADDRESSES`, immutable `{workspace, name}` pairs
 for every library notebook and constants set. This entry loads only address data, without constants
