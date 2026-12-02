@@ -437,6 +437,7 @@ const frameBox = css({
   display: 'block',
   gridArea: '1 / 1',
   justifySelf: 'stretch',
+  minWidth: 0,
   height: 'var(--frame-height, var(--reserved-frame-height, 0px))',
   '&[data-covered]': {opacity: 0, pointerEvents: 'none'},
   borderWidth: 'none'

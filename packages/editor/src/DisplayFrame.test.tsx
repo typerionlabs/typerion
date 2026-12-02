@@ -216,7 +216,7 @@ for (const width of [320, 390, 768, 1024, 1440]) {
       await vi.waitFor(() => expect(screen.container.querySelector('img')).toBeNull());
       expect(figure.getBoundingClientRect().height).toBe(before.height);
       await screen.rerender(
-        <div style={{width: 280}}>
+        <div style={{width: 240}}>
           <DisplayFrame
             cellName={`native-${width}`}
             sandboxOrigin={`http://native.localhost:${SANDBOX_PORT}`}
