@@ -77,6 +77,8 @@ result awaiting its engine or first reach uses the same delayed sweep as a queue
 without visible changed-input words. Its accessible changed-input description and announcement remain.
 Failure, stopped or held runs, missing files, removed inputs and unrun source changes keep their words.
 Current reader output adds no caption.
+Pending retained prose uses this cue too, without adding a row or changing its height. Current prose
+has no permanent line.
 
 A control change made while a record is showing stays visible and reaches the cell after its first
 live run. Chart picks follow the same handoff, using the live chart's binding and accepting only picks

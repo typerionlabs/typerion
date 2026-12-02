@@ -106,44 +106,55 @@ test('a published result is labeled through its first live replacement and a fai
   expect(output.element()).not.toHaveAccessibleDescription();
 });
 
-test('a recorded input move sweeps through engine wait and queueing without words or a second delay', async () => {
-  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
-  onTestFinished(() => {
-    vi.useRealTimers();
-  });
-  announce('Ready.');
-  await observeDeferredSpeech();
-  const speech = recordLiveSpeech();
-  onTestFinished(speech.stop);
-  const recorded = RECORDED.cells.get('a')!;
-  const draw = (run: CellRun, turn: 'not queued' | 'queued' = 'not queued') => (
-    <OutputOverlay cellName="a" run={run} turn={turn}>
-      <p>110</p>
-    </OutputOverlay>
-  );
-  const screen = await render(draw(recorded));
-  const output = screen.getByRole('region', {name: 'Output of cell a'}).element();
-  const before = output.getBoundingClientRect().toJSON();
-  const moved = {...recorded, outdated: [{name: 'days', kind: 'changed' as const}]};
-  await screen.rerender(draw(moved));
-  await observeDeferredSpeech();
-  expect(output.querySelector('[data-output-label]')).toBeNull();
-  expect(output).toHaveAccessibleDescription('Input cell days changed since this output was made.');
-  expect(speech.read()).toEqual(['Cell a. Input cell days changed since this output was made.']);
-  const sweep = output.querySelector('[data-sweep-line]')!;
-  expect(sweep).not.toHaveAttribute('data-active');
-  await vi.advanceTimersByTimeAsync(SWEEP_DELAY_MS);
-  expect(sweep).toHaveAttribute('data-active');
-  await screen.rerender(draw(moved, 'queued'));
-  expect(sweep).toHaveAttribute('data-active');
-  expect(output).toHaveAccessibleDescription('The previous output stays visible while this cell runs.');
-  expect(output.querySelector('[data-output-label]')).toBeNull();
-  expect(output.getBoundingClientRect().toJSON()).toEqual(before);
-  await screen.rerender(draw({...moved, status: 'failed', error: 'Engine failed.'}));
-  expect(sweep).not.toHaveAttribute('data-active');
-  expect(output.querySelector('[data-output-label]')).not.toBeNull();
-  expect(output).toHaveAccessibleDescription('The last run failed. This is the previous output.');
-});
+test.each(['ts', 'md'] as const)(
+  'a recorded %s input move sweeps through engine wait and queueing without words or a second delay',
+  async language => {
+    const prepared = language === 'md' ? await renderTextTemplate('${cell.days.value}') : undefined;
+    vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    announce('Ready.');
+    await observeDeferredSpeech();
+    const speech = recordLiveSpeech();
+    onTestFinished(speech.stop);
+    const recorded: CellRun = {
+      ...RECORDED.cells.get('a')!,
+      text: prepared === undefined ? undefined : {expressions: ['cell.days.value'], values: ['110']}
+    };
+    const draw = (run: CellRun, turn: 'not queued' | 'queued' = 'not queued') => (
+      <OutputOverlay cellName="a" run={run} turn={turn} language={language} prepared={prepared}>
+        {prepared === undefined ? (
+          <p>110</p>
+        ) : (
+          <ArticleProse source={prepared.source} prepared={prepared} output={run.text} />
+        )}
+      </OutputOverlay>
+    );
+    const screen = await render(draw(recorded));
+    const output = screen.getByRole('region', {name: 'Output of cell a'}).element();
+    const before = output.getBoundingClientRect().toJSON();
+    const moved = {...recorded, outdated: [{name: 'days', kind: 'changed' as const}]};
+    await screen.rerender(draw(moved));
+    await observeDeferredSpeech();
+    expect(output.querySelector('[data-output-label]')).toBeNull();
+    expect(output).toHaveAccessibleDescription('Input cell days changed since this output was made.');
+    expect(speech.read()).toEqual(['Cell a. Input cell days changed since this output was made.']);
+    const sweep = output.querySelector('[data-sweep-line]')!;
+    expect(sweep).not.toHaveAttribute('data-active');
+    await vi.advanceTimersByTimeAsync(SWEEP_DELAY_MS);
+    expect(sweep).toHaveAttribute('data-active');
+    await screen.rerender(draw(moved, 'queued'));
+    expect(sweep).toHaveAttribute('data-active');
+    expect(output).toHaveAccessibleDescription('The previous output stays visible while this cell runs.');
+    expect(output.querySelector('[data-output-label]')).toBeNull();
+    expect(output.getBoundingClientRect().toJSON()).toEqual(before);
+    await screen.rerender(draw({...moved, status: 'failed', error: 'Engine failed.'}));
+    expect(output.querySelector('[data-sweep-line][data-active]')).toBeNull();
+    expect(output.querySelector('[data-output-label]')).not.toBeNull();
+    expect(output).toHaveAccessibleDescription('The last run failed. This is the previous output.');
+  }
+);
 
 test('a recorded result held after a frame loss keeps its words rather than promising an update', async () => {
   vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});

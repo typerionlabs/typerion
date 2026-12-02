@@ -180,16 +180,19 @@ function computeOutputSigns(
   return {flag, hasLabel: flag !== undefined, sweep: readSweep(state, language, content)};
 }
 
-/** Prose has no line to sweep, so a reader's prose shows a run by nothing at all. */
+/** Fresh prose has no line. Pending retained prose gets the same zero-height cue as a card. */
 function readSweep(
   state: OutputLabel | undefined,
   language: CellLanguage | undefined,
   content: 'shown' | 'empty'
 ): 'none' | 'resting' | 'running' {
-  if (language === 'md' || content === 'empty') {
+  if (content === 'empty') {
     return 'none';
   }
-  return state?.isPending === true ? 'running' : 'resting';
+  if (state?.isPending === true) {
+    return 'running';
+  }
+  return language === 'md' ? 'none' : 'resting';
 }
 
 function describeResultOutput(
