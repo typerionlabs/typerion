@@ -59,7 +59,9 @@ test.each(['light', 'dark'] as const)(
         />
       </>
     );
-    const faces = server.container.querySelectorAll('a[aria-current], label:has(input:checked)');
+    const faces = server.container.querySelectorAll(
+      ':is(a[aria-current], label:has(input:checked)) > [data-tab-indicator]'
+    );
     for (const face of faces) {
       const style = getComputedStyle(face);
       expect(style.borderBottomLeftRadius).toBe('0px');
@@ -68,7 +70,7 @@ test.each(['light', 'dark'] as const)(
       expect(style.borderBottomColor).not.toBe('rgba(0, 0, 0, 0)');
     }
     await server.hydrate();
-    for (const indicator of server.container.querySelectorAll('[data-tab-indicator]')) {
+    for (const indicator of faces) {
       const style = getComputedStyle(indicator);
       expect(style.borderRadius).toBe('0px');
       expect(style.visibility).toBe('visible');
@@ -95,8 +97,10 @@ test.each(READER_MODES)('page and panel tabs share their visual states in %s', a
   const panels = screen.getByRole('radiogroup', {name: 'Panels'}).element();
   const links = [...navigation.querySelectorAll('a')];
   const faces = [...panels.querySelectorAll('label')];
-  const pageIndicator = navigation.querySelector<HTMLElement>('[data-tab-indicator]')!;
-  const panelIndicator = panels.querySelector<HTMLElement>('[data-tab-indicator]')!;
+  const pageIndicator = navigation.querySelector<HTMLElement>('[aria-current] > [data-tab-indicator]')!;
+  const panelIndicator = panels.querySelector<HTMLElement>(
+    'label:has(input:checked) > [data-tab-indicator]'
+  )!;
   const readFace = (element: Element) => {
     const style = getComputedStyle(element);
     const {width, height} = element.getBoundingClientRect();
@@ -128,13 +132,15 @@ test.each(READER_MODES)('page and panel tabs share their visual states in %s', a
 test('a route change slides the existing underline and reduced motion jumps', async () => {
   const screen = await render(<TabNavigation label="Pages" links={LINKS} currentHref="/files" />);
   const navigation = screen.getByRole('navigation').element();
-  const indicator = navigation.querySelector<HTMLElement>('[data-tab-indicator]')!;
   const before = navigation.getBoundingClientRect().toJSON();
   await screen.rerender(<TabNavigation label="Pages" links={LINKS} currentHref="/account" />);
+  const indicator = navigation.querySelector<HTMLElement>('[aria-current] > [data-tab-indicator]')!;
   const animations = indicator.getAnimations();
   expect(
     animations.some(
-      animation => animation instanceof CSSTransition && animation.transitionProperty === 'transform'
+      animation =>
+        animation.effect instanceof KeyframeEffect &&
+        animation.effect.getKeyframes().some(frame => frame.transform !== 'none')
     )
   ).toBe(true);
   await Promise.all(animations.map(animation => animation.finished));
@@ -148,9 +154,10 @@ test('a route change slides the existing underline and reduced motion jumps', as
   });
   onTestFinished(() => emulateReaderMode('light'));
   await screen.rerender(<TabNavigation label="Pages" links={LINKS} currentHref="/files" />);
-  expect(indicator.getAnimations()).toEqual([]);
-  expect(getComputedStyle(indicator).transitionProperty).toBe('none');
-  expect(indicator.getBoundingClientRect().left).toBeCloseTo(
+  const settled = navigation.querySelector<HTMLElement>('[aria-current] > [data-tab-indicator]')!;
+  expect(settled.getAnimations()).toEqual([]);
+  expect(getComputedStyle(settled).transitionProperty).toBe('none');
+  expect(settled.getBoundingClientRect().left).toBeCloseTo(
     navigation.querySelector('[aria-current="page"]')!.getBoundingClientRect().left,
     0
   );

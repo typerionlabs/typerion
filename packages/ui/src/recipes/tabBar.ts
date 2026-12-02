@@ -84,11 +84,9 @@ export const tabBarRecipe = defineSlotRecipe({
       },
       '&:is(:has(input:checked), [aria-current="page"])': {
         color: 'text',
-        borderBlockEndColor: 'accent',
         borderEndStartRadius: '0',
         borderEndEndRadius: '0'
       },
-      '[data-placed] &:is(:has(input:checked), [aria-current="page"])': {borderBlockEndColor: 'transparent'},
       // System tokens already supply the ink. Preserve transparent borders on unselected tabs.
       _highContrast: {forcedColorAdjust: 'none'},
       '&:is(:has(input:focus-visible), [data-focus-visible])': {
@@ -127,24 +125,20 @@ export const tabBarRecipe = defineSlotRecipe({
     },
     indicator: {
       position: 'absolute',
-      top: '0',
-      left: '0',
-      width: 'var(--tab-width)',
-      height: 'var(--tab-height)',
-      transform: 'translate(var(--tab-left), var(--tab-top))',
+      inset: '0',
+      bottom: 'calc(-1 * token(borderWidths.underline))',
+      transformOrigin: 'left bottom',
       borderBlockEndWidth: 'underline',
       borderBlockEndStyle: 'solid',
       borderBlockEndColor: 'accent',
       pointerEvents: 'none',
       visibility: 'hidden',
-      '[data-placed] > &': {visibility: 'visible'},
+      ':is(:has(input:checked), [aria-current="page"]) > &': {visibility: 'visible'},
       _highContrast: {forcedColorAdjust: 'none'},
-      '&[data-slide]': {
-        transitionProperty: 'transform, width, height',
-        transitionDuration: 'short',
-        transitionTimingFunction: 'out',
-        _motionReduce: {transitionProperty: 'none'}
-      }
+      transitionProperty: 'transform',
+      transitionDuration: 'short',
+      transitionTimingFunction: 'out',
+      _motionReduce: {transitionProperty: 'none'}
     },
     badge: {
       minWidth: 'tab.badge',

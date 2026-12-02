@@ -31,11 +31,10 @@ test('touch chooses a tab without leaving hover behind', async () => {
       />
     </div>
   );
-  const bar = screen.getByRole('radiogroup').element();
-  const indicator = bar.querySelector('[data-tab-indicator]')!;
   for (const label of ['CSS', 'HTML', 'TS']) {
     const input = screen.getByRole('radio', {name: label});
     const face = input.element().closest('label')!;
+    const indicator = face.querySelector('[data-tab-indicator]')!;
     const reach = readTouchReach(face);
     expect(Math.round(reach.width)).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
     expect(Math.round(reach.height)).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);

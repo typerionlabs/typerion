@@ -76,9 +76,9 @@ export function TabBar<Value extends string>({
             />
             <span id={computeNameId(groupName, index)}>{tab.label}</span>
             <ProblemBadge count={tab.problemCount ?? 0} />
+            <span className={classes.indicator} aria-hidden="true" data-tab-indicator="" />
           </label>
         ))}
-        <span className={classes.indicator} aria-hidden="true" data-tab-indicator="" />
       </div>
       {/* Each panel is named by its tab, so a screen reader moving on from the tabs hears whose it is. */}
       {tabs.map((tab, index) => (
