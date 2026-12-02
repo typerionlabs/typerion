@@ -98,7 +98,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.charts,
     section: 'cells',
     title: 'Charts',
-    summary: 'Use chart picks to filter data across TypeScript, Python, R and SQL.',
+    summary: 'Drag across a chart in one language to filter data in another.',
     load: () => import('#/notebooks/charts.typerion.md?raw')
   },
   {
