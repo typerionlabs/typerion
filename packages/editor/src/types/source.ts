@@ -1,11 +1,12 @@
 import type {CellEdit, CellSpan, ProblemFix} from '@typerionlabs/compiler';
 
 import type {CellProblem} from '#/cellProblems.ts';
+import type {EditHistoryGroup} from '#/editHistory.ts';
 import type {CellLanguageService} from '#/types/language.ts';
 
 /** Capabilities shared by a text editor and an editable data grid. */
 export type CellSourceView = {
-  readonly applyEdits: (edits: readonly CellEdit[]) => void;
+  readonly applyEdits: (edits: readonly CellEdit[], history?: EditHistoryGroup | 'skip') => void;
   /** Select quietly, or also focus and scroll to the span for an explicit navigation request. */
   readonly reveal: (span: CellSpan, intent: 'focus' | 'select', announcement?: string) => void;
   readonly focus: () => void;

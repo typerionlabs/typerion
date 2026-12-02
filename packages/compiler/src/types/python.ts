@@ -25,7 +25,7 @@ export type TypeScriptStub = {
  */
 export type TypeScriptStubs = ReadonlyMap<string, TypeScriptStub>;
 
-/** A name a Python cell shares through its stub, so other languages' cells may read it too. */
+/** A notebook export reached through a generated language stub. */
 export type SharedSymbol = {readonly cell: string; readonly name: string};
 
 export type PythonChecker = {

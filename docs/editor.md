@@ -251,13 +251,18 @@ and digits 2–7. Existing or retired identities, including a deletion awaiting 
 ## Editing and runs
 
 Add, rename, reorder and delete cells from their controls. Renaming a cell rewrites its readers'
-imports. TypeScript source and Markdown's live `${…}` expressions have hover, completion, signature
-help, definition and reference navigation, and symbol rename. Plain prose and literal code stay outside
-the language service.
+imports. Cell-name changes and cross-cell symbol renames each form one undo and redo step, including
+reader source whose editor has not opened. Undo newer edits in another participating cell first.
+
+TypeScript and Python source have hover, completion, signature help, definition and reference
+navigation, and symbol rename. Shared names support definition, references and rename from either side
+of TypeScript/Python imports, SQL table or parameter references, and Markdown's qualified live
+`${cell.owner.value}` expressions. A rename refuses a clashing binding before changing any source,
+naming the cell and the new name. Plain prose and literal code stay outside the language service.
 
 Pointer hovers and the cursor hover (`⌘/Ctrl+K`, then `⌘/Ctrl+I`, or a touch word selection)
 share their symbol actions below the documentation: Go to definition (`F12`), Find references
-(`Shift+F12`) and Rename… (`F2`). R offers definition only. Documentation with no source definition
+(`Shift+F12`) and Rename… (`F2`). R offers definition only, even before it has run. Documentation with no source definition
 has no symbol actions. Shortcut hints use the same platform-aware display as UI tooltips.
 Pointer documentation runs only on devices that can hover. A touch device's compatibility mouse events
 cannot replace or cancel the hover opened by selecting a word.

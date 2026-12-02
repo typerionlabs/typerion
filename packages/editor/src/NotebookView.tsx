@@ -1,4 +1,5 @@
 import {isAnyOf, SHOULD_AUTOBATCH} from '@reduxjs/toolkit';
+import {useHotkey} from '@tanstack/react-hotkeys';
 import type {CellEdit, CellSpan} from '@typerionlabs/compiler';
 import type {CheckOutcome} from '@typerionlabs/compiler/browser';
 import type {Cell, Notebook, ViewShell} from '@typerionlabs/format';
@@ -18,6 +19,7 @@ import type {
   TableQuery
 } from '@typerionlabs/runtime';
 import {announce, Button} from '@typerionlabs/ui';
+import {readKeyboardPlatform} from '@typerionlabs/ui/keyboard-platform';
 import {useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState} from 'react';
 import type {ComponentProps, MouseEvent, ReactNode, RefObject} from 'react';
 
@@ -27,6 +29,7 @@ import {CellEditor} from '#/CellEditor.tsx';
 import type {CellEditorView} from '#/cellEditorView.ts';
 import type {CellAuthoring} from '#/CellHeading.tsx';
 import {CellList} from '#/CellList.tsx';
+import {CELL_NAME_BUTTON_SELECTOR} from '#/CellNameEditor.tsx';
 import {
   CHECK_DELAY_MS,
   checkIsTypeCheckerCode,
@@ -46,9 +49,12 @@ import {useDiagramProblems} from '#/diagramChecks.ts';
 import type {DiagramGate} from '#/diagramChecks.ts';
 import {deriveDraftReadiness, INITIAL_DRAFT_OBSERVATION} from '#/draftReadiness.ts';
 import type {DraftObservation} from '#/draftReadiness.ts';
+import {attachEditHistories, joinDeferredHistory, rememberEditHistory} from '#/editHistory.ts';
+import type {EditHistoryGroup} from '#/editHistory.ts';
 import {EditorKeyboardHint} from '#/EditorKeyboardHint.tsx';
 import {useEditor} from '#/EditorProvider.tsx';
 import {createEditorRegistry, type EditorRegistry} from '#/editorRegistry.ts';
+import {checkIsPageCovered} from '#/lib/appHotkeys.ts';
 import {CHECK_STATUS_ROW_SIZE} from '#/lib/checkStatusRow.ts';
 import {useDraftHeadingSnapshot} from '#/lib/draftHeading.ts';
 import {useCellRunWithFileWait} from '#/lib/fileWait.ts';
@@ -630,22 +636,43 @@ export function NotebookView({
   };
 
   /** Edits a cell from outside its editor, through the editor when it's there, so its undo keeps them. */
-  const editCell = (cellName: string, edits: readonly CellEdit[]): void => {
+  const editCell = (
+    cellName: string,
+    edits: readonly CellEdit[],
+    history?: EditHistoryGroup | 'skip'
+  ): void => {
     const currentRows = readCurrentRows();
     if (currentRows === undefined) {
       return;
     }
+    const row = currentRows.find(candidate => candidate.cell.name === cellName);
+    if (row === undefined) {
+      return;
+    }
+    const group = typeof history === 'object' ? history : undefined;
+    rememberEditHistory(headingHistory.current, row.id, group);
     const view = editors.find(cellName);
     if (view !== undefined) {
-      view.applyEdits(edits);
+      view.applyEdits(edits, history);
       return;
     }
     const source = sourcesRef.current.get(cellName);
-    const row = currentRows.find(candidate => candidate.cell.name === cellName);
-    if (source === undefined || row === undefined) {
+    if (source === undefined) {
       return;
     }
-    setSource(row, applyCellEdits(source, edits));
+    const edited = applyCellEdits(source, edits);
+    if (group !== undefined) {
+      joinDeferredHistory(
+        group,
+        createDeferredCellSource(row.id, source, edited, {
+          readRows: readCurrentRows,
+          sources: sourcesRef.current,
+          edit: editCell
+        })
+      );
+      pendingHistory.current.set(row.id, [...(pendingHistory.current.get(row.id) ?? []), group]);
+    }
+    setSource(row, edited);
   };
 
   /** Sets the source of a cell whose editor isn't mounted. */
@@ -918,7 +945,7 @@ export function NotebookView({
   );
 
   // The cells' chrome starts afresh with each notebook, before its first check lands.
-  useNotebookLifetime(
+  const {pendingHistory, headingHistory} = useNotebookLifetime(
     checkingRef,
     editors,
     dispatch,
@@ -939,7 +966,8 @@ export function NotebookView({
         draft?.retry(frameKey);
         void runNotebook(undefined, 'load');
       }
-    }
+    },
+    {list: listRef, readRows: readCurrentRows}
   );
   // After the opening's effects, so a rebuild's restore finds this notebook open.
   const {applySaved, readRestore} = useSavedInstall(
@@ -1054,7 +1082,10 @@ export function NotebookView({
         },
         languageService: readCellLanguageService(row, language.forCell),
         citations,
-        onViewChange: view => editors.attach(cell.name, view),
+        onViewChange: view => {
+          editors.attach(cell.name, view);
+          attachEditHistories(pendingHistory.current, row.id, view);
+        },
         onFocusRequested: () => editors.focusOnLoad(cell.name),
         subscribeToReveals: listener => editors.subscribeToReveals(cell.name, listener),
         onApplyFix: (_problem, fix) =>
@@ -1540,14 +1571,55 @@ const checkLine = cva({
  * Hooks.
  */
 
+/** @sideEffect Gives a cell name's resting button the same linked history as its source. */
+function useCellHeadingHistory(
+  list: RefObject<HTMLElement | null>,
+  readRows: () => readonly CellRow[] | undefined,
+  histories: RefObject<Map<string, readonly EditHistoryGroup[]>>
+): void {
+  const replay = (direction: 'undo' | 'redo', event: KeyboardEvent): void => {
+    if (event.isComposing || event.repeat || checkIsPageCovered()) {
+      return;
+    }
+    const name = readHeadingCellName(list.current, event);
+    const row = readRows()?.find(candidate => candidate.cell.name === name);
+    if (row === undefined) {
+      return;
+    }
+    const groups = histories.current.get(row.id) ?? [];
+    const group =
+      direction === 'undo'
+        ? groups.findLast(candidate => candidate.readStatus() === 'applied')
+        : groups.find(candidate => candidate.readStatus() === 'undone');
+    if (group === undefined) {
+      return;
+    }
+    event.preventDefault();
+    if (!group.replay(direction)) {
+      announce('Undo newer edits in the other renamed cells first.');
+    }
+  };
+  const options = {preventDefault: false, ignoreDefaultPrevented: true, platform: readKeyboardPlatform()};
+  useHotkey('Mod+Z', event => replay('undo', event), options);
+  useHotkey('Mod+Shift+Z', event => replay('redo', event), options);
+  useHotkey('Mod+Y', event => replay('redo', event), options);
+}
+
 /** @sideEffect Owns the mounted notebook's admission and focus listeners. */
 function useNotebookLifetime(
   checkingRef: RefObject<NotebookChecking>,
   editors: EditorRegistry,
   dispatch: ReturnType<typeof useEditorStore>['dispatch'],
   onOpen: () => void,
-  recovery: {readonly key: number; readonly run: () => void}
-): void {
+  recovery: {readonly key: number; readonly run: () => void},
+  history: {
+    readonly list: RefObject<HTMLElement | null>;
+    readonly readRows: () => readonly CellRow[] | undefined;
+  }
+) {
+  const pendingHistory = useRef(new Map<string, readonly EditHistoryGroup[]>());
+  const headingHistory = useRef(new Map<string, readonly EditHistoryGroup[]>());
+  useCellHeadingHistory(history.list, history.readRows, headingHistory);
   const openNotebook = useEffectEvent(onOpen);
   useEffect(() => {
     const checking = checkingRef.current;
@@ -1577,6 +1649,7 @@ function useNotebookLifetime(
     };
   }, [checkingRef, dispatch, editors]);
   useRuntimeRecovery(recovery.key, recovery.run);
+  return {pendingHistory, headingHistory};
 }
 
 /** @sideEffect Starts recovery work only after a lost frame has been replaced. */
@@ -2856,4 +2929,51 @@ function requestNotebookRun(
   });
   checking.running = {...request, promise};
   return promise;
+}
+
+function readHeadingCellName(list: HTMLElement | null, event: KeyboardEvent): string | undefined {
+  const target = event.composedPath()[0];
+  if (!(target instanceof Element)) {
+    return undefined;
+  }
+  const button = target.closest(CELL_NAME_BUTTON_SELECTOR);
+  if (button === null || list?.contains(button) !== true) {
+    return undefined;
+  }
+  return button.closest('[data-cell]')?.getAttribute('data-cell') ?? undefined;
+}
+
+/** A deferred source follows its row identity through cell renames.
+ * @sideEffect The returned writer edits the cell's current source.
+ */
+function createDeferredCellSource(
+  cellId: string,
+  before: string,
+  after: string,
+  page: {
+    readonly readRows: () => readonly CellRow[] | undefined;
+    readonly sources: ReadonlyMap<string, string>;
+    readonly edit: (cellName: string, edits: readonly CellEdit[], history: 'skip') => void;
+  }
+): Parameters<typeof joinDeferredHistory>[1] {
+  const readName = (): string | undefined => page.readRows()?.find(row => row.id === cellId)?.cell.name;
+  return {
+    before,
+    after,
+    read: () => {
+      const name = readName();
+      return name === undefined ? undefined : page.sources.get(name);
+    },
+    write: next => {
+      const name = readName();
+      if (name === undefined) {
+        throw new Error('The renamed cell is missing.');
+      }
+      const current = page.sources.get(name);
+      if (current === undefined) {
+        throw new Error('The renamed source is missing.');
+      }
+      page.edit(name, [{from: 0, to: current.length, insert: next}], 'skip');
+    }
+  };
 }
