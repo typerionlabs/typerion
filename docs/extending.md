@@ -74,9 +74,9 @@ in `PageFrame`, without notebook actions. Its Privacy and Terms headings expose 
 Hosted service policies belong to the extending app, never to this local notebook.
 
 The About notebook and its checked reader build live together in `apps/local/src/about/`.
-After changing its text, regenerate the build with `readNotebookFile`, `buildNotebook`,
+After changing or formatting its text, regenerate the build with `readNotebookFile`, `buildNotebook`,
 `prepareNotebookReader` and `writeReaderBuild`, the same pipeline as library notebooks.
-The colocated test rejects a build whose notebook source no longer matches.
+The colocated test checks the rendered policy headings before hydration.
 
 Every idle preparation on a page shares one queue. It starts after the page's `load` event and two
 paint frames, then runs one preparation per idle callback (a 1 s timer where the browser has no

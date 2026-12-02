@@ -27,3 +27,25 @@ test('About opens from the shared settings menu and shows a read-only notebook',
   await page.goto('/about#terms');
   await expect(page.locator('#terms')).toBeInViewport();
 });
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`About renders its policy headings without JavaScript in ${colorScheme}`, async ({
+    browser,
+    page,
+    baseURL
+  }) => {
+    const context = await browser.newContext({
+      javaScriptEnabled: false,
+      colorScheme,
+      viewport: page.viewportSize() ?? undefined
+    });
+    try {
+      const first = await context.newPage();
+      await first.goto(`${baseURL}/about`);
+      await expect(first.locator('#privacy')).toBeVisible();
+      await expect(first.locator('#terms')).toBeVisible();
+    } finally {
+      await context.close();
+    }
+  });
+}

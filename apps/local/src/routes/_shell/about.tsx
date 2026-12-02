@@ -1,5 +1,5 @@
 import {createFileRoute} from '@tanstack/react-router';
-import {ArticleReading, PageFrame, useApp} from '@typerionlabs/editor/app';
+import {ArticleReading, PageFrame} from '@typerionlabs/editor/app';
 
 import {css} from '#styled-system/css/index.js';
 
@@ -14,15 +14,11 @@ export const Route = createFileRoute('/_shell/about')({
 });
 
 function About() {
-  const source = Route.useLoaderData();
-  const {host} = useApp();
+  const {source, sandboxOrigin} = Route.useLoaderData();
   return (
     <PageFrame title={source.page.title}>
       <div className={column}>
-        <ArticleReading
-          reading={{kind: 'read', source}}
-          sandboxOrigin={host.sandboxOrigin('about', host.store)}
-        />
+        <ArticleReading reading={{kind: 'read', source}} sandboxOrigin={sandboxOrigin} />
       </div>
     </PageFrame>
   );
