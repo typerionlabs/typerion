@@ -18,7 +18,7 @@ export function useChangedInputs(
   runs: RunStore,
   cells: readonly RunCell[],
   recorded: NotebookRun | undefined
-): () => void {
+): (cellName: string) => void {
   const tracking = useRef<{isStarted: boolean; isUnmounted: boolean; stop: (() => void) | undefined}>({
     isStarted: false,
     isUnmounted: false,
@@ -34,12 +34,24 @@ export function useChangedInputs(
       current.isStarted = false;
     };
   }, []);
-  return () => {
+  return cellName => {
     const current = tracking.current;
     if (recorded === undefined || current.isStarted) {
       return;
     }
     current.isStarted = true;
+    // Hide pictures before the dependency parser arrives, then retain only genuinely changed results.
+    runs.update(run => ({
+      ...run,
+      cells: new Map(
+        [...run.cells].map(([name, cell]) => [
+          name,
+          cell.hasRecordedResult && cell.display?.kind === 'figure'
+            ? {...cell, outdated: [{name: cellName, kind: 'changed' as const}]}
+            : cell
+        ])
+      )
+    }));
     void import('#/readerFreshness.ts').then(({trackChangedInputs}) => {
       if (!current.isUnmounted) {
         current.stop = trackChangedInputs(runs, cells, recorded);

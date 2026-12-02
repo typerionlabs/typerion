@@ -108,7 +108,8 @@ const SNAPSHOT: RecordedViewSnapshot = {
     ['e\u0301', {status: 'skipped', blockedBy: 'é', waitingForFile: 'Source', logs: [], omittedLogs: 0}],
     ['图 😀', {...FINISHED, display: undefined}]
   ]),
-  omitted: ['pending']
+  omitted: ['pending'],
+  images: [{src: 'original.jpg', width: 40, height: 80}]
 };
 
 const IDENTITY: RecordedViewIdentity = {

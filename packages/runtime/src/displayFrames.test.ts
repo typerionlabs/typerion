@@ -66,6 +66,33 @@ afterEach(() => {
   }
 });
 
+test('an identical drawing acknowledges its settled box without replacing hover details', async () => {
+  const runtime = startRuntime();
+  const frame = await addDisplayFrame('light');
+  const display: FigureValue = {
+    kind: 'svg',
+    markup: '<svg viewBox="0 0 100 100" width="100" height="100"><circle cx="50" cy="50" r="5"/></svg>',
+    marks: [{x: 50, y: 50, lines: ['Level: 64']}]
+  };
+  await showAndWait(frame, display, 'light');
+  await readFrame(
+    runtime,
+    frame,
+    `{
+    const box = doc.querySelector('circle').getBoundingClientRect();
+    doc.querySelector('[data-display]').dispatchEvent(new doc.defaultView.PointerEvent('pointermove', {
+      pointerType: 'mouse', clientX: box.x + box.width / 2, clientY: box.y + box.height / 2
+    }));
+    return true;
+  }`
+  );
+  const readHidden = () =>
+    readFrame(runtime, frame, `{return doc.querySelector('[data-hover-tip]').hidden;}`);
+  await vi.waitFor(async () => expect(await readHidden()).toBe(false));
+  await showAndWait(frame, display, 'light');
+  expect(await readHidden()).toBe(false);
+});
+
 test(
   'a host mouse exit dismisses frame details without dismissing touch or later keyboard details',
   async () => {
