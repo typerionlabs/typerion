@@ -65,7 +65,7 @@ test('a cell kept out of a run for an error above waits on that cell, muted, tho
 
   expect(computeCellStatus([], held, 'unedited', 'ts')).toEqual({
     text: 'Waiting on stars',
-    shortText: 'Held',
+    shortText: 'Waiting',
     shortKind: 'word',
     tone: 'muted',
     goesTo: 'waited-on cell',

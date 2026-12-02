@@ -13,7 +13,7 @@ import {StoreRefusal} from '#/storeRefusal.ts';
  */
 
 const REFUSED_STORAGE = 'This browser refuses to keep notebooks, as a private window may.';
-const STORAGE_FULL = "This browser's storage is full.";
+const STORAGE_FULL = 'This browser’s storage is full.';
 const LIST_PROBLEM_ID = 'list-problem';
 
 /*

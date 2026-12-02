@@ -96,10 +96,10 @@ test('a repeated CDN 403 names the package and manual Retry runs it', async ({pa
   await expect(output).toContainText(/d3-format@3\.1\.0.*esm\.sh/, {
     timeout: RUN_MS
   });
-  await expect(output).toContainText('choose Retry runtime');
-  await expect(page.getByRole('button', {name: 'Retry runtime', exact: true})).toBeVisible();
+  await expect(output).toContainText('choose Try again');
+  await expect(page.getByRole('button', {name: 'Try again', exact: true})).toBeVisible();
   await expect.poll(() => seen.loads).toBe(2);
-  await page.getByRole('button', {name: 'Retry runtime', exact: true}).click();
+  await page.getByRole('button', {name: 'Try again', exact: true}).click();
   await expectAmount(page, '"1,234"');
   expect(seen.loads).toBe(3);
 });

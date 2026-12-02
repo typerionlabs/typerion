@@ -53,7 +53,7 @@ test.each(['cached', 'missing'] as const)(
     container.innerHTML = renderToString(
       <AppProvider host={host} queryClient={query}>
         <Button size="sm" data-status-action>
-          Retry runtime
+          Try again
         </Button>
         <DraftPending notebookId={SAMPLE_ID} store={store} />
       </AppProvider>

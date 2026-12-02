@@ -1,13 +1,12 @@
 ---
 typerion: 1
 title: "Diagrams"
-summary: "Write sequences and graphs as text, with labels that follow your data."
+summary: "Mermaid and Graphviz diagrams with labels from a planet table."
 ---
 
 <!-- cell intro -->
 Draw sequences, flowcharts and graphs in text cells with Mermaid or Graphviz.
 Start with [Text cells](/examples/text-cells) if Markdown fences or live values are new to you.
-Compare each diagram's source with its drawing to see how text defines participants, nodes and connections.
 
 <!-- cell sequence -->
 ## A sequence in Mermaid
@@ -46,7 +45,6 @@ An arrow back to the same participant, such as `Page->>Page`, shows a step it ha
 ## Use data in labels
 
 The planet table supplies the two diagrams with live labels.
-The `counts` cell reads its rows and exports counts for the flowchart and moon labels for the planet graph.
 
 ```csv {#planets key=name set=kind}
 name,kind,rings,moons
@@ -85,7 +83,7 @@ The flowchart reads the `counts` cell's exports with expressions such as `${cell
 Live values work only in plain quoted flowchart node labels, such as `ringed["${cell.counts.withRings} with rings"]`.
 Node names, arrows and the diagram's structure stay as you write them.
 
-Choose **Edit a copy** to enter Edit mode, then uncheck Saturn's `rings` in the planet table.
+Choose **Edit a copy**, then uncheck Saturn's `rings` in the planet table.
 The count with rings falls from four to three, and the gas giant count falls from two to one.
 
 <!-- cell pipeline {read="code output"} -->

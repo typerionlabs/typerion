@@ -651,17 +651,17 @@ test('a cell whose run made globals asks to share them as exports', async () => 
   const {screen} = await renderPhoneHeader({...RAN_RUN, leakedGlobals: ['sharedTotal']}, 'planets');
 
   await expect
-    .element(screen.getByText(/^Leaked a global: sharedTotal\. Share values with export instead/))
+    .element(screen.getByText(/^This cell sets a global: sharedTotal\. Share values with export instead/))
     .toBeVisible();
 });
 
-test('on a phone a cell held for an error above keeps Held whole, and says what it waits on in full', async () => {
+test('on a phone a cell held for an error above keeps Waiting whole, and says what it waits on in full', async () => {
   await holdViewport(PHONE_PX);
   const {header} = await renderPhoneHeader({...RAN_RUN, waitingOn: 'stars'});
 
   const status = header.querySelector('[role="status"][title]')!;
   expect(status.scrollWidth).toBeLessThanOrEqual(status.clientWidth);
-  expect(header.querySelector('[role="status"] > [aria-hidden]')?.textContent).toBe('Held');
+  expect(header.querySelector('[role="status"] > [aria-hidden]')?.textContent).toBe('Waiting');
   expect(header.scrollWidth).toBeLessThanOrEqual(header.clientWidth);
   expect(readSpokenStatus(header)).toBe('Waiting on stars');
 });

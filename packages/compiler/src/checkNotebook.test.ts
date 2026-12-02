@@ -291,7 +291,7 @@ export const exact: 42 = answer;
       expect.arrayContaining([
         expect.objectContaining({
           severity: 'error',
-          message: `What arrived for \`${specifier}\` isn't the copy that was published, so it wasn't used. That's a fault where it's published, not in your notebook. Try again later.`
+          message: `What arrived for \`${specifier}\` isn’t the copy that was published, so Typerion didn’t use it. The site serving it is at fault, not your notebook. Try again later.`
         })
       ])
     );

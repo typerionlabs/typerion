@@ -8,7 +8,7 @@ preview: "diagram"
 <!-- cell intro -->
 On a winter evening, two of Orion's stars stand out by color: orange Betelgeuse at one shoulder and
 blue-white Rigel at the opposite foot. Their colors come from the same physics that turns a stove
-ring red, then orange, as it heats. How bright they are is a different story.
+ring red, then orange, as it heats.
 
 ```ts {#light read=""}
 import {SECOND_RADIATION_CONSTANT, WIEN_WAVELENGTH_CONSTANT} from 'typerion:constants/physics';
@@ -202,7 +202,6 @@ canvas(({context, width, height, color}) => {
   context.lineWidth = 3;
   context.stroke();
 
-  // Where the glow is brightest, when that is on the chart.
   if (peak >= FROM_NM && peak <= TO_NM) {
     context.setLineDash([6, 6]);
     context.strokeStyle = color('grey');

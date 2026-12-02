@@ -1,7 +1,7 @@
 ---
 typerion: 1
 title: "Web UI frameworks"
-summary: "Keep five views in sync as each reads and changes the same two values."
+summary: "One slider and counter shared by React, the DOM, Vue, Solid and lit-html."
 preview: "react"
 ---
 
@@ -11,8 +11,7 @@ Move **Level**, then click **Count** in any view to update all five.
 
 ## Shared signals
 
-Every view imports the same `level` and `count` signals from this cell.
-`get()` reads a signal's current value, and `set()` changes it.
+`get()` reads a signal’s current value, and `set()` changes it.
 
 **Halve** divides the shared level by two and rounds to a whole percentage.
 Either button updates every view, and **Halve** also moves the **Level** slider.
@@ -38,7 +37,6 @@ Copy the HTML and CSS with the TypeScript when you reuse the example.
 
 ```ts {#react read="code output"}
 import {mount, useSignal} from 'typerion:react';
-import {caption} from 'typerion:view';
 import {count, level} from 'cell:level';
 
 function Meter() {
@@ -60,7 +58,6 @@ function Meter() {
 }
 
 mount(<Meter />);
-caption('React reads both shared signals with useSignal. The buttons write changes back with set().');
 ```
 
 ```html {for=react}
@@ -117,7 +114,7 @@ It updates the bar, level number and count button without running the whole cell
 
 ```ts {#dom read="code output"}
 import {effect} from 'typerion:signal';
-import {caption, view} from 'typerion:view';
+import {view} from 'typerion:view';
 import {count, level} from 'cell:level';
 
 view.innerHTML = `<div class="example">
@@ -146,7 +143,6 @@ effect(() => {
   }
 });
 
-caption('The plain DOM uses an effect to update both values. Click handlers write to the shared signals.');
 ```
 
 ```html {for=dom}
@@ -203,7 +199,7 @@ The second `effect` returns a cleanup function that unmounts Vue when the cell r
 ```ts {#vue read="code output"}
 import {createApp, h, shallowRef} from 'vue';
 import {effect} from 'typerion:signal';
-import {caption, view} from 'typerion:view';
+import {view} from 'typerion:view';
 import {count, level} from 'cell:level';
 
 // Bridge both shared values into Vue refs so Vue tracks their changes.
@@ -229,7 +225,6 @@ app.mount(view);
 // An effect with no signal reads holds cleanup until the cell runs again.
 effect(() => () => app.unmount());
 
-caption('Vue reads refs kept in sync by an effect. The buttons write to the shared signals.');
 ```
 
 ```html {for=vue}
@@ -289,7 +284,7 @@ import {createSignal} from 'solid-js';
 import html from 'solid-js/html';
 import {render} from 'solid-js/web';
 import {effect} from 'typerion:signal';
-import {caption, view} from 'typerion:view';
+import {view} from 'typerion:view';
 import {count, level} from 'cell:level';
 
 // Bridge both shared values into Solid signals so Solid tracks their changes.
@@ -313,7 +308,6 @@ const dispose = render(
 );
 effect(() => () => dispose());
 
-caption('Solid reads local signals kept in sync by an effect. The buttons write to the shared signals.');
 ```
 
 ```html {for=solid}
@@ -389,7 +383,7 @@ effect(() => {
   );
 });
 
-caption('lit-html renders both values from an effect. Click bindings write to the shared signals.');
+caption('Click bindings write to the shared signals.');
 ```
 
 ```html {for=lit}

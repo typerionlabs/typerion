@@ -1,12 +1,11 @@
 ---
 typerion: 1
 title: "TypeScript imports"
-summary: "Connect controls to displays and reuse TypeScript values across cells and notebooks."
+summary: "A gauge, a clock and charts that share TypeScript values across cells and notebooks."
 ---
 
 <!-- cell intro -->
-Every cell on this page runs in your browser. Switch between light and dark with the moon button at
-the top right, and the swatches below follow. Choose **Edit a copy** to change any of the code.
+Switch between light and dark, and the swatches follow. Choose **Edit a copy** to change any of the code.
 
 The swatches use the theme's color names from `INKS`. Draw with those names in SVG, a canvas or a
 legend, and the figure follows the theme.
@@ -14,7 +13,6 @@ legend, and the figure follows the theme.
 ```ts {#inks read="code output"}
 import {caption, INKS, view} from 'typerion:view';
 
-// Use theme color names so the swatches follow the page theme.
 for (const ink of INKS) {
   const swatch = document.createElement('li');
   swatch.dataset.ink = ink;
@@ -189,7 +187,7 @@ effect(() => {
 <!-- cell chart-controls -->
 ## Controls that change a chart
 
-Each bar is one day of `week`, so it follows the gauge. The controls below the chart change it:
+The controls below the chart change it:
 
 - **Amount band** dims the bars outside a range. **Daily goal** moves the dashed line.
 - **Title** and **Notes** label the chart, and **Bar color** recolors it.
@@ -268,7 +266,6 @@ export const dayPick = chart(
         strokeWidth: {condition: {test: 'datum.isAway', value: 1.5}, value: 0}
       }
     },
-    // A rule across the whole chart at the goal.
     {mark: {type: 'rule', strokeDash: [4, 3]}, encoding: {y: {datum: goal.get()}}}
   ]
   },

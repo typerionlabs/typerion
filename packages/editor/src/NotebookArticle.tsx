@@ -445,7 +445,7 @@ function ArticleRuntimeProblems({runtime}: {readonly runtime: ReaderRuntime}) {
         </div>
       )}
       <Button size="sm" onPress={runtime.onRetry}>
-        Retry runtime
+        Try again
       </Button>
     </div>
   );

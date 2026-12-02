@@ -77,7 +77,7 @@ const ID_ALPHABET = 'abcdefghijklmnopqrstuvwxyz234567';
 const REFUSED_STORAGE = 'This browser refuses to keep notebooks, as a private window may.';
 
 /** A full disk, in place of the browser's quota words, which never show. */
-const STORAGE_FULL = "This browser's storage is full.";
+const STORAGE_FULL = 'This browser’s storage is full.';
 
 const STORAGE_BUSY = "This browser's storage is busy. Try again in a moment.";
 

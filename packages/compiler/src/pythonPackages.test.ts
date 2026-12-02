@@ -130,7 +130,9 @@ describe('locked Python package preparation', () => {
 
       expect(refused.environment).toBeUndefined();
       expect(refused.problems).toContainEqual(expect.objectContaining({code: 'pypi-unlocked'}));
-      expect(refused.packageFailures[0]?.reason).toContain('Re-resolve packages');
+      expect(refused.packageFailures[0]?.reason).toContain(
+        'Open the notebook in the browser to resolve its Python packages again, then save it.'
+      );
       expect(loadResolver).not.toHaveBeenCalled();
     }
   );
@@ -380,7 +382,9 @@ describe('lazy native resolution integration', () => {
     expect(result.problems[0]?.code).toBe('pypi-unlocked');
     expect(result.packageFailures[0]).toMatchObject({
       name: 'milo-typed',
-      reason: expect.stringMatching(/re-resolve and save.*before publishing/i)
+      reason: expect.stringContaining(
+        'Open the notebook in the browser to resolve its Python packages again, then save it before publishing.'
+      )
     });
     expect(result.environment).toBeUndefined();
     expect(loadResolver).not.toHaveBeenCalled();
@@ -555,7 +559,9 @@ describe('lazy native resolution integration', () => {
 
     expect(result.environment).toBeUndefined();
     expect(result.problems).toContainEqual(expect.objectContaining({code: 'pypi-unlocked'}));
-    expect(result.packageFailures[0]?.reason).toContain('Re-resolve packages');
+    expect(result.packageFailures[0]?.reason).toContain(
+      'Open the notebook in the browser to resolve its Python packages again, then save it.'
+    );
     expect(loadResolver).not.toHaveBeenCalled();
   });
 

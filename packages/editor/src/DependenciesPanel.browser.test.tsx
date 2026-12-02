@@ -142,7 +142,7 @@ test('lists an imported notebook with where it comes from, who uses it and a way
   await expect.element(missing.getByText('Not found · Used in star-colors', {exact: true})).toBeVisible();
   await expect
     .element(
-      missing.getByText('Nothing lives at examples/no-such-notebook, so there is nothing to import.', {
+      missing.getByText('There’s nothing to import at examples/no-such-notebook.', {
         exact: true
       })
     )
@@ -170,7 +170,7 @@ test('a pinned notebook no cell imports reads as pinned, never as missing, and R
     .filter({hasText: /^examples\/stars/});
 
   await expect.element(stars.getByText('Pinned · Not imported by any cell', {exact: true})).toBeVisible();
-  await expect.element(stars.getByText(/Nothing lives at/)).not.toBeInTheDocument();
+  await expect.element(stars.getByText(/There’s nothing to import at/)).not.toBeInTheDocument();
   // A second press while the first removal saves does nothing, rather than refusing a second replacement.
   await userEvent.dblClick(stars.getByRole('button', {name: 'Remove examples/stars'}));
   // The page reopens on the saved draft without the pin, and the panel stays open through it.
@@ -180,7 +180,7 @@ test('a pinned notebook no cell imports reads as pinned, never as missing, and R
   await expect.element(screen.getByRole('button', {name: 'Dependencies', exact: true})).toBeVisible();
   await expect.element(stars).not.toBeInTheDocument();
   await expect
-    .element(panel.getByText(/^Nothing imported yet\. A cell that imports a package/))
+    .element(panel.getByText('Import a package or notebook from a cell to add it here.', {exact: true}))
     .toBeVisible();
   await expect.element(panel.getByRole('alert')).not.toBeInTheDocument();
 });
