@@ -34,7 +34,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.typescriptImports,
     section: 'start',
     title: 'TypeScript imports',
-    summary: 'Connect controls to displays and reuse TypeScript values across cells and notebooks.',
+    summary: 'A gauge, a clock and charts that share TypeScript values across cells and notebooks.',
     load: () => import('#/notebooks/typescript-imports.typerion.md?raw')
   },
   {
