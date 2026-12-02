@@ -284,6 +284,7 @@ export type EditorHost = {
   readonly notebookGroups?: readonly NotebookGroup[];
   readonly paths: {
     readonly home: string;
+    readonly about?: string;
     readonly edit: (id: string) => string;
     /**
      * Where another notebook a `typerion:` import names shows its definition of `name`, or `undefined`

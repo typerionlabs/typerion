@@ -44,7 +44,7 @@ function useHash(): string {
 export function createLocalHost(navigate: EditorHost['navigate']): EditorHost {
   return {
     store: createBrowserStore(),
-    paths: {home: '/', edit: id => `/drafts/${id}/edit`, node: readLibraryPath},
+    paths: {home: '/', about: '/about', edit: id => `/drafts/${id}/edit`, node: readLibraryPath},
     navigate,
     usePathname,
     useHash,

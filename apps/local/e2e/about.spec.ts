@@ -1,0 +1,26 @@
+import {gotoHydrated, openSidebar} from './page.fixture.ts';
+import {expect, test} from './test.fixture.ts';
+
+test('About opens from the shared settings menu and shows a read-only notebook', async ({page, isMobile}) => {
+  await gotoHydrated(page, '/');
+  const settings = (await openSidebar(page)).getByRole('button', {name: 'Settings', exact: true});
+  if (isMobile) {
+    await settings.tap();
+    await page.getByRole('menuitem', {name: 'About', exact: true}).tap();
+  } else {
+    await settings.focus();
+    await settings.press('Enter');
+    await page.getByRole('menuitem', {name: 'About', exact: true}).focus();
+    await page.keyboard.press('Enter');
+  }
+  await expect(page).toHaveURL(/\/about$/);
+  await expect(page.getByRole('heading', {name: 'About', level: 1, exact: true})).toBeVisible();
+  await expect(page.getByRole('list', {name: 'Notebook cells'})).toBeVisible();
+  await expect(page.getByRole('button', {name: /^(Edit a copy|Download|Publish|History|Run)$/})).toHaveCount(
+    0
+  );
+  await page.goto('/about#privacy');
+  await expect(page.locator('#privacy')).toBeInViewport();
+  await page.goto('/about#terms');
+  await expect(page.locator('#terms')).toBeInViewport();
+});
