@@ -78,7 +78,8 @@ test.each([
     expect(next.getBoundingClientRect().top - section.getBoundingClientRect().bottom).toBe(rhythm.cell);
     if (read.some(part => part === 'code')) {
       expect(
-        output.getBoundingClientRect().top - section.firstElementChild!.getBoundingClientRect().bottom
+        output.getBoundingClientRect().top -
+          section.querySelector('[data-card-section]')!.getBoundingClientRect().bottom
       ).toBe(rhythm.part);
     }
     for (const heading of prose.querySelectorAll('h2, h3')) {

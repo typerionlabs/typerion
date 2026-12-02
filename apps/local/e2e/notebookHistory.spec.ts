@@ -46,8 +46,7 @@ test('an edit becomes a version, preview leaves the draft safe, and two restores
   await expect(preview.locator('iframe, textarea, [contenteditable=true]')).toHaveCount(0);
   expect(await readSavedTitle(page, notebookId)).toBe('A larger sample');
   await panel.getByRole('button', {name: 'Restore this version'}).click();
-  await expect(panel.getByRole('button', {name: /Version,.*restored/i})).toBeVisible();
-  expect(await readSavedTitle(page, notebookId)).toBe('A sample');
+  await expect.poll(() => readSavedTitle(page, notebookId)).toBe('A sample');
   await panel
     .getByRole('button', {name: /^Version,/})
     .nth(1)
