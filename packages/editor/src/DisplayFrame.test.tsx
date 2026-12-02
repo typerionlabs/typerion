@@ -229,7 +229,8 @@ test('an ineligible native record centers pending, never shows its legacy image,
   );
   expect(screen.container.querySelector('img')).toBeNull();
   const status = screen.getByRole('status');
-  await expect.element(status).toHaveTextContent('Loading the view…');
+  await expect.element(status).toHaveAccessibleName('Loading the view…');
+  expect(status.element().textContent).toBe('');
   await expect.element(status).toBeVisible();
   const pending = status.element();
   const figure = screen.container.querySelector('figure')!;

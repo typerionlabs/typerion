@@ -261,7 +261,8 @@ Preview's `ArticleProse` still publishes newly prepared metadata so citations an
 Returning views and figures reuse their remembered height while the sandbox loads at the same column
 width. Live figures without a saved picture draw even below the viewport. Eligible native recordings
 paint their drawing immediately in its intrinsic envelope. Ineligible native charts and waiting views
-share a centered, muted “Loading the view…” state and spinner, delayed by `durations.appearDelay`.
+share a centered, muted spinner, delayed by `durations.appearDelay`. The existing status is named
+“Loading the view…” for assistive technology, with no visible text or additional live region.
 Their reservation remains in place when the result arrives.
 Reduced motion keeps the same pending delay and a still spinner.
 An unknown figure keeps the same action row as it moves between live and deferred state.

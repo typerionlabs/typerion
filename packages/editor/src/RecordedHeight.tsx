@@ -1,5 +1,5 @@
 import type {RecordedCellSizing} from '@typerionlabs/runtime/recording';
-import {PendingLabel} from '@typerionlabs/ui';
+import {Spinner} from '@typerionlabs/ui';
 
 import {css} from '#styled-system/css/index.js';
 
@@ -8,6 +8,12 @@ import {css} from '#styled-system/css/index.js';
  */
 
 export type FrameSizing = NonNullable<RecordedCellSizing['view']>;
+
+/*
+ * Constants.
+ */
+
+const DRAWING_PENDING_LABEL = 'Loading the view…';
 
 /*
  * Components.
@@ -44,8 +50,8 @@ export function RecordedHeight({
 /** A quiet wait inside the result's existing reservation, including when scripts are unavailable. */
 export function DrawingPending() {
   return (
-    <div className={pending} role="status">
-      <PendingLabel status="pending">Loading the view…</PendingLabel>
+    <div className={pending} role="status" aria-label={DRAWING_PENDING_LABEL}>
+      <Spinner />
     </div>
   );
 }
