@@ -59,6 +59,46 @@ const OUTPUTS: readonly {
  * Tests.
  */
 
+test.each([
+  {name: 'code-visible', read: ['code', 'output'], markedLine: undefined, label: 'shown'},
+  {name: 'output-only', read: ['output'], markedLine: undefined, label: 'hidden'},
+  {name: 'linked-definition', read: ['output'], markedLine: 1, label: 'shown'}
+] as const)('a $name reader shows its language only with its source', async ({read, markedLine, label}) => {
+  const runtime = idleRuntime();
+  runtime.runs.update(run => ({
+    ...run,
+    cells: new Map([
+      [
+        'answer',
+        {...IDLE_RUN, status: 'finished', completedRevision: 1, exports: [{name: 'answer', preview: '42'}]}
+      ]
+    ])
+  }));
+  const screen = await render(
+    <ol>
+      <ReadCell
+        entry={{
+          id: 'answer',
+          cell: {name: 'answer', language: 'ts', source: 'export const answer = 42;', read: [...read]}
+        }}
+        markedLine={markedLine}
+        prepared={undefined}
+        marks={{citations: new Map(), notes: new Map()}}
+        problems={[]}
+        runtime={runtime}
+      />
+    </ol>
+  );
+  const language = screen.container.querySelector<HTMLElement>('[data-read-language]');
+  if (label === 'shown') {
+    await expect.element(language).toBeVisible();
+    expect(language).toHaveAttribute('aria-hidden', 'true');
+    await expect.element(screen.getByRole('group', {name: /^TypeScript source/})).toBeVisible();
+  } else {
+    expect(language).toBeNull();
+  }
+});
+
 test.each(OUTPUTS)(
   'fresh reader $name has an accessible output name without a caption against its code',
   async ({name, language, result}) => {
@@ -84,7 +124,10 @@ test.each(OUTPUTS)(
     const output = screen.getByRole('region', {name: 'Output of cell plot'}).element();
     await expect.poll(() => output.getBoundingClientRect().height).toBeGreaterThan(0);
     expect(output.querySelector('[data-output-label]')).toBeNull();
-    const code = screen.getByRole('listitem', {name: 'Cell plot'}).element().firstElementChild!;
+    const code = screen
+      .getByRole('listitem', {name: 'Cell plot'})
+      .element()
+      .querySelector('[data-card-section]')!;
     expect(output.getBoundingClientRect().top).toBeGreaterThanOrEqual(code.getBoundingClientRect().bottom);
   }
 );
@@ -211,7 +254,7 @@ test.each([1600, 390])('every reader cell wraps problems inside its code column 
   );
   for (const language of LANGUAGES) {
     const cell = screen.getByRole('listitem', {name: `Cell ${language}`, exact: true}).element();
-    const code = cell.firstElementChild!.getBoundingClientRect();
+    const code = cell.querySelector('[data-card-section]')!.getBoundingClientRect();
     const problems = cell.querySelector<HTMLElement>('[aria-label="Cell problems"]')!;
     const box = problems.getBoundingClientRect();
     expect(box.left).toBe(code.left);
@@ -375,7 +418,7 @@ test.each([1280, 390])('reader value and console cards share the code edges at %
     </ol>
   );
   const cell = screen.getByRole('listitem', {name: 'Cell answer', exact: true}).element();
-  const code = cell.firstElementChild!.getBoundingClientRect();
+  const code = cell.querySelector('[data-card-section]')!.getBoundingClientRect();
   const values = screen.getByRole('treegrid', {name: 'Values of cell answer'});
   const consoleOutput = screen.getByRole('list', {name: 'Console output'});
   await expect.element(values).toBeVisible();
