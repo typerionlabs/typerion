@@ -46,6 +46,7 @@ for (const {name, script} of REFUSING_BROWSERS) {
     await newNotebook.click();
     await expect(newNotebook).toHaveAccessibleDescription(REFUSED);
     await expect(sidebar.getByRole('region', {name: 'Browser'}).getByRole('alert')).toHaveText(REFUSED);
+    await expect(sidebar.getByRole('heading', {name: 'Browser', exact: true})).toHaveCount(0);
 
     await gotoHydrated(page, '/');
     const choosing = page.waitForEvent('filechooser');
