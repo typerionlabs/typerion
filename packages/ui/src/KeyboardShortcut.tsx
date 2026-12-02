@@ -1,7 +1,8 @@
 import {formatForDisplay} from '@tanstack/react-hotkeys';
 import type {FormatDisplayOptions, HotkeyChord} from '@tanstack/react-hotkeys';
 
-import {readKeyboardPlatform} from '#/keyboardPlatform.ts';
+import type {KeyboardPlatform} from '#/keyboardPlatform.ts';
+import {useKeyboardPlatform} from '#/KeyboardPlatformProvider.tsx';
 import {css, cx} from '#styled-system/css/index.js';
 
 /*
@@ -20,7 +21,12 @@ const DISPLAY_OPTIONS = {
 
 /** Platform-formatted key content, including its spoken text. */
 export function KeyboardShortcut({shortcut, className}: {shortcut: HotkeyChord; className?: string}) {
-  return <span className={cx(css({whiteSpace: 'nowrap'}), className)}>{computeShortcutText(shortcut)}</span>;
+  const platform = useKeyboardPlatform();
+  return (
+    <span className={cx(css({whiteSpace: 'nowrap'}), className)}>
+      {computeShortcutText(shortcut, platform)}
+    </span>
+  );
 }
 
 /*
@@ -28,8 +34,7 @@ export function KeyboardShortcut({shortcut, className}: {shortcut: HotkeyChord; 
  */
 
 /** `hotkey` as this computer writes it, such as ⌘B on a Mac and Ctrl+B elsewhere. */
-function computeShortcutText(hotkey: HotkeyChord): string {
-  const platform = readKeyboardPlatform();
+function computeShortcutText(hotkey: HotkeyChord, platform: KeyboardPlatform): string {
   const options = platform === 'mac' ? DISPLAY_OPTIONS.mac : DISPLAY_OPTIONS.other;
   return formatForDisplay(hotkey, {...options, platform});
 }

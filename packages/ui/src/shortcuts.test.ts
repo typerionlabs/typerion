@@ -7,14 +7,20 @@ import {computeAriaShortcuts} from '#/shortcuts.ts';
  * Tests.
  */
 
-test.each<{shortcut: HotkeyChord | undefined; expected: string | undefined}>([
-  {shortcut: undefined, expected: undefined},
-  {shortcut: 'Mod+B', expected: 'Meta+B Control+B'},
-  {shortcut: 'Mod+Shift+Enter', expected: 'Shift+Meta+Enter Control+Shift+Enter'},
-  {shortcut: 'Alt+Shift+ArrowDown', expected: 'Alt+Shift+ArrowDown'},
-  {shortcut: 'Control+Alt+Shift+Meta+K', expected: 'Control+Alt+Shift+Meta+K'},
-  {shortcut: 'Escape', expected: 'Escape'},
-  {shortcut: 'Mod+[KeyQ]', expected: 'Meta+[KeyQ] Control+[KeyQ]'}
-])('names $shortcut for both keyboard platforms without duplicate chords', ({shortcut, expected}) => {
-  expect(computeAriaShortcuts(shortcut)).toBe(expected);
+test.each([
+  {shortcut: undefined, mac: undefined, other: undefined},
+  {shortcut: 'Mod+B', mac: 'Meta+B', other: 'Control+B'},
+  {shortcut: 'Mod+Shift+Enter', mac: 'Shift+Meta+Enter', other: 'Control+Shift+Enter'},
+  {shortcut: 'Alt+Shift+ArrowDown', mac: 'Alt+Shift+ArrowDown', other: 'Alt+Shift+ArrowDown'},
+  {shortcut: 'Control+Alt+Shift+Meta+K', mac: 'Control+Alt+Shift+Meta+K', other: 'Control+Alt+Shift+Meta+K'},
+  {shortcut: 'Escape', mac: 'Escape', other: 'Escape'},
+  {shortcut: 'Mod+[KeyQ]', mac: 'Meta+[KeyQ]', other: 'Control+[KeyQ]'}
+] satisfies readonly {
+  shortcut: HotkeyChord | undefined;
+  mac: string | undefined;
+  other: string | undefined;
+}[])('names only the accepted platform binding for $shortcut', ({shortcut, mac, other}) => {
+  expect(computeAriaShortcuts(shortcut, 'mac')).toBe(mac);
+  expect(computeAriaShortcuts(shortcut, 'windows')).toBe(other);
+  expect(computeAriaShortcuts(shortcut, 'linux')).toBe(other);
 });

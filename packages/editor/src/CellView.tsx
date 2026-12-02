@@ -29,7 +29,7 @@ import {computeCellStatus} from '#/cellStatus.ts';
 import type {CellStatus} from '#/cellStatus.ts';
 import {computeChangeMarkName} from '#/changeMarks.ts';
 import {DiagnosticText} from '#/DiagnosticText.tsx';
-import {computeRunHint} from '#/EditorKeyboardHint.tsx';
+import {RunHint} from '#/EditorKeyboardHint.tsx';
 import {useCellAnchor} from '#/lib/cellAnchor.ts';
 import {HELD_OUTPUT, heldOutputStyles} from '#/lib/controlAnchors.ts';
 import {HEADER_WORD} from '#/lib/headerText.ts';
@@ -765,7 +765,7 @@ function CellOutput({
   if (run.status === 'idle' && run.error === undefined) {
     return (
       <OutputBody emptyOutput={emptyOutput}>
-        <EmptyOutputHint visibility={emptyOutput} text={computeRunHint()} />
+        <EmptyOutputHint visibility={emptyOutput} text={<RunHint />} />
       </OutputBody>
     );
   }
@@ -806,7 +806,7 @@ function OutputBody({emptyOutput, children}: {emptyOutput: EmptyOutput; children
     <div className={outputSlot} {...HELD_OUTPUT}>
       {emptyOutput === 'shown' && (
         <p className={emptyOutputMeasure} aria-hidden="true">
-          {computeRunHint()}
+          <RunHint />
         </p>
       )}
       <div className={outputBody}>{children}</div>
@@ -856,7 +856,7 @@ function RunExports({
 }
 
 /** Shows an empty result's current hint without changing its reserved space. */
-function EmptyOutputHint({text, visibility = 'shown'}: {text?: string; visibility?: EmptyOutput}) {
+function EmptyOutputHint({text, visibility = 'shown'}: {text?: ReactNode; visibility?: EmptyOutput}) {
   if (visibility === 'hidden') {
     return undefined;
   }

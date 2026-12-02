@@ -17,6 +17,7 @@ import type {
 import {checkGlyph} from '#/glyphs.tsx';
 import {Icon} from '#/Icon.tsx';
 import type {Glyph} from '#/Icon.tsx';
+import {useKeyboardPlatform} from '#/KeyboardPlatformProvider.tsx';
 import {MenuSectionFace} from '#/MenuSectionFace.tsx';
 import type {MenuSectionFaceProps} from '#/MenuSectionFace.tsx';
 import {useWhenSheetEntered} from '#/sheetEntry.ts';
@@ -97,6 +98,7 @@ export function MenuItem<T extends object>({
   children,
   ...props
 }: MenuItemProps<T>) {
+  const platform = useKeyboardPlatform();
   const classes = menu({tone, labelOverflow});
   const tag = props.href === undefined ? 'div' : 'a';
   return (
@@ -110,7 +112,7 @@ export function MenuItem<T extends object>({
           : itemProps =>
               createElement(tag, {
                 ...itemProps,
-                'aria-keyshortcuts': computeAriaShortcuts(shortcut)
+                'aria-keyshortcuts': computeAriaShortcuts(shortcut, platform)
               })
       }
     >

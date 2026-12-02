@@ -732,7 +732,7 @@ Enable zoom and pan through the chart library: Vega-Lite uses `bind: 'scales'`, 
 `.interactive()`, and Matplotlib uses `zoom=True`.
 Matplotlib redraws the figure at the new axis limits.
 
-With a mouse, hold Ctrl or ⌘ and scroll to zoom, then drag to pan.
+With a mouse, hold <kbd>Mod</kbd> and scroll to zoom, then drag to pan.
 On a phone, pinch with two fingers. One finger still scrolls the page.
 With the chart focused, use + or − to zoom and 0 to reset.
 

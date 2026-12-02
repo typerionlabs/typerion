@@ -1,7 +1,9 @@
 # Text and diagrams
 
 A text cell is Markdown: headings, emphasis, links, lists and code. It has no imports. Raw HTML shows as
-text.
+text, except key notation.
+
+Write `<kbd>Mod</kbd>+<kbd>Enter</kbd>` for ⌘/Ctrl+Enter, or `<kbd>Enter</kbd>` for a plain key.
 
 Write about what the reader sees on the page. The reader never sees the conversation that made the
 notebook, or a screenshot of it.

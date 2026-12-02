@@ -122,6 +122,31 @@ export default defineConfig({
     '.light': {colorScheme: 'light'},
     '.dark': {colorScheme: 'dark'},
     'code, pre': {fontFamily: 'code'},
+    '[data-modifier-key]': {
+      display: 'inline-grid',
+      verticalAlign: 'baseline',
+      whiteSpace: 'nowrap',
+      textAlign: 'center'
+    },
+    '[data-modifier-key] > span': {gridArea: '1 / 1', visibility: 'hidden'},
+    ':root:not([data-keyboard-platform="mac"]) [data-modifier-key] > [data-keyboard="other"]': {
+      visibility: 'inherit'
+    },
+    ':root[data-keyboard-platform="mac"] [data-modifier-key] > [data-keyboard="mac"]': {
+      visibility: 'inherit'
+    },
+    kbd: {
+      fontFamily: 'code',
+      fontSize: 'inherit',
+      color: 'code.text',
+      background: 'code.bg',
+      paddingInline: 'chip.inline',
+      borderWidth: 'control',
+      borderStyle: 'solid',
+      borderColor: 'border',
+      borderRadius: 'row',
+      whiteSpace: 'nowrap'
+    },
     // Text the server wrote in its locale keeps its box but doesn't show while the reader's differs,
     // until it's written again in theirs. A box the reader is typing in shows what they type.
     'html[data-locale-pending] [data-locale="en-US"]:not(:focus)': {

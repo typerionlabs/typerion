@@ -102,7 +102,7 @@ ${cell.register.answer.waitClause}. One more customer an hour ${cell.register.an
 ${cell.register.answer.oneMoreClause}.
 
 Choose **Edit a copy**, change `MINUTES_PER_CUSTOMER` to `1.8`, twelve seconds faster
-at the register, and press ⌘ Enter (Ctrl Enter on Windows and Linux). The wait drops from 18 minutes to
+at the register, and press <kbd>Mod</kbd>+<kbd>Enter</kbd>. The wait drops from 18 minutes to
 8.
 
 <!-- cell further -->

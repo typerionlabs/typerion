@@ -93,7 +93,7 @@ test('options shown as icons are squares, each named, and a hover shows the name
   }
   await expect
     .element(screen.getByRole('radiogroup', {name: 'Mode'}))
-    .toHaveAttribute('aria-keyshortcuts', 'Meta+E Control+E');
+    .toHaveAttribute('aria-keyshortcuts', readKeyboardPlatform() === 'mac' ? 'Meta+E' : 'Control+E');
 });
 
 test('both mode icons keep their names and tooltips on keyboard focus without selecting', async () => {

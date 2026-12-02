@@ -7,6 +7,7 @@ import type {ButtonLook} from '#/Button.tsx';
 import {EarlyButton} from '#/EarlyButton.tsx';
 import {Icon} from '#/Icon.tsx';
 import type {Glyph} from '#/Icon.tsx';
+import {useKeyboardPlatform} from '#/KeyboardPlatformProvider.tsx';
 import {computeAriaShortcuts} from '#/shortcuts.ts';
 import {Tooltip} from '#/Tooltip.tsx';
 import {cx} from '#styled-system/css/index.js';
@@ -122,6 +123,7 @@ export function NativeIconButtonFace({
   as: typeof EarlyButton | 'button';
   onPress?: () => void;
 }) {
+  const platform = useKeyboardPlatform();
   return (
     <Tooltip label={label} shortcut={shortcut}>
       {/* Told when its button can't take focus, which it otherwise expects of it. */}
@@ -135,7 +137,7 @@ export function NativeIconButtonFace({
           onClick={onPress}
           disabled={isDisabled}
           aria-label={label}
-          aria-keyshortcuts={computeAriaShortcuts(shortcut)}
+          aria-keyshortcuts={computeAriaShortcuts(shortcut, platform)}
         >
           <Icon glyph={glyph} />
         </IconFace>

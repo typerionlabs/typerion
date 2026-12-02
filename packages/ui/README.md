@@ -65,12 +65,16 @@ normally. Escape closes the overlay and returns focus to its opener.
 
 ## Keyboard shortcuts
 
-`KeyboardShortcut` and editor run hints use `readKeyboardPlatform` from
-`@typerionlabs/ui/keyboard-platform`. Pass its result as the `platform` option when registering
-TanStack hotkeys or parsing frame shortcuts. The helper matches CodeMirror's `Mod` resolution:
-`navigator.platform` selects Mac or Windows, with Safari's mobile and touch signals selecting iOS.
-A Mac user agent alone does not select Command on a Linux browser. Keep this plain helper safe to
-embed in the pre-hydration sidebar script and load in sandbox frames without UI components.
+`readKeyboardPlatform` from `@typerionlabs/ui/keyboard-platform` resolves both browsers and requests.
+Browsers follow CodeMirror's `Mod` resolution. Requests prefer `Sec-CH-UA-Platform`, then the
+User-Agent, and unknown platforms use Control. Pass the result to TanStack hotkeys and frame parsers.
+`readModifierKey` supplies the visible or spoken modifier.
+
+Root loaders pass the request platform through `KeyboardPlatformProvider` and the document's
+`data-keyboard-platform`, so shortcut labels and `aria-keyshortcuts` agree through hydration.
+Static reader HTML uses `ModifierKey`'s overlapping labels, sized for the wider one.
+`KEYBOARD_PLATFORM_SCRIPT` selects that label before paint when no request platform was supplied.
+It changes only the document attribute, never the markup React hydrates.
 
 ## Native press ownership
 

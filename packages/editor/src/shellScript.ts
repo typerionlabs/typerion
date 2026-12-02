@@ -1,7 +1,7 @@
 import {parseHotkey} from '@tanstack/react-hotkeys';
 import {EARLY_PRESS_OWNER_ATTRIBUTE} from '@typerionlabs/ui';
 import {breakpoints} from '@typerionlabs/ui/breakpoints';
-import {readKeyboardPlatform} from '@typerionlabs/ui/keyboard-platform';
+import {KEYBOARD_PLATFORM_SCRIPT, readKeyboardPlatform} from '@typerionlabs/ui/keyboard-platform';
 import {SIDEBAR_WIDTH} from '@typerionlabs/ui/sidebar-sizing';
 
 import {parseSidebarPreference} from '#/lib/sidebarBootstrap.ts';
@@ -68,10 +68,10 @@ export const SIDEBAR_CHROME = {
 } satisfies SidebarConfig;
 
 /** Pins the stored column width before the body paints, independently of client hydration. */
-export const SHELL_HEAD_SCRIPT = `(${restoreSidebarChoice.toString()})(${JSON.stringify(SIDEBAR_CHROME.storageKey)}, "open", ${parseSidebarPreference.toString()}, ${JSON.stringify(SIDEBAR_WIDTH)});`;
+export const SHELL_HEAD_SCRIPT = `${KEYBOARD_PLATFORM_SCRIPT} (${restoreSidebarChoice.toString()})(${JSON.stringify(SIDEBAR_CHROME.storageKey)}, "open", ${parseSidebarPreference.toString()}, ${JSON.stringify(SIDEBAR_WIDTH)});`;
 
 /** A root reader default must not overwrite an app page's choice when head scripts replay at hydration. */
-export const READER_SHELL_HEAD_SCRIPT = `if (!document.documentElement.hasAttribute("data-sidebar-default")) { (${restoreSidebarChoice.toString()})(${JSON.stringify(SIDEBAR_CHROME.storageKey)}, "closed", ${parseSidebarPreference.toString()}, ${JSON.stringify(SIDEBAR_WIDTH)}); }`;
+export const READER_SHELL_HEAD_SCRIPT = `${KEYBOARD_PLATFORM_SCRIPT} if (!document.documentElement.hasAttribute("data-sidebar-default")) { (${restoreSidebarChoice.toString()})(${JSON.stringify(SIDEBAR_CHROME.storageKey)}, "closed", ${parseSidebarPreference.toString()}, ${JSON.stringify(SIDEBAR_WIDTH)}); }`;
 
 /** Runs after the shell markup, before hydration. Theme and citation behavior keep their own owners. */
 export const SHELL_SCRIPT = `(${installSidebar.toString()})(${JSON.stringify(SIDEBAR_CHROME)}, ${checkIsSidebarHotkey.toString()}, ${checkIsSidebarKey.toString()}, ${focusSidebarToggle.toString()}, ${readKeyboardPlatform.toString()});`;

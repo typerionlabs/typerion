@@ -2,6 +2,7 @@ import type {TextMarks} from '@typerionlabs/format/notebook-text';
 import {escapeHtml} from '@typerionlabs/format/text-html';
 import type {MathDrawing, TextValueKey} from '@typerionlabs/format/text-preparation';
 import {computeTextMarkId, computeTextNoteReferenceId} from '@typerionlabs/format/text-targets';
+import {writeModifierKeyHtml} from '@typerionlabs/ui/keyboard-platform';
 
 import {parseIsSafeTextUrl, normalizeTextUrl} from '#/textUrls.ts';
 import {projectTextValues} from '#/textValues.ts';
@@ -44,6 +45,7 @@ export type TextTemplateParts = 'all' | 'notes';
  */
 
 const SLOT_PATTERN = /<!--typerion-slot:(\d+)-->/g;
+const MODIFIER_KEY_HTML = `<kbd>${writeModifierKeyHtml()}</kbd>`;
 const PENDING = '…';
 const NO_MARKS: TextMarks = {citations: new Map(), notes: new Map()};
 const MERMAID_RESERVED_CHARACTER = /["\\\r\n<>&`#%$ﬂ¶]/u;
@@ -122,7 +124,7 @@ export function fillTextTemplate(
   const problemHtml = [...problems]
     .map(problem => `<p class="text-problem" role="status">${escapeHtml(problem)}</p>`)
     .join('');
-  return html + problemHtml;
+  return (html + problemHtml).replaceAll('<kbd data-key="Mod">Mod</kbd>', MODIFIER_KEY_HTML);
 }
 
 /** Applies notebook-wide ids to trusted heading markup, also when preparing a parser-free reader. */
