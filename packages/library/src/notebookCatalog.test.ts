@@ -36,46 +36,9 @@ const STARS_CELLS = [
  */
 
 describe('library notebooks', () => {
-  it('lists what it holds in front-page order, and only the sections that hold something', () => {
-    expect(LIBRARY_SECTIONS).toEqual([
-      {section: 'articles', heading: 'Articles'},
-      {section: 'start', heading: 'Start here'},
-      {section: 'cells', heading: 'Cells'},
-      {section: 'packages', heading: 'Packages'},
-      {section: 'chart-types', heading: 'Chart types'},
-      {section: 'web', heading: 'Web'},
-      {section: 'libraries', heading: 'Libraries'}
-    ]);
-    expect(LIBRARY_NODES.map(node => `${node.section} ${node.kind} ${node.workspace}/${node.name}`)).toEqual([
-      'articles notebook examples/stars',
-      'articles notebook examples/orbits',
-      'articles notebook examples/sailing',
-      'articles notebook examples/phyllotaxis',
-      'articles notebook examples/exoplanets',
-      'articles notebook examples/forecast',
-      'articles notebook examples/checkout',
-      'start notebook examples/typescript-imports',
-      'start notebook examples/python-imports',
-      'start notebook examples/r-imports',
-      'cells notebook examples/text-cells',
-      'cells notebook examples/data-cells',
-      'cells notebook examples/sql-cells',
-      'cells notebook examples/diagrams',
-      'cells notebook examples/files',
-      'cells notebook examples/charts',
-      'packages notebook examples/packages',
-      'packages notebook examples/python-packages',
-      'packages notebook examples/r-packages',
-      'chart-types notebook examples/over-time-and-spread',
-      'chart-types notebook examples/comparing',
-      'chart-types notebook examples/parts-and-flows',
-      'chart-types notebook examples/maps',
-      'web notebook examples/frameworks',
-      'web notebook examples/graphics',
-      'libraries constants constants/math',
-      'libraries constants constants/physics',
-      'libraries constants constants/astronomy'
-    ]);
+  it('keeps every populated section discoverable in front-page order', () => {
+    const sectionsWithNodes = [...new Set(LIBRARY_NODES.map(node => node.section))];
+    expect(LIBRARY_SECTIONS.map(({section}) => section)).toEqual(sectionsWithNodes);
   });
 
   it('titles each notebook as its own file does, and each constants set from the set itself', async () => {

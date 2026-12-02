@@ -1,6 +1,6 @@
 {
   "title": "Astronomical constants",
-  "summary": "Units and nominal solar values astronomy uses, from the IAU's resolutions.",
+  "summary": "Astronomical units and nominal solar values from the IAU’s resolutions.",
   "constants": [
     {
       "name": "ASTRONOMICAL_UNIT",

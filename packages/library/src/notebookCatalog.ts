@@ -18,7 +18,7 @@ const SECTIONS: readonly {readonly section: LibrarySection; readonly heading: st
   {section: 'packages', heading: 'Packages'},
   {section: 'chart-types', heading: 'Chart types'},
   {section: 'web', heading: 'Web'},
-  {section: 'libraries', heading: 'Libraries'}
+  {section: 'libraries', heading: 'Constants'}
 ];
 
 /**
