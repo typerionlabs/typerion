@@ -1,4 +1,5 @@
 import type {CompileProblem, ProblemFix, ProblemSeverity} from '@typerionlabs/compiler';
+import {checkStopsRun} from '@typerionlabs/compiler/run-problems';
 
 /*
  * Types.
@@ -16,6 +17,8 @@ export type CellProblem = {
   readonly code: string | undefined;
   /** Whether a type checker found it, rather than the compiler itself or one of the editor's checks. */
   readonly isTypeError: boolean;
+  /** Keeps the compiler's execution decision when its diagnostic code is omitted from display. */
+  readonly isRunStopping?: boolean;
   /** An incomplete Python statement can settle after the author finishes typing its line. */
   readonly isSyntaxError?: true;
   /** The ways to fix it, each named by its whole title. */
@@ -68,6 +71,7 @@ export function computeCellProblems(
       message: problem.message,
       code: code === undefined ? undefined : `TS${code}`,
       isTypeError: checkIsTypeCheckerCode(problem.code),
+      isRunStopping: checkStopsRun(problem),
       ...(problem.code === 'ty-invalid-syntax' ? {isSyntaxError: true as const} : {})
     };
     return [problem.fixes === undefined ? placed : {...placed, fixes: problem.fixes}];
@@ -83,12 +87,25 @@ export function checkIsTypeCheckerCode(code: string): boolean {
   return TYPE_CHECKER_CODES.some(pattern => pattern.test(code));
 }
 
-/**
- * Whether `problems` keep their cell from running again, which only an error does. A warning never
- * does, and neither does a problem without a severity, which only a prepared reader holds.
- */
-export function checkProblemsStopRun(problems: readonly {readonly severity?: ProblemSeverity}[]): boolean {
-  return problems.some(problem => problem.severity === 'error');
+/** Whether any problem prevents its cell from running again. */
+export function checkProblemsStopRun(
+  problems: readonly Partial<Pick<CellProblem, 'severity' | 'code' | 'isRunStopping'>>[]
+): boolean {
+  return problems.some(checkCellProblemStopsRun);
+}
+
+/** A placed diagnostic retains the compiler's decision, while prose keeps its own diagnostic code. */
+export function checkCellProblemStopsRun(
+  problem: Partial<Pick<CellProblem, 'severity' | 'code' | 'isRunStopping'>>
+): boolean {
+  return problem.isRunStopping ?? checkStopsRun(problem);
+}
+
+/** Older reader builds lack severity and retain their existing diagnostics until rebuilt. */
+export function listReaderProblems<
+  T extends Partial<Pick<CellProblem, 'severity' | 'code' | 'isRunStopping'>>
+>(problems: readonly T[]): readonly T[] {
+  return problems.filter(problem => problem.severity === undefined || checkCellProblemStopsRun(problem));
 }
 
 /** The problems a list names. An unused import is faded in the code, which is all it needs. */

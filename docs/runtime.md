@@ -222,10 +222,11 @@ clip paths cannot change another mode's drawing. The frame identity includes the
 Vega's embed is a block so its inline baseline cannot add an extra font-dependent gap below that
 envelope.
 
-An ineligible native record shows the shared centered “Loading the view…” state after the standard
-150 ms appear delay. Its maximum recorded height, plus an integer-rounding guard, stays reserved after
-live admission. View frames use the same pending component. The shared spinner keeps its reduced-motion
-behavior. Fast results replace the blank reservation before any loading words paint.
+An ineligible native record shows the shared centered spinner after the standard 150 ms appear delay.
+Its status has the accessible name “Loading the view…” without visible text. Its maximum recorded height,
+plus an integer-rounding guard, stays reserved after live admission. View frames use the same pending
+component. Reduced motion keeps the spinner still. Fast results replace the blank reservation before the
+spinner paints.
 
 Every shipped Vega-Lite and Altair record has native admission metadata. The checkout example admits
 its intrinsic drawing. Responsive or unverified examples use the reserved pending state instead of

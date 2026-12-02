@@ -8,7 +8,7 @@ import {ArticleProse} from '#/ArticleProse.tsx';
 import {BlockerName} from '#/BlockerName.tsx';
 import {CellControls} from '#/CellControls.tsx';
 import {CellLanguageLabel} from '#/CellLanguageLabel.tsx';
-import {checkProblemsStopRun} from '#/cellProblems.ts';
+import {checkProblemsStopRun, listReaderProblems} from '#/cellProblems.ts';
 import {
   computeFigure,
   computeViewFrame,
@@ -84,6 +84,7 @@ export function ReadCell({
   const isShown = showsCode || showsOutput;
   const view = computeViewFrame(cell, run, runtime.sandboxOrigin, runtime.runtimeKey, 'loading');
   const canStop = useIsLongRunning(run) && cell.language === 'py';
+  const shownProblems = listReaderProblems(problems);
 
   return (
     <li
@@ -96,7 +97,7 @@ export function ReadCell({
       data-reader-id={id}
     >
       {showsCode && <ReadSource cell={cell} markedLine={markedLine} />}
-      <ReadProblems cellName={cell.name} problems={problems} run={run} fileWait={fileWait} />
+      <ReadProblems cellName={cell.name} problems={shownProblems} run={run} fileWait={fileWait} />
       {view !== undefined && !showsOutput && (
         <OutputBoundary cellName={cell.name} drawnFrom={[runtime.runtimeKey, cell.name]}>
           <div className={hiddenFrame} data-reader-hidden="true" aria-hidden="true" inert>
@@ -281,14 +282,7 @@ function ReadRunResult({
       <ReadFigure run={run}>{figure}</ReadFigure>
       {cell.language !== 'md' && showsValues && run.exports.length > 0 && (
         <div className={paddedSection} {...CARD_SECTION}>
-          <Suspense>
-            <ValueInspector
-              cellName={cell.name}
-              run={run}
-              label={`Values of cell ${cell.name}`}
-              inspection={inspection}
-            />
-          </Suspense>
+          <ReadValues cellName={cell.name} run={run} inspection={inspection} />
         </div>
       )}
       {run.logs.length > 0 && (
@@ -298,6 +292,27 @@ function ReadRunResult({
       )}
     </>
   );
+}
+
+/** Recorded output waits for its inspector before hydration commits the reader. */
+function ReadValues({
+  cellName,
+  run,
+  inspection
+}: {
+  readonly cellName: string;
+  readonly run: CellRun;
+  readonly inspection: ValueInspection;
+}) {
+  const values = (
+    <ValueInspector
+      cellName={cellName}
+      run={run}
+      label={`Values of cell ${cellName}`}
+      inspection={inspection}
+    />
+  );
+  return run.hasRecordedResult ? values : <Suspense>{values}</Suspense>;
 }
 
 function ReadFigure({run, children}: {readonly run: CellRun; readonly children: ReactNode}) {

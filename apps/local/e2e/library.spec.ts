@@ -37,7 +37,7 @@ const HTTP_UNAVAILABLE = 503;
 // An article that reads a live feed reads the answer its record was made from, never the network.
 test.beforeEach(({page}) => replayLibraryFeeds(page));
 
-test('every view in every library article runs and draws', async ({page}) => {
+test('every view and figure in every library article runs and draws', async ({page}) => {
   await gotoHydrated(page, '/');
   const cards = page.getByRole('main').getByRole('link');
   const paths = await cards.evaluateAll(links =>
@@ -58,7 +58,12 @@ test('every view in every library article runs and draws', async ({page}) => {
         .poll(() => view.evaluate(frame => frame.style.getPropertyValue('--view-height')), {timeout: DRAW_MS})
         .not.toBe('');
     }
-    await expect(page.getByText('Loading the view…')).toHaveCount(0);
+    // Deferred charts stay pending until reached, so visit them before checking the whole page.
+    for (const figure of await page.locator('figure[data-display-cell]').all()) {
+      await figure.scrollIntoViewIfNeeded();
+      await expect(figure).toHaveAttribute('data-display-state', 'ready', {timeout: DRAW_MS});
+    }
+    await expect(page.getByRole('status', {name: 'Loading the view…'})).toHaveCount(0);
     drawn.push(...views);
   }
   expect(drawn.length).toBeGreaterThan(0);

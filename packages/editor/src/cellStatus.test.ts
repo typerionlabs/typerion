@@ -107,6 +107,27 @@ test('a data cell names its errors as values that don’t fit, and goes to the f
   });
 });
 
+test('advice uses a quiet notice without hiding a failed run or a stopping error', () => {
+  const advice = {...readError('type checker'), isRunStopping: false};
+  const finished = {...IDLE_RUN, status: 'finished' as const};
+  expect(computeCellStatus([advice], finished, 'unedited', 'py')).toMatchObject({
+    text: '1 notice',
+    tone: 'muted'
+  });
+  expect(computeCellStatus([advice, advice], finished, 'unedited', 'py')).toMatchObject({
+    text: '2 notices',
+    tone: 'muted'
+  });
+  expect(computeCellStatus([advice], {...IDLE_RUN, status: 'failed'}, 'unedited', 'py')).toMatchObject({
+    text: 'Failed',
+    tone: 'error'
+  });
+  expect(computeCellStatus([advice, readError('type checker')], finished, 'unedited', 'py')).toMatchObject({
+    text: '1 type error',
+    tone: 'error'
+  });
+});
+
 /*
  * Helpers.
  */

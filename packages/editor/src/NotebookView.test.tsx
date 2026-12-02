@@ -328,11 +328,13 @@ test('a check the checker never answered offers Check again, a Run checks afresh
 });
 
 test.each([
-  {code: 'ts2322', isEveryErrorATypeError: true},
-  {code: 'formula-unreadable', isEveryErrorATypeError: false}
+  {code: 'ts2322', errorCount: 1, isEveryErrorATypeError: true},
+  {code: 'import-from-below', errorCount: 1, isEveryErrorATypeError: false},
+  {code: 'formula-unreadable', errorCount: 0, isEveryErrorATypeError: true},
+  {code: 'ty-invalid-assignment', errorCount: 0, isEveryErrorATypeError: true}
 ])(
-  'a host reads whether every error is a type error, for an error coded $code',
-  async ({code, isEveryErrorATypeError}) => {
+  'a host counts only run-stopping compiler errors for $code',
+  async ({code, errorCount, isEveryErrorATypeError}) => {
     const seen = vi.fn<(check: DraftCheckReadiness) => void>();
     const host: EditorHost = {
       ...createMemoryHost({sandboxOrigin: SANDBOX_ORIGIN}),
@@ -360,7 +362,7 @@ test.each([
 
     await vi.waitFor(() =>
       expect(seen).toHaveBeenLastCalledWith(
-        expect.objectContaining({kind: 'checked', errorCount: 1, isEveryErrorATypeError})
+        expect.objectContaining({kind: 'checked', errorCount, isEveryErrorATypeError})
       )
     );
   }

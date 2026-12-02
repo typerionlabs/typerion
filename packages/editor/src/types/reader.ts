@@ -66,10 +66,11 @@ export type ReaderProblem = {
   /** TypeScript's own code, as `TS2322`, absent for the compiler's own problems. */
   readonly code?: string;
   /**
-   * Present while the notebook can still change. A prepared reader stores none, since its preparation
-   * refuses any problem that stops a run.
+   * Present while the notebook can still change. Preparation omits advisory problems before storing
+   * a reader, so builds need no severity field.
    */
   readonly severity?: ProblemSeverity;
+  readonly isRunStopping?: boolean;
 };
 
 /** A citation in prose as a reader draws it: the source it names and where in that source. */

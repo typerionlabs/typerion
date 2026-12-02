@@ -231,11 +231,10 @@ export type RuntimeHost = {
 };
 
 /**
- * How the sandbox origin stands apart from the app's: on a host of its own, or only at another port of
- * the app's host. An origin's ports share its cookies, so `port` suits only an app that keeps nothing in
- * cookies, such as one served on a single name with no subdomains to give.
+ * How the sandbox stands apart from the app. `cookie-free-port` permits the app's host at another port
+ * only when the app issues no cookies. The host checks `document.cookie` before creating each runtime.
  */
-export type SandboxSeparation = 'host' | 'port';
+export type SandboxSeparation = 'host' | 'cookie-free-port';
 
 /** Whether the sandbox has said it's ready, or has stayed silent past its load time. */
 export type RuntimeLoad = 'loading' | 'ready' | 'unreachable';
@@ -1206,16 +1205,16 @@ function watchRuntimeLoad(onLoadChange: ((load: RuntimeLoad) => void) | undefine
 }
 
 /**
- * The sandbox must be another site's origin to the app. On the app's own origin a cell reaches the
- * app's storage. On the app's host, at another port, it shares the app's cookies, which only
- * `separation: 'port'` accepts. On a subdomain of the app's host, or a parent domain of it, the two
- * can read or set each other's domain cookies.
- * @throws When `sandboxOrigin` is any of them, or isn't an origin.
+ * A separate host keeps notebook code away from the app's storage and cookies. `cookie-free-port`
+ * allows the same host at a different port only while the app has no readable cookies and its server
+ * issues none. Parent and child hosts still share domain cookies, so neither mode accepts them.
+ * @sideEffect Reads the app's cookies when sharing its host.
+ * @throws When the origins share storage or cookies, or `sandboxOrigin` isn't an origin.
  */
 export function checkSandboxOrigin(
   sandboxOrigin: string,
   appOrigin: string,
-  separation: SandboxSeparation
+  separation: SandboxSeparation = 'host'
 ): void {
   const sandboxHost = URL.parse(sandboxOrigin)?.hostname;
   if (sandboxHost === undefined || URL.parse(sandboxOrigin)?.origin !== sandboxOrigin) {
@@ -1230,14 +1229,19 @@ export function checkSandboxOrigin(
   }
   const appUrl = new URL(appOrigin);
   const appHost = appUrl.hostname;
-  // Under `port`, the app's host is taken only at a port of its own, never the app's under another scheme.
+  // A scheme change alone does not give the sandbox a port of its own.
   const isSamePort = readPort(new URL(sandboxOrigin)) === readPort(appUrl);
-  const isHostRefused = sandboxHost === appHost && (separation === 'host' || isSamePort);
+  const isHostRefused = sandboxHost === appHost && (separation !== 'cookie-free-port' || isSamePort);
   const isShared =
     isHostRefused || sandboxHost.endsWith(`.${appHost}`) || appHost.endsWith(`.${sandboxHost}`);
   if (isShared) {
     throw new Error(
       `The sandbox at ${sandboxOrigin} shares the app’s host, ${appHost}, so a cell could reach the app’s storage or cookies. Serve it from a host of its own.`
+    );
+  }
+  if (sandboxHost === appHost && separation === 'cookie-free-port' && document.cookie !== '') {
+    throw new Error(
+      `The app has cookies on ${appHost}. Remove all cookies for ${appHost} before using cookie-free-port sandbox isolation, or serve the sandbox from a host of its own.`
     );
   }
 }

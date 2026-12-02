@@ -140,6 +140,14 @@ test.each([
         <p>Detail 0</p>
       </Dialog>
     );
+    await new Promise(requestAnimationFrame);
+    await Promise.all(
+      screen
+        .getByRole('dialog')
+        .element()
+        .parentElement!.getAnimations()
+        .map(animation => animation.finished)
+    );
     const first = screen.getByText('Detail 0', {exact: true});
     const short = first.element().getBoundingClientRect();
     await screen.rerender(

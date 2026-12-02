@@ -1,4 +1,5 @@
-import type {ReactNode} from 'react';
+import {useEffect, useLayoutEffect, useRef} from 'react';
+import type {ReactNode, RefObject} from 'react';
 import {Dialog as AriaDialog, Heading, Modal, ModalOverlay} from 'react-aria-components';
 
 import {Button} from '#/Button.tsx';
@@ -15,6 +16,8 @@ export type DialogProps = {
   title: string;
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
+  /** Releases a conditional dialog after React Aria removes its exit surface. */
+  onExited?: () => void;
   /** A wider frame for a sidebar and its section. */
   size?: 'standard' | 'sections';
   /** Why the last action failed, said above the buttons. */
@@ -37,7 +40,6 @@ export type AlertDialogProps = Omit<DialogProps, 'actions'> & {
   onAction: () => void;
   /** `danger` for an action that destroys, such as a delete. */
   tone?: 'default' | 'danger';
-  children: ReactNode;
 };
 
 /*
@@ -89,6 +91,7 @@ function DialogFrame({
   title,
   isOpen,
   onOpenChange,
+  onExited,
   size,
   isBusy = false,
   role,
@@ -96,6 +99,10 @@ function DialogFrame({
   problem,
   children
 }: DialogProps & {role: 'dialog' | 'alertdialog'}) {
+  const lifecycle = useRef({isOpen, onExited});
+  useLayoutEffect(() => {
+    lifecycle.current = {isOpen, onExited};
+  }, [isOpen, onExited]);
   const classes = dialog({size});
   return (
     <ModalOverlay
@@ -105,7 +112,7 @@ function DialogFrame({
       isDismissable={!isBusy}
       isKeyboardDismissDisabled={isBusy}
     >
-      <Modal className={classes.modal}>
+      <Modal className={classes.modal} inert={!isOpen}>
         <AriaDialog
           className={classes.dialog}
           role={role}
@@ -128,10 +135,28 @@ function DialogFrame({
             {problem !== undefined && <Problem problem={problem} />}
           </div>
           {actions !== undefined && <div className={classes.actions}>{actions}</div>}
+          {onExited !== undefined && <DialogExitObserver lifecycle={lifecycle} />}
         </AriaDialog>
       </Modal>
     </ModalOverlay>
   );
+}
+
+function DialogExitObserver({
+  lifecycle
+}: {
+  lifecycle: RefObject<{isOpen: boolean; onExited: (() => void) | undefined}>;
+}) {
+  useEffect(
+    () => () => {
+      const {isOpen, onExited} = lifecycle.current;
+      if (!isOpen) {
+        onExited?.();
+      }
+    },
+    [lifecycle]
+  );
+  return undefined;
 }
 
 function Problem({problem}: {problem: string}) {

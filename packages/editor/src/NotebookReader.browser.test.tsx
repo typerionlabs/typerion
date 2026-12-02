@@ -543,8 +543,7 @@ test(
     await expect
       .element(screen.getByText('Skipped because cell failing did not finish.'), {timeout: LOAD_TIMEOUT_MS})
       .toBeVisible();
-    expect(screen.getByText('Loading the view…').query()).toBeNull();
-    expect(screen.getByRole('status').filter({hasText: 'Loading'}).query()).toBeNull();
+    expect(screen.getByRole('status', {name: 'Loading the view…'}).query()).toBeNull();
   },
   TEST_TIMEOUT_MS
 );

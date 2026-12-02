@@ -106,7 +106,8 @@ export {
   shieldGlyph,
   signOutGlyph,
   unpublishGlyph,
-  userGlyph
+  userGlyph,
+  windowGlyph
 } from '#/deferredGlyphs.tsx';
 export {blueskyGlyph, hackerNewsGlyph, redditGlyph, xLogoGlyph} from '#/socialGlyphs.tsx';
 export {HYDRATING_ATTRIBUTE} from '#/hydratingMark.ts';
@@ -169,6 +170,7 @@ export {IconSegmentedControl} from '#/IconSegmentedControl.tsx';
 export type {IconSegmentedControlProps} from '#/IconSegmentedControl.tsx';
 export {Sheet} from '#/Sheet.tsx';
 export type {SheetProps} from '#/Sheet.tsx';
+export {useDialogPresence} from '#/useDialogPresence.ts';
 export {SidePanel, useIsSidePanelSheet} from '#/SidePanel.tsx';
 export type {SidePanelProps} from '#/SidePanel.tsx';
 export {Skeleton} from '#/Skeleton.tsx';

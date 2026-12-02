@@ -85,7 +85,7 @@ test('a lost view stops claiming to load while its body is held idle', async () 
       'loading'
     );
   const screen = await render(draw({...IDLE_RUN, status: 'running'}));
-  await expect.element(screen.getByText('Loading the view…')).toBeVisible();
+  await expect.element(screen.getByRole('status', {name: 'Loading the view…'})).toBeVisible();
   await screen.rerender(draw({...IDLE_RUN, error: 'The frame stopped answering.'}));
-  await expect.element(screen.getByText('Loading the view…')).not.toBeInTheDocument();
+  await expect.element(screen.getByRole('status', {name: 'Loading the view…'})).not.toBeInTheDocument();
 });

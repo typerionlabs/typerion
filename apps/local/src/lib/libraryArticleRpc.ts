@@ -57,11 +57,12 @@ const readArticle = createServerFn({method: 'GET'})
       return undefined;
     }
     const {libraryArticles} = await import('#/server/libraryArticles.ts');
+    const {computeAppRequestUrl} = await import('#/server/requestUrl.ts');
     const article = await libraryArticles.read(data.workspace, data.name);
     if (article === undefined) {
       return undefined;
     }
-    const appUrl = new URL(getRequest().url);
+    const appUrl = computeAppRequestUrl(getRequest().url);
     const sandboxOrigin = computeSandboxOrigin(`${data.workspace}-${data.name}`, appUrl);
     const {readLibraryPreviewCard} = await import('@typerionlabs/library');
     const card = readLibraryPreviewCard({workspace: data.workspace, name: data.name, title: article.title});

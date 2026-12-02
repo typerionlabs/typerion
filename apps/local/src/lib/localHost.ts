@@ -4,6 +4,7 @@ import type {EditorHost} from '@typerionlabs/editor/app';
 import {computePageTitle} from '@typerionlabs/editor/page-title';
 import {createLibraryResolver, LIBRARY_NODES, searchLibraryNodes} from '@typerionlabs/library';
 import {parsePackageStores} from '@typerionlabs/runtime/package-stores';
+import {windowGlyph} from '@typerionlabs/ui';
 import * as v from 'valibot';
 
 import {computeSandboxOrigin} from '#/lib/origins.ts';
@@ -19,6 +20,8 @@ const originSchema = v.pipe(
     'It must be an origin, such as http://runtime.localhost:5392.'
   )
 );
+
+const sandboxSeparationSchema = v.optional(v.picklist(['host', 'cookie-free-port']), 'host');
 
 /*
  * Hooks.
@@ -42,9 +45,22 @@ function useHash(): string {
  * server-renders.
  */
 export function createLocalHost(navigate: EditorHost['navigate']): EditorHost {
+  const store = createBrowserStore();
+  const edit = (id: string) => `/drafts/${id}/edit`;
   return {
-    store: createBrowserStore(),
-    paths: {home: '/', edit: id => `/drafts/${id}/edit`, node: readLibraryPath},
+    store,
+    notebookGroups: [
+      {
+        key: 'browser',
+        label: 'Browser',
+        glyph: windowGlyph,
+        store,
+        edit,
+        ownerKey: undefined,
+        hideWhenEmpty: true
+      }
+    ],
+    paths: {home: '/', edit, node: readLibraryPath},
     navigate,
     usePathname,
     useHash,
@@ -55,11 +71,22 @@ export function createLocalHost(navigate: EditorHost['navigate']): EditorHost {
     },
     Script: ScriptOnce,
     sandboxOrigin: notebookId => computeSandboxOrigin(notebookId, new URL(window.location.href)),
+    sandboxSeparation: readSandboxSeparation(),
     packageStores: readPackageStores(),
     runtimeFilesOrigin: readRuntimeFilesOrigin(),
     resolve: createLibraryResolver(),
     searchImportableNodes: async query => searchLibraryNodes(LIBRARY_NODES, query)
   };
+}
+
+/** @throws When `VITE_SANDBOX_SEPARATION` names an unsupported isolation mode. */
+function readSandboxSeparation(): EditorHost['sandboxSeparation'] {
+  const setting = import.meta.env.VITE_SANDBOX_SEPARATION;
+  const parsed = v.safeParse(sandboxSeparationSchema, setting === '' ? undefined : setting);
+  if (!parsed.success) {
+    throw new Error(`VITE_SANDBOX_SEPARATION can't be used: ${parsed.issues[0].message}`);
+  }
+  return parsed.output;
 }
 
 /**

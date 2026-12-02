@@ -309,17 +309,24 @@ Sidebar stability cases hold the Michroma URL, including preloads, before checki
 ## Dev server
 
 `bun run dev` serves the local app at `http://127.0.0.1:5380`, on this machine only.
-Each notebook runs on a host of its own, `<id>.localhost:5381`. A different port on the app's host
-does not isolate cookies.
+Each notebook keeps its own sandbox host, `<id>.localhost:5381`.
 
-`bun run dev:tailscale`, or `bun run dev --tailscale`, fails before building or opening listeners.
-The current proxy serves only the device's one MagicDNS name, so it cannot isolate the sandbox.
-Use `bun run dev` locally.
+`bun run dev:tailscale`, or `bun run dev --tailscale`, also serves the app at
+`https://mac.tail1234.ts.net:5380` and its sandboxes at `https://mac.tail1234.ts.net:5381`.
+The proxies bind only to the Tailscale addresses and use the device's Tailscale HTTPS certificate.
+If certificates are unavailable, the command reports its HTTP fallback, which lacks secure browser APIs.
+It does not change Tailscale or network settings.
 
-Tailnet development needs a separately provisioned HTTPS sandbox hostname.
-[Tailscale Services](https://tailscale.com/docs/features/tailscale-services) can provide a separate
-MagicDNS name and certificate, but require Tailscale 1.86 or later, a tagged service host, a service
-definition and admin approval. The dev command does not provision or configure Services.
+The local app has no accounts, issues no cookies, and stores notebooks in origin-scoped browser
+storage. The tailnet launcher sets `VITE_SANDBOX_SEPARATION=cookie-free-port`, which the local host
+passes as `sandboxSeparation`. This explicitly permits its sandbox on the same host at another port.
+Before creating each shared-host runtime, the guard checks `document.cookie` and refuses if any cookie
+is present, naming the host whose cookies to remove. It still refuses the app's own origin, the same
+port under another scheme, and parent or child hosts. Localhost sandbox hosts stay unchanged.
+
+Without that setting, sandbox isolation remains `host`. Hosted apps keep that default because their
+sign-in cookies are host-scoped, not port-scoped. Cookie-free port isolation is not suitable for them,
+including apps that issue HttpOnly cookies, which `document.cookie` cannot inspect.
 
 ## Storybook
 

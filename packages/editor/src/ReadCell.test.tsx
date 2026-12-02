@@ -283,6 +283,11 @@ test.each([
     );
     const output = screen.getByRole('region', {name: 'Output of cell sound'});
     await expect.element(screen.getByRole('treegrid', {name: 'Values of cell sound'})).toBeVisible();
+    if (severity === 'warning') {
+      await expect.element(screen.getByRole('list', {name: 'Cell problems'})).not.toBeInTheDocument();
+    } else {
+      await expect.element(screen.getByRole('list', {name: 'Cell problems'})).toBeVisible();
+    }
     if (description === undefined) {
       await expect.element(output).not.toHaveAccessibleDescription();
     } else {
