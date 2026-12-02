@@ -30,14 +30,17 @@ export type DeferredSidebarProps = {
 export function DeferredShell({
   Sidebar,
   Script,
+  prepareOnMount = false,
   children
 }: {
   Sidebar: ComponentType<DeferredSidebarProps>;
   Script: ComponentType<{children: string}>;
+  /** An app-owned dialog still needs its host when the reader's sidebar stays closed. */
+  prepareOnMount?: boolean;
   children: ReactNode;
 }) {
   const [target, setTarget] = useState<HTMLElement>();
-  const [hasPrepared, setHasPrepared] = useState(false);
+  const [hasPrepared, setHasPrepared] = useState(prepareOnMount);
   const [chrome, setChrome] = useState<ShellChrome>();
   const prepareSidebar = (): void => setHasPrepared(true);
   useIntentPreparation(prepareSidebar);

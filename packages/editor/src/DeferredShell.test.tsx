@@ -98,7 +98,7 @@ test.each(['pointer', 'keyboard'] as const)(
   }
 );
 
-test.each(['hover', 'focus', 'touch', 'idle'] as const)(
+test.each(['hover', 'focus', 'touch', 'idle', 'pending-dialog'] as const)(
   '%s prepares the sidebar without docking it or moving the reader',
   async intent => {
     const previous = {width: window.innerWidth, height: window.innerHeight};
@@ -139,7 +139,7 @@ test.each(['hover', 'focus', 'touch', 'idle'] as const)(
       )
     }));
     const screen = await render(
-      <DeferredShell Sidebar={SidebarContents} Script={Script}>
+      <DeferredShell Sidebar={SidebarContents} Script={Script} prepareOnMount={intent === 'pending-dialog'}>
         <header data-page-bar>
           <SidebarToggle />
         </header>
@@ -156,7 +156,7 @@ test.each(['hover', 'focus', 'touch', 'idle'] as const)(
       trigger.element().focus();
     } else if (intent === 'touch') {
       trigger.element().dispatchEvent(new Event('touchstart', {bubbles: true}));
-    } else {
+    } else if (intent === 'idle') {
       await vi.waitFor(() => expect(idle.run).toBeDefined());
       idle.run!({didTimeout: false, timeRemaining: () => 50});
     }
