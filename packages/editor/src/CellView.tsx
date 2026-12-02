@@ -535,9 +535,8 @@ function RunAction({
 }
 
 /**
- * Run, as wide as its widest label, so the header holds still from loading to ready. It waits for the
- * page to hydrate and the runtime to say it's ready. On a phone it is its icon alone, which its tooltip
- * names, as an icon button's is.
+ * Run waits for hydration and the runtime while keeping its label and icon slot in place. On a phone
+ * it is its icon alone, which its tooltip names, as an icon button's is.
  */
 function RunButton({
   cellName,
@@ -552,17 +551,9 @@ function RunButton({
   const isReady = useRuntimeLoad() === 'ready';
   const canRun = isHydrated && isReady;
   const name = `Run cell ${cellName}`;
-  const accessibleName = canRun ? name : `${name}, loading`;
   return (
-    <Tooltip label={accessibleName} isDisabled={!isNarrow}>
-      <Button
-        size="sm"
-        isPending={!canRun}
-        pendingLabel={<span className={phoneHidden}>Loading…</span>}
-        onPress={onRun}
-        aria-label={accessibleName}
-        className={runButton}
-      >
+    <Tooltip label={name} isDisabled={!isNarrow}>
+      <Button size="sm" isPending={!canRun} onPress={onRun} aria-label={name} className={runButton}>
         <Icon glyph={playGlyph} size="label" />
         <span className={phoneHidden}>Run</span>
       </Button>

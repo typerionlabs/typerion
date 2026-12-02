@@ -350,7 +350,7 @@ test('a Run button with no runtime load around it says what it needs', () => {
   );
 });
 
-test('Run waits, named as loading, until the runtime says it is ready', async () => {
+test('Run keeps its name and marks itself busy until the runtime is ready', async () => {
   const runs = createRunStore();
   const screen = await renderComponent(
     <RuntimeLoadProvider runs={runs}>
@@ -358,7 +358,9 @@ test('Run waits, named as loading, until the runtime says it is ready', async ()
     </RuntimeLoadProvider>
   );
 
-  await expect.element(screen.getByRole('button', {name: 'Run cell running, loading'})).toBeDisabled();
+  const run = screen.getByRole('button', {name: 'Run cell running', exact: true});
+  await expect.element(run).toBeDisabled();
+  await expect.element(run).toHaveAttribute('aria-busy', 'true');
   runs.update(run => applyRuntimeLoad(run, 'ready'));
 
   await expect.element(screen.getByRole('button', {name: 'Run cell running', exact: true})).toBeEnabled();

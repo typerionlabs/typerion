@@ -34,6 +34,8 @@ type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
 
+export const Pending: Story = {args: {isPending: true}};
+
 /** Every look at both sizes. */
 export const Looks: Story = {
   parameters: {controls: {disable: true}},

@@ -88,12 +88,11 @@ change their markup, geometry or accessible name.
 ## Pending buttons
 
 `Button` and `IconButton` use React Aria's `isPending`: the control stays focusable, ignores presses,
-and announces its named progress. After 150 ms, a centered spinner replaces the visible label or icon
-without changing the button's size. Fast actions keep their label and never flash a spinner.
-Use `pendingLabel` when the words change, such as `Signing in…`. Both labels size the button from the
-start.
-Ordinary labels keep their text and icons in the button's own flex row, including while pending, so
-truncation, wrapping and caller-owned alignment keep the same layout.
+and retains its accessible name. `aria-busy` marks the work while React Aria announces the transition.
+After 150 ms, a spinner replaces each icon in its existing SVG box. Labels stay visible, so the
+button, label and neighboring controls never move. Fast actions never flash a spinner.
+Label-only buttons keep their label and dim without adding an indicator or reserving extra space.
+Under reduced motion, a button's spinner stays still.
 
 `PendingLabel` takes `status="pending"`, `"complete"` or `"settled"`: a spinner, a decorative check mark
 or its idle `glyph`, all in the same fixed slot. Buttons keep the indicator before the words. Pass a

@@ -5,6 +5,7 @@ import {
   AlertNotice,
   announce,
   Button,
+  checkGlyph,
   Icon,
   PendingLabel,
   resetGlyph,
@@ -121,7 +122,6 @@ export function HistoryPanel({
     }
     setRestoreStatus('pending');
     setProblem(undefined);
-    announce('Restoring version.');
     try {
       await api.save();
       await api.replaceSaved(async expected => {
@@ -259,16 +259,16 @@ function HistoryFooter({
   readonly onRevert: () => void;
 }) {
   return (
-    <footer className={footer} data-history-footer aria-busy={view === 'preview' && status !== 'settled'}>
+    <footer className={footer} data-history-footer>
       {view === 'preview' && (
         <Button
           aria-label="Restore this version"
-          isDisabled={!canRestore || status !== 'settled'}
+          isDisabled={!canRestore || status === 'complete'}
+          isPending={status === 'pending'}
           onPress={onRevert}
         >
-          <PendingLabel status={status} glyph={resetGlyph}>
-            Restore this version
-          </PendingLabel>
+          <Icon glyph={status === 'complete' ? checkGlyph : resetGlyph} size="text" />
+          Restore this version
         </Button>
       )}
     </footer>
