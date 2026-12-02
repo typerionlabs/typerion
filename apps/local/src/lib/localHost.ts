@@ -21,6 +21,8 @@ const originSchema = v.pipe(
   )
 );
 
+const sandboxSeparationSchema = v.optional(v.picklist(['host', 'cookie-free-port']), 'host');
+
 /*
  * Hooks.
  */
@@ -69,11 +71,22 @@ export function createLocalHost(navigate: EditorHost['navigate']): EditorHost {
     },
     Script: ScriptOnce,
     sandboxOrigin: notebookId => computeSandboxOrigin(notebookId, new URL(window.location.href)),
+    sandboxSeparation: readSandboxSeparation(),
     packageStores: readPackageStores(),
     runtimeFilesOrigin: readRuntimeFilesOrigin(),
     resolve: createLibraryResolver(),
     searchImportableNodes: async query => searchLibraryNodes(LIBRARY_NODES, query)
   };
+}
+
+/** @throws When `VITE_SANDBOX_SEPARATION` names an unsupported isolation mode. */
+function readSandboxSeparation(): EditorHost['sandboxSeparation'] {
+  const setting = import.meta.env.VITE_SANDBOX_SEPARATION;
+  const parsed = v.safeParse(sandboxSeparationSchema, setting === '' ? undefined : setting);
+  if (!parsed.success) {
+    throw new Error(`VITE_SANDBOX_SEPARATION can't be used: ${parsed.issues[0].message}`);
+  }
+  return parsed.output;
 }
 
 /**

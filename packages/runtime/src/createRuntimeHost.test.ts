@@ -268,7 +268,7 @@ describe('checkSandboxOrigin', () => {
     ['https://notebooks.typerion.dev', 'a subdomain of the app’s host'],
     ['https://dev', 'a parent domain of the app’s host']
   ])('refuses %s, %s', sandboxOrigin => {
-    expect(() => checkSandboxOrigin(sandboxOrigin, 'https://typerion.dev', 'host')).toThrow(
+    expect(() => checkSandboxOrigin(sandboxOrigin, 'https://typerion.dev')).toThrow(
       /the app’s own origin|shares the app’s host/
     );
   });
@@ -277,19 +277,38 @@ describe('checkSandboxOrigin', () => {
     expect(() => checkSandboxOrigin('https://xtyperion.dev', 'https://typerion.dev', 'host')).not.toThrow();
   });
 
-  test('separation by port allows the app’s host at another port, and still refuses its own origin', () => {
-    const appOrigin = 'https://mac.tail1.ts.net:5380';
-    expect(() => checkSandboxOrigin('https://mac.tail1.ts.net:5381', appOrigin, 'port')).not.toThrow();
-    expect(() => checkSandboxOrigin(appOrigin, appOrigin, 'port')).toThrow('the app’s own origin');
-    expect(() => checkSandboxOrigin('https://sub.mac.tail1.ts.net:5381', appOrigin, 'port')).toThrow(
-      'shares the app’s host'
-    );
-    expect(() => checkSandboxOrigin('http://mac.tail1.ts.net:5380', appOrigin, 'port')).toThrow(
-      'shares the app’s host'
+  test('cookie-free port separation accepts only another port, never shared storage or domain cookies', () => {
+    const appOrigin = 'https://mac.tail1234.ts.net:5380';
+    expect(() =>
+      checkSandboxOrigin('https://mac.tail1234.ts.net:5381', appOrigin, 'cookie-free-port')
+    ).not.toThrow();
+    expect(() => checkSandboxOrigin(appOrigin, appOrigin, 'cookie-free-port')).toThrow(
+      'the app’s own origin'
     );
     expect(() =>
-      checkSandboxOrigin('http://mac.tail1.ts.net', 'https://mac.tail1.ts.net:80', 'port')
+      checkSandboxOrigin('https://sub.mac.tail1234.ts.net:5381', appOrigin, 'cookie-free-port')
     ).toThrow('shares the app’s host');
+    expect(() =>
+      checkSandboxOrigin('http://mac.tail1234.ts.net:5380', appOrigin, 'cookie-free-port')
+    ).toThrow('shares the app’s host');
+    expect(() =>
+      checkSandboxOrigin('http://mac.tail1234.ts.net', 'https://mac.tail1234.ts.net:80', 'cookie-free-port')
+    ).toThrow('shares the app’s host');
+  });
+
+  test('cookie-free port separation refuses an app cookie before creating a sandbox', () => {
+    document.cookie = 'sandbox-isolation-probe=1; Path=/';
+    try {
+      expect(() =>
+        checkSandboxOrigin(
+          'https://mac.tail1234.ts.net:5381',
+          'https://mac.tail1234.ts.net:5380',
+          'cookie-free-port'
+        )
+      ).toThrow(/Remove.*cookies/);
+    } finally {
+      document.cookie = 'sandbox-isolation-probe=; Max-Age=0; Path=/';
+    }
   });
 });
 

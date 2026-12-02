@@ -18,8 +18,7 @@ const EDITORS: readonly Tab<string>[] = [
   {value: 'css', label: 'CSS', panel: <p>Style editor</p>}
 ];
 
-/** Native layout rounds the indicator's offsets to CSS pixels. */
-const TOLERANCE_PX = 1;
+const TOLERANCE_PX = 1 / 64;
 const SLIDE_MS = 150;
 
 /*
@@ -61,7 +60,7 @@ test('a tab chosen before the page hydrates stays chosen, its panel showing', as
   await expect.element(page.getByRole('radio', {name: 'CSS'})).toBeChecked();
   await expect.element(page.getByText('Style editor')).toBeVisible();
   const bar = page.getByRole('radiogroup', {name: 'Editors'}).element();
-  expect(bar.querySelector('[data-tab-indicator]')!.getAnimations()).toEqual([]);
+  expect(bar.querySelector('label:has(input:checked) > [data-tab-indicator]')!.getAnimations()).toEqual([]);
   expect(readIndicatorError(bar)).toBeLessThanOrEqual(TOLERANCE_PX);
 });
 
@@ -110,7 +109,10 @@ test('hover, selection and focus remain distinct in forced colors', async () => 
   const face = html.element().closest('label')!;
   await userEvent.hover(html);
   expect(getComputedStyle(face).outlineStyle).toBe('dotted');
-  const indicator = screen.getByRole('radiogroup').element().querySelector('[data-tab-indicator]')!;
+  const indicator = screen
+    .getByRole('radiogroup')
+    .element()
+    .querySelector('label:has(input:checked) > [data-tab-indicator]')!;
   expect(getComputedStyle(indicator).borderBottomWidth).toBe('2px');
   await userEvent.click(screen.getByText('TypeScript', {exact: true}));
   await userEvent.keyboard('{ArrowRight}');
@@ -149,15 +151,20 @@ test('the native animation clock slides once and ends under the selected tab in 
   });
   const screen = await render(<TabBar label="Editors" tabs={EDITORS} defaultValue="typescript" />);
   const bar = screen.getByRole('radiogroup').element();
-  const indicator = bar.querySelector<HTMLElement>('[data-tab-indicator]')!;
-  expect(indicator.getAnimations()).toEqual([]);
+  const initial = bar.querySelector<HTMLElement>('label:has(input:checked) > [data-tab-indicator]')!;
+  expect(initial.getAnimations()).toEqual([]);
   expect(readIndicatorError(bar)).toBeLessThanOrEqual(TOLERANCE_PX);
-  const start = indicator.getBoundingClientRect().left;
+  const start = initial.getBoundingClientRect().left;
   const box = bar.getBoundingClientRect().toJSON();
   await userEvent.click(screen.getByText('CSS', {exact: true}));
+  const indicator = bar.querySelector<HTMLElement>('label:has(input:checked) > [data-tab-indicator]')!;
   const motions = indicator.getAnimations();
   expect(
-    motions.some(motion => motion instanceof CSSTransition && motion.transitionProperty === 'transform')
+    motions.some(
+      motion =>
+        motion.effect instanceof KeyframeEffect &&
+        motion.effect.getKeyframes().some(frame => frame.transform !== 'none')
+    )
   ).toBe(true);
   for (const motion of motions) {
     motion.pause();
@@ -186,7 +193,7 @@ test('reduced motion jumps and forced colors retain a structural selection mark'
   const screen = await render(<TabBar label="Editors" tabs={EDITORS} defaultValue="typescript" />);
   const bar = screen.getByRole('radiogroup').element();
   await userEvent.click(screen.getByText('CSS', {exact: true}));
-  const indicator = bar.querySelector<HTMLElement>('[data-tab-indicator]')!;
+  const indicator = bar.querySelector<HTMLElement>('label:has(input:checked) > [data-tab-indicator]')!;
   expect(indicator.getAnimations()).toEqual([]);
   expect(readIndicatorError(bar)).toBeLessThanOrEqual(TOLERANCE_PX);
   expect(getComputedStyle(indicator).transitionProperty).toBe('none');
@@ -250,7 +257,9 @@ test('external controlled selection follows its owner, including a refused click
  */
 
 function readIndicatorError(bar: Element): number {
-  const indicator = bar.querySelector('[data-tab-indicator]')!.getBoundingClientRect();
+  const indicator = bar
+    .querySelector('label:has(input:checked) > [data-tab-indicator]')!
+    .getBoundingClientRect();
   const selected = bar.querySelector('input:checked')!.closest('label')!.getBoundingClientRect();
   return Math.max(
     Math.abs(indicator.left - selected.left),

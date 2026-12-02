@@ -174,39 +174,65 @@ const ZOOM_REDRAW: Runtime.ChartRedraw = {
  * Tests.
  */
 
-for (const width of [390, 768, 928]) {
-  test(`a native first drawing keeps its exact envelope through live admission at ${width}px`, async () => {
-    const drawing = createDeferred<Runtime.FigureValue | undefined>();
-    const saved: Runtime.DeferredFigure = {
-      ...DEFERRED,
-      native: NATIVE,
-      image: {hash: 'd'.repeat(64), description: 'Native curve'},
-      imageURL: `data:image/svg+xml,${encodeURIComponent(NATIVE_MARKUP)}`
-    };
-    const screen = await render(
-      <div style={{width}}>
-        <DisplayFrame
-          cellName={`native-${width}`}
-          sandboxOrigin={`http://native.localhost:${SANDBOX_PORT}`}
-          display={saved}
-          sizing={RECORDED_SIZING}
-          picking={undefined}
-          onLoadFigure={() => drawing.promise}
-          renderFoot={() => undefined}
-        />
-      </div>
-    );
-    const figure = screen.container.querySelector('figure')!;
-    const image = screen.container.querySelector('img')!;
-    await vi.waitFor(() => expect(image.naturalWidth).toBe(640));
-    const before = figure.getBoundingClientRect();
-    expect(before.height).toBe(Math.ceil(24 + (Math.min(before.width - 24, 640) * 200) / 640));
-    expect(getComputedStyle(image).objectFit).toBe('scale-down');
-    drawing.resolve(NATIVE_VEGA);
-    await waitForHeight(screen.getByTitle(`Figure of cell native-${width}`));
-    await vi.waitFor(() => expect(screen.container.querySelector('img')).toBeNull());
-    expect(figure.getBoundingClientRect().height).toBe(before.height);
-  });
+for (const width of [320, 390, 768, 1024, 1440]) {
+  test.each(['current', 'changed'] as const)(
+    `a native first drawing keeps its exact envelope through live admission at ${width}px with %s frames`,
+    async frames => {
+      const drawing = createDeferred<Runtime.FigureValue | undefined>();
+      const saved: Runtime.DeferredFigure = {
+        ...DEFERRED,
+        native:
+          frames === 'current'
+            ? NATIVE
+            : {...NATIVE, eligibility: {isEligible: false, reason: 'drawing-mismatch'}},
+        image: {hash: 'd'.repeat(64), description: 'Native curve'},
+        imageURL: `data:image/svg+xml,${encodeURIComponent(NATIVE_MARKUP)}`
+      };
+      const screen = await render(
+        <div style={{width}}>
+          <DisplayFrame
+            cellName={`native-${width}`}
+            sandboxOrigin={`http://native.localhost:${SANDBOX_PORT}`}
+            display={saved}
+            sizing={RECORDED_SIZING}
+            picking={undefined}
+            onLoadFigure={() => drawing.promise}
+            renderFoot={() => undefined}
+          />
+        </div>
+      );
+      const figure = screen.container.querySelector('figure')!;
+      const before = figure.getBoundingClientRect();
+      expect(before.height).toBe(Math.ceil(24 + (Math.min(before.width - 24, 640) * 200) / 640));
+      if (frames === 'current') {
+        const image = screen.container.querySelector('img')!;
+        await vi.waitFor(() => expect(image.naturalWidth).toBe(640));
+      } else {
+        expect(screen.container.querySelector('img')).toBeNull();
+        await expect.element(screen.getByRole('status')).toHaveAccessibleName('Loading the view…');
+      }
+      drawing.resolve(NATIVE_VEGA);
+      await waitForHeight(screen.getByTitle(`Figure of cell native-${width}`));
+      await vi.waitFor(() => expect(screen.container.querySelector('img')).toBeNull());
+      expect(figure.getBoundingClientRect().height).toBe(before.height);
+      await screen.rerender(
+        <div style={{width: 240}}>
+          <DisplayFrame
+            cellName={`native-${width}`}
+            sandboxOrigin={`http://native.localhost:${SANDBOX_PORT}`}
+            display={NATIVE_VEGA}
+            sizing={RECORDED_SIZING}
+            picking={undefined}
+            renderFoot={() => undefined}
+          />
+        </div>
+      );
+      await vi.waitFor(() => {
+        const resized = figure.getBoundingClientRect();
+        expect(resized.height).toBe(Math.ceil(24 + ((resized.width - 24) * 200) / 640));
+      });
+    }
+  );
 }
 
 test('an ineligible native record centers pending, never shows its legacy image, and keeps its box', async () => {
