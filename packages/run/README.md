@@ -116,6 +116,12 @@ The block is best-effort. It doesn't yet cover:
 - **Your data files:** a notebook reads the library's own data, but no file of yours.
 - **Other authors' notebooks:** it imports only the library's notebooks.
 
+## Reader recording
+
+The `./record` producer reads a chart's shipped fonts from inside its display frame. These requests
+retain the supplied browser context's routing policy, including a recorder's restricted network.
+Playwright's `APIRequestContext` bypasses that routing and must not fetch recording assets.
+
 ## Licenses
 
 MIT. The TypeScript checker (tsrs, Apache-2.0) and the Python checker (ty, MIT) ship beside the bundle,

@@ -1,3 +1,9 @@
+import {createHash} from 'node:crypto';
+import {once} from 'node:events';
+import {createServer} from 'node:http';
+
+import {readSandboxFile} from '@typerionlabs/runtime/pages';
+import {CHART_FONT_FACES, CHART_FONT_FAMILY} from '@typerionlabs/runtime/theme';
 import {chromium} from 'playwright-core';
 import {expect, test} from 'vite-plus/test';
 
@@ -98,3 +104,52 @@ test(
   },
   NATIVE_CAPTURE_TIMEOUT_MS
 );
+
+test('native font capture uses the browser’s routed network rather than a direct request', async () => {
+  const server = createServer((_request, response) => response.writeHead(403).end());
+  const listening = once(server, 'listening');
+  server.listen(0, '127.0.0.1');
+  await listening;
+  const address = server.address();
+  if (address === null || typeof address === 'string') {
+    throw new Error('The font fixture did not open a local port.');
+  }
+  const origin = `http://127.0.0.1:${address.port}`;
+  const face = CHART_FONT_FACES[0]!;
+  const font = readSandboxFile(face.path)!;
+  const browser = await chromium.launch({headless: true});
+  try {
+    const page = await browser.newPage();
+    await page.context().route(`${origin}/**`, async route => {
+      if (new URL(route.request().url()).pathname === face.path) {
+        await route.fulfill({contentType: font.contentType, body: font.content});
+        return;
+      }
+      await route.fulfill({
+        contentType: 'text/html',
+        body: `<style>@font-face{font-family:'${CHART_FONT_FAMILY}';font-weight:400;src:url('${face.path}')}</style><div data-display><svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><text x="5" y="30" font-family="${CHART_FONT_FAMILY}" font-weight="400">Route</text></svg></div>`
+      });
+    });
+    await page.goto(origin);
+    await page.evaluate(() => document.fonts.ready);
+    const recorded = await recordNativeDrawing(
+      page,
+      JSON.stringify({...FIXED, width: 'container'}),
+      new Map(),
+      async () => ({frame: page.mainFrame(), description: 'Routed font'})
+    );
+    expect(recorded.native.fonts).toEqual([
+      {
+        family: CHART_FONT_FAMILY,
+        weight: face.weight,
+        hash: createHash('sha256').update(font.content).digest('hex')
+      }
+    ]);
+    expect(recorded.native.eligibility).toEqual({isEligible: false, reason: 'responsive-layout'});
+  } finally {
+    await browser.close();
+    const closed = once(server, 'close');
+    server.close();
+    await closed;
+  }
+});
