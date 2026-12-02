@@ -21,11 +21,10 @@ import {
   readDraftHeading
 } from '#/lib/draftHeading.ts';
 import type {DraftHeading} from '#/lib/draftHeading.ts';
-import {isOwnedNotebookListCache} from '#/lib/notebookList.ts';
-import {watchSnapshotAccess} from '#/lib/notebookList.ts';
 import {PageFrame} from '#/PageFrame.tsx';
 import {pageHeading} from '#/PageHeading.tsx';
 import {computeSaveTimePainterScript, SaveStatus} from '#/SaveStatus.tsx';
+import {isOwnedNotebookListCache, watchSnapshotAccess} from '#/SidebarContents.tsx';
 import type {PageAction} from '#/types/chrome.ts';
 import type {EditorHost, NotebookStore} from '#/types/host.ts';
 import {css} from '#styled-system/css/index.js';
