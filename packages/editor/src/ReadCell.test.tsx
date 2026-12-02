@@ -2,6 +2,7 @@ import '#/index.css';
 import {SWEEP_DELAY_MS} from '@typerionlabs/ui';
 import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
+import {cdp} from 'vitest/browser';
 
 import {idleRuntime} from '#/notebookArticle.fixture.tsx';
 import {ReadCell} from '#/ReadCell.tsx';
@@ -58,6 +59,60 @@ const OUTPUTS: readonly {
 /*
  * Tests.
  */
+
+test.each([
+  {scheme: 'light', contrast: 'no-preference', forced: 'none'},
+  {scheme: 'dark', contrast: 'no-preference', forced: 'none'},
+  {scheme: 'light', contrast: 'more', forced: 'none'},
+  {scheme: 'dark', contrast: 'more', forced: 'none'},
+  {scheme: 'light', contrast: 'no-preference', forced: 'active'}
+])(
+  'the $scheme/$contrast/$forced reader chip has room above and joins its frame',
+  async ({scheme, contrast, forced}) => {
+    const previous = document.documentElement.className;
+    document.documentElement.classList.remove('dark', 'light');
+    await cdp().send('Emulation.setEmulatedMedia', {
+      features: [
+        {name: 'prefers-color-scheme', value: scheme},
+        {name: 'prefers-contrast', value: contrast},
+        {name: 'forced-colors', value: forced}
+      ]
+    });
+    onTestFinished(async () => {
+      document.documentElement.className = previous;
+      await cdp().send('Emulation.setEmulatedMedia', {features: []});
+    });
+    const screen = await render(
+      <ol style={{display: 'flex', flexDirection: 'column', gap: 32}}>
+        <li>Prose above the cell.</li>
+        <ReadCell
+          entry={{
+            id: 'chip',
+            cell: {name: 'chip', language: 'ts', source: 'export const value = 1;', read: ['code']}
+          }}
+          prepared={undefined}
+          marks={{citations: new Map(), notes: new Map()}}
+          problems={[]}
+          runtime={idleRuntime()}
+        />
+      </ol>
+    );
+    const cell = screen.getByRole('listitem', {name: 'Cell chip'}).element();
+    const badge = cell.querySelector('abbr')!;
+    const chip = badge.getBoundingClientRect();
+    const frame = getComputedStyle(cell);
+    const style = getComputedStyle(badge);
+    expect(chip.top - cell.previousElementSibling!.getBoundingClientRect().bottom).toBeGreaterThanOrEqual(24);
+    expect(style.borderTopStyle).toBe('solid');
+    expect(style.borderTopWidth).toBe(frame.borderTopWidth);
+    expect(style.borderLeftWidth).toBe(frame.borderLeftWidth);
+    expect(style.borderTopColor).toBe(frame.borderTopColor);
+    expect(style.borderBottomWidth).toBe('0px');
+    expect(style.borderBottomLeftRadius).toBe('0px');
+    expect(style.borderBottomRightRadius).toBe('0px');
+    expect(chip.bottom).toBe(cell.getBoundingClientRect().top + parseFloat(frame.borderTopWidth));
+  }
+);
 
 test.each([
   {name: 'code-visible', read: ['code', 'output'], markedLine: undefined, label: 'shown'},

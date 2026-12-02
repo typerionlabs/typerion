@@ -35,6 +35,7 @@ const chromeTheme = EditorView.theme({
     fontSize: token.var('fontSizes.code')
   },
   '.cm-scroller': {
+    flexGrow: '1',
     fontFamily: token.var('fonts.code'),
     lineHeight: token.var('lineHeights.code')
   },

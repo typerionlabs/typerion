@@ -1,7 +1,9 @@
 import '#/index.css';
 import {expect, test} from 'vitest';
 import {render} from 'vitest-browser-react';
+import {cdp} from 'vitest/browser';
 
+import {renderTallCell} from '#/cellFill.fixture.tsx';
 import {holdViewport, LONG_CELL_NAME, PHONE_PX, RAN_RUN, renderPhoneHeader} from '#/cellHeader.fixture.tsx';
 import type {CellProblem} from '#/cellProblems.ts';
 import {FIXABLE_PROBLEM, FixableCell} from '#/fixableCell.fixture.tsx';
@@ -37,6 +39,38 @@ const HIT_INSET_PX = 1;
 /*
  * Tests.
  */
+
+test.each(['ts', 'md'] as const)(
+  'a tap below %s source focuses the end without growing the cell',
+  async language => {
+    await holdViewport({width: 1280, height: 900});
+    const {article, body, height, source, view} = await renderTallCell(language);
+    const box = view.contentDOM.getBoundingClientRect();
+    expect(box.bottom).toBe(body.getBoundingClientRect().bottom);
+    expect(article.getBoundingClientRect().height).toBe(height);
+    const targets = [view.contentDOM, ...view.dom.querySelectorAll<HTMLElement>('.cm-gutters')];
+    for (const target of targets) {
+      view.dispatch({selection: {anchor: 0}});
+      view.contentDOM.blur();
+      const targetBox = target.getBoundingClientRect();
+      const frame = window.frameElement?.getBoundingClientRect();
+      const scale = frame === undefined ? 1 : frame.width / window.innerWidth;
+      const point = {
+        x: (frame?.left ?? 0) + (targetBox.left + 2) * scale,
+        y: (frame?.top ?? 0) + (targetBox.bottom - 12) * scale
+      };
+      try {
+        await cdp().send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [point]});
+      } finally {
+        await cdp().send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
+      }
+      await expect.element(view.contentDOM).toHaveFocus();
+      expect(view.state.selection.main.head).toBe(source.length);
+      expect(view.state.selection.main.empty).toBe(true);
+      expect(article.getBoundingClientRect().height).toBe(height);
+    }
+  }
+);
 
 test('on a touch screen a tap on or between stacked fixes lands on the nearer one, never the other', async () => {
   const screen = await render(

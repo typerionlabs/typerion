@@ -477,6 +477,7 @@ const cellSection = css({
   minWidth: 'none',
   scrollMarginTop: '{sizes.cellScrollClearance}',
   '&:has(> [data-read-language])': {
+    marginBlockStart: 'notebook.cells',
     scrollMarginTop: 'calc({sizes.cellScrollClearance} + {spacing.notebook.cells})'
   },
   '&:not([data-reader-section])': {display: 'contents'}
@@ -498,14 +499,23 @@ const cellCard = css({
   [`& :is(${SECTION} ~ ${SECTION}, ${SECTION} ~ * ${SECTION})`]: HAIRLINE
 });
 
-/** Outside the source's clip, without changing the recorded card's height. */
+/** The chip overlaps the frame's top border so its square feet join the same outline. */
 const readLanguage = css({
   position: 'absolute',
   top: 'none',
   left: 'output',
   display: 'flex',
   zIndex: 'lifted',
-  transform: 'translateY(-100%)'
+  transform: 'translateY(-100%)',
+  '& > abbr': {
+    marginRight: 'none',
+    borderWidth: 'control',
+    borderStyle: 'solid',
+    borderColor: 'border',
+    borderBottomWidth: 'none',
+    borderBottomRadius: 'none',
+    _moreContrast: {borderWidth: 'control.more', borderBottomWidth: 'none'}
+  }
 });
 
 /** The code's own background, inside the card's top corners, and its bottom ones when it ends the card. */
