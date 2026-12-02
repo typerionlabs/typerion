@@ -5,6 +5,10 @@ Contributor reference for the behavior of the current implementation. For notebo
 `NotebookReader` accepts `headingLevel` for a notebook embedded under a host's section heading.
 The default stays `h1`. Embedded titles use the smaller shared heading style, on the server and live.
 
+Recorded value inspection joins reader hydration before it commits, rather than replacing values
+with a local loading fallback. Live-only results keep that boundary. Server values and cell nodes
+stay in place while the inspector's code loads.
+
 Visible read-view source uses `CellLanguageLabel`, shared with Edit, for its abbreviation and tooltip.
 The reader's badge is decorative because the code group's accessible name already gives its language.
 The current reader renders the label in its server HTML, including when results come from an older
@@ -167,6 +171,10 @@ Only an error boundary replacing the shell renders a new shell around the error 
 
 `DeferredShell` accepts `prepareHost` for pending host-owned dialogs, including requests after mounting.
 It mounts the deferred host without opening the sidebar, changing geometry or waiting for idle time.
+
+`DeferredShell` also accepts request-rendered `sidebar` contents. It retains those contents until the
+live sidebar supplies its chrome. `AppShell` can render a `sidebarMount` inline when its target is
+absent, so a host server uses the same sidebar rather than a second markup implementation.
 
 The docked column remembers a width from 232 to 420 px, starting at 288 px. Its head script restores
 that width before first paint. `typerion:sidebar` accepts the old `open` and `closed` values at the
