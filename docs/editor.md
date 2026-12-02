@@ -89,7 +89,7 @@ only their visual boxes. Drafts with data cells prepare the grid module before r
 so reloads never swap it for CSV.
 
 Live and cached check-status rows reserve a small action's height, including its touch target on coarse
-pointers. Their text shares the title and cell column's left edge. Check again and Retry runtime can
+pointers. Their text shares the title and cell column's left edge. **Check again** and **Try again** can
 appear without moving the notebook below it, in Edit or Preview. A restored data-grid layout is watched
 through runtime idle, not just checker completion.
 
@@ -455,7 +455,7 @@ Presentation-only changes keep existing output. Changes only to saved package an
 recheck without running cells. A requested package-dependent run uses the updated pins.
 
 A module or pinned chart-script load failure gets one automatic attempt in a fresh runtime.
-A second failure keeps the error and offers Retry runtime. A manual retry starts a new pair of attempts.
+A second failure keeps the error and offers **Try again**. A manual retry starts a new pair of attempts.
 Fresh runtimes restore the latest controls and table picks.
 
 A module graph that stops arriving for 30 seconds counts as a load failure. The watch ends when

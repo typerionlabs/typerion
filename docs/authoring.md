@@ -235,7 +235,7 @@ Chunk size and selection limits are not interpreter or notebook RAM limits.
 
 A chooser created before a body error remains available. A failed or skipped cell with a reachable
 empty chooser shows which cell needs a file and reruns when the choice changes. Its original error
-remains recorded. Retry runtime restores the latest in-memory choices that the current field can
+remains recorded. **Try again** restores the latest in-memory choices that the current field can
 still accept. Saving and reopening a notebook does not save the reader's file bytes.
 
 This native input port covers files only. Python and R do not acquire the other TypeScript controls.
