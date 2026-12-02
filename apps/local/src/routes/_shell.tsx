@@ -1,6 +1,8 @@
 import {createFileRoute, Outlet, useParams} from '@tanstack/react-router';
 import {AppShell} from '@typerionlabs/editor/app';
 
+import {ShellPageError} from '#/PageError.tsx';
+
 /*
  * Components.
  */
@@ -10,7 +12,8 @@ import {AppShell} from '@typerionlabs/editor/app';
  * rather than drawing a new one. The current notebook is the draft the matched page edits, if any.
  */
 export const Route = createFileRoute('/_shell')({
-  component: Shell
+  component: Shell,
+  errorComponent: ShellPageError
 });
 
 function Shell() {

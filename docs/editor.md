@@ -157,6 +157,9 @@ Replaying the reader's root bootstrap during hydration preserves an app page's a
 Phones always start with their temporary drawer closed. Theme stays in the top bar, and page actions
 fold into More actions when the bar narrows.
 
+Local app errors render inside the existing route shell, keeping one sidebar and its actions usable.
+Only an error boundary replacing the shell renders a new shell around the error page.
+
 `DeferredShell` accepts `prepareHost` for pending host-owned dialogs, including requests after mounting.
 It mounts the deferred host without opening the sidebar, changing geometry or waiting for idle time.
 

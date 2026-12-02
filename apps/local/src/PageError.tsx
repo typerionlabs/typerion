@@ -17,9 +17,9 @@ const MODULE_IMPORT_FAILURE =
  */
 
 /**
- * A page that failed as it drew, inside the shell, so one broken page never takes the app down. While the
- * page is being left it shows nothing, since a load the browser stopped isn't the page's failure. A reader
- * who stays, after a download or a cancelled prompt, sees it once they press or type again.
+ * A failed page inside its route's existing shell. While the page is being left it shows nothing,
+ * since a load the browser stopped isn't the page's failure. A reader who stays, after a download or
+ * a cancelled prompt, sees it once they press or type again.
  */
 export function PageError({error}: ErrorComponentProps) {
   const isLeaving = useSyncExternalStore(subscribeLeaving, checkIsLeaving, checkIsNotLeaving);
@@ -33,10 +33,17 @@ export function PageError({error}: ErrorComponentProps) {
   }
   const reason = error instanceof Error ? error.message : String(error);
   return (
+    <PageFrame title="Page error" heading={<PageHeading title="This page couldn’t be shown" lede="" />}>
+      <p className={note}>{reason} Reload the page to try again.</p>
+    </PageFrame>
+  );
+}
+
+/** A boundary replacing the shell must supply it, unlike a failed page inside the shell's outlet. */
+export function ShellPageError(props: ErrorComponentProps) {
+  return (
     <AppShell currentId={undefined}>
-      <PageFrame title="Page error" heading={<PageHeading title="This page couldn’t be shown" lede="" />}>
-        <p className={note}>{reason} Reload the page to try again.</p>
-      </PageFrame>
+      <PageError {...props} />
     </AppShell>
   );
 }

@@ -14,7 +14,7 @@ import {preload} from 'react-dom';
 
 import {LateCodeNotice} from '#/LateCodeNotice.tsx';
 import {SITE_DESCRIPTION} from '#/lib/siteDescription.ts';
-import {PageError} from '#/PageError.tsx';
+import {ShellPageError} from '#/PageError.tsx';
 import {PageNotFound} from '#/PageNotFound.tsx';
 import {readRequestKeyboardPlatform} from '#/server/keyboardPlatform.ts';
 
@@ -51,7 +51,7 @@ export const Route = createRootRouteWithContext<{queryClient: QueryClient; host:
   }),
   component: RootDocument,
   notFoundComponent: RootNotFound,
-  errorComponent: PageError
+  errorComponent: ShellPageError
 });
 
 function RootDocument() {
