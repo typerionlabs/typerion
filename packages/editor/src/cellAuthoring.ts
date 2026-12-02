@@ -13,6 +13,8 @@ import {
   validateCellName
 } from '#/cellNames.ts';
 import {computeCellStarter} from '#/cellStarters.ts';
+import {createEditHistoryGroup} from '#/editHistory.ts';
+import type {EditHistoryGroup} from '#/editHistory.ts';
 import {computeNewCell, rememberCellLanguage} from '#/newNotebook.ts';
 import {
   cellAdded,
@@ -43,7 +45,7 @@ export type AuthoringPage = {
   readonly writeSource: (cellName: string, source: string | undefined) => void;
   /** Moves what the page keeps of a cell, its live text and its editor, to its new name. */
   readonly moveCellName: (from: string, to: string) => void;
-  readonly editCell: (cellName: string, edits: readonly CellEdit[]) => void;
+  readonly editCell: (cellName: string, edits: readonly CellEdit[], history?: EditHistoryGroup) => void;
   /** Whether a cell's check or last run failed. */
   readonly checkIsInError: (cellName: string) => boolean;
   /** Saves and checks the notebook, since its cells changed. */
@@ -165,11 +167,29 @@ export function createCellAuthoring(page: AuthoringPage): NotebookAuthoring {
         const edits = other.id === row.id ? [] : computeCellRenameEdits(cell, from, to);
         return edits.length === 0 ? [] : [{cellName: other.cell.name, edits}];
       });
+      const history = createEditHistoryGroup();
+      history.join({
+        kind: 'external',
+        prepare: direction => {
+          const current = readRows().find(candidate => candidate.id === row.id);
+          const previous = direction === 'undo' ? to : from;
+          const next = direction === 'undo' ? from : to;
+          if (current?.cell.name !== previous || readNames().includes(next)) {
+            return undefined;
+          }
+          return () => {
+            page.moveCellName(previous, next);
+            page.dispatch(cellRenamed({id: row.id, from: previous, to: next}));
+            page.noteCellsChange();
+          };
+        }
+      });
       page.moveCellName(from, to);
       page.dispatch(cellRenamed({id: row.id, from, to}));
       for (const {cellName, edits} of editsByCell) {
-        page.editCell(cellName, edits);
+        page.editCell(cellName, edits, history);
       }
+      page.editCell(to, [], history);
       page.noteCellsChange();
       return undefined;
     },
