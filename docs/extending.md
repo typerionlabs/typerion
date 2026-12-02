@@ -51,8 +51,8 @@ Creation and navigation failures use the existing copy error.
 `LibraryPage.path` accepts the host's header crumb. `PagePath`, exported by both `app` and `reader`,
 draws its parent link and title in the same form as an account notebook. On narrow bars only the
 parent stays visible. The local app links to its home page's Articles and Constants sections.
-`LibraryIndex` sections accept an optional `id` for those anchors. Constants occupy their own catalog
-section, separate from example notebooks.
+`LibraryIndex` sections accept an optional `id` for those anchors and leave the sticky header clear.
+Constants occupy their own catalog section, separate from example notebooks.
 
 `AppShell` owns the sidebar. `PageFrame` owns the page's single main landmark, title and actions.
 Home uses `barTitle="hidden"` to omit the visible bar title while keeping its document title and heading.
