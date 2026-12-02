@@ -26,7 +26,6 @@ export function TabNavigation({
         {links.map(link => (
           <PageLink key={link.href} link={link} currentHref={currentHref} />
         ))}
-        <span className={classes.indicator} aria-hidden="true" data-tab-indicator="" />
       </div>
     </nav>
   );
@@ -44,6 +43,7 @@ function PageLink({link, currentHref}: {link: NavigationLink; currentHref: strin
       className={tabBar().tab}
     >
       {link.label}
+      <span className={tabBar().indicator} aria-hidden="true" data-tab-indicator="" />
     </AriaLink>
   );
 }
