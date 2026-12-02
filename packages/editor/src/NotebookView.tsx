@@ -1317,6 +1317,7 @@ function NotebookPresentation({
       ref={destination}
       className={contentSurface({phase: isPreparing ? 'preparing' : 'shown'})}
       aria-hidden={isPreparing || undefined}
+      inert={isPreparing || undefined}
     >
       <DrawingDestinationProvider isActive={isDestination}>
         {article === undefined ? (
@@ -1600,7 +1601,14 @@ const contentSurface = cva({
   variants: {
     phase: {
       shown: {},
-      preparing: {position: 'absolute', insetInline: 'none', insetBlockStart: 'none', visibility: 'hidden'}
+      // Hidden frames suspend animation callbacks that canvas drawings need before the handoff.
+      preparing: {
+        position: 'absolute',
+        insetInline: 'none',
+        insetBlockStart: 'none',
+        opacity: 'hidden',
+        pointerEvents: 'none'
+      }
     }
   }
 });

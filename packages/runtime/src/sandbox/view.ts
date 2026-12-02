@@ -69,7 +69,7 @@ function observeSize(appOrigin: string, channel: string): void {
   const reportSize = (): void => {
     const height = readSettledHeight(document);
     if (height !== undefined) {
-      const width = document.documentElement.clientWidth;
+      const width = window.innerWidth;
       parent.postMessage(
         {channel, type: 'view-size', width, height, accessibleName: readViewName()},
         appOrigin

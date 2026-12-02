@@ -333,8 +333,10 @@ another cell runs. Execution admission still uses only the cells selected by tha
 The previous presentation stays visible at its settled dimensions while the destination draws at its
 own width. Only the destination owns live frame addresses and accepts size reports. The handoff waits
 for drawings that can move the viewport. Distant and reader-hidden outputs keep their lazy admission.
-Size reports name the viewport width they measured. A frame ignores a report from an obsolete width,
-so even its first accepted measurement fits the destination's reserved box.
+The preparing presentation is transparent and inert rather than visibility-hidden, so its canvas
+animation callbacks can finish before it becomes interactive.
+Size reports name their allocated viewport width, including any scrollbar gutter. A frame ignores a
+report from an obsolete width, so even its first accepted measurement fits the destination's reserved box.
 
 `DataTable` adapts runtime selection descriptors once. Its private `SingleRowSelection` contains the
 current-page radio group. `MultipleRowSelection` contains checkbox rows, range picks and filter-wide

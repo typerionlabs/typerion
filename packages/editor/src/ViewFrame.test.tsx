@@ -269,6 +269,45 @@ test.each([
   TEST_TIMEOUT_MS
 );
 
+test(
+  'a canvas finishes its animation-frame drawing before a mode handoff',
+  async () => {
+    await resizeViewport(DESKTOP_WIDTH);
+    const screen = await renderRunnablePage(`---
+typerion: 1
+title: Canvas handoff
+---
+
+\`\`\`ts {#sketch}
+import {canvas} from 'typerion:view';
+canvas(({context, color}) => {
+  context.fillStyle = color('blue');
+  context.fillRect(20, 20, 200, 80);
+  context.canvas.ownerDocument.querySelector('p')!.textContent = 'Canvas drawn';
+});
+\`\`\`
+
+\`\`\`html {for=sketch}
+<p>Awaiting paint</p>
+<canvas data-view width="240" height="120"></canvas>
+\`\`\`
+`);
+    const frame = screen.getByTitle('View of cell sketch', {exact: true});
+    await expectViewFrameText(frame, 'Canvas drawn');
+    for (const mode of ['Preview', 'Edit', 'Preview']) {
+      await userEvent.click(screen.getByRole('radio', {name: mode, exact: true}));
+      await expectViewFrameText(frame, 'Canvas drawn');
+      const source = screen.getByRole('textbox', {name: 'Source of cell sketch', exact: true});
+      if (mode === 'Preview') {
+        await expect.element(source).not.toBeInTheDocument();
+      } else {
+        await expect.element(source).toBeInTheDocument();
+      }
+    }
+  },
+  TEST_TIMEOUT_MS
+);
+
 test.each([1440, 390])(
   'a retained view redraws through repeated mode switches after another cell runs at %i px',
   async width => {

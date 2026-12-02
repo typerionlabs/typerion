@@ -806,7 +806,7 @@ function checkShouldRedrawForWidth(): boolean {
 function reportSize(): void {
   const settled = readSettledHeight(document);
   const height = settled ?? 0;
-  const width = document.documentElement.clientWidth;
+  const width = window.innerWidth;
   const isPending = state.isPending || settled === undefined;
   const accessibleName = isPending ? undefined : readFigureName();
   window.parent.postMessage(
