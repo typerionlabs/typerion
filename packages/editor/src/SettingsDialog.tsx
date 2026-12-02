@@ -119,7 +119,7 @@ function GeneralSettings({headingLevel: Heading}: {headingLevel: 'h3' | 'h4'}) {
           Appearance
         </Heading>
         <SegmentedControl label="Appearance" options={THEMES} selected={shownTheme} onChange={chooseTheme} />
-        <p className={settingHint}>Until you choose, the page follows your system&apos;s.</p>
+        <p className={settingHint}>Follows your system until you choose.</p>
       </section>
       <section className={section} aria-labelledby={`${hintId}-editor`}>
         <Heading className={sectionHeading} id={`${hintId}-editor`}>
