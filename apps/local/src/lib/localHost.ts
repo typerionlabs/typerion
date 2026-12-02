@@ -55,8 +55,6 @@ export function createLocalHost(navigate: EditorHost['navigate']): EditorHost {
     },
     Script: ScriptOnce,
     sandboxOrigin: notebookId => computeSandboxOrigin(notebookId, new URL(window.location.href)),
-    // The app keeps no cookies, so a sandbox at another port of its tailnet name reaches nothing of it.
-    sandboxSeparation: 'port',
     packageStores: readPackageStores(),
     runtimeFilesOrigin: readRuntimeFilesOrigin(),
     resolve: createLibraryResolver(),

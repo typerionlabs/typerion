@@ -1,15 +1,12 @@
 /*
- * `bun run dev`: builds `ui`'s and the editor's styles and the runtime's sandbox pages, then runs every
- * workspace's dev task. The servers listen on this machine's loopback alone. With `--tailscale`, as
- * `bun run dev:tailscale` passes it, the local app is also served on the tailnet, over HTTPS at this
- * machine's tailnet name, so a phone on the tailnet opens it as a secure page.
+ * `bun run dev` builds styles and runtime sandbox pages, then runs workspace dev tasks on loopback.
+ * Tailnet mode fails before preparation because the device's single hostname cannot isolate cookies.
  */
 
 import {$} from 'bun';
 
-import {DEV_PREPARATION, DEV_SERVERS} from '#/devServers.ts';
+import {checkDevServing, DEV_PREPARATION} from '#/devServers.ts';
 import {REPO_ROOT, superviseDevTasks} from '#/devTasks.ts';
-import {announceWhenAnswering, startTailnet} from '#/tailnet/startTailnet.ts';
 import {parseTailnetArgs} from '#/tailnet/tailnetArgs.ts';
 import {computeServerEnv} from '#/tailnet/tailnetServing.ts';
 
@@ -27,26 +24,17 @@ const ROOT_PACKAGE = 'typerion';
  * Script.
  */
 
-const tailnetChoice = parseTailnetArgs(process.argv.slice(2));
+checkDevServing(parseTailnetArgs(process.argv.slice(2)));
 
 for (const command of DEV_PREPARATION) {
   await $`${command}`.cwd(REPO_ROOT);
 }
 
-const tailnet = await startTailnet(DEV_SERVERS, tailnetChoice);
-
 const supervisor = superviseDevTasks();
-// `--no-cache`, since a cached task sees only the environment its inputs declare, and the app reads
-// its tailnet name from its own. Vite+ leaves `vp dev` uncached already, so this keeps that explicit.
-const devTasks = supervisor.start(
+supervisor.start(
   ['vp', 'run', '--no-cache', '--filter', `!${ROOT_PACKAGE}`, '--parallel', 'dev'],
-  computeServerEnv(process.env, tailnet)
+  computeServerEnv(process.env, undefined)
 );
 
-if (tailnet !== undefined) {
-  void announceWhenAnswering(tailnet, devTasks.exited);
-}
-
 const exitCode = await supervisor.waitForFirstExit();
-await tailnet?.stop();
 process.exit(exitCode);

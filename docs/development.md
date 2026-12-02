@@ -309,25 +309,26 @@ Sidebar stability cases hold the Michroma URL, including preloads, before checki
 ## Dev server
 
 `bun run dev` serves the local app at `http://127.0.0.1:5380`, on this machine only.
-`bun run dev:tailscale`, or `bun run dev --tailscale`, also serves it on your tailnet at
-`https://<machine>.<tailnet>.ts.net:5380`, so a phone on the tailnet can open it. Tailscale must be
-running and signed in. Otherwise the app stays on this machine, and `dev:tailscale` says why.
+Each notebook runs on a host of its own, `<id>.localhost:5381`. A different port on the app's host
+does not isolate cookies.
 
-The servers listen on the loopback only, and a proxy listens on the Tailscale addresses alone, so no
-other network reaches them. The tailnet uses Tailscale's HTTPS certificate, because phones turn off
-browser APIs such as `crypto.subtle` on plain-HTTP pages. If your tailnet has HTTPS certificates
-off, it gets plain HTTP, and `dev:tailscale` says how to turn them on.
+`bun run dev:tailscale`, or `bun run dev --tailscale`, fails before building or opening listeners.
+The current proxy serves only the device's one MagicDNS name, so it cannot isolate the sandbox.
+Use `bun run dev` locally.
 
-On this machine, each notebook runs on its own sandbox origin, `<id>.localhost:5381`. The tailnet has
-one name, so all notebooks there share the sandbox origin at port 5381 on it.
+Tailnet development needs a separately provisioned HTTPS sandbox hostname.
+[Tailscale Services](https://tailscale.com/docs/features/tailscale-services) can provide a separate
+MagicDNS name and certificate, but require Tailscale 1.86 or later, a tagged service host, a service
+definition and admin approval. The dev command does not provision or configure Services.
 
 ## Storybook
 
 `bun run storybook` serves one Storybook at `http://127.0.0.1:6008` that shows the `ui` and editor
 stories together. Each workspace's own Storybook runs beside it, `ui` at port 6006 and the editor at
 6007, and the composed one shows them as refs. `bun run storybook:tailscale`, or
-`bun run storybook --tailscale`, also serves all three on your tailnet, as `dev:tailscale` serves the
-app.
+`bun run storybook --tailscale`, also serves all three on your tailnet through proxies bound only
+to the Tailscale addresses. It uses Tailscale's HTTPS certificate when available and reports when
+it falls back to HTTP. Storybook does not run notebook cells.
 
 The sidebar keeps UI before Editor and sorts entries alphabetically within each group. Stories within
 an entry keep their declaration order. The composed and workspace previews set Storybook's
