@@ -186,7 +186,9 @@ Their raster bounds alone cannot certify an immutable SVG layout.
 boundaries, 320/640 px captures, intermediate widths and fractional widths. Add widths for each
 renderer-specific boundary. Eligibility requires every width in every appearance, nonempty ink and
 agreement at both live stages. Responsive layouts remain ineligible even if finite samples agree.
-The caller must also establish unchanged source, data, controls, frame CSS, fonts and library versions.
+The caller must also establish unchanged source, data, controls, frame CSS, fonts, formatting context
+and library versions. Formatting includes locale and timezone: a fixed-width local-time axis can
+still move its ticks between readers. An explicit UTC scale removes that dependency.
 The guard does not infer those identities or turn matching samples into a proof of arbitrary code.
 
 This contract and guard do not switch the current recorder or reader to native drawings. Pages
