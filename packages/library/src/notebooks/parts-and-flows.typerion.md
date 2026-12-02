@@ -5,14 +5,12 @@ summary: "Choose charts for shares, nested groups, monthly changes and flows bet
 ---
 
 <!-- cell intro -->
-Choose a chart to show shares, nested groups, changes or flows between categories.
-These examples assume you can draw a chart and use a pick, as covered in [Charts](/examples/charts).
+Start with [Charts](/examples/charts) if picks are new to you.
 Click a slice in the first donut to see that weather kind in the SQL table below the three donuts.
 
 The donuts use Vega-Lite in TypeScript, Altair in Python and ggplot2 in R.
 Later examples use Observable Plot or Plotly for their specialized chart types.
-Each passes a library's chart to `chart`.
-Open **Show data** to inspect a chart's rows.
+Open **Show data** to inspect a chart’s rows.
 The other picks are independent.
 
 ## Weather data
@@ -402,7 +400,6 @@ A waterfall follows changes in the monthly mean daily high.
 ### Donut
 
 A donut divides the year into shares by weather kind.
-Count days in each `kind`, then map that count to slice size and `kind` to color.
 With a `points` pick, click or tap slices to add them, then click them again to remove them.
 
 Pick a slice on the Vega-Lite donut to populate the SQL table below the three charts.
