@@ -22,7 +22,7 @@ import {
 } from '#/lib/draftHeading.ts';
 import type {DraftHeading} from '#/lib/draftHeading.ts';
 import {isOwnedNotebookListCache} from '#/lib/notebookList.ts';
-import {watchSnapshotAccess} from '#/lib/snapshotAccess.ts';
+import {watchSnapshotAccess} from '#/lib/notebookList.ts';
 import {PageFrame} from '#/PageFrame.tsx';
 import {pageHeading} from '#/PageHeading.tsx';
 import {computeSaveTimePainterScript, SaveStatus} from '#/SaveStatus.tsx';

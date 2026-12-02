@@ -17,7 +17,7 @@ import type {KeyboardEvent, ReactNode, RefObject} from 'react';
 
 import {useApp} from '#/AppProvider.tsx';
 import {computeNotebookListFailure, isOwnedNotebookListCache} from '#/lib/notebookList.ts';
-import {watchSnapshotAccess} from '#/lib/snapshotAccess.ts';
+import {watchSnapshotAccess} from '#/lib/notebookList.ts';
 import type {NotebookMenuProps} from '#/NotebookMenu.tsx';
 import {OpenNotebookButton} from '#/OpenNotebookRow.tsx';
 import {SettingsCorner} from '#/SettingsCorner.tsx';

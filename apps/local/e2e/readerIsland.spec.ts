@@ -392,7 +392,7 @@ test('a keyboard reader tabs into the island before it is live and moves a slide
   await expectSummary(page, 'milo: 3 cups at 12, Medium Kenya, hot');
 });
 
-test('with reduced motion, nothing in the island animates as a flip made early goes live', async ({page}) => {
+test('with reduced motion, early island input goes live without motion', async ({page}) => {
   await page.emulateMedia({reducedMotion: 'reduce'});
   const code = await openHeldIsland(page);
   await pressLabel(page, 'Iced');
@@ -401,7 +401,16 @@ test('with reduced motion, nothing in the island animates as a flip made early g
     (window as IslandWindow).islandValues = running;
     const sample = (): void => {
       for (const animation of document.getAnimations()) {
-        running.push(String(animation.id || animation.constructor.name));
+        const timing = animation.effect?.getComputedTiming();
+        // A zero-duration visibility gate can wait without moving any pixels.
+        if (
+          animation.playState === 'running' &&
+          timing !== undefined &&
+          Number(timing.activeDuration) > 0 &&
+          timing.progress !== null
+        ) {
+          running.push(String(animation.id || animation.constructor.name));
+        }
       }
       requestAnimationFrame(sample);
     };

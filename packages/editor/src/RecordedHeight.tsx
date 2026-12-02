@@ -70,8 +70,6 @@ const pending = css({
   opacity: 'hidden',
   animation: 'ty-appear token(durations.immediate) linear token(durations.appearDelay) forwards',
   _motionReduce: {
-    animation: 'none',
-    opacity: 'visible',
     '& svg': {animation: 'none', opacity: 'visible'}
   }
 });

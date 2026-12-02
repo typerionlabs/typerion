@@ -51,7 +51,8 @@ export async function waitForHydration(page: Page): Promise<void> {
  * @sideEffect Changes the notebook's mode.
  */
 export async function choosePreview(page: Page): Promise<void> {
-  const modeGroup = page.getByRole('radiogroup', {name: 'Mode', exact: true});
+  const modeGroup = page.getByRole('radiogroup', {name: 'Mode', exact: true, includeHidden: true});
+  await expect(modeGroup).toBeAttached();
   if (await modeGroup.isVisible()) {
     await modeGroup.getByRole('radio', {name: 'Preview', exact: true}).click();
   } else {
