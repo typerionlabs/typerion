@@ -106,8 +106,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.packages,
     section: 'packages',
     title: 'JavaScript packages',
-    summary:
-      'Load npm packages in TypeScript cells, use their results, and distinguish missing types from browser incompatibility.',
+    summary: 'Hash text, turn a 3D cube and draw a live axis with npm packages.',
     load: () => import('#/notebooks/packages.typerion.md?raw')
   },
   {
