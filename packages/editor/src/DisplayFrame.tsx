@@ -166,7 +166,8 @@ export function DisplayFrame({
     isLoaded,
     cellName,
     display,
-    canDraw: canDraw && !hasChangedInputs,
+    canDraw,
+    canLoadFigure: canDraw && !hasChangedInputs,
     height,
     onLoadFigure,
     onRedrawChart,
@@ -552,6 +553,7 @@ function useLiveDrawing({
   cellName,
   display,
   canDraw,
+  canLoadFigure,
   height,
   onLoadFigure,
   onRedrawChart,
@@ -564,12 +566,13 @@ function useLiveDrawing({
   cellName: string;
   display: FigureValue | DeferredFigure;
   canDraw: boolean;
+  canLoadFigure: boolean;
   height: number | undefined;
   onLoadFigure: LoadRecordedFigure | undefined;
   onRedrawChart: RuntimeHost['redrawChart'] | undefined;
   reloadFrame: () => void;
 }) {
-  const {figure: drawing, isUnavailable} = useDrawing(display, canDraw, onLoadFigure);
+  const {figure: drawing, isUnavailable} = useDrawing(display, canLoadFigure, onLoadFigure);
   const redrawReport = useChartRedraw({
     frame,
     sandboxOrigin,
@@ -585,7 +588,7 @@ function useLiveDrawing({
     sandboxOrigin,
     generation,
     display: drawing,
-    pending: {display, isNear: canDraw, height},
+    pending: {display, isNear: canDraw, height: canLoadFigure ? height : undefined},
     reloadFrame
   });
   useShownDrawing({

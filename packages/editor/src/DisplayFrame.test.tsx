@@ -323,8 +323,12 @@ test('changed recorded inputs hide the picture and cannot reveal a late recorded
 });
 
 test.each(['live-data', 'unverified-execution'] as const)(
-  'a %s fixed figure never loads its recorded drawing or its saved picture',
+  'a %s fixed figure never borrows its record, even when live drawing times out',
   async reason => {
+    vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
     const load = vi.fn(async () => ({kind: 'svg' as const, markup: NATIVE_MARKUP}));
     const screen = await render(
       <DisplayFrame
@@ -346,6 +350,12 @@ test.each(['live-data', 'unverified-execution'] as const)(
       />
     );
     await expect.element(screen.getByRole('status', {name: 'Loading the view…'})).toBeVisible();
+    expect(screen.container.querySelector('img')).toBeNull();
+    expect(load).not.toHaveBeenCalled();
+    await expect.element(screen.getByTitle('Figure of cell live-data')).toBeInTheDocument();
+    await vi.advanceTimersByTimeAsync(30_000);
+    await expect.element(screen.getByRole('alert')).toBeVisible();
+    expect(screen.container.querySelector('figure')).toHaveAttribute('data-display-state', 'failed');
     expect(screen.container.querySelector('img')).toBeNull();
     expect(load).not.toHaveBeenCalled();
   }
