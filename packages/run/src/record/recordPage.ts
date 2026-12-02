@@ -11,6 +11,8 @@ import {createHash} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
 
 import {recordNativeDrawing} from '@typerionlabs/run/native-drawing';
+import type {RecordedPicture} from '@typerionlabs/run/native-drawing';
+import {computePictureEligibility} from '@typerionlabs/run/picture-eligibility';
 import {PAGE_RECORDER} from '@typerionlabs/runtime/page-recorder';
 import type {PageRecorder, RecordedPage} from '@typerionlabs/runtime/page-recorder';
 import {readRecordedFigure} from '@typerionlabs/runtime/recorded-figures';
@@ -18,6 +20,8 @@ import type {RecordedCellSizing} from '@typerionlabs/runtime/recording';
 import {RUNTIME_CHANNEL, viewSizeMessageSchema} from '@typerionlabs/runtime/schemas';
 import type {Frame, Locator, Page} from 'playwright-core';
 import * as v from 'valibot';
+
+export {computePictureEligibility} from '@typerionlabs/run/picture-eligibility';
 
 /*
  * Types.
@@ -60,6 +64,12 @@ type PainterPromise = PromiseConstructor & {
     readonly resolve: (value: T) => void;
     readonly reject: (reason: unknown) => void;
   };
+};
+
+type PictureBudget = {
+  bytes: number;
+  readonly hashes: Set<string>;
+  readonly originals: ReadonlySet<string>;
 };
 
 /*
@@ -133,6 +143,9 @@ const MAX_SLOPE = 10;
 const HEIGHT_DIGITS = 3;
 const SLOPE_DIGITS = 5;
 
+/** Extra saved pictures never consume an unbounded part of a recorded page. */
+const MAX_PAGE_PICTURE_BYTES = 2 * 1024 * 1024;
+
 /*
  * Helpers.
  */
@@ -191,6 +204,19 @@ export async function recordPage(
     deadline.abort();
   }
   const {sizingByCell, unsized, unfinishedOutputs} = await measureFrames(page);
+  const images = await page.evaluate(async () => {
+    const images = await Promise.all(
+      Array.from(document.querySelectorAll<HTMLImageElement>('[data-text-prose] img'), async image => {
+        await image.decode();
+        const src = image.getAttribute('src');
+        if (src === null || image.naturalWidth === 0 || image.naturalHeight === 0) {
+          throw new Error('A prose image has no decoded dimensions.');
+        }
+        return {src, width: image.naturalWidth, height: image.naturalHeight};
+      })
+    );
+    return [...new Map(images.map(image => [image.src, image])).values()];
+  });
   const record = await page.evaluate(
     ([name, entries]) => {
       const finish = (window as unknown as RecorderWindow)[name]?.finish;
@@ -202,7 +228,10 @@ export async function recordPage(
     [PAGE_RECORDER, [...sizingByCell]] as const
   );
   return {
-    ...(await addRecordedImages(page, {...record, manifest: {...record.manifest, unfinishedOutputs}})),
+    ...(await addRecordedImages(page, {
+      ...record,
+      manifest: {...record.manifest, unfinishedOutputs, images}
+    })),
     unsized
   };
 }
@@ -507,6 +536,16 @@ async function addRecordedImages(page: Page, record: RecordedPage): Promise<Reco
       '<!doctype html><html><head><style>html,body{margin:0}iframe{display:block;width:100%;height:1000px;border:0}</style></head><body></body></html>'
     );
     const assets = new Map(record.assets);
+    const source = await page.evaluate(
+      name => (window as unknown as RecorderWindow)[name]?.pictureSource,
+      PAGE_RECORDER
+    );
+    const admission = computePictureEligibility(source);
+    const pictureBudget: PictureBudget = {
+      bytes: 0,
+      hashes: new Set(),
+      originals: new Set(record.assets.map(([hash]) => hash))
+    };
     const cells = await figures.reduce<Promise<Map<string, RecordedPage['manifest']['cells'][number][1]>>>(
       async (previous, [name, cell]) => {
         const updated = await previous;
@@ -524,17 +563,22 @@ async function addRecordedImages(page: Page, record: RecordedPage): Promise<Reco
         if (frameUrl === null) {
           throw new Error(`The recorded figure of cell ${name} has no display frame.`);
         }
-        if (drawing.kind === 'vega-lite') {
-          const {native, image} = await recordNativeDrawing(
+        const language = source?.cells.find(cell => cell.name === name)?.language;
+        if (isNativeFigure(drawing, language)) {
+          const captured = await recordNativeDrawing(
             painter,
-            drawing.specJson,
+            drawing.kind === 'vega-lite' ? drawing.specJson : undefined,
             assets,
             async (width, appearance) => {
               const mode = IMAGE_MODES.find(mode => mode.name === appearance)!;
               return paintFigureFrame(painter, frameUrl, drawing, width, mode);
-            }
+            },
+            admission
           );
-          updated.set(name, {...cell, display: {...cell.display, native, image}});
+          updated.set(name, {
+            ...cell,
+            display: {...cell.display, ...admitPicture(captured, assets, pictureBudget)}
+          });
           return updated;
         }
         const image = await paintRecordedImage(painter, frameUrl, drawing);
@@ -562,6 +606,51 @@ async function addRecordedImages(page: Page, record: RecordedPage): Promise<Reco
   } finally {
     await painter.close();
   }
+}
+
+function isNativeFigure(
+  drawing: PainterRequest['display'],
+  language: string | undefined
+): drawing is Extract<PainterRequest['display'], {kind: 'svg' | 'vega-lite'}> {
+  if (drawing.kind === 'vega-lite') {
+    return true;
+  }
+  return (
+    drawing.kind === 'svg' && (language === 'py' || language === 'r' || drawing.markup.includes('<image'))
+  );
+}
+
+/** @sideEffect Charges unique pictures and removes an optional picture that exceeds the page budget. */
+function admitPicture(
+  picture: RecordedPicture,
+  assets: Map<string, string>,
+  budget: PictureBudget
+): RecordedPicture {
+  const {image, native} = picture;
+  if (image === undefined || budget.hashes.has(image.hash)) {
+    return picture;
+  }
+  const json = assets.get(image.hash);
+  if (json === undefined) {
+    throw new Error('A captured picture has no stored asset.');
+  }
+  const bytes = Buffer.byteLength(json);
+  if (budget.bytes + bytes > MAX_PAGE_PICTURE_BYTES) {
+    if (!budget.originals.has(image.hash)) {
+      assets.delete(image.hash);
+    }
+    return {
+      image: undefined,
+      native: {
+        ...native,
+        appearances: undefined,
+        eligibility: {isEligible: false, reason: 'byte-budget'}
+      }
+    };
+  }
+  budget.bytes += bytes;
+  budget.hashes.add(image.hash);
+  return picture;
 }
 
 /** @sideEffect Captures both widths and every appearance without rerunning the notebook. */

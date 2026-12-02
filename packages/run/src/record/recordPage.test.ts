@@ -84,6 +84,29 @@ test('an unfinished run is captured only after its run deadline', async () => {
   expect(performance.now() - started).toBeGreaterThanOrEqual(RUN_TIMEOUT_MS);
 });
 
+test('records decoded prose image dimensions without replacing the original asset', async () => {
+  const browser = await chromium.launch({headless: true});
+  onTestFinished(() => browser.close());
+  const page = await browser.newPage();
+  const src =
+    'data:image/svg+xml,' +
+    encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="blue"/></svg>'
+    );
+  await page.setContent(`<div data-text-prose><img alt="Original" src="${src}"></div>`);
+  await page.evaluate(name => {
+    Object.assign(window, {
+      [name]: {
+        ran: Promise.resolve(),
+        finish: async () => ({manifest: {cells: []}, assets: [], stuck: []})
+      }
+    });
+  }, PAGE_RECORDER);
+  const record = await recordPage(page, {runTimeoutMs: RUN_TIMEOUT_MS});
+  expect(record.manifest.images).toEqual([{src, width: 320, height: 180}]);
+  expect(await page.locator('img').getAttribute('src')).toBe(src);
+});
+
 test('a figure under tall code loads its frame and is sized, though its cell already shows its top', async () => {
   const browser = await chromium.launch({headless: true});
   onTestFinished(() => browser.close());

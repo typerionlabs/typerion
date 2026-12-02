@@ -7,6 +7,7 @@ import {CHART_FONT_FACES, CHART_FONT_FAMILY} from '@typerionlabs/runtime/theme';
 import {chromium} from 'playwright-core';
 import {expect, test} from 'vite-plus/test';
 
+import {compareDrawnContent} from '#/record/drawnContent.ts';
 import {classifyDrawing, recordNativeDrawing} from '#/record/nativeDrawing.ts';
 
 /*
@@ -76,7 +77,7 @@ test(
         }
       );
       expect(recorded.native.eligibility.isEligible).toBe(true);
-      expect(new Set(Object.values(recorded.native.appearances)).size).toBe(2);
+      expect(new Set(Object.values(recorded.native.appearances ?? {})).size).toBe(2);
       const image = JSON.parse(assets.get(recorded.image!.hash)!) as {markup: string};
       for (const [colorScheme, expected] of [
         ['light', [255, 0, 0, 255]],
@@ -153,3 +154,73 @@ test('native font capture uses the browser’s routed network rather than a dire
     await closed;
   }
 });
+
+test.each(['vector', 'raster'] as const)(
+  'fixed SVG keeps its native viewport and chooses the smaller bounded %s picture',
+  async representation => {
+    const browser = await chromium.launch({headless: true});
+    try {
+      const page = await browser.newPage();
+      const assets = new Map<string, string>();
+      const repeats = representation === 'raster' ? 5000 : 1;
+      const shapes = '<path d="M10 10H190V90H10Z" fill="currentColor"/>'.repeat(repeats);
+      const recorded = await recordNativeDrawing(page, undefined, assets, async (width, appearance) => {
+        await page.setViewportSize({width: Math.ceil(width), height: 300});
+        await page.emulateMedia({
+          colorScheme: appearance.endsWith('dark') ? 'dark' : 'light',
+          contrast: appearance.startsWith('more-') ? 'more' : 'no-preference',
+          forcedColors: appearance.startsWith('forced-') ? 'active' : 'none'
+        });
+        await page.setContent(
+          `<!doctype html><style>:root{color-scheme:light dark}body{box-sizing:border-box;margin:0;padding:12px;width:${width}px;color:light-dark(black,white)}svg{display:block;max-width:100%;height:auto;margin-inline:auto}</style><div data-display><svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100">${shapes}</svg></div>`
+        );
+        return {frame: page.mainFrame(), description: 'Fixed figure'};
+      });
+      expect(
+        recorded.native.eligibility,
+        JSON.stringify(
+          recorded.proofs
+            .flatMap(proof => {
+              const differences = compareDrawnContent(proof.first, proof.live);
+              return differences.length === 0
+                ? []
+                : [
+                    {
+                      appearance: proof.appearance,
+                      width: proof.width,
+                      differences,
+                      first: proof.first,
+                      live: proof.live
+                    }
+                  ];
+            })
+            .slice(0, 2)
+        )
+      ).toMatchObject({isEligible: true});
+      expect(recorded.native).toMatchObject({
+        layout: 'fixed',
+        envelope: {intrinsicWidth: 200, intrinsicHeight: 100}
+      });
+      const json = assets.get(recorded.image!.hash)!;
+      expect(Buffer.byteLength(JSON.parse(json).markup)).toBeLessThanOrEqual(256 * 1024);
+      expect(json.includes('data:image/png')).toBe(representation === 'raster');
+      expect(assets.size).toBe(1);
+      const refused = await recordNativeDrawing(
+        page,
+        undefined,
+        assets,
+        async () => ({
+          frame: page.mainFrame(),
+          description: 'Live data'
+        }),
+        {isEligible: false, reason: 'live-data'}
+      );
+      expect(refused.native.eligibility).toEqual({isEligible: false, reason: 'live-data'});
+      expect(refused.image).toBeUndefined();
+      expect(refused.native.appearances).toBeUndefined();
+    } finally {
+      await browser.close();
+    }
+  },
+  NATIVE_CAPTURE_TIMEOUT_MS * 3
+);

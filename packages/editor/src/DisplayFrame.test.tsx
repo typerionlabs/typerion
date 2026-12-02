@@ -249,6 +249,72 @@ test('an ineligible native record centers pending, never shows its legacy image,
   expect(figure.getBoundingClientRect().height).toBe(before);
 });
 
+test('changed recorded inputs hide the picture and cannot reveal a late recorded drawing', async () => {
+  const drawing = createDeferred<Runtime.FigureValue | undefined>();
+  const load = vi.fn(() => drawing.promise);
+  const saved: Runtime.DeferredFigure = {
+    ...DEFERRED,
+    native: {...NATIVE, layout: 'fixed'},
+    image: {hash: 'd'.repeat(64), description: 'Recorded input'},
+    imageURL: `data:image/svg+xml,${encodeURIComponent(NATIVE_MARKUP)}`
+  };
+  const paint = (display: Runtime.FigureValue | Runtime.DeferredFigure, inputs: 'matching' | 'changed') => (
+    <div style={{width: 390}}>
+      <DisplayFrame
+        cellName="changed-input"
+        sandboxOrigin={`http://changed.localhost:${SANDBOX_PORT}`}
+        display={display}
+        sizing={RECORDED_SIZING}
+        recordedInputs={inputs}
+        picking={undefined}
+        onLoadFigure={load}
+        renderFoot={() => undefined}
+      />
+    </div>
+  );
+  const screen = await render(paint(saved, 'matching'));
+  const figure = screen.container.querySelector('figure')!;
+  await vi.waitFor(() => expect(load).toHaveBeenCalled());
+  const before = figure.getBoundingClientRect();
+  await screen.rerender(paint(saved, 'changed'));
+  expect(screen.container.querySelector('img')).toBeNull();
+  await expect.element(screen.getByRole('status', {name: 'Loading the view…'})).toBeVisible();
+  drawing.resolve({kind: 'svg', markup: NATIVE_MARKUP});
+  await vi.waitFor(() => expect(figure.dataset.displayState).toBe('pending'));
+  expect(figure.getBoundingClientRect().height).toBe(before.height);
+  await screen.rerender(paint({kind: 'svg', markup: NATIVE_MARKUP.replace('blue', 'red')}, 'matching'));
+  expect(screen.container.querySelector('img')).toBeNull();
+  await waitForHeight(screen.getByTitle('Figure of cell changed-input'));
+  expect(figure.getBoundingClientRect().height).toBe(before.height);
+  expect(figure.getBoundingClientRect().y).toBe(before.y);
+});
+
+test('a live-data fixed figure never loads its recorded drawing or its saved picture', async () => {
+  const load = vi.fn(async () => ({kind: 'svg' as const, markup: NATIVE_MARKUP}));
+  const screen = await render(
+    <DisplayFrame
+      cellName="live-data"
+      sandboxOrigin={`http://data.localhost:${SANDBOX_PORT}`}
+      display={{
+        ...DEFERRED,
+        native: {
+          ...NATIVE,
+          layout: 'fixed',
+          appearances: undefined,
+          eligibility: {isEligible: false, reason: 'live-data'}
+        }
+      }}
+      sizing={RECORDED_SIZING}
+      picking={undefined}
+      onLoadFigure={load}
+      renderFoot={() => undefined}
+    />
+  );
+  await expect.element(screen.getByRole('status', {name: 'Loading the view…'})).toBeVisible();
+  expect(screen.container.querySelector('img')).toBeNull();
+  expect(load).not.toHaveBeenCalled();
+});
+
 test('a saved image remains painted until the first live drawing is ready', async () => {
   const drawing = createDeferred<Runtime.FigureValue | undefined>();
   const saved: Runtime.DeferredFigure = {
