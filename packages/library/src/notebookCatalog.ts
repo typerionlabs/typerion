@@ -226,7 +226,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.frameworks,
     section: 'web',
     title: 'Web UI frameworks',
-    summary: 'Keep five views in sync as each reads and changes the same two values.',
+    summary: 'One slider and counter shared by React, the DOM, Vue, Solid and lit-html.',
     load: () => import('#/notebooks/frameworks.typerion.md?raw')
   },
   {
