@@ -715,10 +715,16 @@ test.each(
     await userEvent.keyboard('{Tab}');
     await expect.element(editor).toHaveFocus();
     await expect.element(editor).toHaveAccessibleDescription(/Tab indents.*Escape, then Tab/);
+    await expect
+      .element(screen.getByText('Escape, then Tab leaves the editor.', {exact: true}))
+      .toBeVisible();
     expect(host.getBoundingClientRect().toJSON()).toEqual(before);
     expect(next.element().getBoundingClientRect().toJSON()).toEqual(nextBefore);
     await userEvent.keyboard('{Escape}{Tab}');
     await expect.element(next).toHaveFocus();
+    await expect
+      .element(screen.getByText('Escape, then Tab leaves the editor.', {exact: true}))
+      .not.toBeInTheDocument();
     expect(host.getBoundingClientRect().toJSON()).toEqual(before);
     expect(next.element().getBoundingClientRect().toJSON()).toEqual(nextBefore);
   }

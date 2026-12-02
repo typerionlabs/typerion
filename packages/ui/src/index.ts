@@ -1,4 +1,4 @@
-export {announce, COPY_CONFIRMATION_MS} from '#/feedback.ts';
+export {announce, clearAnnouncements, COPY_CONFIRMATION_MS} from '#/feedback.ts';
 export {BrandMark} from '#/BrandMark.tsx';
 export type {BrandMarkProps} from '#/BrandMark.tsx';
 export {TaggedWordmark} from '#/TaggedWordmark.tsx';
@@ -6,6 +6,7 @@ export {Wordmark} from '#/Wordmark.tsx';
 export type {WordmarkProps} from '#/Wordmark.tsx';
 export {Button} from '#/Button.tsx';
 export type {ButtonProps} from '#/Button.tsx';
+export {KeyboardHint} from '#/KeyboardHint.tsx';
 export {ButtonLink} from '#/ButtonLink.tsx';
 export type {ButtonLinkProps} from '#/ButtonLink.tsx';
 export {Card} from '#/Card.tsx';

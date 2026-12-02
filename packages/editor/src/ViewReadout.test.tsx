@@ -2,6 +2,7 @@ import '#/index.css';
 import {afterEach, expect, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 
+import {observeDeferredSpeech, recordLiveSpeech} from '#/liveSpeech.fixture.ts';
 import {ViewReadout} from '#/ViewReadout.tsx';
 
 /*
@@ -23,21 +24,20 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-test('a screen reader hears only the words a readout settles on, and never takes focus', async () => {
-  vi.useFakeTimers();
-  const screen = await render(<ViewReadout cellName="sky" text="Sirius" />);
-  // The readout's own `<output>` is a status by its tag, held quiet. Only the hidden one says so outright.
-  const status = screen.container.querySelector('[role="status"]');
-
-  for (const text of ['Canopus', 'Arcturus', 'Vega']) {
+test('a changing readout stays navigable without competing with the shared announcer', async () => {
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+  const screen = await render(<ViewReadout cellName="sky" text={SHORT} />);
+  const speech = recordLiveSpeech();
+  for (const text of [LONG, SHORT]) {
     await screen.rerender(<ViewReadout cellName="sky" text={text} />);
-    await vi.advanceTimersByTimeAsync(1000);
+    await observeDeferredSpeech();
   }
-  expect(status?.textContent).toBe('');
-  await vi.advanceTimersByTimeAsync(500);
-
-  await vi.waitFor(() => expect(status?.textContent).toBe('Vega'));
-  expect(screen.getByLabelText('Readout of cell sky').element().textContent).toBe('Vega');
+  speech.stop();
+  expect(speech.read()).toEqual([]);
+  await expect.element(screen.getByRole('status', {name: 'Readout of cell sky'})).toHaveTextContent(SHORT);
+  await expect
+    .element(screen.getByRole('status', {name: 'Readout of cell sky'}))
+    .toHaveAttribute('aria-live', 'off');
   expect(document.activeElement).toBe(document.body);
 });
 

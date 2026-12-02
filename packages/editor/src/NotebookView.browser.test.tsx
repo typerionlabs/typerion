@@ -2039,7 +2039,7 @@ export const value = rows.reduce((sum, row) => sum + row.amount, 0) * factor;
     const refusal = reader.getByRole('note', {name: 'Run stopped for cell reader'});
     const reason = 'Fix the values that don’t fit in cell data first.';
     await expect.element(refusal).toHaveTextContent(reason);
-    await expect.poll(() => speech.read()).toEqual(['Running cell reader.', reason]);
+    await expect.poll(() => speech.read()).toEqual([reason]);
 
     await replaceSource('upper', upperSource.replace('rows.length', 'rows.length * 2'));
     expect(readExport('upper', 'factor')).toBe('1');
@@ -2189,7 +2189,7 @@ test(
     const reason = 'Fix the type errors in cell broken first.';
     await expect.element(report).toHaveTextContent(reason);
     const inputChange = 'Cell second-reader. Input cell second-data changed since this output was made.';
-    await expect.poll(() => speech.read()).toEqual(['Running cell broken.', inputChange, reason]);
+    await expect.poll(() => speech.read()).toEqual([inputChange, reason]);
     expect(readExport('apart', 'runs')).toBe('1');
 
     await editDataAmount(screen.getByRole('grid', {name: 'Data of cell first-data'}), '5');
@@ -2197,7 +2197,6 @@ test(
     await waitForExport('first-reader', 'runs', '3');
     await expect.element(report).toHaveTextContent(reason);
     expect(speech.read()).toEqual([
-      'Running cell broken.',
       inputChange,
       reason,
       'Cell first-reader. Input cell first-data changed since this output was made.'

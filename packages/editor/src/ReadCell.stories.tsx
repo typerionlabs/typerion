@@ -153,6 +153,17 @@ export const NineControls: Story = {
   )
 };
 
+export const Failed: Story = {
+  render: () => (
+    <CellStory
+      shape={{
+        cell: {name: 'answer', language: 'ts', source: 'export const answer = 42;', read: ['output']},
+        run: {status: 'failed', error: 'The value must be a number.'}
+      }}
+    />
+  )
+};
+
 /** A result whose input changed says so on the line above it, at the content's edge. */
 export const InputChanged: Story = {
   name: 'Input changed',

@@ -13,6 +13,8 @@ import {css} from '#styled-system/css/index.js';
  */
 export const EDITOR_KEYBOARD_HINT_ID = 'editor-keyboard-hint';
 
+export const EDITOR_EXIT_HINT = 'Escape, then Tab leaves the editor.';
+
 /*
  * Components.
  */
@@ -22,8 +24,8 @@ export function EditorKeyboardHint() {
   const platform = useKeyboardPlatform();
   return (
     <p className={hint} id={EDITOR_KEYBOARD_HINT_ID}>
-      Tab indents. Press Escape, then Tab, to move to the next control. {readModifierKey(platform, 'spoken')}{' '}
-      plus Enter runs this cell. Shift plus Enter runs code and moves to the next cell.
+      Tab indents. {EDITOR_EXIT_HINT} {readModifierKey(platform, 'spoken')} plus Enter runs this cell. Shift
+      plus Enter runs code and moves to the next cell.
     </p>
   );
 }
