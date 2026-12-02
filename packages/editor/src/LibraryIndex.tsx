@@ -137,7 +137,12 @@ const darkPreview = css({
   _osDark: {':root:not(.light) &': {display: 'block'}}
 });
 
-const sectionStyle = css({display: 'flex', flexDirection: 'column', gap: 'libraryIndex.gap'});
+const sectionStyle = css({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 'libraryIndex.gap',
+  scrollMarginBlockStart: '{sizes.cellScrollClearance}'
+});
 
 const heading = css({
   margin: 'none',
