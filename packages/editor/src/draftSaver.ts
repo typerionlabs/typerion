@@ -380,7 +380,7 @@ export function createDraftSaver(
         }
         const text = serialize();
         if (text === undefined) {
-          throw new Error(state.error ?? 'The notebook could not be serialized.');
+          throw new Error(state.error ?? 'This notebook couldn’t be saved as a file.');
         }
         if (text === state.savedText) {
           return readSavedSnapshot();
