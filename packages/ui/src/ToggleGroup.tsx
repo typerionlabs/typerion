@@ -1,7 +1,8 @@
 import {ToggleButton, ToggleButtonGroup} from 'react-aria-components';
 
 import type {SegmentOption} from '#/SegmentedControl.tsx';
-import {button, choicePills} from '#styled-system/recipes/index.js';
+import {css} from '#styled-system/css/index.js';
+import {button} from '#styled-system/recipes/index.js';
 
 /*
  * Types.
@@ -23,7 +24,7 @@ export function ToggleGroup<Id extends string>({label, selected, options, onChan
   return (
     <ToggleButtonGroup
       aria-label={label}
-      className={choicePills().pills}
+      className={group}
       orientation="horizontal"
       selectionMode="single"
       disallowEmptySelection
@@ -43,3 +44,9 @@ export function ToggleGroup<Id extends string>({label, selected, options, onChan
     </ToggleButtonGroup>
   );
 }
+
+/*
+ * Styles.
+ */
+
+const group = css({display: 'flex', flexWrap: 'wrap', gap: 'pills.gap'});
