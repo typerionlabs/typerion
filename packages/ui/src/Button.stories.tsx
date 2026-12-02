@@ -1,6 +1,8 @@
 import type {Meta, StoryObj} from '@storybook/react-vite';
 
 import {Button} from '#/Button.tsx';
+import {renameGlyph} from '#/glyphs.tsx';
+import {Icon} from '#/Icon.tsx';
 import {Example, focusByKeyboard, hoverFirst, pressFirst, Row} from '#/storybook.fixture.tsx';
 import {css} from '#styled-system/css/index.js';
 
@@ -15,12 +17,11 @@ const meta = {
   component: Button,
   args: {children: 'Save', variant: 'secondary', size: 'md', isDisabled: false, isPending: false},
   argTypes: {
-    pendingLabel: {control: 'text'},
     variant: {control: 'inline-radio', options: ['primary', 'secondary', 'quiet', 'insert', 'chip', 'text']},
     size: {control: 'inline-radio', options: ['md', 'sm']}
   },
   parameters: {
-    controls: {include: ['children', 'pendingLabel', 'variant', 'size', 'isDisabled', 'isPending']}
+    controls: {include: ['children', 'variant', 'size', 'isDisabled', 'isPending']}
   }
 } satisfies Meta<typeof Button>;
 
@@ -32,9 +33,16 @@ export const Default: Story = {};
 
 export const Pending: Story = {args: {isPending: true}};
 
-export const ChangingLabel: Story = {
-  name: 'Changing label',
-  args: {children: 'Sign in', pendingLabel: 'Signing in…', isPending: true}
+export const PendingWithIcon: Story = {
+  name: 'Pending with icon',
+  args: {isPending: true},
+  render: args => (
+    <Button {...args}>
+      <Icon glyph={renameGlyph} size="label" />
+      Edit a copy
+    </Button>
+  ),
+  parameters: {controls: {include: ['variant', 'size', 'isDisabled', 'isPending']}}
 };
 
 /** Every look at both sizes, and the danger tone for an action that destroys. */

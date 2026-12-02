@@ -139,28 +139,6 @@ export const buttonRecipe = defineRecipe({
     _disabled: {opacity: 'disabled', bgImage: 'none', _highContrast: {color: 'text.disabled'}},
     // Still working on its last press, so the pointer says to wait rather than that nothing would happen.
     '&[data-pending]': {cursor: 'progress', opacity: 'disabled'},
-    // The pending veil leaves the label's flex items in the button's own row.
-    '& > [data-button-content]': {display: 'contents'},
-    '& [data-button-label]': {
-      display: 'inline-flex',
-      // A block text button keeps the line's height instead of adding an inline baseline gap.
-      verticalAlign: 'top',
-      alignItems: 'center',
-      justifyContent: 'inherit',
-      gap: 'inherit',
-      minWidth: 'none',
-      '&[aria-hidden=true]': {visibility: 'hidden'}
-    },
-    '& > [data-button-labels]': {
-      display: 'grid',
-      minWidth: 'none',
-      gap: 'inherit',
-      '& > [data-button-label]': {gridArea: '1 / 1'}
-    },
-    '&[data-pending] > :is([data-button-content], [data-button-labels], svg), &[data-pending] > [data-button-content] > *':
-      {
-        animation: 'ty-disappear token(durations.0) linear token(durations.appearDelay) forwards'
-      },
     _moreContrast: {borderWidth: 'control.more'},
     // A finger's reach on a coarse pointer.
     _pointerCoarse: {minHeight: 'touchTarget'}
@@ -276,7 +254,7 @@ export const buttonRecipe = defineRecipe({
         overflow: 'hidden',
         whiteSpace: 'nowrap',
         // Clip only across the row, so the control's tight leading never cuts accented letters or descenders.
-        '& > :not(svg), & [data-button-label] > :not(svg), & [data-button-content] > :not(svg)': {
+        '& > :not(svg)': {
           minWidth: '0',
           overflowX: 'clip',
           overflowY: 'visible',

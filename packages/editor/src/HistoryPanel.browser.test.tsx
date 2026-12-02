@@ -580,7 +580,25 @@ for (const count of [0, 3, HISTORY_CAPACITY]) {
       .first()
       .click();
     await expect.element(screen.getByRole('button', {name: 'Restore this version'})).toBeEnabled();
+    const restoring = createDeferred<void>();
+    const revert = fixture.store.versions!.revert;
+    const restore = vi.spyOn(fixture.store.versions!, 'revert').mockImplementation(async (...args) => {
+      await restoring.promise;
+      return revert(...args);
+    });
+    onTestFinished(() => {
+      restoring.resolve();
+      restore.mockRestore();
+    });
+    const button = screen.getByRole('button', {name: 'Restore this version'}).element();
+    const buttonBox = button.getBoundingClientRect().toJSON();
     await screen.getByRole('button', {name: 'Restore this version'}).click();
+    await expect.element(button).toHaveAttribute('aria-busy', 'true');
+    await expect.element(button).toHaveAttribute('aria-disabled', 'true');
+    await expect.element(screen.getByText('Restore this version', {exact: true})).toBeVisible();
+    expect(button.getBoundingClientRect().toJSON()).toEqual(buttonBox);
+    expect(readGeometry()).toEqual(geometry);
+    restoring.resolve();
     await expect.element(screen.getByRole('button', {name: /^Version,/}).first()).toBeVisible();
     expect(readGeometry()).toEqual(geometry);
     expect(

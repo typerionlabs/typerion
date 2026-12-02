@@ -1,4 +1,5 @@
 import '#/index.css';
+import {renderToString} from 'react-dom/server';
 import {expect, test} from 'vitest';
 import {render} from 'vitest-browser-react';
 
@@ -11,7 +12,7 @@ import {Icon} from '#/Icon.tsx';
 
 test('an icon with an empty or blank name refuses, saying what to do instead', () => {
   for (const label of ['', '   ']) {
-    expect(() => Icon({glyph: checkGlyph, label})).toThrow(
+    expect(() => renderToString(<Icon glyph={checkGlyph} label={label} />)).toThrow(
       "Icon's `label` is empty. Omit `label` for a decorative icon, or give it the words that name it."
     );
   }
