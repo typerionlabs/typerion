@@ -154,6 +154,47 @@ with the answer its record was made from, kept in `packages/library/src/replays/
 refresh the saved answer, replace that file with the feed's current answer, cut to the fields the
 article reads, then rerun `records:write` and `cards:write` for `forecast`.
 
+## Native drawing record contract
+
+Version-2 manifests accept an optional `display.native` descriptor on a deferred figure. The
+descriptor has its own `version: 1`, independently of the manifest version. The decoder validates
+every referenced appearance as a content-addressed SVG figure asset, deduplicating reads by hash.
+Missing assets, changed bytes, non-SVG appearances and unknown descriptor versions fail the record.
+
+The descriptor keeps:
+
+- `appearances`: all six existing modes, `light`, `dark`, `more-light`, `more-dark`, `forced-light`
+  and `forced-dark`. Identical appearances share an asset hash.
+- `fonts`: only used shipped `Typerion Sans` faces, weight `400` or `600`, each with its font-byte
+  SHA-256. A portable SVG embeds those faces. Font metadata alone does not prove that an SVG embeds
+  them or that its text avoids fallback glyphs.
+- `envelope`: fixed 12 px padding, centered drawing, an intrinsic-width cap and `aspect-ceil`
+  height. At frame width `w`, the reserved height is
+  `ceil(24 + min(max(w - 24, 0), intrinsicWidth) * intrinsicHeight / intrinsicWidth)`.
+  Padding stays fixed while the drawing scales. `FIGURE_PADDING` also supplies the live frame's CSS.
+- `eligibility`: an explicit refusal, or `isEligible: true` with `verifier: "drawn-content-v1"`
+  and ordered proof widths. Admission covers every appearance, not just the current theme.
+
+`@typerionlabs/run/drawing-guard` exports `readDrawnContent`, `compareDrawnContent` and
+`computeDrawingEligibility`. Capture the held first surface, the first live drawing and the final
+font/library-settled drawing in the same envelope. The guard compares frame and ink bounds, plot,
+legend and text anchors, tick count and rendered font size. Its tolerances are 1 px for geometry
+and 0.1 px for type. Canvas, images, tables, math and custom HTML also have raster ink bounds.
+Their raster bounds alone cannot certify an immutable SVG layout.
+
+`RECORDED_DRAWING_WIDTHS` includes 330, 390, 600, 768 and 928 px, both sides of the known 480/520 px
+boundaries, 320/640 px captures, intermediate widths and fractional widths. Add widths for each
+renderer-specific boundary. Eligibility requires every width in every appearance, nonempty ink and
+agreement at both live stages. Responsive layouts remain ineligible even if finite samples agree.
+The caller must also establish unchanged source, data, controls, frame CSS, fonts and library versions.
+The guard does not infer those identities or turn matching samples into a proof of arbitrary code.
+
+This contract and guard do not switch the current recorder or reader to native drawings. Pages
+published before this change, and records made by the current recorder, retain their existing
+320/640 px raster-in-SVG picture and fitted-height reservation until a renderer cutover re-records
+them. The optional descriptor does not change `display.image` or make an unproven picture eligible.
+No fonts or drawing payloads are added to pages by this format support alone.
+
 ## Lazy cell execution
 
 `RuntimeHost.run(cells, moduleUrlByPackage, {heldCells: names})` admits the complete notebook while

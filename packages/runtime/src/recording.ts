@@ -3,6 +3,12 @@ export {computeRecordedFrameCssHash, computeRecordedSourceHash} from '@typerionl
 export {createFirstRenderCapture} from '#/recordingCapture.ts';
 export type {FirstRenderCapture} from '#/recordingCapture.ts';
 export {readRecordedView, serializeRecordedView} from '#/recordingCodec.ts';
+export {
+  FIGURE_PADDING,
+  RECORDED_DRAWING_APPEARANCES,
+  RECORDED_DRAWING_WIDTHS
+} from '#/schemas/recordedAssets.ts';
+export type {RecordedNativeDrawing} from '#/schemas/recordedAssets.ts';
 export type {
   RecordedCellSizing,
   RecordedCellSnapshot,

@@ -23,6 +23,7 @@
   },
   "exports": {
     "./card": "./src/record/pageCard.ts",
+    "./drawing-guard": "./src/record/drawnContent.ts",
     "./record": "./src/record/recordPage.ts"
   },
   "scripts": {

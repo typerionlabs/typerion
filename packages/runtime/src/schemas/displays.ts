@@ -21,6 +21,7 @@ import {
   MAX_PICK_BANDS,
   MAX_TEXT_LENGTH
 } from '#/schemas/limits.ts';
+import {recordedHashSchema, recordedNativeDrawingSchema} from '#/schemas/recordedAssets.ts';
 import {chartDataSchema, recordedChartDataSchema, tableDisplaySchema} from '#/schemas/tables.ts';
 
 /*
@@ -30,14 +31,9 @@ import {chartDataSchema, recordedChartDataSchema, tableDisplaySchema} from '#/sc
 /** Below every table a run counts, which start at zero. */
 export const RECORDED_TABLE_ID = -1;
 
-const SHA_256_HEX_PATTERN = /^[0-9a-f]{64}$/;
-
 /*
  * Schemas.
  */
-
-/** A recorded file's name: the SHA-256 of its text, as 64 lowercase hex digits. */
-export const recordedHashSchema = v.pipe(v.string(), v.regex(SHA_256_HEX_PATTERN));
 
 const finiteNumberSchema = v.pipe(v.number(), v.finite());
 
@@ -296,6 +292,7 @@ export const deferredRecordedFigureSchema = v.strictObject({
       description: v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH))
     })
   ),
+  native: v.optional(recordedNativeDrawingSchema),
   data: v.optional(recordedChartDataSchema),
   dataError: v.optional(v.pipe(v.string(), v.maxLength(MAX_TEXT_LENGTH)))
 });
