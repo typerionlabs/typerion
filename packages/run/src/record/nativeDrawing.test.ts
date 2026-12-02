@@ -16,6 +16,7 @@ import {classifyDrawing, recordNativeDrawing} from '#/record/nativeDrawing.ts';
 
 const FIXED = {width: 640, height: 220, mark: 'line', encoding: {x: {field: 'x', type: 'quantitative'}}};
 const NATIVE_CAPTURE_TIMEOUT_MS = 60_000;
+const MAX_PICTURE_BYTES = 256 * 1024;
 
 /*
  * Tests.
@@ -248,3 +249,60 @@ test.each(['image', 'paint-server'])('an external SVG %s remains pending', async
     await browser.close();
   }
 });
+
+test(
+  'an oversized picture retains its fixed reservation without optional image bytes',
+  async () => {
+    const browser = await chromium.launch({headless: true});
+    try {
+      const page = await browser.newPage();
+      const texture = {width: 640, height: 480};
+      const png = await page.evaluate(texture => {
+        const canvas = document.createElement('canvas');
+        canvas.width = texture.width;
+        canvas.height = texture.height;
+        const context = canvas.getContext('2d')!;
+        const pixels = context.createImageData(texture.width, texture.height);
+        for (let index = 0; index < pixels.data.length; index += 1) {
+          pixels.data[index] = index % 4 === 3 ? 255 : Math.abs(Math.sin(index * index) * 255);
+        }
+        context.putImageData(pixels, 0, 0);
+        return canvas.toDataURL('image/png');
+      }, texture);
+      expect(Buffer.byteLength(png)).toBeGreaterThan(MAX_PICTURE_BYTES);
+      await page.setContent(
+        `<!doctype html><style>body{box-sizing:border-box;margin:0;padding:12px}svg{display:block;max-width:100%;height:auto;margin-inline:auto}</style><div data-display><svg xmlns="http://www.w3.org/2000/svg" width="${texture.width}" height="${texture.height}" viewBox="0 0 ${texture.width} ${texture.height}"><image href="${png}" width="${texture.width}" height="${texture.height}"/></svg></div>`
+      );
+      const assets = new Map<string, string>();
+      const recorded = await recordNativeDrawing(page, undefined, assets, async width => {
+        await page.setViewportSize({width: Math.ceil(width), height: 800});
+        await page.evaluate(width => {
+          document.body.style.width = `${width}px`;
+        }, width);
+        return {frame: page.mainFrame(), description: 'Dense image'};
+      });
+      expect(
+        recorded.native,
+        JSON.stringify(
+          recorded.proofs
+            .map(proof => ({
+              appearance: proof.appearance,
+              width: proof.width,
+              differences: compareDrawnContent(proof.first, proof.live)
+            }))
+            .filter(proof => proof.differences.length > 0)
+            .slice(0, 1)
+        )
+      ).toMatchObject({
+        layout: 'fixed',
+        eligibility: {isEligible: false, reason: 'byte-budget'},
+        envelope: {intrinsicWidth: texture.width, intrinsicHeight: texture.height}
+      });
+      expect(recorded.image).toBeUndefined();
+      expect(assets.size).toBe(0);
+    } finally {
+      await browser.close();
+    }
+  },
+  NATIVE_CAPTURE_TIMEOUT_MS
+);

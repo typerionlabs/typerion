@@ -16,6 +16,8 @@ import type {Frame, Page} from 'playwright-core';
  * Types.
  */
 
+export type FigurePaintMode = 'replace' | 'reuse';
+
 export type RecordedPicture = {
   readonly native: RecordedNativeDrawing;
   readonly image: {readonly hash: string; readonly description: string} | undefined;
@@ -62,7 +64,7 @@ const RASTER_SCALE = 2;
  */
 
 /**
- * Records the renderer's SVG, never a reimplementation of Vega or Altair in the recorder.
+ * Records the renderer's SVG without reimplementing its layout.
  * @sideEffect Paints appearances, embeds shipped faces, and checks first/live/settled ink at every width.
  */
 export async function recordNativeDrawing(
@@ -71,7 +73,8 @@ export async function recordNativeDrawing(
   assets: Map<string, string>,
   paint: (
     width: number,
-    appearance: (typeof RECORDED_DRAWING_APPEARANCES)[number]
+    appearance: (typeof RECORDED_DRAWING_APPEARANCES)[number],
+    frameMode: FigurePaintMode
   ) => Promise<{readonly frame: Frame; readonly description: string}>,
   admission:
     | {readonly isEligible: true}
@@ -83,7 +86,7 @@ export async function recordNativeDrawing(
     const captures = await RECORDED_DRAWING_APPEARANCES.reduce(
       async (previous, appearance) => {
         const completed = await previous;
-        const {frame, description} = await paint(CAPTURE_WIDTH, appearance);
+        const {frame, description} = await paint(CAPTURE_WIDTH, appearance, 'replace');
         const capture = await frame.evaluate(readNativeSvg, CHART_FONT_FAMILY);
         const faces = await Promise.all(
           capture.weights.map(async weight => {
@@ -129,10 +132,18 @@ export async function recordNativeDrawing(
         ? await captures.reduce(
             async (previous, {appearance}) => {
               const completed = await previous;
+              if (specJson === undefined) {
+                // Keep the fixed SVG's renderer rather than bootstrapping it for every width.
+                await paint(CAPTURE_WIDTH, appearance, 'replace');
+              }
               const appearanceProofs = await RECORDED_DRAWING_WIDTHS.reduce(
                 async (previous, width) => {
                   const completed = await previous;
-                  const {frame} = await paint(width, appearance);
+                  const {frame} = await paint(
+                    width,
+                    appearance,
+                    specJson === undefined ? 'reuse' : 'replace'
+                  );
                   const live = await readDrawnContent(frame);
                   await frame.evaluate(
                     () =>

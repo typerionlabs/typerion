@@ -11,7 +11,7 @@ import {createHash} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
 
 import {recordNativeDrawing} from '@typerionlabs/run/native-drawing';
-import type {RecordedPicture} from '@typerionlabs/run/native-drawing';
+import type {FigurePaintMode, RecordedPicture} from '@typerionlabs/run/native-drawing';
 import {computePictureEligibility} from '@typerionlabs/run/picture-eligibility';
 import {PAGE_RECORDER} from '@typerionlabs/runtime/page-recorder';
 import type {PageRecorder, RecordedPage} from '@typerionlabs/runtime/page-recorder';
@@ -56,6 +56,7 @@ type PainterRequest = {
   readonly timeout: number;
   readonly channel: string;
   readonly width: number;
+  readonly frameMode: FigurePaintMode;
 };
 
 type PainterPromise = PromiseConstructor & {
@@ -569,9 +570,9 @@ async function addRecordedImages(page: Page, record: RecordedPage): Promise<Reco
             painter,
             drawing.kind === 'vega-lite' ? drawing.specJson : undefined,
             assets,
-            async (width, appearance) => {
+            async (width, appearance, frameMode) => {
               const mode = IMAGE_MODES.find(mode => mode.name === appearance)!;
-              return paintFigureFrame(painter, frameUrl, drawing, width, mode);
+              return paintFigureFrame(painter, frameUrl, drawing, width, mode, frameMode);
             },
             admission
           );
@@ -671,7 +672,14 @@ async function paintRecordedImage(
     >
   >(async (previous, {width, mode}) => {
     const completed = await previous;
-    const {frame, height, description} = await paintFigureFrame(page, frameAddress, drawing, width, mode);
+    const {frame, height, description} = await paintFigureFrame(
+      page,
+      frameAddress,
+      drawing,
+      width,
+      mode,
+      'replace'
+    );
     const png = await frame
       .locator('body')
       .screenshot({type: 'png', animations: 'disabled', omitBackground: true, timeout: FRAME_LOAD_MS});
@@ -695,10 +703,13 @@ async function paintFigureFrame(
   frameAddress: string,
   drawing: Awaited<ReturnType<typeof readRecordedFigure>>,
   width: number,
-  mode: (typeof IMAGE_MODES)[number]
+  mode: (typeof IMAGE_MODES)[number],
+  frameMode: FigurePaintMode
 ): Promise<{readonly frame: Frame; readonly height: number; readonly description: string}> {
   await page.setViewportSize({width: Math.ceil(width), height: MAX_WIDTH});
-  await page.emulateMedia(mode);
+  if (frameMode === 'replace') {
+    await page.emulateMedia(mode);
+  }
   const url = new URL(frameAddress);
   url.searchParams.set('parent', new URL(page.url()).origin);
   url.searchParams.set('theme', mode.colorScheme);
@@ -709,7 +720,8 @@ async function paintFigureFrame(
     theme: mode.colorScheme,
     timeout: FRAME_LOAD_MS,
     channel: RUNTIME_CHANNEL,
-    width
+    width,
+    frameMode
   });
   const parsed = v.safeParse(viewSizeMessageSchema, received);
   if (!parsed.success || parsed.output.isPending === true) {
@@ -740,13 +752,22 @@ function computeImageMarkup(captures: readonly {readonly mode: string; readonly 
 }
 
 /** @sideEffect Owns the isolated renderer's draw handshake. */
-function drawPictureFrame({src, display, theme, timeout, channel, width}: PainterRequest): Promise<unknown> {
+function drawPictureFrame({
+  src,
+  display,
+  theme,
+  timeout,
+  channel,
+  width,
+  frameMode
+}: PainterRequest): Promise<unknown> {
   const {promise, resolve, reject} = (Promise as PainterPromise).withResolvers<unknown>();
   document.documentElement.style.colorScheme = theme;
-  document.querySelector('iframe')?.remove();
-  const frame = document.createElement('iframe');
-  frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
-  frame.style.width = `${width}px`;
+  const previous = document.querySelector('iframe');
+  const frame = frameMode === 'replace' ? document.createElement('iframe') : previous;
+  if (frame === null) {
+    throw new Error('The saved figure has no renderer to reuse.');
+  }
   const origin = new URL(src).origin;
   const stop = (): void => {
     window.clearTimeout(timer);
@@ -790,9 +811,17 @@ function drawPictureFrame({src, display, theme, timeout, channel, width}: Painte
     reject(new Error('The saved figure did not finish drawing.'));
   }, timeout);
   window.addEventListener('message', receive);
-  frame.onload = () =>
+  const show = (): void =>
     frame.contentWindow?.postMessage({channel, type: 'show-display', display, theme}, origin);
-  frame.src = src;
-  document.body.append(frame);
+  frame.style.width = `${width}px`;
+  if (frameMode === 'replace') {
+    previous?.remove();
+    frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+    frame.onload = show;
+    frame.src = src;
+    document.body.append(frame);
+  } else {
+    show();
+  }
   return promise;
 }
