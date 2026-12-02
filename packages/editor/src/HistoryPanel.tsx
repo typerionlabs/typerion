@@ -399,7 +399,6 @@ function HistoryVersionRow({
   const names = [
     `${rowId}-prefix`,
     `${rowId}-age`,
-    `${rowId}-state`,
     `${rowId}-clock`,
     `${rowId}-actor`,
     `${rowId}-status`,
@@ -425,13 +424,6 @@ function HistoryVersionRow({
             </span>{' '}
             <span className={statusSlot} id={`${rowId}-status`} data-history-status>
               {Status !== undefined && <Status draft={draft} versionId={version.id} visit={visit} />}
-            </span>{' '}
-            <span className={restoredState} id={`${rowId}-state`}>
-              {version.reason === 'revert' && (
-                <>
-                  <span>·</span> <span>Restored</span>
-                </>
-              )}
             </span>
           </span>{' '}
           <span className={rowDetail} data-history-detail>
@@ -617,15 +609,6 @@ const clockSizer = css({
 const statusSlot = css({
   display: 'inline-flex',
   alignItems: 'center',
-  flex: 'none',
-  '&:empty': {display: 'none'}
-});
-const restoredState = css({
-  display: 'inline-flex',
-  alignItems: 'center',
-  gap: 'control.gap',
-  fontSize: 'note',
-  color: 'text.muted',
   flex: 'none',
   '&:empty': {display: 'none'}
 });
