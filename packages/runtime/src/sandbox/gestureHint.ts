@@ -3,7 +3,7 @@
  * that zooms only with Ctrl or ⌘: its words, its look, and how long it shows.
  */
 
-import {readKeyboardPlatform} from '@typerionlabs/ui/keyboard-platform';
+import {readModifierKey} from '@typerionlabs/ui/keyboard-platform';
 import {PALETTE} from '@typerionlabs/ui/palette';
 
 import {PRESS_SLOP} from '#/sandbox/display/chartPicking.ts';
@@ -39,7 +39,7 @@ export const GESTURE_HINT_CSS = `
 
 /** What a plain wheel over something that zooms is told, with the modifier the reader's keyboard has. */
 export function computeWheelHint(thing: 'chart' | 'model'): string {
-  return `Use ${readKeyboardPlatform() === 'mac' ? '⌘' : 'Ctrl'} + scroll to zoom the ${thing}`;
+  return `Use ${readModifierKey()} + scroll to zoom the ${thing}`;
 }
 
 /**

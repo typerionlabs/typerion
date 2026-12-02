@@ -10,7 +10,7 @@ import {PendingLabel, useMediaQuery} from '@typerionlabs/ui';
 import {useEffect, useEffectEvent, useRef, useState} from 'react';
 import type {ComponentProps, CSSProperties} from 'react';
 
-import {computeRunHint} from '#/EditorKeyboardHint.tsx';
+import {RunHint} from '#/EditorKeyboardHint.tsx';
 import {readFrameTheme} from '#/lib/colorScheme.ts';
 import {HELD_OUTPUT, heldOutputStyles} from '#/lib/controlAnchors.ts';
 import {RecordedHeight} from '#/RecordedHeight.tsx';
@@ -232,7 +232,11 @@ function NotDrawn({placeholder}: {placeholder: ViewPlaceholder}) {
     return undefined;
   }
   if (placeholder === 'run-hint') {
-    return <p className={notDrawn}>{computeRunHint()}</p>;
+    return (
+      <p className={notDrawn}>
+        <RunHint />
+      </p>
+    );
   }
   // A status, so a screen reader that reaches the box hears what is coming rather than nothing.
   return (

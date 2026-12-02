@@ -30,9 +30,10 @@ editor keymap against the descriptions in both directions. Contextual dismissal 
 documentation and parameter gestures stay out of the list. Find and Select next match are not
 installed editor commands, so the list does not advertise them.
 
-Icon controls serialize parsed bindings directly for `aria-keyshortcuts`. Display formatting and its
-platform labels load with `KeyboardShortcut`, behind tooltip, menu and dialog boundaries, not with a
-published reader's first view.
+Icon controls serialize only the request platform's accepted binding for `aria-keyshortcuts`, keeping
+that platform through hydration. Shortcut display formatting stays behind tooltip, menu and dialog
+boundaries. Static prose and run hints reserve one modifier box for both ⌘ and Ctrl, selected before
+paint without changing their markup or width.
 
 Dialogs and sheets use React Aria's initial container focus unless a child explicitly requests
 autofocus. Confirmations keep initial focus on their safe cancel action. Keyboard focus rings remain

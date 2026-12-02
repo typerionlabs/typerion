@@ -6,6 +6,7 @@ import {
   EARLY_INPUT_SCRIPT,
   FONT_PRELOADS,
   LinkProvider,
+  KeyboardPlatformProvider,
   LOCALE_PENDING_SCRIPT,
   THEME_SCRIPT
 } from '@typerionlabs/ui';
@@ -15,6 +16,7 @@ import {LateCodeNotice} from '#/LateCodeNotice.tsx';
 import {SITE_DESCRIPTION} from '#/lib/siteDescription.ts';
 import {PageError} from '#/PageError.tsx';
 import {PageNotFound} from '#/PageNotFound.tsx';
+import {readRequestKeyboardPlatform} from '#/server/keyboardPlatform.ts';
 
 import stylesheet from '#/index.css?url';
 
@@ -23,6 +25,10 @@ import stylesheet from '#/index.css?url';
  */
 
 export const Route = createRootRouteWithContext<{queryClient: QueryClient; host: EditorHost}>()({
+  loader: async () => {
+    return {keyboardPlatform: await readRequestKeyboardPlatform()};
+  },
+  staleTime: Infinity,
   head: () => ({
     meta: [
       {charSet: 'utf-8'},
@@ -51,26 +57,28 @@ export const Route = createRootRouteWithContext<{queryClient: QueryClient; host:
 function RootDocument() {
   const router = useRouter();
   const {queryClient, host} = Route.useRouteContext();
+  const {keyboardPlatform} = Route.useLoaderData();
   // React retains these resources through hydration rather than revalidating a face already in use.
   for (const href of FONT_PRELOADS) {
     preload(href, {as: 'font', type: 'font/woff2', crossOrigin: 'anonymous'});
   }
   return (
     // Theme and locale scripts mark the page before it hydrates, which React would otherwise warn of.
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" data-keyboard-platform={keyboardPlatform} suppressHydrationWarning>
       <head>
         <HeadContent />
       </head>
       <body>
-        {/* Every address is a path of this app, with no base path to add, so a link's href is as written. */}
-        <LinkProvider
-          navigate={href => void router.navigate({href})}
-          preload={href => void router.preloadRoute<string, string>({to: href})}
-        >
-          <AppProvider host={host} queryClient={queryClient}>
-            <Outlet />
-          </AppProvider>
-        </LinkProvider>
+        <KeyboardPlatformProvider platform={keyboardPlatform}>
+          <LinkProvider
+            navigate={href => void router.navigate({href})}
+            preload={href => void router.preloadRoute<string, string>({to: href})}
+          >
+            <AppProvider host={host} queryClient={queryClient}>
+              <Outlet />
+            </AppProvider>
+          </LinkProvider>
+        </KeyboardPlatformProvider>
         <LateCodeNotice />
         <Scripts />
       </body>
