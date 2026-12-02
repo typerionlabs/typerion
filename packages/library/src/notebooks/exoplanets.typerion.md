@@ -7,8 +7,7 @@ preview: "sizes"
 
 <!-- cell intro -->
 A saved snapshot of the NASA Exoplanet Archive [@nasaExoplanetArchive] lists each confirmed planet
-beyond the Solar System with its size, orbit and star, and how it was found. Polars reads the saved
-data, DuckDB groups it with SQL, and Altair plots the results.
+beyond the Solar System with its size, orbit and star, and how it was found.
 
 ```python {#catalog read="code output"}
 import polars as pl
