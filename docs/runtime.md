@@ -90,15 +90,26 @@ the page shows is the card: a text cell whole, a SQL cell's highlighted query, a
 without its search and paging, any other cell its figure, or whole with none. Without one, or when the page doesn't show it, the card is
 the page's first figure, or its first code cell that printed or exported something, or its title and
 summary. Capture uses the chosen element's bounds, not a page offset. The app's sticky page bar,
-frame edges and rounded clipping are hidden only during capture, so the picture shows the complete
-content on the card's own surface. It draws on a canvas in the page's own browser, so it needs no image library.
+outer cell edges and rounded clipping are hidden only during capture. A surface-colored halo keeps
+fractional screenshot bounds from adding page-background pixels to the crop. It draws on a canvas in
+the page's own browser, so it needs no image library.
+
+The returned `framing` holds the crop and scale. Pass it to a paired appearance's `shootPageCard`
+call so theme contrast cannot choose a different crop. Both shots must use the same viewport and
+figure geometry. Published cards keep the browser's WebP encoding.
 
 `bun run cards:write data-cells sql-cells` reshoots only the named notebooks from
-`TYPERION_CARDS_ORIGIN`, in light and dark, at 1200 and 640 pixels wide. The writer honors each
-notebook's `preview` cell and scrolls its opening output into view before waiting for deferred
-figures, diagrams and fonts. A text-only notebook keeps a text card. Every card size stays a
-separate file, including pictures smaller than Vite's inline limit, so only the shown theme's
-first row preloads and pictures below it remain lazy.
+`TYPERION_CARDS_ORIGIN`, in light and dark, at 1200 and 640 pixels wide. Install the WebP tools
+(`cwebp`) first. The writer encodes the PNG losslessly with its slow compression method, keeping faint
+surfaces without the browser encoder's larger maximum-quality files. Both themes use the same viewport,
+pixel density and framing, with reduced motion to keep autoplay at its starting position.
+The writer honors each notebook's `preview` cell and scrolls its opening output into view before
+waiting for deferred figures, diagrams, fonts in the page and frame, and stable bounds. Custom views
+also wait for their live cell to finish, since a placeholder's height can arrive before its drawing.
+A text-only notebook keeps a text card. The covers test decodes every light/dark pair and compares
+image dimensions and the drawn content's four edges within one pixel, including low-contrast surfaces.
+Every card size stays a separate file, including pictures smaller than Vite's inline limit, so only
+the shown theme's first row preloads and pictures below it remain lazy.
 
 `computeTextSha256` from `@typerionlabs/format/hash` computes the lowercase SHA-256 of exact UTF-8
 asset or build text, including line endings. It does not replace the separate source and CSS hashes.

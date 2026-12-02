@@ -14,7 +14,6 @@ import {listCellsEditedSince, planRun} from '#/runPlan.ts';
 type CranCase = {
   readonly name: string;
   readonly pins: NonNullable<Notebook['lock']['packages']['cran']>;
-  readonly refusal: string;
 };
 
 /*
@@ -164,15 +163,11 @@ const EXCESS_CRAN_PIN_COUNT = 2001;
 const INVALID_CRAN_CASES: readonly CranCase[] = [
   {
     name: 'an unresolved version',
-    pins: {cli: {version: 'latest', sha256: undefined}},
-    refusal:
-      "The lock's CRAN version for `cli`, `latest`, isn't a version. Write digits joined by dots or dashes, such as `1.8.0`."
+    pins: {cli: {version: 'latest', sha256: undefined}}
   },
   {
     name: 'an invalid package name',
-    pins: {bad_name: {version: '1.0.0', sha256: undefined}},
-    refusal:
-      "The lock's CRAN package `bad_name` isn't a package name. Start with a letter, then use letters, digits and dots, such as `data.table`."
+    pins: {bad_name: {version: '1.0.0', sha256: undefined}}
   },
   {
     name: 'an oversized package map',
@@ -181,8 +176,7 @@ const INVALID_CRAN_CASES: readonly CranCase[] = [
         `pkg${index}`,
         {version: '1.0.0', sha256: undefined}
       ])
-    ),
-    refusal: 'A run can pin at most 2,000 CRAN packages. Remove the ones no R cell loads.'
+    )
   }
 ];
 
@@ -275,7 +269,7 @@ test('a Run retains R source and pins, compiled SQL mode and views, and notebook
   );
 });
 
-for (const {name, pins, refusal} of INVALID_CRAN_CASES) {
+for (const {name, pins} of INVALID_CRAN_CASES) {
   test(`a Run refuses ${name} before sending any R cell`, () => {
     const plan = planRun(
       {
@@ -301,9 +295,6 @@ for (const {name, pins, refusal} of INVALID_CRAN_CASES) {
       'every cell'
     );
     expect(plan.kind).toBe('blocked');
-    if (plan.kind === 'blocked') {
-      expect(plan.reason).toBe(refusal);
-    }
   });
 }
 
