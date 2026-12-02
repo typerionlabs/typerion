@@ -10,6 +10,8 @@ import type {Cell, Notebook} from '@typerionlabs/format';
 import {findShareDefinition, readRNameAt} from '@typerionlabs/format/cells';
 import type {RAnswer, RQuestion} from '@typerionlabs/runtime';
 
+import {createEditHistoryGroup} from '#/editHistory.ts';
+import type {EditHistoryGroup} from '#/editHistory.ts';
 import {
   computeFrameCompletions,
   mergeFrameCompletions,
@@ -51,7 +53,7 @@ export type LanguagePage = {
   readonly readPackageHover: (cell: string, source: string, offset: number) => PackageHover | undefined;
   readonly openPackage: (selection: PackageSelection) => void;
   /** Applies `edits`, made against the cell's current text, to the cell. */
-  readonly editCell: (cellName: string, edits: readonly CellEdit[]) => void;
+  readonly editCell: (cellName: string, edits: readonly CellEdit[], history?: EditHistoryGroup) => void;
   /** Shows `span` of the cell in its editor. */
   readonly reveal: (cellName: string, span: CellSpan) => void;
   /** The name of the cell drawn as `cellId`, or `undefined` once it's gone. */
@@ -262,7 +264,7 @@ export function createNotebookLanguage(
         }
         const signal = startQuestion(cellId, 'hover');
         const hover = await readHover(source, offset, signal);
-        if (hover === undefined || signal.aborted) {
+        if (signal.aborted || (hover === undefined && !checkIsRCell())) {
           return undefined;
         }
         const definition = await checker.definition(ask(readName(), source, offset), {
@@ -272,9 +274,7 @@ export function createNotebookLanguage(
         if (signal.aborted) {
           return undefined;
         }
-        const hasDefinition =
-          definition.kind === 'answered' && definition.value.some(target => target.kind !== 'declaration');
-        return {...hover, hasDefinition};
+        return computeDefinitionHover(hover, definition, source, offset);
       },
       openPackage: selection => readPage().openPackage(selection),
       complete: async (source, offset, triggerCharacter) => {
@@ -347,8 +347,9 @@ export function createNotebookLanguage(
         if (!changes.every(change => readCellSource(current, change.cell) === change.source)) {
           return CHANGED_WHILE_RENAMING;
         }
+        const history = createEditHistoryGroup();
         for (const change of changes) {
-          readPage().editCell(change.cell, change.edits);
+          readPage().editCell(change.cell, change.edits, history);
         }
         return undefined;
       },
@@ -480,4 +481,19 @@ function readCellSource(notebook: Notebook, cellName: string): string | undefine
 
 function isFrameCell(cell: Cell | undefined): cell is Extract<Cell, {language: 'r' | 'py'}> {
   return cell?.language === 'r' || cell?.language === 'py';
+}
+
+function computeDefinitionHover(
+  hover: PackageHover | undefined,
+  definition: Awaited<ReturnType<NotebookChecker['definition']>>,
+  source: string,
+  offset: number
+): PackageHover | undefined {
+  const hasDefinition =
+    definition.kind === 'answered' && definition.value.some(target => target.kind !== 'declaration');
+  if (hover !== undefined) {
+    return {...hover, hasDefinition};
+  }
+  const span = hasDefinition ? readRNameAt(source, offset, 'chain') : undefined;
+  return span === undefined ? undefined : {from: span.from, to: span.to, markdown: '', hasDefinition};
 }

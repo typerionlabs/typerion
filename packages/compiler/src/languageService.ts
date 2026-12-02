@@ -10,6 +10,7 @@ import {
   checkIsCellSourcePath,
   computeNotebookProgram,
   computeNotebookQueryProgram,
+  PROGRAM_ROOT,
   SHARED_DECLARATION_PREFIX
 } from '#/notebookProgram.ts';
 import type {NotebookProgram, ProgramCell} from '#/notebookProgram.ts';
@@ -75,6 +76,8 @@ type QueryScope = {
 const QUERY_SCOPE_WORD_COUNT = 4;
 
 const QUERY_SCOPE_HEX_WORD_WIDTH = 8;
+const SHARED_IMPORT_QUERY_PATH = `${PROGRAM_ROOT}/queries/shared-import.ts`;
+const SHARED_IMPORT_PREFIX = 'import {';
 
 /** Only the current draft is retained. Its random filenames retire cloned items without a history cache. */
 const QUERY_SCOPES = new WeakMap<CompileTools, QueryScope>();
@@ -163,6 +166,12 @@ export function answerSharedSymbol(
 ): LanguageAnswer {
   const program = readQuestionProgram(tools, question.notebook.cells, pythonTypes);
   const module = program.sharedModules.find(candidate => candidate.cell === shared.cell);
+  if (
+    module === undefined &&
+    question.notebook.cells.some(cell => cell.name === shared.cell && cell.language === 'ts')
+  ) {
+    return askAtImport(tools, question, shared, program);
+  }
   const line = module?.names.indexOf(shared.name) ?? -1;
   if (module === undefined || line === -1) {
     return question.feature === 'rename'
@@ -195,6 +204,44 @@ export function answerSharedSymbol(
 /*
  * Helpers.
  */
+
+/**
+ * An aliased import asks about the public name, including forwarded exports, without renaming its local.
+ * @sideEffect Opens a temporary native query document.
+ */
+function askAtImport(
+  tools: CompileTools,
+  question: Extract<LanguageQuestion, {feature: 'rename' | 'references'}>,
+  shared: SharedSymbol,
+  program: NotebookProgram
+): LanguageAnswer {
+  const source = `${SHARED_IMPORT_PREFIX}${shared.name} as __typerion_import} from ${JSON.stringify(`cell:${shared.cell}`)};`;
+  const canonicalFiles = QUERY_SCOPES.get(tools)?.files ?? program.files;
+  return readCompilers(tools).askTypeScript(
+    openFiles =>
+      new Map([
+        ...computeQuestionFiles(openFiles, program, canonicalFiles, undefined),
+        [SHARED_IMPORT_QUERY_PATH, source]
+      ]),
+    (session, files): LanguageAnswer => {
+      const position = {line: 0, character: SHARED_IMPORT_PREFIX.length};
+      if (question.feature === 'references') {
+        const locations = session
+          .references(SHARED_IMPORT_QUERY_PATH, position)
+          .filter(location => location.path !== SHARED_IMPORT_QUERY_PATH);
+        return {feature: 'references', value: computeCellReferences(locations, program, files)};
+      }
+      const rename = session.rename(SHARED_IMPORT_QUERY_PATH, position, question.newName);
+      if (rename.kind === 'refused') {
+        return {feature: 'rename', value: rename};
+      }
+      const editsByPath = new Map(
+        [...rename.editsByPath].filter(([path]) => path !== SHARED_IMPORT_QUERY_PATH)
+      );
+      return {feature: 'rename', value: computeRenameOutcome({kind: 'renamed', editsByPath}, program, files)};
+    }
+  );
+}
 
 /** @sideEffect Replaces the compiler's query scope when its draft or canonical modules change. */
 function readQuestionProgram(

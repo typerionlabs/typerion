@@ -255,6 +255,17 @@ test('an R hover keeps its runtime answer alive while checking its source defini
   expect(checker.hover).not.toHaveBeenCalled();
 });
 
+test('an R namespace read offers its source definition before the runtime has an answer', async () => {
+  const {language} = setUp({
+    definition: () => ({kind: 'answered', value: [{kind: 'cell', cell: 'config', from: 13, to: 18}]})
+  });
+  const source = 'print(cell.config::speed)';
+  expect(await language.forCell('fit').hover(source, source.indexOf('speed') + 1)).toMatchObject({
+    markdown: '',
+    hasDefinition: true
+  });
+});
+
 test("an edit ends the cell's questions in flight, and a newer question ends the one before it", async () => {
   const signals: AbortSignal[] = [];
   const {service} = setUp({

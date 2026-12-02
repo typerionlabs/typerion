@@ -52,6 +52,7 @@ import {cursorHover, goToDefinition, languageCompletionSources, languageHover} f
 import type {SymbolActions} from '#/languageFeatures.ts';
 import {languageKeymap} from '#/languageKeymap.ts';
 import {checkIsPageCovered} from '#/lib/appHotkeys.ts';
+import {applyLinkedEdits, linkedHistory, prepareLinkedHistory} from '#/linkedHistory.ts';
 import {scrollClearOfOverlays} from '#/overlayClearance.ts';
 import {proseMarks} from '#/proseMarks.ts';
 import {rLanguage} from '#/rLanguage.ts';
@@ -253,6 +254,11 @@ export function createCellEditorView(options: {
   };
   const view = new EditorView({
     parent,
+    dispatchTransactions: (transactions, current) => {
+      if (transactions.every(transaction => prepareLinkedHistory(transaction, announce))) {
+        current.update(transactions);
+      }
+    },
     state: EditorState.create({
       doc: source,
       extensions: [
@@ -260,6 +266,7 @@ export function createCellEditorView(options: {
         language === 'md' || language === 'bibtex' ? EditorView.lineWrapping : [],
         prompt === undefined ? [] : placeholder(prompt),
         historyCompartment.of(history()),
+        linkedHistory(),
         drawSelection(),
         indentOnInput(),
         bracketMatching(),
@@ -390,7 +397,17 @@ export function createCellEditorView(options: {
       diagnostics.all = next;
       refreshDiagnostics();
     },
-    applyEdits: edits => view.dispatch({changes: [...edits], userEvent: 'input.rename'}),
+    applyEdits: (edits, history) => {
+      if (history !== undefined && history !== 'skip') {
+        applyLinkedEdits(view, edits, history);
+        return;
+      }
+      view.dispatch({
+        changes: [...edits],
+        annotations: Transaction.addToHistory.of(history !== 'skip'),
+        userEvent: 'input.rename'
+      });
+    },
     reveal: (span, intent, announcement) => {
       const length = view.state.doc.length;
       const from = Math.min(span.from, length);
