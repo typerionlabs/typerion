@@ -1,6 +1,7 @@
-import {checkStopsRun, listStoppedCells} from '@typerionlabs/compiler';
+import {listStoppedCells} from '@typerionlabs/compiler';
 import type {BuiltNotebook, CompileProblem} from '@typerionlabs/compiler';
 import type {CheckOutcome} from '@typerionlabs/compiler/browser';
+import {checkStopsRun} from '@typerionlabs/compiler/run-problems';
 import type {Cell, Notebook} from '@typerionlabs/format';
 import type {RunCell, RunDependencies} from '@typerionlabs/runtime';
 

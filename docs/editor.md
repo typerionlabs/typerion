@@ -5,6 +5,10 @@ Contributor reference for the behavior of the current implementation. For notebo
 `NotebookReader` accepts `headingLevel` for a notebook embedded under a host's section heading.
 The default stays `h1`. Embedded titles use the smaller shared heading style, on the server and live.
 
+Recorded value inspection joins reader hydration before it commits, rather than replacing values
+with a local loading fallback. Live-only results keep that boundary. Server values and cell nodes
+stay in place while the inspector's code loads.
+
 Visible read-view source uses `CellLanguageLabel`, shared with Edit, for its abbreviation and tooltip.
 The reader's badge is decorative because the code group's accessible name already gives its language.
 The current reader renders the label in its server HTML, including when results come from an older
@@ -13,6 +17,10 @@ The label hangs above the card, outside the code's clip. Its top and side border
 frame tokens and meet its top edge with square joins. Cells with visible source reserve extra space
 above the card in CSS, shared by server paint, reader islands and live pages, including older records.
 Fragment scrolling leaves room for the badge below the page bar.
+
+Hosts may supply `EditorHost.paths.resolveHome` to choose the sidebar logo's destination at ordinary
+activation, including Enter. Its rendered `href` stays `paths.home`, as do native new-tab visits.
+Direct home navigation and other home links never call the resolver.
 
 ## Keyboard shortcuts
 
@@ -124,6 +132,11 @@ After a source edit, quick fixes disappear from both surfaces until a fresh chec
 Source-location buttons include their visible line and column in their accessible name.
 Missing HTML views use the same remedy during checking and running.
 
+`checkStopsRun` in the compiler owns the execution decision. Placed cell diagnostics retain it as
+`isRunStopping` before dropping compiler-only display codes. Only run-stopping findings use error
+status styling or mark an output as needing errors fixed. Advisory findings remain visible to
+authors with a muted notice count. A failed execution still takes precedence over advice.
+
 Observable-style two-argument calls to the built-in `slider` remain type errors. The diagnostic shows
 `slider({min: 0, max: 100, value: 50})`. Its quick fix converts a two-item range and an options object
 only when the starting `value` is explicit and the rewrite preserves the authored options. It does not
@@ -167,6 +180,10 @@ Only an error boundary replacing the shell renders a new shell around the error 
 
 `DeferredShell` accepts `prepareHost` for pending host-owned dialogs, including requests after mounting.
 It mounts the deferred host without opening the sidebar, changing geometry or waiting for idle time.
+
+`DeferredShell` also accepts request-rendered `sidebar` contents. It retains those contents until the
+live sidebar supplies its chrome. `AppShell` can render a `sidebarMount` inline when its target is
+absent, so a host server uses the same sidebar rather than a second markup implementation.
 
 The docked column remembers a width from 232 to 420 px, starting at 288 px. Its head script restores
 that width before first paint. `typerion:sidebar` accepts the old `open` and `closed` values at the

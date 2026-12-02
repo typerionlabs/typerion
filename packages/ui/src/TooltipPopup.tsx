@@ -1,6 +1,7 @@
 import type {HotkeyChord} from '@tanstack/react-hotkeys';
+import {useContext} from 'react';
 import type {ComponentProps} from 'react';
-import {Tooltip as AriaTooltip} from 'react-aria-components';
+import {Tooltip as AriaTooltip, TooltipTriggerStateContext} from 'react-aria-components';
 
 import {ShortcutHint} from '#/ShortcutHint.tsx';
 import {tooltip} from '#styled-system/recipes/index.js';
@@ -27,6 +28,7 @@ export function TooltipPopup({
     ComponentProps<typeof AriaTooltip>,
     'triggerRef' | 'placement'
   >) {
+  const state = useContext(TooltipTriggerStateContext);
   const classes = tooltip({kind});
   return (
     <AriaTooltip
@@ -34,7 +36,9 @@ export function TooltipPopup({
       placement={placement}
       triggerRef={triggerRef}
       offset={TOOLTIP_OFFSET_PX}
-      render={props => <div {...props} aria-hidden="true" />}
+      render={props => (
+        <div {...props} aria-hidden="true" data-instant={state?.shouldSkipAnimation || undefined} />
+      )}
     >
       {label}
       {shortcut !== undefined && <ShortcutHint shortcut={shortcut} className={classes.shortcut} />}

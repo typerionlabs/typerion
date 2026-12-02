@@ -4,10 +4,10 @@
  * blocked, comes back as its problems, and runs nothing.
  */
 
-import {checkStopsRun} from '@typerionlabs/compiler';
 import type {CompileTools} from '@typerionlabs/compiler';
 import {checkNotebook} from '@typerionlabs/compiler/check';
 import type {ImportResolver, Problem, RParserOutcome} from '@typerionlabs/compiler/check';
+import {checkStopsRun} from '@typerionlabs/compiler/run-problems';
 import {planRun} from '@typerionlabs/editor/run-plan';
 import type {CellLanguage} from '@typerionlabs/format';
 import type {RunCell} from '@typerionlabs/runtime';

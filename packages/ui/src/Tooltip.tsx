@@ -6,7 +6,7 @@ import {flushSync} from 'react-dom';
 
 import {useMediaQuery} from '#/lib/mediaQuery.ts';
 import {INITIAL_OVERLAY_FOCUS} from '#/overlayFocusMarker.ts';
-import {TOOLTIP_DELAY_MS, useTooltipPopup} from '#/tooltipLoad.ts';
+import {TOOLTIP_CLOSE_DELAY_MS, TOOLTIP_DELAY_MS, useTooltipPopup} from '#/tooltipLoad.ts';
 import {tooltip} from '#styled-system/recipes/index.js';
 
 /*
@@ -47,6 +47,7 @@ export function Tooltip({label, shortcut, isDisabled, children}: TooltipProps) {
     >
       <TooltipTrigger
         delay={TOOLTIP_DELAY_MS}
+        closeDelay={TOOLTIP_CLOSE_DELAY_MS}
         isDisabled={isDisabled}
         trigger={canHover ? undefined : 'focus'}
         isOpen={isOpen}

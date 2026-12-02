@@ -22,7 +22,7 @@ test("a problem's lines and columns become offsets into its cell's source, with 
 
   const placed = computeCellProblems(problems, 'area', 'const a = 1;\nconst b: n = "x";');
 
-  expect(placed).toEqual([
+  expect(placed).toMatchObject([
     {
       from: 26,
       to: 29,
@@ -78,4 +78,18 @@ test.each([
   {severity: undefined, stopsRun: false}
 ] as const)('a cell whose problem is $severity stops running: $stopsRun', ({severity, stopsRun}) => {
   expect(checkProblemsStopRun([{severity: 'warning'}, {severity}])).toBe(stopsRun);
+});
+
+test.each([
+  {code: 'ty-invalid-assignment', isStopping: false},
+  {code: 'typescript-cell-code-import', isStopping: false},
+  {code: 'py-unshared', isStopping: true},
+  {code: 'ts2322', isStopping: true}
+])('placing $code retains whether it stops execution', ({code, isStopping}) => {
+  const placed = computeCellProblems(
+    [{kind: 'cell', cell: 'a', range: undefined, code, severity: 'error', message: ''}],
+    'a',
+    'value'
+  );
+  expect(checkProblemsStopRun(placed)).toBe(isStopping);
 });

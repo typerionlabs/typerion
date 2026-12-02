@@ -22,7 +22,7 @@ import {CellControls} from '#/CellControls.tsx';
 import {CellHeading} from '#/CellHeading.tsx';
 import type {CellAuthoring} from '#/CellHeading.tsx';
 import {CellMenu} from '#/CellMenu.tsx';
-import {checkProblemsStopRun, listNamedProblems} from '#/cellProblems.ts';
+import {checkCellProblemStopsRun, checkProblemsStopRun, listNamedProblems} from '#/cellProblems.ts';
 import type {CellProblem} from '#/cellProblems.ts';
 import {ConsoleLogList, useIsLongRunning} from '#/cellRuntimeView.tsx';
 import {computeCellStatus} from '#/cellStatus.ts';
@@ -707,7 +707,7 @@ function ProblemList({
     <ul className={problemList} aria-label="Type errors">
       {named.map(problem => (
         <li className={problemItem} key={`${problem.from}:${problem.code}:${problem.message}`}>
-          <span className={problemLocation}>
+          <span className={problemLocation({tone: checkCellProblemStopsRun(problem) ? 'error' : 'muted'})}>
             {onReveal === undefined ? (
               `${problem.line}:${problem.column}`
             ) : (
@@ -1060,7 +1060,10 @@ const problemItem = css({
   _pointerCoarse: {rowGap: 'problems.coarseRow'}
 });
 
-const problemLocation = css({fontFamily: 'code', color: 'danger'});
+const problemLocation = cva({
+  base: {fontFamily: 'code'},
+  variants: {tone: {error: {color: 'danger'}, muted: {color: 'text.muted'}}}
+});
 
 const problemCode = css({fontFamily: 'code', color: 'text.muted'});
 
@@ -1169,7 +1172,7 @@ function computeTextCellStatus({cell, problems, run, edits, turn, prepared}: Cel
   const status = computeCellStatus(problems, run, edits, 'md', turn);
   if (
     (run.status !== 'idle' && run.status !== 'finished') ||
-    status.tone === 'error' ||
+    status.isSilent !== true ||
     status.goesTo !== undefined ||
     status.tone === 'busy'
   ) {
