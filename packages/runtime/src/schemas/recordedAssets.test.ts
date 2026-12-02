@@ -45,6 +45,7 @@ for (const [name, native] of [
   ['unshared padding', {...NATIVE, envelope: {...NATIVE.envelope, padding: 10}}],
   ['stretched height', {...NATIVE, envelope: {...NATIVE.envelope, height: 'stretch'}}],
   ['missing appearance', {...NATIVE, appearances: {...NATIVE.appearances, 'forced-dark': undefined}}],
+  ['no appearance assets', {...NATIVE, appearances: undefined}],
   ['unshipped font', {...NATIVE, fonts: [{...NATIVE.fonts[0], family: 'Local font'}]}],
   ['duplicate face', {...NATIVE, fonts: [...NATIVE.fonts, ...NATIVE.fonts]}],
   [
@@ -66,4 +67,5 @@ for (const [name, native] of [
 test('preserves an explicit refusal independently of the portable scripts-off drawing', () => {
   const refused = {...NATIVE, eligibility: {isEligible: false, reason: 'responsive-layout'}};
   expect(v.safeParse(recordedNativeDrawingSchema, refused).success).toBe(true);
+  expect(v.safeParse(recordedNativeDrawingSchema, {...refused, appearances: undefined}).success).toBe(true);
 });

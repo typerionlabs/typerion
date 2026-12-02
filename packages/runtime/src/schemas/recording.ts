@@ -41,6 +41,10 @@ export type RecordedViewSnapshot = {
   readonly omitted: readonly string[];
   /** Visible figures that never reported a completed drawing during recording. */
   readonly unfinishedOutputs?: readonly string[] | undefined;
+  /** Original prose image dimensions after decoding, including EXIF orientation. */
+  readonly images?:
+    | readonly {readonly src: string; readonly width: number; readonly height: number}[]
+    | undefined;
 };
 
 /** A record a page can show, beside how its frame heights stand. */
@@ -135,13 +139,26 @@ const serializedDisplaySchema = v.variant('kind', [
 
 const serializedCellSchema = createCellSchema(serializedDisplaySchema);
 
+const recordedImagesSchema = v.pipe(
+  v.array(
+    v.strictObject({
+      src: v.pipe(v.string(), v.maxLength(2 * 1024 * 1024)),
+      width: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(32768)),
+      height: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(32768))
+    })
+  ),
+  v.maxLength(256),
+  v.readonly()
+);
+
 export const serializedRecordedViewSchema = v.strictObject({
   version: v.literal(RECORDED_VIEW_VERSION),
   notebookHash: recordedHashSchema,
   frameCssHash: recordedHashSchema,
   cells: v.pipe(v.array(v.strictTuple([textSchema, serializedCellSchema])), v.readonly()),
   omitted: v.pipe(v.array(textSchema), v.readonly()),
-  unfinishedOutputs: v.optional(v.pipe(v.array(textSchema), v.readonly()))
+  unfinishedOutputs: v.optional(v.pipe(v.array(textSchema), v.readonly())),
+  images: v.optional(recordedImagesSchema)
 });
 
 /*

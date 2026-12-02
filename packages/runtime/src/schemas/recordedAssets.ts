@@ -65,7 +65,10 @@ const eligibilitySchema = v.variant('isEligible', [
       'unsupported-drawing',
       'unsupported-font',
       'legend-overflow',
-      'drawing-mismatch'
+      'drawing-mismatch',
+      'live-data',
+      'unverified-execution',
+      'byte-budget'
     ])
   })
 ]);
@@ -74,41 +77,50 @@ const eligibilitySchema = v.variant('isEligible', [
  * A portable drawing is an SVG figure asset per appearance, with used shipped faces embedded in each
  * asset. Repeated hashes deduplicate identical appearances. Eligibility covers every appearance.
  */
-export const recordedNativeDrawingSchema = v.strictObject({
-  version: v.literal(NATIVE_DRAWING_VERSION),
-  envelope: v.strictObject({
-    padding: v.literal(FIGURE_PADDING),
-    align: v.literal('center'),
-    width: v.literal('intrinsic-cap'),
-    height: v.literal('aspect-ceil'),
-    intrinsicWidth: v.pipe(positiveDimensionSchema, v.maxValue(MAX_DRAWING_WIDTH)),
-    intrinsicHeight: v.pipe(positiveDimensionSchema, v.maxValue(MAX_FRAME_HEIGHT - 2 * FIGURE_PADDING))
-  }),
-  fonts: v.pipe(
-    v.array(
+export const recordedNativeDrawingSchema = v.pipe(
+  v.strictObject({
+    version: v.literal(NATIVE_DRAWING_VERSION),
+    layout: v.optional(v.literal('fixed')),
+    envelope: v.strictObject({
+      padding: v.literal(FIGURE_PADDING),
+      align: v.literal('center'),
+      width: v.literal('intrinsic-cap'),
+      height: v.literal('aspect-ceil'),
+      intrinsicWidth: v.pipe(positiveDimensionSchema, v.maxValue(MAX_DRAWING_WIDTH)),
+      intrinsicHeight: v.pipe(positiveDimensionSchema, v.maxValue(MAX_FRAME_HEIGHT - 2 * FIGURE_PADDING))
+    }),
+    fonts: v.pipe(
+      v.array(
+        v.strictObject({
+          family: v.literal(CHART_FONT_FAMILY),
+          weight: v.picklist(['400', '600']),
+          hash: recordedHashSchema
+        })
+      ),
+      v.maxLength(2),
+      v.check(
+        fonts => new Set(fonts.map(font => font.weight)).size === fonts.length,
+        'A shipped face is listed once.'
+      ),
+      v.readonly()
+    ),
+    appearances: v.optional(
       v.strictObject({
-        family: v.literal(CHART_FONT_FAMILY),
-        weight: v.picklist(['400', '600']),
-        hash: recordedHashSchema
+        light: recordedHashSchema,
+        dark: recordedHashSchema,
+        'more-light': recordedHashSchema,
+        'more-dark': recordedHashSchema,
+        'forced-light': recordedHashSchema,
+        'forced-dark': recordedHashSchema
       })
     ),
-    v.maxLength(2),
-    v.check(
-      fonts => new Set(fonts.map(font => font.weight)).size === fonts.length,
-      'A shipped face is listed once.'
-    ),
-    v.readonly()
-  ),
-  appearances: v.strictObject({
-    light: recordedHashSchema,
-    dark: recordedHashSchema,
-    'more-light': recordedHashSchema,
-    'more-dark': recordedHashSchema,
-    'forced-light': recordedHashSchema,
-    'forced-dark': recordedHashSchema
+    eligibility: eligibilitySchema
   }),
-  eligibility: eligibilitySchema
-});
+  v.check(
+    drawing => !drawing.eligibility.isEligible || drawing.appearances !== undefined,
+    'An eligible drawing needs every appearance.'
+  )
+);
 
 /*
  * Inferred types.
