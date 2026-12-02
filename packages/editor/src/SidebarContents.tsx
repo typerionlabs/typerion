@@ -5,6 +5,7 @@ import {
   IconButtonStandIn,
   InfoTip,
   Link,
+  LinkProvider,
   moreHorizontalGlyph,
   StatusDot,
   Toggletip,
@@ -120,7 +121,9 @@ export function SidebarContents({
     <>
       <div className={brandRow}>
         {control}
-        <SidebarBrand home={host.paths.home} />
+        <LinkProvider navigate={href => host.navigate(host.paths.resolveHome?.() ?? href)}>
+          <SidebarBrand home={host.paths.home} />
+        </LinkProvider>
       </div>
       <div className={actions}>
         <SidebarNewNotebookButton
@@ -311,7 +314,10 @@ function GroupedNotebookRows({
     newNotebookButton,
     onRemove
   );
-  const isHidden = group.hideWhenEmpty === true && (notebooks.isPending || notebooks.data?.length === 0);
+  const isHidden =
+    group.hideWhenEmpty === true &&
+    !notebooks.isError &&
+    (notebooks.isPending || notebooks.data?.length === 0);
   // The first-paint script may have unhidden the server's initially hidden section.
   useLayoutEffect(() => {
     if (section.current !== null && !notebooks.isPending) {
@@ -328,7 +334,7 @@ function GroupedNotebookRows({
       hidden={isHidden}
       suppressHydrationWarning
     >
-      <NotebookGroupHeading group={group} headingId={headingId} failure={failure} />
+      <NotebookGroupHeading group={group} headingId={headingId} failure={failure} notebooks={notebooks} />
       {failure === undefined ? (
         computeNotebookListProblem(notebooks, problemId)
       ) : (
@@ -352,30 +358,58 @@ function GroupedNotebookRows({
 function NotebookGroupHeading({
   group,
   headingId,
-  failure
+  failure,
+  notebooks
 }: {
   group: NotebookGroup;
   headingId: string;
   failure: NotebookListFailure | undefined;
+  notebooks: UseQueryResult<readonly NotebookSummary[], Error>;
 }) {
+  const isHidden =
+    group.hideWhenEmpty === true &&
+    notebooks.isError &&
+    (notebooks.data ?? group.store.readKeptList()).length === 0;
+  if (isHidden && failure === undefined) {
+    return (
+      <h2 id={headingId} hidden>
+        {group.label}
+      </h2>
+    );
+  }
   return (
     <div className={groupHeading}>
-      {(failure !== undefined || group.glyph !== undefined) && (
-        <span className={groupGlyph}>
-          {failure === undefined ? (
-            <Icon glyph={group.glyph!} size="label" />
-          ) : (
-            <Toggletip tip={failure.message}>
-              <Button variant="quiet" size="sm" aria-label={failure.message} className={groupFailureTrigger}>
-                <Icon glyph={failure.glyph} size="label" />
-              </Button>
-            </Toggletip>
-          )}
-        </span>
-      )}
-      <h2 id={headingId}>{group.label}</h2>
+      <NotebookGroupGlyph glyph={group.glyph} failure={failure} />
+      <h2 id={headingId} hidden={isHidden}>
+        {group.label}
+      </h2>
       {group.info !== undefined && <InfoTip label={`About ${group.label}`} tip={group.info} size="sm" />}
     </div>
+  );
+}
+
+function NotebookGroupGlyph({
+  glyph,
+  failure
+}: {
+  glyph: NotebookGroup['glyph'];
+  failure: NotebookListFailure | undefined;
+}) {
+  if (failure === undefined && glyph === undefined) {
+    return undefined;
+  }
+  return (
+    <span className={groupGlyph}>
+      {failure === undefined ? (
+        <Icon glyph={glyph!} size="label" />
+      ) : (
+        <Toggletip tip={failure.message}>
+          <Button variant="quiet" size="sm" aria-label={failure.message} className={groupFailureTrigger}>
+            <Icon glyph={failure.glyph} size="label" />
+          </Button>
+        </Toggletip>
+      )}
+    </span>
   );
 }
 

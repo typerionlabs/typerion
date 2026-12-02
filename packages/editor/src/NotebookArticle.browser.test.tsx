@@ -155,6 +155,17 @@ test("shows a cell held by an empty file input as waiting for a file in that inp
   expect(screen.container.textContent).not.toContain('Skipped because');
 });
 
+test('missing notes and unused sources remain author advice, not reader problems', async () => {
+  const cells = [entry('notes', 'A visible paragraph.[^missing]')];
+  const prepared = await prepare(cells, REFERENCE);
+  const screen = await render(
+    <NotebookArticle cells={cells} {...prepared} runtime={idleRuntime()} listRef={createRef()} />
+  );
+  await expect.element(screen.getByText('A visible paragraph.[^missing]')).toBeVisible();
+  await expect.element(screen.getByRole('list', {name: 'Cell problems'})).not.toBeInTheDocument();
+  await expect.element(screen.getByRole('list', {name: 'Source problems'})).not.toBeInTheDocument();
+});
+
 test('keeps output-only, code-only and explicitly hidden choices distinct and uses native shell tabs', async () => {
   const cells = [
     entry('default', 'Default prose.'),
@@ -181,9 +192,7 @@ test('keeps output-only, code-only and explicitly hidden choices distinct and us
     .element(screen.getByRole('group', {name: 'Markdown source'}))
     .toHaveTextContent('Source only.');
   expect(screen.container.textContent).not.toContain('Hidden prose.');
-  const errors = screen.getByRole('list', {name: 'Cell problems'});
-  await expect.element(errors).toBeVisible();
-  expect(errors.element().textContent).toContain('absent');
+  await expect.element(screen.getByRole('list', {name: 'Cell problems'})).not.toBeInTheDocument();
   expect(screen.container.querySelector('[data-cell="hidden"]')?.hasAttribute('data-reader-section')).toBe(
     false
   );

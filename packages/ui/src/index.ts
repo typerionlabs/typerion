@@ -106,7 +106,8 @@ export {
   shieldGlyph,
   signOutGlyph,
   unpublishGlyph,
-  userGlyph
+  userGlyph,
+  windowGlyph
 } from '#/deferredGlyphs.tsx';
 export {blueskyGlyph, hackerNewsGlyph, redditGlyph, xLogoGlyph} from '#/socialGlyphs.tsx';
 export {HYDRATING_ATTRIBUTE} from '#/hydratingMark.ts';

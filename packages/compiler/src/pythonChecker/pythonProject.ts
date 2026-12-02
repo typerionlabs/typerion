@@ -60,12 +60,6 @@ const PYTHON_NAMED_IMPORT_PATTERN =
 const PYTHON_CODE_PATTERN =
   /^(?:(?:async[ \t]+)?(?:def|class)[ \t]+([_\p{ID_Start}][_\p{ID_Continue}]*)|([_\p{ID_Start}][_\p{ID_Continue}]*)[ \t]*=[ \t]*lambda\b)/gmu;
 
-/**
- * The code prefix of ty's own diagnostics on a Python cell's body. They show, but a notebook with them
- * still runs, since ty can be wrong about code that runs fine.
- */
-export const PYTHON_TYPE_CODE_PREFIX = 'ty-';
-
 const IDENTIFIER_PATTERN = /^[_\p{ID_Start}][_\p{ID_Continue}]*$/u;
 const PYTHON_KEYWORDS: Readonly<Record<string, true>> = {
   False: true,

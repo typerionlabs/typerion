@@ -54,8 +54,8 @@ export const spinnerRecipe = defineSlotRecipe({
     navigation: {
       position: 'fixed',
       bottom: 'page',
-      insetInline: 'page',
-      marginInline: 'auto',
+      left: 'floating.mainCenter',
+      transform: 'translateX(-50%)',
       width: 'fit-content',
       maxWidth: 'readableColumn',
       zIndex: 'statusBar.message',

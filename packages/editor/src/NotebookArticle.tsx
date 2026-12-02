@@ -6,6 +6,7 @@ import {Button, StatusNotice} from '@typerionlabs/ui';
 import {useEffect, useEffectEvent, useRef, useState} from 'react';
 import type {MouseEvent, Ref} from 'react';
 
+import {listReaderProblems} from '#/cellProblems.ts';
 import type {CellProblem} from '#/cellProblems.ts';
 import {holdInPlace, scrollToFragment} from '#/lib/fragmentNavigation.ts';
 import {createNearScreenObserver} from '#/lib/nearScreen.ts';
@@ -68,6 +69,7 @@ export function NotebookArticle({
   );
   const origins = useRef(new Map<string, CitationOrigin>());
   const presentation = computeArticlePresentation(cells, text);
+  const referenceProblems = listReaderProblems(text.notebook.referenceProblems);
   const admission = useRef({
     runs: runtime.runs,
     runtimeKey: runtime.runtimeKey,
@@ -204,9 +206,9 @@ export function NotebookArticle({
         />
       ))}
       <ArticleRuntimeProblems runtime={runtime} />
-      {text.notebook.referenceProblems.length > 0 && (
+      {referenceProblems.length > 0 && (
         <ul className={readingColumn} aria-label="Source problems">
-          {text.notebook.referenceProblems.map(problem => (
+          {referenceProblems.map(problem => (
             <li key={`${problem.from}:${problem.code}:${problem.message}`} className={errorText}>
               {problem.message}
             </li>

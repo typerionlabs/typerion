@@ -2,6 +2,7 @@ import {isAnyOf, SHOULD_AUTOBATCH} from '@reduxjs/toolkit';
 import {useHotkey} from '@tanstack/react-hotkeys';
 import type {CellEdit, CellSpan} from '@typerionlabs/compiler';
 import type {CheckOutcome} from '@typerionlabs/compiler/browser';
+import {checkStopsRun} from '@typerionlabs/compiler/run-problems';
 import type {Cell, Notebook, ViewShell} from '@typerionlabs/format';
 import type {DataSettings} from '@typerionlabs/format/data';
 import type {NotebookText} from '@typerionlabs/format/notebook-text';
@@ -2658,7 +2659,7 @@ function computeCheckReadiness(
     return {kind: 'crashed', cause: 'type-checker', message: summary.message};
   }
   const problems = outcome.kind === 'checked' ? outcome.result.problems : [];
-  const errors = problems.filter(problem => problem.severity === 'error');
+  const errors = problems.filter(checkStopsRun);
   const isEveryErrorATypeError = errors.every(problem => checkIsTypeCheckerCode(problem.code));
   return {...summary, isEveryErrorATypeError};
 }
@@ -2671,8 +2672,8 @@ function summarizeCheck(outcome: CheckOutcome): CheckSummary {
   const {problems} = outcome.result;
   return {
     kind: 'checked',
-    errorCount: problems.filter(problem => problem.severity === 'error').length,
-    notebookProblem: problems.find(problem => problem.kind === 'notebook')?.message,
+    errorCount: problems.filter(checkStopsRun).length,
+    notebookProblem: problems.find(problem => problem.kind === 'notebook' && checkStopsRun(problem))?.message,
     checkMs: outcome.checkMs
   };
 }

@@ -144,6 +144,13 @@ test.each([
     const dialog = screen.getByRole('dialog', {name: 'Settings'});
     const panel = dialog.getByRole('tabpanel', {name: 'Files'});
     await expect.element(panel).toBeVisible();
+    await new Promise(requestAnimationFrame);
+    await Promise.all(
+      dialog
+        .element()
+        .parentElement!.getAnimations()
+        .map(animation => animation.finished)
+    );
     const close = dialog.getByRole('button', {name: 'Close dialog'});
     const heading = dialog.getByRole('heading', {name: 'Settings', exact: true});
     const before = {

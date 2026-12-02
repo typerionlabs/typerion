@@ -44,11 +44,13 @@ through `variant`, not these compositions.
 
 `TabNavigation` uses `TabBar`'s recipe for page links. Pass `label`, `links` and `currentHref`.
 It renders a navigation landmark with real anchors and `aria-current="page"`, not a panel selector.
-Selection has square lower corners before hydration, matching the hydrated indicator. Unselected
-hover faces keep their rounded corners. Hover, keyboard focus and touch targets match the panel tabs.
-After hydration both components use the same square-ended indicator and placement hook. Keep page
-navigation mounted across route changes so the underline slides, including on Back and Forward.
-Reduced motion removes the slide. A `LinkProvider` supplies client navigation and intent preloading.
+Each tab owns a square-ended underline from server paint. Its position and size stay in CSS through
+hydration, font loading, resizing and zoom. Unselected hover faces keep their rounded corners.
+Hover, keyboard focus and touch targets match the panel tabs.
+The shared hook animates only selection changes with a transform, continuing from the visible
+position if a slide is interrupted. Keep page navigation mounted across route changes so the
+underline slides, including on Back and Forward. Reduced motion removes the slide.
+A `LinkProvider` supplies client navigation and intent preloading.
 
 `OpenNotebookRow` keeps New notebook and Open… together with the sidebar's leading glyphs.
 Its drop hint follows those actions, hidden on touch, and an optional host action has its own line
@@ -177,6 +179,13 @@ Authors group outputs within one cell and start sections with headings.
 Frame cards draw no edge, so the frame and its recorded sizer keep the same dimensions.
 This applies to Preview, library articles and recorded or live published readers. History previews
 show source only, with no running outputs.
+
+Reader preparation filters advisory diagnostics before storing a build, using the compiler's shared
+`checkStopsRun` decision. Preview applies the same filter before rendering cell and source problems,
+so warnings and non-blocking Python or prose findings never appear and then disappear after paint.
+The build format stays at version 4. Older builds without severity retain their diagnostics until
+rebuilt because their original severity cannot always be recovered. Library builds are regenerated
+with the filter.
 
 Author controls stand on one grid of `controlColumn` (12.5 rem) columns, as many as fit, 16 px apart
 both ways. A field takes one column. A slider, range, date range, date and time or file takes two. A
