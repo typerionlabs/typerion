@@ -1,4 +1,5 @@
 import type {ThemedToken} from '@shikijs/core';
+import {CELL_LANGUAGES, LANGUAGES} from '@typerionlabs/format/languages';
 import {escapeHtml} from '@typerionlabs/format/text-html';
 import {useEffect, useRef, useState} from 'react';
 import type {CSSProperties, ReactNode} from 'react';
@@ -28,13 +29,10 @@ type MarkStyle = CSSProperties & {'--marked-line': number};
  * Constants.
  */
 
-const LANGUAGE_NAMES: Record<ReadCodeLanguage, string> = {
-  ts: 'TypeScript',
-  py: 'Python',
-  r: 'R',
-  sql: 'SQL',
-  md: 'Markdown',
-  data: 'CSV',
+const LANGUAGE_NAMES = {
+  ...(Object.fromEntries(
+    CELL_LANGUAGES.map(language => [language, LANGUAGES[language].sourceName])
+  ) as Record<keyof typeof LANGUAGES, string>),
   html: 'HTML',
   css: 'CSS'
 };

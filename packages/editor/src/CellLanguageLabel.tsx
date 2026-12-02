@@ -1,20 +1,7 @@
 import type {CellLanguage} from '@typerionlabs/format';
+import {LANGUAGES} from '@typerionlabs/format/languages';
 
 import {css} from '#styled-system/css/index.js';
-
-/*
- * Constants.
- */
-
-/** A cell's language as its badge marks it, and as its tooltip and accessible name read. */
-const LANGUAGE_NAMES: Readonly<Record<CellLanguage, {readonly short: string; readonly full: string}>> = {
-  ts: {short: 'TS', full: 'TypeScript'},
-  py: {short: 'PY', full: 'Python'},
-  md: {short: 'MD', full: 'Text, written in Markdown'},
-  data: {short: 'DATA', full: 'Data you type in'},
-  sql: {short: 'SQL', full: 'SQL, run by DuckDB'},
-  r: {short: 'R', full: 'R'}
-};
 
 /*
  * Components.
@@ -22,7 +9,7 @@ const LANGUAGE_NAMES: Readonly<Record<CellLanguage, {readonly short: string; rea
 
 /** The same language name and badge in author headings and visible reader source. */
 export function CellLanguageLabel({language}: {readonly language: CellLanguage}) {
-  const names = LANGUAGE_NAMES[language];
+  const names = LANGUAGES[language];
   return (
     <abbr className={languageBadge} title={names.full} aria-label={names.full}>
       <span className={centeredCaps}>{names.short}</span>

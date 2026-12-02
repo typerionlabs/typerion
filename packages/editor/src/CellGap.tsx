@@ -1,4 +1,5 @@
 import type {CellLanguage} from '@typerionlabs/format';
+import {CELL_LANGUAGES, LANGUAGES} from '@typerionlabs/format/languages';
 import {addGlyph, Button, IconButton, Menu, MenuItem, MenuSection, MenuTrigger} from '@typerionlabs/ui';
 import {useId} from 'react';
 
@@ -23,14 +24,11 @@ type CellKind = {
  * The kinds of cell an author adds, in the order they reach for them while writing an article: its
  * words and its data, then code to work on them.
  */
-const CELL_KINDS: readonly CellKind[] = [
-  {language: 'md', label: 'Text', group: 'content'},
-  {language: 'data', label: 'Data', group: 'content'},
-  {language: 'ts', label: 'TypeScript', group: 'code'},
-  {language: 'py', label: 'Python', group: 'code'},
-  {language: 'r', label: 'R', group: 'code'},
-  {language: 'sql', label: 'SQL', group: 'code'}
-];
+const CELL_KINDS: readonly CellKind[] = CELL_LANGUAGES.map(language => ({
+  language,
+  label: LANGUAGES[language].name,
+  group: LANGUAGES[language].kind === 'text' || LANGUAGES[language].kind === 'data' ? 'content' : 'code'
+}));
 
 /** Holds a choice's "+" to its word, so a narrow row never leaves the sign alone on a line. */
 const NO_BREAK_SPACE = '\u00A0';

@@ -1,4 +1,5 @@
 import type {Cell, CellLanguage, Notebook} from '@typerionlabs/format';
+import {CELL_LANGUAGES} from '@typerionlabs/format/languages';
 import * as v from 'valibot';
 
 import {readLocal, writeLocal} from '#/lib/localStorage.ts';
@@ -14,7 +15,7 @@ const FIRST_CELL_NAME = 'cell-1';
  * Schemas.
  */
 
-const languageSchema = v.picklist(['ts', 'py', 'r', 'sql', 'md', 'data']);
+const languageSchema = v.picklist(CELL_LANGUAGES);
 
 /*
  * Helpers.

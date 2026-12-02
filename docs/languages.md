@@ -2,6 +2,13 @@
 
 Contributor reference for the behavior of the current implementation. For notebook-writing instructions, start with the [author guide](../packages/library/src/guide/start.md).
 
+## Language definitions
+
+`format/languages` owns language identities, fence tags, names, execution kinds, runtime message names
+and lock ecosystems. `CellLanguage` comes from this table. The file reader, writer, add-cell menu and
+language badges derive their lists from it. Runtime message names remain separate from file identities:
+Python is `py` in the notebook model and `python` in runtime messages and recordings.
+
 ## SQL references
 
 The compiler treats `$$...$$` and `$tag$...$tag$` as literals, not cell references.

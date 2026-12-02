@@ -14,9 +14,10 @@ import {splitBody} from '#/body.ts';
 import {LOCK_CLASS, REFERENCES_CLASS, writeLock} from '#/closingBlocks.ts';
 import {encodeDataFileSource} from '#/dataFileSource.ts';
 import {FORMAT_VERSION} from '#/frontMatter.ts';
+import {LANGUAGES} from '#/languages.ts';
 import {decodePercentPart, encodeMetadataName} from '#/metadataNames.ts';
 import {NotebookWriteError} from '#/problems.ts';
-import type {Attribute, Cell, CellLanguage, Notebook, TextCell} from '#/types/notebook.ts';
+import type {Attribute, Cell, Notebook, TextCell} from '#/types/notebook.ts';
 import {checkNotebook, checkReadsBack} from '#/writeChecks.ts';
 
 /*
@@ -29,14 +30,6 @@ type TextPlacement = 'followed' | 'last';
 /*
  * Constants.
  */
-
-const TAG_BY_LANGUAGE: Readonly<Record<Exclude<CellLanguage, 'md'>, string>> = {
-  ts: 'ts',
-  py: 'python',
-  r: 'r',
-  sql: 'sql',
-  data: 'csv'
-};
 
 const BARE_VALUE = /^[^\s"}]+$/;
 
@@ -114,7 +107,7 @@ function writeCell(cell: Cell, placement: TextPlacement): string {
   }
   const info = `{${[`#${cell.name}`, ...words].join(' ')}}`;
   const source = cell.language === 'data' ? encodeDataFileSource(cell.source, cell.name) : cell.source;
-  return [writeFence(TAG_BY_LANGUAGE[cell.language], info, source), ...shell].join('\n\n');
+  return [writeFence(LANGUAGES[cell.language].fenceTag, info, source), ...shell].join('\n\n');
 }
 
 /** Empty CSS is left out, since a missing CSS fence reads back as empty. */

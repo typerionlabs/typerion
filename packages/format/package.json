@@ -18,6 +18,7 @@
     "./hash": "./src/hash.ts",
     "./heading-ids": "./src/headingIds.ts",
     "./heading-preparation": "./src/headingPreparation.ts",
+    "./languages": "./src/languages.ts",
     "./node-specifier": "./src/cells/nodeSpecifier.ts",
     "./notebook-targets": "./src/notebookTargets.ts",
     "./notebook-text": "./src/notebookText.ts",

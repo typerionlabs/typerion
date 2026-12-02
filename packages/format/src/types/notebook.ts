@@ -1,3 +1,7 @@
+import type {CellLanguage} from '#/languages.ts';
+
+export type {CellLanguage} from '#/languages.ts';
+
 /*
  * Types.
  */
@@ -29,9 +33,14 @@ export type PublishedNotebookSnapshot = {
   readonly manifest: readonly PublishedAttachment[];
 };
 
-export type Cell = TextCell | ScriptCell | DataCell | SqlCell | RCell;
-
-export type CellLanguage = Cell['language'];
+export type Cell = {
+  readonly md: TextCell;
+  readonly data: DataCell;
+  readonly ts: ScriptCell & {readonly language: 'ts'};
+  readonly py: ScriptCell & {readonly language: 'py'};
+  readonly r: RCell;
+  readonly sql: SqlCell;
+}[CellLanguage];
 
 /** What read mode shows of a cell. */
 export type ReadPart = 'code' | 'output';
