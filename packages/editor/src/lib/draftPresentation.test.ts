@@ -1,6 +1,6 @@
 import {afterEach, expect, test} from 'vitest';
 
-import {writeDraftPresentation} from '#/lib/draftPresentation.ts';
+import {writeDraftPresentation} from '#/lib/draftCells.ts';
 
 const PREFIX = 'typerion:draft-heading:';
 const NOTEBOOK_LIMIT = 256 * 1024;

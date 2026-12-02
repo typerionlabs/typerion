@@ -1,7 +1,7 @@
 import {useLayoutEffect} from 'react';
 
 import {useDraftCellsSnapshot} from '#/lib/draftCells.ts';
-import {writeDraftPresentation} from '#/lib/draftPresentation.ts';
+import {writeDraftPresentation} from '#/lib/draftCells.ts';
 import type {NotebookStore} from '#/types/host.ts';
 
 /*
