@@ -75,6 +75,43 @@ for (const scheme of ['light', 'dark'] as const) {
   });
 }
 
+test('an SVG image measures only its active nested appearance', async () => {
+  const page = await requireBrowser().newPage();
+  const dark = DRAWING.replace(
+    '</svg>',
+    '<g class="tick"><text x="300" y="195" font-size="10">30</text></g></svg>'
+  );
+  const wrapper = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="220" viewBox="0 0 640 220"><style>.night{display:none}@media(prefers-color-scheme:dark){.day{display:none}.night{display:inline}}</style><g class="day">${DRAWING}</g><g class="night">${dark}</g></svg>`;
+  try {
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({colorScheme});
+      await page.setContent(documentWithDrawing(wrapper, 390, 'image'));
+      const first = await readDrawnContent(page);
+      await page.setContent(documentWithDrawing(colorScheme === 'dark' ? dark : DRAWING, 390));
+      const live = await readDrawnContent(page);
+      expect(first.tickCount).toBe(colorScheme === 'dark' ? 3 : 2);
+      expect(compareDrawnContent(first, live)).toEqual([]);
+    }
+  } finally {
+    await page.close();
+  }
+});
+
+for (const deviceScaleFactor of [1, 2]) {
+  test(`fractional frame crops keep ink in CSS pixels at ${deviceScaleFactor}x device scale`, async () => {
+    const page = await requireBrowser().newPage({deviceScaleFactor});
+    try {
+      await page.setContent(
+        '<!doctype html><body style="margin:0;width:200.5px;height:100.5px"><svg width="200.5" height="100.5"><rect x="20" y="20" width="10" height="10" fill="red"/></svg></body>'
+      );
+      const drawing = await readDrawnContent(page);
+      expect(drawing.ink).toEqual({x: 20, y: 20, width: 10, height: 10});
+    } finally {
+      await page.close();
+    }
+  });
+}
+
 test('admission requires every observed width and appearance and rejects late layout corrections', () => {
   const proofs = RECORDED_DRAWING_APPEARANCES.flatMap(appearance =>
     RECORDED_DRAWING_WIDTHS.map((width): DrawingProof => {
@@ -88,6 +125,28 @@ test('admission requires every observed width and appearance and rejects late la
     })
   );
   expect(computeDrawingEligibility('intrinsic-svg', proofs).isEligible).toBe(true);
+  const antialiased = proofs.map((proof, index) => {
+    if (index !== 0) {
+      return proof;
+    }
+    const ink = proof.first.ink!;
+    return {
+      ...proof,
+      first: {
+        ...proof.first,
+        ink: {x: ink.x - 1, y: ink.y - 1, width: ink.width + 2, height: ink.height + 2}
+      }
+    };
+  });
+  expect(computeDrawingEligibility('intrinsic-svg', antialiased).isEligible).toBe(true);
+  const movedEdge = proofs.map((proof, index) => {
+    if (index !== 0) {
+      return proof;
+    }
+    const ink = proof.live.ink!;
+    return {...proof, live: {...proof.live, ink: {...ink, x: ink.x + 1, width: ink.width + 1}}};
+  });
+  expect(computeDrawingEligibility('intrinsic-svg', movedEdge).isEligible).toBe(false);
   expect(
     computeDrawingEligibility(
       'intrinsic-svg',
@@ -154,6 +213,7 @@ for (const change of [
 for (const kind of ['canvas', 'image', 'table', 'math', 'custom view'] as const) {
   test(`measures ${kind} ink instead of treating a stable frame as a stable drawing`, async () => {
     const page = await requireBrowser().newPage();
+    const translationPx = 20;
     try {
       const surface = (): string => {
         if (kind === 'canvas') {
@@ -178,12 +238,12 @@ for (const kind of ['canvas', 'image', 'table', 'math', 'custom view'] as const)
         canvas?.getContext('2d')?.fillRect(20, 20, 100, 100);
       });
       const first = await readDrawnContent(page);
-      await page.locator('main').evaluate(element => {
-        element.style.transform = 'translateX(20px)';
-      });
+      await page.locator('main').evaluate((element, translationPx) => {
+        element.style.transform = `translateX(${translationPx}px)`;
+      }, translationPx);
       const live = await readDrawnContent(page);
       expect(first.frame).toEqual(live.frame);
-      expect(compareDrawnContent(first, live).some(difference => difference.startsWith('ink.x'))).toBe(true);
+      expect(live.ink!.x - first.ink!.x).toBe(translationPx);
     } finally {
       await page.close();
     }
@@ -228,6 +288,24 @@ for (const [kind, markup] of [
     }
   });
 }
+
+test('fractional iframe slots keep their physical bounds despite rounded inner viewports', async () => {
+  const page = await requireBrowser().newPage();
+  try {
+    await page.evaluate(() => {
+      const frame = document.createElement('iframe');
+      frame.style.cssText = 'width:519.5px;height:240px;border:0';
+      frame.srcdoc =
+        '<!doctype html><body style="margin:0;padding:12px"><svg width="100" height="100"><rect width="100" height="100" fill="red"/></svg></body>';
+      document.body.append(frame);
+    });
+    await page.frameLocator('iframe').locator('svg').waitFor();
+    const frame = page.frames()[1]!;
+    expect((await readDrawnContent(frame)).frame).toEqual({width: 519.5, height: 240});
+  } finally {
+    await page.close();
+  }
+});
 
 /*
  * Helpers.

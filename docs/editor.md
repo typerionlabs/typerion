@@ -240,11 +240,15 @@ template-publication callback.
 Preview's `ArticleProse` still publishes newly prepared metadata so citations and notes follow edits.
 
 Returning views and figures reuse their remembered height while the sandbox loads at the same column
-width. Live figures without a saved picture draw even below the viewport. Recorded figures show a
-saved picture and its description immediately, or a named stand-in with **Show figure** when no
-picture is available. Their drawing bytes and frames wait until the box nears the viewport, its cell
-has focus, or the reader chooses **Show figure**, then stay mounted when scrolled away. A completed
-drawing supplies its description and announces it once, including when requested without scrolling.
+width. Live figures without a saved picture draw even below the viewport. Eligible native recordings
+paint their drawing immediately in its intrinsic envelope. Ineligible native charts and waiting views
+share a centered, muted “Loading the view…” state and spinner, delayed by `durations.appearDelay`.
+Their reservation remains in place when the result arrives.
+Legacy recorded figures still show a saved picture and its description, or a named stand-in with
+**Show figure** when no picture is available. Their drawing bytes and frames wait until the box nears
+the viewport, its cell has focus, or the reader chooses **Show figure**, then stay mounted when scrolled
+away. A completed drawing supplies its description and announces it once, including when requested
+without scrolling.
 Only a drawn figure updates its remembered height, never a pending loading report.
 New output without a previous drawing can still change a cell's height without moving the content above it.
 

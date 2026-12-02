@@ -51,7 +51,7 @@ type SvgImage = {
  * Constants.
  */
 
-/** Antialiasing may move an ink edge by one physical pixel, but never a tick or a word. */
+/** Antialiasing may move an ink edge by one CSS pixel, but never a tick or a word. */
 const PIXEL_TOLERANCE = 1;
 const FONT_TOLERANCE = 0.1;
 
@@ -116,17 +116,43 @@ export async function readDrawnContent(page: Page | Frame): Promise<DrawnContent
     await Promise.all(Array.from(document.images, image => image.decode()));
   });
   const body = page.locator('body');
-  const png = await body.screenshot({type: 'png', animations: 'disabled', omitBackground: true});
+  const png = await body.screenshot({
+    type: 'png',
+    animations: 'disabled',
+    omitBackground: true,
+    scale: 'css'
+  });
   const scene = await page.evaluate(readDrawingScene);
   const text = await page.evaluate(readHtmlTextAnchors);
   const images = await readSvgImageScenes(page);
   const ink = await page.evaluate(readDrawingInk, png.toString('base64'));
   return {
     ...scene,
+    frame: await readSurfaceFrame(page, scene.frame),
     ink,
     anchors: [...scene.anchors, ...text, ...images.flatMap(image => image.anchors)],
     tickCount: scene.tickCount + images.reduce((count, image) => count + image.tickCount, 0)
   };
+}
+
+/** @sideEffect Reads the physical slot, whose iframe viewport can round fractional CSS widths. */
+async function readSurfaceFrame(
+  page: Page | Frame,
+  content: DrawnContent['frame']
+): Promise<DrawnContent['frame']> {
+  if (!('parentFrame' in page) || page.parentFrame() === null) {
+    return content;
+  }
+  const element = await page.frameElement();
+  try {
+    const box = await element.boundingBox();
+    if (box === null) {
+      throw new Error('The drawn-content guard could not measure its frame slot.');
+    }
+    return {width: box.width, height: box.height};
+  } finally {
+    await element.dispose();
+  }
 }
 
 /** @sideEffect Reads visible HTML and math text without changing its layout. */
@@ -237,7 +263,7 @@ async function readSvgImageScene(
     if (frame === null || frame === undefined) {
       throw new Error('The drawn-content guard could not open its SVG image document.');
     }
-    await frame.locator('svg').waitFor();
+    await frame.locator('body > svg').waitFor();
     await frame.evaluate(() => document.fonts.ready.then(() => undefined));
     const scene = await frame.evaluate(readDrawingScene);
     const x = image.box.x + (image.box.width - width) / 2;
@@ -263,6 +289,8 @@ function readDrawingScene(): Omit<DrawnContent, 'ink'> {
     width: box.width,
     height: box.height
   });
+  const checkHasVisibleBox = (style: CSSStyleDeclaration, box: DOMRect): boolean =>
+    style.display !== 'none' && style.visibility !== 'hidden' && box.width + box.height > 0;
   const readText = (element: SVGGraphicsElement, style: CSSStyleDeclaration): DrawingAnchor => {
     const matrix = element.getScreenCTM();
     const scale = matrix === null ? 1 : Math.hypot(matrix.c, matrix.d);
@@ -286,7 +314,7 @@ function readDrawingScene(): Omit<DrawnContent, 'ink'> {
     (element): readonly DrawingAnchor[] => {
       const style = getComputedStyle(element);
       const box = element.getBoundingClientRect();
-      if (style.display === 'none' || style.visibility === 'hidden' || box.width + box.height === 0) {
+      if (!checkHasVisibleBox(style, box)) {
         return [];
       }
       if (element.localName === 'text' && element instanceof SVGGraphicsElement) {
@@ -302,7 +330,7 @@ function readDrawingScene(): Omit<DrawnContent, 'ink'> {
       ];
     }
   );
-  const tickCount = document.querySelectorAll(
+  const tickLabels = document.querySelectorAll(
     [
       '.role-axis-label text',
       '.xtick text',
@@ -311,13 +339,18 @@ function readDrawingScene(): Omit<DrawnContent, 'ink'> {
       '[aria-label$="-axis tick"] text',
       'g.tick text'
     ].join(',')
-  ).length;
+  );
+  let tickCount = 0;
+  for (const tick of tickLabels) {
+    if (checkHasVisibleBox(getComputedStyle(tick), tick.getBoundingClientRect())) {
+      tickCount += 1;
+    }
+  }
   return {frame: {width: bounds.width, height: bounds.height}, anchors, tickCount};
 }
 
 /** @sideEffect Decodes captured pixels in the document's realm. */
 async function readDrawingInk(encoded: string): Promise<DrawingBox | undefined> {
-  const bounds = document.body.getBoundingClientRect();
   const image = new Image();
   image.src = `data:image/png;base64,${encoded}`;
   await image.decode();
@@ -359,11 +392,12 @@ async function readDrawingInk(encoded: string): Promise<DrawingBox | undefined> 
   if (edges.right < 0) {
     return undefined;
   }
+  // A fractional screenshot crop rounds outwards. It does not stretch the CSS-scaled pixels.
   return {
-    x: (edges.left * bounds.width) / width,
-    y: (edges.top * bounds.height) / height,
-    width: ((edges.right - edges.left + 1) * bounds.width) / width,
-    height: ((edges.bottom - edges.top + 1) * bounds.height) / height
+    x: edges.left,
+    y: edges.top,
+    width: edges.right - edges.left + 1,
+    height: edges.bottom - edges.top + 1
   };
 }
 
@@ -371,7 +405,12 @@ function compareInk(first: DrawingBox | undefined, live: DrawingBox | undefined)
   if (first === undefined || live === undefined) {
     return first === live ? [] : ['ink: one drawing is empty'];
   }
-  return compareBox('ink', first, live);
+  return [
+    ...compareCoordinate('ink.left', first.x, live.x),
+    ...compareCoordinate('ink.top', first.y, live.y),
+    ...compareCoordinate('ink.right', first.x + first.width, live.x + live.width),
+    ...compareCoordinate('ink.bottom', first.y + first.height, live.y + live.height)
+  ];
 }
 
 function compareAnchor(
@@ -397,10 +436,10 @@ function compareAnchor(
 
 function compareBox(name: string, first: DrawingBox, live: DrawingBox): readonly string[] {
   const keys = ['x', 'y', 'width', 'height'] as const;
-  return keys.flatMap(key => {
-    const hasFiniteEdges = Number.isFinite(first[key]) && Number.isFinite(live[key]);
-    return !hasFiniteEdges || Math.abs(first[key] - live[key]) > PIXEL_TOLERANCE
-      ? [`${name}.${key}: ${first[key]} → ${live[key]}`]
-      : [];
-  });
+  return keys.flatMap(key => compareCoordinate(`${name}.${key}`, first[key], live[key]));
+}
+
+function compareCoordinate(name: string, first: number, live: number): readonly string[] {
+  const hasFiniteValues = Number.isFinite(first) && Number.isFinite(live);
+  return !hasFiniteValues || Math.abs(first - live) > PIXEL_TOLERANCE ? [`${name}: ${first} → ${live}`] : [];
 }

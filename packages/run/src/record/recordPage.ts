@@ -3,13 +3,14 @@
  * runs every cell and keeps each cell's first result itself. This waits for that run, measures every
  * view and figure frame's height across the widths a column takes, and takes the record back out. A cell
  * that never finishes leaves out only itself and the cells waiting on it, which its readers run live. It
- * writes nothing: the caller stores what it answers. One file with no imports of its own package, so a
- * test runner's plain Node loads it as it is.
+ * writes nothing: the caller stores what it answers. Package export imports keep it callable from plain
+ * Node without a bundler's private source aliases.
  */
 
 import {createHash} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
 
+import {recordNativeDrawing} from '@typerionlabs/run/native-drawing';
 import {PAGE_RECORDER} from '@typerionlabs/runtime/page-recorder';
 import type {PageRecorder, RecordedPage} from '@typerionlabs/runtime/page-recorder';
 import {readRecordedFigure} from '@typerionlabs/runtime/recorded-figures';
@@ -50,6 +51,7 @@ type PainterRequest = {
   readonly theme: 'light' | 'dark';
   readonly timeout: number;
   readonly channel: string;
+  readonly width: number;
 };
 
 type PainterPromise = PromiseConstructor & {
@@ -522,6 +524,19 @@ async function addRecordedImages(page: Page, record: RecordedPage): Promise<Reco
         if (frameUrl === null) {
           throw new Error(`The recorded figure of cell ${name} has no display frame.`);
         }
+        if (drawing.kind === 'vega-lite') {
+          const {native, image} = await recordNativeDrawing(
+            painter,
+            drawing.specJson,
+            assets,
+            async (width, appearance) => {
+              const mode = IMAGE_MODES.find(mode => mode.name === appearance)!;
+              return paintFigureFrame(painter, frameUrl, drawing, width, mode);
+            }
+          );
+          updated.set(name, {...cell, display: {...cell.display, native, image}});
+          return updated;
+        }
         const image = await paintRecordedImage(painter, frameUrl, drawing);
         const imageJson = JSON.stringify({kind: 'svg', markup: image.markup});
         // The same figure-file reader checks the image's canonical JSON and its size before storage.
@@ -567,38 +582,11 @@ async function paintRecordedImage(
     >
   >(async (previous, {width, mode}) => {
     const completed = await previous;
-    await page.setViewportSize({width, height: MAX_WIDTH});
-    await page.emulateMedia(mode);
-    const url = new URL(frameAddress);
-    url.searchParams.set('parent', new URL(page.url()).origin);
-    url.searchParams.set('theme', mode.colorScheme);
-    const {data: _data, ...display} = drawing;
-    const received = await page.evaluate(drawPictureFrame, {
-      src: url.href,
-      display,
-      theme: mode.colorScheme,
-      timeout: FRAME_LOAD_MS,
-      channel: RUNTIME_CHANNEL
-    });
-    const parsed = v.safeParse(viewSizeMessageSchema, received);
-    if (!parsed.success || parsed.output.isPending === true) {
-      throw new Error('The figure painter returned an invalid size.');
-    }
-    const report = {
-      height: parsed.output.height,
-      description: parsed.output.accessibleName ?? 'Saved figure'
-    };
-    await page.locator('iframe').evaluate((element, height) => {
-      element.style.height = `${height}px`;
-    }, report.height);
-    const frame = page.mainFrame().childFrames()[0];
-    if (frame === undefined || report.height > MAX_WIDTH * MAX_SLOPE) {
-      throw new Error('The figure cannot fit in a saved image.');
-    }
+    const {frame, height, description} = await paintFigureFrame(page, frameAddress, drawing, width, mode);
     const png = await frame
       .locator('body')
       .screenshot({type: 'png', animations: 'disabled', omitBackground: true, timeout: FRAME_LOAD_MS});
-    return [...completed, {width, mode: mode.name, ...report, png: png.toString('base64')}];
+    return [...completed, {width, mode: mode.name, height, description, png: png.toString('base64')}];
   }, Promise.resolve([]));
   const wide = captures.find(capture => capture.width === IMAGE_WIDTHS[1]);
   if (wide === undefined) {
@@ -610,6 +598,43 @@ async function paintRecordedImage(
   ).join('');
   const markup = `<svg xmlns="http://www.w3.org/2000/svg" width="${IMAGE_WIDTHS[1]}" height="${wide.height}"><style>${IMAGE_MODE_RULES}.size-1{display:none}@media(min-width:${IMAGE_BREAKPOINT}px){.size-0{display:none}.size-1{display:inline}}</style>${groups}</svg>`;
   return {markup, description: wide.description};
+}
+
+/** @sideEffect Draws one appearance at the actual, possibly fractional, frame width. */
+async function paintFigureFrame(
+  page: Page,
+  frameAddress: string,
+  drawing: Awaited<ReturnType<typeof readRecordedFigure>>,
+  width: number,
+  mode: (typeof IMAGE_MODES)[number]
+): Promise<{readonly frame: Frame; readonly height: number; readonly description: string}> {
+  await page.setViewportSize({width: Math.ceil(width), height: MAX_WIDTH});
+  await page.emulateMedia(mode);
+  const url = new URL(frameAddress);
+  url.searchParams.set('parent', new URL(page.url()).origin);
+  url.searchParams.set('theme', mode.colorScheme);
+  const {data: _data, ...display} = drawing;
+  const received = await page.evaluate(drawPictureFrame, {
+    src: url.href,
+    display,
+    theme: mode.colorScheme,
+    timeout: FRAME_LOAD_MS,
+    channel: RUNTIME_CHANNEL,
+    width
+  });
+  const parsed = v.safeParse(viewSizeMessageSchema, received);
+  if (!parsed.success || parsed.output.isPending === true) {
+    throw new Error('The figure painter returned an invalid size.');
+  }
+  const height = parsed.output.height;
+  await page.locator('iframe').evaluate((element, height) => {
+    element.style.height = `${height}px`;
+  }, height);
+  const frame = page.mainFrame().childFrames()[0];
+  if (frame === undefined || height > MAX_WIDTH * MAX_SLOPE) {
+    throw new Error('The figure cannot fit in a saved image.');
+  }
+  return {frame, height, description: parsed.output.accessibleName ?? 'Saved figure'};
 }
 
 function computeImageMarkup(captures: readonly {readonly mode: string; readonly png: string}[]): string {
@@ -626,12 +651,13 @@ function computeImageMarkup(captures: readonly {readonly mode: string; readonly 
 }
 
 /** @sideEffect Owns the isolated renderer's draw handshake. */
-function drawPictureFrame({src, display, theme, timeout, channel}: PainterRequest): Promise<unknown> {
+function drawPictureFrame({src, display, theme, timeout, channel, width}: PainterRequest): Promise<unknown> {
   const {promise, resolve, reject} = (Promise as PainterPromise).withResolvers<unknown>();
   document.documentElement.style.colorScheme = theme;
   document.querySelector('iframe')?.remove();
   const frame = document.createElement('iframe');
   frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+  frame.style.width = `${width}px`;
   const origin = new URL(src).origin;
   const stop = (): void => {
     window.clearTimeout(timer);

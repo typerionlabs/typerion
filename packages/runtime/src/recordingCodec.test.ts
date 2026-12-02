@@ -226,6 +226,15 @@ describe('recorded view JSON transport', () => {
     expect(snapshot.cells.get('__proto__')).toMatchObject({display: {native}});
     expect(loader.mock.calls.filter(([hash]) => hash === lightHash)).toHaveLength(1);
     expect(loader.mock.calls.filter(([hash]) => hash === darkHash)).toHaveLength(1);
+    const {snapshot: otherFrames} = await readRecordedView(
+      recorded,
+      {...IDENTITY, frameCssHash: OTHER_FRAME_CSS_HASH},
+      async hash => files.get(hash),
+      'by-hash'
+    );
+    expect(otherFrames.cells.get('__proto__')).toMatchObject({
+      display: {native: {eligibility: {isEligible: false, reason: 'drawing-mismatch'}}}
+    });
     await expect(
       readRecordedView(
         recorded,

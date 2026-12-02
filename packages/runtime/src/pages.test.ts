@@ -4,7 +4,8 @@ import {join} from 'node:path';
 
 import {afterAll, describe, expect, it} from 'vite-plus/test';
 
-import {readSandboxFile} from '#/pages.ts';
+import {readFramePagesText, readSandboxFile} from '#/pages.ts';
+import {CHART_FONT_FACES} from '#/theme.ts';
 
 /*
  * Constants.
@@ -46,6 +47,19 @@ describe('readSandboxFile under a given root', () => {
     const file = readSandboxFile('/data/exoplanets.csv');
     expect(file?.contentType).toBe('text/csv; charset=utf-8');
     expect(file?.content.toString('utf8').split('\n')[0]).toContain('pl_name,hostname,discoverymethod');
+  });
+
+  it('invalidates a recorded frame when font bytes change at the same URL', () => {
+    const build = join(ROOT, 'frames');
+    mkdirSync(join(build, 'fonts'), {recursive: true});
+    writeFileSync(join(build, 'view.html'), '<p>view</p>');
+    writeFileSync(join(build, 'display.html'), '<p>display</p>');
+    for (const face of CHART_FONT_FACES) {
+      writeFileSync(join(build, face.path), Uint8Array.of(0, 128));
+    }
+    const before = readFramePagesText(build);
+    writeFileSync(join(build, CHART_FONT_FACES[0]!.path), Uint8Array.of(0, 129));
+    expect(readFramePagesText(build)).not.toBe(before);
   });
 
   it('reads nothing outside the root through `..`', () => {

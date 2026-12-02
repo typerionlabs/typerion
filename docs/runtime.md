@@ -178,9 +178,11 @@ The descriptor keeps:
 `@typerionlabs/run/drawing-guard` exports `readDrawnContent`, `compareDrawnContent` and
 `computeDrawingEligibility`. Capture the held first surface, the first live drawing and the final
 font/library-settled drawing in the same envelope. The guard compares frame and ink bounds, plot,
-legend and text anchors, tick count and rendered font size. Its tolerances are 1 px for geometry
-and 0.1 px for type. Canvas, images, tables, math and custom HTML also have raster ink bounds.
-Their raster bounds alone cannot certify an immutable SVG layout.
+legend and text anchors, tick count and rendered font size. Its tolerances are 1 px for each
+geometric coordinate and ink edge, and 0.1 px for type. Frame bounds measure the physical iframe,
+including fractional widths, rather than its integer-rounded inner viewport. Raster captures use CSS
+pixels independently of device scale. Canvas, images, tables, math and custom HTML also have raster
+ink bounds. Their raster bounds alone cannot certify an immutable SVG layout.
 
 `RECORDED_DRAWING_WIDTHS` includes 330, 390, 600, 768 and 928 px, both sides of the known 480/520 px
 boundaries, 320/640 px captures, intermediate widths and fractional widths. Add widths for each
@@ -192,11 +194,31 @@ and library versions. Formatting includes locale and timezone: a fixed-width loc
 still move its ticks between readers. An explicit UTC scale removes that dependency.
 The guard does not infer those identities or turn matching samples into a proof of arbitrary code.
 
-This contract and guard do not switch the current recorder or reader to native drawings. Pages
-published before this change, and records made by the current recorder, retain their existing
-320/640 px raster-in-SVG picture and fitted-height reservation until a renderer cutover re-records
-them. The optional descriptor does not change `display.image` or make an unproven picture eligible.
-No fonts or drawing payloads are added to pages by this format support alone.
+Vega-Lite and Altair records now use this contract. The recorder retains the actual renderer's SVG,
+embeds its used shipped faces, and checks all 102 width/appearance combinations before admitting a
+first drawing. Fixed authored widths can qualify. Container sizing, responsive legends, compositions,
+remote drawing data, local-time axes, expressions, image marks, custom fonts and unverified glyphs
+remain pending. The current portable-font admission is deliberately limited to basic Latin text.
+
+`@typerionlabs/run/native-drawing` exposes the same capture and its first/live/settled proofs for
+record-asset regeneration. These recorder modules use package export paths so direct recorder callers
+do not need a bundler's private source aliases.
+
+The reader paints eligible drawings as SVG images in the exact intrinsic envelope, including with
+scripts disabled. The SVG carries deduplicated media-selected appearances and embedded fonts, never
+author markup in the host DOM. Each appearance scopes its SVG identifiers so hidden gradients and
+clip paths cannot change another mode's drawing. The frame identity includes the shipped font bytes.
+Vega's embed is a block so its inline baseline cannot add an extra font-dependent gap below that
+envelope.
+
+An ineligible native record shows the shared centered “Loading the view…” state after the standard
+150 ms appear delay. Its maximum recorded height, plus an integer-rounding guard, stays reserved after
+live admission. View frames use the same pending component. The shared spinner keeps its reduced-motion
+behavior. Fast results replace the blank reservation before any loading words paint.
+
+Records without `native` retain their existing raster-in-SVG picture and fitted height until
+re-recorded. Other result libraries still use that legacy path. Native drawing payloads and their
+embedded fonts travel as recording assets, not first-load JavaScript or a new page-wide font request.
 
 ## Lazy cell execution
 
