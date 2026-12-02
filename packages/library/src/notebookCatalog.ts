@@ -66,7 +66,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.dataCells,
     section: 'cells',
     title: 'Data cells',
-    summary: 'Create a typed table and use its rows across languages.',
+    summary: 'A planet table shared by TypeScript, Python, R and SQL.',
     load: () => import('#/notebooks/data-cells.typerion.md?raw')
   },
   {

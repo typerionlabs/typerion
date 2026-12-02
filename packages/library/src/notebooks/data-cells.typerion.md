@@ -1,13 +1,12 @@
 ---
 typerion: 1
 title: "Data cells"
-summary: "Create a typed table and use its rows across languages."
+summary: "A planet table shared by TypeScript, Python, R and SQL."
 preview: "planets"
 ---
 
 <!-- cell intro -->
-Create a typed table in a data cell and use its rows in TypeScript, Python, R or SQL.
-Start with the planet table below, then read Saturn's row in TypeScript.
+Start with the planet table, then read Saturn's row in TypeScript.
 
 ```csv {#planets key=name set=kind read=output}
 name,kind,moons,rings,discovered
@@ -112,7 +111,6 @@ export const kinds = chart(
 ### Follow a chart pick
 
 Under **Kinds**, select **gas giant** to total the moons of Jupiter and Saturn.
-The `kind-moons` cell reads `kinds.get()` and uses `contains` to keep matching rows.
 Select **gas giant** again to clear the pick and include every kind.
 
 
@@ -176,7 +174,7 @@ order by moons desc
 ## Try a change
 
 Choose **Edit a copy**, then change Saturn's moon count in the grid.
-Its bar and the moon totals update without pressing **Run**.
+Its bar and the moon totals update.
 
 - Paste rows from a spreadsheet into the grid.
 - Choose **Import table…** in the cell's ⋯ menu to replace the table or append rows from CSV or TSV.
