@@ -11,6 +11,7 @@ import {laneChartRequestSchema, laneRQuestionSchema} from '#/sandbox/workerLane.
 import type {
   LaneChartRequest,
   LaneDisposeRequest,
+  LaneLanguage,
   LanePreloadRequest,
   LaneReply,
   LaneRuntimeFilesRequest,
@@ -32,8 +33,8 @@ type LaneDropRequest = {
 };
 
 /** @sideEffect Answers ordered lane work, with disposal allowed to interrupt a parked interpreter. */
-export function answerLaneRuns(
-  runCell: (request: LaneRunRequest) => Promise<LaneReply>,
+export function answerLaneRuns<Language extends LaneLanguage>(
+  runCell: (request: LaneRunRequest<Language>) => Promise<LaneReply>,
   dropCell: (request: {
     readonly cellName: string;
     readonly modulePath: string;
@@ -76,7 +77,7 @@ export function answerLaneRuns(
     }
   };
   /** Runs, redraws and drops wait their turn, one at a time, in the order they came. */
-  const queueWork = (request: LaneRunRequest | LaneChartRequest | LaneDropRequest): void => {
+  const queueWork = (request: LaneRunRequest<Language> | LaneChartRequest | LaneDropRequest): void => {
     work.queued += 1;
     work.tail = work.tail
       .then(async () => {
@@ -140,7 +141,7 @@ export function answerLaneRuns(
       event: MessageEvent<
         TableCloneTransport & {
           readonly value:
-            | LaneRunRequest
+            | LaneRunRequest<Language>
             | LaneDisposeRequest
             | LaneChartRequest
             | LaneRQuestion

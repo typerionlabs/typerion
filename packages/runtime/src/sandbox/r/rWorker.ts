@@ -107,7 +107,7 @@ async function dropCell(request: {readonly modulePath: string; readonly generati
 }
 
 /** @sideEffect Loads webR and the cell's packages, runs the cell, and posts its printing and packages. */
-async function runCell(request: LaneRunRequest): Promise<LaneReply> {
+async function runCell(request: LaneRunRequest<'r'>): Promise<LaneReply> {
   try {
     const webR = await readWebR();
     lifetime.signal.throwIfAborted();
@@ -143,7 +143,7 @@ async function runCell(request: LaneRunRequest): Promise<LaneReply> {
  * @sideEffect Installs the cell's packages, and posts what it installed.
  * @returns The cell's failure when a package can't run, or `undefined` once every one is installed.
  */
-async function installPackages(webR: WebR, request: LaneRunRequest): Promise<LaneReply | undefined> {
+async function installPackages(webR: WebR, request: LaneRunRequest<'r'>): Promise<LaneReply | undefined> {
   const {
     installed,
     bytes,
@@ -173,7 +173,7 @@ function postInstalled(id: number, installed: LanePackages, bytes: number): void
 }
 
 /** @sideEffect Runs the cell in R, and posts its printing. */
-async function runInR(webR: WebR, request: LaneRunRequest): Promise<LaneReply> {
+async function runInR(webR: WebR, request: LaneRunRequest<'r'>): Promise<LaneReply> {
   const shelter = await new webR.Shelter();
   lifetime.signal.throwIfAborted();
   try {
@@ -207,7 +207,7 @@ async function runInR(webR: WebR, request: LaneRunRequest): Promise<LaneReply> {
     lifetime.signal.throwIfAborted();
     const outcome = readRunOutcome(value as RJsNode, {
       owner: request,
-      inputOrigins: request.rInputOrigins,
+      inputOrigins: request.languageInput.inputOrigins,
       read: readFileStager(webR).read
     });
     if ('error' in outcome) {
@@ -240,7 +240,7 @@ async function runInR(webR: WebR, request: LaneRunRequest): Promise<LaneReply> {
  * @sideEffect Installs the cell's packages, and writes the run's files into R's file system.
  * @returns The reply a package's failure or a file's failed write gives, or `undefined` once ready.
  */
-async function prepareRun(webR: WebR, request: LaneRunRequest): Promise<LaneReply | undefined> {
+async function prepareRun(webR: WebR, request: LaneRunRequest<'r'>): Promise<LaneReply | undefined> {
   const packageFailure = await installPackages(webR, request);
   if (packageFailure !== undefined) {
     return packageFailure;

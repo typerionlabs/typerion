@@ -5,6 +5,7 @@
  */
 
 import type {SharedName} from '@typerionlabs/format';
+import type {WorkerLanguage} from '@typerionlabs/format/languages';
 import type {PythonPackageEnvironment} from '@typerionlabs/python';
 import * as v from 'valibot';
 
@@ -45,7 +46,7 @@ import {tableDisplaySchema} from '#/schemas/tables.ts';
  * Types.
  */
 
-export type LaneLanguage = 'python' | 'r';
+export type LaneLanguage = WorkerLanguage;
 
 /** What a lane's cell receives of a cell it imports, by the module path the lane imports it as. */
 export type LaneInput = {
@@ -65,7 +66,7 @@ export type LaneInput = {
 export type LaneNotebookFiles = NamedDataFiles & {readonly folder: string};
 
 /** A request to the Worker: run one cell, given the cells it imports. */
-export type LaneRunRequest = {
+export type LaneRunRequest<Language extends LaneLanguage = LaneLanguage> = {
   readonly id: number;
   readonly cellName: string;
   /** The cell incarnation, retained across ordinary reruns and replaced after permanent retirement. */
@@ -77,13 +78,21 @@ export type LaneRunRequest = {
   readonly pickReferences?: readonly PickReference[];
   /** The modules of the lane's cells whose last run finished, whose objects the Worker keeps. */
   readonly livePaths: readonly string[];
-  /** Actual imported R namespaces and their captured notebook dependency closure. */
-  readonly rInputOrigins: readonly string[];
+  readonly languageInput: {
+    readonly python: {
+      readonly language: 'python';
+      readonly packages: PythonPackageEnvironment | undefined;
+    };
+    readonly r: {
+      readonly language: 'r';
+      /** Actual imported R namespaces and their captured notebook dependency closure. */
+      readonly inputOrigins: readonly string[];
+    };
+  }[Language];
   /** Each package the notebook's lock pins, by name, which the cell's packages install at. */
   readonly pins: Readonly<Record<string, PackagePin>>;
   /** Where an R package's pinned archive may also be fetched, when CRAN lacks it. */
   readonly packageStore?: string;
-  readonly pythonPackages?: PythonPackageEnvironment;
   readonly fileControls?: readonly NativeFileStart[];
   /** Where the cell's value controls were left on its last run, which they start from. */
   readonly valueStarts?: readonly ControlSnapshot[];

@@ -14,6 +14,7 @@ import {
   listTypeScriptImports
 } from '@typerionlabs/format/cells';
 import type {TypeScriptImport} from '@typerionlabs/format/cells';
+import {LANGUAGES} from '@typerionlabs/format/languages';
 import {describePackageFailure} from '@typerionlabs/format/package-failure';
 import type {PythonPackageEnvironment} from '@typerionlabs/python';
 import * as v from 'valibot';
@@ -98,13 +99,15 @@ import {applyViewTheme, mountView} from '#/sandbox/views.ts';
 import type {MountedView} from '#/sandbox/views.ts';
 import {readLaneInputs} from '#/sandbox/workerLane.ts';
 import type {
-  Lane,
+  ChartLane,
   LaneEvents,
   LaneInput,
   LaneLanguage,
   LaneNotebookFiles,
   LanePackages,
   LaneResult,
+  LaneRunRequest,
+  RLane,
   NativeTable,
   SharedExports
 } from '#/sandbox/workerLane.ts';
@@ -224,6 +227,10 @@ type PendingRun = {
 
 type LaneStep = Extract<CellStep, LaneCell>;
 
+type LaneByLanguage = {readonly python: ChartLane; readonly r: RLane};
+
+type LaneImports = readonly {readonly cellName: string; readonly path: string}[];
+
 type FinishedLaneResult = Extract<LaneResult, {readonly kind: 'finished'}> & {
   readonly fileControls: readonly NativeFileControl[];
 };
@@ -231,15 +238,25 @@ type FinishedLaneResult = Extract<LaneResult, {readonly kind: 'finished'}> & {
 type CellLanguage = LaneInput['language'] | 'sql';
 
 /** What the runtime reads of each language that runs in a Worker of its own. */
-type LaneLanguageInfo = {
+type LaneLanguageInfo<Language extends LaneLanguage> = {
   /** The language as its messages name it. */
   readonly name: string;
-  readonly start: (events: LaneEvents) => Lane;
+  readonly start: (events: LaneEvents) => LaneByLanguage[Language];
   /** The module path other cells of the language import a cell as. */
   readonly computeModulePath: (cellName: string) => string;
   readonly listCellImports: (source: string) => readonly string[];
   /** The cell's error, led by what to do when the language ran out of memory. */
   readonly describeOutOfMemory: (error: string) => string;
+  readonly readLanguageInput: (
+    step: Extract<LaneStep, {readonly language: Language}>,
+    imported: LaneImports,
+    inputs: Readonly<Record<string, LaneInput>>,
+    execution: ExecutionAuthority
+  ) => LaneRunRequest<Language>['languageInput'];
+  readonly readPins:
+    | ((step: Extract<LaneStep, {readonly language: Language}>) => Readonly<Record<string, PackagePin>>)
+    | undefined;
+  readonly readPackageStore: ((execution: ExecutionAuthority) => string | undefined) | undefined;
 };
 
 type ViewMount =
@@ -404,22 +421,28 @@ const HOST_MESSAGE_HANDLERS: {
   'runtime-files': message => runtimeFiles?.receive(message.port)
 };
 
-const LANE_LANGUAGES = {
+const LANE_LANGUAGES: {readonly [Language in LaneLanguage]: LaneLanguageInfo<Language>} = {
   python: {
-    name: 'Python',
+    name: LANGUAGES.py.name,
     start: events => createPythonLane(events, openWorkerRuntimeFiles),
     computeModulePath: computePythonModulePath,
     listCellImports: listPythonCellImports,
-    describeOutOfMemory
+    describeOutOfMemory,
+    readLanguageInput: readPythonRequestInput,
+    readPins: undefined,
+    readPackageStore: undefined
   },
   r: {
-    name: 'R',
+    name: LANGUAGES.r.name,
     start: events => createRLane(events, openWorkerRuntimeFiles),
     computeModulePath: computeRNamespace,
     listCellImports: listRCellImports,
-    describeOutOfMemory: describeROutOfMemory
+    describeOutOfMemory: describeROutOfMemory,
+    readLanguageInput: readRRequestInput,
+    readPins: readRPins,
+    readPackageStore: readRPackageStore
   }
-} satisfies {readonly [Language in LaneLanguage]: LaneLanguageInfo};
+};
 
 /*
  * Script.
@@ -488,7 +511,7 @@ const lanes = Object.fromEntries(
   })
 ) as {
   readonly [Language in LaneLanguage]: {
-    readonly lane: ReturnType<(typeof LANE_LANGUAGES)[Language]['start']>;
+    readonly lane: LaneByLanguage[Language];
     readonly cellsInWorker: Set<string>;
   };
 };
@@ -2634,7 +2657,7 @@ function acceptNativeOutcome(
   step: LaneStep,
   owner: CellRun,
   result: LaneResult,
-  info: Pick<LaneLanguageInfo, 'name' | 'describeOutOfMemory'>
+  info: Pick<LaneLanguageInfo<LaneLanguage>, 'name' | 'describeOutOfMemory'>
 ): asserts result is FinishedLaneResult {
   if (result.fileControls !== undefined) {
     owner.controls.acceptNative(
@@ -2897,14 +2920,9 @@ async function readInputsAndRun(step: LaneStep, cellRun: CellRun): Promise<LaneR
       source: step.source,
       inputs,
       livePaths: [...cellsInWorker].map(name => computeLaneModulePath(step.language, name)),
-      rInputOrigins: computeRInputOrigins(
-        step,
-        imported.flatMap(({cellName, path}) => (inputs[path]?.language === 'r' ? [cellName] : [])),
-        cellRun.execution
-      ),
-      pins: readPins(step),
-      packageStore: readPackageStore(step, cellRun.execution),
-      pythonPackages: readPythonEnvironment(step),
+      languageInput: readLaneRequestInput(step.language, step, imported, inputs, cellRun.execution),
+      pins: readLanePins(step.language, step),
+      packageStore: info.readPackageStore?.(cellRun.execution),
       fileControls: files.controls,
       // Every kept control, files too, so a label's nth use counts as the runtime's replay counts it.
       valueStarts: cellRun.nativeFileStarts,
@@ -3025,12 +3043,8 @@ function readProducedInputs(
  * A namespace can transfer file identity only through the current request's actual R inputs, which
  * `rInputs` names by cell.
  */
-function computeRInputOrigins(
-  step: LaneStep,
-  rInputs: readonly string[],
-  execution: ExecutionAuthority
-): readonly string[] {
-  if (step.language !== 'r' || rInputs.length === 0) {
+function computeRInputOrigins(rInputs: readonly string[], execution: ExecutionAuthority): readonly string[] {
+  if (rInputs.length === 0) {
     return NO_R_INPUT_ORIGINS;
   }
   return readRDependencyOrigins([...rInputs], execution);
@@ -3091,14 +3105,50 @@ function postPackageCost(
   }
 }
 
-/** Only R installs from a package store. */
-function readPackageStore(step: LaneStep, execution: ExecutionAuthority): string | undefined {
-  return step.language === 'r' ? execution.packageStores?.r : undefined;
+function readLaneRequestInput<Language extends LaneLanguage>(
+  language: Language,
+  step: Extract<LaneStep, {readonly language: Language}>,
+  imported: LaneImports,
+  inputs: Readonly<Record<string, LaneInput>>,
+  execution: ExecutionAuthority
+): LaneRunRequest<Language>['languageInput'] {
+  return LANE_LANGUAGES[language].readLanguageInput(step, imported, inputs, execution);
 }
 
-/** Only R installs from the CRAN pin table. Python receives its prepared wheel environment. */
-function readPins(step: LaneStep): Readonly<Record<string, PackagePin>> {
-  return step.language === 'r' ? (step.packages ?? NO_PACKAGE_PINS) : NO_PACKAGE_PINS;
+function readPythonRequestInput(
+  step: Extract<LaneStep, {readonly language: 'python'}>
+): LaneRunRequest<'python'>['languageInput'] {
+  return {language: 'python', packages: step.packages};
+}
+
+function readRRequestInput(
+  _step: Extract<LaneStep, {readonly language: 'r'}>,
+  imported: LaneImports,
+  inputs: Readonly<Record<string, LaneInput>>,
+  execution: ExecutionAuthority
+): LaneRunRequest<'r'>['languageInput'] {
+  return {
+    language: 'r',
+    inputOrigins: computeRInputOrigins(
+      imported.flatMap(({cellName, path}) => (inputs[path]?.language === 'r' ? [cellName] : [])),
+      execution
+    )
+  };
+}
+
+function readLanePins<Language extends LaneLanguage>(
+  language: Language,
+  step: Extract<LaneStep, {readonly language: Language}>
+): Readonly<Record<string, PackagePin>> {
+  return LANE_LANGUAGES[language].readPins?.(step) ?? NO_PACKAGE_PINS;
+}
+
+function readRPins(step: Extract<LaneStep, {readonly language: 'r'}>): Readonly<Record<string, PackagePin>> {
+  return step.packages ?? NO_PACKAGE_PINS;
+}
+
+function readRPackageStore(execution: ExecutionAuthority): string | undefined {
+  return execution.packageStores?.r;
 }
 
 /** @sideEffect Retires package-owned Python objects while preserving each cell's reader choices. */

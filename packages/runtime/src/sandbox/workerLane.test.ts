@@ -150,7 +150,7 @@ describe('createWorkerLane', () => {
         source: '',
         inputs: {},
         livePaths: [],
-        rInputOrigins: [],
+        languageInput: {language: 'python', packages: undefined},
         notebookFiles: NO_NOTEBOOK_FILES,
         pins: {}
       });
@@ -198,7 +198,7 @@ describe('createWorkerLane', () => {
       source: '',
       inputs: {},
       livePaths: [],
-      rInputOrigins: [],
+      languageInput: {language: 'python' as const, packages: undefined},
       notebookFiles: NO_NOTEBOOK_FILES,
       pins: {}
     };
@@ -231,7 +231,7 @@ describe('createWorkerLane', () => {
       source: 'chart',
       inputs: {},
       livePaths: [],
-      rInputOrigins: [],
+      languageInput: {language: 'python' as const, packages: undefined},
       notebookFiles: NO_NOTEBOOK_FILES,
       pins: {}
     };
@@ -277,7 +277,7 @@ describe('createWorkerLane', () => {
       source: 'valid',
       inputs: {},
       livePaths: [],
-      rInputOrigins: [],
+      languageInput: {language: 'python' as const, packages: undefined},
       notebookFiles: NO_NOTEBOOK_FILES,
       pins: {}
     };
@@ -326,7 +326,7 @@ describe('createWorkerLane', () => {
       source: 'count',
       inputs: {},
       livePaths: [],
-      rInputOrigins: [],
+      languageInput: {language: 'python' as const, packages: undefined},
       notebookFiles: NO_NOTEBOOK_FILES,
       pins: {}
     };
@@ -443,7 +443,7 @@ describe('createWorkerLane', () => {
         source: '',
         inputs,
         livePaths: [],
-        rInputOrigins: [],
+        languageInput: {language: 'python' as const, packages: undefined},
         notebookFiles: NO_NOTEBOOK_FILES,
         pins: {}
       };
@@ -502,7 +502,7 @@ describe('createWorkerLane', () => {
       source: '',
       inputs: {},
       livePaths: [],
-      rInputOrigins: [],
+      languageInput: {language: 'python' as const, packages: undefined},
       notebookFiles: NO_NOTEBOOK_FILES,
       pins: {}
     };
@@ -567,7 +567,7 @@ describe('createWorkerLane', () => {
       source: 'bad',
       inputs: {},
       livePaths: [],
-      rInputOrigins: [],
+      languageInput: {language: 'python' as const, packages: undefined},
       notebookFiles: NO_NOTEBOOK_FILES,
       pins: {}
     };
@@ -635,7 +635,7 @@ describe('createWorkerLane', () => {
       source: '',
       inputs: {},
       livePaths: [],
-      rInputOrigins: [],
+      languageInput: {language: 'python' as const, packages: undefined},
       notebookFiles: NO_NOTEBOOK_FILES,
       pins: {}
     };
@@ -670,7 +670,7 @@ describe('createWorkerLane', () => {
       source: '',
       inputs: {},
       livePaths: [],
-      rInputOrigins: [],
+      languageInput: {language: 'python' as const, packages: undefined},
       pins: {}
     };
     const stars = {
@@ -1106,7 +1106,7 @@ function createLaneFixture() {
       source: 'count',
       inputs: {},
       livePaths: [],
-      rInputOrigins: [],
+      languageInput: {language: 'python' as const, packages: undefined},
       notebookFiles: NO_NOTEBOOK_FILES,
       pins: {}
     },

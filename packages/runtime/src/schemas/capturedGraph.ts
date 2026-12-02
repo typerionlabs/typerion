@@ -1,3 +1,4 @@
+import type {WorkerLanguage} from '@typerionlabs/format/languages';
 import {checkIsNodeSpecifier} from '@typerionlabs/format/node-specifier';
 import type {PythonPackageEnvironment} from '@typerionlabs/python';
 import * as v from 'valibot';
@@ -36,15 +37,15 @@ export type CapturedDependencies<Cell extends ReaderCellMetadata> = {
 export type CapturedCell<Cell extends ReaderCellMetadata> =
   | {readonly module: string; readonly cell: Cell; readonly language?: 'sql'}
   | {
-      readonly module: string;
-      readonly cell: Cell;
-      readonly language: 'python' | 'r';
-      readonly source: string;
-      /**
-       * What it reads, as the runtime resolves it: `cell:<name>` in its notebook, or a notebook it imports.
-       */
-      readonly imports: readonly string[];
-    };
+      readonly [Language in WorkerLanguage]: {
+        readonly module: string;
+        readonly cell: Cell;
+        readonly language: Language;
+        readonly source: string;
+        /** What it reads, as resolved in its notebook: a cell or an imported notebook's address. */
+        readonly imports: readonly string[];
+      };
+    }[WorkerLanguage];
 
 export type CapturedCranPin = {readonly version: string; readonly sha256?: string};
 

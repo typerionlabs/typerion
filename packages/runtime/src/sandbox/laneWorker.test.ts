@@ -19,7 +19,7 @@ const REQUEST: LaneRunRequest = {
   source: '',
   inputs: {},
   livePaths: [],
-  rInputOrigins: [],
+  languageInput: {language: 'python', packages: undefined},
   notebookFiles: NO_NOTEBOOK_FILES,
   pins: {}
 };

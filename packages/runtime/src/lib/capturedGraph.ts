@@ -1,3 +1,5 @@
+import type {RuntimeLanguage} from '@typerionlabs/format/languages';
+
 import {checkOwnsViewFrame} from '#/frames.ts';
 import type {RunDependencies} from '#/schemas/capturedGraph.ts';
 import type {RunCell} from '#/schemas/messages.ts';
@@ -8,6 +10,19 @@ import type {RunCell} from '#/schemas/messages.ts';
 
 type CapturedModule = RunDependencies['modules'][number];
 type CapturedNotebook = RunDependencies['notebooks'][number];
+
+type CapturedCellByLanguage = {
+  readonly typescript: Extract<CapturedNotebook['cells'][number], {readonly language?: 'sql'}>;
+  readonly sql: Extract<CapturedNotebook['cells'][number], {readonly language?: 'sql'}>;
+  readonly python: Extract<CapturedNotebook['cells'][number], {readonly language: 'python'}>;
+  readonly r: Extract<CapturedNotebook['cells'][number], {readonly language: 'r'}>;
+};
+
+type OwnedCellBuilder<Language extends RuntimeLanguage> = (
+  entry: CapturedCellByLanguage[Language],
+  notebook: CapturedNotebook,
+  modules: ReadonlyMap<string, CapturedModule>
+) => RunCell;
 
 export type CapturedModuleContext = {
   readonly moduleByImport: ReadonlyMap<string, string>;
@@ -62,6 +77,15 @@ type GraphIndex = {
 const NO_IMPORTS: readonly string[] = [];
 const NO_BINDINGS: Readonly<Record<string, string>> = {};
 const NO_BINDING_MAP: ReadonlyMap<string, string> = new Map();
+
+const CAPTURED_LANGUAGES: {
+  readonly [Language in RuntimeLanguage]: OwnedCellBuilder<Language>;
+} = {
+  typescript: computeOwnedTypeScriptCell,
+  python: computeOwnedPythonCell,
+  r: computeOwnedRCell,
+  sql: computeOwnedSqlCell
+};
 
 /*
  * Captured manifests.
@@ -169,8 +193,8 @@ function indexGraph(
       contextByModule.set(module, context);
     }
     for (const entry of notebook.cells) {
-      cells.set(entry.module, computeOwnedCell(entry, notebook, modules));
-      if (entry.language === 'python' || entry.language === 'r') {
+      cells.set(entry.module, computeOwnedCell(entry.language ?? 'typescript', entry, notebook, modules));
+      if ('source' in entry) {
         nativeImports.set(entry.module, entry.imports);
       }
       contextByCell.set(entry.module, context);
@@ -195,40 +219,73 @@ function indexGraph(
   };
 }
 
-/** An imported notebook's cell as it runs: its module's JavaScript, or its Python or R source. */
-function computeOwnedCell(
-  entry: CapturedNotebook['cells'][number],
+function computeOwnedCell<Language extends RuntimeLanguage>(
+  language: Language,
+  entry: CapturedCellByLanguage[Language],
   notebook: CapturedNotebook,
   modules: ReadonlyMap<string, CapturedModule>
 ): RunCell {
-  const restoreControls = entry.cell.restoreControls?.slice();
-  if (entry.language === 'python') {
-    const packages = notebook.pythonPackages;
-    return {name: entry.module, restoreControls, language: 'python', source: entry.source, packages};
-  }
-  if (entry.language === 'r') {
-    return {
-      name: entry.module,
-      restoreControls,
-      language: 'r',
-      source: entry.source,
-      packages: notebook.cranPins
-    };
-  }
-  const module = modules.get(entry.module);
+  return CAPTURED_LANGUAGES[language](entry, notebook, modules);
+}
+
+function computeOwnedPythonCell(
+  entry: CapturedCellByLanguage['python'],
+  notebook: CapturedNotebook
+): RunCell {
+  return {
+    name: entry.module,
+    restoreControls: entry.cell.restoreControls?.slice(),
+    language: 'python',
+    source: entry.source,
+    packages: notebook.pythonPackages
+  };
+}
+
+function computeOwnedRCell(entry: CapturedCellByLanguage['r'], notebook: CapturedNotebook): RunCell {
+  return {
+    name: entry.module,
+    restoreControls: entry.cell.restoreControls?.slice(),
+    language: 'r',
+    source: entry.source,
+    packages: notebook.cranPins
+  };
+}
+
+function computeOwnedTypeScriptCell(
+  entry: CapturedCellByLanguage['typescript'],
+  _notebook: CapturedNotebook,
+  modules: ReadonlyMap<string, CapturedModule>
+): RunCell {
+  const module = readCapturedModule(entry.module, modules);
+  return {
+    ...entry.cell,
+    name: entry.module,
+    javascript: module.javascript,
+    restoreControls: entry.cell.restoreControls?.slice()
+  };
+}
+
+function computeOwnedSqlCell(
+  entry: CapturedCellByLanguage['sql'],
+  _notebook: CapturedNotebook,
+  modules: ReadonlyMap<string, CapturedModule>
+): RunCell {
+  const module = readCapturedModule(entry.module, modules);
+  return {
+    ...entry.cell,
+    name: entry.module,
+    javascript: module.javascript,
+    language: 'sql',
+    restoreControls: entry.cell.restoreControls?.slice()
+  };
+}
+
+function readCapturedModule(name: string, modules: ReadonlyMap<string, CapturedModule>): CapturedModule {
+  const module = modules.get(name);
   if (module === undefined) {
-    throw new Error(`Captured cell ${entry.module} has no compiled module.`);
+    throw new Error(`Captured cell ${name} has no compiled module.`);
   }
-  if (entry.language === 'sql') {
-    return {
-      ...entry.cell,
-      name: entry.module,
-      javascript: module.javascript,
-      language: 'sql',
-      restoreControls
-    };
-  }
-  return {...entry.cell, name: entry.module, javascript: module.javascript, restoreControls};
+  return module;
 }
 
 function createContext(

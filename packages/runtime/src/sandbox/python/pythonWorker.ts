@@ -178,7 +178,7 @@ async function dropCell(request: {
 }
 
 /** @sideEffect Loads Pyodide and the cell's packages, runs the cell, and posts its printing. */
-async function runCell(request: LaneRunRequest): Promise<LaneReply> {
+async function runCell(request: LaneRunRequest<'python'>): Promise<LaneReply> {
   running.cellName = request.cellName;
   running.generation = request.generation;
   let fileControls: readonly NativeFileControl[] | undefined;
@@ -187,7 +187,7 @@ async function runCell(request: LaneRunRequest): Promise<LaneReply> {
   try {
     python = await readPython();
     pythonDiagnostics?.mark('package admission started', request.cellName);
-    await installPythonPackages(python, request.source, request.pythonPackages);
+    await installPythonPackages(python, request.source, request.languageInput.packages);
     pythonDiagnostics?.mark('packages installed', request.cellName);
     const ended = await readDataFiles(python).sync(request.id, request.notebookFiles);
     if (ended !== undefined) {
@@ -325,7 +325,7 @@ function readRedrawReply(id: number, result: PyProxy | undefined | null): LaneRe
 }
 
 /** Releases Pyodide's proxies and the table scope when the body ends. */
-async function runInPython(python: Pyodide, request: LaneRunRequest): Promise<RunOutcome> {
+async function runInPython(python: Pyodide, request: LaneRunRequest<'python'>): Promise<RunOutcome> {
   const run = python.globals.get('run_cell') as RunCell;
   const scope = createNativeTableScope(request.tablePicks);
   const controls = createNativeControls(request.valueStarts ?? [], (specJson, channels) =>
@@ -432,7 +432,7 @@ function checkEndsPython(error: unknown, python: Pyodide | undefined): boolean {
 }
 
 /** Releases exports when failure happens before or after Python's own run boundary. */
-function forgetCell(python: Pyodide, request: LaneRunRequest): void {
+function forgetCell(python: Pyodide, request: LaneRunRequest<'python'>): void {
   const forget = python.globals.get('forget_cell') as PythonFunction<[string], void>;
   const retire = python.globals.get('retire_chart') as PythonFunction<[string, number], void>;
   try {

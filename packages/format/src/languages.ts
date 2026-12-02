@@ -19,6 +19,14 @@ type LanguageDefinition = {
 
 export type CellLanguage = keyof typeof LANGUAGES;
 
+export type RuntimeLanguage = (typeof LANGUAGES)[CellLanguage]['runtimeName'];
+
+export type WorkerLanguage = {
+  readonly [Language in CellLanguage]: (typeof LANGUAGES)[Language]['kind'] extends 'worker'
+    ? (typeof LANGUAGES)[Language]['runtimeName']
+    : never;
+}[CellLanguage];
+
 /*
  * Constants.
  */
