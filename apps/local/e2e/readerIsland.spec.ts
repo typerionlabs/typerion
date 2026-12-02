@@ -847,6 +847,11 @@ async function expectStableIslandLoad(page: Page): Promise<void> {
   await expect(page.locator('[data-reader-island] img[data-recorded-figure]')).toHaveCount(0, {
     timeout: test.info().timeout
   });
+  await expect(chart.locator('[data-display-cell="strengths"]')).toHaveAttribute(
+    'data-display-state',
+    'ready',
+    {timeout: test.info().timeout}
+  );
   await page.evaluate(() => window.scrollTo(0, 0));
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
   expect(await chart.boundingBox()).toEqual(recordedBox);
