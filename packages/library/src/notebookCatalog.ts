@@ -82,7 +82,7 @@ const NOTEBOOKS: readonly (LibraryNode & {
     ...CATALOG_ADDRESSES.diagrams,
     section: 'cells',
     title: 'Diagrams',
-    summary: 'Write sequences and graphs as text, with labels that follow your data.',
+    summary: 'Mermaid and Graphviz diagrams with labels from a planet table.',
     load: () => import('#/notebooks/diagrams.typerion.md?raw')
   },
   {
