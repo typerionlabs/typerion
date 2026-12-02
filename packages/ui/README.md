@@ -69,9 +69,10 @@ Centered `Dialog` and `AlertDialog` surfaces fade and scale from 0.98 over `dura
 and React Aria retains the nodes until exit completes. Closing surfaces are inert and ignore presses,
 so a click during the fade reaches the page. Reduced motion removes transitions and keeps scale at 1.
 
-Keep a controlled dialog mounted and change `isOpen` through `onOpenChange`. For a dialog mounted
-only while needed, pass `onClose` instead: it opens on mount, starts closing immediately on Escape
-or a close control, and calls `onClose` after exit so its owner can unmount it.
+Keep a controlled dialog mounted and change `isOpen` through `onOpenChange`. Conditional owners use
+`useDialogPresence(request)`: render its retained `request`, pass its `key`, `isOpen` and `onExited`,
+and clear the active request immediately on close. React Aria removes the surface before `onExited`
+releases its content. A repeat press during exit gets a fresh dialog instead of waiting for the fade.
 
 ## Tooltip timing
 

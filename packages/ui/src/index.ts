@@ -170,6 +170,7 @@ export {IconSegmentedControl} from '#/IconSegmentedControl.tsx';
 export type {IconSegmentedControlProps} from '#/IconSegmentedControl.tsx';
 export {Sheet} from '#/Sheet.tsx';
 export type {SheetProps} from '#/Sheet.tsx';
+export {useDialogPresence} from '#/useDialogPresence.ts';
 export {SidePanel, useIsSidePanelSheet} from '#/SidePanel.tsx';
 export type {SidePanelProps} from '#/SidePanel.tsx';
 export {Skeleton} from '#/Skeleton.tsx';

@@ -1,5 +1,5 @@
-import {useRef, useState} from 'react';
-import type {ReactNode} from 'react';
+import {useEffect, useLayoutEffect, useRef} from 'react';
+import type {ReactNode, RefObject} from 'react';
 import {Dialog as AriaDialog, Heading, Modal, ModalOverlay} from 'react-aria-components';
 
 import {Button} from '#/Button.tsx';
@@ -14,6 +14,10 @@ import {dialog} from '#styled-system/recipes/index.js';
 
 export type DialogProps = {
   title: string;
+  isOpen: boolean;
+  onOpenChange: (isOpen: boolean) => void;
+  /** Releases a conditional dialog after React Aria removes its exit surface. */
+  onExited?: () => void;
   /** A wider frame for a sidebar and its section. */
   size?: 'standard' | 'sections';
   /** Why the last action failed, said above the buttons. */
@@ -23,23 +27,14 @@ export type DialogProps = {
   /** The buttons along its foot. A `Button` with `slot="close"` closes it. */
   actions?: ReactNode;
   children: ReactNode;
-} & (
-  | {isOpen: boolean; onOpenChange: (isOpen: boolean) => void; onClose?: never}
-  | {
-      isOpen?: never;
-      onOpenChange?: never;
-      /** Unmounts the dialog after its exit. Pointer access returns as closing starts. */
-      onClose: () => void;
-    }
-);
+};
 
 /**
  * `children` says what the action does and what it can't undo. Its buttons are a cancel, which closes
  * it, and the action, which only `onAction` closes, so a failure can stay to say why. While `isBusy`,
  * the action shows it's pending and keeps the focus, and the cancel is unavailable.
  */
-export type AlertDialogProps = DialogProps & {
-  actions?: never;
+export type AlertDialogProps = Omit<DialogProps, 'actions'> & {
   cancelLabel: string;
   actionLabel: string;
   onAction: () => void;
@@ -94,9 +89,9 @@ export function AlertDialog({
 
 function DialogFrame({
   title,
-  isOpen: controlledOpen,
+  isOpen,
   onOpenChange,
-  onClose,
+  onExited,
   size,
   isBusy = false,
   role,
@@ -104,35 +99,20 @@ function DialogFrame({
   problem,
   children
 }: DialogProps & {role: 'dialog' | 'alertdialog'}) {
-  const [isMountedOpen, setIsMountedOpen] = useState(true);
-  const modalRef = useRef<HTMLDivElement>(null);
-  const isOpen = controlledOpen ?? isMountedOpen;
+  const lifecycle = useRef({isOpen, onExited});
+  useLayoutEffect(() => {
+    lifecycle.current = {isOpen, onExited};
+  }, [isOpen, onExited]);
   const classes = dialog({size});
   return (
     <ModalOverlay
       className={classes.overlay}
       isOpen={isOpen}
-      onOpenChange={next => {
-        if (onClose !== undefined) {
-          setIsMountedOpen(next);
-        } else {
-          onOpenChange(next);
-        }
-      }}
-      onExit={
-        onClose === undefined
-          ? undefined
-          : async element => {
-              const animations = element.getAnimations();
-              const surfaceAnimations = modalRef.current?.getAnimations() ?? [];
-              await Promise.all([...animations, ...surfaceAnimations].map(animation => animation.finished));
-              onClose();
-            }
-      }
+      onOpenChange={onOpenChange}
       isDismissable={!isBusy}
       isKeyboardDismissDisabled={isBusy}
     >
-      <Modal ref={modalRef} className={classes.modal} inert={!isOpen}>
+      <Modal className={classes.modal} inert={!isOpen}>
         <AriaDialog
           className={classes.dialog}
           role={role}
@@ -155,10 +135,28 @@ function DialogFrame({
             {problem !== undefined && <Problem problem={problem} />}
           </div>
           {actions !== undefined && <div className={classes.actions}>{actions}</div>}
+          {onExited !== undefined && <DialogExitObserver lifecycle={lifecycle} />}
         </AriaDialog>
       </Modal>
     </ModalOverlay>
   );
+}
+
+function DialogExitObserver({
+  lifecycle
+}: {
+  lifecycle: RefObject<{isOpen: boolean; onExited: (() => void) | undefined}>;
+}) {
+  useEffect(
+    () => () => {
+      const {isOpen, onExited} = lifecycle.current;
+      if (!isOpen) {
+        onExited?.();
+      }
+    },
+    [lifecycle]
+  );
+  return undefined;
 }
 
 function Problem({problem}: {problem: string}) {

@@ -6,6 +6,7 @@ import {cdp, userEvent} from 'vitest/browser';
 import {Button} from '#/Button.tsx';
 import {Dialog} from '#/Dialog.tsx';
 import {computePointAlong, pressMouse, releaseMouse} from '#/pointer.fixture.ts';
+import {useDialogPresence} from '#/useDialogPresence.ts';
 
 /*
  * Tests.
@@ -64,13 +65,26 @@ test.each(['Escape', 'close button'] as const)(
   }
 );
 
-test('a mount-owned dialog waits for its surfaces, not an ongoing animation in its content', async () => {
+test('the same opener can reopen a conditional dialog during its exit', async () => {
+  const screen = await render(<ConditionalDemo />);
+  const opener = screen.getByRole('button', {name: 'Details'}).element();
+  await clickMouse(opener);
+  await expect.element(screen.getByRole('dialog')).toBeInTheDocument();
+  const overlay = document.querySelector('.ty-dialog__overlay')!;
+  await finishMotion(overlay);
+  await userEvent.keyboard('{Escape}');
+  for (const animation of overlay.getAnimations({subtree: true})) {
+    animation.pause();
+  }
+  await clickMouse(opener);
+  expect(document.querySelector('.ty-dialog__overlay')).not.toHaveAttribute('data-exiting');
+  await expect.element(screen.getByRole('button', {name: 'Close dialog'})).toHaveFocus();
+});
+
+test('a conditional dialog waits for its surfaces, not an ongoing animation in its content', async () => {
   const onClose = vi.fn();
-  const screen = await render(
-    <Dialog title="Details" onClose={onClose}>
-      <span>Notebook details.</span>
-    </Dialog>
-  );
+  const screen = await render(<ConditionalDemo onExited={onClose} />);
+  await clickMouse(screen.getByRole('button', {name: 'Details'}).element());
   const dialog = screen.getByRole('dialog');
   await expect.element(dialog).toBeInTheDocument();
   await finishMotion(dialog.element().parentElement!.parentElement!);
@@ -131,6 +145,30 @@ function MotionDemo() {
       <Dialog title="Settings" isOpen={isOpen} onOpenChange={setIsOpen}>
         Notebook settings.
       </Dialog>
+    </>
+  );
+}
+
+function ConditionalDemo({onExited}: {onExited?: () => void}) {
+  const [isOpen, setIsOpen] = useState(false);
+  const presence = useDialogPresence(isOpen ? 'details' : undefined);
+  return (
+    <>
+      <Button onPress={() => setIsOpen(true)}>Details</Button>
+      {presence.request !== undefined && (
+        <Dialog
+          key={presence.key}
+          title="Details"
+          isOpen={presence.isOpen}
+          onOpenChange={setIsOpen}
+          onExited={() => {
+            presence.onExited();
+            onExited?.();
+          }}
+        >
+          <span>Notebook details.</span>
+        </Dialog>
+      )}
     </>
   );
 }
