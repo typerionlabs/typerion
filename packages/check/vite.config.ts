@@ -27,7 +27,7 @@ export default defineConfig({
     rollupOptions: {output: {entryFileNames: 'cli.js'}}
   },
   ssr: {noExternal: true},
-  plugins: [copyNativeCompilers(), writeThirdPartyNotices()],
+  plugins: [copyNativeCompilers({pythonPackageTypes: 'scientific'}), writeThirdPartyNotices()],
   test: {
     include: ['src/**/*.test.ts', '*.test.ts'],
     environment: 'node',

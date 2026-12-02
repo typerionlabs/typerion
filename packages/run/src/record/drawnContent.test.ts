@@ -75,7 +75,7 @@ for (const scheme of ['light', 'dark'] as const) {
   });
 }
 
-test('admission requires every width and appearance, and rejects a later font-layout correction', () => {
+test('admission requires every observed width and appearance and rejects late layout corrections', () => {
   const proofs = RECORDED_DRAWING_APPEARANCES.flatMap(appearance =>
     RECORDED_DRAWING_WIDTHS.map((width): DrawingProof => {
       const drawing: DrawnContent = {
@@ -110,6 +110,14 @@ test('admission requires every width and appearance, and rejects a later font-la
       : proof
   );
   expect(computeDrawingEligibility('intrinsic-svg', corrected).isEligible).toBe(false);
+  const staleFrame = proofs.map(proof => {
+    if (proof.width !== 519.5) {
+      return proof;
+    }
+    const drawing = {...proof.first, frame: {...proof.first.frame, width: 520}};
+    return {...proof, first: drawing, live: drawing, settled: drawing};
+  });
+  expect(computeDrawingEligibility('intrinsic-svg', staleFrame).isEligible).toBe(false);
 });
 
 for (const change of [

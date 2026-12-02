@@ -185,7 +185,8 @@ Their raster bounds alone cannot certify an immutable SVG layout.
 `RECORDED_DRAWING_WIDTHS` includes 330, 390, 600, 768 and 928 px, both sides of the known 480/520 px
 boundaries, 320/640 px captures, intermediate widths and fractional widths. Add widths for each
 renderer-specific boundary. Eligibility requires every width in every appearance, nonempty ink and
-agreement at both live stages. Responsive layouts remain ineligible even if finite samples agree.
+agreement at both live stages. Each stage's measured frame width must exactly match the proof width.
+Responsive layouts remain ineligible even if finite samples agree.
 The caller must also establish unchanged source, data, controls, frame CSS, fonts, formatting context
 and library versions. Formatting includes locale and timezone: a fixed-width local-time axis can
 still move its ticks between readers. An explicit UTC scale removes that dependency.
