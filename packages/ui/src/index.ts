@@ -82,6 +82,7 @@ export {
   arrowDownGlyph,
   arrowUpGlyph,
   cloudGlyph,
+  cloudOffGlyph,
   codeGlyph,
   copyGlyph,
   deleteGlyph,

@@ -139,14 +139,48 @@ export const warningGlyph: Glyph = (
   </>
 );
 
-/** Nucleo Sharp's `cloud`. */
+/** Nucleo core's `cloud-2`, paired with `cloud-slash`. */
 export const cloudGlyph: Glyph = (
   <path
-    d="M18 20H13H6C3.23858 20 1 17.7614 1 15C1 12.2386 3.23858 10 6 10C6 6.68629 8.68629 4 12 4C15.3137 4 18 6.68629 18 10C20.7614 10 23 12.2386 23 15C23 17.7614 20.7614 20 18 20Z"
+    d="m19,19c2.2,0,4-1.8,4-4s-1.8-4-4-4h0c-.3-3.9-3.5-7-7.5-7s-7.3,3.2-7.5,7.1c-1.7.4-3,2-3,3.9,0,2.2,1.8,4,4,4h14Z"
     stroke="currentColor"
     strokeWidth="2"
+    strokeLinecap="square"
+    strokeMiterlimit="10"
     fill="none"
   />
+);
+
+/** Nucleo core's `cloud-slash`. */
+export const cloudOffGlyph: Glyph = (
+  <>
+    <path
+      d="m10.657,19h8.343c2.209,0,4-1.791,4-4s-1.791-4-4-4"
+      fill="none"
+      stroke="currentColor"
+      strokeLinecap="square"
+      strokeMiterlimit="10"
+      strokeWidth="2"
+    />
+    <path
+      d="m17.276,6.724c-1.373-1.664-3.449-2.724-5.776-2.724-4.019,0-7.29,3.164-7.482,7.136-1.732.44-3.018,1.996-3.018,3.864,0,2.209,1.791,4,4,4"
+      fill="none"
+      stroke="currentColor"
+      strokeMiterlimit="10"
+      strokeWidth="2"
+    />
+    <line
+      x1="22"
+      y1="2"
+      x2="2"
+      y2="22"
+      fill="none"
+      stroke="currentColor"
+      strokeLinecap="square"
+      strokeMiterlimit="10"
+      strokeWidth="2"
+    />
+  </>
 );
 
 /** Nucleo Sharp's `copy`. */
