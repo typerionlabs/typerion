@@ -17,8 +17,8 @@ The `format` topic gives the whole file.
 4. Open it in Typerion, run its cells and try its controls. Without a shell, ask the author to open it
    and fix the problems the editor reports. See `connect` and `checking-and-publishing`.
 
-A host may offer more, such as an MCP server that saves and publishes notebooks. Its own instructions
-say how.
+A host may offer more, such as an MCP server that saves and publishes notebooks. Follow its instructions,
+and publish only when the author asks.
 
 ## What to know first
 
