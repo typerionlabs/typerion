@@ -190,7 +190,7 @@ test('following the page-element hint adds a working HTML view and survives reop
   }
   await cell.getByRole('textbox', {name: 'Source of cell chart', exact: true}).click();
   await page.keyboard.press('ControlOrMeta+A');
-  await page.keyboard.insertText(`${importView}\n${source}\n${appendControl}\n${appendChart}`);
+  await page.keyboard.type(`${importView}\n${source}\n${appendControl}\n${appendChart}`);
   await cell.getByRole('button', {name: 'Add HTML view', exact: true}).click();
   await page.getByRole('button', {name: 'Run cell chart', exact: true}).click();
   const view = page.frameLocator('iframe[title="View of cell chart"]');
@@ -298,6 +298,11 @@ test('a recorded value opens before its runtime loads, and fills in where it sta
   await expect(values.getByText('Opens once the notebook runs.')).toBeVisible();
   const before = await readPageBox(ringed);
 
+  // The recorded mixed-language reader waits for control intent, not just runtime availability.
+  await page
+    .getByRole('group', {name: 'Kinds', exact: true})
+    .getByRole('checkbox', {name: 'gas giant', exact: true})
+    .evaluate(element => (element as HTMLElement).focus({preventScroll: true}));
   runtime.resolve();
   await expect(values.getByRole('row', {name: /^0/})).toContainText('"Jupiter"', {timeout: LANGUAGE_LOAD_MS});
 

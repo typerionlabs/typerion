@@ -381,12 +381,13 @@ test('a keyboard reader tabs into the island before it is live and moves a slide
   const code = await openHeldIsland(page);
   const strength = page.getByRole('slider', {name: 'Strength', exact: true});
   await page.getByRole('button', {name: 'Unrelated', exact: true}).focus();
+  const tab = page.context().browser()?.browserType().name() === 'webkit' ? 'Alt+Tab' : 'Tab';
   for (
     let press = 0;
     press < MAX_TABS && !(await strength.evaluate(input => input === document.activeElement));
     press++
   ) {
-    await page.keyboard.press('Tab');
+    await page.keyboard.press(tab);
   }
   await expect(strength).toBeFocused();
   await page.keyboard.press('ArrowRight');
@@ -486,7 +487,6 @@ test('a slider moved once the island is live, in a cell the reader has not reach
 }) => {
   const code = await openHeldIsland(page);
   await goLive(page, code);
-  await waitForRuntimeIdle(page);
 
   await moveDoseUnseen(page);
 
