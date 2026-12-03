@@ -17,7 +17,11 @@ import type {IconVariant} from '#styled-system/recipes/index.js';
  */
 export type Glyph = ReactElement;
 
-export type IconProps = Pick<IconVariant, 'size'> & {glyph: Glyph; label?: string; className?: string};
+export type IconProps = Pick<IconVariant, 'size' | 'alignment'> & {
+  glyph: Glyph;
+  label?: string;
+  className?: string;
+};
 
 /*
  * Constants.
@@ -37,7 +41,7 @@ const PENDING_STYLES = spinner();
  * that name. Without one, it's decoration beside the name its control already has.
  * @throws When `label` is empty or only spaces, which would leave an image with no name.
  */
-export function Icon({glyph, size, label, className}: IconProps) {
+export function Icon({glyph, size, alignment, label, className}: IconProps) {
   const isPending = useContext(ButtonPendingContext);
   // An empty name makes an image a screen reader can't name, which is worse than none.
   if (label !== undefined && label.trim() === '') {
@@ -46,7 +50,7 @@ export function Icon({glyph, size, label, className}: IconProps) {
   const role = label === undefined ? undefined : 'img';
   return (
     <svg
-      className={cx(icon({size}), className)}
+      className={cx(icon({size, alignment}), className)}
       viewBox="0 0 24 24"
       role={role}
       aria-label={label}

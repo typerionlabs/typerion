@@ -13,6 +13,7 @@ import {
   Tooltip
 } from '@typerionlabs/ui';
 import {backGlyph} from '@typerionlabs/ui/history-glyph';
+import {menu} from '@typerionlabs/ui/recipes';
 import {createContext, useContext, useEffectEvent, useId, useLayoutEffect, useRef, useState} from 'react';
 import type {ReactNode, RefObject} from 'react';
 
@@ -28,7 +29,7 @@ import type {
   NotebookVersionAnswer,
   NotebookVersions
 } from '#/types/host.ts';
-import {css} from '#styled-system/css/index.js';
+import {css, cx} from '#styled-system/css/index.js';
 
 /*
  * Types.
@@ -345,7 +346,7 @@ function HistoryCurrentRow({
   const button = (
     <Button
       variant="quiet"
-      className={row}
+      className={cx(menu().item, row)}
       aria-current="true"
       aria-labelledby={names}
       aria-describedby={hint === undefined ? undefined : `${rowId}-hint`}
@@ -390,19 +391,21 @@ function HistoryVersionRow({
   const time = dates.row(version.capturedAt);
   const Status = slots.historyVersionStatus;
   const extra = slots.historyVersionTooltip?.({draft, versionId: version.id, visit});
+  const place = slots.historyVersionFallbackLabel?.({draft, versionId: version.id, visit});
+  const {label, isPlaceLabel} = readHistoryCredit(version, place);
   const names = [
     `${rowId}-prefix`,
     `${rowId}-time`,
     `${rowId}-actor`,
     `${rowId}-status`,
-    Marker === undefined ? undefined : `${rowId}-marker`
+    Marker === undefined || isPlaceLabel ? undefined : `${rowId}-marker`
   ]
     .filter(value => value !== undefined)
     .join(' ');
   const button = (
     <Button
       variant="quiet"
-      className={row}
+      className={cx(menu().item, row)}
       data-history-version={version.id}
       aria-labelledby={names}
       aria-describedby={`${rowId}-exact`}
@@ -420,12 +423,17 @@ function HistoryVersionRow({
         </span>{' '}
         <span className={rowDetail} data-history-detail>
           {Marker !== undefined && (
-            <span className={markerSlot} id={`${rowId}-marker`} data-history-marker>
+            <span
+              className={markerSlot}
+              id={`${rowId}-marker`}
+              data-history-marker
+              aria-hidden={isPlaceLabel}
+            >
               <Marker draft={draft} versionId={version.id} visit={visit} />
             </span>
           )}{' '}
           <span className={detailText} id={`${rowId}-actor`} data-history-actor>
-            {version.displayLabel}
+            {label}
           </span>
         </span>
       </time>
@@ -521,7 +529,9 @@ const scrollRegion = css({
   overflowY: 'auto',
   overflowX: 'hidden',
   scrollbarGutter: 'stable',
-  overflowAnchor: 'none'
+  overflowAnchor: 'none',
+  marginInline: '-row.inline',
+  paddingInline: 'row.inline'
 });
 const groups = css({position: 'relative', display: 'flex', flexDirection: 'column', gap: 'sidePanel'});
 const list = css({
@@ -535,16 +545,15 @@ const list = css({
   '& > li > span': {display: 'flex', width: 'fill'}
 });
 const row = css({
-  width: 'fill',
-  height: 'touchTarget',
+  width: 'calc(100% + token(spacing.row.inline) * 2)',
+  maxWidth: 'initial',
+  marginInline: '-row.inline',
+  height: 'auto',
   minHeight: 'touchTarget',
   justifyContent: 'flex-start',
   textAlign: 'start',
-  borderRadius: 'row',
   borderWidth: 'none',
-  paddingInline: 'row.inline',
-  paddingBlock: 'none',
-  fontSize: 'row',
+  paddingBlock: 'row.block',
   fontWeight: 'inherit',
   lineHeight: 'body',
   _focusVisible: {outlineOffset: 'calc(-1 * {spacing.focusRing.offset})'},
@@ -566,7 +575,13 @@ const rowTime = css({
   }
 });
 const note = css({fontSize: 'note', color: 'text.muted', _highContrast: {color: 'inherit'}});
-const rowHeading = css({display: 'flex', alignItems: 'center', gap: 'control.gap', minWidth: 'none'});
+const rowHeading = css({
+  display: 'flex',
+  alignItems: 'center',
+  gap: 'control.gap',
+  minWidth: 'none',
+  height: 'historyLine'
+});
 const timeLabel = css({
   minWidth: 'none',
   overflow: 'hidden',
@@ -576,11 +591,12 @@ const timeLabel = css({
 });
 const rowDetail = css({
   display: 'flex',
-  alignItems: 'center',
+  alignItems: 'baseline',
   gap: 'control.gap',
   fontSize: 'note',
   color: 'text.muted',
   minHeight: 'historyLine',
+  height: 'historyLine',
   _highContrast: {color: 'inherit'}
 });
 const statusSlot = css({
@@ -598,19 +614,17 @@ const detailText = css({
 });
 const markerSlot = css({
   display: 'inline-flex',
-  alignItems: 'center',
+  alignItems: 'baseline',
   justifyContent: 'center',
   flex: 'none',
   width: 'icon.xs',
-  minWidth: 'icon.xs',
-  overflow: 'hidden'
+  minWidth: 'icon.xs'
 });
 const dayHeading = css({
   fontSize: 'note',
   fontWeight: 'sectionHeading',
   color: 'text.muted',
-  marginBlockEnd: 'sidePanel.gap',
-  paddingInline: 'row.inline'
+  marginBlockEnd: 'sidePanel.gap'
 });
 const footer = css({
   display: 'flex',
@@ -710,6 +724,15 @@ function useHistoryUnavailable(
 /*
  * Helpers.
  */
+function readHistoryCredit(version: NotebookVersion, place: string | undefined) {
+  if (version.displayLabel !== undefined && version.displayLabel.trim() !== '') {
+    return {label: version.displayLabel, isPlaceLabel: false};
+  }
+  if (version.isOwnWork === true) {
+    return {label: 'You', isPlaceLabel: false};
+  }
+  return {label: place, isPlaceLabel: place !== undefined};
+}
 
 /** @sideEffect Returns focus after the preview's opening row mounts again. */
 function returnHistoryFocus(rows: RefObject<HTMLDivElement | null>, versionId: string | undefined): void {

@@ -413,7 +413,7 @@ function NotebookGroupGlyph({
   return (
     <span className={groupGlyph}>
       {failure === undefined ? (
-        <Icon glyph={glyph!} size="label" />
+        <Icon glyph={glyph!} size="label" alignment="cap" />
       ) : (
         <Toggletip tip={failure.message}>
           <Button variant="quiet" size="sm" aria-label={failure.message} className={groupFailureTrigger}>

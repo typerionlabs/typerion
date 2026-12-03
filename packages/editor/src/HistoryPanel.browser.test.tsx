@@ -2,6 +2,7 @@ import '#/index.css';
 import {onlineManager, QueryClient} from '@tanstack/react-query';
 import {readNotebookFile, writeNotebookFile} from '@typerionlabs/format';
 import {checkGlyph, Icon, StatusDot} from '@typerionlabs/ui';
+import {menu} from '@typerionlabs/ui/recipes';
 import axe from 'axe-core';
 import {StrictMode} from 'react';
 import {expect, onTestFinished, test, vi} from 'vitest';
@@ -225,6 +226,26 @@ test.each([1700, 390, 320, 232])('labels and markers keep identical row boxes at
       document.querySelector('[data-history]')!.closest('section')!.getBoundingClientRect().right
     ).toBeLessThanOrEqual(window.innerWidth)
   );
+  const rhythm = document.createElement('div');
+  rhythm.className = menu().item;
+  document.body.append(rhythm);
+  const shared = getComputedStyle(rhythm);
+  const padding = Number.parseFloat(shared.paddingTop);
+  const radius = shared.borderRadius;
+  const heading = document.querySelector('[data-panel-header] h2')!.getBoundingClientRect();
+  for (const element of rows.elements()) {
+    const box = element.getBoundingClientRect();
+    const content = element.querySelector('time')!.getBoundingClientRect();
+    expect(getComputedStyle(element).paddingTop).toBe(shared.paddingTop);
+    expect(getComputedStyle(element).borderRadius).toBe(radius);
+    expect(content.top - box.top).toBeCloseTo(padding, 1);
+    expect(box.bottom - content.bottom).toBeCloseTo(padding, 1);
+    expect(content.left).toBeCloseTo(heading.left, 1);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+  }
+  rhythm.remove();
+  const rowBoxes = rows.elements().map(element => element.getBoundingClientRect());
+  expect(rowBoxes[1]!.top - rowBoxes[0]!.bottom).toBeGreaterThan(0);
   const boxes = allRows.elements().map(element => {
     const {x, y, width, height} = element.getBoundingClientRect();
     return {x, y, width, height};
@@ -293,6 +314,11 @@ test.each([1700, 390, 320, 232])('labels and markers keep identical row boxes at
         headingParts[index]!.getBoundingClientRect().left -
           headingParts[index - 1]!.getBoundingClientRect().right
       ).toBeCloseTo(expectedGap, 3);
+    }
+    const status = element.querySelector('[data-history-status]')!.getBoundingClientRect();
+    const time = element.querySelector('[data-history-time]')!.getBoundingClientRect();
+    if (status.height > 0) {
+      expect(status.y + status.height / 2).toBeCloseTo(time.y + time.height / 2, 1);
     }
   }
   const slot = label.previousElementSibling!;

@@ -167,12 +167,13 @@ const groupHeading = css({
   ...headingLayout,
   gap: 'row.gap',
   paddingInline: 'row.inline',
-  _pointerCoarse: {minHeight: 'touchTarget'}
+  _pointerCoarse: {minHeight: 'touchTarget'},
+  alignItems: 'baseline'
 });
 const groupGlyph = css({
   position: 'relative',
   display: 'inline-flex',
-  alignItems: 'center',
+  alignItems: 'baseline',
   justifyContent: 'center',
   flexShrink: '0',
   width: 'icon',

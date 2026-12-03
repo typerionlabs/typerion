@@ -59,6 +59,27 @@ export const Sizes: Story = {
   )
 };
 
+export const CapAligned: Story = {
+  parameters: {controls: {disable: true}},
+  render: () => (
+    <Row>
+      <span className={css({display: 'flex', alignItems: 'baseline', gap: 'control.gap', fontSize: 'row'})}>
+        <Icon glyph={glyphs.cloudGlyph} size="xs" alignment="cap" /> You
+      </span>
+      <span
+        className={css({display: 'flex', alignItems: 'baseline', gap: 'row.gap', fontSize: 'row.heading'})}
+      >
+        <Icon glyph={glyphs.cloudGlyph} size="label" alignment="cap" /> Cloud
+      </span>
+      <span
+        className={css({display: 'flex', alignItems: 'baseline', gap: 'row.gap', fontSize: 'row.heading'})}
+      >
+        <Icon glyph={glyphs.windowGlyph} size="label" alignment="cap" /> Browser
+      </span>
+    </Row>
+  )
+};
+
 /** Every glyph at its native size, with its export name below. */
 export const Glyphs: Story = {
   parameters: {controls: {disable: true}},

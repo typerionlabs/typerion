@@ -132,6 +132,8 @@ export type DraftSlots = {
     readonly checkHasColumn: (draft: DraftIdentity) => boolean;
     readonly render: ComponentType<HistoryVersionSlotProps>;
   };
+  /** Names a version's place when its author was not recorded. */
+  readonly historyVersionFallbackLabel?: (props: HistoryVersionSlotProps) => string | undefined;
   /** Additional plain text for the row's tooltip. Return `undefined` when there is no contribution. */
   readonly historyVersionTooltip?: (props: HistoryVersionSlotProps) => string | undefined;
 };
