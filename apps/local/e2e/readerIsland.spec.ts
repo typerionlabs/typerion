@@ -858,6 +858,7 @@ async function expectStableIslandLoad(page: Page): Promise<void> {
   await code.release();
   await waitForLiveIsland(page);
   await expectSameNodes(page, 'painted');
+  await page.getByRole('slider', {name: 'Strength', exact: true}).focus();
   await sandbox.requested;
   await sandbox.release();
   await waitForRuntimeIdle(page);

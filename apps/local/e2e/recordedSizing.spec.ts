@@ -137,6 +137,13 @@ for (const article of ARTICLES) {
 
     await page.goto(`/${article}`);
     await waitForHydration(page);
+    const control = page
+      .getByRole('list', {name: /^Controls of cell /})
+      .locator(':is(input, button):visible:enabled')
+      .first();
+    if ((await control.count()) > 0) {
+      await control.evaluate(element => (element as HTMLElement).focus({preventScroll: true}));
+    }
     for (const {title, sizingKey} of frames) {
       // The figure survives the handoff from its recorded sizer to its live frame.
       await page
