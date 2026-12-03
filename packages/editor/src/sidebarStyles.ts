@@ -123,6 +123,9 @@ const row = css({
   fontSize: 'row',
   borderRadius: 'row',
   paddingInlineStart: 'row.inline',
+  _pointerCoarse: {
+    paddingInlineEnd: 'calc((token(sizes.touchTarget) - token(sizes.control.sm)) / 2)'
+  },
   '& > span button': {color: 'text.muted', _highContrast: {color: 'text'}},
   _nativeHover: {bgGradient: 'hoverTint', '& > span button': {color: 'text'}},
   _focusWithin: {'& > span button': {color: 'text'}},
@@ -157,7 +160,7 @@ const row = css({
     overflow: 'hidden',
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
-    _pointerCoarse: {display: 'flex', alignItems: 'center', minHeight: 'touchTarget'}
+    _pointerCoarse: {alignContent: 'center', minHeight: 'touchTarget'}
   }
 });
 const groupHeading = css({

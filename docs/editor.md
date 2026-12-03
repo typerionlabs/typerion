@@ -243,6 +243,8 @@ rows already shown. Saving the open notebook may move it to the top immediately.
 relative order until the list is next loaded.
 A notebook's status dot and More button share one end slot. Hover or keyboard focus swaps them without
 moving the row. Touch keeps More visible instead of the dot.
+Long notebook titles truncate inside their links. Touch rows reserve room for the More button's
+44 px hit area, so the notebook list has no horizontal scroll.
 
 Each notebook's More menu offers Delete…, which asks first. Keep it leaves the notebook untouched.
 Confirming closes the dialog and removes the row immediately. A failed deletion restores the row in its
