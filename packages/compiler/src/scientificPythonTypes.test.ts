@@ -1,5 +1,5 @@
 import type {PythonDistribution} from '@typerionlabs/python';
-import {describe, expect, it, vi} from 'vite-plus/test';
+import {beforeAll, describe, expect, it, vi} from 'vite-plus/test';
 
 import {checkNotebook} from '#/checkNotebook.ts';
 import type {CompileTools} from '#/compileTools.ts';
@@ -55,22 +55,26 @@ pd.to_datetime("2025-01-01")
  */
 
 describe('scientific Python package types', () => {
+  const tools: {standard?: CompileTools; scientific?: CompileTools} = {};
+  beforeAll(async () => {
+    tools.standard = await loadCompileTools({fetch: refuseFetch});
+    tools.scientific = await loadCompileTools({fetch: refuseFetch, pythonPackageTypes: 'scientific'});
+  });
+
   it('checks changed pandas and NumPy calls only when opted in, and retires their diagnostics after a fix', async () => {
     const invalid = SOURCE.replace('frame.head()', 'frame.no_such_dataframe_method()')
       .replace('dtype=np.float64', 'dtype=123')
       .replace('pd.to_datetime', 'pd.to_datetim');
-    const standard = await loadCompileTools({fetch: refuseFetch});
-    expect((await check(standard, invalid)).problems).toEqual([]);
+    expect((await check(tools.standard!, invalid)).problems).toEqual([]);
 
-    const scientific = await loadCompileTools({fetch: refuseFetch, pythonPackageTypes: 'scientific'});
-    expect((await check(scientific, SOURCE)).problems).toEqual([]);
-    const checked = await check(scientific, invalid);
+    expect((await check(tools.scientific!, SOURCE)).problems).toEqual([]);
+    const checked = await check(tools.scientific!, invalid);
     expect(checked.problems).toMatchObject([
       {cell: 'frame', line: 3, language: 'py', severity: 'error'},
       {cell: 'array', line: 2, language: 'py', severity: 'error'},
       {cell: 'function', line: 2, language: 'py', severity: 'error'}
     ]);
-    expect((await check(scientific, SOURCE)).problems).toEqual([]);
+    expect((await check(tools.scientific!, SOURCE)).problems).toEqual([]);
   });
 });
 
