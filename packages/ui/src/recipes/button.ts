@@ -139,10 +139,6 @@ export const buttonRecipe = defineRecipe({
     _disabled: {opacity: 'disabled', bgImage: 'none', _highContrast: {color: 'text.disabled'}},
     // Still working on its last press, so the pointer says to wait rather than that nothing would happen.
     '&[data-pending]': {cursor: 'progress', opacity: 'disabled'},
-    // Fast actions keep their natural icon and face. Longer ones dim when the spinner replaces it.
-    '&[data-pending]:has([data-button-progress])': {
-      animation: 'ty-button-pending token(durations.0) linear token(durations.appearDelay) both'
-    },
     _moreContrast: {borderWidth: 'control.more'},
     // A finger's reach on a coarse pointer.
     _pointerCoarse: {minHeight: 'touchTarget'}

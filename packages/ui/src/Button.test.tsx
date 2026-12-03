@@ -208,42 +208,6 @@ test.each(
   expect(onPress).toHaveBeenCalledTimes(2);
 });
 
-test.each(['labelled', 'icon-only'] as const)(
-  'a pending %s button dims in the frame its spinner appears',
-  async kind => {
-    const draw = (isPending: boolean) =>
-      kind === 'icon-only' ? (
-        <IconButton glyph={checkGlyph} label="Publish" isPending={isPending} />
-      ) : (
-        <Button isPending={isPending}>
-          <Icon glyph={checkGlyph} />
-          Publish
-        </Button>
-      );
-    const screen = await render(draw(false));
-    const control = screen.getByRole('button', {name: 'Publish'}).element();
-    await screen.rerender(draw(true));
-    const animations = control.getAnimations({subtree: true});
-    for (const animation of animations) {
-      animation.pause();
-      animation.currentTime = 0;
-    }
-    const progress = control.querySelector('[data-button-progress]')!;
-    expect(getComputedStyle(progress).opacity).toBe('0');
-    expect(getComputedStyle(progress.previousElementSibling!).opacity).toBe('1');
-    expect(getComputedStyle(control).opacity).toBe('1');
-    for (const animation of animations) {
-      animation.currentTime = 1000;
-    }
-    expect(getComputedStyle(progress).opacity).toBe('1');
-    expect(getComputedStyle(progress.previousElementSibling!).opacity).toBe('0');
-    expect(Number(getComputedStyle(control).opacity)).toBeLessThan(1);
-    await screen.rerender(draw(false));
-    expect(control.querySelector('[data-button-progress]')).toBeNull();
-    expect(getComputedStyle(control).opacity).toBe('1');
-  }
-);
-
 test('a pending icon stays still under reduced motion', async () => {
   await cdp().send('Emulation.setEmulatedMedia', {
     features: [{name: 'prefers-reduced-motion', value: 'reduce'}]
@@ -254,7 +218,6 @@ test('a pending icon stays still under reduced motion', async () => {
   const screen = await render(<IconButton glyph={checkGlyph} label="Publish" isPending />);
   const progress = screen.container.querySelector('[data-button-progress]')!;
   await expect.poll(() => getComputedStyle(progress).opacity).toBe('1');
-  expect(getComputedStyle(progress).animationName).toBe('ty-appear');
   expect(getComputedStyle(progress).transform).toBe('none');
 });
 

@@ -364,8 +364,6 @@ export const tokens = defineTokens({
 export const keyframes = {
   'ty-spin': {to: {transform: 'rotate(360deg)'}},
   'ty-appear': {to: {opacity: '1'}},
-  'ty-disappear': {to: {opacity: '0', color: 'transparent'}},
-  'ty-button-pending': {from: {opacity: '1'}, to: {opacity: 'token(opacity.disabled)'}},
   'ty-breathe': {'50%': {opacity: '0.4'}},
   // Across its line and out the far end, from just before the near one. Its width is a share of the line.
   'ty-sweep': {from: {transform: 'translateX(-100%)'}, to: {transform: 'translateX(250%)'}}
@@ -911,7 +909,7 @@ export const semanticTokens = defineSemanticTokens({
     dialog: {value: computeMotion('{durations.200}')},
     spin: {value: '{durations.800}'},
     pulse: {value: '{durations.2000}'},
-    // How long a spinner or a busy dim waits, so a quick wait shows nothing.
+    // How long standalone progress waits, so a quick background task shows nothing.
     appearDelay: {value: '{durations.150}'},
     // A busy sweep's pass across its line, slow enough to stay quiet. It isn't motion a reader asks to
     // keep, so reduced motion swaps the sweep for a tint rather than shortening it.

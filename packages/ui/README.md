@@ -126,8 +126,9 @@ capture key.
 
 `Button` and `IconButton` use React Aria's `isPending`: the control stays focusable, ignores presses,
 and retains its accessible name. `aria-busy` marks the work while React Aria announces the transition.
-After 150 ms, a spinner replaces each icon in its existing SVG box and the button dims in that same
-frame. Labels and neighboring controls never move. Fast icon-bearing actions keep their natural face.
+A spinner replaces each icon in its existing SVG box as soon as the pending state commits, in the same
+frame as dimming. There is no appearance delay or minimum display time. Labels and neighboring controls
+never move. Version pickers use the same immediate feedback in their chevron slot.
 Label-only buttons keep their label and dim without adding an indicator or reserving extra space.
 Under reduced motion, a button's spinner stays still.
 

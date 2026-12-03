@@ -24,6 +24,11 @@ export const spinnerRecipe = defineSlotRecipe({
       animation: `${APPEAR}, ty-spin token(durations.spin) steps(8) infinite`,
       _motionReduce: {
         animation: `${APPEAR}, ty-breathe token(durations.pulse) ease-in-out token(durations.appearDelay) infinite`
+      },
+      ':is(button, [data-pending]:has(> select)) &': {
+        opacity: 'visible',
+        animation: 'ty-spin token(durations.spin) steps(8) infinite',
+        _motionReduce: {animation: 'none'}
       }
     },
     label: {
@@ -77,13 +82,10 @@ export const spinnerRecipe = defineSlotRecipe({
         fontSize: 'control'
       }
     },
-    buttonGlyph: {
-      animation: 'ty-disappear token(durations.0) linear token(durations.appearDelay) forwards'
-    },
+    buttonGlyph: {opacity: 'hidden', color: 'transparent'},
     button: {
       transformOrigin: 'center',
-      pointerEvents: 'none',
-      _motionReduce: {animation: APPEAR}
+      pointerEvents: 'none'
     }
   }
 });

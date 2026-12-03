@@ -69,6 +69,7 @@ export const nativeSelectRecipe = defineSlotRecipe({
       },
       // Faded as a whole, words and chevron, so it reads as unavailable on a touch screen.
       _disabled: {opacity: 'disabled'},
+      '&[data-pending]': {opacity: 'disabled', cursor: 'progress'},
       '&[data-pending]::after': {visibility: 'hidden'}
     },
     sizer: {
