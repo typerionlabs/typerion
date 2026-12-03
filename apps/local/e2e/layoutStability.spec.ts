@@ -796,23 +796,37 @@ test('Edit and Preview keep the heading and bar controls still in both direction
   await expectStable(page);
 });
 
-test('a restored R packages data grid keeps its final box at every reload paint', async ({
-  page,
-  isMobile
-}) => {
-  await gotoHydrated(page, '/examples/r-packages');
-  if (isMobile) {
-    await page.getByRole('button', {name: 'More actions', exact: true}).click();
-    await page.getByRole('menuitem', {name: 'Edit a copy', exact: true}).click();
-  } else {
-    await page.getByRole('button', {name: 'Edit a copy', exact: true}).click();
-  }
+test('a restored searchable data grid keeps its final box at every reload paint', async ({page}) => {
+  // Keep the snapshot under its presentation budget while retaining enough rows to search.
+  const searchableRowCount = 20;
+  const rows = Array.from(
+    {length: searchableRowCount},
+    (_, index) => `2025-01-${String(index + 1).padStart(2, '0')},${index},wet`
+  ).join('\n');
+  await openNotebookText(
+    page,
+    'weather-data.typerion.md',
+    `---
+typerion: 1
+title: "Weather data"
+---
+
+\`\`\`csv {#days key=day set=kind read=""}
+day,high,kind
+${rows}
+\`\`\`
+
+<!-- cell weekdays-intro -->
+## Weather rows
+
+Find a day in the table above.
+`
+  );
   const grid = page.getByRole('grid', {name: 'Data of cell days', exact: true});
   await expect(grid).toBeVisible();
   await expect(page.getByText(/^No type errors · \d+ ms$/)).toBeVisible();
   await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
   await waitForRuntimeIdle(page);
-  await expect(page.getByRole('button', {name: 'Try again', exact: true})).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   await settlePaint(page);
   const cell = page.locator('[data-cell="days"]');
@@ -862,7 +876,6 @@ test('a restored R packages data grid keeps its final box at every reload paint'
     await expect(grid).toBeVisible();
     await expect(page.getByText(/^No type errors · \d+ ms$/)).toBeVisible();
     await waitForRuntimeIdle(page);
-    await expect(page.getByRole('button', {name: 'Try again', exact: true})).toBeVisible();
     await settlePaint(page);
     await expectStable(page);
     const paints = await page.evaluate(() => (window as GridPaintWindow).gridPaints!);
