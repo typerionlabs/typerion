@@ -245,6 +245,9 @@ The reader paints eligible drawings as SVG images in the exact intrinsic envelop
 scripts disabled. The SVG carries deduplicated media-selected appearances and embedded fonts, never
 author markup in the host DOM. Each appearance scopes its SVG identifiers so hidden gradients and
 clip paths cannot change another mode's drawing. The frame identity includes the shipped font bytes.
+SVG text uses geometric precision, so scaling a chart preserves the same glyph outlines in its
+live drawing and saved image. Capture carries that computed text rendering into the image rather
+than depending on the surrounding page's stylesheet.
 Vega's embed is a block so its inline baseline cannot add an extra font-dependent gap below that
 envelope.
 

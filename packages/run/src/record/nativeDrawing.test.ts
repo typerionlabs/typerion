@@ -157,6 +157,51 @@ test('native font capture uses the browser’s routed network rather than a dire
   }
 });
 
+test(
+  'scaled chart titles retain computed text rendering in native pictures',
+  async () => {
+    const browser = await chromium.launch({headless: true});
+    try {
+      const page = await browser.newPage();
+      await page.route('http://drawing.test/**', async route => {
+        const pathname = new URL(route.request().url()).pathname;
+        if (pathname === '/') {
+          await route.fulfill({contentType: 'text/html', body: '<!doctype html>'});
+          return;
+        }
+        const font = readSandboxFile(pathname);
+        if (font === undefined) {
+          throw new Error(`The chart fixture has no font at ${pathname}.`);
+        }
+        await route.fulfill({contentType: font.contentType, body: font.content});
+      });
+      await page.goto('http://drawing.test/');
+      const fontCss = CHART_FONT_FACES.map(
+        face =>
+          `@font-face{font-family:'${CHART_FONT_FAMILY}';font-weight:${face.weight};src:url('${face.path}')}`
+      ).join('');
+      const recorded = await recordNativeDrawing(page, JSON.stringify(FIXED), new Map(), async width => {
+        await page.setViewportSize({width: Math.ceil(width), height: 300});
+        await page.setContent(`<!doctype html><style>
+${fontCss}
+body{box-sizing:border-box;margin:0;padding:12px;width:${width}px}
+svg{display:block;max-width:100%;height:auto;margin-inline:auto;text-rendering:geometricPrecision}
+</style><div data-display>
+<svg xmlns="http://www.w3.org/2000/svg" width="696" height="247" viewBox="0 0 696 247">
+<text x="363" y="15" text-anchor="middle" font-family="${CHART_FONT_FAMILY}" font-size="13px" font-weight="bold">Planets found since 2005</text>
+<rect x="43" y="30" width="640" height="180" fill="steelblue"/>
+</svg></div>`);
+        await page.evaluate(() => document.fonts.ready);
+        return {frame: page.mainFrame(), description: 'Planets found since 2005'};
+      });
+      expect(recorded.native.eligibility).toMatchObject({isEligible: true});
+    } finally {
+      await browser.close();
+    }
+  },
+  NATIVE_CAPTURE_TIMEOUT_MS
+);
+
 test.each(['vector', 'raster'] as const)(
   'fixed SVG keeps its native viewport and chooses the smaller bounded %s picture',
   async representation => {

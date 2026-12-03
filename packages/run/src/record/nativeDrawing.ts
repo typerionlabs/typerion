@@ -420,6 +420,7 @@ function readNativeSvg(fontFamily: string): NativeCapture {
   const clone = svg.cloneNode(true) as SVGSVGElement;
   const style = getComputedStyle(svg);
   clone.style.color = style.color;
+  clone.style.textRendering = style.textRendering;
   clone.style.setProperty('--paper', style.getPropertyValue('--paper'));
   clone.style.forcedColorAdjust = 'none';
   const box = svg.getBoundingClientRect();

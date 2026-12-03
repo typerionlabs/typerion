@@ -67,7 +67,8 @@ const EMPTY_MARK_PARTS: readonly never[] = [];
 const DISPLAY_CSS = `${VIEW_CSS}
 ${CHART_FONT_FACE_CSS}
 body { font-family: ${CHART_FONT_STACK}; }
-:where(svg) { display: block; max-width: 100%; height: auto; margin-inline: auto; }
+/* Geometric glyphs keep scaled live SVGs and saved SVG images on the same outlines. */
+:where(svg) { display: block; max-width: 100%; height: auto; margin-inline: auto; text-rendering: geometricPrecision; }
 :where([data-display]) { width: 100%; }
 /* An inline embed adds a font-dependent baseline gap outside the SVG envelope. */
 [data-display].vega-embed { display: block; }
