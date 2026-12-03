@@ -5,9 +5,9 @@ Contributor reference for the behavior of the current implementation. For notebo
 `NotebookReader` accepts `headingLevel` for a notebook embedded under a host's section heading.
 The default stays `h1`. Embedded titles use the smaller shared heading style, on the server and live.
 
-Recorded value inspection joins reader hydration before it commits, rather than replacing values
-with a local loading fallback. Live-only results keep that boundary. Server values and cell nodes
-stay in place while the inspector's code loads.
+Recorded values and their lightweight inspector join reader hydration before it commits. Only the
+interactive value tree loads later, inside its resting layout. Server values and cell nodes stay in
+place without suspending the page or replacing values with a local loading fallback.
 
 Visible read-view source uses `CellLanguageLabel`, shared with Edit, for its abbreviation and tooltip.
 The reader's badge is decorative because the code group's accessible name already gives its language.

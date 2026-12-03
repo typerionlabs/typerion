@@ -1,7 +1,7 @@
 import type {ReadPart} from '@typerionlabs/format';
 import type {TextMarks} from '@typerionlabs/format/notebook-text';
-import {Button, createDrawnPart, TabBar} from '@typerionlabs/ui';
-import {Suspense, useState} from 'react';
+import {Button, TabBar} from '@typerionlabs/ui';
+import {useState} from 'react';
 import type {ReactNode} from 'react';
 
 import {ArticleProse} from '#/ArticleProse.tsx';
@@ -28,6 +28,7 @@ import {useRunValue} from '#/runStore.ts';
 import type {ArticleCell, PreparedTemplate, ReaderProblem, ReaderRuntime} from '#/types/reader.ts';
 import {useValueInspection} from '#/valueInspection.ts';
 import type {ValueInspection} from '#/valueInspection.ts';
+import {ValueInspector} from '#/ValueInspector.tsx';
 import {css, cx} from '#styled-system/css/index.js';
 
 /*
@@ -42,11 +43,6 @@ const SECTION_ATTRIBUTE = 'data-card-section';
 const CARD_SECTION = {[SECTION_ATTRIBUTE]: ''} as const;
 
 const SECTION = `[${SECTION_ATTRIBUTE}]`;
-
-/** A cell's values, out of the first load. One whose code fails leaves them out and says so. */
-const ValueInspector = createDrawnPart(() =>
-  import('#/ValueInspector.tsx').then(module => module.ValueInspector)
-);
 
 /*
  * Components.
@@ -282,7 +278,12 @@ function ReadRunResult({
       <ReadFigure run={run}>{figure}</ReadFigure>
       {cell.language !== 'md' && showsValues && run.exports.length > 0 && (
         <div className={paddedSection} {...CARD_SECTION}>
-          <ReadValues cellName={cell.name} run={run} inspection={inspection} />
+          <ValueInspector
+            cellName={cell.name}
+            run={run}
+            label={`Values of cell ${cell.name}`}
+            inspection={inspection}
+          />
         </div>
       )}
       {run.logs.length > 0 && (
@@ -292,27 +293,6 @@ function ReadRunResult({
       )}
     </>
   );
-}
-
-/** Recorded output waits for its inspector before hydration commits the reader. */
-function ReadValues({
-  cellName,
-  run,
-  inspection
-}: {
-  readonly cellName: string;
-  readonly run: CellRun;
-  readonly inspection: ValueInspection;
-}) {
-  const values = (
-    <ValueInspector
-      cellName={cellName}
-      run={run}
-      label={`Values of cell ${cellName}`}
-      inspection={inspection}
-    />
-  );
-  return run.hasRecordedResult ? values : <Suspense>{values}</Suspense>;
 }
 
 function ReadFigure({run, children}: {readonly run: CellRun; readonly children: ReactNode}) {
