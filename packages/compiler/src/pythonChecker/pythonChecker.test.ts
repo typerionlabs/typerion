@@ -5,6 +5,7 @@ import type {Cell} from '@typerionlabs/format';
 import {describe, expect, it, vi} from 'vite-plus/test';
 
 import {loadPythonChecker} from '#/pythonChecker/pythonChecker.ts';
+import {computeTypeScriptStub} from '#/pythonChecker/typeScriptStubs.ts';
 import type {CellSpan} from '#/types/language.ts';
 import type {PythonChecker} from '#/types/python.ts';
 import {Workspace} from '#/vendor/ty/ty_wasm.js';
@@ -46,6 +47,39 @@ it('accepts the runtime display global without replacing an authored display bin
   expect(await checker.readProblems([authored])).toContainEqual(
     expect.objectContaining({cell: 'authored', code: 'ty-invalid-argument-type'})
   );
+});
+
+it('checks wide string data without losing finite record keys or small enums', async () => {
+  const keys = Array.from({length: 365}, (_, index) => `day-${index}`);
+  const {stub, code} = computeTypeScriptStub(
+    [
+      `type Day = ${keys.map(key => JSON.stringify(key)).join(' | ')};`,
+      'export declare const rows: readonly {day: Day; high: number; kind: "wet" | "clear"}[];',
+      'export declare const byDay: Record<Day, number>;'
+    ].join('\n'),
+    () => undefined
+  );
+  const stubs = new Map([['cell.weather', {stub, code}]]);
+  const checker = await readChecker();
+  const cells = [
+    pythonCell(
+      'consumer',
+      [
+        'from typing import Literal',
+        'from cell.weather import rows, byDay',
+        'values = [{"day": row["day"], "high": row["high"]} for row in rows]',
+        'first: float = byDay["day-0"]',
+        'last: float = byDay["day-364"]',
+        'bad_key = byDay["missing"]',
+        'bad_day: int = rows[0]["day"]',
+        'bad_kind: Literal["snow"] = rows[0]["kind"]',
+        '__all__ = ["values"]'
+      ].join('\n')
+    )
+  ];
+  expect(
+    (await checker.readProblems(cells, undefined, undefined, stubs)).map(problem => problem.code)
+  ).toEqual(['ty-invalid-key', 'ty-invalid-assignment', 'ty-invalid-assignment']);
 });
 
 it('replaces notebook-magic syntax cascades with a removable line and preserves ordinary Python', async () => {

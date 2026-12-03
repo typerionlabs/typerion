@@ -66,8 +66,16 @@ type Declarations = {
 /** A name a declaration file imports: the module, and the name the module exports it as. */
 type ImportedName = {readonly module: string; readonly name: string};
 
+type StringLiteralNode = Extract<TypeNode, {kind: 'literal'}> & {readonly value: string};
+
 /** A translated type, or code, which can't cross. */
-type Translation = {readonly kind: 'type'; readonly text: string} | {readonly kind: 'code'};
+type Translation =
+  | {
+      readonly kind: 'type';
+      readonly text: string;
+      readonly stringLiterals?: readonly StringLiteralNode[];
+    }
+  | {readonly kind: 'code'};
 
 /** A name a module exports, as its own module reads it: a value with its type, or code. */
 type ExportedName =
@@ -191,6 +199,9 @@ const MAX_DEPTH = 8;
 
 /** Python's `Literal` holds whole numbers, and a number past this one may not arrive whole. */
 const MAX_LITERAL_INTEGER = Number.MAX_SAFE_INTEGER;
+
+/** Larger value enums exhaust WebKit workers' native stack during mixed dictionary inference. */
+const MAX_STRING_LITERAL_MEMBERS = 64;
 
 /** The words that start a statement declaring a name, by what it declares. */
 const VARIABLE_WORDS: ReadonlySet<string> = new Set(['const', 'let', 'var']);
@@ -860,6 +871,14 @@ function translateLiteral(value: string | number | boolean): Translation {
  * @sideEffect `translate` may write typed dicts.
  */
 function translateUnion(types: readonly TypeNode[], translate: Translator, context: string): Translation {
+  if (
+    types.length > MAX_STRING_LITERAL_MEMBERS &&
+    types.every(
+      (type): type is StringLiteralNode => type.kind === 'literal' && typeof type.value === 'string'
+    )
+  ) {
+    return {kind: 'type', text: 'str', stringLiterals: types};
+  }
   const parts = types.map((inner, index) =>
     translate(inner, types.length === 1 ? context : `${context}${index + 1}`)
   );
@@ -1076,7 +1095,7 @@ function translateRecord(
 ): Translation {
   const key = keyType === undefined ? ANY : translate(keyType, context);
   const value = readDataText(valueType === undefined ? ANY : translate(valueType, context));
-  const keys = key.kind === 'type' ? readStringLiterals(key.text) : undefined;
+  const keys = key.kind === 'type' ? readStringLiterals(key) : undefined;
   if (keys === undefined) {
     return {kind: 'type', text: `dict[str, ${value}]`};
   }
@@ -1101,9 +1120,14 @@ function translateMap(
   return {kind: 'type', text: checkIsPlainKey(key) ? `dict[${key}, ${value}]` : 'Any'};
 }
 
-/** The strings of `Literal["a", "b"]`, or `undefined` for any other type, a number literal among them. */
-function readStringLiterals(text: string): readonly string[] | undefined {
-  const inner = /^Literal\[(.*)\]$/.exec(text)?.[1];
+/** Finite record keys stay exact even when their value type is widened to `str`. */
+function readStringLiterals(
+  translation: Extract<Translation, {kind: 'type'}>
+): readonly string[] | undefined {
+  if (translation.stringLiterals !== undefined) {
+    return translation.stringLiterals.map(literal => literal.value);
+  }
+  const inner = /^Literal\[(.*)\]$/.exec(translation.text)?.[1];
   if (inner === undefined || !STRING_LITERALS_PATTERN.test(inner)) {
     return undefined;
   }
