@@ -295,8 +295,10 @@ manifest or restarting unrelated modules, controls or picks. Completed targets a
 do not run twice. Invalid or unknown names are refused atomically. Requests retain their manifest
 and cell incarnations, so dropping and reusing a name cannot revive its queued work.
 
-Visibility still controls clock ticks, not initial admission. Making a held cell visible or
-remounting its view does not start it. The host starts it when the reader reaches it.
+Visibility controls clock ticks and each cell's package animation frames, not initial admission.
+Hidden cells retain pending animation callbacks until visible again, without pausing other cells.
+Making a held cell visible or remounting its view does not start it. The host starts it when the
+reader reaches it.
 
 ## Cell failure metadata
 

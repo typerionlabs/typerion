@@ -200,6 +200,45 @@ describe('createPackageGlobals', () => {
     live.dispose();
   });
 
+  test('an offscreen run suspends its frames while another cell paints, then resumes the same request', () => {
+    const runtime = addWindow('shown');
+    const view = addWindow('shown');
+    const queues = [runtime, view].map(fakeAnimationFrames);
+    const offscreen = createRunOwner();
+    const visible = createRunOwner();
+    const body = {owner: offscreen.addDisposer};
+    const globals = createPackageGlobals(runtime, () => body.owner);
+    globals.attach(view);
+    const suspended = vi.fn();
+    const painted = vi.fn();
+
+    globals.setVisibility(offscreen.addDisposer, 'hidden');
+    runtime.requestAnimationFrame(suspended);
+    expect(queues.map(queue => queue.pending.size)).toEqual([0, 0]);
+    globals.setVisibility(offscreen.addDisposer, 'visible');
+    const late = queues.flatMap(queue => [...queue.pending.values()]);
+    globals.setVisibility(offscreen.addDisposer, 'hidden');
+    body.owner = visible.addDisposer;
+    runtime.requestAnimationFrame(painted);
+    for (const callback of late) {
+      callback(0);
+    }
+    for (const queue of queues) {
+      queue.paint();
+    }
+    expect(suspended).not.toHaveBeenCalled();
+    expect(painted).toHaveBeenCalledOnce();
+    expect(queues.map(queue => queue.pending.size)).toEqual([0, 0]);
+
+    globals.setVisibility(offscreen.addDisposer, 'visible');
+    for (const queue of queues) {
+      queue.paint();
+    }
+    expect(suspended).toHaveBeenCalledOnce();
+    offscreen.dispose();
+    visible.dispose();
+  });
+
   test('a self-scheduling frame retains its creating run even while another body runs', () => {
     const runtime = addWindow('hidden');
     const view = addWindow('shown');

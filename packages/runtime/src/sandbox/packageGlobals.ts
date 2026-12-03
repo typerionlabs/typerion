@@ -33,6 +33,7 @@ export type PackageGlobals = {
    */
   readonly attach: (view: {readonly window: Window; readonly document: Document}) => void;
   readonly detach: (view: {readonly window: Window; readonly document: Document}) => void;
+  readonly setVisibility: (owner: (dispose: () => void) => void, visibility: 'visible' | 'hidden') => void;
 };
 
 type TargetName = 'window' | 'document';
@@ -53,12 +54,18 @@ type ViewTargets = {readonly window: Window; readonly document: Document};
 
 type ObservingWindow = Window & {readonly ResizeObserver: typeof ResizeObserver};
 
-type ResourceScope = {isRetired: boolean; readonly disposers: Set<() => void>};
+type ResourceScope = {
+  isRetired: boolean;
+  isVisible: boolean;
+  readonly disposers: Set<() => void>;
+  readonly visibilityListeners: Set<() => void>;
+};
 
 type ResourceScopes = {
   readonly capture: () => ResourceScope | undefined;
   readonly readOwner: ReadOwner;
   readonly run: (scope: ResourceScope | undefined, callback: () => void) => void;
+  readonly setVisibility: PackageGlobals['setVisibility'];
 };
 
 type FrameRequest = {
@@ -110,6 +117,7 @@ export function createPackageGlobals(
   readStylesWhereTheyLive(source);
 
   return {
+    setVisibility: scopes.setVisibility,
     attach: view => {
       for (const known of views) {
         if (known.window === view.window) {
@@ -284,6 +292,7 @@ function callListener(listener: EventListenerOrEventListenerObject, event: Event
 /** Keeps callback-created resources in the creating run, not whichever body happens to be running. */
 function createResourceScopes(readOwner: ReadOwner): ResourceScopes {
   const byOwner = new WeakMap<(dispose: () => void) => void, ResourceScope>();
+  const hiddenOwners = new WeakSet<(dispose: () => void) => void>();
   const context: {current: {readonly scope: ResourceScope | undefined} | undefined} = {current: undefined};
   const capture = (): ResourceScope | undefined => {
     if (context.current !== undefined) {
@@ -297,7 +306,12 @@ function createResourceScopes(readOwner: ReadOwner): ResourceScopes {
     if (known !== undefined) {
       return known;
     }
-    const scope: ResourceScope = {isRetired: false, disposers: new Set()};
+    const scope: ResourceScope = {
+      isRetired: false,
+      isVisible: !hiddenOwners.has(owner),
+      disposers: new Set(),
+      visibilityListeners: new Set()
+    };
     byOwner.set(owner, scope);
     owner(() => {
       scope.isRetired = true;
@@ -305,11 +319,28 @@ function createResourceScopes(readOwner: ReadOwner): ResourceScopes {
         dispose();
       }
       scope.disposers.clear();
+      scope.visibilityListeners.clear();
     });
     return scope;
   };
   return {
     capture,
+    setVisibility: (owner, visibility) => {
+      const isVisible = visibility === 'visible';
+      if (isVisible) {
+        hiddenOwners.delete(owner);
+      } else {
+        hiddenOwners.add(owner);
+      }
+      const scope = byOwner.get(owner);
+      if (scope === undefined || scope.isVisible === isVisible) {
+        return;
+      }
+      scope.isVisible = isVisible;
+      for (const listener of scope.visibilityListeners) {
+        listener();
+      }
+    },
     readOwner: () => {
       const scope = capture();
       if (scope === undefined) {
@@ -395,6 +426,7 @@ function shareAnimationFrames(
           asked: new Map(),
           release: () => {
             scope?.disposers.delete(dispose);
+            scope?.visibilityListeners.delete(schedule);
           },
           callback
         };
@@ -417,8 +449,20 @@ function shareAnimationFrames(
           });
           pending.asked.set(window, delivery);
         };
-        ask(source, request);
-        forEachView(view => ask(view.window, view.window.requestAnimationFrame.bind(view.window)));
+        const schedule = (): void => {
+          for (const [window, asked] of pending.asked) {
+            asked.isActive = false;
+            cancelNative(window, asked.id);
+          }
+          pending.asked.clear();
+          if (scope?.isVisible === false || pending.callback === undefined) {
+            return;
+          }
+          ask(source, request);
+          forEachView(view => ask(view.window, view.window.requestAnimationFrame.bind(view.window)));
+        };
+        scope?.visibilityListeners.add(schedule);
+        schedule();
         return id;
       }
     },
