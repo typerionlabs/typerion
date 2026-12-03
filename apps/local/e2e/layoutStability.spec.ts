@@ -291,13 +291,14 @@ test('a new notebook paints its real heading and empty cell without a skeleton',
   }
 });
 
-test('the notebook listing keeps its frame and card grid still from first paint', async ({
+test('the notebook listing keeps its heading and first card row still from first paint', async ({
   page,
   baseURL,
   listingDelivery
 }) => {
+  // Optional fonts can rewrap offscreen summaries without moving the visible first row.
   await page.addInitScript(startMeasurement, {
-    selectors: ['main h1', 'main .ty-card-grid', 'main .ty-card-grid > li:first-child']
+    selectors: ['main h1', 'main .ty-card-grid > li:first-child']
   });
   const stream = listingDelivery === 'held' ? await holdListingStream(page, baseURL!) : undefined;
   try {
@@ -664,7 +665,9 @@ for (const persistence of ['saved', 'journal'] as const) {
         '[data-page-bar] [role="radiogroup"]',
         '[data-page-bar] > div:last-child'
       ],
-      shiftScope: '[data-page-bar], main h1, main h1 + p'
+      shiftScope: '[data-page-bar], main h1, main h1 + p',
+      // Compare the two shells in the same font, not during its optional block period.
+      baseline: 'fonts-ready' as const
     });
     try {
       await page.reload();
@@ -680,6 +683,7 @@ for (const persistence of ['saved', 'journal'] as const) {
       await expect(keptCells).toHaveAttribute('inert');
       await expect(keptCells.locator('..').locator(':scope > div:last-child')).toBeHidden();
       await expect(page.getByRole('heading', {name: RESTORED_TITLE, exact: true})).toBeVisible();
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
       await settlePaint(page);
       await captureNotebookPaint(page, 'pending');
       held.resolve();
@@ -1185,12 +1189,13 @@ async function readCodeGeometry(page: Page): Promise<CodeGeometry> {
   const code = await page.locator('#cell-first .cm-line, #cell-first pre').evaluateAll(elements =>
     elements.map(element => {
       const box = element.getBoundingClientRect();
+      const visibleWidth = element.closest('.cm-scroller')?.clientWidth ?? box.width;
       const range = document.createRange();
       // Character ranges survive the highlighter splitting text into spans after the first paint.
       return {
         top: box.top + window.scrollY,
         height: box.height,
-        width: box.width,
+        width: Math.min(box.width, visibleWidth),
         lineTops: readTextLineTops(element)
       };
 
@@ -1231,7 +1236,15 @@ function expectCodeGeometry(before: CodeGeometry, after: CodeGeometry): void {
 }
 
 /** @sideEffect Samples each painted anchor and observes shifts, including ones after a press. */
-function startMeasurement({selectors, shiftScope}: {selectors: string[]; shiftScope?: string}): void {
+function startMeasurement({
+  selectors,
+  shiftScope,
+  baseline = 'first-frame'
+}: {
+  selectors: string[];
+  shiftScope?: string;
+  baseline?: 'first-frame' | 'fonts-ready';
+}): void {
   if (window.top !== window) {
     return;
   }
@@ -1257,6 +1270,10 @@ function startMeasurement({selectors, shiftScope}: {selectors: string[]; shiftSc
         const {x, y, width, height} = element!.getBoundingClientRect();
         return {x, y, width, height};
       });
+      if (state.first === undefined && baseline === 'fonts-ready' && document.fonts.status !== 'loaded') {
+        pending.frame = requestAnimationFrame(sample);
+        return;
+      }
       if (state.first === undefined) {
         state.first = boxes;
       }

@@ -22,6 +22,10 @@ Before measuring a restored notebook's reload paints, wait for both the saved dr
 initial type check. Saving alone does not settle the checker worker's imports. WebKit can report
 navigation-cancelled worker downloads as access-control errors. Keep the console guard strict.
 
+Pending-shell box comparisons start once optional fonts settle, so they compare the pending and live
+shells in the same font. Layout-shift observation still starts at navigation. Keep prose preparation
+held until the pending font-ready baseline has painted.
+
 Reload guards wait for the live check line, not matching words anywhere on the page. The inert saved
 paint retains the last check's text but strips live roles and IDs. Hold the draft chunk to exercise
 that interval, then keep sampling the real status and returning cells through the new check.
