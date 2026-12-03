@@ -255,7 +255,38 @@ test(
 );
 
 test(
-  'a control moved in a cell the reader has not reached runs that cell, and what reads it says it changed',
+  'recorded prose below the fold follows reached code without starting unrelated offscreen code',
+  async () => {
+    const source = await prepare(
+      [
+        sliderCell(2, 7),
+        "```ts {#chart}\nimport {total} from 'cell:measure';\nexport const found = total + 1;\n```",
+        '<!-- cell distance -->\n\n' + LONG_PROSE,
+        '<!-- cell summary -->\n\n**${cell.chart.found}** found since **${cell.measure.amount}**.',
+        "```ts {#unrelated}\nimport {total} from 'cell:measure';\nexport const answer = total * 10;\n```"
+      ].join('\n\n')
+    );
+    const record = await recordReader(source);
+    const screen = await render(
+      <NotebookReader source={source} sandboxOrigin={SANDBOX_ORIGIN} record={record} />
+    );
+    const summary = screen.getByRole('listitem', {name: 'Cell summary', exact: true});
+    await waitForValue('chart', 'found', '15');
+    expect(summary.element().getBoundingClientRect().top).toBeGreaterThan(window.innerHeight);
+    await nudgeAmount(1);
+    await waitForValue('chart', 'found', '22');
+    await expectProse('22 found since 3.');
+    await expect
+      .element(screen.getByRole('region', {name: 'Output of cell summary', exact: true}))
+      .not.toHaveAttribute('aria-describedby');
+    expect(summary.element().getBoundingClientRect().top).toBeGreaterThan(window.innerHeight);
+    expect(readValue('unrelated', 'answer')).toBe('140');
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
+  'a control moved below the fold runs its prose readers as well as its own cell',
   async () => {
     const source = await prepare(
       ['<!-- cell distance -->\n\n' + LONG_PROSE, withTotal(sliderCell(2, 7))].join('\n\n')
@@ -271,9 +302,10 @@ test(
     await userEvent.keyboard('{ArrowRight}');
 
     await started;
+    await expectProse('Total 21.');
     await expect
       .element(page.getByRole('region', {name: 'Output of cell said', exact: true}))
-      .toHaveAccessibleDescription('Input cell measure changed since this output was made.');
+      .not.toHaveAttribute('aria-describedby');
     expect(amount.getBoundingClientRect().top).toBeGreaterThan(window.innerHeight + NEAR_SCREEN_GAP_PX);
   },
   TEST_TIMEOUT_MS

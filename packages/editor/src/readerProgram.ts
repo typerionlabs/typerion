@@ -4,6 +4,7 @@ import type {PreparedTextTemplate} from '@typerionlabs/format/text-preparation';
 import type {RunCell, RunDependencies, RuntimeHost} from '@typerionlabs/runtime';
 
 import {computeImportSpellings} from '#/importSpellings.ts';
+import {computeInputGraph} from '#/readerFreshness.ts';
 import type {ResultInputs} from '#/resultFreshness.ts';
 import type {NotebookRun, RunSources} from '#/runStates.ts';
 import type {useNotebookRuntime} from '#/useNotebookRuntime.ts';
@@ -93,6 +94,31 @@ export function runReaderProgram(
 /*
  * Helpers.
  */
+
+/**
+ * Prose follows reached inputs without admitting unrelated offscreen code.
+ * @sideEffect Retains the input closure reached by this admission.
+ */
+export function createReaderCellAdmission(
+  cells: readonly RunCell[],
+  proseNames: readonly string[]
+): (cellName: string) => readonly string[] {
+  const {inputsByCell} = computeInputGraph(cells);
+  const reached = new Set<string>();
+  const pendingProse = new Set(proseNames.filter(name => inputsByCell.has(name)));
+  return cellName => {
+    for (const name of inputsByCell.get(cellName) ?? []) {
+      reached.add(name);
+    }
+    const ready = [...pendingProse].filter(name =>
+      [...inputsByCell.get(name)!].every(input => input === name || reached.has(input))
+    );
+    for (const name of ready) {
+      pendingProse.delete(name);
+    }
+    return [cellName, ...ready.filter(name => name !== cellName)];
+  };
+}
 
 /** Captures a request's checked sources and the spellings of its imported modules. */
 export function prepareRunSources(

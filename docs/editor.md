@@ -431,6 +431,9 @@ accessible, and the delayed sweep covers that entire pending interval. Unreachab
 cells keep their explanation and retry action. Code changes and removed inputs keep their words.
 A cell whose inputs return to their recorded values has no flag. The tracker loads with the first
 move, so an untouched page loads none of it. Moving a control reaches its own cell, even offscreen.
+Published readers admit prose once all of its code inputs have been reached, even when the prose is
+below the fold. A slider's live chart and its dependent sentence therefore share live values without
+starting unrelated offscreen code. Prose with an unreached code input still waits for that input.
 Failed, stopped, skipped and held replacements say “Previous result”. Their reason stays in the header
 and the output message. In Edit, a first run says “Not ready”, and an idle cell says “Not run”. Empty
 and failed first results keep plain “Output”, because the area below already explains them.

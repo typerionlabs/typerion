@@ -43,6 +43,7 @@ import {pageBody} from '#styled-system/recipes/index.js';
 type ReaderAdmission = {
   readonly runtime: RuntimeHost;
   readonly names: ReadonlySet<string>;
+  readonly reach: (cellName: string) => readonly string[];
 };
 
 type ReaderRun = {readonly frameKey: number; readonly runId: number};
@@ -247,7 +248,8 @@ function ReaderSession({
     await session.runningRecord.prepareRun(admission === 'all' ? 'every cell' : 'automatic');
     const holdRuns = await loadRunHolds(session.runningRecord.readFrozenCells);
     // Run admission loads after the recorded first view, with the existing asynchronous run preparation.
-    const {restoreReaderState, runReaderProgram} = await import('#/readerProgram.ts');
+    const {createReaderCellAdmission, restoreReaderState, runReaderProgram} =
+      await import('#/readerProgram.ts');
     if (runtime !== runtimeRef.current) {
       return;
     }
@@ -283,7 +285,11 @@ function ReaderSession({
     recording?.begin(runs, nextRunId, cellName => runtime.exportTable(cellName));
     runs.update(current => holdForErrors(current, plan.waitingOnByCell));
     const names = new Set(plan.executed);
-    admitted.current = {runtime, names};
+    const reach = createReaderCellAdmission(
+      program,
+      source.page.cells.filter(cell => cell.language === 'md').map(cell => cell.name)
+    );
+    admitted.current = {runtime, names, reach};
     reachMovedCells(admitted.current, runs.read());
     setAdmittedRun({frameKey, runId: nextRunId});
   };
@@ -509,5 +515,5 @@ function reachAdmittedCell(
   if (admission === undefined || admission.runtime !== runtime || !admission.names.has(cellName)) {
     return;
   }
-  admission.runtime.startCells([cellName]);
+  admission.runtime.startCells(admission.reach(cellName));
 }
