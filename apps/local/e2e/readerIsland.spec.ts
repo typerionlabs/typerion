@@ -896,16 +896,13 @@ async function moveDoseUnseen(page: Page): Promise<void> {
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
 }
 
-/**
- * The moved slider's own cell ran with it, with no scroll. The prose below that reads it, not yet
- * reached, keeps its recorded sentence and says its input changed.
- */
+/** The moved slider and its dependent prose run together without scrolling to either cell. */
 async function expectDoseRan(page: Page): Promise<void> {
   await expect(page.locator('html')).toHaveAttribute('data-dose-started');
   await expect(page.getByRole('slider', {name: 'Dose', exact: true})).toHaveValue('28');
-  await expect(
-    page.getByRole('region', {name: 'Output of cell dosed', exact: true})
-  ).toHaveAccessibleDescription('Input cell dose changed since this output was made.');
+  const output = page.getByRole('region', {name: 'Output of cell dosed', exact: true});
+  await expect(output).toHaveText('Dose now 28.');
+  await expect(output).toHaveAccessibleDescription('');
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
 }
 
