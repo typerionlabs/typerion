@@ -289,6 +289,7 @@ function guardSlide(readOverlay: () => HTMLElement | null, side: SheetProps['sid
     wheelAt: Number.NEGATIVE_INFINITY
   };
   let frame = 0;
+  const keyboard = {frame: 0};
   const overlay = readOverlay();
   const track = overlay?.querySelector<HTMLElement>('[data-sheet-scroll]') ?? undefined;
   const resume = (): void => {
@@ -317,6 +318,18 @@ function guardSlide(readOverlay: () => HTMLElement | null, side: SheetProps['sid
   const onSlidOff = (): void => {
     heard.hasSlidOff = true;
   };
+  const onKeyDown = (event: KeyboardEvent): void => {
+    if (event.key !== 'Tab' || event.ctrlKey || event.metaKey) {
+      return;
+    }
+    // Native Tab scrolling can strand the entry scroll before React Aria marks it complete.
+    cancelAnimationFrame(keyboard.frame);
+    keyboard.frame = requestAnimationFrame(() => {
+      if (!heard.isOwned && !heard.isPointerDown && !heard.isTouchDown) {
+        resume();
+      }
+    });
+  };
   const onScrollEnd = (): void => {
     if (heard.isPointerDown || heard.isTouchDown) {
       return;
@@ -337,6 +350,7 @@ function guardSlide(readOverlay: () => HTMLElement | null, side: SheetProps['sid
     });
   };
   overlay?.addEventListener('pointerdown', onPointerDown, {capture: true});
+  overlay?.addEventListener('keydown', onKeyDown, {capture: true});
   overlay?.addEventListener('touchstart', onTouch, {capture: true, passive: true});
   overlay?.addEventListener('wheel', onWheel, {capture: true, passive: true});
   overlay?.addEventListener(SLID_OFF_EVENT, onSlidOff);
@@ -357,7 +371,9 @@ function guardSlide(readOverlay: () => HTMLElement | null, side: SheetProps['sid
     },
     stop: () => {
       cancelAnimationFrame(frame);
+      cancelAnimationFrame(keyboard.frame);
       overlay?.removeEventListener('pointerdown', onPointerDown, {capture: true});
+      overlay?.removeEventListener('keydown', onKeyDown, {capture: true});
       overlay?.removeEventListener('touchstart', onTouch, {capture: true});
       overlay?.removeEventListener('wheel', onWheel, {capture: true});
       overlay?.removeEventListener(SLID_OFF_EVENT, onSlidOff);

@@ -52,6 +52,8 @@ paint without changing their markup or width.
 Dialogs and sheets use React Aria's initial container focus unless a child explicitly requests
 autofocus. Confirmations keep initial focus on their safe cancel action. Keyboard focus rings remain
 visible, and icon buttons show their names on deliberate keyboard focus or hover.
+Tab traversal settles an entering phone sheet at its edge before its focused control acts.
+Native focus scrolling cannot strand the sheet offscreen or leave its corner menu waiting for entry.
 
 Cell editors describe Tab indentation and Escape, then Tab through a shared, visually hidden
 `aria-describedby` instruction. It is stable while typing, not a live announcement. The Keyboard
