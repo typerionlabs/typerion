@@ -257,7 +257,7 @@ test(
     const browser = await chromium.launch({headless: true});
     try {
       const page = await browser.newPage();
-      const texture = {width: 640, height: 480};
+      const texture = {width: 384, height: 256};
       const png = await page.evaluate(texture => {
         const canvas = document.createElement('canvas');
         canvas.width = texture.width;
