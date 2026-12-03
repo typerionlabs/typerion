@@ -302,7 +302,7 @@ const editorSurface = css({
   flex: '1',
   display: 'grid',
   minWidth: 'none',
-  '& > *, & > * > .cm-editor, & > * > [data-editor-stand-in]': {
+  '& > *, & > * > .cm-editor, & > * > :has(> [data-editor-stand-in])': {
     gridArea: '1 / 1',
     minWidth: 'none'
   }

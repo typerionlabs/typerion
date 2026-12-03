@@ -85,7 +85,8 @@ editable fields' line boxes, padding and borders. An uncached title cannot reser
 The live code editor resolves its initial line metrics before first paint, so line numbers do not
 drop into the content padding a frame later.
 
-Empty source stand-ins keep the live editor's first line box. Text previews keep one prose line,
+Empty source stand-ins keep the live editor's first line box. Their layout wrapper shares the live
+editor's grid row, so mounting CodeMirror removes no extra track. Text previews keep one prose line,
 with paragraph spacing only between blocks, so focusing or typing the first line adds no blank strip.
 
 When output is taller, the source surface, CodeMirror content and gutter stretch to the cell's bottom.
