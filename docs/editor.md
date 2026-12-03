@@ -16,7 +16,8 @@ record. Hidden source has no label. Following a definition shows both its source
 The label hangs above the card, outside the code's clip. Its top and side borders use the card's
 frame tokens and meet its top edge with square joins. Cells with visible source reserve extra space
 above the card in CSS, shared by server paint, reader islands and live pages, including older records.
-Fragment scrolling leaves room for the badge below the page bar.
+Fragment scrolling leaves room for the badge below the page bar. Heading restoration applies only to
+nonempty fragments. Ordinary visits leave focus and scrolling alone.
 
 Hosts may supply `EditorHost.paths.resolveHome` to choose the sidebar logo's destination at ordinary
 activation, including Enter. Its rendered `href` stays `paths.home`, as do native new-tab visits.

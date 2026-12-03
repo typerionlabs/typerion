@@ -71,6 +71,9 @@ export function checkCanFollowTextAnchor(
 }
 /** Finds only prose headings, leaving cell anchors and missing fragments to native navigation. */
 function findLinkedHeading(root: HTMLElement, hash: string): HTMLElement | undefined {
+  if (hash === '' || hash === '#') {
+    return undefined;
+  }
   try {
     const target = root.ownerDocument.getElementById(decodeURIComponent(hash.slice(1)));
     return target instanceof HTMLElement && target.matches('[data-heading]') ? target : undefined;
