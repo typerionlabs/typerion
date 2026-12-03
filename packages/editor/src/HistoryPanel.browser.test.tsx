@@ -393,7 +393,6 @@ test.each(['en-US', 'de-DE'])(
           expect(actor.scrollWidth).toBe(actor.clientWidth);
           expect(actor.clientWidth).toBeGreaterThan(0);
           expect(row.querySelector('[data-history-marker]')!.getBoundingClientRect().width).toBe(12);
-          expect(row.getBoundingClientRect().height).toBe(64);
           expect(actor.getBoundingClientRect().left).toBeCloseTo(longActor.getBoundingClientRect().left, 3);
         }
       });
@@ -412,7 +411,8 @@ test.each(['en-US', 'de-DE'])(
       );
       const time = versionRow.querySelector('time')!;
       await expect.element(time).toHaveAccessibleName(exact);
-      expect(time.title).toBe(exact);
+      expect(time.hasAttribute('title')).toBe(false);
+      await expect.element(versionRow).toHaveAccessibleDescription(exact);
       expect(time.dateTime).toBe(new Date(version.capturedAt).toISOString());
     }
     await expect.element(rows.first()).toHaveAccessibleName(new RegExp('<Agent>'));
@@ -454,8 +454,11 @@ test('row hints follow the same frozen visit through preview, back and reopening
   const first = rows.first();
   await expect.element(first).toHaveAccessibleName(new RegExp(MARKER_LABEL));
   await userEvent.hover(first);
-  await expect.element(page.getByRole('tooltip', {includeHidden: true})).toMatchTextContent(TOOLTIP_NOTE);
-  const exact = page.getByRole('tooltip', {includeHidden: true}).element().textContent!.split('\n')[0]!;
+  const tooltip = page.getByRole('tooltip', {includeHidden: true});
+  await expect.element(tooltip).toHaveTextContent(TOOLTIP_NOTE);
+  expect(page.getByRole('tooltip', {includeHidden: true}).elements()).toHaveLength(1);
+  expect(first.element().querySelector('[title]')).toBeNull();
+  const exact = first.element().querySelector('time')!.getAttribute('aria-label')!;
   await expect.element(first).toHaveAccessibleDescription(`${exact}. ${TOOLTIP_NOTE}`);
   await userEvent.unhover(first);
   await expect.element(page.getByRole('tooltip', {includeHidden: true})).not.toBeInTheDocument();

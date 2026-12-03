@@ -200,7 +200,7 @@ function HistoryStory({
                   if (decoration === 'day-groups' || versionId === '3') {
                     return (
                       <HistoryMarkerContents
-                        label={decoration === 'day-groups' ? 'Kept in your account' : 'Retained copy'}
+                        label={decoration === 'day-groups' ? 'Cloud' : 'Retained copy'}
                       />
                     );
                   }
