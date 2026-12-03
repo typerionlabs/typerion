@@ -2,7 +2,7 @@ import {chromium} from 'playwright-core';
 import type {Page} from 'playwright-core';
 import {expect, onTestFinished, test} from 'vite-plus/test';
 
-import {readPaintedColor, shootPageCard} from '#/record/pageCard.ts';
+import {shootPageCard} from '#/record/pageCard.ts';
 import type {Rgb} from '#/record/previewFraming.ts';
 
 /*
@@ -41,11 +41,65 @@ const TWO_FIGURES = [
  * Tests.
  */
 
-test('a card takes the color a background paints, and looks past one that paints nothing', () => {
-  expect(readPaintedColor('rgb(243, 244, 248)')).toEqual({red: 243, green: 244, blue: 248});
-  expect(readPaintedColor('rgba(12, 14, 20, 0.5)')).toEqual({red: 12, green: 14, blue: 20});
-  expect(readPaintedColor('rgba(0, 0, 0, 0)')).toBeUndefined();
-  expect(readPaintedColor('transparent')).toBeUndefined();
+test.each(['chart', 'table', 'text'] as const)(
+  'a %s opening fills the card without clipping, on the page surface in both themes',
+  async kind => {
+    const figure =
+      kind === 'chart'
+        ? frame('Figure of cell opening', 'blue').replace('300px', '120px').replace('150px', '80px')
+        : '<div role="group" aria-label="Table of cell opening"><table style="border-spacing:0"><tbody><tr><td style="width:120px;height:80px;padding:0;background:rgb(20,180,60)"></td></tr></tbody></table></div>';
+    const page = await openPage(kind === 'text' ? '' : cellItem('opening', figure));
+    await page.locator('header').evaluate(element => {
+      element.style.width = '180px';
+      element.style.height = '80px';
+      const heading = document.createElement('h1');
+      heading.textContent = 'Opening words';
+      heading.style.cssText = 'margin:0;font-size:20px';
+      element.replaceChildren(heading);
+    });
+    const paint = {chart: 'blue', table: 'green', text: 'pink'} as const;
+    for (const surface of ['rgb(248, 250, 252)', 'rgb(11, 14, 20)']) {
+      await page.evaluate(surface => {
+        document.documentElement.style.background = surface;
+        document.body.style.background = 'transparent';
+        for (const element of document.querySelectorAll<HTMLElement>('[data-reader-section]')) {
+          element.style.background = 'white';
+        }
+      }, surface);
+      const card = (await shootPageCard(page))!;
+      const pixels = await page.evaluate(async png => {
+        const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
+        const context = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
+        context.drawImage(image, 0, 0);
+        return {
+          size: [image.width, image.height],
+          corners: [
+            [0, 0],
+            [1199, 0],
+            [0, 629],
+            [1199, 629]
+          ].map(([x, y]) => [...context.getImageData(x!, y!, 1, 1).data].slice(0, 3))
+        };
+      }, card.png);
+      expect(pixels.size).toEqual([1200, 630]);
+      const expected = surface.match(/\d+/g)!.map(Number);
+      expect(pixels.corners).toEqual([expected, expected, expected, expected]);
+      const counts = await page.evaluate(countPaints, {
+        png: card.png,
+        paints: PAINTS,
+        tolerance: PAINT_TOLERANCE
+      });
+      expect(counts[paint[kind]]).toBeGreaterThan(1200 * 630 * 0.25);
+      expect(counts[paint[kind]]).toBeLessThan(1152 * 582);
+    }
+  }
+);
+
+test('an unfinished figure fails its cover capture instead of storing an in-flight drawing', async () => {
+  const page = await openPage(
+    cellItem('pending', `<figure data-pending="true">${frame('Figure of cell pending', 'blue')}</figure>`)
+  );
+  await expect(shootPageCard(page)).rejects.toMatchObject({name: 'TimeoutError'});
 });
 
 test('a preview cell that is not the first figure is the one shot', async () => {

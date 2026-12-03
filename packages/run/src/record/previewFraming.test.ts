@@ -80,16 +80,16 @@ describe('computeCardBox', () => {
 describe('computeCardFrame', () => {
   it('fits a tall drawing whole rather than cropping its end', () => {
     const box = {x: 10, y: 20, width: 400, height: 1000};
-    expect(computeCardFrame(box, ROOM, 2, 'whole')).toEqual({scale: 0.5, crop: box});
+    expect(computeCardFrame(box, ROOM, 'whole')).toEqual({scale: 0.5, crop: box});
   });
 
-  it('caps upscaling so a small figure stays sharp', () => {
+  it('enlarges a small figure to fit the available room', () => {
     const box = {x: 0, y: 0, width: 100, height: 50};
-    expect(computeCardFrame(box, ROOM, 2, 'whole')).toEqual({scale: 2, crop: box});
+    expect(computeCardFrame(box, ROOM, 'whole')).toEqual({scale: 10, crop: box});
   });
 
   it('keeps a tall code cell full width and crops only its end', () => {
-    expect(computeCardFrame({x: 0, y: 0, width: 400, height: 1000}, ROOM, 4, 'top')).toEqual({
+    expect(computeCardFrame({x: 0, y: 0, width: 400, height: 1000}, ROOM, 'top')).toEqual({
       scale: 2.5,
       crop: {x: 0, y: 0, width: 400, height: 200}
     });

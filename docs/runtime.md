@@ -92,15 +92,24 @@ its axes can hold.
 on a 1200 by 630 card of the page's own surface color, as a PNG and a WebP in base64. A `previewCell`
 the page shows is the card: a text cell whole, a SQL cell's highlighted query, a data cell's table
 without its search and paging, any other cell its figure, or whole with none. Without one, or when the page doesn't show it, the card is
-the page's first figure, or its first code cell that printed or exported something, or its title and
-summary. Capture uses the chosen element's bounds, not a page offset. The app's sticky page bar,
-outer cell edges and rounded clipping are hidden only during capture. A surface-colored halo keeps
-fractional screenshot bounds from adding page-background pixels to the crop. It draws on a canvas in
-the page's own browser, so it needs no image library.
+the page's first figure or table, or its first code cell that printed or exported something, or its
+title and summary. Capture uses the chosen element's bounds, not a page offset. The app's sticky page
+bar, outer cell edges, cell backgrounds and rounded clipping are hidden only during capture.
+The browser resolves the page's painted background, including theme tokens and translucent colors,
+instead of guessing a surface from the figure's enclosing card or falling back to white.
+The drawing scales to fit the 1200 by 630 box with modest padding, without a small-figure enlargement
+cap. Figures and tables stay whole. A long code fallback keeps its width and shows its opening lines.
+A surface-colored halo keeps fractional screenshot bounds from adding stray edge pixels to the crop.
+Capture draws on a canvas in the page's own browser, so it needs no image library.
+After a sizing sweep, capture waits for the chosen frame's restored viewport and painted pixels,
+not just its unchanged height. These waits are bounded, so a stalled redraw fails only its cover.
 
 The returned `framing` holds the crop and scale. Pass it to a paired appearance's `shootPageCard`
 call so theme contrast cannot choose a different crop. Both shots must use the same viewport and
 figure geometry. Published cards keep the browser's WebP encoding.
+
+`findPageCardOpening(page, previewCell)` exposes that same element and anchor to hosts that wait for
+the chosen figure's redraw. An unrelated frame must not hold up a card it does not appear in.
 
 `bun run cards:write data-cells sql-cells` reshoots only the named notebooks from
 `TYPERION_CARDS_ORIGIN`, in light and dark, at 1200 and 640 pixels wide. Install the WebP tools
