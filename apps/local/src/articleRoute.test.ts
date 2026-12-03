@@ -40,10 +40,13 @@ const ARTICLE_PATH_ROUTES = computeRouteFiles(ARTICLE_ROUTE);
 /** A route's split part, which loads only once the reader goes to that route's page. */
 const ROUTE_PART = '?tsr-split=';
 
-/** What only the server prepares an article with, which a reader's page must never load. */
+/**
+ * Preparation stays on the server. The pure diagnostic classifier and transformed keyboard RPC stub
+ * carry no preparation code.
+ */
 const SERVER_ONLY_MODULES: readonly RegExp[] = [
-  /\/packages\/compiler\//,
-  /\/apps\/local\/src\/server\//,
+  /\/packages\/compiler\/(?!src\/runProblems\.ts$)/,
+  /\/apps\/local\/src\/server\/(?!keyboardPlatform\.ts$)/,
   /\/packages\/library\/src\/articles\.ts$/,
   /\/packages\/library\/src\/builds\//
 ];
