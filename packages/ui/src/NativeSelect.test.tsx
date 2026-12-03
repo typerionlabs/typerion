@@ -1,4 +1,5 @@
 import '#/index.css';
+import axe from 'axe-core';
 import {act, useState} from 'react';
 import {hydrateRoot} from 'react-dom/client';
 import type {Root} from 'react-dom/client';
@@ -10,7 +11,7 @@ import {page, userEvent} from 'vitest/browser';
 import {EARLY_INPUT_SCRIPT} from '#/earlyInput.ts';
 import {renderOnServer} from '#/hydration.fixture.tsx';
 import {emulateReaderMode} from '#/media.fixture.ts';
-import {NativeSelect} from '#/NativeSelect.tsx';
+import {NativeSelect, VersionSelect} from '#/NativeSelect.tsx';
 
 /*
  * Constants.
@@ -26,6 +27,7 @@ const SCALES = [
  */
 
 afterEach(async () => {
+  vi.useRealTimers();
   await emulateReaderMode('light');
 });
 
@@ -112,6 +114,65 @@ test('a pick recorded before disabled hydration is discarded and never replayed 
   await userEvent.click(page.getByRole('button', {name: 'Enable'}));
   await expect.element(page.elementLocator(select)).toHaveValue('linear');
   expect(onChange).not.toHaveBeenCalled();
+});
+
+test('a version picker ignores focus and a passing pointer, and keeps its box through pending and ready', async () => {
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+  const onIntent = vi.fn();
+  const onChange = vi.fn();
+  const props = {
+    label: 'Version of three',
+    value: '1.0.0',
+    options: [{value: '1.0.0', label: '1.0.0'}],
+    isReady: false,
+    isPending: false,
+    descriptionId: 'version-description',
+    onIntent,
+    onChange
+  };
+  const screen = await render(
+    <>
+      <VersionSelect {...props} />
+      <p id="version-description">Used in scene</p>
+    </>
+  );
+  const select = screen.getByRole('combobox', {name: 'Version of three'});
+  const before = select.element().getBoundingClientRect().toJSON();
+  await userEvent.keyboard('{Tab}');
+  expect(onIntent).not.toHaveBeenCalled();
+  await userEvent.hover(select);
+  await vi.advanceTimersByTimeAsync(100);
+  await userEvent.hover(screen.getByText('Used in scene'));
+  await vi.advanceTimersByTimeAsync(200);
+  expect(onIntent).not.toHaveBeenCalled();
+  await userEvent.hover(select);
+  await vi.advanceTimersByTimeAsync(200);
+  expect(onIntent).toHaveBeenCalledExactlyOnceWith('hover');
+  await userEvent.keyboard('{Enter}');
+  expect(onIntent).toHaveBeenLastCalledWith('press');
+  await screen.rerender(
+    <>
+      <VersionSelect {...props} isPending />
+      <p id="version-description">Used in scene</p>
+    </>
+  );
+  await expect.element(select).toHaveAttribute('aria-busy', 'true');
+  expect(select.element().getBoundingClientRect().toJSON()).toEqual(before);
+  await screen.rerender(
+    <>
+      <VersionSelect
+        {...props}
+        isReady
+        options={[...props.options, {value: '123.456.789', label: '123.456.789'}]}
+      />
+      <p id="version-description">Used in scene</p>
+    </>
+  );
+  expect(select.element().getBoundingClientRect().toJSON()).toEqual(before);
+  await userEvent.selectOptions(select, '123.456.789');
+  expect(onChange).toHaveBeenCalledExactlyOnceWith('123.456.789');
+  vi.useRealTimers();
+  expect((await axe.run(screen.container)).violations).toEqual([]);
 });
 
 /*

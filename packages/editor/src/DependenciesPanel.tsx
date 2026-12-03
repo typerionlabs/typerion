@@ -1,19 +1,17 @@
 import {readNotebookFile, writeNotebookFile} from '@typerionlabs/format';
 import type {Lock} from '@typerionlabs/format';
-import {announce, Button, ButtonLink, SidePanel} from '@typerionlabs/ui';
-import {useRef, useState} from 'react';
+import {announce, Button, ButtonLink, DisclosureRow, SidePanel} from '@typerionlabs/ui';
+import {useId, useRef, useState} from 'react';
 
 import {AddPackageForm} from '#/AddPackageForm.tsx';
 import {computePackageRows} from '#/dependencyRows.ts';
 import type {Dependencies, NodeRow, PackageRow} from '#/dependencyRows.ts';
 import {
   cranPinsRemoved,
-  packageVersionChosen,
   panelHeldForReopen,
   panelHoldDropped,
   selectCranUsers,
-  selectDependencies,
-  selectPackageChoice
+  selectDependencies
 } from '#/state/dependencies.ts';
 import {selectCellLanguages} from '#/state/notebook.ts';
 import {useEditorDispatch, useEditorSelector} from '#/state/store.ts';
@@ -32,8 +30,7 @@ const CHANGED_PIN_REFUSAL = "This notebook couldn't take the changed pin. Reopen
 const SOURCE_LABELS = {
   npm: 'npm',
   pypi: 'PyPI',
-  cran: 'CRAN, built for webR',
-  python: 'Comes with Typerion’s Python'
+  cran: 'CRAN, built for webR'
 };
 /** What stands where a package's version would, for a node the library holds. */
 const NODE_ORIGIN_LABELS = {notebook: 'From the library', constants: 'Comes with Typerion'} as const;
@@ -147,11 +144,7 @@ export function DependenciesPanel({
   return (
     <SidePanel title="Dependencies" isOpen={isOpen} onClose={onClose} actions={removeUnused}>
       <div ref={contentRef} className={panelContent}>
-        <p className={meta}>
-          {isEmpty
-            ? 'Import a package or notebook from a cell to add it here.'
-            : 'Each package is pinned to the version every reader of this notebook runs.'}
-        </p>
+        {!isEmpty && <p className={meta}>Everyone who opens this notebook runs these versions.</p>}
         {problem !== undefined && (
           <p role="alert" className={failure}>
             {problem}
@@ -252,10 +245,17 @@ function PackageSection({
 }) {
   const [isAdding, setIsAdding] = useState(false);
   const addRef = useRef<HTMLButtonElement>(null);
+  const [isExpanded, setIsExpanded] = useState(false);
+  const groupId = useId();
+  const direct = rows.filter(row => row.origin !== 'resolved' || (row.cellNames?.length ?? 0) > 0);
+  const indirect = rows.filter(row => row.origin === 'resolved' && (row.cellNames?.length ?? 0) === 0);
   return (
-    <section className={panelContent}>
-      <div className={packageHeading}>
-        <h3 className={sectionHeading}>{section.title}</h3>
+    <section className={languageSection}>
+      <div className={languageHeading}>
+        <div className={languageTitle}>
+          <h3 className={sectionHeading}>{section.title}</h3>
+          <span className={registry}>{SOURCE_LABELS[section.source]}</span>
+        </div>
         <Button
           ref={addRef}
           size="sm"
@@ -276,9 +276,8 @@ function PackageSection({
           }}
         />
       )}
-      {rows.length === 0 && <p className={meta}>None yet.</p>}
       <ul className={packageList} aria-label={`${section.title} packages`}>
-        {rows.map(row => (
+        {direct.map(row => (
           <PackageItem
             key={`${row.source}:${row.name}:${row.from ?? ''}`}
             row={row}
@@ -287,6 +286,28 @@ function PackageSection({
           />
         ))}
       </ul>
+      {indirect.length > 0 && (
+        <>
+          <DisclosureRow
+            label={`${indirect.length} more, installed for these`}
+            isExpanded={isExpanded}
+            controls={isExpanded ? groupId : undefined}
+            onPress={() => setIsExpanded(!isExpanded)}
+          />
+          {isExpanded && (
+            <ul id={groupId} className={packageList} aria-label={`${section.title} indirect packages`}>
+              {indirect.map(row => (
+                <PackageItem
+                  key={`${row.source}:${row.name}:${row.from ?? ''}`}
+                  row={row}
+                  api={api}
+                  onRemove={() => onRemove(row)}
+                />
+              ))}
+            </ul>
+          )}
+        </>
+      )}
     </section>
   );
 }
@@ -300,55 +321,32 @@ function PackageItem({
   readonly api: DraftActionApi;
   readonly onRemove: () => void;
 }) {
-  const choosing = useEditorSelector(selectPackageChoice);
-  const dispatch = useEditorDispatch();
-  const isChoosing = choosing?.source === row.source && choosing.name === row.name;
-  const versionRef = useRef<HTMLButtonElement>(null);
   const choice = readVersionChoice(row);
+  const description = [describeUse(row), row.failure].filter(text => text !== undefined).join(' · ');
+  const fullDescription =
+    row.neededBy !== undefined && row.neededBy.length > 0
+      ? [`Needed by ${row.neededBy.join(', ')}`, row.failure].filter(text => text !== undefined).join(' · ')
+      : description;
   return (
-    <li className={packageItem}>
-      <div className={packageHeading}>
-        <code>{row.name}</code>
-        {choice !== undefined ? (
-          <Button
-            ref={versionRef}
-            size="sm"
-            aria-expanded={isChoosing}
-            aria-label={`${row.name}, pinned to ${row.version}. Change version`}
-            onPress={() => {
-              if (isChoosing) {
-                dispatch(packageVersionChosen(undefined));
-                return;
-              }
-              dispatch(packageVersionChosen({source: choice.source, name: row.name}));
-            }}
-          >
-            {row.version}
-          </Button>
-        ) : (
-          <span>{row.version}</span>
-        )}
-      </div>
-      <p className={meta}>
-        {SOURCE_LABELS[row.source]} · {describeUse(row)}
-      </p>
-      {row.failure !== undefined && <p className={failure}>{row.failure}</p>}
+    <li className={packageRow}>
+      <code className={packageName} title={row.name}>
+        {row.name}
+      </code>
+      {choice !== undefined ? (
+        <VersionChooser api={api} {...choice} name={row.name} description={description} />
+      ) : (
+        <>
+          <span className={plainVersion}>{row.version}</span>
+          <p className={packageMeta} title={fullDescription}>
+            <span aria-hidden={fullDescription !== description || undefined}>{description}</span>
+            {fullDescription !== description && <span className={visuallyHidden}>{fullDescription}</span>}
+          </p>
+        </>
+      )}
       {row.isUnused && (
         <Button size="sm" aria-label={`Remove ${row.name}`} onPress={onRemove}>
           Remove
         </Button>
-      )}
-      {isChoosing && choice !== undefined && (
-        <VersionChooser
-          key={row.version}
-          api={api}
-          {...choice}
-          name={row.name}
-          onDone={() => {
-            dispatch(packageVersionChosen(undefined));
-            versionRef.current?.focus();
-          }}
-        />
       )}
     </li>
   );
@@ -359,6 +357,65 @@ function PackageItem({
  */
 
 const panelContent = css({display: 'flex', flexDirection: 'column', gap: 'sidePanel.gap'});
+const languageSection = css({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 'sidePanel.gap',
+  '& + section': {
+    marginTop: 'sidePanel',
+    paddingTop: 'sidePanel',
+    borderTopWidth: 'control',
+    borderTopStyle: 'solid',
+    borderTopColor: 'border'
+  }
+});
+const languageHeading = css({
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  gap: 'control.gap',
+  '& > button': {whiteSpace: 'nowrap', flexShrink: '0'}
+});
+const languageTitle = css({minWidth: 'none'});
+const registry = css({fontSize: 'hint', color: 'text.muted'});
+const packageRow = css({
+  display: 'grid',
+  gridTemplateColumns: 'minmax(0, 1fr) max-content',
+  alignItems: 'center',
+  columnGap: 'control.gap',
+  rowGap: 'field.gap',
+  minWidth: 'none'
+});
+const packageName = css({
+  minWidth: 'none',
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+  fontSize: 'note'
+});
+const plainVersion = css({
+  whiteSpace: 'nowrap',
+  textAlign: 'end',
+  paddingInlineEnd: 'select.chevronRoom',
+  paddingInlineStart: 'select.start',
+  fontSize: 'control.sm',
+  fontVariantNumeric: 'tabular-nums',
+  borderWidth: 'control',
+  borderStyle: 'solid',
+  borderColor: 'transparent',
+  _pointerCoarse: {fontSize: 'field', minHeight: 'touchTarget', display: 'flex', alignItems: 'center'}
+});
+const packageMeta = css({
+  gridColumn: '1',
+  minWidth: 'none',
+  minHeight: 'readout.line',
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+  fontSize: 'hint',
+  color: 'text.muted'
+});
+const visuallyHidden = css({srOnly: true});
 const packageList = css({
   display: 'flex',
   flexDirection: 'column',
@@ -462,7 +519,7 @@ function describeNodeUse(row: NodeRow): string {
   return row.cellNames.length === 0 ? 'Not imported by any cell' : `Used in ${row.cellNames.join(', ')}`;
 }
 
-function describeUse(row: PackageRow): string {
+function describeUse(row: PackageRow): string | undefined {
   if (row.from !== undefined) {
     return `from ${row.from}`;
   }
@@ -473,7 +530,12 @@ function describeUse(row: PackageRow): string {
     return 'Not imported by any cell';
   }
   if (row.neededBy !== undefined) {
-    return row.neededBy.length === 0 ? 'Needed by another package' : `Needed by ${row.neededBy.join(', ')}`;
+    if (row.neededBy.length === 0) {
+      return undefined;
+    }
+    const parents = row.neededBy.slice(0, 3).join(', ');
+    const remaining = row.neededBy.length - 3;
+    return `Needed by ${parents}${remaining > 0 ? ` and ${remaining} more` : ''}`;
   }
   return 'Waiting for a check';
 }

@@ -89,7 +89,7 @@ export function computeDependencyUsage(
     title: readNodeTitle(acquired.imports.get(specifier)),
     failure: acquired.failures.get(specifier)?.message
   }));
-  return {packages: [...npm, ...native, ...brought], nodes};
+  return {packages: [...npm, ...native, ...brought], nodes, pythonUsers: python.packageUsers};
 }
 
 /** Pins stay authored even after all their importers have gone. */

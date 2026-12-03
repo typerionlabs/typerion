@@ -191,6 +191,7 @@ export const buttonRecipe = defineRecipe({
         _focusVisible: ACTIVE_LOOK,
         '[data-open] > &': ACTIVE_LOOK
       },
+      disclosureRow: {},
       // A disclosure's glyph alone: muted at rest, in the accent while what it shows is open or holds a
       // setting. Not the pressed fill, which marks only what opens over the page.
       disclosure: {
@@ -342,6 +343,23 @@ export const buttonRecipe = defineRecipe({
         _focusVisible: {textDecorationStyle: 'solid'},
         // Words keep their size on a touch screen and reach a finger's size past it.
         _pointerCoarse: {minHeight: '0', '&::after': TOUCH_REACH}
+      }
+    },
+    {
+      variant: 'disclosureRow',
+      // Bleed into the column's gutter so the contents keep the prose's alignment.
+      css: {
+        display: 'flex',
+        justifyContent: 'flex-start',
+        fontWeight: 'sectionHeading',
+        width: 'calc(100% + token(spacing.row.inline) * 2)',
+        maxWidth: 'initial',
+        marginInline: '-row.inline',
+        paddingInline: 'row.inline',
+        borderWidth: '0',
+        borderRadius: 'row',
+        backgroundColor: 'transparent',
+        _moreContrast: {borderWidth: '0'}
       }
     },
     {

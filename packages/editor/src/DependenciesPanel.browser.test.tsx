@@ -10,6 +10,7 @@ import {page, userEvent} from 'vitest/browser';
 
 import {AppProvider} from '#/AppProvider.tsx';
 import {AppShell} from '#/AppShell.tsx';
+import {createDeferred} from '#/async.fixture.ts';
 import {DraftPage} from '#/DraftPage.tsx';
 import {createMemoryHost} from '#/host.fixture.ts';
 import type {DraftPanelProps} from '#/types/draftActions.ts';
@@ -179,9 +180,7 @@ test('a pinned notebook no cell imports reads as pinned, never as missing, and R
   });
   await expect.element(screen.getByRole('button', {name: 'Dependencies', exact: true})).toBeVisible();
   await expect.element(stars).not.toBeInTheDocument();
-  await expect
-    .element(panel.getByText('Import a package or notebook from a cell to add it here.', {exact: true}))
-    .toBeVisible();
+  await expect.element(panel.getByRole('button', {name: 'Add a TypeScript package'})).toBeVisible();
   await expect.element(panel.getByRole('alert')).not.toBeInTheDocument();
 });
 
@@ -198,20 +197,16 @@ test('a TypeScript notebook shows only its section, names what a resolved pin is
   await button.click();
   const panel = screen.getByRole('region', {name: 'Dependencies', exact: true});
 
-  await expect
-    .element(panel.getByText('Each package is pinned to the version every reader of this notebook runs.'))
-    .toBeVisible();
+  await expect.element(panel.getByRole('button', {name: '1 more, installed for these'})).toBeVisible();
   await expect.element(panel.getByRole('heading', {name: 'TypeScript', exact: true})).toBeVisible();
   await expect.element(panel.getByRole('heading', {name: 'Python', exact: true})).not.toBeInTheDocument();
   await expect.element(panel.getByRole('heading', {name: 'R', exact: true})).not.toBeInTheDocument();
-  await expect
-    .element(
-      panel
-        .getByRole('listitem')
-        .filter({hasText: /^helper/})
-        .getByText('npm · Needed by another package')
-    )
-    .toBeVisible();
+  await expect.element(panel.getByText('helper', {exact: true})).not.toBeInTheDocument();
+  const disclosure = panel.getByRole('button', {name: '1 more, installed for these'});
+  await disclosure.click();
+  await expect.element(panel.getByText('helper', {exact: true})).toBeVisible();
+  await disclosure.click();
+  await expect.element(panel.getByText('helper', {exact: true})).not.toBeInTheDocument();
   await panel.getByRole('button', {name: 'Remove unused', exact: true}).click();
   await expect.element(panel.getByRole('button', {name: /^Remove/})).not.toBeInTheDocument();
   await vi.waitFor(
@@ -267,12 +262,15 @@ test('on a narrow window the notebooks drawer closes the panel’s sheet, so the
   await expect.element(sheet).not.toBeInTheDocument();
 });
 
-test('Cancel restores version focus and a preview cannot overwrite edits made after its check', async () => {
+test('version lists wait for intent, keep their row still, apply a selection, and reuse the cache', async () => {
   const fetchFile = globalThis.fetch;
+  const response = createDeferred<Response>();
+  const requests = {count: 0};
   vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
     const url = input instanceof Request ? input.url : String(input);
     if (url.includes('data.jsdelivr.com')) {
-      return Promise.resolve(Response.json({versions: [{version: '1.2.0'}, {version: '1.1.0'}]}));
+      requests.count += 1;
+      return response.promise;
     }
     return fetchFile(input, init);
   });
@@ -281,27 +279,30 @@ test('Cancel restores version focus and a preview cannot overwrite edits made af
   });
   const {screen, host} = await openPanelDraft('core');
   await screen.getByRole('button', {name: 'Dependencies, 1 unused'}).click();
-  const pinned = screen.getByRole('button', {name: 'idle, pinned to 1.2.0. Change version'});
-  await pinned.click();
-  const chooser = screen.getByRole('group', {name: 'Version of idle'});
-  await userEvent.selectOptions(chooser.getByRole('combobox', {name: 'Version'}), '1.1.0');
-  await expect.element(chooser.getByText('No cell gains an error.'), {timeout: CHECK_MS}).toBeVisible();
-  await chooser.getByRole('button', {name: 'Cancel', exact: true}).click();
-  await expect.element(pinned).toHaveFocus();
-  await pinned.click();
-  await userEvent.selectOptions(chooser.getByRole('combobox', {name: 'Version'}), '1.1.0');
-  await expect.element(chooser.getByText('No cell gains an error.'), {timeout: CHECK_MS}).toBeVisible();
-  await screen.getByRole('textbox', {name: 'Title'}).fill('Changed after preview');
-  await chooser.getByRole('button', {name: 'Use 1.1.0'}).click();
-  await expect.element(chooser.getByRole('alert')).toBeVisible();
-  await vi.waitFor(
-    async () => {
-      const text = (await host.store.readSaved(ID))?.text;
-      expect(text).toContain('Changed after preview');
-      expect(text).toContain('idle = "1.2.0"');
-    },
-    {timeout: CHECK_MS}
-  );
+  const pinned = screen.getByRole('combobox', {name: 'idle, pinned to 1.2.0. Change version'});
+  const before = pinned.element().closest('li')!.getBoundingClientRect().toJSON();
+  pinned.element().focus();
+  expect(requests.count).toBe(0);
+  await userEvent.keyboard('{Enter}');
+  await expect.element(pinned).toHaveAttribute('aria-busy', 'true');
+  expect(requests.count).toBe(1);
+  expect(pinned.element().closest('li')!.getBoundingClientRect().toJSON()).toEqual(before);
+  response.resolve(Response.json({versions: [{version: '1.2.0'}, {version: '1.1.0'}]}));
+  await expect.element(pinned).not.toHaveAttribute('aria-busy');
+  await expect
+    .element(page.getByText('Versions of idle are ready. Press again to choose.').first())
+    .toBeInTheDocument();
+  expect(pinned.element().closest('li')!.getBoundingClientRect().toJSON()).toEqual(before);
+  await userEvent.selectOptions(pinned, '1.1.0');
+  await vi.waitFor(async () => expect((await host.store.readSaved(ID))?.text).toContain('idle = "1.1.0"'), {
+    timeout: CHECK_MS
+  });
+  await userEvent.keyboard('{Escape}');
+  await screen.getByRole('button', {name: 'Dependencies, 1 unused'}).click();
+  const reopened = screen.getByRole('combobox', {name: 'idle, pinned to 1.1.0. Change version'});
+  await expect.element(reopened).toHaveValue('1.1.0');
+  expect(reopened.element().querySelectorAll('option').length).toBe(2);
+  expect(requests.count).toBe(1);
 });
 
 test('Find and Cancel leave the lock alone, Pin preserves newer edits, and an existing pin cannot be overwritten', async () => {

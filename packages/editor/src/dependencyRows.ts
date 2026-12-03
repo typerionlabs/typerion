@@ -18,10 +18,7 @@ export type PackageRow = {
   readonly from: string | undefined;
   readonly origin: 'authored' | 'resolved' | 'included' | 'imported' | 'failed';
   readonly isUnused: boolean;
-  /**
-   * For a resolved dependency, the packages this page's runs said need it, and empty before one has.
-   * `undefined` for any other row.
-   */
+  /** Parents from checked Python metadata or the packages this page's R runs installed. */
   readonly neededBy: readonly string[] | undefined;
 };
 
@@ -98,7 +95,7 @@ export function computePackageRows(
         from: undefined,
         origin: 'resolved',
         isUnused: false,
-        neededBy: (source === 'cran' ? cranUsers[name] : undefined) ?? []
+        neededBy: readPackageUsers(source, name, check, cranUsers)
       }))
   );
   const failed = (check?.packageFailures ?? [])
@@ -194,4 +191,19 @@ function findHasPin(tables: LockTables, source: LockEcosystem, name: string): bo
   return Object.keys(tables[source] ?? {}).some(
     key => normalizeName(source, key) === normalizeName(source, name)
   );
+}
+
+function readPackageUsers(
+  source: LockEcosystem,
+  name: string,
+  check: DependencyCheck | undefined,
+  cranUsers: PackageUsers
+): readonly string[] {
+  if (source === 'cran') {
+    return cranUsers[name] ?? [];
+  }
+  if (source === 'pypi') {
+    return check?.dependencies?.pythonUsers?.[normalizeName(source, name)] ?? [];
+  }
+  return [];
 }

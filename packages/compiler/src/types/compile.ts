@@ -138,6 +138,7 @@ export type BuildResult = {
   readonly packageFailures: readonly PackageFailure[];
   /** Source-derived dependency use, absent when the build stopped before package analysis. */
   readonly dependencies?: {
+    readonly pythonUsers?: Readonly<Record<string, readonly string[]>>;
     readonly packages: readonly {
       readonly source: LockEcosystem | 'python';
       readonly name: string;

@@ -42,17 +42,29 @@ or runtime never replaces the current draft's declarations.
 
 ## Package pins
 
-Package versions live in the notebook file's `.lock` fence. Every draft offers **Dependencies**, with
-each package's version, source and importing cells. The button counts unused pins and failed packages.
-Unused authored pins offer **Remove**. Included, resolved and imported-notebook packages are read-only.
-The panel shares the editor's side-panel space with host panels, and closes with Escape.
+Package versions live in the notebook file's `.lock` fence. **Dependencies** keeps each language open,
+with its registry beside the heading and **Add** on the right. Packages used by cells stay visible.
+Other resolved packages expand under one counted disclosure per language. The panel keeps known rows
+in place while a changed version resolves. It shares the editor's side-panel space with host panels,
+and closes with Escape.
 
-Press an authored npm or PyPI version to choose another stable release. An isolated checker compares
-it with the current notebook before **Use &lt;version&gt;** changes the pin. Cancel keeps the old version.
-A changed notebook requires a new preview. CRAN and included Python versions are fixed by the runtime.
+Unused authored pins offer **Remove**. The opener counts unused pins and failed packages.
+Included, resolved and imported-notebook packages are read-only. CRAN and included Python versions
+are fixed by the runtime.
+
+An authored npm or PyPI version is a native select. Its version list loads only after a 200 ms mouse
+hover or a press, never on panel open or keyboard focus. Hover loading is silent. Pressing before the
+list is ready swaps the chevron for a spinner without moving the value. A polite announcement says
+when the next press can open the list. TanStack Query caches the sorted stable-version strings per
+registry and package, with infinite stale time and its default five-minute inactive retention.
+
+Choosing a version checks and applies it without a separate confirmation. The old pin and rows stay
+visible until that check finishes. An edit made during the check prevents it from applying.
+Listing errors replace the row's description and offer **Retry** without adding a row.
+
 Hover an npm or PyPI import to see its authored pin and **Change version…**.
 On a phone, double-tap the import name. Keyboard users can place the cursor there and press
-`Mod-k Mod-i`. The action opens that package's version chooser without changing its pin.
+`Mod-k Mod-i`. The action focuses that package's version select without fetching its list.
 
 Use **Add** under TypeScript, Python or R to find a package and choose **Pin &lt;name&gt;** before any
 cell imports it. Find and Cancel never edit the lock. Existing pins must use the version chooser.
@@ -60,8 +72,11 @@ Python names use their normalized distribution identity, and bundled packages ca
 pins. R offers the one version in webR's catalog, read in a worker without starting R.
 
 `BuildResult.dependencies` optionally describes package importers, included Python packages and imported
-notebooks. Direct npm and Python imports include `at`, with their checked cell source and span, so
-stale locations never describe edited text. `BuildResult.unimportedPins` carries unused pins by
+notebooks. `pythonUsers` names parents from verified wheel requirements and the SDK dependency graph,
+restricted to packages selected in the checked environment. R parents come from runtime install metadata.
+Long parent lists show three names and a remaining count, with every name in the accessible description
+and native tooltip. Direct npm and Python imports include `at`, with their checked cell source and span,
+so stale locations never describe edited text. `BuildResult.unimportedPins` carries unused pins by
 ecosystem and normalized package name.
 A missing ecosystem means its check could not establish ownership. Unused pins stay in the lock until
 the author removes them.
