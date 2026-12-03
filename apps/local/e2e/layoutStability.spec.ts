@@ -35,6 +35,7 @@ type Measurement = {
   changes: {selector: string; before: Box; after: Box}[];
   shifts: Shift[];
   supportsShifts: boolean;
+  hasAnchors: boolean;
   hasOrphanChevron: boolean;
   stop: () => void;
 };
@@ -1254,6 +1255,7 @@ function startMeasurement({
     changes: [],
     shifts: [],
     hasOrphanChevron: false,
+    hasAnchors: false,
     supportsShifts: PerformanceObserver.supportedEntryTypes.includes('layout-shift'),
     stop: () => {
       cancelAnimationFrame(pending.frame);
@@ -1270,7 +1272,8 @@ function startMeasurement({
         const {x, y, width, height} = element!.getBoundingClientRect();
         return {x, y, width, height};
       });
-      if (state.first === undefined && baseline === 'fonts-ready' && document.fonts.status !== 'loaded') {
+      state.hasAnchors = true;
+      if (!checkCanCaptureBoxes()) {
         pending.frame = requestAnimationFrame(sample);
         return;
       }
@@ -1300,7 +1303,7 @@ function startMeasurement({
             node instanceof Element ? node : node?.parentElement
           );
           if (
-            state.first === undefined ||
+            !state.hasAnchors ||
             (shiftScope !== undefined && !sources.some(source => Boolean(source?.closest(shiftScope))))
           ) {
             continue;
@@ -1323,6 +1326,10 @@ function startMeasurement({
     : undefined;
   observer?.observe({type: 'layout-shift'});
   pending.frame = requestAnimationFrame(sample);
+
+  function checkCanCaptureBoxes(): boolean {
+    return state.first !== undefined || baseline === 'first-frame' || document.fonts.status === 'loaded';
+  }
 
   function checkHasOrphanChevron(): boolean {
     const title = document.querySelector('[data-pending-title-menu]');
