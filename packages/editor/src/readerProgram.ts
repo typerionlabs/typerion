@@ -105,7 +105,7 @@ export function createReaderCellAdmission(
 ): (cellName: string) => readonly string[] {
   const {inputsByCell} = computeInputGraph(cells);
   const reached = new Set<string>();
-  const pendingProse = new Set(proseNames.filter(name => inputsByCell.has(name)));
+  const pendingProse = new Set(proseNames.filter(name => (inputsByCell.get(name)?.size ?? 0) > 1));
   return cellName => {
     for (const name of inputsByCell.get(cellName) ?? []) {
       reached.add(name);

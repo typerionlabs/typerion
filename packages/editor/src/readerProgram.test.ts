@@ -36,3 +36,13 @@ test('reaching prose admits its code closure without releasing an unrelated pros
   expect(reach('summary')).toEqual(['summary']);
   expect(reach('other')).toEqual(['other', 'both']);
 });
+
+test('prose with no cell inputs keeps its own deferred execution', () => {
+  const reach = createReaderCellAdmission(
+    [...CELLS, {name: 'independent', javascript: 'display(Date.now());'}],
+    ['summary', 'independent']
+  );
+  expect(reach('catalog')).toEqual(['catalog']);
+  expect(reach('chart')).toEqual(['chart', 'summary']);
+  expect(reach('independent')).toEqual(['independent']);
+});
