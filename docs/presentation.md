@@ -89,6 +89,8 @@ retain the shared native-focus fallback.
 
 Sidebar overflow controls use opacity while idle so they remain available to focus restoration.
 Escape can then return focus to the control, which reveals it through the row's `:focus-within`.
+The native stand-in and hydrated menu share that rule from first paint. Fine pointers reveal the
+control on row hover, focus or an open menu. Coarse pointers keep the control visible instead of the dot.
 
 `DataTable` loads `ColumnPanel` only when a reader opens a column's options. The table stays mounted
 while that code loads. The panel still takes initial field focus and returns it on close.

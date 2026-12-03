@@ -1,10 +1,11 @@
 import '#/index.css';
 import {QueryClient} from '@tanstack/react-query';
 import {LinkProvider} from '@typerionlabs/ui';
+import {moveMouse} from '@typerionlabs/ui/testing/pointer';
 import axe from 'axe-core';
 import {renderToString} from 'react-dom/server';
 import {expect, onTestFinished, test} from 'vitest';
-import {page} from 'vitest/browser';
+import {page, userEvent} from 'vitest/browser';
 
 import {AppProvider} from '#/AppProvider.tsx';
 import {AppShell} from '#/AppShell.tsx';
@@ -213,6 +214,72 @@ test('an empty live group retires its visible cached first paint after hydration
   await expect.poll(() => section?.hidden).toBe(true);
   await expect.element(page.getByRole('link', {name: 'Cached notebook'})).not.toBeInTheDocument();
 });
+
+test.each(['server', 'cache'] as const)(
+  '%s row menus share their idle, hover and focus appearance before and after hydration',
+  async source => {
+    const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+    const entries = [
+      {
+        id: 'published',
+        title: 'Published notebook',
+        editedAt: 0,
+        status: {label: 'Published.', tone: 'accent' as const}
+      }
+    ];
+    const previousCache = localStorage.getItem(CACHE_KEY);
+    onTestFinished(() => restoreStorage(CACHE_KEY, previousCache));
+    localStorage.setItem(CACHE_KEY, JSON.stringify(entries));
+    const host = {
+      ...base,
+      notebookGroups: [
+        {
+          key: 'kept',
+          label: 'Kept',
+          ownerKey: undefined,
+          edit: base.paths.edit,
+          initialNotebooks: source === 'server' ? entries : undefined,
+          store: {...base.store, keptListStorageKey: CACHE_KEY, list: async () => entries}
+        }
+      ]
+    };
+    const shell = await renderEarlyShell({viewport: DESKTOP, storedChoice: 'open', host});
+    for (const script of shell.container.querySelectorAll('section script')) {
+      runServerScript(script.textContent ?? '');
+    }
+    const link = page.getByRole('link', {name: 'Published notebook', exact: true});
+    const trigger = page.getByRole('button', {name: 'More for Published notebook'});
+    const dot = shell.container.querySelector<HTMLElement>('[data-tone="accent"]')!;
+    await userEvent.hover(page.getByRole('main'));
+    expect(getComputedStyle(trigger.element()).opacity).toBe('0');
+    await expect.element(dot).toBeVisible();
+    const bounds = link.element().getBoundingClientRect().toJSON();
+    await userEvent.hover(link);
+    expect(getComputedStyle(trigger.element()).opacity).toBe('1');
+    await expect.element(dot).not.toBeVisible();
+    await userEvent.hover(page.getByRole('main'));
+    trigger.element().focus();
+    expect(getComputedStyle(trigger.element()).opacity).toBe('1');
+    await expect.element(dot).not.toBeVisible();
+    trigger.element().blur();
+
+    await shell.hydrate();
+    await expect.element(trigger).toHaveAttribute('aria-expanded', 'false');
+    const liveDot = shell.container.querySelector<HTMLElement>('[data-tone="accent"]')!;
+    expect(getComputedStyle(trigger.element()).opacity).toBe('0');
+    await expect.element(liveDot).toBeVisible();
+    await userEvent.hover(link);
+    await trigger.click();
+    await moveMouse({x: DESKTOP.width / 2, y: DESKTOP.height - 1});
+    await expect.element(page.getByRole('menu')).toBeVisible();
+    expect(getComputedStyle(trigger.element()).opacity).toBe('1');
+    await expect.element(liveDot).not.toBeVisible();
+    await userEvent.keyboard('{Escape}');
+    await expect.element(trigger).toHaveFocus();
+    expect(getComputedStyle(trigger.element()).opacity).toBe('1');
+    expect(link.element().getBoundingClientRect().toJSON()).toEqual(bounds);
+  }
+);
 
 /*
  * Helpers.

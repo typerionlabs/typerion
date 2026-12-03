@@ -186,10 +186,13 @@ const groupRow = css({
   '& > a': {gridArea: '1 / 1'},
   '& > span:last-child, & > span:last-child button, & > button:last-child': {gridArea: '1 / 2'},
   '@media (hover: hover) and (pointer: fine)': {
-    // Escape can focus an idle control before `:focus-within` reveals its row.
+    // A tooltip's `display: contents` ignores wrapper opacity, so its painted button hides too.
+    // Opacity keeps the idle control focusable for Escape restoration.
     '& > span:last-child:not([data-has-result])': {opacity: 'hidden'},
     '&:hover > span:last-child, &:focus-within > span:last-child, &:has([aria-expanded="true"]) > span:last-child':
       {opacity: 'visible'},
+    '&:not(:hover, :focus-within, :has([aria-expanded="true"])) > span:last-child:not([data-has-result]) button':
+      {opacity: 'hidden'},
     '&:hover [data-tone], &:focus-within [data-tone], &:has([aria-expanded="true"]) [data-tone], &:has([data-has-result]) [data-tone]':
       {
         visibility: 'hidden'
