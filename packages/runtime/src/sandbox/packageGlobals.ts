@@ -33,6 +33,9 @@ export type PackageGlobals = {
    */
   readonly attach: (view: {readonly window: Window; readonly document: Document}) => void;
   readonly detach: (view: {readonly window: Window; readonly document: Document}) => void;
+  readonly setVisibility: (owner: (dispose: () => void) => void, visibility: 'visible' | 'hidden') => void;
+  /** Keeps shared frame queues available until this run settles or is disposed. */
+  readonly beginRun: (owner: (dispose: () => void) => void) => () => void;
 };
 
 type TargetName = 'window' | 'document';
@@ -53,18 +56,30 @@ type ViewTargets = {readonly window: Window; readonly document: Document};
 
 type ObservingWindow = Window & {readonly ResizeObserver: typeof ResizeObserver};
 
-type ResourceScope = {isRetired: boolean; readonly disposers: Set<() => void>};
+type ResourceScope = {
+  isRetired: boolean;
+  isVisible: boolean;
+  readonly disposers: Set<() => void>;
+  readonly visibilityListeners: Set<() => void>;
+};
 
 type ResourceScopes = {
   readonly capture: () => ResourceScope | undefined;
   readonly readOwner: ReadOwner;
   readonly run: (scope: ResourceScope | undefined, callback: () => void) => void;
+  readonly setVisibility: PackageGlobals['setVisibility'];
 };
 
 type FrameRequest = {
   readonly asked: Map<Window, {readonly id: number; isActive: boolean}>;
   readonly release: () => void;
+  readonly schedule: () => void;
   callback: FrameRequestCallback | undefined;
+};
+
+type FrameRouting = {
+  readonly detach: (view: Window) => void;
+  readonly setActivity: (activity: 'running' | 'idle') => void;
 };
 
 type NativeListeners = {
@@ -105,11 +120,26 @@ export function createPackageGlobals(
   const mirror = {listenings, natives, forEachView, readOwner: scopes.readOwner};
   mirrorListeners(source, 'window', mirror);
   mirrorListeners(source.document, 'document', mirror);
-  const detachFrames = shareAnimationFrames(source, forEachView, scopes);
+  const frameRouting = shareAnimationFrames(source, forEachView, scopes);
+  const pendingRuns = new Set<(dispose: () => void) => void>();
   const detachObservers = observeResizesWhereTheyHappen(source, scopes);
   readStylesWhereTheyLive(source);
 
   return {
+    setVisibility: scopes.setVisibility,
+    beginRun: owner => {
+      const release = (): void => {
+        if (pendingRuns.delete(owner) && pendingRuns.size === 0) {
+          frameRouting.setActivity('idle');
+        }
+      };
+      pendingRuns.add(owner);
+      if (pendingRuns.size === 1) {
+        frameRouting.setActivity('running');
+      }
+      owner(release);
+      return release;
+    },
     attach: view => {
       for (const known of views) {
         if (known.window === view.window) {
@@ -130,7 +160,7 @@ export function createPackageGlobals(
       for (const {target, type, added, options} of listenings) {
         view[target].removeEventListener(type, added, options.capture);
       }
-      detachFrames(view.window);
+      frameRouting.detach(view.window);
       detachObservers(view.window);
     }
   };
@@ -284,6 +314,7 @@ function callListener(listener: EventListenerOrEventListenerObject, event: Event
 /** Keeps callback-created resources in the creating run, not whichever body happens to be running. */
 function createResourceScopes(readOwner: ReadOwner): ResourceScopes {
   const byOwner = new WeakMap<(dispose: () => void) => void, ResourceScope>();
+  const hiddenOwners = new WeakSet<(dispose: () => void) => void>();
   const context: {current: {readonly scope: ResourceScope | undefined} | undefined} = {current: undefined};
   const capture = (): ResourceScope | undefined => {
     if (context.current !== undefined) {
@@ -297,7 +328,12 @@ function createResourceScopes(readOwner: ReadOwner): ResourceScopes {
     if (known !== undefined) {
       return known;
     }
-    const scope: ResourceScope = {isRetired: false, disposers: new Set()};
+    const scope: ResourceScope = {
+      isRetired: false,
+      isVisible: !hiddenOwners.has(owner),
+      disposers: new Set(),
+      visibilityListeners: new Set()
+    };
     byOwner.set(owner, scope);
     owner(() => {
       scope.isRetired = true;
@@ -305,11 +341,28 @@ function createResourceScopes(readOwner: ReadOwner): ResourceScopes {
         dispose();
       }
       scope.disposers.clear();
+      scope.visibilityListeners.clear();
     });
     return scope;
   };
   return {
     capture,
+    setVisibility: (owner, visibility) => {
+      const isVisible = visibility === 'visible';
+      if (isVisible) {
+        hiddenOwners.delete(owner);
+      } else {
+        hiddenOwners.add(owner);
+      }
+      const scope = byOwner.get(owner);
+      if (scope === undefined || scope.isVisible === isVisible) {
+        return;
+      }
+      scope.isVisible = isVisible;
+      for (const listener of scope.visibilityListeners) {
+        listener();
+      }
+    },
     readOwner: () => {
       const scope = capture();
       if (scope === undefined) {
@@ -348,11 +401,12 @@ function shareAnimationFrames(
   source: Window,
   forEachView: (call: (view: ViewTargets) => void) => void,
   scopes: ResourceScopes
-): (view: Window) => void {
+): FrameRouting {
   const request = source.requestAnimationFrame.bind(source);
   const cancel = source.cancelAnimationFrame.bind(source);
   const requestById = new Map<number, FrameRequest>();
   const sequence = {nextId: 1};
+  const activity = {isRunning: false};
 
   const cancelNative = (window: Window, id: number): void => {
     try {
@@ -391,12 +445,31 @@ function shareAnimationFrames(
           return id;
         }
         const dispose = (): void => cancelShared(id);
+        const schedule = (): void => {
+          const shouldRun =
+            pending.callback !== undefined && (scope?.isVisible !== false || activity.isRunning);
+          if (shouldRun === pending.asked.size > 0) {
+            return;
+          }
+          for (const [window, asked] of pending.asked) {
+            asked.isActive = false;
+            cancelNative(window, asked.id);
+          }
+          pending.asked.clear();
+          if (!shouldRun) {
+            return;
+          }
+          ask(source, request);
+          forEachView(view => ask(view.window, view.window.requestAnimationFrame.bind(view.window)));
+        };
         const pending: FrameRequest = {
           asked: new Map(),
           release: () => {
             scope?.disposers.delete(dispose);
+            scope?.visibilityListeners.delete(schedule);
           },
-          callback
+          callback,
+          schedule
         };
         const run = (): void => {
           const call = pending.callback;
@@ -417,8 +490,8 @@ function shareAnimationFrames(
           });
           pending.asked.set(window, delivery);
         };
-        ask(source, request);
-        forEachView(view => ask(view.window, view.window.requestAnimationFrame.bind(view.window)));
+        scope?.visibilityListeners.add(schedule);
+        schedule();
         return id;
       }
     },
@@ -428,13 +501,25 @@ function shareAnimationFrames(
       value: cancelShared
     }
   });
-  return view => {
-    for (const pending of requestById.values()) {
-      const asked = pending.asked.get(view);
-      if (asked !== undefined) {
-        asked.isActive = false;
-        cancelNative(view, asked.id);
-        pending.asked.delete(view);
+  return {
+    detach: view => {
+      for (const pending of requestById.values()) {
+        const asked = pending.asked.get(view);
+        if (asked !== undefined) {
+          asked.isActive = false;
+          cancelNative(view, asked.id);
+          pending.asked.delete(view);
+        }
+      }
+    },
+    setActivity: next => {
+      const isRunning = next === 'running';
+      if (activity.isRunning === isRunning) {
+        return;
+      }
+      activity.isRunning = isRunning;
+      for (const pending of requestById.values()) {
+        pending.schedule();
       }
     }
   };
