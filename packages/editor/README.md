@@ -14,6 +14,21 @@ Run with `bun run --cwd packages/editor <script>`. See [repository scripts](../.
 | `test:node` | Runs only Node suites, with optional file filters.                                 |
 | `typecheck` | Checks TypeScript without emitting files.                                          |
 
+## Persistent shell and owner scopes
+
+Keep `AppProvider` and the outer shell mounted across account changes. Change `AppProvider.scope`
+to replace its Redux registry and draft sessions while preserving only sidebar geometry and choice.
+Retire owner-bound page and dialog state separately. Nested `AppShell` and `DeferredShell` reuse
+the ancestor shell. An explicit `sidebarMount` attaches live controls to a deferred shell's target.
+
+Notebook groups can set `pendingRows: 'none'` for browser-owned rows, or `'always'` for a genuinely
+unknown remote list, including server paint. `emptyMessage` occupies a settled empty group's row.
+The browser summary painter can fall back to the store's native summary key and admits each row
+independently, so an unowned row need not wait for account admission.
+
+`DeferredShell` paints native New and Open controls immediately and adopts an early action once
+its host arrives. Only genuinely unknown list and account content uses placeholders.
+
 ## Cold editor input
 
 Standard keys and pasted text entered before CodeMirror loads are replayed when it mounts.

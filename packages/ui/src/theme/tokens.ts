@@ -365,6 +365,7 @@ export const keyframes = {
   'ty-spin': {to: {transform: 'rotate(360deg)'}},
   'ty-appear': {to: {opacity: '1'}},
   'ty-disappear': {to: {opacity: '0', color: 'transparent'}},
+  'ty-button-pending': {from: {opacity: '1'}, to: {opacity: 'token(opacity.disabled)'}},
   'ty-breathe': {'50%': {opacity: '0.4'}},
   // Across its line and out the far end, from just before the near one. Its width is a share of the line.
   'ty-sweep': {from: {transform: 'translateX(-100%)'}, to: {transform: 'translateX(250%)'}}

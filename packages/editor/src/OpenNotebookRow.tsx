@@ -7,6 +7,7 @@ import type {ReactNode, RefObject} from 'react';
 import {useCreationRefusal} from '#/lib/creationRefusal.ts';
 import {chooseHostWords} from '#/lib/hostWords.ts';
 import {NewNotebookButton} from '#/NewNotebookButton.tsx';
+import {NOTEBOOK_FILE_TYPES} from '#/notebookFileTypes.ts';
 import {describeNotANotebook, writeConvertPrompt} from '#/otherNotebook.ts';
 import type {OtherNotebook} from '#/otherNotebook.ts';
 import {OtherNotebookNote} from '#/OtherNotebookNote.tsx';
@@ -34,13 +35,6 @@ class CreationRefused extends Error {}
 
 /** A file that says in its own words what it isn't, with no line to point at. */
 class NotANotebook extends Error {}
-
-/*
- * Constants.
- */
-
-/** Typerion's notebooks, and Jupyter's and marimo's, which the page says how to convert. */
-const NOTEBOOK_FILE_TYPES = ['.typerion.md', '.ipynb', '.py'];
 
 /*
  * Components.

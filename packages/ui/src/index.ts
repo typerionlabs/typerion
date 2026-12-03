@@ -48,6 +48,7 @@ export {HiddenFileInput} from '#/HiddenFileInput.tsx';
 export type {HiddenFileInputProps} from '#/HiddenFileInput.tsx';
 export {FONT_PRELOADS} from '#/fonts.ts';
 export {
+  addGlyph,
   calendarGlyph,
   checkGlyph,
   chevronDownGlyph,
@@ -79,7 +80,6 @@ export {
   themeLightGlyph
 } from '#/glyphs.tsx';
 export {
-  addGlyph,
   arrowDownGlyph,
   arrowUpGlyph,
   cloudGlyph,

@@ -116,8 +116,8 @@ capture key.
 
 `Button` and `IconButton` use React Aria's `isPending`: the control stays focusable, ignores presses,
 and retains its accessible name. `aria-busy` marks the work while React Aria announces the transition.
-After 150 ms, a spinner replaces each icon in its existing SVG box. Labels stay visible, so the
-button, label and neighboring controls never move. Fast actions never flash a spinner.
+After 150 ms, a spinner replaces each icon in its existing SVG box and the button dims in that same
+frame. Labels and neighboring controls never move. Fast icon-bearing actions keep their natural face.
 Label-only buttons keep their label and dim without adding an indicator or reserving extra space.
 Under reduced motion, a button's spinner stays still.
 
@@ -132,7 +132,7 @@ The caller owns the words and announcement. Use `Button`'s `isPending` for ordin
 
 `spacing.floating.mainCenter` centers viewport-level notices on the main area. The shell sets
 `--main-area-start` on the document only while a sidebar is docked, using its current `--sidebar-width`.
-Closed, peeked and phone sidebars leave it unset. Pages without a shell center on the window.
+Closed, peeked, phone and hidden sidebars leave it unset. Pages without a painted shell center on the window.
 Navigation progress, code-load recovery and Vim status panels share this position without reserving
 page space.
 
@@ -162,9 +162,9 @@ Storybook shows the primitive under `UI/Skeleton` and the real row composition u
 Shapes are inert, ignore pointer events and are hidden from assistive technology. A pending row's
 container must also be inert so its loaded-row hover, focus and pressed styles cannot activate.
 Draw the brand, section label and working sidebar toggle immediately. New notebook and Open notebook
-stay as shapes until their code can accept a press. A known control must work when it looks ready,
-not ignore a press or flash disabled during code loading. Unknown notebook titles and host-specific
-corner content also use shapes. Mark the loading content container
+keep their native faces and queue an early action until the host can adopt it. A known control must
+work when it looks ready, not ignore a press or flash disabled during code loading. Only unknown
+notebook titles and host-specific corner content use shapes, in their final boxes. Mark the loading content container
 `aria-busy`, and keep announcements only where the design already announces them. An indeterminate
 progress bar would add a second named loading widget rather than describe the region being updated.
 Each component owns its pending form, built from the same layout rules as its real form.

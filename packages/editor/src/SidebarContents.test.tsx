@@ -102,6 +102,44 @@ test('a known empty local list stays empty while storage is still being read', a
   pending.resolve([]);
 });
 
+test('a settled empty remote list is muted and leaves Browser and the Cloud heading in place', async () => {
+  await prepareSidebar();
+  const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const pending = createDeferred<readonly []>();
+  const host: EditorHost = {
+    ...base,
+    notebookGroups: [
+      {
+        key: 'browser',
+        label: 'Browser',
+        ownerKey: undefined,
+        store: base.store,
+        edit: base.paths.edit,
+        initialNotebooks: [{id: SAMPLE_ID, title: 'Kept here', editedAt: 1}],
+        pendingRows: 'none'
+      },
+      {
+        key: 'cloud',
+        label: 'Cloud',
+        ownerKey: 'account',
+        edit: base.paths.edit,
+        store: {...base.store, list: () => pending.promise},
+        pendingRows: 'always',
+        emptyMessage: 'No remote notebooks'
+      }
+    ]
+  };
+  const screen = await render(<Route host={host} />);
+  const browser = screen.getByRole('link', {name: 'Kept here', exact: true});
+  const heading = screen.getByRole('heading', {name: 'Cloud', exact: true});
+  const before = [browser, heading].map(part => part.element().getBoundingClientRect().toJSON());
+  pending.resolve([]);
+  const message = screen.getByText('No remote notebooks', {exact: true});
+  await expect.element(message).toBeVisible();
+  expect(getComputedStyle(message.element()).color).toBe(getComputedStyle(heading.element()).color);
+  expect([browser, heading].map(part => part.element().getBoundingClientRect().toJSON())).toEqual(before);
+});
+
 test('cached rows survive a failed refresh instead of becoming a skeleton or empty list', async () => {
   await prepareSidebar();
   const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});

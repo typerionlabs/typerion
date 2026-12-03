@@ -110,6 +110,10 @@ const headingLayout = {
 } as const;
 const listHeading = css(headingLayout);
 const rows = css({display: 'flex', flexDirection: 'column', gap: 'sidebar.rowGap'});
+const emptyRow = css({
+  pointerEvents: 'none',
+  '& > span[data-pending-title]': {color: 'text.muted'}
+});
 const row = css({
   display: 'grid',
   gridTemplateColumns: 'minmax(0, 1fr) auto',
@@ -231,6 +235,7 @@ export {
   notebooksSection,
   listHeading,
   rows,
+  emptyRow,
   row,
   groupHeading,
   groupGlyph,

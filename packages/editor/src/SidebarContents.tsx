@@ -33,6 +33,7 @@ import {
   notebooksSection,
   listHeading,
   rows,
+  emptyRow,
   row,
   groupHeading,
   groupGlyph,
@@ -50,6 +51,7 @@ import type {
   NotebookSummary
 } from '#/types/host.ts';
 import type {SidebarNotebookGroup} from '#/types/sidebar.ts';
+import {cx} from '#styled-system/css/index.js';
 
 /*
  * Types.
@@ -68,6 +70,7 @@ type GroupSnapshotConfig = SnapshotConfig & {
   readonly ownerKey: string | undefined;
   readonly sectionId: string;
   readonly hideWhenEmpty: boolean;
+  readonly fallbackStorageKey: string | undefined;
   readonly statusClasses: Readonly<Record<NonNullable<NotebookSummary['status']>['tone'], string>>;
 };
 
@@ -84,6 +87,15 @@ type RemovedNotebookFocus = {
   readonly currentId: string | undefined;
   readonly pathname: string | undefined;
   readonly dialog: Element | undefined;
+};
+type GroupedNotebookListProps = {
+  entry: SidebarNotebookGroup;
+  selectedId: string | undefined;
+  listId: string;
+  templateId: string;
+  sectionId: string;
+  list: RefObject<HTMLUListElement | null>;
+  onRemove: (id: string) => Promise<void>;
 };
 
 /*
@@ -413,86 +425,20 @@ function NotebookGroupGlyph({
   );
 }
 
-function GroupedNotebookList({
-  entry,
-  selectedId,
-  listId,
-  templateId,
-  sectionId,
-  list,
-  onRemove
-}: {
-  entry: SidebarNotebookGroup;
-  selectedId: string | undefined;
-  listId: string;
-  templateId: string;
-  sectionId: string;
-  list: RefObject<HTMLUListElement | null>;
-  onRemove: (id: string) => Promise<void>;
-}) {
-  const {host} = useApp();
+function GroupedNotebookList(props: GroupedNotebookListProps) {
+  const {entry, selectedId, listId, list, onRemove} = props;
   const {group, notebooks} = entry;
   const isHydrated = useIsHydrated();
-  const storageKey = group.store.keptListStorageKey;
-  const editPath = group.edit(PATH_ID_MARKER);
-  if (storageKey !== undefined && !editPath.includes(PATH_ID_MARKER)) {
-    throw new Error('Notebook edit paths must retain the notebook id for the saved sidebar rows.');
-  }
-  const Script = host.Script;
   if (notebooks.isPending) {
-    return (
-      <>
-        <ul
-          className={rows}
-          id={listId}
-          aria-busy
-          dangerouslySetInnerHTML={{__html: ''}}
-          suppressHydrationWarning
-        />
-        {isHydrated && <SidebarPendingRows />}
-        {storageKey !== undefined && (
-          <>
-            <template id={templateId}>
-              <li className={`${row} ${groupRow}`}>
-                <Link href={editPath}>Notebook</Link>
-                <span className={statusDot()} aria-hidden="true">
-                  <StatusDot />
-                </span>
-                <span className={screenReaderOnly} />
-                <NotebookRowMenuStandIn
-                  triggerId={computeRowMenuId(listId, PATH_ID_MARKER)}
-                  earlyAction={editPath}
-                />
-              </li>
-            </template>
-            <Script>
-              {computeGroupSnapshotScript(
-                {
-                  storageKey,
-                  listId,
-                  templateId,
-                  sectionId,
-                  currentId: selectedId,
-                  editPath,
-                  marker: PATH_ID_MARKER,
-                  ownerKey: group.ownerKey,
-                  hideWhenEmpty: group.hideWhenEmpty === true,
-                  statusClasses: {
-                    accent: statusDot({tone: 'accent'}),
-                    warning: statusDot({tone: 'warning'}),
-                    muted: statusDot({tone: 'muted'})
-                  }
-                },
-                group.store.snapshotAdmissionScript
-              )}
-            </Script>
-          </>
-        )}
-      </>
-    );
+    return <PendingGroupRows {...props} />;
   }
   return (
     <ul className={rows} ref={list} onKeyDown={moveBetweenRows}>
+      {notebooks.data?.length === 0 && group.emptyMessage !== undefined && (
+        <li className={cx(row, emptyRow)}>
+          <span data-pending-title>{group.emptyMessage}</span>
+        </li>
+      )}
       {(notebooks.data ?? (isHydrated ? group.store.readKeptList() : [])).map(summary => (
         <GroupedNotebookRow
           key={summary.id}
@@ -504,6 +450,77 @@ function GroupedNotebookList({
         />
       ))}
     </ul>
+  );
+}
+
+function PendingGroupRows({
+  entry,
+  selectedId,
+  listId,
+  templateId,
+  sectionId
+}: Omit<GroupedNotebookListProps, 'list' | 'onRemove'>) {
+  const {host} = useApp();
+  const {group} = entry;
+  const isHydrated = useIsHydrated();
+  const storageKey = group.store.keptListStorageKey;
+  const editPath = group.edit(PATH_ID_MARKER);
+  if (storageKey !== undefined && !editPath.includes(PATH_ID_MARKER)) {
+    throw new Error('Notebook edit paths must retain the notebook id for the saved sidebar rows.');
+  }
+  const Script = host.Script;
+  return (
+    <>
+      <ul
+        className={rows}
+        id={listId}
+        aria-busy
+        dangerouslySetInnerHTML={{__html: ''}}
+        suppressHydrationWarning
+      />
+      {(group.pendingRows === 'always' || (isHydrated && group.pendingRows !== 'none')) && (
+        <SidebarPendingRows />
+      )}
+      {storageKey !== undefined && (
+        <>
+          <template id={templateId}>
+            <li className={`${row} ${groupRow}`}>
+              <Link href={editPath}>Notebook</Link>
+              <span className={statusDot()} aria-hidden="true">
+                <StatusDot />
+              </span>
+              <span className={screenReaderOnly} />
+              <NotebookRowMenuStandIn
+                triggerId={computeRowMenuId(listId, PATH_ID_MARKER)}
+                earlyAction={editPath}
+              />
+            </li>
+          </template>
+          <Script>
+            {computeGroupSnapshotScript(
+              {
+                storageKey,
+                fallbackStorageKey: group.store.draftSnapshotKey,
+                listId,
+                templateId,
+                sectionId,
+                currentId: selectedId,
+                editPath,
+                marker: PATH_ID_MARKER,
+                ownerKey: group.ownerKey,
+                hideWhenEmpty: group.hideWhenEmpty === true,
+                statusClasses: {
+                  accent: statusDot({tone: 'accent'}),
+                  warning: statusDot({tone: 'warning'}),
+                  muted: statusDot({tone: 'muted'})
+                }
+              },
+              group.store.snapshotAdmissionScript
+            )}
+          </Script>
+        </>
+      )}
+    </>
   );
 }
 
@@ -848,9 +865,6 @@ function drawGroupSnapshotRows(
   watchAccess: typeof watchSnapshotAccess,
   admit: (id?: string) => boolean = () => true
 ): void {
-  if (!admit()) {
-    return;
-  }
   const summaries = readRows(config, checkCache)?.filter(
     (value): value is NotebookSummary => checkSummary(value) && admit(value.id)
   );
@@ -869,10 +883,17 @@ function drawGroupSnapshotRows(
   if (config.hideWhenEmpty && summaries.length > 0) {
     section.hidden = false;
   }
+  const entries = Array.from(list.children);
   watchAccess(
     list,
-    () => admit() && summaries.every(summary => admit(summary.id)),
-    () => list.replaceChildren()
+    () => summaries.every(summary => admit(summary.id)),
+    () => {
+      for (const [index, summary] of summaries.entries()) {
+        if (!admit(summary.id)) {
+          entries[index]?.remove();
+        }
+      }
+    }
   );
 }
 
@@ -882,7 +903,12 @@ function readGroupSnapshotRows(
   checkCache: typeof isOwnedNotebookListCache
 ): readonly unknown[] | undefined {
   try {
-    const text = window.localStorage.getItem(config.storageKey);
+    const primary = window.localStorage.getItem(config.storageKey);
+    const text =
+      primary ??
+      (config.ownerKey === undefined && config.fallbackStorageKey !== undefined
+        ? window.localStorage.getItem(config.fallbackStorageKey)
+        : null);
     const value: unknown = text === null ? undefined : JSON.parse(text);
     if (config.ownerKey === undefined) {
       return Array.isArray(value) ? value : undefined;

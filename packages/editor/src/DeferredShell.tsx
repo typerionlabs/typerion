@@ -1,7 +1,15 @@
-import {Skeleton, useIntentPreparation} from '@typerionlabs/ui';
-import {Suspense, useEffect, useLayoutEffect, useRef, useState} from 'react';
-import type {ComponentType, ReactNode} from 'react';
+import {
+  addGlyph,
+  downloadGlyph,
+  FileButton,
+  NativeButton,
+  Skeleton,
+  useIntentPreparation
+} from '@typerionlabs/ui';
+import {Suspense, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState} from 'react';
+import type {ComponentProps, ComponentType, ReactNode} from 'react';
 
+import {NOTEBOOK_FILE_TYPES} from '#/notebookFileTypes.ts';
 import {ShellContext} from '#/shellContext.ts';
 import {ShellLayout} from '#/ShellLayout.tsx';
 import {SHELL_SCRIPT, SIDEBAR_CHROME} from '#/shellScript.ts';
@@ -43,9 +51,55 @@ export function DeferredShell({
   prepareHost?: boolean;
   children: ReactNode;
 }) {
+  const shell = useContext(ShellContext);
+  if (shell !== undefined) {
+    return children;
+  }
+  return (
+    <ReaderShell Sidebar={Sidebar} Script={Script} sidebar={sidebar} prepareHost={prepareHost}>
+      {children}
+    </ReaderShell>
+  );
+}
+
+function ReaderShell({
+  Sidebar,
+  Script,
+  sidebar,
+  prepareHost,
+  children
+}: ComponentProps<typeof DeferredShell>) {
   const [target, setTarget] = useState<HTMLElement>();
   const [hasPrepared, setHasPrepared] = useState(prepareHost);
   const [chrome, setChrome] = useState<ShellChrome>();
+  const pendingNew = useRef(false);
+  const pendingFiles = useRef<readonly File[]>([]);
+  const onChromeChange = useCallback(
+    (next: ShellChrome) => {
+      if (pendingFiles.current.length > 0) {
+        const input = Array.from(target?.querySelectorAll<HTMLInputElement>('input[type="file"]') ?? []).at(
+          -1
+        );
+        if (input !== undefined) {
+          const transfer = new DataTransfer();
+          for (const file of pendingFiles.current) {
+            transfer.items.add(file);
+          }
+          input.files = transfer.files;
+          pendingFiles.current = [];
+        }
+      }
+      if (pendingNew.current) {
+        pendingNew.current = false;
+        const button = Array.from(
+          target?.querySelectorAll<HTMLElement>('[data-early-action="new-notebook-sidebar"]') ?? []
+        ).at(-1);
+        queueMicrotask(() => button?.click());
+      }
+      setChrome(next);
+    },
+    [target]
+  );
   const prepareSidebar = (): void => setHasPrepared(true);
   useIntentPreparation(prepareSidebar);
   if (prepareHost && !hasPrepared) {
@@ -87,13 +141,28 @@ export function DeferredShell({
       <ShellLayout
         sidebarDefault="closed"
         sidebarRef={element => setTarget(element ?? undefined)}
-        sidebar={chrome === undefined ? (sidebar ?? <SidebarSkeleton />) : undefined}
+        sidebar={
+          chrome === undefined
+            ? (sidebar ?? (
+                <SidebarSkeleton
+                  onNew={() => {
+                    pendingNew.current = true;
+                    prepareSidebar();
+                  }}
+                  onOpen={files => {
+                    pendingFiles.current = files;
+                    prepareSidebar();
+                  }}
+                />
+              ))
+            : undefined
+        }
       >
         {children}
       </ShellLayout>
       {hasPrepared && target !== undefined && (
         <Suspense>
-          <Sidebar target={target} onChromeChange={setChrome} />
+          <Sidebar target={target} onChromeChange={onChromeChange} />
         </Suspense>
       )}
       <Script>{SHELL_SCRIPT}</Script>
@@ -101,7 +170,7 @@ export function DeferredShell({
   );
 }
 
-function SidebarSkeleton() {
+function SidebarSkeleton({onNew, onOpen}: {onNew: () => void; onOpen: (files: readonly File[]) => void}) {
   const headerRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const header = headerRef.current;
@@ -123,13 +192,23 @@ function SidebarSkeleton() {
       <span role="status" className={screenReaderOnly}>
         Opening sidebar…
       </span>
-      <div aria-hidden="true" inert className={actions}>
-        <span data-pending-action>
-          <Skeleton fraction="twoThirds" />
-        </span>
-        <span data-pending-action>
-          <Skeleton fraction="half" />
-        </span>
+      <div className={actions}>
+        <NativeButton
+          data-early-action="new-notebook-sidebar"
+          variant="quiet"
+          glyph={addGlyph}
+          onPress={onNew}
+        >
+          New notebook
+        </NativeButton>
+        <FileButton
+          variant="quiet"
+          glyph={downloadGlyph}
+          label="Open notebook"
+          accept={NOTEBOOK_FILE_TYPES}
+          count="one"
+          onChange={onOpen}
+        />
       </div>
       <section className={notebooksSection} aria-busy="true">
         <h2 className={listHeading} aria-hidden="true" inert>
@@ -138,7 +217,7 @@ function SidebarSkeleton() {
         <SidebarPendingRows />
       </section>
       <div aria-hidden="true" className={corner}>
-        <Skeleton shape="block" width="control.md" height="control.md" className={skeletonFoot} />
+        <Skeleton shape="block" height="control.md" className={skeletonFoot} />
       </div>
     </>
   );
@@ -149,4 +228,4 @@ function SidebarSkeleton() {
  */
 
 const screenReaderOnly = css({srOnly: true});
-const skeletonFoot = css({_pointerCoarse: {height: 'touchTarget', width: 'touchTarget'}});
+const skeletonFoot = css({width: 'fill', _pointerCoarse: {height: 'touchTarget'}});

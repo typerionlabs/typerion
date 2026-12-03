@@ -126,49 +126,71 @@ test('a matching owner paints escaped row titles, descriptions and edit paths', 
   expect(section.querySelector('[data-tone="warning"]')).not.toBeNull();
 });
 
-test('an unowned group accepts the existing bare-array cache', () => {
-  const previous = localStorage.getItem(CACHE_KEY);
-  const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
-  const host = {
-    ...base,
-    notebookGroups: [
-      {
-        key: 'local',
-        label: 'Local',
-        store: {...base.store, keptListStorageKey: CACHE_KEY},
-        edit: base.paths.edit,
-        ownerKey: undefined,
-        hideWhenEmpty: true
-      }
-    ]
-  };
-  const query = new QueryClient();
-  const container = document.createElement('div');
-  onTestFinished(() => {
-    container.remove();
-    query.clear();
-    restoreStorage(CACHE_KEY, previous);
-  });
-  localStorage.setItem(CACHE_KEY, JSON.stringify([{id: 'local', title: 'Local notebook', editedAt: 0}]));
-  container.innerHTML = renderToString(
-    <LinkProvider navigate={host.navigate}>
-      <AppProvider host={host} queryClient={query}>
-        <AppShell currentId={undefined}>
-          <main>Content</main>
-        </AppShell>
-      </AppProvider>
-    </LinkProvider>
-  );
-  document.body.appendChild(container);
-  const section = container.querySelector('section');
-  const script = section?.querySelector('script');
-  if (script === null || script === undefined) {
-    throw new Error('The group first paint script is missing.');
+test.each(['visible cache', 'native fallback'] as const)(
+  'an unowned group paints only admitted rows from its %s',
+  source => {
+    const previous = localStorage.getItem(CACHE_KEY);
+    const fallbackKey = `${CACHE_KEY}:native`;
+    const previousFallback = localStorage.getItem(fallbackKey);
+    const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+    const host = {
+      ...base,
+      notebookGroups: [
+        {
+          key: 'local',
+          label: 'Local',
+          store: {
+            ...base.store,
+            keptListStorageKey: CACHE_KEY,
+            draftSnapshotKey: fallbackKey,
+            snapshotAdmissionScript: '(id) => id === "local"'
+          },
+          edit: base.paths.edit,
+          ownerKey: undefined,
+          hideWhenEmpty: true,
+          pendingRows: 'none' as const
+        }
+      ]
+    };
+    const query = new QueryClient();
+    const container = document.createElement('div');
+    onTestFinished(() => {
+      container.remove();
+      query.clear();
+      restoreStorage(CACHE_KEY, previous);
+      restoreStorage(fallbackKey, previousFallback);
+    });
+    localStorage.removeItem(CACHE_KEY);
+    const storageKey = source === 'visible cache' ? CACHE_KEY : fallbackKey;
+    localStorage.setItem(
+      storageKey,
+      JSON.stringify([
+        {id: 'local', title: 'Local notebook', editedAt: 0},
+        {id: 'private', title: 'Private copy', editedAt: 1}
+      ])
+    );
+    container.innerHTML = renderToString(
+      <LinkProvider navigate={host.navigate}>
+        <AppProvider host={host} queryClient={query}>
+          <AppShell currentId={undefined}>
+            <main>Content</main>
+          </AppShell>
+        </AppProvider>
+      </LinkProvider>
+    );
+    document.body.appendChild(container);
+    const section = container.querySelector('section');
+    const script = section?.querySelector('script');
+    if (script === null || script === undefined) {
+      throw new Error('The group first paint script is missing.');
+    }
+    runServerScript(script.textContent ?? '');
+    expect(section?.hidden).toBe(false);
+    expect(section?.querySelector('a')?.textContent).toBe('Local notebook');
+    expect(section?.querySelectorAll('a')).toHaveLength(1);
+    expect(section?.querySelector('[data-sidebar-pending]')).toBeNull();
   }
-  runServerScript(script.textContent ?? '');
-  expect(section?.hidden).toBe(false);
-  expect(section?.querySelector('a')?.textContent).toBe('Local notebook');
-});
+);
 
 test('an empty live group retires its visible cached first paint after hydration', async () => {
   const previous = localStorage.getItem(CACHE_KEY);

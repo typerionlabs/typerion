@@ -1,7 +1,7 @@
 import '#/index.css';
 import {QueryClient} from '@tanstack/react-query';
 import {readNotebookFile} from '@typerionlabs/format';
-import {LinkProvider} from '@typerionlabs/ui';
+import {LinkProvider, NavigationProgress} from '@typerionlabs/ui';
 import {moveMouse} from '@typerionlabs/ui/testing/pointer';
 import {act, useState} from 'react';
 import {expect, onTestFinished, test, vi} from 'vitest';
@@ -200,6 +200,27 @@ test.each([{width: 1440, height: 960}, PHONE])(
     }
     await expect.element(show).toBeVisible();
     await expect.poll(readDrift).toBeLessThanOrEqual(1);
+  }
+);
+
+test.each(['hidden', 'suspended'] as const)(
+  'a notice centers on the viewport when a shell is %s',
+  async state => {
+    await prepareShell(DESKTOP, 'open');
+    const host = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+    const screen = await render(
+      <>
+        <div hidden={state === 'hidden'} style={state === 'suspended' ? {display: 'none'} : undefined}>
+          <AppProvider host={host} queryClient={new QueryClient()}>
+            <AppShell currentId={undefined}>{undefined}</AppShell>
+          </AppProvider>
+        </div>
+        <NavigationProgress />
+      </>
+    );
+    const progress = screen.getByRole('status', {name: 'Loading…', exact: true}).element();
+    const box = progress.getBoundingClientRect();
+    expect(Math.abs(box.x + box.width / 2 - innerWidth / 2)).toBeLessThanOrEqual(1);
   }
 );
 
