@@ -61,7 +61,11 @@ export default defineConfig({
   use: {baseURL: BASE_URL, trace: 'retain-on-failure', actionTimeout: ACTION_WAIT_MS},
   projects: [
     {...DESKTOP, testIgnore: ['**/*.touch.spec.ts', ...BUILT_APP_SPECS, RUNTIME_FILES_SPEC]},
-    {name: 'firefox', testMatch: ['dependencies.spec.ts'], use: {...devices['Desktop Firefox']}},
+    {
+      name: 'firefox',
+      testMatch: ['dependencies.spec.ts', 'executionAnnouncements.spec.ts'],
+      use: {...devices['Desktop Firefox']}
+    },
     {
       name: 'firefox-phone',
       testMatch: ['dependencies.spec.ts'],
@@ -70,6 +74,7 @@ export default defineConfig({
     {
       name: 'webkit',
       testMatch: [
+        'executionAnnouncements.spec.ts',
         'chartDetails.spec.ts',
         'graphics.spec.ts',
         'chartZoom.spec.ts',

@@ -7,6 +7,34 @@ import {expect, test} from './test.fixture.ts';
  * Tests.
  */
 
+test('a fresh notebook speaks each pressed outcome once through an already mounted polite region', async ({
+  page
+}) => {
+  await gotoHydrated(page, '/');
+  await page.getByRole('main').getByRole('button', {name: 'New notebook', exact: true}).click();
+  await observePoliteResults(page);
+  const source = page.getByRole('textbox', {name: 'Source of cell cell-1', exact: true});
+  const run = page.getByRole('button', {name: 'Run cell cell-1', exact: true});
+  const outcomes = [
+    {source: 'console.log(8 * 7);', message: 'Cell cell-1 finished: 56'},
+    {source: 'void 0;', message: 'Cell cell-1 ran.'},
+    {source: "throw new Error('No result.');", message: 'Cell cell-1 failed: Error: No result.'}
+  ];
+  for (const outcome of outcomes) {
+    await source.fill(outcome.source);
+    await waitForRuntimeIdle(page);
+    await expect.poll(() => readPoliteResults(page)).toEqual([]);
+    await run.click();
+    await expectPoliteResult(page, outcome.message);
+    await expect.poll(() => readPoliteResults(page)).toEqual([outcome.message]);
+    await expect(run).toBeFocused();
+    await page.evaluate(() => {
+      const state = window as unknown as {politeResults: string[]};
+      state.politeResults = [];
+    });
+  }
+});
+
 test('a new notebook announces the console result of Run all without moving focus', async ({page}) => {
   await gotoHydrated(page, '/');
   await page.getByRole('main').getByRole('button', {name: 'New notebook', exact: true}).click();
@@ -29,12 +57,18 @@ test('amount announces its changed readout after each committed edit', async ({p
   await gotoHydrated(page, '/examples/typescript-imports');
   const amount = page.getByRole('textbox', {name: 'amount, typed', exact: true});
   await expect(amount).toHaveValue('40');
-  await waitForRuntimeIdle(page);
+  await expect(page.getByLabel('Readout of cell gauge', {exact: true})).toHaveText('40% in blue');
+  await observePoliteResults(page);
   for (const value of ['55', '56']) {
     await amount.fill(value);
     await amount.press('Enter');
     await expectPoliteResult(page, `Cell gauge updated: ${value}% in blue`);
     await expect(amount).toBeFocused();
+    await expect.poll(() => readPoliteResults(page)).toEqual([`Cell gauge updated: ${value}% in blue`]);
+    await page.evaluate(() => {
+      const state = window as unknown as {politeResults: string[]};
+      state.politeResults = [];
+    });
   }
 });
 
@@ -42,9 +76,13 @@ test('amount announces its changed readout after each committed edit', async ({p
  * Helpers.
  */
 
-/** @sideEffect Reads Chromium's native tree after the result enters its polite live region. */
+/** @sideEffect Reads the accessible tree, plus Chromium's native live properties when available. */
 async function expectPoliteResult(page: Page, text: string): Promise<void> {
   await expect(page.locator('[role="log"][aria-live="polite"]')).toContainText(text);
+  expect(await page.locator('[role="log"][aria-live="polite"]').ariaSnapshot()).toContain(text);
+  if (page.context().browser()?.browserType().name() !== 'chromium') {
+    return;
+  }
   const session = await page.context().newCDPSession(page);
   try {
     const tree = await session.send('Accessibility.getFullAXTree');
@@ -59,4 +97,35 @@ async function expectPoliteResult(page: Page, text: string): Promise<void> {
   } finally {
     await session.detach();
   }
+}
+
+/** @sideEffect Records run outcomes and readouts added to a previously observed polite region. */
+async function observePoliteResults(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const state = window as unknown as {politeResults: string[]};
+    state.politeResults = [];
+    const selector = '[role="log"][aria-live="polite"]';
+    const mounted = new WeakSet(document.querySelectorAll(selector));
+    new MutationObserver(records => {
+      for (const record of records) {
+        if (!(record.target instanceof Element) || !mounted.has(record.target)) {
+          continue;
+        }
+        const messages = [...record.addedNodes]
+          .map(node => node.textContent ?? '')
+          .filter(text => /^Cell \S+ (?:finished[:.]|failed[:.]|ran\.|updated:)/.test(text));
+        state.politeResults = [...state.politeResults, ...messages];
+      }
+      for (const region of document.querySelectorAll(selector)) {
+        mounted.add(region);
+      }
+    }).observe(document.body, {childList: true, subtree: true});
+  });
+}
+
+function readPoliteResults(page: Page): Promise<readonly string[]> {
+  return page.evaluate(() => {
+    const state = window as unknown as {politeResults: readonly string[]};
+    return state.politeResults;
+  });
 }

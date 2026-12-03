@@ -137,6 +137,26 @@ test('an input burst speaks one settled readout, with no later background speech
   expect(speak.mock.calls).toEqual([['Cell first updated: 60%']]);
 });
 
+test('an input that starts the first silent run keeps its readout, but a replacement run cancels it', () => {
+  const {runs, speak, announcer} = createAnnouncedRuns();
+  announcer.noteAct();
+  announcer.expect({runId: 1, speech: 'silent', cellNames: CELLS});
+  receive(runs, {channel: CHANNEL, type: 'cell-started', runId: 1, name: 'first'});
+  readout(runs, '55%');
+  finishCell(runs, 1, 'first');
+  finish(runs, 1);
+  vi.advanceTimersByTime(SETTLE_MS);
+  expect(speak.mock.calls).toEqual([['Cell first updated: 55%']]);
+
+  announcer.noteAct();
+  readout(runs, '56%');
+  announcer.expect({runId: 2, speech: 'silent', cellNames: CELLS});
+  finishCell(runs, 2, 'first');
+  finish(runs, 2);
+  vi.advanceTimersByTime(SETTLE_MS);
+  expect(speak.mock.calls).toEqual([['Cell first updated: 55%']]);
+});
+
 test('a clock never settles, and an input that produced no result expires', () => {
   const {runs, speak, announcer} = createAnnouncedRuns();
   announcer.expect({runId: 1, speech: 'silent', cellNames: CELLS});

@@ -493,7 +493,14 @@ every affected cell. A changed input instead gets its readout after the words ho
 All readouts from that change share one short message. Later background updates stay quiet.
 The input remains eligible while focused, or for five seconds after the change. Each change speaks once,
 and clocks ticking once a second never settle.
+A control can start a recorded notebook's first runtime. Admitting that initial silent run preserves
+the interaction's pending readout. A replacement run still cancels it.
 `ViewReadout` remains navigable with `aria-live="off"` and owns no separate live region.
+Inspect the shared `[role="log"][aria-live="polite"]` outside the notebook, not the cell's status or
+output region. React Aria removes each message after seven seconds. Observe additions before the
+action and wait for the outcome, rather than sampling only the final tree. The empty log mounts
+before its first message. `executionAnnouncements.spec.ts` checks fresh-notebook outcomes and committed
+control edits in Chromium, Firefox and WebKit, with native live properties checked in Chromium.
 
 Editor stories use `Editor/<ComponentName>` entries and production component metadata. Live
 diagnostics, saved failures and output hints stay under `CellView`, with one named story per case.
