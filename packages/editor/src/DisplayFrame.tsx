@@ -1252,7 +1252,7 @@ function readSavedImage(display: FigureValue | DeferredFigure): DeferredFigure |
   return display;
 }
 
-function checkShouldAwaitLive(
+export function checkShouldAwaitLive(
   display: FigureValue | DeferredFigure,
   inputs: 'matching' | 'changed'
 ): boolean {

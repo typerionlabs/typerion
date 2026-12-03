@@ -286,6 +286,50 @@ test(
 );
 
 test(
+  'a recorded SQL reader waits for control intent and keeps the first queued move',
+  async () => {
+    const source = await prepare(
+      [
+        sliderCell(2, 7),
+        '<!-- cell distance -->\n\n' + LONG_PROSE,
+        '```sql {#query columns="total:number"}\nselect $cell.measure.total as total\n```'
+      ].join('\n\n')
+    );
+    const record = await recordReader(source);
+    await commands.watchPythonPrestart(['duckdb-eh.wasm', 'duckdb-mvp.wasm']);
+    onTestFinished(() => commands.stopPythonPrestart());
+    const screen = await render(
+      <NotebookReader
+        source={source}
+        sandboxOrigin={SANDBOX_ORIGIN}
+        record={record}
+        recordingIdentity={{
+          notebookHash: record.notebookHash,
+          frameCssHash: record.frameCssHash,
+          cellNames: new Set(source.page.cells.map(cell => cell.name))
+        }}
+      />
+    );
+    await expect.element(screen.getByRole('cell', {name: '14', exact: true})).toBeVisible();
+    const query = screen.getByRole('listitem', {name: 'Cell query', exact: true}).element();
+    query.scrollIntoView();
+    const reached = createDeferred<void>();
+    requestAnimationFrame(() => requestAnimationFrame(() => reached.resolve()));
+    await reached.promise;
+    await expect.element(screen.getByTitle('Notebook runtime')).not.toHaveAttribute('src');
+    expect(await commands.readPythonPrestart()).toEqual([]);
+    const amount = screen.getByRole('textbox', {name: 'Amount, typed', exact: true});
+    await userEvent.fill(amount, '3');
+    await userEvent.keyboard('{Enter}');
+    expect(query.getBoundingClientRect().top).toBeGreaterThan(window.innerHeight);
+    await expect.element(screen.getByRole('cell', {name: '21', exact: true})).toBeVisible();
+    expect(await commands.readPythonPrestart()).toContainEqual(expect.stringContaining('duckdb-'));
+    await expect.element(screen.getByRole('slider', {name: 'Amount'})).toHaveValue('3');
+  },
+  TEST_TIMEOUT_MS
+);
+
+test(
   'a control moved below the fold runs its prose readers as well as its own cell',
   async () => {
     const source = await prepare(

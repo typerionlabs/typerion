@@ -1,9 +1,13 @@
 import type {TextMarks} from '@typerionlabs/format/notebook-text';
 import type {RuntimeHost, SandboxSeparation} from '@typerionlabs/runtime';
+import {PAGE_RECORDER} from '@typerionlabs/runtime/page-recorder';
 import type {RecordedViewIdentity, RecordedViewSnapshot} from '@typerionlabs/runtime/recording';
-import {AlertNotice, useIsHydrated} from '@typerionlabs/ui';
-import {useEffect, useEffectEvent, useRef, useState} from 'react';
+import {AlertNotice, useIntentPreparation, useIsHydrated} from '@typerionlabs/ui';
+import {startTransition, useEffect, useEffectEvent, useRef, useState} from 'react';
+import type {SyntheticEvent} from 'react';
 
+import {readFigure} from '#/cellRuntimeView.tsx';
+import {checkShouldAwaitLive} from '#/DisplayFrame.tsx';
 import {watchControlAnchors} from '#/lib/controlAnchors.ts';
 import {checkIsPageReloadSpent, claimPageReload} from '#/lib/pageReload.ts';
 import {withRunAnnouncer} from '#/lib/runAnnouncerLoad.ts';
@@ -12,7 +16,7 @@ import {PageHeading} from '#/PageHeading.tsx';
 import {NEWER_PAGE, READER_PAGE_VERSION, UNREADABLE_PAGE} from '#/readerPage.ts';
 import {openReaderRecording} from '#/readerRecording.ts';
 import {createRecordedFigureLoader} from '#/recordedFigures.ts';
-import type {ReadRecordedFigure} from '#/recordedFigures.ts';
+import type {LoadRecordedFigure, ReadRecordedFigure} from '#/recordedFigures.ts';
 import {sizeRecordedImages} from '#/recordedImages.ts';
 import {readRecordedRun} from '#/recordedRun.ts';
 import {createRecordedTableQuery} from '#/recordedTables.ts';
@@ -187,7 +191,6 @@ function ReaderSession({
   readonly recordedFigureImageURL: ((hash: string) => string | undefined) | undefined;
   readonly runtimeFilesOrigin: string | undefined;
 }) {
-  useEffect(watchControlAnchors, []);
   const lookups = readReaderLookups(source, record?.images);
   const {recordedRun, loadRecordedFigure} = useRecordedFigures({
     record,
@@ -195,6 +198,11 @@ function ReaderSession({
     readRecordedFigure,
     recordedFigureImageURL
   });
+  const {container, activation, requestedCell, prepare, requestCell, prepareControl} = useReaderActivation(
+    source,
+    readPassiveRecord(record, recordedRun),
+    recordingIdentity
+  );
   const session = useNotebookRuntime(
     sandboxOrigin,
     separation,
@@ -203,7 +211,8 @@ function ReaderSession({
     undefined,
     undefined,
     recordedRun,
-    runtimeFilesOrigin
+    runtimeFilesOrigin,
+    activation
   );
   const {
     runs,
@@ -293,7 +302,7 @@ function ReaderSession({
     reachMovedCells(admitted.current, runs.read());
     setAdmittedRun({frameKey, runId: nextRunId});
   };
-  useStartReader(frameKey, runProgram);
+  useStartReader(frameKey, activation, requestedCell, runProgram);
 
   const runtime: ReaderRuntime = {
     runs,
@@ -301,9 +310,10 @@ function ReaderSession({
     runtimeKey: frameKey,
     runId,
     onReachCell: cellName => reachAdmittedCell(admitted.current, runtimeRef.current, cellName),
-    onRunCell: cellName => void runProgram('all', cellName),
+    onRunCell: requestCell,
     onStopCell,
     onControlChange: (cellName, controlId, value) => {
+      prepare();
       onControlChange(cellName, controlId, value);
       noteMove(cellName);
       // A reader who moved a control has reached its cell, wherever the cell sits on the page.
@@ -314,19 +324,31 @@ function ReaderSession({
     onInspectValue: inspectValue,
     onPickRows: (cellName, rowIds) => {
       const outcome = onPickRows(cellName, rowIds);
+      prepare();
       noteMove(cellName);
       return outcome;
     },
     onMatchRows: (cellName, match) => {
       const outcome = onMatchRows(cellName, match);
+      prepare();
       noteMove(cellName);
       return outcome;
     },
-    onRetry: () => void restartRuntime(),
-    onLoadFigure: loadRecordedFigure
+    onRetry: () => {
+      prepare();
+      void restartRuntime();
+    },
+    onLoadFigure: withLiveFigureFallback(loadRecordedFigure, prepare)
   };
   return (
-    <div className={readerColumn}>
+    <div
+      ref={container}
+      className={readerColumn}
+      onPointerOverCapture={prepareControl}
+      onPointerDownCapture={prepareControl}
+      onFocus={prepareControl}
+      onTouchStartCapture={prepareControl}
+    >
       <ReaderHeading page={source.page} level={headingLevel} />
       <NotebookArticle
         cells={cells}
@@ -403,12 +425,62 @@ const readerColumn = css({
  * Hooks.
  */
 
-/** @sideEffect Starts admission once for each replacement runtime frame. */
-function useStartReader(frameKey: number, run: (asked: 'near' | 'all') => Promise<void>) {
-  const start = useEffectEvent(() => void run('near'));
+/** @sideEffect Prepares recorded engines on control intent or an actual recorder's request. */
+function useReaderActivation(
+  source: NotebookReaderSource,
+  record: RecordedViewSnapshot | undefined,
+  recordingIdentity: RecordedViewIdentity | undefined
+) {
+  useEffect(watchControlAnchors, []);
+  const container = useRef<HTMLDivElement>(null);
+  const [hasIntent, setHasIntent] = useState(false);
+  const [requestedCell, setRequestedCell] = useState<{readonly name: string}>();
+  // Engine preparation must not interrupt the control's first focus and input.
+  const prepare = (): void => startTransition(() => setHasIntent(true));
+  const preparation = useIntentPreparation(prepare, 'intent');
   useEffect(() => {
-    start();
-  }, [frameKey]);
+    const focusedControl = container.current?.querySelector('[data-cell-controls]:focus-within');
+    if (
+      (focusedControl !== undefined && focusedControl !== null) ||
+      (recordingIdentity !== undefined && Reflect.get(window, PAGE_RECORDER) !== undefined)
+    ) {
+      setHasIntent(true);
+    }
+  }, [recordingIdentity]);
+  const shouldStart = record === undefined || !checkHasDeferredEngine(source) || hasIntent;
+  const activation: 'automatic' | 'held' = shouldStart ? 'automatic' : 'held';
+  return {
+    container,
+    activation,
+    requestedCell,
+    prepare,
+    requestCell: (name: string): void => {
+      setHasIntent(true);
+      setRequestedCell({name});
+    },
+    prepareControl: (event: SyntheticEvent): void => {
+      if (event.target instanceof Element && event.target.closest('[data-cell-controls]') !== null) {
+        preparation.onFocus?.();
+      }
+    }
+  };
+}
+
+/** @sideEffect Starts admission once wanted, and again for each replacement runtime frame. */
+function useStartReader(
+  frameKey: number,
+  activation: 'automatic' | 'held',
+  requestedCell: {readonly name: string} | undefined,
+  run: (asked: 'near' | 'all', cellName?: string) => Promise<void>
+) {
+  const start = useEffectEvent(
+    () => void run(requestedCell === undefined ? 'near' : 'all', requestedCell?.name)
+  );
+  useEffect(() => {
+    if (activation === 'automatic') {
+      start();
+    }
+  }, [frameKey, activation, requestedCell]);
 }
 
 /** @sideEffect Captures one immutable record and its figure reader for the session. */
@@ -434,6 +506,16 @@ function useRecordedFigures({
 /*
  * Helpers.
  */
+
+/** Recorded Python and SQL stay painted until a control needs their engines, including imported code. */
+function checkHasDeferredEngine(source: NotebookReaderSource): boolean {
+  return (
+    source.page.cells.some(cell => cell.language === 'py' || cell.language === 'sql') ||
+    source.program.imports?.notebooks.some(notebook =>
+      notebook.cells.some(cell => cell.language === 'python' || cell.language === 'sql')
+    ) === true
+  );
+}
 
 /** A replacement runtime must finish admission before its cells can be reached. */
 function readAdmittedRun(run: ReaderRun | undefined, frameKey: number): number | undefined {
@@ -528,4 +610,48 @@ function reachAdmittedCell(
     return;
   }
   admission.runtime.startCells(admission.reach(cellName));
+}
+
+function checkHasCompleteRecord(record: RecordedViewSnapshot | undefined): boolean {
+  return (
+    record !== undefined &&
+    record.omitted.length === 0 &&
+    (record.unfinishedOutputs === undefined || record.unfinishedOutputs.length === 0)
+  );
+}
+
+function checkHasLiveOnlyFigure(run: NotebookRun): boolean {
+  for (const cell of run.cells.values()) {
+    const figure = readFigure(cell.display);
+    if (figure !== undefined && checkShouldAwaitLive(figure, 'matching')) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function withLiveFigureFallback(
+  load: LoadRecordedFigure | undefined,
+  prepare: () => void
+): LoadRecordedFigure | undefined {
+  if (load === undefined) {
+    return undefined;
+  }
+  return async hash => {
+    const figure = await load(hash);
+    if (figure === undefined) {
+      prepare();
+    }
+    return figure;
+  };
+}
+
+function readPassiveRecord(
+  record: RecordedViewSnapshot | undefined,
+  run: NotebookRun | undefined
+): RecordedViewSnapshot | undefined {
+  if (!checkHasCompleteRecord(record) || run === undefined || checkHasLiveOnlyFigure(run)) {
+    return undefined;
+  }
+  return record;
 }

@@ -368,6 +368,14 @@ The recorded first view loads no run-admission or control-restoration code. The 
 code during asynchronous run preparation. A replacement runtime admits its own run before visible
 cells start, so retry preserves controls without leaving native views blank.
 
+A complete recorded reader containing Python or SQL, including imported notebooks, keeps its sandbox unopened
+until a reader points at, focuses or touches a control, moves an input, or requests a run. Idle
+hydration and visibility alone do not start those engines. The reader remembers cells already reached,
+so focusing a distant input does not leave their results behind when the first run starts. Early moves
+queue through the existing control handoff, with pending feedback on results rather than controls. A
+recorder's window marker still admits every cell automatically. Missing, unreadable or incomplete records
+run on reach to obtain their results, including outputs whose network dependencies cannot be saved.
+
 To store a prepared reader, write it with `writeReaderBuild` from `@typerionlabs/editor/schemas`,
 which holds the notebook as its file text, and read it back with `readReaderBuild`, given the reviewed
 file text. It answers `read`, `newer` or `malformed`, never throws, and refuses a build of any other

@@ -86,9 +86,11 @@ export function NotebookArticle({
 
   useEffect(() => {
     const article = root.current;
-    if (article === null || runtime.runId === undefined) {
+    if (article === null) {
       return;
     }
+    // Keep cells a recorded reader saw before its first live run.
+    const reachedBeforeRun = readReachedBeforeRun(admission.current, runtime.runs, runtime.runtimeKey);
     if (
       admission.current.runs !== runtime.runs ||
       admission.current.runtimeKey !== runtime.runtimeKey ||
@@ -103,7 +105,7 @@ export function NotebookArticle({
     }
     const owner = admission.current;
     const pending = new AbortController();
-    const observer = createNearScreenObserver(article.ownerDocument, section => {
+    const reach = (section: Element): void => {
       if (pending.signal.aborted) {
         return;
       }
@@ -113,13 +115,22 @@ export function NotebookArticle({
         return;
       }
       owner.reached.add(id);
-      reachCell(name);
-    });
+      if (runtime.runId !== undefined) {
+        reachCell(name);
+      }
+    };
+    const observer = createNearScreenObserver(article.ownerDocument, reach);
     for (const section of article.querySelectorAll<HTMLElement>(
       '[data-reader-section]:not([data-reader-hidden="true"])'
     )) {
       const id = section.getAttribute('data-reader-id');
-      if (id !== null && !owner.reached.has(id)) {
+      if (id === null) {
+        continue;
+      }
+      if (reachedBeforeRun?.has(id)) {
+        reach(section);
+      }
+      if (!owner.reached.has(id)) {
         observer.observe(section);
       }
     }
@@ -223,6 +234,19 @@ export function NotebookArticle({
       />
     </article>
   );
+}
+
+function readReachedBeforeRun(
+  previous: Pick<ReaderRuntime, 'runs' | 'runtimeKey' | 'runId'> & {
+    readonly reached: ReadonlySet<string>;
+  },
+  runs: ReaderRuntime['runs'],
+  runtimeKey: ReaderRuntime['runtimeKey']
+): ReadonlySet<string> | undefined {
+  if (previous.runId !== undefined || previous.runs !== runs || previous.runtimeKey !== runtimeKey) {
+    return undefined;
+  }
+  return previous.reached;
 }
 
 /**
