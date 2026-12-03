@@ -189,7 +189,11 @@ function recordAnnouncements(): string[] {
   const observer = new MutationObserver(records => {
     for (const record of records) {
       for (const node of record.addedNodes) {
-        if (node instanceof HTMLElement && node.closest(LIVE_REGION) !== null && node.textContent !== '') {
+        if (
+          node instanceof HTMLElement &&
+          node.parentElement?.matches(`${LIVE_REGION} > [role="log"]`) === true &&
+          node.textContent !== ''
+        ) {
           spoken.push(node.textContent ?? '');
         }
       }
