@@ -327,15 +327,7 @@ function ReaderSession({
   };
   return (
     <div className={readerColumn}>
-      <div className={pageBody({region: 'heading'})}>
-        <PageHeading
-          title={source.page.title}
-          lede={source.page.summary}
-          lines="fields"
-          ledeWidth="full"
-          level={headingLevel}
-        />
-      </div>
+      <ReaderHeading page={source.page} level={headingLevel} />
       <NotebookArticle
         cells={cells}
         text={lookups.text}
@@ -349,6 +341,26 @@ function ReaderSession({
         linkedDefinition={linkedDefinition}
       />
       <RuntimeFrame key={frameKey} ref={frameRef} />
+    </div>
+  );
+}
+
+function ReaderHeading({
+  page,
+  level
+}: {
+  readonly page: NotebookReaderSource['page'];
+  readonly level: 1 | 2 | 3 | 4 | 5 | 6 | undefined;
+}) {
+  return (
+    <div className={pageBody({region: 'heading'})}>
+      <PageHeading
+        title={page.title}
+        lede={page.summary}
+        lines={page.summary === '' ? 'text' : 'fields'}
+        ledeWidth="full"
+        level={level}
+      />
     </div>
   );
 }
