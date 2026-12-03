@@ -14,5 +14,5 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Unfocused: Story = {};
+export const Unfocused: Story = {parameters: {controls: {disable: true}}};
 export const Focused: Story = {play: focusForTooltip};
