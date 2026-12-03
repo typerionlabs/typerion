@@ -15,14 +15,14 @@ test('a draft server-renders its cells as plain code, so the first paint shows t
 
   expect(html).toContain('aria-label="Source of cell area"');
   expect(html).toContain('export const area = Math.PI * radius ** 2;');
-  expect(html).toContain('aria-label="Run cell circle, loading"');
   expect(html.match(/<main(?:\s|>)/g)).toHaveLength(1);
 });
 
 test('run controls wait for the runtime in the server render', () => {
   const html = renderDraftPage();
 
-  expect(readButtonTag(html, 'aria-label="Run cell circle, loading"')).toContain('disabled');
+  expect(readButtonTag(html, 'aria-label="Run cell circle"')).toContain('disabled');
+  expect(readButtonTag(html, 'aria-label="Run cell circle"')).toContain('aria-busy="true"');
   expect(readButtonTag(html, 'aria-label="Run all, loading"')).toContain('disabled');
   const titleMenu = readButtonTag(html, 'aria-label="Circle"');
   expect(titleMenu).toMatch(/\baria-haspopup="(?:true|menu)"/);

@@ -87,7 +87,6 @@ export const LoadingPreview: Story = {
     await openPreview();
     const button = within(document.body).getByRole('button', {name: 'Restore this version'});
     await expect(button).toBeDisabled();
-    await expect(button.closest('footer')).toHaveAttribute('aria-busy', 'false');
   }
 };
 export const UnavailablePreview: Story = {
@@ -334,5 +333,5 @@ async function restorePreview() {
   const button = within(document.body).getByRole('button', {name: 'Restore this version'});
   await waitFor(() => expect(button).toBeEnabled());
   await userEvent.click(button);
-  await expect(button.closest('footer')).toHaveAttribute('aria-busy', 'true');
+  await expect(button).toHaveAttribute('aria-disabled', 'true');
 }
