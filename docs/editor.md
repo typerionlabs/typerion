@@ -184,6 +184,10 @@ Replaying the reader's root bootstrap during hydration preserves an app page's a
 Phones always start with their temporary drawer closed. Theme stays in the top bar, and page actions
 fold into More actions when the bar narrows.
 
+The host's draft panel stays selected when another notebook opens. Its contents belong to the new
+draft. Explicitly closing it clears that selection. Dependencies remain notebook-specific, and
+History keeps its existing notebook-bound selection.
+
 Local app errors render inside the existing route shell, keeping one sidebar and its actions usable.
 Only an error boundary replacing the shell renders a new shell around the error page.
 
