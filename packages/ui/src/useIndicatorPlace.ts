@@ -47,7 +47,8 @@ export function useIndicatorPlace(
           {
             transform: `translate(${(before.left - after.left) / zoom}px, ${(before.bottom - after.bottom) / zoom}px) scaleX(${before.width / after.width})`
           },
-          {transform: 'none'}
+          // Match transform functions: WebKit can roll back the last frame of a `none` endpoint.
+          {transform: 'translate(0px, 0px) scaleX(1)'}
         ],
         {
           duration: Number.parseFloat(style.transitionDuration) * 1000,

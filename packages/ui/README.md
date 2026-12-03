@@ -40,6 +40,8 @@ solid inset `focusRing`.
 After hydration, one decorative selection underline slides with `durations.short` (150 ms) and the
 `out` easing. Reduced motion jumps immediately. The selection underline uses an `accent` border,
 which maps to a system color under forced colors.
+The animated endpoint is an explicit identity transform with matching functions. A `none` endpoint
+caused a last-frame rollback in WebKit even while the animation clock advanced normally.
 
 Each panel takes its own content height, so switching tabs can move the next cell. The bar keeps its
 box throughout the underline's motion. Tabs wrap when space runs out and retain 44 px touch targets
