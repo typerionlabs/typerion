@@ -384,6 +384,8 @@ own width. Only the destination owns live frame addresses and accepts size repor
 for drawings that can move the viewport. Distant and reader-hidden outputs keep their lazy admission.
 The preparing presentation is transparent and inert rather than visibility-hidden, so its canvas
 animation callbacks can finish before it becomes interactive.
+A frame receives its address only after its sandbox document loads, so origin checks never target
+its initial `about:blank` document.
 Size reports name their allocated viewport width, including any scrollbar gutter. A frame ignores a
 report from an obsolete width, so even its first accepted measurement fits the destination's reserved box.
 

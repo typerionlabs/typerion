@@ -330,6 +330,7 @@ function useViewSurfaceFrame(
   onHeight: (key: number, height: number, accessibleName: string | undefined) => void
 ) {
   const frameRef = useRef<HTMLIFrameElement>(null);
+  const hasLoaded = useRef(false);
   const isDestination = useIsDrawingDestination();
   const reportHeight = useEffectEvent((key: number, height: number, name: string | undefined) => {
     if (isDestination) {
@@ -342,6 +343,7 @@ function useViewSurfaceFrame(
       throw new Error('A view rendered without its frame.');
     }
     const theme = readFrameTheme();
+    hasLoaded.current = false;
     frame.src = computeFrameUrl('view', sandboxOrigin, {appOrigin: window.location.origin, theme});
     return listenForFrameHeight(frame, sandboxOrigin, (reported, {accessibleName}) =>
       reportHeight(surface.key, reported, accessibleName)
@@ -362,11 +364,19 @@ function useViewSurfaceFrame(
     if (frame === null) {
       throw new Error('A view rendered without its frame.');
     }
-    addressViewFrame(
-      frame,
-      sandboxOrigin,
-      isDestination && phase !== 'previous' ? surface.cellName : undefined
-    );
+    const address = (): void => {
+      hasLoaded.current = true;
+      addressViewFrame(
+        frame,
+        sandboxOrigin,
+        isDestination && phase !== 'previous' ? surface.cellName : undefined
+      );
+    };
+    frame.addEventListener('load', address);
+    if (hasLoaded.current) {
+      address();
+    }
+    return () => frame.removeEventListener('load', address);
   }, [isDestination, phase, sandboxOrigin, surface.cellName]);
   return {frameRef, isRetired: phase === 'previous' || !isDestination};
 }
