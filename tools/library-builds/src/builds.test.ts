@@ -65,6 +65,15 @@ describe('checking a library record against its page', () => {
     );
   });
 
+  test('a saved native picture measured with other frames fails rather than silently disappearing', async () => {
+    const record = await readSampleRecord('examples', 'checkout');
+    const stored = {...record.stored, frameCssHash: 'c'.repeat(64)};
+
+    await expect(checkLibraryRecord('examples', 'checkout', {...record, stored})).rejects.toThrow(
+      /saved pictures.*register.*other frames/
+    );
+  });
+
   test('a record of other source fails', async () => {
     const record = await readSampleRecord();
     const stored = {...record.stored, notebookHash: 'c'.repeat(64)};
@@ -121,10 +130,23 @@ async function checkLibraryRecord(
   const {snapshot, frames} = await readRecordedView(
     record.stored,
     {...recording, ...computeRecordingCells(source)},
-    record.readFigure
+    record.readFigure,
+    'by-hash'
   ).catch((error: unknown) => {
     throw new Error(`${workspace}/${name}'s record is out of date. ${RERECORD}`, {cause: error});
   });
+  const stalePictures = [...snapshot.cells].flatMap(([cellName, cell]) => {
+    if (cell.status !== 'finished' || cell.display?.kind !== 'figure') {
+      return [];
+    }
+    const eligibility = cell.display.native?.eligibility;
+    return eligibility?.isEligible === false && eligibility.reason === 'drawing-mismatch' ? [cellName] : [];
+  });
+  if (stalePictures.length > 0) {
+    throw new Error(
+      `${workspace}/${name}'s saved pictures ${stalePictures.join(', ')} were captured with other frames. ${RERECORD}`
+    );
+  }
   for (const hash of listWholeTables(snapshot)) {
     const table = await readLibraryRecordedTable(workspace, name, hash);
     expect(table, `${workspace}/${name}'s table ${hash} is missing. ${RERECORD}`).toBeDefined();
@@ -134,13 +156,16 @@ async function checkLibraryRecord(
 }
 
 /** The sample's record as the library keeps it, its manifest as a plain object to copy. */
-async function readSampleRecord(): Promise<{
+async function readSampleRecord(
+  workspace = SAMPLE.workspace,
+  name = SAMPLE.name
+): Promise<{
   readonly stored: Readonly<Record<string, unknown>>;
   readonly readFigure: (hash: string) => Promise<string | undefined>;
 }> {
-  const record = await readLibraryRecord(SAMPLE.workspace, SAMPLE.name);
+  const record = await readLibraryRecord(workspace, name);
   if (record === undefined) {
-    throw new Error(`${SAMPLE.workspace}/${SAMPLE.name} has no record. ${RERECORD}`);
+    throw new Error(`${workspace}/${name} has no record. ${RERECORD}`);
   }
   return {...record, stored: record.stored as Readonly<Record<string, unknown>>};
 }

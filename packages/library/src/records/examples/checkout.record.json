@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "1f0eb178474a1be9422a878e9c43def53801538913c5168178441dddf5ec0d4c",
-  "frameCssHash": "2f84e3577c4087274ceac4327ec0ac3886e6a24cc3757fa6b08391cc73232177",
+  "frameCssHash": "d05dd624d6d96807a0f4cd90abf6a703e517afd15e8045da2b5e73ea62f77413",
   "cells": [
     [
       "line",
@@ -123,12 +123,12 @@
               }
             ],
             "appearances": {
-              "light": "b063819349f4145a15b918f1412e7ddc1e63dc40bfeeba612ad5aaf9681430aa",
-              "dark": "6c2310dbf93748d47a50b557068daf9f19f59c7e2a5482e541010bb78a4ab86a",
-              "more-light": "b063819349f4145a15b918f1412e7ddc1e63dc40bfeeba612ad5aaf9681430aa",
-              "more-dark": "6c2310dbf93748d47a50b557068daf9f19f59c7e2a5482e541010bb78a4ab86a",
-              "forced-light": "de9f153714dd1c55dffdb073033990d25816f5cb2a988f6499e7ac430114f55b",
-              "forced-dark": "a6d688453cf6471c3cef8c54cbdebca6af6ee38775359cc2f20391f10d9cbc5f"
+              "light": "b09096eb080d88b6040440152091e2cb502cbe36076afcd2c9d476cb58a3ccf2",
+              "dark": "d609bc849eceb7d382e1c29af8b5f8233c2780ee9b35b61080293ad111b8a448",
+              "more-light": "b09096eb080d88b6040440152091e2cb502cbe36076afcd2c9d476cb58a3ccf2",
+              "more-dark": "d609bc849eceb7d382e1c29af8b5f8233c2780ee9b35b61080293ad111b8a448",
+              "forced-light": "a59c29410ef1526c3f1e209983b1ceaf78548d4356deaa3c2c68b97f3f4b1c78",
+              "forced-dark": "630fdad5a7ca95e272c73085b31d651b09030219a5e06d75cf1f6efa6446ddf5"
             },
             "eligibility": {
               "isEligible": true,
@@ -155,7 +155,7 @@
             }
           },
           "image": {
-            "hash": "d5830af6232c245aee5e084254cc4d6524113d174615312083bafe6580e32e74",
+            "hash": "17672559da748bcc6e0884c7e7e24a3e1d3116a610b317cb142003c00ea31a82",
             "description": "Average minutes in line against customers arriving per hour, for the cashiers working, with a dashed line at the chosen number of customers"
           }
         }

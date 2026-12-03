@@ -221,6 +221,11 @@ and library versions. Formatting includes locale and timezone: a fixed-width loc
 still move its ticks between readers. An explicit UTC scale removes that dependency.
 The guard does not infer those identities or turn matching samples into a proof of arbitrary code.
 
+The library build's record test reads native pictures through the reader's `by-hash` admission path.
+It fails when a committed picture becomes `drawing-mismatch` against the built runtime, naming the
+notebook and cells to recapture with `records:write`. Height-only records may still report older
+frames without failing. A renderer update must recapture affected pictures before it lands.
+
 Vega-Lite and Altair records now use this contract. The recorder retains the actual renderer's SVG,
 embeds its used shipped faces, and checks all 102 width/appearance combinations before admitting a
 first drawing. Fixed authored widths can qualify. Container sizing, responsive legends, compositions,
