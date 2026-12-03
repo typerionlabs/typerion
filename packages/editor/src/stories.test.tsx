@@ -74,6 +74,7 @@ for (const [path, storyModule] of Object.entries(STORY_MODULES)) {
           await emulateMedia(features);
           const screen = await render(<Story />);
           await Story.play?.({canvasElement: screen.container});
+          await expect.element(page.getByRole('log').getByRole('img')).not.toBeInTheDocument();
 
           const results = await axe.run(document.body);
 
