@@ -306,29 +306,25 @@ function recordFormulaFrames(faces: readonly FormulaFace[]): void {
   }
   const browser = window as FormulaFrameWindow;
   browser.formulaFrames = [];
-  const checkHasLoaded = (): boolean =>
-    faces.every(({family, style, weight}) =>
-      [...document.fonts].some(
-        face =>
-          face.family === family && face.style === style && face.weight === weight && face.status === 'loaded'
-      )
-    );
   const record = (hasLoaded: boolean): void => {
     const formulas = [...document.querySelectorAll('.katex')];
-    if (formulas.length > 0) {
-      browser.formulaFrames?.push(
-        formulas
-          .map(
-            formula => `${formula.getBoundingClientRect().width}x${formula.getBoundingClientRect().height}`
-          )
-          .join(' ')
-      );
+    const geometry = formulas
+      .map(formula => `${formula.getBoundingClientRect().width}x${formula.getBoundingClientRect().height}`)
+      .join(' ');
+    const availableFaces = [...document.fonts];
+    const formulaFaces = faces.map(({family, style, weight}) =>
+      availableFaces.find(face => face.family === family && face.style === style && face.weight === weight)
+    );
+    // A blocking face reserves fallback metrics while its glyphs remain invisible.
+    const hasBlockedFace = formulaFaces.some(face => face?.display === 'block' && face.status === 'loading');
+    if (formulas.length > 0 && !hasBlockedFace) {
+      browser.formulaFrames?.push(geometry);
     }
     if (hasLoaded && formulas.length > 0) {
       browser.formulaFrames?.push('done');
       return;
     }
-    const isLoaded = checkHasLoaded();
+    const isLoaded = formulaFaces.every(face => face?.status === 'loaded');
     requestAnimationFrame(() => record(isLoaded));
   };
   requestAnimationFrame(() => record(false));

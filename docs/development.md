@@ -241,6 +241,8 @@ The reader's recording regression checks that a figure draw failure remains a fa
 error string, without pinning the message's wording or punctuation.
 Reader-island fixtures record in Chromium, matching the publishing recorder, then exercise the saved
 page in each target engine. Firefox and WebKit reader checks do not run the recorder in those engines.
+Formula paint checks respect a face's `font-display: block` period. Its fallback boxes have geometry,
+but its glyphs are not painted.
 `CellEditor.browser.test.tsx`, `lib/nearScreen.test.ts` and `NotebookArticle.browser.test.tsx` also run
 in WebKit for deferred editor focus and near-screen admission.
 `matplotlibChart.test.ts` skips WebKit on Linux because Matplotlib's native libraries intermittently
