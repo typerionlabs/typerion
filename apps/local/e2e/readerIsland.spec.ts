@@ -1,3 +1,4 @@
+import {chromium} from '@playwright/test';
 import type {Browser, BrowserContext, Locator, Page, Route} from '@playwright/test';
 import {cacheTestAssets} from '@typerionlabs/config/testAssets';
 import {recordPage} from '@typerionlabs/run/record';
@@ -159,10 +160,19 @@ let recordFiles: ReadonlyMap<string, string> = new Map();
 
 test.beforeAll(async ({browser}) => {
   test.setTimeout(LANGUAGE_LOAD_MS + RECORD_TIMEOUT_MS);
-  const painted = await paintIslandPage(browser);
-  islandDocument = painted.document;
-  islandHtml = painted.html;
-  recordFiles = painted.files;
+  // Every reader project consumes a Chromium-produced record, as published readers do.
+  const shouldLaunchRecorder = browser.browserType().name() !== 'chromium';
+  const recorder = shouldLaunchRecorder ? await chromium.launch({channel: 'chromium'}) : browser;
+  try {
+    const painted = await paintIslandPage(recorder);
+    islandDocument = painted.document;
+    islandHtml = painted.html;
+    recordFiles = painted.files;
+  } finally {
+    if (shouldLaunchRecorder) {
+      await recorder.close();
+    }
+  }
 });
 
 test('with scripts off, the island is the whole notebook as its record paints it', async ({browser}) => {
@@ -575,6 +585,9 @@ type PaintWindow = Window & {
  * @sideEffect Grants `context` the reach.
  */
 async function allowLocalNetwork(context: BrowserContext): Promise<void> {
+  if (context.browser()?.browserType().name() !== 'chromium') {
+    return;
+  }
   await context.grantPermissions(['local-network-access'], {origin: BASE_URL});
 }
 
