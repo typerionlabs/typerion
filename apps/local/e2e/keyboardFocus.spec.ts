@@ -76,7 +76,9 @@ test('Shift+Enter advances to code and adds a focused empty cell after the last 
   ).toContainText('3');
   await expect(page.getByRole('article', {name: /^Cell /})).toHaveCount(3);
   await choosePreview(page);
-  await expect(page.locator('[data-cell="cell-1"]')).toHaveText('');
+  await expect(
+    page.getByRole('list', {name: 'Notebook cells', exact: true}).locator('[data-cell="cell-1"]')
+  ).toHaveText('');
 });
 
 test('Shift+Enter adds an empty SQL cell in the same language without visible Preview content', async ({
@@ -103,8 +105,11 @@ summary: ""
   await expect(added.locator('header')).toContainText('SQL');
   await expect(added.locator('header')).toContainText('Ran in');
   await choosePreview(page);
-  await expect(page.locator('[data-cell="cell-1"]')).toHaveText('');
-  await expect(page.locator('[data-cell="cell-1"]')).toHaveJSProperty('clientHeight', 0);
+  const previewCell = page
+    .getByRole('list', {name: 'Notebook cells', exact: true})
+    .locator('[data-cell="cell-1"]');
+  await expect(previewCell).toHaveText('');
+  await expect(previewCell).toHaveJSProperty('clientHeight', 0);
 });
 
 test('keyboard-only visitors can find and leave panels, modes, dialogs and cell editors', async ({page}) => {

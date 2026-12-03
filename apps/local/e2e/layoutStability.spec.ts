@@ -450,8 +450,9 @@ test('Preview starts controls and a small table at the card padding without chan
   await expect(editedTable).toBeVisible();
   const editBox = await editedTable.boundingBox();
   await choosePreview(page);
-  const prose = page.locator('#cell-intro [data-text-prose] p');
-  const controls = page.locator('#cell-contribution [data-cell-controls]');
+  const article = page.getByRole('list', {name: 'Notebook cells', exact: true});
+  const prose = article.locator('[data-cell="intro"] [data-text-prose] p');
+  const controls = article.locator('[data-cell="contribution"] [data-cell-controls]');
   const table = editedTable.locator('table').locator('..');
   await expect(prose).toBeVisible();
   // Each cell is a card in the code column, with its sections' content at its padding.
