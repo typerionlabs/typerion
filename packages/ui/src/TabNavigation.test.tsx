@@ -13,6 +13,9 @@ const LINKS = [
   {href: '/files', label: 'Write a file'},
   {href: '/account', label: 'Connect your account'}
 ];
+const CPU_SLOWDOWN = 6;
+const REST_FRAMES = 12;
+const FRAME_TOLERANCE_PX = 0.05;
 const properties = [
   'color',
   'backgroundImage',
@@ -162,3 +165,71 @@ test('a route change slides the existing underline and reduced motion jumps', as
     0
   );
 });
+
+test('selection slides only once across rerenders and never reverses its painted edges', async () => {
+  await cdp().send('Emulation.setCPUThrottlingRate', {rate: CPU_SLOWDOWN});
+  onTestFinished(async () => {
+    await cdp().send('Emulation.setCPUThrottlingRate', {rate: 1});
+  });
+  const links = [
+    {href: '/', label: 'Try it'},
+    {href: '/examples', label: 'Examples'},
+    {href: '/constants', label: 'Constants'}
+  ];
+  const screen = await render(<TabNavigation label="Pages" links={links} currentHref="/examples" />);
+  await document.fonts.ready;
+  const navigation = screen.getByRole('navigation').element();
+  for (const href of ['/constants', '/', '/examples']) {
+    const motions = new Set<Animation>();
+    const read = () => {
+      const indicator = [...navigation.querySelectorAll('[data-tab-indicator]')].find(
+        element => getComputedStyle(element).visibility === 'visible'
+      )!;
+      const {left, width} = indicator.getBoundingClientRect();
+      for (const animation of indicator.getAnimations()) {
+        if (
+          animation.effect instanceof KeyframeEffect &&
+          animation.effect.getKeyframes().some(frame => frame.transform !== undefined)
+        ) {
+          motions.add(animation);
+        }
+      }
+      return {left, width};
+    };
+    const first = read();
+    const frames = sampleSelection(navigation, href, read);
+    await screen.rerender(<TabNavigation label="Pages" links={links} currentHref={href} />);
+    await screen.rerender(<TabNavigation label="Pages" links={[...links]} currentHref={href} />);
+    const samples = [first, ...(await frames)];
+    const last = samples.at(-1)!;
+    expect(motions.size).toBe(1);
+    for (const dimension of ['left', 'width'] as const) {
+      const direction = Math.sign(last[dimension] - first[dimension]);
+      for (const [index, frame] of samples.entries()) {
+        const previous = samples[Math.max(0, index - 1)]![dimension];
+        expect((frame[dimension] - previous) * direction).toBeGreaterThanOrEqual(-FRAME_TOLERANCE_PX);
+      }
+    }
+    const target = navigation.querySelector('[aria-current="page"]')!.getBoundingClientRect();
+    expect(last.left).toBeCloseTo(target.left, 1);
+    expect(last.width).toBeCloseTo(target.width, 1);
+  }
+});
+
+/**
+ * @sideEffect Samples each paint until the route has no motion for a full transition's worth of frames.
+ */
+async function sampleSelection<Value>(
+  navigation: Element,
+  href: string,
+  read: () => Value,
+  resting = 0
+): Promise<Value[]> {
+  await new Promise(requestAnimationFrame);
+  const value = read();
+  const isResting =
+    navigation.querySelector('[aria-current="page"]')!.getAttribute('href') === href &&
+    navigation.getAnimations({subtree: true}).length === 0;
+  const rest = isResting ? resting + 1 : 0;
+  return rest === REST_FRAMES ? [value] : [value, ...(await sampleSelection(navigation, href, read, rest))];
+}
