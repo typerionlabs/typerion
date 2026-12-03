@@ -10,6 +10,12 @@ hydration cannot add rows or stretch an earlier card when its taller neighbour a
 The sizing frames contain no links, images or live regions. `cardPair` matches two `card.min` widths
 and `cardGrid.gap`. Keep that threshold aligned when changing those tokens.
 
+## Streamed slider headers
+
+`Slider` and `RangeSlider` reveal their header once their native range input has been parsed.
+The input follows the complete header, so a streamed value never paints alone and jumps left when
+Reset arrives. CSS owns this guard, including with scripts disabled.
+
 ## Storybook examples
 
 Give each interaction or lifecycle state its own story. Keep look and size comparisons together,
