@@ -49,6 +49,10 @@ Closing a `Sheet` lets the page receive its next swipe while the exit slide fini
 content is inert during exit, so late autofocus cannot take focus from someone typing on the page.
 The existing edge slide is preserved, including its reduced-motion path.
 
+The scroll guard follows a finger through native pointer cancellation and retains a completed
+offscreen gesture until React Aria requests the close, even when `scrollend` arrives first.
+Programmatic scrolls still restore the open sheet to its edge.
+
 ## Side panels
 
 `SidePanel` docks below the app's `pageBar` and reaches the viewport's bottom. Its fullscreen story
