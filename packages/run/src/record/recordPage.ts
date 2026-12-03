@@ -554,7 +554,6 @@ async function addRecordedImages(
       name => (window as unknown as RecorderWindow)[name]?.pictureSource,
       PAGE_RECORDER
     );
-    const admission = computePictureEligibility(source);
     const pictureBudget: PictureBudget = {
       bytes: 0,
       hashes: new Set(),
@@ -587,7 +586,8 @@ async function addRecordedImages(
               const mode = IMAGE_MODES.find(mode => mode.name === appearance)!;
               return paintFigureFrame(painter, frameUrl, drawing, width, mode, frameMode);
             },
-            admission
+            computePictureEligibility(source, {cellName: name, drawingKind: drawing.kind}),
+            'all'
           );
           updated.set(name, {
             ...cell,

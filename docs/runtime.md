@@ -216,9 +216,17 @@ remote drawing data, local-time axes, expressions, image marks, custom fonts and
 remain pending. The current portable-font admission is deliberately limited to basic Latin text.
 
 Fixed SVG pictures from Matplotlib, R and image outputs also require conservatively recognized
-deterministic notebook code. That source classifier does not gate declarative Vega-Lite and Altair
-figures, whose captured specs and rendered geometry have their own admission checks. An unrelated
-simulation or SQL cell must not reject a fixed declarative chart such as checkout's opening figure.
+deterministic notebook code. Declarative Vega-Lite and Altair figures otherwise use their captured
+specs and rendered geometry as their admission proof. An unrelated simulation or SQL cell must not
+reject a fixed declarative chart such as checkout's opening figure.
+
+A declarative figure fed by SQL also checks its transitive runtime inputs. Type-only imports do not
+count. A single `SELECT` over earlier recorded cells can qualify when its calls are known pure and
+its parameters come from recorded inputs. Network-fed tables, clocks, RNG, sampling, temporal context,
+additional statements and unknown SQL stay pending. An input change drops the picture immediately,
+using the same recorded-input invalidation as other figures. Fixed layout, drawn-content proofs and
+picture byte limits still apply. A responsive chart needs an authored fixed width before it can
+qualify.
 
 `@typerionlabs/run/native-drawing` exposes the same capture and its first/live/settled proofs for
 record-asset regeneration. Use the workspace source loader or the existing bundled record writer when

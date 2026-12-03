@@ -408,7 +408,7 @@
             },
             "eligibility": {
               "isEligible": false,
-              "reason": "responsive-layout"
+              "reason": "unverified-execution"
             }
           }
         }
@@ -501,7 +501,7 @@
             },
             "eligibility": {
               "isEligible": false,
-              "reason": "responsive-layout"
+              "reason": "unverified-execution"
             }
           }
         }
