@@ -972,10 +972,6 @@ function setVisible(cellName: string, isVisible: boolean): void {
 function applyCellVisibility(cellName: string, visibility: 'visible' | 'hidden'): void {
   readVisible(cellName).set(visibility === 'visible');
   viewByCell.get(cellName)?.element.toggleAttribute('data-view-hidden', visibility === 'hidden');
-  const owner = runByCell.get(cellName);
-  if (owner !== undefined) {
-    packageGlobals.setVisibility(owner.scope.addDisposer, visibility);
-  }
   if (visibility === 'hidden') {
     hiddenCells.add(cellName);
     return;
@@ -3774,7 +3770,6 @@ function createCellRun(
   });
   const scope = createRunScope(state);
   const {effect: runEffect, addDisposer, stopEffects} = scope;
-  packageGlobals.setVisibility(addDisposer, hiddenCells.has(cellName) ? 'hidden' : 'visible');
   const controls = createRunControls(cellName, language);
   const placer =
     importedFrom === undefined
