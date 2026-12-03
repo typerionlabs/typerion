@@ -331,7 +331,7 @@ function computeFold(actionCount: number, modes: PageModes | undefined): Fold {
   if (actionCount === 0 && modes === undefined) {
     return 'none';
   }
-  return actionCount >= WIDE_ACTION_COUNT ? 'wide' : 'normal';
+  return actionCount + (modes?.hiddenActionCount ?? 0) >= WIDE_ACTION_COUNT ? 'wide' : 'normal';
 }
 
 /** The mode a menu's choice picked, from React Aria's selection. */
