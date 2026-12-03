@@ -3,7 +3,7 @@ import {readNativeNotebookSpecifier, readPythonExports} from '@typerionlabs/form
 import {STANDARD_PYTHON_MODULES} from '@typerionlabs/python/stdlib';
 
 import {askPythonLanguage, askPythonSymbol} from '#/pythonChecker/pythonLanguage.ts';
-import {computePythonProject, PYTHON_TYPE_CODE_PREFIX, REVEAL_PATH} from '#/pythonChecker/pythonProject.ts';
+import {computePythonProject, REVEAL_PATH} from '#/pythonChecker/pythonProject.ts';
 import type {PythonProject} from '#/pythonChecker/pythonProject.ts';
 import {findPythonImporters} from '#/pythonChecker/pythonSymbols.ts';
 import {createTypedDictReader} from '#/pythonChecker/pythonTypedDicts.ts';
@@ -14,6 +14,7 @@ import {
   consumePythonRange,
   withPythonWorkspace
 } from '#/pythonChecker/pythonWorkspace.ts';
+import {PYTHON_TYPE_CODE_PREFIX} from '#/runProblems.ts';
 import {describeComputedPythonShares, describeUnsharedValue} from '#/shareHints.ts';
 import type {ProblemFix, SourceProblem} from '#/types/compile.ts';
 import type {CellSpan} from '#/types/language.ts';

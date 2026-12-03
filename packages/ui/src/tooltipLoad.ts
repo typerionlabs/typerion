@@ -11,11 +11,11 @@ import type {TooltipPopup} from '#/TooltipPopup.tsx';
  * Constants.
  */
 
-/**
- * Under about 150 ms a passing pointer opens tooltips,
- * and over about 250 ms a deliberate hover feels broken.
- */
-export const TOOLTIP_DELAY_MS = 200;
+/** A normal click passes before a resting pointer asks for the control's name. */
+export const TOOLTIP_DELAY_MS = 300;
+
+/** A short gap between neighboring controls keeps their shared hover sequence open. */
+export const TOOLTIP_CLOSE_DELAY_MS = 200;
 
 /** The page's one load, shared by every tooltip and toggletip on it. */
 const popupLoad: {popup: typeof TooltipPopup | undefined; pending: Promise<void> | undefined} = {

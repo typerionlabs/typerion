@@ -1,5 +1,5 @@
 import {QueryClient} from '@tanstack/react-query';
-import {laptopGlyph} from '@typerionlabs/ui';
+import {windowGlyph} from '@typerionlabs/ui';
 import {lazy} from 'react';
 import {renderToString} from 'react-dom/server';
 import {beforeAll, expect, onTestFinished, test, vi} from 'vitest';
@@ -258,8 +258,8 @@ test.each(['default', 'grouped'] as const)(
           ? [
               {
                 key: 'local',
-                label: 'Local notebooks',
-                glyph: laptopGlyph,
+                label: 'Browser',
+                glyph: windowGlyph,
                 info: 'Kept only in this browser.',
                 store,
                 edit: base.paths.edit,

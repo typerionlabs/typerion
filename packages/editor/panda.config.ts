@@ -12,6 +12,9 @@ export default defineConfig({
   outdir: 'styled-system',
   globalCss: {
     'html[data-sidebar-drawer]': {overflow: 'hidden'},
+    'html[data-sidebar="open"]:has(#notebooks-sidebar)': {
+      sidebar: {'--main-area-start': 'var(--sidebar-width, token(sizes.sidebar))'}
+    },
     // Static prose styles stay in CSS rather than every reader's JavaScript class list.
     '[data-text-prose]': {
       color: 'text',
@@ -195,7 +198,7 @@ export default defineConfig({
             detail: {value: '{spacing.1.6}'}
           },
           floating: {
-            center: {value: '{spacing.pct50}'},
+            center: {value: '{spacing.floating.mainCenter}'},
             edge: {value: '{spacing.3}'},
             window: {value: '{spacing.6}'},
             block: {value: '{spacing.1.4}'},

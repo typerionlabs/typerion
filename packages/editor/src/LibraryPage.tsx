@@ -1,8 +1,10 @@
 import type {SourceRecord} from '@typerionlabs/format/references';
+import type {SandboxSeparation} from '@typerionlabs/runtime';
 import type {RecordedViewSnapshot} from '@typerionlabs/runtime/recording';
 import {AlertNotice, downloadGlyph, renameGlyph} from '@typerionlabs/ui';
 import type {ReactNode} from 'react';
 
+import {useApp} from '#/AppProvider.tsx';
 import {ConstantsArticle} from '#/ConstantsArticle.tsx';
 import type {ConstantEntry} from '#/ConstantsArticle.tsx';
 import {CopyProblem, useNotebookCopy} from '#/EditCopyButton.tsx';
@@ -125,6 +127,7 @@ function NotebookPage({
   readonly recordedFigureImageURL: ((hash: string) => string | undefined) | undefined;
   readonly linkedDefinition: LinkedDefinition | undefined;
 }) {
+  const {host} = useApp();
   const copying = useNotebookCopy(article.text, captureCopyTarget);
   // The article's file as published, which a reader can keep or open elsewhere without a copy.
   const download = (): void => {
@@ -152,6 +155,7 @@ function NotebookPage({
       <ArticleReading
         reading={article.reading}
         sandboxOrigin={sandboxOrigin}
+        separation={host.sandboxSeparation}
         readRecordedTable={readRecordedTable}
         readRecordedFigure={readRecordedFigure}
         recordedFigureImageURL={recordedFigureImageURL}
@@ -168,6 +172,7 @@ function NotebookPage({
 export function ArticleReading({
   reading,
   sandboxOrigin,
+  separation,
   readRecordedTable,
   readRecordedFigure,
   recordedFigureImageURL,
@@ -175,6 +180,7 @@ export function ArticleReading({
 }: {
   readonly reading: ReaderBuildReading;
   readonly sandboxOrigin: string;
+  readonly separation?: SandboxSeparation;
   readonly readRecordedTable?: ReadRecordedTable;
   readonly readRecordedFigure?: ReadRecordedFigure;
   readonly recordedFigureImageURL?: (hash: string) => string | undefined;
@@ -193,6 +199,7 @@ export function ArticleReading({
     <NotebookReader
       source={source}
       sandboxOrigin={sandboxOrigin}
+      separation={separation}
       recordingIdentity={recording === undefined ? undefined : {...recording, cellNames}}
       record={readRecord(record)}
       readRecordedTable={readRecordedTable}

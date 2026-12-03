@@ -99,6 +99,7 @@ export function computeFigure(
       sandboxOrigin={sandboxOrigin}
       figure={figure}
       sizing={run.sizing?.display}
+      recordedInputs={run.hasRecordedResult && run.outdated !== undefined ? 'changed' : 'matching'}
       control={chartControl}
       onQuery={tables.onQueryTable}
       onControlChange={tables.onControlChange}

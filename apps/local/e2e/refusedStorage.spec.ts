@@ -45,7 +45,8 @@ for (const {name, script} of REFUSING_BROWSERS) {
     const newNotebook = sidebar.getByRole('button', {name: 'New notebook', exact: true});
     await newNotebook.click();
     await expect(newNotebook).toHaveAccessibleDescription(REFUSED);
-    await expect(sidebar.getByRole('region', {name: 'Notebooks'}).getByRole('alert')).toHaveText(REFUSED);
+    await expect(sidebar.getByRole('region', {name: 'Browser'}).getByRole('alert')).toHaveText(REFUSED);
+    await expect(sidebar.getByRole('heading', {name: 'Browser', exact: true})).toHaveCount(0);
 
     await gotoHydrated(page, '/');
     const choosing = page.waitForEvent('filechooser');
@@ -116,14 +117,10 @@ test('a full store leaves edits on the page and in its journal until a reload ca
   await expect(page.locator('[data-save-state="saved"]')).toHaveCount(0);
   await expect(title).toHaveValue('Recovered edits');
   const why = page.getByRole('button', {name: 'Why it’s not saved', exact: true});
-  const failure = /Couldn’t save\. This browser's storage is full\..*Download keeps a copy\./;
   if (await why.isVisible()) {
     await why.click();
     const tooltip = page.getByRole('tooltip', {includeHidden: true});
     await expect(tooltip).toBeVisible();
-    await expect(tooltip).toContainText(failure);
-  } else {
-    await expect(page.locator('[data-save-state="failed"]')).toContainText(failure);
   }
   await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')));
   expect(

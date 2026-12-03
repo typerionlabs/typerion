@@ -139,28 +139,6 @@ export const buttonRecipe = defineRecipe({
     _disabled: {opacity: 'disabled', bgImage: 'none', _highContrast: {color: 'text.disabled'}},
     // Still working on its last press, so the pointer says to wait rather than that nothing would happen.
     '&[data-pending]': {cursor: 'progress', opacity: 'disabled'},
-    // The pending veil leaves the label's flex items in the button's own row.
-    '& > [data-button-content]': {display: 'contents'},
-    '& [data-button-label]': {
-      display: 'inline-flex',
-      // A block text button keeps the line's height instead of adding an inline baseline gap.
-      verticalAlign: 'top',
-      alignItems: 'center',
-      justifyContent: 'inherit',
-      gap: 'inherit',
-      minWidth: 'none',
-      '&[aria-hidden=true]': {visibility: 'hidden'}
-    },
-    '& > [data-button-labels]': {
-      display: 'grid',
-      minWidth: 'none',
-      gap: 'inherit',
-      '& > [data-button-label]': {gridArea: '1 / 1'}
-    },
-    '&[data-pending] > :is([data-button-content], [data-button-labels], svg), &[data-pending] > [data-button-content] > *':
-      {
-        animation: 'ty-disappear token(durations.0) linear token(durations.appearDelay) forwards'
-      },
     _moreContrast: {borderWidth: 'control.more'},
     // A finger's reach on a coarse pointer.
     _pointerCoarse: {minHeight: 'touchTarget'}
@@ -201,7 +179,6 @@ export const buttonRecipe = defineRecipe({
       // Its look is a compound below, since it overrides what every size sets.
       chip: {},
       text: {},
-      disclosureRow: {},
       infoTip: {
         color: 'text.muted',
         backgroundColor: 'transparent',
@@ -276,7 +253,7 @@ export const buttonRecipe = defineRecipe({
         overflow: 'hidden',
         whiteSpace: 'nowrap',
         // Clip only across the row, so the control's tight leading never cuts accented letters or descenders.
-        '& > :not(svg), & [data-button-label] > :not(svg), & [data-button-content] > :not(svg)': {
+        '& > :not(svg)': {
           minWidth: '0',
           overflowX: 'clip',
           overflowY: 'visible',
@@ -345,23 +322,6 @@ export const buttonRecipe = defineRecipe({
       css: {color: 'onAccent', backgroundColor: 'danger', ...DISABLED_FILL}
     },
     {variant: 'quiet', tone: 'danger', css: {borderColor: 'transparent'}},
-    {
-      variant: 'disclosureRow',
-      // Bleed into the column's gutter so the contents keep the prose's alignment.
-      css: {
-        display: 'flex',
-        justifyContent: 'flex-start',
-        fontWeight: 'sectionHeading',
-        width: 'calc(100% + token(spacing.row.inline) * 2)',
-        maxWidth: 'initial',
-        marginInline: '-row.inline',
-        paddingInline: 'row.inline',
-        borderWidth: '0',
-        borderRadius: 'row',
-        backgroundColor: 'transparent',
-        _moreContrast: {borderWidth: '0'}
-      }
-    },
     {
       variant: 'text',
       // The line's own box and type at any size, so pressable words take no more room than plain ones.

@@ -183,6 +183,37 @@ export const cloudOffGlyph: Glyph = (
   </>
 );
 
+/** Nucleo core's `window`. */
+export const windowGlyph: Glyph = (
+  <>
+    <line
+      x1="2"
+      y1="10"
+      x2="22"
+      y2="10"
+      fill="none"
+      stroke="currentColor"
+      strokeMiterlimit="10"
+      strokeWidth="2"
+    />
+    <rect
+      x="2"
+      y="4"
+      width="20"
+      height="16"
+      rx="2"
+      ry="2"
+      fill="none"
+      stroke="currentColor"
+      strokeLinecap="square"
+      strokeMiterlimit="10"
+      strokeWidth="2"
+    />
+    <circle cx="5" cy="7" r="1" fill="currentColor" strokeWidth="0" />
+    <circle cx="8" cy="7" r="1" fill="currentColor" strokeWidth="0" />
+  </>
+);
+
 /** Nucleo Sharp's `copy`. */
 export const copyGlyph: Glyph = (
   <>

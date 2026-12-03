@@ -17,7 +17,7 @@ const APPEAR = 'ty-appear token(durations.0) linear token(durations.appearDelay)
  */
 export const spinnerRecipe = defineSlotRecipe({
   className: 'spinner',
-  slots: ['spinner', 'label', 'indicator', 'button', 'navigation'],
+  slots: ['spinner', 'label', 'indicator', 'button', 'buttonGlyph', 'navigation'],
   base: {
     spinner: {
       opacity: '0',
@@ -54,8 +54,8 @@ export const spinnerRecipe = defineSlotRecipe({
     navigation: {
       position: 'fixed',
       bottom: 'page',
-      insetInline: 'page',
-      marginInline: 'auto',
+      left: 'floating.mainCenter',
+      transform: 'translateX(-50%)',
       width: 'fit-content',
       maxWidth: 'readableColumn',
       zIndex: 'statusBar.message',
@@ -77,12 +77,13 @@ export const spinnerRecipe = defineSlotRecipe({
         fontSize: 'control'
       }
     },
+    buttonGlyph: {
+      animation: 'ty-disappear token(durations.0) linear token(durations.appearDelay) forwards'
+    },
     button: {
-      position: 'absolute',
-      inset: 'none',
-      display: 'grid',
-      placeItems: 'center',
-      pointerEvents: 'none'
+      transformOrigin: 'center',
+      pointerEvents: 'none',
+      _motionReduce: {animation: APPEAR}
     }
   }
 });

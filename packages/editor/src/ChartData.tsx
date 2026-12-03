@@ -55,6 +55,7 @@ export function ChartData({
   sandboxOrigin,
   figure,
   sizing,
+  recordedInputs = 'matching',
   control,
   onQuery,
   onControlChange,
@@ -66,6 +67,7 @@ export function ChartData({
   /** The figure, or a recorded one deferred, whose data shows here while its drawing loads. */
   figure: FigureValue | DeferredFigure;
   sizing?: FrameSizing | undefined;
+  recordedInputs?: 'matching' | 'changed';
   control: Extract<ControlDescriptor, {kind: 'chartPick'}> | undefined;
   onQuery: (cellName: string, query: TableQuery) => Promise<TablePage | undefined>;
   onControlChange: (controlId: number, value: ControlValue) => void;
@@ -103,6 +105,7 @@ export function ChartData({
         sandboxOrigin={sandboxOrigin}
         display={figure}
         sizing={sizing}
+        recordedInputs={recordedInputs}
         picking={picking}
         onRedrawChart={onRedrawChart}
         onLoadFigure={onLoadFigure}

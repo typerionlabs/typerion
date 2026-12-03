@@ -34,12 +34,12 @@ export {AlertDialog, Dialog} from '#/Dialog.tsx';
 export type {AlertDialogProps, DialogProps} from '#/Dialog.tsx';
 export {DisclosureButton} from '#/DisclosureButton.tsx';
 export type {DisclosureButtonProps} from '#/DisclosureButton.tsx';
-export {DisclosureRow} from '#/DisclosureRow.tsx';
-export type {DisclosureRowProps} from '#/DisclosureRow.tsx';
+export {ToggleGroup} from '#/ToggleGroup.tsx';
+export type {ToggleGroupProps} from '#/ToggleGroup.tsx';
 export {EARLY_INPUT_SCRIPT} from '#/earlyInput.ts';
 export {ExactNumberField} from '#/ExactNumberField.tsx';
 export type {ChosenFile, FileCount} from '#/fileChoice.ts';
-export {EarlyButton, EARLY_PRESS_OWNER_ATTRIBUTE} from '#/EarlyButton.tsx';
+export {EarlyButton, EARLY_PRESS_OWNER_ATTRIBUTE, forwardEarlyPress} from '#/EarlyButton.tsx';
 export {FileButton} from '#/FileButton.tsx';
 export type {FileButtonProps} from '#/FileButton.tsx';
 export {FileField} from '#/FileField.tsx';
@@ -106,7 +106,8 @@ export {
   shieldGlyph,
   signOutGlyph,
   unpublishGlyph,
-  userGlyph
+  userGlyph,
+  windowGlyph
 } from '#/deferredGlyphs.tsx';
 export {blueskyGlyph, hackerNewsGlyph, redditGlyph, xLogoGlyph} from '#/socialGlyphs.tsx';
 export {HYDRATING_ATTRIBUTE} from '#/hydratingMark.ts';
@@ -169,6 +170,7 @@ export {IconSegmentedControl} from '#/IconSegmentedControl.tsx';
 export type {IconSegmentedControlProps} from '#/IconSegmentedControl.tsx';
 export {Sheet} from '#/Sheet.tsx';
 export type {SheetProps} from '#/Sheet.tsx';
+export {useDialogPresence} from '#/useDialogPresence.ts';
 export {SidePanel, useIsSidePanelSheet} from '#/SidePanel.tsx';
 export type {SidePanelProps} from '#/SidePanel.tsx';
 export {Skeleton} from '#/Skeleton.tsx';

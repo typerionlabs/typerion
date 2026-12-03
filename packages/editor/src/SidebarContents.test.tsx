@@ -37,6 +37,23 @@ const DOUBLE_CLICK_GAP_MS = 150;
 
 beforeEach(resetBrowserStore);
 
+test('the sidebar logo resolves home at activation while keeping its native address', async () => {
+  await prepareSidebar();
+  const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const destination = {href: '/examples'};
+  const host = {...base, paths: {...base.paths, resolveHome: () => destination.href}};
+  const screen = await render(<Route host={host} />);
+  const logo = screen.getByRole('link', {name: 'Typerion', exact: true});
+  await expect.element(logo).toHaveAttribute('href', '/');
+  await logo.click();
+  await expect.element(screen.getByRole('heading', {name: '/examples', exact: true})).toBeVisible();
+  destination.href = '/constants';
+  logo.element().focus();
+  await userEvent.keyboard('{Enter}');
+  await expect.element(screen.getByRole('heading', {name: '/constants', exact: true})).toBeVisible();
+  await expect.element(logo).toHaveAttribute('href', '/');
+});
+
 test('Escape returns keyboard focus to a grouped row menu whose idle control is hidden', async () => {
   await prepareSidebar();
   const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
@@ -791,6 +808,58 @@ test('an empty hidden group stays hidden after its live list loads', async () =>
   await vi.waitFor(() => expect(list).toHaveBeenCalled());
   expect(document.querySelector('section[hidden]')).not.toBeNull();
 });
+
+test.each([
+  {listing: 'unknown', presentation: 'inline'},
+  {listing: 'unknown', presentation: 'glyph'},
+  {listing: 'known-empty', presentation: 'glyph'}
+] as const)(
+  'the $listing group keeps its $presentation error without a visible empty heading',
+  async ({listing, presentation}) => {
+    await prepareSidebar();
+    const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+    const message = 'The notebook list could not be read.';
+    const listeners = new Set<() => void>();
+    const store = {
+      ...base.store,
+      readKeptList: () => [],
+      subscribe: (notify: () => void) => {
+        listeners.add(notify);
+        return () => listeners.delete(notify);
+      },
+      list: async () => {
+        throw new StoreRefusal(message);
+      }
+    };
+    const host: EditorHost = {
+      ...base,
+      notebookGroups: [
+        {
+          key: 'kept',
+          label: 'Kept',
+          store,
+          edit: base.paths.edit,
+          ownerKey: undefined,
+          hideWhenEmpty: true,
+          initialNotebooks: listing === 'known-empty' ? [] : undefined,
+          listFailure:
+            presentation === 'glyph' ? error => ({glyph: cloudOffGlyph, message: error.message}) : undefined
+        }
+      ]
+    };
+    const screen = await render(<Route host={host} />);
+    if (listing === 'known-empty') {
+      for (const notify of listeners) {
+        notify();
+      }
+    }
+    const region = screen.getByRole('region', {name: 'Kept', exact: true});
+    const problem =
+      presentation === 'glyph' ? region.getByRole('button', {name: message}) : region.getByRole('alert');
+    await expect.element(problem).toBeVisible();
+    await expect.element(region.getByRole('heading')).not.toBeInTheDocument();
+  }
+);
 
 test.each(['light', 'dark'])('the selected row answers hover without changing its box in %s', async theme => {
   await prepareSidebar();

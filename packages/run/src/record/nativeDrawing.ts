@@ -16,6 +16,13 @@ import type {Frame, Page} from 'playwright-core';
  * Types.
  */
 
+export type FigurePaintMode = 'replace' | 'reuse';
+
+export type RecordedPicture = {
+  readonly native: RecordedNativeDrawing;
+  readonly image: {readonly hash: string; readonly description: string} | undefined;
+};
+
 type Appearance = (typeof RECORDED_DRAWING_APPEARANCES)[number];
 type NativeCapture = {
   readonly markup: string;
@@ -23,6 +30,21 @@ type NativeCapture = {
   readonly height: number;
   readonly weights: readonly ('400' | '600')[];
   readonly hasUnsupportedFont: boolean;
+  readonly hasFixedViewport: boolean;
+  readonly hasExternalResources: boolean;
+};
+
+type CapturedAppearance = {
+  readonly appearance: Appearance;
+  readonly capture: NativeCapture;
+  readonly description: string;
+  readonly markup: string;
+  readonly hash: string;
+  readonly faces: readonly {
+    readonly family: typeof CHART_FONT_FAMILY;
+    readonly weight: '400' | '600';
+    readonly hash: string;
+  }[];
 };
 
 /*
@@ -33,33 +55,38 @@ const CAPTURE_WIDTH = 1000;
 const COMPOSITIONS = ['facet', 'repeat', 'concat', 'hconcat', 'vconcat'] as const;
 const EXPRESSION_FIELDS = ['expr', 'signal', 'calculate', 'labelExpr'] as const;
 
+/** Saved pictures are optional, bounded additions to the original figure asset. */
+const MAX_PICTURE_BYTES = 256 * 1024;
+const RASTER_SCALE = 2;
+
 /*
  * Helpers.
  */
 
 /**
- * Records the renderer's SVG, never a reimplementation of Vega or Altair in the recorder.
+ * Records the renderer's SVG without reimplementing its layout.
  * @sideEffect Paints appearances, embeds shipped faces, and checks first/live/settled ink at every width.
  */
 export async function recordNativeDrawing(
   page: Page,
-  specJson: string,
+  specJson: string | undefined,
   assets: Map<string, string>,
   paint: (
     width: number,
-    appearance: (typeof RECORDED_DRAWING_APPEARANCES)[number]
-  ) => Promise<{readonly frame: Frame; readonly description: string}>
-): Promise<{
-  readonly native: RecordedNativeDrawing;
-  readonly image: {readonly hash: string; readonly description: string} | undefined;
-  readonly proofs: readonly DrawingProof[];
-}> {
+    appearance: (typeof RECORDED_DRAWING_APPEARANCES)[number],
+    frameMode: FigurePaintMode
+  ) => Promise<{readonly frame: Frame; readonly description: string}>,
+  admission:
+    | {readonly isEligible: true}
+    | Extract<RecordedNativeDrawing['eligibility'], {isEligible: false}> = {isEligible: true}
+): Promise<RecordedPicture & {readonly proofs: readonly DrawingProof[]}> {
   const preview = await (page.context().browser() ?? page.context()).newPage();
+  const captureAssets = specJson === undefined ? new Map<string, string>() : assets;
   try {
     const captures = await RECORDED_DRAWING_APPEARANCES.reduce(
       async (previous, appearance) => {
         const completed = await previous;
-        const {frame, description} = await paint(CAPTURE_WIDTH, appearance);
+        const {frame, description} = await paint(CAPTURE_WIDTH, appearance, 'replace');
         const capture = await frame.evaluate(readNativeSvg, CHART_FONT_FAMILY);
         const faces = await Promise.all(
           capture.weights.map(async weight => {
@@ -91,28 +118,13 @@ export async function recordNativeDrawing(
           )
           .join('');
         const markup = capture.markup.replace('>', `><style>${fontCss}</style>`);
-        const hash = await storeDrawing(assets, markup);
+        const hash = await storeDrawing(captureAssets, markup);
         return [...completed, {appearance, capture, description, markup, hash, faces}];
       },
-      Promise.resolve(
-        [] as readonly {
-          readonly appearance: Appearance;
-          readonly capture: NativeCapture;
-          readonly description: string;
-          readonly markup: string;
-          readonly hash: string;
-          readonly faces: readonly {
-            readonly family: typeof CHART_FONT_FAMILY;
-            readonly weight: '400' | '600';
-            readonly hash: string;
-          }[];
-        }[]
-      )
+      Promise.resolve([] as readonly CapturedAppearance[])
     );
     const base = captures[0]!;
-    const layout = captures.some(({capture}) => capture.hasUnsupportedFont)
-      ? 'unsupported-font'
-      : classifyDrawing(JSON.parse(specJson));
+    const layout = computeNativeLayout(captures, specJson, admission);
     const markup =
       layout === 'intrinsic-svg' ? await computeAppearanceMarkup(page, captures, base.capture) : undefined;
     const proofs =
@@ -120,10 +132,18 @@ export async function recordNativeDrawing(
         ? await captures.reduce(
             async (previous, {appearance}) => {
               const completed = await previous;
+              if (specJson === undefined) {
+                // Keep the fixed SVG's renderer rather than bootstrapping it for every width.
+                await paint(CAPTURE_WIDTH, appearance, 'replace');
+              }
               const appearanceProofs = await RECORDED_DRAWING_WIDTHS.reduce(
                 async (previous, width) => {
                   const completed = await previous;
-                  const {frame} = await paint(width, appearance);
+                  const {frame} = await paint(
+                    width,
+                    appearance,
+                    specJson === undefined ? 'reuse' : 'replace'
+                  );
                   const live = await readDrawnContent(frame);
                   await frame.evaluate(
                     () =>
@@ -152,9 +172,18 @@ export async function recordNativeDrawing(
             Promise.resolve([] as readonly DrawingProof[])
           )
         : [];
-    const eligibility = computeDrawingEligibility(layout, proofs);
+    const verified = computeDrawingEligibility(layout, proofs);
+    const picture =
+      verified.isEligible && markup !== undefined
+        ? await choosePicture(page, captures, base.capture, markup, specJson)
+        : undefined;
+    const eligibility =
+      verified.isEligible && picture === undefined
+        ? {isEligible: false as const, reason: 'byte-budget' as const}
+        : verified;
     const native: RecordedNativeDrawing = {
       version: 1,
+      layout: specJson === undefined && base.capture.hasFixedViewport ? 'fixed' : undefined,
       envelope: {
         padding: FIGURE_PADDING,
         align: 'center',
@@ -170,22 +199,108 @@ export async function recordNativeDrawing(
             .map(face => [face.weight, {family: face.family, weight: face.weight, hash: face.hash}])
         ).values()
       ],
-      appearances: Object.fromEntries(
-        captures.map(capture => [capture.appearance, capture.hash])
-      ) as RecordedNativeDrawing['appearances'],
+      appearances:
+        specJson === undefined
+          ? undefined
+          : (Object.fromEntries(
+              captures.map(capture => [capture.appearance, capture.hash])
+            ) as RecordedNativeDrawing['appearances']),
       eligibility
     };
-    if (!eligibility.isEligible) {
+    if (!eligibility.isEligible || picture === undefined) {
       return {native, image: undefined, proofs};
     }
+    const hash = await storeDrawing(assets, picture);
     return {
-      native,
-      image: {hash: await storeDrawing(assets, markup!), description: base.description},
+      native: {
+        ...native,
+        appearances:
+          native.appearances ??
+          (Object.fromEntries(
+            RECORDED_DRAWING_APPEARANCES.map(appearance => [appearance, hash])
+          ) as RecordedNativeDrawing['appearances'])
+      },
+      image: {hash, description: base.description},
       proofs
     };
   } finally {
     await preview.close();
   }
+}
+
+function computeNativeLayout(
+  captures: readonly CapturedAppearance[],
+  specJson: string | undefined,
+  admission: {readonly isEligible: true} | Extract<RecordedNativeDrawing['eligibility'], {isEligible: false}>
+): DrawingLayout {
+  if (!admission.isEligible) {
+    return admission.reason === 'drawing-mismatch' ? 'unsupported-drawing' : admission.reason;
+  }
+  if (captures.some(({capture}) => capture.hasExternalResources)) {
+    return 'live-data';
+  }
+  if (specJson === undefined && captures.some(({capture}) => !capture.hasFixedViewport)) {
+    return 'unsupported-drawing';
+  }
+  if (captures.some(({capture}) => capture.hasUnsupportedFont)) {
+    return 'unsupported-font';
+  }
+  return specJson === undefined ? 'intrinsic-svg' : classifyDrawing(JSON.parse(specJson));
+}
+
+/** @sideEffect Rasterizes the verified drawing at two pixels per CSS pixel when that saves bytes. */
+async function choosePicture(
+  page: Page,
+  captures: readonly CapturedAppearance[],
+  capture: NativeCapture,
+  vector: string,
+  specJson: string | undefined
+): Promise<string | undefined> {
+  if (specJson !== undefined) {
+    return vector;
+  }
+  const rasterized = new Map<string, string>();
+  for (const {hash, markup, appearance} of captures) {
+    if (rasterized.has(hash)) {
+      continue;
+    }
+    await page.emulateMedia({
+      colorScheme: appearance.endsWith('dark') ? 'dark' : 'light',
+      contrast: appearance.startsWith('more-') ? 'more' : 'no-preference',
+      forcedColors: appearance.startsWith('forced-') ? 'active' : 'none'
+    });
+    const png = await page.evaluate(
+      async ({markup, width, height, scale}) => {
+        const image = new Image();
+        image.src = `data:image/svg+xml,${encodeURIComponent(markup)}`;
+        await image.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.ceil(width * scale);
+        canvas.height = Math.ceil(height * scale);
+        const context = canvas.getContext('2d');
+        if (context === null) {
+          throw new Error('The picture recorder could not open its raster surface.');
+        }
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        return canvas.toDataURL('image/png');
+      },
+      {...capture, markup, scale: RASTER_SCALE}
+    );
+    rasterized.set(
+      hash,
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${capture.width}" height="${capture.height}" viewBox="0 0 ${capture.width} ${capture.height}"><image width="100%" height="100%" href="${png}"/></svg>`
+    );
+  }
+  const raster = await computeAppearanceMarkup(
+    page,
+    captures.map(item => ({
+      ...item,
+      markup: rasterized.get(item.hash)!
+    })),
+    capture
+  );
+  const picture = Buffer.byteLength(vector) <= Buffer.byteLength(raster) ? vector : raster;
+  return Buffer.byteLength(picture) <= MAX_PICTURE_BYTES ? picture : undefined;
 }
 
 /** Classifies declarative, self-contained fixed layouts for the drawn-content guard. */
@@ -279,12 +394,41 @@ function readNativeSvg(fontFamily: string): NativeCapture {
       faces[index]!.family !== fontFamily || /[^\u0020-\u007e]/u.test(element.textContent ?? '')
   );
   const weights = [...new Set(faces.filter(face => face.family === fontFamily).map(face => face.weight))];
+  const clone = svg.cloneNode(true) as SVGSVGElement;
+  const style = getComputedStyle(svg);
+  clone.style.color = style.color;
+  clone.style.setProperty('--paper', style.getPropertyValue('--paper'));
+  clone.style.forcedColorAdjust = 'none';
+  const box = svg.getBoundingClientRect();
+  const width = svg.width.baseVal.value;
+  const height = svg.height.baseVal.value;
+  const localReference = /^(?:#|data:)/i;
+  const hasExternalResources =
+    Array.from(svg.querySelectorAll('*')).some(element => {
+      const href = element.getAttribute('href') ?? element.getAttribute('xlink:href');
+      return href !== null && !localReference.test(href.trim());
+    }) ||
+    Array.from(svg.outerHTML.matchAll(/url\(([^)]*)\)|@import\b/gi)).some(match => {
+      if (match[1] === undefined) {
+        return true;
+      }
+      const reference = match[1].trim().replace(/^['"]|['"]$/g, '');
+      return !localReference.test(reference);
+    });
+  const hasFixedViewport =
+    width > 0 &&
+    height > 0 &&
+    svg.width.baseVal.unitType !== SVGLength.SVG_LENGTHTYPE_PERCENTAGE &&
+    svg.height.baseVal.unitType !== SVGLength.SVG_LENGTHTYPE_PERCENTAGE &&
+    !/@media|@container|animation|transition/i.test(svg.outerHTML);
   return {
-    markup: new XMLSerializer().serializeToString(svg),
-    width: svg.width.baseVal.value,
-    height: svg.height.baseVal.value,
+    markup: new XMLSerializer().serializeToString(clone),
+    width: width > 0 ? width : box.width,
+    height: height > 0 ? height : box.height,
     weights,
-    hasUnsupportedFont
+    hasUnsupportedFont,
+    hasFixedViewport,
+    hasExternalResources
   };
 }
 

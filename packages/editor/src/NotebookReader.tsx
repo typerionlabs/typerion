@@ -13,6 +13,7 @@ import {NEWER_PAGE, READER_PAGE_VERSION, UNREADABLE_PAGE} from '#/readerPage.ts'
 import {openReaderRecording} from '#/readerRecording.ts';
 import {createRecordedFigureLoader} from '#/recordedFigures.ts';
 import type {ReadRecordedFigure} from '#/recordedFigures.ts';
+import {sizeRecordedImages} from '#/recordedImages.ts';
 import {readRecordedRun} from '#/recordedRun.ts';
 import {createRecordedTableQuery} from '#/recordedTables.ts';
 import type {ReadRecordedTable} from '#/recordedTables.ts';
@@ -185,7 +186,7 @@ function ReaderSession({
   readonly runtimeFilesOrigin: string | undefined;
 }) {
   useEffect(watchControlAnchors, []);
-  const lookups = readReaderLookups(source);
+  const lookups = readReaderLookups(source, record?.images);
   const {recordedRun, loadRecordedFigure} = useRecordedFigures({
     record,
     sources: lookups.sources,
@@ -240,7 +241,7 @@ function ReaderSession({
     // A recording runs every cell rather than waiting for cells to be reached.
     const identity =
       recordingIdentity === undefined ? undefined : {...recordingIdentity, ...computeRecordingCells(source)};
-    const recording = await openReaderRecording(identity);
+    const recording = await openReaderRecording(identity, source);
     const admission = recording === undefined ? asked : 'all';
     await session.runningRecord.prepareRun(admission === 'all' ? 'every cell' : 'automatic');
     const holdRuns = await loadRunHolds(session.runningRecord.readFrozenCells);
@@ -297,7 +298,7 @@ function ReaderSession({
     onStopCell,
     onControlChange: (cellName, controlId, value) => {
       onControlChange(cellName, controlId, value);
-      noteMove();
+      noteMove(cellName);
       // A reader who moved a control has reached its cell, wherever the cell sits on the page.
       reachAdmittedCell(admitted.current, runtimeRef.current, cellName);
     },
@@ -306,12 +307,12 @@ function ReaderSession({
     onInspectValue: inspectValue,
     onPickRows: (cellName, rowIds) => {
       const outcome = onPickRows(cellName, rowIds);
-      noteMove();
+      noteMove(cellName);
       return outcome;
     },
     onMatchRows: (cellName, match) => {
       const outcome = onMatchRows(cellName, match);
-      noteMove();
+      noteMove(cellName);
       return outcome;
     },
     onRetry: () => void restartRuntime(),
@@ -420,10 +421,22 @@ function readAdmittedRun(run: ReaderRun | undefined, frameKey: number): number |
   return run?.frameKey === frameKey ? run.runId : undefined;
 }
 
-function readReaderLookups({program, text, sources, problems}: NotebookReaderSource): ReaderLookups {
+function readReaderLookups(
+  {program, text, sources, problems}: NotebookReaderSource,
+  images: RecordedViewSnapshot['images']
+): ReaderLookups {
   return {
     text: {
-      templates: readMap(text.templates),
+      templates: new Map(
+        Object.entries(text.templates).map(([name, template]) => [
+          name,
+          {
+            ...template,
+            html: sizeRecordedImages(template.html, images),
+            notes: template.notes.map(note => ({...note, html: sizeRecordedImages(note.html, images)}))
+          }
+        ])
+      ),
       notebook: {...text.notebook, marks: readTextMarks(text.notebook.marks)}
     },
     problems: readMap(problems),

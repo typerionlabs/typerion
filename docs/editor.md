@@ -5,6 +5,10 @@ Contributor reference for the behavior of the current implementation. For notebo
 `NotebookReader` accepts `headingLevel` for a notebook embedded under a host's section heading.
 The default stays `h1`. Embedded titles use the smaller shared heading style, on the server and live.
 
+Recorded value inspection joins reader hydration before it commits, rather than replacing values
+with a local loading fallback. Live-only results keep that boundary. Server values and cell nodes
+stay in place while the inspector's code loads.
+
 Visible read-view source uses `CellLanguageLabel`, shared with Edit, for its abbreviation and tooltip.
 The reader's badge is decorative because the code group's accessible name already gives its language.
 The current reader renders the label in its server HTML, including when results come from an older
@@ -13,6 +17,10 @@ The label hangs above the card, outside the code's clip. Its top and side border
 frame tokens and meet its top edge with square joins. Cells with visible source reserve extra space
 above the card in CSS, shared by server paint, reader islands and live pages, including older records.
 Fragment scrolling leaves room for the badge below the page bar.
+
+Hosts may supply `EditorHost.paths.resolveHome` to choose the sidebar logo's destination at ordinary
+activation, including Enter. Its rendered `href` stays `paths.home`, as do native new-tab visits.
+Direct home navigation and other home links never call the resolver.
 
 ## Keyboard shortcuts
 
@@ -124,6 +132,11 @@ After a source edit, quick fixes disappear from both surfaces until a fresh chec
 Source-location buttons include their visible line and column in their accessible name.
 Missing HTML views use the same remedy during checking and running.
 
+`checkStopsRun` in the compiler owns the execution decision. Placed cell diagnostics retain it as
+`isRunStopping` before dropping compiler-only display codes. Only run-stopping findings use error
+status styling or mark an output as needing errors fixed. Advisory findings remain visible to
+authors with a muted notice count. A failed execution still takes precedence over advice.
+
 Observable-style two-argument calls to the built-in `slider` remain type errors. The diagnostic shows
 `slider({min: 0, max: 100, value: 50})`. Its quick fix converts a two-item range and an options object
 only when the starting `value` is explicit and the rewrite preserves the authored options. It does not
@@ -139,6 +152,11 @@ Pending New and Open actions can change the page only while the route that start
 Drafts live in IndexedDB. A full or refusing browser reports failed opens and saves without replacing
 the saved copy. Failed saves leave edits on the page. Recovery journals remain until those edits save.
 Refused `localStorage` access does not fail an IndexedDB save.
+
+The local sidebar names its populated notebook section Browser, with Nucleo core's `window` outline
+glyph. Empty storage shows no section heading, while failed reads keep their error available.
+Cached browser rows and their heading paint together before hydration through the existing
+notebook-group snapshot.
 
 Storage failures replace Saved in the page bar and point to Download for a separate copy, without
 adding a notice above the notebook. Working storage shows no warning. Private windows cannot read
@@ -162,6 +180,10 @@ Only an error boundary replacing the shell renders a new shell around the error 
 
 `DeferredShell` accepts `prepareHost` for pending host-owned dialogs, including requests after mounting.
 It mounts the deferred host without opening the sidebar, changing geometry or waiting for idle time.
+
+`DeferredShell` also accepts request-rendered `sidebar` contents. It retains those contents until the
+live sidebar supplies its chrome. `AppShell` can render a `sidebarMount` inline when its target is
+absent, so a host server uses the same sidebar rather than a second markup implementation.
 
 The docked column remembers a width from 232 to 420 px, starting at 288 px. Its head script restores
 that width before first paint. `typerion:sidebar` accepts the old `open` and `closed` values at the
@@ -264,6 +286,21 @@ paint their drawing immediately in its intrinsic envelope. Ineligible native cha
 share a centered, muted spinner, delayed by `durations.appearDelay`. The existing status is named
 “Loading the view…” for assistive technology, with no visible text or additional live region.
 Their reservation remains in place when the result arrives.
+
+Matplotlib, base R and ggplot figures, and self-contained image outputs reserve their fixed device
+dimensions before hydration. The recorder chooses the smaller verified SVG or sharp 2× PNG, packaged
+for every appearance. Image markup is capped at 256 KiB per figure, with 2 MiB per page for unique
+optional image assets. A figure above either cap reserves the same envelope while its live renderer
+loads. The cap bounds the optional picture, not the original figure data needed by that renderer.
+Saved pictures require recorded inputs and known deterministic code throughout the notebook.
+Network data, clock or random reads, unknown effects and external notebook imports keep the pending
+state until a fresh run draws. Moving a control hides affected saved pictures immediately.
+Markdown images retain their original source with decoded width, height and a fixed aspect ratio, so
+loading the image cannot change its reserved box.
+
+A fixed-width recording keeps its certified intrinsic aspect ratio below its natural width, including
+when changed sandbox code prevents the saved picture from painting. Picture admission does not replace
+that proportional reservation with the full-width height. The live chart uses the same scaled box.
 Reduced motion keeps the same pending delay and a still spinner.
 An unknown figure keeps the same action row as it moves between live and deferred state.
 Legacy recorded figures still show a saved picture and its description, or a named stand-in with
@@ -380,8 +417,8 @@ reruns use the same flag when execution starts. Output stays mounted, without an
 dimming. After the existing 250 ms typing pause, the caption says “Code changed” or names the changed
 input, such as “days changed”. Several inputs use “days and 2 more changed”, counted once in notebook
 order, including changes through other inputs. A deleted input says “days removed”.
-A recorded page keeps each recorded result until its replacement arrives. Moving a control or picking
-rows marks dependent results without visible words while their automatic replacement waits for the
+A recorded page keeps each recorded result until its replacement arrives, except a saved figure whose
+inputs changed. Moving a control or picking rows marks dependent results without visible words while their automatic replacement waits for the
 engine, the reader to reach the cell, or execution. Their existing changed-input descriptions remain
 accessible, and the delayed sweep covers that entire pending interval. Unreachable runtimes and held
 cells keep their explanation and retry action. Code changes and removed inputs keep their words.

@@ -335,12 +335,16 @@ export const tokens = defineTokens({
     140: {value: '140ms'},
     150: {value: '150ms'},
     180: {value: '180ms'},
+    200: {value: '200ms'},
     800: {value: '800ms'},
     2000: {value: '2s'}
   },
   easings: {
     out: {value: 'ease-out'},
-    inOut: {value: 'ease-in-out'}
+    inOut: {value: 'ease-in-out'},
+    reveal: {value: 'cubic-bezier(0.1, 1.18, 0, 1)'},
+    tooltipScale: {value: 'cubic-bezier(0.32, 0.72, 0, 1)'},
+    dialog: {value: 'cubic-bezier(0.165, 0.84, 0.44, 1)'}
   },
   aspectRatios: {
     square: {value: '1 / 1'},
@@ -670,7 +674,11 @@ export const semanticTokens = defineSemanticTokens({
       gap: {value: '{spacing.2}'},
       titleGap: {value: '{spacing.1}'}
     },
-    floating: {gap: {value: '{spacing.2}'}},
+    floating: {
+      gap: {value: '{spacing.2}'},
+      // The shell supplies only a docked sidebar's width. Drawers and peeks leave the window's center.
+      mainCenter: {value: 'calc({spacing.pct50} + var(--main-area-start, 0px) / 2)'}
+    },
     control: {
       gap: {value: '{spacing.1.5}'},
       inline: {DEFAULT: {value: '{spacing.3}'}, sm: {value: '{spacing.2.4}'}},
@@ -898,6 +906,8 @@ export const semanticTokens = defineSemanticTokens({
     short: {value: computeMotion('{durations.150}')},
     peekFade: {value: computeMotion('{durations.140}')},
     slide: {value: computeMotion('{durations.180}')},
+    tooltip: {value: computeMotion('{durations.120}')},
+    dialog: {value: computeMotion('{durations.200}')},
     spin: {value: '{durations.800}'},
     pulse: {value: '{durations.2000}'},
     // How long a spinner or a busy dim waits, so a quick wait shows nothing.

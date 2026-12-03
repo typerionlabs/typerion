@@ -1,5 +1,7 @@
 import {defineSlotRecipe} from '@pandacss/dev';
 
+import {TOOLTIP_MOTION} from '#/theme/overlayMotion.ts';
+
 /**
  * A control's name or a toggletip's sentences, inverted from the page so it stands off whatever it covers.
  */
@@ -10,6 +12,7 @@ export const tooltipRecipe = defineSlotRecipe({
     // Hears the pointer and focus reach its control without a box of its own, so layout stays the control's.
     anchor: {display: 'contents'},
     tooltip: {
+      ...TOOLTIP_MOTION,
       paddingBlock: 'tooltip.block',
       paddingInline: 'tooltip.inline',
       fontFamily: 'body',

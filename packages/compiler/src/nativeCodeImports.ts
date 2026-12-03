@@ -4,6 +4,7 @@ import {listNativeImportedNames} from '@typerionlabs/format/cells';
 import type {PreparedNotebookImports} from '#/notebookImportBuild.ts';
 import {PROGRAM_ROOT} from '#/notebookProgram.ts';
 import type {NotebookProgram} from '#/notebookProgram.ts';
+import {CELL_CODE_IMPORT_CODE} from '#/runProblems.ts';
 import type {SourceProblem, TypeScriptDiagnostic} from '#/types/compile.ts';
 import type {NotebookImportAcquisition} from '#/types/notebookImports.ts';
 
@@ -40,9 +41,6 @@ export type NotebookCodeImports = {
 /*
  * Constants.
  */
-
-/** The code of a Python or R cell's import of code from a TypeScript cell of its own notebook. */
-export const CELL_CODE_IMPORT_CODE = 'typescript-cell-code-import';
 
 /**
  * Among the cells the program checks, but never a cell's own path, since a cell's name starts with a letter.

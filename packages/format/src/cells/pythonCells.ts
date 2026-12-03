@@ -29,6 +29,30 @@ export function listPythonExports(source: string): readonly string[] {
   return readPythonExports(source).names;
 }
 
+/** Sets can change iteration order with a Python process's hash seed. */
+export function checkHasPythonSets(source: string): boolean {
+  let hasSets = false;
+  parser.parse(source).iterate({
+    enter(node) {
+      if (hasSets) {
+        return false;
+      }
+      const callee = node.node.firstChild;
+      if (
+        node.name === 'SetExpression' ||
+        node.name === 'SetComprehensionExpression' ||
+        (node.name === 'CallExpression' &&
+          callee?.name === 'VariableName' &&
+          source.slice(callee.from, callee.to).normalize('NFKC') === 'set')
+      ) {
+        hasSets = true;
+        return false;
+      }
+    }
+  });
+  return hasSets;
+}
+
 /** The unique literal token for a shared name, when renaming it needs no computation. */
 export function findPythonExportName(source: string, name: string): {from: number; to: number} | undefined {
   const names = readExportNames(source)?.filter(entry => entry.name === name);

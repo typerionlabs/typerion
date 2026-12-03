@@ -29,6 +29,7 @@ test('a new notebook checks and runs a TypeScript cell in its sandbox, and a rel
 }, testInfo) => {
   await gotoHydrated(page, '/');
   const openingSidebar = await openSidebar(page);
+  await expect(openingSidebar.getByRole('heading', {name: 'Browser', exact: true})).toHaveCount(0);
   await openingSidebar.getByRole('button', {name: 'New notebook', exact: true}).click();
   await expect(page).toHaveURL(EDIT_PATH);
   const notebookId = EDIT_PATH.exec(page.url())?.[1];
@@ -66,6 +67,7 @@ test('a new notebook checks and runs a TypeScript cell in its sandbox, and a rel
     page.getByRole('status').filter({has: page.getByText(/^No type errors · \d+ ms$/)})
   ).toBeVisible();
   const savedSidebar = await openSidebar(page);
+  await expect(savedSidebar.getByRole('heading', {name: 'Browser', exact: true})).toBeVisible();
   await expect(savedSidebar.locator(`a[href="${notebookPath}"]`)).toHaveAttribute('aria-current', 'page');
   await page.screenshot({path: testInfo.outputPath('reloaded.png'), fullPage: true});
 });
@@ -92,9 +94,7 @@ test('the default sidebar paints its kept row before hydration without moving it
     if (await opener.isVisible()) {
       await opener.click();
     }
-    const row = page
-      .getByRole('region', {name: 'Notebooks', exact: true})
-      .locator(`a[href="${notebookPath}"]`);
+    const row = page.getByRole('region', {name: 'Browser', exact: true}).locator(`a[href="${notebookPath}"]`);
     await expect(row).toBeVisible();
     await expect(row).toHaveAttribute('aria-current', 'page');
     await page.evaluate(() => document.fonts.ready);
@@ -111,7 +111,7 @@ test('the default sidebar paints its kept row before hydration without moving it
     // The kept row is painted into a busy list until the notebooks load, and then the loaded list takes
     // its place in one commit. Measure the loaded row, not the one on its way out.
     await expect(
-      page.getByRole('region', {name: 'Notebooks', exact: true}).locator('ul[aria-busy]')
+      page.getByRole('region', {name: 'Browser', exact: true}).locator('ul[aria-busy]')
     ).toHaveCount(0);
     const after = await row.boundingBox();
     if (before === null || after === null) {

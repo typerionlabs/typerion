@@ -117,6 +117,7 @@ export function DisplayFrame({
   sandboxOrigin,
   display,
   sizing,
+  recordedInputs = 'matching',
   picking,
   onRedrawChart,
   onLoadFigure,
@@ -127,6 +128,7 @@ export function DisplayFrame({
   display: FigureValue | DeferredFigure;
   /** The frame's recorded height against its width, which its box holds until the frame reports. */
   sizing?: FrameSizing | undefined;
+  recordedInputs?: 'matching' | 'changed';
   picking:
     | {
         readonly control: Extract<ControlDescriptor, {readonly kind: 'chartPick'}>;
@@ -138,6 +140,7 @@ export function DisplayFrame({
   onLoadFigure?: LoadRecordedFigure | undefined;
   renderFoot: (zoom: ChartZoom) => ReactNode;
 }) {
+  const hasChangedInputs = checkShouldAwaitLive(display, recordedInputs);
   const {native, frameSizing} = useNativeReservation(display, sizing);
   const {
     frameDocument,
@@ -154,7 +157,7 @@ export function DisplayFrame({
     src: imageSrc,
     description: imageDescription,
     onError: onImageError
-  } = useRecordedImage(display, height);
+  } = useRecordedImage(display, height, hasChangedInputs ? 'changed' : 'matching');
   const {canDraw, requestDrawing} = useFigureAdmission(figureRef, display, imageSrc);
   const {failure, retry, zoom} = useLiveDrawing({
     frame,
@@ -164,13 +167,22 @@ export function DisplayFrame({
     cellName,
     display,
     canDraw,
+    canLoadFigure: canDraw && !hasChangedInputs,
     height,
     onLoadFigure,
     onRedrawChart,
     reloadFrame
   });
-  const words = describeFigure(cellName, {
+  const shown = computeDrawingState({
+    failure,
+    displayState,
     height,
+    imageSrc,
+    native,
+    shouldAwaitLive: hasChangedInputs
+  });
+  const words = describeFigure(cellName, {
+    height: shown.height,
     name: accessibleName,
     hasData: display.data !== undefined,
     imageDescription,
@@ -178,12 +190,9 @@ export function DisplayFrame({
   });
   useChartPicks({frame, sandboxOrigin, generation, isLoaded, picking});
 
-  const shown = computeDrawingState({failure, displayState, height, imageSrc, native});
   if (shown.isFailureOnly && native === undefined) {
     return <NotDrawn cellName={cellName} failure={failure} onRetry={retry} />;
   }
-  const footerFailure = shown.isFailureOnly ? undefined : failure;
-  const savedImage = imageSrc === undefined ? undefined : 'shown';
   return (
     <>
       <figure
@@ -208,7 +217,7 @@ export function DisplayFrame({
           cellName={cellName}
           native={native}
           imageSrc={imageSrc}
-          height={height}
+          height={shown.height}
           failure={failure}
           onRetry={retry}
         />
@@ -226,7 +235,7 @@ export function DisplayFrame({
         />
       </figure>
       {renderFoot(zoom)}
-      <NotDrawn cellName={cellName} failure={footerFailure} onRetry={retry} savedImage={savedImage} />
+      <NotDrawn cellName={cellName} failure={shown.footerFailure} onRetry={retry} savedImage={imageSrc} />
     </>
   );
 }
@@ -297,14 +306,14 @@ function NotDrawn({
   cellName: string;
   failure: 'draw' | 'load' | undefined;
   onRetry: () => void;
-  savedImage?: 'shown';
+  savedImage?: string;
 }) {
   if (failure === undefined) {
     return undefined;
   }
   const canRetry = failure === 'load';
   const drawingMessage =
-    savedImage === 'shown'
+    savedImage !== undefined
       ? 'The live figure couldn’t be drawn. The saved figure is still shown.'
       : 'The figure couldn’t be drawn. Run the cell again or reload the page.';
   const message = canRetry ? 'The chart’s library couldn’t load.' : drawingMessage;
@@ -437,6 +446,7 @@ const frameBox = css({
   display: 'block',
   gridArea: '1 / 1',
   justifySelf: 'stretch',
+  minWidth: 0,
   height: 'var(--frame-height, var(--reserved-frame-height, 0px))',
   '&[data-covered]': {opacity: 0, pointerEvents: 'none'},
   borderWidth: 'none'
@@ -486,12 +496,14 @@ const problem = css({
 /** @sideEffect Retains the first drawing's envelope while the notebook's live run starts. */
 function useNativeReservation(display: FigureValue | DeferredFigure, sizing: FrameSizing | undefined) {
   const offeredNative = display.kind === 'figure' ? display.native : undefined;
-  const [heldNative, setHeldNative] = useState(offeredNative);
-  const native = display.kind === 'figure' ? offeredNative : heldNative;
-  if (display.kind === 'figure' && offeredNative !== heldNative) {
-    setHeldNative(offeredNative);
+  const offeredImage = display.kind === 'figure' ? display.image : undefined;
+  const [held, setHeld] = useState({native: offeredNative, image: offeredImage});
+  const native = display.kind === 'figure' ? offeredNative : held.native;
+  const image = display.kind === 'figure' ? offeredImage : held.image;
+  if (display.kind === 'figure' && (offeredNative !== held.native || offeredImage !== held.image)) {
+    setHeld({native: offeredNative, image: offeredImage});
   }
-  return {native, frameSizing: computeFigureSizing(native, sizing)};
+  return {native, frameSizing: computeFigureSizing(native, sizing, image)};
 }
 
 /** @sideEffect Owns a figure's frame and reserved space. */
@@ -541,6 +553,7 @@ function useLiveDrawing({
   cellName,
   display,
   canDraw,
+  canLoadFigure,
   height,
   onLoadFigure,
   onRedrawChart,
@@ -553,12 +566,13 @@ function useLiveDrawing({
   cellName: string;
   display: FigureValue | DeferredFigure;
   canDraw: boolean;
+  canLoadFigure: boolean;
   height: number | undefined;
   onLoadFigure: LoadRecordedFigure | undefined;
   onRedrawChart: RuntimeHost['redrawChart'] | undefined;
   reloadFrame: () => void;
 }) {
-  const {figure: drawing, isUnavailable} = useDrawing(display, canDraw, onLoadFigure);
+  const {figure: drawing, isUnavailable} = useDrawing(display, canLoadFigure, onLoadFigure);
   const redrawReport = useChartRedraw({
     frame,
     sandboxOrigin,
@@ -574,7 +588,7 @@ function useLiveDrawing({
     sandboxOrigin,
     generation,
     display: drawing,
-    pending: {display, isNear: canDraw, height},
+    pending: {display, isNear: canDraw, height: canLoadFigure ? height : undefined},
     reloadFrame
   });
   useShownDrawing({
@@ -590,12 +604,16 @@ function useLiveDrawing({
   return {failure: readFailure({isUndrawn, isUnavailable, hasExpired, load}), retry, zoom};
 }
 
-/** @sideEffect Holds the saved picture through startup and early control moves. */
-function useRecordedImage(display: FigureValue | DeferredFigure, height: number | undefined) {
+/** @sideEffect Holds the saved picture only while its recorded inputs still match. */
+function useRecordedImage(
+  display: FigureValue | DeferredFigure,
+  height: number | undefined,
+  inputs: 'matching' | 'changed'
+) {
   const offered = readSavedImage(display);
   const [held, setHeld] = useState(offered);
   const [failed, setFailed] = useState<string>();
-  const image = display.kind === 'figure' && display.native !== undefined ? offered : (offered ?? held);
+  const image = selectSavedImage(display, offered, held, inputs);
   const nextHeld = computeHeldImage(display, height, image);
   if (held !== nextHeld) {
     setHeld(nextHeld);
@@ -624,25 +642,37 @@ function computeHeldImage(
 function computeDrawingState({
   failure,
   displayState,
-  height,
+  height: reportedHeight,
   imageSrc,
-  native
+  native,
+  shouldAwaitLive
 }: {
   failure: 'draw' | 'load' | undefined;
   displayState: ReturnType<typeof useDisplayHeight>['state'];
   height: number | undefined;
   imageSrc: string | undefined;
   native: RecordedNativeDrawing | undefined;
+  shouldAwaitLive: boolean;
 }) {
+  const height = shouldAwaitLive ? undefined : reportedHeight;
   const isCovered = height === undefined && (imageSrc !== undefined || native !== undefined);
   if (failure !== undefined) {
-    return {state: 'failed', isPending: false, isFailureOnly: imageSrc === undefined, isCovered};
+    return {
+      state: 'failed',
+      height,
+      isPending: false,
+      isFailureOnly: imageSrc === undefined,
+      isCovered,
+      footerFailure: imageSrc === undefined ? undefined : failure
+    };
   }
   return {
-    state: displayState,
+    state: shouldAwaitLive ? 'pending' : displayState,
+    height,
     isPending: height === undefined,
     isFailureOnly: false,
-    isCovered
+    isCovered,
+    footerFailure: undefined
   };
 }
 
@@ -765,7 +795,7 @@ function useDrawing(
   if (display.kind !== 'figure') {
     return {figure: display, isUnavailable: false};
   }
-  if (loaded?.hash !== display.hash) {
+  if (!isNear || loaded?.hash !== display.hash) {
     return {figure: undefined, isUnavailable: false};
   }
   return {figure: loaded.figure, isUnavailable: loaded.figure === undefined};
@@ -1222,14 +1252,52 @@ function readSavedImage(display: FigureValue | DeferredFigure): DeferredFigure |
   return display;
 }
 
+function checkShouldAwaitLive(
+  display: FigureValue | DeferredFigure,
+  inputs: 'matching' | 'changed'
+): boolean {
+  if (display.kind !== 'figure') {
+    return false;
+  }
+  if (inputs === 'changed') {
+    return true;
+  }
+  const native = display.native;
+  if (native === undefined || native.eligibility.isEligible) {
+    return false;
+  }
+  return native.eligibility.reason === 'live-data' || native.eligibility.reason === 'unverified-execution';
+}
+
+function selectSavedImage(
+  display: FigureValue | DeferredFigure,
+  offered: DeferredFigure | undefined,
+  held: DeferredFigure | undefined,
+  inputs: 'matching' | 'changed'
+): DeferredFigure | undefined {
+  if (inputs === 'changed') {
+    return undefined;
+  }
+  if (display.kind === 'figure' && display.native !== undefined) {
+    return offered;
+  }
+  return offered ?? held;
+}
+
 function computeFigureSizing(
   native: RecordedNativeDrawing | undefined,
-  sizing: FrameSizing | undefined
+  sizing: FrameSizing | undefined,
+  image: DeferredFigure['image']
 ): FrameSizing | undefined {
   if (native === undefined) {
     return sizing;
   }
-  if (!native.eligibility.isEligible) {
+  // A sandbox change revokes the picture, not the intrinsic layout its image already certified.
+  const hasCertifiedEnvelope =
+    native.eligibility.isEligible ||
+    native.layout === 'fixed' ||
+    (native.eligibility.reason === 'drawing-mismatch' && image !== undefined);
+  if (!hasCertifiedEnvelope) {
     if (sizing === undefined) {
       throw new Error('A pending recorded figure needs a reserved height.');
     }
