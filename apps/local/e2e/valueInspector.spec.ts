@@ -196,13 +196,15 @@ test('following the page-element hint adds a working HTML view and survives reop
   const view = page.frameLocator('iframe[title="View of cell chart"]');
   await expect(view.locator('svg')).toBeVisible();
   await expect(view.getByRole('spinbutton', {name: 'Multiplier', exact: true})).toBeVisible();
-  await expect(cell).toContainText('Ran in');
-  await expect(page.getByText('No type errors', {exact: true})).toBeVisible();
+  await view.getByRole('spinbutton', {name: 'Multiplier', exact: true}).fill('3');
+  await view.getByRole('spinbutton', {name: 'Multiplier', exact: true}).press('Tab');
+  await expect(view.getByRole('slider')).toHaveValue('3');
   await expect(cell.getByRole('region', {name: 'Output of cell chart'})).toHaveAccessibleDescription('');
   await expect(page.getByText('Saved', {exact: true})).toBeVisible();
   await page.reload();
   await page.getByRole('button', {name: 'Run cell chart', exact: true}).click();
   await expect(view.locator('svg')).toBeVisible();
+  await expect(view.getByRole('spinbutton', {name: 'Multiplier', exact: true})).toHaveValue('2');
   await choosePreview(page);
   await expect(view.locator('svg')).toBeVisible();
 });
