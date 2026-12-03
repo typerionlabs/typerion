@@ -53,8 +53,8 @@ export const TEST_ASSET_FIXTURES: Fixtures<
   testAssetProxy: [
     async ({playwright: _playwright, browserName}, use, workerInfo) => {
       const baseURL = workerInfo.project.use.baseURL;
-      // Linux WebKit rejects the proxy certificate in cross-origin frames despite `ignoreHTTPSErrors`.
-      if (baseURL === undefined || !checkIsLocalOrigin(baseURL) || browserName === 'webkit') {
+      // Only Chromium gets per-launch SPKI trust. Other engines keep the routed cache.
+      if (baseURL === undefined || !checkIsLocalOrigin(baseURL) || browserName !== 'chromium') {
         await use(undefined);
         return;
       }
@@ -78,7 +78,7 @@ export const TEST_ASSET_FIXTURES: Fixtures<
         : userAgent;
     await use(agent);
   },
-  launchOptions: async ({launchOptions, testAssetProxy, browserName}, use) => {
+  launchOptions: async ({launchOptions, testAssetProxy}, use) => {
     if (testAssetProxy === undefined) {
       await use(launchOptions);
       return;
@@ -88,9 +88,7 @@ export const TEST_ASSET_FIXTURES: Fixtures<
       proxy: {server: testAssetProxy.server, bypass: '127.0.0.1,localhost,*.localhost,[::1]'},
       args: [
         ...(launchOptions.args ?? []),
-        ...(browserName === 'chromium'
-          ? [`--ignore-certificate-errors-spki-list=${testAssetProxy.certificateFingerprint}`]
-          : [])
+        `--ignore-certificate-errors-spki-list=${testAssetProxy.certificateFingerprint}`
       ]
     });
   },

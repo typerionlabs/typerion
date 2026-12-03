@@ -157,9 +157,9 @@ retries and IPv4 policy. This fallback keeps a cache-visibility failure from blo
 Playwright's `install-deps --dry-run` verifies the installed set on either path.
 Browser binaries install separately, without `--with-deps`.
 
-Chromium uses a certificate-pinned local
-proxy to preserve browser caching. WebKit uses context routing: Linux WebKit does not honor
-`ignoreHTTPSErrors` for every cross-origin frame request through the proxy.
+Chromium uses a certificate-pinned local proxy to preserve browser caching. Firefox and WebKit use
+context routing instead: Chromium's per-launch certificate pin does not apply to them, and Linux
+WebKit rejects some cross-origin proxy requests even with `ignoreHTTPSErrors`.
 Linux WebKit's emulated user agent matches its native Linux platform, keeping app shortcuts and
 Playwright's `ControlOrMeta` modifier consistent.
 The drawer appearance spec disables Chromium's LCD text rendering so a layer handoff compares
@@ -439,7 +439,7 @@ Clear the default macOS cache with `rm -rf "$HOME/Library/Caches/typerion-test-a
 Linux cache with `rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/typerion-test-assets"`. With an override,
 delete that directory instead. The next fill or test run recreates it.
 
-Local e2e browsers and persistent runtime-file profiles use Mockttp over the same cache to preserve
-the browser's native HTTP cache. Vitest contexts use route replay. Proxy certificates are trusted only
-by the test browser. Upstream downloads still verify TLS.
+Local e2e Chromium browsers and persistent runtime-file profiles use Mockttp over the same cache to
+preserve the browser's native HTTP cache. Other e2e engines and Vitest contexts use route replay.
+Proxy certificates are trusted only by the test browser. Upstream downloads still verify TLS.
 Replays declare the decoded body length, so cached streaming reads retain every pinned byte.
