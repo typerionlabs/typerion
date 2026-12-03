@@ -3,6 +3,7 @@ import {composeStories} from '@storybook/react-vite';
 import type {composeStory} from '@storybook/react-vite';
 import {checkControlFlips, CONTROL_VIEWPORT, findControlFlips} from '@typerionlabs/storybook/controls';
 import axe from 'axe-core';
+import {userEvent} from 'storybook/test';
 import {afterEach, beforeEach, expect, test} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {cdp, page} from 'vitest/browser';
@@ -41,6 +42,7 @@ const STORY_TIMEOUT_MS = 60_000;
  */
 
 beforeEach(async () => {
+  await userEvent.hover(document.body);
   await cdp().send('Input.dispatchMouseEvent', {type: 'mouseMoved', x: 0, y: 0});
   await expect.poll(() => document.querySelector('[role="tooltip"]')).toBeNull();
 });
@@ -79,6 +81,7 @@ for (const [path, storyModule] of Object.entries(STORY_MODULES)) {
           await emulateMedia(features);
           const screen = await render(<Story />);
           await Story.play?.({canvasElement: screen.container});
+          await expect.poll(() => document.querySelector('[role="tooltip"][data-exiting]')).toBeNull();
           await expect.element(page.getByRole('log').getByRole('img')).not.toBeInTheDocument();
 
           const results = await axe.run(document.body);

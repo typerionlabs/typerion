@@ -46,6 +46,7 @@ export const ActorAndMarker: Story = {
       within(document.body).getByRole('button', {name: /^Version,.*Agent Published/})
     ).toBeVisible();
     await expect(within(document.body).getByRole('button', {name: /^Current draft Published/})).toBeVisible();
+    await waitFor(() => expect(document.querySelector('[role="tooltip"][data-exiting]')).toBeNull());
     await expect(
       (await axe.run(document.body, {rules: {'label-content-name-mismatch': {enabled: true}}})).violations
     ).toEqual([]);
