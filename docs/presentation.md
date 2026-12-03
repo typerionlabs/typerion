@@ -47,9 +47,10 @@ It renders a navigation landmark with real anchors and `aria-current="page"`, no
 Each tab owns a square-ended underline from server paint. Its position and size stay in CSS through
 hydration, font loading, resizing and zoom. Unselected hover faces keep their rounded corners.
 Hover, keyboard focus and touch targets match the panel tabs.
-The shared hook animates only selection changes with a transform, continuing from the visible
-position if a slide is interrupted. Keep page navigation mounted across route changes so the
-underline slides, including on Back and Forward. Reduced motion removes the slide.
+The shared hook animates only committed selection changes with one transform, continuing from the
+visible position if a slide is interrupted. Unrelated rerenders do not restart it. Keep page navigation
+mounted across route changes so the underline slides, including on Back and Forward. Reduced motion
+removes the slide. Frame-sampling guards check monotonic position and width through selection changes.
 A `LinkProvider` supplies client navigation and intent preloading.
 
 `OpenNotebookRow` keeps New notebook and Open… together with the sidebar's leading glyphs.
