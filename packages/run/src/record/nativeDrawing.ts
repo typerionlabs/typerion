@@ -65,6 +65,7 @@ const RASTER_SCALE = 2;
 
 /**
  * Records the renderer's SVG without reimplementing its layout.
+ * `all` applies source admission to declarative figures whose upstream data needs certification too.
  * @sideEffect Paints appearances, embeds shipped faces, and checks first/live/settled ink at every width.
  */
 export async function recordNativeDrawing(
@@ -78,7 +79,8 @@ export async function recordNativeDrawing(
   ) => Promise<{readonly frame: Frame; readonly description: string}>,
   admission:
     | {readonly isEligible: true}
-    | Extract<RecordedNativeDrawing['eligibility'], {isEligible: false}> = {isEligible: true}
+    | Extract<RecordedNativeDrawing['eligibility'], {isEligible: false}> = {isEligible: true},
+  admissionScope: 'imperative' | 'all' = 'imperative'
 ): Promise<RecordedPicture & {readonly proofs: readonly DrawingProof[]}> {
   const preview = await (page.context().browser() ?? page.context()).newPage();
   const closePreview = (): void => {
@@ -128,7 +130,7 @@ export async function recordNativeDrawing(
       Promise.resolve([] as readonly CapturedAppearance[])
     );
     const base = captures[0]!;
-    const layout = computeNativeLayout(captures, specJson, admission);
+    const layout = computeNativeLayout(captures, specJson, admission, admissionScope);
     const markup =
       layout === 'intrinsic-svg' ? await computeAppearanceMarkup(page, captures, base.capture) : undefined;
     const proofs =
@@ -236,10 +238,12 @@ export async function recordNativeDrawing(
 function computeNativeLayout(
   captures: readonly CapturedAppearance[],
   specJson: string | undefined,
-  admission: {readonly isEligible: true} | Extract<RecordedNativeDrawing['eligibility'], {isEligible: false}>
+  admission: {readonly isEligible: true} | Extract<RecordedNativeDrawing['eligibility'], {isEligible: false}>,
+  admissionScope: 'imperative' | 'all'
 ): DrawingLayout {
-  if (specJson === undefined && !admission.isEligible) {
-    return admission.reason === 'drawing-mismatch' ? 'unsupported-drawing' : admission.reason;
+  const refusal = computeAdmissionLayout(specJson, admission, admissionScope);
+  if (refusal !== undefined) {
+    return refusal;
   }
   if (captures.some(({capture}) => capture.hasExternalResources)) {
     return 'live-data';
@@ -251,6 +255,20 @@ function computeNativeLayout(
     return 'unsupported-font';
   }
   return specJson === undefined ? 'intrinsic-svg' : classifyDrawing(JSON.parse(specJson));
+}
+
+function computeAdmissionLayout(
+  specJson: string | undefined,
+  admission: {readonly isEligible: true} | Extract<RecordedNativeDrawing['eligibility'], {isEligible: false}>,
+  scope: 'imperative' | 'all'
+): DrawingLayout | undefined {
+  if (admission.isEligible) {
+    return undefined;
+  }
+  if (specJson !== undefined && scope === 'imperative') {
+    return undefined;
+  }
+  return admission.reason === 'drawing-mismatch' ? 'unsupported-drawing' : admission.reason;
 }
 
 /** @sideEffect Rasterizes the verified drawing at two pixels per CSS pixel when that saves bytes. */

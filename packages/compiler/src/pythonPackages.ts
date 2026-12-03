@@ -615,9 +615,28 @@ function finish(
     modules: [...environment.providers].map(([module, packageName]) => ({module, packageName}))
   };
   const imported = computeImportedClosure(environment, modules);
+  const selected = new Set(
+    [...result.wheels, ...result.pyodide].map(pin => normalizePythonPackageName(pin.name))
+  );
+  const packageUsers: Record<string, readonly string[]> = {};
+  const requirements = [
+    ...environment.contents.map(content => [content.wheel.name, [...content.requires]] as const),
+    ...environment.sdkDepends
+  ];
+  for (const [parent, needs] of requirements) {
+    for (const needed of needs) {
+      const normalized = normalizePythonPackageName(needed);
+      if (selected.has(normalized)) {
+        packageUsers[normalized] = [
+          ...new Set([...(packageUsers[normalized] ?? []), normalizePythonPackageName(parent)])
+        ].toSorted();
+      }
+    }
+  }
   return {
     sources,
     environment: result,
+    packageUsers,
     runEnvironment: {
       wheels: result.wheels.filter(wheel => imported.has(normalizePythonPackageName(wheel.name))),
       pyodide: result.pyodide.filter(pin => imported.has(normalizePythonPackageName(pin.name))),

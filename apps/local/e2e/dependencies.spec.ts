@@ -25,7 +25,7 @@ test('pins an imported package, flags it once unused, and removes it only by han
   const panel = readPanel(page);
   const row = panel.getByRole('listitem').filter({hasText: PACKAGE});
   await expect(row).toContainText(VERSION, {timeout: CHECK_MS});
-  await expect(row).toContainText('npm · Used in forecast-client');
+  await expect(row).toContainText('Used in forecast-client');
   await page.keyboard.press('Escape');
   await expect(panel).toHaveCount(0);
   await expect(readOpener(page)).toBeFocused();
@@ -94,33 +94,66 @@ test('lists an unresolved package with its reason and failure count', async ({pa
   await expect(row.getByRole('button', {name: /^Remove/})).toHaveCount(0);
 });
 
-test('checks candidate versions without changing the pin until Use, including after Cancel and reload', async ({
-  page
-}) => {
+test('applies a selected version after checking it and preserves it on reload', async ({page}) => {
   await routePackages(page);
   await openNotebookText(page, 'versions.typerion.md', NOTEBOOK);
   await rewriteSource(page, `import {format} from '${PACKAGE}';\nexport const value = format('x');`);
   await openDependencies(page, /^Dependencies/);
   const row = readPanel(page).getByRole('listitem').filter({hasText: PACKAGE});
-  const pinned = row.getByRole('button', {name: `${PACKAGE}, pinned to ${VERSION}. Change version`});
-  await pinned.click();
-  const chooser = row.getByRole('group', {name: `Version of ${PACKAGE}`});
-  await chooser.getByLabel('Version', {exact: true}).selectOption('2.0.0');
-  await expect(chooser).toContainText('Breaks forecast-client', {timeout: CHECK_MS});
-  await expect(pinned).toBeVisible();
-  await chooser.getByRole('button', {name: 'Cancel', exact: true}).click();
-  await expect(pinned).toBeFocused();
-  await pinned.click();
-  await chooser.getByLabel('Version', {exact: true}).selectOption('3.0.0');
-  await expect(chooser).toContainText('No cell gains an error.', {timeout: CHECK_MS});
-  await expect(pinned).toBeVisible();
-  await chooser.getByRole('button', {name: 'Use 3.0.0', exact: true}).click();
-  await expect(row.getByRole('button', {name: `${PACKAGE}, pinned to 3.0.0. Change version`})).toBeVisible();
+  const pinned = row.getByRole('combobox', {name: `${PACKAGE}, pinned to ${VERSION}. Change version`});
+  await pinned.focus();
+  await pinned.press('Enter');
+  await expect(pinned.locator('option[value="3.0.0"]')).toBeAttached();
+  const before = await row.boundingBox();
+  await pinned.selectOption('3.0.0');
+  await expect(row.getByRole('combobox', {name: `${PACKAGE}, pinned to 3.0.0. Change version`})).toBeVisible({
+    timeout: CHECK_MS
+  });
+  expect(await row.boundingBox()).toEqual(before);
+  await expect(row.getByRole('button', {name: /^Use /})).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
   await page.reload();
   await openDependencies(page, /^Dependencies/);
-  await expect(row.getByRole('button', {name: `${PACKAGE}, pinned to 3.0.0. Change version`})).toBeVisible();
+  await expect(
+    row.getByRole('combobox', {name: `${PACKAGE}, pinned to 3.0.0. Change version`})
+  ).toBeVisible();
+});
+
+test('a version check cannot overwrite edits made while its package is loading', async ({page}) => {
+  await routePackages(page);
+  await openNotebookText(page, 'concurrent-version.typerion.md', NOTEBOOK);
+  await rewriteSource(page, `import {format} from '${PACKAGE}';\nexport const value = format('x');`);
+  await openDependencies(page, /^Dependencies/);
+  const pinned = readPanel(page).getByRole('combobox', {
+    name: `${PACKAGE}, pinned to ${VERSION}. Change version`
+  });
+  await pinned.focus();
+  await pinned.press('Enter');
+  await expect(pinned.locator('option[value="3.0.0"]')).toBeAttached();
+  const edit = {hasChanged: false};
+  await page.route('https://esm.sh/**', async route => {
+    if (!edit.hasChanged && route.request().url().includes(`${PACKAGE}@3.0.0`)) {
+      edit.hasChanged = true;
+      if (checkIsPhone()) {
+        await page.keyboard.press('Escape');
+      }
+      await page.getByRole('textbox', {name: 'Title', exact: true}).fill('Changed during the version check');
+    }
+    await route.fallback();
+  });
+  await pinned.selectOption('3.0.0');
+  await expect(page.getByRole('textbox', {name: 'Title', exact: true})).toHaveValue(
+    'Changed during the version check'
+  );
+  if (checkIsPhone()) {
+    await openDependencies(page, /^Dependencies/);
+  } else {
+    await expect(
+      readPanel(page).getByText('The notebook changed. Choose the version again to check it.')
+    ).toBeVisible({timeout: CHECK_MS});
+  }
+  await expect(pinned).toHaveValue(VERSION);
 });
 
 test('pins a TypeScript package before any import, and the later import keeps the chosen version', async ({
@@ -139,18 +172,24 @@ test('pins a TypeScript package before any import, and the later import keeps th
   await expect(row).toHaveCount(0);
   await form.getByRole('button', {name: `Pin ${PACKAGE}`}).click();
   await expect(row).toContainText('Not imported by any cell');
-  await expect(row.getByRole('button', {name: `${PACKAGE}, pinned to 3.0.0. Change version`})).toBeVisible();
+  await expect(
+    row.getByRole('combobox', {name: `${PACKAGE}, pinned to 3.0.0. Change version`})
+  ).toBeVisible();
   await page.keyboard.press('Escape');
   await rewriteSource(page, `import {format} from '${PACKAGE}';\nexport const value = format('x');`);
   await expectDependenciesName(page, 'Dependencies');
   await openDependencies(page, 'Dependencies');
   await expect(row).toContainText('Used in forecast-client', {timeout: CHECK_MS});
-  await expect(row.getByRole('button', {name: `${PACKAGE}, pinned to 3.0.0. Change version`})).toBeVisible();
+  await expect(
+    row.getByRole('combobox', {name: `${PACKAGE}, pinned to 3.0.0. Change version`})
+  ).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.locator('[data-save-state="saved"]')).toBeVisible();
   await page.reload();
   await openDependencies(page, 'Dependencies');
-  await expect(row.getByRole('button', {name: `${PACKAGE}, pinned to 3.0.0. Change version`})).toBeVisible();
+  await expect(
+    row.getByRole('combobox', {name: `${PACKAGE}, pinned to 3.0.0. Change version`})
+  ).toBeVisible();
 });
 
 test('finds the webR build of an R package without starting R and refuses a built-in or missing package', async ({
@@ -193,7 +232,7 @@ test('shows the pinned version in an import hover and opens that package chooser
   await rewriteSource(page, `import {format} from '${PACKAGE}';\nexport const value = format('x');`);
   await openDependencies(page, /^Dependencies/);
   const panel = readPanel(page);
-  const pinned = panel.getByRole('button', {name: `${PACKAGE}, pinned to ${VERSION}. Change version`});
+  const pinned = panel.getByRole('combobox', {name: `${PACKAGE}, pinned to ${VERSION}. Change version`});
   await expect(pinned).toBeVisible({timeout: CHECK_MS});
   await page.keyboard.press('Escape');
   const literal = page.locator('.cm-content .cm-line').getByText(`'${PACKAGE}'`, {exact: true});
@@ -205,16 +244,13 @@ test('shows the pinned version in an import hover and opens that package chooser
   const docs = page.getByRole('region', {name: 'Documentation', exact: true});
   await expect(docs).toContainText(`${PACKAGE} ${VERSION}, pinned`);
   await docs.getByRole('button', {name: 'Change version…', exact: true}).click();
-  const chooser = panel.getByRole('group', {name: `Version of ${PACKAGE}`});
-  await expect(chooser).toBeVisible();
   await expect(pinned).toBeVisible();
-  await chooser.getByRole('button', {name: 'Cancel', exact: true}).click();
   await expect(pinned).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page.locator('.cm-content[aria-label="Source of cell forecast-client"]')).toBeFocused();
   await openDependencies(page, /^Dependencies/);
   await expect(pinned).toBeVisible();
-  await expect(chooser).toHaveCount(0);
+  await expect(pinned).not.toHaveAttribute('aria-busy');
 });
 
 /*

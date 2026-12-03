@@ -23,7 +23,7 @@ function Home() {
         <>
           <PageHeading
             title={<Wordmark size="title" />}
-            lede={`${SITE_DESCRIPTION} Your local drafts stay in this browser’s storage.`}
+            lede={`${SITE_DESCRIPTION} Drafts stay in this browser.`}
             ledeWidth="full"
             layout="listing"
           />

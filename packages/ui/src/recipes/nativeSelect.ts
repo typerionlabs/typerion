@@ -31,7 +31,7 @@ const MENU_TEXT = {
 export const nativeSelectRecipe = defineSlotRecipe({
   className: 'native-select',
   jsx: ['NativeSelect'],
-  slots: ['root', 'label', 'holder', 'sizer', 'select', 'shown'],
+  slots: ['root', 'label', 'holder', 'sizer', 'select', 'shown', 'pending'],
   base: {
     root: {
       display: 'grid',
@@ -68,7 +68,8 @@ export const nativeSelectRecipe = defineSlotRecipe({
         pointerEvents: 'none'
       },
       // Faded as a whole, words and chevron, so it reads as unavailable on a touch screen.
-      _disabled: {opacity: 'disabled'}
+      _disabled: {opacity: 'disabled'},
+      '&[data-pending]::after': {visibility: 'hidden'}
     },
     sizer: {
       ...MENU_TEXT,
@@ -120,12 +121,34 @@ export const nativeSelectRecipe = defineSlotRecipe({
       color: 'text',
       pointerEvents: 'none',
       _disabled: {_highContrast: {color: 'text.disabled'}}
+    },
+    pending: {
+      position: 'absolute',
+      insetInlineEnd: 'select.chevronInset',
+      top: '50%',
+      transform: 'translateY(-50%)',
+      display: 'grid',
+      placeItems: 'center',
+      width: 'icon.text',
+      height: 'icon.text',
+      pointerEvents: 'none'
     }
   },
   variants: {
     // `fill` takes the width its container gives, as an author's control fills its column.
     sizing: {
       content: {},
+      selected: {
+        holder: {flexShrink: '0', minHeight: 'control.sm', _pointerCoarse: {minHeight: 'touchTarget'}},
+        shown: {position: 'relative', fontVariantNumeric: 'tabular-nums', textAlign: 'end'},
+        select: {
+          position: 'absolute',
+          inset: '0',
+          height: '100%',
+          fontVariantNumeric: 'tabular-nums',
+          '&:open': {bgGradient: 'activeTint'}
+        }
+      },
       fill: {
         holder: {display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)'},
         // As tall as a text field, so it shares its neighbours' edges.

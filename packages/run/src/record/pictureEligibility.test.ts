@@ -1,6 +1,47 @@
+import type {PageRecorder} from '@typerionlabs/runtime/page-recorder';
 import {expect, test} from 'vite-plus/test';
 
 import {computePictureEligibility} from '#/record/pictureEligibility.ts';
+
+/*
+ * Constants.
+ */
+
+const SQL_NOTEBOOK: NonNullable<PageRecorder['pictureSource']> = {
+  hasImports: false,
+  cells: [
+    {name: 'archive', language: 'data', source: 'disc_year\n2006\n2014\n2014'},
+    {
+      name: 'catalog',
+      language: 'py',
+      source: [
+        'from cell.archive import rows as planets',
+        'from typerion.input import slider',
+        "since = slider(label='Since', min=1990, max=2025, value=2005, step=1)",
+        'total = len(planets)',
+        "__all__ = ['planets', 'since', 'total']"
+      ].join('\n')
+    },
+    {
+      name: 'by-year',
+      language: 'sql',
+      source:
+        'select disc_year as year, count(*) as found from cell.catalog.planets where disc_year > $cell.catalog.since group by all order by year'
+    },
+    {
+      name: 'chart',
+      language: 'ts',
+      source: [
+        "import {chart} from 'typerion:view';",
+        "import {since, total} from 'cell:catalog';",
+        "import {rows} from 'cell:by-year';",
+        'export const found = rows.reduce((sum, row) => sum + row.found, 0);',
+        'export const percent = (100 * found / total).toFixed(1);',
+        'chart({width: 640, height: 180, data: {values: rows}, mark: "bar", encoding: {x: {field: "year", type: "ordinal"}, y: {field: "found", type: "quantitative"}}});'
+      ].join('\n')
+    }
+  ]
+};
 
 /*
  * Tests.
@@ -71,4 +112,129 @@ test('an effect in an upstream cell refuses every picture, including a literal c
     computePictureEligibility({cells: [{language: 'r', source: 'plot(1,2)'}], hasImports: true}).isEligible
   ).toBe(false);
   expect(computePictureEligibility(undefined).isEligible).toBe(false);
+});
+
+test('a saved data → Python slider → SQL → TypeScript chart admits a picture', () => {
+  expect(computePictureEligibility(SQL_NOTEBOOK)).toEqual({isEligible: true});
+});
+
+for (const query of [
+  'SELECT count(*) FROM cell.archive WHERE disc_year > $cell.catalog.since;',
+  "select count(*) from cell.archive where 'now() random()' <> 'clock'",
+  'select count(*) from cell.archive /* random() */ -- now()\n',
+  'select count(*) from cell.archive a join cell.catalog.planets p on a.disc_year = p.disc_year',
+  'select sum(found) from cell.by_year'
+]) {
+  test(`saved deterministic SQL is admitted: ${query}`, () => {
+    expect(
+      computePictureEligibility(
+        {
+          ...SQL_NOTEBOOK,
+          cells: [...SQL_NOTEBOOK.cells, {name: 'again', language: 'sql', source: query}]
+        },
+        {cellName: 'again', drawingKind: 'vega-lite'}
+      )
+    ).toEqual({isEligible: true});
+  });
+}
+
+for (const query of [
+  'select random() from cell.archive',
+  'SELECT RaNdOm() FROM cell.archive',
+  'select now() from cell.archive',
+  'select current_timestamp from cell.archive',
+  'select current_date from cell.archive',
+  'select uuid() from cell.archive',
+  "select nextval('sequence') from cell.archive",
+  'select "random"() from cell.archive',
+  'select * from cell.archive using sample 1',
+  'select * from cell.archive tablesample reservoir(1 rows)',
+  'select * from cell.archive; select random()',
+  'select * from missing_table',
+  'select * from cell.missing',
+  'select * from cell.archive where disc_year > $cell.missing.value',
+  "select * from 'https://example.test/planets.csv'",
+  "select * from cell.archive, 'https://example.test/planets.csv'",
+  "select * from cell.archive a join cell.catalog.planets p on a.disc_year = p.disc_year, 'https://example.test/planets.csv'",
+  "select cast('now' as timestamp) from cell.archive",
+  "select 'today'::date from cell.archive",
+  'select * from cell.chart.rows',
+  "select * from query('select random()')"
+]) {
+  test(`uncertain SQL keeps the chart pending: ${query}`, () => {
+    expect(
+      computePictureEligibility(
+        {
+          ...SQL_NOTEBOOK,
+          cells: SQL_NOTEBOOK.cells.map(cell => (cell.language === 'sql' ? {...cell, source: query} : cell))
+        },
+        {cellName: 'chart', drawingKind: 'vega-lite'}
+      )
+    ).toEqual({isEligible: false, reason: 'unverified-execution'});
+  });
+}
+
+test('SQL over a network-fed upstream table keeps the chart pending', () => {
+  expect(
+    computePictureEligibility({
+      ...SQL_NOTEBOOK,
+      cells: SQL_NOTEBOOK.cells.map(cell =>
+        cell.name === 'catalog'
+          ? {
+              ...cell,
+              source:
+                'from pyodide.http import pyfetch\nplanets = await pyfetch("https://example.test/planets")'
+            }
+          : cell
+      )
+    })
+  ).toEqual({isEligible: false, reason: 'live-data'});
+});
+
+test('SQL table readers keep the chart pending', () => {
+  expect(
+    computePictureEligibility({
+      ...SQL_NOTEBOOK,
+      cells: SQL_NOTEBOOK.cells.map(cell =>
+        cell.language === 'sql'
+          ? {...cell, source: "select * from read_csv_auto('https://example.test/planets.csv')"}
+          : cell
+      )
+    })
+  ).toEqual({isEligible: false, reason: 'live-data'});
+});
+
+test('SQL-fed chart admission follows its inputs, not unrelated code', () => {
+  expect(
+    computePictureEligibility(
+      {
+        ...SQL_NOTEBOOK,
+        cells: [
+          ...SQL_NOTEBOOK.cells,
+          {name: 'unrelated', language: 'ts', source: 'export const clock = Date.now();'}
+        ]
+      },
+      {cellName: 'chart', drawingKind: 'vega-lite'}
+    )
+  ).toEqual({isEligible: true});
+});
+
+test('a non-SQL declarative chart retains its independent proof beside uncertain SQL', () => {
+  expect(
+    computePictureEligibility(
+      {
+        ...SQL_NOTEBOOK,
+        cells: [
+          ...SQL_NOTEBOOK.cells,
+          {name: 'uncertain', language: 'sql', source: 'select random()'},
+          {
+            name: 'independent',
+            language: 'ts',
+            source: "import type {Row} from 'cell:uncertain';\nchart(makeSpec());"
+          }
+        ]
+      },
+      {cellName: 'independent', drawingKind: 'vega-lite'}
+    )
+  ).toEqual({isEligible: true});
 });

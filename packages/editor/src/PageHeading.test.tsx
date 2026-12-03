@@ -79,8 +79,7 @@ test.each([1280, 1440, 1920, 390])(
     const previous = {width: window.innerWidth, height: window.innerHeight};
     onTestFinished(() => page.viewport(previous.width, previous.height));
     await page.viewport(width, HEIGHT);
-    const lede =
-      'Interactive notebooks in your browser, with cells in TypeScript, Python, R, SQL and more. Your local drafts stay in this browser’s storage.';
+    const lede = 'Python, SQL and TypeScript in one notebook. Drafts stay in this browser.';
     const screen = await render(<PageHeading title="Typerion" lede={lede} ledeWidth="full" />);
     await document.fonts.ready;
     const description = screen.container.querySelector('p')!;
@@ -105,8 +104,7 @@ test.each(WIDTHS)('at %i px descriptions fill their lines before wrapping', asyn
   const previous = {width: window.innerWidth, height: window.innerHeight};
   onTestFinished(() => page.viewport(previous.width, previous.height));
   await page.viewport(width, HEIGHT);
-  const lede =
-    'Interactive notebooks in your browser, with cells in TypeScript, Python, R, SQL and more. Your local drafts stay in this browser’s storage.';
+  const lede = 'Python, SQL and TypeScript in one notebook. Drafts stay in this browser.';
   const screen = await render(<PageHeading title="R packages" lede={lede} />);
   await document.fonts.ready;
   const description = screen.container.querySelector('p > span')!;

@@ -145,6 +145,9 @@ type DraftFollowing = {
 const NOT_FOUND = 'not-found';
 const HISTORY_LABEL = 'History';
 
+/** Run all and Dependencies leave the bar together in Preview. */
+const EDIT_ONLY_ACTION_COUNT = 2;
+
 const INSTALL_FAILED = "This page couldn't take in a change made elsewhere. Your edits are saved.";
 
 /*
@@ -772,17 +775,6 @@ function DraftFrame({
   );
   const actions = [
     ...(frame.actions ?? []),
-    ...computeHistoryActions({
-      versions: store.versions,
-      isOpen: isHistoryOpen,
-      canOpen: canOpenHistory,
-      onAction: () => {
-        startHistoryVisit?.();
-        dispatch(
-          draftPanelChanged(isHistoryOpen ? undefined : {kind: 'history', notebookId: api.notebookId})
-        );
-      }
-    }),
     ...(frame.modes?.mode === 'read'
       ? []
       : [
@@ -797,13 +789,32 @@ function DraftFrame({
               dispatch(draftPanelChanged(next));
             }
           }
-        ])
+        ]),
+    ...computeHistoryActions({
+      versions: store.versions,
+      isOpen: isHistoryOpen,
+      canOpen: canOpenHistory,
+      onAction: () => {
+        startHistoryVisit?.();
+        dispatch(
+          draftPanelChanged(isHistoryOpen ? undefined : {kind: 'history', notebookId: api.notebookId})
+        );
+      }
+    })
   ];
   const primary = computeDraftPrimary(action, frame.primary, {
     isAvailable: Panel !== undefined,
     isOpen: open === 'host'
   });
-  return <PageFrame {...frame} actions={actions} primary={primary} beside={beside} />;
+  return (
+    <PageFrame
+      {...frame}
+      modes={computeDraftModes(frame.modes)}
+      actions={actions}
+      primary={primary}
+      beside={beside}
+    />
+  );
 }
 
 /*
@@ -985,6 +996,17 @@ function useSheetClosedByDrawer(isPanelOpen: boolean, close: () => void): void {
 /*
  * Helpers.
  */
+
+function computeDraftModes(modes: PageFrameProps['modes']): PageFrameProps['modes'] {
+  if (modes === undefined) {
+    return undefined;
+  }
+  const hiddenAuthorActions = modes.mode === 'read' ? EDIT_ONLY_ACTION_COUNT : 0;
+  return {
+    ...modes,
+    hiddenActionCount: (modes.hiddenActionCount ?? 0) + hiddenAuthorActions
+  };
+}
 
 function computeDraftPrimary(
   action: PageAction | undefined,

@@ -8,6 +8,8 @@ export type PageModes = {
   readonly mode: NotebookMode;
   readonly onModeChange: (mode: NotebookMode) => void;
   readonly isDisabled: boolean;
+  /** Removed controls still count toward the bar's collapse threshold. */
+  readonly hiddenActionCount?: number;
 };
 
 /** One operation, shared by its bar button and its narrow-bar menu item. */
