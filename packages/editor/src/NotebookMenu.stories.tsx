@@ -1,5 +1,5 @@
 import type {Meta, StoryObj} from '@storybook/react-vite';
-import {expect, userEvent, within} from 'storybook/test';
+import {expect, userEvent, waitFor, within} from 'storybook/test';
 
 import {SAMPLE_ID} from '#/host.fixture.ts';
 import {NotebookMenu} from '#/NotebookMenu.tsx';
@@ -37,7 +37,9 @@ export const ConfirmingDeletion: Story = {
   play: async context => {
     await openMenu(context);
     await userEvent.click(within(document.body).getByRole('menuitem', {name: 'Delete…'}));
-    await expect(await within(document.body).findByRole('alertdialog')).toBeVisible();
+    await waitFor(() => expect(within(document.body).getByRole('alertdialog')).toBeVisible());
+    const dialog = within(document.body).getByRole('alertdialog');
+    await Promise.all(dialog.parentElement!.getAnimations().map(animation => animation.finished));
   }
 };
 
