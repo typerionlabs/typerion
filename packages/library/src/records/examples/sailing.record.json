@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "310e15086aa908ed864e0d34c69bb906375c15437fd318ccb8a8a0d5bb7725b9",
-  "frameCssHash": "7cf184b97b410e52fde2204bf58c93f905c4b0a1ecaedb444c5bd5ae82399808",
+  "frameCssHash": "2f84e3577c4087274ceac4327ec0ac3886e6a24cc3757fa6b08391cc73232177",
   "cells": [
     [
       "vectors",
@@ -279,9 +279,13 @@
             "kind": "play",
             "id": 1,
             "label": "sailing",
-            "isPlaying": true
+            "isPlaying": false
           }
-        ]
+        ],
+        "viewImage": {
+          "hash": "6fa45ecfd86d439c99ed0191e28252a2438755ca364f7379af44852cdf580207",
+          "description": "View of cell wing"
+        }
       }
     ],
     [
@@ -353,9 +357,13 @@
             "kind": "play",
             "id": 1,
             "label": "sailing",
-            "isPlaying": true
+            "isPlaying": false
           }
-        ]
+        ],
+        "viewImage": {
+          "hash": "726e57b91cc5e924b9edbb7980e34a6e63349752716bab0d17e29b739f5a2b47",
+          "description": "View of cell keel"
+        }
       }
     ],
     [
@@ -447,7 +455,11 @@
             "label": "voyage",
             "isPlaying": false
           }
-        ]
+        ],
+        "viewImage": {
+          "hash": "8d304c8479414872da7ed8fd9da07a4070dc607070a2bbd9d601d58ec076a127",
+          "description": "View of cell beating"
+        }
       }
     ],
     [
@@ -477,7 +489,11 @@
         },
         "status": "finished",
         "exports": [],
-        "controls": []
+        "controls": [],
+        "viewImage": {
+          "hash": "8524d4c922a8b49bec814116dccf09a5e16ea1c8a298246d902f3d91d7c36b96",
+          "description": "View of cell polar"
+        }
       }
     ],
     [
@@ -593,12 +609,17 @@
             "kind": "play",
             "id": 2,
             "label": "voyage",
-            "isPlaying": true
+            "isPlaying": false
           }
-        ]
+        ],
+        "viewImage": {
+          "hash": "e2f681cdc2038aac14a11602e63e437be14cad8bba38e4594593f9b1137af5ce",
+          "description": "View of cell helm"
+        }
       }
     ]
   ],
   "omitted": [],
-  "unfinishedOutputs": []
+  "unfinishedOutputs": [],
+  "images": []
 }

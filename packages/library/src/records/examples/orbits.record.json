@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "90fbf444feec28e6e9da43b140d04df0b2e3b72a069bb7f5d130bbc8c37839a8",
-  "frameCssHash": "7cf184b97b410e52fde2204bf58c93f905c4b0a1ecaedb444c5bd5ae82399808",
+  "frameCssHash": "2f84e3577c4087274ceac4327ec0ac3886e6a24cc3757fa6b08391cc73232177",
   "cells": [
     [
       "kepler",
@@ -98,9 +98,13 @@
             "kind": "play",
             "id": 1,
             "label": "orbit",
-            "isPlaying": true
+            "isPlaying": false
           }
-        ]
+        ],
+        "viewImage": {
+          "hash": "6c8c7b8618b4d4de38d457d09c66c34bc8b2fb2ce5524181d3ba7c927b5fd0f9",
+          "description": "View of cell orbit"
+        }
       }
     ],
     [
@@ -197,7 +201,11 @@
             "scale": "log",
             "isReversed": false
           }
-        ]
+        ],
+        "viewImage": {
+          "hash": "8511326d5b0711d43f8bc72457864321f3596604296a9c0d9ba977d941c22223",
+          "description": "View of cell periods"
+        }
       }
     ],
     [
@@ -284,12 +292,17 @@
             "kind": "play",
             "id": 2,
             "label": "time",
-            "isPlaying": true
+            "isPlaying": false
           }
-        ]
+        ],
+        "viewImage": {
+          "hash": "45f2957357c39a80d8681cc3f9ebb6006def558eae67496af5d9c33cb429eb7b",
+          "description": "View of cell system"
+        }
       }
     ]
   ],
   "omitted": [],
-  "unfinishedOutputs": []
+  "unfinishedOutputs": [],
+  "images": []
 }

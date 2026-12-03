@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "724f4f45d69828c8fd79f0c03bf646f5e8ec37f13a02cbd65e212c60fdb3721d",
-  "frameCssHash": "7cf184b97b410e52fde2204bf58c93f905c4b0a1ecaedb444c5bd5ae82399808",
+  "frameCssHash": "2f84e3577c4087274ceac4327ec0ac3886e6a24cc3757fa6b08391cc73232177",
   "cells": [
     [
       "days",
@@ -264,9 +264,33 @@
         "display": {
           "kind": "figure",
           "hash": "aea61b1e0f68193a7432677b22b42e1e2e4e69b6e257ece316b9b40697677533",
-          "image": {
-            "hash": "ec9342ecb7572dbd1a67d9620e089ab3db4b851c0db45fe9ecc74281486c22d9",
-            "description": "Seattle’s days of 2025 by kind"
+          "native": {
+            "version": 1,
+            "layout": "fixed",
+            "envelope": {
+              "padding": 12,
+              "align": "center",
+              "width": "intrinsic-cap",
+              "height": "aspect-ceil",
+              "intrinsicWidth": 672,
+              "intrinsicHeight": 288
+            },
+            "fonts": [
+              {
+                "family": "Typerion Sans",
+                "weight": "400",
+                "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
+              },
+              {
+                "family": "Typerion Sans",
+                "weight": "600",
+                "hash": "42829c3c82ff1da66e71d1418f49e727be847aba0e74e9852b4f053724298f69"
+              }
+            ],
+            "eligibility": {
+              "isEligible": false,
+              "reason": "unverified-execution"
+            }
           }
         }
       }
@@ -282,5 +306,6 @@
     ]
   ],
   "omitted": [],
-  "unfinishedOutputs": []
+  "unfinishedOutputs": [],
+  "images": []
 }

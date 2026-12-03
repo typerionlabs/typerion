@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "d869a6287d1b65870cd65204f2e0daddbbf189e1f3ccb92aa1bf65613950cb6a",
-  "frameCssHash": "7cf184b97b410e52fde2204bf58c93f905c4b0a1ecaedb444c5bd5ae82399808",
+  "frameCssHash": "2f84e3577c4087274ceac4327ec0ac3886e6a24cc3757fa6b08391cc73232177",
   "cells": [
     [
       "light",
@@ -103,7 +103,11 @@
             "scale": "log",
             "isReversed": false
           }
-        ]
+        ],
+        "viewImage": {
+          "hash": "17e4848e1611ec4bd1c6b4ed24bac500076c4f775dc5689ce85d2a803bcbb61b",
+          "description": "View of cell glow"
+        }
       }
     ],
     [
@@ -408,7 +412,11 @@
             "scale": "log",
             "isReversed": true
           }
-        ]
+        ],
+        "viewImage": {
+          "hash": "ac6c582e6d6932cf33c7b7ba1f260ef3eef798cc96bff0ba2bd2af76957acd9d",
+          "description": "View of cell diagram"
+        }
       }
     ],
     [
@@ -440,7 +448,11 @@
             "label": "Back to Orion",
             "value": 0
           }
-        ]
+        ],
+        "viewImage": {
+          "hash": "bc584a1fc85248c370226e2e4f4655b0c905045e3984da96a53370569aa93cdb",
+          "description": "View of cell sky"
+        }
       }
     ],
     [
@@ -474,5 +486,6 @@
     ]
   ],
   "omitted": [],
-  "unfinishedOutputs": []
+  "unfinishedOutputs": [],
+  "images": []
 }

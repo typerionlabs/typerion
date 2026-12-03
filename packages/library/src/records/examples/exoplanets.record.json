@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "2fc1b35a64e38163328f2168611de568e2ade029b812927b49b8681b76291c52",
-  "frameCssHash": "1cfb96e2174b4c242ee77af147917a542f815774ce0e76b490732e33537e64de",
+  "frameCssHash": "2f84e3577c4087274ceac4327ec0ac3886e6a24cc3757fa6b08391cc73232177",
   "cells": [
     [
       "catalog",
@@ -279,11 +279,6 @@
           "display": [
             {
               "fromWidth": 200,
-              "height": 391,
-              "slope": 10
-            },
-            {
-              "fromWidth": 204,
               "height": 566,
               "slope": 0
             },
@@ -404,12 +399,12 @@
               }
             ],
             "appearances": {
-              "light": "4e2d510f1766edf10e222aec525a63be3cac56112ced8a61d7c661462db38483",
-              "dark": "3c30a8c2c8cbd29d9fbef952ded7fbd1ca6260a3f1bdd8d7797d5f895777f6a1",
-              "more-light": "4e2d510f1766edf10e222aec525a63be3cac56112ced8a61d7c661462db38483",
-              "more-dark": "3c30a8c2c8cbd29d9fbef952ded7fbd1ca6260a3f1bdd8d7797d5f895777f6a1",
-              "forced-light": "4e2d510f1766edf10e222aec525a63be3cac56112ced8a61d7c661462db38483",
-              "forced-dark": "3c30a8c2c8cbd29d9fbef952ded7fbd1ca6260a3f1bdd8d7797d5f895777f6a1"
+              "light": "17e8e56025d190ebd8011ab06749cb3898937468f1a3b5dd0b84cf2a8927299f",
+              "dark": "e25dbcd4688e78e343348c9c37438b2af16e0b0a80578d7cc0a1269b89cc4eae",
+              "more-light": "17e8e56025d190ebd8011ab06749cb3898937468f1a3b5dd0b84cf2a8927299f",
+              "more-dark": "e25dbcd4688e78e343348c9c37438b2af16e0b0a80578d7cc0a1269b89cc4eae",
+              "forced-light": "af66711183d97b9d8f3c764c5616e5af4958caf69485a63f1ab5ff3915037077",
+              "forced-dark": "cc2352fbe7e5f9ad230f9eed5e0ca3474f7d397d68003d6ece36f11acfb16912"
             },
             "eligibility": {
               "isEligible": false,
@@ -497,12 +492,12 @@
               }
             ],
             "appearances": {
-              "light": "15064be117b2f75d3f3389f205066ba1a2962144ce0bceee8b353b2c365fce14",
-              "dark": "f81dd5ac7805cb1e1b3cb01e344c5bd9643a71e1a116b8de087489d095b011df",
-              "more-light": "15064be117b2f75d3f3389f205066ba1a2962144ce0bceee8b353b2c365fce14",
-              "more-dark": "f81dd5ac7805cb1e1b3cb01e344c5bd9643a71e1a116b8de087489d095b011df",
-              "forced-light": "15064be117b2f75d3f3389f205066ba1a2962144ce0bceee8b353b2c365fce14",
-              "forced-dark": "f81dd5ac7805cb1e1b3cb01e344c5bd9643a71e1a116b8de087489d095b011df"
+              "light": "3e1809b5dca88a5c9f37a96c1e05541787003948f1409e769f54befa33cedb67",
+              "dark": "ffe540ef057ea5a626d70ccdd8ca21e9fddf03da3fde205e13dd2a0bbccc21af",
+              "more-light": "3e1809b5dca88a5c9f37a96c1e05541787003948f1409e769f54befa33cedb67",
+              "more-dark": "ffe540ef057ea5a626d70ccdd8ca21e9fddf03da3fde205e13dd2a0bbccc21af",
+              "forced-light": "605535f1462934f8b9af05f96a735df7c7fce227cf88ac047a23b5c7c263ab97",
+              "forced-dark": "19524e31fb86cf1c8030793c4741b234f741f925261be8ba6ef484125271073c"
             },
             "eligibility": {
               "isEligible": false,
@@ -706,7 +701,11 @@
             ],
             "value": "TRAPPIST-1"
           }
-        ]
+        ],
+        "viewImage": {
+          "hash": "419736e761d4d3286ab16c1e14266dcdbeaa5d56fcc1a318063d5a64fda412cb",
+          "description": "View of cell explorer"
+        }
       }
     ],
     [
@@ -731,5 +730,6 @@
     ]
   ],
   "omitted": [],
-  "unfinishedOutputs": []
+  "unfinishedOutputs": [],
+  "images": []
 }

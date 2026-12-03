@@ -1,7 +1,7 @@
 {
   "version": 2,
   "notebookHash": "3b5acadc7623aa07005bf0e97dc0610ad35be58bb79283c61c7f0dea81f775d9",
-  "frameCssHash": "1cfb96e2174b4c242ee77af147917a542f815774ce0e76b490732e33537e64de",
+  "frameCssHash": "2f84e3577c4087274ceac4327ec0ac3886e6a24cc3757fa6b08391cc73232177",
   "cells": [
     [
       "gauge",
@@ -94,9 +94,27 @@
         "display": {
           "kind": "figure",
           "hash": "d35f99d36673e248afde3e1fcc3df99339a7891e4283e2a6d6bb5a26989fda22",
-          "image": {
-            "hash": "fc9ea06f58cefe487663a49f65c4d1b4ae5b2d73c050159630dc21563ff7d0d9",
-            "description": "A gauge at 40%"
+          "native": {
+            "version": 1,
+            "envelope": {
+              "padding": 12,
+              "align": "center",
+              "width": "intrinsic-cap",
+              "height": "aspect-ceil",
+              "intrinsicWidth": 240,
+              "intrinsicHeight": 240
+            },
+            "fonts": [
+              {
+                "family": "Typerion Sans",
+                "weight": "400",
+                "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
+              }
+            ],
+            "eligibility": {
+              "isEligible": false,
+              "reason": "unverified-execution"
+            }
           }
         }
       }
@@ -133,9 +151,21 @@
         "display": {
           "kind": "figure",
           "hash": "b48382228c95f70842a43ba1532aadaf945357838329b4b1e2826405990a3796",
-          "image": {
-            "hash": "d3846b276c57c665d37097163932ab8d4e20c32b883a0982eec5e3f3da3d1645",
-            "description": "A clock at 0 seconds"
+          "native": {
+            "version": 1,
+            "envelope": {
+              "padding": 12,
+              "align": "center",
+              "width": "intrinsic-cap",
+              "height": "aspect-ceil",
+              "intrinsicWidth": 120,
+              "intrinsicHeight": 120
+            },
+            "fonts": [],
+            "eligibility": {
+              "isEligible": false,
+              "reason": "unverified-execution"
+            }
           }
         }
       }
@@ -172,9 +202,21 @@
         "display": {
           "kind": "figure",
           "hash": "463d52235d6148df041bae7d984c7b9ce6e062a2e4d662dab1a665315528315f",
-          "image": {
-            "hash": "109aec660717d8e0d77648a9e8a9a27fe48a85acd56aabfd1ddee8e0fecd3d7b",
-            "description": "A die showing 6, roll 0"
+          "native": {
+            "version": 1,
+            "envelope": {
+              "padding": 12,
+              "align": "center",
+              "width": "intrinsic-cap",
+              "height": "aspect-ceil",
+              "intrinsicWidth": 120,
+              "intrinsicHeight": 120
+            },
+            "fonts": [],
+            "eligibility": {
+              "isEligible": false,
+              "reason": "unverified-execution"
+            }
           }
         }
       }
@@ -466,9 +508,33 @@
         "display": {
           "kind": "figure",
           "hash": "b1ea610ee1747e57332ba765f2c7f9e4a04ca3c944872af0f42c0b9bac87d208",
-          "image": {
-            "hash": "81aef9a8f7f76338d2ad561eecc2716189b97cb280a01925a2773ac3133a6907",
-            "description": "The week"
+          "native": {
+            "version": 1,
+            "layout": "fixed",
+            "envelope": {
+              "padding": 12,
+              "align": "center",
+              "width": "intrinsic-cap",
+              "height": "aspect-ceil",
+              "intrinsicWidth": 672,
+              "intrinsicHeight": 432
+            },
+            "fonts": [
+              {
+                "family": "Typerion Sans",
+                "weight": "400",
+                "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
+              },
+              {
+                "family": "Typerion Sans",
+                "weight": "600",
+                "hash": "42829c3c82ff1da66e71d1418f49e727be847aba0e74e9852b4f053724298f69"
+              }
+            ],
+            "eligibility": {
+              "isEligible": false,
+              "reason": "unverified-execution"
+            }
           }
         }
       }
@@ -532,9 +598,28 @@
         "display": {
           "kind": "figure",
           "hash": "36cf04a9dabd0f3bd749441164775cddadcae536412b6b1811c00bd4c607b563",
-          "image": {
-            "hash": "49fb3a5232d17a79e98710c88d371d08ce30f30956ec106a4f819b5e4de05e2f",
-            "description": "The running total through the week"
+          "native": {
+            "version": 1,
+            "layout": "fixed",
+            "envelope": {
+              "padding": 12,
+              "align": "center",
+              "width": "intrinsic-cap",
+              "height": "aspect-ceil",
+              "intrinsicWidth": 672,
+              "intrinsicHeight": 432
+            },
+            "fonts": [
+              {
+                "family": "Typerion Sans",
+                "weight": "400",
+                "hash": "e721c04335bc8fe0f5d3913132341f8f6d88253ec010b1c264c69189580ff754"
+              }
+            ],
+            "eligibility": {
+              "isEligible": false,
+              "reason": "unverified-execution"
+            }
           }
         }
       }
@@ -872,12 +957,12 @@
               }
             ],
             "appearances": {
-              "light": "1d3a7113c5cdccd4818996b3ab7f38e1db7cc74daa21d1960c307e87ef668f60",
-              "dark": "78474edb94bbf5794fbee00ccdfd62b964e2b57c16f26250e8f093255fa4bf72",
-              "more-light": "1d3a7113c5cdccd4818996b3ab7f38e1db7cc74daa21d1960c307e87ef668f60",
-              "more-dark": "78474edb94bbf5794fbee00ccdfd62b964e2b57c16f26250e8f093255fa4bf72",
-              "forced-light": "1d3a7113c5cdccd4818996b3ab7f38e1db7cc74daa21d1960c307e87ef668f60",
-              "forced-dark": "78474edb94bbf5794fbee00ccdfd62b964e2b57c16f26250e8f093255fa4bf72"
+              "light": "6472e76f48ee61593bd0ff9250c28b1cce9cd125e69b319084e29c5dcdd284d9",
+              "dark": "b2904cd57e578174055b3c44bd781e91ca709030a36d9cac721032164bd7318f",
+              "more-light": "6472e76f48ee61593bd0ff9250c28b1cce9cd125e69b319084e29c5dcdd284d9",
+              "more-dark": "b2904cd57e578174055b3c44bd781e91ca709030a36d9cac721032164bd7318f",
+              "forced-light": "8108256d258e73328eb17d2c2d5b7fb66419909301ae3742939fa4d8c2df63e1",
+              "forced-dark": "8aba2b67d6f3b7201092a8f48419c6e65306731f0fa30525c7471d0f5136489c"
             },
             "eligibility": {
               "isEligible": false,
@@ -922,5 +1007,6 @@
     ]
   ],
   "omitted": [],
-  "unfinishedOutputs": []
+  "unfinishedOutputs": [],
+  "images": []
 }
