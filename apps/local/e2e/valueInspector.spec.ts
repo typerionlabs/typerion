@@ -272,7 +272,7 @@ test("a recorded article's value rows hold their place as the page hydrates and 
 
   gate.resolve();
   await waitForHydration(page);
-  await page.getByRole('listitem', {name: 'Cell lookups', exact: true}).scrollIntoViewIfNeeded();
+  await page.getByRole('region', {name: 'Output of cell lookups', exact: true}).scrollIntoViewIfNeeded();
   await expect(page.getByRole('treegrid', {name: 'Values of cell lookups', exact: true})).toBeVisible();
 
   expect(await readPageBox(ringed)).toEqual(before);
