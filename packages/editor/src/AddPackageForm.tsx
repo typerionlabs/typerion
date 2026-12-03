@@ -36,7 +36,7 @@ export function AddPackageForm({
   const [lookup, setLookup] = useState<string | undefined>();
   const formRef = useRef<HTMLFormElement>(null);
   useEffect(() => {
-    formRef.current?.querySelector('input')?.focus();
+    formRef.current?.querySelector('input')?.focus({preventScroll: true});
   }, []);
   return (
     <form
@@ -46,12 +46,6 @@ export function AddPackageForm({
       onSubmit={event => {
         event.preventDefault();
         setLookup(name.trim());
-      }}
-      onKeyDown={event => {
-        if (event.key === 'Escape') {
-          event.stopPropagation();
-          onDone();
-        }
       }}
     >
       <TextField

@@ -1,9 +1,7 @@
-import {useEffect, useId, useRef} from 'react';
-import type {ComponentProps, Ref} from 'react';
+import {useId} from 'react';
 
 import {ControlHead} from '#/ControlHead.tsx';
 import {useEarlyInput} from '#/earlyInput.ts';
-import {Spinner} from '#/Spinner.tsx';
 import {controlHead, nativeSelect} from '#styled-system/recipes/index.js';
 
 /*
@@ -21,29 +19,7 @@ export type NativeSelectProps = {
   name?: string;
 };
 
-type MenuSizing = 'content' | 'fill' | 'selected';
-
-export type VersionSelectProps = NativeSelectProps & {
-  isReady: boolean;
-  isPending: boolean;
-  onIntent: (intent: 'hover' | 'press') => void;
-  descriptionId: string;
-  ref?: Ref<HTMLSelectElement>;
-};
-
-type MenuInteraction = Pick<
-  ComponentProps<'select'>,
-  'onPointerDown' | 'onKeyDown' | 'onPointerEnter' | 'onPointerLeave' | 'onWheel' | 'ref'
-> & {
-  isPending?: boolean;
-  descriptionId?: string;
-};
-
-/*
- * Constants.
- */
-
-const VERSION_HOVER_DWELL_MS = 200;
+type MenuSizing = 'content' | 'fill';
 
 /*
  * Components.
@@ -85,54 +61,6 @@ export function ControlSelect(props: NativeSelectProps) {
   );
 }
 
-/** An intent-loaded version picker that keeps its pinned value and indicator in fixed places. */
-export function VersionSelect({
-  isReady,
-  isPending,
-  onIntent,
-  descriptionId,
-  ref,
-  ...props
-}: VersionSelectProps) {
-  const selectId = useMenuId(props);
-  const hoverTimer = useRef<number | undefined>(undefined);
-  const cancelHover = (): void => clearTimeout(hoverTimer.current);
-  useEffect(() => cancelHover, []);
-  return (
-    <Menu
-      {...props}
-      ref={ref}
-      selectId={selectId}
-      sizing="selected"
-      isPending={isPending}
-      descriptionId={descriptionId}
-      onPointerEnter={event => {
-        if (event.pointerType === 'mouse' && !isReady) {
-          hoverTimer.current = window.setTimeout(() => onIntent('hover'), VERSION_HOVER_DWELL_MS);
-        }
-      }}
-      onPointerLeave={cancelHover}
-      onPointerDown={event => {
-        cancelHover();
-        if (!isReady || isPending) {
-          event.preventDefault();
-          event.currentTarget.focus();
-          onIntent('press');
-        }
-      }}
-      onKeyDown={event => {
-        if (
-          (!isReady || isPending) &&
-          ['Enter', ' ', 'ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)
-        ) {
-          event.preventDefault();
-          onIntent('press');
-        }
-      }}
-    />
-  );
-}
-
 function Menu({
   selectId,
   label,
@@ -141,11 +69,8 @@ function Menu({
   options,
   isDisabled = false,
   name,
-  sizing,
-  isPending = false,
-  descriptionId,
-  ...interaction
-}: NativeSelectProps & {selectId: string; sizing: MenuSizing} & MenuInteraction) {
+  sizing
+}: NativeSelectProps & {selectId: string; sizing: MenuSizing}) {
   const classes = nativeSelect({sizing});
   const chosen = options.find(option => option.value === value);
   const disabledMark = isDisabled ? '' : undefined;
@@ -153,17 +78,13 @@ function Menu({
     throw new Error(`"${value}" is none of the options of the menu "${label}".`);
   }
   return (
-    <span className={classes.holder} data-disabled={disabledMark} data-pending={isPending || undefined}>
-      {(sizing === 'selected' ? [{value, label: value}] : options).map(option => (
+    <span className={classes.holder} data-disabled={disabledMark}>
+      {options.map(option => (
         <span className={classes.sizer} aria-hidden="true" key={option.value}>
           {option.label}
         </span>
       ))}
       <select
-        {...interaction}
-        aria-label={sizing === 'selected' ? label : undefined}
-        aria-describedby={descriptionId}
-        aria-busy={isPending || undefined}
         className={classes.select}
         id={selectId}
         name={name}
@@ -180,11 +101,6 @@ function Menu({
       <span className={classes.shown} aria-hidden="true" data-disabled={disabledMark}>
         {chosen.label}
       </span>
-      {isPending && (
-        <span className={classes.pending}>
-          <Spinner />
-        </span>
-      )}
     </span>
   );
 }

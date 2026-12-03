@@ -30,7 +30,7 @@ test('on a phone, an action beside the heading keeps one line and reaches a fing
       onClose={() => undefined}
       actions={<Button size="sm">Remove unused</Button>}
     >
-      <p>Everyone who opens this notebook runs these versions.</p>
+      <p>Package pins</p>
     </SidePanel>
   );
   const sheet = screen.getByRole('dialog', {name: 'Dependencies'});

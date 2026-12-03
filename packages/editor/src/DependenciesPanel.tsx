@@ -1,6 +1,15 @@
 import {readNotebookFile, writeNotebookFile} from '@typerionlabs/format';
 import type {Lock} from '@typerionlabs/format';
-import {announce, Button, ButtonLink, DisclosureRow, SidePanel} from '@typerionlabs/ui';
+import {computeCellAnchor} from '@typerionlabs/format/text-targets';
+import {
+  announce,
+  Button,
+  ButtonLink,
+  DisclosureRow,
+  Popover,
+  PopoverTrigger,
+  SidePanel
+} from '@typerionlabs/ui';
 import {useId, useRef, useState} from 'react';
 
 import {AddPackageForm} from '#/AddPackageForm.tsx';
@@ -20,6 +29,7 @@ import type {NotebookStore} from '#/types/host.ts';
 import {VersionChooser} from '#/VersionChooser.tsx';
 import type {VersionChooserProps} from '#/VersionChooser.tsx';
 import {css} from '#styled-system/css/index.js';
+import {link} from '#styled-system/recipes/index.js';
 
 /*
  * Constants.
@@ -73,6 +83,11 @@ export function DependenciesPanel({
 }) {
   const [problem, setProblem] = useState<string | undefined>();
   const contentRef = useRef<HTMLDivElement>(null);
+  const pendingCell = useRef<string | undefined>(undefined);
+  const followCell = (name: string): void => {
+    pendingCell.current = name;
+    onClose();
+  };
   const languages = useEditorSelector(selectCellLanguages);
   const dispatch = useEditorDispatch();
   const finish = (names: readonly string[]): void => {
@@ -133,7 +148,6 @@ export function DependenciesPanel({
     }
   };
   const unusedRows = dependencies.rows.filter(row => row.isUnused);
-  const isEmpty = dependencies.rows.length === 0 && dependencies.nodes.length === 0;
   // One press for every unused pin, offered once there is more than one.
   const removeUnused =
     unusedRows.length > 1 ? (
@@ -142,9 +156,20 @@ export function DependenciesPanel({
       </Button>
     ) : undefined;
   return (
-    <SidePanel title="Dependencies" isOpen={isOpen} onClose={onClose} actions={removeUnused}>
+    <SidePanel
+      title="Dependencies"
+      isOpen={isOpen}
+      onClose={onClose}
+      actions={removeUnused}
+      onExited={() => {
+        const name = pendingCell.current;
+        pendingCell.current = undefined;
+        if (name !== undefined) {
+          window.location.hash = computeCellAnchor(name);
+        }
+      }}
+    >
       <div ref={contentRef} className={panelContent}>
-        {!isEmpty && <p className={meta}>Everyone who opens this notebook runs these versions.</p>}
         {problem !== undefined && (
           <p role="alert" className={failure}>
             {problem}
@@ -162,6 +187,7 @@ export function DependenciesPanel({
               api={api}
               rows={rows}
               onRemove={row => removePackages([row])}
+              onFollowCell={followCell}
             />
           );
         })}
@@ -176,6 +202,7 @@ export function DependenciesPanel({
                   path={readNodePath(row.specifier)}
                   isRemoving={removingNode === row.specifier}
                   onRemove={() => void removeNotebook(row.specifier)}
+                  onFollowCell={followCell}
                 />
               ))}
             </ul>
@@ -194,12 +221,14 @@ function NodeItem({
   row,
   path,
   isRemoving,
-  onRemove
+  onRemove,
+  onFollowCell
 }: {
   readonly row: NodeRow;
   readonly path: string | undefined;
   readonly isRemoving: boolean;
   readonly onRemove: () => void;
+  readonly onFollowCell: (name: string) => void;
 }) {
   const name = readNodeName(row.specifier);
   const origin = readNodeOrigin(row, name);
@@ -211,7 +240,7 @@ function NodeItem({
         {origin !== undefined && <span>{origin}</span>}
       </div>
       <p className={meta}>
-        {describeNode(row, name)} · {describeNodeUse(row)}
+        {describeNode(row, name)} · <CellUse names={row.cellNames} onFollow={onFollowCell} />
       </p>
       {(path !== undefined || checkIsNodeUnimported(row)) && (
         <div className={nodeActions}>
@@ -236,12 +265,14 @@ function PackageSection({
   section,
   api,
   rows,
-  onRemove
+  onRemove,
+  onFollowCell
 }: {
   readonly section: (typeof SECTIONS)[number];
   readonly api: DraftActionApi;
   readonly rows: readonly PackageRow[];
   readonly onRemove: (row: PackageRow) => void;
+  readonly onFollowCell: (name: string) => void;
 }) {
   const [isAdding, setIsAdding] = useState(false);
   const addRef = useRef<HTMLButtonElement>(null);
@@ -256,26 +287,31 @@ function PackageSection({
           <h3 className={sectionHeading}>{section.title}</h3>
           <span className={registry}>{SOURCE_LABELS[section.source]}</span>
         </div>
-        <Button
-          ref={addRef}
-          size="sm"
-          aria-label={section.source === 'cran' ? 'Add an R package' : `Add a ${section.title} package`}
-          aria-expanded={isAdding}
-          onPress={() => setIsAdding(!isAdding)}
-        >
-          Add
-        </Button>
+        <PopoverTrigger isOpen={isAdding} onOpenChange={setIsAdding}>
+          <Button
+            ref={addRef}
+            size="sm"
+            aria-haspopup="dialog"
+            aria-label={section.source === 'cran' ? 'Add an R package' : `Add a ${section.title} package`}
+          >
+            Add
+          </Button>
+          <Popover
+            label={section.source === 'cran' ? 'Add an R package' : `Add a ${section.title} package`}
+            placement="bottom end"
+            isNonModal
+          >
+            <AddPackageForm
+              api={api}
+              source={section.source}
+              onDone={() => {
+                setIsAdding(false);
+                addRef.current?.focus({preventScroll: true});
+              }}
+            />
+          </Popover>
+        </PopoverTrigger>
       </div>
-      {isAdding && (
-        <AddPackageForm
-          api={api}
-          source={section.source}
-          onDone={() => {
-            setIsAdding(false);
-            addRef.current?.focus();
-          }}
-        />
-      )}
       <ul className={packageList} aria-label={`${section.title} packages`}>
         {direct.map(row => (
           <PackageItem
@@ -283,25 +319,27 @@ function PackageSection({
             row={row}
             api={api}
             onRemove={() => onRemove(row)}
+            onFollowCell={onFollowCell}
           />
         ))}
       </ul>
       {indirect.length > 0 && (
         <>
           <DisclosureRow
-            label={`${indirect.length} more, installed for these`}
+            label={`${indirect.length} sub-dependencies`}
             isExpanded={isExpanded}
             controls={isExpanded ? groupId : undefined}
             onPress={() => setIsExpanded(!isExpanded)}
           />
           {isExpanded && (
-            <ul id={groupId} className={packageList} aria-label={`${section.title} indirect packages`}>
+            <ul id={groupId} className={packageList} aria-label={`${section.title} sub-dependencies`}>
               {indirect.map(row => (
                 <PackageItem
                   key={`${row.source}:${row.name}:${row.from ?? ''}`}
                   row={row}
                   api={api}
                   onRemove={() => onRemove(row)}
+                  onFollowCell={onFollowCell}
                 />
               ))}
             </ul>
@@ -315,11 +353,13 @@ function PackageSection({
 function PackageItem({
   row,
   api,
-  onRemove
+  onRemove,
+  onFollowCell
 }: {
   readonly row: PackageRow;
   readonly api: DraftActionApi;
   readonly onRemove: () => void;
+  readonly onFollowCell: (name: string) => void;
 }) {
   const choice = readVersionChoice(row);
   const description = [describeUse(row), row.failure].filter(text => text !== undefined).join(' · ');
@@ -327,18 +367,19 @@ function PackageItem({
     row.neededBy !== undefined && row.neededBy.length > 0
       ? [`Needed by ${row.neededBy.join(', ')}`, row.failure].filter(text => text !== undefined).join(' · ')
       : description;
+  const content = <PackageUse row={row} onFollow={onFollowCell} />;
   return (
     <li className={packageRow}>
       <code className={packageName} title={row.name}>
         {row.name}
       </code>
       {choice !== undefined ? (
-        <VersionChooser api={api} {...choice} name={row.name} description={description} />
+        <VersionChooser api={api} {...choice} name={row.name} description={content} />
       ) : (
         <>
           <span className={plainVersion}>{row.version}</span>
           <p className={packageMeta} title={fullDescription}>
-            <span aria-hidden={fullDescription !== description || undefined}>{description}</span>
+            <span aria-hidden={fullDescription !== description || undefined}>{content}</span>
             {fullDescription !== description && <span className={visuallyHidden}>{fullDescription}</span>}
           </p>
         </>
@@ -349,6 +390,56 @@ function PackageItem({
         </Button>
       )}
     </li>
+  );
+}
+
+function PackageUse({row, onFollow}: {readonly row: PackageRow; readonly onFollow: (name: string) => void}) {
+  const usage =
+    row.from === undefined && (row.cellNames?.length ?? 0) > 0 ? (
+      <CellUse names={row.cellNames ?? []} onFollow={onFollow} />
+    ) : (
+      describeUse(row)
+    );
+  return (
+    <>
+      {usage}
+      {row.failure !== undefined && <> · {row.failure}</>}
+    </>
+  );
+}
+
+function CellUse({
+  names,
+  onFollow
+}: {
+  readonly names: readonly string[];
+  readonly onFollow: (name: string) => void;
+}) {
+  if (names.length === 0) {
+    return <>Not imported by any cell</>;
+  }
+  return (
+    <>
+      Used in{' '}
+      {names.map((name, index) => (
+        <span key={name}>
+          {index > 0 && ', '}
+          <a
+            className={link()}
+            href={`#${computeCellAnchor(name)}`}
+            onClick={event => {
+              if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+                return;
+              }
+              event.preventDefault();
+              onFollow(name);
+            }}
+          >
+            <code>{name}</code>
+          </a>
+        </span>
+      ))}
+    </>
   );
 }
 
@@ -381,6 +472,9 @@ const registry = css({fontSize: 'hint', color: 'text.muted'});
 const packageRow = css({
   display: 'grid',
   gridTemplateColumns: 'minmax(0, 1fr) max-content',
+  // Remove shares the metadata row, so a late check result cannot change its height.
+  gridTemplateRows: '{sizes.control.sm} {sizes.control.sm}',
+  _pointerCoarse: {gridTemplateRows: '{sizes.touchTarget} {sizes.touchTarget}'},
   alignItems: 'center',
   columnGap: 'control.gap',
   rowGap: 'field.gap',
@@ -396,14 +490,10 @@ const packageName = css({
 const plainVersion = css({
   whiteSpace: 'nowrap',
   textAlign: 'end',
-  paddingInlineEnd: 'select.chevronRoom',
-  paddingInlineStart: 'select.start',
+  justifySelf: 'end',
   fontSize: 'control.sm',
   fontVariantNumeric: 'tabular-nums',
-  borderWidth: 'control',
-  borderStyle: 'solid',
-  borderColor: 'transparent',
-  _pointerCoarse: {fontSize: 'field', minHeight: 'touchTarget', display: 'flex', alignItems: 'center'}
+  _pointerCoarse: {minHeight: 'touchTarget', display: 'flex', alignItems: 'center'}
 });
 const packageMeta = css({
   gridColumn: '1',
@@ -513,10 +603,6 @@ function describeNode(row: NodeRow, name: string): string {
     return checkIsNodeUnimported(row) ? 'Pinned' : 'Not found';
   }
   return `${NODE_KIND_LABELS[row.kind]}, ${row.title ?? name}`;
-}
-
-function describeNodeUse(row: NodeRow): string {
-  return row.cellNames.length === 0 ? 'Not imported by any cell' : `Used in ${row.cellNames.join(', ')}`;
 }
 
 function describeUse(row: PackageRow): string | undefined {

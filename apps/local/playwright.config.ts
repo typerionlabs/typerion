@@ -61,6 +61,12 @@ export default defineConfig({
   use: {baseURL: BASE_URL, trace: 'retain-on-failure', actionTimeout: ACTION_WAIT_MS},
   projects: [
     {...DESKTOP, testIgnore: ['**/*.touch.spec.ts', ...BUILT_APP_SPECS, RUNTIME_FILES_SPEC]},
+    {name: 'firefox', testMatch: ['dependencies.spec.ts'], use: {...devices['Desktop Firefox']}},
+    {
+      name: 'firefox-phone',
+      testMatch: ['dependencies.spec.ts'],
+      use: {...devices['Desktop Firefox'], viewport: {width: 390, height: 844}, hasTouch: true}
+    },
     {
       name: 'webkit',
       testMatch: [

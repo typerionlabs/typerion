@@ -148,7 +148,7 @@ test('lists an imported notebook with where it comes from, who uses it and a way
       })
     )
     .toBeVisible();
-  await expect.element(missing.getByRole('link')).not.toBeInTheDocument();
+  await expect.element(missing.getByRole('link', {name: /^Open /})).not.toBeInTheDocument();
 });
 
 test('a pinned notebook no cell imports reads as pinned, never as missing, and Remove drops its pin', async () => {
@@ -197,12 +197,12 @@ test('a TypeScript notebook shows only its section, names what a resolved pin is
   await button.click();
   const panel = screen.getByRole('region', {name: 'Dependencies', exact: true});
 
-  await expect.element(panel.getByRole('button', {name: '1 more, installed for these'})).toBeVisible();
+  await expect.element(panel.getByRole('button', {name: '1 sub-dependencies'})).toBeVisible();
   await expect.element(panel.getByRole('heading', {name: 'TypeScript', exact: true})).toBeVisible();
   await expect.element(panel.getByRole('heading', {name: 'Python', exact: true})).not.toBeInTheDocument();
   await expect.element(panel.getByRole('heading', {name: 'R', exact: true})).not.toBeInTheDocument();
   await expect.element(panel.getByText('helper', {exact: true})).not.toBeInTheDocument();
-  const disclosure = panel.getByRole('button', {name: '1 more, installed for these'});
+  const disclosure = panel.getByRole('button', {name: '1 sub-dependencies'});
   await disclosure.click();
   await expect.element(panel.getByText('helper', {exact: true})).toBeVisible();
   await disclosure.click();
@@ -279,29 +279,27 @@ test('version lists wait for intent, keep their row still, apply a selection, an
   });
   const {screen, host} = await openPanelDraft('core');
   await screen.getByRole('button', {name: 'Dependencies, 1 unused'}).click();
-  const pinned = screen.getByRole('combobox', {name: 'idle, pinned to 1.2.0. Change version'});
+  const pinned = screen.getByRole('button', {name: 'idle, pinned to 1.2.0. Change version'});
   const before = pinned.element().closest('li')!.getBoundingClientRect().toJSON();
   pinned.element().focus();
   expect(requests.count).toBe(0);
   await userEvent.keyboard('{Enter}');
-  await expect.element(pinned).toHaveAttribute('aria-busy', 'true');
+  await expect.element(page.getByRole('menuitem', {name: '1.2.0, pinned'})).toHaveFocus();
   expect(requests.count).toBe(1);
   expect(pinned.element().closest('li')!.getBoundingClientRect().toJSON()).toEqual(before);
   response.resolve(Response.json({versions: [{version: '1.2.0'}, {version: '1.1.0'}]}));
-  await expect.element(pinned).not.toHaveAttribute('aria-busy');
-  await expect
-    .element(page.getByText('Versions of idle are ready. Press again to choose.').first())
-    .toBeInTheDocument();
+  await expect.element(page.getByRole('menuitem', {name: '1.1.0', exact: true})).toBeVisible();
   expect(pinned.element().closest('li')!.getBoundingClientRect().toJSON()).toEqual(before);
-  await userEvent.selectOptions(pinned, '1.1.0');
+  await page.getByRole('menuitem', {name: '1.1.0', exact: true}).click();
   await vi.waitFor(async () => expect((await host.store.readSaved(ID))?.text).toContain('idle = "1.1.0"'), {
     timeout: CHECK_MS
   });
   await userEvent.keyboard('{Escape}');
   await screen.getByRole('button', {name: 'Dependencies, 1 unused'}).click();
-  const reopened = screen.getByRole('combobox', {name: 'idle, pinned to 1.1.0. Change version'});
-  await expect.element(reopened).toHaveValue('1.1.0');
-  expect(reopened.element().querySelectorAll('option').length).toBe(2);
+  const reopened = screen.getByRole('button', {name: 'idle, pinned to 1.1.0. Change version'});
+  await expect.element(reopened).toHaveTextContent('1.1.0');
+  await reopened.click();
+  await expect.element(page.getByRole('menuitem', {name: '1.2.0', exact: true})).toBeVisible();
   expect(requests.count).toBe(1);
 });
 
@@ -320,20 +318,30 @@ test('Find and Cancel leave the lock alone, Pin preserves newer edits, and an ex
   const {screen, host} = await openPanelDraft('core');
   await screen.getByRole('button', {name: 'Dependencies, 1 unused'}).click();
   const add = screen.getByRole('button', {name: 'Add a TypeScript package'});
+  const rows = screen.getByRole('list', {name: 'TypeScript packages'});
+  const before = rows.element().getBoundingClientRect().toJSON();
   await add.click();
   const form = screen.getByRole('form', {name: 'Add a package'});
   await expect.element(form.getByRole('textbox', {name: 'Name'})).toHaveFocus();
+  expect(rows.element().getBoundingClientRect().toJSON()).toEqual(before);
   await form.getByRole('textbox', {name: 'Name'}).fill('fresh');
   await form.getByRole('button', {name: 'Find', exact: true}).click();
   await expect.element(form.getByRole('button', {name: 'Pin fresh'})).toBeVisible();
   expect((await host.store.readSaved(ID))?.text).not.toContain('fresh =');
   await form.getByRole('button', {name: 'Cancel', exact: true}).click();
   await expect.element(add).toHaveFocus();
+  expect(rows.element().getBoundingClientRect().toJSON()).toEqual(before);
   await add.click();
   await form.getByRole('textbox', {name: 'Name'}).fill('fresh');
   await form.getByRole('button', {name: 'Find', exact: true}).click();
   await userEvent.selectOptions(form.getByRole('combobox', {name: 'Version'}), '1.0.0');
-  await screen.getByRole('textbox', {name: 'Title'}).fill('Changed during lookup');
+  const title = screen.getByRole('textbox', {name: 'Title'}).element();
+  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
+    title,
+    'Changed during lookup'
+  );
+  title.dispatchEvent(new Event('input', {bubbles: true}));
+  await expect.element(screen.getByRole('textbox', {name: 'Title'})).toHaveValue('Changed during lookup');
   await form.getByRole('button', {name: 'Pin fresh'}).click();
   await expect.element(add).toHaveFocus();
   await vi.waitFor(

@@ -60,7 +60,15 @@ export default defineConfig({
           provider: playwright({contextOptions: {hasTouch: true}})
         },
         {browser: 'webkit', name: 'webkit', include: WEBKIT_SUITES},
-        {browser: 'firefox', name: 'firefox', include: ['src/PendingControl.browser.test.tsx']}
+        {
+          browser: 'firefox',
+          name: 'firefox',
+          include: [
+            'src/PendingControl.browser.test.tsx',
+            'src/VersionSelect.test.tsx',
+            'src/Popover.test.tsx'
+          ]
+        }
       ]
     }
   }

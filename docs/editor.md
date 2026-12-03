@@ -574,6 +574,24 @@ Fresh runtimes restore the latest controls and table picks.
 A module graph that stops arriving for 30 seconds counts as a load failure. The watch ends when
 the cell body begins, so a cell's own `await` can wait longer without replacing the runtime.
 
+## Dependencies
+
+Each language lists the packages cells use, with sub-dependencies collapsed beneath them. Versions
+and Add share the panel's right edge. Cell names use the code face and link to their existing anchors.
+Following a cell closes the panel first; on a phone, the jump waits until the sheet has left.
+
+Version menus open with the pinned row and a fixed-height pending viewport. Registry lists load
+only after a 200 ms hover dwell or a press, never on panel open or keyboard focus. TanStack Query
+caches them. The pinned row stays first, followed by the remaining versions newest first.
+Listing failures offer Retry inside the menu. Choices show immediately without a trigger spinner.
+Each preview has its own checker, and a newer choice cancels the older one. Only a preview whose
+notebook snapshot is still current can commit. A failed preview restores the saved version and
+shows its reason in the metadata line.
+
+Add opens the existing package form in a non-modal popover without moving package rows. Escape
+and outside press close it. Menu and popover triggers share the sheet-entry guard: opening a child
+overlay while a phone sheet enters would let the sheet make that child inert.
+
 ## History
 
 History stays in the authoring panel and previews source without opening another notebook or running

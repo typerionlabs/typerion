@@ -1,8 +1,10 @@
 import {useQuery} from '@tanstack/react-query';
 import {createNotebookChecker, listPackageVersions} from '@typerionlabs/compiler/browser';
+import type {NotebookChecker} from '@typerionlabs/compiler/browser';
 import {writeNotebookFile} from '@typerionlabs/format';
-import {announce, Button, VersionSelect} from '@typerionlabs/ui';
+import {announce, VersionSelect} from '@typerionlabs/ui';
 import {useEffect, useId, useRef, useState} from 'react';
+import type {ReactNode} from 'react';
 
 import {previewPackageVersion} from '#/checkedDependencies.ts';
 import type {PackagePreview} from '#/checkedDependencies.ts';
@@ -21,7 +23,7 @@ export type VersionChooserProps = {
   readonly source: 'npm' | 'pypi';
   readonly name: string;
   readonly pinned: string;
-  readonly description: string | undefined;
+  readonly description: ReactNode;
 };
 
 /*
@@ -31,9 +33,10 @@ export type VersionChooserProps = {
 /** Lists versions on intent and checks a selection before applying it to the current notebook. */
 export function VersionChooser(props: VersionChooserProps) {
   const {name, source, pinned, description} = props;
-  const {listing, hasPressed, request} = useVersionListing(source, name);
-  const {isApplying, problem, pick} = useVersionChange(props);
-  const selectRef = useRef<HTMLSelectElement>(null);
+  const {listing, request} = useVersionListing(source, name);
+  const {optimistic, problem, pick} = useVersionChange(props);
+  const [isOpen, setIsOpen] = useState(false);
+  const selectRef = useRef<HTMLButtonElement>(null);
   const descriptionId = useId();
   const choosing = useEditorSelector(selectPackageChoice);
   useEffect(() => {
@@ -41,35 +44,28 @@ export function VersionChooser(props: VersionChooserProps) {
       selectRef.current?.focus();
     }
   }, [choosing, source, name]);
-  const versions = [...new Set([pinned, ...(listing.data ?? [])])];
-  const listingError = hasPressed ? listing.error?.message : undefined;
-  const message = problem ?? listingError ?? description;
+  const shown = optimistic ?? pinned;
   return (
     <>
       <VersionSelect
         ref={selectRef}
-        label={`${name}, pinned to ${pinned}. Change version`}
-        value={pinned}
-        options={versions.map(value => ({value, label: value}))}
-        onChange={candidate => void pick(candidate)}
-        isReady={listing.data !== undefined}
-        isPending={isApplying || (hasPressed && listing.isFetching)}
-        onIntent={intent => {
-          if (!isApplying) {
-            request(intent);
-          }
+        label={`${name}, pinned to ${shown}. Change version`}
+        value={shown}
+        versions={listing.data}
+        error={listing.isFetching ? undefined : listing.error?.message}
+        isOpen={isOpen}
+        onOpenChange={setIsOpen}
+        onChange={candidate => {
+          setIsOpen(false);
+          void pick(candidate);
         }}
+        onIntent={request}
         descriptionId={descriptionId}
       />
       <p id={descriptionId} className={meta}>
-        <span className={truncated} title={message}>
-          {message}
+        <span className={truncated} title={problem}>
+          {problem ?? description}
         </span>
-        {listingError !== undefined && (
-          <Button size="sm" variant="text" onPress={() => request('press')}>
-            Retry
-          </Button>
-        )}
       </p>
     </>
   );
@@ -96,7 +92,6 @@ const truncated = css({minWidth: 'none', overflow: 'hidden', textOverflow: 'elli
 
 function useVersionListing(source: VersionChooserProps['source'], name: string) {
   const [hasIntent, setHasIntent] = useState(false);
-  const [hasPressed, setHasPressed] = useState(false);
   const listing = useQuery({
     queryKey: ['package-versions', source, name],
     queryFn: () => listPackageVersions(source, name),
@@ -104,45 +99,40 @@ function useVersionListing(source: VersionChooserProps['source'], name: string) 
     staleTime: Infinity,
     retry: false
   });
-  useEffect(() => {
-    if (hasPressed && listing.data !== undefined) {
-      announce(`Versions of ${name} are ready. Press again to choose.`);
-    }
-  }, [hasPressed, listing.data, name]);
   const request = (intent: 'hover' | 'press'): void => {
     setHasIntent(true);
     if (intent === 'press') {
-      setHasPressed(true);
-      announce(`Loading the versions of ${name}…`);
       if (listing.isError) {
         void listing.refetch();
       }
     }
   };
-  return {listing, hasPressed, request};
+  return {listing, request};
 }
 
 function useVersionChange({api, source, name, pinned}: VersionChooserProps) {
   const {host} = useEditor();
-  const [checker] = useState(() => createNotebookChecker({resolve: host.resolve}));
-  const [isApplying, setIsApplying] = useState(false);
+  const [optimistic, setOptimistic] = useState<string | undefined>();
   const [problem, setProblem] = useState<string | undefined>();
   const requestRef = useRef(0);
+  const checkerRef = useRef<NotebookChecker | undefined>(undefined);
   useEffect(
     () => () => {
       requestRef.current += 1;
-      checker.dispose();
+      checkerRef.current?.dispose();
     },
-    [checker]
+    []
   );
   const pick = async (candidate: string): Promise<void> => {
-    if (candidate === pinned || isApplying) {
+    const requestId = ++requestRef.current;
+    checkerRef.current?.dispose();
+    setProblem(undefined);
+    setOptimistic(candidate === pinned ? undefined : candidate);
+    if (candidate === pinned) {
       return;
     }
-    const requestId = ++requestRef.current;
-    setIsApplying(true);
-    setProblem(undefined);
-    announce(`Checking the notebook with ${candidate}…`);
+    const checker = createNotebookChecker({resolve: host.resolve});
+    checkerRef.current = checker;
     try {
       const notebook = api.readNotebook();
       const snapshot = writeNotebookFile(notebook);
@@ -159,12 +149,14 @@ function useVersionChange({api, source, name, pinned}: VersionChooserProps) {
         announce(message);
       }
     } finally {
+      checker.dispose();
       if (requestId === requestRef.current) {
-        setIsApplying(false);
+        checkerRef.current = undefined;
+        setOptimistic(undefined);
       }
     }
   };
-  return {isApplying, problem, pick};
+  return {optimistic, problem, pick};
 }
 
 /*

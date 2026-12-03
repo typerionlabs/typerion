@@ -71,6 +71,42 @@ test('a controlled popover opens beside the given control, and Escape closes it 
   await expect.element(anchor).toHaveFocus();
 });
 
+test('a non-modal form keeps the page reachable and closes back to its trigger on Escape or a press on plain text', async () => {
+  const screen = await render(
+    <main>
+      <h2>Notebook</h2>
+      <Button>Notebook actions</Button>
+      <PopoverTrigger>
+        <Button aria-haspopup="dialog">Add</Button>
+        <Popover label="Add a package" isNonModal>
+          <form aria-label="Add a package">
+            <input aria-label="Name" />
+          </form>
+        </Popover>
+      </PopoverTrigger>
+    </main>
+  );
+  const trigger = screen.getByRole('button', {name: 'Add', exact: true});
+  await trigger.click();
+  await userEvent.keyboard('{Tab}');
+  await expect.element(screen.getByRole('textbox', {name: 'Name'})).toHaveFocus();
+  expect(
+    screen.getByRole('heading', {name: 'Notebook'}).element().closest('[aria-hidden="true"], [inert]')
+  ).toBeNull();
+  expect((await axe.run(document.body)).violations).toEqual([]);
+  await userEvent.keyboard('{Escape}');
+  await expect.element(trigger).toHaveFocus();
+  await trigger.click();
+  await screen.getByRole('heading', {name: 'Notebook'}).click();
+  await expect.element(screen.getByRole('dialog', {name: 'Add a package'})).not.toBeInTheDocument();
+  await expect.element(trigger).toHaveFocus();
+  await trigger.click();
+  const next = screen.getByRole('button', {name: 'Notebook actions', exact: true});
+  await next.click();
+  await new Promise(requestAnimationFrame);
+  await expect.element(next).toHaveFocus();
+});
+
 /*
  * Helpers.
  */

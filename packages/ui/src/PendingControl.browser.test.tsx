@@ -9,7 +9,6 @@ import {Button} from '#/Button.tsx';
 import {checkGlyph} from '#/glyphs.tsx';
 import {Icon} from '#/Icon.tsx';
 import {IconButton} from '#/IconButton.tsx';
-import {VersionSelect} from '#/NativeSelect.tsx';
 
 type PendingFrame = {
   busy: string | null;
@@ -23,19 +22,18 @@ type PendingFrame = {
  * Tests.
  */
 
-for (const kind of ['icon and label', 'icon only', 'label only', 'version'] as const) {
+for (const kind of ['icon and label', 'icon only', 'label only'] as const) {
   test(`${kind} shows pending feedback in the first frame after pointer release`, async () => {
     const work = Promise.withResolvers<void>();
     const screen = await render(<PendingControl kind={kind} work={work.promise} />);
-    const control = screen.getByRole(kind === 'version' ? 'combobox' : 'button').element();
+    const control = screen.getByRole('button').element();
     const before = control.getBoundingClientRect().toJSON();
     const read = () => {
-      const face = kind === 'version' ? control.parentElement! : control;
-      const progress = face.querySelector('[data-button-progress], svg.ty-spinner__spinner');
-      const glyph = face.querySelector('[data-button-progress]')?.previousElementSibling;
+      const progress = control.querySelector('[data-button-progress]');
+      const glyph = progress?.previousElementSibling;
       return {
         busy: control.getAttribute('aria-busy'),
-        opacity: Number(getComputedStyle(face).opacity),
+        opacity: Number(getComputedStyle(control).opacity),
         spinner: progress === null ? undefined : getComputedStyle(progress).opacity,
         glyph: glyph === undefined || glyph === null ? undefined : getComputedStyle(glyph).opacity,
         box: control.getBoundingClientRect().toJSON()
@@ -72,7 +70,7 @@ function PendingControl({
   kind,
   work
 }: {
-  kind: 'icon and label' | 'icon only' | 'label only' | 'version';
+  kind: 'icon and label' | 'icon only' | 'label only';
   work: Promise<void>;
 }) {
   const [isPending, setIsPending] = useState(false);
@@ -80,21 +78,6 @@ function PendingControl({
     setIsPending(true);
     void work.then(() => setIsPending(false));
   };
-  if (kind === 'version') {
-    return (
-      <VersionSelect
-        label="Version"
-        name="example"
-        value="1.0.0"
-        options={[{value: '1.0.0', label: '1.0.0'}]}
-        isReady={false}
-        isPending={isPending}
-        onIntent={start}
-        onChange={() => undefined}
-        descriptionId="version-description"
-      />
-    );
-  }
   if (kind === 'icon only') {
     return <IconButton glyph={checkGlyph} label="Publish" isPending={isPending} onPress={start} />;
   }

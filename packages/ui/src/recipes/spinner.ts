@@ -25,7 +25,7 @@ export const spinnerRecipe = defineSlotRecipe({
       _motionReduce: {
         animation: `${APPEAR}, ty-breathe token(durations.pulse) ease-in-out token(durations.appearDelay) infinite`
       },
-      ':is(button, [data-pending]:has(> select)) &': {
+      'button &': {
         opacity: 'visible',
         animation: 'ty-spin token(durations.spin) steps(8) infinite',
         _motionReduce: {animation: 'none'}

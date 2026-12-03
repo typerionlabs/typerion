@@ -211,6 +211,7 @@ export default defineConfig({
             instances: [
               {
                 browser: 'chromium',
+                name: 'chromium',
                 exclude: [...NODE_SUITES, TOUCH_SUITES],
                 // Separate native activation from the headless context's clipboard permission gate.
                 provider: playwright({contextOptions: {permissions: ['clipboard-write']}})
@@ -223,7 +224,8 @@ export default defineConfig({
                 include: [TOUCH_SUITES],
                 provider: playwright({contextOptions: {hasTouch: true}})
               },
-              {browser: 'webkit', name: 'webkit', include: WEBKIT_SUITES}
+              {browser: 'webkit', name: 'webkit', include: WEBKIT_SUITES},
+              {browser: 'firefox', name: 'firefox', include: ['src/DependenciesPanel.browser.test.tsx']}
             ]
           }
         }
