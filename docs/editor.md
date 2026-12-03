@@ -298,7 +298,8 @@ Preview's `ArticleProse` still publishes newly prepared metadata so citations an
 Returning views and figures reuse their remembered height while the sandbox loads at the same column
 width. Live figures without a saved picture draw even below the viewport. Eligible native recordings
 paint their drawing immediately in its intrinsic envelope. Ineligible native charts and waiting views
-share a centered, muted spinner, delayed by `durations.appearDelay`. The existing status is named
+share a centered, muted spinner from their first pending frame. A saved picture keeps that spinner
+until its image has loaded, unless its live drawing finishes first. The existing status is named
 “Loading the view…” for assistive technology, with no visible text or additional live region.
 Their reservation remains in place when the result arrives.
 
@@ -316,7 +317,7 @@ loading the image cannot change its reserved box.
 A fixed-width recording keeps its certified intrinsic aspect ratio below its natural width, including
 when changed sandbox code prevents the saved picture from painting. Picture admission does not replace
 that proportional reservation with the full-width height. The live chart uses the same scaled box.
-Reduced motion keeps the same pending delay and a still spinner.
+Reduced motion keeps the same immediate pending indicator and a still spinner.
 An unknown figure keeps the same action row as it moves between live and deferred state.
 Legacy recorded figures still show a saved picture and its description, or a named stand-in with
 **Show figure** when no picture is available. Their drawing bytes and frames wait until the box nears
@@ -328,6 +329,8 @@ New output without a previous drawing can still change a cell's height without m
 
 A figure has 30 seconds to draw after its chart library loads. A library whose bytes stop arriving
 keeps its own 30-second stall deadline, then gets one fresh frame before offering **Retry**.
+A retained native frame that finishes after its drawing deadline clears the timeout notice and shows
+the completed figure without requiring a retry.
 
 `createBrowserStore` from `@typerionlabs/editor/app` also exposes `importAt(id, text)`, an insert-only
 import that keeps the exact source and supplied id. IDs are 16 characters drawn from lowercase letters

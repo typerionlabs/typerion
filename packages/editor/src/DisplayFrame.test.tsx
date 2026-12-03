@@ -795,6 +795,39 @@ test('a silent frame ends its placeholder within thirty seconds', async () => {
   );
 });
 
+test('a slow native drawing replaces its timeout notice when it actually finishes', async () => {
+  vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const drawing = createDeferred<Runtime.FigureValue | undefined>();
+  const screen = await render(
+    <DisplayFrame
+      cellName="slow-native"
+      sandboxOrigin={`http://slow.localhost:${SANDBOX_PORT}`}
+      display={{
+        ...DEFERRED,
+        native: {...NATIVE, layout: 'fixed', eligibility: {isEligible: false, reason: 'byte-budget'}}
+      }}
+      sizing={RECORDED_SIZING}
+      picking={undefined}
+      onLoadFigure={() => drawing.promise}
+      renderFoot={() => undefined}
+    />
+  );
+  const frame = screen.getByTitle('Figure of cell slow-native');
+  await expect.element(frame).toBeInTheDocument();
+  await vi.advanceTimersByTimeAsync(30_000);
+  await expect.element(screen.getByRole('alert')).toBeVisible();
+  const figure = screen.container.querySelector('figure')!;
+  const height = figure.getBoundingClientRect().height;
+  drawing.resolve({kind: 'svg', markup: NATIVE_MARKUP});
+  await waitForHeight(frame);
+  await expect.element(screen.getByRole('alert')).not.toBeInTheDocument();
+  expect(figure).toHaveAttribute('data-display-state', 'ready');
+  expect(figure.getBoundingClientRect().height).toBe(height);
+});
+
 test('library loading does not consume the thirty-second drawing deadline', async () => {
   vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
   onTestFinished(() => {

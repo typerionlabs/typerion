@@ -211,6 +211,7 @@ export function DisplayFrame({
           src={imageSrc}
           height={height}
           native={native}
+          isPending={failure === undefined}
           onError={onImageError}
         />
         <DrawingCover
@@ -245,26 +246,38 @@ function SavedImage({
   src,
   height,
   native,
+  isPending,
   onError
 }: {
   cellName: string;
   src: string | undefined;
   height: number | undefined;
   native: RecordedNativeDrawing | undefined;
+  isPending: boolean;
   onError: () => void;
 }) {
+  const [loadedSrc, setLoadedSrc] = useState<string>();
   if (src === undefined || height !== undefined) {
     return undefined;
   }
   return (
-    <img
-      className={recordedImage}
-      src={src}
-      alt=""
-      data-recorded-figure={cellName}
-      data-native={native === undefined ? undefined : ''}
-      onError={onError}
-    />
+    <>
+      <img
+        ref={image => {
+          if (image !== null && image.complete && image.naturalWidth > 0) {
+            setLoadedSrc(src);
+          }
+        }}
+        className={recordedImage}
+        src={src}
+        alt=""
+        data-recorded-figure={cellName}
+        data-native={native === undefined ? undefined : ''}
+        onLoad={() => setLoadedSrc(src)}
+        onError={onError}
+      />
+      {isPending && loadedSrc !== src && <DrawingPending />}
+    </>
   );
 }
 
@@ -715,7 +728,7 @@ function useDrawingDeadline({
       stop?.();
     };
   }, [frame, sandboxOrigin, display, generation, isNear, height]);
-  return expired?.display === display && expired.generation === generation;
+  return height === undefined && expired?.display === display && expired.generation === generation;
 }
 
 /** @sideEffect Admits recorded drawings on approach, cell focus or an explicit reader request. */
