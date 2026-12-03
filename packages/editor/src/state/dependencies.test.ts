@@ -68,6 +68,15 @@ test('History belongs to its notebook, across engine reopens but not another not
   expect(reduceReopen(reducer(reopened, draftPanelChanged(undefined)), 'pins').panel).toBeUndefined();
 });
 
+test('the host panel follows notebook switches until explicitly closed', () => {
+  const {reducer} = dependenciesSlice;
+  const chosen = reducer(undefined, draftPanelChanged('host'));
+  const switched = reduceReopen(chosen, 'another');
+  expect(switched.panel).toBe('host');
+  expect(reduceReopen(switched, 'pins').panel).toBe('host');
+  expect(reduceReopen(reducer(switched, draftPanelChanged(undefined)), 'pins').panel).toBeUndefined();
+});
+
 /*
  * Helpers.
  */

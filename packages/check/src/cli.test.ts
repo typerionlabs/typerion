@@ -28,8 +28,6 @@ const DIST_DIR = fileURLToPath(new URL('../dist/', import.meta.url));
 
 const PACKAGE_DIR = fileURLToPath(new URL('../', import.meta.url));
 
-const USAGE = 'Usage: npx @typerionlabs/check <notebook>.typerion.md [--json]\n';
-
 const FIXTURES = new URL('../fixtures/', import.meta.url);
 
 /** It downloads webR the first time, about 21 MB, so it runs only with `TYPERION_CHECK_WEBR=1`. */
@@ -237,13 +235,14 @@ describe('typerion-check', () => {
 
   it("refuses a webR in this user's cache that no longer matches its pin, and exits 2", async () => {
     const home = mkdtempSync(join(tmpdir(), 'typerion-home-'));
-    const cacheDir = join(home, '.cache', 'typerion-check', 'webr-0.6.0');
+    const cacheRoot = join(home, 'cache');
+    const cacheDir = join(cacheRoot, 'webr-0.6.0');
     try {
       mkdirSync(cacheDir, {recursive: true});
       for (const name of WEBR_FILE_NAMES) {
         writeFileSync(join(cacheDir, name), 'changed');
       }
-      const {code, stdout, stderr} = await runCheck(['r-error.typerion.md'], {HOME: home});
+      const {code, stdout, stderr} = await runCheck(['r-error.typerion.md', '--cache-dir', cacheRoot]);
 
       expect({code, stdout}).toEqual({code: 2, stdout: ''});
       expect(stderr).toMatch(
@@ -282,12 +281,56 @@ describe('typerion-check', () => {
     expect(missing.code).toBe(2);
     expect(missing.stderr).toMatch(/^Couldn't read nowhere\.typerion\.md: ENOENT/);
     expect([twoFiles.code, unknownFlag.code]).toEqual([2, 2]);
-    expect(twoFiles.stderr).toBe(USAGE);
+    expect(twoFiles.stderr).toContain('Usage:');
   });
 
-  it('prints its usage on stdout for `--help`, and exits 0', async () => {
-    expect(await runCheck(['--help'])).toEqual({code: 0, stdout: USAGE, stderr: ''});
+  it('documents the cache override in help without requiring a notebook', async () => {
+    const checked = await runCheck(['--help']);
+    expect(checked.code).toBe(0);
+    expect(checked.stdout).toContain('--cache-dir <path>');
+    expect(checked.stderr).toBe('');
   });
+
+  it('prints the package version and exits without checking a notebook', async () => {
+    const {version} = JSON.parse(readFileSync(join(PACKAGE_DIR, 'package.json'), 'utf8')) as {
+      readonly version: string;
+    };
+    expect(await runCheck(['--version'])).toEqual({code: 0, stdout: `${version}\n`, stderr: ''});
+  });
+
+  it('resolves a relative cache override against the working directory', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'typerion-cli-cache-'));
+    try {
+      const notebook = fileURLToPath(new URL('clean.typerion.md', FIXTURES));
+      const checked = await runFile(process.execPath, [CLI, notebook, '--cache-dir', 'cache'], directory);
+      expect(checked.code).toBe(0);
+      expect(readdirSync(join(directory, 'cache'))).toEqual(['npm-types']);
+    } finally {
+      rmSync(directory, {recursive: true, force: true});
+    }
+  });
+
+  it('names an unwritable override and exits 2 instead of skipping the cache', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'typerion-cli-cache-'));
+    const file = join(directory, 'file');
+    writeFileSync(file, 'occupied');
+    const cacheRoot = join(file, 'cache');
+    try {
+      const checked = await runCheck(['clean.typerion.md', '--cache-dir', cacheRoot]);
+      expect(checked.code).toBe(2);
+      expect(checked.stdout).toBe('');
+      expect(checked.stderr).toContain(cacheRoot);
+    } finally {
+      rmSync(directory, {recursive: true, force: true});
+    }
+  });
+
+  it.each([['--cache-dir'], ['--cache-dir', '--json'], ['--cache-dir', 'one', '--cache-dir', 'two']])(
+    'rejects an invalid cache override: %s',
+    async (...args) => {
+      expect((await runCheck(['clean.typerion.md', ...args])).code).toBe(2);
+    }
+  );
 
   it('runs as the bin of its packed tarball, installed offline, through its shebang', async () => {
     const installDir = mkdtempSync(join(tmpdir(), 'typerion-check-'));

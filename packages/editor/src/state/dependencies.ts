@@ -99,11 +99,11 @@ export const dependenciesSlice = createSlice({
     });
     builder.addCase(notebookOpened, state => ({
       ...initialState,
-      panel: typeof state.panel === 'object' ? state.panel : state.heldPanel?.panel
+      panel: state.panel === 'host' || typeof state.panel === 'object' ? state.panel : state.heldPanel?.panel
     }));
     builder.addCase(notebookClosed, state => ({
       ...initialState,
-      panel: typeof state.panel === 'object' ? state.panel : undefined,
+      panel: state.panel === 'host' || typeof state.panel === 'object' ? state.panel : undefined,
       heldPanel: state.heldPanel
     }));
   },
