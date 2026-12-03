@@ -145,7 +145,7 @@ for (const article of ARTICLES) {
           has: page.locator(`iframe[title="${title}"], [data-recorded-height="${sizingKey}"]`)
         })
         .first()
-        .scrollIntoViewIfNeeded();
+        .evaluate(element => element.scrollIntoView({block: 'center'}));
       const frame = page.locator(`iframe[title="${title}"]`);
       await expect(frame).toBeAttached({timeout: DRAW_MS});
       await expect
