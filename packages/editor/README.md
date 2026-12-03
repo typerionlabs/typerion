@@ -57,6 +57,11 @@ Each fresh Node worker replays at most 500 sequences from the same stream. On fa
 prints the sequence and exact `--path` replay command. Keep the thin transport stand-in aligned with
 `NotebookView` and the runtime when their admission or delivery contracts change.
 
+## Sidebar row menus
+
+On pointer devices, row menus appear on hover, keyboard-visible focus, or while open. Restoring
+pointer focus after an outside click does not keep the idle control visible. Touch controls stay visible.
+
 ## History host slots
 
 `historyVersionStatus` receives `{draft, versionId, visit}` and renders a passive first-line mark.

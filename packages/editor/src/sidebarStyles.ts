@@ -193,11 +193,12 @@ const groupRow = css({
     // A tooltip's `display: contents` ignores wrapper opacity, so its painted button hides too.
     // Opacity keeps the idle control focusable for Escape restoration.
     '& > span:last-child:not([data-has-result])': {opacity: 'hidden'},
-    '&:hover > span:last-child, &:focus-within > span:last-child, &:has([aria-expanded="true"]) > span:last-child':
+    // Native :focus-visible can match restored pointer focus; hydrated controls own their modality.
+    '&:hover > span:last-child, &:has([data-focus-visible], button:not([data-rac]):focus-visible) > span:last-child, &:has([aria-expanded="true"]) > span:last-child':
       {opacity: 'visible'},
-    '&:not(:hover, :focus-within, :has([aria-expanded="true"])) > span:last-child:not([data-has-result]) button':
+    '&:not(:hover, :has([data-focus-visible], button:not([data-rac]):focus-visible), :has([aria-expanded="true"])) > span:last-child:not([data-has-result]) button':
       {opacity: 'hidden'},
-    '&:hover [data-tone], &:focus-within [data-tone], &:has([aria-expanded="true"]) [data-tone], &:has([data-has-result]) [data-tone]':
+    '&:hover [data-tone], &:has([data-focus-visible], button:not([data-rac]):focus-visible) [data-tone], &:has([aria-expanded="true"]) [data-tone], &:has([data-has-result]) [data-tone]':
       {
         visibility: 'hidden'
       }

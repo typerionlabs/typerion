@@ -1,6 +1,7 @@
 import '#/index.css';
 import {QueryClient} from '@tanstack/react-query';
 import {cloudGlyph, cloudOffGlyph, LinkProvider} from '@typerionlabs/ui';
+import {computePointAlong, moveMouse, pressMouse, releaseMouse} from '@typerionlabs/ui/testing/pointer';
 import {useState} from 'react';
 import {beforeEach, expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
@@ -84,6 +85,31 @@ test('Escape returns keyboard focus to a grouped row menu whose idle control is 
   await expect.element(screen.getByRole('menu')).not.toBeInTheDocument();
   await expect.element(trigger).toHaveFocus();
   expect(getComputedStyle(trigger.element()).outlineStyle).toBe('solid');
+  expect(getComputedStyle(trigger.element()).opacity).toBe('1');
+});
+
+test('pointer dismissal hides an idle row menu even when its trigger regains focus', async () => {
+  await prepareSidebar();
+  const base = createMemoryHost({sandboxOrigin: 'http://sandbox.localhost:1'});
+  const host = {
+    ...base,
+    notebookGroups: [
+      {key: 'browser', label: 'Browser', ownerKey: 'browser', edit: base.paths.edit, store: base.store}
+    ]
+  };
+  const screen = await render(<Route host={host} />);
+  const link = screen.getByRole('link', {name: SAMPLE_ID, exact: true});
+  const trigger = screen.getByRole('button', {name: `More for ${SAMPLE_ID}`});
+  const outside = computePointAlong(screen.container.querySelector('main')!, 1 / 2);
+  await userEvent.hover(link);
+  await trigger.click();
+  await expect.element(screen.getByRole('menu')).toBeVisible();
+  await moveMouse(outside);
+  expect(getComputedStyle(trigger.element()).opacity).toBe('1');
+  await pressMouse(outside);
+  await releaseMouse(outside);
+  await expect.element(screen.getByRole('menu')).not.toBeInTheDocument();
+  await expect.poll(() => getComputedStyle(trigger.element()).opacity).toBe('0');
 });
 
 test('a known empty local list stays empty while storage is still being read', async () => {

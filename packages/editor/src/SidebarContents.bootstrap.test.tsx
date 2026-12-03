@@ -280,7 +280,8 @@ test.each(['server', 'cache'] as const)(
     expect(getComputedStyle(trigger.element()).opacity).toBe('1');
     await expect.element(dot).not.toBeVisible();
     await userEvent.hover(page.getByRole('main'));
-    trigger.element().focus();
+    link.element().focus();
+    await userEvent.keyboard('{Tab}');
     expect(getComputedStyle(trigger.element()).opacity).toBe('1');
     await expect.element(dot).not.toBeVisible();
     trigger.element().blur();
