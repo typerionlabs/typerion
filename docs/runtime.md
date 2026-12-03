@@ -73,8 +73,11 @@ height. `readFramePagesText()` from `@typerionlabs/runtime/pages` is the text a 
 `frameCssHash`.
 
 A host may pass `pictureSignal` to stop optional figure pictures before its recording deadline. A stop
-closes the isolated capture pages and keeps the completed run, original figure assets and measured
-heights without the optional pictures. It does not relax drawing admission or byte limits.
+closes the isolated capture pages and keeps every completed picture, the completed run, original
+figure assets and measured heights. Each figure has its own 60-second capture budget, overridable
+with `pictureTimeoutMs`. A failed or expired capture leaves only that picture out, then the next
+figure gets its turn. Partial capture assets are discarded. Pictures finish before the host's
+optional cover work. Drawing admission and byte limits are unchanged.
 
 Recorded results stay unmarked until their inputs change or live results replace them. A recorded
 result awaiting its engine or first reach uses the same delayed sweep as a queued or running result,

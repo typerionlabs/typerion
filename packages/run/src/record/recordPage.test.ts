@@ -3,6 +3,7 @@ import {createHash} from 'node:crypto';
 import {promisify} from 'node:util';
 
 import {PAGE_RECORDER} from '@typerionlabs/runtime/page-recorder';
+import {fillSandboxConfig, readSandboxFile} from '@typerionlabs/runtime/pages';
 import {readRecordedFigure} from '@typerionlabs/runtime/recorded-figures';
 import {chromium} from 'playwright-core';
 import {expect, onTestFinished, test, vi} from 'vite-plus/test';
@@ -177,6 +178,83 @@ test('stopping optional pictures preserves completed results and closes only the
   });
   expect(page.context().pages()).toEqual([page]);
 });
+
+for (const stop of ['cancel', 'timeout'] as const) {
+  test(`a ${stop} during a later picture keeps completed pictures and the original run`, async () => {
+    const browser = await chromium.launch({headless: true});
+    onTestFinished(() => browser.close());
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    const pictures = new AbortController();
+    const markup =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100" fill="red"/></svg>';
+    const json = JSON.stringify({kind: 'svg', markup});
+    const hash = createHash('sha256').update(json).digest('hex');
+    const names = ['first', 'slow', 'last'];
+    await context.route('http://record.example/**', async route => {
+      const url = new URL(route.request().url());
+      if (url.pathname === '/slow/display.html' && url.searchParams.has('parent')) {
+        if (stop === 'cancel') {
+          pictures.abort();
+        }
+        return;
+      }
+      const file = readPictureSandboxFile(url);
+      if (file !== undefined) {
+        await route.fulfill(file);
+        return;
+      }
+      await route.fulfill({
+        contentType: url.pathname === '/style.css' ? 'text/css' : 'text/html',
+        body:
+          url.pathname === '/'
+            ? `<link rel="stylesheet" href="/style.css">${names.map(name => `<section data-cell="${name}"><figure data-pending="false"><iframe title="Figure of cell ${name}" src="http://record.example/${name}/display.html" style="height:100px;border:0"></iframe></figure></section>`).join('')}`
+            : `<body style="margin:0">${markup}</body>`
+      });
+    });
+    await page.goto('http://record.example/');
+    await page.evaluate(
+      ({name, names, hash, json}) => {
+        Object.assign(window, {
+          [name]: {
+            ran: Promise.resolve(),
+            finish: async (sizing: unknown) => ({
+              manifest: {
+                cells: names.map(name => [name, {status: 'finished', display: {kind: 'figure', hash}}]),
+                sizing
+              },
+              assets: [[hash, json]],
+              stuck: []
+            })
+          }
+        });
+      },
+      {name: PAGE_RECORDER, names, hash, json}
+    );
+    const record = await recordPage(page, {
+      runTimeoutMs: RUN_TIMEOUT_MS,
+      pictureSignal: pictures.signal,
+      pictureTimeoutMs: 5000
+    });
+    const cells = new Map(record.manifest.cells);
+    const first = cells.get('first');
+    expect(first).toMatchObject({status: 'finished', display: {image: {hash: expect.any(String)}}});
+    if (first?.status !== 'finished' || first.display?.kind !== 'figure') {
+      throw new Error('The first figure did not finish.');
+    }
+    const imageHash = first.display.image!.hash;
+    const image = await readRecordedFigure(imageHash, new Map(record.assets).get(imageHash)!);
+    expect(image.kind).toBe('svg');
+    expect(cells.get('slow')).toMatchObject({status: 'finished', display: {hash}});
+    expect(cells.get('slow')).not.toHaveProperty('display.image');
+    if (stop === 'timeout') {
+      expect(cells.get('last')).toMatchObject({display: {image: {hash: expect.any(String)}}});
+    }
+    expect(record.stuck).toEqual([]);
+    expect(record.unsized).toEqual([]);
+    expect(context.pages()).toEqual([page]);
+  }, 30_000);
+}
 
 test('a figure under tall code loads its frame and is sized, though its cell already shows its top', async () => {
   const browser = await chromium.launch({headless: true});
@@ -408,6 +486,22 @@ test('no samples fit nothing, and one holds its height', () => {
 /*
  * Helpers.
  */
+
+function readPictureSandboxFile(url: URL): {readonly contentType: string; readonly body: Buffer} | undefined {
+  if (url.pathname.endsWith('/display.html') && !url.searchParams.has('parent')) {
+    return undefined;
+  }
+  const pathname = url.pathname.replace(/^\/(?:first|slow|last)/, '');
+  const file = readSandboxFile(pathname);
+  if (file === undefined) {
+    return undefined;
+  }
+  const body =
+    pathname === '/display.html'
+      ? fillSandboxConfig(file.content.toString(), {appOrigins: ['http://record.example']})
+      : file.content;
+  return {contentType: file.contentType, body: Buffer.from(body)};
+}
 
 /** A sizing's height at `width`, rounded up to a whole pixel as the page's styles round it. */
 function readHeight(sizing: FrameSizing | undefined, width: number): number | undefined {
