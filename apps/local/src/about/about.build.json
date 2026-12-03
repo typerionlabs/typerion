@@ -1,0 +1,55 @@
+{
+  "version": 4,
+  "notebook": "---\ntyperion: 1\ntitle: 'About'\n---\n\n<!-- cell maker -->\n\nMade by [Greg Linscheid](https://greglinscheid.com). Typerion is free to use.\n\nQuestions? [greg@typerion.dev](mailto:greg@typerion.dev)\n\n<!-- cell privacy -->\n\n## Privacy\n\nNotebooks and settings stay in this browser. Clearing site data removes them. Notebook code runs in a separate sandbox and can contact other services.\n\n<!-- cell terms -->\n\n## Terms\n\nUse Typerion as is, without warranty. You keep what you write.\n",
+  "program": {
+    "cells": [],
+    "moduleUrlByPackage": {}
+  },
+  "text": {
+    "templates": {
+      "maker": {
+        "source": "\nMade by [Greg Linscheid](https://greglinscheid.com). Typerion is free to use.\n\nQuestions? [greg@typerion.dev](mailto:greg@typerion.dev)",
+        "html": "<p>Made by <a href=\"https://greglinscheid.com\" class=\"ty-link ty-link--placement_inline ty-link--variant_prose\">Greg Linscheid</a>. Typerion is free to use.</p>\n<p>Questions? <a href=\"mailto:greg@typerion.dev\" class=\"ty-link ty-link--placement_inline ty-link--variant_prose\">greg@typerion.dev</a></p>\n",
+        "slots": [],
+        "marks": [],
+        "notes": []
+      },
+      "privacy": {
+        "source": "\n## Privacy\n\nNotebooks and settings stay in this browser. Clearing site data removes them. Notebook code runs in a separate sandbox and can contact other services.",
+        "html": "<h2 id=\"privacy\" data-heading=\"0\" tabindex=\"-1\">Privacy</h2>\n<p>Notebooks and settings stay in this browser. Clearing site data removes them. Notebook code runs in a separate sandbox and can contact other services.</p>\n",
+        "slots": [],
+        "marks": [],
+        "notes": []
+      },
+      "terms": {
+        "source": "\n## Terms\n\nUse Typerion as is, without warranty. You keep what you write.",
+        "html": "<h2 id=\"terms\" data-heading=\"0\" tabindex=\"-1\">Terms</h2>\n<p>Use Typerion as is, without warranty. You keep what you write.</p>\n",
+        "slots": [],
+        "marks": [],
+        "notes": []
+      }
+    },
+    "notebook": {
+      "marks": {
+        "citations": {},
+        "notes": {},
+        "noteOwners": {},
+        "noteBacklinks": {}
+      },
+      "citations": [],
+      "referenceProblems": []
+    }
+  },
+  "sources": {
+    "maker": {
+      "expressions": []
+    },
+    "privacy": {
+      "expressions": []
+    },
+    "terms": {
+      "expressions": []
+    }
+  },
+  "problems": {}
+}

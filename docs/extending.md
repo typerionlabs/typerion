@@ -68,6 +68,16 @@ An action's optional `onPrepare` loads its surface without opening it. `PageFram
 enter, focus, touch start and post-paint idle, and folded menu items prepare on intent too. Hosts can
 use `useIntentPreparation` from `ui` for the same scheduling on their own controls.
 
+`EditorHost.paths.about` adds **About** to `CornerMenuItems`, using the shared info glyph.
+Hosts without that path show no About item. The local app serves `/about` as a prose-only notebook
+in `PageFrame`, without notebook actions. Its Privacy and Terms headings expose stable fragments.
+Hosted service policies belong to the extending app, never to this local notebook.
+
+The About notebook and its checked reader build live together in `apps/local/src/about/`.
+After changing or formatting its text, regenerate the build with `readNotebookFile`, `buildNotebook`,
+`prepareNotebookReader` and `writeReaderBuild`, the same pipeline as library notebooks.
+The colocated test checks the rendered policy headings before hydration.
+
 Every idle preparation on a page shares one queue. It starts after the page's `load` event and two
 paint frames, then runs one preparation per idle callback (a 1 s timer where the browser has no
 `requestIdleCallback`). A preparation that returns its load holds the queue until that load settles,

@@ -29,6 +29,7 @@ export const DESKTOP = {name: 'desktop', use: CHROMIUM};
  * warming or its unbundled source modules.
  */
 export const BUILT_APP_SPECS = [
+  '**/about.spec.ts',
   '**/largeNotebook.spec.ts',
   '**/firstLoad.spec.ts',
   '**/modifierKeys.spec.ts',
