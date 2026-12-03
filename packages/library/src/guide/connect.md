@@ -12,6 +12,6 @@ It type-checks the file with the editor's checkers, and runs no cell. See `check
 
 ## Open it in Typerion
 
-Typerion's local app opens a notebook file in the browser: on its front page, choose or drop the file
-under Open notebook. It opens as a new draft, kept in that browser only, where its cells run.
+On Typerion's front page, choose **Open…** and pick the notebook file, or drop it anywhere on the page.
+It opens as a new draft, kept in that browser only, where its cells run.
 Download saves it as a new `.typerion.md` file, named for its title, with its lock.
