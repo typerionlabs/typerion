@@ -158,12 +158,14 @@ test('only the flag truncates through every retained output state', async () => 
 });
 
 test('changed reasons speak once through the existing page announcer, without repeating run speech', async () => {
+  announce('Ready.');
+  await vi.waitFor(() =>
+    expect(document.querySelector('[data-live-announcer]')?.textContent).toContain('Ready.')
+  );
   vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
   onTestFinished(() => {
     vi.useRealTimers();
   });
-  announce('Ready.');
-  await observeDeferredSpeech();
   const speech = recordLiveSpeech();
   onTestFinished(speech.stop);
   const draw = (run: CellRun) => (

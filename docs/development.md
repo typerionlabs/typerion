@@ -253,6 +253,9 @@ Tests that inspect resting feedback must move the pointer away first. Removing a
 does not move the browser's pointer, so its replacement can inherit hover. In forced colors,
 buttons draw a dotted hover contour and a solid keyboard-focus ring.
 
+Speech tests settle the polite announcer's native startup before replacing its clock or observing new
+messages. Earlier cases' queued announcements must finish before the next observation starts.
+
 Idle-preparation tests use non-interactive probes and explicitly release idle callbacks, held loads
 and fake timers. Intent tests move the pointer away before mounting a trigger, then hover it
 deliberately. An inherited hover is an intent call, not an idle-queue call. Unmount and settle
