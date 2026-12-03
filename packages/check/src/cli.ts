@@ -11,7 +11,7 @@
 
 import {readFile} from 'node:fs/promises';
 import {homedir} from 'node:os';
-import {basename} from 'node:path';
+import {basename, resolve} from 'node:path';
 
 import {checkNotebook, formatProblems} from '@typerionlabs/compiler/check';
 import type {ImportResolver} from '@typerionlabs/compiler/check';
@@ -20,17 +20,24 @@ import type {Notebook} from '@typerionlabs/format';
 import {splitTextCell} from '@typerionlabs/format/cells';
 import {createLibraryResolver} from '@typerionlabs/library';
 
+import {computeCacheRoot, prepareCacheRoot} from '#/cache.ts';
+import {createDeclarationFetch} from '#/declarationCache.ts';
 import {computeWebRCacheDir, loadRParser} from '#/rParser.ts';
 
 /*
  * Constants.
  */
 
-const USAGE = 'Usage: npx @typerionlabs/check <notebook>.typerion.md [--json]';
+const USAGE =
+  'Usage: npx @typerionlabs/check <notebook>.typerion.md [--json] [--cache-dir <path>]\n' +
+  '       npx @typerionlabs/check --version\n' +
+  '--cache-dir <path>  Cache folder (relative to the working directory).';
 
 const JSON_FLAG = '--json';
 
 const HELP_FLAG = '--help';
+const VERSION_FLAG = '--version';
+const CACHE_DIR_FLAG = '--cache-dir';
 
 const EXIT_CLEAN = 0;
 const EXIT_PROBLEMS = 1;
@@ -53,7 +60,27 @@ if (args.includes(HELP_FLAG)) {
   console.log(USAGE);
   process.exit(EXIT_CLEAN);
 }
-const files = args.filter(arg => arg !== JSON_FLAG);
+if (args.includes(VERSION_FLAG)) {
+  const {version} = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')) as {
+    readonly version: string;
+  };
+  console.log(version);
+  process.exit(EXIT_CLEAN);
+}
+const cacheIndex = args.indexOf(CACHE_DIR_FLAG);
+const cacheOverride = cacheIndex < 0 ? undefined : args[cacheIndex + 1];
+if (
+  cacheIndex >= 0 &&
+  (cacheOverride === undefined ||
+    cacheOverride.startsWith('-') ||
+    args.lastIndexOf(CACHE_DIR_FLAG) !== cacheIndex)
+) {
+  console.error(USAGE);
+  process.exit(EXIT_UNCHECKED);
+}
+const files = args.filter(
+  (arg, index) => arg !== JSON_FLAG && index !== cacheIndex && (cacheIndex < 0 || index !== cacheIndex + 1)
+);
 const isJson = args.includes(JSON_FLAG);
 const [file] = files;
 if (file === undefined || files.length > 1 || files.some(arg => arg.startsWith('-'))) {
@@ -66,7 +93,16 @@ const source = await readFile(file, 'utf8').catch((error: unknown) => {
   process.exit(EXIT_UNCHECKED);
 });
 
-const checked = await loadCompileTools({pythonPackageTypes: 'scientific'})
+const cacheRoot =
+  cacheOverride === undefined ? computeCacheRoot(process.platform, homedir()) : resolve(cacheOverride);
+const declarationFetch = await prepareCacheRoot(cacheRoot)
+  .then(() => createDeclarationFetch(cacheRoot, fetch))
+  .catch((error: unknown) => {
+    console.error(`Couldn't use cache folder ${cacheRoot}: ${describeError(error)}`);
+    process.exit(EXIT_UNCHECKED);
+  });
+
+const checked = await loadCompileTools({pythonPackageTypes: 'scientific', fetch: declarationFetch})
   .then(tools => checkNotebook(tools, source, resolveImports, loadCachedRParser))
   .catch((error: unknown) => {
     console.error(`Couldn't check ${file}: ${describeError(error)}`);
@@ -96,7 +132,7 @@ async function resolveImports(specifier: string): ReturnType<ImportResolver> {
 /** @sideEffect Async I/O: may download webR into this user's cache, and starts R. */
 function loadCachedRParser(): ReturnType<typeof loadRParser> {
   return loadRParser({
-    cacheDir: computeWebRCacheDir(homedir()),
+    cacheDir: computeWebRCacheDir(cacheRoot),
     fetch,
     report: line => console.error(line)
   });
