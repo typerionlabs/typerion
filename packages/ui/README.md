@@ -143,6 +143,11 @@ Pass `text` and an optional accessible `label`. A check mark confirms a successf
 visually hidden polite live region announces it once. Success reserves no feedback space and moves
 no content. A refused copy adds a visible message below the block with manual-copy instructions.
 
+`CopyLinkBlock` composes that same surface and clipboard feedback around an address link.
+Pass `url` and an optional copy `label`. The address opens in a new tab and truncates on one line.
+Its accessible name, hover title and clipboard value retain the full URL. On coarse pointers,
+the address and copy icon have separate 44 px targets.
+
 ## Skeletons and cached content
 
 Prefer real content from a cache, a recording or a finished load, and refresh behind it.

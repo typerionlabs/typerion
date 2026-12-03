@@ -5,7 +5,7 @@ import {expect, onTestFinished, test, vi} from 'vitest';
 import {render} from 'vitest-browser-react';
 import {page, userEvent} from 'vitest/browser';
 
-import {CopyBlock} from '#/CopyBlock.tsx';
+import {CopyBlock, CopyLinkBlock} from '#/CopyBlock.tsx';
 
 /*
  * Constants.
@@ -114,4 +114,28 @@ test('each copy is announced once and restarts its brief confirmation', async ()
   expect(status.textContent).toBe('Copied.');
   await vi.advanceTimersByTimeAsync(1);
   await expect.poll(() => status.textContent).toBe('');
+});
+
+test('a long linked address truncates without losing its destination, name or clipboard value', async () => {
+  await page.viewport(320, 640);
+  const url = `https://example.com/@milo/${'notebook-'.repeat(20)}`;
+  const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+  onTestFinished(async () => {
+    writeText.mockRestore();
+    await page.viewport(1280, 900);
+  });
+  const screen = await render(<CopyLinkBlock url={url} />);
+  const link = screen.getByRole('link', {name: url});
+  await expect.element(link).toHaveAttribute('href', url);
+  await expect.element(link).toHaveAttribute('target', '_blank');
+  expect(getComputedStyle(link.element()).textOverflow).toBe('ellipsis');
+  expect(screen.container.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
+  link.element().focus();
+  await userEvent.keyboard('{Tab}');
+  const copy = screen.getByRole('button', {name: 'Copy', exact: true});
+  await expect.element(copy).toHaveFocus();
+  await userEvent.keyboard('{Enter}');
+  expect(writeText).toHaveBeenCalledWith(url);
+  await expect.element(screen.getByRole('status')).toHaveTextContent('Copied.');
+  expect((await axe.run(screen.container)).violations).toEqual([]);
 });

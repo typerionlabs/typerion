@@ -22,6 +22,11 @@ Hosts may supply `EditorHost.paths.resolveHome` to choose the sidebar logo's des
 activation, including Enter. Its rendered `href` stays `paths.home`, as do native new-tab visits.
 Direct home navigation and other home links never call the resolver.
 
+Draft headers place Run all and Dependencies before History, the mode switch, the host's primary
+action and theme. Preview removes the two authoring actions. `PageModes.hiddenActionCount` keeps
+the same collapse threshold across that change, so persistent controls and the phone overflow trigger
+stay in place. Keyboard order follows the visible order.
+
 ## Keyboard shortcuts
 
 The sidebar corner menu opens Keyboard shortcuts beside Settings, not in each notebook's menu.

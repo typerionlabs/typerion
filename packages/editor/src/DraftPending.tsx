@@ -62,11 +62,10 @@ const PENDING_ACTIONS: readonly PageAction[] = [
   }
 ];
 
-const HISTORY_PENDING_ACTIONS: readonly PageAction[] = PENDING_ACTIONS.toSpliced(
-  PENDING_ACTIONS.findIndex(action => action.id === 'dependencies'),
-  0,
+const HISTORY_PENDING_ACTIONS: readonly PageAction[] = [
+  ...PENDING_ACTIONS,
   {id: 'history', label: 'History', glyph: historyGlyph, isDisabled: true, onAction: refusePendingAction}
-);
+];
 
 /*
  * Components.

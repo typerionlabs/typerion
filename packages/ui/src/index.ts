@@ -24,7 +24,7 @@ export {MultiChoicePills} from '#/MultiChoicePills.tsx';
 export type {MultiChoicePillsProps} from '#/MultiChoicePills.tsx';
 export {ColorPicker} from '#/ColorPicker.tsx';
 export type {ColorPickerProps} from '#/ColorPicker.tsx';
-export {CopyBlock} from '#/CopyBlock.tsx';
+export {CopyBlock, CopyLinkBlock} from '#/CopyBlock.tsx';
 export type {CopyBlockProps} from '#/CopyBlock.tsx';
 export {DatePicker, DateRangePicker} from '#/DatePicker.tsx';
 export type {DatePickerProps, DateRangePickerProps} from '#/DatePicker.tsx';
