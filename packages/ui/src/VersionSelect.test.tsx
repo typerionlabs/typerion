@@ -13,14 +13,14 @@ import {VersionFixture} from '#/VersionSelect.fixture.tsx';
 test('one press focuses the pinned row, immediately paints pending, and replaces it without moving the menu', async () => {
   const props = {versions: undefined, error: undefined, onIntent: vi.fn(), onChange: vi.fn()};
   const screen = await render(<VersionFixture {...props} />);
-  const trigger = screen.getByRole('button', {name: 'Versions of three'});
+  const trigger = screen.getByRole('button', {name: 'Versions of three, 1.0.0'});
   const triggerBox = trigger.element().getBoundingClientRect().toJSON();
   trigger.element().focus();
   expect(props.onIntent).not.toHaveBeenCalled();
   await userEvent.keyboard('{Enter}');
   const pinned = page.getByRole('menuitem', {name: '1.0.0, pinned'});
   await expect.element(pinned).toHaveFocus();
-  const menu = page.getByRole('menu', {name: 'Versions of three'});
+  const menu = page.getByRole('menu', {name: 'Versions of three, 1.0.0'});
   const surface = menu.element().parentElement!;
   const before = surface.getBoundingClientRect().toJSON();
   const pinnedBox = pinned.element().getBoundingClientRect().toJSON();
@@ -51,7 +51,7 @@ test('a failed listing keeps the pin, offers Retry in the same viewport, and a l
     onChange: vi.fn()
   };
   const screen = await render(<VersionFixture {...props} />);
-  await screen.getByRole('button', {name: 'Versions of three'}).click();
+  await screen.getByRole('button', {name: 'Versions of three, 1.0.0'}).click();
   await expect.element(page.getByRole('alert')).toHaveTextContent('Could not list versions.');
   const menu = page.getByRole('menu');
   const before = menu.element().parentElement!.getBoundingClientRect().toJSON();
@@ -76,7 +76,7 @@ test('a passing pointer is ignored and a hover dwell fetches silently', async ()
   vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
   const props = {versions: undefined, error: undefined, onIntent: vi.fn(), onChange: vi.fn()};
   const screen = await render(<VersionFixture {...props} />);
-  const trigger = screen.getByRole('button', {name: 'Versions of three'});
+  const trigger = screen.getByRole('button', {name: 'Versions of three, 1.0.0'});
   await userEvent.hover(trigger);
   await vi.advanceTimersByTimeAsync(100);
   await userEvent.hover(screen.getByText('Used in scene'));
@@ -87,4 +87,32 @@ test('a passing pointer is ignored and a hover dwell fetches silently', async ()
   expect(props.onIntent).toHaveBeenCalledExactlyOnceWith('hover');
   await expect.element(page.getByRole('menu')).not.toBeInTheDocument();
   vi.useRealTimers();
+});
+
+test('an applying pin keeps its trailing icon box, is busy, and cannot reopen until settled', async () => {
+  const props = {
+    versions: ['2.0.0', '1.0.0'],
+    error: undefined,
+    onIntent: vi.fn(),
+    onChange: vi.fn()
+  };
+  const screen = await render(<VersionFixture {...props} />);
+  const trigger = screen.getByRole('button', {name: 'Versions of three, 1.0.0'});
+  const before = trigger.element().getBoundingClientRect().toJSON();
+  const iconBox = trigger.element().querySelector('svg')!.getBoundingClientRect().toJSON();
+  await screen.rerender(<VersionFixture {...props} isPending />);
+  await expect.element(trigger).toHaveAttribute('aria-busy', 'true');
+  expect(trigger.element().getBoundingClientRect().toJSON()).toEqual(before);
+  expect(trigger.element().querySelector('svg')!.getBoundingClientRect().toJSON()).toEqual(iconBox);
+  const spinner = trigger.element().querySelector('[data-button-progress]')!;
+  expect(getComputedStyle(spinner).opacity).toBe('1');
+  trigger.element().focus();
+  await userEvent.keyboard('{Enter}');
+  await expect.element(page.getByRole('menu')).not.toBeInTheDocument();
+  expect(props.onIntent).not.toHaveBeenCalled();
+  expect((await axe.run(document.body)).violations).toEqual([]);
+  await screen.rerender(<VersionFixture {...props} />);
+  await expect.element(trigger).not.toHaveAttribute('aria-busy', 'true');
+  await trigger.click();
+  await expect.element(page.getByRole('menuitem', {name: '1.0.0, pinned'})).toHaveFocus();
 });

@@ -4,14 +4,14 @@ import {VersionSelect} from '#/VersionSelect.tsx';
 import type {VersionSelectProps} from '#/VersionSelect.tsx';
 
 export function VersionFixture(
-  props: Pick<VersionSelectProps, 'versions' | 'error' | 'onIntent' | 'onChange'>
+  props: Pick<VersionSelectProps, 'versions' | 'error' | 'onIntent' | 'onChange' | 'isPending'>
 ) {
   const [isOpen, setIsOpen] = useState(false);
   return (
-    <>
+    <main>
       <VersionSelect
         {...props}
-        label="Versions of three"
+        label="Versions of three, 1.0.0"
         value="1.0.0"
         isOpen={isOpen}
         onOpenChange={setIsOpen}
@@ -22,6 +22,6 @@ export function VersionFixture(
         }}
       />
       <p id="description">Used in scene</p>
-    </>
+    </main>
   );
 }

@@ -21,6 +21,7 @@ export type VersionSelectProps = {
   versions: readonly string[] | undefined;
   error: string | undefined;
   isOpen: boolean;
+  isPending?: boolean;
   onOpenChange: (isOpen: boolean) => void;
   onChange: (value: string) => void;
   onIntent: (intent: 'hover' | 'press') => void;
@@ -45,6 +46,7 @@ export function VersionSelect({
   versions,
   error,
   isOpen,
+  isPending = false,
   onOpenChange,
   onChange,
   onIntent,
@@ -56,7 +58,6 @@ export function VersionSelect({
   const menuRef = useRef<HTMLDivElement>(null);
   const {cancelHover, ...hoverProps} = useVersionHover(versions, onIntent);
   const isLoading = versions === undefined && error === undefined;
-  const isBusy = isOpen && isLoading;
   const choose = (key: string | number): void => {
     if (key === 'retry') {
       menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
@@ -82,7 +83,7 @@ export function VersionSelect({
         className={classes.trigger}
         aria-label={label}
         aria-describedby={descriptionId}
-        aria-busy={isBusy}
+        isPending={isPending}
         {...hoverProps}
       >
         {value}
