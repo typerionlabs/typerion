@@ -34,7 +34,7 @@ function Home() {
       <LibraryIndex
         sections={computeIndexSections(LIBRARY_SECTIONS, LIBRARY_NODES).map(section => ({
           ...section,
-          id: section.heading.toLowerCase().replaceAll(' ', '-')
+          id: section.id === 'languages' ? 'start-here' : section.id
         }))}
         Script={ScriptOnce}
       />

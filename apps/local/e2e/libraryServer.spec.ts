@@ -28,18 +28,26 @@ test('built-in headers return to the local home section at desktop and phone wid
       await expect(parent).toHaveAttribute('href', href);
       await parent.click();
       await expect(page).toHaveURL(href);
-      await expect(page.locator(href.slice(1))).toBeInViewport();
+      const anchor = new URL(href, page.url()).hash;
+      await expect(page.locator(anchor)).toBeInViewport();
       const bar = await page.locator('[data-page-bar]').boundingBox();
       await expect
         .poll(() =>
           page
-            .locator(href.slice(1))
+            .locator(anchor)
             .getByRole('heading', {level: 2})
             .evaluate(element => element.getBoundingClientRect().top)
         )
         .toBeGreaterThanOrEqual(bar!.y + bar!.height);
     }
   }
+});
+
+test('the renamed Languages section keeps its old local bookmark', async ({page}) => {
+  await gotoHydrated(page, '/#start-here');
+  await expect(
+    page.locator('#start-here').getByRole('heading', {name: 'Languages', exact: true})
+  ).toBeInViewport();
 });
 
 test("a library article's text is in the page the server sends, before any code runs", async ({request}) => {
@@ -70,8 +78,9 @@ test('a saved chart paints before page scripts or a runtime can run', async ({br
   const context = await browser.newContext({javaScriptEnabled: false, viewport});
   try {
     const page = await context.newPage();
-    await page.goto('/examples/checkout');
-    const image = page.locator('img[data-recorded-figure="register"][data-native]');
+    await page.goto('/examples/charts');
+    const image = page.locator('img[data-recorded-figure="lasso"]');
+    await image.scrollIntoViewIfNeeded();
     await expect(image).toBeVisible();
     await expect
       .poll(() => image.evaluate(element => (element as HTMLImageElement).naturalWidth))
@@ -93,6 +102,14 @@ test("an article's old editor address moves to it for good, and an address the l
   const missingHtml = await missing.text();
   expect(missingHtml).toContain('This page doesn’t exist');
   expect(missingHtml).toContain('There’s no page at <code>examples/not-in-the-library</code>.');
+});
+
+test('the removed checkout article is a server-rendered not-found page, without a redirect', async ({
+  request
+}) => {
+  const missing = await request.get('/examples/checkout', {maxRedirects: 0});
+  expect(missing.status()).toBe(404);
+  expect(await missing.text()).toContain('There’s no page at <code>examples/checkout</code>.');
 });
 
 test('a reader runtime receives live motion preferences without intercepting the page', async ({page}) => {

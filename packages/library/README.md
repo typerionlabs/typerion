@@ -18,6 +18,12 @@ other notebook address stays the compiler's named error.
 Python and R cells in imported notebooks can read core's built-in data. They do not inherit the
 importing notebook's private data files or locked overrides of built-in files.
 
+The catalog groups seven articles under Examples and how-to notebooks under Learn:
+Languages, Cells, Packages, Chart types and Web. Constants stays separate. Notebook addresses keep
+their `examples/` workspace. Hosts can resolve old section anchors before a tab paints, including
+`#start-here` and `#start` to Learn's `#languages`. The local app lists every section on one page and
+keeps its existing `#start-here` anchor under the Languages heading.
+
 `examples/typescript-imports` follows controls, signals, views, tables and charts, then imports a
 TypeScript function and a Python notebook's planetary systems.
 `examples/python-imports` follows one amount through every control, table, chart pick and file a
@@ -45,10 +51,6 @@ across TypeScript, Python and R.
 donut picks read by SQL.
 `examples/maps` draws country populations in Vega-Lite, Altair and ggplot2. Its SQL query combines
 selections from all three maps.
-`examples/checkout` opens with one visible cell: the service-time constant, slider definitions and
-chart call, then the chart and both controls. A hidden helper holds Erlang's formula. Python imports
-the first cell's numbers and checks the formula with 300,000 customers. SQL groups that same sample
-by the line each customer found. The closing section explains how to make a notebook.
 `examples/epicycles` samples the mark's visible outlines with NumPy, keeps the largest Fourier
 components per outline with SQL, and draws them in sequence on a TypeScript canvas. The hidden data
 cell holds polygonal outlines derived from `ui/src/markShapes.ts`, including holes and satellites.
@@ -56,7 +58,7 @@ The slider sets the number of circles in each active chain. The live percentage 
 Fourier energy across all outlines, excluding their centers. There is no separate chart.
 The canvas starts complete, animates only on screen, and remains still with reduced motion.
 Click or Space pauses and resumes. Drag or arrow keys scrub. Home and End select the beginning and
-the finished drawing. The notebook is an article in Examples. The home page keeps checkout.
+the finished drawing. The notebook is an article in Examples.
 
 `@typerionlabs/library/addresses` exports `LIBRARY_ADDRESSES`, immutable `{workspace, name}` pairs
 for every library notebook and constants set. This entry loads only address data, without constants

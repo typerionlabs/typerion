@@ -111,7 +111,7 @@ for (const platform of PLATFORMS) {
           await route.fallback();
         });
         try {
-          await page.goto('/examples/checkout', {waitUntil: 'commit'});
+          await page.goto('/examples/charts', {waitUntil: 'commit'});
           const key = page
             .locator('kbd')
             .filter({has: page.locator('[data-modifier-key]')})

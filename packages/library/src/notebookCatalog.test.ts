@@ -36,6 +36,25 @@ const STARS_CELLS = [
  */
 
 describe('library notebooks', () => {
+  it('keeps articles in Examples and how-to sections in Learn, in reading order', async () => {
+    expect(
+      LIBRARY_SECTIONS.filter(section => section.tab === 'examples').map(section => section.section)
+    ).toEqual(['articles']);
+    expect(
+      LIBRARY_SECTIONS.filter(section => section.tab === 'learn').map(section => section.heading)
+    ).toEqual(['Languages', 'Cells', 'Packages', 'Chart types', 'Web']);
+    expect(LIBRARY_NODES.filter(node => node.section === 'articles').map(node => node.name)).toEqual([
+      'stars',
+      'orbits',
+      'sailing',
+      'phyllotaxis',
+      'exoplanets',
+      'forecast',
+      'epicycles'
+    ]);
+    expect(await readLibraryNotebook('examples', 'checkout')).toBeUndefined();
+  });
+
   it('groups constants separately from examples and keeps every node in a listed section', () => {
     const sections = new Set(LIBRARY_SECTIONS.map(({section}) => section));
     for (const node of LIBRARY_NODES) {

@@ -10,6 +10,7 @@
     ".": "./src/index.ts",
     "./addresses": "./src/addresses.ts",
     "./builds": "./src/builds.ts",
+    "./catalog-navigation": "./src/catalogNavigation.ts",
     "./guide": "./src/guide/guide.ts",
     "./import-lines": "./src/importLines.ts",
     "./link-preview": "./src/linkPreview.ts",

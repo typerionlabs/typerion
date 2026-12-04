@@ -11,8 +11,8 @@ import {LIBRARY_NODES} from '#/notebookCatalog.ts';
 test("each library node is a card at its own address, under its section's heading, in the library's order", () => {
   const sections = computeIndexSections(
     [
-      {section: 'articles', heading: 'Articles'},
-      {section: 'constants', heading: 'Constants'}
+      {section: 'articles', heading: 'Articles', id: 'articles'},
+      {section: 'constants', heading: 'Constants', id: 'constants'}
     ],
     [
       {
@@ -44,6 +44,7 @@ test("each library node is a card at its own address, under its section's headin
 
   expect(sections).toEqual([
     {
+      id: 'articles',
       heading: 'Articles',
       cards: [
         {
@@ -55,6 +56,7 @@ test("each library node is a card at its own address, under its section's headin
       ]
     },
     {
+      id: 'constants',
       heading: 'Constants',
       cards: [
         {href: '/constants/math', title: 'Math', summary: 'Pi.', preview: undefined},

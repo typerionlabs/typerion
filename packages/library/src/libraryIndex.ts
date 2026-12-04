@@ -14,6 +14,7 @@ import type {LibraryNode, LibrarySection} from '#/types/nodes.ts';
 
 /** A part of the front page: its heading, and a card for each node at its own address. */
 export type LibraryIndexSection = {
+  readonly id: string;
   readonly heading: string;
   readonly cards: readonly {
     readonly href: string;
@@ -69,10 +70,11 @@ const NODE_SCHEME = 'typerion';
 
 /** The library's sections as the front page lists them, each node a card at its own address. */
 export function computeIndexSections(
-  sections: readonly {readonly section: LibrarySection; readonly heading: string}[],
+  sections: readonly {readonly section: LibrarySection; readonly heading: string; readonly id: string}[],
   nodes: readonly LibraryNode[]
 ): readonly LibraryIndexSection[] {
-  return sections.map(({section, heading}) => ({
+  return sections.map(({section, heading, id}) => ({
+    id,
     heading,
     cards: nodes
       .filter(node => node.section === section)

@@ -247,7 +247,7 @@ remain pending. The current portable-font admission is deliberately limited to b
 Fixed SVG pictures from Matplotlib, R and image outputs also require conservatively recognized
 deterministic notebook code. Declarative Vega-Lite and Altair figures otherwise use their captured
 specs and rendered geometry as their admission proof. An unrelated simulation or SQL cell must not
-reject a fixed declarative chart such as checkout's opening figure.
+reject a fixed declarative chart such as Comparing's small multiples.
 
 A declarative figure fed by SQL also checks its transitive runtime inputs. Type-only imports do not
 count. A single `SELECT` over earlier recorded cells can qualify when its calls are known pure and
@@ -277,8 +277,8 @@ plus an integer-rounding guard, stays reserved after live admission. View frames
 component. Reduced motion keeps the spinner still. Fast results replace the blank reservation before the
 spinner paints.
 
-Every shipped Vega-Lite and Altair record has native admission metadata. The checkout example admits
-its intrinsic drawing. Responsive or unverified examples use the reserved pending state instead of
+Every shipped Vega-Lite and Altair record has native admission metadata, including Comparing's
+fixed-width small multiples. Compositions, responsive or unverified examples use the reserved pending state instead of
 showing an approximation that the live chart would replace at another size.
 
 Other result libraries still use their existing raster-in-SVG pictures and fitted heights. Native
