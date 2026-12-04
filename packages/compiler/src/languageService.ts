@@ -1,4 +1,5 @@
 import {listTypeScriptImports} from '@typerionlabs/format/cells';
+import {isCompiledCell, isTextCell} from '@typerionlabs/format/languages';
 
 import {readCompilers} from '#/compileTools.ts';
 import type {CompileTools} from '#/compileTools.ts';
@@ -168,7 +169,7 @@ export function answerSharedSymbol(
   const module = program.sharedModules.find(candidate => candidate.cell === shared.cell);
   if (
     module === undefined &&
-    question.notebook.cells.some(cell => cell.name === shared.cell && cell.language === 'ts')
+    question.notebook.cells.some(cell => cell.name === shared.cell && isCompiledCell(cell))
   ) {
     return askAtImport(tools, question, shared, program);
   }
@@ -250,7 +251,7 @@ function readQuestionProgram(
   pythonTypes: PythonSharedTypes | undefined
 ): NotebookProgram {
   const program = computeNotebookProgram(cells, [], pythonTypes);
-  if (!cells.some(cell => cell.language === 'md')) {
+  if (!cells.some(cell => isTextCell(cell))) {
     QUERY_SCOPES.delete(tools);
     return program;
   }
@@ -732,7 +733,7 @@ function computeQuestionFiles(
 
 function readLanguageCell(question: LanguageQuestion) {
   const cell = question.notebook.cells.find(candidate => candidate.name === question.cell);
-  if (cell?.language !== 'ts' && cell?.language !== 'md') {
+  if (!isCompiledCell(cell) && !isTextCell(cell)) {
     throw new Error(
       `The notebook has no TypeScript or Markdown cell named \`${question.cell}\` to ask about.`
     );

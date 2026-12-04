@@ -7,6 +7,7 @@ import {
   SQL_CELL_CATALOG
 } from '@typerionlabs/format/cells';
 import type {SqlParameterMention} from '@typerionlabs/format/cells';
+import {isDataCell, isQueryCell} from '@typerionlabs/format/languages';
 
 import {describeUnsharedName} from '#/shareHints.ts';
 import type {SourceProblem} from '#/types/compile.ts';
@@ -333,7 +334,7 @@ function describeTableMention(
     return {at: 'cell', text: describeMissingCell(cellText, below, [...above.keys()])};
   }
   const name = `${SQL_CELL_CATALOG}.${cellText}`;
-  const isTableCell = cell.language === 'data' || cell.language === 'sql';
+  const isTableCell = isDataCell(cell) || isQueryCell(cell);
   if (isTableCell) {
     return exportText === undefined
       ? undefined
@@ -356,7 +357,7 @@ function describeParameter(
     return {at: 'cell', text: describeMissingCell(mention.cellText, below, [...above.keys()])};
   }
   const name = `$${SQL_CELL_CATALOG}.${mention.cellText}`;
-  if (cell.language === 'data' || cell.language === 'sql') {
+  if (isDataCell(cell) || isQueryCell(cell)) {
     const read = `from ${name.slice(1)}`;
     return {
       at: 'whole',

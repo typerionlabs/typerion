@@ -1,3 +1,4 @@
+import type {CellLanguage} from '@typerionlabs/format';
 import {listPythonCellImports, listRCellImports} from '@typerionlabs/format/cell-imports';
 import {checkHasPythonSets} from '@typerionlabs/format/python-cells';
 import {
@@ -18,6 +19,17 @@ type PictureCell = PictureSource['cells'][number];
 type PictureEligibility =
   | {readonly isEligible: true}
   | {readonly isEligible: false; readonly reason: 'live-data' | 'unverified-execution'};
+
+type PictureLanguage = {
+  readonly compute: (cell: PictureCell, cells: PictureSource['cells']) => PictureEligibility;
+  readonly normalize: ((source: string) => string) | undefined;
+  readonly checkState: ((source: string) => boolean) | undefined;
+  readonly checkImports: ((source: string) => boolean) | undefined;
+  readonly readInputs:
+    | ((source: string, cells: PictureSource['cells']) => readonly string[] | undefined)
+    | undefined;
+  readonly hasQueryLineage: true | undefined;
+};
 
 /*
  * Constants.
@@ -43,6 +55,57 @@ const SQL_UNVERIFIED =
 /** Only known pure scalar/aggregate calls and parenthesized query clauses are certified. */
 const SQL_KNOWN_CALLS =
   /^(?:count|sum|avg|min|max|abs|round|floor|ceil|ceiling|coalesce|nullif|greatest|least|lower|upper|length|cast|in|filter|over|as|select|from|where|and|or|not|values)$/i;
+
+const PICTURE_LANGUAGES = {
+  md: {
+    compute: computeStaticPictureEligibility,
+    normalize: undefined,
+    checkState: undefined,
+    checkImports: undefined,
+    readInputs: undefined,
+    hasQueryLineage: undefined
+  },
+  data: {
+    compute: computeStaticPictureEligibility,
+    normalize: undefined,
+    checkState: undefined,
+    checkImports: undefined,
+    readInputs: undefined,
+    hasQueryLineage: undefined
+  },
+  ts: {
+    compute: computeCodePictureEligibility,
+    normalize: undefined,
+    checkState: undefined,
+    checkImports: checkHasTypeScriptImports,
+    readInputs: readTypeScriptInputs,
+    hasQueryLineage: undefined
+  },
+  py: {
+    compute: computeCodePictureEligibility,
+    normalize: source => source.normalize('NFKC'),
+    checkState: source => !PYTHON_PROCESS_STATE.test(source) && !checkHasPythonSets(source),
+    checkImports: checkHasPythonImports,
+    readInputs: listPythonCellImports,
+    hasQueryLineage: undefined
+  },
+  r: {
+    compute: computeCodePictureEligibility,
+    normalize: undefined,
+    checkState: undefined,
+    checkImports: checkHasRImports,
+    readInputs: listRCellImports,
+    hasQueryLineage: undefined
+  },
+  sql: {
+    compute: computeSqlPictureEligibility,
+    normalize: undefined,
+    checkState: undefined,
+    checkImports: undefined,
+    readInputs: readSqlInputs,
+    hasQueryLineage: true
+  }
+} satisfies Readonly<Record<CellLanguage, PictureLanguage>>;
 
 /*
  * Helpers.
@@ -77,24 +140,27 @@ export function computePictureEligibility(
 }
 
 function computeDeclarativeEligibility(source: PictureSource, target: string): PictureEligibility {
-  if (!source.cells.some(cell => cell.language === 'sql')) {
+  if (!source.cells.some(cell => readPictureLanguage(cell.language)?.hasQueryLineage === true)) {
     return {isEligible: true};
   }
   const cells = listFigureInputs(source.cells, target);
-  if (!cells.some(cell => cell.language === 'sql')) {
+  if (!cells.some(cell => readPictureLanguage(cell.language)?.hasQueryLineage === true)) {
     return {isEligible: true};
   }
   return computePictureEligibility({...source, cells});
 }
 
 function computeCellEligibility(cell: PictureCell, cells: PictureSource['cells']): PictureEligibility {
-  if (cell.language === 'md' || cell.language === 'data') {
-    return {isEligible: true};
-  }
-  if (cell.language === 'sql') {
-    return computeSqlPictureEligibility(cell.source, cells, cell);
-  }
-  const normalized = cell.language === 'py' ? cell.source.normalize('NFKC') : cell.source;
+  const language = readPictureLanguage(cell.language);
+  return (language?.compute ?? computeCodePictureEligibility)(cell, cells);
+}
+
+function computeStaticPictureEligibility(): PictureEligibility {
+  return {isEligible: true};
+}
+
+function computeCodePictureEligibility(cell: PictureCell): PictureEligibility {
+  const normalized = readPictureLanguage(cell.language)?.normalize?.(cell.source) ?? cell.source;
   const code = normalized.replace(/\bread_csv\s*\(\s*StringIO\s*\(/g, 'read_saved_csv(StringIO(');
   if (LIVE_DATA.test(code)) {
     return {isEligible: false, reason: 'live-data'};
@@ -106,11 +172,12 @@ function computeCellEligibility(cell: PictureCell, cells: PictureSource['cells']
 }
 
 function checkHasKnownExecution(cell: PictureCell, code: string): boolean {
+  const language = readPictureLanguage(cell.language);
   return (
     !DYNAMIC_CODE.test(code) &&
     !NONDETERMINISTIC.test(code) &&
-    !(cell.language === 'py' && (PYTHON_PROCESS_STATE.test(code) || checkHasPythonSets(code))) &&
-    checkHasKnownImports(cell) &&
+    language?.checkState?.(code) !== false &&
+    language?.checkImports?.(cell.source) === true &&
     checkHasKnownCalls(code)
   );
 }
@@ -145,25 +212,22 @@ function listFigureInputs(cells: PictureSource['cells'], target: string): Pictur
 }
 
 function readCellInputs(cell: PictureCell, cells: PictureSource['cells']): readonly string[] | undefined {
-  if (cell.language === 'ts') {
-    return listTypeScriptImports(cell.source)?.flatMap(({specifier, isTypeOnly}) =>
-      !isTypeOnly && specifier.startsWith('cell:') ? [specifier.slice('cell:'.length)] : []
-    );
-  }
-  if (cell.language === 'py') {
-    return listPythonCellImports(cell.source);
-  }
-  if (cell.language === 'r') {
-    return listRCellImports(cell.source);
-  }
-  if (cell.language !== 'sql') {
-    return [];
-  }
+  const readInputs = readPictureLanguage(cell.language)?.readInputs;
+  return readInputs === undefined ? [] : readInputs(cell.source, cells);
+}
+
+function readTypeScriptInputs(source: string): readonly string[] | undefined {
+  return listTypeScriptImports(source)?.flatMap(({specifier, isTypeOnly}) =>
+    !isTypeOnly && specifier.startsWith('cell:') ? [specifier.slice('cell:'.length)] : []
+  );
+}
+
+function readSqlInputs(source: string, cells: PictureSource['cells']): readonly string[] | undefined {
   const sqlNames = [
-    ...listSqlTableMentions(cell.source).flatMap(({parts}) =>
+    ...listSqlTableMentions(source).flatMap(({parts}) =>
       parts[0]?.text.toLowerCase() === 'cell' ? [parts[1]?.text ?? ''] : []
     ),
-    ...listSqlParameterMentions(cell.source).map(parameter => parameter.cellText)
+    ...listSqlParameterMentions(source).map(parameter => parameter.cellText)
   ];
   const names = sqlNames.map(
     sqlName =>
@@ -179,10 +243,10 @@ function readCellInputs(cell: PictureCell, cells: PictureSource['cells']): reado
 }
 
 function computeSqlPictureEligibility(
-  query: string,
-  cells: PictureSource['cells'],
-  current: PictureCell
+  current: PictureCell,
+  cells: PictureSource['cells']
 ): PictureEligibility {
+  const query = current.source;
   const code = blankSqlStringsAndComments(query).trim().replace(/;\s*$/, '');
   if (SQL_LIVE_DATA.test(code)) {
     return {isEligible: false, reason: 'live-data'};
@@ -228,27 +292,28 @@ function checkHasSqlSources(query: string, code: string, names: ReadonlySet<stri
   );
 }
 
-function checkHasKnownImports(cell: {readonly language: string; readonly source: string}): boolean {
-  if (cell.language === 'py') {
-    return Array.from(
-      cell.source.matchAll(/(?:^|[;\n])\s*(?:from\s+(\S+)\s+import\s+([^\n;]+)|import\s+([^\n;]+))/g)
-    ).every(match => {
-      const modules =
-        match[1] === undefined
-          ? match[3]!.split(',').map(value => value.trim().split(/\s+/)[0]!)
-          : [match[1]];
-      return modules.every(module => PYTHON_MODULES.test(module));
-    });
-  }
-  if (cell.language === 'r') {
-    return Array.from(cell.source.matchAll(/\b(?:library|require)\s*\(\s*['"]?([\w.]+)|\b([\w.]+)::/g)).every(
-      match => R_PACKAGES.test((match[1] ?? match[2])!)
-    );
-  }
-  if (cell.language === 'ts') {
-    return Array.from(cell.source.matchAll(/\b(?:from\s*|import\s*)['"]([^'"]+)['"]/g)).every(match =>
-      TS_MODULES.test(match[1]!)
-    );
-  }
-  return false;
+function checkHasPythonImports(source: string): boolean {
+  return Array.from(
+    source.matchAll(/(?:^|[;\n])\s*(?:from\s+(\S+)\s+import\s+([^\n;]+)|import\s+([^\n;]+))/g)
+  ).every(match => {
+    const modules =
+      match[1] === undefined ? match[3]!.split(',').map(value => value.trim().split(/\s+/)[0]!) : [match[1]];
+    return modules.every(module => PYTHON_MODULES.test(module));
+  });
+}
+
+function checkHasRImports(source: string): boolean {
+  return Array.from(source.matchAll(/\b(?:library|require)\s*\(\s*['"]?([\w.]+)|\b([\w.]+)::/g)).every(
+    match => R_PACKAGES.test((match[1] ?? match[2])!)
+  );
+}
+
+function checkHasTypeScriptImports(source: string): boolean {
+  return Array.from(source.matchAll(/\b(?:from\s*|import\s*)['"]([^'"]+)['"]/g)).every(match =>
+    TS_MODULES.test(match[1]!)
+  );
+}
+
+function readPictureLanguage(language: string): PictureLanguage | undefined {
+  return Object.hasOwn(PICTURE_LANGUAGES, language) ? PICTURE_LANGUAGES[language as CellLanguage] : undefined;
 }

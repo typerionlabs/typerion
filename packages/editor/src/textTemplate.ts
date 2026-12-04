@@ -339,10 +339,17 @@ function fillDiagram(
     pieces.push(filled);
   }
   const source = pieces.join('');
-  if (diagram.language === 'mermaid' && hasValues && MERMAID_DIRECTION.test(source)) {
-    return {language: diagram.language, source: '', problem: MERMAID_LABEL_PROBLEM};
+  const language = diagram.language;
+  switch (language) {
+    case 'mermaid':
+      return hasValues && MERMAID_DIRECTION.test(source)
+        ? {language, source: '', problem: MERMAID_LABEL_PROBLEM}
+        : {language, source};
+    case 'dot':
+      return {language, source};
+    default:
+      throw new Error(`Unknown diagram language: ${String(language satisfies never)}`);
   }
-  return {language: diagram.language, source};
 }
 
 function fillDiagramPart(
@@ -354,14 +361,18 @@ function fillDiagramPart(
     return part;
   }
   const value = values.get(part.expression)?.[part.occurrence] ?? PENDING;
-  if (language === 'mermaid') {
-    return MERMAID_RESERVED_CHARACTER.test(value) ? undefined : value;
+  switch (language) {
+    case 'mermaid':
+      return MERMAID_RESERVED_CHARACTER.test(value) ? undefined : value;
+    case 'dot':
+      return value
+        .replaceAll('\\', '\\\\')
+        .replaceAll('"', '\\"')
+        .replaceAll('\r', '\\r')
+        .replaceAll('\n', '\\n');
+    default:
+      throw new Error(`Unknown diagram language: ${String(language satisfies never)}`);
   }
-  return value
-    .replaceAll('\\', '\\\\')
-    .replaceAll('"', '\\"')
-    .replaceAll('\r', '\\r')
-    .replaceAll('\n', '\\n');
 }
 
 export function computeDiagramKey(diagram: FilledDiagram): string {
@@ -417,7 +428,18 @@ function formatDiagram(shown: ShownDiagram | undefined, diagram: FilledDiagram):
 }
 
 function describeDiagram(diagram: FilledDiagram): string {
-  const kind = diagram.language === 'dot' ? 'Graphviz' : readMermaidKind(diagram.source);
+  const language = diagram.language;
+  let kind: string;
+  switch (language) {
+    case 'dot':
+      kind = 'Graphviz';
+      break;
+    case 'mermaid':
+      kind = readMermaidKind(diagram.source);
+      break;
+    default:
+      throw new Error(`Unknown diagram language: ${String(language satisfies never)}`);
+  }
   const authored =
     /^\s*accDescr\s*:\s*(.+)$/m.exec(diagram.source)?.[1] ??
     /^\s*accDescr\s*\{([\s\S]*?)\}/m.exec(diagram.source)?.[1]?.trim() ??

@@ -9,10 +9,19 @@ export function describeUnsharedName(owner: string, name: string): string {
 
 /** The remedy follows the cell that owns the value, not the cell that reads it. */
 export function describeUnsharedValue(owner: string, name: string, language: 'ts' | 'py'): string {
-  const remedy =
-    language === 'ts'
-      ? 'Export it from that cell to share it.'
-      : 'Add it to that cell’s `__all__` to share it.';
+  let remedy: string;
+  switch (language) {
+    case 'ts':
+      remedy = 'Export it from that cell to share it.';
+      break;
+    case 'py':
+      remedy = 'Add it to that cell’s `__all__` to share it.';
+      break;
+    default: {
+      const unreachable: never = language;
+      return unreachable;
+    }
+  }
   return `${describeUnsharedName(owner, name)} ${remedy}`;
 }
 

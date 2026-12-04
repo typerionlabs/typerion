@@ -1,6 +1,14 @@
 import type {Cell} from '@typerionlabs/format';
 import {listNativeImportedNames} from '@typerionlabs/format/cells';
+import {
+  CELL_LANGUAGE_BY_RUNTIME,
+  LANGUAGES,
+  type WorkerLanguage,
+  isCompiledCell,
+  isWorkerCell
+} from '@typerionlabs/format/languages';
 
+import {CHECKING_LANGUAGES} from '#/checkingLanguages.ts';
 import type {PreparedNotebookImports} from '#/notebookImportBuild.ts';
 import {PROGRAM_ROOT} from '#/notebookProgram.ts';
 import type {NotebookProgram} from '#/notebookProgram.ts';
@@ -24,7 +32,7 @@ export type CodeImportProbes = {
 
 export type CodeImportProbe = {
   readonly cell: string;
-  readonly language: 'python' | 'r';
+  readonly language: WorkerLanguage;
   readonly specifier: string;
   readonly name: string;
   readonly span: {readonly from: number; readonly to: number};
@@ -60,20 +68,12 @@ const IS_CODE =
 /** TypeScript's "is not assignable", its answer that a probed name is code. */
 const NOT_ASSIGNABLE_CODE = 2322;
 
-const LANGUAGE_NAMES = {python: 'Python', r: 'R'} as const;
-
 const JAVASCRIPT_NAME_PATTERN = /^[A-Za-z_$][\w$]*$/;
 
 const CELL_PREFIX = 'cell:';
 
 /** TypeScript's message for an import of a name a cell's module doesn't hold. */
 const MISSING_MEMBER_PATTERN = /^Module '"cell:([^"]+)"' has no exported member '([^']+)'/;
-
-/** Why a name a Python or R notebook shares as code stays there, and what a TypeScript cell can do. */
-const NOTEBOOK_CODE_REASONS = {
-  py: 'is Python code, such as a function or a class, and only data crosses between Python and TypeScript. Import a value it shares instead, or call it from a Python cell.',
-  r: 'is R code or an R object, such as a function or a model, and only data crosses between R and TypeScript. Import a value it shares instead, or call it from an R cell.'
-} as const;
 
 /** TypeScript's message for an import of a name an imported notebook's module doesn't hold. */
 const MISSING_NOTEBOOK_MEMBER_PATTERN = /^Module '"(typerion:[^"]+)"' has no exported member '([^']+)'/;
@@ -98,15 +98,14 @@ export function computeCodeImportProbes(
   acquired: NotebookImportAcquisition
 ): CodeImportProbes | undefined {
   const imported = cells.flatMap(cell => {
-    if (cell.language !== 'py' && cell.language !== 'r') {
+    if (!isWorkerCell(cell)) {
       return [];
     }
-    const language: CodeImportProbe['language'] = cell.language === 'py' ? 'python' : 'r';
+    const language: CodeImportProbe['language'] = LANGUAGES[cell.language].runtimeName;
     return listNativeImportedNames(cell.source, language)
       .filter(
         entry =>
-          JAVASCRIPT_NAME_PATTERN.test(entry.name) &&
-          checkIsTypeScriptModule(cells, acquired, entry.specifier)
+          JAVASCRIPT_NAME_PATTERN.test(entry.name) && checkIsCompiledModule(cells, acquired, entry.specifier)
       )
       .map(({specifier, name, from, to}) => ({cell: cell.name, language, specifier, name, span: {from, to}}));
   });
@@ -169,28 +168,28 @@ export function describeCodeImports(
         span,
         severity: 'error',
         code: CODE_IMPORT_CODES[source],
-        message: `\`${name}\` in ${specifier} is TypeScript code, such as a function or a class, and only data crosses between ${LANGUAGE_NAMES[language]} and TypeScript. Import a value it shares instead, or call it from a TypeScript cell.`
+        message: `\`${name}\` in ${specifier} is TypeScript code, such as a function or a class, and only data crosses between ${LANGUAGES[CELL_LANGUAGE_BY_RUNTIME[language]].name} and TypeScript. Import a value it shares instead, or call it from a TypeScript cell.`
       };
     });
   return {problems, diagnostics: diagnostics.filter(diagnostic => diagnostic.fileName !== probes.path)};
 }
 
-/** Whether `specifier` names a TypeScript cell of this notebook, or a notebook whose exports cell is one. */
-export function checkIsTypeScriptModule(
+/** Whether `specifier` names a compiled code cell, here or as an imported notebook's exports cell. */
+export function checkIsCompiledModule(
   cells: readonly Cell[],
   acquired: NotebookImportAcquisition,
   specifier: string
 ): boolean {
   if (specifier.startsWith(CELL_PREFIX)) {
     const name = specifier.slice(CELL_PREFIX.length);
-    return cells.some(cell => cell.name === name && cell.language === 'ts');
+    return cells.some(cell => cell.name === name && isCompiledCell(cell));
   }
   const dependency = acquired.imports.get(specifier);
   if (dependency?.kind !== 'notebook') {
     return false;
   }
   const {notebook, entryCell} = dependency.node;
-  return notebook.cells.find(cell => cell.name === entryCell)?.language === 'ts';
+  return isCompiledCell(notebook.cells.find(cell => cell.name === entryCell));
 }
 
 /**
@@ -212,10 +211,7 @@ export function describeTypeScriptCodeImport(
   if (name === undefined || module?.codeNames.includes(name) !== true) {
     return undefined;
   }
-  if (module.language === 'r') {
-    return `\`${name}\` in ${module.cell} is R code or an R object, such as a function or a model, and only data crosses between R and other cells. Share what it computes instead.`;
-  }
-  return `\`${name}\` in ${module.cell} is Python code, such as a function or a class, and only data crosses between Python and TypeScript cells. Share what it computes instead.`;
+  return CHECKING_LANGUAGES[module.language].declarations.describeCodeImport(name, module.cell);
 }
 
 /**
@@ -235,7 +231,7 @@ function describeNotebookCodeImport(message: string, imported: NotebookCodeImpor
   if (module?.codeNames.includes(name) !== true) {
     return undefined;
   }
-  return `\`${name}\` in ${specifier} ${NOTEBOOK_CODE_REASONS[module.language]}`;
+  return `\`${name}\` in ${specifier} ${CHECKING_LANGUAGES[module.language].declarations.notebookCodeReason}`;
 }
 
 function computeProbes(imported: readonly Omit<CodeImportProbe, 'answer'>[]): CodeImportProbes {

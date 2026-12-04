@@ -60,13 +60,28 @@ export function listRReaders(
   const read = new RegExp(
     `(?<![\\w.])cell\\.${escapeRegExp(computeCellModule(owner))}:::?${escapeRegExp(name)}(?![\\w.])`
   );
-  return cells.flatMap(cell => {
-    const first = cell.language === 'r' ? read.exec(blankRStringsAndComments(cell.source)) : null;
-    if (first === null) {
-      return [];
+  return cells.flatMap((cell): readonly RReader[] => {
+    const language = cell.language;
+    switch (language) {
+      case 'r': {
+        const first = read.exec(blankRStringsAndComments(cell.source));
+        if (first === null) {
+          return [];
+        }
+        const span = {from: first.index, to: first.index + first[0].length};
+        return [{cell: cell.name, kind: 'r', source: cell.source, span}];
+      }
+      case 'ts':
+      case 'py':
+      case 'sql':
+      case 'md':
+      case 'data':
+        return [];
+      default: {
+        const unhandled: never = language;
+        throw new Error(`Unknown language: ${String(unhandled)}.`);
+      }
     }
-    const span = {from: first.index, to: first.index + first[0].length};
-    return [{cell: cell.name, kind: 'r' as const, source: cell.source, span}];
   });
 }
 

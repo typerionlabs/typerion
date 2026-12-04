@@ -19,8 +19,8 @@ import {
   readImportNotebook
 } from '#/notebookImports.fixture.ts';
 import {loadPythonChecker} from '#/pythonChecker/pythonChecker.ts';
+import {createPythonPackageTools} from '#/pythonChecker/pythonPackages.ts';
 import {computePythonClosureDigest} from '#/pythonLock.ts';
-import {createPythonPackageTools} from '#/pythonPackages.ts';
 import {loadTsrsChecker} from '#/tsrsChecker.ts';
 import type {AcquiredNotebook} from '#/types/notebookImports.ts';
 

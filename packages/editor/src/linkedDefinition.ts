@@ -96,8 +96,12 @@ function listShares(cell: DefinitionCell, name: string): readonly Share[] {
     case 'data':
     case 'sql':
       return WHOLE_CELL;
-    default:
+    case 'md':
       return [];
+    default: {
+      const unreachable: never = cell.language;
+      return unreachable;
+    }
   }
 }
 

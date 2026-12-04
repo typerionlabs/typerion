@@ -1,10 +1,4 @@
-import type {SyntaxNode} from '@lezer/common';
-import {parser as javascriptParser} from '@lezer/javascript';
-import {parser as pythonParser} from '@lezer/python';
-
-import {blankRStringsAndComments} from '#/cells/cellImports.ts';
 import {LANGUAGE_SYNTAX} from '#/cells/importLine.ts';
-import {escapeRegExp} from '#/regExp.ts';
 import type {Cell} from '#/types/notebook.ts';
 
 /*
@@ -32,14 +26,14 @@ export function findMissingNameImport(
   const others = [...above, ...cells.slice(index + 1)];
   const packageImport = others
     .filter(owner => owner.language === cell.language)
-    .map(owner => readPackageImport(owner, name))
+    .map(owner => LANGUAGE_SYNTAX[owner.language].readPackageImport?.(owner.source, name))
     .find(line => line !== undefined);
   if (packageImport !== undefined) {
     return {line: packageImport};
   }
   const owner =
     others.find(candidate => listExports(candidate).includes(name)) ??
-    others.find(candidate => checkDefinesName(candidate, name));
+    others.find(candidate => LANGUAGE_SYNTAX[candidate.language].checkDefinesName?.(candidate.source, name));
   if (owner === undefined) {
     return undefined;
   }
@@ -86,107 +80,4 @@ export function readMissingName(message: string): string | undefined {
 
 function listExports(cell: Pick<Cell, 'language' | 'source'>): readonly string[] {
   return LANGUAGE_SYNTAX[cell.language].listValueExports?.(cell.source) ?? [];
-}
-
-function readPackageImport(cell: Pick<Cell, 'language' | 'source'>, name: string): string | undefined {
-  if (cell.language === 'py') {
-    const root = pythonParser.parse(cell.source).topNode;
-    for (const node of listStatements(root).filter(statement => statement.name === 'ImportStatement')) {
-      const statement = cell.source.slice(node.from, node.to);
-      const imported = readPythonImport(statement, name);
-      if (imported !== undefined) {
-        return imported;
-      }
-    }
-  }
-  if (cell.language === 'ts') {
-    const root = javascriptParser.configure({dialect: 'ts jsx'}).parse(cell.source).topNode;
-    for (const node of root.getChildren('ImportDeclaration')) {
-      const module = node.getChild('String');
-      if (module === null) {
-        continue;
-      }
-      const specifier = cell.source.slice(module.from, module.to);
-      const binding = readTypeScriptBinding(cell.source, node, name);
-      if (binding !== undefined) {
-        return `import ${binding} from ${specifier}`;
-      }
-    }
-  }
-  return undefined;
-}
-
-function readTypeScriptBinding(source: string, node: SyntaxNode, name: string): string | undefined {
-  const direct = node
-    .getChildren('VariableDefinition')
-    .find(binding => source.slice(binding.from, binding.to) === name);
-  if (direct !== undefined) {
-    return node.getChild('Star') === null ? name : `* as ${name}`;
-  }
-  const binding = node
-    .getChild('ImportGroup')
-    ?.getChildren('VariableDefinition')
-    .find(candidate => source.slice(candidate.from, candidate.to) === name);
-  if (binding === undefined) {
-    return undefined;
-  }
-  const previous = binding.prevSibling;
-  const original = previous?.name === 'as' ? previous.prevSibling : binding;
-  return original === null ? undefined : `{${source.slice(original.from, binding.to)}}`;
-}
-
-function readPythonImport(statement: string, name: string): string | undefined {
-  const clean = statement.replace(/#[^\n]*/g, '').replace(/\\\n/g, '');
-  const match = /^(?:from\s+([.\p{ID_Continue}]+)\s+)?import\s+([\s\S]+)$/u.exec(clean);
-  if (match === null) {
-    return undefined;
-  }
-  const [, module, entries = ''] = match;
-  for (const entry of entries.replace(/[()]/g, '').split(',')) {
-    const parts = entry.trim().split(/\s+as\s+/);
-    const original = parts[0];
-    const bound = parts[1] ?? (module === undefined ? original?.split('.')[0] : original);
-    if (bound === name) {
-      return module === undefined ? `import ${entry.trim()}` : `from ${module} import ${entry.trim()}`;
-    }
-  }
-  return undefined;
-}
-
-function checkDefinesName(cell: Pick<Cell, 'language' | 'source'>, name: string): boolean {
-  if (cell.language === 'py') {
-    return listStatements(pythonParser.parse(cell.source).topNode).some(node => {
-      if (!['AssignStatement', 'FunctionDefinition', 'ClassDefinition'].includes(node.name)) {
-        return false;
-      }
-      const binding = node.getChild('VariableName');
-      return binding !== null && cell.source.slice(binding.from, binding.to) === name;
-    });
-  }
-  if (cell.language === 'ts') {
-    const root = javascriptParser.configure({dialect: 'ts jsx'}).parse(cell.source).topNode;
-    return listStatements(root)
-      .filter(node => ['VariableDeclaration', 'FunctionDeclaration', 'ClassDeclaration'].includes(node.name))
-      .some(node =>
-        node
-          .getChildren('VariableDefinition')
-          .some(binding => cell.source.slice(binding.from, binding.to) === name)
-      );
-  }
-  return (
-    cell.language === 'r' &&
-    new RegExp(`^${escapeRegExp(name)}\\s*(?:<-|=(?!=))`, 'm').test(blankRStringsAndComments(cell.source))
-  );
-}
-
-function listStatements(root: SyntaxNode): readonly SyntaxNode[] {
-  const nodes: SyntaxNode[] = [];
-  for (let node = root.firstChild; node !== null; node = node.nextSibling) {
-    if (node.name === 'StatementGroup') {
-      nodes.push(...listStatements(node));
-    } else {
-      nodes.push(node);
-    }
-  }
-  return nodes;
 }

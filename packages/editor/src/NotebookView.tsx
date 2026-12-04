@@ -5,6 +5,7 @@ import type {CheckOutcome} from '@typerionlabs/compiler/browser';
 import {checkStopsRun} from '@typerionlabs/compiler/run-problems';
 import type {Cell, Notebook, ViewShell} from '@typerionlabs/format';
 import type {DataSettings} from '@typerionlabs/format/data';
+import {isDataCell, isTextCell} from '@typerionlabs/format/languages';
 import type {NotebookText} from '@typerionlabs/format/notebook-text';
 import type {TextMarks} from '@typerionlabs/format/notebook-text';
 import {parseBibtex} from '@typerionlabs/format/references';
@@ -73,11 +74,11 @@ import {scrollClearOfOverlays} from '#/overlayClearance.ts';
 import {readShownPackageCost} from '#/PackageCostNote.tsx';
 import {PageHeading} from '#/PageHeading.tsx';
 import {applyProblemFix} from '#/problemFixes.ts';
+import {useRPackageProblems} from '#/r/rPackageChecks.ts';
 import {prepareArticleText} from '#/readerPreparation.ts';
 import {readRunSources, restoreReaderState, runReaderProgram} from '#/readerProgram.ts';
 import {changeReaderControl, matchRows, pickRows} from '#/readerSession.ts';
 import {prepareResultInputs, trackResultSources} from '#/resultFreshness.ts';
-import {useRPackageProblems} from '#/rPackageChecks.ts';
 import {readRunAnnouncer} from '#/runAnnouncer.ts';
 import type {RunSpeech} from '#/runAnnouncer.ts';
 import {moveRunCellName, removeRunCell} from '#/runCellIdentity.ts';
@@ -1049,7 +1050,7 @@ export function NotebookView({
       links={{
         onSourceChange: source => {
           handleSourceChange(cell.name, source);
-          if (cell.language === 'md') {
+          if (isTextCell(cell)) {
             dispatch(cellSourceSet({id: row.id, source}));
           }
         },
@@ -2254,7 +2255,7 @@ function readCitationClick(
 }
 
 function readCellLanguageService(row: CellRow, forCell: (cellId: string) => CellLanguageService) {
-  if (row.cell.language === 'data') {
+  if (isDataCell(row.cell)) {
     return undefined;
   }
   return forCell(row.id);
@@ -2386,6 +2387,7 @@ function readReplacementNotebookCheck(
   return latest?.editCount === checking.editCount ? latest : checkNow();
 }
 
+/** @sideEffect Caches current prose and publishes its prepared view. */
 function publishCurrentText(
   state: EditorState,
   dispatch: EditorDispatch,
@@ -2397,7 +2399,7 @@ function publishCurrentText(
 ): void {
   const cellId = renderedRow.id;
   const row = selectShape(state, notebookId)?.rows.entities[cellId];
-  if (row?.cell.language !== 'md') {
+  if (!isTextCell(row?.cell)) {
     return;
   }
   const source = sources.get(row.cell.name) ?? row.cell.source;
@@ -2412,6 +2414,17 @@ function publishCurrentText(
     return;
   }
   templates.set(row.cell.name, template);
+  publishPreparedText(state, dispatch, notebookId, cellId, template);
+}
+
+/** @sideEffect Dispatches a changed prose template. */
+function publishPreparedText(
+  state: EditorState,
+  dispatch: EditorDispatch,
+  notebookId: string,
+  cellId: string,
+  template: PreparedTextTemplate
+): void {
   const prepared = selectPreparedTextCell(state, notebookId, cellId);
   if (prepared?.source === template.source && prepared.marks === template.marks) {
     return;
@@ -2451,7 +2464,7 @@ function computeCellSource(
   onActionsChange: (actions: DataGridActions | undefined) => void,
   example: (() => void) | undefined
 ): ReactNode {
-  if (cell.language === 'data') {
+  if (isDataCell(cell)) {
     return (
       <DataCellBody cell={cell} onChange={changes.onData} links={links} onActionsChange={onActionsChange} />
     );
@@ -2985,7 +2998,7 @@ function retainDataHeldTargets(
   request: RunRequest
 ): void {
   const findIsData = (name: string): boolean =>
-    notebook.cells.some(cell => cell.name === name && cell.language === 'data');
+    notebook.cells.some(cell => cell.name === name && isDataCell(cell));
   if (plan.kind === 'run') {
     for (const name of plan.satOut) {
       if (findIsData(plan.waitingOnByCell.get(name) ?? name)) {

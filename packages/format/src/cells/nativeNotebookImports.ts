@@ -104,8 +104,20 @@ const R_READ_PATTERN = new RegExp(`(?<![\\w.])(${PREFIX}(?:\\.${PART}){2,3}):::?
  * `cell:<name>`, in the order it first reads them, then each notebook it imports, once, by address.
  */
 export function listNativeImports(source: string, language: 'python' | 'r'): readonly string[] {
-  const cells = language === 'python' ? listPythonCellImports(source) : listRCellImports(source);
-  const notebooks = language === 'python' ? listPythonNotebookImports(source) : listRNotebookImports(source);
+  let cells: readonly string[];
+  let notebooks: readonly NativeNotebookImport[];
+  switch (language) {
+    case 'python':
+      cells = listPythonCellImports(source);
+      notebooks = listPythonNotebookImports(source);
+      break;
+    case 'r':
+      cells = listRCellImports(source);
+      notebooks = listRNotebookImports(source);
+      break;
+    default:
+      throw new Error(`Unknown native syntax: ${String(language satisfies never)}`);
+  }
   return [...cells.map(name => `cell:${name}`), ...new Set(notebooks.map(entry => entry.specifier))];
 }
 
@@ -119,17 +131,23 @@ export function listNativeImportedNames(
   source: string,
   language: 'python' | 'r'
 ): readonly NativeImportedName[] {
-  if (language === 'r') {
-    const code = blankRStringsAndComments(source);
-    return [...code.matchAll(R_NAME_READ_PATTERN)].flatMap(match => {
-      const [whole, path = '', cellModule, name = ''] = match;
-      const specifier = readImportedSpecifier(path, cellModule);
-      const from = match.index + whole.length - name.length;
-      if (specifier === undefined || !checkIsRunAtTopLevel(code, match.index)) {
-        return [];
-      }
-      return [{specifier, name, from, to: from + name.length}];
-    });
+  switch (language) {
+    case 'r': {
+      const code = blankRStringsAndComments(source);
+      return [...code.matchAll(R_NAME_READ_PATTERN)].flatMap(match => {
+        const [whole, path = '', cellModule, name = ''] = match;
+        const specifier = readImportedSpecifier(path, cellModule);
+        const from = match.index + whole.length - name.length;
+        if (specifier === undefined || !checkIsRunAtTopLevel(code, match.index)) {
+          return [];
+        }
+        return [{specifier, name, from, to: from + name.length}];
+      });
+    }
+    case 'python':
+      break;
+    default:
+      throw new Error(`Unknown native syntax: ${String(language satisfies never)}`);
   }
   // Strings and comments blanked to spaces keep every offset and line, so neither can name an import.
   const code = source.replaceAll(PYTHON_STRING_OR_COMMENT_PATTERN, text => text.replaceAll(/[^\n]/g, ' '));

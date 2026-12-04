@@ -4,8 +4,9 @@ import type {PythonPackageEnvironment} from '@typerionlabs/python';
 import {listPythonImports} from '@typerionlabs/python/imports';
 import {normalizePythonPackageName} from '@typerionlabs/python/names';
 
+import {CHECKING_LANGUAGES} from '#/checkingLanguages.ts';
 import {listPackageSpecifiers} from '#/npmPackages.ts';
-import {checkIsPythonBuiltinModule} from '#/pythonPackages.ts';
+import {checkIsPythonBuiltinModule} from '#/pythonChecker/pythonPackages.ts';
 import {checkIsPackageSpecifier, parsePackageSpecifier} from '#/typeAcquisition.ts';
 import type {BuildResult} from '#/types/compile.ts';
 import type {
@@ -48,23 +49,30 @@ export function computeDependencyUsage(
     }))
   );
   const native = notebook.cells.flatMap((cell): readonly PackageUse[] => {
-    if (cell.language === 'r') {
-      return listRPackages(cell.source).map(name => ({source: 'cran', name, cellNames: [cell.name]}));
-    }
-    if (cell.language !== 'py') {
-      return [];
-    }
-    return listPythonImports(cell.source).flatMap(({module, from, to}): readonly PackageUse[] => {
-      if (checkIsPythonBuiltinModule(module)) {
+    const resolver = CHECKING_LANGUAGES[cell.language].packageResolver;
+    switch (resolver) {
+      case 'cran':
+        return listRPackages(cell.source).map(name => ({source: 'cran', name, cellNames: [cell.name]}));
+      case 'pypi':
+        return listPythonImports(cell.source).flatMap(({module, from, to}): readonly PackageUse[] => {
+          if (checkIsPythonBuiltinModule(module)) {
+            return [];
+          }
+          return [
+            {
+              ...computePythonPackageUse(module, cell.name, python),
+              at: {cell: cell.name, source: cell.source, span: {from, to}}
+            }
+          ];
+        });
+      case 'npm':
+      case undefined:
         return [];
+      default: {
+        const unhandled: never = resolver;
+        throw new Error(`Unknown package resolver: ${String(unhandled)}.`);
       }
-      return [
-        {
-          ...computePythonPackageUse(module, cell.name, python),
-          at: {cell: cell.name, source: cell.source, span: {from, to}}
-        }
-      ];
-    });
+    }
   });
   const brought = acquired.nodes.flatMap(({notebook: dependency, specifier}) =>
     (['npm', 'pypi', 'cran'] as const).flatMap(source =>

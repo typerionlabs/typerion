@@ -1,4 +1,5 @@
 import type {CellLanguage} from '@typerionlabs/format';
+import {LANGUAGES} from '@typerionlabs/format/languages';
 import type {RuntimeLoad} from '@typerionlabs/runtime';
 import {announce, SweepLine} from '@typerionlabs/ui';
 import {useEffect, useId, useRef} from 'react';
@@ -173,7 +174,7 @@ function computeOutputSigns(
   content: 'shown' | 'empty'
 ): {flag: string | undefined; hasLabel: boolean; sweep: 'none' | 'resting' | 'running'} {
   if (caption === 'result') {
-    const hasLabel = content === 'shown' && (state !== undefined || language !== 'md');
+    const hasLabel = content === 'shown' && (state !== undefined || !checkIsTextLanguage(language));
     return {flag: state?.flag, hasLabel, sweep: 'none'};
   }
   const flag = state?.isPending === true ? undefined : state?.flag;
@@ -192,7 +193,7 @@ function readSweep(
   if (state?.isPending === true) {
     return 'running';
   }
-  return language === 'md' ? 'none' : 'resting';
+  return checkIsTextLanguage(language) ? 'none' : 'resting';
 }
 
 function describeResultOutput(
@@ -229,7 +230,7 @@ function describeFirstOutput(
   turn: CellTurn,
   language: CellLanguage | undefined
 ): OutputLabel | undefined {
-  if (language === 'md') {
+  if (checkIsTextLanguage(language)) {
     return undefined;
   }
   if (run.status === 'running' || turn !== 'not queued') {
@@ -279,10 +280,19 @@ function checkHasRetainedResult(
   if (run.completedRevision === 0 && !run.hasRecordedResult) {
     return false;
   }
-  if (language !== 'md' || run.logs.length > 0 || run.controls.length > 0 || run.display !== undefined) {
+  if (
+    !checkIsTextLanguage(language) ||
+    run.logs.length > 0 ||
+    run.controls.length > 0 ||
+    run.display !== undefined
+  ) {
     return true;
   }
   return checkHasTextResult(run.text?.expressions, prepared);
+}
+
+function checkIsTextLanguage(language: CellLanguage | undefined): boolean {
+  return language !== undefined && LANGUAGES[language].kind === 'text';
 }
 
 function checkHasTextResult(

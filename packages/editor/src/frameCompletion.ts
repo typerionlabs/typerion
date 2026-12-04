@@ -130,8 +130,16 @@ export function readFrameContext(
   if (target !== undefined) {
     return {...target, from, quote, access: target.access ?? access};
   }
-  if (language === 'py' && !isString) {
-    return undefined;
+  switch (language) {
+    case 'py':
+      if (!isString) {
+        return undefined;
+      }
+      break;
+    case 'r':
+      break;
+    default:
+      throw new Error(`Unknown frame grammar: ${String(language satisfies never)}`);
   }
   const receiver = readCallTarget(tokens.slice(0, end), language);
   return receiver === undefined ? undefined : {target: receiver, from, quote, access};
@@ -190,16 +198,29 @@ export function readFrameBinding(
   language: 'r' | 'py',
   cellName: string
 ): {readonly cellName: string; readonly exportName: string} {
-  const qualified =
-    language === 'r' ? /^cell\.([\w]+):::?([\w.]+)$/.exec(target) : /^cell\.([\w]+)\.([\w]+)$/.exec(target);
+  let pattern: RegExp;
+  switch (language) {
+    case 'r':
+      pattern = /^cell\.([\w]+):::?([\w.]+)$/;
+      break;
+    case 'py':
+      pattern = /^cell\.([\w]+)\.([\w]+)$/;
+      break;
+    default:
+      throw new Error(`Unknown frame grammar: ${String(language satisfies never)}`);
+  }
+  const qualified = pattern.exec(target);
   if (qualified !== null) {
     return {cellName: qualified[1].replaceAll('_', '-'), exportName: qualified[2]};
   }
-  const imported = language === 'py' ? readPythonBinding(source, target) : undefined;
-  if (imported !== undefined) {
-    return imported;
+  switch (language) {
+    case 'py':
+      return readPythonBinding(source, target) ?? {cellName, exportName: target};
+    case 'r':
+      return {cellName, exportName: target};
+    default:
+      throw new Error(`Unknown frame grammar: ${String(language satisfies never)}`);
   }
-  return {cellName, exportName: target};
 }
 
 function readPythonBinding(
@@ -266,25 +287,51 @@ function readMemberTarget(
   language: 'r' | 'py'
 ): {readonly target: string; readonly access: FrameContext['access']} | undefined {
   const before = tokens.at(-1)?.text;
-  const operator = language === 'py' ? '.' : '$';
+  let operator: string;
+  let access: FrameContext['access'];
+  switch (language) {
+    case 'py':
+      operator = '.';
+      access = 'attribute';
+      break;
+    case 'r':
+      operator = '$';
+      access = 'name';
+      break;
+    default:
+      throw new Error(`Unknown frame grammar: ${String(language satisfies never)}`);
+  }
   if (before !== operator) {
     return undefined;
   }
   const target = readTarget(tokens, tokens.length - 1, language);
-  return target === undefined ? undefined : {target, access: language === 'py' ? 'attribute' : 'name'};
+  return target === undefined ? undefined : {target, access};
 }
 
 function readCallTarget(tokens: readonly Token[], language: 'r' | 'py'): string | undefined {
   const calls = readCalls(tokens, language);
-  if (language === 'r') {
-    for (const call of calls.toReversed()) {
-      const target = R_VERBS.has(call.callee) ? readRDataTarget(tokens, call) : undefined;
-      if (target !== undefined) {
-        return target;
-      }
-    }
-    return undefined;
+  switch (language) {
+    case 'r':
+      return readRCallTarget(tokens, calls);
+    case 'py':
+      return readPythonCallTarget(tokens, calls);
+    default:
+      throw new Error(`Unknown frame grammar: ${String(language satisfies never)}`);
   }
+}
+
+function readRCallTarget(tokens: readonly Token[], calls: readonly Call[]): string | undefined {
+  for (let index = calls.length - 1; index >= 0; index -= 1) {
+    const call = calls[index]!;
+    const target = R_VERBS.has(call.callee) ? readRDataTarget(tokens, call) : undefined;
+    if (target !== undefined) {
+      return target;
+    }
+  }
+  return undefined;
+}
+
+function readPythonCallTarget(tokens: readonly Token[], calls: readonly Call[]): string | undefined {
   const inner = calls.findLast(call => tokens[call.open].text === '(');
   const receiver = calls.findLast(call => PYTHON_METHODS.has(call.callee) && call.receiver !== undefined);
   if (inner !== receiver && inner !== undefined && !PYTHON_COLUMN_CALLS.has(inner.callee)) {
@@ -311,8 +358,16 @@ function quoteColumn(name: string, language: 'r' | 'py', context: FrameContext):
       .replaceAll('\n', '\\n')
       .replaceAll('\r', '\\r');
   }
-  if (language === 'r' && (!R_BARE_NAME.test(name) || R_RESERVED.has(name))) {
-    return `\`${name.replaceAll('\\', '\\\\').replaceAll('`', '\\`')}\``;
+  switch (language) {
+    case 'r':
+      if (!R_BARE_NAME.test(name) || R_RESERVED.has(name)) {
+        return `\`${name.replaceAll('\\', '\\\\').replaceAll('`', '\\`')}\``;
+      }
+      break;
+    case 'py':
+      break;
+    default:
+      throw new Error(`Unknown frame grammar: ${String(language satisfies never)}`);
   }
   return name;
 }
@@ -396,8 +451,16 @@ function readTarget(tokens: readonly Token[], end: number, language: 'r' | 'py')
     .slice(start.index, end)
     .map(token => token.text)
     .join('');
-  if (language === 'r' && !/^(?:[\w.]+:::?)?[\w.]+$/.test(target)) {
-    return undefined;
+  switch (language) {
+    case 'r':
+      if (!/^(?:[\w.]+:::?)?[\w.]+$/.test(target)) {
+        return undefined;
+      }
+      break;
+    case 'py':
+      break;
+    default:
+      throw new Error(`Unknown frame grammar: ${String(language satisfies never)}`);
   }
   return target;
 }
@@ -439,9 +502,18 @@ function readToken(source: string, from: number, language: 'r' | 'py'): Token {
     const to = newline < 0 ? source.length : newline;
     return {text: source.slice(from, to), from, to, kind: 'comment'};
   }
-  const raw = language === 'r' ? readRRawString(source, from) : undefined;
-  if (raw !== undefined) {
-    return raw;
+  switch (language) {
+    case 'r': {
+      const raw = readRRawString(source, from);
+      if (raw !== undefined) {
+        return raw;
+      }
+      break;
+    }
+    case 'py':
+      break;
+    default:
+      throw new Error(`Unknown frame grammar: ${String(language satisfies never)}`);
   }
   if (['"', "'", '`'].includes(character)) {
     return readQuotedToken(source, from, language);
@@ -461,10 +533,17 @@ function readNameOrSymbol(source: string, from: number, language: 'r' | 'py'): T
 
 function readQuotedToken(source: string, from: number, language: 'r' | 'py'): Token {
   const character = source[from];
-  const delimiter =
-    language === 'py' && source.slice(from, from + 3) === character.repeat(3)
-      ? character.repeat(3)
-      : character;
+  let delimiter: string;
+  switch (language) {
+    case 'py':
+      delimiter = source.slice(from, from + 3) === character.repeat(3) ? character.repeat(3) : character;
+      break;
+    case 'r':
+      delimiter = character;
+      break;
+    default:
+      throw new Error(`Unknown frame grammar: ${String(language satisfies never)}`);
+  }
   const cursor = {at: from + delimiter.length};
   while (cursor.at < source.length && source.slice(cursor.at, cursor.at + delimiter.length) !== delimiter) {
     cursor.at += source[cursor.at] === '\\' ? 2 : 1;

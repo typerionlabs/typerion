@@ -10,6 +10,7 @@
 import {createHash} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
 
+import {LANGUAGES} from '@typerionlabs/format/languages';
 import {recordNativeDrawing} from '@typerionlabs/run/native-drawing';
 import type {FigurePaintMode, RecordedPicture} from '@typerionlabs/run/native-drawing';
 import {computePictureEligibility} from '@typerionlabs/run/picture-eligibility';
@@ -740,7 +741,9 @@ function isNativeFigure(
     return true;
   }
   return (
-    drawing.kind === 'svg' && (language === 'py' || language === 'r' || drawing.markup.includes('<image'))
+    drawing.kind === 'svg' &&
+    ((language !== undefined && LANGUAGES[language as keyof typeof LANGUAGES]?.kind === 'worker') ||
+      drawing.markup.includes('<image'))
   );
 }
 

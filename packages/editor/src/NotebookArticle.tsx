@@ -1,3 +1,4 @@
+import {isTextCell} from '@typerionlabs/format/languages';
 import type {TextMarks} from '@typerionlabs/format/notebook-text';
 import {computeCellAnchor} from '@typerionlabs/format/text-targets';
 import {computeTextMarkId, computeTextNoteReferenceId} from '@typerionlabs/format/text-targets';
@@ -333,7 +334,7 @@ function indexArticleReferences(
   const referencesByNote = new Map<string, ArticleNoteReference[]>();
   for (const entry of cells) {
     const template = text.templates.get(entry.id);
-    if (entry.cell.language !== 'md' || template?.source !== entry.cell.source) {
+    if (!isTextCell(entry.cell) || template?.source !== entry.cell.source) {
       continue;
     }
     indexCellReferences(entry, template, canonical, referencesByNote, noteIds, referenceIds);
@@ -429,7 +430,7 @@ function selectArticleNoteCells(cells: readonly ArticleCell[], text: ArticlePros
   return cells.flatMap(entry => {
     const prepared = text.templates.get(entry.id);
     if (
-      entry.cell.language !== 'md' ||
+      !isTextCell(entry.cell) ||
       (entry.cell.read ?? DEFAULT_READ_PARTS).includes('output') ||
       prepared?.source !== entry.cell.source
     ) {

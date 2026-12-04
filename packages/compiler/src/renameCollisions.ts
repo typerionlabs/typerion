@@ -1,14 +1,9 @@
+import type {SyntaxNode} from '@lezer/common';
 import {parser as javascriptParser} from '@lezer/javascript';
 import {parser as pythonParser} from '@lezer/python';
-import type {Notebook} from '@typerionlabs/format';
+import type {CellLanguage, Notebook} from '@typerionlabs/format';
 
 import type {CellRenameChange} from '#/types/language.ts';
-
-/*
- * Types.
- */
-
-type SyntaxNode = ReturnType<typeof pythonParser.parse>['topNode'];
 
 /*
  * Constants.
@@ -52,11 +47,11 @@ export function describeRenameCollision(
   newName: string
 ): string | undefined {
   for (const change of changes) {
-    const language = notebook.cells.find(cell => cell.name === change.cell)?.language;
-    if (language !== 'ts' && language !== 'py') {
+    const language = readRenameGrammar(notebook.cells.find(cell => cell.name === change.cell)?.language);
+    if (language === undefined) {
       continue;
     }
-    const root = (language === 'ts' ? typeScriptParser : pythonParser).parse(change.source).topNode;
+    const root = readRenameRoot(change.source, language);
     const names: SyntaxNode[] = [];
     root.toTree().iterate({
       enter(ref) {
@@ -88,12 +83,46 @@ export function describeRenameCollision(
   return undefined;
 }
 
+function readRenameGrammar(language: CellLanguage | undefined): 'ts' | 'py' | undefined {
+  switch (language) {
+    case 'ts':
+    case 'py':
+      return language;
+    case 'md':
+    case 'data':
+    case 'r':
+    case 'sql':
+    case undefined:
+      return undefined;
+    default:
+      throw new Error(`Unknown rename grammar: ${String(language satisfies never)}`);
+  }
+}
+
+function readRenameRoot(source: string, language: 'ts' | 'py'): SyntaxNode {
+  switch (language) {
+    case 'ts':
+      return typeScriptParser.parse(source).topNode;
+    case 'py':
+      return pythonParser.parse(source).topNode;
+    default:
+      throw new Error(`Unknown rename grammar: ${String(language satisfies never)}`);
+  }
+}
+
 function checkIsBareName(node: SyntaxNode, language: 'ts' | 'py'): boolean {
   const parent = node.parent;
   if (parent === null || checkIsAliasedPublicName(node, parent)) {
     return false;
   }
-  return language === 'ts' || parent.name !== 'MemberExpression' || parent.firstChild?.from === node.from;
+  switch (language) {
+    case 'ts':
+      return true;
+    case 'py':
+      return parent.name !== 'MemberExpression' || parent.firstChild?.from === node.from;
+    default:
+      throw new Error(`Unknown rename grammar: ${String(language satisfies never)}`);
+  }
 }
 
 function checkIsAliasedPublicName(node: SyntaxNode, parent: SyntaxNode): boolean {
@@ -104,8 +133,13 @@ function checkIsAliasedPublicName(node: SyntaxNode, parent: SyntaxNode): boolean
 }
 
 function checkIsBinding(node: SyntaxNode, language: 'ts' | 'py', source: string): boolean {
-  if (language === 'ts') {
-    return node.name === 'VariableDefinition';
+  switch (language) {
+    case 'ts':
+      return node.name === 'VariableDefinition';
+    case 'py':
+      break;
+    default:
+      throw new Error(`Unknown rename grammar: ${String(language satisfies never)}`);
   }
   const parent = node.parent;
   if (parent === null) {
@@ -180,11 +214,18 @@ function readScope(node: SyntaxNode, language: 'ts' | 'py', source: string): Syn
     return node;
   }
   const start = DECLARATION_SCOPES.has(parent.name) ? parent.parent : parent;
-  const boundary = language === 'ts' ? readTypeScriptBoundary(node) : 'function';
-  // Assignment expressions in comprehensions bind in the containing scope.
-  const comprehensionScope = language === 'py' && parent.name === 'NamedExpression' ? 'outer' : 'local';
-  const scope = findScope(start, boundary, comprehensionScope) ?? node;
-  return language === 'py' ? readGlobalBindingScope(scope, node, source) : scope;
+  switch (language) {
+    case 'ts':
+      return findScope(start, readTypeScriptBoundary(node), 'local') ?? node;
+    case 'py': {
+      // Assignment expressions in comprehensions bind in the containing scope.
+      const comprehensionScope = parent.name === 'NamedExpression' ? 'outer' : 'local';
+      const scope = findScope(start, 'function', comprehensionScope) ?? node;
+      return readGlobalBindingScope(scope, node, source);
+    }
+    default:
+      throw new Error(`Unknown rename grammar: ${String(language satisfies never)}`);
+  }
 }
 
 function readGlobalBindingScope(scope: SyntaxNode, node: SyntaxNode, source: string): SyntaxNode {

@@ -1,6 +1,7 @@
 import {useQuery} from '@tanstack/react-query';
 import {readNotebookFile, writeNotebookFile} from '@typerionlabs/format';
 import type {Notebook} from '@typerionlabs/format';
+import {isDataCell, isTextCell} from '@typerionlabs/format/languages';
 import {computeNotebookText} from '@typerionlabs/format/notebook-text';
 import {parseBibtex} from '@typerionlabs/format/references';
 import {
@@ -392,7 +393,7 @@ function DraftEditor({
           cells: read.notebook.cells.map(cell => ({id: cell.name, cell})),
           references: read.notebook.references
         }),
-        read.notebook.cells.some(cell => cell.language === 'data') ? loadDataGrid() : undefined
+        read.notebook.cells.some(cell => isDataCell(cell)) ? loadDataGrid() : undefined
       ]);
       return text;
     },
@@ -1029,10 +1030,7 @@ function computeDraftPrimary(
 
 /** Code-only openings need no asynchronous renderer, including their server-rendered first paint. */
 function readOpeningText(notebook: Notebook | undefined): ArticleText | undefined {
-  if (
-    notebook === undefined ||
-    notebook.cells.some(cell => cell.language === 'md' || cell.language === 'data')
-  ) {
+  if (notebook === undefined || notebook.cells.some(cell => isTextCell(cell) || isDataCell(cell))) {
     return undefined;
   }
   return {

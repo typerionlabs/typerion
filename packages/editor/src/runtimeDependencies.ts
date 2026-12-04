@@ -1,6 +1,7 @@
 import type {BuiltNotebook} from '@typerionlabs/compiler';
 import {listNativeImports} from '@typerionlabs/format/cells';
 import {describeImportedCranLock, findCranLockProblem} from '@typerionlabs/format/cran-lock';
+import {isWorkerCell, LANGUAGES} from '@typerionlabs/format/languages';
 import type {RunCell, RunDependencies} from '@typerionlabs/runtime';
 
 import {readCranPins} from '#/lib/cranPins.ts';
@@ -86,21 +87,28 @@ function readOwnedCell(
   if (cell === undefined) {
     throw new Error(`The compiler captured ${owner.specifier}'s cell ${cellName}, which its notebook lacks.`);
   }
-  if (cell.language === 'py' || cell.language === 'r') {
-    const language = cell.language === 'py' ? 'python' : 'r';
-    const imports = listNativeImports(cell.source, language);
-    return {module, cell: {name: cellName}, language, source: cell.source, imports};
+  switch (cell.language) {
+    case 'py':
+    case 'r': {
+      const language = LANGUAGES[cell.language].runtimeName;
+      const imports = listNativeImports(cell.source, language);
+      return {module, cell: {name: cellName}, language, source: cell.source, imports};
+    }
+    case 'sql':
+      return {module, cell: {name: cellName, viewShell: cell.shell}, language: LANGUAGES.sql.runtimeName};
+    case 'ts':
+    case 'md':
+    case 'data':
+      return {module, cell: {name: cellName, viewShell: cell.shell}};
+    default:
+      throw new Error(`Unknown cell: ${String(cell satisfies never)}.`);
   }
-  if (cell.language === 'sql') {
-    return {module, cell: {name: cellName, viewShell: cell.shell}, language: 'sql'};
-  }
-  return {module, cell: {name: cellName, viewShell: cell.shell}};
 }
 
 function listNativeModules(owner: CompiledOwner): readonly string[] {
   return [...owner.moduleByCell].flatMap(([cellName, module]) => {
-    const language = owner.notebook.cells.find(cell => cell.name === cellName)?.language;
-    return language === 'py' || language === 'r' ? [module] : [];
+    const cell = owner.notebook.cells.find(cell => cell.name === cellName);
+    return isWorkerCell(cell) ? [module] : [];
   });
 }
 

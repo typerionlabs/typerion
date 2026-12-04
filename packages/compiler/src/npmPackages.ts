@@ -1,6 +1,7 @@
 import {describePackageFailure} from '@typerionlabs/format';
 import type {Cell, Lock, LockTables} from '@typerionlabs/format';
 
+import {CHECKING_LANGUAGES} from '#/checkingLanguages.ts';
 import {checkIsPackageSpecifier, parsePackageSpecifier} from '#/typeAcquisition.ts';
 import type {ResolvedPackage, TypeAcquisition} from '#/typeAcquisition.ts';
 import type {CompileProblem, PackageFailure, SourceProblem, TypeScriptDiagnostic} from '#/types/compile.ts';
@@ -120,7 +121,7 @@ export function computePackageWarnings(
     }
   );
   return cells.flatMap(cell => {
-    if (cell.language !== 'ts') {
+    if (CHECKING_LANGUAGES[cell.language].packageResolver !== 'npm') {
       return [];
     }
     return messages.flatMap(({specifier, code, message, severity}) =>

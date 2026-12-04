@@ -6,6 +6,7 @@
 import {readNotebookFile} from '@typerionlabs/format';
 import type {Notebook} from '@typerionlabs/format';
 import {prepareTextHeadings} from '@typerionlabs/format/heading-preparation';
+import {LANGUAGES, type RuntimeLanguage} from '@typerionlabs/format/languages';
 import {computeRecordedFrameCssHash, computeRecordedSourceHash} from '@typerionlabs/format/recording';
 import {sourceRecordSchema} from '@typerionlabs/format/schemas';
 import type {RunCell} from '@typerionlabs/runtime';
@@ -55,7 +56,7 @@ export type StoredReaderBuild = {
 } & Omit<NotebookReaderSource, 'page'>;
 
 /** The language a cell runs in, which its program cell must run in too. */
-type RunLanguage = 'javascript' | 'python' | 'r' | 'sql';
+type RunLanguage = Exclude<RuntimeLanguage, typeof LANGUAGES.ts.runtimeName> | 'javascript';
 
 /*
  * Constants.
@@ -67,12 +68,6 @@ type RunLanguage = 'javascript' | 'python' | 'r' | 'sql';
  * absent.
  */
 export const READER_BUILD_VERSION = 4;
-
-const RUN_LANGUAGES: Readonly<Partial<Record<Notebook['cells'][number]['language'], RunLanguage>>> = {
-  py: 'python',
-  r: 'r',
-  sql: 'sql'
-};
 
 /** The name a record's source hash files a build's captured imports under. */
 const BUILD_IMPORTS = 'typerion:build-imports';
@@ -278,7 +273,7 @@ export async function computeReaderBuildRecording(
  */
 function checkBelongsToNotebook(notebook: Notebook, parts: Omit<NotebookReaderSource, 'page'>): boolean {
   const languages = new Map(
-    notebook.cells.map(cell => [cell.name, RUN_LANGUAGES[cell.language] ?? 'javascript'])
+    notebook.cells.map(cell => [cell.name, readStoredRunLanguage(LANGUAGES[cell.language].runtimeName)])
   );
   const programNames = parts.program.cells.map(cell => cell.name);
   if (new Set(programNames).size !== programNames.length) {
@@ -287,15 +282,37 @@ function checkBelongsToNotebook(notebook: Notebook, parts: Omit<NotebookReaderSo
   const hasProgramCellsOfNotebook = parts.program.cells.every(
     cell => languages.get(cell.name) === readRunLanguage(cell)
   );
-  const hasEveryNativeCell = [...languages].every(
-    ([name, language]) => language === 'javascript' || programNames.includes(name)
-  );
+  const hasEveryNativeCell = [...languages].every(([name, language]) => {
+    switch (language) {
+      case 'javascript':
+        return true;
+      case 'python':
+      case 'r':
+      case 'sql':
+        return programNames.includes(name);
+      default:
+        throw new Error(`Unknown program language: ${String(language satisfies never)}`);
+    }
+  });
   const named = [
     ...Object.keys(parts.text.templates),
     ...Object.keys(parts.sources),
     ...Object.keys(parts.problems)
   ];
   return hasProgramCellsOfNotebook && hasEveryNativeCell && named.every(name => languages.has(name));
+}
+
+function readStoredRunLanguage(language: RuntimeLanguage): RunLanguage {
+  switch (language) {
+    case 'typescript':
+      return 'javascript';
+    case 'python':
+    case 'r':
+    case 'sql':
+      return language;
+    default:
+      throw new Error(`Unknown runtime language: ${String(language satisfies never)}`);
+  }
 }
 
 function readRunLanguage(cell: RunCell): RunLanguage {

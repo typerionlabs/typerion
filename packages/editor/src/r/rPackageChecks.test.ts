@@ -3,7 +3,7 @@ import {MAX_CHECKED_R_PACKAGES} from '@typerionlabs/runtime';
 import type {RPackageCheck} from '@typerionlabs/runtime';
 import {describe, expect, test} from 'vitest';
 
-import {computeRPackageProblems, listCheckedNames} from '#/rPackageChecks.ts';
+import {computeRPackageProblems, listCheckedNames} from '#/r/rPackageChecks.ts';
 
 /*
  * Constants.

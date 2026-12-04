@@ -14,10 +14,10 @@ import {splitBody} from '#/body.ts';
 import {LOCK_CLASS, REFERENCES_CLASS, writeLock} from '#/closingBlocks.ts';
 import {encodeDataFileSource} from '#/dataFileSource.ts';
 import {FORMAT_VERSION} from '#/frontMatter.ts';
-import {LANGUAGES} from '#/languages.ts';
+import {isTextCell, isDataCell, LANGUAGES} from '#/languages.ts';
 import {decodePercentPart, encodeMetadataName} from '#/metadataNames.ts';
 import {NotebookWriteError} from '#/problems.ts';
-import type {Attribute, Cell, Notebook, TextCell} from '#/types/notebook.ts';
+import type {Attribute, Cell, DataCell, Notebook, RCell, SqlCell, TextCell} from '#/types/notebook.ts';
 import {checkNotebook, checkReadsBack} from '#/writeChecks.ts';
 
 /*
@@ -46,9 +46,7 @@ export function writeNotebookFile(notebook: Notebook): string {
   checkNotebook(notebook);
   const writable = {
     ...notebook,
-    cells: notebook.cells.map(cell =>
-      cell.language === 'md' ? {...cell, source: cell.source.trimEnd()} : cell
-    )
+    cells: notebook.cells.map(cell => (isTextCell(cell) ? {...cell, source: cell.source.trimEnd()} : cell))
   };
   const closing = writeClosingBlocks(notebook);
   const lastIndex = notebook.cells.length - 1;
@@ -100,13 +98,13 @@ function writeCell(cell: Cell, placement: TextPlacement): string {
   checkBraces(cell, attributes);
   const words = [...cell.classes.map(name => `.${name}`), ...attributes.map(writeAttribute)];
   const shell = writeShell(cell);
-  if (cell.language === 'md') {
+  if (isTextCell(cell)) {
     checkProse(cell, shell.length === 0 ? placement : 'followed');
     const braces = words.length === 0 ? '' : ` {${words.join(' ')}}`;
     return [`<!-- cell ${cell.name}${braces} -->\n${cell.source}`, ...shell].join('\n\n');
   }
   const info = `{${[`#${cell.name}`, ...words].join(' ')}}`;
-  const source = cell.language === 'data' ? encodeDataFileSource(cell.source, cell.name) : cell.source;
+  const source = isDataCell(cell) ? encodeDataFileSource(cell.source, cell.name) : cell.source;
   return [writeFence(LANGUAGES[cell.language].fenceTag, info, source), ...shell].join('\n\n');
 }
 
@@ -121,37 +119,55 @@ function writeShell(cell: Cell): readonly string[] {
 }
 
 function writeLanguageAttributes(cell: Cell): readonly Attribute[] {
-  if (cell.language === 'data') {
-    const key: readonly Attribute[] =
-      cell.key === undefined ? [] : [[KEY_ATTRIBUTE, encodeMetadataName(cell.key, cell.name)]];
-    const set: readonly Attribute[] =
-      cell.set.length === 0
-        ? []
-        : [[SET_ATTRIBUTE, cell.set.map(name => encodeMetadataName(name, cell.name)).join(' ')]];
-    const typeEntries = cell.types.map(({name, type}) => `${encodeMetadataName(name, cell.name)}:${type}`);
-    const types: readonly Attribute[] =
-      typeEntries.length === 0 ? [] : [[TYPES_ATTRIBUTE, typeEntries.join(' ')]];
-    return [...key, ...set, ...types];
-  }
-  if (cell.language === 'sql') {
-    if (cell.columns === undefined) {
+  switch (cell.language) {
+    case 'data':
+      return writeDataAttributes(cell);
+    case 'sql':
+      return writeSqlAttributes(cell);
+    case 'r':
+      return writeRAttributes(cell);
+    case 'ts':
+    case 'py':
+    case 'md':
       return [];
+    default: {
+      const unhandled: never = cell;
+      throw new Error(`Unknown cell: ${String(unhandled)}.`);
     }
-    const entries = cell.columns.map(
-      ({name, type, hasBlank}) => `${encodeMetadataName(name, cell.name)}:${type}${hasBlank ? '?' : ''}`
-    );
-    return [[COLUMNS_ATTRIBUTE, entries.join(' ')]];
   }
-  if (cell.language === 'r') {
-    if (cell.shares === undefined) {
-      return [];
-    }
-    const entries = cell.shares.map(
-      ({name, type}) => `${encodeMetadataName(name, cell.name)}:${writeSharedType(cell, type)}`
-    );
-    return [[SHARES_ATTRIBUTE, entries.join(' ')]];
+}
+
+function writeDataAttributes(cell: DataCell): readonly Attribute[] {
+  const key: readonly Attribute[] =
+    cell.key === undefined ? [] : [[KEY_ATTRIBUTE, encodeMetadataName(cell.key, cell.name)]];
+  const set: readonly Attribute[] =
+    cell.set.length === 0
+      ? []
+      : [[SET_ATTRIBUTE, cell.set.map(name => encodeMetadataName(name, cell.name)).join(' ')]];
+  const typeEntries = cell.types.map(({name, type}) => `${encodeMetadataName(name, cell.name)}:${type}`);
+  const types: readonly Attribute[] =
+    typeEntries.length === 0 ? [] : [[TYPES_ATTRIBUTE, typeEntries.join(' ')]];
+  return [...key, ...set, ...types];
+}
+
+function writeSqlAttributes(cell: SqlCell): readonly Attribute[] {
+  if (cell.columns === undefined) {
+    return [];
   }
-  return [];
+  const entries = cell.columns.map(
+    ({name, type, hasBlank}) => `${encodeMetadataName(name, cell.name)}:${type}${hasBlank ? '?' : ''}`
+  );
+  return [[COLUMNS_ATTRIBUTE, entries.join(' ')]];
+}
+
+function writeRAttributes(cell: RCell): readonly Attribute[] {
+  if (cell.shares === undefined) {
+    return [];
+  }
+  const entries = cell.shares.map(
+    ({name, type}) => `${encodeMetadataName(name, cell.name)}:${writeSharedType(cell, type)}`
+  );
+  return [[SHARES_ATTRIBUTE, entries.join(' ')]];
 }
 
 function writeReadAttribute(cell: Cell): readonly Attribute[] {
@@ -228,7 +244,7 @@ function checkBraces(cell: Cell, attributes: readonly Attribute[]): void {
     );
   }
   // A backtick fence's info string can't hold a backtick, or the fence is no fence.
-  if (cell.language !== 'md' && attributes.some(([, value]) => value.includes('`'))) {
+  if (!isTextCell(cell) && attributes.some(([, value]) => value.includes('`'))) {
     throw new NotebookWriteError(
       'unwritable-attribute',
       `Cell "${cell.name}" has an attribute value with a backtick, which a fence can't hold.`

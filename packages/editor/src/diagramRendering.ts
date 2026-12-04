@@ -64,12 +64,18 @@ async function checkWithLibrary(
   language: FilledDiagram['language'],
   source: string
 ): Promise<DiagramProblem | undefined> {
-  if (language === 'dot') {
-    const {checkDot} = await import('#/dotDrawing.ts');
-    return checkDot(source);
+  switch (language) {
+    case 'dot': {
+      const {checkDot} = await import('#/dotDrawing.ts');
+      return checkDot(source);
+    }
+    case 'mermaid': {
+      const {checkMermaid} = await import('#/mermaidDrawing.ts');
+      return checkMermaid(source);
+    }
+    default:
+      throw new Error(`Unknown diagram syntax: ${String(language satisfies never)}`);
   }
-  const {checkMermaid} = await import('#/mermaidDrawing.ts');
-  return checkMermaid(source);
 }
 
 /** @sideEffect Adds `value` to `cache`, dropping its oldest entry past the limit. */
@@ -83,12 +89,20 @@ function remember<T>(cache: Map<string, T>, key: string, value: T): void {
   cache.set(key, value);
 }
 
+/** @sideEffect Loads the browser renderer and draws the diagram. */
 async function drawWithLibrary(diagram: FilledDiagram, theme: ColorScheme): Promise<DiagramDrawing> {
   // Browser-only engines are split out so prepared prose and SSR never load their DOM dependencies.
-  if (diagram.language === 'dot') {
-    const {drawDot} = await import('#/dotDrawing.ts');
-    return drawDot(diagram.source, theme);
+  const language = diagram.language;
+  switch (language) {
+    case 'dot': {
+      const {drawDot} = await import('#/dotDrawing.ts');
+      return drawDot(diagram.source, theme);
+    }
+    case 'mermaid': {
+      const {drawMermaid} = await import('#/mermaidDrawing.ts');
+      return drawMermaid(diagram.source, theme);
+    }
+    default:
+      throw new Error(`Unknown diagram language: ${String(language satisfies never)}`);
   }
-  const {drawMermaid} = await import('#/mermaidDrawing.ts');
-  return drawMermaid(diagram.source, theme);
 }

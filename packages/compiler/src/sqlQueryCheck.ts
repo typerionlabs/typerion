@@ -13,6 +13,7 @@ import {
   listSqlTableMentions
 } from '@typerionlabs/format/cells';
 import {readDataTable} from '@typerionlabs/format/data';
+import {isDataCell, isQueryCell} from '@typerionlabs/format/languages';
 
 /*
  * Types.
@@ -51,7 +52,7 @@ export function computeSqlCheckRequest(
 ): SqlCheckRequest | undefined {
   const index = cells.findIndex(cell => cell.name === cellName);
   const cell = cells[index];
-  if (cell?.language !== 'sql') {
+  if (!isQueryCell(cell)) {
     return undefined;
   }
   const blanked = blankSqlStringsAndComments(cell.source).replace(TRAILING_SEMICOLON, '');
@@ -117,10 +118,10 @@ function readKnownTables(cells: readonly Cell[]): ReadonlyMap<string, readonly R
 }
 
 function readKnownColumns(cell: Cell): readonly ResultColumn[] | undefined {
-  if (cell.language === 'sql') {
+  if (isQueryCell(cell)) {
     return checkIsKnown(cell.columns) ? cell.columns : undefined;
   }
-  if (cell.language !== 'data') {
+  if (!isDataCell(cell)) {
     return undefined;
   }
   const {columns} = readDataTable(cell);

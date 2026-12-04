@@ -1,4 +1,5 @@
 import type {Notebook} from '@typerionlabs/format';
+import {isTextCell} from '@typerionlabs/format/languages';
 import {collectNotebookTextTargets} from '@typerionlabs/format/notebook-targets';
 import {computeNotebookText} from '@typerionlabs/format/notebook-text';
 import {parseBibtex} from '@typerionlabs/format/references';
@@ -10,7 +11,7 @@ import type {Problem} from '#/checkNotebook.ts';
 export async function checkFragmentLinks(notebook: Notebook): Promise<readonly Problem[]> {
   const cells = await Promise.all(
     notebook.cells
-      .filter(cell => cell.language === 'md')
+      .filter(cell => isTextCell(cell))
       .map(async cell => ({
         id: cell.name,
         anchorPrefix: cell.name,

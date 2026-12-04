@@ -655,15 +655,20 @@ function checkIsLongNotebook(state: EditorState): boolean {
 }
 
 function computeEditorLabel(cellName: string, language: CellEditorLanguage): string {
-  switch (language) {
-    case 'bibtex':
+  const label = EDITING_LANGUAGES[language].editorLabel;
+  switch (label) {
+    case 'sources':
       return 'Notebook sources';
-    case 'html':
+    case 'html-shell':
       return `HTML shell of cell ${cellName}`;
-    case 'css':
+    case 'css-shell':
       return `CSS shell of cell ${cellName}`;
-    default:
+    case 'source':
       return `Source of cell ${cellName}`;
+    default: {
+      const unreachable: never = label;
+      return unreachable;
+    }
   }
 }
 

@@ -3,9 +3,14 @@
  * loads it.
  */
 
+import {LANGUAGES} from '@typerionlabs/format/languages';
+import type {PythonPackageEnvironment} from '@typerionlabs/python';
+
+import {type ExecutionCell, type RerunCause, planRerun} from '#/sandbox/cellModules.ts';
 import {pythonDiagnostics} from '#/sandbox/python/pythonDiagnostics.ts';
 import {createWorkerLane} from '#/sandbox/workerLane.ts';
 import type {ChartLane, LaneEvents} from '#/sandbox/workerLane.ts';
+import type {RunCell} from '#/schemas/messages.ts';
 
 /*
  * Constants.
@@ -30,7 +35,7 @@ export function createPythonLane(
         return worker;
       },
       disposal: 'terminate',
-      languageName: 'Python',
+      languageName: LANGUAGES.py.name,
       sharedNamePattern: IDENTIFIER_PATTERN,
       packageEcosystem: undefined,
       chartRedraw: 'supported',
@@ -38,4 +43,53 @@ export function createPythonLane(
     },
     events
   );
+}
+
+/*
+ * Helpers.
+ */
+
+/** A replaced Python environment also invalidates every cell that reads it. */
+export function computePythonReaders(steps: readonly (RunCell & ExecutionCell)[]): ReadonlySet<string> {
+  const targets = new Map<string, RerunCause>();
+  for (const step of steps) {
+    if (checkIsPythonCell(step)) {
+      targets.set(step.name, 'change');
+    }
+  }
+  return planRerun(steps, targets, () => false).toRun;
+}
+
+/** Wheel digests distinguish replacements that reuse a package name and version. */
+export function computePythonPackageKey(cells: readonly RunCell[]): string | undefined {
+  let pins: Set<string> | undefined;
+  for (const cell of cells) {
+    const environment = readPythonEnvironment(cell);
+    if (environment !== undefined) {
+      pins = mergePythonWheelKeys(pins, environment.wheels);
+    }
+  }
+  return pins === undefined ? undefined : JSON.stringify([...pins].sort());
+}
+
+function readPythonEnvironment(cell: RunCell): PythonPackageEnvironment | undefined {
+  return checkIsPythonCell(cell) ? cell.packages : undefined;
+}
+
+/** @sideEffect Unions immutable wheel identities across the admitted Python cells. */
+function mergePythonWheelKeys(
+  pins: Set<string> | undefined,
+  wheels: PythonPackageEnvironment['wheels']
+): Set<string> | undefined {
+  for (const {name, version, sha256} of wheels) {
+    pins ??= new Set();
+    pins.add(JSON.stringify([name, version, sha256]));
+  }
+  return pins;
+}
+
+function checkIsPythonCell(
+  cell: RunCell
+): cell is Extract<RunCell, {readonly language: typeof LANGUAGES.py.runtimeName}> {
+  return 'language' in cell && cell.language === LANGUAGES.py.runtimeName;
 }

@@ -1,5 +1,6 @@
 import {quoteAuthorText} from '#/authorText.ts';
 import {CRAN_PACKAGE_NAME_PATTERN, CRAN_PACKAGE_VERSION_PATTERN} from '#/cranPackages.ts';
+import {LANGUAGES} from '#/languages.ts';
 import type {Notebook} from '#/types/notebook.ts';
 
 /*
@@ -12,7 +13,7 @@ import type {Notebook} from '#/types/notebook.ts';
  * since the reader may be an importer who can't edit that lock.
  */
 export function findCranLockProblem(notebook: Notebook): string | undefined {
-  if (!notebook.cells.some(cell => cell.language === 'r')) {
+  if (!notebook.cells.some(cell => LANGUAGES[cell.language].lockEcosystem === 'cran')) {
     return undefined;
   }
   const entries = {...notebook.lock.resolved.cran, ...notebook.lock.packages.cran};

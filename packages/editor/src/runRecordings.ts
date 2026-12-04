@@ -51,14 +51,29 @@ export function computeRecordedCell(
   cell: Cell | undefined,
   message: Extract<RuntimeMessage, {readonly type: 'cell-finished'}>
 ): Cell | undefined {
-  if (cell?.language === 'sql' && message.columns !== undefined) {
-    return checkIsSame(cell.columns, message.columns) ? undefined : {...cell, columns: message.columns};
-  }
-  const {rShares} = message;
-  if (cell?.language !== 'r' || rShares === undefined || cell.source !== rShares.source) {
+  if (cell === undefined) {
     return undefined;
   }
-  return checkIsSame(cell.shares, rShares.shares) ? undefined : {...cell, shares: rShares.shares};
+  switch (cell.language) {
+    case 'sql':
+      return message.columns === undefined || checkIsSame(cell.columns, message.columns)
+        ? undefined
+        : {...cell, columns: message.columns};
+    case 'r': {
+      const {rShares} = message;
+      if (rShares === undefined || cell.source !== rShares.source) {
+        return undefined;
+      }
+      return checkIsSame(cell.shares, rShares.shares) ? undefined : {...cell, shares: rShares.shares};
+    }
+    case 'ts':
+    case 'py':
+    case 'md':
+    case 'data':
+      return undefined;
+    default:
+      throw new Error(`Unknown cell: ${String(cell satisfies never)}.`);
+  }
 }
 
 function checkIsSame(recorded: unknown, found: unknown): boolean {

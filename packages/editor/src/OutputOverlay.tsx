@@ -1,3 +1,5 @@
+import {isTextCell} from '@typerionlabs/format/languages';
+
 import {OutputFrame} from '#/OutputFrame.tsx';
 import type {OutputProps} from '#/OutputFrame.tsx';
 import {css} from '#styled-system/css/index.js';
@@ -12,7 +14,7 @@ import {css} from '#styled-system/css/index.js';
  * also runs, so it takes no room. Prose has no card, so its caption hangs above the prose.
  */
 export function OutputOverlay(props: OutputProps & {readonly hasOutput?: boolean}) {
-  const label = props.language === 'md' ? proseLabel : cardLabel;
+  const label = isTextCell(props) ? proseLabel : cardLabel;
   return <OutputFrame {...props} caption="state" captionClassName={label} />;
 }
 

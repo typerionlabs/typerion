@@ -1,7 +1,7 @@
 import type {ReaderImports} from '@typerionlabs/runtime';
 import {expect, test} from 'vitest';
 
-import {listPythonCells} from '#/pythonPrestart.ts';
+import {listPythonCells} from '#/python/pythonPrestart.ts';
 import type {ArticleCell} from '#/types/reader.ts';
 
 /*

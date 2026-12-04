@@ -100,8 +100,10 @@ export default defineConfig({
   lint: {
     plugins: LINT_PLUGINS,
     options: LINT_OPTIONS,
+    jsPlugins: [{name: 'typerion', specifier: './tools/config/src/languageLint.ts'}],
     rules: {
       ...BASE_RULES,
+      'typerion/no-language-comparison': 'error',
       'no-restricted-imports': ['error', {paths: [REACT_ARIA_IMPORT], patterns: [DEEP_IMPORTS]}]
     },
     ignorePatterns: ['**/styled-system/**', '**/routeTree.gen.ts', VENDORED],

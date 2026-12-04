@@ -193,7 +193,7 @@ export function createCompileTools(
     }
     const loading =
       pythonState.packages ??
-      import('#/pythonPackages.ts').then(({createPythonPackageTools}) =>
+      import('#/pythonChecker/pythonPackages.ts').then(({createPythonPackageTools}) =>
         createPythonPackageTools(fetchFile, loadPackageResolver, findPythonProject)
       );
     pythonState.packages = loading;

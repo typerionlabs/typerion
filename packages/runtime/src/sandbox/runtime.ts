@@ -14,9 +14,13 @@ import {
   listTypeScriptImports
 } from '@typerionlabs/format/cells';
 import type {TypeScriptImport} from '@typerionlabs/format/cells';
-import {LANGUAGES} from '@typerionlabs/format/languages';
+import {
+  CELL_LANGUAGE_BY_RUNTIME,
+  isQueryCell,
+  LANGUAGES,
+  type RuntimeLanguage
+} from '@typerionlabs/format/languages';
 import {describePackageFailure} from '@typerionlabs/format/package-failure';
-import type {PythonPackageEnvironment} from '@typerionlabs/python';
 import * as v from 'valibot';
 
 import {checkOwnsViewFrame, readFrameTheme, readRuntimeFileSource} from '#/frames.ts';
@@ -68,7 +72,11 @@ import {createStyleMirror} from '#/sandbox/packageStyles.ts';
 import {fetchPinnedFile} from '#/sandbox/pinnedFiles.ts';
 import {computePythonModulePath, describeOutOfMemory} from '#/sandbox/python/pythonCells.ts';
 import {pythonDiagnostics} from '#/sandbox/python/pythonDiagnostics.ts';
-import {createPythonLane} from '#/sandbox/python/pythonLane.ts';
+import {
+  computePythonPackageKey,
+  computePythonReaders,
+  createPythonLane
+} from '#/sandbox/python/pythonLane.ts';
 import {computeRNamespace, describeROutOfMemory} from '#/sandbox/r/rCells.ts';
 import {createRLane} from '#/sandbox/r/rLane.ts';
 import {createRPackageChecker, readPackageIndexInWorker} from '#/sandbox/r/rPackageIndex.ts';
@@ -235,7 +243,9 @@ type FinishedLaneResult = Extract<LaneResult, {readonly kind: 'finished'}> & {
   readonly fileControls: readonly NativeFileControl[];
 };
 
-type CellLanguage = LaneInput['language'] | 'sql';
+type CellLanguage = RuntimeLanguage;
+
+type RShareReport = NonNullable<Extract<RuntimeMessage, {readonly type: 'cell-finished'}>['rShares']>;
 
 /** What the runtime reads of each language that runs in a Worker of its own. */
 type LaneLanguageInfo<Language extends LaneLanguage> = {
@@ -257,7 +267,26 @@ type LaneLanguageInfo<Language extends LaneLanguage> = {
     | ((step: Extract<LaneStep, {readonly language: Language}>) => Readonly<Record<string, PackagePin>>)
     | undefined;
   readonly readPackageStore: ((execution: ExecutionAuthority) => string | undefined) | undefined;
+  readonly canQueryNativeCharts: true | undefined;
+  readonly packageTransition:
+    | {
+        readonly readExecutionKey: (execution: ExecutionAuthority) => string | undefined;
+        readonly readCurrentKey: () => string | undefined;
+        readonly readReaders: (execution: ExecutionAuthority) => ReadonlySet<string>;
+        readonly replace: (key: string | undefined) => void;
+      }
+    | undefined;
+  readonly readShareReport:
+    | ((step: LaneStep, shares: FinishedLaneResult['rShares']) => RShareReport | undefined)
+    | undefined;
 };
+
+type LaneState<Language extends LaneLanguage> = {
+  readonly lane: LaneByLanguage[Language];
+  readonly cellsInWorker: Set<string>;
+};
+
+type LaneStates = {readonly [Language in LaneLanguage]: LaneState<Language>};
 
 type ViewMount =
   | {readonly kind: 'mounted'; readonly view: MountedView | undefined}
@@ -421,24 +450,51 @@ const HOST_MESSAGE_HANDLERS: {
   'runtime-files': message => runtimeFiles?.receive(message.port)
 };
 
-const LANE_LANGUAGES: {readonly [Language in LaneLanguage]: LaneLanguageInfo<Language>} = {
+const LANE_LANGUAGES: {readonly [Language in LaneLanguage]: LaneLanguageInfo<Language>} & {
+  readonly [Language in Exclude<RuntimeLanguage, LaneLanguage>]: undefined;
+} = {
+  typescript: undefined,
+  sql: undefined,
   python: {
+    canQueryNativeCharts: true,
+    packageTransition: {
+      readExecutionKey: execution => execution.pythonKey,
+      readCurrentKey: () => pythonPackageKey,
+      readReaders: execution => execution.pythonReaders,
+      replace: replacePythonPackages
+    },
+    readShareReport: undefined,
     name: LANGUAGES.py.name,
     start: events => createPythonLane(events, openWorkerRuntimeFiles),
     computeModulePath: computePythonModulePath,
     listCellImports: listPythonCellImports,
     describeOutOfMemory,
-    readLanguageInput: readPythonRequestInput,
+    readLanguageInput(step) {
+      return {language: LANGUAGES.py.runtimeName, packages: step.packages};
+    },
     readPins: undefined,
     readPackageStore: undefined
   },
   r: {
+    canQueryNativeCharts: undefined,
+    packageTransition: undefined,
+    readShareReport(step, shares) {
+      return shares === undefined ? undefined : {source: step.source, shares};
+    },
     name: LANGUAGES.r.name,
     start: events => createRLane(events, openWorkerRuntimeFiles),
     computeModulePath: computeRNamespace,
     listCellImports: listRCellImports,
     describeOutOfMemory: describeROutOfMemory,
-    readLanguageInput: readRRequestInput,
+    readLanguageInput(_step, imported, inputs, execution) {
+      return {
+        language: LANGUAGES.r.runtimeName,
+        inputOrigins: computeRInputOrigins(
+          imported.flatMap(({cellName, path}) => (inputs[path]?.language === 'r' ? [cellName] : [])),
+          execution
+        )
+      };
+    },
     readPins: readRPins,
     readPackageStore: readRPackageStore
   }
@@ -496,25 +552,7 @@ let pythonPackageKey: string | undefined;
  * Each lane, and its cells that finished in the Worker running now, whose objects only it holds.
  * Python may start before its first cell. Other lanes start when their first cell runs.
  */
-const lanes = Object.fromEntries(
-  (Object.keys(LANE_LANGUAGES) as LaneLanguage[]).map(language => {
-    const cellsInWorker = new Set<string>();
-    const lane = LANE_LANGUAGES[language].start({
-      onLog: queuePrinted,
-      onPackages: (name, generation, ecosystem, packages, bytes) => {
-        postInstalledPackages(name, generation, ecosystem, packages);
-        postPackageCost(name, generation, ecosystem, packages, bytes);
-      },
-      onEnd: endedBy => loseWorkerState(cellsInWorker, endedBy)
-    });
-    return [language, {lane, cellsInWorker}];
-  })
-) as {
-  readonly [Language in LaneLanguage]: {
-    readonly lane: LaneByLanguage[Language];
-    readonly cellsInWorker: Set<string>;
-  };
-};
+const lanes = createLanes();
 
 window.addEventListener('pagehide', event => {
   if (!event.persisted) {
@@ -1115,7 +1153,7 @@ function checkNeedsFileBodyRun(cellRun: CellRun): boolean {
 }
 
 function checkIsNativeLanguage(language: CellLanguage): language is LaneLanguage {
-  return language === 'python' || language === 'r';
+  return LANE_LANGUAGES[language] !== undefined;
 }
 
 /**
@@ -1201,17 +1239,20 @@ function readRequestedTablePage(cellName: string, query: TableQuery): TablePage 
 
 /** A pending package transition retires public queries without destroying an earlier reader's objects. */
 function readQueryableTable(owner: CellRun | undefined): TableData | undefined {
-  if (owner === undefined || checkHasPendingPythonPackages(owner)) {
+  if (owner === undefined || checkHasPendingPackageTransition(owner)) {
     return undefined;
   }
   return owner.readTable();
 }
 
-function checkHasPendingPythonPackages(owner: CellRun): boolean {
+function checkHasPendingPackageTransition(owner: CellRun): boolean {
+  const transition = readPackageTransition(owner);
   return (
-    owner.language === 'python' &&
+    transition !== undefined &&
     runScheduler.has(
-      (batch, step) => checkIsPythonCell(step) && batch.execution.pythonKey !== owner.execution.pythonKey
+      (batch, step) =>
+        readPackageTransition(step) === transition &&
+        transition.readExecutionKey(batch.execution) !== transition.readExecutionKey(owner.execution)
     )
   );
 }
@@ -1366,7 +1407,7 @@ function commitChartRedraw(message: ChartQuery, owner: CellRun, redraw: ChartRed
 }
 
 function readChartOwner(message: ChartQuery): CellRun | undefined {
-  const owner = runByCell.get(message.cellName);
+  const owner = findNativeChartOwner(message.cellName);
   if (owner === undefined) {
     return undefined;
   }
@@ -1376,10 +1417,14 @@ function readChartOwner(message: ChartQuery): CellRun | undefined {
   return checkOwnsRetainedChart(owner.nativeDisplay, message.chartId) ? owner : undefined;
 }
 
-/** A retained figure belongs to both the live Python run and the host's incarnation. */
+function findNativeChartOwner(cellName: string): CellRun | undefined {
+  const owner = runByCell.get(cellName);
+  return owner !== undefined && readLaneInfo(owner)?.canQueryNativeCharts === true ? owner : undefined;
+}
+
+/** A retained native figure belongs to both the live run and the host's incarnation. */
 function checkIsCurrentChartGeneration(owner: CellRun, message: ChartQuery): boolean {
   return (
-    owner.language === 'python' &&
     !owner.readIsAbandoned() &&
     owner.generation === message.generation &&
     generationByCell.get(message.cellName) === message.generation
@@ -1740,16 +1785,6 @@ function createExecutionAuthority(pending: PendingRun, prepared: PreparedNoteboo
   };
 }
 
-function computePythonReaders(steps: readonly CellStep[]): ReadonlySet<string> {
-  const targets = new Map<string, RerunCause>();
-  for (const step of steps) {
-    if (checkIsPythonCell(step)) {
-      targets.set(step.name, 'change');
-    }
-  }
-  return planRerun(steps, targets, () => false).toRun;
-}
-
 function readCurrentExecution(): ExecutionAuthority {
   const execution = notebook.execution;
   if (execution === undefined) {
@@ -1928,10 +1963,6 @@ function readExecutingSteps(prepared: PreparedNotebookRun): readonly CellStep[] 
     return NO_CELL_STEPS;
   }
   return steps.filter(step => executed.has(step.name));
-}
-
-function checkIsPythonCell(cell: RunCell): boolean {
-  return 'language' in cell && cell.language === 'python';
 }
 
 /** @sideEffect Replaces manifest metadata while retaining every unchanged live owner. */
@@ -2171,12 +2202,17 @@ function checkHasExecutionConflict(
   earlier: ExecutionBatch,
   earlierStep: ExecutableStep
 ): boolean {
+  const transition = readPackageTransition(step);
   return (
     checkHasNativeLaneConflict(batch, step, earlier, earlierStep) ||
-    (checkIsPythonCell(step) &&
-      batch.execution.pythonKey !== pythonPackageKey &&
-      earlier.execution.pythonReaders.has(earlierStep.name))
+    (transition !== undefined &&
+      transition.readExecutionKey(batch.execution) !== transition.readCurrentKey() &&
+      transition.readReaders(earlier.execution).has(earlierStep.name))
   );
+}
+
+function readPackageTransition(cell: RunCell | CellRun): LaneLanguageInfo<LaneLanguage>['packageTransition'] {
+  return readLaneInfo(cell)?.packageTransition;
 }
 
 /** A native loop can occupy its Worker indefinitely, so same-batch bodies keep their order. */
@@ -2227,8 +2263,9 @@ function checkCanStartScheduledStep(batch: ExecutionBatch, step: ExecutableStep)
 
 /** @sideEffect Applies the admitted package snapshot and consumes current invalidations. */
 function prepareScheduledBody(execution: ExecutionAuthority, step: ExecutableStep): void {
-  if (checkIsPythonCell(step)) {
-    replacePythonPackages(execution.pythonKey);
+  const transition = readPackageTransition(step);
+  if (transition !== undefined) {
+    transition.replace(transition.readExecutionKey(execution));
   }
   if (execution === notebook.execution) {
     consumeCellInvalidation(step.name);
@@ -2414,7 +2451,7 @@ function readCapturedSourceImports(graph: CapturedGraph): ReadonlyMap<string, re
 /** Each imported Python or R cell's imports are the ones its own source names. */
 function checkCapturedNativeImports(graph: CapturedGraph): void {
   for (const entry of graph.dependencies.notebooks.flatMap(notebook => notebook.cells)) {
-    if (entry.language === 'python' || entry.language === 'r') {
+    if ('source' in entry) {
       checkCapturedImportNames(entry.module, entry.imports, listNativeImports(entry.source, entry.language));
     }
   }
@@ -2575,18 +2612,7 @@ function publishLaneCell(
   const info = LANE_LANGUAGES[language];
   const sharedNames = Object.keys(result.exports);
   freezeCellExports(result.exports);
-  const exports = [
-    ...sharedNames.map(exportName => {
-      const value = result.exports[exportName];
-      const columns = Array.isArray(value) ? readTableColumns(value) : undefined;
-      const preview = describeExport(exportName, value);
-      return columns === undefined ? preview : {...preview, columns: columns.map(column => column.name)};
-    }),
-    ...Object.entries(result.code).map(([exportName, type]) => ({
-      name: exportName,
-      preview: `${info.name} ${type}`
-    }))
-  ].slice(0, MAX_EXPORTS);
+  const exports = describeNativeExports(info.name, result, sharedNames);
   const controlState = describeNativeControlState(cellRun, result);
   const table = prepareNativeTable(result.table, result.chart?.data);
   const figure =
@@ -2598,7 +2624,7 @@ function publishLaneCell(
       name,
       exports,
       controls: controlState.controls,
-      rShares: computeRShareReport(step, result.rShares)
+      rShares: computeLaneShareReport(info, step, result.rShares)
     },
     display,
     controlState.controlState
@@ -2616,11 +2642,32 @@ function publishLaneCell(
   watchNativeValues(name, cellRun, result.valueControls);
 }
 
-function computeRShareReport(step: LaneStep, shares: FinishedLaneResult['rShares']) {
-  if (step.language !== 'r' || shares === undefined) {
-    return undefined;
-  }
-  return {source: step.source, shares};
+/** Column names survive preview truncation for completion. */
+function describeNativeExports(
+  languageName: string,
+  result: Pick<FinishedLaneResult, 'exports' | 'code'>,
+  sharedNames: readonly string[]
+): Extract<RuntimeMessage, {readonly type: 'cell-finished'}>['exports'] {
+  return [
+    ...sharedNames.map(exportName => {
+      const value = result.exports[exportName];
+      const columns = Array.isArray(value) ? readTableColumns(value) : undefined;
+      const preview = describeExport(exportName, value);
+      return columns === undefined ? preview : {...preview, columns: columns.map(column => column.name)};
+    }),
+    ...Object.entries(result.code).map(([exportName, type]) => ({
+      name: exportName,
+      preview: `${languageName} ${type}`
+    }))
+  ].slice(0, MAX_EXPORTS);
+}
+
+function computeLaneShareReport(
+  info: Pick<LaneLanguageInfo<LaneLanguage>, 'readShareReport'>,
+  step: LaneStep,
+  shares: FinishedLaneResult['rShares']
+): RShareReport | undefined {
+  return info.readShareReport?.(step, shares);
 }
 
 /**
@@ -3122,35 +3169,42 @@ function readLaneRequestInput<Language extends LaneLanguage>(
   inputs: Readonly<Record<string, LaneInput>>,
   execution: ExecutionAuthority
 ): LaneRunRequest<Language>['languageInput'] {
-  return LANE_LANGUAGES[language].readLanguageInput(step, imported, inputs, execution);
+  const languages: {readonly [Key in LaneLanguage]: LaneLanguageInfo<Key>} = LANE_LANGUAGES;
+  return languages[language].readLanguageInput(step, imported, inputs, execution);
 }
 
-function readPythonRequestInput(
-  step: Extract<LaneStep, {readonly language: 'python'}>
-): LaneRunRequest<'python'>['languageInput'] {
-  return {language: 'python', packages: step.packages};
+/** @sideEffect Creates native lane clients and binds their output. */
+function createLanes(): LaneStates {
+  const states: Record<string, LaneState<LaneLanguage>> = {};
+  for (const language of Object.keys(LANE_LANGUAGES) as RuntimeLanguage[]) {
+    const info = LANE_LANGUAGES[language];
+    if (info === undefined) {
+      continue;
+    }
+    const cellsInWorker = new Set<string>();
+    const lane = info.start({
+      onLog: queuePrinted,
+      onPackages: (name, generation, ecosystem, packages, bytes) => {
+        postInstalledPackages(name, generation, ecosystem, packages);
+        postPackageCost(name, generation, ecosystem, packages, bytes);
+      },
+      onEnd: endedBy => loseWorkerState(cellsInWorker, endedBy)
+    });
+    states[language] = {lane, cellsInWorker};
+  }
+  return states as LaneStates;
 }
 
-function readRRequestInput(
-  _step: Extract<LaneStep, {readonly language: 'r'}>,
-  imported: LaneImports,
-  inputs: Readonly<Record<string, LaneInput>>,
-  execution: ExecutionAuthority
-): LaneRunRequest<'r'>['languageInput'] {
-  return {
-    language: 'r',
-    inputOrigins: computeRInputOrigins(
-      imported.flatMap(({cellName, path}) => (inputs[path]?.language === 'r' ? [cellName] : [])),
-      execution
-    )
-  };
+function readLaneInfo(cell: RunCell | CellRun) {
+  return 'language' in cell && cell.language !== undefined ? LANE_LANGUAGES[cell.language] : undefined;
 }
 
 function readLanePins<Language extends LaneLanguage>(
   language: Language,
   step: Extract<LaneStep, {readonly language: Language}>
 ): Readonly<Record<string, PackagePin>> {
-  return LANE_LANGUAGES[language].readPins?.(step) ?? NO_PACKAGE_PINS;
+  const languages: {readonly [Key in LaneLanguage]: LaneLanguageInfo<Key>} = LANE_LANGUAGES;
+  return languages[language].readPins?.(step) ?? NO_PACKAGE_PINS;
 }
 
 function readRPins(step: Extract<LaneStep, {readonly language: 'r'}>): Readonly<Record<string, PackagePin>> {
@@ -3179,33 +3233,6 @@ function replacePythonPackages(key: string | undefined): void {
     exportsByCell.delete(cellName);
   }
   cellsInWorker.clear();
-}
-
-function computePythonPackageKey(cells: readonly RunCell[]): string | undefined {
-  let pins: Set<string> | undefined;
-  for (const cell of cells) {
-    const environment = readPythonEnvironment(cell);
-    if (environment !== undefined) {
-      pins = mergePythonWheelKeys(pins, environment.wheels);
-    }
-  }
-  return pins === undefined ? undefined : JSON.stringify([...pins].sort());
-}
-
-function readPythonEnvironment(cell: RunCell): PythonPackageEnvironment | undefined {
-  return 'language' in cell && cell.language === 'python' ? cell.packages : undefined;
-}
-
-/** @sideEffect Unions immutable wheel identities across the admitted Python cells. */
-function mergePythonWheelKeys(
-  pins: Set<string> | undefined,
-  wheels: PythonPackageEnvironment['wheels']
-): Set<string> | undefined {
-  for (const {name, version, sha256} of wheels) {
-    pins ??= new Set();
-    pins.add(JSON.stringify([name, version, sha256]));
-  }
-  return pins;
 }
 
 /** @sideEffect Queues a lane's cell's printing as its log, as a TypeScript cell's `console` is. */
@@ -3573,7 +3600,7 @@ function finishCellModule(
 /** A SQL cell's result columns, which its query's rows carry, for the host to record. */
 function readSqlColumns(cellRun: CellRun, namespace: Readonly<Record<string, unknown>>) {
   const {rows} = namespace;
-  return cellRun.language === 'sql' && Array.isArray(rows) ? readTableColumns(rows) : undefined;
+  return isQueryCell(cellRun) && Array.isArray(rows) ? readTableColumns(rows) : undefined;
 }
 
 /**
@@ -3789,6 +3816,7 @@ function createCellRun(
   execution: ExecutionAuthority
 ): CellRun {
   const generation = readExecutionGeneration(execution, cellName);
+  const kind = LANGUAGES[CELL_LANGUAGE_BY_RUNTIME[language]].kind;
   const state: {
     tracking: ReturnType<typeof beginTracking> | undefined;
     isTrackingEnded: boolean;
@@ -3862,7 +3890,7 @@ function createCellRun(
     placer,
     createRunViewParts(cellName, generation, view, scope, face, state, controls, chartPreparation),
     createRunTextParts(cellName, generation, scope, state, rejectDisposed, execution.runId),
-    language === 'sql' ? finishSqlInputs : undefined,
+    kind === 'query' ? finishSqlInputs : undefined,
     readOwnFiles(importedFrom, execution)
   );
   const endBody = (): void => {
@@ -3887,14 +3915,14 @@ function createCellRun(
     nativeTable: undefined,
     nativeTablePicks: undefined,
     beginBody: () => {
-      if (language === 'sql') {
+      if (kind === 'query') {
         state.previousDisposer = runningBody.addDisposer;
       }
       state.tracking ??= beginTracking(onInvalidate);
       runningBody.addDisposer = addDisposer;
       // TypeScript bodies run one at a time, so the one running now is the one calling, and a global
       // that appears before its body ends is its own.
-      if (language === 'typescript') {
+      if (kind === 'compiled') {
         runningBody.placer = placer;
         state.globalsAtBody = new Set(Object.getOwnPropertyNames(globalThis));
       }
@@ -3955,7 +3983,7 @@ function createCellRun(
 
 /** @sideEffect Restores retained choices into a session with the language's declaration rules. */
 function createRunControls(cellName: string, language: CellLanguage): ControlSession {
-  const mode = language === 'python' || language === 'r' ? 'native' : 'body';
+  const mode = checkIsNativeLanguage(language) ? 'native' : 'body';
   return createControlSession(cellName, keptControlsByCell.get(cellName) ?? [], mode);
 }
 
@@ -4594,11 +4622,11 @@ function explainMissingNameError(execution: ExecutionAuthority, cellName: string
     if ('source' in step) {
       return {
         name: step.name,
-        language: step.language === 'python' ? ('py' as const) : ('r' as const),
+        language: CELL_LANGUAGE_BY_RUNTIME[step.language],
         source: step.source
       };
     }
-    return {name: step.name, language: 'ts' as const, source: 'javascript' in step ? step.javascript : ''};
+    return {name: step.name, language: LANGUAGES.ts.id, source: 'javascript' in step ? step.javascript : ''};
   });
   const line = findMissingNameImport(cells, cellName, name);
   return line === undefined

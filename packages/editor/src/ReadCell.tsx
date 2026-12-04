@@ -1,4 +1,5 @@
 import type {ReadPart} from '@typerionlabs/format';
+import {isQueryCell, isTextCell, LANGUAGES} from '@typerionlabs/format/languages';
 import type {TextMarks} from '@typerionlabs/format/notebook-text';
 import {Button, TabBar} from '@typerionlabs/ui';
 import {useState} from 'react';
@@ -16,6 +17,7 @@ import {
   readFigure,
   useIsLongRunning
 } from '#/cellRuntimeView.tsx';
+import {EDITING_LANGUAGES} from '#/editingLanguages.ts';
 import {useCellAnchor} from '#/lib/cellAnchor.ts';
 import {HELD_OUTPUT, heldOutputStyles} from '#/lib/controlAnchors.ts';
 import {useCellRunWithFileWait} from '#/lib/fileWait.ts';
@@ -79,7 +81,7 @@ export function ReadCell({
   const showsOutput = checkCanShowOutput(cell, run, parts);
   const isShown = showsCode || showsOutput;
   const view = computeViewFrame(cell, run, runtime.sandboxOrigin, runtime.runtimeKey, 'loading');
-  const canStop = useIsLongRunning(run) && cell.language === 'py';
+  const canStop = useIsLongRunning(run) && EDITING_LANGUAGES[cell.language].canStopReader === true;
   const shownProblems = listReaderProblems(problems);
 
   return (
@@ -270,13 +272,13 @@ function ReadRunResult({
   readonly showsValues: boolean;
   readonly inspection: ValueInspection;
 }) {
-  if (cell.language !== 'md' && run.status === 'idle' && run.completedRevision === 0) {
+  if (!isTextCell(cell) && run.status === 'idle' && run.completedRevision === 0) {
     return undefined;
   }
   return (
     <>
       <ReadFigure run={run}>{figure}</ReadFigure>
-      {cell.language !== 'md' && showsValues && run.exports.length > 0 && (
+      {!isTextCell(cell) && showsValues && run.exports.length > 0 && (
         <div className={paddedSection} {...CARD_SECTION}>
           <ValueInspector
             cellName={cell.name}
@@ -318,7 +320,7 @@ function ReadProse({
   readonly marks: TextMarks;
 }) {
   const {cell, id} = entry;
-  if (cell.language !== 'md') {
+  if (!isTextCell(cell)) {
     return undefined;
   }
   return (
@@ -628,7 +630,7 @@ function readLayout(language: ArticleCell['cell']['language']): {
   readonly output: string;
   readonly aside: string;
 } {
-  if (language === 'md') {
+  if (LANGUAGES[language].kind === 'text') {
     return {cell: cellSection, output: proseOutput, aside: proseControls};
   }
   return {
@@ -645,7 +647,7 @@ function checkHasReadOutput(
   figure: ReactNode,
   controls: ReactNode
 ): boolean {
-  if (language === 'md' || view !== undefined || controls !== undefined) {
+  if (LANGUAGES[language].kind === 'text' || view !== undefined || controls !== undefined) {
     return true;
   }
   if (run.status === 'idle' && run.completedRevision === 0) {
@@ -659,5 +661,5 @@ function checkCanShowOutput(cell: ArticleCell['cell'], run: CellRun, parts: read
   if (!parts.includes('output')) {
     return false;
   }
-  return cell.language !== 'sql' || SOURCE_CONTENT.test(cell.source) || run.outdated !== undefined;
+  return !isQueryCell(cell) || SOURCE_CONTENT.test(cell.source) || run.outdated !== undefined;
 }

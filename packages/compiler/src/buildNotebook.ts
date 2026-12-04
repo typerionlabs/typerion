@@ -1,4 +1,3 @@
-import {parser as pythonParser} from '@lezer/python';
 import type {Cell, LockEntry, Notebook} from '@typerionlabs/format';
 import {
   checkIsNodeSpecifier,
@@ -11,12 +10,13 @@ import {
   LANGUAGE_SYNTAX,
   listTypeScriptImports
 } from '@typerionlabs/format/cells';
+import {isQueryCell, isTextCell, isWorkerCell} from '@typerionlabs/format/languages';
 import {escapeRegExp} from '@typerionlabs/format/reg-exp';
 import {CELL_NAME_PATTERN} from '@typerionlabs/format/schemas';
 import type {PythonNamedPin} from '@typerionlabs/python';
 import {normalizePythonPackageName} from '@typerionlabs/python/names';
 
-import {computeSecondFaceProblems} from '#/cellFaces.ts';
+import {CHECKING_LANGUAGES} from '#/checkingLanguages.ts';
 import {readCompilers} from '#/compileTools.ts';
 import type {CompileTools} from '#/compileTools.ts';
 import {readDefinitionPositions} from '#/definitionPositions.ts';
@@ -25,7 +25,7 @@ import {readEmittedModule} from '#/emittedJavaScript.ts';
 import type {EmittedModule} from '#/emittedJavaScript.ts';
 import {computeFormulaProblems} from '#/formulaProblems.ts';
 import {
-  checkIsTypeScriptModule,
+  checkIsCompiledModule,
   computeCodeExportProbes,
   computeCodeImportProbes,
   describeCodeImports,
@@ -70,8 +70,8 @@ import {describeObservableSlider} from '#/observableSlider.ts';
 import {computeTypeScriptFixes} from '#/problemFixes.ts';
 import {computeCellModule} from '#/pythonChecker/pythonProject.ts';
 import {computeTypeScriptStub} from '#/pythonChecker/typeScriptStubs.ts';
+import {computeRUnsharedProblems, listRUnsharedTypeScriptOwners} from '#/r/rUnshared.ts';
 import {checkStopsRun} from '#/runProblems.ts';
-import {computeRUnsharedProblems, listRUnsharedTypeScriptOwners} from '#/rUnshared.ts';
 import {describeComputedPythonShares, describeUnsharedValue} from '#/shareHints.ts';
 import {
   computeSqlNonTableProblems,
@@ -99,8 +99,9 @@ import type {
   NotebookSourceImport
 } from '#/types/notebookImports.ts';
 import type {PythonPackageCheck, TypeScriptStubs} from '#/types/python.ts';
+import {computeSecondFaceProblems} from '#/typescript/cellFaces.ts';
+import {computeMissingViewProblems} from '#/typescript/viewProblems.ts';
 import {computeUnreachableImports} from '#/unreachableTypes.ts';
-import {computeMissingViewProblems} from '#/viewProblems.ts';
 
 /*
  * Types.
@@ -454,7 +455,10 @@ function readPythonTypeScriptStubs(
         if (path === undefined) {
           return undefined;
         }
-        const shared = layout.sharedModules.find(module => module.path === path && module.language === 'r');
+        const shared = layout.sharedModules.find(
+          module =>
+            module.path === path && CHECKING_LANGUAGES[module.language].declarations.origin === 'recorded'
+        );
         return shared?.text ?? session.declarations([path]).get(computeDeclarationPath(path));
       };
       return new Map(
@@ -481,11 +485,13 @@ function listPythonTypeScriptImports(
 ): readonly {readonly specifier: string; readonly path: string}[] {
   const programCells = new Set([
     ...layout.cells.map(cell => cell.name),
-    ...layout.sharedModules.filter(module => module.language === 'r').map(module => module.cell)
+    ...layout.sharedModules
+      .filter(module => CHECKING_LANGUAGES[module.language].declarations.origin === 'recorded')
+      .map(module => module.cell)
   ]);
   const modules = new Map<string, string>();
   for (const cell of cells) {
-    if (cell.language !== 'py') {
+    if (CHECKING_LANGUAGES[cell.language].checker !== 'python') {
       continue;
     }
     for (const name of listPythonCellImports(cell.source)) {
@@ -494,7 +500,7 @@ function listPythonTypeScriptImports(
       }
     }
     for (const {specifier} of listPythonNotebookImports(cell.source)) {
-      if (checkIsTypeScriptModule(cells, acquired, specifier)) {
+      if (checkIsCompiledModule(cells, acquired, specifier)) {
         modules.set(specifier, computeNativeNotebookPath(specifier));
       }
     }
@@ -590,9 +596,10 @@ async function listSourceImports(
   notebook: Notebook,
   scope: 'root' | 'imported' = 'root'
 ): Promise<readonly NotebookSourceImport[]> {
-  const scanned = notebook.cells.flatMap(cell =>
-    cell.language === 'ts' ? [{cell, imports: listTypeScriptImports(cell.source)}] : []
-  );
+  const scanned = notebook.cells.flatMap(cell => {
+    const readImports = CHECKING_LANGUAGES[cell.language].readSourceImports;
+    return readImports === undefined ? [] : [{cell, imports: readImports(cell.source)}];
+  });
   const unread = scanned.filter(({imports}) => imports === undefined).map(({cell}) => cell);
   const discovered =
     unread.length === 0
@@ -620,7 +627,7 @@ async function listSourceImports(
     for (const name of names) {
       native.push({cell: cell.name, source: cell.source, specifier: `cell:${name}`, span: undefined});
     }
-    if (cell.language !== 'md') {
+    if (!isTextCell(cell)) {
       namesAbove.push(cell.name);
     }
   }
@@ -628,7 +635,7 @@ async function listSourceImports(
 }
 
 function computeNativeCellImports(cell: Cell, namesAbove: readonly string[]): readonly string[] {
-  if (cell.language === 'sql') {
+  if (isQueryCell(cell)) {
     return [
       ...new Set([
         ...listSqlTableReferences(cell.source, namesAbove).map(reference => reference.cellName),
@@ -851,17 +858,17 @@ function computeSqlProblems(
   cells: readonly Cell[],
   modules: ReadonlyMap<string, EmittedModule | undefined>
 ): readonly SourceProblem[] {
-  if (!cells.some(cell => cell.language === 'sql')) {
+  if (!cells.some(cell => isQueryCell(cell))) {
     return [];
   }
   const sources = cells.flatMap((cell): readonly SqlSourceCell[] => {
-    if (cell.language === 'md') {
+    if (isTextCell(cell)) {
       return [];
     }
     return [{name: cell.name, language: cell.language, exports: listShared(cell, modules)}];
   });
   return cells.flatMap((cell, index) => {
-    if (cell.language !== 'sql') {
+    if (!isQueryCell(cell)) {
       return [];
     }
     const above = new Set(cells.slice(0, index).map(candidate => candidate.name));
@@ -1118,9 +1125,12 @@ function withCellFixes(
     return withFixes(problem, fixes);
   }
   const owner = layout.sharedModules.find(module => module.cell === shared.cell);
+  const shareFix = owner === undefined ? undefined : CHECKING_LANGUAGES[owner.language].declarations.shareFix;
   return {
     ...problem,
-    message: describeUnsharedValue(shared.cell, shared.name, owner?.language === 'py' ? 'py' : 'ts'),
+    message:
+      shareFix?.describeUnsharedValue(shared.cell, shared.name) ??
+      describeUnsharedValue(shared.cell, shared.name, 'ts'),
     fixes
   };
 }
@@ -1357,11 +1367,7 @@ function computeNativeImportOrderProblems(node: AcquiredNotebook): readonly Sour
   const cells = new Map(node.notebook.cells.map((cell, index) => [cell.name, {cell, index}]));
   return node.sourceImports.flatMap(entry => {
     const owner = cells.get(entry.cell);
-    if (
-      owner === undefined ||
-      (owner.cell.language !== 'py' && owner.cell.language !== 'r') ||
-      !entry.specifier.startsWith(CELL_PREFIX)
-    ) {
+    if (owner === undefined || !isWorkerCell(owner.cell) || !entry.specifier.startsWith(CELL_PREFIX)) {
       return [];
     }
     const target = cells.get(entry.specifier.slice(CELL_PREFIX.length));
@@ -1439,20 +1445,14 @@ function spellFailure(message: string, specifier: string, spelling: string | und
   return message.replaceAll(new RegExp(`(?<![\\w@:/-])${escapeRegExp(specifier)}(?![\\w/-])`, 'g'), spelling);
 }
 
-/** Keeps Python's module docstring and future imports ahead of an inserted import. */
 function computeMissingImportEdit(cell: Cell, line: string): {from: number; to: number; insert: string} {
-  if (cell.language !== 'py') {
-    return {from: 0, to: 0, insert: `${line}\n`};
-  }
-  const root = pythonParser.parse(cell.source).topNode;
-  const future = root
-    .getChildren('ImportStatement')
-    .filter(node => /^from\s+__future__\s+import\b/.test(cell.source.slice(node.from, node.to)))
-    .at(-1);
-  const docstring = root.firstChild?.getChild('String');
-  const anchor = future ?? docstring;
-  const from = anchor?.to ?? 0;
-  return {from, to: from, insert: `${from === 0 ? '' : '\n'}${line}\n`};
+  return (
+    LANGUAGE_SYNTAX[cell.language].computeImportEdit?.(cell.source, line) ?? {
+      from: 0,
+      to: 0,
+      insert: `${line}\n`
+    }
+  );
 }
 
 function explainMissingName(notebook: Notebook, problem: CompileProblem): CompileProblem {

@@ -27,7 +27,14 @@ type EditingLanguage = {
   readonly actions: SymbolActions;
   readonly starter: 'imports' | 'query' | 'data' | undefined;
   readonly prompt: string | undefined;
+  readonly editorLabel: 'source' | 'sources' | 'html-shell' | 'css-shell';
+  /** The example stays behind the live editor’s loading boundary. */
+  readonly firstExample: 'typescript-slider' | 'python-slider' | 'r-slider' | undefined;
   readonly canRunAndAdvance: true | undefined;
+  readonly shouldDeferRecordedEngine: true | undefined;
+  readonly canStopReader: true | undefined;
+  readonly preloader: 'python' | undefined;
+  readonly canAddView: true | undefined;
   readonly hasLineNumbers: boolean;
   readonly shouldWrap: boolean;
   readonly highlight: HighlightGrammar | undefined;
@@ -45,6 +52,12 @@ const JAVASCRIPT_FENCES = [...LANGUAGES.ts.fenceTags, 'js', 'javascript'];
 /** Grammar identifiers keep CodeMirror behind the editor's existing on-demand boundary. */
 export const EDITING_LANGUAGES = {
   ts: {
+    editorLabel: 'source',
+    firstExample: 'typescript-slider',
+    shouldDeferRecordedEngine: undefined,
+    canStopReader: undefined,
+    preloader: undefined,
+    canAddView: true,
     grammar: 'typescript',
     documentation: {grammar: 'typescript', fenceTags: ['', ...JAVASCRIPT_FENCES]},
     completion: 'typescript',
@@ -62,6 +75,12 @@ export const EDITING_LANGUAGES = {
     }
   },
   py: {
+    editorLabel: 'source',
+    firstExample: 'python-slider',
+    shouldDeferRecordedEngine: true,
+    canStopReader: true,
+    preloader: 'python',
+    canAddView: undefined,
     grammar: 'python',
     documentation: {grammar: 'python', fenceTags: LANGUAGES.py.fenceTags},
     completion: 'python',
@@ -79,6 +98,12 @@ export const EDITING_LANGUAGES = {
     }
   },
   r: {
+    editorLabel: 'source',
+    firstExample: 'r-slider',
+    shouldDeferRecordedEngine: undefined,
+    canStopReader: undefined,
+    preloader: undefined,
+    canAddView: undefined,
     grammar: 'r',
     documentation: {grammar: 'r', fenceTags: LANGUAGES.r.fenceTags},
     completion: 'r',
@@ -96,6 +121,12 @@ export const EDITING_LANGUAGES = {
     }
   },
   sql: {
+    editorLabel: 'source',
+    firstExample: undefined,
+    shouldDeferRecordedEngine: true,
+    canStopReader: undefined,
+    preloader: undefined,
+    canAddView: undefined,
     grammar: undefined,
     documentation: undefined,
     completion: 'sql',
@@ -113,6 +144,12 @@ export const EDITING_LANGUAGES = {
     }
   },
   md: {
+    editorLabel: 'source',
+    firstExample: undefined,
+    shouldDeferRecordedEngine: undefined,
+    canStopReader: undefined,
+    preloader: undefined,
+    canAddView: undefined,
     grammar: 'markdown',
     documentation: undefined,
     completion: 'markdown',
@@ -130,6 +167,12 @@ export const EDITING_LANGUAGES = {
     }
   },
   data: {
+    editorLabel: 'source',
+    firstExample: undefined,
+    shouldDeferRecordedEngine: undefined,
+    canStopReader: undefined,
+    preloader: undefined,
+    canAddView: undefined,
     grammar: undefined,
     documentation: undefined,
     completion: undefined,
@@ -147,6 +190,12 @@ export const EDITING_LANGUAGES = {
     }
   },
   bibtex: {
+    editorLabel: 'sources',
+    firstExample: undefined,
+    shouldDeferRecordedEngine: undefined,
+    canStopReader: undefined,
+    preloader: undefined,
+    canAddView: undefined,
     grammar: 'bibtex',
     documentation: undefined,
     completion: 'bibtex',
@@ -159,6 +208,12 @@ export const EDITING_LANGUAGES = {
     highlight: undefined
   },
   html: {
+    editorLabel: 'html-shell',
+    firstExample: undefined,
+    shouldDeferRecordedEngine: undefined,
+    canStopReader: undefined,
+    preloader: undefined,
+    canAddView: undefined,
     grammar: 'html',
     documentation: undefined,
     completion: undefined,
@@ -176,6 +231,12 @@ export const EDITING_LANGUAGES = {
     }
   },
   css: {
+    editorLabel: 'css-shell',
+    firstExample: undefined,
+    shouldDeferRecordedEngine: undefined,
+    canStopReader: undefined,
+    preloader: undefined,
+    canAddView: undefined,
     grammar: 'css',
     documentation: undefined,
     completion: undefined,

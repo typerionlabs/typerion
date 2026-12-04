@@ -5,6 +5,7 @@
  * diagram never loads them.
  */
 
+import {isTextCell} from '@typerionlabs/format/languages';
 import {useEffect, useState} from 'react';
 
 import type {CellProblem} from '#/cellProblems.ts';
@@ -59,7 +60,7 @@ export function useDiagramProblems(rows: readonly CellRow[]): {
       setAnswers(kept => new Map(kept).set(cellName, answer))
     )
   );
-  const textRows = rows.filter(row => row.cell.language === 'md');
+  const textRows = rows.filter(row => isTextCell(row.cell));
   const checkedSources = textRows.flatMap(row => {
     const source = cells[row.cell.name]?.checked?.source;
     return source === undefined ? [] : [{cellName: row.cell.name, source}];

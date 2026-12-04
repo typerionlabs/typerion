@@ -7,12 +7,12 @@ import {readNotebookFile} from '@typerionlabs/format';
 import type {Cell} from '@typerionlabs/format';
 import {
   findExportsCell,
-  listPythonExports,
-  listRExports,
+  LANGUAGE_SYNTAX,
   listSharedTypeNames,
   listTypeScriptExportPositions,
   writeImportLine
 } from '@typerionlabs/format/cells';
+import {isWorkerCell} from '@typerionlabs/format/languages';
 import * as v from 'valibot';
 
 import {readLibraryBuild} from '#/builds.ts';
@@ -83,11 +83,8 @@ export async function readLibraryImportLine(workspace: string, name: string): Pr
 
 /** A native cell names its exports in its source. Any other cell's are what its built module exports. */
 function listValueExports(cell: Cell, build: StoredBuild, specifier: string): readonly string[] {
-  if (cell.language === 'py') {
-    return listPythonExports(cell.source);
-  }
-  if (cell.language === 'r') {
-    return listRExports(cell.source);
+  if (isWorkerCell(cell)) {
+    return LANGUAGE_SYNTAX[cell.language].listValueExports?.(cell.source) ?? [];
   }
   const javascript = readBuiltCells(build, specifier).program.cells.find(
     entry => entry.name === cell.name

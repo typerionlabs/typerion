@@ -7,6 +7,7 @@ import {readPyodideDistribution} from '@typerionlabs/python/distribution';
 import {listPythonImports} from '@typerionlabs/python/imports';
 import * as v from 'valibot';
 
+import {CHECKING_LANGUAGES} from '#/checkingLanguages.ts';
 import type {PythonPackageCheck} from '#/types/python.ts';
 
 /*
@@ -32,7 +33,9 @@ export function createScientificPythonTypes(fetchFile: typeof fetch) {
   const state: {sources?: Promise<ReadonlyMap<string, string>>} = {};
   return async (notebook: Notebook, packages: PythonPackageCheck): Promise<ReadonlyMap<string, string>> => {
     const imports = notebook.cells.flatMap(cell =>
-      cell.language === 'py' ? listPythonImports(cell.source).map(entry => entry.module) : []
+      CHECKING_LANGUAGES[cell.language].packageResolver === 'pypi'
+        ? listPythonImports(cell.source).map(entry => entry.module)
+        : []
     );
     const names = [...imports, ...(packages.environment?.pyodide.map(pin => pin.name) ?? [])];
     if (!names.some(name => Object.hasOwn(PACKAGE_VERSIONS, name)) || packages.packageFailures.length > 0) {

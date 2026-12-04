@@ -64,6 +64,8 @@ export const color = peak;
 /** A phone's width, where a panel is a sheet and the notebooks are a drawer. */
 const NARROW_PX = 390;
 
+const SHEET_EDGE_SLOP_PX = 1;
+
 /** A Macintosh user agent must not override the app's keyboard platform. */
 const LINUX_WEBKIT = {
   platform: 'Linux x86_64',
@@ -381,6 +383,18 @@ test.each([1700, 390])('the Add field focus ring clears both buttons at %s px', 
     await page.getByRole('menuitem', {name: /^Dependencies/}).click();
   } else {
     await direct.click();
+  }
+  if (width === NARROW_PX) {
+    const sheet = screen.getByRole('dialog', {name: 'Dependencies', exact: true});
+    await expect
+      .poll(() => {
+        const panel = sheet.element();
+        return (
+          panel.closest('[data-entering]') === null &&
+          Math.abs(panel.getBoundingClientRect().right - width) < SHEET_EDGE_SLOP_PX
+        );
+      })
+      .toBe(true);
   }
   await screen.getByRole('button', {name: 'Add a TypeScript package'}).click();
   const form = screen.getByRole('form', {name: 'Add a package'});

@@ -1,5 +1,6 @@
 import type {Cell, CellLanguage} from '@typerionlabs/format';
 import {listTextPlaceholders} from '@typerionlabs/format/cells';
+import {isDataCell, isTextCell, LANGUAGES} from '@typerionlabs/format/languages';
 import type {TextMarks} from '@typerionlabs/format/notebook-text';
 import type {PreparedTextTemplate} from '@typerionlabs/format/text-preparation';
 import type {ControlValue, RuntimeHost} from '@typerionlabs/runtime';
@@ -130,7 +131,7 @@ export function CellView(props: {
   readonly onInspectValue: RuntimeHost['inspectValue'];
 }) {
   const anchor = useCellAnchor<HTMLElement>(props.cell.name);
-  if (props.cell.language === 'md') {
+  if (isTextCell(props.cell)) {
     return <TextCellView {...props} anchor={anchor} />;
   }
   const {
@@ -175,7 +176,7 @@ export function CellView(props: {
         <div className={cellSource}>
           {renderSource(links)}
           <ProblemList problems={problems} onReveal={onRevealProblem} onApplyFix={links.onApplyFix} />
-          {sourceCell.language === 'data' && (
+          {isDataCell(sourceCell) && (
             <>
               {runBlock !== undefined && (
                 <p
@@ -190,7 +191,7 @@ export function CellView(props: {
             </>
           )}
         </div>
-        {sourceCell.language !== 'data' && (
+        {!isDataCell(sourceCell) && (
           <CellOutputArea
             cellName={sourceCell.name}
             run={run}
@@ -528,7 +529,7 @@ function RunAction({
 }) {
   // Run is a React handler, so it waits for hydration rather than doing nothing before it.
   const isHydrated = useIsHydrated();
-  if (language === 'data') {
+  if (LANGUAGES[language].kind === 'data') {
     return undefined;
   }
   return textAction ?? <RunButton cellName={cellName} isHydrated={isHydrated} onRun={onRun} />;
@@ -1208,7 +1209,7 @@ function computeDataMenuActions(
   language: CellLanguage,
   dataActions: DataGridActions | undefined
 ): DataGridActions | 'loading' | undefined {
-  if (language !== 'data') {
+  if (LANGUAGES[language].kind !== 'data') {
     return undefined;
   }
   return dataActions ?? 'loading';

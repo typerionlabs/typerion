@@ -1,10 +1,24 @@
-import type {CellLanguage} from '#/languages.ts';
+import type {CellLanguage, LANGUAGES} from '#/languages.ts';
 
 export type {CellLanguage} from '#/languages.ts';
 
 /*
  * Types.
  */
+
+export type CellKind = (typeof LANGUAGES)[CellLanguage]['kind'];
+
+export type LanguageOfKind<Kind extends CellKind> = {
+  readonly [Language in CellLanguage]: (typeof LANGUAGES)[Language]['kind'] extends Kind ? Language : never;
+}[CellLanguage];
+
+export type CellIdentity = {readonly language?: string};
+
+export type RuntimeCellLanguages = {
+  readonly [
+    Language in LanguageOfKind<'compiled' | 'query' | 'worker'> as (typeof LANGUAGES)[Language]['runtimeName']
+  ]: Language;
+};
 
 export type Notebook = {
   /** The title, `''` for none. */

@@ -11,6 +11,7 @@ import type {
   CompletionSource
 } from '@codemirror/autocomplete';
 import {splitTextCell} from '@typerionlabs/format/cells';
+import {isTextCell} from '@typerionlabs/format/languages';
 
 import type {CitationSources} from '#/types/source.ts';
 
@@ -89,7 +90,7 @@ export function listDefinedNoteIds(
   cells: readonly {readonly language: string; readonly source: string}[]
 ): readonly string[] {
   const ids = cells
-    .filter(cell => cell.language === 'md')
+    .filter(cell => isTextCell(cell))
     .flatMap(cell =>
       splitTextCell(cell.source).flatMap(segment =>
         'noteDefinition' in segment ? [segment.noteDefinition.id] : []

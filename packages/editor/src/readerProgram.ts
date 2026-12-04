@@ -1,5 +1,6 @@
 import type {Cell} from '@typerionlabs/format';
 import type {listTextPlaceholders} from '@typerionlabs/format/cells';
+import {isTextCell} from '@typerionlabs/format/languages';
 import type {PreparedTextTemplate} from '@typerionlabs/format/text-preparation';
 import type {RunCell, RunDependencies, RuntimeHost} from '@typerionlabs/runtime';
 
@@ -191,9 +192,9 @@ export async function readRunSources(
   for (const cell of cells) {
     let expressions = NO_TEXT_EXPRESSIONS;
     const prepared = templates?.get(cell.name);
-    if (cell.language === 'md' && prepared?.source === cell.source) {
+    if (isTextCell(cell) && prepared?.source === cell.source) {
       expressions = prepared.expressions;
-    } else if (cell.language === 'md') {
+    } else if (isTextCell(cell)) {
       readText ??= (await import('@typerionlabs/format/cells')).listTextPlaceholders;
       const placeholders = readText(cell.source);
       if (placeholders.length > 0) {

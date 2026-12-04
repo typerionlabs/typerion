@@ -2,7 +2,7 @@ import {readNotebookFile} from '@typerionlabs/format';
 import type {Cell} from '@typerionlabs/format';
 import {describe, expect, it} from 'vite-plus/test';
 
-import {computeRUnsharedProblems} from '#/rUnshared.ts';
+import {computeRUnsharedProblems} from '#/r/rUnshared.ts';
 import type {ValueExports} from '#/types/compile.ts';
 
 /*

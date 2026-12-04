@@ -8,6 +8,7 @@ import type {EntityState, PayloadAction} from '@reduxjs/toolkit';
 import type {Cell, Lock, LockEntry, Notebook, ReadPart, ViewShell} from '@typerionlabs/format';
 import {findExportsCell} from '@typerionlabs/format/cells';
 import type {DataSettings} from '@typerionlabs/format/data';
+import {isDataCell} from '@typerionlabs/format/languages';
 
 import {readDefaultNameNumber} from '#/cellNames.ts';
 import {createEntityState} from '#/state/entityState.ts';
@@ -196,7 +197,7 @@ export const notebookSlice = createSlice({
       action: PayloadAction<{readonly id: string; readonly source: string; readonly settings: DataSettings}>
     ) => {
       const row = state.rows.entities[action.payload.id];
-      if (row?.cell.language !== 'data') {
+      if (!isDataCell(row?.cell)) {
         return;
       }
       const {source, settings} = action.payload;

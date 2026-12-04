@@ -1,3 +1,5 @@
+import {isTextCell} from '@typerionlabs/format/languages';
+
 import {OutputFrame} from '#/OutputFrame.tsx';
 import type {OutputProps} from '#/OutputFrame.tsx';
 import {css, cx} from '#styled-system/css/index.js';
@@ -12,8 +14,8 @@ export function ResultOutput(props: OutputProps) {
     <OutputFrame
       {...props}
       caption="result"
-      className={cx(props.className, props.language === 'md' ? textPreview : undefined)}
-      captionClassName={props.language === 'md' ? textPreviewLabel : undefined}
+      className={cx(props.className, isTextCell(props) ? textPreview : undefined)}
+      captionClassName={isTextCell(props) ? textPreviewLabel : undefined}
     />
   );
 }

@@ -1,6 +1,7 @@
 import type {Cell, Notebook, ResultColumn} from '@typerionlabs/format';
-import {computeSqlTableName, listPythonExports, listRExports} from '@typerionlabs/format/cells';
+import {computeSqlTableName, LANGUAGE_SYNTAX} from '@typerionlabs/format/cells';
 import {readDataTable} from '@typerionlabs/format/data';
+import {isCompiledCell, isDataCell, isQueryCell, isWorkerCell} from '@typerionlabs/format/languages';
 
 import type {ValueExports} from '#/types/compile.ts';
 import type {PythonSharedTypes} from '#/types/python.ts';
@@ -56,7 +57,7 @@ export function readSqlCompletionCatalog(
  */
 
 function readTable(cell: Cell): readonly SqlCompletionTable[] {
-  if (cell.language === 'sql') {
+  if (isQueryCell(cell)) {
     return [
       {
         name: `cell.${computeSqlTableName(cell.name)}`,
@@ -67,7 +68,7 @@ function readTable(cell: Cell): readonly SqlCompletionTable[] {
       }
     ];
   }
-  if (cell.language === 'data') {
+  if (isDataCell(cell)) {
     const columns = readDataTable(cell)
       .columns.filter(column => column.isValid)
       .map(({name, type, hasBlank}) => ({name, type, hasBlank}));
@@ -88,7 +89,7 @@ function readNames(
   cell: Cell,
   exportsByCell: ReadonlyMap<string, ValueExports> | undefined
 ): readonly SqlCompletionName[] {
-  if (cell.language !== 'ts' && cell.language !== 'py' && cell.language !== 'r') {
+  if (!isCompiledCell(cell) && !isWorkerCell(cell)) {
     return [];
   }
   const kind = cell.language;
@@ -101,16 +102,12 @@ function readNames(
 }
 
 function readExportNames(
-  cell: Extract<Cell, {readonly language: 'ts' | 'py'}> | Extract<Cell, {readonly language: 'r'}>,
+  cell: Cell,
   exportsByCell: ReadonlyMap<string, ValueExports> | undefined
 ): readonly string[] {
-  if (cell.language === 'py') {
-    return listPythonExports(cell.source);
-  }
-  if (cell.language === 'r') {
-    return listRExports(cell.source);
-  }
-  return exportsByCell?.get(cell.name)?.names ?? [];
+  return isWorkerCell(cell)
+    ? (LANGUAGE_SYNTAX[cell.language].listValueExports?.(cell.source) ?? [])
+    : (exportsByCell?.get(cell.name)?.names ?? []);
 }
 
 function readScalar(

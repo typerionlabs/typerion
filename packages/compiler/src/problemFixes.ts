@@ -3,6 +3,7 @@
  * sharing a name another cell keeps to itself, and removing an npm registry prefix.
  */
 
+import {CHECKING_LANGUAGES} from '#/checkingLanguages.ts';
 import type {NotebookProgram, ProgramCell} from '#/notebookProgram.ts';
 import {computeSpan} from '#/sourcePositions.ts';
 import type {ProblemFix, TypeScriptDiagnostic} from '#/types/compile.ts';
@@ -95,10 +96,11 @@ function computeNativeShareFix(
   owner: string,
   name: string
 ): readonly ProblemFix[] {
-  if (module.language !== 'py' || module.hasDynamicExports || module.exportedNames.includes(name)) {
+  const shareFix = CHECKING_LANGUAGES[module.language].declarations.shareFix;
+  if (shareFix === undefined || module.hasDynamicExports || module.exportedNames.includes(name)) {
     return [];
   }
-  return [{kind: 'share', title: `Add ${name} to __all__ in ${owner}`, cell: owner, name}];
+  return [{kind: 'share', title: shareFix.writeTitle(owner, name), cell: owner, name}];
 }
 
 /** An import fix's title, naming what it imports, or none for any other kind of fix. */

@@ -7,6 +7,7 @@ import {
 import type {TypeScriptImport} from '@typerionlabs/format/cells';
 
 import {BUILT_IN_MODULE_TYPES} from '#/builtInModules.ts';
+import {CHECKING_LANGUAGES} from '#/checkingLanguages.ts';
 import {readCompilers} from '#/compileTools.ts';
 import type {CompileTools} from '#/compileTools.ts';
 import {readEmittedModule} from '#/emittedJavaScript.ts';
@@ -180,7 +181,11 @@ export function computePythonNotebookSources(
   return new Map(
     nodes.flatMap(node => {
       const entry = node.notebook.cells.find(cell => cell.name === node.entryCell);
-      if (entry?.language !== 'py' || listPythonCellImports(entry.source).length > 0) {
+      if (
+        entry === undefined ||
+        CHECKING_LANGUAGES[entry.language].checker !== 'python' ||
+        listPythonCellImports(entry.source).length > 0
+      ) {
         return [];
       }
       return [[computeNativeNotebookPath(node.specifier), entry.source] as const];

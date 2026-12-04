@@ -252,7 +252,7 @@ function claimModules(
 }
 
 function checkIsNativeCell(cell: RunDependencies['notebooks'][number]['cells'][number]): boolean {
-  return cell.language === 'python' || cell.language === 'r';
+  return 'source' in cell;
 }
 
 function notebookCellNames(notebook: RunDependencies['notebooks'][number]): Set<string> | undefined {
@@ -313,7 +313,7 @@ function checkModuleImports(
 function checkNativeImports(notebook: ReaderImports['notebooks'][number]): boolean {
   const names = new Set(notebook.cells.map(cell => cell.cell.name));
   return notebook.cells.every(cell => {
-    if (cell.language !== 'python' && cell.language !== 'r') {
+    if (!('source' in cell)) {
       return true;
     }
     return cell.imports.every(target => checkIsNativeImport(target, names, notebook.imports));

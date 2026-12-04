@@ -1,4 +1,8 @@
-import {listPythonCellImports, listRCellImports} from '#/cells/cellImports.ts';
+import type {SyntaxNode} from '@lezer/common';
+import {parser as javascriptParser} from '@lezer/javascript';
+import {parser as pythonParser} from '@lezer/python';
+
+import {blankRStringsAndComments, listPythonCellImports, listRCellImports} from '#/cells/cellImports.ts';
 import {
   computeNativeNotebookPath,
   listPythonNotebookImports,
@@ -15,6 +19,7 @@ import {
   computeTypeScriptEdits
 } from '#/cells/renameImports.ts';
 import {listTypeScriptExportPositions, listTypeScriptStarterShares} from '#/cells/typeScriptCells.ts';
+import {escapeRegExp} from '#/regExp.ts';
 import type {Cell, CellLanguage} from '#/types/notebook.ts';
 import type {SourceEdit} from '#/types/source.ts';
 
@@ -44,8 +49,15 @@ type LanguageSyntax = {
   readonly writeStarterImport:
     | ((owner: string, shares: readonly {readonly name: string; readonly kind: 'value' | 'type'}[]) => string)
     | undefined;
-  readonly canImportTypes: boolean;
+  readonly canImportTypes: true | undefined;
   readonly checkIsAttributeName: ((name: string) => boolean) | undefined;
+  readonly readPackageImport: ((source: string, name: string) => string | undefined) | undefined;
+  readonly checkDefinesName: ((source: string, name: string) => boolean) | undefined;
+  readonly computeImportEdit: ((source: string, line: string) => SourceEdit) | undefined;
+  /** Only a top-level binding can be shared without changing a nested scope. */
+  readonly computeShareEdits:
+    | ((source: string, name: string) => readonly SourceEdit[] | undefined)
+    | undefined;
 };
 
 /*
@@ -70,9 +82,14 @@ const R_RESERVED: ReadonlySet<string> = new Set(
     ' '
   )
 );
+const ALL_PATTERN = /^__all__\s*=\s*[[(]([^\])]*)[\])]/m;
 
 export const LANGUAGE_SYNTAX = {
   md: {
+    readPackageImport: undefined,
+    checkDefinesName: undefined,
+    computeImportEdit: undefined,
+    computeShareEdits: undefined,
     writeNotebookImport: writeTypeScriptImport,
     listSharedTypes: undefined,
     listCellImports: undefined,
@@ -81,13 +98,17 @@ export const LANGUAGE_SYNTAX = {
     listStarterShares: undefined,
     readSharedExports: undefined,
     writeStarterImport: undefined,
-    canImportTypes: false,
+    canImportTypes: undefined,
     checkIsAttributeName: undefined,
     renameCellImports: computeTextEdits,
     writeCellImport: undefined,
     describeShare: describeTypeScriptShare
   },
   data: {
+    readPackageImport: undefined,
+    checkDefinesName: undefined,
+    computeImportEdit: undefined,
+    computeShareEdits: undefined,
     writeNotebookImport: writeTypeScriptImport,
     listSharedTypes: listRowType,
     listCellImports: undefined,
@@ -96,13 +117,17 @@ export const LANGUAGE_SYNTAX = {
     listStarterShares: undefined,
     readSharedExports: undefined,
     writeStarterImport: undefined,
-    canImportTypes: false,
+    canImportTypes: undefined,
     checkIsAttributeName: undefined,
     renameCellImports: undefined,
     writeCellImport: undefined,
     describeShare: describeTypeScriptShare
   },
   ts: {
+    readPackageImport: readTypeScriptPackageImport,
+    checkDefinesName: checkDefinesTypeScriptName,
+    computeImportEdit: undefined,
+    computeShareEdits: computeTypeScriptShareEdits,
     writeNotebookImport: writeTypeScriptImport,
     listSharedTypes: listTypeScriptTypes,
     listCellImports: undefined,
@@ -118,6 +143,10 @@ export const LANGUAGE_SYNTAX = {
     describeShare: describeTypeScriptShare
   },
   py: {
+    readPackageImport: readPythonPackageImport,
+    checkDefinesName: checkDefinesPythonName,
+    computeImportEdit: computePythonImportEdit,
+    computeShareEdits: computePythonShareEdits,
     writeNotebookImport: writePythonImport,
     listSharedTypes: undefined,
     listCellImports: listPythonCellImports,
@@ -127,12 +156,16 @@ export const LANGUAGE_SYNTAX = {
     listStarterShares: listPythonStarterShares,
     readSharedExports: readPythonExports,
     writeStarterImport: writePythonStarterImport,
-    canImportTypes: false,
+    canImportTypes: undefined,
     checkIsAttributeName: checkIsPythonName,
     renameCellImports: computePythonEdits,
     describeShare: describePythonShare
   },
   r: {
+    readPackageImport: undefined,
+    checkDefinesName: checkDefinesRName,
+    computeImportEdit: undefined,
+    computeShareEdits: undefined,
     writeNotebookImport: writeRImport,
     listSharedTypes: undefined,
     listCellImports: listRCellImports,
@@ -143,11 +176,15 @@ export const LANGUAGE_SYNTAX = {
     listStarterShares: undefined,
     readSharedExports: readRExports,
     writeStarterImport: undefined,
-    canImportTypes: false,
+    canImportTypes: undefined,
     checkIsAttributeName: undefined,
     renameCellImports: computeREdits
   },
   sql: {
+    readPackageImport: undefined,
+    checkDefinesName: undefined,
+    computeImportEdit: undefined,
+    computeShareEdits: undefined,
     writeNotebookImport: writeTypeScriptImport,
     listSharedTypes: listRowType,
     listCellImports: undefined,
@@ -156,7 +193,7 @@ export const LANGUAGE_SYNTAX = {
     listStarterShares: undefined,
     readSharedExports: undefined,
     writeStarterImport: undefined,
-    canImportTypes: false,
+    canImportTypes: undefined,
     checkIsAttributeName: undefined,
     renameCellImports: computeSqlEdits,
     writeCellImport: undefined,
@@ -304,4 +341,157 @@ function listReexportedTypes(source: string): readonly string[] {
       return isType && name !== undefined && name !== '' ? [name] : [];
     })
   );
+}
+
+function readPythonPackageImport(source: string, name: string): string | undefined {
+  const root = pythonParser.parse(source).topNode;
+  for (const node of listStatements(root).filter(statement => statement.name === 'ImportStatement')) {
+    const statement = source.slice(node.from, node.to);
+    const imported = readPythonImport(statement, name);
+    if (imported !== undefined) {
+      return imported;
+    }
+  }
+  return undefined;
+}
+
+function readTypeScriptPackageImport(source: string, name: string): string | undefined {
+  const root = javascriptParser.configure({dialect: 'ts jsx'}).parse(source).topNode;
+  for (const node of root.getChildren('ImportDeclaration')) {
+    const module = node.getChild('String');
+    if (module === null) {
+      continue;
+    }
+    const specifier = source.slice(module.from, module.to);
+    const binding = readTypeScriptBinding(source, node, name);
+    if (binding !== undefined) {
+      return `import ${binding} from ${specifier}`;
+    }
+  }
+  return undefined;
+}
+
+function readTypeScriptBinding(source: string, node: SyntaxNode, name: string): string | undefined {
+  const direct = node
+    .getChildren('VariableDefinition')
+    .find(binding => source.slice(binding.from, binding.to) === name);
+  if (direct !== undefined) {
+    return node.getChild('Star') === null ? name : `* as ${name}`;
+  }
+  const binding = node
+    .getChild('ImportGroup')
+    ?.getChildren('VariableDefinition')
+    .find(candidate => source.slice(candidate.from, candidate.to) === name);
+  if (binding === undefined) {
+    return undefined;
+  }
+  const previous = binding.prevSibling;
+  const original = previous?.name === 'as' ? previous.prevSibling : binding;
+  return original === null ? undefined : `{${source.slice(original.from, binding.to)}}`;
+}
+
+function readPythonImport(statement: string, name: string): string | undefined {
+  const clean = statement.replace(/#[^\n]*/g, '').replace(/\\\n/g, '');
+  const match = /^(?:from\s+([.\p{ID_Continue}]+)\s+)?import\s+([\s\S]+)$/u.exec(clean);
+  if (match === null) {
+    return undefined;
+  }
+  const [, module, entries = ''] = match;
+  for (const entry of entries.replace(/[()]/g, '').split(',')) {
+    const parts = entry.trim().split(/\s+as\s+/);
+    const original = parts[0];
+    const bound = parts[1] ?? (module === undefined ? original?.split('.')[0] : original);
+    if (bound === name) {
+      return module === undefined ? `import ${entry.trim()}` : `from ${module} import ${entry.trim()}`;
+    }
+  }
+  return undefined;
+}
+
+function checkDefinesPythonName(source: string, name: string): boolean {
+  return listStatements(pythonParser.parse(source).topNode).some(node => {
+    if (!['AssignStatement', 'FunctionDefinition', 'ClassDefinition'].includes(node.name)) {
+      return false;
+    }
+    const binding = node.getChild('VariableName');
+    return binding !== null && source.slice(binding.from, binding.to) === name;
+  });
+}
+
+function checkDefinesTypeScriptName(source: string, name: string): boolean {
+  const root = javascriptParser.configure({dialect: 'ts jsx'}).parse(source).topNode;
+  return listStatements(root)
+    .filter(node => ['VariableDeclaration', 'FunctionDeclaration', 'ClassDeclaration'].includes(node.name))
+    .some(node =>
+      node.getChildren('VariableDefinition').some(binding => source.slice(binding.from, binding.to) === name)
+    );
+}
+
+function checkDefinesRName(source: string, name: string): boolean {
+  return new RegExp(`^${escapeRegExp(name)}\\s*(?:<-|=(?!=))`, 'm').test(blankRStringsAndComments(source));
+}
+
+function listStatements(root: SyntaxNode): readonly SyntaxNode[] {
+  const nodes: SyntaxNode[] = [];
+  for (let node = root.firstChild; node !== null; node = node.nextSibling) {
+    if (node.name === 'StatementGroup') {
+      nodes.push(...listStatements(node));
+    } else {
+      nodes.push(node);
+    }
+  }
+  return nodes;
+}
+
+/** Keeps a module docstring and future imports ahead of an inserted import. */
+function computePythonImportEdit(source: string, line: string): SourceEdit {
+  const root = pythonParser.parse(source).topNode;
+  const future = root
+    .getChildren('ImportStatement')
+    .filter(node => /^from\s+__future__\s+import\b/.test(source.slice(node.from, node.to)))
+    .at(-1);
+  const docstring = root.firstChild?.getChild('String');
+  const anchor = future ?? docstring;
+  const from = anchor?.to ?? 0;
+  return {from, to: from, insert: `${from === 0 ? '' : '\n'}${line}\n`};
+}
+
+function computePythonShareEdits(source: string, name: string): readonly SourceEdit[] | undefined {
+  const escaped = escapeRegExp(name);
+  const definition = new RegExp(
+    `^(?:${escaped}\\s*(?::[^=\\n]*)?=(?!=)|(?:async\\s+)?def\\s+${escaped}\\b|class\\s+${escaped}\\b|(?:from\\s+\\S+\\s+)?import\\s+.*\\b${escaped}\\b)`,
+    'm'
+  );
+  if (!definition.test(source)) {
+    return undefined;
+  }
+  const all = ALL_PATTERN.exec(source);
+  if (all === null) {
+    const separator = source === '' || source.endsWith('\n') ? '' : '\n';
+    return [{from: source.length, to: source.length, insert: `${separator}__all__ = ['${name}']\n`}];
+  }
+  return [computeAllItemEdit(all, name)];
+}
+
+function computeAllItemEdit(all: RegExpExecArray, name: string): SourceEdit {
+  const items = all[1] ?? '';
+  const quote = items.includes('"') && !items.includes("'") ? '"' : "'";
+  const quoted = `${quote}${name}${quote}`;
+  const itemsStart = all.index + all[0].length - 1 - items.length;
+  const trimmed = items.trimEnd();
+  if (trimmed.trim() === '') {
+    return {from: itemsStart, to: itemsStart + items.length, insert: quoted};
+  }
+  const at = itemsStart + trimmed.length;
+  return {from: at, to: at, insert: trimmed.endsWith(',') ? ` ${quoted}` : `, ${quoted}`};
+}
+
+function computeTypeScriptShareEdits(source: string, name: string): readonly SourceEdit[] | undefined {
+  const declaration = new RegExp(
+    `^(?:declare\\s+)?(?:const|let|var|(?:async\\s+)?function\\s*\\*?|(?:abstract\\s+)?class|type|interface|enum)\\s+${escapeRegExp(name)}(?![\\w$])`,
+    'm'
+  ).exec(source);
+  return declaration === null
+    ? undefined
+    : [{from: declaration.index, to: declaration.index, insert: 'export '}];
 }

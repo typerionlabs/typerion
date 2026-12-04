@@ -15,8 +15,10 @@ import {
 } from '@typerionlabs/format/cells';
 import type {SqlTableMention} from '@typerionlabs/format/cells';
 import {readDataTable} from '@typerionlabs/format/data';
+import {isDataCell, isQueryCell, isTextCell} from '@typerionlabs/format/languages';
 import {escapeRegExp} from '@typerionlabs/format/reg-exp';
 
+import {CHECKING_LANGUAGES} from '#/checkingLanguages.ts';
 import {describeSqlFunction, SQL_FUNCTIONS} from '#/sqlFunctions.ts';
 import type {SqlFunction} from '#/sqlFunctions.ts';
 import type {CellSpan} from '#/types/language.ts';
@@ -120,7 +122,7 @@ export function readSqlSymbolAt(
   offset: number
 ): SqlSymbol | undefined {
   const index = cells.findIndex(cell => cell.name === cellName);
-  const above = cells.slice(0, Math.max(index, 0)).filter(cell => cell.language !== 'md');
+  const above = cells.slice(0, Math.max(index, 0)).filter(cell => !isTextCell(cell));
   const bySqlName = new Map(above.map(cell => [computeSqlTableName(cell.name).toLowerCase(), cell]));
   const mentions = listSqlTableMentions(source);
   const mentioned = mentions.flatMap(mention => {
@@ -188,9 +190,7 @@ export function describeSqlRenameRefusal(symbol: SqlSymbol | undefined): string 
   if (symbol.part === 'cell' || exportName === undefined) {
     return CELL_NAME_RENAME;
   }
-  return owner.language === 'r'
-    ? `\`${exportName}\` is named in R cell \`${owner.name}\`, and R names can’t be renamed, since a name in R can also be a column.`
-    : undefined;
+  return CHECKING_LANGUAGES[owner.language].describeRenameRefusal?.(owner.name, exportName);
 }
 
 /**
@@ -199,7 +199,7 @@ export function describeSqlRenameRefusal(symbol: SqlSymbol | undefined): string 
  */
 export function findSqlColumnDefinition(table: SqlTableRead, columnName: string): CellSpan {
   const {cell} = table;
-  if (cell.language === 'data') {
+  if (isDataCell(cell)) {
     const {columns, header} = readDataTable(cell);
     const column = columns.find(candidate => candidate.name === columnName);
     const field = column === undefined ? undefined : header[column.index];
@@ -224,7 +224,7 @@ function readTable(
     return undefined;
   }
   const name = mention.parts.map(part => part.text).join('.');
-  const isOwnTable = cell.language === 'data' || cell.language === 'sql';
+  const isOwnTable = isDataCell(cell) || isQueryCell(cell);
   if (isOwnTable) {
     return exportPart === undefined
       ? {name, cell, exportName: undefined, columns: readOwnColumns(cell)}
@@ -234,10 +234,10 @@ function readTable(
 }
 
 function readOwnColumns(cell: SqlReadCell): readonly ResultColumn[] | undefined {
-  if (cell.language === 'sql') {
+  if (isQueryCell(cell)) {
     return cell.columns;
   }
-  if (cell.language !== 'data') {
+  if (!isDataCell(cell)) {
     return undefined;
   }
   return readDataTable(cell)
@@ -258,12 +258,7 @@ function readValueSymbol(
 ): SqlSymbol | undefined {
   const mention = listSqlParameterMentions(source).find(candidate => checkIsInside(candidate, offset));
   const cell = mention === undefined ? undefined : bySqlName.get(mention.cellText.toLowerCase());
-  if (
-    mention?.exportName === undefined ||
-    cell === undefined ||
-    cell.language === 'data' ||
-    cell.language === 'sql'
-  ) {
+  if (mention?.exportName === undefined || cell === undefined || isDataCell(cell) || isQueryCell(cell)) {
     return undefined;
   }
   return {

@@ -1,4 +1,5 @@
 import type {Cell} from '@typerionlabs/format';
+import {isDataCell} from '@typerionlabs/format/languages';
 import type {RunCell} from '@typerionlabs/runtime';
 
 import {listCellReads} from '#/runHolds.ts';
@@ -93,7 +94,7 @@ function describeChangedResult(
 function readResultSources(cells: readonly Cell[]): ReadonlyMap<string, string> {
   return new Map(
     cells.map(cell => {
-      const data = cell.language === 'data' ? [cell.key, cell.set, cell.types] : undefined;
+      const data = isDataCell(cell) ? [cell.key, cell.set, cell.types] : undefined;
       return [cell.name, JSON.stringify([cell.language, cell.source, cell.shell, data])];
     })
   );

@@ -1,3 +1,4 @@
+import {CELL_LANGUAGE_BY_RUNTIME, isTextCell, LANGUAGES} from '@typerionlabs/format/languages';
 import type {TextMarks} from '@typerionlabs/format/notebook-text';
 import type {RuntimeHost, SandboxSeparation} from '@typerionlabs/runtime';
 import {PAGE_RECORDER} from '@typerionlabs/runtime/page-recorder';
@@ -8,6 +9,7 @@ import type {SyntheticEvent} from 'react';
 
 import {readFigure} from '#/cellRuntimeView.tsx';
 import {checkShouldAwaitLive} from '#/DisplayFrame.tsx';
+import {EDITING_LANGUAGES} from '#/editingLanguages.ts';
 import {watchControlAnchors} from '#/lib/controlAnchors.ts';
 import {checkIsPageReloadSpent, claimPageReload} from '#/lib/pageReload.ts';
 import {withRunAnnouncer} from '#/lib/runAnnouncerLoad.ts';
@@ -296,7 +298,7 @@ function ReaderSession({
     const names = new Set(plan.executed);
     const reach = createReaderCellAdmission(
       program,
-      source.page.cells.filter(cell => cell.language === 'md').map(cell => cell.name)
+      source.page.cells.filter(cell => isTextCell(cell)).map(cell => cell.name)
     );
     admitted.current = {runtime, names, reach};
     reachMovedCells(admitted.current, runs.read());
@@ -552,9 +554,13 @@ function useRecordedFigures({
 /** Recorded Python and SQL stay painted until a control needs their engines, including imported code. */
 function checkHasDeferredEngine(source: NotebookReaderSource): boolean {
   return (
-    source.page.cells.some(cell => cell.language === 'py' || cell.language === 'sql') ||
+    source.page.cells.some(cell => EDITING_LANGUAGES[cell.language].shouldDeferRecordedEngine === true) ||
     source.program.imports?.notebooks.some(notebook =>
-      notebook.cells.some(cell => cell.language === 'python' || cell.language === 'sql')
+      notebook.cells.some(
+        cell =>
+          EDITING_LANGUAGES[CELL_LANGUAGE_BY_RUNTIME[cell.language ?? LANGUAGES.ts.runtimeName]]
+            .shouldDeferRecordedEngine === true
+      )
     ) === true
   );
 }

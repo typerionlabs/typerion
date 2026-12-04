@@ -452,7 +452,14 @@ export function findDiagramValueProblem(
   language: 'mermaid' | 'dot',
   parts: readonly (string | {readonly expression: string})[]
 ): {readonly message: string; readonly partIndex: number} | undefined {
-  return language === 'dot' ? readDotValueProblem(parts) : readMermaidValueProblem(parts);
+  switch (language) {
+    case 'dot':
+      return readDotValueProblem(parts);
+    case 'mermaid':
+      return readMermaidValueProblem(parts);
+    default:
+      throw new Error(`Unknown diagram syntax: ${String(language satisfies never)}`);
+  }
 }
 
 /** A diagram's authored text as its library reads it, with an escaped live value's `\${` read as `${`. */

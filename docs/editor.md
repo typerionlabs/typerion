@@ -35,13 +35,17 @@ that disappears when the real header replaces it.
 ## Language capabilities
 
 `EDITING_LANGUAGES` is complete over cell languages and the embedded BibTeX, HTML and CSS editors.
-Each row declares grammar, completion, symbol actions, starter, prompt, wrapping, line numbers and
-Run-and-advance support. Documentation and source highlighting use the same rows. An unavailable
-grammar or feature is explicitly `undefined`.
+Each row declares grammar, completion, symbol actions, starter, prompt, accessible editor label,
+wrapping, line numbers and Run-and-advance support. Documentation, highlighting, reader engine
+deferral, stopping and preloading use the same rows. An unavailable grammar or feature is
+explicitly `undefined`.
 
 Grammar identifiers keep CodeMirror behind the editor's existing on-demand import. Source grammar
 loaders stay lazy, and Python and Markdown use original patterns to retain their closing-delimiter
 backreferences. Their precompiled patterns cannot preserve those matches.
+
+First-cell examples use identifiers in the table. Their source stays behind the live editor's
+on-demand boundary.
 
 ## Keyboard shortcuts
 

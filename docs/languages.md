@@ -14,6 +14,15 @@ starter imports and cell-reference edits. An unsupported capability is explicitl
 Fence attributes remain in the complete `READ_ATTRIBUTES_BY_LANGUAGE` table. Editors and compilers
 use these contracts rather than spelling each language's import and export rules again.
 
+`typerion/no-language-comparison` rejects literal string equality on `.language`, including optional
+and computed access. Language tables and language-owned folders are exempt. Use cell-kind
+predicates for text, data, compiled, query and worker roles. Genuine variant dispatch uses an
+exhaustive switch with a `never` check.
+
+The runtime's cross-language value check exercises all twelve directed pairs of TypeScript,
+Python, R and SQL, including rows, numbers, booleans, Unicode and missing values. Each consumer
+computes in its own language before the result is checked.
+
 ## SQL references
 
 The compiler treats `$$...$$` and `$tag$...$tag$` as literals, not cell references.

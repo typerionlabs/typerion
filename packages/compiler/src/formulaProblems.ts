@@ -6,6 +6,7 @@
 import type {Cell} from '@typerionlabs/format';
 import {listTextFormulas, NOTE_VALUE_PROBLEM} from '@typerionlabs/format/cells';
 import type {PlacedFormula, TextPlaceholder} from '@typerionlabs/format/cells';
+import {isTextCell} from '@typerionlabs/format/languages';
 
 import {BROKEN_FORMULA_CODE} from '#/runProblems.ts';
 import type {SourceProblem} from '#/types/compile.ts';
@@ -44,7 +45,7 @@ export async function computeFormulaProblems(
   cells: readonly Pick<Cell, 'name' | 'language' | 'source'>[]
 ): Promise<readonly SourceProblem[]> {
   const found = cells
-    .filter(cell => cell.language === 'md')
+    .filter(cell => isTextCell(cell))
     .flatMap(cell => listTextFormulas(cell.source).map(placed => ({cell, placed})));
   if (found.length === 0) {
     return [];

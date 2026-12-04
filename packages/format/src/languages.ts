@@ -1,4 +1,10 @@
-import type {LockEcosystem} from '#/types/notebook.ts';
+import type {
+  CellIdentity,
+  CellKind,
+  LanguageOfKind,
+  LockEcosystem,
+  RuntimeCellLanguages
+} from '#/types/notebook.ts';
 
 /*
  * Types.
@@ -111,13 +117,62 @@ export const LANGUAGES = {
 
 export const CELL_LANGUAGES = Object.keys(LANGUAGES) as CellLanguage[];
 
+/** Text and data share the compiled wire identity, whose reverse lookup names its code language. */
+export const CELL_LANGUAGE_BY_RUNTIME = Object.fromEntries(
+  CELL_LANGUAGES.flatMap(language => {
+    const definition = LANGUAGES[language];
+    return definition.kind === 'text' || definition.kind === 'data'
+      ? []
+      : [[definition.runtimeName, language]];
+  })
+) as RuntimeCellLanguages;
+
 /*
  * Helpers.
  */
 
 /** Code fences include authored data. Text uses a cell marker instead. */
-export function isCodeCell<T extends {readonly language: CellLanguage}>(
-  cell: T
-): cell is T & {readonly language: Exclude<CellLanguage, 'md'>} {
-  return LANGUAGES[cell.language].kind !== 'text';
+export function isCodeCell<T extends CellIdentity>(
+  cell: T | undefined
+): cell is T & {readonly language: LanguageOfKind<Exclude<CellKind, 'text'>>} {
+  const kind = readCellKind(cell);
+  return kind !== undefined && kind !== 'text';
+}
+
+export function isTextCell<T extends CellIdentity>(
+  cell: T | undefined
+): cell is T & {readonly language: LanguageOfKind<'text'>} {
+  return readCellKind(cell) === 'text';
+}
+
+export function isDataCell<T extends CellIdentity>(
+  cell: T | undefined
+): cell is T & {readonly language: LanguageOfKind<'data'>} {
+  return readCellKind(cell) === 'data';
+}
+
+export function isQueryCell<T extends CellIdentity>(
+  cell: T | undefined
+): cell is T & {readonly language: LanguageOfKind<'query'>} {
+  return readCellKind(cell) === 'query';
+}
+
+export function isWorkerCell<T extends CellIdentity>(
+  cell: T | undefined
+): cell is T & {readonly language: LanguageOfKind<'worker'>} {
+  return readCellKind(cell) === 'worker';
+}
+
+export function isCompiledCell<T extends CellIdentity>(
+  cell: T | undefined
+): cell is T & {readonly language: LanguageOfKind<'compiled'>} {
+  return readCellKind(cell) === 'compiled';
+}
+
+function readCellKind(cell: CellIdentity | undefined): CellKind | undefined {
+  const language = cell?.language;
+  if (language === undefined) {
+    return undefined;
+  }
+  return (LANGUAGES as Readonly<Record<string, LanguageDefinition | undefined>>)[language]?.kind;
 }

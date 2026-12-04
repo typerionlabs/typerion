@@ -4,16 +4,26 @@
  */
 
 import {listBuiltInExports} from '@typerionlabs/compiler';
-import type {CellEdit, CellSpan, DefinitionTarget, ReferencesAnswer} from '@typerionlabs/compiler';
+import type {
+  CellEdit,
+  CellRenameChange,
+  CellSpan,
+  DefinitionTarget,
+  ReferencesAnswer
+} from '@typerionlabs/compiler';
 import type {NotebookChecker} from '@typerionlabs/compiler/browser';
-import type {Cell, Notebook} from '@typerionlabs/format';
+import {
+  CHECKING_LANGUAGES,
+  type LanguageFeature,
+  readLanguageFeatureRoute
+} from '@typerionlabs/compiler/languages';
+import type {Notebook} from '@typerionlabs/format';
 import {findShareDefinition, readRNameAt} from '@typerionlabs/format/cells';
 import {LANGUAGES, isCodeCell} from '@typerionlabs/format/languages';
 import type {RAnswer, RQuestion} from '@typerionlabs/runtime';
 
 import {createEditHistoryGroup} from '#/editHistory.ts';
 import type {EditHistoryGroup} from '#/editHistory.ts';
-import {EDITING_LANGUAGES} from '#/editingLanguages.ts';
 import {
   computeFrameCompletions,
   mergeFrameCompletions,
@@ -86,13 +96,6 @@ type Feature = 'hover' | 'complete' | 'resolve' | 'signatureHelp' | 'definition'
  */
 
 const CHANGED_WHILE_RENAMING = 'The notebook changed while renaming. Rename again.';
-
-/**
- * A bare name in R can be a data frame's column, as in `filter(df, mass > 1)`, so a rename could change
- * code that means something else.
- */
-const R_RENAME_REFUSAL =
-  'R names can’t be renamed, since a name in R can also be a column. A cell can be renamed by its name.';
 
 const CHANGED_WHILE_FINDING = 'The notebook changed while finding references. Find them again.';
 
@@ -177,12 +180,11 @@ export function createNotebookLanguage(
   const forCell = (cellId: string): CellLanguageService => {
     // Read at each question, so a cell renamed since its editor loaded is asked about by its new name.
     const readName = (): string => readPage().readCellName(cellId) ?? cellId;
-    const checkIsRCell = (): boolean => {
+    const readLanguage = () => {
       const cellName = readName();
-      return readNotebook().cells.some(
-        cell => cell.name === cellName && EDITING_LANGUAGES[cell.language].completion === 'r'
-      );
+      return readNotebook().cells.find(cell => cell.name === cellName)?.language;
     };
+    const readFeatureRoute = (feature: LanguageFeature) => readLanguageFeatureRoute(readLanguage(), feature);
     // R has no checker, so these ask R itself about the cell as it last ran.
     const askR = (feature: Feature, question: RQuestion): Promise<RAnswer | undefined> =>
       readPage().askR(readName(), question, {signal: startQuestion(cellId, feature)});
@@ -217,24 +219,28 @@ export function createNotebookLanguage(
     const completeFrames = async (source: string, offset: number) => {
       const cellName = readName();
       const cell = readNotebook().cells.find(candidate => candidate.name === cellName);
-      if (!isFrameCell(cell)) {
+      const frameLanguage =
+        cell === undefined ? undefined : CHECKING_LANGUAGES[cell.language].frameCompletion;
+      if (cell === undefined || frameLanguage === undefined) {
         return undefined;
       }
-      const context = readFrameContext(source, offset, cell.language);
+      const context = readFrameContext(source, offset, frameLanguage);
       if (context === undefined) {
         return undefined;
       }
-      const binding = readFrameBinding(source, context.target, cell.language, cell.name);
+      const binding = readFrameBinding(source, context.target, frameLanguage, cell.name);
       const recorded = readPage().readFrameColumns?.(binding.cellName, binding.exportName);
       const columns =
         recorded ??
-        (EDITING_LANGUAGES[cell.language].completion === 'r' ? await readRFrameColumns(context) : undefined);
+        (readLanguageFeatureRoute(cell.language, 'complete') === 'r-editor'
+          ? await readRFrameColumns(context)
+          : undefined);
       return columns === undefined
         ? undefined
-        : computeFrameCompletions(source, offset, cell.language, context, columns);
+        : computeFrameCompletions(source, offset, frameLanguage, context, columns);
     };
     const completeNative = async (source: string, offset: number, triggerCharacter: string | undefined) => {
-      if (checkIsRCell()) {
+      if (readFeatureRoute('complete') === 'r-editor') {
         return (
           readRNamespaceCompletions(source, offset, readPage().readSharedNames) ??
           readRTableCompletions(source, offset) ??
@@ -246,7 +252,7 @@ export function createNotebookLanguage(
       return outcome.kind === 'answered' ? outcome.value : undefined;
     };
     const readHover = async (source: string, offset: number, signal: AbortSignal) => {
-      if (checkIsRCell()) {
+      if (readFeatureRoute('hover') === 'r-editor') {
         return readRTableHover(source, offset) ?? (await askRHover(source, offset, signal));
       }
       const outcome = await checker.hover(ask(readName(), source, offset), {signal});
@@ -260,7 +266,7 @@ export function createNotebookLanguage(
         }
         const signal = startQuestion(cellId, 'hover');
         const hover = await readHover(source, offset, signal);
-        if (signal.aborted || (hover === undefined && !checkIsRCell())) {
+        if (signal.aborted || (hover === undefined && readFeatureRoute('hover') !== 'r-editor')) {
           return undefined;
         }
         const definition = await checker.definition(ask(readName(), source, offset), {
@@ -286,7 +292,7 @@ export function createNotebookLanguage(
         ) {
           return undefined;
         }
-        if (checkIsRCell()) {
+        if (readFeatureRoute('resolveCompletion') === 'r-editor') {
           return resolveRTableCompletion(source, item);
         }
         const signal = startQuestion(cellId, 'resolve');
@@ -295,7 +301,7 @@ export function createNotebookLanguage(
         return outcome.kind === 'answered' ? outcome.value : undefined;
       },
       signatureHelp: async (source, offset, triggerCharacter) => {
-        if (checkIsRCell()) {
+        if (readFeatureRoute('signatureHelp') === 'r-editor') {
           return readRTableSignatureHelp(source, offset) ?? (await askRSignatureHelp(source, offset));
         }
         const signal = startQuestion(cellId, 'signatureHelp');
@@ -323,8 +329,10 @@ export function createNotebookLanguage(
         }
       },
       rename: async (source, offset, newName) => {
-        if (checkIsRCell()) {
-          return R_RENAME_REFUSAL;
+        const language = readLanguage();
+        const refusal = language === undefined ? undefined : CHECKING_LANGUAGES[language].renameRefusal;
+        if (refusal !== undefined) {
+          return refusal;
         }
         const signal = startQuestion(cellId, 'rename');
         const cellName = readName();
@@ -338,16 +346,7 @@ export function createNotebookLanguage(
         if (outcome.value.kind === 'refused') {
           return outcome.value.reason;
         }
-        const {changes} = outcome.value;
-        const current = readNotebook();
-        if (!changes.every(change => readCellSource(current, change.cell) === change.source)) {
-          return CHANGED_WHILE_RENAMING;
-        }
-        const history = createEditHistoryGroup();
-        for (const change of changes) {
-          readPage().editCell(change.cell, change.edits, history);
-        }
-        return undefined;
+        return applySymbolRename(outcome.value.changes, readNotebook(), readPage);
       },
       findReferences: async (source, offset) => {
         const signal = startQuestion(cellId, 'references');
@@ -426,6 +425,22 @@ export function computeSymbolReferences(
   return {name, references, unlisted: found.unlisted};
 }
 
+/** @sideEffect Applies source edits as one history group. */
+function applySymbolRename(
+  changes: readonly CellRenameChange[],
+  notebook: Notebook,
+  readPage: () => LanguagePage
+): string | undefined {
+  if (!changes.every(change => readCellSource(notebook, change.cell) === change.source)) {
+    return CHANGED_WHILE_RENAMING;
+  }
+  const history = createEditHistoryGroup();
+  for (const change of changes) {
+    readPage().editCell(change.cell, change.edits, history);
+  }
+  return undefined;
+}
+
 /**
  * Where a cell of another language writes a name it shares: its assignment, or its `def` or `class`. The
  * cell's start when its text names none, as a name an R cell shares through a list may.
@@ -473,11 +488,6 @@ function computeNotebookWith(notebook: Notebook, cellName: string, source: strin
 
 function readCellSource(notebook: Notebook, cellName: string): string | undefined {
   return notebook.cells.find(cell => cell.name === cellName)?.source;
-}
-
-function isFrameCell(cell: Cell | undefined): cell is Extract<Cell, {language: 'r' | 'py'}> {
-  const completion = cell === undefined ? undefined : EDITING_LANGUAGES[cell.language].completion;
-  return completion === 'r' || completion === 'python';
 }
 
 function computeDefinitionHover(

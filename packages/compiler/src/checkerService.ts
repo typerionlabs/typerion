@@ -1,5 +1,5 @@
-import {parser as typeScriptParser} from '@lezer/javascript';
 import {findShareDefinition} from '@typerionlabs/format/cells';
+import {isQueryCell, isTextCell} from '@typerionlabs/format/languages';
 import type {CellLanguage} from '@typerionlabs/format/languages';
 
 import {buildNotebook} from '#/buildNotebook.ts';
@@ -181,12 +181,11 @@ async function askCell(
   if (language === undefined) {
     return askCodeCell(tools, question);
   }
-  const backend = CHECKING_LANGUAGES[language].features[question.feature];
+  const backend = readWorkerQuestionBackend(CHECKING_LANGUAGES[language].features[question.feature]);
   switch (backend) {
     case 'python':
       return askPythonCell(tools, question);
     case 'sql':
-    case 'sqlCatalog':
       return askSqlCell(tools, question);
     case 'r': {
       const definition = question as Extract<LanguageQuestion, {feature: 'definition'}>;
@@ -202,6 +201,26 @@ async function askCell(
       return CHECKING_LANGUAGES[language].checker === 'duckdb'
         ? askSqlCell(tools, question)
         : askCodeCell(tools, question);
+    default:
+      throw new Error(`Unknown question backend: ${String(backend satisfies never)}`);
+  }
+}
+
+function readWorkerQuestionBackend(
+  backend: (typeof CHECKING_LANGUAGES)[CellLanguage]['features'][LanguageQuestion['feature']]
+): 'python' | 'sql' | 'r' | 'typescript' | undefined {
+  switch (backend) {
+    case 'python':
+    case 'r':
+    case undefined:
+      return backend;
+    case 'sql':
+    case 'sqlCatalog':
+      return 'sql';
+    case 'r-editor':
+    // A worker has no live R session, so it retains the source-only answer.
+    case 'typescript':
+      return 'typescript';
     default:
       throw new Error(`Unknown question backend: ${String(backend satisfies never)}`);
   }
@@ -289,7 +308,8 @@ function followSharedName(
   if (!checkIsShared(symbol) || readSharedName(symbol) === undefined) {
     return answerNothing(question.feature);
   }
-  if (readSymbolCell(symbol).language === 'r') {
+  const features = CHECKING_LANGUAGES[readSymbolCell(symbol).language].features;
+  if (features.definition !== undefined && features.references === undefined) {
     return askAtImport('references') ?? answerNothing(question.feature);
   }
   const definition = askAtImport('definition');
@@ -345,12 +365,12 @@ function readImportOffset(question: CellOffset, symbol: SharedSymbolRead): numbe
   const name = readSharedName(symbol);
   const index = question.notebook.cells.findIndex(candidate => candidate.name === question.cell);
   const cell = question.notebook.cells[index];
-  if (name === undefined || cell?.language !== 'sql') {
+  if (name === undefined || !isQueryCell(cell)) {
     return undefined;
   }
   const namesAbove = question.notebook.cells
     .slice(0, index)
-    .filter(above => above.language !== 'md')
+    .filter(above => !isTextCell(above))
     .map(above => above.name);
   const {typescript} = compileSqlCell(cell.source, cell.columns, namesAbove);
   return findSqlImportOffset(typescript, readSymbolCell(symbol).name, name);
@@ -403,39 +423,6 @@ async function askPythonCell(tools: CompileTools, question: LanguageQuestion): P
   const other = answerSharedSymbol(tools, question, shared, await compilers.checkPython(question.notebook));
   const readers = listRReaders(question.notebook.cells, shared.cell, shared.name);
   return mergeAnswers(question, answer, withReaders(question, other, readers));
-}
-
-/** Public value names, kept distinct from the locals an export aliases. */
-function listTypeScriptExports(source: string): readonly {name: string; from: number; to: number}[] {
-  const root = typeScriptParser.configure({dialect: 'ts'}).parse(source).topNode;
-  const exports: {name: string; from: number; to: number}[] = [];
-  for (let statement = root.firstChild; statement !== null; statement = statement.nextSibling) {
-    if (statement.name !== 'ExportDeclaration') {
-      continue;
-    }
-    const group = statement.getChild('ExportGroup');
-    if (group !== null) {
-      for (let entry = group.firstChild; entry !== null; entry = entry.nextSibling) {
-        if (entry.name === 'VariableName' && entry.nextSibling?.name !== 'as') {
-          exports.push({name: source.slice(entry.from, entry.to), from: entry.from, to: entry.to});
-        }
-      }
-      continue;
-    }
-    statement.toTree().iterate({
-      enter(node) {
-        if (node.name === 'Block' || node.name === 'ParamList' || node.name.endsWith('Expression')) {
-          return false;
-        }
-        if (node.name === 'VariableDefinition') {
-          const from = statement.from + node.from;
-          const to = statement.from + node.to;
-          exports.push({name: source.slice(from, to), from, to});
-        }
-      }
-    });
-  }
-  return exports;
 }
 
 /**
@@ -520,13 +507,13 @@ function readExportAt(
 ): {readonly cell: string; readonly name: string} | undefined {
   const places = readAnswerPlaces(answer);
   for (const place of places) {
-    const owner = question.notebook.cells.find(cell => cell.name === place.cell && cell.language === 'ts');
+    const owner = question.notebook.cells.find(cell => cell.name === place.cell);
     if (owner === undefined) {
       continue;
     }
-    const exported = listTypeScriptExports(owner.source).find(name =>
-      place.spans.some(span => span.from <= name.from && span.to >= name.to)
-    );
+    const exported = CHECKING_LANGUAGES[owner.language]
+      .readRenameExports?.(owner.source)
+      .find(name => place.spans.some(span => span.from <= name.from && span.to >= name.to));
     if (exported !== undefined) {
       return {cell: owner.name, name: exported.name};
     }
@@ -555,7 +542,12 @@ function readPythonShareAt(
 ): {readonly cell: string; readonly offset: number} | undefined {
   const target = readFirstDefinition(tools, question, pythonTypes);
   const owner = question.notebook.cells.find(cell => target?.kind === 'export' && cell.name === target.cell);
-  if (target?.kind !== 'export' || target.name === undefined || owner?.language !== 'py') {
+  if (
+    target?.kind !== 'export' ||
+    target.name === undefined ||
+    owner === undefined ||
+    CHECKING_LANGUAGES[owner.language].checker !== 'python'
+  ) {
     return undefined;
   }
   const written = findShareDefinition(owner.source, target.name);

@@ -1,6 +1,7 @@
 import type {Notebook} from '@typerionlabs/format';
-import {listRExportPositions, listTypeScriptExportPositions} from '@typerionlabs/format/cells';
+import {listTypeScriptExportPositions} from '@typerionlabs/format/cells';
 
+import {CHECKING_LANGUAGES} from '#/checkingLanguages.ts';
 import {readCompilers} from '#/compileTools.ts';
 import type {CompileTools} from '#/compileTools.ts';
 import type {EmittedModule} from '#/emittedJavaScript.ts';
@@ -55,13 +56,13 @@ export async function readDefinitionPositions(
   }
   const python = await readCompilers(tools).readPythonDefinitions(notebook);
   for (const cell of notebook.cells) {
-    if (cell.language === 'r') {
-      positionsByCell.set(cell.name, listRExportPositions(cell.source));
-    } else if (cell.language === 'py') {
-      const positions = python.get(cell.name);
-      if (positions !== undefined) {
-        positionsByCell.set(cell.name, positions);
-      }
+    const declarations = CHECKING_LANGUAGES[cell.language].declarations;
+    if (declarations === undefined) {
+      continue;
+    }
+    const positions = declarations.readSourcePositions?.(cell.source) ?? python.get(cell.name);
+    if (positions !== undefined) {
+      positionsByCell.set(cell.name, positions);
     }
   }
   answerDefinitionQuestions(tools, program.files, pending);

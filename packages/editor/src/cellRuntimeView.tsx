@@ -1,3 +1,4 @@
+import {isDataCell} from '@typerionlabs/format/languages';
 import type {
   ControlValue,
   DeferredFigure,
@@ -77,7 +78,7 @@ export function computeFigure(
     return (
       <DataTable
         cellName={cell.name}
-        numberPrecision={cell.language === 'data' ? 'source' : 'computed'}
+        numberPrecision={isDataCell(cell) ? 'source' : 'computed'}
         table={run.display}
         picks={run.picks}
         queryPhase={queryPhase}

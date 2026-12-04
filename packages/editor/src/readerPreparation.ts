@@ -1,6 +1,7 @@
 import type {BuildResult} from '@typerionlabs/compiler';
 import {checkStopsRun} from '@typerionlabs/compiler/run-problems';
 import type {Notebook} from '@typerionlabs/format';
+import {isTextCell} from '@typerionlabs/format/languages';
 import {computeNotebookText} from '@typerionlabs/format/notebook-text';
 import type {NotebookTextCell} from '@typerionlabs/format/notebook-text';
 import type {TextMarks} from '@typerionlabs/format/notebook-text';
@@ -125,7 +126,7 @@ export async function prepareArticleText({
   previous?: ReadonlyMap<string, PreparedTextTemplate>;
 }): Promise<ArticleText> {
   // Hidden prose still participates in notebook-wide numbering, as it does in the author view.
-  const textCells = cells.filter(({cell}) => cell.language === 'md');
+  const textCells = cells.filter(({cell}) => isTextCell(cell));
   const entries = await Promise.all(
     textCells.map(async ({id, cell}) => {
       const cached = previous?.get(id);
@@ -318,7 +319,7 @@ function describeIssue(issue: v.BaseIssue<unknown>): string {
 function countImportedCode(imports: ReaderImports): number {
   const encoder = new TextEncoder();
   const sources = imports.notebooks.flatMap(notebook =>
-    notebook.cells.flatMap(cell => (cell.language === 'python' || cell.language === 'r' ? [cell.source] : []))
+    notebook.cells.flatMap(cell => ('source' in cell ? [cell.source] : []))
   );
   return [...imports.modules.map(module => module.javascript), ...sources].reduce(
     (total, code) => total + encoder.encode(code).length,
@@ -335,7 +336,7 @@ function countImportedCode(imports: ReaderImports): number {
 async function refuseUndrawnDiagrams(cells: Notebook['cells']): Promise<void> {
   const found = await Promise.all(
     cells
-      .filter(cell => cell.language === 'md')
+      .filter(cell => isTextCell(cell))
       .map(async cell => {
         const problems = await computeDiagramProblems(cell.source, checkGraphvizHere);
         return problems.flatMap(problem =>
@@ -364,8 +365,13 @@ async function checkGraphvizHere(
   language: 'mermaid' | 'dot',
   source: string
 ): Promise<DiagramProblem | undefined> {
-  if (language !== 'dot') {
-    return undefined;
+  switch (language) {
+    case 'mermaid':
+      return undefined;
+    case 'dot':
+      break;
+    default:
+      throw new Error(`Unknown diagram syntax: ${String(language satisfies never)}`);
   }
   const {renderDot} = await import('#/dotRender.ts');
   const reply = await renderDot({source, theme: 'light'});

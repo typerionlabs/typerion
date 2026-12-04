@@ -78,7 +78,7 @@ export function readCodeCell(
   mapping: DataSourceMapping | undefined
 ): Cell {
   const {attributes, classes} = fence.braces;
-  if (language === 'data') {
+  if (LANGUAGES[language].kind === 'data') {
     checkCsv(fence.source, fence.line + 1, mapping);
   }
   const fields = {
@@ -89,31 +89,37 @@ export function readCodeCell(
     attributes: keepUnread(attributes, language),
     shell: undefined
   };
-  if (language === 'data') {
-    const key = findAttribute(attributes, KEY_ATTRIBUTE);
-    return {
-      ...fields,
-      language,
-      key: key === undefined ? undefined : readColumnName(key, fence.line),
-      set: readSet(findAttribute(attributes, SET_ATTRIBUTE), fence.line),
-      types: readColumnTypes(findAttribute(attributes, TYPES_ATTRIBUTE), fence.line)
-    };
+  switch (language) {
+    case 'data': {
+      const key = findAttribute(attributes, KEY_ATTRIBUTE);
+      return {
+        ...fields,
+        language,
+        key: key === undefined ? undefined : readColumnName(key, fence.line),
+        set: readSet(findAttribute(attributes, SET_ATTRIBUTE), fence.line),
+        types: readColumnTypes(findAttribute(attributes, TYPES_ATTRIBUTE), fence.line)
+      };
+    }
+    case 'sql':
+      return {
+        ...fields,
+        language,
+        columns: readResultColumns(findAttribute(attributes, COLUMNS_ATTRIBUTE), fence.line)
+      };
+    case 'r':
+      return {
+        ...fields,
+        language,
+        shares: readSharedNames(findAttribute(attributes, SHARES_ATTRIBUTE), fence.line)
+      };
+    case 'ts':
+    case 'py':
+      return {...fields, language};
+    default: {
+      const unreachable: never = language;
+      return unreachable;
+    }
   }
-  if (language === 'sql') {
-    return {
-      ...fields,
-      language,
-      columns: readResultColumns(findAttribute(attributes, COLUMNS_ATTRIBUTE), fence.line)
-    };
-  }
-  if (language === 'r') {
-    return {
-      ...fields,
-      language,
-      shares: readSharedNames(findAttribute(attributes, SHARES_ATTRIBUTE), fence.line)
-    };
-  }
-  return {...fields, language};
 }
 
 /** Encoded header line breaks must not shift file diagnostics. */

@@ -10,6 +10,7 @@ import type {ImportResolver, Problem, RParserOutcome} from '@typerionlabs/compil
 import {checkStopsRun} from '@typerionlabs/compiler/run-problems';
 import {planRun} from '@typerionlabs/editor/run-plan';
 import type {CellLanguage} from '@typerionlabs/format';
+import {isTextCell} from '@typerionlabs/format/languages';
 import type {RunCell} from '@typerionlabs/runtime';
 
 /*
@@ -87,7 +88,7 @@ export async function prepareRun(
     files: built.notebook.lock.data ?? {},
     // Every code cell, so one the plan left out still reports as not run.
     reported: built.notebook.cells.flatMap(cell =>
-      cell.language === 'md' ? [] : [{name: cell.name, language: cell.language}]
+      isTextCell(cell) ? [] : [{name: cell.name, language: cell.language}]
     ),
     problems,
     notices

@@ -2,6 +2,7 @@ import type {ReaderImports} from '@typerionlabs/runtime';
 import {useEffect, useEffectEvent, useRef} from 'react';
 import type {RefObject} from 'react';
 
+import {EDITING_LANGUAGES} from '#/editingLanguages.ts';
 import {readConnectionSpeed} from '#/lib/connection.ts';
 import type {ArticleCell} from '#/types/reader.ts';
 
@@ -33,7 +34,10 @@ export function usePythonPrestart(
   const readNotebook = useEffectEvent(() => ({cells, imports}));
   const mayUsePython =
     onPreload !== undefined &&
-    cells.some(({cell}) => cell.language === 'py' || MAY_REACH_PYTHON.test(cell.source));
+    cells.some(
+      ({cell}) =>
+        EDITING_LANGUAGES[cell.language].preloader === 'python' || MAY_REACH_PYTHON.test(cell.source)
+    );
   useEffect(() => {
     const article = articleRef.current;
     const view = article?.ownerDocument.defaultView ?? null;
@@ -47,7 +51,7 @@ export function usePythonPrestart(
     const watch: {stop: () => void; isStopped: boolean} = {stop: () => undefined, isStopped: false};
     article.setAttribute('data-python-prestart', 'watching');
     const start = (): void => {
-      void import('#/pythonPrestart.ts').then(
+      void import('#/python/pythonPrestart.ts').then(
         ({watchPythonCells}) => {
           if (!watch.isStopped) {
             watch.stop = watchPythonCells(article, readNotebook(), preload);

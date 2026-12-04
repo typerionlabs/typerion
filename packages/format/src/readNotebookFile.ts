@@ -6,6 +6,7 @@ import {checkIsCellTag, readCellLanguage, readCodeCell} from '#/codeCells.ts';
 import {decodeDataFileSource, mapDataSourcePoint} from '#/dataFileSource.ts';
 import type {DataSourceMapping} from '#/dataFileSource.ts';
 import {readFrontMatter} from '#/frontMatter.ts';
+import {LANGUAGES} from '#/languages.ts';
 import {NotebookFileError} from '#/problems.ts';
 import type {NotebookError, NotebookWarning} from '#/problems.ts';
 import {
@@ -206,7 +207,7 @@ function takeCell(walk: BodyWalk, fence: Fence, line: number): void {
   const name = fence.braces.id ?? '';
   const language = readCellLanguage(fence.tag, line);
   claimCellName(walk.names, name, line);
-  const data = language === 'data' ? decodeDataFileSource(fence.source, line + 1) : undefined;
+  const data = LANGUAGES[language].kind === 'data' ? decodeDataFileSource(fence.source, line + 1) : undefined;
   const source = data?.source ?? fence.source;
   const mapping = data?.mapping;
   walk.cells.push(readCodeCell({name, braces: fence.braces, source, line}, language, mapping));

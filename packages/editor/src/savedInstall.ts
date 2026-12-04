@@ -5,6 +5,7 @@
  */
 
 import type {Cell, DataCell, Lock, Notebook} from '@typerionlabs/format';
+import {isDataCell} from '@typerionlabs/format/languages';
 import {announce} from '@typerionlabs/ui';
 import {useEffect, useEffectEvent, useLayoutEffect, useRef} from 'react';
 import type {RefObject} from 'react';
@@ -229,7 +230,7 @@ function checkIsRecast(before: Cell, after: Cell): boolean {
   if (before.language !== after.language) {
     return true;
   }
-  if (before.language !== 'data' || after.language !== 'data') {
+  if (!isDataCell(before) || !isDataCell(after)) {
     return false;
   }
   const columns = (cell: DataCell): string => writeStable({key: cell.key, set: cell.set, types: cell.types});

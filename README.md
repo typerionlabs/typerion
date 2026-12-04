@@ -146,6 +146,15 @@ The [testing reference](docs/development.md) explains the full commands, coverag
 For component work, `bun run storybook` serves the composed UI and editor stories at
 <http://127.0.0.1:6008>.
 
+## Adding a language
+
+1. Define its identity, fences, names, execution kind, runtime name and lock ecosystem in `format/languages`.
+2. Complete `READ_ATTRIBUTES_BY_LANGUAGE` and `LANGUAGE_SYNTAX`, including import, export and rename syntax.
+3. Complete `CHECKING_LANGUAGES`, with every editor feature and explicit `undefined` for absent capabilities.
+4. Complete runtime lane, request and captured-graph hooks. Preserve message and recording names.
+5. Complete `EDITING_LANGUAGES`: grammar, completion, starter, prompt, documentation and highlighting.
+6. Use exhaustive switches. Pass lint, conformance, value-pair, library-run and first-load checks.
+
 ## Status and scope
 
 The local app can create, open, edit, save, download and run notebooks.

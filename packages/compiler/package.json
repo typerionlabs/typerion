@@ -10,6 +10,7 @@
     ".": "./src/index.ts",
     "./browser": "./src/browser.ts",
     "./check": "./src/checkNotebook.ts",
+    "./languages": "./src/checkingLanguages.ts",
     "./native-files": "./src/nativeFiles.ts",
     "./node": "./src/node.ts",
     "./python-license": "./src/vendor/ty/LICENSE",
@@ -20,6 +21,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@lezer/common": "1.5.5",
     "@lezer/javascript": "1.5.6",
     "@lezer/python": "1.1.19",
     "@typerionlabs/format": "workspace:*",

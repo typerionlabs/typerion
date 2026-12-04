@@ -1,4 +1,5 @@
 import type {CellLanguage} from '@typerionlabs/format';
+import {LANGUAGES} from '@typerionlabs/format/languages';
 
 import {checkCellProblemStopsRun, listNamedProblems} from '#/cellProblems.ts';
 import type {CellProblem} from '#/cellProblems.ts';
@@ -91,7 +92,7 @@ export function describeNotices(count: number): string {
 
 /** A data cell's errors are its values that don't fit, so its header names them so and goes to the first. */
 function computeErrorStatus(errors: readonly CellProblem[], language: CellLanguage): CellStatus {
-  if (language === 'data') {
+  if (LANGUAGES[language].kind === 'data') {
     return {
       text: errors.length === 1 ? '1 value doesn’t fit' : `${errors.length} values don’t fit`,
       shortText: `${errors.length} to fix`,

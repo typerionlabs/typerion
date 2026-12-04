@@ -3,6 +3,7 @@ import type {BuiltNotebook, CompileProblem} from '@typerionlabs/compiler';
 import type {CheckOutcome} from '@typerionlabs/compiler/browser';
 import {checkStopsRun} from '@typerionlabs/compiler/run-problems';
 import type {Cell, Notebook} from '@typerionlabs/format';
+import {isDataCell, isQueryCell, isTextCell, LANGUAGES} from '@typerionlabs/format/languages';
 import type {RunCell, RunDependencies} from '@typerionlabs/runtime';
 
 import {checkIsTypeCheckerCode} from '#/cellProblems.ts';
@@ -162,7 +163,7 @@ function computeBlockingProblem(
   notebook: Notebook
 ): string {
   const named = new Set(cellNames);
-  const isEveryData = notebook.cells.every(cell => !named.has(cell.name) || cell.language === 'data');
+  const isEveryData = notebook.cells.every(cell => !named.has(cell.name) || isDataCell(cell));
   if (isEveryData) {
     return 'values that don’t fit';
   }
@@ -202,12 +203,7 @@ function computeCheckedRun({
   }
   const packages = cranPins.pins;
   const stopped = listStoppedCells(problems);
-  const cells = notebook.cells.flatMap((cell): readonly RunCell[] => {
-    if (cell.language === 'r') {
-      return [{name: cell.name, language: 'r', source: cell.source, packages}];
-    }
-    return computeRunCell(cell, built, stopped);
-  });
+  const cells = notebook.cells.flatMap(cell => computeRunCell(cell, built, stopped, packages));
   const selection = selectRunCells(notebook, cells, built, stopped, targets);
   const captured =
     imports === 'left out' || built.dependencies === undefined
@@ -325,13 +321,42 @@ function readSnapshotsByModule(dependencies: BuiltNotebook['dependencies']): Rea
 }
 
 /** Built SQL retains the same import graph and view shell as other compiled cells. */
-function computeRunCell(cell: Cell, built: BuiltNotebook, stopped: ReadonlySet<string>): readonly RunCell[] {
-  if (cell.language === 'py') {
-    return [{name: cell.name, language: 'python', source: cell.source, packages: built.pythonPackages}];
+function computeRunCell(
+  cell: Cell,
+  built: BuiltNotebook,
+  stopped: ReadonlySet<string>,
+  packages: Extract<RunCell, {readonly language: 'r'}>['packages']
+): readonly RunCell[] {
+  switch (cell.language) {
+    case 'r':
+      return [{name: cell.name, language: LANGUAGES.r.runtimeName, source: cell.source, packages}];
+    case 'py':
+      return [
+        {
+          name: cell.name,
+          language: LANGUAGES.py.runtimeName,
+          source: cell.source,
+          packages: built.pythonPackages
+        }
+      ];
+    case 'ts':
+    case 'sql':
+    case 'md':
+    case 'data':
+      return computeCompiledRunCell(cell, built, stopped);
+    default:
+      throw new Error(`Unknown cell: ${String(cell satisfies never)}.`);
   }
+}
+
+function computeCompiledRunCell(
+  cell: Cell,
+  built: BuiltNotebook,
+  stopped: ReadonlySet<string>
+): readonly RunCell[] {
   const javascript = built.javascriptByCell.get(cell.name);
   // Text without live values has no module. An unreadable emitted module has a stopping problem.
-  if (javascript === undefined && cell.language === 'md' && !stopped.has(cell.name)) {
+  if (javascript === undefined && isTextCell(cell) && !stopped.has(cell.name)) {
     return [];
   }
   if (javascript === undefined) {
@@ -340,8 +365,10 @@ function computeRunCell(cell: Cell, built: BuiltNotebook, stopped: ReadonlySet<s
     }
     return [{name: cell.name, kind: 'held', viewShell: cell.shell}];
   }
-  if (cell.language === 'sql') {
-    return [{name: cell.name, language: 'sql', javascript, viewShell: cell.shell}];
+  if (isQueryCell(cell)) {
+    return [
+      {name: cell.name, language: LANGUAGES[cell.language].runtimeName, javascript, viewShell: cell.shell}
+    ];
   }
   return [{name: cell.name, javascript, viewShell: cell.shell}];
 }

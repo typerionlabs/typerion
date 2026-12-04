@@ -1,7 +1,7 @@
 import type {Cell} from '@typerionlabs/format';
 import {expect, test} from 'vite-plus/test';
 
-import {computeSecondFaceProblems} from '#/cellFaces.ts';
+import {computeSecondFaceProblems} from '#/typescript/cellFaces.ts';
 
 /*
  * Tests.

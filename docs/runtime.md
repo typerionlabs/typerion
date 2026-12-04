@@ -4,9 +4,10 @@ Contributor reference for the behavior of the current implementation. For notebo
 
 ## Language lanes
 
-`LANE_LANGUAGES` is complete over `format/languages`' worker-language type. Each entry owns worker
-startup, module paths, import discovery, error wording and request inputs. Unsupported pin and
-package-store hooks are explicitly `undefined`.
+`LANE_LANGUAGES` is complete over `format/languages`' runtime identities. Compiled JavaScript and
+SQL have no worker lane, written as `undefined`. Worker entries own startup, module paths, imports,
+error wording, request inputs, package transitions, chart queries and shared-type reports.
+Unsupported hooks are explicitly `undefined`.
 
 `LaneRunRequest.languageInput` carries the language-specific request: Python's package environment
 or R's imported namespace origins. Host messages and saved recordings retain their existing

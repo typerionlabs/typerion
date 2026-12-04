@@ -1,4 +1,5 @@
 import type {Notebook} from '@typerionlabs/format';
+import {isDataCell, isTextCell} from '@typerionlabs/format/languages';
 import {useId, useLayoutEffect, useRef, useState} from 'react';
 
 import {markFreshNotebook} from '#/lib/freshNotebooks.ts';
@@ -141,8 +142,8 @@ export function computeCreationDescriptionId({
 
 /** @sideEffect Loads renderers only for the new notebook's chosen language. */
 async function prepareNewNotebook(notebook: Notebook): Promise<ArticleText | undefined> {
-  const language = notebook.cells[0]?.language;
-  if (language !== 'md' && language !== 'data') {
+  const cell = notebook.cells[0];
+  if (!isTextCell(cell) && !isDataCell(cell)) {
     return undefined;
   }
   // Text and grid renderers belong to the editor's lazy boundary, not the reader's bundle.
@@ -152,7 +153,7 @@ async function prepareNewNotebook(notebook: Notebook): Promise<ArticleText | und
       cells: notebook.cells.map(cell => ({id: cell.name, cell})),
       references: notebook.references
     }),
-    language === 'data' ? import('#/DataCellBody.tsx').then(module => module.loadDataGrid()) : undefined
+    isDataCell(cell) ? import('#/DataCellBody.tsx').then(module => module.loadDataGrid()) : undefined
   ]);
   return text;
 }

@@ -1,3 +1,4 @@
+import {isTextCell} from '@typerionlabs/format/languages';
 import type {RecordedViewIdentity} from '@typerionlabs/runtime/recording';
 
 import {DEFAULT_READ_PARTS} from '#/readPresentation.ts';
@@ -11,7 +12,7 @@ export function computeRecordingCells(
   const expectedCellNames = new Set<string>();
   for (const cell of source.page.cells) {
     cellNames.add(cell.name);
-    const needsRun = cell.language !== 'md' || (source.sources[cell.name]?.expressions?.length ?? 0) > 0;
+    const needsRun = !isTextCell(cell) || (source.sources[cell.name]?.expressions?.length ?? 0) > 0;
     if (needsRun && (cell.read ?? DEFAULT_READ_PARTS).includes('output')) {
       expectedCellNames.add(cell.name);
     }

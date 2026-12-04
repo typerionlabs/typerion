@@ -17,6 +17,7 @@ import type {ImportResolver} from '@typerionlabs/compiler/check';
 import {loadCompileTools} from '@typerionlabs/compiler/node';
 import type {Notebook} from '@typerionlabs/format';
 import {splitTextCell} from '@typerionlabs/format/cells';
+import {isTextCell} from '@typerionlabs/format/languages';
 import {createLibraryResolver} from '@typerionlabs/library';
 
 import {computeCacheRoot, prepareCacheRoot} from '#/cache.ts';
@@ -142,7 +143,7 @@ function loadCachedRParser(): ReturnType<typeof loadRParser> {
 function checkHasDiagram(notebook: Notebook | undefined): boolean {
   return (
     notebook?.cells.some(
-      cell => cell.language === 'md' && splitTextCell(cell.source).some(segment => 'diagram' in segment)
+      cell => isTextCell(cell) && splitTextCell(cell.source).some(segment => 'diagram' in segment)
     ) === true
   );
 }

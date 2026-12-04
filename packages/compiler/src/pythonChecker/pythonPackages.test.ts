@@ -11,15 +11,15 @@ import {readPyodideDistribution} from '@typerionlabs/python/distribution';
 import {PythonPackageError} from '@typerionlabs/python/errors';
 import {beforeEach, describe, expect, it, vi} from 'vite-plus/test';
 
+import {createPythonPackageTools} from '#/pythonChecker/pythonPackages.ts';
 import {computePythonClosureDigest} from '#/pythonLock.ts';
-import {createPythonPackageTools} from '#/pythonPackages.ts';
 
 vi.mock('@typerionlabs/python/distribution', () => ({readPyodideDistribution: vi.fn()}));
 
 const FIXTURES: Record<
   'valid' | 'wrongModule' | 'requiring' | 'shadowing' | 'namespaceA' | 'namespaceB',
   {readonly bytes: string; readonly sha256: string}
-> = JSON.parse(readFileSync(new URL('../fixtures/python-wheels.json', import.meta.url), 'utf8'));
+> = JSON.parse(readFileSync(new URL('../../fixtures/python-wheels.json', import.meta.url), 'utf8'));
 const PIN = {version: '1.0.0', sha256: FIXTURES.valid.sha256};
 const OTHER_PIN = {version: '1.0.0', sha256: FIXTURES.wrongModule.sha256};
 const SDK_PIN = {version: '2.0.0', sha256: 'a'.repeat(64)};
