@@ -39,6 +39,7 @@ const WEBR_FILE_NAMES = ['webr.mjs', 'webr-worker.js', 'R.js', 'R.wasm', 'libRbl
 
 const HOME_PATH = /\/Users\/|(?<![\w/])\/home\/[^./\s][^/\s]*\/|C:\\Users\\/;
 const PACKAGES_DIR = fileURLToPath(new URL('../../', import.meta.url));
+const VENDORED_FOLDERS = ['src/vendor', 'fonts'];
 
 /*
  * Tests.
@@ -374,7 +375,7 @@ describe('typerion-check', () => {
     const packedFiles = manifest.flatMap(({files}) => files.map(({path}) => join(PACKAGE_DIR, path)));
     const vendorDirs = readdirSync(PACKAGES_DIR, {withFileTypes: true})
       .filter(entry => entry.isDirectory())
-      .map(entry => join(PACKAGES_DIR, entry.name, 'src', 'vendor'))
+      .flatMap(entry => VENDORED_FOLDERS.map(folder => join(PACKAGES_DIR, entry.name, folder)))
       .filter(directory => existsSync(directory));
     const vendorFiles = vendorDirs.flatMap(directory =>
       readdirSync(directory, {recursive: true, withFileTypes: true})
