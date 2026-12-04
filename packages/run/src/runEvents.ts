@@ -57,14 +57,6 @@ export type RunWindow = {
 };
 
 /*
- * Constants.
- */
-
-/** The run's words for a runtime that can't read its host, which here means a broken install. */
-const VERSION_MISMATCH =
-  "This install's runtime and its pages are from different versions, so cells can't run. Reinstall `@typerionlabs/run`, or rebuild it if you run it from a checkout.";
-
-/*
  * Helpers.
  */
 
@@ -94,7 +86,7 @@ export function toRunEvent(message: RuntimeMessage): RunEvent | undefined {
     case 'uncaught':
       return {
         type: 'uncaught',
-        error: message.cause === 'unreadable-host-message' ? VERSION_MISMATCH : message.error
+        error: message.error
       };
     default:
       return undefined;

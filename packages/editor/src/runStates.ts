@@ -452,7 +452,9 @@ export function applyRuntimeMessage(run: NotebookRun, message: RuntimeMessage): 
         packageCost: {packages: message.packages, bytes: message.bytes}
       }));
     case 'uncaught':
-      return {...run, uncaught: message.error};
+      return message.cause === 'unreadable-host-message'
+        ? rejectPendingRun(run, message.error)
+        : {...run, uncaught: message.error};
     default:
       return run;
   }
@@ -1010,4 +1012,42 @@ function updateCell(run: NotebookRun, cellName: string, update: (cell: CellRun) 
   const cells = new Map(run.cells);
   cells.set(cellName, update(run.cells.get(cellName) ?? IDLE_RUN));
   return {...run, cells};
+}
+
+/** The notebook notice owns the error, while each pending cell keeps its previous output as failed. */
+function rejectPendingRun(run: NotebookRun, error: string): NotebookRun {
+  const pendingSources = run.pendingRunId === undefined ? undefined : run.sourcesByRun.get(run.pendingRunId);
+  const names = new Set([
+    ...[...run.preparing.values()].flatMap(preparing => [...preparing]),
+    ...[...run.signaturesByRun.values()].flatMap(signatures => [...signatures.queued]),
+    ...[...run.cells]
+      .filter(
+        ([name, cell]) =>
+          cell.status === 'running' ||
+          (cell.hasRecordedResult && (cell.outdated !== undefined || pendingSources?.has(name) === true))
+      )
+      .map(([name]) => name)
+  ]);
+  const cells = new Map(run.cells);
+  for (const name of names) {
+    cells.set(name, {
+      ...(cells.get(name) ?? IDLE_RUN),
+      status: 'failed',
+      startedAtMs: undefined,
+      next: undefined,
+      error: undefined,
+      waitingOn: undefined,
+      waitingForFile: undefined,
+      blockedBy: undefined,
+      stop: 'none'
+    });
+  }
+  return {
+    ...run,
+    cells,
+    uncaught: error,
+    preparing: NO_RUN.preparing,
+    signaturesByRun: NO_RUN.signaturesByRun,
+    pendingRunId: undefined
+  };
 }

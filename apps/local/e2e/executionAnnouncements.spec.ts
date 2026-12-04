@@ -72,6 +72,51 @@ test('amount announces its changed readout after each committed edit', async ({p
   }
 });
 
+test('a rejected run shows an honest notebook notice and settles its previous output', async ({page}) => {
+  const reasons = new Set<string>();
+  page.on('console', message => {
+    if (message.type() === 'error') {
+      reasons.add(message.text());
+    }
+  });
+  await page.addInitScript(() => {
+    window.addEventListener('message', event => {
+      if (
+        Reflect.get(window, 'shouldRejectNextRun') === true &&
+        event.data?.channel === 'typerion-runtime' &&
+        event.data.type === 'run'
+      ) {
+        event.data.unexpected = 'deliberately invalid run';
+        Reflect.set(window, 'shouldRejectNextRun', false);
+      }
+    });
+  });
+  await gotoHydrated(page, '/');
+  await page.getByRole('main').getByRole('button', {name: 'New notebook', exact: true}).click();
+  const source = page.getByRole('textbox', {name: 'Source of cell cell-1', exact: true});
+  const run = page.getByRole('button', {name: 'Run cell cell-1', exact: true});
+  await source.fill('console.log(6 * 7);');
+  await run.click();
+  const output = page.getByRole('list', {name: 'Console output'});
+  await expect(output).toHaveText('42');
+  await page
+    .frameLocator('iframe[title="Notebook runtime"]')
+    .locator('html')
+    .evaluate(() => {
+      Reflect.set(window, 'shouldRejectNextRun', true);
+    });
+  await source.fill('console.log(7 * 7);');
+  await run.click();
+  const notice = page.getByRole('status').filter({
+    hasText: "This run couldn't start. Reload the page. If it happens again, tell us."
+  });
+  await expect(notice).toBeVisible();
+  await expect(output).toHaveText('42');
+  await expect(page.getByText('Output · Previous result', {exact: true}).first()).toBeVisible();
+  await expect(page.getByText(/^(Running…|Updating…)$/)).toHaveCount(0);
+  await expect.poll(() => [...reasons].some(reason => reason.includes('unexpected'))).toBe(true);
+});
+
 /*
  * Helpers.
  */

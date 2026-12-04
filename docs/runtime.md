@@ -12,6 +12,17 @@ Python chart-font fetches and the runtime's module-worker loads omit credentials
 keep their own credential options. Browser-managed frame, script and CSS-font loads can still carry
 eligible cookies. The local sandbox servers neither inspect cookies nor set them.
 
+## Rejected run requests
+
+A rejected parent message says “This run couldn't start. Reload the page. If it happens again, tell
+us.” The editor shows this in its notebook status line above the cells. The reader shows its existing
+notebook notice before Sources. Cells awaiting that request become Failed and keep their previous
+results. Changed recorded results stop showing a pending cue too. The schema's rejection reason stays
+in the developer console, not in the reader-facing message. CLI events retain the runtime's error.
+
+The page and runtime exchange no build or protocol identifier, so a schema rejection cannot establish
+that they are different versions.
+
 ## View browser globals
 
 Cell code and its packages run in a hidden runtime frame. The shared browser-global bridge keeps
